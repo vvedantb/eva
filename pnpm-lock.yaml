@@ -426,9 +426,9 @@ importers:
       '@ai-sdk/gateway':
         specifier: ^4.0.132
         version: 4.0.134(zod@4.6.7)
-      '@clerk/clerk-react':
-        specifier: 5.61.6
-        version: 5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@clerk/react':
+        specifier: ^6.18.7
+        version: 6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@convex-dev/presence':
         specifier: ^0.3.0
         version: 0.3.0(patch_hash=9b089f5e7446910aca816481b3c9c100f74ef40eb895d5360d26c7c20b7975eb)(convex@1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0)(utf-8-validate@6.0.6))(expo-crypto@57.0.4(expo@57.0.31))(react-dom@19.3.0(react@19.3.0))(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.3.0)(bufferutil@4.1.0)(react@19.3.0)(utf-8-validate@6.0.6))(react@19.3.0)
@@ -12651,7 +12651,6 @@ snapshots:
       '@clerk/shared': 4.45.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
-    optional: true
 
   '@clerk/shared@3.47.5(react-dom@19.2.3(react@19.2.3))(react@19.2.3)':
     dependencies:
@@ -12697,7 +12696,6 @@ snapshots:
     optionalDependencies:
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
-    optional: true
 
   '@clerk/types@4.101.26(react-dom@19.2.3(react@19.2.3))(react@19.2.3)':
     dependencies:

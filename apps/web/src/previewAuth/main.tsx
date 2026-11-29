@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ClerkProvider, RedirectToSignIn, useAuth } from "@clerk/clerk-react";
+import { ClerkProvider, RedirectToSignIn, useAuth } from "@clerk/react";
 import { ConvexHttpClient } from "convex/browser";
 import { z } from "zod";
 import { api } from "@eva/backend";

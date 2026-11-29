@@ -2,7 +2,7 @@
 
 import { useLocation, useMatches, useRouterState } from "@tanstack/react-router";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
-import { useUser } from "@clerk/clerk-react";
+import { useUser } from "@clerk/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";

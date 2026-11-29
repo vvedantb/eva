@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { RouterProvider, type AnyRouter } from "@tanstack/react-router";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "@clerk/react";
 import { AuthLoadingScreen } from "./lib/components/AuthLoadingScreen";
 import { writeSignedInHint } from "./lib/authHint";
 

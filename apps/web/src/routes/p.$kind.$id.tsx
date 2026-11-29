@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useAuth, RedirectToSignIn } from "@clerk/clerk-react";
+import { useAuth, RedirectToSignIn } from "@clerk/react";
 import { useAction, useConvex, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@eva/backend";
