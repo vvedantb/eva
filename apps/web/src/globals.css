@@ -223,26 +223,6 @@
     var(--tw-shadow);
 }
 
-@utility t-switch-thumb {
-  /* The knob's travel is the whole feedback for a toggle, so it leaves fast and
-     decelerates hard into the far wall on the emphasized curve, rather than
-     easing symmetrically the way Tailwind's default does. No overshoot: a tap
-     carries no momentum into the gesture, so a bounce here would be decoration.
-     Colour trails on `--motion-base` and the plain out-curve — the knob should
-     arrive before it finishes changing colour, not with it.
-
-     `translate` is the property that carries the travel: the thumb moves with
-     `data-[state=checked]:translate-x-[18px]`, which Tailwind v4 compiles to
-     `translate: …`, so the curve above described a journey the knob was not
-     making — it teleported between the two walls. */
-  transition-property: transform, translate, background-color;
-  transition-duration:
-    var(--motion-fast), var(--motion-fast), var(--motion-base);
-  transition-timing-function:
-    var(--motion-ease-emphasized), var(--motion-ease-emphasized),
-    var(--motion-ease-out);
-}
-
 @utility media-outline {
   @apply ring-1 ring-black/10 dark:ring-white/10;
 }
