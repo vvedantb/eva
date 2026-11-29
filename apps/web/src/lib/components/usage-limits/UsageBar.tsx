@@ -1,4 +1,4 @@
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { type UsageTone } from "@eva/shared/usageLimits";
 import { USAGE_TONE_FILL_CLASS } from "./toneClasses";
 

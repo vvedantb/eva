@@ -1,7 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import type { GitStatus } from "@pierre/trees";
-import { cn } from "@eva/ui";
-import { DialogBody, ListEnter } from "@vvedantb/ui";
+import { cn, DialogBody, ListEnter } from "@vvedantb/ui";
 import { ResizableSidebar } from "@/lib/components/ResizableSidebar";
 import {
   DiffCountBar,

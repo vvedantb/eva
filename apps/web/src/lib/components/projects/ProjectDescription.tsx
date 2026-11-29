@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import type { Id } from "@eva/backend";
 import { MarkdownEditor } from "@/lib/components/tasks/_components/MarkdownEditor";
 import { useUpdateProject } from "./useUpdateProject";

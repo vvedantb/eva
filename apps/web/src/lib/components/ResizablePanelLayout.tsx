@@ -1,4 +1,3 @@
-import { cn } from "@eva/ui";
 import {
   type ReactNode,
   useCallback,
@@ -34,6 +33,7 @@ import {
 } from "@/lib/hooks/usePersistentPanelSize";
 import { useEmbedChatOnly } from "@/lib/embed/embedded";
 import {
+  cn,
   motionEase,
   popOutSidePanel,
   slideNextResize,

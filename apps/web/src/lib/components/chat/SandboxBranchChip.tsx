@@ -1,6 +1,11 @@
 import { IconGitBranch } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { toast, Tooltip, TooltipContent, TooltipTrigger } from "@vvedantb/ui";
+import {
+  cn,
+  toast,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@vvedantb/ui";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 interface SandboxBranchChipProps {

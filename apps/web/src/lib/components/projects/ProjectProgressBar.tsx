@@ -1,7 +1,11 @@
-import { cn } from "@eva/ui";
 import type { ProjectStatus } from "@eva/shared/projectStatus";
 import { projectStatusSegments } from "@eva/shared/projectView";
-import { Tooltip, TooltipTrigger, TooltipContent } from "@vvedantb/ui";
+import {
+  cn,
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "@vvedantb/ui";
 import { projectTaskDisplayStatusConfig } from "./ProjectPhaseBadge";
 import { ProjectStageCounts } from "./ProjectStageCounts";
 

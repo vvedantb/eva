@@ -1,6 +1,6 @@
 import { IconRobot } from "@tabler/icons-react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { Layer } from "../../_components/DeckCamera";
 import { useDeckStep } from "../../_components/DeckPrimitives";
 import { DUR, EASE, LEAVE, Sheen } from "../../_components/motion";

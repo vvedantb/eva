@@ -5,8 +5,7 @@ import {
   IconNotes,
   IconShare,
 } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { tokenTransition } from "@vvedantb/ui";
+import { cn, tokenTransition } from "@vvedantb/ui";
 import type { DeckTheme } from "./DeckPrimitives";
 import { DECK_TONES } from "./deckTone";
 import { ACCENT_GRADIENT, EASE } from "./motion/tokens";

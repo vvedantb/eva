@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,

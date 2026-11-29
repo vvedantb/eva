@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { m, type Variants } from "motion/react";
-import { cn } from "@eva/ui";
-import { motionEase } from "@vvedantb/ui";
+import { cn, motionEase } from "@vvedantb/ui";
 
 /**
  * Tone-only card used by every grid on the page. Hierarchy comes from the

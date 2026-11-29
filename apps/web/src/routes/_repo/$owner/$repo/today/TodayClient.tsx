@@ -2,9 +2,9 @@ import { useEffect } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api, DAILY_STANDUP_KEY } from "@eva/backend";
-import { cn } from "@eva/ui";
 import { standupEntryHeading, standupEntryTime } from "@eva/shared";
 import {
+  cn,
   CenteredSpinner,
   tokenTransition,
   staggerDelay,

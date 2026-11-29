@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 
 const DOTS = ["red", "amber", "green"];
 

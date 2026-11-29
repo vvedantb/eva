@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { AnimatePresence, m } from "motion/react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   AutomationIcon,
   InboxArrowIcon,
   TerminalIcon,

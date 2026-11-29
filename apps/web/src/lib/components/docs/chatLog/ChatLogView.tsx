@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQueryState } from "nuqs";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { IconDownload, IconPlus } from "@tabler/icons-react";
 import {
   CHAT_LOG_KIND_LABELS,

@@ -22,7 +22,6 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@eva/backend": "workspace:*",
     "@eva/shared": "workspace:*",
-    "@eva/ui": "workspace:*",
     "@handlewithcare/prosemirror-suggest-changes": "^0.1.8",
     "@json-render/core": "0.21.0",
     "@json-render/react": "0.21.0",

@@ -1,5 +1,5 @@
 import { m, type Variants } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import {
   LANDING_SANDBOX_BOOT,
   LANDING_SANDBOX_SPEC,

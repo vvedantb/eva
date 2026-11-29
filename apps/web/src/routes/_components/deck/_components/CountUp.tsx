@@ -1,6 +1,6 @@
 import { use } from "react";
 import { animate, m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { useDeckStep } from "./deckContext";
 import { InAccentContext, accentSliceStyle } from "./DeckAccent";
 import { EASE, EASE_OUT, cueTransition } from "./motion/tokens";

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { AnimatePresence, m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import type { DeckSlide } from "./slides/types";
 import { DeckStepContext } from "./_components/deckContext";
 import { DeckThemeScope } from "./_components/DeckThemeScope";

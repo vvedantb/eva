@@ -1,4 +1,4 @@
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 
 const STEP_LABELS = [
   "How Eva works",

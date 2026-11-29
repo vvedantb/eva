@@ -1,6 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { cn } from "@eva/ui";
-import { Button, Surface, tokenTransition } from "@vvedantb/ui";
+import {
+  cn,
+  Button,
+  Surface,
+  tokenTransition,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import {
   IconArrowRight,

@@ -5,8 +5,8 @@ import {
   IconTerminal2,
   IconX,
 } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,

@@ -2,8 +2,7 @@ import usePresence from "@convex-dev/presence/react";
 import { api } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { tokenTransition } from "@vvedantb/ui";
+import { cn, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 
 export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {

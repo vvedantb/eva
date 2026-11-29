@@ -11,7 +11,7 @@ import {
   SHELL_DOCUMENT_ROUTE_CLASS,
   SHELL_VIEWPORT_ROUTE_CLASS,
 } from "@/lib/components/sidebar/shellLayout";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 
 export const Route = createFileRoute("/_global")({
   beforeLoad: ({ context }) => {

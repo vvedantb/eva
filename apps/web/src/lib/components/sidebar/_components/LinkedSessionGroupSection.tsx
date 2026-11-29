@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import {
+  cn,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -18,7 +19,6 @@ import {
   IconPencil,
 } from "@tabler/icons-react";
 import { AnimatePresence } from "motion/react";
-import { cn } from "@eva/ui";
 import { SharedLayoutNav } from "@/lib/components/sidebar/SharedLayoutNav";
 import { SESSIONS_ROW_X } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import { SessionGroupArchiveDialog } from "@/lib/components/sidebar/_components/SessionGroupArchiveDialog";

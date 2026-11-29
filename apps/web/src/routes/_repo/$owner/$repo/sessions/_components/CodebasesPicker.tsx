@@ -3,8 +3,8 @@ import { useQueryStates } from "nuqs";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Button,
   Input,
   Popover,

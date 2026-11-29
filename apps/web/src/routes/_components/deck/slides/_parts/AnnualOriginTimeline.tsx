@@ -1,5 +1,5 @@
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { Layer } from "../../_components/DeckCamera";
 import { useDeckStep } from "../../_components/DeckPrimitives";
 import { DUR, EASE, MaskedText, cueTransition } from "../../_components/motion";

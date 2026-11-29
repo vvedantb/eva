@@ -1,6 +1,6 @@
-import { cn } from "@eva/ui";
 import type { ComponentType } from "react";
 import {
+  cn,
   ConvexIcon,
   FigmaIcon,
   LinearIcon,

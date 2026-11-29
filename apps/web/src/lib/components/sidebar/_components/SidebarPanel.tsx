@@ -1,6 +1,5 @@
 import type { RefCallback } from "react";
-import { cn } from "@eva/ui";
-import { Sidebar } from "@vvedantb/ui";
+import { cn, Sidebar } from "@vvedantb/ui";
 import { OnlineTeamAvatars } from "@/lib/components/sidebar/TeamMembers";
 import { ContextSidebarHeaderActionProvider } from "@/lib/components/sidebar/ContextSidebarHeaderAction";
 import { SidebarPanelBody } from "@/lib/components/sidebar/_components/SidebarPanelBody";

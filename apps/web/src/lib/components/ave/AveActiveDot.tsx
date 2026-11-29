@@ -1,6 +1,6 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import {
   AVE_STATE_LABEL,
   type AveLogoState,

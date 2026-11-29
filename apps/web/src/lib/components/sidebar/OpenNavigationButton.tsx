@@ -1,5 +1,4 @@
-import { cn } from "@eva/ui";
-import { Button } from "@vvedantb/ui";
+import { cn, Button } from "@vvedantb/ui";
 import { IconMenu2 } from "@tabler/icons-react";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 

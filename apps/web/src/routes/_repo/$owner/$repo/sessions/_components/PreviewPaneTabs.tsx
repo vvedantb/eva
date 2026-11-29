@@ -1,6 +1,5 @@
 import { IconWorld, IconX } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { tokenTransition } from "@vvedantb/ui";
+import { cn, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 
 interface PreviewPaneTabsProps {

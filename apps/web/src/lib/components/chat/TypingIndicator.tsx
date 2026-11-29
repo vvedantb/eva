@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { cn } from "@eva/ui";
-import { tokenTransition, ListEnter } from "@vvedantb/ui";
+import { cn, tokenTransition, ListEnter } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { typingLabelParts, type TypingUser } from "@eva/shared/typingPresence";
 

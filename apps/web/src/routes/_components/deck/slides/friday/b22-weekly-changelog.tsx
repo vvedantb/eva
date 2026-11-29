@@ -7,7 +7,7 @@ import {
 } from "@tabler/icons-react";
 import { m } from "motion/react";
 import { buildAutomationEmailHtml } from "@eva/backend";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import {
   useAppScheme,
   Accent,

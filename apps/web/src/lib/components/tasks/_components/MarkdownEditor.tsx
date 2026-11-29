@@ -9,7 +9,7 @@ import {
   forwardRef,
   type CSSProperties,
 } from "react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 
 const EXTENSIONS = [
   StarterKit.configure({

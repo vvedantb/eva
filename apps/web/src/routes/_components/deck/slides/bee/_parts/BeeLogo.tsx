@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { CSSProperties } from "react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import {
   EIGHT,
   ORBIT,
