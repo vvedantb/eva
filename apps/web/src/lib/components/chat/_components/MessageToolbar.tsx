@@ -9,6 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   MessageAction,
+  MessageCornerToolbar,
   toast,
 } from "@vvedantb/ui";
 import { IconCopy, IconDots, IconMessages } from "@tabler/icons-react";
@@ -46,12 +47,7 @@ export function MessageToolbar({
   const hasMenu = menuItems.length > 1;
   const directItems = hasMenu ? [] : menuItems;
   return (
-    <div
-      className={cn(
-        "absolute -top-6 right-2 z-10 flex items-center gap-0.5 rounded-control bg-popover p-0.5 smooth-shadow-ring-md",
-        "pointer-events-none opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100",
-      )}
-    >
+    <MessageCornerToolbar className="-top-6">
       {rating ? (
         <>
           <TurnFeedbackActions
@@ -129,6 +125,6 @@ export function MessageToolbar({
       <span className="whitespace-nowrap px-1.5 text-2xs tabular-nums text-muted-foreground">
         {time}
       </span>
-    </div>
+    </MessageCornerToolbar>
   );
 }

@@ -8,14 +8,14 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@vvedantb/ui": "0.65.0"
+    "@vvedantb/ui": "0.77.0"
   },
   "peerDependencies": {
     "@tabler/icons-react": "^3.33.0",
     "clsx": "^2.1.1",
     "react": ">=19.0.0",
     "react-day-picker": "^9.13.2",
-    "tailwind-merge": "^2.6.0"
+    "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.0"
