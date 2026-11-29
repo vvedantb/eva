@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useQueryStates } from "nuqs";
 import { useQuery } from "convex-helpers/react/cache/hooks";

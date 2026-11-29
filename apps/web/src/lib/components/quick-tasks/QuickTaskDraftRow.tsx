@@ -1,5 +1,3 @@
-"use client";
-
 import { Badge, ListRow, MarqueeOnHover } from "@vvedantb/ui";
 import { cn } from "@eva/ui";
 import type { Id } from "@eva/backend";

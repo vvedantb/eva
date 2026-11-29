@@ -1,5 +1,3 @@
-"use client";
-
 import { useNavigate } from "@tanstack/react-router";
 import { Tabs, TabsList, TabsTrigger, UnreadDot } from "@vvedantb/ui";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";

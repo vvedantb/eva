@@ -62,7 +62,7 @@ Groups of controls sit on a **track**: the segmented-tabs trough (`--default` li
 - The sandbox rail is the package `SidePanelTabs.Rail`: the tools on a `ButtonTrack` (`rail-track`) and the tabs on a `SidePanelTabs.List` (`tabs-segmented`), centred in the rail. There is no collapse button: pressing the active tab shows or hides the card (Ctrl+Alt+B too). Empty rails (no sandbox yet) keep `SandboxPanelToggleButton`.
 - The sandbox split has no resting divider (`ResizablePanelLayout` `seamlessSeparator`; the line and grip show on hover and drag).
 - The content is a `bg-card` card (`md:my-2 md:mr-1.5 md:rounded-surface`) with an arrow at the active rail tab (`SandboxPanelFrame` on the package `SidePanelTabs.Frame`, `.t-side-panel-arrow`). Panels inside stay transparent so the card shows through — no `bg-background` on a panel root. The arrow renders before the positioned card, so the card covers its inner half.
-- The card moves like a macOS dock window (package dock motion; `popOutSidePanel` closes it): it grows out of the active tab on open, shrinks back into it on close, and settles on a tab switch. The left sidebar panel uses the same motion on hide and show only, into the "Hide sidebar" tile (package `popOutShellPanel` / `popInShellPanelNextFrame`, with `AppShell` `variant="rail"`); app switches do not move it. The chat pane beside the card slides to its new width in step (`slideNextResize`); drags stay instant. Only "Disable page animations" skips them.
+- The card moves like a macOS dock window (package dock motion; `popOutSidePanel` closes it): it grows out of the active tab on open, shrinks back into it on close, and settles on a tab switch. The left sidebar panel uses the same motion on hide and show only, into the "Hide sidebar" tile, or the pin button with the `sidebarHoverPin` flag (package `popOutShellPanel` / `popInShellPanelNextFrame`, with `AppShell` `variant="rail"`); app switches do not move it. The chat pane beside the card slides to its new width in step (`slideNextResize`); drags stay instant. Only "Disable page animations" skips them.
 - Desktop only: the phone tab strip keeps its own layout.
 
 **Radius**
@@ -75,8 +75,7 @@ Groups of controls sit on a **track**: the segmented-tabs trough (`--default` li
 - Route-level `*Client.tsx` = thin orchestrator (queries, top-level state, layout composition)
 - Route-local child components go in `_components/` folder
 - Pure helper functions go in `_utils.ts` at route level
-- Presentational components (no hooks, no `"use client"`) stay as plain function components
-- Only add `"use client"` to child components that use hooks/interactivity
+- Presentational components (no hooks) stay as plain function components
 - Inline sub-components defined in the same file should be extracted to `_components/`
 
 ## TanStack Router

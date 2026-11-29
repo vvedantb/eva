@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation as useConvexMutation } from "convex/react";

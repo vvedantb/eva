@@ -1,5 +1,3 @@
-"use client";
-
 const MOBILE_PANE_BUTTON_CLASS =
   "motion-press h-10 min-w-0 flex-1 truncate rounded-lg px-3 text-sm font-medium text-muted-foreground active:scale-[0.98] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35 aria-pressed:bg-muted aria-pressed:text-foreground";
 

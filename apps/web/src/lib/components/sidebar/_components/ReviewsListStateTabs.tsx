@@ -1,5 +1,3 @@
-"use client";
-
 import { Tabs, TabsList, TabsTrigger } from "@vvedantb/ui";
 import type { PullRequestListState } from "@/lib/search-params";
 

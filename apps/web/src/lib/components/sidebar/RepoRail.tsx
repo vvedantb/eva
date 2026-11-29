@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -12,6 +10,7 @@ import {
   IconEva,
   InboxArrowIcon,
   SearchIcon,
+  SidebarToggleIcon,
   TerminalIcon,
   ContextMenu,
   ContextMenuContent,
@@ -38,6 +37,7 @@ import { ShortcutKbd } from "@/lib/components/ui/Kbd";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useSearch } from "@/lib/contexts/SearchContext";
 import { isHomePath } from "@/lib/components/sidebar/homePaths";
+import { useSidebarHoverPin } from "@/lib/hooks/useSidebarHoverPin";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { repoSectionFromPath, repoSectionHref } from "@/lib/utils/repoUrl";
 import { repoTileColor } from "@/lib/utils/repoTileColor";
@@ -153,7 +153,8 @@ function RepoRailView({
   activeSessionCount,
   activeSandboxCounts,
 }: RepoRailViewProps) {
-  const { setSessionsNavMode } = useSidebar();
+  const { collapsed, setCollapsed, setSessionsNavMode } = useSidebar();
+  const hoverPin = useSidebarHoverPin();
   const { openSearch } = useSearch();
   const simpleView = useSimpleView();
   const homeActive =
@@ -357,6 +358,19 @@ function RepoRailView({
                   <AutomationsUnreadBadge />
                 </ErrorBoundary>
               </Link>
+            </Sidebar.RailItem>
+          )}
+          {hoverPin ? null : (
+            <Sidebar.RailItem
+              {...shellDockTileProps}
+              label={collapsed ? "Show sidebar" : "Hide sidebar"}
+              onClick={() => setCollapsed(!collapsed)}
+            >
+              <SidebarToggleIcon
+                size={22}
+                collapsed={collapsed}
+                className="shrink-0"
+              />
             </Sidebar.RailItem>
           )}
           <Tooltip>

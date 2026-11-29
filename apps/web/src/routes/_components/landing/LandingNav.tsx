@@ -1,5 +1,3 @@
-"use client";
-
 import { SignInButton, SignUpButton } from "@clerk/react";
 import { Button, SiteHeader } from "@vvedantb/ui";
 import { EVA_GITHUB_URL, LANDING_NAV_LINKS } from "./landingContent";

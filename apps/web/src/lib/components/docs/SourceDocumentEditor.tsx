@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import { useMutation } from "convex/react";

@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Spinner, toast, WebPreviewNavigationButton } from "@vvedantb/ui";
 import { IconListTree } from "@tabler/icons-react";

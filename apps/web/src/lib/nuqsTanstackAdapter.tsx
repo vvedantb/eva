@@ -1,5 +1,3 @@
-"use client";
-
 import { startTransition } from "react";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import {

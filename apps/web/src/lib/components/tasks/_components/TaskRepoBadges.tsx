@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Doc } from "@eva/backend";
 import { SessionRepoBadges } from "@/routes/_repo/$owner/$repo/sessions/_components/SessionRepoBadges";

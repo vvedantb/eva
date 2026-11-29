@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import type { Id } from "@eva/backend";
 import { IconAlertTriangle } from "@tabler/icons-react";

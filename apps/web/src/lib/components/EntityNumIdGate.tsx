@@ -1,5 +1,3 @@
-"use client";
-
 import { Spinner } from "@vvedantb/ui";
 import { Navigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";

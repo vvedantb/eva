@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect } from "react";
 import { usePromptInputController } from "@vvedantb/ui";
 import { usePendingPreviewSnapshots } from "@/lib/contexts/PendingPreviewSnapshotsContext";

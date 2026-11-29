@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useSyncExternalStore } from "react";
 import { useConvexConnectionState } from "convex/react";
 import { toast } from "@vvedantb/ui";

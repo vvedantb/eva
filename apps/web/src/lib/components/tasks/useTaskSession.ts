@@ -1,5 +1,3 @@
-"use client";
-
 import type { Doc, Id } from "@eva/backend";
 import { useOwnedSession } from "@/lib/components/sandbox/useOwnedSession";
 

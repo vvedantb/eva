@@ -1,5 +1,3 @@
-"use client";
-
 import { Tooltip, TooltipTrigger, TooltipContent } from "@vvedantb/ui";
 import type { ProjectStage, ProjectStatus } from "@eva/shared/projectStatus";
 import { projectArchivedShare } from "@eva/shared/projectView";

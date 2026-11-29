@@ -1,5 +1,3 @@
-"use client";
-
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import {
   fittedPreviewContainStyle,

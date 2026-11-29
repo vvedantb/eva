@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect } from "react";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";

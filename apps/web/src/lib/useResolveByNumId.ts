@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useRouterState } from "@tanstack/react-router";
 import { api } from "@eva/backend";

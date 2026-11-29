@@ -1,5 +1,3 @@
-"use client";
-
 import { useSyncExternalStore } from "react";
 import { cn } from "@eva/ui";
 import { DOCK_MOTION_EVENT, useWebPreview } from "@vvedantb/ui";

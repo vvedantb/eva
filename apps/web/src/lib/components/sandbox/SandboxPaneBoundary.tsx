@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { Button, ErrorBoundary } from "@vvedantb/ui";
 import { IconAlertTriangle } from "@tabler/icons-react";

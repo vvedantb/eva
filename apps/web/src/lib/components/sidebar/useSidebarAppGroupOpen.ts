@@ -1,5 +1,3 @@
-"use client";
-
 import { useLocalStorage } from "usehooks-ts";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@eva/backend";

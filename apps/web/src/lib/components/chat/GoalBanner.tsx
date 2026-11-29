@@ -1,5 +1,3 @@
-"use client";
-
 import { Badge, Button, Spinner, tokenTransition } from "@vvedantb/ui";
 import type { AgentGoal } from "@eva/backend";
 import { IconTargetArrow, IconX } from "@tabler/icons-react";

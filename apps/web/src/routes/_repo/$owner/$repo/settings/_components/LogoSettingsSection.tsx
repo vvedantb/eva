@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { patchLoadedQuery } from "@vvedantb/server";

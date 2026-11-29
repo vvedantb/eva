@@ -1,5 +1,3 @@
-"use client";
-
 import { useId, useState } from "react";
 import type { Id } from "@eva/backend";
 import {

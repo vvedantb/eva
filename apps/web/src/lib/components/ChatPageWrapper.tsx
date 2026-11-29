@@ -1,5 +1,3 @@
-"use client";
-
 import { IconArchive } from "@tabler/icons-react";
 import { cn } from "@eva/ui";
 import { buttonTrackClass, tokenTransition } from "@vvedantb/ui";

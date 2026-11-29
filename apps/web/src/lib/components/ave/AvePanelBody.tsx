@@ -1,5 +1,3 @@
-"use client";
-
 import { AveChat } from "@/lib/components/ave/AveChat";
 
 /**

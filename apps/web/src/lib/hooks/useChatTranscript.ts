@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { api } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";

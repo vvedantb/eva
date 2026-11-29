@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
 import type { Id, RecapWalkthroughStep } from "@eva/backend";
 import { cn } from "@eva/ui";

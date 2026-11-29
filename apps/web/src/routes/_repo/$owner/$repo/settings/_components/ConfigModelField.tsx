@@ -1,5 +1,3 @@
-"use client";
-
 import type { AIModel, StoredModelTraits } from "@eva/backend";
 import type { useAvailableAiModels } from "@/lib/hooks/useAvailableAiModels";
 import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";

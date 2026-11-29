@@ -1,5 +1,3 @@
-﻿"use client";
-
 import { AnimatePresence, m } from "motion/react";
 import { cn } from "@eva/ui";
 import {

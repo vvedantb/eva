@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import type { Id } from "@eva/backend";
 import { toast, useRequestConfirm } from "@vvedantb/ui";

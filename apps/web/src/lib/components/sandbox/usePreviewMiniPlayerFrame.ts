@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { useLocalStorage } from "usehooks-ts";
 import { z } from "zod";

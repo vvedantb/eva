@@ -1,5 +1,3 @@
-"use client";
-
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import type { Id } from "@eva/backend";
 import { EntityContextUsage } from "@/lib/components/context-usage";

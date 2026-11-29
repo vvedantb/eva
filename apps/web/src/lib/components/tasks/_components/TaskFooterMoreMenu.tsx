@@ -1,5 +1,3 @@
-"use client";
-
 import { taskCanResolveConflicts } from "@eva/shared";
 import type { ReactNode } from "react";
 import {

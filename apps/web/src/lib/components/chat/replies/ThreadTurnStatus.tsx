@@ -1,5 +1,3 @@
-"use client";
-
 import { threadTurnStatusText } from "@eva/shared";
 import { TypingDots } from "@/lib/components/chat/TypingIndicator";
 

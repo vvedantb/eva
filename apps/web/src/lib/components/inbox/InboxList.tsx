@@ -1,5 +1,3 @@
-"use client";
-
 import { Button, CenteredSpinner, EmptyState } from "@vvedantb/ui";
 import { IconArrowLeft, IconHistory, IconInbox } from "@tabler/icons-react";
 import type { Id } from "@eva/backend";

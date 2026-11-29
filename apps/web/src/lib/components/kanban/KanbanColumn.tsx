@@ -1,5 +1,3 @@
-"use client";
-
 import { cn } from "@eva/ui";
 import { Badge, KanbanBoard } from "@vvedantb/ui";
 import { useCallback, type ReactNode, type RefCallback } from "react";

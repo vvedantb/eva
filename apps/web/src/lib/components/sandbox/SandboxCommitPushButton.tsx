@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useAction } from "convex/react";
 import type { FunctionArgs } from "convex/server";

@@ -1,5 +1,3 @@
-"use client";
-
 import { useLocation, useMatches, useRouterState } from "@tanstack/react-router";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { useUser } from "@clerk/react";
@@ -27,6 +25,7 @@ import { useSidebarPeek } from "@/lib/components/sidebar/useSidebarPeek";
 import { useSidebarRepoData } from "@/lib/components/sidebar/useSidebarRepoData";
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
+import { useSidebarHoverPin } from "@/lib/hooks/useSidebarHoverPin";
 import { cn } from "@eva/ui";
 import { useThemeContext } from "@/lib/contexts/useThemeContext";
 import { usePageTitle } from "@/lib/contexts/PageTitleContext";
@@ -52,6 +51,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
     setMobileOpen,
     setSessionsNavMode,
   } = useSidebar();
+  const hoverPin = useSidebarHoverPin();
   const { peeking, previewPath, peekProps } = useSidebarPeek();
   const previewing = collapsed && peeking && previewPath !== null;
   const panelPathname = previewing ? previewPath : pathname;
@@ -152,7 +152,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
         />
         <ShellSidebar.Backdrop />
         <ShellSidebar.Aside
-          {...(collapsed ? peekProps : {})}
+          {...(hoverPin && collapsed ? peekProps : {})}
           className={cn(collapsed && peeking && "md:shadow-2xl")}
         >
           <RepoRail

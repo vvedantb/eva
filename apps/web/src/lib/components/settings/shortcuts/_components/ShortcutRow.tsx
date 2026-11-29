@@ -1,5 +1,3 @@
-"use client";
-
 import { Button, SettingsToggleRow } from "@vvedantb/ui";
 import { type Hotkey } from "@tanstack/react-hotkeys";
 import { ShortcutRecorder } from "@/lib/components/settings/shortcuts/_components/ShortcutRecorder";

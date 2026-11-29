@@ -1,5 +1,3 @@
-"use client";
-
 import { cn } from "@eva/ui";
 import type { ProjectStatus } from "@eva/shared/projectStatus";
 import { projectStatusSegments } from "@eva/shared/projectView";

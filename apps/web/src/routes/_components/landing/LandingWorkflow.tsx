@@ -1,5 +1,3 @@
-"use client";
-
 import { IconArrowDownRight } from "@tabler/icons-react";
 import { cn } from "@eva/ui";
 import { LANDING_PILLARS } from "./landingContent";

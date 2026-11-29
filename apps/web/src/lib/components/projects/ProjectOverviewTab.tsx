@@ -1,5 +1,3 @@
-"use client";
-
 import type { Id } from "@eva/backend";
 import { ProjectDescription } from "./ProjectDescription";
 import { ProjectFieldsPanel } from "./ProjectFieldsPanel";

@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { cn } from "@eva/ui";
 import { Markdown, RelativeDateTime } from "@vvedantb/ui";

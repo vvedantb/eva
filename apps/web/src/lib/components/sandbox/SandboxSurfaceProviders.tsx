@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { OpenSandboxFileProvider } from "@/lib/contexts/OpenSandboxFileContext";
 import { PendingPreviewSnapshotsProvider } from "@/lib/contexts/PendingPreviewSnapshotsContext";

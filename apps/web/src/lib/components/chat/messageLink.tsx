@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef } from "react";
 import { useQueryState } from "nuqs";
 import { useStickToBottomContext } from "use-stick-to-bottom";

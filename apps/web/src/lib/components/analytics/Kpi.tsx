@@ -1,5 +1,3 @@
-"use client";
-
 import { Children, type ReactNode } from "react";
 import { m } from "motion/react";
 import { cn } from "@eva/ui";

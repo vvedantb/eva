@@ -1,5 +1,3 @@
-"use client";
-
 import { cn } from "@eva/ui";
 
 /** `+n −m` in mono, green and red — the diffstat t3code puts on every row. */

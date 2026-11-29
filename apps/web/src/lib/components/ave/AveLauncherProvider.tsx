@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { AveLauncherProviderContext } from "@/lib/components/ave/AveLauncherContext";

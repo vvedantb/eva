@@ -1,5 +1,3 @@
-"use client";
-
 import { lazy, Suspense } from "react";
 import { m } from "motion/react";
 import { tokenTransition, Spinner } from "@vvedantb/ui";

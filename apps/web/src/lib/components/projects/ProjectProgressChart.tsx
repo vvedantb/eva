@@ -1,5 +1,3 @@
-"use client";
-
 import { Suspense, use, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useNavigate } from "@tanstack/react-router";

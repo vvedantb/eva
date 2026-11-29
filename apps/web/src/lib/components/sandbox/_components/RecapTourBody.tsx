@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import {
   INCOMPLETE_PR_RECAP_MESSAGE,

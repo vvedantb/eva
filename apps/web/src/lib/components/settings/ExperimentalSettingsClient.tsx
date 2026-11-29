@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery, useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { api } from "@eva/backend";
@@ -44,6 +42,12 @@ const FLAG_GROUPS: FlagGroup[] = [
         title: "Chrome-style session tabs",
         description:
           "Use horizontal tabs grouped by app. Archived and merged PRs move into an Archived menu.",
+      },
+      {
+        key: "sidebarHoverPin",
+        title: "Pin or hover sidebar",
+        description:
+          "Pin the sidebar panel, or unpin it to open it on hover. Hovering a rail tile shows that tile's panel.",
       },
       {
         key: "blurPid",

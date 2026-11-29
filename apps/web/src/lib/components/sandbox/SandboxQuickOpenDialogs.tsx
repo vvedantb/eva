@@ -1,5 +1,3 @@
-"use client";
-
 import { useDeferredValue, useState, type ComponentType } from "react";
 import { formatForDisplay } from "@tanstack/react-hotkeys";
 import { useNavigate } from "@tanstack/react-router";

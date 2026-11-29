@@ -1,5 +1,3 @@
-"use client";
-
 import { useLocalStorage } from "usehooks-ts";
 
 const CLOSED_SESSION_TABS_KEY = "eva:session-tabs:closed";

@@ -1,5 +1,3 @@
-"use client";
-
 import { useLocalStorage } from "usehooks-ts";
 import {
   SIDE_PANEL_RAIL_LABELLED_WIDTH_PX,

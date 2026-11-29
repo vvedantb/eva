@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { queuePanelLabel } from "@eva/shared";
 import { useMutation } from "convex/react";

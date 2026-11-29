@@ -1,5 +1,3 @@
-"use client";
-
 import { useQueries } from "convex/react";
 import { IconRobot } from "@tabler/icons-react";
 import {

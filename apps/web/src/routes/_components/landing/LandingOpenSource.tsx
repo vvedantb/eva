@@ -1,5 +1,3 @@
-"use client";
-
 import { IconArrowRight, IconBrandGithub } from "@tabler/icons-react";
 import { cn } from "@eva/ui";
 import { Button } from "@vvedantb/ui";

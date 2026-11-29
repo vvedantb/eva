@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
 import type { Layout, PanelSize } from "react-resizable-panels";
 import { useLocalStorage } from "usehooks-ts";

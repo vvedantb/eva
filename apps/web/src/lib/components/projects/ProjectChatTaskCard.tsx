@@ -1,5 +1,3 @@
-"use client";
-
 import type { Id } from "@eva/backend";
 import { projectChatTaskCard } from "@eva/shared/projectView";
 import { ListRow } from "@vvedantb/ui";

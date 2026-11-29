@@ -1,5 +1,3 @@
-"use client";
-
 import { PageHeaderBar } from "@vvedantb/ui";
 
 export interface PageHeaderProps {

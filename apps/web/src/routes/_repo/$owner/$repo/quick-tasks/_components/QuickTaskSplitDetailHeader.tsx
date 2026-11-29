@@ -1,5 +1,3 @@
-"use client";
-
 import type { Id } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { QuickTaskHeaderTitleSlot } from "@/lib/components/quick-tasks/QuickTaskHeaderActionsSlot";

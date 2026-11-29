@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, type MouseEventHandler } from "react";
 import { api, type Id } from "@eva/backend";
 import {

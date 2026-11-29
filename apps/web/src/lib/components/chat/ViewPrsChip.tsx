@@ -1,5 +1,3 @@
-"use client";
-
 import type { PrOwnerRef } from "@eva/backend";
 import {
   Button,

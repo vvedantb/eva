@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, type FormEvent } from "react";
 import { useAction, useMutation } from "convex/react";
 import { m } from "motion/react";

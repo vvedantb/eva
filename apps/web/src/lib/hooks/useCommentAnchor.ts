@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef } from "react";
 import { useQueryState } from "nuqs";
 import { COMMENT_ANCHOR_PARAM } from "@eva/backend";

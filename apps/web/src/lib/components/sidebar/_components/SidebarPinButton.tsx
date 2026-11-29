@@ -1,7 +1,6 @@
-"use client";
-
 import { IconPin, IconPinFilled } from "@tabler/icons-react";
 import { Button } from "@vvedantb/ui";
+import { useSidebarHoverPin } from "@/lib/hooks/useSidebarHoverPin";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 
 /**
@@ -10,7 +9,9 @@ import { useSidebar } from "@/lib/contexts/SidebarContext";
  * the sidebar is a drawer.
  */
 export function SidebarPinButton() {
+  const enabled = useSidebarHoverPin();
   const { collapsed, setCollapsed } = useSidebar();
+  if (!enabled) return null;
   const pinned = !collapsed;
   const Icon = pinned ? IconPinFilled : IconPin;
   return (

@@ -1,5 +1,3 @@
-"use client";
-
 import { LandingTaskDetailMock } from "../LandingTaskDetailMock";
 import { LANDING_AGENTS } from "./landingContent";
 import { LandingReveal } from "./LandingPrimitives";
