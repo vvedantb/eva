@@ -16,7 +16,7 @@ import {
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useAction } from "convex/react";
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import { Text, View, type TextInput } from "react-native";
 import { usePendingLineComments } from "@/diff/prDiffStore";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
@@ -74,7 +74,7 @@ export function ReviewComposer({
   const [event, setEvent] = useState<ReviewEvent>("COMMENT");
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const field = useRef<TextInput>(null);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
   const activeMode: ComposerMode = isOpen ? mode : "comment";
   const body = activeMode === "comment" ? commentBody : reviewBody;
   const trimmed = body.trim();
