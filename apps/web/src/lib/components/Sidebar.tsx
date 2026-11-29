@@ -23,9 +23,11 @@ import {
   parseSidebarRepoRoute,
 } from "@/lib/components/sidebar/sidebarPanelState";
 import { SIDEBAR_RESIZE } from "@/lib/components/sidebar/shellLayout";
+import { useSidebarPeek } from "@/lib/components/sidebar/useSidebarPeek";
 import { useSidebarRepoData } from "@/lib/components/sidebar/useSidebarRepoData";
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
+import { cn } from "@eva/ui";
 import { useThemeContext } from "@/lib/contexts/useThemeContext";
 import { usePageTitle } from "@/lib/contexts/PageTitleContext";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
@@ -50,6 +52,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
     setMobileOpen,
     setSessionsNavMode,
   } = useSidebar();
+  const { peeking, peekProps } = useSidebarPeek();
   const { pageTitle } = usePageTitle();
   const routeTitle = useMatches({
     select: (matches) =>
@@ -136,7 +139,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
         isDesktop={isDesktop}
         mobileOpen={mobileOpen}
         onMobileOpenChange={setMobileOpen}
-        collapsed={collapsed}
+        collapsed={collapsed && !peeking}
         panelHidden={!showSidePanel}
       >
         <SidebarMobileHeader
@@ -145,7 +148,10 @@ export function Sidebar({ children }: { children: ReactNode }) {
           onToggleTheme={toggleTheme}
         />
         <ShellSidebar.Backdrop />
-        <ShellSidebar.Aside>
+        <ShellSidebar.Aside
+          {...(collapsed ? peekProps : {})}
+          className={cn(collapsed && peeking && "md:shadow-2xl")}
+        >
           <RepoRail
             repos={repos ?? []}
             currentOwner={railRoute.owner}

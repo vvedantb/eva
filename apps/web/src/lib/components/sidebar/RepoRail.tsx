@@ -12,7 +12,6 @@ import {
   IconEva,
   InboxArrowIcon,
   SearchIcon,
-  SidebarToggleIcon,
   TerminalIcon,
   ContextMenu,
   ContextMenuContent,
@@ -154,7 +153,7 @@ function RepoRailView({
   activeSessionCount,
   activeSandboxCounts,
 }: RepoRailViewProps) {
-  const { collapsed, setCollapsed, setSessionsNavMode } = useSidebar();
+  const { setSessionsNavMode } = useSidebar();
   const { openSearch } = useSearch();
   const simpleView = useSimpleView();
   const homeActive =
@@ -360,17 +359,6 @@ function RepoRailView({
               </Link>
             </Sidebar.RailItem>
           )}
-          <Sidebar.RailItem
-            {...shellDockTileProps}
-            label={collapsed ? "Show sidebar" : "Hide sidebar"}
-            onClick={() => setCollapsed(!collapsed)}
-          >
-            <SidebarToggleIcon
-              size={22}
-              collapsed={collapsed}
-              className="shrink-0"
-            />
-          </Sidebar.RailItem>
           <Tooltip>
             <TooltipTrigger asChild>
               <Sidebar.RailItem
