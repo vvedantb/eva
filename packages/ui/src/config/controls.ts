@@ -78,13 +78,6 @@ export const controlsConfig = {
       root: "peer relative size-4 shrink-0 cursor-pointer rounded-[6px] border border-input bg-card motion-press active:scale-[0.9] before:absolute before:inset-[-12px] before:content-[''] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
     },
   },
-  Switch: {
-    classes: {
-      root: "peer relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border border-transparent motion-press before:absolute before:inset-[-8px] before:content-[''] active:scale-[0.96] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/45 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=unchecked]:bg-muted",
-      thumb:
-        "pointer-events-none block size-5 rounded-full bg-white shadow-sm t-switch-thumb data-[state=checked]:translate-x-[18px] data-[state=checked]:bg-primary-foreground data-[state=unchecked]:translate-x-0.5",
-    },
-  },
   Slider: {
     classes: {
       root: "relative flex min-h-8 w-full cursor-pointer touch-none select-none items-center overflow-visible t-slider data-disabled:cursor-not-allowed data-disabled:opacity-50",
