@@ -117,7 +117,7 @@ export function RepoSetupClient({
     } catch (err) {
       const reason = userFacingErrorMessage(
         err instanceof Error ? err : null,
-        "Try again.",
+        "Something went wrong.",
       );
       setFailures((prev) => ({ ...prev, [key]: reason }));
       if (rootDirectory) toast.error(`Couldn't add ${key}. ${reason}`);
