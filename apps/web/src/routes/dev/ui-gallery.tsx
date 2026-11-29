@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { UiConfigProvider } from "@vvedantb/ui";
 import { z } from "zod";
 import { useThemeMode } from "@/lib/hooks/useThemeMode";
 import { FeedbackSection } from "./_components/ui-gallery/FeedbackSection";
@@ -60,6 +61,7 @@ const SECTIONS: Record<(typeof SECTION_NAMES)[number], () => ReactNode> = {
 const searchSchema = z.object({
   section: z.enum(SECTION_NAMES).catch("feedback"),
   theme: z.enum(["light", "dark"]).catch("light"),
+  config: z.enum(["eva", "package"]).catch("eva"),
 });
 
 export const Route = createFileRoute("/dev/ui-gallery")({
@@ -81,7 +83,7 @@ function useGalleryTheme(theme: "light" | "dark") {
 }
 
 function UiGalleryPage() {
-  const { section, theme } = Route.useSearch();
+  const { section, theme, config } = Route.useSearch();
   useGalleryTheme(theme);
   const Section = SECTIONS[section];
   return (
@@ -90,10 +92,16 @@ function UiGalleryPage() {
       data-ui-gallery={section}
     >
       <h1 className="mb-6 font-mono text-xs text-muted-foreground">
-        ui-gallery / {section} / {theme}
+        ui-gallery / {section} / {theme} / {config}
       </h1>
       <div className="flex flex-col gap-10">
-        <Section />
+        {config === "package" ? (
+          <UiConfigProvider config={{}}>
+            <Section />
+          </UiConfigProvider>
+        ) : (
+          <Section />
+        )}
       </div>
     </div>
   );
