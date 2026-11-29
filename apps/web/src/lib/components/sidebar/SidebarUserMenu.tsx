@@ -16,7 +16,7 @@ import {
   railTileClass,
   railTileStateClass,
 } from "@vvedantb/ui";
-import { useClerk } from "@clerk/clerk-react";
+import { useClerk } from "@clerk/react";
 import { UserInitials } from "@eva/shared/user-initials";
 import {
   IconUserCog,

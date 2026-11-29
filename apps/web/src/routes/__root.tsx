@@ -3,7 +3,7 @@ import {
   Outlet,
   useRouterState,
 } from "@tanstack/react-router";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "@clerk/react";
 import { NuqsAdapter } from "@/lib/nuqsTanstackAdapter";
 import { Analytics } from "@vercel/analytics/react";
 import { TooltipProvider } from "@vvedantb/ui";

@@ -1,6 +1,6 @@
 "use client";
 
-import { SignUpButton } from "@clerk/clerk-react";
+import { SignUpButton } from "@clerk/react";
 import { IconArrowRight, IconBrandGithub } from "@tabler/icons-react";
 import { Button } from "@vvedantb/ui";
 import { EVA_GITHUB_URL } from "./landingContent";

@@ -202,7 +202,7 @@ export default defineConfig({
       "convex-helpers",
       "@tanstack/react-router",
       "@tanstack/react-query",
-      "@clerk/clerk-react",
+      "@clerk/react",
       "@tiptap/react",
       "@tiptap/core",
       "@convex-dev/prosemirror-sync",
