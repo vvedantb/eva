@@ -77,16 +77,12 @@ export const overlaysConfig = {
     collisionPadding: 8,
     classes: {
       trigger: "cursor-pointer",
-      content: `z-50 w-72 max-sm:max-w-[calc(100vw-2rem)] max-sm:max-h-[85dvh] max-sm:overflow-y-auto max-sm:scrollbar bg-popover/95 p-4 text-popover-foreground backdrop-blur-md smooth-shadow-ring-lg outline-hidden rounded-surface ${triggerZoomAnimateClass}`,
     },
   },
   HoverCard: {
     openDelay: HOVER_CARD_OPEN_DELAY_MS,
     closeDelay: HOVER_CARD_CLOSE_DELAY_MS,
     portal: true,
-    classes: {
-      content: `z-50 w-64 max-sm:max-w-[calc(100vw-2rem)] max-sm:max-h-[85dvh] max-sm:overflow-y-auto max-sm:scrollbar bg-popover/95 p-4 text-popover-foreground backdrop-blur-md smooth-shadow-ring-lg outline-hidden rounded-surface ${floatingMotionClass} origin-(--radix-hover-card-content-transform-origin)`,
-    },
   },
   Tooltip: {
     delayDuration: TOOLTIP_DELAY_MS,
