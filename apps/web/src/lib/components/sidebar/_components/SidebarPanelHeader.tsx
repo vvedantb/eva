@@ -7,6 +7,7 @@ import { RepoLogo } from "@/lib/components/RepoLogo";
 import { cn } from "@eva/ui";
 import { Button, tokenTransition } from "@vvedantb/ui";
 import { AutomationsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/AutomationsSidebarOptionsMenu";
+import { SidebarPinButton } from "@/lib/components/sidebar/_components/SidebarPinButton";
 import { SessionsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/SessionsSidebarOptionsMenu";
 import { type ContextSidebarMode } from "@/lib/components/sidebar/contextSidebarModes";
 import {
@@ -128,6 +129,7 @@ function FlatPanelHeaderContent({
         {flags.showGlobalAutomationsPanel ? (
           <AutomationsSidebarOptionsMenu />
         ) : null}
+        <SidebarPinButton />
         <Button
           shape="rounded"
           size="icon-sm"
@@ -173,6 +175,7 @@ function ContextPanelHeaderContent({
       </span>
       <div className="relative z-10 ml-auto flex shrink-0 items-center">
         {headerAction}
+        <SidebarPinButton />
         <Button
           shape="rounded"
           size="icon-sm"
@@ -235,6 +238,7 @@ function RepoIdentityHeaderContent({
         </div>
       ) : null}
 
+      <SidebarPinButton />
       <Button
         shape="rounded"
         size="icon"
