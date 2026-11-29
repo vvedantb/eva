@@ -116,58 +116,6 @@
   @apply ui-surface p-5 md:p-6;
 }
 
-@utility t-tabs-pill {
-  /* transitions.dev — tabs sliding pill. Carries the active tab's card
-   * background (bg-card via the span) so it glides between tabs
-   * instead of the background snapping. */
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 0;
-  width: 0;
-  transform: translate(0);
-  /* Position is `translate(x, y)` so the pill can slide in a row or a column.
-   * `width`/`height` stay — the pill has to match the tab it lands on, and
-   * scaling a rounded rect instead would distort the corner radius. */
-  transition:
-    transform var(--tabs-dur) var(--tabs-ease),
-    width var(--tabs-dur) var(--tabs-ease),
-    height var(--tabs-dur) var(--tabs-ease);
-  z-index: 0;
-  pointer-events: none;
-  will-change: transform, width, height;
-}
-
-@utility t-accordion-content {
-  /* Radix measures the collapsed panel and publishes its height as a CSS var;
-   * the keyframes run between 0 and that measured height. Enter and exit are
-   * the same path reversed, so a panel closes back the way it opened.
-   * `height` is not a compositor property, but it is the one that has to
-   * change — a transform would squash or clip the content instead of
-   * revealing it. */
-  overflow: hidden;
-  &[data-state="open"] {
-    animation: t-accordion-down var(--motion-base) var(--motion-ease-out);
-  }
-  &[data-state="closed"] {
-    animation: t-accordion-up var(--motion-base) var(--motion-ease-out);
-  }
-}
-
-@utility t-collapsible-content {
-  /* Same mechanism as `t-accordion-content`, against the collapsible
-   * primitive's own measured-height var. Kept separate rather than shared
-   * because the two Radix primitives publish different var names, and a
-   * collapsible panel is not always inside an accordion. */
-  overflow: hidden;
-  &[data-state="open"] {
-    animation: t-collapsible-down var(--motion-base) var(--motion-ease-out);
-  }
-  &[data-state="closed"] {
-    animation: t-collapsible-up var(--motion-base) var(--motion-ease-out);
-  }
-}
-
 @utility t-anchor-flash {
   /* Marks the one comment a notification click-through was aimed at, once the
    * page has scrolled it into view. Deliberately a fire-and-forget animation
@@ -206,21 +154,6 @@
     margin-top: -16px;
     line-height: 0;
   }
-}
-
-@utility t-slider-thumb {
-  /* Always a white raised disc, matching the mock in every theme. A dark ring
-     plus drop shadow is what keeps the circle readable when primary is
-     near-white (zinc) or the empty track is light — theme fill tokens vanish
-     on one side of the thumb. Uses Tailwind's shadow CSS variables so the
-     focus ring still composes. */
-  background-color: #fff;
-  --tw-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.16), 0 1px 2px rgb(0 0 0 / 0.18),
-    0 3px 8px rgb(0 0 0 / 0.14);
-  box-shadow:
-    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
-    var(--tw-shadow);
 }
 
 @utility media-outline {

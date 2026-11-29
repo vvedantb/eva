@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { IconClock } from "@tabler/icons-react";
 import { taskScheduledAt, type Doc, type Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { Badge } from "@vvedantb/ui";
+import { cn, Badge } from "@vvedantb/ui";
 import dayjs from "@eva/shared/dates";
 import { MobilePaneSwitcher } from "@/lib/components/MobilePaneSwitcher";
 import { TaskHeader } from "./_components/TaskHeader";

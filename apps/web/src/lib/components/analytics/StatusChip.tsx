@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { type Icon as TablerIcon } from "@tabler/icons-react";
 
 type StatusTone = "top" | "positive" | "warning" | "risk" | "neutral";

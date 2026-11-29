@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
-import { cn } from "@eva/ui";
 import {
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,

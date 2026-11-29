@@ -1,9 +1,9 @@
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
 import { compactRelativeTime } from "@eva/shared/dates";
 import type { ProjectTaskView } from "@eva/shared/projectView";
 import { IconLock } from "@tabler/icons-react";
 import {
+  cn,
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,

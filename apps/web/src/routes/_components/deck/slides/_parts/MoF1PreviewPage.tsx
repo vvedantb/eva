@@ -1,6 +1,6 @@
 import { IconSearch } from "@tabler/icons-react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { useDeckStep } from "../../_components/DeckPrimitives";
 import { BRAND, DUR, EASE, LEAVE, Pulse } from "../../_components/motion";
 

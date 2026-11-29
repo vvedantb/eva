@@ -1,4 +1,4 @@
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import type { GitStatus } from "@pierre/trees";
 
 const STATUS_META: Record<GitStatus, { label: string; className: string }> = {

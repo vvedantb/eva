@@ -1,7 +1,7 @@
 import { Children, Fragment, isValidElement } from "react";
 import type { ReactNode } from "react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { MotionCueContext, useMotionCue } from "../deckContext";
 import { ACCENT_SHEEN_LEAD, Accent, AccentText } from "../DeckAccent";
 import type { AccentSlice } from "../DeckAccent";

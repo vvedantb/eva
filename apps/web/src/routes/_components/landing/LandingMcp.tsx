@@ -1,6 +1,6 @@
 import { IconArrowRight, IconBrowser, IconCheck } from "@tabler/icons-react";
 import { m, type Variants } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { LANDING_MCP_CALLS, LANDING_MCP_CARDS } from "./landingContent";
 import {
   LANDING_CARD,

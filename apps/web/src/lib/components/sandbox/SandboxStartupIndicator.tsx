@@ -1,5 +1,4 @@
-import { cn } from "@eva/ui";
-import { Shimmer, Spinner } from "@vvedantb/ui";
+import { cn, Shimmer, Spinner } from "@vvedantb/ui";
 
 /**
  * One line for the whole sandbox startup run: the Eva mark tracing itself

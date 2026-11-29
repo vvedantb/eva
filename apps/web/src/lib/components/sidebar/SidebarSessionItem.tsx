@@ -1,7 +1,7 @@
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,

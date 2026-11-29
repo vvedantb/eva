@@ -1,5 +1,5 @@
-import { cn } from "@eva/ui";
 import {
+  cn,
   CollapsibleUserMessageBody,
   formatModelDisplayLabel,
   Message as AIMessage,

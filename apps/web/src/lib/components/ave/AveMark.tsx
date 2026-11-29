@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import type { AveLogoState } from "@/lib/components/ave/aveLogoState";
 import {
   EVA_DISC_STAR_BOTTOM_POINTS,

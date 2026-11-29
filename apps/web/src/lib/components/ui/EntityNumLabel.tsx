@@ -1,4 +1,4 @@
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { formatEntityNumLabel } from "@eva/shared";
 
 export function EntityNumLabel({

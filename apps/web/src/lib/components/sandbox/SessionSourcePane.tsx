@@ -1,6 +1,5 @@
 import { Slot } from "@radix-ui/react-slot";
-import { cn } from "@eva/ui";
-import { CenteredSpinner, MarqueeOnHover } from "@vvedantb/ui";
+import { cn, CenteredSpinner, MarqueeOnHover } from "@vvedantb/ui";
 import { Link } from "@tanstack/react-router";
 import { useQueryState } from "nuqs";
 import {

@@ -7,7 +7,7 @@ import { SHELL_VIEWPORT_ROUTE_CLASS } from "@/lib/components/sidebar/shellLayout
 import { RepoProvider, RepoGate } from "@/lib/contexts/RepoContext";
 import { LiveCursors } from "@/lib/components/LiveCursors";
 import { IS_EMBEDDED } from "@/lib/embed/embedded";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 
 export const Route = createFileRoute("/_repo/$owner/$repo")({
   component: RepoLayoutInner,

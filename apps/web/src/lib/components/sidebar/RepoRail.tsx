@@ -3,9 +3,9 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
 import { IconPencil } from "@tabler/icons-react";
 import {
+  cn,
   AutomationIcon,
   IconEva,
   InboxArrowIcon,

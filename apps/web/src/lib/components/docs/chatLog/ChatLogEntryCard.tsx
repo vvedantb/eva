@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { cn } from "@eva/ui";
-import { Markdown } from "@vvedantb/ui";
+import { cn, Markdown } from "@vvedantb/ui";
 import { IconChevronRight } from "@tabler/icons-react";
 import {
   CHAT_LOG_KIND_LABELS,

@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import {
+  cn,
   AppShell,
   Sidebar as ShellSidebar,
   useMediaQuery,
@@ -26,7 +27,6 @@ import { useSidebarRepoData } from "@/lib/components/sidebar/useSidebarRepoData"
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useSidebarHoverPin } from "@/lib/hooks/useSidebarHoverPin";
-import { cn } from "@eva/ui";
 import { useThemeContext } from "@/lib/contexts/useThemeContext";
 import { usePageTitle } from "@/lib/contexts/PageTitleContext";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";

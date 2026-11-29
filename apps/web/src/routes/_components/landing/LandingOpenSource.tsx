@@ -1,6 +1,5 @@
 import { IconArrowRight, IconBrandGithub } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { Button } from "@vvedantb/ui";
+import { cn, Button } from "@vvedantb/ui";
 import { BrandMark } from "./BrandMark";
 import {
   EVA_GITHUB_URL,

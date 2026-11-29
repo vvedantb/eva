@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
-import { cn } from "@eva/ui";
-import { Badge, RelativeDateTime } from "@vvedantb/ui";
+import { cn, Badge, RelativeDateTime } from "@vvedantb/ui";
 import { IconMessage } from "@tabler/icons-react";
 import { inboxNewCountLabel, joinInboxLine } from "@eva/shared/inbox";
 import { RepoLogo } from "@/lib/components/RepoLogo";

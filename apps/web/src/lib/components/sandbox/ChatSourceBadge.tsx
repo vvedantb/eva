@@ -5,8 +5,7 @@ import {
   type Icon,
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import { cn } from "@eva/ui";
-import { LIST_ROW_CONTROL_CLASS } from "@vvedantb/ui";
+import { cn, LIST_ROW_CONTROL_CLASS } from "@vvedantb/ui";
 import {
   chatSourceLabel,
   chatSourceRoute,

@@ -1,5 +1,5 @@
 import { IconDots } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import {
   SESSIONS_LEADING_SLOT,
   SESSIONS_ROW_X,

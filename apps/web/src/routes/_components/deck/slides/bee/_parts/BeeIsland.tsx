@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { m } from "motion/react";
 import type { Transition } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { DUR } from "../../../_components/motion";
 import { BeeLogo } from "./BeeLogo";
 import type { LogoState } from "./BeeLogo";

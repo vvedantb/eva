@@ -4,8 +4,8 @@ import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { Link } from "@tanstack/react-router";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Button,
   Dialog,
   DialogContent,

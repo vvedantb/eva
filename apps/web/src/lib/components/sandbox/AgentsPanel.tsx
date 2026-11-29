@@ -3,8 +3,8 @@ import {
   IconPlayerStop,
   IconRobot,
 } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   ActivityTasks,
   Button,
   Collapsible,

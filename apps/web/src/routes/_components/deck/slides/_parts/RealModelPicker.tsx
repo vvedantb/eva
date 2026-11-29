@@ -9,8 +9,8 @@ import {
   type AIModel,
   type StoredModelTraits,
 } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   findModelOption,
   ModelPickerContent,
   PromptInputSubmit,

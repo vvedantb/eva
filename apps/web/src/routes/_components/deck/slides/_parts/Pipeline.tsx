@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { AnimatePresence, m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { BRAND, Card } from "../../_components/DeckPrimitives";
 import {
   BRAND_GRADIENT,

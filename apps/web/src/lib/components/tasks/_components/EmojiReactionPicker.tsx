@@ -3,8 +3,8 @@ import { QUICK_REACTIONS } from "@eva/shared/taskDetail";
 import { useAction } from "convex/react";
 import { EmojiPicker } from "frimousse";
 import { api } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,

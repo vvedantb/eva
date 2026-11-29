@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
-import { tokenTransition } from "@vvedantb/ui";
+import { cn, tokenTransition } from "@vvedantb/ui";
 import type { LandingFeature } from "./landingContent";
 import { LANDING_PREVIEWS } from "./previews";
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { m, useSpring, useTransform } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import type { AveLogoState } from "@/lib/components/ave/aveLogoState";
 
 const MAX_TRAVEL_PX = 4;
