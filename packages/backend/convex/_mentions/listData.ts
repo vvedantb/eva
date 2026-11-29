@@ -3,7 +3,8 @@ import type { QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { authQuery, hasRepoAccess, isTaskVisibleTo } from "../functions";
 import { archivedProjectIds, entityVisible, filterLiveTasks } from "../numId";
-import { standaloneOnly } from "../_sessions/owner";
+import { takeStandaloneSessions } from "../_sessions/standaloneScan";
+import { pagedReader } from "../_shared/readLimits";
 import { findRepoByPath } from "../_githubRepos/helpers";
 import { OPEN_TASK_STATUSES } from "../validators";
 import { getUserDisplayName } from "@eva/shared/taskDetail";
@@ -110,14 +111,17 @@ export const listData = authQuery({
       });
     }
 
-    const sessions = await ctx.db
-      .query("sessions")
-      .withIndex("by_repo_and_deleted", (q) =>
-        q.eq("repoId", args.repoId).eq("deletedAt", undefined),
-      )
-      .filter(standaloneOnly)
-      .order("desc")
-      .take(MENTION_LIST_CAP);
+    const sessions = await takeStandaloneSessions(
+      (cursor, numItems) =>
+        pagedReader(ctx.db)
+          .query("sessions")
+          .withIndex("by_repo_and_deleted", (q) =>
+            q.eq("repoId", args.repoId).eq("deletedAt", undefined),
+          )
+          .order("desc")
+          .paginate({ cursor, numItems }),
+      MENTION_LIST_CAP,
+    );
     for (const session of sessions) {
       items.push({
         kind: "session",

@@ -4,6 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { authMutation, authQuery, hasRepoAccess } from "./functions";
 import { arenaScenarioFields } from "./validators";
+import { SMALL_SET_LIMIT } from "./_shared/readLimits";
 
 const MAX_TITLE_LENGTH = 200;
 const MAX_INSTRUCTIONS_LENGTH = 4000;
@@ -51,7 +52,7 @@ export const listByDoc = authQuery({
     return await ctx.db
       .query("arenaScenarios")
       .withIndex("by_doc", (q) => q.eq("docId", args.docId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
   },
 });
 
@@ -139,7 +140,7 @@ export const getDraftContext = internalQuery({
     const existing = await ctx.db
       .query("arenaScenarios")
       .withIndex("by_doc", (q) => q.eq("docId", args.docId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     return {
       repoId: doc.repoId,
       title: doc.title,

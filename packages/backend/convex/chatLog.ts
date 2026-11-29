@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { authMutation, authQuery, hasRepoAccess } from "./functions";
+import { SMALL_SET_LIMIT } from "./_shared/readLimits";
 import { chatLogEntryFields, chatLogEntryKindValidator } from "./validators";
 import type { ChatLogEntryKind } from "./validators";
 import {
@@ -390,7 +391,7 @@ export async function recordTurnChange(
   const existing = await ctx.db
     .query("chatLogEntries")
     .withIndex("by_message", (q) => q.eq("messageId", message._id))
-    .collect();
+    .take(SMALL_SET_LIMIT);
   if (existing.some((row) => row.kind === "change")) return;
   const source = await chatSourceFieldsForEntityId(ctx.db, parentId);
   const sourceArg = source ? chatSourceArgFromFields(source) : null;

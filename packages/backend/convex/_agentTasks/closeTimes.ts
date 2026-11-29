@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
 type CloseState = Pick<
   Doc<"agentTasks">,
@@ -62,14 +63,18 @@ export async function backfilledCloseTimes(
 ): Promise<Pick<Doc<"agentTasks">, "shippedAt" | "closedAt"> | null> {
   if (!taskClosed(task) || task.closedAt !== undefined) return null;
   const [activity, prs] = await Promise.all([
-    ctx.db
-      .query("taskActivity")
-      .withIndex("by_task", (q) => q.eq("taskId", task._id))
-      .collect(),
-    ctx.db
-      .query("pullRequests")
-      .withIndex("by_task", (q) => q.eq("owner.taskId", task._id))
-      .collect(),
+    readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("taskActivity")
+        .withIndex("by_task", (q) => q.eq("taskId", task._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
+    readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("pullRequests")
+        .withIndex("by_task", (q) => q.eq("owner.taskId", task._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
   ]);
   const lastStatusTo = (status: string) =>
     activity

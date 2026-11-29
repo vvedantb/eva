@@ -8,6 +8,7 @@ import {
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { getInstallationOctokit } from "../githubAuth";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { buildEvaAutomationUrl } from "../_env/webAppUrl";
 import { extractPrNumber } from "../_github/prUrl";
 import { resolveAutomationDoc } from "./systemAutomations";
@@ -61,13 +62,15 @@ export const getCommentContext = internalQuery({
     if (prNumber === null || !stored || !repo) return null;
     const automation = resolveAutomationDoc(stored);
     const targetUrl = run.targetUrl;
-    const earlier = await ctx.db
-      .query("automationRuns")
-      .withIndex("by_automation_and_targetUrl", (q) =>
-        q.eq("automationId", run.automationId).eq("targetUrl", targetUrl),
-      )
-      .order("desc")
-      .collect();
+    const earlier = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("automationRuns")
+        .withIndex("by_automation_and_targetUrl", (q) =>
+          q.eq("automationId", run.automationId).eq("targetUrl", targetUrl),
+        )
+        .order("desc")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const previous = earlier.find(
       (other) => other._id !== runId && other.commentNodeId !== undefined,
     );

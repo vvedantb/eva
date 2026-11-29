@@ -10,6 +10,13 @@ import {
 import { latestChatMessageId, resolveChatParent } from "./_chat/chatParent";
 import { chatEntityKindValidator } from "./_validators/enums";
 import {
+  READ_PAGE_SIZE,
+  SMALL_SET_LIMIT,
+  WIDE_LIMIT,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
+import {
   callerCanSeeChatSource,
   chatSourceArgFromFields,
   chatSourceFieldsForEntityId,
@@ -44,7 +51,7 @@ export const listForChat = authQuery({
     return await ctx.db
       .query("feedback")
       .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
-      .collect();
+      .take(WIDE_LIMIT);
   },
 });
 
@@ -72,7 +79,7 @@ export const rateTurn = authMutation({
       .withIndex("by_message_and_user", (q) =>
         q.eq("messageId", messageId).eq("userId", ctx.userId),
       )
-      .collect();
+      .take(SMALL_SET_LIMIT);
     const existing = rows.find((row) => row.author === "user");
 
     if (args.sentiment === null) {
@@ -123,10 +130,12 @@ export const rateRecap = authMutation({
       throw new Error("Only your own recap can take feedback.");
     }
     await assertMessageParentAccess(ctx.db, recap.parentId, ctx.userId);
-    const rows = await ctx.db
-      .query("feedback")
-      .withIndex("by_parent", (q) => q.eq("parentId", recap.parentId))
-      .collect();
+    const rows = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("feedback")
+        .withIndex("by_parent", (q) => q.eq("parentId", recap.parentId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const existing = rows.find(
       (row) => row.recapId === recap._id && row.userId === ctx.userId,
     );

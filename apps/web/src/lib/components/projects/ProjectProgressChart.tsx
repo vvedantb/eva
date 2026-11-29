@@ -6,12 +6,14 @@ import { useNavigate } from "@tanstack/react-router";
 import { api, type Id } from "@eva/backend";
 import dayjs from "@eva/shared/dates";
 import {
+  PROJECT_PROGRESS_CLOCK_MS,
   PROJECT_PROGRESS_DAYS,
   progressDayDetail,
   type ProgressTaskName,
 } from "@eva/shared/projectProgress";
 import { hrefToNavigateOptions, toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { useChartAnimation } from "@/lib/components/analytics/chartMotion";
+import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
 
 const chartModules = Promise.all([
   import("react-chartjs-2"),
@@ -154,7 +156,12 @@ export function ProjectProgressChart({
 }) {
   const navigate = useNavigate();
   const [tzOffsetMinutes] = useState(() => new Date().getTimezoneOffset());
-  const chart = useQuery(api.projects.progressChart, { projectId, tzOffsetMinutes });
+  const nowMs = useQuantizedNow(PROJECT_PROGRESS_CLOCK_MS);
+  const chart = useQuery(api.projects.progressChart, {
+    projectId,
+    tzOffsetMinutes,
+    nowMs,
+  });
   const [selected, setSelected] = useState<number | null>(null);
   if (!chart) return null;
   const day = selected === null ? undefined : chart.days[selected];

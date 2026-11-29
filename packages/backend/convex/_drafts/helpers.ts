@@ -5,6 +5,7 @@ import type {
 import { getSessionWithAccess, hasRepoAccess } from "../functions";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import type { Infer } from "convex/values";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { type draftTarget } from "../validators";
 
 type DraftTarget = Infer<typeof draftTarget>;
@@ -20,12 +21,14 @@ async function findTaskCommentDraft(
   taskId: Id<"agentTasks">,
   parentCommentId?: Id<"taskComments">,
 ): Promise<Doc<"drafts"> | null> {
-  const rows = await db
-    .query("drafts")
-    .withIndex("by_user_and_task", (q) =>
-      q.eq("userId", userId).eq("taskId", taskId),
-    )
-    .collect();
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("drafts")
+      .withIndex("by_user_and_task", (q) =>
+        q.eq("userId", userId).eq("taskId", taskId),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return (
     rows.find(
       (d) => d.kind === "taskComment" && d.parentCommentId === parentCommentId,
@@ -80,13 +83,12 @@ export async function resolveTarget(
     return {
       repoId,
       findExisting: async () => {
-        const rows = await db
+        return await db
           .query("drafts")
           .withIndex("by_user_and_chat", (q) =>
             q.eq("userId", userId).eq("chatId", chatId),
           )
-          .collect();
-        return rows[0] ?? null;
+          .first();
       },
     };
   }

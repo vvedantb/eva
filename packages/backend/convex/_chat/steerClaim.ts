@@ -1,5 +1,6 @@
 import { v, type Infer } from "convex/values";
 import type { MutationCtx } from "../_generated/server";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { ChatEntityId } from "./surfaceAdapters";
 
 /** Steer args every chat daemon claim accepts. */
@@ -37,11 +38,13 @@ export async function drainSteers(
     return [];
   }
   await ctx.db.patch(entity._id, { steerRequestedAt: undefined });
-  const queued = await ctx.db
-    .query("queuedMessages")
-    .withIndex("by_parent_and_order", (q) => q.eq("parentId", entity._id))
-    .order("asc")
-    .collect();
+  const queued = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("queuedMessages")
+      .withIndex("by_parent_and_order", (q) => q.eq("parentId", entity._id))
+      .order("asc")
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   const handoffs: SteerHandoff[] = [];
   for (const row of queued) {
     if (row.steer !== "requested") continue;

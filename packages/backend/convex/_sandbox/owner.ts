@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v, type Infer } from "convex/values";
 import type {
   GenericDatabaseReader,
@@ -80,18 +81,24 @@ export async function listSandboxOwnerRows(
   sandboxId: string,
 ): Promise<SandboxOwnerRows> {
   const [sessions, docs, automationRuns] = await Promise.all([
-    db
-      .query("sessions")
-      .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
-      .collect(),
-    db
-      .query("docs")
-      .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
-      .collect(),
-    db
-      .query("automationRuns")
-      .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
-      .collect(),
+    readAllPages((cursor) =>
+      pagedReader(db)
+        .query("sessions")
+        .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
+    readAllPages((cursor) =>
+      pagedReader(db)
+        .query("docs")
+        .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
+    readAllPages((cursor) =>
+      pagedReader(db)
+        .query("automationRuns")
+        .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
   ]);
   return { sessions, docs, automationRuns };
 }

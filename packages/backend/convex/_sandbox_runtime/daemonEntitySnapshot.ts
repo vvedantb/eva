@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import {
   internalMutation,
@@ -173,10 +174,12 @@ export const listActiveSandboxEntities = internalQuery({
   args: {},
   returns: v.array(activeSandboxEntityValidator),
   handler: async (ctx) => {
-    const sessions = await ctx.db
-      .query("sessions")
-      .withIndex("by_status", (q) => q.eq("status", "active"))
-      .collect();
+    const sessions = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessions")
+        .withIndex("by_status", (q) => q.eq("status", "active"))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     return sessions.flatMap((s) =>
       typeof s.sandboxId === "string"
         ? [

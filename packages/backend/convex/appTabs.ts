@@ -3,6 +3,7 @@ import { authQuery, authMutation, hasRepoAccess } from "./functions";
 import { appTabFields } from "./validators";
 import { RESERVED_APP_TAB_SLUGS, slugifyAppTabName } from "@eva/shared/appTabSlug";
 import type { Doc, Id } from "./_generated/dataModel";
+import { SMALL_SET_LIMIT } from "./_shared/readLimits";
 
 const appTabValidator = v.object({
   _id: v.id("appTabs"),
@@ -19,7 +20,7 @@ export const list = authQuery({
     const tabs = await ctx.db
       .query("appTabs")
       .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     return tabs.sort((a, b) => a.order - b.order);
   },
 });
@@ -63,7 +64,7 @@ export const create = authMutation({
     const existing = await ctx.db
       .query("appTabs")
       .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     assertUniqueAppTabSlug(args.name, existing);
     const order =
       existing.reduce((max, tab) => Math.max(max, tab.order), -1) + 1;
@@ -95,7 +96,7 @@ export const update = authMutation({
     const existing = await ctx.db
       .query("appTabs")
       .withIndex("by_repo", (q) => q.eq("repoId", tab.repoId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     assertUniqueAppTabSlug(args.name, existing, args.id);
     await ctx.db.patch(args.id, {
       name: args.name.trim(),

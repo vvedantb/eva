@@ -1,3 +1,4 @@
+import { readTaskReportsInState } from "./reports";
 import type { Infer } from "convex/values";
 import {
   projectStatus,
@@ -68,12 +69,7 @@ async function taskRow(
   coordinatorLastTurnAt: number,
 ): Promise<ProjectTaskRow> {
   const [reports, repo] = await Promise.all([
-    db
-      .query("projectTaskReports")
-      .withIndex("by_task_and_state", (q) =>
-        q.eq("taskId", task._id).eq("state", "open"),
-      )
-      .collect(),
+    readTaskReportsInState(db, task._id, "open"),
     task.repoId ? db.get(task.repoId) : null,
   ]);
   const ask = reports.find((row) => row.kind === "ask");

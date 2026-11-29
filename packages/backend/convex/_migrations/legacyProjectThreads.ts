@@ -15,6 +15,11 @@ import {
   type PrState,
 } from "../_pullRequests/store";
 import { syncProjectSessionBranch } from "../_sessions/ownedSession";
+import {
+  pagedReader,
+  READ_PAGE_SIZE,
+  readAllPages,
+} from "../_shared/readLimits";
 
 const REVIEW_STATUSES = new Set(["code_review", "business_review"]);
 
@@ -45,9 +50,13 @@ export const convertLegacyProjectThreads = internalMutation({
   returns: v.array(resultValidator),
   handler: async (ctx, args) => {
     const dryRun = args.dryRun === true;
-    const projects = (await ctx.db.query("projects").collect()).filter(
-      (project) => !isEntityArchived(project),
-    );
+    const projects = (
+      await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("projects")
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      )
+    ).filter((project) => !isEntityArchived(project));
     const results: ProjectResult[] = [];
     for (const project of projects) {
       const result = await convertProject(ctx, project, dryRun);
@@ -92,10 +101,12 @@ async function convertProject(
   const oldBranch =
     pr.row?.headBranch ?? resolveProjectBranchName(project._id, project);
   const tasks = (
-    await ctx.db
-      .query("agentTasks")
-      .withIndex("by_project", (q) => q.eq("projectId", project._id))
-      .collect()
+    await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("agentTasks")
+        .withIndex("by_project", (q) => q.eq("projectId", project._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    )
   ).filter((task) => !isEntityArchived(task));
   const reviewTasks = tasks.filter(
     (task) => REVIEW_STATUSES.has(task.status) && task.prUrl === undefined,

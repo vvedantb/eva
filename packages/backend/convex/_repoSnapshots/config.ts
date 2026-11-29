@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { internalQuery, internalMutation } from "../_generated/server";
 import { internal } from "../_generated/api";
@@ -244,7 +245,11 @@ export const listAllProtectedSnapshotIds = internalQuery({
   returns: v.array(v.string()),
   handler: async (ctx) => {
     const protectedIds = new Set<string>();
-    const repos = await ctx.db.query("githubRepos").collect();
+    const repos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const repo of repos) {
       if (repo.seededSnapshotName !== undefined) {
         protectedIds.add(repo.seededSnapshotName);

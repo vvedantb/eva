@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v, type Infer } from "convex/values";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { internalMutation, internalQuery } from "../_generated/server";
@@ -197,7 +198,9 @@ export const listGroupsByPrimaryRepo = internalQuery({
   args: { primaryRepoId: v.id("githubRepos") },
   returns: v.array(v.id("repoGroups")),
   handler: async (ctx, args) => {
-    const groups = await ctx.db.query("repoGroups").collect();
+    const groups = await readAllPages((cursor) =>
+      pagedReader(ctx.db).query("repoGroups").paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     return groups
       .filter((group) => group.primaryRepoId === args.primaryRepoId)
       .map((group) => group._id);
@@ -209,7 +212,9 @@ export const listAllGroupSnapshotNames = internalQuery({
   args: {},
   returns: v.array(v.string()),
   handler: async (ctx) => {
-    const groups = await ctx.db.query("repoGroups").collect();
+    const groups = await readAllPages((cursor) =>
+      pagedReader(ctx.db).query("repoGroups").paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     return groups
       .map((group) => group.seededSnapshotName)
       .filter((name): name is string => name !== undefined);

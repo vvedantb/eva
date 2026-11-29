@@ -3,6 +3,7 @@ import type {
   GenericDatabaseWriter,
 } from "convex/server";
 import type { DataModel, Id } from "./_generated/dataModel";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 
 export type RepoEntityType =
   | "sessions"
@@ -43,12 +44,14 @@ export async function archivedProjectIds(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<Set<string>> {
-  const projects = await db
-    .query("projects")
-    .withIndex("by_repo_and_archived", (q) =>
-      q.eq("repoId", repoId).gte("archivedAt", 0),
-    )
-    .collect();
+  const projects = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("projects")
+      .withIndex("by_repo_and_archived", (q) =>
+        q.eq("repoId", repoId).gte("archivedAt", 0),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return new Set(projects.map((project) => String(project._id)));
 }
 

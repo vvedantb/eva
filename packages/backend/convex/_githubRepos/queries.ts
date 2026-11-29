@@ -21,6 +21,13 @@ import { filterActiveEntities } from "../numId";
 import { isSessionArchived } from "../_sessions/archive";
 import { isStandaloneSession } from "../_sessions/owner";
 import { listTeammateUserIds } from "../_userProviderAccounts/sharing";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  SMALL_SET_LIMIT,
+  pagedReader,
+  readAllPages,
+} from "../_shared/readLimits";
 
 async function repoActiveSandboxCount(
   db: GenericDatabaseReader<DataModel>,
@@ -207,7 +214,7 @@ export const getProviderAvailability = authQuery({
     const accounts = await ctx.db
       .query("userProviderAccounts")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     for (const account of accounts) {
       keys.add(PROVIDER_PRIMARY_AUTH_KEY[account.provider]);
     }
@@ -215,7 +222,7 @@ export const getProviderAvailability = authQuery({
       const teammateAccounts = await ctx.db
         .query("userProviderAccounts")
         .withIndex("by_user", (q) => q.eq("userId", teammateId))
-        .collect();
+        .take(SMALL_SET_LIMIT);
       for (const account of teammateAccounts) {
         if (account.shared === true) {
           keys.add(PROVIDER_PRIMARY_AUTH_KEY[account.provider]);
@@ -284,7 +291,7 @@ export const listByTeam = authQuery({
     const repos = await ctx.db
       .query("githubRepos")
       .withIndex("by_team", (q) => q.eq("teamId", args.teamId))
-      .collect();
+      .take(LIST_LIMIT);
 
     return await attachLogoUrls(
       ctx.storage,
@@ -400,12 +407,14 @@ export const getInstallationAccessState = authQuery({
     v.literal("denied"),
   ),
   handler: async (ctx, args) => {
-    const repos = await ctx.db
-      .query("githubRepos")
-      .withIndex("by_installation", (q) =>
-        q.eq("installationId", args.installationId),
-      )
-      .collect();
+    const repos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .withIndex("by_installation", (q) =>
+          q.eq("installationId", args.installationId),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     if (repos.length === 0) return "unclaimed";
     if (repos.some((repo) => repo.connectedBy === ctx.userId)) return "owner";
     for (const repo of repos) {

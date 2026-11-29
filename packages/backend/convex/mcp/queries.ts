@@ -12,11 +12,14 @@ import {
   isEntityDeleted,
 } from "../numId";
 import { isSessionArchived } from "../_sessions/archive";
+import { findOwnedSession, findWorkSession } from "../_sessions/owner";
+import { takeStandaloneSessions } from "../_sessions/standaloneScan";
 import {
-  findOwnedSession,
-  findWorkSession,
-  standaloneOnly,
-} from "../_sessions/owner";
+  pagedReader,
+  readAllPages,
+  READ_PAGE_SIZE,
+  SMALL_SET_LIMIT,
+} from "../_shared/readLimits";
 import {
   liveTaskSandboxStatuses,
   projectSandboxStatus,
@@ -103,7 +106,7 @@ export const listUserTeams = internalQuery({
     const memberships = await ctx.db
       .query("teamMembers")
       .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     const teams = await Promise.all(
       memberships.map((m) => ctx.db.get(m.teamId)),
     );
@@ -406,24 +409,30 @@ async function scanSessions(
   if (status !== undefined) {
     const narrowed = asSessionStatus(status);
     if (narrowed === undefined) return [];
-    const rows = await ctx.db
-      .query("sessions")
-      .withIndex("by_repo_and_status", (q) =>
-        q.eq("repoId", repoId).eq("status", narrowed),
-      )
-      .order("desc")
-      .filter(standaloneOnly)
-      .take(take);
+    const rows = await takeStandaloneSessions(
+      (cursor, numItems) =>
+        pagedReader(ctx.db)
+          .query("sessions")
+          .withIndex("by_repo_and_status", (q) =>
+            q.eq("repoId", repoId).eq("status", narrowed),
+          )
+          .order("desc")
+          .paginate({ cursor, numItems }),
+      take,
+    );
     return filterActiveEntities(rows);
   }
-  return ctx.db
-    .query("sessions")
-    .withIndex("by_repo_and_deleted", (q) =>
-      q.eq("repoId", repoId).eq("deletedAt", undefined),
-    )
-    .order("desc")
-    .filter(standaloneOnly)
-    .take(take);
+  return takeStandaloneSessions(
+    (cursor, numItems) =>
+      pagedReader(ctx.db)
+        .query("sessions")
+        .withIndex("by_repo_and_deleted", (q) =>
+          q.eq("repoId", repoId).eq("deletedAt", undefined),
+        )
+        .order("desc")
+        .paginate({ cursor, numItems }),
+    take,
+  );
 }
 
 async function scanTasks(
@@ -465,13 +474,15 @@ async function scanProjects(
   if (status !== undefined) {
     const narrowed = asProjectStage(status);
     if (narrowed === undefined) return [];
-    const rows = await ctx.db
-      .query("projects")
-      .withIndex("by_repo_and_archived", (q) =>
-        q.eq("repoId", repoId).eq("archivedAt", undefined),
-      )
-      .order("desc")
-      .collect();
+    const rows = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("projects")
+        .withIndex("by_repo_and_archived", (q) =>
+          q.eq("repoId", repoId).eq("archivedAt", undefined),
+        )
+        .order("desc")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const stages = await Promise.all(
       rows.map((row) => derivedProjectStage(ctx.db, row)),
     );
@@ -857,7 +868,7 @@ export const sessionLinkedRepos = internalQuery({
       ctx.db
         .query("sessionRepos")
         .withIndex("by_session", (q) => q.eq("sessionId", id))
-        .collect(),
+        .take(SMALL_SET_LIMIT),
       listOwnerPullRequests(ctx.db, { kind: "session", sessionId: id }),
     ]);
     return links.map((link) => {

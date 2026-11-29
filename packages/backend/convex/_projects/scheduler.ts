@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   MAX_COORDINATOR_RETRIES,
   projectTaskStage,
@@ -29,10 +30,12 @@ export async function listProjectTasks(
   projectId: Id<"projects">,
 ): Promise<Doc<"agentTasks">[]> {
   return filterUnarchived(
-    await db
-      .query("agentTasks")
-      .withIndex("by_project", (q) => q.eq("projectId", projectId))
-      .collect(),
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("agentTasks")
+        .withIndex("by_project", (q) => q.eq("projectId", projectId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
   );
 }
 
@@ -195,10 +198,12 @@ async function requestEventWakes(
       text: `Task ${taskLabel(task)} failed: ${(run.error ?? "no error text").slice(0, 300)}. You may retry it once with retry_task and a note on what to change.`,
     });
   }
-  const batches = await ctx.db
-    .query("projectTaskBatches")
-    .withIndex("by_project", (q) => q.eq("projectId", projectId))
-    .collect();
+  const batches = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("projectTaskBatches")
+      .withIndex("by_project", (q) => q.eq("projectId", projectId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   for (const batch of batches) {
     const batchFacts = batch.taskIds.flatMap((id) => {
       const fact = factsById.get(String(id));

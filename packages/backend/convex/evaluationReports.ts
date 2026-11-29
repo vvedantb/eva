@@ -9,6 +9,7 @@ import {
   evaluationReportFields,
 } from "./validators";
 import { allocateNumId } from "./numId";
+import { LIST_LIMIT } from "./_shared/readLimits";
 import { ensureSubscribed } from "./taskSubscribers";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { createTaskRunSummary } from "./_agentTasks/runSummary";
@@ -38,7 +39,8 @@ export const listByDoc = authQuery({
     const reports = await ctx.db
       .query("evaluationReports")
       .withIndex("by_doc", (q) => q.eq("docId", args.docId))
-      .collect();
+      .order("desc")
+      .take(LIST_LIMIT);
     const withUrls = await Promise.all(
       reports.map(async (report) => ({
         ...report,

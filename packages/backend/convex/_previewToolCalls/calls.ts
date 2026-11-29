@@ -12,6 +12,7 @@ import {
 } from "../functions";
 import { previewToolCallFields } from "../validators";
 import { resolveChatParent } from "../_chat/chatParent";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { chatEntityKindValidator } from "../_validators/enums";
 import { findMainChat } from "../_sessionChats/helpers";
 
@@ -214,10 +215,12 @@ export async function clearPreviewToolCallsForParent(
   db: DatabaseWriter,
   parentId: Doc<"previewToolCalls">["parentId"],
 ): Promise<void> {
-  const rows = await db
-    .query("previewToolCalls")
-    .withIndex("by_parent_status", (q) => q.eq("parentId", parentId))
-    .collect();
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("previewToolCalls")
+      .withIndex("by_parent_status", (q) => q.eq("parentId", parentId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   for (const row of rows) {
     await db.delete(row._id);
   }

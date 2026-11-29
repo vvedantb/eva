@@ -28,12 +28,13 @@ export const moveLegacyChatRows = internalMutation({
   returns: v.object({ processed: v.number(), done: v.boolean() }),
   handler: async (ctx, args) => {
     const cursor = args.cursor;
-    const base = ctx.db.query("sessions").order("asc");
-    const sessions = await (
-      cursor === undefined
-        ? base
-        : base.filter((q) => q.gt(q.field("_creationTime"), cursor))
-    ).take(SESSIONS_PER_BATCH);
+    const sessions = await ctx.db
+      .query("sessions")
+      .withIndex("by_creation_time", (q) =>
+        cursor === undefined ? q : q.gt("_creationTime", cursor),
+      )
+      .order("asc")
+      .take(SESSIONS_PER_BATCH);
 
     for (const session of sessions) {
       const chat = await findMainChat(ctx.db, session._id);
@@ -73,12 +74,13 @@ export const moveLegacySessionDrafts = internalMutation({
   returns: v.object({ processed: v.number(), done: v.boolean() }),
   handler: async (ctx, args) => {
     const cursor = args.cursor;
-    const base = ctx.db.query("drafts").order("asc");
-    const drafts = await (
-      cursor === undefined
-        ? base
-        : base.filter((q) => q.gt(q.field("_creationTime"), cursor))
-    ).take(DRAFTS_PER_BATCH);
+    const drafts = await ctx.db
+      .query("drafts")
+      .withIndex("by_creation_time", (q) =>
+        cursor === undefined ? q : q.gt("_creationTime", cursor),
+      )
+      .order("asc")
+      .take(DRAFTS_PER_BATCH);
 
     for (const draft of drafts) {
       if (draft.kind !== "sessionChat" || draft.chatId !== undefined) continue;

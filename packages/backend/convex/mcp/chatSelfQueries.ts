@@ -16,6 +16,7 @@ import {
   findOwnedSession,
   findWorkSession,
 } from "../_sessions/owner";
+import { SMALL_SET_LIMIT } from "../_shared/readLimits";
 
 const chatDetailsValidator = v.object({
   baseBranch: v.optional(v.string()),
@@ -158,12 +159,12 @@ export const getChatDetails = internalQuery({
       ctx.db
         .query("appTabs")
         .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-        .collect(),
+        .take(SMALL_SET_LIMIT),
       sessionId
         ? ctx.db
             .query("sessionRepos")
             .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-            .collect()
+            .take(SMALL_SET_LIMIT)
         : [],
     ]);
     if (!fields || !repo) return null;

@@ -7,6 +7,11 @@ import {
 } from "./_generated/server";
 import { authMutation, authQuery, requireAppAdmin } from "./functions";
 import { requestSessionSandboxStop } from "./_sessions/sandbox";
+import {
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
 
 const DAY_MS = 86_400_000;
 
@@ -144,10 +149,12 @@ export const listActiveSandboxes = internalQuery({
   args: {},
   returns: v.object({ sessionIds: v.array(v.id("sessions")) }),
   handler: async (ctx) => {
-    const sessions = await ctx.db
-      .query("sessions")
-      .withIndex("by_status", (q) => q.eq("status", "active"))
-      .collect();
+    const sessions = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessions")
+        .withIndex("by_status", (q) => q.eq("status", "active"))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     return {
       sessionIds: sessions.filter((s) => s.sandboxId).map((s) => s._id),
     };

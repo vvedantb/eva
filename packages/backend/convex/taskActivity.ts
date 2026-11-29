@@ -5,6 +5,12 @@ import type { Infer } from "convex/values";
 import { taskActivityFieldValidator } from "./validators";
 import { authQuery, hasTaskAccess } from "./functions";
 import { shouldCoalesceTaskActivity } from "./taskActivityCoalesce";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
 
 const taskActivityDocValidator = v.object({
   _id: v.id("taskActivity"),
@@ -26,7 +32,7 @@ export const listByTask = authQuery({
     const events = await ctx.db
       .query("taskActivity")
       .withIndex("by_task", (q) => q.eq("taskId", args.taskId))
-      .collect();
+      .take(LIST_LIMIT);
     return events.sort((a, b) => a.createdAt - b.createdAt);
   },
 });
@@ -42,10 +48,12 @@ export async function logTaskActivity(
   if (oldValue === newValue) return;
 
   const now = Date.now();
-  const events = await ctx.db
-    .query("taskActivity")
-    .withIndex("by_task", (q) => q.eq("taskId", taskId))
-    .collect();
+  const events = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("taskActivity")
+      .withIndex("by_task", (q) => q.eq("taskId", taskId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
 
   const recent = events.toSorted((a, b) => b.createdAt - a.createdAt);
   for (const event of recent) {

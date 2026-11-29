@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
@@ -130,10 +131,12 @@ async function gatherLinkedSessions(
   archived: boolean,
   alreadyListed: ReadonlySet<string>,
 ): Promise<LinkedSession[]> {
-  const links = await db
-    .query("sessionRepos")
-    .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-    .collect();
+  const links = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessionRepos")
+      .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   const seen = new Set<string>(alreadyListed);
   const sessionIds: Array<Id<"sessions">> = [];
   for (const link of links) {
@@ -395,12 +398,14 @@ export const countActive = authQuery({
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return 0;
     const sessions = filterActiveEntities(
-      await ctx.db
-        .query("sessions")
-        .withIndex("by_repo_and_status", (q) =>
-          q.eq("repoId", args.repoId).eq("status", "active"),
-        )
-        .collect(),
+      await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("sessions")
+          .withIndex("by_repo_and_status", (q) =>
+            q.eq("repoId", args.repoId).eq("status", "active"),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      ),
     );
     return sessions.filter(
       (session) => isStandaloneSession(session) && !isSessionArchived(session),

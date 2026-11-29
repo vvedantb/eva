@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { authQuery, authMutation, hasTaskAccess } from "./functions";
 import { reactionTargetValidator } from "./validators";
+import { WIDE_LIMIT } from "./_shared/readLimits";
 
 const reactionViewValidator = v.object({
   targetType: reactionTargetValidator,
@@ -19,7 +20,7 @@ export const listByTask = authQuery({
     const reactions = await ctx.db
       .query("taskReactions")
       .withIndex("by_task", (q) => q.eq("taskId", args.taskId))
-      .collect();
+      .take(WIDE_LIMIT);
     return reactions.map((reaction) => ({
       targetType: reaction.targetType,
       targetId: reaction.targetId,

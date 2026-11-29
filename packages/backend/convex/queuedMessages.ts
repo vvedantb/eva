@@ -6,6 +6,12 @@ import { drainChatQueueQuietly } from "./_queues/helpers";
 import { steerQueuedMessage } from "./_chat/steer";
 import { findMainChat } from "./_sessionChats/helpers";
 import type { DatabaseReader } from "./_generated/server";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
 
 const parentIdValidator = queuedMessageFields.parentId;
 type QueueParentId = Infer<typeof parentIdValidator>;
@@ -47,7 +53,7 @@ export const listByParent = authQuery({
         q.eq("parentId", parentId).eq("replyTo", undefined),
       )
       .order("asc")
-      .collect();
+      .take(LIST_LIMIT);
   },
 });
 
@@ -169,10 +175,12 @@ export const switchCredential = authMutation({
       throw new Error("Not authorized");
     }
 
-    const queued = await ctx.db
-      .query("queuedMessages")
-      .withIndex("by_parent_and_order", (q) => q.eq("parentId", parentId))
-      .collect();
+    const queued = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("queuedMessages")
+        .withIndex("by_parent_and_order", (q) => q.eq("parentId", parentId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const message of queued) {
       await ctx.db.patch(message._id, {
         model: args.model,

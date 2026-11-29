@@ -18,6 +18,7 @@ import {
 } from "./_systemSkills/registry";
 import { buildEvaConfigDraft } from "./_evaConfig/config";
 import { findSnapshotForRepo } from "./_repoSnapshots/config";
+import { SMALL_SET_LIMIT } from "./_shared/readLimits";
 
 async function buildHydration(
   db: GenericDatabaseReader<DataModel>,
@@ -106,7 +107,7 @@ export const listForRepo = authQuery({
     const installed = await ctx.db
       .query("repoSystemSkills")
       .withIndex("by_repo", (q) => q.eq("repoId", canonicalId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     const installedNames = new Set(installed.map((row) => row.name));
 
     return listSystemSkills().map((definition) => ({
@@ -190,7 +191,7 @@ export const listStubsForLaunch = internalQuery({
     const installed = await ctx.db
       .query("repoSystemSkills")
       .withIndex("by_repo", (q) => q.eq("repoId", canonicalId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
 
     const names = new Set(
       listSystemSkills()

@@ -9,6 +9,7 @@ import {
 } from "../validators";
 import { authMutation } from "../functions";
 import { workflow } from "../workflowManager";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   buildAutomationRunBranchName,
   getAutomationWithAccess,
@@ -38,12 +39,14 @@ async function hasRunInFlight(
     )
     .first();
   if (running !== null) return true;
-  const queued = await ctx.db
-    .query("automationRuns")
-    .withIndex("by_automation_and_status", (q) =>
-      q.eq("automationId", automationId).eq("status", "queued"),
-    )
-    .collect();
+  const queued = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("automationRuns")
+      .withIndex("by_automation_and_status", (q) =>
+        q.eq("automationId", automationId).eq("status", "queued"),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return queued.some((run) => run.activeWorkflowId !== undefined);
 }
 

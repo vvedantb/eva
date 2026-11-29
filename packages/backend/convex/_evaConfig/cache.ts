@@ -10,6 +10,7 @@ import {
   type EvaMcpServerSummary,
 } from "./config";
 import { findSiblingsOf } from "../_githubRepos/helpers";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
 function nonEmpty(commands: string[]): string[] | undefined {
   return commands.length > 0 ? commands : undefined;
@@ -67,12 +68,14 @@ export const applyEvaConfig = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const siblings = await ctx.db
-      .query("githubRepos")
-      .withIndex("by_owner_and_name", (q) =>
-        q.eq("owner", args.owner).eq("name", args.name),
-      )
-      .collect();
+    const siblings = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .withIndex("by_owner_and_name", (q) =>
+          q.eq("owner", args.owner).eq("name", args.name),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     if (siblings.length === 0) return null;
 
     if (args.configText === null) {
@@ -122,10 +125,12 @@ export const applyEvaConfig = internalMutation({
         devPort: app.dev?.port,
       });
       const snapshot = appSnapshotCommands(parsed.value, app);
-      const snapshotConfigs = await ctx.db
-        .query("repoSnapshots")
-        .withIndex("by_repo", (q) => q.eq("repoId", row._id))
-        .collect();
+      const snapshotConfigs = await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("repoSnapshots")
+          .withIndex("by_repo", (q) => q.eq("repoId", row._id))
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
       for (const config of snapshotConfigs) {
         await ctx.db.patch(config._id, {
           buildCommands: nonEmpty(snapshot.build),

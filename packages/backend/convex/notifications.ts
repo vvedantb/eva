@@ -15,6 +15,7 @@ import {
 } from "./validators";
 import { authQuery, authMutation } from "./functions";
 import { schedulePush } from "./push";
+import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 import {
   notificationEmail,
   notificationEmailFor,
@@ -453,7 +454,11 @@ export const getDigestRecipients = internalQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    const users = await ctx.db.query("users").collect();
+    const users = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("users")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const recipients = [];
     for (const user of users) {
       if (!user.email) continue;

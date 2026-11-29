@@ -30,6 +30,7 @@ import type {
   TableNames,
 } from "./_generated/dataModel";
 import { isEntityArchived } from "./numId";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 import { cancelTaskRunSchedule } from "./_agentTasks/runState";
 
 /** Checks a loaded repo against connector ownership or team membership. */
@@ -187,10 +188,12 @@ export async function listProjectTasksForUser(
   archived = false,
 ): Promise<Array<{ task: Doc<"agentTasks">; canAccess: boolean }>> {
   const tasks = (
-    await db
-      .query("agentTasks")
-      .withIndex("by_project", (q) => q.eq("projectId", projectId))
-      .collect()
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("agentTasks")
+        .withIndex("by_project", (q) => q.eq("projectId", projectId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    )
   ).filter(
     (task) =>
       isEntityArchived(task) === archived && isTaskVisibleTo(task, userId),

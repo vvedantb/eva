@@ -14,6 +14,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { gatherAccessibleRepos } from "./_githubRepos/helpers";
 import { loadProjectTaskRows } from "./_projects/taskTable";
 import { isSessionArchived } from "./_sessions/archive";
+import { LIST_LIMIT, SMALL_SET_LIMIT } from "./_shared/readLimits";
 
 const needsYouRowValidator = v.object({
   key: v.string(),
@@ -189,7 +190,7 @@ async function projectRows(
     .withIndex("by_repo_and_archived", (q) =>
       q.eq("repoId", repo._id).eq("archivedAt", undefined),
     )
-    .collect();
+    .take(LIST_LIMIT);
   const base = repoBasePath(repo);
   const perProject = await Promise.all(
     projects.map(async (project) => {
@@ -367,7 +368,7 @@ async function questionRows(
       .withIndex("by_repo_open", (q) =>
         q.eq("repoId", repo._id).eq("open", true),
       )
-      .collect()
+      .take(LIST_LIMIT)
   ).filter((turn) => turn.sessionId !== undefined);
   const base = repoBasePath(repo);
   const perTurn = await Promise.all(
@@ -378,7 +379,7 @@ async function questionRows(
           .withIndex("by_entity", (q) =>
             q.eq("entityId", String(turn.entityId)),
           )
-          .collect(),
+          .take(SMALL_SET_LIMIT),
         turn.sessionId ? db.get(turn.sessionId) : null,
       ]);
       const open = pending.find((row) => row.answer === undefined);

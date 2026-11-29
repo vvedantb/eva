@@ -11,6 +11,7 @@ import {
   hasTeamAccess,
 } from "./functions";
 import { repoGroupFields } from "./validators";
+import { LIST_LIMIT, SMALL_SET_LIMIT } from "./_shared/readLimits";
 import {
   validateRepoGroupMembers,
   type RepoGroupMember,
@@ -270,17 +271,17 @@ async function loadGroupsForUser(
   const memberships = await db
     .query("teamMembers")
     .withIndex("by_user", (q) => q.eq("userId", userId))
-    .collect();
+    .take(SMALL_SET_LIMIT);
   const groupLists = await Promise.all([
     db
       .query("repoGroups")
       .withIndex("by_created_by", (q) => q.eq("createdBy", userId))
-      .collect(),
+      .take(LIST_LIMIT),
     ...memberships.map((membership) =>
       db
         .query("repoGroups")
         .withIndex("by_team", (q) => q.eq("teamId", membership.teamId))
-        .collect(),
+        .take(LIST_LIMIT),
     ),
   ]);
 

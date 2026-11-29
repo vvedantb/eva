@@ -11,6 +11,7 @@ import {
   parseRepoPath,
 } from "./_sandbox_runtime/gitCredentialsPath";
 import { isReadOnlySandboxOwner } from "./_sessions/owner";
+import { SMALL_SET_LIMIT } from "./_shared/readLimits";
 
 /** Upserts the credential row for a sandbox, replacing any prior secret. */
 export const upsertForSandbox = internalMutation({
@@ -136,7 +137,7 @@ async function linkedSessionRepo(
   const rows = await db
     .query("sessionRepos")
     .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-    .collect();
+    .take(SMALL_SET_LIMIT);
   return rows.find((row) => isSameGitHubRepo(row, repo)) ?? null;
 }
 

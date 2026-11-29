@@ -11,6 +11,7 @@ import { taskBranchName } from "../_git/branchNames";
 import { buildTaskRunPrompt } from "../_agentTasks/workflowQueries";
 import { evaChatSettings, takesEvaSettings } from "../_projects/projectAccount";
 import { setTaskLastRunStartedAt } from "./runSummary";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { hasActiveTaskRun } from "./taskRunStatus";
 
 type TaskRunMode = Infer<typeof runModeValidator>;
@@ -108,10 +109,12 @@ export async function startTaskRunTurn(
     mode,
     branchName: context.session.branchName || taskBranchName(task),
     commentsSince: previousRunStartedAt,
-    linkedRepoRows: await ctx.db
-      .query("sessionRepos")
-      .withIndex("by_session", (q) => q.eq("sessionId", context.session._id))
-      .collect(),
+    linkedRepoRows: await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessionRepos")
+        .withIndex("by_session", (q) => q.eq("sessionId", context.session._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
   });
   const note = p.note?.trim() || undefined;
   const isFirstRun = previousRunStartedAt === undefined;
@@ -165,12 +168,14 @@ export async function stopTaskRun(
   const owned = await findWorkChat(ctx.db, { kind: "task", task });
   const queued = owned
     ? (
-        await ctx.db
-          .query("queuedMessages")
-          .withIndex("by_parent_and_order", (q) =>
-            q.eq("parentId", owned.chat._id),
-          )
-          .collect()
+        await readAllPages((cursor) =>
+          pagedReader(ctx.db)
+            .query("queuedMessages")
+            .withIndex("by_parent_and_order", (q) =>
+              q.eq("parentId", owned.chat._id),
+            )
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        )
       ).filter((row) => row.taskRun !== undefined)
     : [];
   const ask = await findOpenAsk(ctx.db, task._id);

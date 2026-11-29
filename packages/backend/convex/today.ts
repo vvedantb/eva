@@ -4,6 +4,7 @@ import type { DatabaseReader } from "./_generated/server";
 import { authMutation, authQuery, hasRepoAccess } from "./functions";
 import { filterActiveEntities } from "./numId";
 import { DAILY_STANDUP_KEY } from "./_automations/systemAutomations";
+import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
 const ENTRY_LIMIT = 31;
 
@@ -12,10 +13,12 @@ async function findStandupAutomation(
   repoId: Id<"githubRepos">,
 ): Promise<Doc<"automations"> | null> {
   const rows = filterActiveEntities(
-    await db
-      .query("automations")
-      .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-      .collect(),
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("automations")
+        .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
   );
   return rows.find((row) => row.systemKey === DAILY_STANDUP_KEY) ?? null;
 }

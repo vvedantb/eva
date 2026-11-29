@@ -2,6 +2,7 @@ import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { findWorkSession } from "../_sessions/owner";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { findMainChat } from "../_sessionChats/helpers";
 
 /** How a task's latest run (its newest closed task-mode turn) ended. */
@@ -132,19 +133,23 @@ export async function hasActiveTaskRun(
 ): Promise<boolean> {
   const session = await findWorkSession(db, { kind: "task", task });
   if (!session) return false;
-  const openTurns = await db
-    .query("turns")
-    .withIndex("by_session_open", (q) =>
-      q.eq("sessionId", session._id).eq("open", true),
-    )
-    .collect();
+  const openTurns = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("turns")
+      .withIndex("by_session_open", (q) =>
+        q.eq("sessionId", session._id).eq("open", true),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   if (openTurns.some((turn) => turn.taskRun !== undefined)) return true;
   const chat = await findMainChat(db, session._id);
   if (!chat) return false;
-  const queued = await db
-    .query("queuedMessages")
-    .withIndex("by_parent_and_order", (q) => q.eq("parentId", chat._id))
-    .collect();
+  const queued = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("queuedMessages")
+      .withIndex("by_parent_and_order", (q) => q.eq("parentId", chat._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return queued.some((row) => row.taskRun !== undefined);
 }
 
@@ -163,12 +168,14 @@ async function askFiledSince(
   taskId: Id<"agentTasks">,
   since: number,
 ): Promise<Doc<"projectTaskReports"> | null> {
-  const open = await db
-    .query("projectTaskReports")
-    .withIndex("by_task_and_state", (q) =>
-      q.eq("taskId", taskId).eq("state", "open"),
-    )
-    .collect();
+  const open = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("projectTaskReports")
+      .withIndex("by_task_and_state", (q) =>
+        q.eq("taskId", taskId).eq("state", "open"),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return (
     open.find((row) => row.kind === "ask" && row.createdAt >= since) ?? null
   );
@@ -220,12 +227,14 @@ export async function onTaskRunTurnClosed(
   const projectId = task.projectId;
   if (projectId === undefined) return;
   if (state === "cancelled") {
-    const open = await ctx.db
-      .query("projectTaskReports")
-      .withIndex("by_task_and_state", (q) =>
-        q.eq("taskId", task._id).eq("state", "open"),
-      )
-      .collect();
+    const open = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("projectTaskReports")
+        .withIndex("by_task_and_state", (q) =>
+          q.eq("taskId", task._id).eq("state", "open"),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const row of open) await ctx.db.patch(row._id, { state: "closed" });
   }
   const reply =

@@ -2,6 +2,12 @@ import { v } from "convex/values";
 import { authMutation, authQuery, hasRepoAccess } from "./functions";
 import { promptStashFields } from "./validators";
 import { resolveStorageEntries } from "./_chat/storageUrls";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
 
 const MAX_STASHES_PER_REPO = 20;
 
@@ -36,13 +42,15 @@ export const add = authMutation({
       throw new Error("Stash cannot be empty");
     }
 
-    const existing = await ctx.db
-      .query("promptStashes")
-      .withIndex("by_user_and_repo", (q) =>
-        q.eq("userId", ctx.userId).eq("repoId", args.repoId),
-      )
-      .order("asc")
-      .collect();
+    const existing = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("promptStashes")
+        .withIndex("by_user_and_repo", (q) =>
+          q.eq("userId", ctx.userId).eq("repoId", args.repoId),
+        )
+        .order("asc")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
 
     let evicted = false;
     while (existing.length >= MAX_STASHES_PER_REPO) {
@@ -82,7 +90,7 @@ export const listForRepo = authQuery({
         q.eq("userId", ctx.userId).eq("repoId", args.repoId),
       )
       .order("desc")
-      .collect();
+      .take(LIST_LIMIT);
 
     return Promise.all(
       rows.map(async (row) => {

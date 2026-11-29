@@ -4,6 +4,12 @@ import type { Id } from "./_generated/dataModel";
 import { notifyUsers } from "./notifications";
 import { authQuery, authMutation, hasTaskAccess } from "./functions";
 import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
+import {
   taskSubscriberFields,
   type notificationTypeValidator,
 } from "./validators";
@@ -62,10 +68,12 @@ export async function notifySubscribers(
     alreadyNotified?: Set<string>;
   },
 ): Promise<Set<string>> {
-  const subscribers = await ctx.db
-    .query("taskSubscribers")
-    .withIndex("by_task", (q) => q.eq("taskId", params.taskId))
-    .collect();
+  const subscribers = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("taskSubscribers")
+      .withIndex("by_task", (q) => q.eq("taskId", params.taskId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return notifyUsers(
     ctx,
     subscribers.filter((sub) => sub.subscribed).map((sub) => sub.userId),
@@ -92,7 +100,7 @@ export const listByTask = authQuery({
     const subscribers = await ctx.db
       .query("taskSubscribers")
       .withIndex("by_task", (q) => q.eq("taskId", args.taskId))
-      .collect();
+      .take(LIST_LIMIT);
     return subscribers.filter((sub) => sub.subscribed);
   },
 });

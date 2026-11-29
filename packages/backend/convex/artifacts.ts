@@ -28,6 +28,7 @@ import {
   type RepoCache,
 } from "./_chatSource/helpers";
 import { errorMessage } from "@vvedantb/server";
+import { LIST_LIMIT, SMALL_SET_LIMIT } from "./_shared/readLimits";
 
 const artifactDoc = v.object({
   _id: v.id("artifacts"),
@@ -147,7 +148,7 @@ export const listForTeam = authQuery({
       .query("artifacts")
       .withIndex("by_team", (q) => q.eq("boundTeamId", args.teamId))
       .order("desc")
-      .collect();
+      .take(LIST_LIMIT);
     const repoCache: RepoCache = new Map();
     return Promise.all(rows.map((row) => withSource(ctx, row, repoCache)));
   },
@@ -161,13 +162,14 @@ export const listAll = authQuery({
     const memberships = await ctx.db
       .query("teamMembers")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     const perTeam = await Promise.all(
       memberships.map((m) =>
         ctx.db
           .query("artifacts")
           .withIndex("by_team", (q) => q.eq("boundTeamId", m.teamId))
-          .collect(),
+          .order("desc")
+          .take(LIST_LIMIT),
       ),
     );
     const repoCache: RepoCache = new Map();
@@ -238,7 +240,7 @@ export const listForChat = authQuery({
     const rows = await ctx.db
       .query("artifacts")
       .withIndex("by_chat_parent", (q) => q.eq("chatParentId", args.parentId))
-      .collect();
+      .take(LIST_LIMIT);
     const access = await Promise.all(
       rows.map((row) => hasTeamAccess(ctx.db, row.boundTeamId, ctx.userId)),
     );
