@@ -2,10 +2,8 @@ import { useRef, useState, type FocusEvent, type PointerEvent } from "react";
 
 const OPEN_DELAY_MS = 120;
 const CLOSE_DELAY_MS = 350;
-/** An open menu or popover trigger. Plain disclosures (list groups) set `aria-expanded` without `aria-haspopup`. */
-const OPEN_POPUP_SELECTOR = '[aria-haspopup][aria-expanded="true"]';
+const OPEN_MENU_OR_POPOVER_TRIGGER = '[aria-haspopup][aria-expanded="true"]';
 
-/** Pathname of the rail link under the pointer, or null off the rail. */
 function railLinkPathname(target: EventTarget): string | null {
   if (!(target instanceof Element)) return null;
   const link = target.closest("[data-sidebar-rail] a[href]");
@@ -36,7 +34,7 @@ export function useSidebarPeek() {
   const scheduleClose = (aside: HTMLElement) => {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
-      if (aside.querySelector(OPEN_POPUP_SELECTOR)) return;
+      if (aside.querySelector(OPEN_MENU_OR_POPOVER_TRIGGER)) return;
       setPeeking(false);
       setPreviewPath(null);
     }, CLOSE_DELAY_MS);
