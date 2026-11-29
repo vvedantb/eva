@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { IconChevronDown, IconSearch } from "@tabler/icons-react";
-import { triggerZoomAnimateClass, type UiConfig } from "@vvedantb/ui";
+import type { UiConfig } from "@vvedantb/ui";
 
 const HOVER_CARD_OPEN_DELAY_MS = 250;
 const HOVER_CARD_CLOSE_DELAY_MS = 100;
@@ -12,22 +12,6 @@ const overlayClass =
 
 const floatingMotionClass =
   "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:data-[side=bottom]:slide-out-to-top-2 data-[state=closed]:data-[side=left]:slide-out-to-right-2 data-[state=closed]:data-[side=right]:slide-out-to-left-2 data-[state=closed]:data-[side=top]:slide-out-to-bottom-2";
-
-function menuContentClass(maxHeight: string): string {
-  return [
-    "z-50 min-w-48 overflow-x-hidden overflow-y-auto scrollbar max-sm:max-w-[calc(100vw-2rem)] bg-popover/95 p-1 text-popover-foreground backdrop-blur-md smooth-shadow-ring-lg",
-    "rounded-menu",
-    maxHeight,
-    triggerZoomAnimateClass,
-  ].join(" ");
-}
-
-const dropdownMenuContentClass = menuContentClass(
-  "max-h-(--radix-dropdown-menu-content-available-height)",
-);
-const contextMenuContentClass = menuContentClass(
-  "max-h-(--radix-context-menu-content-available-height)",
-);
 
 const menuRowClasses = {
   subTrigger:
@@ -77,16 +61,12 @@ export const overlaysConfig = {
     collisionPadding: 8,
     classes: {
       trigger: "cursor-pointer",
-      content: `z-50 w-72 max-sm:max-w-[calc(100vw-2rem)] max-sm:max-h-[85dvh] max-sm:overflow-y-auto max-sm:scrollbar bg-popover/95 p-4 text-popover-foreground backdrop-blur-md smooth-shadow-ring-lg outline-hidden rounded-surface ${triggerZoomAnimateClass}`,
     },
   },
   HoverCard: {
     openDelay: HOVER_CARD_OPEN_DELAY_MS,
     closeDelay: HOVER_CARD_CLOSE_DELAY_MS,
     portal: true,
-    classes: {
-      content: `z-50 w-64 max-sm:max-w-[calc(100vw-2rem)] max-sm:max-h-[85dvh] max-sm:overflow-y-auto max-sm:scrollbar bg-popover/95 p-4 text-popover-foreground backdrop-blur-md smooth-shadow-ring-lg outline-hidden rounded-surface ${floatingMotionClass} origin-(--radix-hover-card-content-transform-origin)`,
-    },
   },
   Tooltip: {
     delayDuration: TOOLTIP_DELAY_MS,
@@ -101,8 +81,6 @@ export const overlaysConfig = {
     classes: {
       ...menuRowClasses,
       trigger: "cursor-pointer",
-      content: dropdownMenuContentClass,
-      subContent: dropdownMenuContentClass,
     },
   },
   ContextMenu: {
@@ -110,8 +88,6 @@ export const overlaysConfig = {
     subContentPortal: true,
     classes: {
       ...menuRowClasses,
-      content: contextMenuContentClass,
-      subContent: contextMenuContentClass,
     },
   },
   Select: {
