@@ -12,6 +12,7 @@ import {
   PopoverContent,
   PopoverTrigger,
   useIdleCallback,
+  fieldFocusClass,
 } from "@vvedantb/ui";
 import { IconMoodSmile } from "@tabler/icons-react";
 
@@ -218,7 +219,10 @@ export function EmojiReactionPicker({
           <EmojiPicker.Search
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            className="z-10 mx-2 mt-2 appearance-none rounded-control border border-input bg-popover px-2.5 py-2 text-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ring/45"
+            className={cn(
+              "z-10 mx-2 mt-2 appearance-none rounded-field border border-border bg-field-background px-2.5 py-2 text-sm",
+              fieldFocusClass,
+            )}
           />
           <EmojiPicker.Viewport className="relative flex-1 outline-hidden">
             <EmojiPicker.Loading className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
