@@ -1,7 +1,7 @@
 import { forwardRef } from "react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { UserProfileHoverCardBody } from "@eva/shared/user-initials";
-import { cn } from "@vvedantb/ui";
+import { cn, fieldFocusClass } from "@vvedantb/ui";
 import {
   MentionEditor,
   type MentionEditorHandle,
@@ -78,7 +78,8 @@ export const CommentMentionInput = forwardRef<
       initialSkillMap={initialSkillMap}
       disabled={disabled}
       className={cn(
-        "min-h-9 max-h-40 overflow-y-auto rounded-control border border-input bg-card px-3 py-2 pr-12 transition-[border-color,box-shadow] focus-visible:border-ring/45 focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring/20",
+        "min-h-9 max-h-40 overflow-y-auto rounded-field border border-border bg-field-background px-3 py-2 pr-12 transition-[border-color,box-shadow]",
+        fieldFocusClass,
         className,
       )}
     />
