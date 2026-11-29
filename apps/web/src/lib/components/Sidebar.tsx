@@ -153,7 +153,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
         <ShellSidebar.Backdrop />
         <ShellSidebar.Aside
           {...(hoverPin && collapsed ? peekProps : {})}
-          className={cn(collapsed && peeking && "md:shadow-2xl")}
+          className={cn(collapsed && peeking && "md:smooth-shadow-ring-xl")}
         >
           <RepoRail
             repos={repos ?? []}
