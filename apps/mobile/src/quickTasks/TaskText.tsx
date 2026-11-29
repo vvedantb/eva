@@ -5,7 +5,7 @@ import type { ReactionGroup } from "@eva/shared/taskDetail";
 import { PromptInput } from "@vvedantb/native-ui/ai";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, Text, TextInput, View, type TextStyle } from "react-native";
 import { ComposerMentionChips, UserMessageText } from "@/chat/MentionChip";
 import { MentionMenu } from "@/chat/MentionMenu";
@@ -108,7 +108,7 @@ export function TaskDescription({
   );
   const [editing, setEditing] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HeldRect | null>(null);
-  const box = useRef<View>(null);
+  const box = useRef<ComponentRef<typeof View>>(null);
   const [pickingEmoji, setPickingEmoji] = useState(false);
   const text = description?.trim() ?? "";
   if (editing) {

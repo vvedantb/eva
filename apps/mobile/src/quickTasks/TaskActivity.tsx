@@ -21,7 +21,7 @@ import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, Text, View, type TextStyle } from "react-native";
 import { UserMessageText } from "@/chat/MentionChip";
 import {
@@ -322,7 +322,7 @@ function CommentBody({
   const theme = EVA_THEME[useScheme()];
   const author = users?.find((user) => user._id === comment.authorId);
   const deleted = isCommentDeleted(comment);
-  const box = useRef<View>(null);
+  const box = useRef<ComponentRef<typeof View>>(null);
   const openMenu = () => {
     if (onMenu) measureHeld(box.current, onMenu);
   };

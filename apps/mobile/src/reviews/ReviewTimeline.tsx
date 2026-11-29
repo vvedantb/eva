@@ -85,7 +85,7 @@ export function ReviewTimeline({ repoId, overview }: { repoId: Id<"githubRepos">
           </Text>
         ) : null}
       </View>
-    ) : null;
+    ) : undefined;
 
   return (
     <FlatList

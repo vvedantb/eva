@@ -3,7 +3,7 @@
 Android companion app for Eva. It tells you when an agent needs your input or someone mentions you, and lets you answer and reply from your phone. It is not a copy of the web app.
 
 - Android only. Distribution is by sideloaded APK from GitHub Releases (see [RELEASE.md](RELEASE.md)). Eva is not in V Store. The code is cross-platform; iOS needs a paid Apple developer account for installs and push.
-- Expo SDK 57 (React Native 0.86), Expo Router, NativeWind, Clerk. UI from `@vvedantb/native-ui` (pinned to a git commit, see below): `/auth` (sign-in), `/tab-bar` (floating tabs), `/ai` (chat parts), `/layout`, `/primitives`, `/toast`.
+- Expo SDK 58 (React Native 0.88), Expo Router, NativeWind, Clerk. UI from `@vvedantb/native-ui` (pinned to a git commit, see below): `/auth` (sign-in), `/tab-bar` (floating tabs), `/ai` (chat parts), `/layout`, `/primitives`, `/toast`.
 - Data comes live from the same Convex deployment as the web app, through `api` from `@eva/backend`.
 
 ## What it does

@@ -26,7 +26,7 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import * as Clipboard from "expo-clipboard";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type ComponentRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
@@ -204,7 +204,7 @@ export function EmojiPickerSheet({
 export type HeldRect = MessageMenuRect;
 
 /** Reads where a held view is on screen (`measureInWindow`), for the hold menu. Call it from a handler. */
-export function measureHeld(view: View | null, then: (rect: HeldRect) => void) {
+export function measureHeld(view: ComponentRef<typeof View> | null, then: (rect: HeldRect) => void) {
   view?.measureInWindow((x, y, width, height) => then({ x, y, width, height }));
 }
 

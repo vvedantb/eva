@@ -38,7 +38,7 @@ import {
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type ComponentRef } from "react";
 import { BackHandler, Linking, Pressable, ScrollView, View, type TextInput } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { textColor, useScheme } from "@/ui/theme";
@@ -398,7 +398,7 @@ function LineCommentSheet({
   const scheme = useScheme();
   const muted = textColor(scheme, "muted");
   const [text, setText] = useState("");
-  const field = useRef<TextInput>(null);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
   const trimmed = text.trim();
   const close = () => {
     setText("");
