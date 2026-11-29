@@ -1,5 +1,5 @@
-# Popover, hover card and menu content use the package classes
+# Popover and hover card use the package classes
 
-- Dropped the `content` and `subContent` class overrides for Popover, HoverCard, DropdownMenu and ContextMenu in `evaUiConfig`. Eva keeps the menu row classes, delays, collision padding and portal settings
-- Checked against the 0.77.0 defaults at 1280 px and 390 px: PSNR 59 to 75 dB, so the renders match
+- Dropped the `content` class override for Popover and HoverCard in `evaUiConfig`. The surface is now opaque (was 95% with a 12 px blur) and gains the package's 1.5 px inner highlight. Size and corner radius are unchanged
+- DropdownMenu and ContextMenu keep their override: without it a menu taller than the window is clipped on desktop, because the package caps the height on mobile only
 - Tooltip keeps its override: the package default has larger text and tighter padding
