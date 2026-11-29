@@ -15,6 +15,12 @@ import {
 } from "./functions";
 import { teamFields } from "./_validators/tableFields";
 import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
+import {
+  LIST_LIMIT,
+  pagedReader,
+  readAllPages,
+  READ_PAGE_SIZE,
+} from "./_shared/readLimits";
 
 const teamWithLogoValidator = v.object({
   _id: v.id("teams"),
@@ -66,10 +72,12 @@ export const getOrCreatePersonal = internalMutation({
   args: { userId: v.id("users") },
   returns: v.id("teams"),
   handler: async (ctx, args) => {
-    const teams = await ctx.db
-      .query("teams")
-      .withIndex("by_created_by", (q) => q.eq("createdBy", args.userId))
-      .collect();
+    const teams = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("teams")
+        .withIndex("by_created_by", (q) => q.eq("createdBy", args.userId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
 
     const personalTeam = teams.find((t) => t.isPersonal === true);
     if (personalTeam) {
@@ -130,7 +138,7 @@ export const list = authQuery({
     const memberships = await ctx.db
       .query("teamMembers")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .collect();
+      .take(LIST_LIMIT);
 
     const teams = await Promise.all(
       memberships.map(async (membership) => {
@@ -291,18 +299,22 @@ export const remove = authMutation({
       "Only team owners can delete the team",
     );
 
-    const allMembers = await ctx.db
-      .query("teamMembers")
-      .withIndex("by_team", (q) => q.eq("teamId", args.id))
-      .collect();
+    const allMembers = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("teamMembers")
+        .withIndex("by_team", (q) => q.eq("teamId", args.id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const member of allMembers) {
       await ctx.db.delete(member._id);
     }
 
-    const teamRepos = await ctx.db
-      .query("githubRepos")
-      .withIndex("by_team", (q) => q.eq("teamId", args.id))
-      .collect();
+    const teamRepos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .withIndex("by_team", (q) => q.eq("teamId", args.id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const repo of teamRepos) {
       await ctx.db.patch(repo._id, { teamId: undefined });
     }

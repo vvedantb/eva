@@ -1,3 +1,4 @@
+import { LIST_LIMIT, READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import {
   internalMutation,
@@ -25,17 +26,27 @@ import { extractMentionedUserIds } from "../_mentions/extractMentionedUserIds";
 /** Longest report or ask text kept; the rest is cut. */
 export const MAX_TASK_REPORT_CHARS = 4_000;
 
+export async function readTaskReportsInState(
+  db: DatabaseReader,
+  taskId: Id<"agentTasks">,
+  state: Doc<"projectTaskReports">["state"],
+): Promise<Doc<"projectTaskReports">[]> {
+  return await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("projectTaskReports")
+      .withIndex("by_task_and_state", (q) =>
+        q.eq("taskId", taskId).eq("state", state),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
+
 /** The task's open ask, or null. */
 export async function findOpenAsk(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
 ): Promise<Doc<"projectTaskReports"> | null> {
-  const open = await db
-    .query("projectTaskReports")
-    .withIndex("by_task_and_state", (q) =>
-      q.eq("taskId", taskId).eq("state", "open"),
-    )
-    .collect();
+  const open = await readTaskReportsInState(db, taskId, "open");
   return open.find((row) => row.kind === "ask") ?? null;
 }
 
@@ -48,10 +59,12 @@ export async function askFiledDuring(
   taskId: Id<"agentTasks">,
   since: number,
 ): Promise<boolean> {
-  const rows = await db
-    .query("projectTaskReports")
-    .withIndex("by_task_and_state", (q) => q.eq("taskId", taskId))
-    .collect();
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("projectTaskReports")
+      .withIndex("by_task_and_state", (q) => q.eq("taskId", taskId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return rows.some((row) => row.kind === "ask" && row.createdAt >= since);
 }
 
@@ -118,12 +131,7 @@ export async function closeTaskReports(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
 ): Promise<void> {
-  const open = await ctx.db
-    .query("projectTaskReports")
-    .withIndex("by_task_and_state", (q) =>
-      q.eq("taskId", taskId).eq("state", "open"),
-    )
-    .collect();
+  const open = await readTaskReportsInState(ctx.db, taskId, "open");
   for (const row of open) await ctx.db.patch(row._id, { state: "closed" });
 }
 
@@ -282,12 +290,7 @@ export const answerAskAsCoordinator = internalMutation({
       return "answered";
     }
     const latestAsk = (
-      await ctx.db
-        .query("projectTaskReports")
-        .withIndex("by_task_and_state", (q) =>
-          q.eq("taskId", task._id).eq("state", "answered"),
-        )
-        .collect()
+      await readTaskReportsInState(ctx.db, task._id, "answered")
     )
       .filter((row) => row.kind === "ask")
       .sort((a, b) => (b.answeredAt ?? 0) - (a.answeredAt ?? 0))[0];
@@ -351,7 +354,7 @@ export const listTaskReports = authQuery({
       .query("projectTaskReports")
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
       .order("desc")
-      .collect();
+      .take(LIST_LIMIT);
     return rows.filter((row) => visible.has(String(row.taskId)));
   },
 });

@@ -1,11 +1,109 @@
 import { listFinishedTaskRuns } from "./_agentTasks/taskRunStatus";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
-import { internalQuery } from "./_generated/server";
+import { internalQuery, type DatabaseReader } from "./_generated/server";
 import { authQuery, hasRepoAccess } from "./functions";
 import { filterUnarchived } from "./numId";
 import { loadLastSeenAt } from "./_users/lastSeen";
-import { standaloneOnly } from "./_sessions/owner";
+import { isStandaloneSession } from "./_sessions/owner";
+import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
+
+type RepoId = Id<"githubRepos">;
+
+function readTasksByRepo(db: DatabaseReader, repoId: RepoId) {
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("agentTasks")
+      .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
+
+function readTasksUpdatedSince(
+  db: DatabaseReader,
+  repoId: RepoId,
+  updatedSince: number,
+) {
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("agentTasks")
+      .withIndex("by_repo_and_updatedAt", (q) =>
+        q.eq("repoId", repoId).gte("updatedAt", updatedSince),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
+
+function readTasksByStatus(
+  db: DatabaseReader,
+  repoId: RepoId,
+  status: "done" | "cancelled",
+) {
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("agentTasks")
+      .withIndex("by_repo_and_status", (q) =>
+        q.eq("repoId", repoId).eq("status", status),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
+
+function readProjectsByRepo(
+  db: DatabaseReader,
+  repoId: RepoId,
+  createdSince: number | undefined,
+) {
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("projects")
+      .withIndex("by_repo", (q) =>
+        createdSince === undefined
+          ? q.eq("repoId", repoId)
+          : q.eq("repoId", repoId).gte("_creationTime", createdSince),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
+
+async function readStandaloneSessionsByRepo(
+  db: DatabaseReader,
+  repoId: RepoId,
+  createdSince: number | undefined,
+) {
+  const sessions = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessions")
+      .withIndex("by_repo", (q) =>
+        createdSince === undefined
+          ? q.eq("repoId", repoId)
+          : q.eq("repoId", repoId).gte("_creationTime", createdSince),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  return sessions.filter(isStandaloneSession);
+}
+
+async function readActiveStandaloneSessions(db: DatabaseReader, repoId: RepoId) {
+  const sessions = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessions")
+      .withIndex("by_repo_and_status", (q) =>
+        q.eq("repoId", repoId).eq("status", "active"),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  return sessions.filter(isStandaloneSession);
+}
+
+function readTaskPullRequests(db: DatabaseReader, taskId: Id<"agentTasks">) {
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("pullRequests")
+      .withIndex("by_task", (q) => q.eq("owner.taskId", taskId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
 
 /**
  * Sidebar cook-rate strip: done + cancelled task counts only.
@@ -27,18 +125,8 @@ export const getShipRateStats = authQuery({
       return { tasksRan: 0, shipRate: 0 };
     }
     const [doneDocs, cancelledDocs] = await Promise.all([
-      ctx.db
-        .query("agentTasks")
-        .withIndex("by_repo_and_status", (q) =>
-          q.eq("repoId", args.repoId).eq("status", "done"),
-        )
-        .collect(),
-      ctx.db
-        .query("agentTasks")
-        .withIndex("by_repo_and_status", (q) =>
-          q.eq("repoId", args.repoId).eq("status", "cancelled"),
-        )
-        .collect(),
+      readTasksByStatus(ctx.db, args.repoId, "done"),
+      readTasksByStatus(ctx.db, args.repoId, "cancelled"),
     ]);
     const done = filterUnarchived(doneDocs).length;
     const cancelled = filterUnarchived(cancelledDocs).length;
@@ -105,44 +193,18 @@ export const getImpactStats = authQuery({
         ? args.previousStartTime
         : args.startTime;
 
-    const sessions =
-      rangeStart === undefined
-        ? await ctx.db
-            .query("sessions")
-            .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-            .filter(standaloneOnly).collect()
-        : await ctx.db
-            .query("sessions")
-            .withIndex("by_repo", (q) =>
-              q.eq("repoId", args.repoId).gte("_creationTime", rangeStart),
-            )
-            .filter(standaloneOnly).collect();
+    const sessions = await readStandaloneSessionsByRepo(
+      ctx.db,
+      args.repoId,
+      rangeStart,
+    );
 
     const allTasks =
       rangeStart === undefined
-        ? await ctx.db
-            .query("agentTasks")
-            .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-            .collect()
-        : await ctx.db
-            .query("agentTasks")
-            .withIndex("by_repo_and_updatedAt", (q) =>
-              q.eq("repoId", args.repoId).gte("updatedAt", rangeStart),
-            )
-            .collect();
+        ? await readTasksByRepo(ctx.db, args.repoId)
+        : await readTasksUpdatedSince(ctx.db, args.repoId, rangeStart);
 
-    const projects =
-      rangeStart === undefined
-        ? await ctx.db
-            .query("projects")
-            .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-            .collect()
-        : await ctx.db
-            .query("projects")
-            .withIndex("by_repo", (q) =>
-              q.eq("repoId", args.repoId).gte("_creationTime", rangeStart),
-            )
-            .collect();
+    const projects = await readProjectsByRepo(ctx.db, args.repoId, rangeStart);
 
     const tasksNeedingRuns = allTasks.filter((task) => task.status !== "draft");
     const runsByTaskId = new Map<
@@ -157,10 +219,7 @@ export const getImpactStats = authQuery({
       tasksNeedingRuns.map(async (task) => {
         const [runs, prs] = await Promise.all([
           listFinishedTaskRuns(ctx.db, task),
-          ctx.db
-            .query("pullRequests")
-            .withIndex("by_task", (q) => q.eq("owner.taskId", task._id))
-            .collect(),
+          readTaskPullRequests(ctx.db, task._id),
         ]);
         runsByTaskId.set(
           task._id,
@@ -322,12 +381,10 @@ export const getActiveUsers = authQuery({
       return { count: 0 };
     }
     const fiveMinAgo = args.now - 300_000;
-    const activeSessions = await ctx.db
-      .query("sessions")
-      .withIndex("by_repo_and_status", (q) =>
-        q.eq("repoId", args.repoId).eq("status", "active"),
-      )
-      .filter(standaloneOnly).collect();
+    const activeSessions = await readActiveStandaloneSessions(
+      ctx.db,
+      args.repoId,
+    );
 
     const repoUserIds = [
       ...new Set<Id<"users">>(activeSessions.map((session) => session.userId)),
@@ -401,10 +458,7 @@ export const getActivityTimeline = authQuery({
         args.startTime;
       return bucketStart;
     };
-    const tasks = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .collect();
+    const tasks = await readTasksByRepo(ctx.db, args.repoId);
     for (const task of tasks) {
       if (task.createdAt >= args.startTime) {
         const bucket = getBucket(task.createdAt);
@@ -427,12 +481,7 @@ export const getActivityTimeline = authQuery({
       }
     }
     const allTaskPrs = await Promise.all(
-      tasks.map((task) =>
-        ctx.db
-          .query("pullRequests")
-          .withIndex("by_task", (q) => q.eq("owner.taskId", task._id))
-          .collect(),
-      ),
+      tasks.map((task) => readTaskPullRequests(ctx.db, task._id)),
     );
     for (const prs of allTaskPrs) {
       for (const pr of prs) {
@@ -442,18 +491,8 @@ export const getActivityTimeline = authQuery({
       }
     }
     const [windowSessions, activeSessions] = await Promise.all([
-      ctx.db
-        .query("sessions")
-        .withIndex("by_repo", (q) =>
-          q.eq("repoId", args.repoId).gte("_creationTime", args.startTime),
-        )
-        .filter(standaloneOnly).collect(),
-      ctx.db
-        .query("sessions")
-        .withIndex("by_repo_and_status", (q) =>
-          q.eq("repoId", args.repoId).eq("status", "active"),
-        )
-        .filter(standaloneOnly).collect(),
+      readStandaloneSessionsByRepo(ctx.db, args.repoId, args.startTime),
+      readActiveStandaloneSessions(ctx.db, args.repoId),
     ]);
     for (const session of windowSessions) {
       const bucket = getBucket(session._creationTime);
@@ -500,10 +539,14 @@ export const listEvaPrNumbers = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(v.number()),
   handler: async (ctx, args) => {
-    const rows = await ctx.db
-      .query("pullRequests")
-      .withIndex("by_repo_and_head_branch", (q) => q.eq("repoId", args.repoId))
-      .collect();
+    const rows = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("pullRequests")
+        .withIndex("by_repo_and_head_branch", (q) =>
+          q.eq("repoId", args.repoId),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     return rows.map((row) => row.prNumber);
   },
 });
@@ -532,12 +575,7 @@ export const getActivityHeatmap = authQuery({
 
     const cutoff = args.startTime;
 
-    const tasks = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_repo_and_updatedAt", (q) =>
-        q.eq("repoId", args.repoId).gte("updatedAt", cutoff),
-      )
-      .collect();
+    const tasks = await readTasksUpdatedSince(ctx.db, args.repoId, cutoff);
 
     const dailyCounts = new Map<string, number>();
     for (const task of tasks) {
@@ -584,17 +622,9 @@ export const getLeaderboard = authQuery({
     const startTime = args.startTime;
     const filteredTasks =
       startTime === undefined
-        ? await ctx.db
-            .query("agentTasks")
-            .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-            .collect()
+        ? await readTasksByRepo(ctx.db, args.repoId)
         : (
-            await ctx.db
-              .query("agentTasks")
-              .withIndex("by_repo_and_updatedAt", (q) =>
-                q.eq("repoId", args.repoId).gte("updatedAt", startTime),
-              )
-              .collect()
+            await readTasksUpdatedSince(ctx.db, args.repoId, startTime)
           ).sort((a, b) => a._creationTime - b._creationTime);
     const userStats = new Map<
       Id<"users">,
@@ -602,12 +632,7 @@ export const getLeaderboard = authQuery({
     >();
     const tasksWithCreator = filteredTasks.filter((t) => t.createdBy);
     const leaderboardPrs = await Promise.all(
-      tasksWithCreator.map((task) =>
-        ctx.db
-          .query("pullRequests")
-          .withIndex("by_task", (q) => q.eq("owner.taskId", task._id))
-          .collect(),
-      ),
+      tasksWithCreator.map((task) => readTaskPullRequests(ctx.db, task._id)),
     );
     for (let i = 0; i < tasksWithCreator.length; i++) {
       const task = tasksWithCreator[i];
@@ -625,14 +650,11 @@ export const getLeaderboard = authQuery({
           : prs.length;
       userStats.set(task.createdBy, cur);
     }
-    const filteredSessions = await ctx.db
-      .query("sessions")
-      .withIndex("by_repo", (q) =>
-        startTime === undefined
-          ? q.eq("repoId", args.repoId)
-          : q.eq("repoId", args.repoId).gte("_creationTime", startTime),
-      )
-      .filter(standaloneOnly).collect();
+    const filteredSessions = await readStandaloneSessionsByRepo(
+      ctx.db,
+      args.repoId,
+      startTime,
+    );
     for (const session of filteredSessions) {
       if (session.prUrl) {
         const cur = userStats.get(session.userId) ?? {

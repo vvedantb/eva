@@ -10,6 +10,7 @@ import {
 } from "../validators";
 import { authQuery, authMutation, hasRepoAccess } from "../functions";
 import { isTerminalRunStatus } from "./runStatus";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import {
   gatherAccessibleRepos,
@@ -100,10 +101,12 @@ export const countUnreadAll = authQuery({
     const loadRepoRows = (repoId: Id<"githubRepos">) => {
       const cached = rowsByRepo.get(repoId);
       if (cached) return cached;
-      const rows = ctx.db
-        .query("automations")
-        .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-        .collect();
+      const rows = readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("automations")
+          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
       rowsByRepo.set(repoId, rows);
       return rows;
     };

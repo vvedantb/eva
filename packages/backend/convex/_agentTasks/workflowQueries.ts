@@ -4,6 +4,7 @@ import { internalQuery } from "../_generated/server";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { taskBranchName } from "../_git/branchNames";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   findLivePullRequestOnBranch,
   taskRelatedPrLinks,
@@ -51,10 +52,12 @@ async function getChangeRequestContents(
   ctx: QueryCtx,
   taskId: Id<"agentTasks">,
 ): Promise<string[]> {
-  const comments = await ctx.db
-    .query("taskComments")
-    .withIndex("by_task", (q) => q.eq("taskId", taskId))
-    .collect();
+  const comments = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("taskComments")
+      .withIndex("by_task", (q) => q.eq("taskId", taskId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return comments
     .sort((a, b) => a.createdAt - b.createdAt)
     .map((c) => c.content);
@@ -115,10 +118,12 @@ export async function buildTaskRunPrompt(
       resolvedTaskDescription,
     };
   }
-  const comments = await ctx.db
-    .query("taskComments")
-    .withIndex("by_task", (q) => q.eq("taskId", task._id))
-    .collect();
+  const comments = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("taskComments")
+      .withIndex("by_task", (q) => q.eq("taskId", task._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   const commentsSince = p.commentsSince;
   const sortedComments = comments
     .filter((c) => commentsSince === undefined || c.createdAt > commentsSince)

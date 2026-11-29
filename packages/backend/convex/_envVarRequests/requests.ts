@@ -11,6 +11,7 @@ import { envVarRequestFields, messageFields } from "../validators";
 import { latestChatMessageId, resolveChatParent } from "../_chat/chatParent";
 import { chatEntityKindValidator } from "../_validators/enums";
 import { declinedReply } from "./replies";
+import { LIST_LIMIT } from "../_shared/readLimits";
 
 const requestValidator = v.object({
   _id: v.id("envVarRequests"),
@@ -57,7 +58,7 @@ export const listByParent = authQuery({
     return await ctx.db
       .query("envVarRequests")
       .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
-      .collect();
+      .take(LIST_LIMIT);
   },
 });
 

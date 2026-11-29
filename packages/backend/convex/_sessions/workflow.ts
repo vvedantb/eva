@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { drainSteers, steerClaimArgs } from "../_chat/steerClaim";
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
@@ -596,10 +597,14 @@ export const clearStuckWorkingState = internalMutation({
     clearedStreaming: v.boolean(),
   }),
   handler: async (ctx, args) => {
-    const messages = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", args.chatId))
-      .collect();
+    const messages = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("messages")
+        .withIndex("by_parent_and_role", (q) =>
+          q.eq("parentId", args.chatId).eq("role", "assistant"),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     let deletedPlaceholders = 0;
     for (const message of messages) {
       if (
@@ -694,9 +699,10 @@ export const getSessionData = internalQuery({
       ctx.db.get(args.userId),
       ctx.db
         .query("messages")
-        .withIndex("by_parent", (q) => q.eq("parentId", args.chatId))
+        .withIndex("by_parent_and_role", (q) =>
+          q.eq("parentId", args.chatId).eq("role", "user"),
+        )
         .order("desc")
-        .filter((q) => q.eq(q.field("role"), "user"))
         .first(),
     ]);
 

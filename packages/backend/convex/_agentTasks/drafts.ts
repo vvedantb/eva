@@ -20,6 +20,7 @@ import {
   buildTaskNotificationMessage,
   runTraitFields,
 } from "./helpers";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { resolveNewTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { createTaskRunSummary } from "./runSummary";
 import { seedNewTaskChat } from "./taskChatSeed";
@@ -33,16 +34,18 @@ function myLiveDrafts(
   repoId: Id<"githubRepos">,
   userId: Id<"users">,
 ) {
-  return db
-    .query("agentTasks")
-    .withIndex("by_repo_status_archived_and_creator", (q) =>
-      q
-        .eq("repoId", repoId)
-        .eq("status", "draft")
-        .eq("archivedAt", undefined)
-        .eq("createdBy", userId),
-    )
-    .collect();
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("agentTasks")
+      .withIndex("by_repo_status_archived_and_creator", (q) =>
+        q
+          .eq("repoId", repoId)
+          .eq("status", "draft")
+          .eq("archivedAt", undefined)
+          .eq("createdBy", userId),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
 }
 
 /** Lists all draft tasks for the current user in a given repo, sorted by most recently updated. */
@@ -239,14 +242,18 @@ async function deleteDraftRow(
   ctx: MutationCtx,
   draftId: Id<"agentTasks">,
 ): Promise<void> {
-  const runSummaries = await ctx.db
-    .query("agentTaskRunSummaries")
-    .withIndex("by_task", (q) => q.eq("taskId", draftId))
-    .collect();
-  const subscribers = await ctx.db
-    .query("taskSubscribers")
-    .withIndex("by_task", (q) => q.eq("taskId", draftId))
-    .collect();
+  const runSummaries = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("agentTaskRunSummaries")
+      .withIndex("by_task", (q) => q.eq("taskId", draftId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  const subscribers = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("taskSubscribers")
+      .withIndex("by_task", (q) => q.eq("taskId", draftId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   for (const row of [...runSummaries, ...subscribers]) {
     await ctx.db.delete(row._id);
   }

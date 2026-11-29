@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { internal } from "../_generated/api";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -46,10 +47,12 @@ export async function undeliveredWakes(
   db: DatabaseReader,
   projectId: Id<"projects">,
 ): Promise<Doc<"projectCoordinatorWakes">[]> {
-  return await db
-    .query("projectCoordinatorWakes")
-    .withIndex("by_project_and_sent", (q) =>
-      q.eq("projectId", projectId).eq("sentAt", undefined),
-    )
-    .collect();
+  return await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("projectCoordinatorWakes")
+      .withIndex("by_project_and_sent", (q) =>
+        q.eq("projectId", projectId).eq("sentAt", undefined),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
 }

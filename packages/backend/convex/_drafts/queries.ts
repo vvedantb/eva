@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { authQuery, hasRepoAccess } from "../functions";
 import { draftFields, draftTarget } from "../validators";
 import { resolveTarget } from "./helpers";
+import { LIST_LIMIT } from "../_shared/readLimits";
 import type { Id, Doc } from "../_generated/dataModel";
 
 /** Returns the stored draft content for a given surface target, or null if none. */
@@ -42,7 +43,7 @@ export const listForRepo = authQuery({
       .withIndex("by_user_and_repo", (q) =>
         q.eq("userId", ctx.userId).eq("repoId", args.repoId),
       )
-      .collect();
+      .take(LIST_LIMIT);
 
     type DraftListItem = Doc<"drafts"> & {
       contextTitle: string;
@@ -98,7 +99,7 @@ export const listMarks = authQuery({
       .withIndex("by_user_and_repo", (q) =>
         q.eq("userId", ctx.userId).eq("repoId", args.repoId),
       )
-      .collect();
+      .take(LIST_LIMIT);
     const sessionIds = new Set<Id<"sessions">>();
     const taskIds = new Set<Id<"agentTasks">>();
     for (const row of rows) {

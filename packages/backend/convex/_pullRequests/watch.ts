@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v, type Infer } from "convex/values";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
@@ -59,12 +60,14 @@ export const noteHeadStatus = internalMutation({
   returns: v.null(),
   handler: async (ctx, { owner, name, branches }) => {
     for (const branch of branches) {
-      const watched = await ctx.db
-        .query("pullRequests")
-        .withIndex("by_head_and_watch", (q) =>
-          q.eq("headBranch", branch).gt("watch.startedAt", 0),
-        )
-        .collect();
+      const watched = await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("pullRequests")
+          .withIndex("by_head_and_watch", (q) =>
+            q.eq("headBranch", branch).gt("watch.startedAt", 0),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
       for (const row of watched) {
         if (!isLivePrState(row.state)) continue;
         const repo = await ctx.db.get(row.repoId);
@@ -91,15 +94,17 @@ export const noteBasePush = internalMutation({
   handler: async (ctx, { owner, name, branch }) => {
     const repos = await findReposByOwnerAndName(ctx.db, { owner, name });
     for (const repo of repos) {
-      const watched = await ctx.db
-        .query("pullRequests")
-        .withIndex("by_repo_base_and_watch", (q) =>
-          q
-            .eq("repoId", repo._id)
-            .eq("baseBranch", branch)
-            .gt("watch.startedAt", 0),
-        )
-        .collect();
+      const watched = await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("pullRequests")
+          .withIndex("by_repo_base_and_watch", (q) =>
+            q
+              .eq("repoId", repo._id)
+              .eq("baseBranch", branch)
+              .gt("watch.startedAt", 0),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
       for (const row of watched) {
         if (isLivePrState(row.state)) {
           await scheduleWatchCheck(ctx, row, PR_WATCH_DEBOUNCE_MS);

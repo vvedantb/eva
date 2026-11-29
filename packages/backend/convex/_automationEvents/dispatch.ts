@@ -8,6 +8,7 @@ import {
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { filterActiveEntities } from "../numId";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { findChatForPrUrl, type PrChat } from "../_github/evaPrOwnership";
 import {
   automationAction,
@@ -46,12 +47,14 @@ async function runsForTarget(
   automationId: Id<"automations">,
   targetUrl: string,
 ): Promise<Array<Doc<"automationRuns">>> {
-  return await db
-    .query("automationRuns")
-    .withIndex("by_automation_and_targetUrl", (q) =>
-      q.eq("automationId", automationId).eq("targetUrl", targetUrl),
-    )
-    .collect();
+  return await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("automationRuns")
+      .withIndex("by_automation_and_targetUrl", (q) =>
+        q.eq("automationId", automationId).eq("targetUrl", targetUrl),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
 }
 
 function countCiAttempts(runs: ReadonlyArray<Doc<"automationRuns">>): number {
@@ -70,12 +73,14 @@ async function shouldQueue(
   eventKey: string,
   chat: PrChat | null,
 ): Promise<boolean> {
-  const sameKey = await ctx.db
-    .query("automationRuns")
-    .withIndex("by_automation_and_eventKey", (q) =>
-      q.eq("automationId", automation._id).eq("eventKey", eventKey),
-    )
-    .collect();
+  const sameKey = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("automationRuns")
+      .withIndex("by_automation_and_eventKey", (q) =>
+        q.eq("automationId", automation._id).eq("eventKey", eventKey),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   const waiting = sameKey.find((run) => run.status === "queued");
   if (waiting !== undefined) {
     const headSha = prEventHeadSha(event);
@@ -130,12 +135,14 @@ export const dispatch = internalMutation({
     }> = [];
     for (const repo of repos) {
       const automations = filterActiveEntities(
-        await ctx.db
-          .query("automations")
-          .withIndex("by_repo_and_enabled", (q) =>
-            q.eq("repoId", repo._id).eq("enabled", true),
-          )
-          .collect(),
+        await readAllPages((cursor) =>
+          pagedReader(ctx.db)
+            .query("automations")
+            .withIndex("by_repo_and_enabled", (q) =>
+              q.eq("repoId", repo._id).eq("enabled", true),
+            )
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        ),
       );
       for (const automation of automations) {
         if (triggerMatchesEvent(automationTrigger(automation), event)) {
@@ -460,12 +467,14 @@ export const noteCiPassed = internalMutation({
     const automationIds: Array<Id<"automations">> = [];
     let installationId: number | null = null;
     for (const repo of repos) {
-      const automations = await ctx.db
-        .query("automations")
-        .withIndex("by_repo_and_enabled", (q) =>
-          q.eq("repoId", repo._id).eq("enabled", true),
-        )
-        .collect();
+      const automations = await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("automations")
+          .withIndex("by_repo_and_enabled", (q) =>
+            q.eq("repoId", repo._id).eq("enabled", true),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
       for (const automation of automations) {
         if (!triggerHasEvent(automationTrigger(automation), "ci_failed")) {
           continue;

@@ -2,6 +2,7 @@ import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Id } from "../_generated/dataModel";
 import { getAIModelProvider } from "../validators";
 import { isAccountUsableBy } from "./sharing";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
 /**
  * Picks the creator's own account for `model`'s provider (most recently updated
@@ -15,10 +16,12 @@ export async function resolveDefaultProviderAccountId(
   model: string | undefined,
 ): Promise<Id<"userProviderAccounts"> | undefined> {
   const provider = getAIModelProvider(model);
-  const accounts = await db
-    .query("userProviderAccounts")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .collect();
+  const accounts = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("userProviderAccounts")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   let best: (typeof accounts)[number] | undefined;
   for (const account of accounts) {
     if (account.provider !== provider) continue;

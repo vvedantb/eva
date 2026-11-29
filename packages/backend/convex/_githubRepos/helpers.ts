@@ -3,6 +3,7 @@ import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import { githubRepoFields } from "../validators";
 import { hasRepoAccess } from "../functions";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   pickDefaultVisibleAppRepo,
   pickSandboxRepoId,
@@ -89,12 +90,14 @@ export function findReposByOwnerAndName(
   db: GenericDatabaseReader<DataModel>,
   repo: { owner: string; name: string },
 ): Promise<Array<Doc<"githubRepos">>> {
-  return db
-    .query("githubRepos")
-    .withIndex("by_owner_and_name", (q) =>
-      q.eq("owner", repo.owner).eq("name", repo.name),
-    )
-    .collect();
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("githubRepos")
+      .withIndex("by_owner_and_name", (q) =>
+        q.eq("owner", repo.owner).eq("name", repo.name),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
 }
 
 type SiblingScope = Pick<Doc<"githubRepos">, "teamId" | "connectedBy">;
@@ -152,24 +155,29 @@ export async function gatherAccessibleRepos(
   includeHidden: boolean,
 ): Promise<Array<Doc<"githubRepos">>> {
   const [teamRepoResults, connectedRepos] = await Promise.all([
-    db
-      .query("teamMembers")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect()
-      .then((memberships) =>
-        Promise.all(
-          memberships.map((m) =>
-            db
+    readAllPages((cursor) =>
+      pagedReader(db)
+        .query("teamMembers")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ).then((memberships) =>
+      Promise.all(
+        memberships.map((m) =>
+          readAllPages((cursor) =>
+            pagedReader(db)
               .query("githubRepos")
               .withIndex("by_team", (q) => q.eq("teamId", m.teamId))
-              .collect(),
+              .paginate({ cursor, numItems: READ_PAGE_SIZE }),
           ),
         ),
       ),
-    db
-      .query("githubRepos")
-      .withIndex("by_connected_by", (q) => q.eq("connectedBy", userId))
-      .collect(),
+    ),
+    readAllPages((cursor) =>
+      pagedReader(db)
+        .query("githubRepos")
+        .withIndex("by_connected_by", (q) => q.eq("connectedBy", userId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
   ]);
 
   const seen = new Set<string>();

@@ -5,6 +5,7 @@ import { assertMessageParentAccess, authMutation, authQuery } from "./functions"
 import { chatTurnEntityIdValidator } from "./validators";
 import type { ChatParentId } from "./_validators/tableFields";
 import { sessionOwnerEntityId } from "./_sessions/owner";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 import { expireRecap, maybeStartRecap } from "./chatRecaps";
 
 type ChatEntityId =
@@ -98,12 +99,14 @@ export async function unreadLookupForRepo(
   userId: Id<"users">,
   repoId: Id<"githubRepos">,
 ): Promise<(entity: ChatEntity) => Promise<boolean>> {
-  const rows = await db
-    .query("chatReads")
-    .withIndex("by_user_repo", (q) =>
-      q.eq("userId", userId).eq("repoId", repoId),
-    )
-    .collect();
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("chatReads")
+      .withIndex("by_user_repo", (q) =>
+        q.eq("userId", userId).eq("repoId", repoId),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   const byParent = new Map(rows.map((row) => [String(row.parentId), row]));
   return async (entity) => {
     if (lastChatActivityAt(entity) === undefined) return false;

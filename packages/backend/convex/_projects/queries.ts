@@ -1,7 +1,9 @@
+import { LIST_LIMIT, READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { findLivePullRequestOnBranch } from "../_pullRequests/store";
 import { authQuery, hasRepoAccess } from "../functions";
 import { internalQuery } from "../_generated/server";
+import type { DatabaseReader } from "../_generated/server";
 import { filterUnarchived } from "../numId";
 import {
   taskProgressValidator,
@@ -33,7 +35,23 @@ function projectsForRepo(
       ? q.eq("repoId", repoId).gte("archivedAt", 0)
       : q.eq("repoId", repoId).eq("archivedAt", undefined),
   );
-  return archived ? query.order("desc").collect() : query.collect();
+  return archived
+    ? query.order("desc").take(LIST_LIMIT)
+    : query.take(LIST_LIMIT);
+}
+
+async function readProjectTasks(
+  db: DatabaseReader,
+  projectId: Id<"projects">,
+) {
+  return filterUnarchived(
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("agentTasks")
+        .withIndex("by_project", (q) => q.eq("projectId", projectId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
+  );
 }
 
 async function toProjectListItems(
@@ -169,12 +187,7 @@ export const getTaskCount = authQuery({
     const project = await ctx.db.get(args.projectId);
     if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
       return 0;
-    const tasks = filterUnarchived(
-      await ctx.db
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .collect(),
-    );
+    const tasks = await readProjectTasks(ctx.db, args.projectId);
     return tasks.length;
   },
 });
@@ -213,12 +226,7 @@ export const getProjectPrCreationData = internalQuery({
 
     const branchName = resolveProjectBranchName(args.projectId, project);
 
-    const tasks = filterUnarchived(
-      await ctx.db
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .collect(),
-    );
+    const tasks = await readProjectTasks(ctx.db, args.projectId);
     const completedTasks = tasks
       .filter(
         (t) =>
@@ -271,12 +279,7 @@ export const getTaskProgress = authQuery({
     ) {
       return computeTaskProgress([]);
     }
-    const tasks = filterUnarchived(
-      await ctx.db
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .collect(),
-    );
+    const tasks = await readProjectTasks(ctx.db, args.projectId);
     return computeTaskProgress(tasks);
   },
 });
@@ -294,12 +297,7 @@ export const listTaskProgress = authQuery({
     const projects = await projectsForRepo(ctx.db, args.repoId, args.archived);
     return await Promise.all(
       projects.map(async (project) => {
-        const tasks = filterUnarchived(
-          await ctx.db
-            .query("agentTasks")
-            .withIndex("by_project", (q) => q.eq("projectId", project._id))
-            .collect(),
-        );
+        const tasks = await readProjectTasks(ctx.db, project._id);
         return { projectId: project._id, ...computeTaskProgress(tasks) };
       }),
     );

@@ -2,6 +2,12 @@ import type { DatabaseReader, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { findOpenTurn, type TurnEntityId } from "./turnStore";
 import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "../_shared/readLimits";
+import {
   sessionOwnerEntityId,
   findOwnedSession,
 } from "../_sessions/owner";
@@ -61,10 +67,14 @@ async function awaitingAnswerIdsOf(
 ): Promise<ReadonlySet<string>> {
   const asking = await Promise.all(
     turns.map(async (turn) => {
-      const rows = await db
-        .query("pendingQuestions")
-        .withIndex("by_entity", (q) => q.eq("entityId", String(turn.entityId)))
-        .collect();
+      const rows = await readAllPages((cursor) =>
+        pagedReader(db)
+          .query("pendingQuestions")
+          .withIndex("by_entity", (q) =>
+            q.eq("entityId", String(turn.entityId)),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
       return rows.some((row) => row.answer === undefined) ? turn : null;
     }),
   );
@@ -81,7 +91,7 @@ async function openChatTurnsForRepo(
   return await db
     .query("turns")
     .withIndex("by_repo_open", (q) => q.eq("repoId", repoId).eq("open", true))
-    .collect();
+    .take(LIST_LIMIT);
 }
 
 async function idsOfTurns(

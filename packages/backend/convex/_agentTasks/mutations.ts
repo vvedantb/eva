@@ -23,6 +23,7 @@ import {
   onProjectTasksChanged,
 } from "../functions";
 import { allocateNumId } from "../numId";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   normalizeTaskTags,
   buildTaskNotificationMessage,
@@ -381,10 +382,12 @@ export async function createTodoTask(
   }
   let taskNumber: number | undefined;
   if (args.projectId) {
-    const existingTasks = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-      .collect();
+    const existingTasks = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("agentTasks")
+        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     taskNumber = maxTaskNumberOf(existingTasks) + 1;
   }
   const numId = await allocateNumId(ctx.db, args.repoId, "agentTasks");
@@ -578,10 +581,12 @@ export const assignToProject = authMutation({
       throw new Error("At least one task is required");
     }
     const existingProjectTaskIds = new Set<string>();
-    const existingTasks = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-      .collect();
+    const existingTasks = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("agentTasks")
+        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     let maxTaskNumber = 0;
     for (const t of existingTasks) {
       existingProjectTaskIds.add(t._id);

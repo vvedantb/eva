@@ -8,15 +8,18 @@ import { recordAnsweredQuestion } from "./chatLog";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { resolveMobileChat } from "./_mobile/chatTarget";
 import { schedulePush } from "./push";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 
 async function listEntityQuestions(
   db: GenericDatabaseReader<DataModel>,
   entityId: string,
 ): Promise<Doc<"pendingQuestions">[]> {
-  return await db
-    .query("pendingQuestions")
-    .withIndex("by_entity", (q) => q.eq("entityId", entityId))
-    .collect();
+  return await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("pendingQuestions")
+      .withIndex("by_entity", (q) => q.eq("entityId", entityId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
 }
 
 function chatMessageParentId(
@@ -136,10 +139,7 @@ export const post = authMutation({
       ctx.userId,
     );
     if (access === "denied") throw new Error("Not authorized");
-    const stale = await ctx.db
-      .query("pendingQuestions")
-      .withIndex("by_entity", (q) => q.eq("entityId", args.entityId))
-      .collect();
+    const stale = await listEntityQuestions(ctx.db, args.entityId);
     const isRepost = stale.some((row) => row.toolUseId === args.toolUseId);
     for (const row of stale) {
       await ctx.db.delete(row._id);
@@ -176,10 +176,7 @@ export const getActive = authQuery({
       ctx.userId,
     );
     if (access !== "allowed") return null;
-    const rows = await ctx.db
-      .query("pendingQuestions")
-      .withIndex("by_entity", (q) => q.eq("entityId", args.entityId))
-      .collect();
+    const rows = await listEntityQuestions(ctx.db, args.entityId);
     const pending = rows
       .filter((row) => row.answer === undefined)
       .sort((a, b) => a.createdAt - b.createdAt)[0];

@@ -1,3 +1,4 @@
+import { LIST_LIMIT, READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import {
   internalMutation,
@@ -39,12 +40,14 @@ export const linkTaskToTurn = internalMutation({
     if (task?.projectId !== projectId) return null;
     const messageId = await coordinatorTurnMessageId(ctx.db, projectId);
     if (messageId === undefined) return null;
-    const links = await ctx.db
-      .query("projectChatTaskLinks")
-      .withIndex("by_project_and_message", (q) =>
-        q.eq("projectId", projectId).eq("messageId", messageId),
-      )
-      .collect();
+    const links = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("projectChatTaskLinks")
+        .withIndex("by_project_and_message", (q) =>
+          q.eq("projectId", projectId).eq("messageId", messageId),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     if (links.some((link) => link.taskId === taskId)) return null;
     await ctx.db.insert("projectChatTaskLinks", {
       projectId,
@@ -76,13 +79,13 @@ export const listChatTaskCards = authQuery({
       ctx.db
         .query("projectTaskBatches")
         .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .collect(),
+        .take(LIST_LIMIT),
       ctx.db
         .query("projectChatTaskLinks")
         .withIndex("by_project_and_message", (q) =>
           q.eq("projectId", args.projectId),
         )
-        .collect(),
+        .take(LIST_LIMIT),
     ]);
     const cards = [
       ...batches.flatMap(({ messageId, taskIds, createdAt }) =>

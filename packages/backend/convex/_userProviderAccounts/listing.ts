@@ -3,6 +3,7 @@ import type { QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { resolveUserDisplayFirstName } from "./defaults";
 import { listTeammateUserIds } from "./sharing";
+import { SMALL_SET_LIMIT } from "../_shared/readLimits";
 
 const MASKED_CREDENTIAL_VALUE = "••••••";
 
@@ -23,7 +24,7 @@ export async function listAccountsFor(
     ctx.db
       .query("userProviderAccounts")
       .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect(),
+      .take(SMALL_SET_LIMIT),
   ]);
   const displayName = ownName ?? "Personal";
   const usedByIds = [

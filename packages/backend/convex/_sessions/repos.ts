@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -128,10 +129,12 @@ export const listRepos = authQuery({
       prState: primaryPr?.state,
     };
 
-    const links = await ctx.db
-      .query("sessionRepos")
-      .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
-      .collect();
+    const links = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessionRepos")
+        .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const linked = await Promise.all(
       links.map(async (link) => {
         const linkedRepo = await ctx.db.get(link.repoId);
@@ -175,10 +178,12 @@ export const listLinkedReposInternal = internalQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.array(sessionRepoValidator),
   handler: async (ctx, args) =>
-    await ctx.db
-      .query("sessionRepos")
-      .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
-      .collect(),
+    await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessionRepos")
+        .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
 });
 
 /** Records clone completion for one linked repo. */

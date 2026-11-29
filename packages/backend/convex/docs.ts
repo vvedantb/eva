@@ -45,6 +45,7 @@ import { prosemirrorSync } from "./prosemirrorSync";
 import { markdownToDocJson } from "./_docEditor/markdown";
 import { workflow } from "./workflowManager";
 import { startAgentJob } from "./_agentJobs/slot";
+import { LIST_LIMIT } from "./_shared/readLimits";
 import {
   findAllSiblingRepoIds,
   findSiblingRepos,
@@ -174,7 +175,8 @@ export const list = authQuery({
           .withIndex("by_repo_and_deleted", (q) =>
             q.eq("repoId", siblingId).eq("deletedAt", undefined),
           )
-          .collect(),
+          .order("desc")
+          .take(LIST_LIMIT),
       ),
     );
 
@@ -275,7 +277,7 @@ export const listForChat = authQuery({
     const rows = await ctx.db
       .query("docs")
       .withIndex("by_chat_parent", (q) => q.eq("chatParentId", args.parentId))
-      .collect();
+      .take(LIST_LIMIT);
     const repoAccess = new Map<Id<"githubRepos">, Promise<boolean>>();
     const canSee = (repoId: Id<"githubRepos">) => {
       const cached = repoAccess.get(repoId);
@@ -315,7 +317,7 @@ async function listDocsForSource(
     ctx.db
       .query("docs")
       .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-      .collect(),
+      .take(LIST_LIMIT),
   ]);
   const seen = new Set<string>();
   const merged: Doc<"docs">[] = [];

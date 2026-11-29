@@ -1,4 +1,5 @@
 import { getEvaBaseUrl } from "../_env/webAppUrl";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { marked } from "marked";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -85,10 +86,12 @@ async function collectRunEmailRecipients(
       repo.connectedBy ? [repo.connectedBy] : [],
     );
   }
-  const members = await db
-    .query("teamMembers")
-    .withIndex("by_team", (q) => q.eq("teamId", teamId))
-    .collect();
+  const members = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("teamMembers")
+      .withIndex("by_team", (q) => q.eq("teamId", teamId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return await collectEmailRecipientsAmong(
     db,
     members.map((member) => member.userId),
@@ -99,12 +102,14 @@ async function countSuccessfulRuns(
   db: DatabaseReader,
   automationId: Id<"automations">,
 ): Promise<number> {
-  const runs = await db
-    .query("automationRuns")
-    .withIndex("by_automation_and_status", (q) =>
-      q.eq("automationId", automationId).eq("status", "success"),
-    )
-    .collect();
+  const runs = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("automationRuns")
+      .withIndex("by_automation_and_status", (q) =>
+        q.eq("automationId", automationId).eq("status", "success"),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return runs.length;
 }
 

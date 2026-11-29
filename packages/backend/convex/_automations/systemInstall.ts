@@ -3,6 +3,7 @@ import { internal } from "../_generated/api";
 import { authQuery, authMutation, hasRepoAccess } from "../functions";
 import { allocateNumId, filterActiveEntities } from "../numId";
 import { safeDeleteCron, safeReplaceCron } from "../cronManager";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { DatabaseReader, DatabaseWriter } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -30,10 +31,12 @@ async function findInstall(
   repoId: Id<"githubRepos">,
   key: string,
 ): Promise<Doc<"automations"> | null> {
-  const rows = await db
-    .query("automations")
-    .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-    .collect();
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("automations")
+      .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   const matches = rows.filter((row) => row.systemKey === key);
   return (
     filterActiveEntities(matches)[0] ??
@@ -51,10 +54,12 @@ export const listSystemAutomations = authQuery({
       return [];
     }
     const rows = filterActiveEntities(
-      await ctx.db
-        .query("automations")
-        .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-        .collect(),
+      await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("automations")
+          .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      ),
     );
 
     return SYSTEM_AUTOMATIONS.map((entry) => {

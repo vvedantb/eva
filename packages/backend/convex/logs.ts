@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, type DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { authQuery, hasRepoAccess } from "./functions";
 import {
@@ -8,6 +8,41 @@ import {
 } from "./_logs/resolveProjectId";
 import { deriveLogUsage } from "./_logs/usage";
 import { logUsageFields } from "./_validators/tableFields";
+import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
+
+function readLogsByEntity(
+  db: DatabaseReader,
+  repoId: Id<"githubRepos">,
+  entityId: string,
+  order: "asc" | "desc",
+) {
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("logs")
+      .withIndex("by_repo_and_entity", (q) =>
+        q.eq("repoId", repoId).eq("entityId", entityId),
+      )
+      .order(order)
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
+
+function readLogsByRepoSince(
+  db: DatabaseReader,
+  repoId: Id<"githubRepos">,
+  startTime: number | undefined,
+) {
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("logs")
+      .withIndex("by_repo_and_created", (q) => {
+        const base = q.eq("repoId", repoId);
+        return startTime !== undefined ? base.gte("createdAt", startTime) : base;
+      })
+      .order("desc")
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
 
 function usageOf(entry: Doc<"logs">) {
   return {
@@ -85,13 +120,12 @@ export const getByEntityId = authQuery({
       return [];
     }
 
-    const logs = await ctx.db
-      .query("logs")
-      .withIndex("by_repo_and_entity", (q) =>
-        q.eq("repoId", args.repoId).eq("entityId", args.entityId),
-      )
-      .order("desc")
-      .collect();
+    const logs = await readLogsByEntity(
+      ctx.db,
+      args.repoId,
+      args.entityId,
+      "desc",
+    );
 
     return logs.map((entry) => toLogDto(entry, entry.projectId));
   },
@@ -116,27 +150,26 @@ export const getByProjectId = authQuery({
     }
 
     const [tagged, tasks] = await Promise.all([
-      ctx.db
-        .query("logs")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .order("desc")
-        .collect(),
-      ctx.db
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .collect(),
+      readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("logs")
+          .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+          .order("desc")
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      ),
+      readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("agentTasks")
+          .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      ),
     ]);
 
     const seenIds = new Set(tagged.map((entry) => String(entry._id)));
     const untagged: Doc<"logs">[] = [];
     const logsByTask = await Promise.all(
       tasks.map((task) =>
-        ctx.db
-          .query("logs")
-          .withIndex("by_repo_and_entity", (q) =>
-            q.eq("repoId", args.repoId).eq("entityId", String(task._id)),
-          )
-          .collect(),
+        readLogsByEntity(ctx.db, args.repoId, String(task._id), "asc"),
       ),
     );
 
@@ -175,16 +208,7 @@ export const listByRepo = authQuery({
       return [];
     }
 
-    const all = await ctx.db
-      .query("logs")
-      .withIndex("by_repo_and_created", (q) => {
-        const base = q.eq("repoId", args.repoId);
-        return args.startTime !== undefined
-          ? base.gte("createdAt", args.startTime)
-          : base;
-      })
-      .order("desc")
-      .collect();
+    const all = await readLogsByRepoSince(ctx.db, args.repoId, args.startTime);
 
     const projectByTaskId = await buildTaskProjectIdLookup(ctx, all);
 
@@ -213,16 +237,7 @@ export const listByProject = authQuery({
       return [];
     }
 
-    const all = await ctx.db
-      .query("logs")
-      .withIndex("by_repo_and_created", (q) => {
-        const base = q.eq("repoId", args.repoId);
-        return args.startTime !== undefined
-          ? base.gte("createdAt", args.startTime)
-          : base;
-      })
-      .order("desc")
-      .collect();
+    const all = await readLogsByRepoSince(ctx.db, args.repoId, args.startTime);
 
     const projectByTaskId = await buildTaskProjectIdLookup(ctx, all);
 

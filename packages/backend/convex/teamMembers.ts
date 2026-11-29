@@ -11,6 +11,7 @@ import {
 import { getUserPresenceRow, mergeLastSeen } from "./_users/lastSeen";
 import { teamMemberRoleValidator } from "./validators";
 import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
+import { LIST_LIMIT } from "./_shared/readLimits";
 
 async function assertNotLastOwner(
   db: GenericDatabaseReader<DataModel>,
@@ -66,7 +67,7 @@ export const list = authQuery({
     const members = await ctx.db
       .query("teamMembers")
       .withIndex("by_team", (q) => q.eq("teamId", args.teamId))
-      .collect();
+      .take(LIST_LIMIT);
 
     return await Promise.all(
       members.map(async (member) => {
@@ -118,7 +119,7 @@ export const listForRepo = authQuery({
     const members = await ctx.db
       .query("teamMembers")
       .withIndex("by_team", (q) => q.eq("teamId", teamId))
-      .collect();
+      .take(LIST_LIMIT);
 
     const callerOnTeam = members.some((m) => m.userId === ctx.userId);
     const users = await Promise.all(

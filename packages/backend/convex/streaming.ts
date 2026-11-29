@@ -18,6 +18,7 @@ import {
   type SandboxOwner,
 } from "./_sandbox/owner";
 import { findDocWithAccess } from "./_docs/access";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 
 /**
  * Finalize an in-flight assistant message after the user hits stop.
@@ -135,10 +136,12 @@ export async function clearStreamingActivity(
   ctx: MutationCtx,
   entityId: string,
 ): Promise<void> {
-  const streamingRows = await ctx.db
-    .query("streamingActivity")
-    .withIndex("by_entity", (q) => q.eq("entityId", entityId))
-    .collect();
+  const streamingRows = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("streamingActivity")
+      .withIndex("by_entity", (q) => q.eq("entityId", entityId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   for (const streaming of streamingRows) {
     await ctx.db.delete(streaming._id);
   }

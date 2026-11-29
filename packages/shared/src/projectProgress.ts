@@ -3,6 +3,8 @@ export const PROJECT_PROGRESS_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+export const PROJECT_PROGRESS_CLOCK_MS = 5 * 60 * 1000;
+
 /** What the chart needs of a task: when it opened, shipped and closed. */
 export type ProgressTask<Id extends string = string> = {
   id: Id;

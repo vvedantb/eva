@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -435,23 +436,23 @@ export async function liveOwnedSessionStatuses(
   const rows = await Promise.all(
     [...new Set(repoIds)].flatMap((repoId) =>
       LIVE_SANDBOX_STATUSES.map((status) =>
-        db
-          .query("sessions")
-          .withIndex("by_repo_and_status", (q) =>
-            q.eq("repoId", repoId).eq("status", status),
-          )
-          .filter((q) =>
-            q.and(
-              q.eq(q.field("owner.kind"), kind),
-              q.eq(q.field("deletedAt"), undefined),
-            ),
-          )
-          .collect(),
+        readAllPages((cursor) =>
+          pagedReader(db)
+            .query("sessions")
+            .withIndex("by_repo_and_status", (q) =>
+              q.eq("repoId", repoId).eq("status", status),
+            )
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        ),
       ),
     ),
   );
   const byOwner = new Map<string, Doc<"sessions">["status"]>();
-  for (const session of rows.flat()) {
+  for (const session of rows
+    .flat()
+    .filter(
+      (row) => row.owner.kind === kind && row.deletedAt === undefined,
+    )) {
     const ownerId = sessionOwnerEntityId(session);
     if (ownerId) byOwner.set(String(ownerId), session.status);
   }

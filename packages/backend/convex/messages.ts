@@ -18,6 +18,12 @@ import { resolveStorageEntries } from "./_chat/storageUrls";
 import { collectForkPrefix, threadRootPreview } from "@eva/shared";
 import { MAX_THREAD_REPLIES } from "./_messages/replies";
 import { findOpenTurn } from "./_chat/turnStore";
+import {
+  READ_PAGE_SIZE,
+  SMALL_SET_LIMIT,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
 
 const parentIdValidator = messageFields.parentId;
 
@@ -95,20 +101,26 @@ async function readMessages(
   const rows = () => db.query("messages");
   switch (range.kind) {
     case "all":
-      return rows()
-        .withIndex("by_parent_and_reply_to", (q) =>
-          q.eq("parentId", parentId).eq("replyTo", undefined),
-        )
-        .collect();
+      return readAllPages((cursor) =>
+        pagedReader(db)
+          .query("messages")
+          .withIndex("by_parent_and_reply_to", (q) =>
+            q.eq("parentId", parentId).eq("replyTo", undefined),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
     case "since":
-      return rows()
-        .withIndex("by_parent_and_reply_to", (q) =>
-          q
-            .eq("parentId", parentId)
-            .eq("replyTo", undefined)
-            .gte("_creationTime", range.creationTime),
-        )
-        .collect();
+      return readAllPages((cursor) =>
+        pagedReader(db)
+          .query("messages")
+          .withIndex("by_parent_and_reply_to", (q) =>
+            q
+              .eq("parentId", parentId)
+              .eq("replyTo", undefined)
+              .gte("_creationTime", range.creationTime),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
     case "tail":
       return (
         await rows()
@@ -131,14 +143,17 @@ async function readMessages(
           .take(range.count)
       ).reverse();
     case "allBefore":
-      return rows()
-        .withIndex("by_parent_and_reply_to", (q) =>
-          q
-            .eq("parentId", parentId)
-            .eq("replyTo", undefined)
-            .lt("_creationTime", range.creationTime),
-        )
-        .collect();
+      return readAllPages((cursor) =>
+        pagedReader(db)
+          .query("messages")
+          .withIndex("by_parent_and_reply_to", (q) =>
+            q
+              .eq("parentId", parentId)
+              .eq("replyTo", undefined)
+              .lt("_creationTime", range.creationTime),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
   }
 }
 
@@ -352,7 +367,7 @@ export const openThreadTurn = authQuery({
       ctx.db
         .query("pendingQuestions")
         .withIndex("by_entity", (q) => q.eq("entityId", entityId))
-        .collect(),
+        .take(SMALL_SET_LIMIT),
       ctx.db
         .query("streamingActivity")
         .withIndex("by_entity", (q) => q.eq("entityId", entityId))
@@ -457,14 +472,16 @@ export const forkPrefixByParent = authQuery({
     if (!throughId) return null;
     const through = await ctx.db.get(throughId);
     if (!through || through.parentId !== args.parentId) return null;
-    const rows = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) =>
-        q
-          .eq("parentId", args.parentId)
-          .lte("_creationTime", through._creationTime),
-      )
-      .collect();
+    const rows = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("messages")
+        .withIndex("by_parent", (q) =>
+          q
+            .eq("parentId", args.parentId)
+            .lte("_creationTime", through._creationTime),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const prefix = collectForkPrefix(
       rows.map((row) => ({
         id: row._id,
@@ -500,12 +517,14 @@ export const listUserMessagesByParent = authQuery({
   ),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
-    const rows = await ctx.db
-      .query("messages")
-      .withIndex("by_parent_and_role", (q) =>
-        q.eq("parentId", args.parentId).eq("role", "user"),
-      )
-      .collect();
+    const rows = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("messages")
+        .withIndex("by_parent_and_role", (q) =>
+          q.eq("parentId", args.parentId).eq("role", "user"),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     return rows.filter((row) => row.replyTo === undefined).map((row) => ({
       _id: row._id,
       _creationTime: row._creationTime,

@@ -6,6 +6,13 @@ import { authQuery } from "./functions";
 import { getUserPresenceRow, mergeLastSeen } from "./_users/lastSeen";
 import { collectDirectoryUserIds, isDirectoryPeer } from "./_users/directory";
 import { resolveNotificationPrefs } from "@eva/shared/notificationRouting";
+import {
+  LIST_LIMIT,
+  SMALL_SET_LIMIT,
+  pagedReader,
+  readAllPages,
+  READ_PAGE_SIZE,
+} from "./_shared/readLimits";
 
 /** Returns the Clerk ID for a user (internal use only). */
 export const getInternal = internalQuery({
@@ -95,7 +102,9 @@ function toEmailRecipient(user: Doc<"users"> | null): EmailRecipient | null {
 export async function collectProductUpdateRecipients(
   db: DatabaseReader,
 ): Promise<EmailRecipient[]> {
-  const users = await db.query("users").collect();
+  const users = await readAllPages((cursor) =>
+    pagedReader(db).query("users").paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return users.flatMap((user) =>
     user.email && resolveNotificationPrefs(user.notificationPrefs).productUpdates
       ? [{ userId: user._id, email: user.email, name: user.firstName ?? user.fullName }]
@@ -165,7 +174,7 @@ export const listTeamWithMembers = authQuery({
     const memberships = await ctx.db
       .query("teamMembers")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
 
     if (memberships.length === 0) return null;
 
@@ -175,7 +184,7 @@ export const listTeamWithMembers = authQuery({
       ctx.db
         .query("teamMembers")
         .withIndex("by_team", (q) => q.eq("teamId", teamMembership.teamId))
-        .collect(),
+        .take(LIST_LIMIT),
     ]);
     if (!team) return null;
 
@@ -245,14 +254,14 @@ export const listAll = authQuery({
     const memberships = await ctx.db
       .query("teamMembers")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     const memberRows = (
       await Promise.all(
         memberships.map((membership) =>
           ctx.db
             .query("teamMembers")
             .withIndex("by_team", (q) => q.eq("teamId", membership.teamId))
-            .collect(),
+            .take(LIST_LIMIT),
         ),
       )
     ).flat();

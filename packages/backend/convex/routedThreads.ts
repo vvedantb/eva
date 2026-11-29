@@ -24,6 +24,13 @@ import { ensureOwnerChat, loadOwnerEntity } from "./_sessions/ownedSession";
 import { findWorkChat } from "./_sessions/ownerState";
 import { listDirectoryForTeam, teamHasOtherMembers } from "./workProfiles";
 import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  SMALL_SET_LIMIT,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
+import {
   normalizeAIModel,
   roleUserValidator,
   routedSourceKindValidator,
@@ -349,7 +356,7 @@ async function threadParticipants(
   return await ctx.db
     .query("routedParticipants")
     .withIndex("by_thread", (q) => q.eq("threadId", threadId))
-    .collect();
+    .take(SMALL_SET_LIMIT);
 }
 
 function notifyEntityArgs(
@@ -577,7 +584,7 @@ export const listBySource = authQuery({
       .withIndex("by_source", (q) =>
         q.eq("sourceKind", args.sourceKind).eq("sourceId", source.sourceId),
       )
-      .collect();
+      .take(LIST_LIMIT);
     rows.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
     return await Promise.all(
       rows
@@ -644,12 +651,14 @@ export const countWaitingForMe = authQuery({
   args: {},
   returns: v.number(),
   handler: async (ctx) => {
-    const rows = await ctx.db
-      .query("routedParticipants")
-      .withIndex("by_user_and_needsReply_and_lastMessage", (q) =>
-        q.eq("userId", ctx.userId).eq("needsReply", true),
-      )
-      .collect();
+    const rows = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("routedParticipants")
+        .withIndex("by_user_and_needsReply_and_lastMessage", (q) =>
+          q.eq("userId", ctx.userId).eq("needsReply", true),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const threads = await Promise.all(
       rows.map((row) => ctx.db.get(row.threadId)),
     );
@@ -834,12 +843,14 @@ async function askCore(
   });
   if (!chosen.ok) return chosen;
   const topicKey = normalizeTopicKey(args.topicKey);
-  const existing = await ctx.db
-    .query("routedThreads")
-    .withIndex("by_source_and_topic", (q) =>
-      q.eq("sourceId", source.sourceId).eq("topicKey", topicKey),
-    )
-    .collect();
+  const existing = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("routedThreads")
+      .withIndex("by_source_and_topic", (q) =>
+        q.eq("sourceId", source.sourceId).eq("topicKey", topicKey),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   const open = existing.find((row) => OPEN_STATUSES.has(row.status));
   const now = Date.now();
   let threadId: Id<"routedThreads">;

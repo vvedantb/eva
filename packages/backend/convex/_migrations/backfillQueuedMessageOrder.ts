@@ -1,5 +1,10 @@
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
+import {
+  pagedReader,
+  READ_PAGE_SIZE,
+  readAllPages,
+} from "../_shared/readLimits";
 
 /**
  * Backfills `order` on queued messages that predate the field, setting it to
@@ -15,7 +20,11 @@ export const backfillQueuedMessageOrder = internalMutation({
   returns: v.object({ patched: v.number() }),
   handler: async (ctx) => {
     let patched = 0;
-    const messages = await ctx.db.query("queuedMessages").collect();
+    const messages = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("queuedMessages")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const message of messages) {
       if (message.order !== undefined) {
         continue;

@@ -13,7 +13,8 @@ import {
   isEntityDeleted,
 } from "./numId";
 import { isSessionArchived } from "./_sessions/archive";
-import { standaloneOnly } from "./_sessions/owner";
+import { takeStandaloneSessions } from "./_sessions/standaloneScan";
+import { pagedReader, SMALL_SET_LIMIT } from "./_shared/readLimits";
 import { entityHref } from "@eva/shared";
 import type { Doc } from "./_generated/dataModel";
 import { resolveExperimentalFlags } from "./_auth/experimentalFlags";
@@ -180,7 +181,7 @@ export const search = authQuery({
       ctx.db
         .query("teamMembers")
         .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-        .collect(),
+        .take(SMALL_SET_LIMIT),
       gatherAccessibleRepos(ctx.db, ctx.userId, false),
     ]);
     const simpleView = resolveExperimentalFlags(user).simpleView;
@@ -311,11 +312,14 @@ export const search = authQuery({
                 .query("projects")
                 .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
                 .take(PER_REPO_TAKE),
-              ctx.db
-                .query("sessions")
-                .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
-                .filter(standaloneOnly)
-                .take(PER_REPO_TAKE),
+              takeStandaloneSessions(
+                (cursor, numItems) =>
+                  pagedReader(ctx.db)
+                    .query("sessions")
+                    .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
+                    .paginate({ cursor, numItems }),
+                PER_REPO_TAKE,
+              ),
               ctx.db
                 .query("agentTasks")
                 .withIndex("by_repo", (q) => q.eq("repoId", repo._id))

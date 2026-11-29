@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
 import { entityVisible } from "../numId";
@@ -212,10 +213,12 @@ export async function buildSessionPrompt(
 
   const [readableRepos, linkedRepoRows, owner, history] = await Promise.all([
     listReadableSiblingRepos(ctx.db, session.userId, repo._id),
-    ctx.db
-      .query("sessionRepos")
-      .withIndex("by_session", (q) => q.eq("sessionId", session._id))
-      .collect(),
+    readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessionRepos")
+        .withIndex("by_session", (q) => q.eq("sessionId", session._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
     ownerPromptContext(ctx, session, resolvedMessage),
     readHandoffHistory(ctx, chat._id),
   ]);

@@ -12,6 +12,7 @@ import { buildRootDirectoryInstruction } from "./prompts";
 import { scheduleArenaCheckCompletion } from "./_arena/browserRun";
 import { runOneShotAgent } from "./_agentJobs/runOneShotAgent";
 import { startAgentJob } from "./_agentJobs/slot";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 
 /** Runs an evaluation: analyzes the codebase against the document and saves a severity-ranked issue list. Fixing issues is opt-in via startFix. */
 export const evaluationWorkflow = workflow.define({
@@ -462,10 +463,12 @@ export const startEvaluation = authMutation({
     const repo = await ctx.db.get(args.repoId);
     if (!repo) throw new Error("Repository not found");
 
-    const existing = await ctx.db
-      .query("evaluationReports")
-      .withIndex("by_doc", (q) => q.eq("docId", args.docId))
-      .collect();
+    const existing = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("evaluationReports")
+        .withIndex("by_doc", (q) => q.eq("docId", args.docId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const active = existing.find(
       (r) =>
         (r.kind ?? "code") === "code" &&

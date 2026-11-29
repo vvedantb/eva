@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { Infer } from "convex/values";
 import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
 import {
@@ -87,23 +88,29 @@ export async function listOwnerPullRequests(
 ): Promise<Doc<"pullRequests">[]> {
   const rows =
     owner.kind === "session"
-      ? await db
-          .query("pullRequests")
-          .withIndex("by_session", (q) =>
-            q.eq("owner.sessionId", owner.sessionId),
-          )
-          .collect()
-      : owner.kind === "task"
-        ? await db
+      ? await readAllPages((cursor) =>
+          pagedReader(db)
             .query("pullRequests")
-            .withIndex("by_task", (q) => q.eq("owner.taskId", owner.taskId))
-            .collect()
-        : await db
-            .query("pullRequests")
-            .withIndex("by_project", (q) =>
-              q.eq("owner.projectId", owner.projectId),
+            .withIndex("by_session", (q) =>
+              q.eq("owner.sessionId", owner.sessionId),
             )
-            .collect();
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        )
+      : owner.kind === "task"
+        ? await readAllPages((cursor) =>
+            pagedReader(db)
+              .query("pullRequests")
+              .withIndex("by_task", (q) => q.eq("owner.taskId", owner.taskId))
+              .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+          )
+        : await readAllPages((cursor) =>
+            pagedReader(db)
+              .query("pullRequests")
+              .withIndex("by_project", (q) =>
+                q.eq("owner.projectId", owner.projectId),
+              )
+              .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+          );
   return rows
     .filter((row) => sameOwner(owner, row.owner))
     .sort((a, b) => b.createdAt - a.createdAt);
@@ -134,12 +141,14 @@ export async function findLivePullRequestOnBranch(
   repoId: Id<"githubRepos">,
   headBranch: string,
 ): Promise<Doc<"pullRequests"> | null> {
-  const rows = await db
-    .query("pullRequests")
-    .withIndex("by_repo_and_head_branch", (q) =>
-      q.eq("repoId", repoId).eq("headBranch", headBranch),
-    )
-    .collect();
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("pullRequests")
+      .withIndex("by_repo_and_head_branch", (q) =>
+        q.eq("repoId", repoId).eq("headBranch", headBranch),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return rows.find((row) => isLivePrState(row.state)) ?? null;
 }
 
@@ -674,10 +683,12 @@ export async function resolvePrOwnerFromBranch(
         isMainBranch,
       };
     }
-    const links = await db
-      .query("sessionRepos")
-      .withIndex("by_session", (q) => q.eq("sessionId", session._id))
-      .collect();
+    const links = await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("sessionRepos")
+        .withIndex("by_session", (q) => q.eq("sessionId", session._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const link = links.find(
       (row) =>
         row.owner.toLowerCase() === repo.owner.toLowerCase() &&
@@ -712,10 +723,12 @@ export async function resolvePrOwnerFromBranch(
   if (!project) return null;
   if (!(await repoMatches(db, project.repoId, repo))) return null;
   const keeper = (
-    await db
-      .query("agentTasks")
-      .withIndex("by_project", (q) => q.eq("projectId", project._id))
-      .collect()
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("agentTasks")
+        .withIndex("by_project", (q) => q.eq("projectId", project._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    )
   ).find((task) => task.branchName === args.branch && !isEntityArchived(task));
   if (keeper?.repoId !== undefined) {
     return {

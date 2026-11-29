@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import {
@@ -82,10 +83,12 @@ export const createForkedSession = internalAuthMutation({
       ctx.userId,
     );
     assertStandaloneSession(source, "be forked");
-    const linkedRepos = await ctx.db
-      .query("sessionRepos")
-      .withIndex("by_session", (q) => q.eq("sessionId", args.sourceSessionId))
-      .collect();
+    const linkedRepos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessionRepos")
+        .withIndex("by_session", (q) => q.eq("sessionId", args.sourceSessionId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const repoGroup = source.repoGroupId
       ? await ctx.db.get(source.repoGroupId)
       : null;

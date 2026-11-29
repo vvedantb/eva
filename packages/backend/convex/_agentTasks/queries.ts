@@ -26,6 +26,12 @@ import {
   filterUnarchived,
 } from "../numId";
 import { agentTaskValidator } from "./helpers";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "../_shared/readLimits";
 import { sessionStatusValidator } from "../_validators/enums";
 import { resolveStorageEntries } from "../_chat/storageUrls";
 import {
@@ -157,10 +163,12 @@ async function repoWideLookups(
     ),
     Promise.all(
       repoIds.map((repoId) =>
-        db
-          .query("agentTaskRunSummaries")
-          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-          .collect(),
+        readAllPages((cursor) =>
+          pagedReader(db)
+            .query("agentTaskRunSummaries")
+            .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        ),
       ),
     ),
   ]);
@@ -365,7 +373,7 @@ async function activeTasksForUser(
             .withIndex("by_repo_and_status", (q) =>
               q.eq("repoId", repo._id).eq("status", status),
             )
-            .collect(),
+            .take(LIST_LIMIT),
         ),
       ),
     ),
@@ -454,15 +462,17 @@ async function listQuickTasksByArchive(
 ): Promise<Array<Doc<"agentTasks">>> {
   const taskArrays = await Promise.all(
     NON_DRAFT_TASK_STATUSES.map((status) =>
-      ctx.db
-        .query("agentTasks")
-        .withIndex("by_repo_status_and_archived", (q) => {
-          const inStatus = q.eq("repoId", repoId).eq("status", status);
-          return archived
-            ? inStatus.gte("archivedAt", 0)
-            : inStatus.eq("archivedAt", undefined);
-        })
-        .collect(),
+      readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("agentTasks")
+          .withIndex("by_repo_status_and_archived", (q) => {
+            const inStatus = q.eq("repoId", repoId).eq("status", status);
+            return archived
+              ? inStatus.gte("archivedAt", 0)
+              : inStatus.eq("archivedAt", undefined);
+          })
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      ),
     ),
   );
   return taskArrays.flat().filter((task) => task.projectId === undefined);

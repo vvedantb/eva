@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { getConvexSize, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -61,10 +62,12 @@ export async function listSessionChats(
   db: DatabaseReader,
   sessionId: Id<"sessions">,
 ): Promise<Doc<"sessionChats">[]> {
-  return await db
-    .query("sessionChats")
-    .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-    .collect();
+  return await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessionChats")
+      .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
 }
 
 export async function findMainChat(
@@ -267,12 +270,14 @@ export async function moveLegacyTranscriptPage(
 
   const sessionId = from;
   if (!chat) return true;
-  const drafts = await ctx.db
-    .query("drafts")
-    .withIndex("by_user_and_session", (q) =>
-      q.eq("userId", chat.userId).eq("sessionId", sessionId),
-    )
-    .collect();
+  const drafts = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("drafts")
+      .withIndex("by_user_and_session", (q) =>
+        q.eq("userId", chat.userId).eq("sessionId", sessionId),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   for (const draft of drafts) {
     if (draft.kind === "sessionChat" && draft.chatId === undefined) {
       await ctx.db.patch(draft._id, { chatId });

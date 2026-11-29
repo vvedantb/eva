@@ -16,6 +16,7 @@ import {
 import { extractMentionedUserIds } from "./_mentions/extractMentionedUserIds";
 import { taskCommentFields } from "./validators";
 import { deleteDraftForTarget } from "./_drafts/helpers";
+import { LIST_LIMIT } from "./_shared/readLimits";
 
 export const DELETED_COMMENT_PLACEHOLDER =
   "This comment has been deleted by the author";
@@ -86,7 +87,7 @@ export const listByTask = authQuery({
     const comments = await ctx.db
       .query("taskComments")
       .withIndex("by_task", (q) => q.eq("taskId", args.taskId))
-      .collect();
+      .take(LIST_LIMIT);
     return comments.sort((a, b) => a.createdAt - b.createdAt);
   },
 });

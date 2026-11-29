@@ -1,3 +1,4 @@
+import { LIST_LIMIT } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import type { DatabaseReader } from "../_generated/server";
@@ -59,7 +60,7 @@ export const listByParent = authQuery({
     return await ctx.db
       .query("sessionProposals")
       .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
-      .collect();
+      .take(LIST_LIMIT);
   },
 });
 

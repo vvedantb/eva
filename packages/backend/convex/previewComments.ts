@@ -16,6 +16,12 @@ import { resolveMobileChat } from "./_mobile/chatTarget";
 import { findMainChat, getSessionChatWithAccess } from "./_sessionChats/helpers";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
 
 const MAX_COMMENTS = 200;
 const REPLY_SCAN_LIMIT = 6;
@@ -117,16 +123,18 @@ async function listComments(
     const { chat } = await getSessionChatWithAccess(ctx.db, chatId, userId);
     const parentId = chat._id;
     const [rows, queued] = await Promise.all([
-      ctx.db
-        .query("messages")
-        .withIndex("by_parent_and_annotation_page", (q) =>
-          q.eq("parentId", parentId).gte("annotation.pagePath", ""),
-        )
-        .collect(),
+      readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("messages")
+          .withIndex("by_parent_and_annotation_page", (q) =>
+            q.eq("parentId", parentId).gte("annotation.pagePath", ""),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      ),
       ctx.db
         .query("queuedMessages")
         .withIndex("by_parent_and_created", (q) => q.eq("parentId", parentId))
-        .collect(),
+        .take(LIST_LIMIT),
     ]);
     const newest = rows
       .filter((row) => row.role === "user" && row.annotation !== undefined)
