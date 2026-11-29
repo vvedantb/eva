@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
 import { groupChatFeedback, type FeedbackSentiment } from "./chatFeedback";
-import dayjs from "./utils/dates";
+import dayjs from "./utils/dayjs";
 import { isOtherUserChatMessage, type ChatUserAttribution } from "./teammateMessages";
 
 const VISIT_HEARTBEAT_MS = 5 * 60 * 1000;
