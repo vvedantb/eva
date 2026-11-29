@@ -61,7 +61,7 @@ export function ProjectMainTabs({
         navigate({ to: toInternalRepoHref(href) });
       }}
     >
-      <TabsList size="sm" className="tabs-segmented" aria-label="Project view">
+      <TabsList size="sm" variant="segmented" aria-label="Project view">
         <TabsTrigger value="overview">Project</TabsTrigger>
         <TabsTrigger value="work" className="gap-1.5">
           Sandbox

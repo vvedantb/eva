@@ -97,7 +97,7 @@ export function LandingTaskDetailMock() {
         </div>
 
         <Tabs value="activity" className="w-full">
-          <TabsList className={TASK_DETAIL_TAB_LIST_CLASS}>
+          <TabsList variant="segmented" className={TASK_DETAIL_TAB_LIST_CLASS}>
             <TabsTrigger
               value="activity"
               className={TASK_DETAIL_TAB_TRIGGER_CLASS}

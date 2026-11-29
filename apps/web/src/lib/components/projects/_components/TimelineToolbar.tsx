@@ -69,7 +69,7 @@ export function TimelineToolbar({
           if (isRange(value)) onRangeChange(value);
         }}
       >
-        <TabsList className="tabs-segmented h-8 max-sm:h-10">
+        <TabsList variant="segmented" className="h-8 max-sm:h-10">
           {RANGE_OPTIONS.map((opt) => (
             <TabsTrigger
               key={opt.value}

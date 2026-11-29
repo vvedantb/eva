@@ -93,7 +93,7 @@ export function PrComposer({
                 if (value === "comment" || value === "review") setMode(value);
               }}
             >
-              <TabsList size="sm" className="tabs-segmented h-8">
+              <TabsList size="sm" variant="segmented" className="h-8">
                 <TabsTrigger value="comment">Comment</TabsTrigger>
                 <TabsTrigger value="review">
                   {pending > 0 ? `Review (${pending})` : "Review"}
