@@ -188,7 +188,7 @@ export function QuickTasksToolbar({
             if (isQuickTaskView(value)) onViewChange(value);
           }}
         >
-          <TabsList className="tabs-segmented h-8">
+          <TabsList variant="segmented" className="h-8">
             <Tooltip>
               <TooltipTrigger asChild>
                 <TabsTrigger

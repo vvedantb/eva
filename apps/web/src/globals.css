@@ -4,6 +4,8 @@
 @import "@vvedantb/ui/tokens/css/markdown.css";
 @import "@vvedantb/ui/tokens/css/nav-icons.css";
 @import "@vvedantb/ui/tokens/css/modal.css";
+@import "@vvedantb/ui/tokens/css/tabs.css";
+@import "@vvedantb/ui/tokens/css/tabs-pills.css";
 @import "@vvedantb/ui/tokens/css/utilities.css";
 @import "@vvedantb/ui/tokens/css/border-beam.css";
 @import "@vvedantb/ui/tokens/css/marquee.css";
@@ -1011,28 +1013,6 @@ html[data-blur-pid] [data-pii] {
   user-select: none;
 }
 
-/* ───────────────────────────────────────────────────────────────────
- * Segmented tabs — opt in with `tabs-segmented` on an eva Tabs.List. The
- * same trough and pill as the package rail groups, button tracks and side
- * panel tabs: `--default` trough in light, `--surface-card` in dark, and the
- * `--segment` pill. Plain eva tab lists keep the Tabs config look.
- * Unlayered, so these rules beat the list and pill bg utilities.
- * ─────────────────────────────────────────────────────────────────── */
-.tabs-segmented {
-  background-color: var(--default);
-}
-.dark .tabs-segmented {
-  background-color: var(--surface-card);
-}
-.tabs-segmented .t-tabs-pill {
-  background-color: var(--segment);
-}
-/* The package side panel's arrow to the active rail tab (`SidePanelTabs.Frame`):
- * slides with the tab pill's timing (page motion off snaps it via the global
- * rule). eva does not import the package `tabs.css`, so the rule lives here. */
-.t-side-panel-arrow {
-  transition: transform var(--tabs-dur) var(--tabs-ease);
-}
 /* A dock pop's neighbour pane slides with it (package `slideNextResize`);
  * only set for that one toggle, so a drag stays instant. eva does not import
  * the package `motion.css`, so the rule lives here. */
