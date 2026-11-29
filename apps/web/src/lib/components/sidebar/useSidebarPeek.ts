@@ -2,6 +2,8 @@ import { useRef, useState, type FocusEvent, type PointerEvent } from "react";
 
 const OPEN_DELAY_MS = 120;
 const CLOSE_DELAY_MS = 350;
+/** An open menu or popover trigger. Plain disclosures (list groups) set `aria-expanded` without `aria-haspopup`. */
+const OPEN_POPUP_SELECTOR = '[aria-haspopup][aria-expanded="true"]';
 
 /**
  * Hover and focus state of an unpinned sidebar. The sidebar opens as an
@@ -22,7 +24,7 @@ export function useSidebarPeek() {
   const scheduleClose = (aside: HTMLElement) => {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
-      if (aside.querySelector('[aria-expanded="true"]')) return;
+      if (aside.querySelector(OPEN_POPUP_SELECTOR)) return;
       setPeeking(false);
     }, CLOSE_DELAY_MS);
   };
