@@ -52,7 +52,9 @@ export function Sidebar({ children }: { children: ReactNode }) {
     setMobileOpen,
     setSessionsNavMode,
   } = useSidebar();
-  const { peeking, peekProps } = useSidebarPeek();
+  const { peeking, previewPath, peekProps } = useSidebarPeek();
+  const previewing = collapsed && peeking && previewPath !== null;
+  const panelPathname = previewing ? previewPath : pathname;
   const { pageTitle } = usePageTitle();
   const routeTitle = useMatches({
     select: (matches) =>
@@ -81,24 +83,24 @@ export function Sidebar({ children }: { children: ReactNode }) {
     mode: ContextSidebarMode;
   } | null>(null);
   const storedContextSidebarMode =
-    modeOverride?.pathname === pathname
+    modeOverride?.pathname === panelPathname
       ? modeOverride.mode
-      : getInitialContextSidebarMode(pathname);
+      : getInitialContextSidebarMode(panelPathname);
   const contextSidebarMode =
     simpleView && storedContextSidebarMode === "reviews"
       ? "main"
       : storedContextSidebarMode;
   const setContextSidebarMode = (mode: ContextSidebarMode) =>
-    setModeOverride({ pathname, mode });
+    setModeOverride({ pathname: panelPathname, mode });
 
   const repos = useQuery(api.githubRepos.list, {});
 
-  const route = parseSidebarRepoRoute(pathname);
+  const route = parseSidebarRepoRoute(panelPathname);
   const { owner, repoName, appName, isRepoRoute } = route;
 
-  const useChromeSessionTabs = useChromeSessionTabsActive(pathname);
+  const useChromeSessionTabs = useChromeSessionTabsActive(panelPathname);
   const flags = getSidebarPanelFlags({
-    pathname,
+    pathname: panelPathname,
     isRepoRoute,
     simpleView,
     useChromeSessionTabs,
@@ -107,10 +109,11 @@ export function Sidebar({ children }: { children: ReactNode }) {
   const { isGlobalSessionsLanding, isRepoSessionsPath, showSidePanel } = flags;
 
   useEffect(() => {
+    if (previewing) return;
     if (isGlobalSessionsLanding || isRepoSessionsPath) {
       setSessionsNavMode("global");
     }
-  }, [isGlobalSessionsLanding, isRepoSessionsPath, setSessionsNavMode]);
+  }, [isGlobalSessionsLanding, isRepoSessionsPath, previewing, setSessionsNavMode]);
 
   const { repo, repoLogoUrl, teamBackgroundUrl } = useSidebarRepoData(
     owner,
@@ -168,7 +171,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
               flags={flags}
               contextSidebarMode={contextSidebarMode}
               setContextSidebarMode={setContextSidebarMode}
-              pathname={pathname}
+              pathname={panelPathname}
               route={route}
               repo={repo}
               repoLogoUrl={repoLogoUrl}

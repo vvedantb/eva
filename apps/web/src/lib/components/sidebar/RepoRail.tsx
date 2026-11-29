@@ -177,7 +177,7 @@ function RepoRailView({
     repoSectionHref(row.owner, row.name, row.rootDirectory, currentSection);
 
   return (
-    <Sidebar.Rail>
+    <Sidebar.Rail data-sidebar-rail="">
       <RailAppHotkeys
         repos={repos}
         section={currentSection}
