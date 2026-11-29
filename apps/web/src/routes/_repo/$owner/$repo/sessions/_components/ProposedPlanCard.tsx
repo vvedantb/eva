@@ -1,5 +1,3 @@
-"use client";
-
 import { downloadMarkdownFile } from "@/lib/utils/downloadMarkdownFile";
 import { useRef, useState } from "react";
 import { cn } from "@eva/ui";

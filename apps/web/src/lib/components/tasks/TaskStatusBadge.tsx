@@ -1,5 +1,3 @@
-"use client";
-
 import { AnimatePresence, m } from "motion/react";
 import { Badge, motionEase } from "@vvedantb/ui";
 import {

@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useRef } from "react";
 import type { Id } from "@eva/backend";
 import { buildArtifactSrcDoc, useArtifactBridge, type ArtifactBridgeTarget } from "@eva/shared/artifactBridge";

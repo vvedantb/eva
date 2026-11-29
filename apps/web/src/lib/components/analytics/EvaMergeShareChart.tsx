@@ -1,5 +1,3 @@
-"use client";
-
 import { type ReactNode, Suspense, use } from "react";
 import { useAction } from "convex/react";
 import { useQuery } from "@tanstack/react-query";

@@ -1,5 +1,3 @@
-"use client";
-
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { patchLoadedQuery } from "@vvedantb/server";

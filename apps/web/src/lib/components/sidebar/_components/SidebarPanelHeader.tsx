@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { m } from "motion/react";
 import { IconChevronLeft, IconX } from "@tabler/icons-react";

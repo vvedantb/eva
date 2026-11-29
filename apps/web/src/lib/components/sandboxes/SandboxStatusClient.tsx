@@ -1,5 +1,3 @@
-"use client";
-
 import dayjs from "dayjs";
 import { useQuery } from "convex/react";
 import { Link } from "@tanstack/react-router";

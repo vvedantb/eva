@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { useQueryState } from "nuqs";
 import { cn } from "@eva/ui";

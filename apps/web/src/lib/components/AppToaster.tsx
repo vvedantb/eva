@@ -1,5 +1,3 @@
-"use client";
-
 import { SonnerToaster } from "@vvedantb/ui";
 import { useEffect } from "react";
 import { useThemeMode } from "@/lib/hooks/useThemeMode";

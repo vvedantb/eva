@@ -1,5 +1,3 @@
-"use client";
-
 import { DOC_COMMENT_ERRORS } from "@eva/shared/docComments";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";

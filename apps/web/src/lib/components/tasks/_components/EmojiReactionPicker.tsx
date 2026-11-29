@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { QUICK_REACTIONS } from "@eva/shared/taskDetail";
 import { useAction } from "convex/react";

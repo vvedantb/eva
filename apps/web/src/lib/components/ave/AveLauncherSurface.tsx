@@ -1,5 +1,3 @@
-"use client";
-
 import { AveLauncherButton } from "@/lib/components/ave/AveLauncherButton";
 import { AvePanel } from "@/lib/components/ave/AvePanel";
 import { useAveLauncherPosition } from "@/lib/components/ave/useAveLauncherPosition";

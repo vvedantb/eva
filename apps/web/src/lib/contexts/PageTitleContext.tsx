@@ -1,5 +1,3 @@
-"use client";
-
 import { createPageTitleContext } from "@vvedantb/ui";
 
 /**

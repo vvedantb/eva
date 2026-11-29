@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useState } from "react";
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { cn } from "@eva/ui";

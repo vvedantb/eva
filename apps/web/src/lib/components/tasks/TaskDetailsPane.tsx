@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { IconClock } from "@tabler/icons-react";
 import { taskScheduledAt, type Doc, type Id } from "@eva/backend";

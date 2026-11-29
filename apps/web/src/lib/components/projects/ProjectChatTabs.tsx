@@ -1,5 +1,3 @@
-"use client";
-
 import { formatEntityNumLabel } from "@eva/shared";
 import {
   ChatTab,

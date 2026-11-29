@@ -1,5 +1,3 @@
-"use client";
-
 import type { ProjectChatTaskCards } from "@/lib/components/projects/ProjectChatTaskCard";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";

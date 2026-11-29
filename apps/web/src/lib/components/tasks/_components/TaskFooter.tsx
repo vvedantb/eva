@@ -1,5 +1,3 @@
-"use client";
-
 import { CHAT_HEADER_ACTIONS_CLASS } from "@/lib/components/ChatPageWrapper";
 import { useRef } from "react";
 import { taskScheduledAt, type Doc, type Id } from "@eva/backend";

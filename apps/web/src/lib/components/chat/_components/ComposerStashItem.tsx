@@ -1,5 +1,3 @@
-"use client";
-
 import { CommandItem } from "@vvedantb/ui";
 import { IconFile, IconFileText, IconX } from "@tabler/icons-react";
 import { relativeTime } from "@/lib/components/artifacts/_format";

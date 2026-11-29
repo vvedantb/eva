@@ -1,5 +1,3 @@
-"use client";
-
 import { cn } from "@eva/ui";
 import { Button } from "@vvedantb/ui";
 import { IconMenu2 } from "@tabler/icons-react";

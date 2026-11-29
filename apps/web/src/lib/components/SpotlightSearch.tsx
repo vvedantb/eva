@@ -1,5 +1,3 @@
-"use client";
-
 import { SPOTLIGHT_PLACEHOLDER } from "@eva/shared/spotlight";
 import { useDeferredValue, useState } from "react";
 import {

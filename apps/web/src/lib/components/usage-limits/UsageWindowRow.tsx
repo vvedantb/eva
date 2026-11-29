@@ -1,5 +1,3 @@
-"use client";
-
 import { formatExactDateTime } from "@eva/shared/dates";
 import { useCountUpDisplay } from "@vvedantb/ui";
 import {

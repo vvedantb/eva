@@ -1,5 +1,3 @@
-"use client";
-
 import { taskReplyTypingRoom } from "@eva/shared/typingPresence";
 import { useRef, useState } from "react";
 import { useMutation } from "convex/react";

@@ -1,5 +1,3 @@
-"use client";
-
 import { useLocalStorage } from "usehooks-ts";
 
 const SPOTLIGHT_RECENTS_KEY = "eva:spotlight:recents";

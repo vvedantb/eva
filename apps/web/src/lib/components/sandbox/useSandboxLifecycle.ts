@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
 import { api, type Doc, type SandboxOwner } from "@eva/backend";
 import { sandboxStartupEntityId } from "@eva/shared";

@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useState } from "react";
 import { IconPaperclip } from "@tabler/icons-react";
 import { useMutation } from "convex/react";

@@ -1,5 +1,3 @@
-"use client";
-
 import { Kbd, ShortcutKbd } from "@/lib/components/ui/Kbd";
 import { shortcutDef, type ShortcutId } from "@/lib/hotkeys/registry";
 import type { Hotkey } from "@tanstack/react-hotkeys";

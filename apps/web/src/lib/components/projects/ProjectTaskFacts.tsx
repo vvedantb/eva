@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { IconGitPullRequest } from "@tabler/icons-react";
 import { api } from "@eva/backend";

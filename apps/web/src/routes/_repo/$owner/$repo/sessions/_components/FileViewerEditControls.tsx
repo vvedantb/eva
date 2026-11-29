@@ -1,5 +1,3 @@
-"use client";
-
 import { formatForDisplay } from "@tanstack/react-hotkeys";
 import {
   Button,

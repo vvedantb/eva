@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { m, useSpring, useTransform } from "motion/react";
 import { cn } from "@eva/ui";

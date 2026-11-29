@@ -1,5 +1,3 @@
-﻿"use client";
-
 import { UserProfileHoverCardBody } from "@eva/shared/user-initials";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
 import { useQuery } from "convex-helpers/react/cache/hooks";

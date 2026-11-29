@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useLocalStorage } from "usehooks-ts";

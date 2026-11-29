@@ -1,5 +1,3 @@
-"use client";
-
 import { useId, useState, type ReactNode } from "react";
 import type { GitStatus } from "@pierre/trees";
 import { cn } from "@eva/ui";

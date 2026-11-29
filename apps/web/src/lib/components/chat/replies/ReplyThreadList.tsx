@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { IconMessages } from "@tabler/icons-react";
 import { Button, ConversationEmptyState } from "@vvedantb/ui";

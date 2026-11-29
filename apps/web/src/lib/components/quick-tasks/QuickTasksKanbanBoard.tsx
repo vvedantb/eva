@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, taskScheduledAt } from "@eva/backend";
 import type { Id } from "@eva/backend";

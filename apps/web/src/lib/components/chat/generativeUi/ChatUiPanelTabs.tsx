@@ -1,5 +1,3 @@
-"use client";
-
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@vvedantb/ui";
 import type { ReactNode } from "react";
 

@@ -1,5 +1,3 @@
-"use client";
-
 import { cn } from "@eva/ui";
 import { Button, CrossfadeIconSlot, Spinner } from "@vvedantb/ui";
 import { IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react";

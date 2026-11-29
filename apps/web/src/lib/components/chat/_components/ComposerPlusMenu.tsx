@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, type RefObject } from "react";
 import {
   PromptInputActionMenu,

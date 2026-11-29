@@ -1,5 +1,3 @@
-"use client";
-
 import { Link } from "@tanstack/react-router";
 import { IconMoon, IconSun, IconCircleHalf } from "@tabler/icons-react";
 import { AveHeaderButton } from "@/lib/components/ave/AveHeaderButton";

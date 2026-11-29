@@ -1,5 +1,3 @@
-"use client";
-
 import { Tabs, TabsList, TabsTransition, TabsTrigger } from "@vvedantb/ui";
 import { envVarScopes, type EnvVarScope } from "@/lib/search-params";
 import { useNavigate } from "@tanstack/react-router";

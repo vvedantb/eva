@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Input, Button, tokenTransition, SettingsField } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";

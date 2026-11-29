@@ -1,5 +1,3 @@
-"use client";
-
 import { SignInButton } from "@clerk/react";
 import { cn } from "@eva/ui";
 import { Button, FloatingBar } from "@vvedantb/ui";

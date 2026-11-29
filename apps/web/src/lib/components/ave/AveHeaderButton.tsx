@@ -1,5 +1,3 @@
-"use client";
-
 import { Button, ErrorBoundary } from "@vvedantb/ui";
 import { AveActiveDot } from "@/lib/components/ave/AveActiveDot";
 import { AveBadge } from "@/lib/components/ave/AveBadge";

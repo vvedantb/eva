@@ -1,5 +1,3 @@
-"use client";
-
 import { Badge } from "@vvedantb/ui";
 import {
   PROJECT_STAGE_TONE,

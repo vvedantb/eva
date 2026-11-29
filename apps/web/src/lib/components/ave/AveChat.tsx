@@ -1,5 +1,3 @@
-"use client";
-
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { Button, ErrorBoundary } from "@vvedantb/ui";
 import { ChatBody } from "@/lib/components/chat/ChatBody";

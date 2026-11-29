@@ -1,5 +1,3 @@
-"use client";
-
 import { Link } from "@tanstack/react-router";
 import type { ComponentType } from "react";
 import { IconChevronRight } from "@tabler/icons-react";

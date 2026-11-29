@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@vvedantb/ui";
 

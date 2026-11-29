@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useRef } from "react";
 import { usePromptInputController } from "@vvedantb/ui";
 import { isEditorValueEmpty } from "@/lib/components/mentions";

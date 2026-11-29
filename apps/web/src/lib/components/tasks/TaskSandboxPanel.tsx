@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect } from "react";
 import type { Id, SandboxOwner } from "@eva/backend";
 import { isSessionSandboxTab, type SandboxTab } from "@/lib/search-params";

@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { PrAvatar } from "@/lib/components/reviews/_components/prReviewParts";
 import { relativeTime } from "@/lib/components/artifacts/_format";

@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { ConfirmDialog } from "@vvedantb/ui";

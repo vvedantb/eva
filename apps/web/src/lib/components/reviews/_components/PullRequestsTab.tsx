@@ -1,5 +1,3 @@
-"use client";
-
 import type { FunctionReturnType } from "convex/server";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";

@@ -1,5 +1,3 @@
-"use client";
-
 import { PrCloseDialog } from "@/lib/components/reviews/_components/PrCloseDialog";
 import { requestPrClose, usePrCloseRequest } from "./prCloseRequest";
 import { useClosePullRequest } from "./useClosePullRequest";

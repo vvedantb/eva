@@ -1,5 +1,3 @@
-"use client";
-
 import { forwardRef, useRef } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex/react";

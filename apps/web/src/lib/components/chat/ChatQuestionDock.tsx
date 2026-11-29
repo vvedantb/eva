@@ -1,5 +1,3 @@
-"use client";
-
 import { MultipleChoiceQuestion } from "@/lib/components/plan/MultipleChoiceQuestion";
 import type { ParsedQuestion } from "@eva/shared/pendingQuestion";
 

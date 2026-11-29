@@ -1,5 +1,3 @@
-"use client";
-
 import type { Id, SandboxOwner } from "@eva/backend";
 import { IconChecklist, IconMessages } from "@tabler/icons-react";
 import { useQueryState } from "nuqs";

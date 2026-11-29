@@ -1,5 +1,3 @@
-"use client";
-
 import type { Id } from "@eva/backend";
 import type { ProjectStatus } from "@eva/shared/projectStatus";
 import { projectArchivedShare } from "@eva/shared/projectView";

@@ -1,5 +1,3 @@
-"use client";
-
 import { docCommentThreads } from "@eva/shared/docComments";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";

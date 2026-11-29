@@ -1,5 +1,3 @@
-"use client";
-
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@vvedantb/ui";
 import { newLandingEnabled } from "@/env/client";

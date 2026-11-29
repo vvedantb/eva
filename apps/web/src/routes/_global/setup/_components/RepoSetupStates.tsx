@@ -1,5 +1,3 @@
-"use client";
-
 import { Button, Spinner, EmptyState } from "@vvedantb/ui";
 import { IconBrandGithub } from "@tabler/icons-react";
 import { Container } from "@/lib/components/ui/Container";

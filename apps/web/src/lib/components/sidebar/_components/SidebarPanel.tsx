@@ -1,5 +1,3 @@
-"use client";
-
 import type { RefCallback } from "react";
 import { cn } from "@eva/ui";
 import { Sidebar } from "@vvedantb/ui";

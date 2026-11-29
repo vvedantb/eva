@@ -1,5 +1,3 @@
-"use client";
-
 import {
   SIMPLE_VIEW_MODEL_LADDER,
   snapToSimpleViewLadder,

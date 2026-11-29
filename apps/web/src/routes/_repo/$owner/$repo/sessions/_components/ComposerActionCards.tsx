@@ -1,5 +1,3 @@
-"use client";
-
 import type { ComponentType } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";

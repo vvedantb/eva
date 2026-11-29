@@ -1,5 +1,3 @@
-"use client";
-
 import { useDeferredValue, useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { RepoProvider, RepoGate, useRepo } from "@/lib/contexts/RepoContext";

@@ -1,5 +1,3 @@
-"use client";
-
 import { Slot } from "@radix-ui/react-slot";
 import { cn } from "@eva/ui";
 import { CenteredSpinner, MarqueeOnHover } from "@vvedantb/ui";

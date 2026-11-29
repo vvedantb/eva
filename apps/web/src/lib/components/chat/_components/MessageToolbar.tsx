@@ -1,5 +1,3 @@
-"use client";
-
 import { cn } from "@eva/ui";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 import {

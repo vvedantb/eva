@@ -1,5 +1,3 @@
-"use client";
-
 import { Button, tokenTransition } from "@vvedantb/ui";
 import { api, type Doc } from "@eva/backend";
 import {

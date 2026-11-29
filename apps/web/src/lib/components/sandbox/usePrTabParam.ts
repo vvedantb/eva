@@ -1,5 +1,3 @@
-"use client";
-
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { canonicalReviewTab, type ReviewTab } from "@/lib/search-params";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";

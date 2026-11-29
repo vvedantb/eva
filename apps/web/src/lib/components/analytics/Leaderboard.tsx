@@ -1,5 +1,3 @@
-"use client";
-
 import { IconStar, IconUser } from "@tabler/icons-react";
 import { m } from "motion/react";
 import { tokenTransition, staggerDelay, MarqueeOnHover } from "@vvedantb/ui";
