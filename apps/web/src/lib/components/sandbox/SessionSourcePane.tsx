@@ -43,7 +43,7 @@ export function SessionSourcePane({
             {title}
           </p>
           {count !== undefined ? (
-            <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-2xs font-medium tabular-nums text-muted-foreground">
+            <span className="shrink-0 rounded-md bg-surface-secondary px-1.5 py-0.5 text-2xs font-medium tabular-nums text-muted-foreground">
               {count}
             </span>
           ) : null}
@@ -56,7 +56,7 @@ export function SessionSourcePane({
           </Link>
         </div>
       </div>
-      <div className="scrollbar scroll-fade min-h-0 flex-1 overflow-y-auto bg-muted/40">
+      <div className="scrollbar scroll-fade min-h-0 flex-1 overflow-y-auto bg-surface-secondary/40">
         {loading ? <CenteredSpinner label="Loading" /> : children}
       </div>
     </div>
@@ -123,7 +123,7 @@ export const sessionSourceDetailTitleClass =
   "min-w-0 flex-1 truncate px-1.5 py-1 text-2sm font-medium tracking-[-0.01em] text-foreground";
 
 export const sessionSourceViewAllClass =
-  "hit-target motion-press inline-flex shrink-0 items-center gap-0.5 rounded-md py-1 pl-2 pr-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground active:scale-[0.96]";
+  "hit-target motion-press inline-flex shrink-0 items-center gap-0.5 rounded-md py-1 pl-2 pr-1.5 text-xs text-muted-foreground hover:bg-surface-secondary hover:text-foreground active:scale-[0.96]";
 
 export function SessionSourceEmpty({
   icon,
@@ -136,7 +136,7 @@ export function SessionSourceEmpty({
 }) {
   return (
     <div className="flex h-full flex-col items-center justify-center px-6 py-12 text-center">
-      <span className="mb-3 flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+      <span className="mb-3 flex size-11 items-center justify-center rounded-xl bg-surface-secondary text-muted-foreground">
         {icon}
       </span>
       <p className="text-2sm font-medium tracking-[-0.01em] text-balance text-foreground">
@@ -187,7 +187,7 @@ export const SessionSourceRow = forwardRef<
         {link}
       </Slot>
       <div className="relative flex items-start gap-2.5 p-2.5">
-        <span className="mt-px flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+        <span className="mt-px flex size-9 shrink-0 items-center justify-center rounded-md bg-surface-secondary text-muted-foreground">
           {icon}
         </span>
         <span className="min-w-0 flex-1">

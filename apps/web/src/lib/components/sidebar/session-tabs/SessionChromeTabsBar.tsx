@@ -144,7 +144,7 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
 
   return (
     <>
-      <div className="relative z-20 flex h-10 shrink-0 items-end bg-muted dark:bg-muted/40">
+      <div className="relative z-20 flex h-10 shrink-0 items-end bg-surface-secondary dark:bg-surface-secondary/40">
         <span
           aria-hidden
           className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-border"

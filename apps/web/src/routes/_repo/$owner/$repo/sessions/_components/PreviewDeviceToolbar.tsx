@@ -146,7 +146,7 @@ export function PreviewDeviceToolbar({
 
   return (
     <div
-      className="flex flex-wrap items-center gap-1 bg-muted px-2 py-1"
+      className="flex flex-wrap items-center gap-1 bg-surface-secondary px-2 py-1"
       onBlur={(event) => {
         const next = event.relatedTarget;
         if (next instanceof Node && event.currentTarget.contains(next)) return;

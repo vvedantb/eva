@@ -89,8 +89,8 @@ export function AddLogEntryDialog({
                 className={cn(
                   "motion-press rounded-md px-2.5 py-1 text-xs active:scale-[0.96]",
                   kind === option.kind
-                    ? "bg-muted font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-muted",
+                    ? "bg-surface-secondary font-medium text-foreground"
+                    : "text-muted-foreground hover:bg-surface-secondary",
                 )}
               >
                 {option.label}

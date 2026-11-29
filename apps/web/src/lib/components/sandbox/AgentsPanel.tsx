@@ -89,7 +89,7 @@ function AgentRow({
   ).length;
 
   return (
-    <Collapsible defaultOpen={running} className="group rounded-xl bg-muted/50">
+    <Collapsible defaultOpen={running} className="group rounded-xl bg-surface-secondary/50">
       <div className="flex items-center gap-2 px-3 py-2.5">
         <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
           <span

@@ -47,7 +47,7 @@ export function ProjectDescription({
         }
         className={cn(
           "relative min-h-6 overflow-x-hidden rounded px-2 py-1 -mx-2 -my-1",
-          !isEditing && !readOnly && "hover:bg-muted/50",
+          !isEditing && !readOnly && "hover:bg-surface-secondary/50",
           !isEditing && clamp && "max-h-[20dvh] overflow-y-auto scrollbar",
         )}
       >

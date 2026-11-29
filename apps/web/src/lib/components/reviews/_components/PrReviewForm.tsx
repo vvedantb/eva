@@ -119,7 +119,7 @@ export function PrReviewForm({
             onClick={() => onEventChange(option.event)}
             className={cn(
               "flex flex-col rounded-md px-2 py-1.5 text-left transition-colors",
-              event === option.event ? "bg-muted" : "hover:bg-muted/60",
+              event === option.event ? "bg-surface-secondary" : "hover:bg-surface-secondary/60",
             )}
           >
             <span className="flex items-center gap-1.5 text-xs font-medium">

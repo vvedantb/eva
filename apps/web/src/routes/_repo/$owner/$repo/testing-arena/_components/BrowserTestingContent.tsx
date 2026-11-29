@@ -99,7 +99,7 @@ function BrowserReportCard({
       <div className="space-y-2">
         {results.map((result, index) => (
           <ListEnter key={result.scenarioId} index={index} fast>
-            <div className="rounded-surface bg-muted/40 px-3 py-2.5">
+            <div className="rounded-surface bg-surface-secondary/40 px-3 py-2.5">
               <div className="flex items-start gap-2">
                 {result.passed ? (
                   <IconCheck

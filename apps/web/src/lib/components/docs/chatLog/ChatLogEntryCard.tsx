@@ -42,7 +42,7 @@ export function ChatLogEntryCard({
           "rounded-md px-1.5 py-0.5 font-medium",
           entry.kind === "decision"
             ? "bg-primary/10 text-primary"
-            : "bg-muted text-muted-foreground",
+            : "bg-surface-secondary text-muted-foreground",
         )}
       >
         {CHAT_LOG_KIND_LABELS[entry.kind]}

@@ -194,7 +194,7 @@ export function NewSessionComposer() {
                 value={baseBranch}
                 onValueChange={setBaseBranch}
                 placeholder="Select a branch"
-                className="h-7 w-auto max-w-full min-w-0 shrink justify-start border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-muted hover:text-foreground"
+                className="h-7 w-auto max-w-full min-w-0 shrink justify-start border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-surface-secondary hover:text-foreground"
                 disabled={isSubmitting}
               />
               {stackOnPrNumber === null ? null : (

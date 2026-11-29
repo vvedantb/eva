@@ -232,7 +232,7 @@ export function ChatComposer({
 
   const mutedBar = (stashButton: ReactNode) =>
     !underCardLeading && !stashButton && !visibleModelPicker ? null : (
-      <div className="mx-auto flex w-[calc(100%-1.5rem)] md:w-[calc(100%-2rem)] items-center gap-0.5 rounded-b-surface bg-muted/70 px-2 py-0.5">
+      <div className="mx-auto flex w-[calc(100%-1.5rem)] md:w-[calc(100%-2rem)] items-center gap-0.5 rounded-b-surface bg-surface-secondary/70 px-2 py-0.5">
         {underCardLeading ? (
           <div className="min-w-0 max-sm:flex-1 max-sm:basis-0">
             {underCardLeading}
@@ -250,7 +250,7 @@ export function ChatComposer({
               onAccountChange={visibleModelPicker.onAccountChange}
               traits={visibleModelPicker.displayTraits}
               onTraitsChange={visibleModelPicker.onTraitsChange}
-              className="h-7 w-auto max-w-full justify-start border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-muted hover:text-foreground"
+              className="h-7 w-auto max-w-full justify-start border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-surface-secondary hover:text-foreground"
             />
           </div>
         ) : null}

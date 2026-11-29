@@ -35,7 +35,7 @@ export function ChatRecapCard({
   return (
     <m.section
       aria-label={title}
-      className="flex flex-col gap-2 rounded-surface bg-muted p-3"
+      className="flex flex-col gap-2 rounded-surface bg-surface-secondary p-3"
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={tokenTransition.fast}

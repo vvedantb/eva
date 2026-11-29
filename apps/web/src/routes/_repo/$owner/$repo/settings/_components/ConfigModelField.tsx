@@ -32,7 +32,7 @@ export function ConfigModelField({
         onValueChange={onValueChange}
         traits={traits}
         onTraitsChange={onTraitsChange}
-        className="h-9 min-w-0 w-full rounded-control border border-input px-3.5 text-sm font-normal text-foreground hover:bg-muted hover:text-foreground"
+        className="h-9 min-w-0 w-full rounded-control border border-input px-3.5 text-sm font-normal text-foreground hover:bg-surface-secondary hover:text-foreground"
       />
     </SettingsField>
   );

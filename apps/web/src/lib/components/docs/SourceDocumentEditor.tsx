@@ -54,7 +54,7 @@ function DocTitleInput({ id, title }: { id: Id<"docs">; title: string }) {
       aria-label="Document title"
       className={cn(
         sessionSourceDetailTitleClass,
-        "rounded-md bg-transparent outline-hidden hover:bg-muted focus:bg-muted",
+        "rounded-md bg-transparent outline-hidden hover:bg-surface-secondary focus:bg-surface-secondary",
       )}
       onBlur={(event) => save(event.target.value)}
       onKeyDown={(event) => {

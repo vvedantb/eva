@@ -83,7 +83,7 @@ export function DiffsToolbar({
         <DiffSizeSplit size={size} />
       )}
       {scopedCommit === null ? null : (
-        <span className="mr-1 flex max-w-64 min-w-0 items-center gap-1 rounded-full bg-muted py-0.5 pr-0.5 pl-2.5 text-xs">
+        <span className="mr-1 flex max-w-64 min-w-0 items-center gap-1 rounded-full bg-surface-secondary py-0.5 pr-0.5 pl-2.5 text-xs">
           <span className="truncate" title={scopedCommit.headline}>
             <span className="font-mono text-muted-foreground">
               {scopedCommit.sha.slice(0, 7)}
@@ -246,7 +246,7 @@ function IconToggle({
           size="icon-sm"
           aria-pressed={pressed}
           aria-label={label}
-          className={cn(pressed && "bg-muted text-foreground", className)}
+          className={cn(pressed && "bg-surface-secondary text-foreground", className)}
           onClick={onPress}
         >
           {children}

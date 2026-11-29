@@ -81,7 +81,7 @@ function ProjectTaskRowFor({
 
 function GroupHeader({ label, count }: { label: string; count: number }) {
   return (
-    <div className="flex items-center gap-1 rounded-control bg-muted/60 pr-1">
+    <div className="flex items-center gap-1 rounded-control bg-surface-secondary/60 pr-1">
       <AccordionTrigger
         classes={{
           header: "flex min-w-0 flex-1",

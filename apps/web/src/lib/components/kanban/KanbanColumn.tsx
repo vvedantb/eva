@@ -64,7 +64,7 @@ export function KanbanColumn({
       id={id}
       disabled={!droppable}
       className={cn(
-        "flex min-h-0 min-w-0 flex-1 self-stretch flex-col overflow-clip bg-muted/40",
+        "flex min-h-0 min-w-0 flex-1 self-stretch flex-col overflow-clip bg-surface-secondary/40",
         className,
       )}
     >

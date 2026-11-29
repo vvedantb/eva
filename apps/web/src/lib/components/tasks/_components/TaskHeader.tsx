@@ -83,7 +83,7 @@ export function TaskHeader({
             }
           }}
           autoFocus
-          className="flex-1 text-xl font-semibold h-auto px-1 -mx-1 py-0 border-none shadow-none focus-visible:ring-0 bg-muted/50 rounded"
+          className="flex-1 text-xl font-semibold h-auto px-1 -mx-1 py-0 border-none shadow-none focus-visible:ring-0 bg-surface-secondary/50 rounded"
         />
       ) : canEditTaskText ? (
         <button
@@ -92,7 +92,7 @@ export function TaskHeader({
             setEditTitle(title ?? "");
             setIsEditingTitle(true);
           }}
-          className="-mx-1 max-sm:min-w-0 rounded px-1 text-left text-xl font-semibold max-sm:wrap-break-word hover:bg-muted/50"
+          className="-mx-1 max-sm:min-w-0 rounded px-1 text-left text-xl font-semibold max-sm:wrap-break-word hover:bg-surface-secondary/50"
         >
           {title}
         </button>

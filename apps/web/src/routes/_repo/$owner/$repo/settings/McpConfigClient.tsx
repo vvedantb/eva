@@ -116,7 +116,7 @@ export function McpConfigClient() {
         }
       >
         {prompt ? (
-          <pre className="whitespace-pre-wrap max-sm:wrap-break-word rounded-control border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed text-foreground/80">
+          <pre className="whitespace-pre-wrap max-sm:wrap-break-word rounded-control border border-border bg-surface-secondary/40 p-3 font-mono text-xs leading-relaxed text-foreground/80">
             {prompt}
           </pre>
         ) : (

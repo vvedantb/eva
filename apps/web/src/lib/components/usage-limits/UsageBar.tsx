@@ -20,7 +20,7 @@ export function UsageBar({ utilization, tone, className }: UsageBarProps) {
     <div
       aria-hidden
       className={cn(
-        "relative h-1 w-full overflow-hidden rounded-full bg-muted",
+        "relative h-1 w-full overflow-hidden rounded-full bg-surface-secondary",
         className,
       )}
     >

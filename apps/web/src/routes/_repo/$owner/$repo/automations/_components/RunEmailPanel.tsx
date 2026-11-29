@@ -78,7 +78,7 @@ function EmailDraft({
       : `${preview.recipientCount} recipient${preview.recipientCount === 1 ? "" : "s"}`;
 
   return (
-    <div className="space-y-3 rounded-surface bg-muted p-3">
+    <div className="space-y-3 rounded-surface bg-surface-secondary p-3">
       <div className="flex flex-wrap items-center gap-2">
         <IconMail size={14} className="shrink-0 text-muted-foreground" />
         <p className="text-sm font-medium">Email draft</p>

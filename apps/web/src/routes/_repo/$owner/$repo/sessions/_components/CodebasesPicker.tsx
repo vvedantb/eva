@@ -106,7 +106,7 @@ function LinkedRepoChip({
   const label = repoDisplayLabel(repo);
   const tile = repoTileColor(`${repo.owner}/${repo.name}/${label}`);
   return (
-    <span className="inline-flex min-w-0 max-w-40 items-center gap-1 rounded-full bg-muted py-0.5 pl-1 pr-1.5 text-sm text-foreground">
+    <span className="inline-flex min-w-0 max-w-40 items-center gap-1 rounded-full bg-surface-secondary py-0.5 pl-1 pr-1.5 text-sm text-foreground">
       <RepoLogo
         logoUrl={repo.logoUrl}
         size={16}

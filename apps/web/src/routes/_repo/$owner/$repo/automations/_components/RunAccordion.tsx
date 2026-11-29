@@ -196,7 +196,7 @@ function RunAccordion({
             onAcknowledge();
           }
         }}
-        className="flex w-full flex-wrap items-center gap-2 px-3 py-3 text-left transition-colors hover:bg-muted/50 sm:flex-nowrap sm:gap-3 sm:px-4"
+        className="flex w-full flex-wrap items-center gap-2 px-3 py-3 text-left transition-colors hover:bg-surface-secondary/50 sm:flex-nowrap sm:gap-3 sm:px-4"
       >
         {expanded ? (
           <IconChevronDown

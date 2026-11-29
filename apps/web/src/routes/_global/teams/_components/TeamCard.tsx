@@ -61,7 +61,7 @@ export function TeamCard({
               params={{ teamId: team._id }}
               className="block rounded-surface focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35"
             >
-              <Card className="h-full transition-colors hover:bg-muted/50">
+              <Card className="h-full transition-colors hover:bg-surface-secondary/50">
                 <CardHeader className="max-sm:pr-10">
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-2">

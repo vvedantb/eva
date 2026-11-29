@@ -44,7 +44,7 @@ export function InboxRowItem({
       aria-current={selected ? "true" : undefined}
       className={cn(
         "motion-press flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors active:scale-[0.99] focus-visible:outline-hidden",
-        selected ? "bg-muted" : "hover:bg-muted/40",
+        selected ? "bg-surface-secondary" : "hover:bg-surface-secondary/40",
       )}
     >
       <span className="flex w-1.5 shrink-0 justify-center" aria-hidden>
@@ -109,7 +109,7 @@ function InboxSourceAvatar({
     return notice ? (
       <NotificationIcon notification={notice} size="sm" />
     ) : (
-      <span className="size-7 shrink-0 rounded-full bg-muted" aria-hidden />
+      <span className="size-7 shrink-0 rounded-full bg-surface-secondary" aria-hidden />
     );
   }
   return (
@@ -118,7 +118,7 @@ function InboxSourceAvatar({
         logoUrl={repo.logoUrl}
         size={28}
         fallback={
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-secondary text-xs font-semibold text-muted-foreground">
             {repoDisplayLabel(repo).charAt(0).toUpperCase()}
           </span>
         }

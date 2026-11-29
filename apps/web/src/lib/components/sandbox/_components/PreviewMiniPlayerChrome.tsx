@@ -35,7 +35,7 @@ export function PreviewMiniPlayerChrome({
     <div
       {...moveHandlers}
       className={cn(
-        "flex shrink-0 select-none items-center gap-1.5 bg-muted px-2 py-1.5 touch-none",
+        "flex shrink-0 select-none items-center gap-1.5 bg-surface-secondary px-2 py-1.5 touch-none",
         isMoving ? "cursor-grabbing" : "cursor-grab",
       )}
     >

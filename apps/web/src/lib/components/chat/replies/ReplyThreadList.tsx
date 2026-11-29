@@ -46,7 +46,7 @@ export function ReplyThreadRows({
   return (
     <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
       {threads.map((thread) => (
-        <li key={thread.rootId} className="rounded-surface bg-muted p-3 transition-colors hover:bg-accent-soft">
+        <li key={thread.rootId} className="rounded-surface bg-surface-secondary p-3 transition-colors hover:bg-accent-soft">
           <div className="flex items-center gap-2 pb-1 text-xs text-muted-foreground">
             {thread.authorId ? (
               <UserMessageAvatar userId={thread.authorId} />

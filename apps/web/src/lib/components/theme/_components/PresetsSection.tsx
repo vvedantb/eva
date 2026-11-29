@@ -92,7 +92,7 @@ export function PresetsSection({
                 "relative flex h-full w-full flex-col items-center gap-2 rounded-surface border p-3 text-xs font-medium transition-[background-color,border-color,color] sm:gap-3 sm:p-4 sm:text-sm",
                 active
                   ? "border-border bg-primary/8 text-primary"
-                  : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                  : "border-transparent bg-surface-secondary/40 text-muted-foreground hover:bg-surface-secondary/60 hover:text-foreground",
               )}
             >
               {active && (

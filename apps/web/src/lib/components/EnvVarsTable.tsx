@@ -292,7 +292,7 @@ export function EnvVarsTable({
       as="tr"
       index={index}
       fast
-      className="border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted"
+      className="border-b transition-colors hover:bg-surface-secondary/50 data-[state=selected]:bg-surface-secondary"
     >
       <TableCell className="px-2.5 py-2.5 font-mono text-xs sm:px-4">
         {v.key}

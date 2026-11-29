@@ -30,7 +30,7 @@ export function LandingWorkflow() {
                 href={`#${pillar.id}`}
                 className={cn(
                   LANDING_CARD,
-                  "motion-base group flex h-full flex-col p-6 hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+                  "motion-base group flex h-full flex-col p-6 hover:bg-surface-secondary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
                 )}
               >
                 <div className="flex items-start justify-between">

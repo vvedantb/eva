@@ -82,7 +82,7 @@ export function TimelineToolbar({
         </TabsList>
       </Tabs>
 
-      <div className="flex items-center overflow-hidden rounded-surface bg-muted/40">
+      <div className="flex items-center overflow-hidden rounded-surface bg-surface-secondary/40">
         <Button
           variant="ghost"
           size="icon"

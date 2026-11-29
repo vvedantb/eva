@@ -84,7 +84,7 @@ export function ScenariosPanel({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-4 rounded-surface bg-muted/40 px-3 py-2.5">
+      <div className="flex items-center justify-between gap-4 rounded-surface bg-surface-secondary/40 px-3 py-2.5">
         <div className="min-w-0">
           <p className="text-sm font-medium">Run on every PR</p>
           <p className="text-xs text-muted-foreground">
@@ -170,7 +170,7 @@ function ScenarioRow({ scenario }: { scenario: Scenario }) {
   }
 
   return (
-    <div className="group rounded-surface bg-muted/40 px-3 py-2.5">
+    <div className="group rounded-surface bg-surface-secondary/40 px-3 py-2.5">
       <div className="flex items-start justify-between gap-2">
         <p className="min-w-0 text-sm font-medium">{scenario.title}</p>
         <div className="flex shrink-0 items-center gap-1">
@@ -235,7 +235,7 @@ function ScenarioForm({
 
   return (
     <form
-      className="space-y-2 rounded-surface bg-muted/40 p-3"
+      className="space-y-2 rounded-surface bg-surface-secondary/40 p-3"
       onSubmit={(event) => {
         event.preventDefault();
         if (canSave) void handleSubmit();

@@ -81,7 +81,7 @@ function CitationCard({
           className={cn(
             "flex w-full items-start gap-2 px-3 py-2.5 text-left text-xs leading-relaxed text-muted-foreground",
             citations &&
-              "transition-colors hover:bg-muted/40 hover:text-foreground",
+              "transition-colors hover:bg-surface-secondary/40 hover:text-foreground",
           )}
         >
           <IconQuote className="mt-0.5 size-3.5 shrink-0" />

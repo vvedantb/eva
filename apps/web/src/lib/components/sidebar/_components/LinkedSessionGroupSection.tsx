@@ -109,7 +109,7 @@ export function LinkedSessionGroupSection({
                   SESSIONS_ROW_X,
                 )}
               >
-                <span className="flex size-[18px] shrink-0 items-center justify-center rounded-sm bg-muted text-muted-foreground">
+                <span className="flex size-[18px] shrink-0 items-center justify-center rounded-sm bg-surface-secondary text-muted-foreground">
                   <IconLink size={12} />
                 </span>
                 <span className="flex min-w-0 items-center gap-1.5">

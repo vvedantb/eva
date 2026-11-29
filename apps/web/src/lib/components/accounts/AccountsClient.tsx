@@ -102,7 +102,7 @@ export function AccountsClient() {
               <ListEnter
                 key={account._id}
                 index={index}
-                className="flex max-sm:flex-wrap items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40"
+                className="flex max-sm:flex-wrap items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-secondary/40"
               >
                 <div className="min-w-0 flex-1 basis-full sm:basis-auto">
                   <p className="truncate text-sm font-medium">

@@ -84,7 +84,7 @@ export function SystemAutomationCard({
       density="none"
       className={cn(
         "group flex flex-col overflow-hidden transition-colors",
-        installed ? "bg-card" : "bg-card hover:bg-muted/40",
+        installed ? "bg-card" : "bg-card hover:bg-surface-secondary/40",
       )}
     >
       <div className="flex flex-1 flex-col gap-3 p-4">
@@ -94,7 +94,7 @@ export function SystemAutomationCard({
               "flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors",
               installed
                 ? "bg-primary/10 text-primary"
-                : "bg-muted text-muted-foreground",
+                : "bg-surface-secondary text-muted-foreground",
             )}
           >
             <EntryIcon size={18} />
@@ -125,7 +125,7 @@ export function SystemAutomationCard({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-border bg-muted/30 px-4 py-2.5">
+      <div className="flex items-center justify-between gap-2 border-t border-border bg-surface-secondary/30 px-4 py-2.5">
         <AnimatePresence mode="wait" initial={false}>
           {installed ? (
             <m.div
@@ -144,7 +144,7 @@ export function SystemAutomationCard({
                 {numId !== null && (
                   <Link
                     to={href}
-                    className="max-sm:hit-target flex items-center gap-1 rounded-menu-item px-2 py-1 text-2xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="max-sm:hit-target flex items-center gap-1 rounded-menu-item px-2 py-1 text-2xs font-medium text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-foreground"
                   >
                     Open
                     <IconArrowRight size={12} />
@@ -180,7 +180,7 @@ export function SystemAutomationCard({
 
 function Chip({ icon: ChipIcon, children }: { icon: Icon; children: string }) {
   return (
-    <span className="flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
+    <span className="flex items-center gap-1 rounded-full bg-surface-secondary px-2 py-0.5 text-2xs text-muted-foreground">
       <ChipIcon size={12} className="shrink-0" />
       {children}
     </span>

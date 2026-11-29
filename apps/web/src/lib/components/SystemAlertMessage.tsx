@@ -102,7 +102,7 @@ export function SystemAlertMessage({
                 {tone.title}
               </DialogTitle>
             </DialogHeader>
-            <pre className="whitespace-pre-wrap max-sm:wrap-break-word text-sm text-muted-foreground bg-muted rounded-surface p-4 max-h-[min(16rem,50dvh)] overflow-y-auto scroll-fade">
+            <pre className="whitespace-pre-wrap max-sm:wrap-break-word text-sm text-muted-foreground bg-surface-secondary rounded-surface p-4 max-h-[min(16rem,50dvh)] overflow-y-auto scroll-fade">
               {errorDetail}
             </pre>
             <DialogFooter>

@@ -55,7 +55,7 @@ export function PendingReviewCommentChips() {
                       </TooltipTrigger>
                       <button
                         type="button"
-                        className="hit-target inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-muted"
+                        className="hit-target inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-surface-secondary"
                         aria-label={`Remove comment on ${label}`}
                         onClick={() => review.remove(comment.id)}
                       >

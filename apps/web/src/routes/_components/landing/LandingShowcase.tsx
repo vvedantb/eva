@@ -52,7 +52,7 @@ export function LandingShowcase({
 
   return (
     <m.div
-      className="mt-14 rounded-surface bg-muted/50 p-2 sm:p-3"
+      className="mt-14 rounded-surface bg-surface-secondary/50 p-2 sm:p-3"
       viewport={{ amount: 0.25 }}
       onViewportEnter={() => {
         setTab((current) =>
