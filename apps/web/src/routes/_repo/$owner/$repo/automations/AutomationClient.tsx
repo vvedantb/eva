@@ -310,7 +310,6 @@ function SettingsForm({
         <SettingsField
           label="Prompt"
           htmlFor={promptFieldId}
-          description="The prompt that will be executed on each run."
         >
           <Textarea
             id={promptFieldId}

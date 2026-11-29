@@ -143,7 +143,7 @@ export function CommentActivityItem({
       setEditText("");
     } catch (err) {
       console.error("Failed to update comment:", err);
-      toast.error("Could not save the comment. Try again.");
+      toast.error("Could not save the comment.");
     }
     setIsSaving(false);
   };

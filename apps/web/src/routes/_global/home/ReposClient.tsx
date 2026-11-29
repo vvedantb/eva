@@ -63,7 +63,7 @@ export function ReposClient() {
       else toast.success("Repos synced. No new apps found.");
     } catch (err) {
       console.error("Sync failed:", err);
-      toast.error("Could not sync your repositories. Try again.");
+      toast.error("Could not sync your repositories.");
     }
     setSyncing(false);
   };

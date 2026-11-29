@@ -219,7 +219,6 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
         <EmptyState
           icon={IconChecklist}
           title="No matching quick tasks"
-          description="Try clearing filters to see all tasks."
           action={
             <Button
               size="sm"

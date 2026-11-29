@@ -31,9 +31,6 @@ export function WhatsNewClient() {
         <EmptyState.Root>
           <EmptyState.Icon icon={IconSparkles} size={24} />
           <EmptyState.Title>Nothing new yet</EmptyState.Title>
-          <EmptyState.Description>
-            Published weekly updates will show up here.
-          </EmptyState.Description>
         </EmptyState.Root>
       ) : (
         <ol className="relative space-y-4 border-l border-border pl-6 sm:pl-8">

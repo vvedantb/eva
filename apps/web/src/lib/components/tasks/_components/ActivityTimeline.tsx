@@ -79,7 +79,7 @@ export function ActivityTimeline({
       setDeletingCommentId(null);
     } catch (err) {
       console.error("Failed to delete comment:", err);
-      toast.error("Could not delete the comment. Try again.");
+      toast.error("Could not delete the comment.");
     }
     setIsDeletingComment(false);
   };

@@ -321,7 +321,7 @@ export function DocInterviewDialog({
                     body = (
                       <ChatMessage
                         role="assistant"
-                        content="Something went wrong. Please try again."
+                        content="Something went wrong."
                       />
                     );
                   } else {

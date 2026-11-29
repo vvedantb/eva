@@ -164,7 +164,6 @@ function ProjectModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }) 
         <EmptyState
           icon={IconLayoutKanban}
           title="No matching projects"
-          description="Try clearing filters to see all projects."
           action={
             <Button
               size="sm"

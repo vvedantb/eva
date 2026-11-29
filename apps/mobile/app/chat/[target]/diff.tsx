@@ -39,11 +39,7 @@ export default function DiffScreen() {
         ) : chat === null ? (
           <EmptyState icon={IconAlertTriangle} title="Chat not found" description="It was deleted, or you no longer have access." />
         ) : (
-          <EmptyState
-            icon={IconGitPullRequest}
-            title="No pull request yet"
-            description="Once a pull request is opened for this work, its diff will appear here."
-          />
+          <EmptyState icon={IconGitPullRequest} title="No pull request yet" />
         )}
       </View>
     );

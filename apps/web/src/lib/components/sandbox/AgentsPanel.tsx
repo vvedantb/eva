@@ -168,10 +168,6 @@ export function AgentsPanel({
         <IconRobot className="h-10 w-10 text-muted-foreground/60" />
         <div className="max-w-md space-y-1">
           <p className="text-sm font-medium">No agents yet</p>
-          <p className="text-sm text-muted-foreground">
-            Sub-agents Eva spawns while working will appear here with their
-            activity and transcripts.
-          </p>
         </div>
       </div>
     );

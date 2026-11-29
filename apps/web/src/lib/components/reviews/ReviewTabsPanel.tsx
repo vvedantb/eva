@@ -207,9 +207,6 @@ function OverviewGate({
         <IconGitPullRequest className="h-10 w-10 text-muted-foreground/60" />
         <div className="max-w-md space-y-1">
           <p className="text-sm font-medium">No pull request yet</p>
-          <p className="text-sm text-muted-foreground">
-            Once a pull request is opened for this work, it will appear here.
-          </p>
         </div>
       </div>
     );

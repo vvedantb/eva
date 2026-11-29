@@ -52,7 +52,7 @@ export function useQuickTaskBoardActions(
       await updateStatus({ id, status });
     } catch (err) {
       console.error("Failed to update status:", err);
-      toast.error("Could not change the task status. Try again.");
+      toast.error("Could not change the task status.");
     }
   };
 

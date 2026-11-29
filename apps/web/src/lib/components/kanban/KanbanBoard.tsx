@@ -123,7 +123,7 @@ export function KanbanBoard<T extends BaseTask>({
       await onStatusChange(activeId, status);
     } catch (err) {
       console.error("Failed to update status:", err);
-      toast.error("Could not move the card. Try again.");
+      toast.error("Could not move the card.");
     }
     setDroppedId(null);
   };

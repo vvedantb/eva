@@ -98,7 +98,7 @@ export function DesignVariationsPanel({
               <p className="text-sm">
                 {isExecuting
                   ? "Generating designs..."
-                  : "Run /eva-design in the composer — variations will appear here."}
+                  : "Run /eva-design in the composer."}
               </p>
             </div>
           </m.div>

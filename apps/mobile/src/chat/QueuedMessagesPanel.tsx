@@ -176,7 +176,6 @@ export function QueuedMessagesPanel({
           if (!next) setDeleting(null);
         }}
         title="Delete queued message"
-        description="Remove this queued prompt before it runs?"
         confirmLabel="Delete"
         variant="destructive"
         onConfirm={() => {

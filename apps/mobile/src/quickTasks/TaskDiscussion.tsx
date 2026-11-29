@@ -292,7 +292,7 @@ export function DeleteCommentDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Delete Comment"
-      description="Are you sure you want to delete this comment? This action cannot be undone."
+      description="This cannot be undone."
       confirmLabel="Delete"
       variant="destructive"
       onConfirm={onConfirm}

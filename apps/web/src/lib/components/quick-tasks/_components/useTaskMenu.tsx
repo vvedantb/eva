@@ -66,7 +66,7 @@ export function useTaskMenu({ onRemoved, ...args }: TaskMenuArgs) {
         () => {
           moveTask({ id, repoId: targetId }).then(onRemoved, (err: unknown) => {
             console.error("Failed to move task:", err);
-            toast.error("Could not move the task. Try again.");
+            toast.error("Could not move the task.");
           });
         },
       ),

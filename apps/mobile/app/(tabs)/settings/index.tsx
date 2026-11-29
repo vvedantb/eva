@@ -48,7 +48,7 @@ export default function SettingsScreen() {
       <PageHeader title="Settings" />
       <ScreenContainer reserveTabBar>
         <View className="gap-8">
-          <SettingsSection title="Appearance" description="Choose light, neutral, dark, or system.">
+          <SettingsSection title="Appearance">
             <AppearanceTiles />
           </SettingsSection>
           <SettingsSection title="Email" bodyVariant="list">
