@@ -109,7 +109,7 @@ export function LabelsField({
               {search.trim() ? (
                 <button
                   type="button"
-                  className="w-full rounded-sm px-2 py-1.5 text-left text-sm hover:bg-muted"
+                  className="w-full rounded-sm px-2 py-1.5 text-left text-sm hover:bg-surface-secondary"
                   onClick={() => create(search)}
                 >
                   Create &quot;{search.trim()}&quot;

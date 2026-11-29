@@ -27,7 +27,4 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - `scripts/design-check.mjs` | `RAW_RADIUS_RE` | `rounded-full` and `rounded-none` stay allowed, even directional, because they are real circles and square corners, not raw radius scale values.
 - `scripts/design-check.mjs` | `REDUCED_MOTION_RE` | The web app has no reduced-motion mode, so only "Disable page animations" turns motion off and the reduced-motion gates are banned.
 - `scripts/design-check.mjs` | `openParenDelta` | Only parentheses carry class context across lines, because counting braces would keep the context open across a wrapped style object, where a hex literal is correct.
-- `scripts/design-check.mjs` | `raw-button` check | `packages/ui/src` is exempt, because the Button primitive lives there and a literal `<button>` is expected.
-- `scripts/design-check.mjs` | `shadow-outside-overlay` check | The check is limited to `apps/web/src`, because floating overlay primitives that keep a shadow live in `packages/ui/src`.
-- `scripts/design-check.mjs` | `text-white-black` check | `packages/ui/src` is not exempt, because genuine scrim cases there go in the baseline rather than a blanket allowance.
 - `scripts/design-check.mjs` | `walk` | Missing scan roots are skipped without error, because a partial checkout may not contain them.

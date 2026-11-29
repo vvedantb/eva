@@ -75,7 +75,7 @@ const MEASURE = String.raw`(() => {
       a11y: m(first(card, 'p')), textarea: m(first(card, 'textarea')), cancel: m(text(card, 'button', 'Cancel')), primary: m(text(card, 'button', 'Send to Eva')),
       drawer: m(drawer), head: m(text(drawer, 'span', 'Comments')), tabsTrack: m(first(drawer, '[role=tablist]')), tabIdle: m(first(drawer, '[role=tab][data-state=inactive]')),
       item: m(item), itemChip: m(first(item, 'span.font-mono')), itemTime: m(first(item, '.tabular-nums')), feedback: m(first(item, 'p')),
-      reply: m(first(item, '.bg-muted')), replyTitle: m(first(item, '.bg-muted p')), replyBody: m(first(item, '.bg-muted p:last-child')),
+      reply: m(first(item, '.bg-surface-secondary')), replyTitle: m(first(item, '.bg-surface-secondary p')), replyBody: m(first(item, '.bg-surface-secondary p:last-child')),
       resolve: m(text(item, 'button', 'Resolve')), view: m(text(item, 'button', 'View in chat')),
       queued: m(text(drawer, 'p', 'Queued')),
     });

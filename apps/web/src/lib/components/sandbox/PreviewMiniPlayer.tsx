@@ -84,7 +84,7 @@ function PreviewMiniPlayerWindow({ entry }: { entry: PreviewMiniPlayerEntry }) {
           role="miniPlayer"
         />
       </div>
-      <div className="relative h-2.5 shrink-0 bg-muted">
+      <div className="relative h-2.5 shrink-0 bg-surface-secondary">
         <div
           {...resizeHandlers}
           role="separator"

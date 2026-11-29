@@ -53,7 +53,7 @@ export function BreadcrumbSwitcher({
         <button
           type="button"
           aria-label={ariaLabel}
-          className="motion-press -ml-1.5 flex min-w-0 max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-left font-semibold hover:bg-muted active:scale-[0.98] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="motion-press -ml-1.5 flex min-w-0 max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-left font-semibold hover:bg-surface-secondary active:scale-[0.98] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           <MarqueeOnHover className="min-w-0">{label}</MarqueeOnHover>
           <IconChevronDown

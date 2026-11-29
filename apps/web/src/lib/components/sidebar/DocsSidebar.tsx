@@ -380,7 +380,7 @@ export function DocsSidebar({
         extra={
           <button
             type="button"
-            className="flex w-full items-center gap-2 rounded-control border border-border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+            className="flex w-full items-center gap-2 rounded-control border border-border bg-surface-secondary/40 px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-surface-secondary/60 hover:text-foreground"
             onClick={() => setShowUploadSection(true)}
           >
             <IconUpload size={14} />

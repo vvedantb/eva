@@ -95,7 +95,7 @@ export function GlobalAutomationGroup({
               logoUrl={repo.logoUrl}
               size={18}
               fallback={
-                <span className="flex size-[18px] items-center justify-center rounded-sm bg-muted text-3xs font-semibold text-muted-foreground">
+                <span className="flex size-[18px] items-center justify-center rounded-sm bg-surface-secondary text-3xs font-semibold text-muted-foreground">
                   {label.charAt(0).toUpperCase()}
                 </span>
               }
@@ -191,7 +191,7 @@ export function GlobalAutomationGroup({
                               {automation.title}
                             </span>
                             {automation.systemKey !== undefined && (
-                              <span className="shrink-0 rounded-full bg-muted px-1.5 text-3xs text-muted-foreground">
+                              <span className="shrink-0 rounded-full bg-surface-secondary px-1.5 text-3xs text-muted-foreground">
                                 System
                               </span>
                             )}

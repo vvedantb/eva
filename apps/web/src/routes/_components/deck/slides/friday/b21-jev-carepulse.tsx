@@ -153,7 +153,7 @@ function FieldRow({ field, index }: { field: Field; index: number }) {
             "rounded-full px-2 py-0.5 font-medium tabular-nums",
             above
               ? "bg-status-progress-bg text-status-progress"
-              : "bg-muted text-muted-foreground",
+              : "bg-surface-secondary text-muted-foreground",
           )}
           initial={{ opacity: 0, scale: 0.8 }}
           animate={
@@ -227,7 +227,7 @@ function ReferralForm() {
           Post a referral
         </span>
         <span className="text-xs text-muted-foreground">Step 2 of 4</span>
-        <span className="rounded-full bg-muted px-2.5 py-0.5 text-2xs text-muted-foreground">
+        <span className="rounded-full bg-surface-secondary px-2.5 py-0.5 text-2xs text-muted-foreground">
           CarePulse
         </span>
         <m.span

@@ -77,8 +77,8 @@ export function RecapWalkthrough({
             className={cn(
               "motion-press flex items-baseline gap-2 rounded-md px-2 py-1.5 text-left text-sm active:scale-[0.98]",
               entryIndex === current
-                ? "bg-muted font-medium text-foreground"
-                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                ? "bg-surface-secondary font-medium text-foreground"
+                : "text-muted-foreground hover:bg-surface-secondary/60 hover:text-foreground",
             )}
           >
             <span className="w-4 shrink-0 text-xs tabular-nums">

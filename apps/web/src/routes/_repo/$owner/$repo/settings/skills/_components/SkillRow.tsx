@@ -14,7 +14,7 @@ export function SkillRow({ skill }: { skill: Skill }) {
     <>
       <div
         className={cn(
-          "px-4 py-3 transition-colors hover:bg-muted/40",
+          "px-4 py-3 transition-colors hover:bg-surface-secondary/40",
           !skill.available && "opacity-60",
         )}
       >

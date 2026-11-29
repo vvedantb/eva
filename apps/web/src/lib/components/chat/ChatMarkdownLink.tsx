@@ -204,7 +204,7 @@ const ISSUE_STATUS: Record<
   },
   not_planned: {
     label: "Not planned",
-    className: "bg-muted/60 text-muted-foreground",
+    className: "bg-surface-secondary/60 text-muted-foreground",
     icon: IconCircleOff,
   },
 };

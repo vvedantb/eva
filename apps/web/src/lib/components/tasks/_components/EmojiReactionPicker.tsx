@@ -98,7 +98,7 @@ function EmojiRow({
           type="button"
           onClick={() => onChoose(item)}
           aria-label={`React with ${item}`}
-          className="flex size-8 items-center justify-center rounded-md text-lg transition-colors hover:bg-muted"
+          className="flex size-8 items-center justify-center rounded-md text-lg transition-colors hover:bg-surface-secondary"
         >
           {item}
         </button>
@@ -150,8 +150,8 @@ export function EmojiReactionPicker({
   const triggerClassName = cn(
     "flex items-center justify-center text-muted-foreground transition-[opacity,background-color,color] hover:text-foreground focus-visible:opacity-100 data-[state=open]:text-foreground data-[state=open]:opacity-100",
     variant === "ghost"
-      ? "size-10 rounded-md hover:bg-muted/60 data-[state=open]:bg-muted sm:size-7"
-      : "h-10 rounded-full bg-muted/40 px-2 hover:bg-muted data-[state=open]:bg-muted sm:h-6",
+      ? "size-10 rounded-md hover:bg-surface-secondary/60 data-[state=open]:bg-surface-secondary sm:size-7"
+      : "h-10 rounded-full bg-surface-secondary/40 px-2 hover:bg-surface-secondary data-[state=open]:bg-surface-secondary sm:h-6",
     !alwaysVisible && "reveal-on-hover",
   );
 
@@ -188,7 +188,7 @@ export function EmojiReactionPicker({
                 {QUICK_REACTIONS.map((emoji) => (
                   <span
                     key={emoji}
-                    className="size-8 animate-pulse rounded-md bg-muted"
+                    className="size-8 animate-pulse rounded-md bg-surface-secondary"
                   />
                 ))}
               </div>
@@ -245,7 +245,7 @@ export function EmojiReactionPicker({
                 ),
                 Emoji: ({ emoji, ...props }) => (
                   <button
-                    className="flex size-8 items-center justify-center rounded-md text-lg transition-colors data-active:bg-muted"
+                    className="flex size-8 items-center justify-center rounded-md text-lg transition-colors data-active:bg-surface-secondary"
                     {...props}
                   >
                     {emoji.emoji}

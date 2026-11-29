@@ -66,7 +66,7 @@ function SortableTaskItem({ task, index }: { task: Task; index: number }) {
     <div
       ref={setNodeRef}
       style={style}
-      className={`group flex items-center gap-2 rounded-lg px-3 py-2 bg-muted/40 ${
+      className={`group flex items-center gap-2 rounded-lg px-3 py-2 bg-surface-secondary/40 ${
         isDragging ? "opacity-50" : ""
       }`}
     >
@@ -263,7 +263,7 @@ export function GroupTasksModal({
                     className={`w-full rounded-lg p-3 text-left transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35 ${
                       selectedProjectId === project._id
                         ? "ring-2 ring-primary bg-accent-soft"
-                        : "bg-muted hover:bg-muted/70"
+                        : "bg-surface-secondary hover:bg-surface-secondary/70"
                     }`}
                   >
                     <div className="flex items-center gap-2 justify-between">

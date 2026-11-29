@@ -116,7 +116,7 @@ export function ContextUsageDisplay({
             <button
               type="button"
               data-testid="context-meter-compact"
-              className="inline-flex h-7 w-full items-center justify-center rounded-md border border-border bg-background text-xs text-foreground hover:bg-muted"
+              className="inline-flex h-7 w-full items-center justify-center rounded-md border border-border bg-background text-xs text-foreground hover:bg-surface-secondary"
               onClick={onCompact}
             >
               Compact

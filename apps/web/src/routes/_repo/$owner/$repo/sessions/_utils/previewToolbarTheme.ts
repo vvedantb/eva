@@ -20,7 +20,7 @@ export function readPreviewToolbarTheme(): PreviewToolbarTheme {
     "bg-popover/95 text-popover-foreground smooth-shadow-ring-md rounded-surface text-xs",
   );
   const idle = probe("text-muted-foreground");
-  const hover = probe("bg-muted/60 text-foreground");
+  const hover = probe("bg-surface-secondary/60 text-foreground");
   const active = probe("bg-secondary text-primary");
   const badge = probe("bg-foreground text-background");
   const disc = probe("bg-card");
@@ -29,7 +29,7 @@ export function readPreviewToolbarTheme(): PreviewToolbarTheme {
   const primary = probe("bg-primary text-primary-foreground");
   const field = probe("bg-background");
   const popover = probe("bg-popover");
-  const muted = probe("bg-muted");
+  const muted = probe("bg-surface-secondary");
   const warning = probe("text-warning");
   const input = document.createElement("textarea");
   input.className = "border border-input";

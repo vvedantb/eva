@@ -8,11 +8,11 @@ Skeleton loading states: see `docs/skullet.md` (use `LoadingSkeleton`, not `skul
 
 `globals.css` imports `@vvedantb/ui/tokens`, so the tokens are the package's full colours (oklch or `rgb()`), never bare `R G B` channels. Surfaces: `--background` (page canvas) → `--surface-card`/`--overlay` (surface, elevated) → `--surface-secondary` (fill) → `--default` (secondary fill). `--muted` is grey **text**; `--accent` is the **brand** colour. Eva's own tokens (`--status-*`, `--cat-*`, `--warning-bg`, `--accent-soft`…) sit in `globals.css`. Brand (`--accent`, which `--focus` and `--chart-1` follow), `--accent-soft`, `--radius` and `--font-*` are user-defined via theme settings — never hardcode them.
 
-The shadcn class names still work: `bg-primary` is the brand, `text-muted-foreground` is grey text, `bg-muted` is the soft fill (`--surface-secondary`), `bg-card`, `bg-popover`, `bg-destructive` and `ring-ring` map to the package tokens. `bg-accent` is the **brand** fill, as in the package. For the soft hover or selected fill, use `bg-accent-soft` / `text-accent-soft-foreground` (the theme picker tints it). Write `var(--token)` or `color-mix(in oklch, var(--token) 40%, transparent)` in CSS and inline styles, never `rgb(var(--token))`.
+The shadcn class names still work: `bg-primary` is the brand, `text-muted-foreground` is grey text, `bg-surface-secondary` is the soft fill (`bg-muted` is the package's grey, so do not use it as a fill), `bg-card`, `bg-popover`, `bg-destructive` and `ring-ring` map to the package tokens. `bg-accent` is the **brand** fill, as in the package. For the soft hover or selected fill, use `bg-accent-soft` / `text-accent-soft-foreground` (the theme picker tints it). Write `var(--token)` or `color-mix(in oklch, var(--token) 40%, transparent)` in CSS and inline styles, never `rgb(var(--token))`.
 
 **Borders**
 
-- Cards, surfaces, and content containers are defined by tone (`bg-card` / `bg-muted`) — no decorative hairline. Prefer `<Surface>` / `<Card>` / `ui-surface` over hand-rolled classes.
+- Cards, surfaces, and content containers are defined by tone (`bg-card` / `bg-surface-secondary`) — no decorative hairline. Prefer `<Surface>` / `<Card>` / `ui-surface` over hand-rolled classes.
 - Layout regions inside a page (list/detail dividers) are separated by a hairline `border-border`. The app chrome has no resting lines: see "Rails, tracks and the sandbox card".
 - Tab strips and panel headers have no bottom hairline: whitespace and the tone step to the content separate them.
 - Active/selected items use a surface fill (and `ring-*` when emphasis is needed); avoid relying on a resting hairline.

@@ -17,7 +17,7 @@ import {
 /** Licence, hosting model and stack — the questions a self-hoster asks first. */
 export function LandingOpenSource() {
   return (
-    <div id="open-source" className="scroll-mt-20 bg-muted/40">
+    <div id="open-source" className="scroll-mt-20 bg-surface-secondary/40">
       <LandingSection>
         <LandingReveal>
           <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center lg:gap-16">

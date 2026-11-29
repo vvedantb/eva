@@ -44,7 +44,7 @@ function TrendBadge({
 
   if (diff === 0) {
     return (
-      <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
+      <span className="inline-flex items-center gap-0.5 rounded-full bg-surface-secondary px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
         <IconMinus size={12} />
         0%
       </span>
@@ -91,7 +91,7 @@ export function Kpi({
 
   if (layout === "row") {
     return (
-      <Card className="h-full transition-[background-color] duration-[var(--motion-base)] hover:bg-muted/40">
+      <Card className="h-full transition-[background-color] duration-[var(--motion-base)] hover:bg-surface-secondary/40">
         <CardContent className="flex h-full flex-row items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
           {Icon && (
             <div className="motion-base rounded-lg bg-secondary p-1.5 text-muted-foreground sm:p-2">

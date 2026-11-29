@@ -44,7 +44,7 @@ export function RolePresetPicker({
                 "h-full w-full cursor-pointer rounded-surface border p-3 text-left transition-[background-color,border-color]",
                 isActive
                   ? "border-border bg-accent-soft text-accent-soft-foreground"
-                  : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted/60",
+                  : "border-transparent bg-surface-secondary/40 text-muted-foreground hover:bg-surface-secondary/60",
               )}
             >
               <div className="flex items-center gap-2">

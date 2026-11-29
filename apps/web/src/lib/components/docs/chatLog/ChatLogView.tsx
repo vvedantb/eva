@@ -115,7 +115,7 @@ export function ChatLogView({
         </>
       }
     >
-      <div className="scrollbar scroll-fade min-h-0 flex-1 overflow-y-auto bg-muted/40">
+      <div className="scrollbar scroll-fade min-h-0 flex-1 overflow-y-auto bg-surface-secondary/40">
         {entries.length === 0 ? (
           <SessionSourceEmpty
             icon={<ChatLogIcon size={20} />}
@@ -154,7 +154,7 @@ export function ChatLogView({
                     "motion-press rounded-md px-2 py-0.5 text-xs active:scale-[0.96]",
                     kindFilter === kind
                       ? "bg-card font-medium text-foreground"
-                      : "text-muted-foreground hover:bg-muted",
+                      : "text-muted-foreground hover:bg-surface-secondary",
                   )}
                 >
                   {kind === null ? "All" : CHAT_LOG_KIND_LABELS[kind]}

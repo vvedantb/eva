@@ -40,7 +40,7 @@ export function PriorityPicker({
           type="button"
           disabled={disabled}
           className={cn(
-            "inline-flex max-sm:min-h-10 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground",
+            "inline-flex max-sm:min-h-10 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-surface-secondary/80 hover:text-foreground",
             className,
           )}
           aria-label={`Priority: ${value ? PRIORITY_LABELS[value] : "No priority"}`}

@@ -87,7 +87,7 @@ function ErrorDetails({ error }: { error: Error }) {
         Details
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-muted p-3 text-left text-xs leading-relaxed text-muted-foreground wrap-anywhere whitespace-pre-wrap">
+        <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-surface-secondary p-3 text-left text-xs leading-relaxed text-muted-foreground wrap-anywhere whitespace-pre-wrap">
           {error.message}
         </pre>
         <Button

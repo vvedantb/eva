@@ -124,7 +124,7 @@ export function ChatAttachmentPreview() {
                   <m.div
                     key={file.id}
                     {...CHIP_MOTION}
-                    className="group relative size-16 overflow-hidden rounded-surface border border-border bg-muted"
+                    className="group relative size-16 overflow-hidden rounded-surface border border-border bg-surface-secondary"
                   >
                     <img
                       src={file.url}
@@ -147,7 +147,7 @@ export function ChatAttachmentPreview() {
                 <m.div
                   key={file.id}
                   {...CHIP_MOTION}
-                  className="group relative flex max-w-48 items-center gap-2 rounded-surface border border-border bg-muted px-2 py-1.5"
+                  className="group relative flex max-w-48 items-center gap-2 rounded-surface border border-border bg-surface-secondary px-2 py-1.5"
                 >
                   <button
                     type="button"

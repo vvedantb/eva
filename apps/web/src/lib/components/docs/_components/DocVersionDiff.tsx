@@ -51,7 +51,7 @@ export function DocVersionDiff({
       <AnimatePresence mode="wait" initial={false}>
         <m.pre
           key={versionId}
-          className="whitespace-pre-wrap max-sm:wrap-break-word rounded-surface border border-border bg-muted/30 p-3 text-sm leading-relaxed"
+          className="whitespace-pre-wrap max-sm:wrap-break-word rounded-surface border border-border bg-surface-secondary/30 p-3 text-sm leading-relaxed"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}

@@ -4,7 +4,6 @@
 @import "@vvedantb/ui/tokens/css/markdown.css";
 @import "@vvedantb/ui/tokens/css/nav-icons.css";
 @import "@vvedantb/ui/tokens/css/modal.css";
-@import "@vvedantb/ui/tokens/css/tabs.css";
 @import "@vvedantb/ui/tokens/css/tabs-pills.css";
 @import "@vvedantb/ui/tokens/css/utilities.css";
 @import "@vvedantb/ui/tokens/css/border-beam.css";
@@ -12,16 +11,10 @@
 @import "@vvedantb/ui/tokens/css/scroll-fade.css";
 @import "@vvedantb/ui/tokens/css/scrollbar.css";
 
-/* The package `--muted` is grey text, but the 300+ `bg-muted` classes in eva
- * mean a soft fill, as in shadcn. `bg-muted` and `border-muted` read
- * `--color-muted`, so it points at the fill; `text-muted` and
- * `text-muted-foreground` stay on the package's grey text. */
 @theme inline {
-  --color-muted: var(--surface-secondary);
   --color-mention: var(--mention);
   --color-mention-foreground: var(--mention-foreground);
   --color-mention-self: var(--mention-self);
-  --text-color-muted: var(--muted);
 }
 
 @config '../tailwind.config.js';
@@ -111,7 +104,7 @@
 }
 
 @utility ui-surface-interactive {
-  @apply ui-surface motion-base hover:bg-muted/60;
+  @apply ui-surface motion-base hover:bg-surface-secondary/60;
 }
 
 @utility ui-panel {

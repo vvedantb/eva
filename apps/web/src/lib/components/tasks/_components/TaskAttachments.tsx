@@ -136,7 +136,7 @@ export function TaskAttachments({
             size="sm"
             disabled={addFiles.isUploading}
             onClick={() => inputRef.current?.click()}
-            className="-mx-2 h-auto gap-1.5 rounded-control px-2 py-1 text-xs font-normal text-muted-foreground hover:bg-muted/80 hover:text-foreground disabled:opacity-60"
+            className="-mx-2 h-auto gap-1.5 rounded-control px-2 py-1 text-xs font-normal text-muted-foreground hover:bg-surface-secondary/80 hover:text-foreground disabled:opacity-60"
           >
             <IconPaperclip size={14} />
             <span>{addFiles.isUploading ? "Uploading…" : "Attach files"}</span>

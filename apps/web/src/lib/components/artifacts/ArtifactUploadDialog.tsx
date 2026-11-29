@@ -158,7 +158,7 @@ export function ArtifactUploadDialog({
               type="file"
               accept=".html,text/html"
               onChange={onFileChange}
-              className="text-sm file:mr-3 file:rounded-surface file:border file:border-border file:bg-muted file:px-3 file:py-1.5 file:text-sm"
+              className="text-sm file:mr-3 file:rounded-surface file:border file:border-border file:bg-surface-secondary file:px-3 file:py-1.5 file:text-sm"
             />
             {fileName ? (
               <span className="max-sm:break-all text-xs text-muted-foreground">

@@ -169,7 +169,7 @@ export function Fri4LivePage() {
         <span className="size-2 rounded-full bg-white/15" />
         <span className="size-2 rounded-full bg-white/15" />
         <span className="size-2 rounded-full bg-white/15" />
-        <span className="ml-3 rounded-md bg-muted px-2.5 py-0.5 text-2xs text-muted-foreground">
+        <span className="ml-3 rounded-md bg-surface-secondary px-2.5 py-0.5 text-2xs text-muted-foreground">
           Reports
         </span>
         <m.span
@@ -226,9 +226,9 @@ export function Fri4LivePage() {
         </div>
         {[0.9, 0.75, 0.82].map((width) => (
           <div key={width} className="flex items-center gap-3">
-            <span className="h-2 w-16 rounded-full bg-muted" />
+            <span className="h-2 w-16 rounded-full bg-surface-secondary" />
             <span
-              className="h-2 rounded-full bg-muted/60"
+              className="h-2 rounded-full bg-surface-secondary/60"
               style={{ width: `${width * 100}%` }}
             />
           </div>

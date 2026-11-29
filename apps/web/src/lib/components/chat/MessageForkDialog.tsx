@@ -44,7 +44,7 @@ export function MessageForkDialog({
             turns stay on the original thread.
           </p>
           <p className="font-medium">{forkThreadTitle(prefix)}</p>
-          <ol className="max-h-56 space-y-2 overflow-y-auto rounded-md border border-border bg-muted/40 p-3">
+          <ol className="max-h-56 space-y-2 overflow-y-auto rounded-md border border-border bg-surface-secondary/40 p-3">
             {prefix.turns.map((turn) => (
               <li key={turn.messageId} className="text-xs leading-5">
                 <span className="font-medium text-muted-foreground">

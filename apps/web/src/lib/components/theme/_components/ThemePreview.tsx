@@ -35,7 +35,7 @@ export function ThemePreview({
     <AnimatePresence mode="wait" initial={false}>
       <m.div
         key={`${accentColor}-${radius}-${fontFamily}`}
-        className="rounded-surface border border-border bg-muted/40 p-3 sm:p-5"
+        className="rounded-surface border border-border bg-surface-secondary/40 p-3 sm:p-5"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -61,7 +61,7 @@ export function ThemePreview({
           <button className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90">
             Primary button
           </button>
-          <button className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted">
+          <button className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-secondary">
             Secondary button
           </button>
           <span className="rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs font-medium text-primary">

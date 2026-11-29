@@ -111,7 +111,7 @@ export function ComposerStash({
             aria-expanded={open}
             aria-label={`Prompt stash, ${entries.length} saved`}
             title="Prompt stash"
-            className="motion-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-transparent px-2 text-xs font-normal text-muted-foreground hover:bg-muted hover:text-foreground active:scale-[0.98]"
+            className="motion-press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-transparent px-2 text-xs font-normal text-muted-foreground hover:bg-surface-secondary hover:text-foreground active:scale-[0.98]"
             onPointerDown={(event) => event.preventDefault()}
             onClick={() => setOpen((prev) => !prev)}
           >

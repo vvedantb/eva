@@ -24,7 +24,7 @@ export function SystemSkillRow({
 
   return (
     <>
-      <div className="px-4 py-3 transition-colors hover:bg-muted/40">
+      <div className="px-4 py-3 transition-colors hover:bg-surface-secondary/40">
         <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
           <div className="min-w-0 max-sm:max-w-full">
             <div className="flex min-w-0 flex-wrap items-center gap-2">

@@ -29,7 +29,7 @@ export function QuickTaskDetailHeaderActions({
           type="button"
           onClick={onNavigatePrev}
           disabled={!prevTaskId}
-          className="max-sm:flex max-sm:size-10 max-sm:items-center max-sm:justify-center rounded p-1 transition-colors hover:bg-muted/60 disabled:pointer-events-none disabled:opacity-30"
+          className="max-sm:flex max-sm:size-10 max-sm:items-center max-sm:justify-center rounded p-1 transition-colors hover:bg-surface-secondary/60 disabled:pointer-events-none disabled:opacity-30"
           aria-label="Previous task"
           title="Previous task"
         >
@@ -39,7 +39,7 @@ export function QuickTaskDetailHeaderActions({
           type="button"
           onClick={onNavigateNext}
           disabled={!nextTaskId}
-          className="max-sm:flex max-sm:size-10 max-sm:items-center max-sm:justify-center rounded p-1 transition-colors hover:bg-muted/60 disabled:pointer-events-none disabled:opacity-30"
+          className="max-sm:flex max-sm:size-10 max-sm:items-center max-sm:justify-center rounded p-1 transition-colors hover:bg-surface-secondary/60 disabled:pointer-events-none disabled:opacity-30"
           aria-label="Next task"
           title="Next task"
         >

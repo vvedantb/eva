@@ -81,7 +81,7 @@ const TONE_CLASSES: Record<
   },
   muted: {
     badgeVariant: "outline",
-    iconBg: "bg-muted",
+    iconBg: "bg-surface-secondary",
     iconColor: "text-muted-foreground",
   },
 };

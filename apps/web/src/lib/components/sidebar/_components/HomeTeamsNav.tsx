@@ -101,7 +101,7 @@ export function HomeTeamsNav({
                       logoUrl={team.logoUrl}
                       size={14}
                       fallback={
-                        <span className="flex size-3.5 items-center justify-center rounded-sm bg-muted text-[8px] font-semibold text-muted-foreground">
+                        <span className="flex size-3.5 items-center justify-center rounded-sm bg-surface-secondary text-[8px] font-semibold text-muted-foreground">
                           {label.charAt(0).toUpperCase()}
                         </span>
                       }

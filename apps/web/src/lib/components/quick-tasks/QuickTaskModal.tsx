@@ -368,7 +368,7 @@ function TagsPicker({
                 {tagSearch.trim() ? (
                   <button
                     type="button"
-                    className="w-full px-2 py-1.5 text-sm text-left hover:bg-muted rounded-sm"
+                    className="w-full px-2 py-1.5 text-sm text-left hover:bg-surface-secondary rounded-sm"
                     onClick={() => addCustomTag(tagSearch)}
                   >
                     Create &quot;{tagSearch.trim()}&quot;
@@ -466,7 +466,7 @@ function DraftRow({
     );
   }
   return (
-    <div className="group relative flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-muted">
+    <div className="group relative flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-surface-secondary">
       <button
         type="button"
         className="absolute inset-0 z-1 cursor-pointer focus-visible:outline-hidden"

@@ -172,7 +172,7 @@ export function DesignVariationsPanel({
                 <TabsContent
                   key={i}
                   value={String(i)}
-                  className="relative m-0 min-h-0 flex-1 bg-muted/30"
+                  className="relative m-0 min-h-0 flex-1 bg-surface-secondary/30"
                 >
                   <div
                     className={`absolute inset-0 transition-[width,height,inset] duration-[var(--motion-fast)] ${view === "mobile" ? "mx-auto my-auto aspect-9/16 max-h-full overflow-hidden rounded-surface border border-border bg-background" : ""}`}

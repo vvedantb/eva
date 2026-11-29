@@ -63,7 +63,7 @@ export function FindingRow({
     <Collapsible
       open={expanded}
       onOpenChange={setExpanded}
-      className={cn("rounded-surface bg-muted/40 overflow-hidden")}
+      className={cn("rounded-surface bg-surface-secondary/40 overflow-hidden")}
     >
       <div className="group flex items-center gap-3 px-3 py-2.5">
         <Checkbox
@@ -136,7 +136,7 @@ export function FindingRow({
               {finding.filePaths.map((fp) => (
                 <span
                   key={fp}
-                  className="inline-block max-sm:max-w-full max-sm:break-all rounded bg-muted px-1.5 py-0.5 text-xs font-mono"
+                  className="inline-block max-sm:max-w-full max-sm:break-all rounded bg-surface-secondary px-1.5 py-0.5 text-xs font-mono"
                 >
                   {fp}
                 </span>

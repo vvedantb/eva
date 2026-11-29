@@ -56,7 +56,7 @@ export function ChatDocCard({
         className="flex min-w-0 max-w-full flex-col gap-3"
       >
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-surface bg-muted text-muted-foreground">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-surface bg-surface-secondary text-muted-foreground">
             <IconFileText size={18} />
           </div>
           <div className="flex min-w-0 flex-1 flex-col">

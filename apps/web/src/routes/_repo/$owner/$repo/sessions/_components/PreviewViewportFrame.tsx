@@ -120,7 +120,7 @@ export function PreviewViewportFrame({
 
   return (
     <div
-      className="relative flex min-h-0 flex-1 items-center justify-center bg-muted"
+      className="relative flex min-h-0 flex-1 items-center justify-center bg-surface-secondary"
       style={{
         containerType: "size",
         padding: PREVIEW_VIEWPORT_RAIL_PX,

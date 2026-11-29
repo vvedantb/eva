@@ -218,7 +218,7 @@ function RepoIdentityHeaderContent({
             logoUrl={repoLogoUrl}
             size={28}
             fallback={
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-sm font-semibold text-muted-foreground">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-surface-secondary text-sm font-semibold text-muted-foreground">
                 {(repo ? repoDisplayLabel(repo) : (repoName ?? "?"))
                   .charAt(0)
                   .toUpperCase()}

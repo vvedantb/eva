@@ -89,7 +89,7 @@ export function PreviewCommentCard({
 function CommentReply({ comment }: { comment: PreviewComment }) {
   if (comment.kind === "queued") {
     return (
-      <p className="mt-2 rounded-control bg-muted px-2 py-1.5 text-xs text-warning">
+      <p className="mt-2 rounded-control bg-surface-secondary px-2 py-1.5 text-xs text-warning">
         Queued, sends when Eva finishes
       </p>
     );
@@ -99,7 +99,7 @@ function CommentReply({ comment }: { comment: PreviewComment }) {
     return null;
   }
   return (
-    <div className="mt-2 rounded-control bg-muted px-2 py-1.5 text-xs text-muted-foreground">
+    <div className="mt-2 rounded-control bg-surface-secondary px-2 py-1.5 text-xs text-muted-foreground">
       <p className="mb-0.5 font-medium text-foreground">Eva</p>
       {reply.status === "working" ? (
         <p className="flex items-center gap-1.5">

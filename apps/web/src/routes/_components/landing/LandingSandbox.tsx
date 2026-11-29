@@ -35,7 +35,7 @@ const BOOT_TONE: Record<LandingBootKind, string> = {
  */
 export function LandingSandbox() {
   return (
-    <div id="sandbox" className="scroll-mt-20 bg-muted/40">
+    <div id="sandbox" className="scroll-mt-20 bg-surface-secondary/40">
       <LandingSection>
         <LandingReveal>
           <LandingSectionHeading
@@ -79,7 +79,7 @@ export function LandingSandbox() {
 function SandboxTerminal() {
   return (
     <div className="overflow-hidden rounded-surface bg-background smooth-shadow-ring-md">
-      <div className="flex items-center gap-2.5 border-b border-border/60 bg-muted/40 px-4 py-3">
+      <div className="flex items-center gap-2.5 border-b border-border/60 bg-surface-secondary/40 px-4 py-3">
         <span className="flex gap-1.5" aria-hidden>
           <span className="size-2 rounded-full bg-border" />
           <span className="size-2 rounded-full bg-border" />

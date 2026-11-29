@@ -97,7 +97,7 @@ export function MentionPickerPopup<TItem extends { id: string }>({
                     "transition-[background-color] " +
                     (isSelected
                       ? "bg-primary/15 font-medium text-foreground dark:bg-primary/25"
-                      : "text-foreground/90 hover:bg-muted")
+                      : "text-foreground/90 hover:bg-surface-secondary")
                   }
                 >
                   {renderItem(item, isSelected)}

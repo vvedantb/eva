@@ -37,7 +37,7 @@ export function ActiveFiltersBar<K extends string>({
             variant="ghost"
             size="sm"
             onClick={() => onClearFilter(f.key)}
-            className="group max-sm:flex max-sm:min-h-10 max-sm:max-w-full max-sm:items-center gap-1 rounded-control bg-muted/60 px-2 py-0.5 h-auto font-normal text-xs text-muted-foreground hover:bg-muted transition-colors"
+            className="group max-sm:flex max-sm:min-h-10 max-sm:max-w-full max-sm:items-center gap-1 rounded-control bg-surface-secondary/60 px-2 py-0.5 h-auto font-normal text-xs text-muted-foreground hover:bg-surface-secondary transition-colors"
           >
             <span className="sr-only">Remove filter</span>
             <span className="max-sm:truncate">{f.label}</span>

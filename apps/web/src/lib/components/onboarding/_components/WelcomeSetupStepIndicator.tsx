@@ -31,7 +31,7 @@ export function WelcomeSetupStepIndicator({
                   ? "bg-primary text-primary-foreground"
                   : isComplete
                     ? "bg-primary/15 text-primary"
-                    : "bg-muted/60 text-muted-foreground",
+                    : "bg-surface-secondary/60 text-muted-foreground",
               )}
             >
               {stepNumber}
@@ -51,7 +51,7 @@ export function WelcomeSetupStepIndicator({
                 aria-hidden
                 className={cn(
                   "mx-1 hidden h-px w-6 sm:block",
-                  isComplete ? "bg-primary/30" : "bg-muted/60",
+                  isComplete ? "bg-primary/30" : "bg-surface-secondary/60",
                 )}
               />
             ) : null}

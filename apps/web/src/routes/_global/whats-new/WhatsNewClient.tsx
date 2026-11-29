@@ -87,7 +87,7 @@ function ChangelogFeedbackSummary({
 }) {
   const { topPick, email } = feedback;
   return (
-    <div className="mx-4 mt-3 rounded-surface bg-muted px-3 py-2 text-xs text-muted-foreground">
+    <div className="mx-4 mt-3 rounded-surface bg-surface-secondary px-3 py-2 text-xs text-muted-foreground">
       <p className="mb-1 font-medium text-foreground">
         Email feedback{" "}
         <span className="font-normal text-muted-foreground">· admins only</span>

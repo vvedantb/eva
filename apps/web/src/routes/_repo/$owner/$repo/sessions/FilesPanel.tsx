@@ -57,8 +57,8 @@ function FilesRootSelector({
             className={cn(
               "flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-xs",
               active
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                ? "bg-surface-secondary text-foreground"
+                : "text-muted-foreground hover:bg-surface-secondary/60 hover:text-foreground",
             )}
           >
             <RepoLogo

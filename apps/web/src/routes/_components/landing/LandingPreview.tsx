@@ -30,7 +30,7 @@ export function LandingPreview() {
             {LANDING_AGENTS.map((agent) => (
               <li
                 key={agent}
-                className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-foreground"
+                className="rounded-full bg-surface-secondary px-3 py-1 text-xs font-medium text-foreground"
               >
                 {agent}
               </li>

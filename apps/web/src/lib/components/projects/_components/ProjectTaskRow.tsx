@@ -147,7 +147,7 @@ export function ProjectTaskRow({
       }}
       aria-label={task.title}
       aria-current={open ? "true" : undefined}
-      className={open ? "bg-muted hover:bg-muted" : FLAT_ROW_CLASS}
+      className={open ? "bg-surface-secondary hover:bg-surface-secondary" : FLAT_ROW_CLASS}
       contentClassName={FLAT_ROW_CONTENT_CLASS}
     >
       <ProjectFlatRowBody
