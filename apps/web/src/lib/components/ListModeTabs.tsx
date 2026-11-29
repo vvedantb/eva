@@ -22,7 +22,7 @@ export function ListModeTabs({ mode, onChange, className }: ListModeTabsProps) {
       }}
       className={className ?? "w-full"}
     >
-      <TabsList className="tabs-segmented h-8 w-full">
+      <TabsList variant="segmented" className="h-8 w-full">
         {ARCHIVE_LIST_MODES.map((value) => (
           <TabsTrigger
             key={value}

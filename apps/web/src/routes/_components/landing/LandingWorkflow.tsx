@@ -1,5 +1,5 @@
 import { IconArrowDownRight } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { LANDING_PILLARS } from "./landingContent";
 import {
   LANDING_CARD,

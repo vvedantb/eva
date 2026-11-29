@@ -12,7 +12,6 @@ import { clientEnv } from "./env/client";
 import { convex } from "./lib/convex";
 import { DeploymentErrorFallback } from "./lib/components/DeploymentErrorFallback";
 import { RouteNotFound } from "./lib/components/RouteNotFound";
-import { EvaUiProvider } from "@eva/ui";
 import {
   claimStaleDeployReload,
   installStaleDeployReload,
@@ -109,15 +108,13 @@ if (rootElement) {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <MotionProvider reducedMotion="never">
-          <EvaUiProvider>
-            <ClerkProvider
-              publishableKey={clientEnv.VITE_CLERK_PUBLISHABLE_KEY}
-              signInFallbackRedirectUrl="/home"
-              signUpFallbackRedirectUrl="/home"
-            >
-              <InnerApp hadSession={hadSession} router={router} />
-            </ClerkProvider>
-          </EvaUiProvider>
+          <ClerkProvider
+            publishableKey={clientEnv.VITE_CLERK_PUBLISHABLE_KEY}
+            signInFallbackRedirectUrl="/home"
+            signUpFallbackRedirectUrl="/home"
+          >
+            <InnerApp hadSession={hadSession} router={router} />
+          </ClerkProvider>
         </MotionProvider>
       </QueryClientProvider>
     </StrictMode>,

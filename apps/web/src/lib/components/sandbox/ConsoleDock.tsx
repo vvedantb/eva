@@ -1,6 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { cn } from "@eva/ui";
-import { rubberband } from "@vvedantb/ui";
+import { cn, rubberband } from "@vvedantb/ui";
 import {
   IconChevronDown,
   IconChevronUp,

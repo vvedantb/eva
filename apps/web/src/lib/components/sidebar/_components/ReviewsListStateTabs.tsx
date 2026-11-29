@@ -27,7 +27,7 @@ export function ReviewsListStateTabs({
         if (isPullRequestListState(value)) onChange(value);
       }}
     >
-      <TabsList className="tabs-segmented h-8 w-full">
+      <TabsList variant="segmented" className="h-8 w-full">
         <TabsTrigger value="open" className="flex-1 px-2.5 py-1 text-xs">
           Open
         </TabsTrigger>

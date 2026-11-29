@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
-import { cn } from "@eva/ui";
-import { Button, ButtonTrack, SidePanelTabs } from "@vvedantb/ui";
+import {
+  cn,
+  Button,
+  ButtonTrack,
+  SidePanelTabs,
+} from "@vvedantb/ui";
 import { SandboxPanelToggleButton } from "./SandboxPanelToggleButton";
 
 /**

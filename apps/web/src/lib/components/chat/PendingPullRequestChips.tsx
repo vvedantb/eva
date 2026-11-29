@@ -1,4 +1,4 @@
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { IconGitPullRequest } from "@tabler/icons-react";
 import {
   PendingContextChip,

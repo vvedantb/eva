@@ -1,8 +1,7 @@
 import { type api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { cn } from "@eva/ui";
-import { Badge, Button } from "@vvedantb/ui";
+import { cn, Badge, Button } from "@vvedantb/ui";
 import { IconFileText } from "@tabler/icons-react";
 import { SkillContentDialog } from "./SkillContentDialog";
 

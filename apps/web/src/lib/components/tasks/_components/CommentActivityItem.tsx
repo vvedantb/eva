@@ -6,8 +6,8 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { patchLoadedQuery } from "@vvedantb/server";
 import { UserInitials } from "@eva/shared/user-initials";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Button,
   DropdownMenu,
   DropdownMenuContent,

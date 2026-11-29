@@ -1,4 +1,4 @@
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import {
   EVA_DISC_STAR_BOTTOM_POINTS,
   EVA_DISC_STAR_SCALE,

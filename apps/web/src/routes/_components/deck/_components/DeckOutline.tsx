@@ -1,6 +1,5 @@
 import { AnimatePresence, m } from "motion/react";
-import { cn } from "@eva/ui";
-import { tokenTransition, springTransition } from "@vvedantb/ui";
+import { cn, tokenTransition, springTransition } from "@vvedantb/ui";
 import type { DeckSlide } from "../slides/types";
 
 interface DeckOutlineProps {

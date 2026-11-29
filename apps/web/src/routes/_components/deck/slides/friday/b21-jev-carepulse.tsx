@@ -6,7 +6,7 @@ import {
   IconSend,
 } from "@tabler/icons-react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import {
   useAppScheme,
   Accent,

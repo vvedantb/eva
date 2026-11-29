@@ -1,6 +1,10 @@
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@vvedantb/ui";
+import {
+  cn,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@vvedantb/ui";
 import {
   IconRocket,
   IconTag,

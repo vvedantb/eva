@@ -1,6 +1,10 @@
 import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { Message, MessageContent, ProviderIcon } from "@vvedantb/ui";
+import {
+  cn,
+  Message,
+  MessageContent,
+  ProviderIcon,
+} from "@vvedantb/ui";
 import { useAppScheme, Reveal } from "../../_components/DeckPrimitives";
 
 const MESSAGES: readonly string[] = [

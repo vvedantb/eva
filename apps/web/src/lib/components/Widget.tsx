@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 
 interface WidgetProps {
   title?: ReactNode;

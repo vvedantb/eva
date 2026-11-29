@@ -1,5 +1,5 @@
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { useDeckTheme } from "../deckContext";
 
 export interface GridBackdropProps {

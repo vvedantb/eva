@@ -2,8 +2,8 @@ import type { Id } from "@eva/backend";
 import type { MouseEvent } from "react";
 import { UserInitials } from "@eva/shared/user-initials";
 import { IconDots } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   AvatarStack,
   ContextMenu,
   ContextMenuTrigger,

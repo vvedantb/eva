@@ -1,8 +1,8 @@
 import { useId, useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Tooltip,
   TooltipContent,
   TooltipTrigger,

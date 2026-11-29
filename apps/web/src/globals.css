@@ -4,6 +4,8 @@
 @import "@vvedantb/ui/tokens/css/markdown.css";
 @import "@vvedantb/ui/tokens/css/nav-icons.css";
 @import "@vvedantb/ui/tokens/css/modal.css";
+@import "@vvedantb/ui/tokens/css/tabs.css";
+@import "@vvedantb/ui/tokens/css/tabs-pills.css";
 @import "@vvedantb/ui/tokens/css/utilities.css";
 @import "@vvedantb/ui/tokens/css/border-beam.css";
 @import "@vvedantb/ui/tokens/css/marquee.css";
@@ -116,58 +118,6 @@
   @apply ui-surface p-5 md:p-6;
 }
 
-@utility t-tabs-pill {
-  /* transitions.dev — tabs sliding pill. Carries the active tab's card
-   * background (bg-card via the span) so it glides between tabs
-   * instead of the background snapping. */
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 0;
-  width: 0;
-  transform: translate(0);
-  /* Position is `translate(x, y)` so the pill can slide in a row or a column.
-   * `width`/`height` stay — the pill has to match the tab it lands on, and
-   * scaling a rounded rect instead would distort the corner radius. */
-  transition:
-    transform var(--tabs-dur) var(--tabs-ease),
-    width var(--tabs-dur) var(--tabs-ease),
-    height var(--tabs-dur) var(--tabs-ease);
-  z-index: 0;
-  pointer-events: none;
-  will-change: transform, width, height;
-}
-
-@utility t-accordion-content {
-  /* Radix measures the collapsed panel and publishes its height as a CSS var;
-   * the keyframes run between 0 and that measured height. Enter and exit are
-   * the same path reversed, so a panel closes back the way it opened.
-   * `height` is not a compositor property, but it is the one that has to
-   * change — a transform would squash or clip the content instead of
-   * revealing it. */
-  overflow: hidden;
-  &[data-state="open"] {
-    animation: t-accordion-down var(--motion-base) var(--motion-ease-out);
-  }
-  &[data-state="closed"] {
-    animation: t-accordion-up var(--motion-base) var(--motion-ease-out);
-  }
-}
-
-@utility t-collapsible-content {
-  /* Same mechanism as `t-accordion-content`, against the collapsible
-   * primitive's own measured-height var. Kept separate rather than shared
-   * because the two Radix primitives publish different var names, and a
-   * collapsible panel is not always inside an accordion. */
-  overflow: hidden;
-  &[data-state="open"] {
-    animation: t-collapsible-down var(--motion-base) var(--motion-ease-out);
-  }
-  &[data-state="closed"] {
-    animation: t-collapsible-up var(--motion-base) var(--motion-ease-out);
-  }
-}
-
 @utility t-anchor-flash {
   /* Marks the one comment a notification click-through was aimed at, once the
    * page has scrolled it into view. Deliberately a fire-and-forget animation
@@ -206,41 +156,6 @@
     margin-top: -16px;
     line-height: 0;
   }
-}
-
-@utility t-slider-thumb {
-  /* Always a white raised disc, matching the mock in every theme. A dark ring
-     plus drop shadow is what keeps the circle readable when primary is
-     near-white (zinc) or the empty track is light — theme fill tokens vanish
-     on one side of the thumb. Uses Tailwind's shadow CSS variables so the
-     focus ring still composes. */
-  background-color: #fff;
-  --tw-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.16), 0 1px 2px rgb(0 0 0 / 0.18),
-    0 3px 8px rgb(0 0 0 / 0.14);
-  box-shadow:
-    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
-    var(--tw-shadow);
-}
-
-@utility t-switch-thumb {
-  /* The knob's travel is the whole feedback for a toggle, so it leaves fast and
-     decelerates hard into the far wall on the emphasized curve, rather than
-     easing symmetrically the way Tailwind's default does. No overshoot: a tap
-     carries no momentum into the gesture, so a bounce here would be decoration.
-     Colour trails on `--motion-base` and the plain out-curve — the knob should
-     arrive before it finishes changing colour, not with it.
-
-     `translate` is the property that carries the travel: the thumb moves with
-     `data-[state=checked]:translate-x-[18px]`, which Tailwind v4 compiles to
-     `translate: …`, so the curve above described a journey the knob was not
-     making — it teleported between the two walls. */
-  transition-property: transform, translate, background-color;
-  transition-duration:
-    var(--motion-fast), var(--motion-fast), var(--motion-base);
-  transition-timing-function:
-    var(--motion-ease-emphasized), var(--motion-ease-emphasized),
-    var(--motion-ease-out);
 }
 
 @utility media-outline {
@@ -537,20 +452,6 @@
     --font-mono: Menlo, monospace;
     --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
     --font-mono: Menlo, monospace;
-    --shadow-2xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
-    --shadow-xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
-    --shadow-sm:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
-    --shadow:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
-    --shadow-md:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 2px 4px -1px hsl(0 0% 0% / 0.1);
-    --shadow-lg:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 4px 6px -1px hsl(0 0% 0% / 0.1);
-    --shadow-xl:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 8px 10px -1px hsl(0 0% 0% / 0.1);
-    --shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
-    --tracking-normal: -0.006em;
 
     /* What a bare `transition-colors` / `transition-transform` resolves to.
      * Tailwind's own values are 150ms and `cubic-bezier(0.4, 0, 0.2, 1)`, so the
@@ -1112,28 +1013,6 @@ html[data-blur-pid] [data-pii] {
   user-select: none;
 }
 
-/* ───────────────────────────────────────────────────────────────────
- * Segmented tabs — opt in with `tabs-segmented` on an eva Tabs.List. The
- * same trough and pill as the package rail groups, button tracks and side
- * panel tabs: `--default` trough in light, `--surface-card` in dark, and the
- * `--segment` pill. Plain eva tab lists keep the Tabs config look.
- * Unlayered, so these rules beat the list and pill bg utilities.
- * ─────────────────────────────────────────────────────────────────── */
-.tabs-segmented {
-  background-color: var(--default);
-}
-.dark .tabs-segmented {
-  background-color: var(--surface-card);
-}
-.tabs-segmented .t-tabs-pill {
-  background-color: var(--segment);
-}
-/* The package side panel's arrow to the active rail tab (`SidePanelTabs.Frame`):
- * slides with the tab pill's timing (page motion off snaps it via the global
- * rule). eva does not import the package `tabs.css`, so the rule lives here. */
-.t-side-panel-arrow {
-  transition: transform var(--tabs-dur) var(--tabs-ease);
-}
 /* A dock pop's neighbour pane slides with it (package `slideNextResize`);
  * only set for that one toggle, so a drag stays instant. eva does not import
  * the package `motion.css`, so the rule lives here. */

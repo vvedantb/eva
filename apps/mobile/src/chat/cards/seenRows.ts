@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import type { ViewToken } from "react-native";
+import type { ListViewToken } from "react-native";
 
 /**
  * The transcript rows that have been on screen, so a row's heavy part (a
@@ -8,7 +8,7 @@ import type { ViewToken } from "react-native";
  * its state, until the list itself recycles the row.
  */
 export type SeenRows = {
-  onViewableItemsChanged: (info: { viewableItems: ViewToken[] }) => void;
+  onViewableItemsChanged: (info: { viewableItems: ListViewToken[] }) => void;
   subscribe: (listener: () => void) => () => void;
   has: (key: string) => boolean;
 };

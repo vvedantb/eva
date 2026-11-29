@@ -1,5 +1,5 @@
 import { animate } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { EASE_OUT, useDeckStep } from "../../_components/DeckPrimitives";
 
 interface AnnBCountDownProps {

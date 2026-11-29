@@ -137,7 +137,6 @@ for (const file of SCAN_ROOTS.flatMap((root) => walk(root))) {
   const isLanding = relPath.startsWith(
     "apps/web/src/routes/_components/landing/",
   );
-  const isPackagesUi = relPath.startsWith("packages/ui/src/");
   const isCss = relPath.endsWith(".css");
 
   let classDepth = 0;
@@ -156,7 +155,7 @@ for (const file of SCAN_ROOTS.flatMap((root) => walk(root))) {
     }
     if (isCss) continue;
 
-    if (!ignored && !isPackagesUi && RAW_BUTTON_RE.test(line)) {
+    if (!ignored && RAW_BUTTON_RE.test(line)) {
       addViolation(relPath, "raw-button", lineNumber);
     }
 
@@ -189,7 +188,7 @@ for (const file of SCAN_ROOTS.flatMap((root) => walk(root))) {
     if (tokens.some((t) => RAW_RADIUS_RE.test(t))) {
       addViolation(relPath, "raw-radius", lineNumber);
     }
-    if (!isPackagesUi && tokens.some((t) => SHADOW_RE.test(t))) {
+    if (tokens.some((t) => SHADOW_RE.test(t))) {
       addViolation(relPath, "shadow-outside-overlay", lineNumber);
     }
     if (tokens.some((t) => RAW_PALETTE_RE.test(t))) {

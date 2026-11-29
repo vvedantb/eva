@@ -9,8 +9,8 @@ import {
 import { SortableContext } from "@dnd-kit/sortable";
 import { m, AnimatePresence } from "motion/react";
 import { Virtuoso } from "react-virtuoso";
-import { cn } from "@eva/ui";
 import {
+  cn,
   KanbanCard,
   KanbanProvider,
   tokenTransition,

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ComponentType } from "react";
 import { IconChevronRight } from "@tabler/icons-react";
 import {
+  cn,
   BarChartIcon,
   BoardIcon,
   ChecklistIcon,
@@ -15,7 +16,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import { cn } from "@eva/ui";
 import { ActiveTasksBadge } from "@/lib/components/sidebar/ActiveTasksBadge";
 import {
   SharedLayoutNav,

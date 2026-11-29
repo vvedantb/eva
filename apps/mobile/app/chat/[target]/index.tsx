@@ -403,7 +403,7 @@ export default function ChatScreen() {
               <View className="items-center py-3">
                 <Spinner size="sm" accessibilityLabel="Loading older messages" />
               </View>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             messages === undefined && parentId !== undefined ? (
@@ -416,7 +416,7 @@ export default function ChatScreen() {
               ) : (
                 <ConversationEmptyState icon={IconMessageCircle} title={emptyTitle} description={emptyDescription} />
               )
-            ) : null
+            ) : undefined
           }
           ListHeaderComponent={
             <>

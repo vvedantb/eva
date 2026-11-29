@@ -1,6 +1,6 @@
 import { IconLetterCase, IconPlus, IconTerminal2 } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   ButtonTrack,
   Tooltip,
   TooltipContent,

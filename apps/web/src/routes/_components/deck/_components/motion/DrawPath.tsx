@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { useMotionCue } from "../deckContext";
 import { ACCENT, DUR, EASE, cueTransition } from "./tokens";
 

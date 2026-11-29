@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Button,
   Dialog,
   DialogContent,

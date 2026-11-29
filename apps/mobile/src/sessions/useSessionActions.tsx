@@ -31,7 +31,7 @@ import {
 import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useMutation, useQuery } from "convex/react";
 import * as Clipboard from "expo-clipboard";
-import { Fragment, useRef, useState, type ComponentType } from "react";
+import { Fragment, useRef, useState, type ComponentType, type ComponentRef } from "react";
 import { Text, type TextInput } from "react-native";
 import { useSimpleView } from "@/chat/ComposerFooter";
 import { WEB_URL } from "@/config";
@@ -121,7 +121,7 @@ export function useSessionActions({
   const prSheet = usePullRequestsSheet();
   const openPr = useOpenPr();
   const prsOf = (target: SessionActionTarget) => (target.sessionId === prOwnerSessionId ? ownerPrs : []);
-  const renameInput = useRef<TextInput>(null);
+  const renameInput = useRef<ComponentRef<typeof TextInput>>(null);
 
   const itemFor = (action: SessionMenuAction) => {
     if (action === "commitPush" && simpleView) return { ...SESSION_ACTION_ITEMS.commitPush, label: "Save to GitHub" };

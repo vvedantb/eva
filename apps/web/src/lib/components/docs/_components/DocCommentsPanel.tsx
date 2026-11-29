@@ -81,7 +81,7 @@ export function DocCommentsPanel({
         >
           <TabsList
             size="sm"
-            className="tabs-segmented"
+            variant="segmented"
             aria-label="Open or resolved"
           >
             <TabsTrigger value="open">Open ({openRoots.length})</TabsTrigger>

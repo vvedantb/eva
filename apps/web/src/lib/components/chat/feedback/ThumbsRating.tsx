@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  cn,
   Button,
   MessageAction,
   Popover,
@@ -8,7 +9,6 @@ import {
   Textarea,
   toast,
 } from "@vvedantb/ui";
-import { cn } from "@eva/ui";
 import {
   IconThumbDown,
   IconThumbDownFilled,

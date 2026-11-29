@@ -8,8 +8,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { cn } from "@eva/ui";
-import { Button } from "@vvedantb/ui";
+import { cn, Button } from "@vvedantb/ui";
 
 type SetHeaderAction = (node: ReactNode) => void;
 

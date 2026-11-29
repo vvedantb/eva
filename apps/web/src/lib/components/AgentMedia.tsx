@@ -4,8 +4,7 @@ import {
   type AgentMediaItem,
   type ResolvedMediaEntry,
 } from "@eva/shared";
-import { Button, ImageLightbox } from "@vvedantb/ui";
-import { cn } from "@eva/ui";
+import { cn, Button, ImageLightbox } from "@vvedantb/ui";
 
 /** A resolved capture: `url` is null when the stored blob is gone. */
 export type AgentMediaEntry = ResolvedMediaEntry;

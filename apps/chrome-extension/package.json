@@ -13,7 +13,6 @@
   "dependencies": {
     "@clerk/chrome-extension": "^2.9.15",
     "@eva/backend": "workspace:*",
-    "@eva/ui": "workspace:*",
     "@radix-ui/react-collapsible": "^1.1.12",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-dropdown-menu": "^2.1.16",

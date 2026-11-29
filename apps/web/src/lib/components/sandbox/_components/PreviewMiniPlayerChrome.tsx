@@ -3,8 +3,12 @@ import {
   IconGripHorizontal,
   IconX,
 } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@vvedantb/ui";
+import {
+  cn,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@vvedantb/ui";
 import type { PointerGestureHandlers } from "../usePreviewMiniPlayerFrame";
 
 const BUTTON_CLASS =

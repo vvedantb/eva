@@ -150,7 +150,7 @@ function DrawerPanel({
         >
           <TabsList
             size="sm"
-            className="tabs-segmented"
+            variant="segmented"
             aria-label="Which pages"
           >
             <TabsTrigger value="page">On this page ({onPageCount})</TabsTrigger>
@@ -167,7 +167,7 @@ function DrawerPanel({
         >
           <TabsList
             size="sm"
-            className="tabs-segmented"
+            variant="segmented"
             aria-label="Open or resolved"
           >
             <TabsTrigger value="open">

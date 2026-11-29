@@ -2,8 +2,8 @@ import { Link } from "@tanstack/react-router";
 import type { ComponentType } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { IconSunrise } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Tooltip,
   TooltipContent,
   TooltipTrigger,

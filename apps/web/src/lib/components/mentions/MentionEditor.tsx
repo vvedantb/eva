@@ -40,9 +40,9 @@ import {
   getSelectionAnchorRect,
   type MentionPopupPlacement,
 } from "./mentionPopupPosition";
-import { cn } from "@eva/ui";
 import { UserProfileHoverCardBody } from "@eva/shared/user-initials";
 import {
+  cn,
   composerSlashOptionId as optionId,
   computePanelPopupPlacement,
   viewportSize,

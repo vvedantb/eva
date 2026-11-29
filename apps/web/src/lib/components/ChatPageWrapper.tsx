@@ -1,6 +1,5 @@
 import { IconArchive } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { buttonTrackClass, tokenTransition } from "@vvedantb/ui";
+import { cn, buttonTrackClass, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 
 interface ChatPageWrapperProps {

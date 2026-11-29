@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { m } from "motion/react";
 import {
+  cn,
   Button,
   Dialog,
   DialogContent,
@@ -11,7 +12,6 @@ import {
   RelativeDateTime,
 } from "@vvedantb/ui";
 import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
 
 interface SystemAlertMessageProps {
   content: string;

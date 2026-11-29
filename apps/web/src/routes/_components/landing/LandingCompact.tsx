@@ -1,6 +1,5 @@
 import { SignInButton } from "@clerk/react";
-import { cn } from "@eva/ui";
-import { Button, FloatingBar } from "@vvedantb/ui";
+import { cn, Button, FloatingBar } from "@vvedantb/ui";
 import { LandingBrand } from "./LandingBrand";
 import { LandingHero } from "./LandingHero";
 import { markLandingRoot } from "./markLandingRoot";

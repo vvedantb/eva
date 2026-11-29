@@ -128,7 +128,7 @@ export function ProjectTasks({
                 {projectStatusCountsLine(status.counts)}
               </Text>
             </View>
-          ) : null
+          ) : undefined
         }
         renderSectionHeader={({ section }) => {
           return (

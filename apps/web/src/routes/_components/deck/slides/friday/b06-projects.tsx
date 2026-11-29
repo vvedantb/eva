@@ -1,5 +1,5 @@
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { Camera } from "../../_components/DeckCamera";
 import {
   Reveal,

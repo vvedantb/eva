@@ -146,7 +146,7 @@ export default function SearchScreen() {
           <SheetRow icon={iconFor(item.type)} title={item.title} detail={item.subtitle || undefined} onPress={() => open(item)} />
         )}
         ListEmptyComponent={
-          search.trim() === "" ? null : (
+          search.trim() === "" ? undefined : (
             <Text className="font-instrument-sans py-12 text-center text-sm" style={{ color: theme.mutedForeground }}>
               {results === undefined ? "Searching…" : "No results found"}
             </Text>

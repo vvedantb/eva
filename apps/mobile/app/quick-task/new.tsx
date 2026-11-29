@@ -141,13 +141,12 @@ function NewQuickTaskForm({
           projectId,
         }
       : null;
-  useEffect(
-    () =>
-      navigation.addListener("beforeRemove", () => {
-        if (draftToSave) saveDraft(draftToSave).catch(() => toast.error("Couldn't save draft"));
-      }),
-    [navigation, draftToSave, saveDraft],
-  );
+  useEffect(() => {
+    const unsubscribe = navigation.addListener("removed", () => {
+      if (draftToSave) saveDraft(draftToSave).catch(() => toast.error("Couldn't save draft"));
+    });
+    return () => queueMicrotask(unsubscribe);
+  }, [navigation, draftToSave, saveDraft]);
 
   const allTags = [...new Set([...TASK_TAGS, ...(tasks ?? []).flatMap((task) => task.tags ?? [])])].sort();
   const canSubmit = saving === null && prompt.trim().length > 0 && displayBranch.length > 0;

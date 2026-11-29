@@ -178,7 +178,7 @@ export function ProjectsClient() {
             if (isProjectView(value)) setParams({ view: value });
           }}
         >
-          <TabsList className="tabs-segmented h-8 max-sm:h-10">
+          <TabsList variant="segmented" className="h-8 max-sm:h-10">
             {VIEW_OPTIONS.map((opt) => (
               <Tooltip key={opt.key}>
                 <TooltipTrigger asChild>
