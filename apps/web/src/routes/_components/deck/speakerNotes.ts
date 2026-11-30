@@ -401,6 +401,7 @@ Top row: 5,886 changes shipped, 1,053 quick tasks, 847 sessions and 2,084 sets o
 That's about eighteen changes a day, every day, since January, and holding that pace mattered more than any one big week.
 → But the real question was whether anyone else used it, and that's the second row.
 16 people with accounts, 21 automations that ran 775 times, and 136 documents written in it.
+It's also public on GitHub, with 100 stars.
 So it's not just built, it's used.
 But those sixteen people didn't all turn up at once, and the timing was interesting.`,
 

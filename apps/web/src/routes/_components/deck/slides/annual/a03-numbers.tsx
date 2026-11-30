@@ -28,6 +28,7 @@ interface Stat {
  * Eva main branch and Eva production records, 11 January to 30 November 2026.
  * Sessions leave out the 772 quick tasks and projects moved into sessions on
  * 11 November; release notes count changelog entries, old and new format.
+ * GitHub stars are the vvedantb/eva repository count on 30 November 2026.
  */
 export const HEADLINE: Stat[] = [
   { value: 5886, label: "changes shipped", delay: 0.55, accent: true },
@@ -41,6 +42,7 @@ const SECONDARY: Stat[] = [
   { value: 21, label: "automations running", delay: 0.08 },
   { value: 775, label: "automation runs", delay: 0.16 },
   { value: 136, label: "documents written", delay: 0.24 },
+  { value: 100, label: "GitHub stars", delay: 0.32 },
 ];
 
 const NUMBER_CLASS =
@@ -111,7 +113,7 @@ export function AnnualNumbers() {
               step={1}
               delayChildren={0.15}
               staggerChildren={0.08}
-              className="grid grid-cols-4 gap-6"
+              className="grid grid-cols-5 gap-6"
             >
               {SECONDARY.map((stat) => (
                 <StaggerItem key={stat.label}>
