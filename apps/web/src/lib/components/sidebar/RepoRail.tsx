@@ -71,6 +71,7 @@ function isRowActive(
 }
 
 const CUTOUT_COLOR = "var(--segment)";
+const INBOX_HAS_SIDEBAR_PANEL = false;
 
 const RAIL_BADGE_LIVE_CLASS = cn(CORNER_BADGE_CLASS, "bg-success text-white");
 
@@ -200,7 +201,7 @@ function RepoRailView({
               label="Inbox"
               showTooltip={false}
               active={inboxActive}
-              peek={false}
+              peek={INBOX_HAS_SIDEBAR_PANEL}
             >
               <Link to="/inbox" onClick={onNavigate}>
                 <InboxArrowIcon
