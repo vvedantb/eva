@@ -59,7 +59,6 @@ export interface RawFeedback {
 
 /** Which bot remarks count. Without it, bots never do. */
 export interface BotFeedback {
-  /** Eva's own GitHub App login (`<slug>[bot]`), which the agent posts as too. */
   selfLogin: string;
 }
 

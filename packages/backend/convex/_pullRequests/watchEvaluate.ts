@@ -217,10 +217,6 @@ function changeLines(
   }
 }
 
-/**
- * How the agent handles comments. Reviewers, bots most of all, are often wrong
- * or argue taste, so only a confirmed defect becomes a code change on its own.
- */
 const REMARK_TRIAGE = `Investigate each comment before you act. Reviewers can be wrong, and bots (\`[bot]\` authors) often are, so check every claim against the code.
 - A confirmed bug, a broken behaviour or a failed check: fix it, push, and reply on the comment with what changed.
 - A suggestion to build it another way, a matter of taste or scope, or a claim you cannot confirm: do not change the code. Ask the user in this chat, with your recommendation, and call \`notify_user\`.

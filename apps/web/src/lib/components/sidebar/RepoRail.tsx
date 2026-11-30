@@ -152,9 +152,6 @@ function RepoRailView({
   activeSandboxCounts,
 }: RepoRailViewProps) {
   const { setSessionsNavMode } = useSidebar();
-  // Tiles whose page has no sidebar panel must not peek: hovering one would
-  // hide the panel, and the package stops listening for hover while it is
-  // hidden, so the peek could never close or reopen.
   const sessionsUseTabs = useChromeSessionTabsActive("/sessions");
   const { openSearch } = useSearch();
   const simpleView = useSimpleView();
