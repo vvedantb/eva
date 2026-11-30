@@ -51,6 +51,11 @@ export function AnnualUnlocked() {
       </Reveal>
       <Reveal step={2} delay={0.7}>
         <p className="mt-3 text-2xl text-white/80">
+          What I find on X I share with the team, designers included
+        </p>
+      </Reveal>
+      <Reveal step={2} delay={0.9}>
+        <p className="mt-3 text-2xl text-white/80">
           My presentations too: built with AI, and well received
         </p>
       </Reveal>
