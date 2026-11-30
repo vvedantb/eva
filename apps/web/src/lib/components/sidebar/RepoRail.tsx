@@ -1,3 +1,4 @@
+import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -151,6 +152,10 @@ function RepoRailView({
   activeSandboxCounts,
 }: RepoRailViewProps) {
   const { setSessionsNavMode } = useSidebar();
+  // Tiles whose page has no sidebar panel must not peek: hovering one would
+  // hide the panel, and the package stops listening for hover while it is
+  // hidden, so the peek could never close or reopen.
+  const sessionsUseTabs = useChromeSessionTabsActive("/sessions");
   const { openSearch } = useSearch();
   const simpleView = useSimpleView();
   const homeActive =
@@ -198,6 +203,7 @@ function RepoRailView({
               label="Inbox"
               showTooltip={false}
               active={inboxActive}
+              peek={false}
             >
               <Link to="/inbox" onClick={onNavigate}>
                 <InboxArrowIcon
@@ -219,6 +225,7 @@ function RepoRailView({
             }
             tooltip={sessionsLabel ? `Sessions (${sessionsLabel})` : "Sessions"}
             active={sessionsActive}
+            peek={!sessionsUseTabs}
           >
             <Link
               to="/sessions"

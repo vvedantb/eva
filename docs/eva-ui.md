@@ -38,7 +38,7 @@ The shadcn class names still work: `bg-primary` is the brand, `text-muted-foregr
 
 **Layout & surface colors**
 
-- With the `sidebarHoverPin` flag on, the sidebar panel is a floating card: inset 12px top and bottom, 8px on the right, drawn by the package `Card` (its glass edge) on the page tone (`bg-sidebar`), with the rail-track radius. With it off, the panel is flat on the canvas with no shadow. Neither the rail nor the panel has an edge line.
+- The sidebar panel is a floating card from the package (`Sidebar.Root` with the package `useSidebarPeek`): inset 12px top and bottom, 8px on the right, a `Card` glass edge on the page tone, the rail-track radius, and a dock arrow at its rail tile. The pin button in the panel header pins it; unpinned, it opens on hover of a rail tile. Neither the rail nor the panel has an edge line.
 - Hierarchy comes from: surface tone steps > whitespace > typography weight/size.
 
 **Hover & interaction**
@@ -75,7 +75,7 @@ Groups of controls sit on a **track**: the segmented-tabs trough (`--default` li
 - The sandbox rail is the package `SidePanelTabs.Rail`: the tools on a `ButtonTrack` (`rail-track`) and the tabs on a `SidePanelTabs.List`, centred in the rail. There is no collapse button: pressing the active tab shows or hides the card (Ctrl+Alt+B too). Empty rails (no sandbox yet) keep `SandboxPanelToggleButton`.
 - The sandbox split has no resting divider (`ResizablePanelLayout` `seamlessSeparator`; the line and grip show on hover and drag).
 - The content is a `bg-card` card (`md:my-2 md:mr-1.5 md:rounded-surface`) with an arrow at the active rail tab (`SandboxPanelFrame` on the package `SidePanelTabs.Frame`, `.t-side-panel-arrow`). Panels inside stay transparent so the card shows through — no `bg-background` on a panel root. The arrow renders before the positioned card, so the card covers its inner half.
-- The card moves like a macOS dock window (package dock motion; `popOutSidePanel` closes it): it grows out of the active tab on open, shrinks back into it on close, and settles on a tab switch. The left sidebar panel uses the same motion on hide and show only, into the "Hide sidebar" tile, or the pin button with the `sidebarHoverPin` flag (package `popOutShellPanel` / `popInShellPanelNextFrame`, with `AppShell` `variant="rail"`); app switches do not move it. The chat pane beside the card slides to its new width in step (`slideNextResize`); drags stay instant. Only "Disable page animations" skips them.
+- The card moves like a macOS dock window (package dock motion; `popOutSidePanel` closes it): it grows out of the active tab on open, shrinks back into it on close, and settles on a tab switch. The left sidebar panel uses the same motion on hide and show only, into the pin button (package `popOutShellPanel` / `popInShellPanelNextFrame`, with `AppShell` `variant="rail"`); app switches do not move it. The chat pane beside the card slides to its new width in step (`slideNextResize`); drags stay instant. Only "Disable page animations" skips them.
 - Desktop only: the phone tab strip keeps its own layout.
 
 **Radius**
