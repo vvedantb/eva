@@ -221,14 +221,14 @@ export default defineConfig({
         main: path.resolve(__dirname, "index.html"),
         previewAuth: path.resolve(__dirname, "preview-auth.html"),
       },
+      // Workspace packages have no import-time side effects, so the barrels
+      // (`@eva/backend`, `@eva/shared`) shake down to what the page uses.
+      treeshake: {
+        moduleSideEffects: (id) => !/\/packages\/(backend|shared)\//.test(id),
+      },
       output: {
         codeSplitting: {
           groups: [
-            {
-              name: "vendor-radix",
-              test: /node_modules[\\/]@radix-ui/,
-              priority: 15,
-            },
             {
               name: "vendor-convex",
               test: /node_modules[\\/](convex|convex-helpers)/,
