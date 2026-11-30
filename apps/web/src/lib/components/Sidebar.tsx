@@ -154,6 +154,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
         <ShellSidebar.Aside
           {...(hoverPin && collapsed ? peekProps : {})}
           className={cn(
+            hoverPin && collapsed && "md:transition-none",
             collapsed &&
               peeking &&
               "md:bg-transparent md:[&_.vt-panel-card]:smooth-shadow-ring-xl",
