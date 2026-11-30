@@ -57,7 +57,6 @@ import { AnnualProviders } from "./annual/c01-providers";
 import { AnnualHandoff } from "./annual/c03-handoff";
 import { AnnualAccounts } from "./annual/c04-accounts";
 import { AnnualMcp } from "./annual/c05-mcp";
-import { AnnualMcpSecurity } from "./annual/c06-mcp-security";
 import { AnnualSandboxEconomics } from "./annual/c07-sandbox-economics";
 import { AnnualOcc } from "./annual/c08-occ";
 import { AnnualSecurity } from "./annual/d01-security";
@@ -179,12 +178,6 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     title: "Live data for everyone",
     Component: AnnualLiveData,
     steps: 3,
-  },
-  {
-    id: "annual-c06-mcp-security",
-    title: "Locked down by design",
-    Component: AnnualMcpSecurity,
-    steps: 2,
   },
   {
     id: "07-sandbox",

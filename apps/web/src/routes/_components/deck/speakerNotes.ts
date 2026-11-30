@@ -671,7 +671,6 @@ We'd been in the cloud since March; this swapped the engine under every workspac
 So a lot of this quarter was identifying slop and clearing it, not adding new things.`,
 
   "annual-d01-security": `So signing in was never the problem; knowing whose data you were seeing once you were in was.
-The earlier security slide built a new interface locked down, and this one's hardening the old ones.
 In August I audited everything, and ownership was checked unevenly across codebases, sessions, tasks, teams, workspaces, snapshots and integrations.
 → So the checks moved into shared helpers, one guard on every door, and any new screen got it for free.
 → And production dependency warnings went from 2 critical and 48 high down to 0 critical and 2 high.
@@ -757,13 +756,6 @@ The point is the agent should be able to do everything a human can, so we don't 
 → And that's what I realised building it: a model is only as good as the environment it's in.
 If the environment doesn't give it access to everything you and the rest of the company can reach, you're handicapping it down to its core abilities.`,
 
-  "annual-c06-mcp-security": `So letting other tools in was only safe if we actually checked who was asking, rather than assumed.
-The risk was another tool acting as you, so the answer was short-lived passes, checked twice.
-→ I made every pass run out: a sign-in code lasted five minutes, an access pass one hour, and a renewal thirty days.
-So even if something leaks, it's not useful for long.
-→ And every request's tied to one person, checked once at the door and again at the data.
-Sign-in used the standard flow with the extra proof step, so a stolen code was useless without the matching secret.
-And there are two separate secrets, so one leak doesn't give away the other.`,
 
   "annual-c07-sandbox-economics": `So one workspace per job meant the sandbox bill went up, so I looked into where the usage was going.
 → While the work's going, its snapshot never expires, and we only keep the latest one.
