@@ -120,7 +120,7 @@ export function buildTools(
       input: {},
       handler: async () => {
         const { userId } = await getContext();
-        const repos = await getUserRepos(userId);
+        const repos = (await getUserRepos(userId)).filter((r) => !r.hidden);
 
         const [replicaRepoIdList, savedGroups] = await Promise.all([
           ctx.runQuery(internal.mcp.queries.reposWithPostgresReplica, {

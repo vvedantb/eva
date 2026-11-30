@@ -58,6 +58,8 @@ export interface RepoInfo {
   name: string;
   rootDirectory: string | null;
   mcpRootPrompt: string | null;
+  /** Hidden in Eva: never offered or matched by name. */
+  hidden: boolean;
 }
 
 function cleanErrorMessage(error: Error): string {
@@ -182,7 +184,7 @@ const ROOT_APP_LABEL = "(root)";
 const ROOT_APP_ALIASES = new Set([ROOT_APP_LABEL, "root", ".", "/"]);
 
 /** Shared `.describe()` text for every MCP tool's `app` parameter. */
-export const APP_PARAM_DESCRIPTION = `App within a monorepo: its rootDirectory or last segment (e.g. "web"), or "${ROOT_APP_LABEL}" for the repo root. Required when a repo has multiple apps.`;
+export const APP_PARAM_DESCRIPTION = `App within a monorepo: its rootDirectory or last segment (e.g. "web"), or "${ROOT_APP_LABEL}" when the repo root is listed. Required when a repo has multiple apps.`;
 
 /** The `app` value that selects this entry; the one error messages list. */
 function appLabel(repo: RepoInfo): string {
@@ -196,10 +198,11 @@ function appMatches(repo: RepoInfo, normalizedApp: string): boolean {
 }
 
 /**
- * Picks one repo out of the user's repos by name, disambiguating monorepo apps
- * by `rootDirectory` (`(root)` selects the entry without one). Never guesses
- * the root when `app` is omitted. Pure so both the repo-scoped and
- * orchestrator tools can share it.
+ * Picks one visible repo out of the user's repos by name, disambiguating
+ * monorepo apps by `rootDirectory` (`(root)` selects a visible entry without
+ * one). Hidden repos are never matched or listed, so tasks land only where the
+ * user works in Eva. Never guesses when `app` is omitted. Pure so both the
+ * repo-scoped and orchestrator tools can share it.
  */
 export function matchRepoByName(
   repos: RepoInfo[],
@@ -208,8 +211,9 @@ export function matchRepoByName(
 ): { repo: RepoInfo } | ReturnType<typeof toolErrorResult> {
   const normalizedInput = repoName.toLowerCase();
   const normalizedApp = app?.toLowerCase();
+  const visible = repos.filter((r) => !r.hidden);
 
-  const nameMatches = repos.filter((r) => {
+  const nameMatches = visible.filter((r) => {
     const fullName = `${r.owner}/${r.name}`.toLowerCase();
     return (
       fullName === normalizedInput || r.name.toLowerCase() === normalizedInput
@@ -237,7 +241,7 @@ export function matchRepoByName(
   }
 
   if (!repo) {
-    const available = repos.map(repoRefLabel).join(", ");
+    const available = visible.map(repoRefLabel).join(", ");
     return toolErrorResult(
       `Repo "${repoName}" not found. Your repos: ${available}`,
     );

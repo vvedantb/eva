@@ -70,7 +70,7 @@ export const getUserByClerkId = internalQuery({
   },
 });
 
-/** Repos a user can reach (hidden included), in the shape MCP tools report. */
+/** Repos a user can reach (hidden included and flagged), in the shape MCP tools report. */
 export const listUserRepos = internalQuery({
   args: { userId: v.string() },
   returns: v.array(
@@ -80,6 +80,7 @@ export const listUserRepos = internalQuery({
       name: v.string(),
       rootDirectory: v.union(v.string(), v.null()),
       mcpRootPrompt: v.union(v.string(), v.null()),
+      hidden: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
@@ -92,6 +93,7 @@ export const listUserRepos = internalQuery({
       name: repo.name,
       rootDirectory: repo.rootDirectory ?? null,
       mcpRootPrompt: repo.mcpRootPrompt ?? null,
+      hidden: repo.hidden === true,
     }));
   },
 });

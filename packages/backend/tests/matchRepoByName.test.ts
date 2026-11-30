@@ -1,18 +1,50 @@
 import { describe, expect, test } from "bun:test";
 import { matchRepoByName, type RepoInfo } from "../convex/mcp/toolShared";
 
-function repo(id: string, rootDirectory: string | null): RepoInfo {
-  return { id, owner: "acme", name: "mono", rootDirectory, mcpRootPrompt: null };
+function repo(
+  id: string,
+  rootDirectory: string | null,
+  hidden = false,
+): RepoInfo {
+  return {
+    id,
+    owner: "acme",
+    name: "mono",
+    rootDirectory,
+    mcpRootPrompt: null,
+    hidden,
+  };
 }
 
-const repos = [repo("root", null), repo("web", "apps/web"), repo("mcp", "apps/mcp")];
+const visibleRoot = [
+  repo("root", null),
+  repo("web", "apps/web"),
+  repo("mcp", "apps/mcp"),
+];
+const hiddenRoot = [
+  repo("root", null, true),
+  repo("web", "apps/web"),
+  repo("mcp", "apps/mcp"),
+];
 
 function errorText(result: ReturnType<typeof matchRepoByName>): string {
-  if ("repo" in result) throw new Error(`expected an error, got ${result.repo.id}`);
+  if ("repo" in result) {
+    throw new Error(`expected an error, got ${result.repo.id}`);
+  }
   return JSON.stringify(result);
 }
 
-function listedApps(): string[] {
+function pickedId(
+  repos: RepoInfo[],
+  name: string,
+  app: string | undefined,
+): string {
+  const result = matchRepoByName(repos, name, app);
+  if (!("repo" in result)) throw new Error(errorText(result));
+  return result.repo.id;
+}
+
+function listedApps(repos: RepoInfo[]): string[] {
   const match = /Available apps: ([^"\\]*)/.exec(
     errorText(matchRepoByName(repos, "acme/mono", undefined)),
   );
@@ -22,33 +54,47 @@ function listedApps(): string[] {
 
 describe("matchRepoByName", () => {
   test("every listed app selects its entry", () => {
-    const apps = listedApps();
-    expect(apps).toEqual(["(root)", "apps/web", "apps/mcp"]);
-    const picked = apps.map((app) => {
-      const result = matchRepoByName(repos, "acme/mono", app);
-      if (!("repo" in result)) throw new Error(`listed app "${app}" errored`);
-      return result.repo.id;
-    });
-    expect(picked).toEqual(["root", "web", "mcp"]);
-  });
-
-  test("root aliases and last segment select their entry", () => {
-    for (const app of ["root", ".", "/", "ROOT"]) {
-      const result = matchRepoByName(repos, "mono", app);
-      expect("repo" in result && result.repo.id).toBe("root");
+    for (const repos of [visibleRoot, hiddenRoot]) {
+      const apps = listedApps(repos);
+      const picked = apps.map((app) => pickedId(repos, "acme/mono", app));
+      expect(picked).toEqual(
+        repos.filter((r) => !r.hidden).map((r) => r.id),
+      );
     }
-    const web = matchRepoByName(repos, "mono", "web");
-    expect("repo" in web && web.repo.id).toBe("web");
   });
 
-  test("an unlisted app errors and lists only selectable apps", () => {
-    expect(errorText(matchRepoByName(repos, "acme/mono", "desktop"))).toContain(
-      "Available apps: (root), apps/web, apps/mcp",
+  test("a hidden root is never listed or selected", () => {
+    expect(listedApps(hiddenRoot)).toEqual(["apps/web", "apps/mcp"]);
+    for (const app of ["(root)", "root", ".", "/"]) {
+      expect(errorText(matchRepoByName(hiddenRoot, "mono", app))).toContain(
+        "Available apps: apps/web, apps/mcp",
+      );
+    }
+  });
+
+  test("a visible root is selected by its aliases", () => {
+    for (const app of ["(root)", "root", ".", "/"]) {
+      expect(pickedId(visibleRoot, "mono", app)).toBe("root");
+    }
+  });
+
+  test("the last path segment selects an app", () => {
+    expect(pickedId(hiddenRoot, "mono", "web")).toBe("web");
+  });
+
+  test("a repo with one visible entry needs no app", () => {
+    const repos = [repo("root", null, true), repo("web", "apps/web")];
+    expect(pickedId(repos, "acme/mono", undefined)).toBe("web");
+  });
+
+  test("an unlisted app errors", () => {
+    expect(errorText(matchRepoByName(hiddenRoot, "mono", "desktop"))).toContain(
+      "none matched",
     );
   });
 
-  test("an omitted app does not guess the root", () => {
-    expect(errorText(matchRepoByName(repos, "acme/mono", undefined))).toContain(
+  test("an omitted app does not guess", () => {
+    expect(errorText(matchRepoByName(visibleRoot, "mono", undefined))).toContain(
       'Specify the \\"app\\" parameter',
     );
   });
