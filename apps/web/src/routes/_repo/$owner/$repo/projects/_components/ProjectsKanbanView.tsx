@@ -2,7 +2,6 @@ import type { FunctionReturnType } from "convex/server";
 import type { Id, api } from "@eva/backend";
 import { m, AnimatePresence } from "motion/react";
 import { Virtuoso } from "react-virtuoso";
-import { entityPathSegment } from "@/lib/numId";
 import {
   KanbanColumn,
   KANBAN_COLUMN_WIDTH_CLASS,
@@ -15,6 +14,7 @@ import { ProjectCard } from "@/lib/components/projects/ProjectCard";
 import type { SelectionToggleOptions } from "@/lib/components/quick-tasks/selectionRange";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
 import { tokenTransition } from "@vvedantb/ui";
+import type { ProjectPlacement } from "@/lib/components/projects/projectPlacement";
 import { kanbanCardGlide } from "@/lib/components/kanban/kanbanCardGlide";
 
 type Project = FunctionReturnType<typeof api.projects.list>[number];
@@ -32,9 +32,7 @@ interface ProjectsKanbanViewProps extends ProjectsSelectionProps {
   projectsByPhase: Record<ProjectStage, Project[]>;
   visiblePhases: Set<ProjectStage>;
   statuses: ReadonlyMap<string, ProjectListStatus>;
-  owner: string;
-  name: string;
-  basePath: string;
+  placement: ProjectPlacement;
   onArchive: (id: Id<"projects">, title: string) => void;
 }
 
@@ -42,9 +40,7 @@ export function ProjectsKanbanView({
   projectsByPhase,
   visiblePhases,
   statuses,
-  owner,
-  name,
-  basePath,
+  placement,
   onArchive,
   isSelecting,
   selectedIds,
@@ -68,9 +64,7 @@ export function ProjectsKanbanView({
                   phase={phase}
                   projects={projectsByPhase[phase]}
                   statuses={statuses}
-                  owner={owner}
-                  name={name}
-                  basePath={basePath}
+                  placement={placement}
                   onArchive={onArchive}
                   isSelecting={isSelecting}
                   selectedIds={selectedIds}
@@ -88,9 +82,7 @@ function VirtualProjectColumn({
   phase,
   projects,
   statuses,
-  owner,
-  name,
-  basePath,
+  placement,
   onArchive,
   isSelecting = false,
   selectedIds,
@@ -99,13 +91,11 @@ function VirtualProjectColumn({
   phase: ProjectStage;
   projects: Project[];
   statuses: ReadonlyMap<string, ProjectListStatus>;
-  owner: string;
-  name: string;
-  basePath: string;
+  placement: ProjectPlacement;
   onArchive: (id: Id<"projects">, title: string) => void;
 }) {
   const { scrollParent, scrollRef } = usePersistedScrollParent(
-    `${owner}/${name}/projects/kanban/${phase}`,
+    `${placement.scrollKey}/projects/kanban/${phase}`,
   );
   const columnIds = projects.map((p) => p._id);
 
@@ -129,6 +119,7 @@ function VirtualProjectColumn({
               <m.div className="pb-1.5" {...kanbanCardGlide(project._id)}>
                 <ProjectCard
                   projectId={project._id}
+                  repoId={project.repoId}
                   userId={project.userId}
                   title={project.title}
                   description={project.description}
@@ -144,11 +135,8 @@ function VirtualProjectColumn({
                   hasUnread={project.hasUnread}
                   isAwaitingAnswer={project.isAwaitingAnswer}
                   archived={project.archivedAt !== undefined}
-                  href={
-                    entityPathSegment(project)
-                      ? `${basePath}/projects/${entityPathSegment(project)}`
-                      : `${basePath}/projects`
-                  }
+                  href={placement.hrefFor(project)}
+                  app={placement.appFor?.(project)}
                   onArchive={() => onArchive(project._id, project.title)}
                   isSelecting={isSelecting}
                   isSelected={selectedIds?.has(project._id)}

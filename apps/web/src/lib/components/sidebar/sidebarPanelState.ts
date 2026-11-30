@@ -27,7 +27,8 @@ export function railSectionFromPath(pathname: string): RailSection | null {
   return asRailSection(repoSectionSegment(pathname));
 }
 
-function repoSectionSegment(pathname: string): string | undefined {
+/** The section right after an app's base path (`projects`, `docs`, `settings`). */
+export function repoSectionSegment(pathname: string): string | undefined {
   const { repoBasePath } = parseSidebarRepoRoute(pathname);
   if (repoBasePath === null) return undefined;
   const baseLength = repoBasePath.split("/").filter(Boolean).length;

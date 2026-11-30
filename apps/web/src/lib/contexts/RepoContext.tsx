@@ -139,6 +139,34 @@ export function RepoGate({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * One app's RepoContext for a subtree on a cross-app page (a dialog, a card),
+ * without touching the URL. Renders nothing until the app row loads.
+ */
+export function AppRepoScope({
+  owner,
+  repoParam,
+  children,
+}: {
+  owner: string;
+  repoParam: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <RepoProvider owner={owner} repoParam={repoParam} passive>
+      <QuietRepoGate>{children}</QuietRepoGate>
+    </RepoProvider>
+  );
+}
+
+function QuietRepoGate({ children }: { children: React.ReactNode }) {
+  const loadState = useContext(RepoLoadStateContext);
+  if (loadState.status !== "ready") return null;
+  return (
+    <RepoContext.Provider value={loadState.value}>{children}</RepoContext.Provider>
+  );
+}
+
 export function useRepo() {
   const context = useContext(RepoContext);
   if (context === undefined) {

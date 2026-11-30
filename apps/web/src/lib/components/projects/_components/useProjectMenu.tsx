@@ -13,7 +13,6 @@ import {
 } from "@vvedantb/ui";
 import { useUpdateProject } from "@/lib/components/projects/useUpdateProject";
 import { useProjectUnarchive } from "@/lib/components/projects/useProjectUnarchive";
-import { useRepo } from "@/lib/contexts/RepoContext";
 import type { ProjectCardMenuItemsProps } from "./ProjectCardMenuItems";
 
 type ProjectMenuArgs = Omit<
@@ -26,6 +25,7 @@ type ProjectMenuArgs = Omit<
   | "onUnarchive"
 > & {
   description?: string;
+  repoId: Id<"githubRepos">;
 };
 
 /**
@@ -33,11 +33,14 @@ type ProjectMenuArgs = Omit<
  * beside the menu, not in it: Radix unmounts menu content on close. Shared by
  * the project card and the project header.
  */
-export function useProjectMenu({ description, ...args }: ProjectMenuArgs) {
+export function useProjectMenu({
+  description,
+  repoId,
+  ...args
+}: ProjectMenuArgs) {
   const { projectId, title } = args;
   const updateProject = useUpdateProject(projectId);
-  const { repoId } = useRepo();
-  const unarchive = useProjectUnarchive(repoId);
+  const unarchive = useProjectUnarchive(() => repoId);
   const currentUserId = useQuery(api.auth.me);
   const users = useQuery(api.users.listAll);
   const [editOpen, setEditOpen] = useState(false);

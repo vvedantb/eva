@@ -20,14 +20,13 @@ import { m } from "motion/react";
 import { IconSunrise, IconPlus } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import { PageWrapper } from "@/lib/components/PageWrapper";
-import { useQueryState } from "nuqs";
 import { AppFilter } from "@/lib/components/AppFilter";
 import { AppLogo } from "@/lib/components/AppLogo";
 import {
   useStandupLists,
   useStandupStatuses,
 } from "@/lib/components/today/useAppStandups";
-import { ALL_APPS, appFilterParser } from "@/lib/search-params";
+import { useAppFilter } from "@/lib/hooks/useAppFilter";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
@@ -49,9 +48,9 @@ const standupProseClass =
  */
 export function TodayClient() {
   const repos = useQuery(api.githubRepos.list, {});
-  const [app, setApp] = useQueryState("app", appFilterParser);
-  const selectedRepo = repos?.find((repo) => repo._id === app);
-  const shownRepos = selectedRepo ? [selectedRepo] : (repos ?? []);
+  const appFilter = useAppFilter(repos);
+  const selectedRepo = appFilter.selected;
+  const shownRepos = appFilter.apps ?? [];
   const shownIds = shownRepos.map((repo) => repo._id);
   const statusOf = useStandupStatuses(shownIds);
   const lists = useStandupLists(shownIds);
@@ -86,10 +85,8 @@ export function TodayClient() {
       comfortable
       headerRight={
         <AppFilter
-          value={selectedRepo ? selectedRepo._id : ALL_APPS}
-          onChange={(next) => {
-            void setApp(next);
-          }}
+          value={appFilter.value}
+          onChange={appFilter.setValue}
           repos={repos ?? []}
         />
       }

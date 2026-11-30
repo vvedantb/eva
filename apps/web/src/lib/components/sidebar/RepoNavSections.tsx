@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import type { ComponentType } from "react";
 import {
   cn,
-  BoardIcon,
   ChecklistIcon,
   Tooltip,
   TooltipContent,
@@ -46,8 +45,8 @@ interface RepoNavSectionsProps {
 
 /**
  * Per-repo build-pipeline navigation (Ship) for the active repo. The far-left
- * `RepoRail` handles switching between repos and holds Inbox, Documents,
- * Reviews, Testing Arena, Stats, Today and Settings.
+ * `RepoRail` handles switching between repos and holds Inbox, Projects,
+ * Documents, Reviews, Testing Arena, Stats, Today and Settings.
  */
 export function RepoNavSections({
   repoBasePath,
@@ -64,11 +63,6 @@ export function RepoNavSections({
       {
         label: "Ship",
         items: [
-          {
-            name: "Projects",
-            href: `${repoBasePath}/projects`,
-            icon: BoardIcon,
-          },
           {
             name: "Quick Tasks",
             href: `${repoBasePath}/quick-tasks`,
