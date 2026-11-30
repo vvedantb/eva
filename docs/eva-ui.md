@@ -62,7 +62,7 @@ Groups of controls sit on a **track**: the segmented-tabs trough (`--default` li
 - One pill per group slides to the active tile with the tabs motion (`--tabs-dur`, `--tabs-ease`); moving to another group snaps.
 - No rail edge, no `RailSeparator`. The sidebar panel beside it has no edge line either; its own nav highlight stays the grey `bg-sidebar-accent` (a list, not a tab group).
 - Rail icons are 22px. Home uses the package `IconEva`, with no disc, so its pill shows.
-- The panel header has no banner image; a repo header keeps its 128px height (`h-32`).
+- Every panel header is the same height (`pt-3` + `h-11`), so the list below does not move when you switch rail tiles.
 
 **Button tracks**
 
