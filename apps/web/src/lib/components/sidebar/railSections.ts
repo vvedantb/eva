@@ -6,10 +6,11 @@ import {
   ReviewIcon,
   type IconProps,
 } from "@vvedantb/ui";
+import { IconSunrise } from "@tabler/icons-react";
 import type { RailSection } from "@/lib/components/sidebar/sidebarPanelState";
 
 interface RailSectionTile {
-  section: RailSection | "stats";
+  section: RailSection | "stats" | "today";
   label: string;
   icon: ComponentType<IconProps>;
   inSimpleView: boolean;
@@ -17,7 +18,8 @@ interface RailSectionTile {
 
 /**
  * Cross-app destinations the rail opens. The list sections show every app as
- * a group in the panel; Stats has no panel and filters by app on the page.
+ * a group in the panel; Stats and Today have no panel and filter by app on
+ * the page.
  */
 export const RAIL_SECTION_TILES: readonly RailSectionTile[] = [
   { section: "docs", label: "Documents", icon: DocumentIcon, inSimpleView: true },
@@ -29,6 +31,7 @@ export const RAIL_SECTION_TILES: readonly RailSectionTile[] = [
     inSimpleView: true,
   },
   { section: "stats", label: "Stats", icon: BarChartIcon, inSimpleView: true },
+  { section: "today", label: "Today", icon: IconSunrise, inSimpleView: true },
 ];
 
 export function railSectionLabel(section: RailSection): string {

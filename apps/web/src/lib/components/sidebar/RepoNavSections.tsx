@@ -60,8 +60,7 @@ interface RepoNavSectionsProps {
 /**
  * Per-repo build-pipeline navigation (Ship/More groups) for the active repo.
  * The far-left `RepoRail` handles switching between repos and holds Inbox,
- * Documents, Reviews, Testing Arena and Stats; Today stays above these groups in
- * `RepoTopNav` because it is per-repo.
+ * Documents, Reviews, Testing Arena, Stats and Today.
  */
 export function RepoNavSections({
   repoBasePath,
