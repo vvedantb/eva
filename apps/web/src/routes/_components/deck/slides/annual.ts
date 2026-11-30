@@ -10,6 +10,8 @@ import { AnnualJudgement } from "./annual/g08-judgement";
 import { AnnualCatching } from "./annual/g09-catching";
 import { AnnualRepos } from "./annual/g10-repos";
 import { AnnualConfigurable } from "./annual/g11-configurable";
+import { AnnualCarePulseCleanup } from "./annual/g13-carepulse-cleanup";
+import { AnnualOneOfEverything } from "./annual/g14-one-of-everything";
 import { AnnualUnlocked } from "./annual/g12-unlocked";
 import { AnnualPatchPackages } from "./annual/e03-patch-packages";
 import { AnnualCarePulse } from "./annual/e02-carepulse";
@@ -257,6 +259,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 2,
   },
   {
+    id: "annual-g14-one-of-everything",
+    title: "One of everything",
+    Component: AnnualOneOfEverything,
+    steps: 5,
+  },
+  {
     id: "annual-d06-abandoned",
     title: "Knowing what to stop",
     Component: AnnualAbandoned,
@@ -284,7 +292,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-g02-checks",
     title: "Ready, at a glance",
     Component: AnnualChecks,
-    steps: 2,
+    steps: 3,
   },
   {
     id: "annual-g11-configurable",
@@ -366,6 +374,14 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-g03-skills",
     title: "Teaching the agent our codebase",
     Component: AnnualSkills,
+    steps: 3,
+    theme: "light",
+    section: "carepulse",
+  },
+  {
+    id: "annual-g13-carepulse-cleanup",
+    title: "Leaving CarePulse cleaner",
+    Component: AnnualCarePulseCleanup,
     steps: 3,
     theme: "light",
     section: "carepulse",

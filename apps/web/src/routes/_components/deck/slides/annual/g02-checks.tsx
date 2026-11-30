@@ -21,6 +21,10 @@ const GROUPS: readonly CheckGroup[] = [
     items: ["Screenshots of the change", "A walkthrough video"],
   },
   { label: "Audits", items: ["Security", "Code review", "Code clean-up"] },
+  {
+    label: "Comments",
+    items: ["Pinned on the live preview", "Resolved or reopened", "Sent to Eva to fix"],
+  },
 ];
 
 function Check({ label, at, on }: { label: string; at: number; on: boolean }) {
@@ -55,7 +59,7 @@ export function AnnualChecks() {
         </Title>
       </Reveal>
 
-      <div className="mt-10 grid grid-cols-2 gap-5">
+      <div className="mt-10 grid grid-cols-3 gap-5">
         {GROUPS.map((group, index) => (
           <Reveal key={group.label} step={index + 1}>
             <Card className="flex h-[300px] flex-col gap-6 rounded-[28px] p-8">

@@ -35,9 +35,9 @@ const STAGES: readonly Stage[] = [
   },
   {
     icon: <IconShieldCheck size={26} stroke={1.6} />,
-    label: "Next",
+    label: "Started",
     name: "New lints and Jev checks",
-    detail: "So the agent writes code we are happy to merge",
+    detail: "The no-comments rule is live; more to come",
   },
 ];
 

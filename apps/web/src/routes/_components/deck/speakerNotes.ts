@@ -84,6 +84,7 @@ The board and page are an illustration, not a recording, but Eva's worked like t
 → The goal's the same for CarePulse: the moment a task goes to code review, it's on the CarePulse repo a few minutes later.
 That's a goal, not a date, and "a few minutes" is the target, not something I've measured.
 It needs the model checks first, and a person signing off anything risky.
+And as of last week, automations run on every pull request too: when it opens or gets a push, Eva runs its checks on that commit and comments the result.
 And making those checks good is where the chat feedback comes in.`,
 
   "12-future": `Three shifts to expect, each already true inside Eva rather than predicted.
@@ -540,6 +541,7 @@ Bee answers during the meeting, from your own notes and the web.
   "annual-g02-checks": `So the business team shouldn't have to ask a developer or read the changes to know if work's ready.
 → First, proof: screenshots of the change and a walkthrough video, so anyone can see what actually changed.
 → Then the audits, security, code review and code clean-up, and each one just gets a tick once it's run.
+→ And comments: anyone can pin a comment on the live preview, resolve or reopen it, and send it straight to Eva to fix.
 Same idea as Simple Mode: take the machinery away, keep the answer.
 But simple by default doesn't mean everyone's stuck with it.`,
 
@@ -555,15 +557,14 @@ So where's all of this heading?`,
 So I wrote CarePulse skills the agent reads before it touches that part of the code.
 → These are mine, one per part of how CarePulse is designed: Effect, tables, permissions, filters, RPC and backend calls, each matching how the codebase is actually built.
 → For design review, I got Zuza to write one, so the agent follows CarePulse's design standards too.
-→ So the agent writes code the way the team would.
-But skills only shape the code, the understanding still has to come from me.`,
+→ So the agent writes code the way the team would.`,
 
   "annual-g04-feedback": `So Eva now learns from how people react to it, and cos we own the data, we can actually act on it.
 → Captured: Eva leaves feedback on its own when someone's clearly frustrated or clearly happy in a chat, and anyone can give a thumbs up or down on a reply.
 → Reviewed: it all lands on one Feedback page, so we can see what went wrong, what we need to add, and what to simplify in the codebase.
 Those two went live at the start of November.
-→ Next, the plan's to turn that data into new lints and Jev checks, so the agent writes code we're happy to just merge.
-That's not built yet, but the first one's queued: Lauren's "no comments" skill, applied across CarePulse, then turned into a lint rule.`,
+→ And it's started: turning that data into new lints and Jev checks, so the agent writes code we're happy to just merge.
+The first one's live: Lauren's "no comments" rule now runs on Eva as a shared lint rule, and the same rule's in review for CarePulse.`,
 
   "annual-g05-today": `So this is where the business team sees what changed in an app, in plain words, without asking a developer or reading code.
 → Today, an automation writes a stand-up for each app every day: what merged into main, so what actually went live, and what's new in the app.
@@ -635,6 +636,19 @@ They've been well received: people said they understood what I was showing, like
 Compared to last year it honestly feels like I've become a 10x engineer: things that used to take weeks now take days.
 I still read the plans, ask the questions, make the calls and pick which ideas ship, but the typing's the AI's, and the list doesn't have to shrink any more.
 So I can't imagine going back.`,
+
+  "annual-g14-one-of-everything": `So the last few weeks went on cutting Eva down to one of everything.
+→ Quick tasks, projects and sessions each had their own copy of the chat, and now there's one engine for all of them.
+→ Runs used to live beside chats, and now every run is just a chat turn.
+→ The model was copied onto projects, tasks and sessions, and now there's one model per chat.
+→ And the web and phone apps had drifted, so now they share one set of logic.
+→ So the old run system and its tables are gone, and every fix now lands in one place instead of three.`,
+
+  "annual-g13-carepulse-cleanup": `So alongside the features, I've been leaving CarePulse cleaner than I found it.
+→ Done: feature flags removed once their feature was live, a dev-only overlay taken out, and an audit gate on every pull request, about 1,800 lines deleted across four clean-ups.
+→ In review: the no-comments rule and a Mantine linter that bans custom font sizes, so the agent can't drift from the design system.
+→ And next: Codex review on every pull request, lint rules for Convex queries, and one shared UI package.
+But skills and rules only shape the code, the understanding still has to come from me.`,
 
   "a15-framework": `So this is the senior engineer framework, Technical, Impact and Collaboration, with the proof under each.
 → Technical: the sandbox move planned in six phases, workspaces from 40 seconds to under one, seven dropped plans kept in writing, write clashes from 6.7 a second to one a minute, and patching Vercel Sandbox and Convex.
