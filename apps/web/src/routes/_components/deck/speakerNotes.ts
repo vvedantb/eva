@@ -19,8 +19,8 @@ There's twelve changes on here, so I'll just give you the three themes.
 So by the end of the summer, a session was a proper place to work.`,
 
   "05-simple-mode": `So for non-engineers, the answer was to take machinery away, not add more explanation.
-Simple Mode's just a setting, not a separate product, and it hides the files, consoles, settings and meters, so you're left with the conversation.
-The picker on the right is the real component we ship.
+Simple Mode was just a setting, not a separate product, and it hid the files, consoles, settings and meters, so you were left with the conversation.
+The picker on the right is the real component we shipped.
 → The long model list became one five-step slider: cheaper, faster models on the left, the strongest on the right, and nothing else to configure.`,
 
   "friday-b24-abstracted": `In Simple Mode, the only things that matter are what you ask for and what you get back. Everything in between is Eva's job.
@@ -37,13 +37,13 @@ Detail: always-on checks were retired in August because the agent had already ch
 Figures: auto-merge landed 3 September 2026. Six nightly routines: critical bugs, test coverage, docs, code structure, code quality and an 08:00 standup.
 Next: Those overnight routines are the next story: work that starts itself.`,
 
-  "07-sandbox": `So if every job gets its own isolated workspace, starting one has to be cheap, and it used to be a coffee break.
+  "07-sandbox": `So if every job got its own isolated workspace, starting one had to be cheap, and it used to be a coffee break.
 → On top's Daytona, the old provider, and underneath's Vercel Sandbox, and I'll just let it run.
 About forty seconds before, under one now, so more than forty times faster.
 Those were measured before and after the move, which landed in early July.
-That matters cos the whole point of getting off the laptop was a fresh workspace per job, and forty seconds every time would've undercut it.
+That mattered cos the whole point of getting off the laptop was a fresh workspace per job, and forty seconds every time would've undercut it.
 And we didn't give anything up: the same workspace still has a terminal, a live preview, a desktop and snapshots.
-So speed's half of it, and the other half is cost.`,
+So speed was half of it, and the other half was cost.`,
 
   "08-more": `A deliberate flood: eight more things from the same three months, none with its own slide.
 Detail: do not read the grid. Pick two the room will care about and move on. If asked: suggested edits, where a document change waits for someone to accept it; Claude's built-in skills in the same slash picker; previews that stay put after you leave a session; rebindable keyboard shortcuts; rich link previews, where Figma, Linear, Sentry and PostHog links become chips; editing files in the browser; and reading sibling repos, so Eva can look across your other codebases. The 94% is the loading shimmer's main-thread cost after the September animation work; it has its own slide in the annual deck.
@@ -51,7 +51,7 @@ Figures: suggestion mode 10 June 2026; Claude's skills 22 August 2026; lasting p
 Next: Which leaves the last step of the loop: checking the work, and that is where the bottleneck now sits.`,
 
   "09-team": `So this is colleagues raising work in Eva themselves, not me raising it for them.
-The pattern's the same each time: they describe it, Eva builds it, they review it.
+The pattern was the same each time: they described it, Eva built it, they reviewed it.
 → Matt, since May, on the referral portal: the AQP list map, the referral dashboard, and referral tabs with cancellation reasons.
 → Zuza, since March, on design and admin, and the heaviest user after me: user management, admin KPI dashboards, and polish on cards, badges and tables.
 → Kezia, since May, on the referral portal and domiciliary care: exports and audit trails, broker and borough filters, and automated decline and expiry emails.
@@ -199,14 +199,14 @@ Detail: it started as a master chat that could also write code, and that was the
 Figures: the master chat landed 18 August 2026; it became Manager Ave, restricted to supervising, on 24 August 2026.
 Next: Once the work is finished, getting it live now takes one click.`,
 
-  "friday-b13-reliability": `So things still go wrong; what's changed is how long you're left not knowing.
+  "friday-b13-reliability": `So things still went wrong; what changed was how long you were left not knowing.
 Look at this first card: before, a dead agent would sit there showing Working for up to two hours.
-→ Now a watchdog closes the turn within minutes and keeps whatever was already written.
-→ If a turn stalls before it's written anything, it tries once more on its own before anyone's told.
-→ And if you hit your usage limit, the chat says so, says when it resets, and lets you switch to a teammate's shared account in one click.
-Under all of it, a turn's lifecycle is a state machine, so it can't end up in an invalid state, which is exactly what kept happening before the Q3 clean-up.
-So the work went into making errors preventable, and when you do hit one, you can carry on.
-So reliability's one kind of trust, and the other is who can see what.`,
+→ So I made a watchdog close the turn within minutes and keep whatever was already written.
+→ If a turn stalled before it had written anything, it tried once more on its own before anyone was told.
+→ And if you hit your usage limit, the chat said so, said when it reset, and let you switch to a teammate's shared account in one click.
+Under all of it, I made a turn's lifecycle a state machine, so it couldn't end up in an invalid state, which was exactly what kept happening before the Q3 clean-up.
+So the work went into making errors preventable, and when you did hit one, you could carry on.
+So reliability was one kind of trust, and the other was who could see what.`,
 
   "friday-b14-mobile": `Work gets raised when you think of it, which is usually not at a desk.
 → Step 1: the desktop frame folds into a phone and the content reflows into one pane. Pinch-zoom is back, and controls sit where a thumb can reach.
@@ -237,9 +237,9 @@ Next: Underneath much of this, one small model makes the small decisions.`,
 
   "friday-b20-jev-what": `So the point of Jev is that it never writes anything, it only judges.
 → A typical model writes new text back, and the wording changes every time, so it's hard for software to act on automatically.
-→ Jev scores each item against one condition, here "is this urgent?", I set the line, and Eva acts on anything above it.
-→ So it's just your data, plus a condition, gives a score for each item, and cos the question's fixed, the same item gets the same judgement every time, which is what makes it safe to automate.
-→ Each check costs fractions of a penny, by our own estimate, and comes back in under a second, so Eva can run it on every item, every time, not a sample.
+→ Jev scored each item against one condition, here "is this urgent?", I set the line, and Eva acted on anything above it.
+→ So it was just your data, plus a condition, gave a score for each item, and cos the question was fixed, the same item got the same judgement every time, which is what made it safe to automate.
+→ Each check cost fractions of a penny, by our own estimate, and came back in under a second, so Eva could run it on every item, every time, not a sample.
 The items and scores here are just an illustration, not a real call.`,
 
   "friday-b17-jev": `Ten small decisions inside Eva, all made by the same model.
@@ -249,11 +249,11 @@ Detail: each card shows the question Jev is given, shortened from the code. Real
 Figures: evaluate tool, task tags, findings triage, draft readiness, mention urgency and skill suggestions, 21 September 2026; scope check and chat panels, 22 September 2026; emoji reactions, 26 September 2026; teammate routing, 12 October 2026. Source: Eva git history.
 Next: And it has started to appear in CarePulse too.`,
 
-  "friday-b21-jev-carepulse": `So CarePulse's first use of Jev is the PID checker, flagging personal details as a broker types them into a referral form.
+  "friday-b21-jev-carepulse": `So CarePulse's first use of Jev was the PID checker, flagging personal details as a broker types them into a referral form.
 → Say the broker types a note that names someone and gives a phone number.
 About a second and a half after they stop typing, Jev scores the field against "could this text identify a specific person?", and if it's over the line the field turns orange with "May contain personal details".
 The example's made up, it doesn't identify anyone.
-→ The safeguards: it only warns, it never blocks posting, zero data retention is requested, and if Jev's unavailable, fixed pattern rules for things like NHS numbers and phone numbers still run.
+→ The safeguards: it only warned, it never blocked posting, zero data retention was requested, and if Jev was unavailable, fixed pattern rules for things like NHS numbers and phone numbers still ran.
 The 50% line is our own assumption, so we'll review it if brokers report false alarms or misses.
 It went into CarePulse in October.`,
 
@@ -392,44 +392,44 @@ And at the end I'll map it all back to the senior engineer framework.
 So let's start with Eva, cos it's the biggest bit.`,
 
   "a02-origin": `So that's the story so far on one line: ten months, five moments.
-It starts with an empty repository on 11 January.
+It started with an empty repository on 11 January.
 → First session on 24 January, first quick task on 1 February, so about two weeks from nothing to usable.
 Those are from Eva's records of the first ones actually created, which is why they're later than the week-one dates, cos those are when the code landed.
-→ Then in March the work moves to the cloud, which is the fix for the laptop problem I started with, and in August Eva starts opening its own work.
+→ Then in March the work moved to the cloud, which was the fix for the laptop problem I started with, and in August Eva started opening its own work.
 → And the line just keeps running to today, cos it's still going.
 So that's how we got from an empty repository to most of how we build software.`,
 
   "a03-numbers": `So this is the year's output, from Eva's own records and the project history, up to this week.
 Top row: 5,673 changes shipped, 1,015 quick tasks, 767 sessions and 1,891 sets of release notes.
-That's about eighteen changes a day, every day, since January, and holding that pace matters more than any one big week.
-→ But the real question is whether anyone else uses it, and that's the second row.
-16 people with accounts, 19 automations that have run 706 times, and 125 documents written in it.
-So it's not just built, it's used.
-But those sixteen people didn't all turn up at once, and the timing's interesting.`,
+That's about eighteen changes a day, every day, since January, and holding that pace mattered more than any one big week.
+→ But the real question was whether anyone else used it, and that's the second row.
+16 people with accounts, 19 automations that ran 706 times, and 125 documents written in it.
+So it wasn't just built, it was used.
+But those sixteen people didn't all turn up at once, and the timing was interesting.`,
 
   "a04-adoption": `So nobody announced Eva to the team; people just started using it once it got easy enough.
 This is sessions started per month this year.
-The early months are small, and June's a genuine zero, not missing data.
-→ Then from July it lights up, which is when workspaces moved to Vercel and started in under a second.
+The early months were small, and June was a genuine zero, not missing data.
+→ Then from July it lit up, which was when workspaces moved to Vercel and started in under a second.
 From July, monthly sessions roughly tripled, and they've kept climbing since.
 November's only up to this week, and it leaves out the old quick tasks we moved into sessions on 11 November, cos counting those would make the bar look much bigger than it really is.
 And I'm calling out the June gap on purpose, cos being upfront about it is what makes the rest believable.`,
 
-  "a06-impact": `So the easy read is that AI makes developers type faster, but that's not what changed.
-Three things changed, and none of them's typing speed.
-→ First, who can ask: it used to be a request, a queue and a developer, and now anyone just describes what they need.
-→ Second, where the work runs: it used to be one laptop at a time, which is exactly the wall I hit at the start, and now it's cloud workspaces running loads of jobs at once.
-→ And third, what a person actually does: you used to write every line, and now you direct the work and guard the bits that are hard to undo.
-That third one matters most, cos it's what makes the other two safe.
+  "a06-impact": `So the easy read is that AI makes developers type faster, but that wasn't what changed.
+Three things changed, and none of them was typing speed.
+→ First, who could ask: it used to be a request, a queue and a developer, and with Eva anyone could just describe what they needed.
+→ Second, where the work ran: it used to be one laptop at a time, which was exactly the wall I hit at the start, and with Eva it was cloud workspaces running loads of jobs at once.
+→ And third, what a person actually did: you used to write every line, and with Eva you directed the work and guarded the bits that were hard to undo.
+That third one mattered most, cos it's what made the other two safe.
 So Eva was built to remove the wait between someone needing something and it being built.
-And behind all that sits the first big platform decision.`,
+And behind all that sat the first big platform decision.`,
 
   "a07-how": `So here's the whole loop.
-→ You describe it in a chat, Eva builds it in its own cloud workspace with a live preview, and you try it, ask for changes, and it goes live when you're happy.
-It's all in a browser tab, so nothing to install, no ticket and no handover.
-The preview's the bit that matters, cos it's the first point a non-developer can judge the work themselves.
-→ And there's four ways in: sessions, quick tasks, projects and automations.
-So you pick by the size of the job, not by whether you're technical.`,
+→ You described it in a chat, Eva built it in its own cloud workspace with a live preview, and you tried it, asked for changes, and it went live when you were happy.
+It was all in a browser tab, so nothing to install, no ticket and no handover.
+The preview was the bit that mattered, cos it was the first point a non-developer could judge the work themselves.
+→ And there were four ways in: sessions, quick tasks, projects and automations.
+So you picked by the size of the job, not by whether you were technical.`,
 
   "annual-e02-carepulse": `So CarePulse kept shipping all year, most of it raised and built through Eva, and everything here went into main, quarter by quarter.
 → December to February: notes on the AQP list, including Sussex, eProcurement evaluation and the moderation view, a run of fixes for evaluators, and the sandbox setup so the team could work in the cloud.
@@ -441,51 +441,51 @@ So all the tooling was in service of this work, not instead of it.`,
   "a09-design": `So the biggest change of the year was swapping the engine every workspace runs on, and I designed it on paper first.
 Ripping it out in one go would've left everyone stuck mid-job if it went wrong.
 → So it went in six phases over July: a spike, a neutral contract, the old provider behind it, the new one, the switch-over, then the old code deleted, with nobody stuck mid-job.
-→ And this is the number the spike was written to test: a 6GB workspace restores in about a third of a second, where before it took minutes.
+→ And this is the number the spike was written to test: a 6GB workspace restored in about a third of a second, where before it took minutes.
 It was an explicit go or no-go, and the answer was go.
-→ And the options I didn't take are kept too: seven shelved plans still written up, and two rejected animation options with the measurement that ruled them out, one 11% worse and one doing five times more painting.
+→ And the options I didn't take were kept too: seven shelved plans still written up, and two rejected animation options with the measurement that ruled them out, one 11% worse and one doing five times more painting.
 I also wrote down at the time that the terminal, desktop and named volumes were deferred on purpose, not forgotten.
-But design cuts down faults, it doesn't remove them, so here's what I do when something breaks.`,
+But design cut down faults, it didn't remove them, so here's what I did when something broke.`,
 
-  "a10-debugging": `So three real production faults, and the same rule each time: symptom, actual cause, then a test so it can't quietly come back.
+  "a10-debugging": `So three real production faults, and the same rule each time: symptom, actual cause, then a test so it couldn't quietly come back.
 First: you signed out, and you were still signed in.
-Two cookies with the same name, cos under the newer rules a partitioned and an unpartitioned one count as two, and the browser sent both, so the fix deletes the old one first.
+Two cookies with the same name, cos under the newer rules a partitioned and an unpartitioned one counted as two, and the browser sent both, so the fix deleted the old one first.
 → Then a colleague's messages went unanswered for two hours.
 That was three defects: a liveness check that matched its own wrapper, a kill that left a stuck process holding a file lock, and a launch racing its own ready marker.
 So three defects, three tests, each with its own name.
 → Then a three-minute wait, even though the workspace itself resumed in eight seconds.
-It was a warm-up on a stale model setting holding the launch lock, so now anything waiting just waits, re-checks and restarts.
+It was a warm-up on a stale model setting holding the launch lock, so I made anything waiting just wait, re-check and restart.
 → And nobody reported this last one: 65 restarts against 146 launches in 24 hours, which I found by searching live traffic.`,
 
   "a11-craft": `So this is what measuring looks like in practice.
 These bars came out of the animation work in September.
 The loading shimmer went from 32.6 milliseconds of work a second to 1.9, its repaints from 240 a second to none, and a realistic chat screen from 64 to 45.5.
 But the method's the bit I'd defend: a fresh tab every run, medians of three, and paused-frame comparisons to prove it still looked the same.
-And the limit: the test machine had no GPU, so only the main-thread figures carry over.
-→ So these are the habits behind the numbers: live traffic's searchable, decisions are written down, there's one design system, and accessibility problems get fixed.
+And the limit: the test machine had no GPU, so only the main-thread figures carried over.
+→ So these were the habits behind the numbers: live traffic was searchable, decisions were written down, there was one design system, and accessibility problems got fixed.
 → And the honest gap is page scores: there's a Lighthouse setup, but no scores recorded in the release notes yet, so it's set up, not a habit.`,
 
-  "a12-quality": `So the standard's enforced by the machine, cos a standard that relies on people remembering isn't really a standard.
+  "a12-quality": `So the standard was enforced by the machine, cos a standard that relies on people remembering isn't really a standard.
 These are from the repo in mid-September: 303 test files, 79 contract tests, 46 nightly runs that went back and filled in tests, and 4 custom rules.
-The contract tests matter most, cos they fail when two parts of the system drift apart, and one of them checks that the three chat surfaces stay the same.
-The custom rules only exist where an off-the-shelf rule couldn't say what I wanted, like no unchecked JSON parsing and no double casts.
-→ And the written rules: unsafe type shortcuts and certain React patterns are banned, data's checked at the edge, and every change needs a type check and release notes.
+The contract tests mattered most, cos they failed when two parts of the system drifted apart, and one of them checked that the three chat surfaces stayed the same.
+The custom rules only existed where an off-the-shelf rule couldn't say what I wanted, like no unchecked JSON parsing and no double casts.
+→ And the written rules: unsafe type shortcuts and certain React patterns were banned, data was checked at the edge, and every change needed a type check and release notes.
 → So a test that's permanently red is a broken test, cos once people stop reading the results, the tests protect nothing.`,
 
   "a13-people": `So every incident here was found by a colleague, not by a test, and each one changed how I work.
 In August a colleague's session sat on Working for two hours with their messages unanswered.
 A stuck runner was holding the lock to start a new one, while the watchdog kept extending its own deadline.
 → In September two of a colleague's messages were dropped, cos a fix had landed on sessions only and not on the other chat screens.
-So "chat is one surface", sessions, quick tasks and projects sharing the same chat, is now written into the repo.
+So "chat is one surface", sessions, quick tasks and projects sharing the same chat, was written into the repo.
 → Also in August, the design tooling didn't survive a workspace resume, and that was found in a colleague's own session.
 → Each one got fixed, pinned with a test, and written down.
-And those standards are written for people and for agents: repo rules, guides for the interface, the data layer and security, and release notes on every change.`,
+And those standards were written for people and for agents: repo rules, guides for the interface, the data layer and security, and release notes on every change.`,
 
-  "a14-users": `So most people opening Eva aren't engineers, and nearly every call on this slide comes from that.
+  "a14-users": `So most people opening Eva aren't engineers, and nearly every call on this slide came from that.
 Simple Mode hid the reviews, diffs and token meters, so you're left with the conversation and a preview.
 The model list became one slider, cos even the trimmed list was still the advanced bit.
 PRD became Plan, cos that's what people actually meant, and the daily summary went plain language, with a hard ban on file names and commit hashes.
-→ Then three more: every screen usable on a phone across two audits, shortcuts visible and rebindable, and the "pick something from the sidebar" pages removed, cos on a phone the sidebar's a closed drawer.
+→ Then three more: every screen usable on a phone across two audits, shortcuts visible and rebindable, and the "pick something from the sidebar" pages removed, cos on a phone the sidebar was a closed drawer.
 → None of this made the tool cleverer, it just made it usable.`,
 
   "a08-ahead": `So Eva now finishes work faster than we can check it in, so the hard part's no longer building the thing, it's deciding and checking either side of the build.
@@ -502,7 +502,7 @@ None of these are dated commitments, they're the direction.
 The reason it exists is that running coding agents locally on my laptop just didn't scale.
 The laptop overheated, agents crashed, and as soon as I ran a few in parallel they clashed: same checkout, same files, same ports.
 So the work had to move to the cloud, with each job in its own isolated workspace.
-That's the idea the whole platform's built around, and it's now what the team builds with.
+That was the idea the whole platform was built around, and it's now what the team builds with.
 And it all started on one evening in January.`,
 
   "annual-s02-carepulse": `So that's Eva, and now the second section: CarePulse.`,
@@ -511,24 +511,24 @@ And it all started on one evening in January.`,
 First, vmem, my BSc final-year project at City St George's, University of London.`,
 
   "annual-f01-vmem": `So every AI tool starts from scratch, and you end up explaining yourself again and again.
-vmem means you tell it something once, and any AI tool can recall it.
-→ It saves chats, files and notes in one place, links the people and projects they mention into a graph, and any AI tool can read it over MCP.
+vmem meant you told it something once, and any AI tool could recall it.
+→ It saved chats, files and notes in one place, linked the people and projects they mentioned into a graph, and any AI tool could read it over MCP.
 → It's live and hosted, with a Chrome extension, and Jev ranks what it recalls.
 It was my final-year degree project, and it got 80%, done alongside full-time work on Eva, so it took a lot of time management.`,
 
   "annual-s04-flowtape": `So next, flowtape.`,
 
   "annual-f02-flowtape": `So writing a journey test as code takes ages, so most journeys never get one.
-flowtape turns a journey you click through into a test an agent can run.
-→ It records the journey, turns it into a prompt an agent can replay and explore, and hides passwords and personal details like NHS numbers before anything's saved.
-→ So tests come from clicking, not writing code, and it's published on npm.`,
+flowtape turned a journey you clicked through into a test an agent could run.
+→ It recorded the journey, turned it into a prompt an agent could replay and explore, and hid passwords and personal details like NHS numbers before anything was saved.
+→ So tests came from clicking, not writing code, and it's published on npm.`,
 
   "annual-s05-redline": `So next, Redline.`,
 
   "annual-f03-redline": `So checking a change by clicking through by eye, it's easy to miss a page.
-Redline shows what a change did to every page of an app.
-→ It builds the app before and after the change, screenshots every page at both, and points to the files most likely responsible for what changed.
-→ So visual checks are done by a tool, not by eye, it's used in Eva's own development, and it's published on npm.`,
+Redline showed what a change did to every page of an app.
+→ It built the app before and after the change, screenshotted every page at both, and pointed to the files most likely responsible for what changed.
+→ So visual checks were done by a tool, not by eye, it's used in Eva's own development, and it's published on npm.`,
 
   "annual-s06-bee": `So the last side project, Bee.`,
 
@@ -538,24 +538,24 @@ Bee answers during the meeting, from your own notes and the web.
 → I presented it to the company this month, and it's still in progress, so it's open to anyone who wants to test it.`,
 
   "annual-g02-checks": `So the business team shouldn't have to ask a developer or read the changes to know if work's ready.
-→ First, proof: screenshots of the change and a walkthrough video, so anyone can see what actually changed.
-→ Then the audits, security, code review and code clean-up, and each one just gets a tick once it's run.
-→ And comments: anyone can pin a comment on the live preview, resolve or reopen it, and send it straight to Eva to fix.
+→ First, proof: screenshots of the change and a walkthrough video, so anyone could see what actually changed.
+→ Then the audits, security, code review and code clean-up, and each one just got a tick once it had run.
+→ And comments: anyone could pin a comment on the live preview, resolve or reopen it, and send it straight to Eva to fix.
 Same idea as Simple Mode: take the machinery away, keep the answer.`,
 
   "annual-g01-parked": `So not everything built in Eva was kept, and knowing when to park something is a lesson in itself.
-→ Testing Arena: one agent tries to break the interface, and another examines the code for issues.
-It needs heavy AI usage, so it wasn't feasible at the time, and it can be looked at again when there's spare usage.
+→ Testing Arena: one agent tried to break the interface, and another examined the code for issues.
+It needed heavy AI usage, so it wasn't feasible at the time, and it can be looked at again when there's spare usage.
 → Documents: one place in Eva for PRDs and other docs, kept beside the work.
 That one needs more work before it pays off.
 → So parked isn't dropped, the idea just waits for the right time.
 So where's all of this heading?`,
 
-  "annual-g03-skills": `So without guidance the agent invents its own way every time, and you end up with five different styles in one codebase.
-So I wrote CarePulse skills the agent reads before it touches that part of the code.
+  "annual-g03-skills": `So without guidance the agent invented its own way every time, and you ended up with five different styles in one codebase.
+So I wrote CarePulse skills the agent read before it touched that part of the code.
 → These are mine, one per part of how CarePulse is designed: Effect, tables, permissions, filters, RPC and backend calls, each matching how the codebase is actually built.
-→ For design review, I got Zuza to write one, so the agent follows CarePulse's design standards too.
-→ So the agent writes code the way the team would.`,
+→ For design review, I got Zuza to write one, so the agent followed CarePulse's design standards too.
+→ So the agent wrote code the way the team would.`,
 
   "annual-g04-feedback": `So Eva now learns from how people react to it, and cos we own the data, we can actually act on it.
 → Captured: Eva leaves feedback on its own when someone's clearly frustrated or clearly happy in a chat, and anyone can give a thumbs up or down on a reply.
@@ -576,33 +576,33 @@ These are four CarePulse changes from the last few months, what each looked like
 → The provider homepage looked like a few prompts, a redesign with a few new features like per-contract suspension.
 But that session ran for over a month, with around 250 of my messages and about 96 questions, cos I kept questioning the AI on how every part was built, and what I was actually trying to do.
 → The central contact pages, same again, I was asking Matt questions the whole way through.
-At one point the AI filtered homes by role, and I reversed that as a product decision, so everyone sees all their homes, cos the whole point of the page is to centralise.
+At one point the AI filtered homes by role, and I reversed that as a product decision, so everyone saw all their homes, cos the whole point of the page was to centralise.
 → Never events looked like one more graph, but the number wasn't in the backend's data at all, and an old view read it by fixed position, so it needed a backend change merged first.
 When the AI missed that, I asked "why did you not do this in the first place?", and we saved the lesson as a rule.
 → The Jev PID checker could probably be built in one prompt now it exists, but the questions, trade-offs and decisions along the way couldn't.
 One of my questions was "so this entire time you weren't using Jev?", which exposed a silent fallback, and after the fix Jev got 59 out of 59 test cases right, where the old pattern rules missed 22 of 39.
-→ That understanding is why those pull requests got to a state where I only skimmed the code.
+→ That understanding was why those pull requests got to a state where I only skimmed the code.
 Different AIs find different things, Amp and Codex both found issues, so the next step is checks good enough that we don't need to read it at all.`,
 
   "annual-g07-live-data": `So getting numbers out of the database used to mean asking a developer and waiting.
 Eva's connector opened that up to everyone.
-→ Anyone can connect Claude to Eva and ask about live data, so people build their own dashboards and KPIs.
+→ Anyone could connect Claude to Eva and ask about live data, so people built their own dashboards and KPIs.
 → Matt's the example: he designed a dashboard with Claude, uploaded it to Eva, and it's now live in CarePulse as the referral activity page.
-→ So it's read-only, it's live, and there's no developer in the way.
-It goes through a read-only copy of the database, and every request's scoped to the person asking.`,
+→ So it was read-only, it was live, and there was no developer in the way.
+It went through a read-only copy of the database, and every request was scoped to the person asking.`,
 
-  "annual-g08-judgement": `So here's another one that looks simple: travel-time search on the referral portal, finding homes by how long it takes to get there.
+  "annual-g08-judgement": `So here's another one that looked simple: travel-time search on the referral portal, finding homes by how long it takes to get there.
 → Google's APIs: when I asked, the AI sized it at about 685 to 1,330 dollars a month, and its first recommendation was still to keep Google.
 Those are the session's own estimates against real referral volumes, not a bill, but it seemed quite expensive, so I pushed for alternatives.
-→ One TfL API key for public transport is 500 requests a minute, shared by everyone, so several people searching at once would hit the limit.
-TfL's own developers told me several keys can be used at once, so we use two, paced.
-→ Mapbox for driving sits inside its free tier: the first 100,000 lookups a month are free, and we expect about 73,450.
+→ One TfL API key for public transport was 500 requests a minute, shared by everyone, so several people searching at once would hit the limit.
+TfL's own developers told me several keys could be used at once, so we used two, paced.
+→ Mapbox for driving sat inside its free tier: the first 100,000 lookups a month were free, and we expected about 73,450.
 The Google code's still there so we can swap provider if we need to, and it shipped in October.
 → The AI never raised either problem on its own, cost and rate limits only came up cos I put them in the brief and kept pushing.
 So it's still up to a person to think through these edge cases and make the call.`,
 
   "annual-g09-catching": `So a lot of my job now is asking the AI the question it didn't ask itself, and these three are in my own words from the chats.
-→ In October, a production database error on CarePulse: the AI wanted to change how connections are shared, and I asked if that was really right, cos Prisma's own example does what we already had.
+→ In October, a production database error on CarePulse: the AI wanted to change how connections are shared, and I asked if that was really right, cos Prisma's own example did what we already had.
 It admitted it had no evidence, and the next question found the real cause: about 22 database calls for every page view.
 → On Eva, I asked, honestly, had our tests ever stopped a regression.
 Hundreds of test files had never run in CI at all, so we deleted the fake ones, 21,708 lines, kept the real testing, and the CI check went from 83.6 seconds to 16.6.
@@ -610,16 +610,16 @@ Hundreds of test files had never run in CI at all, so we deleted the fake ones, 
 I asked whether it actually saved in the backend or was just the frontend, and had it tested against staging before I believed it.
 → So the right question is still the human's job.`,
 
-  "annual-g10-repos": `So Eva isn't just used to build Eva.
-→ Every codebase we work on is set up in it: Eva itself, CarePulse v3, CarePulse v2, eProcurement, and the cost model.
-So anyone can open a session or a quick task on any of them, and the setup's already done.`,
+  "annual-g10-repos": `So Eva wasn't just used to build Eva.
+→ Every codebase we work on was set up in it: Eva itself, CarePulse v3, CarePulse v2, eProcurement, and the cost model.
+So anyone could open a session or a quick task on any of them, and the setup was already done.`,
 
   "annual-g11-configurable": `So unlike Amp or Cursor, Eva's audience isn't only developers, so it had to be simple by default and configurable for the people who want more.
-→ First, what's done for you: one checkbox to record proof, audits in the background, pull requests that open themselves and keep their status up to date, and titles, tags and PR descriptions written for you.
-And quick tasks and sessions close and archive themselves when the work's done.
-→ But not everyone wants all that, so each person can turn things on or off under Experimental settings.
+→ First, what was done for you: one checkbox to record proof, audits in the background, pull requests that opened themselves and kept their status up to date, and titles, tags and PR descriptions written for you.
+And quick tasks and sessions closed and archived themselves when the work was done.
+→ But not everyone wanted all that, so each person could turn things on or off under Experimental settings.
 A lot of these came from changes Krzys wanted: turning off auto-archiving, choosing whether pull requests open automatically, and Claude-style activity steps.
-There are 19 switches in all.`,
+There were 19 switches in all.`,
 
   "annual-g12-unlocked": `So one personal bit, cos the switch to AI has honestly been amazing for me.
 → Before, I had an ideas list of over 40 things, and most of it I had to scrap, cos one person can't build all that, so I just kept filtering it down.
@@ -634,11 +634,11 @@ I still read the plans, ask the questions, make the calls and pick which ideas s
 So I can't imagine going back.`,
 
   "annual-g14-one-of-everything": `So the last few weeks went on cutting Eva down to one of everything.
-→ Quick tasks, projects and sessions each had their own copy of the chat, and now there's one engine for all of them.
-→ Runs used to live beside chats, and now every run is just a chat turn.
-→ The model was copied onto projects, tasks and sessions, and now there's one model per chat.
-→ And the web and phone apps had drifted, so now they share one set of logic.
-→ So the old run system and its tables are gone, and every fix now lands in one place instead of three.`,
+→ Quick tasks, projects and sessions each had their own copy of the chat, and I merged them into one engine.
+→ Runs used to live beside chats, and I made every run just a chat turn.
+→ The model was copied onto projects, tasks and sessions, and I cut it to one model per chat.
+→ And the web and phone apps had drifted, so I moved them onto one shared set of logic.
+→ So the old run system and its tables went, and every fix now lands in one place instead of three.`,
 
   "annual-g13-carepulse-cleanup": `So alongside the features, I've been leaving CarePulse cleaner than I found it.
 → Done: feature flags removed once their feature was live, a dev-only overlay taken out, and an audit gate on every pull request, about 1,800 lines deleted across four clean-ups.
@@ -654,55 +654,55 @@ Identifying work: critical warnings from 2 to 0 and high from 48 to 2, and next,
 Collaboration: demoing Eva at every dev stand-up for the first two quarters, daily summaries and a weekly changelog for non-engineers, and plans logged in Eva with specs saved in the codebase, Zuza's idea too.
 Buy-in for Vercel Sandbox for Eva and Claude usage for Bee, and setting everyone up on Eva and answering their quick task, session and MCP questions.`,
 
-  "annual-b02-first-week": `So the whole product rests on two ideas, and both turned up in the first four days.
+  "annual-b02-first-week": `So the whole product rested on two ideas, and both turned up in the first four days.
 → Quick tasks first.
 → Then sessions, a couple of days later.
-Projects and automations came later, but they're built out of quick tasks and sessions, not alongside them.
-So we've never needed a third idea, and everything since has built on these two.`,
+Projects and automations came later, but they were built out of quick tasks and sessions, not alongside them.
+So we never needed a third idea, and everything since built on these two.`,
 
-  "annual-b05-q2": `So April to June is where a lot of extra features got bolted on, to make Eva multi-player.
+  "annual-b05-q2": `So April to June was where a lot of extra features got bolted on, to make Eva multi-player.
 → Documents got comments, suggested edits and version history, so people could work on the same thing together.
-→ Then the projects roadmap, so a sequence of work becomes one thing you can see.
+→ Then the projects roadmap, so a sequence of work became one thing you could see.
 → And Testing Arena opened up to everyone, so trying out a change stopped being a developer-only thing.
 And some of that was bolted on fast.`,
 
   "annual-b06-q3": `So July to September was the clean-up: finding the slop that had piled up and making the product dependable.
 → July was almost all the sandbox cutover.
 We'd been in the cloud since March; this swapped the engine under every workspace, from Daytona to Vercel.
-→ August: durable turns, so a long run survives an interruption instead of stalling, plus security work and the design system the interface now sits on.
+→ August: durable turns, so a long run survived an interruption instead of stalling, plus security work and the design system the interface now sits on.
 → And September: multi-repo sessions, and decision models for classifying work at scale.
 So a lot of this quarter was identifying slop and clearing it, not adding new things.`,
 
   "annual-d01-security": `So signing in was never the problem; knowing whose data you were seeing once you were in was.
 The earlier security slide built a new interface locked down, and this one's hardening the old ones.
 In August I audited everything, and ownership was checked unevenly across codebases, sessions, tasks, teams, workspaces, snapshots and integrations.
-→ So the checks moved into shared helpers, one guard on every door, and any new screen gets it for free.
+→ So the checks moved into shared helpers, one guard on every door, and any new screen got it for free.
 → And production dependency warnings went from 2 critical and 48 high down to 0 critical and 2 high.
 I hardened sign-in too, like explicit consent and tying refresh tokens to the app they were issued to.
 → Then I checked it all against real production data, not just tests.`,
 
-  "annual-d02-design-system": `So without a shared component set, every new screen turns into a fresh argument about how things should look.
+  "annual-d02-design-system": `So without a shared component set, every new screen turned into a fresh argument about how things should look.
 These tiles are the library in miniature: four colours, four surface tones and four of the shapes every screen uses.
-And the rules are written down: surfaces separated by tone instead of decorative lines, one shadow system, and animations on shared timings.
+And the rules were written down: surfaces separated by tone instead of decorative lines, one shadow system, and animations on shared timings.
 Two moves in August made it possible: the web app and the browser extension moved to Tailwind v4, and everything switched to a single icon library.
 → So that's 110 files and 18,197 lines, measured in September.
 And since October those components ship as shared packages, used across every app, and Eva moved onto them too.
-→ So consistency's where you start now, not a clean-up job afterwards.`,
+→ So consistency was where you started, not a clean-up job afterwards.`,
 
-  "annual-d04-frontend-perf": `So waiting's a tax on every change, so I measured three separate waits and cut them.
-→ The local build went from 28 seconds to 2.6, which is the wait between making a change and seeing it.
-→ The landing page's first download went from 516 kB to 362, the wait a visitor pays before anything shows.
+  "annual-d04-frontend-perf": `So waiting was a tax on every change, so I measured three separate waits and cut them.
+→ The local build went from 28 seconds to 2.6, which was the wait between making a change and seeing it.
+→ The landing page's first download went from 516 kB to 362, the wait a visitor paid before anything showed.
 → And the code checker's false warnings went from 8,862 to none.
 Cos a checker nobody reads is a checker that isn't running.
-There were smaller savings too, like 489 kB of icons, but these are the three that count.
-So speed's one kind of polish, and looking the same everywhere is another.`,
+There were smaller savings too, like 489 kB of icons, but these were the three that counted.
+So speed was one kind of polish, and looking the same everywhere was another.`,
 
   "annual-d06-abandoned": `So deciding not to do something is design work too, but it only counts if it's written down.
 Moving the background workers to another host got dropped cos the new architecture just removed the problem, which is the cheapest kind of cancellation.
-→ The new framework I formally assessed, and the verdict's written down word for word: do not adopt.
+→ The new framework I formally assessed, and the verdict was written down word for word: do not adopt.
 → And this is the honest one: unifying design sessions was cancelled, replaced by a mode, and then that mode got removed a month later.
 So that's the same question answered, reversed, and reversed again, and owning that is what makes the other two believable.
-→ All seven cancelled plans are kept in full, so nobody has to re-argue them from memory.`,
+→ All seven cancelled plans were kept in full, so nobody had to re-argue them from memory.`,
 
   "annual-d07-lessons": `So these are two sentences from the project's own notes, written during the year, not made up for this deck.
 "Most failures are not model failures. They are system design failures."
@@ -710,78 +710,78 @@ Everyone's arguing about which model is best, but turns that finish what they st
 → And: "Autonomy is an infrastructure decision", so how far I can trust an agent on its own depends on what's built around it, not which model I pick.
 → So both point the same way: build the system.`,
 
-  "annual-e03-patch-packages": `So a newer lesson: when a package we depend on is wrong, we don't work around it or wait any more, we patch it, the same day.
+  "annual-e03-patch-packages": `So a newer lesson: when a package we depended on was wrong, we didn't work around it or wait any more, we patched it, the same day.
 → Vercel Sandbox: any command sent to a stopped sandbox woke it back up, and the package had no way to turn that off.
-I want sandboxes to start and stop when I say so, not as a side effect of a user's command.
+I wanted sandboxes to start and stop when I said so, not as a side effect of a user's command.
 So I had the AI patch it: a switch to turn auto-resume off, and a way to attach only to a sandbox that's already running.
 → Convex presence: a heartbeat timing out made the clean-up job try to cancel itself, Convex refused, and every timeout threw an error that filled the logs.
-The patch skips the cancel on that path and still deletes the record.
-Both patches live in the repo, reviewed like any other change and re-applied on every install, and if an upstream fix lands we can swap them out.
+The patch skipped the cancel on that path and still deleted the record.
+Both patches lived in the repo, reviewed like any other change and re-applied on every install, and if an upstream fix landed we could swap them out.
 → So a dependency is code we can change, not a wall we wait behind.`,
 
   "annual-d08-durable": `So a turn would break part-way, and the screen just sat on Working with nothing behind it.
 Most of the "Eva's stuck" reports were this one fault.
-The debugging slide chased the symptom case by case, and this fixes the cause once.
+The debugging slide chased the symptom case by case, and this fixed the cause once.
 → So here the same turn gets interrupted at the same point, and this time it survives and finishes.
-Every turn now saves its place as it goes, instead of living in one process's memory.
-And it's fenced, so an old turn can't come back and write over the one that replaced it.
-→ So interrupted doesn't mean lost any more.
-But things still go wrong sometimes, so the question is what you see when they do.`,
+I made every turn save its place as it went, instead of living in one process's memory.
+And it was fenced, so an old turn couldn't come back and write over the one that replaced it.
+→ So interrupted didn't mean lost any more.
+But things still went wrong sometimes, so the question was what you saw when they did.`,
 
   "annual-c01-providers": `So the first platform decision was not to depend on one AI supplier.
-If one puts its prices up, falls behind or goes down, I didn't want us stuck.
+If one put its prices up, fell behind or went down, I didn't want us stuck.
 On screen is every model in the picker, grouped by provider: Claude, Codex, OpenCode and Cursor.
-→ That's four providers and twenty-one models, and it's the real list that ships, as of mid-September.
-A session remembers the last model you used, so you're not picking every time.
-→ So if one supplier stalls, the work just moves to another, and nobody changes how they work.`,
+→ That's four providers and twenty-one models, and it's the real list that shipped, as of mid-September.
+A session remembered the last model you used, so you weren't picking every time.
+→ So if one supplier stalled, the work just moved to another, and nobody changed how they worked.`,
 
-  "annual-c03-handoff": `So switching provider's only useful if you don't have to start again.
-Each provider keeps its own private transcript, so before this, switching halfway through meant the new one started blind.
+  "annual-c03-handoff": `So switching provider was only useful if you didn't have to start again.
+Each provider kept its own private transcript, so before this, switching halfway through meant the new one started blind.
 We hit this for real: we wanted to move a job from Claude to Cursor models halfway through.
-→ Now the whole conversation moves across word for word, here from Claude to Cursor, with a handed-over badge.
-Every reply's stamped with the model that wrote it, and on a switch only the turns the new provider hasn't seen get passed across, capped in size and clearly marked.
-And the badge keeps the transcript honest about who wrote what.
-Now, provider capacity's paid for per person, so the next question is whether you can share it.`,
+→ So I made the whole conversation move across word for word, here from Claude to Cursor, with a handed-over badge.
+Every reply was stamped with the model that wrote it, and on a switch only the turns the new provider hadn't seen got passed across, capped in size and clearly marked.
+And the badge kept the transcript honest about who wrote what.
+Now, provider capacity was paid for per person, so the next question was whether you could share it.`,
 
-  "annual-c04-accounts": `So the answer's yes, in two steps.
-→ First, each colleague attaches their own provider account once, and their work spends their own allowance.
-→ Then an owner can share their account with the team, so capacity's pooled, not bought twice.
-And it means the team's work doesn't drain my usage any more.
-Sharing's a deliberate choice by the owner, so a new session won't quietly start using a teammate's account.
-And if you switch account mid-conversation, you keep the conversation, and the next reply's charged to the right place.
-Now, people aren't the only ones who use Eva.`,
+  "annual-c04-accounts": `So the answer was yes, in two steps.
+→ First, each colleague could attach their own provider account once, and their work spent their own allowance.
+→ Then an owner could share their account with the team, so capacity was pooled, not bought twice.
+And it meant the team's work didn't drain my usage any more.
+Sharing was a deliberate choice by the owner, so a new session wouldn't quietly start using a teammate's account.
+And if you switched account mid-conversation, you kept the conversation, and the next reply was charged to the right place.
+Now, people weren't the only ones who used Eva.`,
 
-  "annual-c05-mcp": `So other tools and agents can drive Eva too, through MCP.
-→ The inner ring's reading: list the work in flight and see what each piece is doing.
-→ The next ring's acting: message an existing session, task or project, start and stop workspaces, and run code across several tools in one go.
+  "annual-c05-mcp": `So I opened Eva up so other tools and agents could drive it, through MCP.
+→ The inner ring was reading: list the work in flight and see what each piece was doing.
+→ The next ring was acting: message an existing session, task or project, start and stop workspaces, and run code across several tools in one go.
 → And the newest ring: typed judgements, so a calibrated score or category applied the same way every time, and interactive panels drawn straight into a chat.
-That's how one agent supervises others, which is what Manager Ave does.
+That was how one agent supervised others, which is what Manager Ave does.
 The decision was to make Eva plug into what we already run, rather than be a closed box.
 Most of that landed between late August and late September.`,
 
-  "annual-c06-mcp-security": `So letting other tools in is only safe if we actually check who's asking, rather than assume.
-The risk is another tool acting as you, so the answer was short-lived passes, checked twice.
-→ Every pass runs out: a sign-in code lasts five minutes, an access pass one hour, and a renewal thirty days.
-So even if something leaks, it's not useful for long.
-→ And every request's tied to one person, checked once at the door and again at the data.
-Sign-in uses the standard flow with the extra proof step, so a stolen code's useless without the matching secret.
-And there's two separate secrets, so one leak doesn't give away the other.`,
+  "annual-c06-mcp-security": `So letting other tools in was only safe if we actually checked who was asking, rather than assumed.
+The risk was another tool acting as you, so the answer was short-lived passes, checked twice.
+→ I made every pass run out: a sign-in code lasted five minutes, an access pass one hour, and a renewal thirty days.
+So even if something leaked, it wasn't useful for long.
+→ And every request was tied to one person, checked once at the door and again at the data.
+Sign-in used the standard flow with the extra proof step, so a stolen code was useless without the matching secret.
+And there were two separate secrets, so one leak didn't give away the other.`,
 
-  "annual-c07-sandbox-economics": `So the flip side of one workspace per job is they can't just pile up and keep billing.
-→ While the work's going, its snapshot never expires, and we only keep the latest one.
-→ When a session or task finishes, the workspace is deleted after 48 hours, and reopening it inside that window cancels the deletion.
-→ And a weekly sweep clears up anything the normal path missed.
-So nothing keeps billing once the work's finished.
-That's partly why we changed provider, cos the old one's snapshots couldn't capture running processes or a seeded database, so every start had to redo the whole setup.
+  "annual-c07-sandbox-economics": `So the flip side of one workspace per job was they couldn't just pile up and keep billing.
+→ While the work was going, its snapshot never expired, and we only kept the latest one.
+→ When a session or task finished, the workspace was deleted after 48 hours, and reopening it inside that window cancelled the deletion.
+→ And a weekly sweep cleared up anything the normal path missed.
+So nothing kept billing once the work was finished.
+That was partly why we changed provider, cos the old one's snapshots couldn't capture running processes or a seeded database, so every start had to redo the whole setup.
 So that's what was built; now, how the decisions got made.`,
 
   "annual-c08-occ": `So the last slide was things breaking, and this one's things being slow.
 The obvious move would've been a bigger database, but the system was arguing with itself.
 → Three days of live traffic showed almost all the load was writes colliding, not expensive reads, and these bars are the OCC retries.
 → The cause: two parts of the system writing the same row at the same moment, so each made the other retry.
-→ So the fix comes down to two figures.
-Lease renewals went from about 6.7 writes a second while streaming to roughly one a minute, cos they now only write when something changes or less than half the lease is left.
-And live cursor writes went from 20 a second to at most 6.7, cos they're throttled and ignore movement too small to see.
+→ So the fix came down to two figures.
+Lease renewals went from about 6.7 writes a second while streaming to roughly one a minute, cos I made them only write when something changed or less than half the lease was left.
+And live cursor writes went from 20 a second to at most 6.7, cos they were throttled and ignored movement too small to see.
 And under a lot of the "it's stuck" reports there was one more structural fault.`,
 
   "intro-01-title": `Welcome, and the one line to open on: Eva is a platform for AI agents that actually ship code.
