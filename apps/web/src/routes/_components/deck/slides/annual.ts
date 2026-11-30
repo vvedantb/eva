@@ -1,5 +1,6 @@
 import type { DeckSlide } from "./types";
 import { AnnualParked } from "./annual/g01-parked";
+import { AnnualPhoneApp } from "./annual/g15-phone-app";
 import { AnnualChecks } from "./annual/g02-checks";
 import { AnnualSkills } from "./annual/g03-skills";
 import { AnnualFeedback } from "./annual/g04-feedback";
@@ -243,6 +244,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     title: "The bar is enforced",
     Component: AnnualQuality,
     steps: 2,
+  },
+  {
+    id: "annual-g15-phone-app",
+    title: "The phone app, built with AI",
+    Component: AnnualPhoneApp,
+    steps: 5,
   },
   {
     id: "annual-g14-one-of-everything",
