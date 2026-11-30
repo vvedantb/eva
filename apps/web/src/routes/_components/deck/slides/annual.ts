@@ -172,7 +172,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-c05-mcp",
     title: "Other tools can drive Eva",
     Component: AnnualMcp,
-    steps: 3,
+    steps: 4,
   },
   {
     id: "annual-g07-live-data",

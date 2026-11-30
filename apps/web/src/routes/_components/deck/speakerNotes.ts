@@ -748,13 +748,14 @@ Sharing was a deliberate choice by the owner, so a new session wouldn't quietly 
 And if you switch account mid-conversation, you keep the conversation, and the next reply's charged to the right place.
 Now, people weren't the only ones who used Eva.`,
 
-  "annual-c05-mcp": `So I opened Eva up so other tools and agents could drive it, through MCP.
-→ The inner ring was reading: list the work in flight and see what each piece was doing.
-→ The next ring was acting: message an existing session, task or project, start and stop workspaces, and run code across several tools in one go.
-→ And the newest ring: typed judgements, so a calibrated score or category applied the same way every time, and interactive panels drawn straight into a chat.
-That was how one agent supervised others, which is what Manager Ave does.
-The decision was to make Eva plug into what we already run, rather than be a closed box.
-Most of that landed between late August and late September.`,
+  "annual-c05-mcp": `So I opened Eva up so other tools and agents could drive it, through MCP, and it's not just for reading data: everything in Eva is exposed as a function.
+→ The inner ring's reading: list the work in flight and see what each piece is doing.
+→ The next ring's acting: message a session, task or project, create tasks, update statuses, start and stop workspaces, and run code across several tools in one go.
+→ And the newest ring: typed judgements, a calibrated score or category applied the same way every time, and interactive panels drawn straight into a chat.
+So if you've got a Grok bot, you can drop Cursor Cloud, use your Claude subscription inside Eva, and have the bot direct all the work in there.
+The point is the agent should be able to do everything a human can, so we don't hold capabilities back from it; it gets the same access as the person it's acting for.
+→ And that's what I realised building it: a model is only as good as the environment it's in.
+If the environment doesn't give it access to everything you and the rest of the company can reach, you're handicapping it down to its core abilities.`,
 
   "annual-c06-mcp-security": `So letting other tools in was only safe if we actually checked who was asking, rather than assumed.
 The risk was another tool acting as you, so the answer was short-lived passes, checked twice.
