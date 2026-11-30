@@ -22,7 +22,6 @@ export interface RiskFinding {
 export interface MergeRisk {
   level: RiskLevel;
   findings: RiskFinding[];
-  /** Set when every changed file only touched comments or blank lines. */
   cosmeticOnly?: true;
 }
 
@@ -94,14 +93,6 @@ const SWALLOWED_ERROR =
 const LARGE_CHANGED_LINES = 800;
 const LARGE_CHANGED_FILES = 40;
 
-/**
- * A changed line that cannot change behaviour: blank, or a comment on its own
- * (`//`, `# ` (with a space, so a JS `#private` field is code), a `/* … *\/` or
- * JSDoc line, `<!-- -->`, a JSX `{/* *\/}`).
- * A line with code before a trailing comment still counts as code. It is a
- * text check, not a parse, so a comment marker inside a multi-line string can
- * fool it; the cost is a missed warning on a file that did change.
- */
 const COMMENT_OR_BLANK =
   /^\s*($|\/\/|#(\s|$)|\/\*|\*|<!--.*-->\s*$|\{\s*\/\*.*\*\/\s*\}\s*$)/;
 
@@ -116,7 +107,6 @@ function changedLines(patch: string): string[] {
     .map((line) => line.slice(1));
 }
 
-/** True when a modified file's diff only adds or removes comments and blank lines. */
 function isCosmeticOnly(file: ChangedFile): boolean {
   if (file.status !== "modified" || file.patch === undefined) return false;
   return changedLines(file.patch).every((line) => COMMENT_OR_BLANK.test(line));
