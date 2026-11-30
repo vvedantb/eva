@@ -582,11 +582,11 @@ One of my questions was "so this entire time you weren't using Jev?", which expo
 Different AIs find different things, Amp and Codex both found issues, so the next step is checks good enough that we don't need to read it at all.`,
 
   "annual-g07-live-data": `So getting numbers out of the database used to mean asking a developer and waiting.
-Eva's connector opened that up to everyone.
-→ Anyone could connect Claude to Eva and ask about live data, so people built their own dashboards and KPIs.
+So I built the Eva MCP, and now everyone on the team uses it: it opens up all our data in the database.
+→ Anyone can connect Claude to Eva and ask about live data, so people build their own dashboards, KPIs and artifacts, and that's been really nice to see.
 → Matt's the example: he designed a dashboard with Claude, uploaded it to Eva, and it's now live in CarePulse as the referral activity page.
 → So it's read-only, it's live, and there's no developer in the way.
-It went through a read-only copy of the database, and every request was scoped to the person asking.`,
+It goes through a read-only copy of the database, and every request's scoped to the person asking.`,
 
   "annual-g08-judgement": `So here's another one that looked simple: travel-time search on the referral portal, finding homes by how long it takes to get there.
 → Google's APIs: when I asked, the AI sized it at about 685 to 1,330 dollars a month, and its first recommendation was still to keep Google.
@@ -764,12 +764,12 @@ So even if something leaks, it's not useful for long.
 Sign-in used the standard flow with the extra proof step, so a stolen code was useless without the matching secret.
 And there are two separate secrets, so one leak doesn't give away the other.`,
 
-  "annual-c07-sandbox-economics": `So the flip side of one workspace per job was they couldn't just pile up and keep billing.
-→ While the work was going, its snapshot never expired, and we only kept the latest one.
-→ When a session or task finished, the workspace was deleted after 48 hours, and reopening it inside that window cancelled the deletion.
-→ And a weekly sweep cleared up anything the normal path missed.
+  "annual-c07-sandbox-economics": `So one workspace per job meant the sandbox bill went up, so I looked into where the usage was going.
+→ While the work's going, its snapshot never expires, and we only keep the latest one.
+→ When you're done with a session or task, the workspace is deleted 48 hours later, and reopening it inside that window cancels the deletion.
+→ And a weekly sweep clears up anything the normal path missed.
+Krzys helped me go further: we're bringing the idle stop down from an hour towards 15 minutes, with activity tracking on previews, so a workspace only times out when you've genuinely left, not while you're on the tab.
 So nothing keeps billing once the work's finished.
-That was partly why we changed provider, cos the old one's snapshots couldn't capture running processes or a seeded database, so every start had to redo the whole setup.
 So that's what was built; now, how the decisions got made.`,
 
   "annual-c08-occ": `So the last slide was things breaking, and this one's things being slow.

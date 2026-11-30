@@ -11,7 +11,7 @@ const LABEL = "text-sm font-semibold tracking-[0.14em] text-white/45 uppercase";
 
 const USES: readonly string[] = [
   "Their own dashboards",
-  "Their own KPIs",
+  "Their own KPIs and artifacts",
   "Help with their own work",
 ];
 
