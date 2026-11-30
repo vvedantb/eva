@@ -1,5 +1,6 @@
 import type { RefCallback } from "react";
 import { cn, Sidebar } from "@vvedantb/ui";
+import { useSidebarHoverPin } from "@/lib/hooks/useSidebarHoverPin";
 import { OnlineTeamAvatars } from "@/lib/components/sidebar/TeamMembers";
 import { ContextSidebarHeaderActionProvider } from "@/lib/components/sidebar/ContextSidebarHeaderAction";
 import { SidebarPanelBody } from "@/lib/components/sidebar/_components/SidebarPanelBody";
@@ -42,8 +43,17 @@ export function SidebarPanel({
 }: SidebarPanelProps) {
   const { repoBasePath, repoName, appName, isRepoRoute } = route;
   const { showGlobalSessionsPanel, showGlobalAutomationsPanel } = flags;
+  const floating = useSidebarHoverPin();
   return (
-    <Sidebar.Panel className="vt-panel my-3 mr-2 h-auto rounded-[calc(var(--radius-lg)+0.25rem)] bg-default dark:bg-surface">
+    <Sidebar.Panel
+      data-floating={floating ? "" : undefined}
+      className={cn(
+        "vt-panel",
+        floating
+          ? "my-3 mr-2 h-auto rounded-[calc(var(--radius-lg)+0.25rem)] bg-default dark:bg-surface"
+          : "bg-sidebar",
+      )}
+    >
       <ContextSidebarHeaderActionProvider key={panelKey}>
         {(headerAction) => (
           <>
