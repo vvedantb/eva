@@ -44,10 +44,10 @@ export const timeRangeParser = parseAsStringLiteral(timeRanges)
   .withDefault("30d")
   .withOptions(searchOptions);
 
-/** Stats page app filter: an app id, or "all" for every app. */
-export const STATS_ALL_APPS = "all";
-export const statsAppParser = parseAsString
-  .withDefault(STATS_ALL_APPS)
+/** Cross-app page filter (Stats, Today): an app id, or "all" for every app. */
+export const ALL_APPS = "all";
+export const appFilterParser = parseAsString
+  .withDefault(ALL_APPS)
   .withOptions(searchOptions);
 
 export const quickTaskSortFieldParser = parseAsStringLiteral(

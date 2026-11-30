@@ -2,7 +2,6 @@ import { lazy, Suspense } from "react";
 import { m } from "motion/react";
 import { tokenTransition, Spinner } from "@vvedantb/ui";
 import { RepoNavSections } from "@/lib/components/sidebar/RepoNavSections";
-import { RepoTopNav } from "@/lib/components/sidebar/RepoTopNav";
 import { type ContextSidebarMode } from "@/lib/components/sidebar/contextSidebarModes";
 import {
   type SidebarPanelFlags,
@@ -98,25 +97,16 @@ export function SidebarPanelBody({
             onNavigate={onNavigate}
           />
         ) : repoBasePath ? (
-          <div className="space-y-4">
-            <RepoTopNav
-              repoBasePath={repoBasePath}
-              pathname={pathname}
-              collapsed={false}
-              repo={repo}
-              onNavigate={onNavigate}
-            />
-            <RepoNavSections
-              repoBasePath={repoBasePath}
-              pathname={pathname}
-              collapsed={false}
-              repo={repo}
-              onOpenContextSidebar={(mode) => {
-                setContextSidebarMode(mode);
-              }}
-              onNavigate={onNavigate}
-            />
-          </div>
+          <RepoNavSections
+            repoBasePath={repoBasePath}
+            pathname={pathname}
+            collapsed={false}
+            repo={repo}
+            onOpenContextSidebar={(mode) => {
+              setContextSidebarMode(mode);
+            }}
+            onNavigate={onNavigate}
+          />
         ) : null}
       </Suspense>
     </m.div>
