@@ -1,4 +1,5 @@
 import {
+  cn,
   Button,
   DropdownMenu,
   DropdownMenuTrigger,
@@ -15,10 +16,21 @@ interface AppFilterProps {
   value: string;
   onChange: (value: string) => void;
   repos: RepoWithLogo[];
+  allowAll?: boolean;
+  className?: string;
 }
 
-/** App picker for cross-app pages (Stats, Today): every app, or one. */
-export function AppFilter({ value, onChange, repos }: AppFilterProps) {
+/**
+ * App picker for cross-app pages: every app or one (Stats, Today), or exactly
+ * one when `allowAll` is false (Settings, where each setting has one owner).
+ */
+export function AppFilter({
+  value,
+  onChange,
+  repos,
+  allowAll = true,
+  className,
+}: AppFilterProps) {
   const selected = repos.find((repo) => repo._id === value);
   return (
     <DropdownMenu>
@@ -26,7 +38,7 @@ export function AppFilter({ value, onChange, repos }: AppFilterProps) {
         <Button
           variant="secondary"
           size="sm"
-          className="max-w-[160px] sm:max-w-[220px]"
+          className={cn("max-w-[160px] sm:max-w-[220px]", className)}
         >
           {selected ? (
             <AppLogo repo={selected} size={14} />
@@ -43,10 +55,12 @@ export function AppFilter({ value, onChange, repos }: AppFilterProps) {
           value={selected ? selected._id : ALL_APPS}
           onValueChange={onChange}
         >
-          <DropdownMenuRadioItem value={ALL_APPS} className="gap-2">
-            <IconApps size={16} className="text-muted-foreground" />
-            All apps
-          </DropdownMenuRadioItem>
+          {allowAll ? (
+            <DropdownMenuRadioItem value={ALL_APPS} className="gap-2">
+              <IconApps size={16} className="text-muted-foreground" />
+              All apps
+            </DropdownMenuRadioItem>
+          ) : null}
           {repos.map((repo) => (
             <DropdownMenuRadioItem
               key={repo._id}

@@ -1,13 +1,11 @@
 import { m } from "motion/react";
-import { IconChevronLeft, IconX } from "@tabler/icons-react";
+import { IconX } from "@tabler/icons-react";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { cn, Button, tokenTransition } from "@vvedantb/ui";
 import { AutomationsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/AutomationsSidebarOptionsMenu";
 import { SidebarPinButton } from "@/lib/components/sidebar/_components/SidebarPinButton";
 import { SessionsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/SessionsSidebarOptionsMenu";
-import { type ContextSidebarMode } from "@/lib/components/sidebar/contextSidebarModes";
 import {
-  getContextSidebarTitle,
   getFlatPanelTitle,
   type SidebarPanelFlags,
   type RepoDoc,
@@ -17,30 +15,26 @@ import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 interface SidebarPanelHeaderProps {
   panelKey: string;
   flags: SidebarPanelFlags;
-  contextSidebarMode: ContextSidebarMode;
   teamBackgroundUrl: string | null;
   repo: RepoDoc | null | undefined;
   repoName: string | null;
   appName: string | undefined;
   repoLogoUrl: string | null | undefined;
   onClose: () => void;
-  onBackToMain: () => void;
 }
 
 /** Title row of the secondary panel: flat list title, drill-down back row, or repo identity. */
 export function SidebarPanelHeader({
   panelKey,
   flags,
-  contextSidebarMode,
   teamBackgroundUrl,
   repo,
   repoName,
   appName,
   repoLogoUrl,
   onClose,
-  onBackToMain,
 }: SidebarPanelHeaderProps) {
-  const { isSourceListHeader, isFlatPanel, showContextSidebar } = flags;
+  const { isSourceListHeader, isFlatPanel } = flags;
   return (
     <div
       className={cn(
@@ -48,7 +42,7 @@ export function SidebarPanelHeader({
         isSourceListHeader ? "px-2 pt-3" : "h-32 px-3",
       )}
     >
-      {teamBackgroundUrl && !showContextSidebar && !isFlatPanel ? (
+      {teamBackgroundUrl && !isFlatPanel ? (
         <div className="absolute inset-0 overflow-hidden" aria-hidden>
           <img
             src={teamBackgroundUrl}
@@ -70,7 +64,6 @@ export function SidebarPanelHeader({
           "relative z-10 flex w-full items-center",
           isSourceListHeader && "h-11 px-2",
           teamBackgroundUrl &&
-            !showContextSidebar &&
             !isFlatPanel &&
             "[&_span]:text-sidebar-primary [&_button]:bg-sidebar/50 [&_button]:backdrop-blur-xs",
         )}
@@ -80,12 +73,6 @@ export function SidebarPanelHeader({
       >
         {isFlatPanel ? (
           <FlatPanelHeaderContent flags={flags} onClose={onClose} />
-        ) : showContextSidebar ? (
-          <ContextPanelHeaderContent
-            title={getContextSidebarTitle(contextSidebarMode)}
-            onClose={onClose}
-            onBackToMain={onBackToMain}
-          />
         ) : (
           <RepoIdentityHeaderContent
             repo={repo}
@@ -122,49 +109,6 @@ function FlatPanelHeaderContent({
         {flags.showGlobalAutomationsPanel ? (
           <AutomationsSidebarOptionsMenu />
         ) : null}
-        <SidebarPinButton />
-        <Button
-          shape="rounded"
-          size="icon-sm"
-          variant="ghost"
-          className="motion-press h-8 w-8 shrink-0 md:hidden hover:scale-[1.03] active:scale-[0.96]"
-          onClick={onClose}
-          aria-label="Close navigation"
-        >
-          <IconX size={16} className="text-muted-foreground" />
-        </Button>
-      </div>
-    </>
-  );
-}
-
-function ContextPanelHeaderContent({
-  title,
-  onClose,
-  onBackToMain,
-}: {
-  title: string;
-  onClose: () => void;
-  onBackToMain: () => void;
-}) {
-  return (
-    <>
-      <button
-        type="button"
-        onClick={onBackToMain}
-        title="Back to main sidebar"
-        aria-label="Back to main sidebar"
-        className="absolute inset-0 rounded-menu-item hover:bg-sidebar-accent/50"
-      />
-      <span className="pointer-events-none relative z-10 flex size-8 shrink-0 items-center justify-center">
-        <IconChevronLeft size={16} className="text-muted-foreground" />
-      </span>
-      <span className="pointer-events-none absolute inset-x-10 inset-y-0 flex items-center justify-center">
-        <span className="max-w-full truncate text-base font-semibold tracking-[-0.02em] text-sidebar-primary">
-          {title}
-        </span>
-      </span>
-      <div className="relative z-10 ml-auto flex shrink-0 items-center">
         <SidebarPinButton />
         <Button
           shape="rounded"
