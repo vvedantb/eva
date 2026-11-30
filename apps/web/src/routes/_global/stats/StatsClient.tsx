@@ -1,9 +1,6 @@
 import { useQueryState } from "nuqs";
-import {
-  ALL_APPS,
-  appFilterParser,
-  timeRangeParser,
-} from "@/lib/search-params";
+import { timeRangeParser } from "@/lib/search-params";
+import { useAppFilter } from "@/lib/hooks/useAppFilter";
 import { api } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { cn, CenteredSpinner, tokenTransition } from "@vvedantb/ui";
@@ -47,15 +44,9 @@ const HOURS_SAVED_PER_TASK = 2;
  */
 export function StatsClient() {
   const repos = useQuery(api.githubRepos.list, {});
-  const [app, setApp] = useQueryState("app", appFilterParser);
+  const appFilter = useAppFilter(repos);
   const [timeRange, setTimeRange] = useQueryState("range", timeRangeParser);
-  const selectedRepo = repos?.find((repo) => repo._id === app);
-  const repoIds =
-    repos === undefined
-      ? undefined
-      : selectedRepo
-        ? [selectedRepo._id]
-        : repos.map((repo) => repo._id);
+  const repoIds = appFilter.apps?.map((repo) => repo._id);
 
   const today = useQuantizedNow(DAY_MS);
 
@@ -109,10 +100,8 @@ export function StatsClient() {
       headerRight={
         <div className="flex items-center gap-2">
           <AppFilter
-            value={selectedRepo ? selectedRepo._id : ALL_APPS}
-            onChange={(next) => {
-              void setApp(next);
-            }}
+            value={appFilter.value}
+            onChange={appFilter.setValue}
             repos={repos ?? []}
           />
           <TimeRangeFilter

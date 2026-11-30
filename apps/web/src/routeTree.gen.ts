@@ -20,6 +20,7 @@ import { Route as GlobalDocsRouteImport } from './routes/_global/docs'
 import { Route as GlobalFeedbackRouteImport } from './routes/_global/feedback'
 import { Route as GlobalHomeRouteImport } from './routes/_global/home'
 import { Route as GlobalInboxRouteImport } from './routes/_global/inbox'
+import { Route as GlobalProjectsRouteImport } from './routes/_global/projects'
 import { Route as GlobalReviewsRouteImport } from './routes/_global/reviews'
 import { Route as GlobalSessionsRouteImport } from './routes/_global/sessions'
 import { Route as GlobalSettingsRouteRouteImport } from './routes/_global/settings/route'
@@ -208,6 +209,11 @@ const GlobalHomeRoute = GlobalHomeRouteImport.update({
 const GlobalInboxRoute = GlobalInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalProjectsRoute = GlobalProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
   getParentRoute: () => GlobalRoute,
 } as any)
 const GlobalReviewsRoute = GlobalReviewsRouteImport.update({
@@ -1007,6 +1013,7 @@ export interface FileRoutesByFullPath {
   '/feedback': typeof GlobalFeedbackRoute
   '/home': typeof GlobalHomeRoute
   '/inbox': typeof GlobalInboxRoute
+  '/projects': typeof GlobalProjectsRoute
   '/reviews': typeof GlobalReviewsRoute
   '/sessions': typeof GlobalSessionsRoute
   '/stats': typeof GlobalStatsRoute
@@ -1153,6 +1160,7 @@ export interface FileRoutesByTo {
   '/feedback': typeof GlobalFeedbackRoute
   '/home': typeof GlobalHomeRoute
   '/inbox': typeof GlobalInboxRoute
+  '/projects': typeof GlobalProjectsRoute
   '/reviews': typeof GlobalReviewsRoute
   '/sessions': typeof GlobalSessionsRoute
   '/stats': typeof GlobalStatsRoute
@@ -1279,6 +1287,7 @@ export interface FileRoutesById {
   '/_global/feedback': typeof GlobalFeedbackRoute
   '/_global/home': typeof GlobalHomeRoute
   '/_global/inbox': typeof GlobalInboxRoute
+  '/_global/projects': typeof GlobalProjectsRoute
   '/_global/reviews': typeof GlobalReviewsRoute
   '/_global/sessions': typeof GlobalSessionsRoute
   '/_global/stats': typeof GlobalStatsRoute
@@ -1428,6 +1437,7 @@ export interface FileRouteTypes {
     | '/feedback'
     | '/home'
     | '/inbox'
+    | '/projects'
     | '/reviews'
     | '/sessions'
     | '/stats'
@@ -1574,6 +1584,7 @@ export interface FileRouteTypes {
     | '/feedback'
     | '/home'
     | '/inbox'
+    | '/projects'
     | '/reviews'
     | '/sessions'
     | '/stats'
@@ -1699,6 +1710,7 @@ export interface FileRouteTypes {
     | '/_global/feedback'
     | '/_global/home'
     | '/_global/inbox'
+    | '/_global/projects'
     | '/_global/reviews'
     | '/_global/sessions'
     | '/_global/stats'
@@ -1930,6 +1942,13 @@ declare module '@tanstack/react-router' {
       path: '/inbox'
       fullPath: '/inbox'
       preLoaderRoute: typeof GlobalInboxRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/projects': {
+      id: '/_global/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof GlobalProjectsRouteImport
       parentRoute: typeof GlobalRoute
     }
     '/_global/reviews': {
@@ -2943,6 +2962,7 @@ interface GlobalRouteChildren {
   GlobalFeedbackRoute: typeof GlobalFeedbackRoute
   GlobalHomeRoute: typeof GlobalHomeRoute
   GlobalInboxRoute: typeof GlobalInboxRoute
+  GlobalProjectsRoute: typeof GlobalProjectsRoute
   GlobalReviewsRoute: typeof GlobalReviewsRoute
   GlobalSessionsRoute: typeof GlobalSessionsRoute
   GlobalStatsRoute: typeof GlobalStatsRoute
@@ -2966,6 +2986,7 @@ const GlobalRouteChildren: GlobalRouteChildren = {
   GlobalFeedbackRoute: GlobalFeedbackRoute,
   GlobalHomeRoute: GlobalHomeRoute,
   GlobalInboxRoute: GlobalInboxRoute,
+  GlobalProjectsRoute: GlobalProjectsRoute,
   GlobalReviewsRoute: GlobalReviewsRoute,
   GlobalSessionsRoute: GlobalSessionsRoute,
   GlobalStatsRoute: GlobalStatsRoute,

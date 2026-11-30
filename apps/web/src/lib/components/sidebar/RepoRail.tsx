@@ -41,6 +41,7 @@ import { useStandupStatuses } from "@/lib/components/today/useAppStandups";
 import {
   isSettingsPath,
   railSectionFromPath,
+  repoSectionSegment,
 } from "@/lib/components/sidebar/sidebarPanelState";
 
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
@@ -192,6 +193,14 @@ function RepoRailView({
     pathname.startsWith("/automations/") ||
     (pathParts.includes("automations") && pathParts[0] !== "automations");
   const railSection = railSectionFromPath(pathname);
+  const appSection = repoSectionSegment(pathname);
+  const isTileActive = (section: string) =>
+    railSection === section ||
+    appSection === section ||
+    pathname === `/${section}`;
+  const onRailTile = RAIL_SECTION_TILES.some((tile) =>
+    isTileActive(tile.section),
+  );
   const onSettings = isSettingsPath(pathname);
   const settingsApp =
     repos.find((row) =>
@@ -283,6 +292,7 @@ function RepoRailView({
                 !sessionsActive &&
                 !automationsActive &&
                 railSection === null &&
+                !onRailTile &&
                 !onSettings &&
                 isRowActive(row, currentOwner, currentName, currentAppName);
               const tooltip = simpleView
@@ -374,9 +384,7 @@ function RepoRailView({
           {RAIL_SECTION_TILES.filter(
             (tile) => tile.inSimpleView || !simpleView,
           ).map((tile) => {
-            const active =
-              railSection === tile.section ||
-              pathname === `/${tile.section}`;
+            const active = isTileActive(tile.section);
             return (
               <Sidebar.RailItem
                 key={tile.section}
