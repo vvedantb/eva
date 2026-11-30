@@ -14,7 +14,7 @@ import {
   repoBasePaths,
   repoSubPathMatches,
 } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
+import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
   PrRenameDialog,
   type PrToRename,
@@ -23,7 +23,7 @@ import { ReviewsSidebarRow } from "@/lib/components/sidebar/_components/ReviewsS
 import { SharedLayoutNav } from "@/lib/components/sidebar/SharedLayoutNav";
 
 interface ReviewsRepoGroupProps {
-  repo: RepoWithLogo;
+  apps: RepoWithLogo[];
   pathname: string;
   listState: PullRequestListState;
   open: boolean;
@@ -32,17 +32,19 @@ interface ReviewsRepoGroupProps {
 }
 
 /**
- * One app's GitHub PRs in the cross-repo Reviews sidebar. Each group calls
- * GitHub, so it only fetches while open.
+ * One GitHub repo's PRs in the cross-repo Reviews sidebar. PRs belong to the
+ * repo, not an app, so a monorepo's apps share one group, opened under the
+ * root app when there is one. Each group calls GitHub only while open.
  */
 export function ReviewsRepoGroup({
-  repo,
+  apps,
   pathname,
   listState,
   open,
   onOpenChange,
   onNavigate,
 }: ReviewsRepoGroupProps) {
+  const repo = apps.find((app) => !app.rootDirectory) ?? apps[0];
   const repoId = repo._id;
   const basePath = repoBasePaths(repo)[0];
   const listPullRequests = useAction(api.github.listPullRequests);
@@ -65,7 +67,9 @@ export function ReviewsRepoGroup({
     pr,
   }));
   const isActivePr = (prNumber: number) =>
-    repoSubPathMatches(repo, pathname, `/reviews/${prNumber}`);
+    apps.some((app) =>
+      repoSubPathMatches(app, pathname, `/reviews/${prNumber}`),
+    );
   const { visible, showMore } = useRepoGroupPreview(
     rows,
     rows.find((row) => isActivePr(row.pr.number))?._id ?? null,
@@ -73,7 +77,8 @@ export function ReviewsRepoGroup({
 
   return (
     <RepoSectionGroup
-      repo={repo}
+      repos={apps}
+      label={apps.length > 1 ? repo.name : repoDisplayLabel(repo)}
       open={open}
       onOpenChange={onOpenChange}
       dialogs={

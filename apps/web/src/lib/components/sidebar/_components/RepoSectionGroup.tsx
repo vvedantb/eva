@@ -15,7 +15,8 @@ import { SESSIONS_ROW_X } from "@/lib/components/sidebar/_utils/sessionsSidebarL
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 interface RepoSectionGroupProps {
-  repo: RepoWithLogo;
+  repos: readonly RepoWithLogo[];
+  label: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   badge?: ReactNode;
@@ -25,13 +26,14 @@ interface RepoSectionGroupProps {
 }
 
 /**
- * One collapsible app group in a cross-repo sidebar (Sessions, Documents,
- * Reviews, Testing Arena): logo + title + chevron, an optional trailing
- * action, then the body. The body unmounts while collapsed, so its queries
+ * One collapsible group in a cross-repo sidebar (Sessions, Documents,
+ * Reviews, Testing Arena): one logo per app + title + chevron, an optional
+ * trailing action, then the body. The body unmounts while collapsed, so its queries
  * only run for open groups.
  */
 export function RepoSectionGroup({
-  repo,
+  repos,
+  label,
   open,
   onOpenChange,
   badge,
@@ -39,7 +41,6 @@ export function RepoSectionGroup({
   dialogs,
   children,
 }: RepoSectionGroupProps) {
-  const label = repoDisplayLabel(repo);
   return (
     <Collapsible open={open} onOpenChange={onOpenChange}>
       <div className="flex items-center gap-0.5">
@@ -52,16 +53,21 @@ export function RepoSectionGroup({
               SESSIONS_ROW_X,
             )}
           >
-            <RepoLogo
-              logoUrl={repo.logoUrl}
-              size={18}
-              fallback={
-                // design-check-ignore-next-line — 18px logo tile; no radius token is this small
-                <span className="flex size-[18px] items-center justify-center rounded-sm bg-surface-secondary text-3xs font-semibold text-muted-foreground">
-                  {label.charAt(0).toUpperCase()}
-                </span>
-              }
-            />
+            <span className="flex shrink-0 items-center gap-0.5">
+              {repos.map((repo) => (
+                <RepoLogo
+                  key={repo._id}
+                  logoUrl={repo.logoUrl}
+                  size={18}
+                  fallback={
+                    // design-check-ignore-next-line — 18px logo tile; no radius token is this small
+                    <span className="flex size-[18px] items-center justify-center rounded-sm bg-surface-secondary text-3xs font-semibold text-muted-foreground">
+                      {repoDisplayLabel(repo).charAt(0).toUpperCase()}
+                    </span>
+                  }
+                />
+              ))}
+            </span>
             <span className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-xs font-medium text-muted-foreground">
                 {label}

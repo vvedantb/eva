@@ -10,6 +10,16 @@ import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGr
 import { railSectionLabel } from "@/lib/components/sidebar/railSections";
 import type { RailSection } from "@/lib/components/sidebar/sidebarPanelState";
 import { pullRequestListStateParser } from "@/lib/search-params";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
+
+function groupByGithubRepo(repos: RepoWithLogo[]): RepoWithLogo[][] {
+  const groups = new Map<string, RepoWithLogo[]>();
+  for (const repo of repos) {
+    const key = `${repo.owner}/${repo.name}`;
+    groups.set(key, [...(groups.get(key) ?? []), repo]);
+  }
+  return [...groups.values()];
+}
 
 interface RailSectionSidebarProps {
   section: RailSection;
@@ -70,26 +80,34 @@ export function RailSectionSidebar({
         </div>
       ) : null}
       <div className="space-y-2">
-        {repos.map((repo) => {
-          const groupProps = {
-            repo,
-            pathname,
-            onNavigate,
-            open: isGroupOpen(repo),
-            onOpenChange: (open: boolean) => setGroupOpen(repo._id, open),
-          };
-          return section === "docs" ? (
-            <DocsRepoGroup key={repo._id} {...groupProps} />
-          ) : section === "reviews" ? (
-            <ReviewsRepoGroup
-              key={repo._id}
-              {...groupProps}
-              listState={listState}
-            />
-          ) : (
-            <TestingArenaRepoGroup key={repo._id} {...groupProps} />
-          );
-        })}
+        {section === "reviews"
+          ? groupByGithubRepo(repos).map((apps) => (
+              <ReviewsRepoGroup
+                key={apps[0]._id}
+                apps={apps}
+                pathname={pathname}
+                onNavigate={onNavigate}
+                listState={listState}
+                open={apps.some(isGroupOpen)}
+                onOpenChange={(open) => {
+                  for (const app of apps) setGroupOpen(app._id, open);
+                }}
+              />
+            ))
+          : repos.map((repo) => {
+              const groupProps = {
+                repo,
+                pathname,
+                onNavigate,
+                open: isGroupOpen(repo),
+                onOpenChange: (open: boolean) => setGroupOpen(repo._id, open),
+              };
+              return section === "docs" ? (
+                <DocsRepoGroup key={repo._id} {...groupProps} />
+              ) : (
+                <TestingArenaRepoGroup key={repo._id} {...groupProps} />
+              );
+            })}
       </div>
     </div>
   );

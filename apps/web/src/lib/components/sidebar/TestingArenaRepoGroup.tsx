@@ -140,7 +140,8 @@ export function TestingArenaRepoGroup({
 
   return (
     <RepoSectionGroup
-      repo={repo}
+      repos={[repo]}
+      label={repoDisplayLabel(repo)}
       open={open}
       onOpenChange={onOpenChange}
       action={

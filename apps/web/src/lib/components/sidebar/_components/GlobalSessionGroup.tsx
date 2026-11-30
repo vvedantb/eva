@@ -99,7 +99,8 @@ export function GlobalSessionGroup({
 
   return (
     <RepoSectionGroup
-      repo={repo}
+      repos={[repo]}
+      label={label}
       open={open}
       onOpenChange={onOpenChange}
       badge={
