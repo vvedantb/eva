@@ -80,7 +80,7 @@
     "@json-render/core": "0.21.0",
     "@json-render/react": "0.21.0",
     "@types/react": "^19.0.0",
-    "@vvedantb/ui": "0.80.0",
+    "@vvedantb/ui": "0.81.0",
     "cronstrue": "^3.13.0",
     "tailwind-merge": "^3.5.0",
     "zod": "4.6.7"
