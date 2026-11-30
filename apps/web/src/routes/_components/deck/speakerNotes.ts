@@ -19,7 +19,7 @@ There's twelve changes on here, so I'll just give you the three themes.
 So by the end of the summer, a session was a proper place to work.`,
 
   "05-simple-mode": `So for non-engineers, the answer was to take machinery away, not add more explanation.
-Simple Mode was just a setting, not a separate product, and it hid the files, consoles, settings and meters, so you were left with the conversation.
+Simple Mode was just a setting, not a separate app, and it hid the files, consoles, settings and meters, so you were left with the conversation.
 The picker on the right is the real component we shipped.
 → The long model list became one five-step slider: cheaper, faster models on the left, the strongest on the right, and nothing else to configure.`,
 
@@ -57,7 +57,7 @@ The pattern was the same each time: they described it, Eva built it, they review
 → Kezia, since May, on the referral portal and domiciliary care: exports and audit trails, broker and borough filters, and automated decline and expiry emails.
 → Krzys, since July: eProcurement evaluation and moderation, KPI fixes, and a planned move of the backend to Effect.
 → George, since September, on testing: checking assessment outcomes, auto-archiving and new emails in their own sandboxes, and speeding up Referral Portal loads.
-→ And me, on product since January: the domiciliary care and nursing home SUPA archives, and eProcurement fixes.
+→ And me, since January: the domiciliary care and nursing home SUPA archives, and eProcurement fixes.
 So that's 400 pieces of work raised by colleagues, up to the end of October.
 So what did all that actually change for the organisation?`,
 
@@ -118,7 +118,7 @@ Figures: comparison reflects our own use, September 2026. Product names are thei
 Next: So what should you do with any of this on Monday?`,
 
   "15-closing": `So one last thing: this whole deck was built in Eva, by Eva, the same way everything else this year was.
-If you take one thing away, it's that the tool got good enough to build its own presentation.
+If you take one thing away, it's that Eva got good enough to build its own presentation.
 So yeah, that's pretty much it, thanks for listening.
 Happy to take any questions.`,
 
@@ -422,7 +422,7 @@ Three things changed, and none of them was typing speed.
 → And third, what a person actually did: you used to write every line, and with Eva you directed the work and guarded the bits that were hard to undo.
 That third one mattered most, cos it's what made the other two safe.
 So Eva was built to remove the wait between someone needing something and it being built.
-And behind all that sat the first big platform decision.`,
+And behind all that sat the first big decision on Eva.`,
 
   "a07-how": `So here's the whole loop.
 → You described it in a chat, Eva built it in its own cloud workspace with a live preview, and you tried it, asked for changes, and it went live when you were happy.
@@ -486,7 +486,7 @@ Simple Mode hid the reviews, diffs and token meters, so you're left with the con
 The model list became one slider, cos even the trimmed list was still the advanced bit.
 PRD became Plan, cos that's what people actually meant, and the daily summary went plain language, with a hard ban on file names and commit hashes.
 → Then three more: every screen usable on a phone across two audits, shortcuts visible and rebindable, and the "pick something from the sidebar" pages removed, cos on a phone the sidebar was a closed drawer.
-→ None of this made the tool cleverer, it just made it usable.`,
+→ None of this made Eva cleverer, it just made it usable.`,
 
   "a08-ahead": `So Eva now finishes work faster than we can check it in, so the hard part's no longer building the thing, it's deciding and checking either side of the build.
 These are the four things for next year.
@@ -502,7 +502,7 @@ None of these are dated commitments, they're the direction.
 The reason it exists is that running coding agents locally on my laptop just didn't scale.
 The laptop overheated, agents crashed, and as soon as I ran a few in parallel they clashed: same checkout, same files, same ports.
 So the work had to move to the cloud, with each job in its own isolated workspace.
-That was the idea the whole platform was built around, and it's now what the team builds with.
+That was the idea Eva was built around, and it's now what the team builds with.
 And it all started on one evening in January.`,
 
   "annual-s02-carepulse": `So that's Eva, and now the second section: CarePulse.`,
@@ -569,7 +569,7 @@ The first one's live: Lauren's "no comments" rule now runs on Eva as a shared li
 That's been running since August.
 → And in progress, I'm rebuilding it as a live dashboard, not once a day: what needs you, what's in progress, and what's merged.
 So the business team gets a much better view of where every project's at, without having to ask anyone.
-So that's the product; what did the year actually teach me?`,
+So that's Eva; what did the year actually teach me?`,
 
   "annual-g06-understanding": `So AI's taken away the coding, but not the understanding, and it shouldn't.
 These are four CarePulse changes from the last few months, what each looked like versus what it actually took.
@@ -654,7 +654,7 @@ Identifying work: critical warnings from 2 to 0 and high from 48 to 2, and next,
 Collaboration: demoing Eva at every dev stand-up for the first two quarters, daily summaries and a weekly changelog for non-engineers, and plans logged in Eva with specs saved in the codebase, Zuza's idea too.
 Buy-in for Vercel Sandbox for Eva and Claude usage for Bee, and setting everyone up on Eva and answering their quick task, session and MCP questions.`,
 
-  "annual-b02-first-week": `So the whole product rested on two ideas, and both turned up in the first four days.
+  "annual-b02-first-week": `So Eva rested on two ideas, and both turned up in the first four days.
 → Quick tasks first.
 → Then sessions, a couple of days later.
 Projects and automations came later, but they were built out of quick tasks and sessions, not alongside them.
@@ -666,7 +666,7 @@ So we never needed a third idea, and everything since built on these two.`,
 → And Testing Arena opened up to everyone, so trying out a change stopped being a developer-only thing.
 And some of that was bolted on fast.`,
 
-  "annual-b06-q3": `So July to September was the clean-up: finding the slop that had piled up and making the product dependable.
+  "annual-b06-q3": `So July to September was the clean-up: finding the slop that had piled up and making Eva dependable.
 → July was almost all the sandbox cutover.
 We'd been in the cloud since March; this swapped the engine under every workspace, from Daytona to Vercel.
 → August: durable turns, so a long run survived an interruption instead of stalling, plus security work and the design system the interface now sits on.
@@ -728,7 +728,7 @@ And it was fenced, so an old turn couldn't come back and write over the one that
 → So interrupted didn't mean lost any more.
 But things still went wrong sometimes, so the question was what you saw when they did.`,
 
-  "annual-c01-providers": `So the first platform decision was not to depend on one AI supplier.
+  "annual-c01-providers": `So the first big decision on Eva was not to depend on one AI supplier.
 If one put its prices up, fell behind or went down, I didn't want us stuck.
 On screen is every model in the picker, grouped by provider: Claude, Codex, OpenCode and Cursor.
 → That's four providers and twenty-one models, and it's the real list that shipped, as of mid-September.
