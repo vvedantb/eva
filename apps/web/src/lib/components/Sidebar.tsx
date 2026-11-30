@@ -156,7 +156,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
           className={cn(
             collapsed &&
               peeking &&
-              "md:bg-transparent md:[&_.vt-panel]:smooth-shadow-ring-xl",
+              "md:bg-transparent md:[&_.vt-panel-card]:smooth-shadow-ring-xl",
           )}
         >
           <RepoRail
