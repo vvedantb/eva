@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useQueries } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { api, type Id } from "@eva/backend";
+import { api } from "@eva/backend";
 import { AppRepoScope } from "@/lib/contexts/RepoContext";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 import { AppFilter } from "@/lib/components/AppFilter";
 import type { ProjectPlacement } from "@/lib/components/projects/projectPlacement";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
+import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
 import { entityPathSegment } from "@/lib/numId";
 import { encodeRepoParam, repoHref } from "@/lib/utils/repoUrl";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
@@ -56,7 +56,6 @@ import {
   projectFilterChips,
   toggleHiddenProjectPhase,
   type ProjectFilterKey,
-  perRepoQueryCache,
 } from "@eva/shared";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import {
@@ -96,30 +95,10 @@ function isProjectView(value: string): value is ProjectView {
   return VIEW_OPTIONS.some((opt) => opt.key === value);
 }
 
-type RepoId = Id<"githubRepos">;
 type ProjectRow = FunctionReturnType<typeof api.projects.list>[number];
 type ProjectStatusRow = FunctionReturnType<
   typeof api.projects.listStatusesForRepo
 >[number];
-
-const projectListQueries = perRepoQueryCache<typeof api.projects.list, RepoId>();
-const projectStatusQueries = perRepoQueryCache<
-  typeof api.projects.listStatusesForRepo,
-  RepoId
->();
-
-/** Every app's rows joined, or undefined until each app has loaded. */
-function joinPerApp<T>(
-  repoIds: readonly RepoId[] | undefined,
-  results: Record<string, T[] | Error | undefined>,
-): T[] | undefined {
-  if (repoIds === undefined) return undefined;
-  const lists = repoIds.map((repoId) => results[repoId]);
-  if (lists.some((list) => list === undefined)) return undefined;
-  return lists.flatMap((list) =>
-    list === undefined || list instanceof Error ? [] : list,
-  );
-}
 
 /**
  * Projects for one app or every app, opened from the rail. Each app's
@@ -131,21 +110,15 @@ export function ProjectsClient() {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);
   const repoIds = appFilter.apps?.map((app) => app._id);
-  const projects = joinPerApp<ProjectRow>(
+  const projects = usePerAppRows<ProjectRow>(
+    api.projects.list,
+    "projects",
     repoIds,
-    useQueries(
-      projectListQueries(api.projects.list, "projects", repoIds ?? []),
-    ),
   );
-  const statusRows = joinPerApp<ProjectStatusRow>(
+  const statusRows = usePerAppRows<ProjectStatusRow>(
+    api.projects.listStatusesForRepo,
+    "project-statuses",
     repoIds,
-    useQueries(
-      projectStatusQueries(
-        api.projects.listStatusesForRepo,
-        "project-statuses",
-        repoIds ?? [],
-      ),
-    ),
   );
   const statuses =
     statusRows === undefined

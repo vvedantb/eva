@@ -1,7 +1,7 @@
+import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
 import { useLocalStorage } from "usehooks-ts";
 import { useQueryStates } from "nuqs";
 import type { FunctionReturnType } from "convex/server";
-import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import {
   QUICK_TASK_SORT_DEFAULTS,
@@ -105,8 +105,10 @@ export function useFilteredQuickTasks(
  * list's filters (`quickTaskTodoDrafts`). Shares the drafts query cache
  * with the page's `?draft=` modal.
  */
-export function useQuickTaskTodoDrafts(repoId: Id<"githubRepos">) {
+export function useQuickTaskTodoDrafts(repoIds: readonly Id<"githubRepos">[]) {
   const [filters] = useQuickTaskFilters();
-  const drafts = useQuery(api.agentTasks.listDrafts, { repoId });
+  const drafts = usePerAppRows<
+    FunctionReturnType<typeof api.agentTasks.listDrafts>[number]
+  >(api.agentTasks.listDrafts, "quick-task-drafts", repoIds);
   return quickTaskTodoDrafts(drafts ?? [], filters);
 }

@@ -20,7 +20,6 @@ import {
   parseSidebarRepoRoute,
 } from "@/lib/components/sidebar/sidebarPanelState";
 import { SIDEBAR_RESIZE } from "@/lib/components/sidebar/shellLayout";
-import { useSidebarRepoData } from "@/lib/components/sidebar/useSidebarRepoData";
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useThemeContext } from "@/lib/contexts/useThemeContext";
@@ -78,7 +77,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
   const repos = useQuery(api.githubRepos.list, {});
 
   const route = parseSidebarRepoRoute(panelPathname);
-  const { owner, repoName, appName, isRepoRoute } = route;
+  const { isRepoRoute } = route;
 
   const useChromeSessionTabs = useChromeSessionTabsActive(panelPathname);
   const flags = getSidebarPanelFlags({
@@ -95,12 +94,6 @@ export function Sidebar({ children }: { children: ReactNode }) {
       setSessionsNavMode("global");
     }
   }, [isGlobalSessionsLanding, isRepoSessionsPath, previewing, setSessionsNavMode]);
-
-  const { repo, repoLogoUrl, teamBackgroundUrl } = useSidebarRepoData(
-    owner,
-    repoName,
-    appName,
-  );
 
   const panelKey = getSidebarPanelKey(flags);
   const { scrollRef: sidebarScrollRef } = usePersistedScrollParent(
@@ -149,10 +142,6 @@ export function Sidebar({ children }: { children: ReactNode }) {
               panelKey={panelKey}
               flags={flags}
               pathname={panelPathname}
-              route={route}
-              repo={repo}
-              repoLogoUrl={repoLogoUrl}
-              teamBackgroundUrl={teamBackgroundUrl}
               scrollRef={sidebarScrollRef}
               onNavigate={closeMobileSidebar}
             />

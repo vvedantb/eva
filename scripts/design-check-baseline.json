@@ -165,7 +165,6 @@
   "apps/web/src/lib/components/sidebar/_components/LinkedSessionGroupSection.tsx :: raw-radius",
   "apps/web/src/lib/components/sidebar/_components/ReviewsSidebarRow.tsx :: raw-palette-colour",
   "apps/web/src/lib/components/sidebar/_components/SessionListShowMore.tsx :: raw-button",
-  "apps/web/src/lib/components/sidebar/_components/SidebarPanelHeader.tsx :: raw-radius",
   "apps/web/src/lib/components/sidebar/session-tabs/SessionChromeTab.tsx :: arbitrary-font-size",
   "apps/web/src/lib/components/sidebar/session-tabs/SessionChromeTab.tsx :: raw-button",
   "apps/web/src/lib/components/sidebar/session-tabs/SessionChromeTab.tsx :: raw-radius",

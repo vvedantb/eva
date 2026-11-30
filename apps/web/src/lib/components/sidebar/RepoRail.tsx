@@ -2,6 +2,7 @@ import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tab
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useQueries } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { IconPencil } from "@tabler/icons-react";
@@ -98,6 +99,25 @@ function TodayUnreadBadge() {
     (repo) => (statusOf(repo._id)?.unreadAt ?? null) !== null,
   ).length;
   return <UnreadCornerBadge count={unreadApps} />;
+}
+
+function QuickTasksLiveBadge() {
+  const repos = useQuery(api.githubRepos.list, {});
+  const counts: Record<string, number | Error | undefined> = useQueries(
+    Object.fromEntries(
+      (repos ?? []).map((repo) => [
+        repo._id,
+        { query: api.agentTasks.countSandboxTasks, args: { repoId: repo._id } },
+      ]),
+    ),
+  );
+  const total = Object.values(counts).reduce<number>(
+    (sum, count) => sum + (typeof count === "number" ? count : 0),
+    0,
+  );
+  return (
+    <CountPop label={countLabel(total)} className={RAIL_BADGE_LIVE_CLASS} />
+  );
 }
 
 function AutomationsUnreadBadge() {
@@ -397,6 +417,10 @@ function RepoRailView({
                   {tile.section === "today" ? (
                     <ErrorBoundary>
                       <TodayUnreadBadge />
+                    </ErrorBoundary>
+                  ) : tile.section === "quick-tasks" && !simpleView ? (
+                    <ErrorBoundary>
+                      <QuickTasksLiveBadge />
                     </ErrorBoundary>
                   ) : null}
                 </Link>
