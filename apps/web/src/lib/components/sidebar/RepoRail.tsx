@@ -8,6 +8,9 @@ import { IconPencil } from "@tabler/icons-react";
 import {
   cn,
   AutomationIcon,
+  DocumentIcon,
+  FlaskIcon,
+  ReviewIcon,
   IconEva,
   InboxArrowIcon,
   SearchIcon,
@@ -51,6 +54,7 @@ interface RepoRailProps {
   currentOwner: string | null;
   currentName: string | null;
   currentAppName: string | undefined;
+  repoBasePath: string | null;
   pathname: string;
   onNavigate: () => void;
   userName: string;
@@ -72,6 +76,17 @@ function isRowActive(
 
 const CUTOUT_COLOR = "var(--segment)";
 const INBOX_HAS_SIDEBAR_PANEL = false;
+
+const REPO_SECTION_TILES = [
+  { label: "Documents", segment: "docs", icon: DocumentIcon, inSimpleView: true },
+  { label: "Reviews", segment: "reviews", icon: ReviewIcon, inSimpleView: false },
+  {
+    label: "Testing Arena",
+    segment: "testing-arena",
+    icon: FlaskIcon,
+    inSimpleView: true,
+  },
+];
 
 const RAIL_BADGE_LIVE_CLASS = cn(CORNER_BADGE_CLASS, "bg-success text-white");
 
@@ -108,7 +123,8 @@ function RepoRailLiveData(props: RepoRailProps) {
 
 /**
  * Far-left icon rail: global destinations (Eva, Inbox, Sessions), then repos,
- * then Automations / collapse / search / account / settings at the bottom.
+ * then the open repo's Documents / Reviews / Testing Arena, then Automations /
+ * search / account / settings at the bottom.
  * Teams and Artifacts live in the workspace sidebar behind the Eva tile;
  * Testing (dev) lives in the Settings sidebar. The gear goes straight to the
  * first Settings route (Theme).
@@ -145,6 +161,7 @@ function RepoRailView({
   currentOwner,
   currentName,
   currentAppName,
+  repoBasePath,
   pathname,
   onNavigate,
   userName,
@@ -341,6 +358,29 @@ function RepoRailView({
         />
       ) : null}
       <Sidebar.RailFooter>
+        {repoBasePath === null ? null : (
+          <Sidebar.RailGroup>
+            {REPO_SECTION_TILES.filter(
+              (tile) => tile.inSimpleView || !simpleView,
+            ).map((tile) => {
+              const href = `${repoBasePath}/${tile.segment}`;
+              const active =
+                pathname === href || pathname.startsWith(`${href}/`);
+              return (
+                <Sidebar.RailItem
+                  key={tile.segment}
+                  asChild
+                  label={tile.label}
+                  active={active}
+                >
+                  <Link to={href} onClick={onNavigate}>
+                    <tile.icon size={22} className="shrink-0" />
+                  </Link>
+                </Sidebar.RailItem>
+              );
+            })}
+          </Sidebar.RailGroup>
+        )}
         <Sidebar.RailGroup>
           {simpleView ? null : (
             <Sidebar.RailItem

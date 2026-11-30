@@ -157,6 +157,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
             currentOwner={railRoute.owner}
             currentName={railRoute.repoName}
             currentAppName={railRoute.appName}
+            repoBasePath={railRoute.repoBasePath}
             pathname={pendingPathname}
             onNavigate={closeMobileSidebar}
             userName={user?.fullName || user?.firstName || "User"}
