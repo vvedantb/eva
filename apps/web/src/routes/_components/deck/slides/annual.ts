@@ -211,7 +211,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "a11-craft",
     title: "Measure it, do not guess",
     Component: AnnualCraft,
-    steps: 2,
+    steps: 1,
   },
   {
     id: "annual-d04-frontend-perf",

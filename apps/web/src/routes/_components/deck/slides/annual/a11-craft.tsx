@@ -214,12 +214,6 @@ export function AnnualCraft() {
           </StaggerItem>
         ))}
       </Stagger>
-
-      <div className="mt-14 text-center">
-        <MaskedText step={2} className="text-3xl text-white/85">
-          Page scores: set up, <Accent>not yet a habit</Accent>
-        </MaskedText>
-      </div>
     </Shell>
   );
 }

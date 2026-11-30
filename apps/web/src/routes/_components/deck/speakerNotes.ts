@@ -449,8 +449,7 @@ These bars came out of the animation work in September.
 The loading shimmer went from 32.6 milliseconds of work a second to 1.9, its repaints from 240 a second to none, and a realistic chat screen from 64 to 45.5.
 But the method's the bit I'd defend: a fresh tab every run, medians of three, and paused-frame comparisons to prove it still looked the same.
 And the limit: the test machine had no GPU, so only the main-thread figures carried over.
-→ So these are the habits behind the numbers: live traffic's searchable, decisions are written down, there's one design system, and accessibility problems get fixed.
-→ And the honest gap is page scores: there's a Lighthouse setup, but no scores recorded in the release notes yet, so it's set up, not a habit.`,
+→ So these are the habits behind the numbers: live traffic's searchable, decisions are written down, there's one design system, and accessibility problems get fixed.`,
 
   "a12-quality": `So the standard was enforced by the machine, cos a standard that relies on people remembering isn't really a standard.
 These are from the repo in mid-September: 303 test files, 79 contract tests, 46 nightly runs that went back and filled in tests, and 4 custom rules.
