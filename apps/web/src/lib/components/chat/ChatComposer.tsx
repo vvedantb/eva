@@ -257,7 +257,7 @@ export function ChatComposer({
                 onAccountChange={visibleModelPicker.onAccountChange}
                 traits={visibleModelPicker.displayTraits}
                 onTraitsChange={visibleModelPicker.onTraitsChange}
-                className="h-7 w-auto max-w-full justify-start border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-surface-secondary hover:text-foreground"
+                className="h-7 w-auto max-w-full justify-start border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-surface-secondary hover:text-foreground max-sm:[&>span.whitespace-nowrap]:sr-only"
               />
             </div>
           ) : null}
