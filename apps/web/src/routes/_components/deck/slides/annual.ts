@@ -42,7 +42,6 @@ import { Slide09Team } from "./09-team";
 import { AnnualImpact } from "./annual/a06-impact";
 import { AnnualHow } from "./annual/a07-how";
 import { AnnualDesign } from "./annual/a09-design";
-import { AnnualDebugging } from "./annual/a10-debugging";
 import { AnnualCraft } from "./annual/a11-craft";
 import { AnnualQuality } from "./annual/a12-quality";
 import { AnnualPeople } from "./annual/a13-people";
@@ -195,12 +194,6 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "a09-design",
     title: "Decided on paper first",
     Component: AnnualDesign,
-    steps: 3,
-  },
-  {
-    id: "a10-debugging",
-    title: "Symptom, cause, then a test",
-    Component: AnnualDebugging,
     steps: 3,
   },
   {

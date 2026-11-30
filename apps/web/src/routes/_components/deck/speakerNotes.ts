@@ -441,18 +441,7 @@ Ripping it out in one go would've left everyone stuck mid-job if it went wrong.
 → And this is the number the spike was written to test: a 6GB workspace restored in about a third of a second, where before it took minutes.
 It was an explicit go or no-go, and the answer was go.
 → And the options I didn't take were kept too: seven shelved plans still written up, and two rejected animation options with the measurement that ruled them out, one 11% worse and one doing five times more painting.
-I also wrote down at the time that the terminal, desktop and named volumes were deferred on purpose, not forgotten.
-But design cuts down faults, it doesn't remove them, so here's what I do when something breaks.`,
-
-  "a10-debugging": `So three real production faults, and the same rule each time: symptom, actual cause, then a test so it couldn't quietly come back.
-First: you signed out, and you were still signed in.
-Two cookies with the same name, cos under the newer rules a partitioned and an unpartitioned one counted as two, and the browser sent both, so the fix deleted the old one first.
-→ Then a colleague's messages went unanswered for two hours.
-That was three defects: a liveness check that matched its own wrapper, a kill that left a stuck process holding a file lock, and a launch racing its own ready marker.
-So three defects, three tests, each with its own name.
-→ Then a three-minute wait, even though the workspace itself resumed in eight seconds.
-It was a warm-up on a stale model setting holding the launch lock, so I made anything waiting just wait, re-check and restart.
-→ And nobody reported this last one: 65 restarts against 146 launches in 24 hours, which I found by searching live traffic.`,
+I also wrote down at the time that the terminal, desktop and named volumes were deferred on purpose, not forgotten.`,
 
   "a11-craft": `So this is what measuring looks like in practice.
 These bars came out of the animation work in September.
@@ -717,7 +706,7 @@ Both patches lived in the repo, reviewed like any other change and re-applied on
 
   "annual-d08-durable": `So a turn would break part-way, and the screen just sat on Working with nothing behind it.
 Most of the "Eva's stuck" reports were this one fault.
-The debugging slide chased the symptom case by case, and this fixed the cause once.
+I'd chased the symptoms case by case before, so this time I fixed the cause once.
 → So here the same turn gets interrupted at the same point, and this time it survives and finishes.
 I made every turn save its place as it went, instead of living in one process's memory.
 And it's fenced, so an old turn can't come back and write over the one that replaced it.
@@ -765,7 +754,7 @@ If the environment doesn't give it access to everything you and the rest of the 
 So nothing keeps billing once the work's finished.
 So that's what was built; now, how the decisions got made.`,
 
-  "annual-c08-occ": `So the last slide was things breaking, and this one's things being slow.
+  "annual-c08-occ": `So this one's about Eva being slow.
 The obvious move would've been a bigger database, but the system was arguing with itself.
 → Three days of live traffic showed almost all the load was writes colliding, not expensive reads, and these bars are the OCC retries.
 → The cause: two parts of the system writing the same row at the same moment, so each made the other retry.
