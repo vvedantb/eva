@@ -769,7 +769,7 @@ And there are two separate secrets, so one leak doesn't give away the other.`,
 → While the work's going, its snapshot never expires, and we only keep the latest one.
 → When you're done with a session or task, the workspace is deleted 48 hours later, and reopening it inside that window cancels the deletion.
 → And a weekly sweep clears up anything the normal path missed.
-Krzys helped me go further: we're bringing the idle stop down from an hour towards 15 minutes, with activity tracking on previews, so a workspace only times out when you've genuinely left, not while you're on the tab.
+→ Then Krzys helped me go further: the idle stop came down from an hour to 10 minutes, with activity tracking on previews, so a workspace only times out when you've genuinely left, not while you're on the tab.
 So nothing keeps billing once the work's finished.
 So that's what was built; now, how the decisions got made.`,
 

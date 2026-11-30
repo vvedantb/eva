@@ -196,7 +196,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-c07-sandbox-economics",
     title: "Workspaces clean up",
     Component: AnnualSandboxEconomics,
-    steps: 3,
+    steps: 4,
   },
   {
     id: "a09-design",
