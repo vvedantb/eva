@@ -38,7 +38,7 @@ The shadcn class names still work: `bg-primary` is the brand, `text-muted-foregr
 
 **Layout & surface colors**
 
-- With the `sidebarHoverPin` flag on, the sidebar panel is a floating card: inset 12px top and bottom, 8px on the right, the rail-track radius and fill (`bg-default`, `dark:bg-surface`). With it off, the panel is flat and shares the canvas tone (`bg-sidebar`). Neither the rail nor the panel has an edge line.
+- With the `sidebarHoverPin` flag on, the sidebar panel is a floating card: inset 12px top and bottom, 8px on the right, the rail-track radius, the canvas tone (`bg-sidebar`) and a `smooth-shadow-ring-lg` edge. With it off, the panel is flat on the canvas with no shadow. Neither the rail nor the panel has an edge line.
 - Hierarchy comes from: surface tone steps > whitespace > typography weight/size.
 
 **Hover & interaction**
