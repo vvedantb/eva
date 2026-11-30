@@ -72,12 +72,12 @@ describe("repoUrl monorepo slash rewrite", () => {
     expect(
       repoSectionFromPath("/evalucom/carepulse-ts/web/quick-tasks/204?draft=1"),
     ).toBe("quick-tasks");
-    expect(
-      repoSectionFromPath("/evalucom/carepulse-ts/settings/snapshots/status"),
-    ).toBe("settings");
   });
 
   it("drops sections owned by a global rail entry", () => {
+    expect(
+      repoSectionFromPath("/evalucom/carepulse-ts/settings/snapshots/status"),
+    ).toBeNull();
     expect(
       repoSectionFromPath("/evalucom/carepulse-ts/web/sessions/42"),
     ).toBeNull();
