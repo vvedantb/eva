@@ -229,7 +229,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-d02-design-system",
     title: "One visual language",
     Component: AnnualDesignSystem,
-    steps: 2,
+    steps: 3,
   },
   {
     id: "a12-quality",

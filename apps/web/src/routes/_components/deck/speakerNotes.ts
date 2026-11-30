@@ -665,7 +665,11 @@ And the rules are written down: surfaces separated by tone instead of decorative
 Two moves in August made it possible: the web app and the browser extension moved to Tailwind v4, and everything switched to a single icon library.
 → So that's 110 files and 18,197 lines, measured in September.
 And since October those components ship as shared packages, used across every app, and Eva moved onto them too.
-→ So consistency's where you start, not a clean-up job afterwards.`,
+→ So consistency's where you start, not a clean-up job afterwards.
+→ I published four packages of my own to npm: web UI, native UI, config and server.
+Any new app imports the same design language and looks exactly the same.
+And I can move the UI onto a UI SDK or Effect UI later, so the agent finds it easier to add components.
+It's my code, not a library I'm renting, so I have complete control over it.`,
 
   "annual-d04-frontend-perf": `So waiting was a tax on every change, so I measured three separate waits and cut them.
 → The local build went from 28 seconds to 2.6, which was the wait between making a change and seeing it.
