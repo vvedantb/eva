@@ -391,13 +391,10 @@ Most of it's Eva, which I've been building since January, plus CarePulse and fou
 And at the end I'll map it all back to the senior engineer framework.
 So let's start with Eva, cos it's the biggest bit.`,
 
-  "a02-origin": `So that's the story so far on one line: ten months, five moments.
-It started with an empty repository on 11 January.
-→ First session on 24 January, first quick task on 1 February, so about two weeks from nothing to usable.
-Those are from Eva's records of the first ones actually created, which is why they're later than the week-one dates, cos those are when the code landed.
-→ Then in March the work moved to the cloud, which was the fix for the laptop problem I started with, and in August Eva started opening its own work.
-→ And the line just keeps running to today, cos it's still going.
-So that's how we got from an empty repository to most of how we build software.`,
+  "a02-origin": `So that's the year on one line.
+→ The first session and the first quick task came within about two weeks of an empty repo.
+→ In March the work moved to the cloud, which fixed the laptop problem, and in August Eva started opening its own work.
+→ And it's still going.`,
 
   "a03-numbers": `So this is the year's output, from Eva's own records and the project history, up to this week.
 Top row: 5,673 changes shipped, 1,015 quick tasks, 767 sessions and 1,891 sets of release notes.
