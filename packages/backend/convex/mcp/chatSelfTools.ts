@@ -706,7 +706,7 @@ Name no chat and it runs for your own. Only on an active sandbox with a running 
   tools.push(
     defineTool({
       name: "watch_pull_request",
-      description: `Watch one of this chat's pull requests after you open or update it. Eva wakes this chat with a message when something needs you:
+      description: `Watch one of this chat's pull requests. Eva starts this watch by itself when a PR is linked to this chat, so call it only to restart a watch that ended. Eva wakes this chat with a message when something needs you:
 - a check newly fails on the PR's head commit,
 - all required checks pass (all checks when none is required),
 - a reviewer with write access comments or reviews (your own and other bots' comments never wake you),
