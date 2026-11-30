@@ -1,3 +1,4 @@
+import { IconChevronDown } from "@tabler/icons-react";
 import {
   cn,
   ChatDayDivider,
@@ -982,7 +983,14 @@ function ChatBodyInner({
             onJump={jumpToNewDivider}
           />
         ) : null}
-        <ConversationScrollButton resetKey={conversationId} />
+        <ConversationScrollButton
+          resetKey={conversationId}
+          label="Scroll to end"
+          icon={<IconChevronDown className="size-3.5" />}
+          showDelay={150}
+          size="sm"
+          className="h-7 gap-1.5 border border-border/60 bg-card px-3 text-xs font-normal text-muted-foreground hover:border-border hover:bg-card hover:text-foreground"
+        />
         <ChatBottomPin
           glide={streamingTargetId !== undefined && rowsAnimateIn}
         />
