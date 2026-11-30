@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, type ReactNode } from "react";
 import {
   Dialog,
   DialogContent,
@@ -106,6 +106,7 @@ interface QuickTaskModalProps {
   projects?: Project[];
   allTags?: string[];
   initialDraft?: QuickTaskDraft;
+  appPicker?: ReactNode;
 }
 
 type Repo = ReturnType<typeof useRepo>["repo"];
@@ -546,6 +547,7 @@ export function QuickTaskModal({
   projects,
   allTags,
   initialDraft,
+  appPicker,
 }: QuickTaskModalProps) {
   const { repo } = useRepo();
   const simpleView = useSimpleView();
@@ -863,6 +865,7 @@ export function QuickTaskModal({
                 onToggle={() => handleToggle({ isListening, toggle })}
               />
             ) : null}
+            {appPicker}
             <PriorityPicker
               value={priority}
               onChange={setPriority}

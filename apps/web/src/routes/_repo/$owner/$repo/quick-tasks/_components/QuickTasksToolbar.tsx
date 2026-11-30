@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { m, AnimatePresence } from "motion/react";
 import {
   Button,
@@ -84,9 +85,10 @@ interface QuickTasksToolbarProps {
   onSearchChange: (v: string | null) => void;
   hasQuickTasks: boolean;
   isSelecting: boolean;
-  onStartSelecting: () => void;
+  onStartSelecting?: () => void;
   onCreateTask: () => void;
-  onImport: () => void;
+  onImport?: () => void;
+  leading?: ReactNode;
   users: User[] | undefined;
   userFilter: string;
   onUserFilterChange: (v: string) => void;
@@ -107,6 +109,7 @@ export function QuickTasksToolbar({
   userFilter,
   onUserFilterChange,
   allTags,
+  leading,
 }: QuickTasksToolbarProps) {
   const userFilterLabel =
     userFilter === "all" ? (
@@ -161,6 +164,7 @@ export function QuickTasksToolbar({
 
   return (
     <div className="flex max-sm:min-w-0 max-sm:flex-wrap items-center max-sm:justify-end gap-1.5 sm:gap-2">
+      {leading}
       <ToggleSearch
         value={searchQuery}
         onChange={onSearchChange}
@@ -204,7 +208,7 @@ export function QuickTasksToolbar({
         </Tabs>
       )}
       <AnimatePresence initial={false} mode="popLayout">
-        {hasQuickTasks && !isSelecting ? (
+        {hasQuickTasks && !isSelecting && onStartSelecting ? (
           <m.div
             key="quick-task-select-action"
             initial={{ opacity: 0, y: -6 }}
@@ -242,11 +246,15 @@ export function QuickTasksToolbar({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuItem onSelect={onImport}>
-              <IconFileImport size={16} className="mr-2" />
-              Import from Linear
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
+            {onImport ? (
+              <>
+                <DropdownMenuItem onSelect={onImport}>
+                  <IconFileImport size={16} className="mr-2" />
+                  Import from Linear
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <IconSortDescending size={16} className="mr-2" />

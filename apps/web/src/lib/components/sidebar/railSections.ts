@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import {
   BarChartIcon,
   BoardIcon,
+  ChecklistIcon,
   DocumentIcon,
   FlaskIcon,
   ReviewIcon,
@@ -11,7 +12,7 @@ import { IconSunrise } from "@tabler/icons-react";
 import type { RailSection } from "@/lib/components/sidebar/sidebarPanelState";
 
 interface RailSectionTile {
-  section: RailSection | "projects" | "stats" | "today";
+  section: RailSection | "projects" | "quick-tasks" | "stats" | "today";
   label: string;
   icon: ComponentType<IconProps>;
   inSimpleView: boolean;
@@ -19,11 +20,17 @@ interface RailSectionTile {
 
 /**
  * Cross-app destinations the rail opens. The list sections show every app as
- * a group in the panel; Projects, Stats and Today have no panel and filter by
- * app on the page.
+ * a group in the panel; Projects, Quick Tasks, Stats and Today have no panel
+ * and filter by app on the page.
  */
 export const RAIL_SECTION_TILES: readonly RailSectionTile[] = [
   { section: "projects", label: "Projects", icon: BoardIcon, inSimpleView: true },
+  {
+    section: "quick-tasks",
+    label: "Quick Tasks",
+    icon: ChecklistIcon,
+    inSimpleView: true,
+  },
   { section: "docs", label: "Documents", icon: DocumentIcon, inSimpleView: true },
   { section: "reviews", label: "Reviews", icon: ReviewIcon, inSimpleView: false },
   {

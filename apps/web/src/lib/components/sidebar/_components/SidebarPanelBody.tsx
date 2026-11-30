@@ -1,11 +1,7 @@
 import { lazy, Suspense } from "react";
 import { m } from "motion/react";
 import { tokenTransition, Spinner } from "@vvedantb/ui";
-import { RepoNavSections } from "@/lib/components/sidebar/RepoNavSections";
-import {
-  type SidebarPanelFlags,
-  type RepoDoc,
-} from "@/lib/components/sidebar/sidebarPanelState";
+import { type SidebarPanelFlags } from "@/lib/components/sidebar/sidebarPanelState";
 
 const SettingsPanel = lazy(() =>
   import("@/lib/components/sidebar/SettingsPanel").then((mod) => ({
@@ -43,8 +39,6 @@ interface SidebarPanelBodyProps {
   panelKey: string;
   flags: SidebarPanelFlags;
   pathname: string;
-  repo: RepoDoc | null | undefined;
-  repoBasePath: string | null;
   onNavigate: () => void;
 }
 
@@ -53,8 +47,6 @@ export function SidebarPanelBody({
   panelKey,
   flags,
   pathname,
-  repo,
-  repoBasePath,
   onNavigate,
 }: SidebarPanelBodyProps) {
   return (
@@ -82,14 +74,6 @@ export function SidebarPanelBody({
           <HomeSidebar pathname={pathname} onNavigate={onNavigate} />
         ) : flags.showSettingsPanel ? (
           <SettingsPanel pathname={pathname} onNavigate={onNavigate} />
-        ) : repoBasePath ? (
-          <RepoNavSections
-            repoBasePath={repoBasePath}
-            pathname={pathname}
-            collapsed={false}
-            repo={repo}
-            onNavigate={onNavigate}
-          />
         ) : null}
       </Suspense>
     </m.div>

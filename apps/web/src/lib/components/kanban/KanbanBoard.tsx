@@ -27,7 +27,6 @@ import {
   type TaskStatus,
   type DisplayTaskStatus,
 } from "@/lib/components/tasks/TaskStatusBadge";
-import { useRepo } from "@/lib/contexts/RepoContext";
 import { kanbanCardGlide } from "./kanbanCardGlide";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
 
@@ -39,6 +38,7 @@ interface BaseTask {
 }
 
 interface KanbanBoardProps<T extends BaseTask> {
+  scrollKey: string;
   items: T[];
   visibleStatuses: Set<DisplayTaskStatus>;
   onStatusChange: (id: string, status: TaskStatus) => Promise<void>;
@@ -55,6 +55,7 @@ const COLUMNS: KanbanColumnDef[] = KANBAN_STATUSES.map((status) => ({
 }));
 
 export function KanbanBoard<T extends BaseTask>({
+  scrollKey,
   items,
   visibleStatuses,
   onStatusChange,
@@ -182,6 +183,7 @@ export function KanbanBoard<T extends BaseTask>({
                       transition={tokenTransition.base}
                     >
                       <VirtualKanbanColumn
+                        scrollKey={scrollKey}
                         status={status}
                         items={itemsByStatus.get(status) ?? []}
                         count={countByStatus[status] ?? 0}
@@ -202,6 +204,7 @@ export function KanbanBoard<T extends BaseTask>({
 }
 
 function VirtualKanbanColumn<T extends BaseTask>({
+  scrollKey,
   status,
   items,
   count,
@@ -210,6 +213,7 @@ function VirtualKanbanColumn<T extends BaseTask>({
   renderCard,
   droppedId,
 }: {
+  scrollKey: string;
   status: TaskStatus;
   items: T[];
   count: number;
@@ -218,9 +222,8 @@ function VirtualKanbanColumn<T extends BaseTask>({
   renderCard: (item: T) => ReactNode;
   droppedId: string | null;
 }) {
-  const { owner, name } = useRepo();
   const { scrollParent, scrollRef } = usePersistedScrollParent(
-    `${owner}/${name}/quick-tasks/kanban/${status}`,
+    `${scrollKey}/quick-tasks/kanban/${status}`,
   );
 
   const itemIds = useMemo(() => items.map((item) => item._id), [items]);

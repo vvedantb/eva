@@ -142,29 +142,6 @@ function isGlobalSettingsPanelPath(pathname: string): boolean {
   );
 }
 
-/**
- * Whether the route has a second column beside the rail. Shared by `Sidebar`
- * (which renders it and tells the package `AppShell` to offset the content
- * for it), so the two cannot drift.
- */
-export function routeHasSidePanel({
-  pathname,
-  isRepoRoute,
-  useChromeSessionTabs,
-}: Pick<
-  SidebarPanelInput,
-  "pathname" | "isRepoRoute" | "useChromeSessionTabs"
->): boolean {
-  return (
-    ((isRepoRoute || isLandingPath(pathname, "/sessions")) &&
-      !useChromeSessionTabs) ||
-    isLandingPath(pathname, "/automations") ||
-    RAIL_SECTIONS.some((section) => isLandingPath(pathname, `/${section}`)) ||
-    isHomePath(pathname) ||
-    isGlobalSettingsPanelPath(pathname)
-  );
-}
-
 function getGlobalPanelFlags({
   pathname,
   isRepoRoute,
@@ -208,7 +185,6 @@ export function getSidebarPanelFlags(
     showHomePanel,
     showSettingsPanel,
   } = globalFlags;
-  const showSidePanel = routeHasSidePanel(input);
   const isFlatPanel =
     railSection !== null ||
     showGlobalSessionsPanel ||
@@ -217,7 +193,7 @@ export function getSidebarPanelFlags(
     showSettingsPanel;
   return {
     ...globalFlags,
-    showSidePanel,
+    showSidePanel: isFlatPanel,
     isFlatPanel,
     isSourceListHeader: isFlatPanel,
   };

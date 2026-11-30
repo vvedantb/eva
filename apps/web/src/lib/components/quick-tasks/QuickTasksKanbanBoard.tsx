@@ -8,8 +8,8 @@ import type { SelectionToggleOptions } from "./selectionRange";
 import { RunAllDialog } from "./RunAllDialog";
 import { Button, Spinner, ConfirmSkipHint, skipConfirmTitle } from "@vvedantb/ui";
 import { IconPlayerPlay } from "@tabler/icons-react";
-import { useRepo } from "@/lib/contexts/RepoContext";
-import { entityPathSegment } from "@/lib/numId";
+import type { TaskPlacement } from "@/lib/components/quick-tasks/taskPlacement";
+import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
 import {
   useQuickTaskFilters,
   useQuickTaskTodoDrafts,
@@ -19,6 +19,7 @@ import { useQuickTaskBoardActions } from "./useQuickTaskBoardActions";
 import type { DisplayTaskStatus } from "@/lib/components/tasks/TaskStatusBadge";
 
 type Task = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
+type Project = FunctionReturnType<typeof api.projects.list>[number];
 type TaskStatus = Task["status"];
 
 interface QuickTasksKanbanBoardProps {
@@ -30,6 +31,7 @@ interface QuickTasksKanbanBoardProps {
     options?: SelectionToggleOptions<Id<"agentTasks">>,
   ) => void;
   archived?: boolean;
+  placement: TaskPlacement;
 }
 
 export function QuickTasksKanbanBoard({
@@ -38,13 +40,18 @@ export function QuickTasksKanbanBoard({
   selectedIds,
   onToggleSelect,
   archived = false,
+  placement,
 }: QuickTasksKanbanBoardProps) {
-  const { repoId, basePath } = useRepo();
+  const { repoIds } = placement;
   const groupedCodebases = useQuery(api.githubRepos.listGroupedByCodebase);
   const users = useQuery(api.users.listAll);
-  const projects = useQuery(api.projects.list, { repoId });
+  const projects = usePerAppRows<Project>(
+    api.projects.list,
+    "projects",
+    repoIds,
+  );
   const [{ statuses }] = useQuickTaskFilters();
-  const liveTodoDrafts = useQuickTaskTodoDrafts(repoId);
+  const liveTodoDrafts = useQuickTaskTodoDrafts(repoIds);
   const todoDrafts = archived ? [] : liveTodoDrafts;
   const visibleStatuses = new Set<DisplayTaskStatus>(statuses);
 
@@ -81,6 +88,7 @@ export function QuickTasksKanbanBoard({
   return (
     <>
       <KanbanBoard
+        scrollKey={placement.scrollKey}
         items={tasks}
         visibleStatuses={visibleStatuses}
         onStatusChange={handleStatusChange}
@@ -99,7 +107,7 @@ export function QuickTasksKanbanBoard({
             : []
         }
         columnExtra={(status) =>
-          status === "todo" && showRunAll ? (
+          status === "todo" && showRunAll && placement.oneAppActions !== false ? (
             <Button
               size="sm"
               title={skipConfirmTitle("Run All")}
@@ -116,8 +124,10 @@ export function QuickTasksKanbanBoard({
             </Button>
           ) : null
         }
-        renderCard={(task) => (
+        renderCard={(task) => {
+          const card = (
           <QuickTaskCard
+            app={placement.appFor?.(task)}
             id={task._id}
             title={task.title}
             description={task.description}
@@ -134,11 +144,7 @@ export function QuickTasksKanbanBoard({
             tags={task.tags}
             createdByUser={users?.find((u) => u._id === task.createdBy)}
             createdAt={task.createdAt}
-            href={
-              entityPathSegment(task)
-                ? `${basePath}/quick-tasks/${entityPathSegment(task)}`
-                : `${basePath}/quick-tasks`
-            }
+            href={placement.hrefFor(task)}
             onClick={
               isSelecting
                 ? (event) => {
@@ -161,12 +167,14 @@ export function QuickTasksKanbanBoard({
             }
             assignedTo={task.assignedTo}
             projectId={task.projectId}
-            repoId={task.repoId ?? repoId}
+            repoId={task.repoId}
             users={users ?? undefined}
             currentUserId={currentUserId ?? undefined}
             projects={projects ?? undefined}
           />
-        )}
+          );
+          return placement.scopeCard ? placement.scopeCard(task, card) : card;
+        }}
         renderOverlay={(task) => (
           <QuickTaskCard
             id={task._id}
@@ -190,7 +198,7 @@ export function QuickTasksKanbanBoard({
             isSelected={selectedIds.has(task._id)}
             assignedTo={task.assignedTo}
             projectId={task.projectId}
-            repoId={task.repoId ?? repoId}
+            repoId={task.repoId}
             users={users ?? undefined}
             currentUserId={currentUserId ?? undefined}
             projects={projects ?? undefined}

@@ -11,6 +11,7 @@ import { QuickTaskHeaderActionsSlotProvider } from "@/lib/components/quick-tasks
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import type { EntityResolveStatus } from "@/lib/numId";
 import { useRepo } from "@/lib/contexts/RepoContext";
+import type { TaskPlacement } from "@/lib/components/quick-tasks/taskPlacement";
 import { useDetailPaneSignals } from "@/lib/hooks/useDetailPaneSignals";
 import type { TaskDetailTab } from "@/lib/components/tasks/_components/task-detail-constants";
 import type { TaskRouteSandboxTab } from "@/lib/search-params";
@@ -31,6 +32,7 @@ interface QuickTasksListSplitProps {
   sandboxTab?: TaskRouteSandboxTab;
   navSurface: "detail" | "sandbox";
   archived?: boolean;
+  placement: TaskPlacement;
 }
 
 /**
@@ -71,6 +73,7 @@ export function QuickTasksListSplit({
   sandboxTab,
   navSurface,
   archived = false,
+  placement,
 }: QuickTasksListSplitProps) {
   const { basePath } = useRepo();
   const { expandRightSignal, collapseRightSignal, nudge } =
@@ -98,6 +101,7 @@ export function QuickTasksListSplit({
                 selectedTaskId={selectedTaskId}
                 onOpenTask={nudge}
                 archived={archived}
+                placement={placement}
               />
             </div>
           )}

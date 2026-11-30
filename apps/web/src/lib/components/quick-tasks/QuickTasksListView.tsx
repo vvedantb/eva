@@ -8,7 +8,8 @@ import {
   useQuickTaskFilters,
   useQuickTaskTodoDrafts,
 } from "@/routes/_repo/$owner/$repo/quick-tasks/_utils";
-import { useRepo } from "@/lib/contexts/RepoContext";
+import type { TaskPlacement } from "@/lib/components/quick-tasks/taskPlacement";
+import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
 import {
   Button,
@@ -36,11 +37,11 @@ import {
 import { QuickTaskCard } from "./QuickTaskCard";
 import { QuickTaskDraftRow } from "./QuickTaskDraftRow";
 import type { SelectionToggleOptions } from "./selectionRange";
-import { entityPathSegment } from "@/lib/numId";
 import { RunAllDialog } from "./RunAllDialog";
 import { useQuickTaskBoardActions } from "./useQuickTaskBoardActions";
 
 type Task = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
+type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 function parseDragEvent(event: SortableListDragEndEvent) {
   const source = event.active.data.current?.parent;
@@ -63,6 +64,7 @@ interface QuickTasksListViewProps {
   selectedTaskId?: string | null;
   onOpenTask?: (id: Id<"agentTasks">) => void;
   archived?: boolean;
+  placement: TaskPlacement;
 }
 
 export function QuickTasksListView({
@@ -73,12 +75,17 @@ export function QuickTasksListView({
   selectedTaskId,
   onOpenTask,
   archived = false,
+  placement,
 }: QuickTasksListViewProps) {
-  const { repoId, basePath, owner, name } = useRepo();
+  const { repoIds } = placement;
   const firstPaint = useFirstPaintGate();
   const groupedCodebases = useQuery(api.githubRepos.listGroupedByCodebase);
   const users = useQuery(api.users.listAll);
-  const projectsList = useQuery(api.projects.list, { repoId });
+  const projectsList = usePerAppRows<Project>(
+    api.projects.list,
+    "projects",
+    repoIds,
+  );
   const tasks = externalTasks;
   const {
     currentUserId,
@@ -95,7 +102,7 @@ export function QuickTasksListView({
   );
 
   const [{ statuses }] = useQuickTaskFilters();
-  const liveTodoDrafts = useQuickTaskTodoDrafts(repoId);
+  const liveTodoDrafts = useQuickTaskTodoDrafts(repoIds);
   const todoDrafts = archived ? [] : liveTodoDrafts;
   const visibleStatuses = new Set(statuses);
 
@@ -133,7 +140,7 @@ export function QuickTasksListView({
   };
 
   const { scrollParent, scrollRef } = usePersistedScrollParent(
-    `${owner}/${name}/quick-tasks/list`,
+    `${placement.scrollKey}/quick-tasks/list`,
   );
 
   return (
@@ -180,7 +187,7 @@ export function QuickTasksListView({
                           </span>
                         </button>
                       </CollapsibleTrigger>
-                      {status === "todo" && showRunAll && (
+                      {status === "todo" && showRunAll && placement.oneAppActions !== false && (
                         <Button
                           size="sm"
                           title={skipConfirmTitle("Run All")}
@@ -238,7 +245,10 @@ export function QuickTasksListView({
                                     index={index}
                                     firstPaint={firstPaint.current}
                                   >
+                                    {(() => {
+                                      const card = (
                                     <QuickTaskCard
+                                      app={placement.appFor?.(task)}
                                       layout="row"
                                       id={task._id}
                                       title={task.title}
@@ -260,11 +270,7 @@ export function QuickTasksListView({
                                         (u) => u._id === task.createdBy,
                                       )}
                                       createdAt={task.createdAt}
-                                      href={
-                                        entityPathSegment(task)
-                                          ? `${basePath}/quick-tasks/${entityPathSegment(task)}`
-                                          : `${basePath}/quick-tasks`
-                                      }
+                                      href={placement.hrefFor(task)}
                                       onClick={
                                         isSelecting
                                           ? (event) => {
@@ -292,11 +298,16 @@ export function QuickTasksListView({
                                       }
                                       assignedTo={task.assignedTo}
                                       projectId={task.projectId}
-                                      repoId={task.repoId ?? repoId}
+                                      repoId={task.repoId}
                                       users={users ?? undefined}
                                       currentUserId={currentUserId ?? undefined}
                                       projects={projectsList ?? undefined}
                                     />
+                                      );
+                                      return placement.scopeCard
+                                        ? placement.scopeCard(task, card)
+                                        : card;
+                                    })()}
                                   </ListEnter>
                                 </SortableListItem>
                               );
