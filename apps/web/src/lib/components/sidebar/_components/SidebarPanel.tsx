@@ -46,11 +46,10 @@ export function SidebarPanel({
   const floating = useSidebarHoverPin();
   return (
     <Sidebar.Panel
-      data-floating={floating ? "" : undefined}
       className={cn(
         "vt-panel",
         floating
-          ? "my-3 mr-2 h-auto rounded-[calc(var(--radius-lg)+0.25rem)] bg-default dark:bg-surface"
+          ? "my-3 mr-2 h-auto rounded-[calc(var(--radius-lg)+0.25rem)] bg-sidebar smooth-shadow-ring-lg"
           : "bg-sidebar",
       )}
     >

@@ -424,14 +424,6 @@
     --default-transition-duration: var(--motion-fast);
     --default-transition-timing-function: var(--motion-ease-out);
   }
-  /* The floating sidebar panel (`sidebarHoverPin` flag) sits on the
-   * rail-track fill (`--default` in light), the same tone as the package
-   * `--sidebar-accent`. Raise its row highlight to the rail's `--segment` pill
-   * so active and hover rows show. Dark keeps the package value, a step above
-   * `--surface`. The flat panel keeps the package value too. */
-  :root:not(.dark) .vt-panel[data-floating] {
-    --sidebar-accent: var(--segment);
-  }
 
 
   .dark {
