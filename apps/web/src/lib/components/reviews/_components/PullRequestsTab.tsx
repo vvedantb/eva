@@ -1,20 +1,25 @@
 import type { FunctionReturnType } from "convex/server";
-import { useMutation } from "convex/react";
-import { api, type Id } from "@eva/backend";
+import type { api, Id } from "@eva/backend";
 import {
   cn,
   Badge,
   LIST_ROW_CONTROL_CLASS,
   ListRow,
-  toast,
   RelativeDateTime,
 } from "@vvedantb/ui";
 import {
   IconExternalLink,
   IconEye,
+  IconEyeOff,
   IconGitPullRequest,
 } from "@tabler/icons-react";
-import { prStateLabel, pullRequestRepoLabel } from "@eva/shared";
+import {
+  isLivePrState,
+  prStateLabel,
+  prWatchActionLabel,
+  pullRequestRepoLabel,
+} from "@eva/shared";
+import { useSetPrWatch } from "@/lib/components/pr-menu/useSetPrWatch";
 import { prStateIconClass } from "@/lib/components/prStateIconClass";
 import {
   pullRequestContextFromRow,
@@ -135,7 +140,9 @@ function PullRequestRow({
             </span>
           </div>
         </div>
-        {pr.watching ? <StopWatchButton pr={pr} /> : null}
+        {pr.watching || isLivePrState(pr.state) ? (
+          <WatchToggleButton pr={pr} />
+        ) : null}
         <a
           href={pr.prUrl}
           target="_blank"
@@ -151,21 +158,19 @@ function PullRequestRow({
   );
 }
 
-function StopWatchButton({ pr }: { pr: ReviewPullRequest }) {
-  const stopWatch = useMutation(api.pullRequests.stopWatch);
+function WatchToggleButton({ pr }: { pr: ReviewPullRequest }) {
+  const setPrWatch = useSetPrWatch();
+  const label = `${prWatchActionLabel(pr.watching)} #${pr.prNumber}`;
   return (
     <button
       type="button"
-      onClick={() => {
-        stopWatch({ pullRequestId: pr._id }).catch(() => {
-          toast.error("Could not stop watching this pull request");
-        });
-      }}
-      aria-label={`Stop watching #${pr.prNumber}`}
-      title="The agent is watching this PR for checks, reviews and conflicts. Click to stop."
+      onClick={() => setPrWatch(pr._id, !pr.watching)}
+      aria-label={label}
+      aria-pressed={pr.watching}
+      title={label}
       className={ROW_ICON_BUTTON_CLASS}
     >
-      <IconEye size={14} />
+      {pr.watching ? <IconEye size={14} /> : <IconEyeOff size={14} />}
     </button>
   );
 }

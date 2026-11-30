@@ -9,6 +9,8 @@ import {
   ErrorBoundary,
 } from "@vvedantb/ui";
 import { IconX } from "@tabler/icons-react";
+import { formatForDisplay } from "@tanstack/react-hotkeys";
+import { useShortcutBinding } from "@/lib/hotkeys/useShortcut";
 import { AveStatePip } from "@/lib/components/ave/AveActiveDot";
 import { AveEyes } from "@/lib/components/ave/AveEyes";
 import { AveBadge } from "@/lib/components/ave/AveBadge";
@@ -52,6 +54,7 @@ export function AveLauncherButton({
   shouldIgnoreClick: () => boolean;
 }) {
   const stateLabelId = useId();
+  const hotkeyLabel = formatForDisplay(useShortcutBinding("toggleManagerAve"));
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -107,7 +110,7 @@ export function AveLauncherButton({
         </button>
       </TooltipTrigger>
       <TooltipContent side="left">
-        {isOpen ? "Close" : "Manager Ave"}
+        {`${isOpen ? "Close" : "Manager Ave"} (${hotkeyLabel})`}
       </TooltipContent>
     </Tooltip>
   );

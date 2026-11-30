@@ -1,6 +1,6 @@
 export {
   listForOwner,
-  stopWatch,
+  setWatch,
   listForOwnerInternal,
   taskRelatedPrLinksInternal,
   getByUrlInternal,

@@ -1,14 +1,14 @@
 import { useQueryState } from "nuqs";
 import {
-  STATS_ALL_APPS,
-  statsAppParser,
+  ALL_APPS,
+  appFilterParser,
   timeRangeParser,
 } from "@/lib/search-params";
 import { api } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { cn, CenteredSpinner, tokenTransition } from "@vvedantb/ui";
 import { m } from "motion/react";
-import { AppFilter } from "@/lib/components/analytics/AppFilter";
+import { AppFilter } from "@/lib/components/AppFilter";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 import { Kpi, KpiGroup } from "@/lib/components/analytics/Kpi";
 import { PRsOverTimeChart } from "@/lib/components/analytics/PRsOverTimeChart";
@@ -47,7 +47,7 @@ const HOURS_SAVED_PER_TASK = 2;
  */
 export function StatsClient() {
   const repos = useQuery(api.githubRepos.list, {});
-  const [app, setApp] = useQueryState("app", statsAppParser);
+  const [app, setApp] = useQueryState("app", appFilterParser);
   const [timeRange, setTimeRange] = useQueryState("range", timeRangeParser);
   const selectedRepo = repos?.find((repo) => repo._id === app);
   const repoIds =
@@ -109,7 +109,7 @@ export function StatsClient() {
       headerRight={
         <div className="flex items-center gap-2">
           <AppFilter
-            value={selectedRepo ? selectedRepo._id : STATS_ALL_APPS}
+            value={selectedRepo ? selectedRepo._id : ALL_APPS}
             onChange={(next) => {
               void setApp(next);
             }}

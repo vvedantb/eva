@@ -26,6 +26,7 @@ import { Route as GlobalSettingsRouteRouteImport } from './routes/_global/settin
 import { Route as GlobalStatsRouteImport } from './routes/_global/stats'
 import { Route as GlobalTestingRouteImport } from './routes/_global/testing'
 import { Route as GlobalTestingArenaRouteImport } from './routes/_global/testing-arena'
+import { Route as GlobalTodayRouteImport } from './routes/_global/today'
 import { Route as GlobalWhatsNewRouteImport } from './routes/_global/whats-new'
 import { Route as DevFeaturePreviewsRouteImport } from './routes/dev/feature-previews'
 import { Route as DevLandingDemosRouteImport } from './routes/dev/landing-demos'
@@ -237,6 +238,11 @@ const GlobalTestingRoute = GlobalTestingRouteImport.update({
 const GlobalTestingArenaRoute = GlobalTestingArenaRouteImport.update({
   id: '/testing-arena',
   path: '/testing-arena',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalTodayRoute = GlobalTodayRouteImport.update({
+  id: '/today',
+  path: '/today',
   getParentRoute: () => GlobalRoute,
 } as any)
 const GlobalWhatsNewRoute = GlobalWhatsNewRouteImport.update({
@@ -1006,6 +1012,7 @@ export interface FileRoutesByFullPath {
   '/stats': typeof GlobalStatsRoute
   '/testing': typeof GlobalTestingRoute
   '/testing-arena': typeof GlobalTestingArenaRoute
+  '/today': typeof GlobalTodayRoute
   '/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
@@ -1151,6 +1158,7 @@ export interface FileRoutesByTo {
   '/stats': typeof GlobalStatsRoute
   '/testing': typeof GlobalTestingRoute
   '/testing-arena': typeof GlobalTestingArenaRoute
+  '/today': typeof GlobalTodayRoute
   '/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
@@ -1276,6 +1284,7 @@ export interface FileRoutesById {
   '/_global/stats': typeof GlobalStatsRoute
   '/_global/testing': typeof GlobalTestingRoute
   '/_global/testing-arena': typeof GlobalTestingArenaRoute
+  '/_global/today': typeof GlobalTodayRoute
   '/_global/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
@@ -1424,6 +1433,7 @@ export interface FileRouteTypes {
     | '/stats'
     | '/testing'
     | '/testing-arena'
+    | '/today'
     | '/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
@@ -1569,6 +1579,7 @@ export interface FileRouteTypes {
     | '/stats'
     | '/testing'
     | '/testing-arena'
+    | '/today'
     | '/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
@@ -1693,6 +1704,7 @@ export interface FileRouteTypes {
     | '/_global/stats'
     | '/_global/testing'
     | '/_global/testing-arena'
+    | '/_global/today'
     | '/_global/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
@@ -1960,6 +1972,13 @@ declare module '@tanstack/react-router' {
       path: '/testing-arena'
       fullPath: '/testing-arena'
       preLoaderRoute: typeof GlobalTestingArenaRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/today': {
+      id: '/_global/today'
+      path: '/today'
+      fullPath: '/today'
+      preLoaderRoute: typeof GlobalTodayRouteImport
       parentRoute: typeof GlobalRoute
     }
     '/_global/whats-new': {
@@ -2929,6 +2948,7 @@ interface GlobalRouteChildren {
   GlobalStatsRoute: typeof GlobalStatsRoute
   GlobalTestingRoute: typeof GlobalTestingRoute
   GlobalTestingArenaRoute: typeof GlobalTestingArenaRoute
+  GlobalTodayRoute: typeof GlobalTodayRoute
   GlobalWhatsNewRoute: typeof GlobalWhatsNewRoute
   GlobalTeamsTeamIdRouteRoute: typeof GlobalTeamsTeamIdRouteRouteWithChildren
   GlobalArtifactsArtifactIdRoute: typeof GlobalArtifactsArtifactIdRoute
@@ -2951,6 +2971,7 @@ const GlobalRouteChildren: GlobalRouteChildren = {
   GlobalStatsRoute: GlobalStatsRoute,
   GlobalTestingRoute: GlobalTestingRoute,
   GlobalTestingArenaRoute: GlobalTestingArenaRoute,
+  GlobalTodayRoute: GlobalTodayRoute,
   GlobalWhatsNewRoute: GlobalWhatsNewRoute,
   GlobalTeamsTeamIdRouteRoute: GlobalTeamsTeamIdRouteRouteWithChildren,
   GlobalArtifactsArtifactIdRoute: GlobalArtifactsArtifactIdRoute,

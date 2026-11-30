@@ -164,6 +164,8 @@ export {
   isLivePrState,
   orderPrsLiveFirst,
   prStateLabel,
+  prWatchActionLabel,
+  prWatchErrorMessage,
   prStateTone,
   pullRequestRepoLabel,
   pullRequestsMenuLabel,
@@ -201,7 +203,11 @@ export {
   type ChatSourceLabelFields,
   type OwnerLabelKind,
 } from "./chatSourceLabel";
-export { standupEntryHeading, standupEntryTime } from "./standup";
+export {
+  mergeStandupTimelines,
+  standupEntryHeading,
+  standupEntryTime,
+} from "./standup";
 export {
   QUICK_TASK_FILTER_DEFAULTS,
   QUICK_TASK_LIST_DEFAULTS,

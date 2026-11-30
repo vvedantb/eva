@@ -37,6 +37,7 @@ import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useSearch } from "@/lib/contexts/SearchContext";
 import { isHomePath } from "@/lib/components/sidebar/homePaths";
 import { RAIL_SECTION_TILES } from "@/lib/components/sidebar/railSections";
+import { useStandupStatuses } from "@/lib/components/today/useAppStandups";
 import { railSectionFromPath } from "@/lib/components/sidebar/sidebarPanelState";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { repoSectionFromPath, repoSectionHref } from "@/lib/utils/repoUrl";
@@ -79,6 +80,15 @@ const RAIL_BADGE_LIVE_CLASS = cn(CORNER_BADGE_CLASS, "bg-success text-white");
 
 function InboxNeedsYouBadge() {
   return <UnreadCornerBadge count={useQuery(api.needsYou.list, {})?.length} />;
+}
+
+function TodayUnreadBadge() {
+  const repos = useQuery(api.githubRepos.list, {});
+  const statusOf = useStandupStatuses((repos ?? []).map((repo) => repo._id));
+  const unreadApps = (repos ?? []).filter(
+    (repo) => (statusOf(repo._id)?.unreadAt ?? null) !== null,
+  ).length;
+  return <UnreadCornerBadge count={unreadApps} />;
 }
 
 function AutomationsUnreadBadge() {
@@ -362,6 +372,11 @@ function RepoRailView({
               >
                 <Link to={`/${tile.section}`} onClick={onNavigate}>
                   <tile.icon size={22} className="shrink-0" />
+                  {tile.section === "today" ? (
+                    <ErrorBoundary>
+                      <TodayUnreadBadge />
+                    </ErrorBoundary>
+                  ) : null}
                 </Link>
               </Sidebar.RailItem>
             );

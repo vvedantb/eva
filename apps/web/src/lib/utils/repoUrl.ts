@@ -138,6 +138,7 @@ const RAIL_GLOBAL_SECTIONS = new Set([
   "reviews",
   "testing-arena",
   "stats",
+  "today",
 ]);
 
 /**

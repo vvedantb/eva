@@ -13,7 +13,14 @@ import {
   activePrChat,
   type PrOwnerRef,
 } from "./store";
-import { PR_WATCH_DEBOUNCE_MS } from "./watchEvaluate";
+import {
+  PR_WATCH_DEBOUNCE_MS,
+  prWatchEndedAlert,
+  prWatchEndValidator,
+  type PrWatchEnd,
+} from "./watchEvaluate";
+import { resolveChatParent } from "../_chat/chatParent";
+import { insertTurnFollowUp } from "../_messages/replies";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
 import { chatEntityKindValidator } from "../_validators/enums";
 
@@ -220,6 +227,24 @@ export const stopWatchForChat = internalMutation({
   },
 });
 
+async function postWatchEndedAlert(
+  ctx: MutationCtx,
+  row: Doc<"pullRequests">,
+  ended: PrWatchEnd,
+): Promise<void> {
+  const chat = await activePrChat(ctx, row.owner);
+  if (chat === null) return;
+  const parentId = await resolveChatParent(ctx.db, chat.kind, chat.id);
+  if (parentId === null) return;
+  await insertTurnFollowUp(ctx, {
+    parentId,
+    role: "assistant",
+    content: prWatchEndedAlert(row.prNumber, ended),
+    timestamp: Date.now(),
+    isSystemAlert: true,
+  });
+}
+
 /**
  * Takes the scheduled check, if it is still the current one, and returns what
  * the check action needs. Ends the watch when the PR or chat is gone.
@@ -279,9 +304,10 @@ export const claimCheck = internalMutation({
 });
 
 /**
- * Stores what a check found. Null ends the watch. Ignored when the watch was
- * stopped or restarted while the check ran. `retryInMs` schedules another
- * check after a failed read.
+ * Stores what a check found. Null ends the watch; with `ended`, the chat gets
+ * a system alert saying why, so the user knows to turn it back on. Ignored
+ * when the watch was stopped or restarted while the check ran. `retryInMs`
+ * schedules another check after a failed read.
  */
 export const recordCheck = internalMutation({
   args: {
@@ -289,9 +315,10 @@ export const recordCheck = internalMutation({
     startedAt: v.number(),
     next: v.union(prWatchValidator, v.null()),
     retryInMs: v.optional(v.number()),
+    ended: v.optional(prWatchEndValidator),
   },
   returns: v.null(),
-  handler: async (ctx, { pullRequestId, startedAt, next, retryInMs }) => {
+  handler: async (ctx, { pullRequestId, startedAt, next, retryInMs, ended }) => {
     const row = await ctx.db.get(pullRequestId);
     const current = row?.watch;
     if (!row || current === undefined || current.startedAt !== startedAt) {
@@ -299,6 +326,9 @@ export const recordCheck = internalMutation({
     }
     if (next === null) {
       await setPullRequestWatch(ctx, row._id, undefined);
+      if (ended !== undefined) {
+        await postWatchEndedAlert(ctx, row, ended);
+      }
       return null;
     }
     const stored = {
