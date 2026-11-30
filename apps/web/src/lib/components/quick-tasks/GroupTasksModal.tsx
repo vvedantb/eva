@@ -30,6 +30,7 @@ import {
   Spinner,
   useDragSensors,
   MarqueeOnHover,
+  TabsTransition,
 } from "@vvedantb/ui";
 import { ProjectStageBadge } from "@/lib/components/projects/ProjectPhaseBadge";
 import { useProjectListStatuses } from "@/lib/components/projects/useProjectStatus";
@@ -86,6 +87,8 @@ function SortableTaskItem({ task, index }: { task: Task; index: number }) {
     </div>
   );
 }
+
+const GROUP_TASK_TABS = ["new", "existing"];
 
 export function GroupTasksModal({
   isOpen,
@@ -235,53 +238,58 @@ export function GroupTasksModal({
               Existing Project
             </TabsTrigger>
           </TabsList>
-          <TabsContent value="new">
-            <div className="pt-2 space-y-1.5">
-              <label className="text-sm font-medium">Project title</label>
-              <Input
-                placeholder="e.g. Bug fixes, UI improvements..."
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                autoFocus
-              />
-            </div>
-          </TabsContent>
-          <TabsContent value="existing">
-            <div className="pt-2 space-y-2 max-h-80 overflow-y-auto">
-              {projects?.length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-4">
-                  No projects
-                </p>
-              )}
-              {projects?.map((project) => {
-                const stage = statuses?.get(project._id)?.stage;
-                return (
-                  <button
-                    key={project._id}
-                    type="button"
-                    onClick={() => setSelectedProjectId(project._id)}
-                    className={`w-full rounded-lg p-3 text-left transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35 ${
-                      selectedProjectId === project._id
-                        ? "ring-2 ring-primary bg-accent-soft"
-                        : "bg-surface-secondary hover:bg-surface-secondary/70"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 justify-between">
-                      <span className="text-sm font-medium truncate">
-                        {project.title}
-                      </span>
-                      {stage ? <ProjectStageBadge stage={stage} /> : null}
-                    </div>
-                    {project.description && (
-                      <p className="text-xs text-muted-foreground mt-1 line-clamp-1">
-                        {project.description}
-                      </p>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </TabsContent>
+          <TabsTransition value={activeTab} order={GROUP_TASK_TABS}>
+            {activeTab === "new" ? (
+              <TabsContent forceMount value="new">
+                <div className="pt-2 space-y-1.5">
+                  <label className="text-sm font-medium">Project title</label>
+                  <Input
+                    placeholder="e.g. Bug fixes, UI improvements..."
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    autoFocus
+                  />
+                </div>
+              </TabsContent>
+            ) : (
+              <TabsContent forceMount value="existing">
+                <div className="pt-2 space-y-2 max-h-80 overflow-y-auto">
+                  {projects?.length === 0 && (
+                    <p className="text-sm text-muted-foreground text-center py-4">
+                      No projects
+                    </p>
+                  )}
+                  {projects?.map((project) => {
+                    const stage = statuses?.get(project._id)?.stage;
+                    return (
+                      <button
+                        key={project._id}
+                        type="button"
+                        onClick={() => setSelectedProjectId(project._id)}
+                        className={`w-full rounded-lg p-3 text-left transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35 ${
+                          selectedProjectId === project._id
+                            ? "ring-2 ring-primary bg-accent-soft"
+                            : "bg-surface-secondary hover:bg-surface-secondary/70"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 justify-between">
+                          <span className="text-sm font-medium truncate">
+                            {project.title}
+                          </span>
+                          {stage ? <ProjectStageBadge stage={stage} /> : null}
+                        </div>
+                        {project.description && (
+                          <p className="text-xs text-muted-foreground mt-1 line-clamp-1">
+                            {project.description}
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </TabsContent>
+            )}
+          </TabsTransition>
         </Tabs>
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>

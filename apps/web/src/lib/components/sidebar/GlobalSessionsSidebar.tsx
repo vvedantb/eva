@@ -1,15 +1,10 @@
 import { useQueries } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { perRepoQueryCache, sessionListEntries } from "@eva/shared";
+import { perRepoQueryCache, sessionListEntries, ARCHIVE_LIST_MODES } from "@eva/shared";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import {
-  CenteredSpinner,
-  tokenTransition,
-  useRequestConfirm,
-} from "@vvedantb/ui";
-import { AnimatePresence, m } from "motion/react";
+import { CenteredSpinner, useRequestConfirm, TabsTransition } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
 import { LinkedSessionGroupSection } from "@/lib/components/sidebar/_components/LinkedSessionGroupSection";
 import { ListModeTabs } from "@/lib/components/ListModeTabs";
@@ -135,70 +130,62 @@ export function GlobalSessionsSidebar({
           <ListModeTabs mode={listMode} onChange={setListMode} />
         </div>
         <div>
-          <AnimatePresence mode="wait" initial={false}>
-            <m.div
-              key={listMode}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={tokenTransition.fast}
-            >
-              {orderedEntries === undefined ? (
-                <CenteredSpinner
-                  label="Loading sessions"
-                  className="min-h-48"
-                />
-              ) : orderedEntries.length === 0 ? (
-                <div className="px-3 py-8 text-center">
-                  <p className="text-sm font-medium text-foreground">
-                    No apps yet
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Connect a codebase from Home.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {orderedEntries.map((entry) =>
-                    entry.kind === "group" ? (
-                      <LinkedSessionGroupSection
-                        key={entry._id}
-                        group={entry.group}
-                        open={linkedGroupOpen.storedOpen(entry._id) ?? true}
-                        onOpenChange={(open) => {
-                          linkedGroupOpen.setGroupOpen(entry._id, open);
-                        }}
-                        pathname={pathname}
-                        listMode={listMode}
-                        onNavigate={onNavigate}
-                        sessionSortOrder={settings.sessionSortOrder}
-                        sessionPreviewCount={settings.sessionPreviewCount}
-                        onRenameRequest={onRenameRequest}
-                        onArchiveRequest={onArchiveRequest}
-                      />
-                    ) : (
-                      <GlobalSessionGroup
-                        key={entry._id}
-                        repo={entry.repo}
-                        pathname={pathname}
-                        sessions={entry.sessions}
-                        open={isGroupOpen(entry.repo)}
-                        onOpenChange={(open) => {
-                          setGroupOpen(entry.repo._id, open);
-                        }}
-                        onNavigate={onNavigate}
-                        sessionSortOrder={settings.sessionSortOrder}
-                        sessionPreviewCount={settings.sessionPreviewCount}
-                        listMode={listMode}
-                        onRenameRequest={onRenameRequest}
-                        onArchiveRequest={onArchiveRequest}
-                      />
-                    ),
-                  )}
-                </div>
-              )}
-            </m.div>
-          </AnimatePresence>
+          <TabsTransition value={listMode} order={ARCHIVE_LIST_MODES}>
+            {orderedEntries === undefined ? (
+              <CenteredSpinner
+                label="Loading sessions"
+                className="min-h-48"
+              />
+            ) : orderedEntries.length === 0 ? (
+              <div className="px-3 py-8 text-center">
+                <p className="text-sm font-medium text-foreground">
+                  No apps yet
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Connect a codebase from Home.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {orderedEntries.map((entry) =>
+                  entry.kind === "group" ? (
+                    <LinkedSessionGroupSection
+                      key={entry._id}
+                      group={entry.group}
+                      open={linkedGroupOpen.storedOpen(entry._id) ?? true}
+                      onOpenChange={(open) => {
+                        linkedGroupOpen.setGroupOpen(entry._id, open);
+                      }}
+                      pathname={pathname}
+                      listMode={listMode}
+                      onNavigate={onNavigate}
+                      sessionSortOrder={settings.sessionSortOrder}
+                      sessionPreviewCount={settings.sessionPreviewCount}
+                      onRenameRequest={onRenameRequest}
+                      onArchiveRequest={onArchiveRequest}
+                    />
+                  ) : (
+                    <GlobalSessionGroup
+                      key={entry._id}
+                      repo={entry.repo}
+                      pathname={pathname}
+                      sessions={entry.sessions}
+                      open={isGroupOpen(entry.repo)}
+                      onOpenChange={(open) => {
+                        setGroupOpen(entry.repo._id, open);
+                      }}
+                      onNavigate={onNavigate}
+                      sessionSortOrder={settings.sessionSortOrder}
+                      sessionPreviewCount={settings.sessionPreviewCount}
+                      listMode={listMode}
+                      onRenameRequest={onRenameRequest}
+                      onArchiveRequest={onArchiveRequest}
+                    />
+                  ),
+                )}
+              </div>
+            )}
+          </TabsTransition>
         </div>
       </div>
 
