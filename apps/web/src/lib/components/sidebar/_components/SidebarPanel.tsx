@@ -1,4 +1,4 @@
-import { Sidebar } from "@vvedantb/ui";
+import { cn, Sidebar } from "@vvedantb/ui";
 import { type RefCallback } from "react";
 import { OnlineTeamAvatars } from "@/lib/components/sidebar/TeamMembers";
 import { ContextSidebarHeaderActionProvider } from "@/lib/components/sidebar/ContextSidebarHeaderAction";
@@ -63,7 +63,10 @@ export function SidebarPanel({
 
             <nav
               ref={scrollRef}
-              className="scrollbar scroll-fade flex min-h-0 flex-1 flex-col justify-between overflow-y-auto px-2 pb-2 pt-1.5 max-md:overscroll-y-contain"
+              className={cn(
+                "scrollbar scroll-fade flex min-h-0 flex-1 flex-col justify-between overflow-y-auto px-2 max-md:overscroll-y-contain",
+                flags.isSourceListHeader ? "pb-2 pt-1.5" : "py-2",
+              )}
             >
               <div
                 className={
