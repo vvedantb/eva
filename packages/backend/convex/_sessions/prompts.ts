@@ -33,7 +33,7 @@ export interface ChatRuntimeFacts {
   prWatchEnabled?: boolean;
 }
 
-const PR_WATCH_INSTRUCTION = ` \`watch_pull_request\` after a PR is opened or pushed, so Eva wakes this chat when its checks fail or pass, a reviewer comments, or it conflicts (\`unwatch_pull_request\` stops it);`;
+const PR_WATCH_INSTRUCTION = ` Eva watches each PR linked to this chat from the moment it opens and wakes this chat when its checks fail or pass, a reviewer or review bot comments, or it conflicts; \`watch_pull_request\` restarts an ended watch and \`unwatch_pull_request\` stops it;`;
 
 const ASK_TEAMMATES_INSTRUCTION = `
 - Design / product / role questions: call \`list_work_profiles\` then \`ask_teammate\` with \`context\` (what we are building, why this call matters, constraints). Do not dump those only in this chat. The tool is non-blocking — finish the turn after asking.`;

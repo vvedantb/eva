@@ -3,17 +3,17 @@ import { v, type Infer } from "convex/values";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { isEntityArchived, isEntityDeleted } from "../numId";
-import { isSessionArchived } from "../_sessions/archive";
 import { prWatchValidator } from "../validators";
 import { isLivePrState } from "@eva/shared";
 import {
   listOwnerPullRequests,
   findPullRequestByUrl,
   setPullRequestWatch,
+  startPullRequestWatch,
+  activePrChat,
   type PrOwnerRef,
 } from "./store";
-import { newPrWatch, PR_WATCH_DEBOUNCE_MS } from "./watchEvaluate";
+import { PR_WATCH_DEBOUNCE_MS } from "./watchEvaluate";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
 import { chatEntityKindValidator } from "../_validators/enums";
 
@@ -183,18 +183,13 @@ export const startWatch = internalMutation({
         error: `Pull request #${row.prNumber} is ${row.state}; there is nothing to watch.`,
       };
     }
-    const fresh = newPrWatch(Date.now());
     if (row.watch === undefined) {
-      await setPullRequestWatch(ctx, row._id, fresh);
-      await ctx.scheduler.runAfter(
-        0,
-        internal._pullRequests.watchCheck.check,
-        { pullRequestId: row._id, checkAt: fresh.startedAt },
-      );
+      await startPullRequestWatch(ctx, row._id);
     } else {
       await setPullRequestWatch(ctx, row._id, {
         ...row.watch,
         commentWakes: 0,
+        botWakes: 0,
       });
     }
     return { ok: true, prUrl: row.prUrl, prNumber: row.prNumber };
@@ -225,43 +220,6 @@ export const stopWatchForChat = internalMutation({
   },
 });
 
-async function wakeTarget(
-  ctx: MutationCtx,
-  row: Doc<"pullRequests">,
-): Promise<{
-  kind: "session" | "task" | "project";
-  id: string;
-  clerkUserId: string;
-} | null> {
-  const owner = row.owner;
-  const clerkIdOf = async (userId: Doc<"users">["_id"]) =>
-    (await ctx.db.get(userId))?.clerkId ?? null;
-
-  if (owner.kind === "session") {
-    const session = await ctx.db.get(owner.sessionId);
-    if (!session || isSessionArchived(session) || isEntityDeleted(session)) {
-      return null;
-    }
-    const clerkUserId = await clerkIdOf(session.userId);
-    if (clerkUserId === null) return null;
-    return { kind: "session", id: session._id, clerkUserId };
-  }
-  if (owner.kind === "task") {
-    const task = await ctx.db.get(owner.taskId);
-    if (!task || isEntityArchived(task)) return null;
-    const clerkUserId = await clerkIdOf(task.createdBy);
-    return clerkUserId === null
-      ? null
-      : { kind: "task", id: task._id, clerkUserId };
-  }
-  const project = await ctx.db.get(owner.projectId);
-  if (!project || isEntityArchived(project)) return null;
-  const clerkUserId = await clerkIdOf(project.userId);
-  return clerkUserId === null
-    ? null
-    : { kind: "project", id: project._id, clerkUserId };
-}
-
 /**
  * Takes the scheduled check, if it is still the current one, and returns what
  * the check action needs. Ends the watch when the PR or chat is gone.
@@ -281,7 +239,6 @@ export const claimCheck = internalMutation({
       target: v.object({
         kind: chatEntityKindValidator,
         id: v.string(),
-        chat: v.optional(v.string()),
         clerkUserId: v.string(),
       }),
     }),
@@ -295,8 +252,14 @@ export const claimCheck = internalMutation({
       watch.headSha === undefined && checkAt === watch.startedAt;
     if (!debounced && !baseline) return null;
     const repo = await ctx.db.get(row.repoId);
-    const target = await wakeTarget(ctx, row);
-    if (!isLivePrState(row.state) || repo === null || target === null) {
+    const chat = await activePrChat(ctx, row.owner);
+    const clerkUserId = chat?.user.clerkId;
+    if (
+      !isLivePrState(row.state) ||
+      repo === null ||
+      chat === null ||
+      clerkUserId === undefined
+    ) {
       await setPullRequestWatch(ctx, row._id, undefined);
       return null;
     }
@@ -310,7 +273,7 @@ export const claimCheck = internalMutation({
       owner: repo.owner,
       name: repo.name,
       installationId: repo.installationId,
-      target,
+      target: { kind: chat.kind, id: chat.id, clerkUserId },
     };
   },
 });

@@ -22,7 +22,11 @@ import {
   taskBranchName,
 } from "../_git/branchNames";
 import { extractPrNumber } from "../_github/prUrl";
-import { isEntityArchived } from "../numId";
+import { isEntityArchived, isEntityDeleted } from "../numId";
+import { internal } from "../_generated/api";
+import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
+import { isSessionArchived } from "../_sessions/archive";
+import { newPrWatch } from "./watchEvaluate";
 import {
   schedulePrLifecycleActions,
   type PrLifecycleTransition,
@@ -450,9 +454,56 @@ export async function recordPullRequest(
       createdAt: now,
       updatedAt: now,
     });
+    if (isLivePrState(args.state)) {
+      const chat = await activePrChat(ctx, args.owner);
+      if (chat !== null && resolveExperimentalFlags(chat.user).prWatch) {
+        await startPullRequestWatch(ctx, id);
+      }
+    }
   }
   await syncOwnerPrSummary(ctx, ownerRef(owner));
   return await ctx.db.get(id);
+}
+
+/**
+ * Starts a fresh watch and its baseline read. The baseline is keyed by
+ * `startedAt`, outside the debounce, so a webhook meanwhile cannot cancel it.
+ */
+export async function startPullRequestWatch(
+  ctx: MutationCtx,
+  pullRequestId: Id<"pullRequests">,
+): Promise<void> {
+  const fresh = newPrWatch(Date.now());
+  await setPullRequestWatch(ctx, pullRequestId, fresh);
+  await ctx.scheduler.runAfter(0, internal._pullRequests.watchCheck.check, {
+    pullRequestId,
+    checkAt: fresh.startedAt,
+  });
+}
+
+/** The chat that holds a PR and its user, or null when it is archived or gone. */
+export async function activePrChat(
+  ctx: MutationCtx,
+  owner: PrOwner,
+): Promise<{ kind: ChatEntityKind; id: string; user: Doc<"users"> } | null> {
+  if (owner.kind === "session") {
+    const session = await ctx.db.get(owner.sessionId);
+    if (!session || isSessionArchived(session) || isEntityDeleted(session)) {
+      return null;
+    }
+    const user = await ctx.db.get(session.userId);
+    return user === null ? null : { kind: "session", id: session._id, user };
+  }
+  if (owner.kind === "task") {
+    const task = await ctx.db.get(owner.taskId);
+    if (!task || isEntityArchived(task)) return null;
+    const user = await ctx.db.get(task.createdBy);
+    return user === null ? null : { kind: "task", id: task._id, user };
+  }
+  const project = await ctx.db.get(owner.projectId);
+  if (!project || isEntityArchived(project)) return null;
+  const user = await ctx.db.get(project.userId);
+  return user === null ? null : { kind: "project", id: project._id, user };
 }
 
 /** Patches one row's state (and optional webhook detail), then the summary. */
