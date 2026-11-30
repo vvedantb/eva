@@ -58,7 +58,6 @@ export interface RepoInfo {
   name: string;
   rootDirectory: string | null;
   mcpRootPrompt: string | null;
-  /** Hidden in Eva: never offered or matched by name. */
   hidden: boolean;
 }
 
@@ -186,8 +185,7 @@ const ROOT_APP_ALIASES = new Set([ROOT_APP_LABEL, "root", ".", "/"]);
 /** Shared `.describe()` text for every MCP tool's `app` parameter. */
 export const APP_PARAM_DESCRIPTION = `App within a monorepo: its rootDirectory or last segment (e.g. "web"), or "${ROOT_APP_LABEL}" when the repo root is listed. Required when a repo has multiple apps.`;
 
-/** The `app` value that selects this entry; the one error messages list. */
-function appLabel(repo: RepoInfo): string {
+function selectableAppValue(repo: RepoInfo): string {
   return repo.rootDirectory ?? ROOT_APP_LABEL;
 }
 
@@ -228,13 +226,13 @@ export function matchRepoByName(
   } else if (normalizedApp) {
     repo = nameMatches.find((r) => appMatches(r, normalizedApp));
     if (!repo) {
-      const apps = nameMatches.map(appLabel).join(", ");
+      const apps = nameMatches.map(selectableAppValue).join(", ");
       return toolErrorResult(
         `Multiple apps found for "${repoName}" but none matched app "${app}". Available apps: ${apps}`,
       );
     }
   } else {
-    const apps = nameMatches.map(appLabel).join(", ");
+    const apps = nameMatches.map(selectableAppValue).join(", ");
     return toolErrorResult(
       `Multiple apps found for "${repoName}". Specify the "app" parameter to disambiguate. Available apps: ${apps}`,
     );
