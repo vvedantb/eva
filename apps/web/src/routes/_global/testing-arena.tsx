@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { RailSectionEmptyState } from "@/lib/components/sidebar/RailSectionEmptyState";
+import { CodebasePicker } from "@/lib/components/CodebasePicker";
+import { repoHref } from "@/lib/utils/repoUrl";
 
 export const Route = createFileRoute("/_global/testing-arena")({
   staticData: { title: "Testing Arena" },
@@ -7,5 +8,11 @@ export const Route = createFileRoute("/_global/testing-arena")({
 });
 
 function TestingArenaGlobalPage() {
-  return <RailSectionEmptyState section="testing-arena" />;
+  return (
+    <CodebasePicker
+      hrefFor={(repo) =>
+        `${repoHref(repo.owner, repo.name, repo.rootDirectory)}/testing-arena`
+      }
+    />
+  );
 }

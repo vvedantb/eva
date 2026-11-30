@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { RailSectionEmptyState } from "@/lib/components/sidebar/RailSectionEmptyState";
+import { CodebasePicker } from "@/lib/components/CodebasePicker";
+import { repoHref } from "@/lib/utils/repoUrl";
 
 export const Route = createFileRoute("/_global/docs")({
   staticData: { title: "Documents" },
@@ -7,5 +8,11 @@ export const Route = createFileRoute("/_global/docs")({
 });
 
 function DocsGlobalPage() {
-  return <RailSectionEmptyState section="docs" />;
+  return (
+    <CodebasePicker
+      hrefFor={(repo) =>
+        `${repoHref(repo.owner, repo.name, repo.rootDirectory)}/docs`
+      }
+    />
+  );
 }

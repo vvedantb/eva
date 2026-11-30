@@ -14,7 +14,11 @@ import {
   repoBasePaths,
   repoSubPathMatches,
 } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
+import {
+  githubRepoPrimaryApp,
+  repoDisplayLabel,
+  type RepoWithLogo,
+} from "@/lib/utils/repoGrouping";
 import {
   PrRenameDialog,
   type PrToRename,
@@ -44,7 +48,7 @@ export function ReviewsRepoGroup({
   onOpenChange,
   onNavigate,
 }: ReviewsRepoGroupProps) {
-  const repo = apps.find((app) => !app.rootDirectory) ?? apps[0];
+  const repo = githubRepoPrimaryApp(apps);
   const repoId = repo._id;
   const basePath = repoBasePaths(repo)[0];
   const listPullRequests = useAction(api.github.listPullRequests);

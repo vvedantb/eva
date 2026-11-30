@@ -10,16 +10,7 @@ import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGr
 import { railSectionLabel } from "@/lib/components/sidebar/railSections";
 import type { RailSection } from "@/lib/components/sidebar/sidebarPanelState";
 import { pullRequestListStateParser } from "@/lib/search-params";
-import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
-
-function groupByGithubRepo(repos: RepoWithLogo[]): RepoWithLogo[][] {
-  const groups = new Map<string, RepoWithLogo[]>();
-  for (const repo of repos) {
-    const key = `${repo.owner}/${repo.name}`;
-    groups.set(key, [...(groups.get(key) ?? []), repo]);
-  }
-  return [...groups.values()];
-}
+import { groupByGithubRepo } from "@/lib/utils/repoGrouping";
 
 interface RailSectionSidebarProps {
   section: RailSection;
@@ -29,9 +20,8 @@ interface RailSectionSidebarProps {
 
 /**
  * Cross-repo list for a rail section (Documents, Reviews, Testing Arena):
- * every app as a collapsible group, like the Sessions sidebar. The app in the
- * URL starts open (the first app on the landing page); the rest remember what
- * the user chose.
+ * every app as a collapsible group, like the Sessions sidebar. Only the app
+ * in the URL starts open; the rest remember what the user chose.
  */
 export function RailSectionSidebar({
   section,
@@ -39,12 +29,10 @@ export function RailSectionSidebar({
   onNavigate,
 }: RailSectionSidebarProps) {
   const repos = useQuery(api.githubRepos.list, {});
-  const onLanding = pathname === `/${section}`;
   const { isGroupOpen, setGroupOpen } = useSidebarAppGroupOpen(pathname, {
     storageKey: `eva:${section}-app-groups-open:v1`,
     sectionSegment: `/${section}`,
     repos,
-    defaultOpenId: onLanding ? repos?.[0]?._id : undefined,
   });
   const [listState, setListState] = useQueryState(
     "prState",
