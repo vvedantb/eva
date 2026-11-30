@@ -665,13 +665,13 @@ Buy-in for Vercel Sandbox for Eva and Claude usage for Bee, and setting everyone
 Projects and automations came later, but they're built out of quick tasks and sessions, not alongside them.
 So we've never needed a third idea, and everything since has built on these two.`,
 
-  "annual-b05-q2": `So chapter two is where a lot of extra features got bolted on, to make Eva multi-player.
+  "annual-b05-q2": `So April to June is where a lot of extra features got bolted on, to make Eva multi-player.
 → Documents got comments, suggested edits and version history, so people could work on the same thing together.
 → Then the projects roadmap, so a sequence of work becomes one thing you can see.
 → And Testing Arena opened up to everyone, so trying out a change stopped being a developer-only thing.
-Some of that was bolted on fast, and chapter three is where that bill came due.`,
+And some of that was bolted on fast.`,
 
-  "annual-b06-q3": `So chapter three, July to September, was the clean-up: finding the slop that had piled up and making the product dependable.
+  "annual-b06-q3": `So July to September was the clean-up: finding the slop that had piled up and making the product dependable.
 → July was almost all the sandbox cutover.
 We'd been in the cloud since March; this swapped the engine under every workspace, from Daytona to Vercel, which I'll take apart phase by phase later.
 → August: durable turns, so a long run survives an interruption instead of stalling, plus security work and the design system the interface now sits on.

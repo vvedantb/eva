@@ -97,13 +97,13 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
   },
   {
     id: "annual-b05-q2",
-    title: "Chapter two: work together",
+    title: "Work together",
     Component: AnnualQ2,
     steps: 3,
   },
   {
     id: "annual-b06-q3",
-    title: "Chapter three: make it dependable",
+    title: "Make it dependable",
     Component: AnnualQ3,
     steps: 3,
   },
