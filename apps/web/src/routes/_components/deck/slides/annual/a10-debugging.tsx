@@ -13,7 +13,7 @@ import {
   MaskedText,
   Sheen,
 } from "../../_components/motion";
-import { MoA3DebugClosing, MoA3DebugPager } from "../_parts/MoA3DebugClose";
+import { MoA3DebugClosing } from "../_parts/MoA3DebugClose";
 
 interface Case {
   date: string;
@@ -97,7 +97,7 @@ function CaseLine({
 function CaseView({ item }: { item: Case }) {
   return (
     <m.div
-      className="absolute inset-0 flex flex-col items-center justify-center"
+      className="flex flex-col items-center"
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0, transition: ENTER }}
       exit={{ opacity: 0, y: -10, transition: EXIT }}
@@ -114,7 +114,7 @@ function CaseView({ item }: { item: Case }) {
       <CaseLine
         label="Symptom"
         text={item.symptom}
-        textClass="text-2xl text-white/60"
+        textClass="text-xl text-white/60"
         delay={0.5}
       />
       <CaseLink delay={0.8} />
@@ -122,7 +122,7 @@ function CaseView({ item }: { item: Case }) {
         <CaseLine
           label="Cause"
           text={item.cause}
-          textClass="text-2xl font-medium text-white/95"
+          textClass="text-xl font-medium text-white/95"
           delay={1.1}
         />
       </Sheen>
@@ -130,7 +130,7 @@ function CaseView({ item }: { item: Case }) {
       <CaseLine
         label="Fix"
         text={item.fix}
-        textClass="text-xl text-white/70"
+        textClass="text-lg text-white/70"
         delay={1.75}
       />
     </m.div>
@@ -139,7 +139,6 @@ function CaseView({ item }: { item: Case }) {
 
 export function AnnualDebugging() {
   const step = useDeckStep();
-  const item = CASES.at(step);
 
   return (
     <Shell className="py-12">
@@ -147,21 +146,21 @@ export function AnnualDebugging() {
         <Title size="md">Symptom, cause, then a test</Title>
       </Reveal>
 
-      <div className="relative mt-20 h-[340px] w-full">
-        <AnimatePresence>
-          {item ? (
-            <CaseView key={item.date} item={item} />
-          ) : (
-            <MoA3DebugClosing key="closing" />
-          )}
-        </AnimatePresence>
+      <div className="mt-14 grid w-full grid-cols-3 gap-10">
+        {CASES.map((item, index) => (
+          <div key={item.date} className="min-h-[300px]">
+            <AnimatePresence>
+              {step >= index ? <CaseView item={item} /> : null}
+            </AnimatePresence>
+          </div>
+        ))}
       </div>
 
-      <MoA3DebugPager
-        count={CASES.length}
-        step={step}
-        visible={item !== undefined}
-      />
+      <div className="relative mt-6 h-[160px] w-full">
+        <AnimatePresence>
+          {step >= CASES.length ? <MoA3DebugClosing /> : null}
+        </AnimatePresence>
+      </div>
     </Shell>
   );
 }

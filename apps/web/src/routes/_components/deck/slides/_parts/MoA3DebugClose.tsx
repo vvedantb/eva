@@ -4,7 +4,6 @@ import {
   DUR,
   EASE,
   MaskedText,
-  SETTLE,
 } from "../../_components/motion";
 import { MoA3AccentRoll } from "./MoA3AccentRoll";
 
@@ -60,48 +59,6 @@ export function MoA3DebugClosing() {
           transition={{ duration: 1.3, ease: EASE.expo, delay: 1.2 }}
         />
       </div>
-    </m.div>
-  );
-}
-
-const SLOT = 30;
-const PILL = 24;
-
-export function MoA3DebugPager({
-  count,
-  step,
-  visible,
-}: {
-  count: number;
-  step: number;
-  visible: boolean;
-}) {
-  const at = Math.min(step, count - 1);
-  return (
-    <m.div
-      className="relative mx-auto mt-6 h-1.5"
-      style={{ width: SLOT * count }}
-      animate={{ opacity: visible ? 1 : 0 }}
-      transition={{ duration: DUR.base, ease: EASE.out }}
-    >
-      {Array.from({ length: count }, (_, index) => (
-        <span
-          key={index}
-          className="absolute top-0 h-1.5 w-2 -translate-x-1/2 rounded-full bg-white/[0.18]"
-          style={{ left: index * SLOT + SLOT / 2 }}
-        />
-      ))}
-      <m.span
-        className="absolute top-0 h-1.5 rounded-full"
-        style={{
-          left: (SLOT - PILL) / 2,
-          width: PILL,
-          background: BRAND_GRADIENT,
-        }}
-        initial={false}
-        animate={{ x: at * SLOT }}
-        transition={SETTLE}
-      />
     </m.div>
   );
 }
