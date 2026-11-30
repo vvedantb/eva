@@ -10,15 +10,15 @@ import { MaskedText } from "../../_components/motion";
 const LABEL = "text-sm font-semibold tracking-[0.14em] text-white/45 uppercase";
 
 /**
- * apps/mobile git history, 2026. The first commit is 7 November. The Android
+ * apps/mobile git history, 2026. The first commit is 7 November (day 1). The Android
  * GitHub Releases workflow lands on 8 November, the phone UI matching the web
  * on 10 November (#1185) and the first commit tagged [release] on 12 November.
  */
 const MILESTONES: readonly { date: string; text: string }[] = [
-  { date: "7 Nov", text: "First commit" },
-  { date: "8 Nov", text: "Android builds ship from GitHub" },
-  { date: "10 Nov", text: "Looks like the web app, light and dark" },
-  { date: "12 Nov", text: "First release to phones" },
+  { date: "Day 1", text: "First commit" },
+  { date: "Day 2", text: "Android builds ship from GitHub" },
+  { date: "Day 4", text: "Looks like the web app, light and dark" },
+  { date: "Day 6", text: "First release to phones" },
 ];
 
 /** `apps/mobile` on 30 November 2026: .ts and .tsx files outside node_modules. */

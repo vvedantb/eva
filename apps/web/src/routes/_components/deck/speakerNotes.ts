@@ -623,9 +623,9 @@ I still read the plans, ask the questions, make the calls and pick which ideas s
 So I can't imagine going back.`,
 
   "annual-g15-phone-app": `So I built the phone app with AI, and it came together fast.
-→ First commit was 7 November, and Android builds were shipping from GitHub the next day.
-→ By 10 November it looked like the web app, in light and dark.
-→ And 12 November was the first release to phones, five days after the first commit.
+→ Day 1 was the first commit, and by day 2 Android builds were shipping from GitHub.
+→ By day 4 it looked like the web app, in light and dark.
+→ And day 6 was the first release to phones.
 → It's about 24,000 lines across 144 files, and it runs on the same backend as the web app.`,
 
   "annual-g14-one-of-everything": `So the last few weeks went on cutting Eva down to one of everything.
