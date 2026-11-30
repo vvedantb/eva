@@ -7,6 +7,7 @@ import {
   DropdownMenuRadioItem,
 } from "@vvedantb/ui";
 import { IconApps } from "@tabler/icons-react";
+import { AppLogo } from "@/lib/components/AppLogo";
 import { STATS_ALL_APPS } from "@/lib/search-params";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
@@ -27,7 +28,11 @@ export function AppFilter({ value, onChange, repos }: AppFilterProps) {
           size="sm"
           className="max-w-[160px] sm:max-w-[220px]"
         >
-          <IconApps size={14} />
+          {selected ? (
+            <AppLogo repo={selected} size={14} />
+          ) : (
+            <IconApps size={14} />
+          )}
           <span className="truncate">
             {selected ? repoDisplayLabel(selected) : "All apps"}
           </span>
@@ -38,11 +43,17 @@ export function AppFilter({ value, onChange, repos }: AppFilterProps) {
           value={selected ? selected._id : STATS_ALL_APPS}
           onValueChange={onChange}
         >
-          <DropdownMenuRadioItem value={STATS_ALL_APPS}>
+          <DropdownMenuRadioItem value={STATS_ALL_APPS} className="gap-2">
+            <IconApps size={16} className="text-muted-foreground" />
             All apps
           </DropdownMenuRadioItem>
           {repos.map((repo) => (
-            <DropdownMenuRadioItem key={repo._id} value={repo._id}>
+            <DropdownMenuRadioItem
+              key={repo._id}
+              value={repo._id}
+              className="gap-2"
+            >
+              <AppLogo repo={repo} size={16} />
               {repoDisplayLabel(repo)}
             </DropdownMenuRadioItem>
           ))}

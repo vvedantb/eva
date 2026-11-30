@@ -7,12 +7,12 @@ import {
   CollapsibleTrigger,
 } from "@vvedantb/ui";
 import { IconChevronDown } from "@tabler/icons-react";
-import { RepoLogo } from "@/lib/components/RepoLogo";
+import { AppLogo } from "@/lib/components/AppLogo";
 import { SessionListShowMore } from "@/lib/components/sidebar/_components/SessionListShowMore";
 import { previewSessions } from "@/lib/components/sidebar/_utils/sessionListPreview";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import { SESSIONS_ROW_X } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
-import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 interface RepoSectionGroupProps {
   repos: readonly RepoWithLogo[];
@@ -55,17 +55,7 @@ export function RepoSectionGroup({
           >
             <span className="flex shrink-0 items-center gap-0.5">
               {repos.map((repo) => (
-                <RepoLogo
-                  key={repo._id}
-                  logoUrl={repo.logoUrl}
-                  size={18}
-                  fallback={
-                    // design-check-ignore-next-line — 18px logo tile; no radius token is this small
-                    <span className="flex size-[18px] items-center justify-center rounded-sm bg-surface-secondary text-3xs font-semibold text-muted-foreground">
-                      {repoDisplayLabel(repo).charAt(0).toUpperCase()}
-                    </span>
-                  }
-                />
+                <AppLogo key={repo._id} repo={repo} />
               ))}
             </span>
             <span className="flex min-w-0 items-center gap-1.5">
