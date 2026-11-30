@@ -458,12 +458,12 @@ The custom rules only existed where an off-the-shelf rule couldn't say what I wa
 → And the written rules: unsafe type shortcuts and certain React patterns are banned, data's checked at the edge, and every change needs a type check and release notes.
 → So a test that's permanently red is a broken test, cos once people stop reading the results, the tests protect nothing.`,
 
-  "a13-people": `So every incident here was found by a colleague, not by a test, and each one changed how I work.
-In August a colleague's session sat on Working for two hours with their messages unanswered.
+  "a13-people": `So every incident here was found by a coworker, not by a test, and each one changed how I work.
+In August a coworker's session sat on Working for two hours with their messages unanswered.
 A stuck runner was holding the lock to start a new one, while the watchdog kept extending its own deadline.
-→ In September two of a colleague's messages were dropped, cos a fix had landed on sessions only and not on the other chat screens.
+→ In September two of a coworker's messages were dropped, cos a fix had landed on sessions only and not on the other chat screens.
 So "chat is one surface", sessions, quick tasks and projects sharing the same chat, was written into the repo.
-→ Also in August, the design tooling didn't survive a workspace resume, and that was found in a colleague's own session.
+→ Also in August, the design tooling didn't survive a workspace resume, and that was found in a coworker's own session.
 → Each one got fixed, pinned with a test, and written down.
 And those standards are written for people and for agents: repo rules, guides for the interface, the data layer and security, and release notes on every change.`,
 
