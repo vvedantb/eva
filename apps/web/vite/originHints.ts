@@ -1,3 +1,8 @@
+import {
+  buildClerkJSScriptAttributes,
+  clerkJSScriptUrl,
+  clerkUIScriptUrl,
+} from "@clerk/react/internal";
 import type { Plugin } from "vite";
 
 const PLACEHOLDER = "<!-- origin-hints -->";
@@ -18,14 +23,10 @@ function originOf(url: string): string | undefined {
   }
 }
 
-function clerkFrontendOrigin(publishableKey: string): string | undefined {
-  const encoded = publishableKey.replace(/^pk_(test|live)_/, "");
-  if (encoded === publishableKey) return undefined;
-  const host = Buffer.from(encoded, "base64")
-    .toString("utf8")
-    .replace(/\$$/, "");
-  if (!/^[a-z0-9.-]+$/i.test(host)) return undefined;
-  return `https://${host}`;
+function attributes(values: Record<string, string>): string {
+  return Object.entries(values)
+    .map(([name, value]) => `${name}="${value}"`)
+    .join(" ");
 }
 
 /**
@@ -36,6 +37,11 @@ function clerkFrontendOrigin(publishableKey: string): string | undefined {
  * a deployment moves — and a preconnect to an origin the page never contacts is
  * a wasted TLS handshake, not a no-op. Fonts stay hardcoded in `index.html`
  * because those origins are the same everywhere.
+ *
+ * It also starts the Clerk JS and Clerk UI scripts from the HTML. Without
+ * them, `ClerkProvider` requests them one after the other, after the app
+ * bundle runs. The Clerk loader reuses a tag with `data-clerk-js-script` or
+ * `data-clerk-ui-script`, so each file still downloads once.
  */
 export function originHints(): Plugin {
   let env: Record<string, string> = {};
@@ -53,20 +59,34 @@ export function originHints(): Plugin {
       }
 
       const convexUrl = stringEnv(env, "VITE_CONVEX_URL");
-      const clerkKey = stringEnv(env, "VITE_CLERK_PUBLISHABLE_KEY");
+      const publishableKey = stringEnv(env, "VITE_CLERK_PUBLISHABLE_KEY");
+      const clerk =
+        publishableKey === undefined ? undefined : { publishableKey };
+      const clerkJsUrl = clerk && clerkJSScriptUrl(clerk);
+
       const origins = [
         convexUrl === undefined ? undefined : originOf(convexUrl),
-        clerkKey === undefined ? undefined : clerkFrontendOrigin(clerkKey),
+        clerkJsUrl && originOf(clerkJsUrl),
       ].filter((origin): origin is string => origin !== undefined);
 
-      const tags = origins
-        .flatMap((origin) => [
-          `<link rel="preconnect" href="${origin}" crossorigin />`,
-          `<link rel="dns-prefetch" href="${origin}" />`,
-        ])
-        .join("\n    ");
+      const hints = origins.flatMap((origin) => [
+        `<link rel="preconnect" href="${origin}" crossorigin />`,
+        `<link rel="dns-prefetch" href="${origin}" />`,
+      ]);
 
-      return html.replace(PLACEHOLDER, tags);
+      const scripts = clerk
+        ? [
+            [clerkJSScriptUrl(clerk), "data-clerk-js-script"],
+            [clerkUIScriptUrl(clerk), "data-clerk-ui-script"],
+          ].map(
+            ([src, marker]) =>
+              `<script async crossorigin="anonymous" ${marker} ${attributes(
+                buildClerkJSScriptAttributes(clerk),
+              )} src="${src}"></script>`,
+          )
+        : [];
+
+      return html.replace(PLACEHOLDER, [...hints, ...scripts].join("\n    "));
     },
   };
 }

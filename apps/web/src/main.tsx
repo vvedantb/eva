@@ -93,13 +93,23 @@ declare module "@tanstack/react-router" {
 
 const hadSession = readSignedInHint();
 
+function reloadOnStaleChunk(error: Error) {
+  if (!isChunkLoadError(error)) return;
+  if (!claimStaleDeployReload()) return;
+  closeConvexBeforeReload();
+  reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM });
+}
+
+// The router mounts only after Clerk loads (see InnerApp), so fetch the shell
+// and this URL's route chunks now, in parallel with Clerk.
 if (hadSession) {
-  void import("@/lib/components/AppShellChrome").catch((error: Error) => {
-    if (!isChunkLoadError(error)) return;
-    if (!claimStaleDeployReload()) return;
-    closeConvexBeforeReload();
-    reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM });
-  });
+  void import("@/lib/components/AppShellChrome").catch(reloadOnStaleChunk);
+  const { matchedRoutes } = router.getMatchedRoutes(
+    toInternalRepoHref(window.location.pathname),
+  );
+  for (const route of matchedRoutes) {
+    void router.loadRouteChunk(route)?.catch(reloadOnStaleChunk);
+  }
 }
 
 const rootElement = document.getElementById("root");
