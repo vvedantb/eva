@@ -82,8 +82,10 @@ export const standupStatus = authQuery({
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return off;
     const automation = await findStandupAutomation(ctx.db, args.repoId);
     if (automation?.enabled !== true) return off;
-    const [latest] = await publishedStandups(ctx.db, automation._id);
-    const read = await getStandupRead(ctx.db, ctx.userId, args.repoId);
+    const [[latest], read] = await Promise.all([
+      publishedStandups(ctx.db, automation._id),
+      getStandupRead(ctx.db, ctx.userId, args.repoId),
+    ]);
     const unread =
       latest !== undefined && latest.publishedAt > (read?.lastReadAt ?? 0);
     return { enabled: true, unreadAt: unread ? latest.publishedAt : null };
