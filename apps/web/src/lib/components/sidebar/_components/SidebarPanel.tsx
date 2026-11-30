@@ -1,5 +1,5 @@
 import type { RefCallback } from "react";
-import { cn, Sidebar } from "@vvedantb/ui";
+import { Card, cn, Sidebar } from "@vvedantb/ui";
 import { useSidebarHoverPin } from "@/lib/hooks/useSidebarHoverPin";
 import { OnlineTeamAvatars } from "@/lib/components/sidebar/TeamMembers";
 import { ContextSidebarHeaderActionProvider } from "@/lib/components/sidebar/ContextSidebarHeaderAction";
@@ -44,15 +44,7 @@ export function SidebarPanel({
   const { repoBasePath, repoName, appName, isRepoRoute } = route;
   const { showGlobalSessionsPanel, showGlobalAutomationsPanel } = flags;
   const floating = useSidebarHoverPin();
-  return (
-    <Sidebar.Panel
-      className={cn(
-        "vt-panel",
-        floating
-          ? "my-3 mr-2 h-auto rounded-[calc(var(--radius-lg)+0.25rem)] bg-sidebar smooth-shadow-ring-lg"
-          : "bg-sidebar",
-      )}
-    >
+  const content = (
       <ContextSidebarHeaderActionProvider key={panelKey}>
         {(headerAction) => (
           <>
@@ -106,6 +98,14 @@ export function SidebarPanel({
           </>
         )}
       </ContextSidebarHeaderActionProvider>
+  );
+  return floating ? (
+    <Sidebar.Panel className="vt-panel my-3 mr-2 h-auto overflow-visible bg-transparent">
+      <Card className="vt-panel-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-[calc(var(--radius-lg)+0.25rem)]">
+        {content}
+      </Card>
     </Sidebar.Panel>
+  ) : (
+    <Sidebar.Panel className="vt-panel bg-sidebar">{content}</Sidebar.Panel>
   );
 }
