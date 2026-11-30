@@ -46,7 +46,7 @@ export function AnnualUnlocked() {
       </Reveal>
       <Reveal step={2} delay={0.5}>
         <p className="mt-3 text-2xl text-white/80">
-          Most of my AI learning came from people on X, and from Krzys
+          Staying on top of AI is now part of the job: people on X, Krzys, side projects
         </p>
       </Reveal>
       <Reveal step={2} delay={0.7}>

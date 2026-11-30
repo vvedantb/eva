@@ -612,7 +612,8 @@ There were 19 switches in all.`,
 → Before, I had an ideas list of over 40 things, and most of it I had to scrap, cos one person can't build all that, so I just kept filtering it down.
 → Now I work on several at once: Eva, CarePulse and these four side projects.
 I haven't opened an IDE in about eight months, and I haven't written a line of code by hand in about six.
-Most of what I've learned about AI came from people on X, my biggest source of inspiration, plus Krzys.
+Staying on top of AI is a big part of the job now, cos you get left behind if you don't.
+I keep up through people on X, my biggest source of inspiration, plus Krzys, and by building the side projects AI made possible.
 And my last few presentations, this one included, were all built with AI, with animations I'd never have had time to hand-build.
 They've been well received: people said they understood what I was showing, liked how it was presented, and the animations helped get the point across.
 → I enjoy coding, but I enjoy product building and solving problems through it even more now, and AI's let me push that side to the max.
