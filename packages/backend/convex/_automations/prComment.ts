@@ -11,6 +11,7 @@ import { getInstallationOctokit } from "../githubAuth";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { buildEvaAutomationUrl } from "../_env/webAppUrl";
 import { extractPrNumber } from "../_github/prUrl";
+import { AUTOMATION_COMMENT_MARKER } from "../_github/prComments";
 import { resolveAutomationDoc } from "./systemAutomations";
 
 const MAX_BODY_CHARS = 60_000;
@@ -106,6 +107,7 @@ export function runCommentBody(input: {
   detailsUrl: string | undefined;
 }): string {
   return [
+    AUTOMATION_COMMENT_MARKER,
     `**Eva: ${input.title}** · ${input.headSha.slice(0, 7)}`,
     input.resultSummary.trim().slice(0, MAX_BODY_CHARS),
     input.detailsUrl === undefined ? null : `[Open in Eva](${input.detailsUrl})`,

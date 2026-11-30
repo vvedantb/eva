@@ -189,6 +189,7 @@ export const startWatch = internalMutation({
       await setPullRequestWatch(ctx, row._id, {
         ...row.watch,
         commentWakes: 0,
+        botWakes: 0,
       });
     }
     return { ok: true, prUrl: row.prUrl, prNumber: row.prNumber };

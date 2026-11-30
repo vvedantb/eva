@@ -1,6 +1,6 @@
 import type { Infer } from "convex/values";
 import type { prWatchValidator } from "../validators";
-import type { CiCompleted, RepoEvent } from "../_automationEvents/events";
+import type { CiCompleted } from "../_automationEvents/events";
 import {
   capLength,
   quoteFeedback,
@@ -14,6 +14,12 @@ export type PrWatch = Infer<typeof prWatchValidator>;
  * resets the count, so this only stops a reviewer loop, not a long review.
  */
 export const PR_WATCH_COMMENT_WAKE_LIMIT = 10;
+/**
+ * Wakes with bot remarks before a person comments. A review bot that comments
+ * on every push, and an agent that pushes a fix for each comment, would
+ * otherwise wake each other for ever; passing checks do not reset this.
+ */
+export const PR_WATCH_BOT_WAKE_LIMIT = 10;
 /** One check after a burst of webhooks (several check suites finish together). */
 export const PR_WATCH_DEBOUNCE_MS = 60_000;
 /** A PR GitHub cannot read for this long ends the watch. */
@@ -54,19 +60,16 @@ export interface PrWatchReport {
 }
 
 /**
- * PRs a webhook may have changed for a watch: a check suite that completed,
- * whatever its conclusion, or trusted human feedback. Reuses the automation
- * parse, so bot senders (Eva's own agent included) and untrusted commenters
- * never count. Commit statuses name branches, not PRs: see `noteHeadStatus`.
+ * PRs a webhook may have changed for a watch: a new comment or review
+ * (`parsePrCommentActivity`), or a check suite that completed, whatever its
+ * conclusion. Commit statuses name branches, not PRs: see `noteHeadStatus`.
  */
 export function prWatchUrls(
-  events: ReadonlyArray<RepoEvent>,
+  commentPrUrl: string | null,
   ci: CiCompleted | null,
 ): string[] {
   const urls = new Set<string>();
-  for (const event of events) {
-    if (event.kind === "pr_feedback") urls.add(event.prUrl);
-  }
+  if (commentPrUrl !== null) urls.add(commentPrUrl);
   if (ci?.kind === "check_suite") {
     for (const prUrl of ci.prUrls) urls.add(prUrl);
   }
@@ -82,6 +85,7 @@ export function newPrWatch(now: number): PrWatch {
     conflicting: false,
     remarksThrough: now,
     commentWakes: 0,
+    botWakes: 0,
   };
 }
 
@@ -146,6 +150,13 @@ export function evaluatePrWatch(
   const progress = headMoved || (reported.length > 0 && !commentsOnly);
   const commentWakes =
     (progress ? 0 : watch.commentWakes) + (commentsOnly ? 1 : 0);
+  const remarks = reported.flatMap((change) =>
+    change.kind === "remarks" ? change.remarks : [],
+  );
+  const fromPerson = remarks.some((remark) => !remark.bot);
+  const botWakes = fromPerson
+    ? 0
+    : (watch.botWakes ?? 0) + (remarks.length > 0 ? 1 : 0);
 
   return {
     changes: reported,
@@ -160,8 +171,11 @@ export function evaluatePrWatch(
         snapshot.remarksNewestAt ?? 0,
       ),
       commentWakes,
+      botWakes,
     },
-    exhausted: commentsOnly && commentWakes >= PR_WATCH_COMMENT_WAKE_LIMIT,
+    exhausted:
+      (commentsOnly && commentWakes >= PR_WATCH_COMMENT_WAKE_LIMIT) ||
+      botWakes >= PR_WATCH_BOT_WAKE_LIMIT,
   };
 }
 
@@ -203,6 +217,15 @@ function changeLines(
   }
 }
 
+/**
+ * How the agent handles comments. Reviewers, bots most of all, are often wrong
+ * or argue taste, so only a confirmed defect becomes a code change on its own.
+ */
+const REMARK_TRIAGE = `Investigate each comment before you act. Reviewers can be wrong, and bots (\`[bot]\` authors) often are, so check every claim against the code.
+- A confirmed bug, a broken behaviour or a failed check: fix it, push, and reply on the comment with what changed.
+- A suggestion to build it another way, a matter of taste or scope, or a claim you cannot confirm: do not change the code. Ask the user in this chat, with your recommendation, and call \`notify_user\`.
+- A wrong claim: reply on the comment with why.`;
+
 /** The message that wakes the agent. */
 export function buildPrWatchMessage(params: {
   prNumber: number;
@@ -216,16 +239,22 @@ export function buildPrWatchMessage(params: {
   const remarks = report.changes.flatMap((change) =>
     change.kind === "remarks" ? change.remarks : [],
   );
+  const stopped =
+    (report.next.botWakes ?? 0) >= PR_WATCH_BOT_WAKE_LIMIT
+      ? `${PR_WATCH_BOT_WAKE_LIMIT} updates in a row with bot comments and none from a person`
+      : `${PR_WATCH_COMMENT_WAKE_LIMIT} comment-only updates in a row`;
   const closing = report.exhausted
-    ? `Eva stopped watching after ${PR_WATCH_COMMENT_WAKE_LIMIT} comment-only updates in a row. Call \`watch_pull_request\` to watch it again.`
-    : "Look into each item and act on it as your task requires. Eva keeps watching and wakes you on the next change, so end your turn when you are done. Call `unwatch_pull_request` when you no longer need updates.";
+    ? `Eva stopped watching after ${stopped}. Call \`watch_pull_request\` to watch it again.`
+    : "Eva keeps watching and wakes you on the next change, so end your turn when you are done. Call `unwatch_pull_request` when you no longer need updates.";
   return capLength(
     [
       [
         `**Update on #${prNumber}** (${prUrl}), which Eva is watching for you:`,
         ...report.changes.flatMap((change) => changeLines(change, context)),
       ].join("\n"),
-      ...(remarks.length > 0 ? [quoteFeedback(remarks)] : []),
+      ...(remarks.length > 0
+        ? [quoteFeedback(remarks), REMARK_TRIAGE]
+        : []),
       closing,
     ].join("\n\n"),
   );

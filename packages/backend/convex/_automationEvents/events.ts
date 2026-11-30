@@ -421,6 +421,47 @@ function pullUrl(owner: string, name: string, prNumber: number): string {
 }
 
 /**
+ * The PR a new comment or review landed on, for the agent's PR watch. Unlike
+ * `parseRepoEvents`, bots count here: the watch reads the PR and decides which
+ * remarks to report (`collectFeedback` with `bots`). Untrusted people do not.
+ */
+export function parsePrCommentActivity(
+  githubEvent: string,
+  body: string,
+): string | null {
+  try {
+    const counts = (
+      sender: z.infer<typeof senderSchema>,
+      association: string,
+    ) => isBot(sender) || TRUSTED_ASSOCIATIONS.has(association);
+    if (githubEvent === "issue_comment") {
+      const parsed = issueCommentSchema.safeParse(JSON.parse(body));
+      if (!parsed.success || parsed.data.action !== "created") return null;
+      const { issue, comment, sender } = parsed.data;
+      return issue.pull_request !== null &&
+        counts(sender, comment.author_association)
+        ? issue.pull_request.html_url
+        : null;
+    }
+    if (githubEvent === "pull_request_review") {
+      const parsed = reviewSchema.safeParse(JSON.parse(body));
+      if (!parsed.success || parsed.data.action !== "submitted") return null;
+      const { review, pull_request: pr, sender } = parsed.data;
+      return counts(sender, review.author_association) ? pr.html_url : null;
+    }
+    if (githubEvent === "pull_request_review_comment") {
+      const parsed = reviewCommentSchema.safeParse(JSON.parse(body));
+      if (!parsed.success || parsed.data.action !== "created") return null;
+      const { comment, pull_request: pr, sender } = parsed.data;
+      return counts(sender, comment.author_association) ? pr.html_url : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Maps one GitHub webhook to zero or more repo events. Unknown events, bad
  * payloads, bot senders and untrusted commenters all map to `[]`.
  */

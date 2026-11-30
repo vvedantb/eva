@@ -709,11 +709,11 @@ Name no chat and it runs for your own. Only on an active sandbox with a running 
       description: `Watch one of this chat's pull requests. Eva starts this watch by itself when a PR is linked to this chat, so call it only to restart a watch that ended. Eva wakes this chat with a message when something needs you:
 - a check newly fails on the PR's head commit,
 - all required checks pass (all checks when none is required),
-- a reviewer with write access comments or reviews (your own and other bots' comments never wake you),
+- a person with write access, a review bot (Codex, CodeRabbit and the like) or an Eva automation comments or reviews (your own comments never wake you),
 - the branch starts to conflict with its base branch.
 Several changes close together arrive as one message, queued after any turn already running. Act on it, then end your turn; Eva keeps watching.
 
-The watch ends when the PR merges or closes, when you call unwatch_pull_request, after 10 comment-only wakes in a row, or when GitHub cannot read the PR for 15 minutes. It does not report the current state: run \`gh pr checks\` now if you need it. Only pull requests linked to this chat can be watched.`,
+The watch ends when the PR merges or closes, when you call unwatch_pull_request, after 10 comment-only wakes in a row, after 10 wakes with bot comments and none from a person, or when GitHub cannot read the PR for 15 minutes. It does not report the current state: run \`gh pr checks\` now if you need it. Only pull requests linked to this chat can be watched.`,
       mutating: true,
       input: watchPrArgs,
       handler: async ({ prUrl }) => {

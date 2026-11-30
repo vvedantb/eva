@@ -14,6 +14,7 @@ import {
   EVENT_RUN_MAX_WAIT_MS,
 } from "../convex/_automationEvents/events";
 import { collectFeedback } from "../convex/_automationEvents/messages";
+import { AUTOMATION_COMMENT_MARKER } from "../convex/_github/prComments";
 import { pickOnePerPreset } from "../convex/_automationEvents/select";
 import { modules } from "./_helpers/convexModules";
 
@@ -653,6 +654,39 @@ describe("pure helpers", () => {
     );
     expect(items.map((item) => item.url)).toEqual(["r1", "c2"]);
     expect(newestAt).toBe(at("2026-10-02T10:00:08Z"));
+  });
+
+  test("with bots, other apps and Eva automation comments count, the agent's own do not", () => {
+    const eva = { login: "eva-app[bot]", type: "Bot" };
+    const comment = (
+      user: { login: string; type: string },
+      body: string,
+      html_url: string,
+    ) => ({
+      user,
+      author_association: "NONE",
+      body,
+      html_url,
+      created_at: "2026-10-02T10:00:05Z",
+    });
+    const raw = {
+      reviews: [],
+      inline: [],
+      comments: [
+        comment(eva, "Pushed a fix.", "agent"),
+        comment(eva, `${AUTOMATION_COMMENT_MARKER}\n**Eva: Review**`, "auto"),
+        comment({ login: "codex[bot]", type: "Bot" }, "P1: null deref", "codex"),
+      ],
+    };
+    const after = at("2026-10-02T10:00:00Z");
+    expect(collectFeedback(raw, after).items).toEqual([]);
+    const { items } = collectFeedback(raw, after, {
+      selfLogin: "Eva-App[bot]",
+    });
+    expect(items.map((item) => [item.url, item.body, item.bot])).toEqual([
+      ["auto", "**Eva: Review**", true],
+      ["codex", "P1: null deref", true],
+    ]);
   });
 
   test(

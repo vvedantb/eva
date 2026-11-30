@@ -2,6 +2,7 @@
 
 import { v } from "convex/values";
 import { z } from "zod";
+import { requiredEnv } from "@vvedantb/server";
 import { internalAction } from "../_generated/server";
 import { sleep } from "../_shared/async";
 import { internal } from "../_generated/api";
@@ -209,6 +210,7 @@ export const check = internalAction({
         ref,
         claimed.prNumber,
         watch.remarksThrough,
+        { selfLogin: `${requiredEnv("GITHUB_APP_SLUG")}[bot]` },
       );
       const report = evaluatePrWatch(watch, {
         headSha: pr.headSha,
