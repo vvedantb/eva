@@ -59,6 +59,7 @@ import { AnnualMcp } from "./annual/c05-mcp";
 import { AnnualSandboxEconomics } from "./annual/c07-sandbox-economics";
 import { AnnualDesignSystem } from "./annual/d02-design-system";
 import { AnnualFrontendPerf } from "./annual/d04-frontend-perf";
+import { AnnualFastChecks } from "./annual/d03-checks";
 import { AnnualLoadAndPages } from "./annual/d05-load-and-pages";
 import { AnnualAbandoned } from "./annual/d06-abandoned";
 import { AnnualLessons } from "./annual/d07-lessons";
@@ -218,6 +219,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     title: "Three waits, measured and cut",
     Component: AnnualFrontendPerf,
     steps: 4,
+  },
+  {
+    id: "annual-d03-checks",
+    title: "Checks that agents wait on",
+    Component: AnnualFastChecks,
+    steps: 3,
   },
   {
     id: "annual-d05-load-and-pages",
