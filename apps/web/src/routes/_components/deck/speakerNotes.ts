@@ -632,7 +632,9 @@ So I can't imagine going back.`,
 → Runs used to live beside chats, and I made every run just a chat turn.
 → The model was copied onto projects, tasks and sessions, and I cut it to one model per chat.
 → And the web and phone apps had drifted, so I moved them onto one shared set of logic.
-→ So the old run system and its tables went, and every fix now lands in one place instead of three.`,
+→ So the old run system and its tables went, and every fix now lands in one place instead of three.
+The lesson: building's cheap now, so it's easy to move quickly, but less up-front planning means more time on clean-up later, so the same principles from before AI still apply.
+At the time the surface areas really were different, which is why those copies were kept separate in the first place.`,
 
   "annual-g13-carepulse-cleanup": `So alongside the features, I've been leaving CarePulse cleaner than I found it.
 → Done: feature flags removed once their feature was live, a dev-only overlay taken out, and an audit gate on every pull request, about 1,800 lines deleted across four clean-ups.
