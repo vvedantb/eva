@@ -62,6 +62,12 @@ const FLAG_GROUPS: FlagGroup[] = [
           "Show the code editor, the sandbox desktop and the file viewer in the sandbox panel.",
       },
       {
+        key: "popOutPreview",
+        title: "Pop out preview",
+        description:
+          "Show a button in the preview toolbar that floats the preview in a mini player.",
+      },
+      {
         key: "simpleView",
         title: "Simple view",
         description:
