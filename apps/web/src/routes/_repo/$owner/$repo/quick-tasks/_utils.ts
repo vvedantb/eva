@@ -10,6 +10,7 @@ import {
   QUICK_TASK_SORT_DEFAULTS,
   TASK_STATUSES,
   quickTaskQueryFilters,
+  quickTaskQueryNow,
   quickTaskTodoDrafts,
   type DisplayTaskStatus,
   type QuickTaskListFilters,
@@ -105,7 +106,10 @@ export function useQuickTaskColumns(
   repoIds: readonly Id<"githubRepos">[] | undefined,
 ) {
   const [filters] = useQuickTaskFilters();
-  const queryFilters = quickTaskQueryFilters(filters);
+  const queryFilters = {
+    ...quickTaskQueryFilters(filters),
+    now: quickTaskQueryNow(filters.timeRange),
+  };
   const shown = new Set<DisplayTaskStatus>(filters.statuses);
   const argsFor = (status: DisplayTaskStatus) =>
     repoIds === undefined || !shown.has(status)

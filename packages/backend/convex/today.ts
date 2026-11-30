@@ -10,9 +10,7 @@ import { DAILY_STANDUP_KEY } from "./_automations/systemAutomations";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
 const ENTRY_LIMIT = 31;
-/** Standups one Today page shows before "Load older". */
 const PAGE_LIMIT = 20;
-/** "All apps" asks for every app the user sees; more than this is a bad request. */
 const MAX_REPOS = 100;
 
 async function findStandupAutomation(

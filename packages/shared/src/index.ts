@@ -220,6 +220,7 @@ export {
   applyQuickTaskFilters,
   quickTaskMatches,
   quickTaskQueryFilters,
+  quickTaskQueryNow,
   quickTaskTodoDrafts,
   clearedQuickTaskFilter,
   clearedQuickTaskFilters,

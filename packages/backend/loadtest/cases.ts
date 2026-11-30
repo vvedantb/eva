@@ -59,8 +59,8 @@ function q<Query extends FunctionReference<"query">>(
 
 type QuickTaskColumnArgs = FunctionArgs<typeof api.agentTasks.countQuickTasks>;
 
-/** The Quick Tasks board's column args as it opens: no search, no filters, newest update first. */
 function quickTaskColumn(
+  now: number,
   repoId: Id<"githubRepos">,
   overrides: Partial<Pick<QuickTaskColumnArgs, "q" | "sortField">> = {},
 ): QuickTaskColumnArgs {
@@ -74,6 +74,7 @@ function quickTaskColumn(
     timeRange: "all",
     sortField: "updated",
     sortDir: "desc",
+    now,
     ...overrides,
   };
 }
@@ -107,10 +108,10 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("projects.list", "projects page", api.projects.list, (r) => ({ repoId: r.repoId })),
   q("projects.listTaskProgress", "projects page", api.projects.listTaskProgress, (r) => ({ repoId: r.repoId })),
   q("agentTasks.getAllTasks", "tasks board", api.agentTasks.getAllTasks, (r) => ({ repoId: r.repoId })),
-  q("agentTasks.listQuickTaskPage", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.repoId), paginationOpts: FIRST_PAGE(30) })),
-  q("agentTasks.listQuickTaskPage.title", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.repoId, { sortField: "title" }), paginationOpts: FIRST_PAGE(30) })),
-  q("agentTasks.listQuickTaskPage.search", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.repoId, { q: "task 1" }), paginationOpts: FIRST_PAGE(30) })),
-  q("agentTasks.countQuickTasks", "tasks board column", api.agentTasks.countQuickTasks, (r) => quickTaskColumn(r.repoId)),
+  q("agentTasks.listQuickTaskPage", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId), paginationOpts: FIRST_PAGE(30) })),
+  q("agentTasks.listQuickTaskPage.title", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId, { sortField: "title" }), paginationOpts: FIRST_PAGE(30) })),
+  q("agentTasks.listQuickTaskPage.search", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId, { q: "task 1" }), paginationOpts: FIRST_PAGE(30) })),
+  q("agentTasks.countQuickTasks", "tasks board column", api.agentTasks.countQuickTasks, (r) => quickTaskColumn(r.now, r.repoId)),
   q("agentTasks.countSandboxTasks", "sidebar badge", api.agentTasks.countSandboxTasks, (r) => ({ repoId: r.repoId })),
   q("agentTasks.listDrafts", "tasks board", api.agentTasks.listDrafts, (r) => ({ repoId: r.repoId })),
   q("agentTasks.listByProject", "project page", api.agentTasks.listByProject, (r) => ({ projectId: r.projectId })),

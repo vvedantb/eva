@@ -10,7 +10,7 @@ import {
   applyQuickTaskFilters,
   quickTaskMatches,
   type QuickTaskQueryFilters,
-} from "@eva/shared/quickTaskFilters";
+} from "@eva/shared";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import schema from "../schema";
@@ -20,7 +20,6 @@ import { LIST_LIMIT, WIDE_LIMIT } from "../_shared/readLimits";
 import { POINT_READ_LIMIT } from "../chatReads";
 import { agentTaskWithLastRunValidator, enrichTasksWithLastRun } from "./queries";
 
-/** A status a quick-task column shows (every status but draft). */
 const displayStatusValidator = literalUnion([
   "todo",
   "in_progress",
@@ -31,7 +30,6 @@ const displayStatusValidator = literalUnion([
 ]);
 type DisplayStatus = Infer<typeof displayStatusValidator>;
 
-/** The list filters a column query takes (`quickTaskQueryFilters`). */
 const filterArgs = {
   repoIds: v.array(v.id("githubRepos")),
   status: displayStatusValidator,
@@ -42,18 +40,17 @@ const filterArgs = {
   timeRange: literalUnion(QUICK_TASK_TIME_RANGES),
   sortField: literalUnion(QUICK_TASK_SORT_FIELDS),
   sortDir: literalUnion(QUICK_TASK_SORT_DIRS),
+  now: v.number(),
 };
 
-/** "All apps" asks for every app the user sees; more than this is a bad request. */
 const MAX_REPOS = 100;
-/** Rows a page may scan before it ends early: a sparse filter cannot read the whole column. */
 const MAX_ROWS_READ = 2000;
-/** Tasks a count reads across every app before it says "at least". */
 const COUNT_LIMIT = WIDE_LIMIT;
 
 type Task = Doc<"agentTasks">;
 type ColumnArgs = QuickTaskQueryFilters & {
   repoIds: Id<"githubRepos">[];
+  now: number;
   status: DisplayStatus;
 };
 
@@ -75,11 +72,6 @@ function shows(task: Task, args: ColumnArgs, now: number): boolean {
   );
 }
 
-/**
- * Sorts an index can serve: updated and created, and status (one column has
- * one status, so it falls back to newest update first). A search or the other
- * sorts read the column into memory (`columnInMemory`).
- */
 function indexedSort(
   args: ColumnArgs,
 ): { field: "updatedAt" | "createdAt"; order: "asc" | "desc" } | null {
@@ -114,10 +106,6 @@ function columnStream(
   );
 }
 
-/**
- * The newest `LIST_LIMIT` live tasks of the column in each app, newest update
- * first. The in-memory sorts and the search see only these.
- */
 async function readColumn(
   ctx: QueryCtx,
   repoIds: Id<"githubRepos">[],
@@ -159,11 +147,6 @@ async function lastRunStarts(
   return starts;
 }
 
-/**
- * Title, priority and last-run sorts, and search: the column sorted in memory
- * with the list's own rules (`applyQuickTaskFilters`). The cursor is an
- * offset; with `endCursor` pinned by the client, pages still tile the list.
- */
 async function columnInMemory(
   ctx: QueryCtx,
   repoIds: Id<"githubRepos">[],
@@ -213,7 +196,7 @@ export const listQuickTaskPage = authQuery({
     if (repoIds.length === 0) {
       return { page: [], isDone: true, continueCursor: "" };
     }
-    const now = Date.now();
+    const now = args.now;
     const opts = {
       ...paginationOpts,
       numItems: Math.min(paginationOpts.numItems, POINT_READ_LIMIT),
@@ -242,7 +225,7 @@ export const countQuickTasks = authQuery({
   returns: v.object({ count: v.number(), capped: v.boolean() }),
   handler: async (ctx, args) => {
     const repoIds = await accessibleRepoIds(ctx, args.repoIds);
-    const now = Date.now();
+    const now = args.now;
     let count = 0;
     let read = 0;
     for (const repoId of repoIds) {

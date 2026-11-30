@@ -110,6 +110,18 @@ export function quickTaskQueryFilters(filters: QuickTaskListFilters): QuickTaskQ
   };
 }
 
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * The `now` a paged query anchors the time range to. Queries cannot read the
+ * clock, so the client passes it: rounded down to the hour, so the args (and
+ * the subscription) stay the same within the hour, and 0 when no time range
+ * applies.
+ */
+export function quickTaskQueryNow(timeRange: QuickTaskTimeRange, now = Date.now()): number {
+  return timeRange === "all" ? 0 : Math.floor(now / HOUR_MS) * HOUR_MS;
+}
+
 /**
  * Whether the list shows this task: the search (title or description), then
  * every filter; drafts never show. `now` anchors the time range.
