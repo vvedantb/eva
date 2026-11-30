@@ -1,5 +1,5 @@
 import { IconPin, IconPinFilled } from "@tabler/icons-react";
-import { Button } from "@vvedantb/ui";
+import { Button, shellDockTileProps } from "@vvedantb/ui";
 import { useSidebarHoverPin } from "@/lib/hooks/useSidebarHoverPin";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 
@@ -16,6 +16,7 @@ export function SidebarPinButton() {
   const Icon = pinned ? IconPinFilled : IconPin;
   return (
     <Button
+      {...shellDockTileProps}
       shape="rounded"
       size="icon-sm"
       variant="ghost"
