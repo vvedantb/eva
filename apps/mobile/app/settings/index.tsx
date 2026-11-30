@@ -2,7 +2,8 @@ import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useAuth, useUser } from "@clerk/expo";
 import { Button } from "@vvedantb/native-ui/button";
-import { PageHeader, ScreenContainer, SettingsSection, SettingsToggleRow } from "@vvedantb/native-ui/layout";
+import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
+import { ScreenContainer, SettingsSection, SettingsToggleRow } from "@vvedantb/native-ui/layout";
 import { ConfirmDialog, Switch } from "@vvedantb/native-ui/primitives";
 import { tokens } from "@vvedantb/native-ui/theme";
 import { useMutation, useQuery } from "convex/react";
@@ -10,13 +11,13 @@ import { useState } from "react";
 import { View } from "react-native";
 import { clearAppBadge, getPushToken } from "@/push/push";
 import { AppearanceTiles } from "@/settings/AppearanceTiles";
-import { TabScreen } from "@/ui/TabScreen";
 import { useScheme } from "@/ui/theme";
 
 /**
  * The web settings a phone needs, with the web section names and copy:
  * Appearance (Theme), Email (Notifications), the Push switch in place of the
- * web's desktop pop-ups, and the account.
+ * web's desktop pop-ups, and the account. A stack screen, opened by the gear
+ * in each root tab header (`SettingsButton`), so it has Back and no tab bar.
  */
 export default function SettingsScreen() {
   const { signOut } = useAuth();
@@ -44,9 +45,9 @@ export default function SettingsScreen() {
   };
 
   return (
-    <TabScreen>
-      <PageHeader title="Settings" />
-      <ScreenContainer reserveTabBar>
+    <View className="flex-1">
+      <RouterStackPageHeader title="Settings" fallbackHref="/" />
+      <ScreenContainer>
         <View className="gap-8">
           <SettingsSection title="Appearance">
             <AppearanceTiles />
@@ -122,6 +123,6 @@ export default function SettingsScreen() {
         variant="destructive"
         onConfirm={() => void handleSignOut()}
       />
-    </TabScreen>
+    </View>
   );
 }

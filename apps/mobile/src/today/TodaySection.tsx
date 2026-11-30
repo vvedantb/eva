@@ -21,7 +21,7 @@ const DOT = 8;
 const RING = 4;
 
 /**
- * Whether the Projects tab shows Today for a repo: while its Daily standup
+ * Whether the Inbox tab shows Today for a repo: while its Daily standup
  * automation is on, as the web sidebar, or while it has standups. The web
  * keeps a paused standup's page reachable by URL; a phone has no URL bar,
  * so the history keeps the section.
