@@ -113,7 +113,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
     }
   }, [isGlobalSessionsLanding, isRepoSessionsPath, previewing, setSessionsNavMode]);
 
-  const { repo, repoLogoUrl } = useSidebarRepoData(
+  const { repo, repoLogoUrl, teamBackgroundUrl } = useSidebarRepoData(
     owner,
     repoName,
     appName,
@@ -172,6 +172,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
               route={route}
               repo={repo}
               repoLogoUrl={repoLogoUrl}
+              teamBackgroundUrl={teamBackgroundUrl}
               scrollRef={sidebarScrollRef}
               onNavigate={closeMobileSidebar}
             />

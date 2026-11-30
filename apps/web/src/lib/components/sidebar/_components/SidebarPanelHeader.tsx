@@ -20,6 +20,7 @@ interface SidebarPanelHeaderProps {
   flags: SidebarPanelFlags;
   contextSidebarMode: ContextSidebarMode;
   headerAction: ReactNode;
+  teamBackgroundUrl: string | null;
   repo: RepoDoc | null | undefined;
   repoName: string | null;
   appName: string | undefined;
@@ -34,6 +35,7 @@ export function SidebarPanelHeader({
   flags,
   contextSidebarMode,
   headerAction,
+  teamBackgroundUrl,
   repo,
   repoName,
   appName,
@@ -49,11 +51,31 @@ export function SidebarPanelHeader({
         isSourceListHeader ? "px-2 pt-3" : "h-32 px-3",
       )}
     >
+      {teamBackgroundUrl && !showContextSidebar && !isFlatPanel ? (
+        <div className="absolute inset-0 overflow-hidden" aria-hidden>
+          <img
+            src={teamBackgroundUrl}
+            alt=""
+            className="absolute inset-0 size-full object-cover"
+            style={{
+              maskImage:
+                "linear-gradient(to bottom, black 0%, black 45%, transparent 100%)",
+              WebkitMaskImage:
+                "linear-gradient(to bottom, black 0%, black 45%, transparent 100%)",
+            }}
+          />
+          <div className="absolute inset-0 bg-linear-to-b from-sidebar/40 via-sidebar/55 to-transparent" />
+        </div>
+      ) : null}
       <m.div
         key={`${panelKey}-header`}
         className={cn(
           "relative z-10 flex w-full items-center",
           isSourceListHeader && "h-11 px-2",
+          teamBackgroundUrl &&
+            !showContextSidebar &&
+            !isFlatPanel &&
+            "[&_span]:text-sidebar-primary [&_button]:bg-sidebar/50 [&_button]:backdrop-blur-xs",
         )}
         initial={{ opacity: 0, x: -10 }}
         animate={{ opacity: 1, x: 0 }}

@@ -20,6 +20,7 @@ interface SidebarPanelProps {
   route: SidebarRepoRoute;
   repo: RepoDoc | null | undefined;
   repoLogoUrl: string | null | undefined;
+  teamBackgroundUrl: string | null;
   scrollRef: RefCallback<HTMLDivElement>;
   onNavigate: () => void;
 }
@@ -38,6 +39,7 @@ export function SidebarPanel({
   route,
   repo,
   repoLogoUrl,
+  teamBackgroundUrl,
   scrollRef,
   onNavigate,
 }: SidebarPanelProps) {
@@ -57,6 +59,7 @@ export function SidebarPanel({
               repoName={repoName}
               appName={appName}
               repoLogoUrl={repoLogoUrl}
+              teamBackgroundUrl={teamBackgroundUrl}
               onClose={onNavigate}
               onBackToMain={() => setContextSidebarMode("main")}
             />
