@@ -424,6 +424,14 @@
     --default-transition-duration: var(--motion-fast);
     --default-transition-timing-function: var(--motion-ease-out);
   }
+  /* The floating sidebar panel sits on the rail-track fill (`--default` in
+   * light), the same tone as the package `--sidebar-accent`. Raise its row
+   * highlight to the rail's `--segment` pill so active and hover rows show.
+   * Dark keeps the package value, a step above `--surface`. */
+  :root:not(.dark) {
+    --sidebar-accent: var(--segment);
+  }
+
 
   .dark {
     --mention: rgb(96 165 250 / 0.18);

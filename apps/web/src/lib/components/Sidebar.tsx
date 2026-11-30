@@ -115,7 +115,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
     }
   }, [isGlobalSessionsLanding, isRepoSessionsPath, previewing, setSessionsNavMode]);
 
-  const { repo, repoLogoUrl, teamBackgroundUrl } = useSidebarRepoData(
+  const { repo, repoLogoUrl } = useSidebarRepoData(
     owner,
     repoName,
     appName,
@@ -153,7 +153,11 @@ export function Sidebar({ children }: { children: ReactNode }) {
         <ShellSidebar.Backdrop />
         <ShellSidebar.Aside
           {...(hoverPin && collapsed ? peekProps : {})}
-          className={cn(collapsed && peeking && "md:smooth-shadow-ring-xl")}
+          className={cn(
+            collapsed &&
+              peeking &&
+              "md:bg-transparent md:[&_.vt-panel]:smooth-shadow-ring-xl",
+          )}
         >
           <RepoRail
             repos={repos ?? []}
@@ -175,7 +179,6 @@ export function Sidebar({ children }: { children: ReactNode }) {
               route={route}
               repo={repo}
               repoLogoUrl={repoLogoUrl}
-              teamBackgroundUrl={teamBackgroundUrl}
               scrollRef={sidebarScrollRef}
               onNavigate={closeMobileSidebar}
             />

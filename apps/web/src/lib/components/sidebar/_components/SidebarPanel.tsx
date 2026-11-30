@@ -20,7 +20,6 @@ interface SidebarPanelProps {
   route: SidebarRepoRoute;
   repo: RepoDoc | null | undefined;
   repoLogoUrl: string | null | undefined;
-  teamBackgroundUrl: string | null;
   scrollRef: RefCallback<HTMLDivElement>;
   onNavigate: () => void;
 }
@@ -38,14 +37,13 @@ export function SidebarPanel({
   route,
   repo,
   repoLogoUrl,
-  teamBackgroundUrl,
   scrollRef,
   onNavigate,
 }: SidebarPanelProps) {
   const { repoBasePath, repoName, appName, isRepoRoute } = route;
   const { showGlobalSessionsPanel, showGlobalAutomationsPanel } = flags;
   return (
-    <Sidebar.Panel className="vt-panel bg-sidebar">
+    <Sidebar.Panel className="vt-panel my-3 mr-2 h-auto rounded-[calc(var(--radius-lg)+0.25rem)] bg-default dark:bg-surface">
       <ContextSidebarHeaderActionProvider key={panelKey}>
         {(headerAction) => (
           <>
@@ -54,7 +52,6 @@ export function SidebarPanel({
               flags={flags}
               contextSidebarMode={contextSidebarMode}
               headerAction={headerAction}
-              teamBackgroundUrl={teamBackgroundUrl}
               repo={repo}
               repoName={repoName}
               appName={appName}
