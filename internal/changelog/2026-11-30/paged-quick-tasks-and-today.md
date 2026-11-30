@@ -8,3 +8,4 @@
 - `usePagedColumns` (`@eva/shared/pagedColumns`) pages several columns of one query, pinning each page's end so pages keep tiling while rows move.
 - The phone uses the same paged queries through shared hooks (`useQuickTaskColumns`, `useStandupTimeline` in `@eva/shared`): Quick Tasks sections get "Load more", Today gets "Load older".
 - `getAllTasks`, `projects.list` and `listStandups` are unchanged for installed APKs. Projects stay unpaged: their stage is derived from task, PR and report facts, so storing it needs its own change.
+- A page of 50 tasks or fewer reads each task's own session and open turns (`chatTurnFlagsForSessions`, `findOwnedSession`) instead of every live session and open turn in the repo. Load test at 100× (3,000 tasks): a column's first page went from 444 ms and 1,572 docs to 109 ms and 121 docs.
