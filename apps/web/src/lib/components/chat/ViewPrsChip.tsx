@@ -1,4 +1,5 @@
 import type { PrOwnerRef } from "@eva/backend";
+import { useRef, useState } from "react";
 import {
   Button,
   DropdownMenu,
@@ -11,31 +12,60 @@ import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullReque
 import { useViewPrsChip } from "@/lib/hooks/useViewPrsChip";
 import { COMPOSER_CHIP_CLASS } from "./composerChip";
 
+const CLOSE_DELAY_MS = 150;
+
 /**
  * "View PRs" on the composer's chip row, behind the `viewPrsChip` flag. It
- * shows only when the chat's owner has pull requests. On hover-capable
- * devices it fades in when the pointer is over the composer (`group/composer`
- * in `ChatComposer`), and stays while focused or open. Touch devices always
- * show it. It opens the same PR
- * rows and actions as the chat's "…" menu (`PrActionsSubmenus`).
+ * shows only when the chat's owner has pull requests. The menu opens when the
+ * pointer rests on the chip and closes shortly after it leaves the chip and
+ * the menu (submenus count as the menu, as React events cross portals). Touch
+ * and keyboard still open it on tap or key press. It shows the same PR rows
+ * and actions as the chat's "…" menu (`PrActionsSubmenus`).
  */
 export function ViewPrsChip({ owner }: { owner: PrOwnerRef }) {
   const enabled = useViewPrsChip();
   const prs = useOwnerPullRequests(enabled ? owner : undefined);
+  const [open, setOpen] = useState(false);
+  const closeTimer = useRef<number | undefined>(undefined);
   if (prs.length === 0) return null;
 
+  const cancelClose = () => window.clearTimeout(closeTimer.current);
+  const openNow = () => {
+    cancelClose();
+    setOpen(true);
+  };
+  const closeSoon = () => {
+    cancelClose();
+    closeTimer.current = window.setTimeout(() => setOpen(false), CLOSE_DELAY_MS);
+  };
+
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          className={`${COMPOSER_CHIP_CLASS} transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/composer:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100 [@media(hover:hover)]:data-[state=open]:opacity-100`}
+          className={COMPOSER_CHIP_CLASS}
+          onPointerEnter={(event) => {
+            if (event.pointerType === "mouse") openNow();
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") closeSoon();
+          }}
+          onPointerDown={(event) => {
+            // The hover already opened the menu; a mouse click must not toggle it shut.
+            if (event.pointerType === "mouse") event.preventDefault();
+          }}
         >
           <IconGitPullRequest className="size-3.5 shrink-0 text-muted-foreground" />
           {prs.length === 1 ? "View PR" : "View PRs"}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top">
+      <DropdownMenuContent
+        align="start"
+        side="top"
+        onPointerEnter={openNow}
+        onPointerLeave={closeSoon}
+      >
         <PrActionsSubmenus variant="dropdown" prs={prs} />
       </DropdownMenuContent>
     </DropdownMenu>

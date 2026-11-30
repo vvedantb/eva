@@ -329,7 +329,7 @@ export function ChatComposer({
   );
 
   return (
-    <div className="group/composer relative p-3 md:px-4 md:pt-4 md:pb-2 max-w-3xl mx-auto w-full">
+    <div className="relative p-3 md:px-4 md:pt-4 md:pb-2 max-w-3xl mx-auto w-full">
       {preInputContent}
       <div className="mx-auto flex w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-1.5">
         {statusChips}
