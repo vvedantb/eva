@@ -1,7 +1,7 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 
-/** The scoped repo and its logo. */
+/** The scoped repo, its logo and its team's background image. */
 export function useSidebarRepoData(
   owner: string | null,
   repoName: string | null,
@@ -15,5 +15,10 @@ export function useSidebarRepoData(
     api.githubRepos.getLogoUrl,
     repo?._id ? { repoId: repo._id } : "skip",
   );
-  return { repo, repoLogoUrl };
+  const team = useQuery(
+    api.teams.get,
+    repo?.teamId ? { id: repo.teamId } : "skip",
+  );
+  const teamBackgroundUrl = team?.backgroundUrl ?? null;
+  return { repo, repoLogoUrl, teamBackgroundUrl };
 }
