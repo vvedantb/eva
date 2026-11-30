@@ -1,11 +1,8 @@
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
-import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useQueries } from "convex/react";
 import { api } from "@eva/backend";
-import type { Id } from "@eva/backend";
-import { IconPencil } from "@tabler/icons-react";
 import {
   cn,
   AutomationIcon,
@@ -13,10 +10,6 @@ import {
   InboxArrowIcon,
   SearchIcon,
   TerminalIcon,
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -27,8 +20,6 @@ import {
   UnreadCornerBadge,
   Sidebar,
 } from "@vvedantb/ui";
-import { RepoLogo } from "@/lib/components/RepoLogo";
-import { RepoLabelDialog } from "@/lib/components/RepoLabelDialog";
 import { RailAppHotkeys } from "@/lib/components/sidebar/RailAppHotkeys";
 import { RailMentionsHoverCard } from "@/lib/components/sidebar/RailMentionsHoverCard";
 import { RailSettingsMenu } from "@/lib/components/sidebar/RailSettingsMenu";
@@ -46,18 +37,9 @@ import {
 } from "@/lib/components/sidebar/sidebarPanelState";
 
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
-import {
-  appSettingsHref,
-  repoSectionFromPath,
-  repoSectionHref,
-} from "@/lib/utils/repoUrl";
-import { repoTileColor } from "@/lib/utils/repoTileColor";
-import {
-  appLeafName,
-  appMatchesLabel,
-  repoDisplayLabel,
-  type RepoWithLogo,
-} from "@/lib/utils/repoGrouping";
+import { appSettingsHref } from "@/lib/utils/repoUrl";
+import { useAppFilter } from "@/lib/hooks/useAppFilter";
+import { appMatchesLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 interface RepoRailProps {
   repos: RepoWithLogo[];
@@ -124,50 +106,26 @@ function AutomationsUnreadBadge() {
   return <UnreadCornerBadge count={useQuery(api.automations.countUnreadAll)} />;
 }
 
-type SandboxCounts = ReadonlyMap<Id<"githubRepos">, number>;
-
-const EMPTY_SANDBOX_COUNTS: SandboxCounts = new Map();
-
 function RepoRailLiveData(props: RepoRailProps) {
   const activeSessionCount = useQuery(api.githubRepos.countActiveSessions);
-  const sandboxCounts = useQuery(api.githubRepos.listActiveSandboxCounts);
-  const activeSandboxCounts: SandboxCounts = new Map(
-    (sandboxCounts ?? []).map((entry): [Id<"githubRepos">, number] => [
-      entry.repoId,
-      entry.count,
-    ]),
-  );
-
-  return (
-    <RepoRailView
-      {...props}
-      activeSessionCount={activeSessionCount}
-      activeSandboxCounts={activeSandboxCounts}
-    />
-  );
+  return <RepoRailView {...props} activeSessionCount={activeSessionCount} />;
 }
 
 /**
- * Far-left icon rail: global destinations (Eva, Inbox, Sessions), then repos,
- * then the cross-repo Documents / Reviews / Testing Arena, then Automations /
- * search / account / settings at the bottom.
- * Teams and Artifacts live in the workspace sidebar behind the Eva tile;
- * Testing (dev) lives in the Settings sidebar. The gear goes straight to the
- * first Settings route (Theme).
- * App tiles are real Links (not buttons) so middle-click / cmd-click open a new tab.
+ * Far-left icon rail: global destinations (Eva, Inbox, Sessions) at the top,
+ * the cross-app pages (Projects, Quick Tasks, Documents, …) in the middle,
+ * then Automations / search / account / settings at the bottom. There are no
+ * per-app icons: every page picks its app with the shared app filter, and
+ * Alt+1–9 (by default) set that filter. Tiles are real Links so middle-click
+ * opens a new tab.
  *
- * Live session/sandbox indicators sit behind ErrorBoundary so a missing
- * Convex function cannot swap the whole shell. Simple view wakes sandboxes from
- * the Preview tab, so it shows no awake counts and skips both queries.
+ * The live session count sits behind ErrorBoundary so a missing Convex
+ * function cannot swap the whole shell. Simple view shows no awake counts.
  */
 export function RepoRail(props: RepoRailProps) {
   const simpleView = useSimpleView();
   const withoutCounts = (
-    <RepoRailView
-      {...props}
-      activeSessionCount={undefined}
-      activeSandboxCounts={EMPTY_SANDBOX_COUNTS}
-    />
+    <RepoRailView {...props} activeSessionCount={undefined} />
   );
   if (simpleView) return withoutCounts;
   return (
@@ -179,7 +137,6 @@ export function RepoRail(props: RepoRailProps) {
 
 interface RepoRailViewProps extends RepoRailProps {
   activeSessionCount: number | undefined;
-  activeSandboxCounts: SandboxCounts;
 }
 
 function RepoRailView({
@@ -192,7 +149,6 @@ function RepoRailView({
   userName,
   showSearch,
   activeSessionCount,
-  activeSandboxCounts,
 }: RepoRailViewProps) {
   const { setSessionsNavMode } = useSidebar();
   const sessionsUseTabs = useChromeSessionTabsActive("/sessions");
@@ -218,25 +174,22 @@ function RepoRailView({
     railSection === section ||
     appSection === section ||
     pathname === `/${section}`;
-  const onRailTile = RAIL_SECTION_TILES.some((tile) =>
-    isTileActive(tile.section),
-  );
   const onSettings = isSettingsPath(pathname);
+  const appFilter = useAppFilter(repos);
   const settingsApp =
     repos.find((row) =>
       isRowActive(row, currentOwner, currentName, currentAppName),
-    ) ?? repos[0];
+    ) ??
+    appFilter.selected ??
+    repos[0];
   const sessionsLabel = countLabel(activeSessionCount);
-  const [renameRepo, setRenameRepo] = useState<RepoWithLogo | null>(null);
-  const currentSection = repoSectionFromPath(pathname);
-  const railHref = (row: RepoWithLogo): string =>
-    repoSectionHref(row.owner, row.name, row.rootDirectory, currentSection);
 
   return (
     <Sidebar.Rail data-sidebar-rail="">
       <RailAppHotkeys
         repos={repos}
-        section={currentSection}
+        pathname={pathname}
+        onPick={appFilter.setValue}
         onNavigate={onNavigate}
       />
       <Sidebar.RailHeader>
@@ -303,103 +256,6 @@ function RepoRailView({
         </Sidebar.RailGroup>
       </Sidebar.RailHeader>
       <Sidebar.RailBody className="scrollbar scroll-fade justify-center-safe max-md:overscroll-y-contain">
-        {repos.length === 0 ? null : (
-          <Sidebar.RailGroup>
-            {repos.map((row, index) => {
-              const displayName = repoDisplayLabel(row);
-              const hotkeySlot = index < 9 ? index + 1 : null;
-              const active =
-                !sessionsActive &&
-                !automationsActive &&
-                railSection === null &&
-                !onRailTile &&
-                !onSettings &&
-                isRowActive(row, currentOwner, currentName, currentAppName);
-              const tooltip = simpleView
-                ? displayName
-                : `${displayName} · ${row.owner}/${row.name}`;
-              const sandboxCount = activeSandboxCounts.get(row._id);
-              const sandboxLabel = countLabel(sandboxCount);
-              const tileColor = repoTileColor(
-                `${row.owner}/${row.name}/${displayName}`,
-              );
-
-              return (
-                <ContextMenu key={row._id}>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <ContextMenuTrigger asChild>
-                        <Sidebar.RailItem
-                          asChild
-                          showTooltip={false}
-                          label={
-                            sandboxLabel === null
-                              ? tooltip
-                              : `${tooltip}, ${sandboxLabel} ${
-                                  sandboxCount === 1 ? "sandbox" : "sandboxes"
-                                } active`
-                          }
-                          active={active}
-                          className={active ? undefined : "opacity-50"}
-                        >
-                          <Link to={railHref(row)} onClick={onNavigate}>
-                            <RepoLogo
-                              logoUrl={row.logoUrl}
-                              size={30}
-                              fallback={
-                                <span
-                                  className={cn(
-                                    "flex size-[30px] items-center justify-center rounded-md text-sm font-semibold",
-                                    tileColor.bg,
-                                    tileColor.text,
-                                  )}
-                                >
-                                  {displayName.charAt(0).toUpperCase()}
-                                </span>
-                              }
-                            />
-                            <CountPop
-                              label={sandboxLabel}
-                              className={RAIL_BADGE_LIVE_CLASS}
-                            />
-                          </Link>
-                        </Sidebar.RailItem>
-                      </ContextMenuTrigger>
-                    </TooltipTrigger>
-                    <TooltipContent
-                      side="right"
-                      className="flex items-center gap-2"
-                    >
-                      {tooltip}
-                      {hotkeySlot !== null && !simpleView ? (
-                        <ShortcutKbd id="jumpToApp" slot={hotkeySlot} />
-                      ) : null}
-                    </TooltipContent>
-                  </Tooltip>
-                  <ContextMenuContent onClick={(e) => e.stopPropagation()}>
-                    <ContextMenuItem onClick={() => setRenameRepo(row)}>
-                      <IconPencil size={16} />
-                      Rename
-                    </ContextMenuItem>
-                  </ContextMenuContent>
-                </ContextMenu>
-              );
-            })}
-          </Sidebar.RailGroup>
-        )}
-      </Sidebar.RailBody>
-      {renameRepo ? (
-        <RepoLabelDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setRenameRepo(null);
-          }}
-          repoId={renameRepo._id}
-          label={renameRepo.label}
-          fallbackName={appLeafName(renameRepo)}
-        />
-      ) : null}
-      <Sidebar.RailFooter>
         <Sidebar.RailGroup>
           {RAIL_SECTION_TILES.filter(
             (tile) => tile.inSimpleView || !simpleView,
@@ -428,6 +284,8 @@ function RepoRailView({
             );
           })}
         </Sidebar.RailGroup>
+      </Sidebar.RailBody>
+      <Sidebar.RailFooter>
         <Sidebar.RailGroup>
           {simpleView ? null : (
             <Sidebar.RailItem
