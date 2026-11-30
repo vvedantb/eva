@@ -1,4 +1,5 @@
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
+import { Fragment } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useQueries } from "convex/react";
@@ -28,7 +29,10 @@ import { ShortcutKbd } from "@/lib/components/ui/Kbd";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useSearch } from "@/lib/contexts/SearchContext";
 import { isHomePath } from "@/lib/components/sidebar/homePaths";
-import { RAIL_SECTION_TILES } from "@/lib/components/sidebar/railSections";
+import {
+  RAIL_SECTION_TILES,
+  type RailTileGroup,
+} from "@/lib/components/sidebar/railSections";
 import { useStandupStatuses } from "@/lib/components/today/useAppStandups";
 import {
   isSettingsPath,
@@ -66,6 +70,7 @@ function isRowActive(
 }
 
 const CUTOUT_COLOR = "var(--segment)";
+const RAIL_GROUPS: readonly RailTileGroup[] = ["work", "insight"];
 const INBOX_HAS_SIDEBAR_PANEL = false;
 
 const RAIL_BADGE_LIVE_CLASS = cn(CORNER_BADGE_CLASS, "bg-success text-white");
@@ -184,6 +189,64 @@ function RepoRailView({
     repos[0];
   const sessionsLabel = countLabel(activeSessionCount);
 
+  const visibleTiles = RAIL_SECTION_TILES.filter(
+    (tile) => tile.inSimpleView || !simpleView,
+  );
+  const renderTile = (tile: (typeof RAIL_SECTION_TILES)[number]) => {
+    const active = isTileActive(tile.section);
+    return (
+      <Sidebar.RailItem
+        key={tile.section}
+        asChild
+        label={tile.label}
+        active={active}
+      >
+        <Link to={`/${tile.section}`} onClick={onNavigate}>
+          <tile.icon size={22} className="shrink-0" />
+          {tile.section === "today" ? (
+            <ErrorBoundary>
+              <TodayUnreadBadge />
+            </ErrorBoundary>
+          ) : tile.section === "quick-tasks" && !simpleView ? (
+            <ErrorBoundary>
+              <QuickTasksLiveBadge />
+            </ErrorBoundary>
+          ) : null}
+        </Link>
+      </Sidebar.RailItem>
+    );
+  };
+  const sessionsItem = (
+    <Sidebar.RailItem
+      asChild
+      label={
+        sessionsLabel ? `Sessions, ${sessionsLabel} active` : "Sessions"
+      }
+      tooltip={sessionsLabel ? `Sessions (${sessionsLabel})` : "Sessions"}
+      active={sessionsActive}
+      peek={!sessionsUseTabs}
+    >
+      <Link
+        to="/sessions"
+        onClick={() => {
+          setSessionsNavMode("global");
+          onNavigate();
+        }}
+      >
+        <TerminalIcon
+          size={22}
+          active={sessionsActive}
+          cutoutColor={CUTOUT_COLOR}
+          className="shrink-0"
+        />
+        <CountPop
+          label={sessionsLabel}
+          className={RAIL_BADGE_LIVE_CLASS}
+        />
+      </Link>
+    </Sidebar.RailItem>
+  );
+
   return (
     <Sidebar.Rail data-sidebar-rail="">
       <RailAppHotkeys
@@ -225,65 +288,26 @@ function RepoRailView({
               </Link>
             </Sidebar.RailItem>
           </RailMentionsHoverCard>
-          <Sidebar.RailItem
-            asChild
-            label={
-              sessionsLabel ? `Sessions, ${sessionsLabel} active` : "Sessions"
-            }
-            tooltip={sessionsLabel ? `Sessions (${sessionsLabel})` : "Sessions"}
-            active={sessionsActive}
-            peek={!sessionsUseTabs}
-          >
-            <Link
-              to="/sessions"
-              onClick={() => {
-                setSessionsNavMode("global");
-                onNavigate();
-              }}
-            >
-              <TerminalIcon
-                size={22}
-                active={sessionsActive}
-                cutoutColor={CUTOUT_COLOR}
-                className="shrink-0"
-              />
-              <CountPop
-                label={sessionsLabel}
-                className={RAIL_BADGE_LIVE_CLASS}
-              />
-            </Link>
-          </Sidebar.RailItem>
+          {visibleTiles
+            .filter((tile) => tile.group === "catch-up")
+            .map((tile) => (
+              <Fragment key={tile.section}>{renderTile(tile)}</Fragment>
+            ))}
         </Sidebar.RailGroup>
       </Sidebar.RailHeader>
       <Sidebar.RailBody className="scrollbar scroll-fade justify-center-safe max-md:overscroll-y-contain">
-        <Sidebar.RailGroup>
-          {RAIL_SECTION_TILES.filter(
-            (tile) => tile.inSimpleView || !simpleView,
-          ).map((tile) => {
-            const active = isTileActive(tile.section);
-            return (
-              <Sidebar.RailItem
-                key={tile.section}
-                asChild
-                label={tile.label}
-                active={active}
-              >
-                <Link to={`/${tile.section}`} onClick={onNavigate}>
-                  <tile.icon size={22} className="shrink-0" />
-                  {tile.section === "today" ? (
-                    <ErrorBoundary>
-                      <TodayUnreadBadge />
-                    </ErrorBoundary>
-                  ) : tile.section === "quick-tasks" && !simpleView ? (
-                    <ErrorBoundary>
-                      <QuickTasksLiveBadge />
-                    </ErrorBoundary>
-                  ) : null}
-                </Link>
-              </Sidebar.RailItem>
-            );
-          })}
-        </Sidebar.RailGroup>
+        {RAIL_GROUPS.map((group) => (
+          <Sidebar.RailGroup key={group}>
+            {visibleTiles
+              .filter((tile) => tile.group === group)
+              .map((tile) => (
+                <Fragment key={tile.section}>
+                  {renderTile(tile)}
+                  {tile.section === "projects" ? sessionsItem : null}
+                </Fragment>
+              ))}
+          </Sidebar.RailGroup>
+        ))}
       </Sidebar.RailBody>
       <Sidebar.RailFooter>
         <Sidebar.RailGroup>
