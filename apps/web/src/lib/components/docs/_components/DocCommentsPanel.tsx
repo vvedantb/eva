@@ -11,6 +11,7 @@ import {
   TabsList,
   TabsTrigger,
   tokenTransition,
+  TabsTransition,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { IconX } from "@tabler/icons-react";
@@ -18,6 +19,8 @@ import { DocCommentThread } from "./DocCommentThread";
 import { DocNewCommentComposer } from "./DocNewCommentComposer";
 import { DOC_SIDE_PANEL_CLASS } from "./docSidePanel";
 
+
+const DOC_COMMENT_FILTERS = ["open", "resolved"] as const;
 
 export function DocCommentsPanel({
   docId,
@@ -115,40 +118,32 @@ export function DocCommentsPanel({
           )}
         </AnimatePresence>
 
-        <AnimatePresence mode="wait" initial={false}>
-          <m.div
-            key={filter}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={tokenTransition.fast}
-          >
-            {displayRoots.length === 0 && !composingAnchorId && (
-              <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                {filter === "open"
-                  ? "No open comments. Select text to comment."
-                  : "No resolved comments."}
-              </p>
-            )}
+        <TabsTransition value={filter} order={DOC_COMMENT_FILTERS}>
+          {displayRoots.length === 0 && !composingAnchorId && (
+            <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+              {filter === "open"
+                ? "No open comments. Select text to comment."
+                : "No resolved comments."}
+            </p>
+          )}
 
-            {displayRoots.map((root, index) => (
-              <ListEnter key={root._id} index={index} fast>
-                <DocCommentThread
-                  root={root}
-                  replies={repliesByParent.get(root._id) ?? []}
-                  docId={docId}
-                  isActive={root.anchorId === activeAnchorId}
-                  isOrphaned={
-                    !!root.anchorId && !presentAnchorIds.has(root.anchorId)
-                  }
-                  onClick={() => {
-                    if (root.anchorId) onAnchorClick(root.anchorId);
-                  }}
-                />
-              </ListEnter>
-            ))}
-          </m.div>
-        </AnimatePresence>
+          {displayRoots.map((root, index) => (
+            <ListEnter key={root._id} index={index} fast>
+              <DocCommentThread
+                root={root}
+                replies={repliesByParent.get(root._id) ?? []}
+                docId={docId}
+                isActive={root.anchorId === activeAnchorId}
+                isOrphaned={
+                  !!root.anchorId && !presentAnchorIds.has(root.anchorId)
+                }
+                onClick={() => {
+                  if (root.anchorId) onAnchorClick(root.anchorId);
+                }}
+              />
+            </ListEnter>
+          ))}
+        </TabsTransition>
       </div>
     </div>
   );

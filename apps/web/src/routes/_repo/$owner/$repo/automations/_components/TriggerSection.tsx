@@ -16,6 +16,7 @@ import {
   SettingsField,
   SettingsSection,
   SettingsToggleRow,
+  TabsTransition,
 } from "@vvedantb/ui";
 
 /**
@@ -23,6 +24,8 @@ import {
  * caller as `schedule`) or repo events, one switch each. Any switched-on event
  * starts a run. Saves on change, like the other switches.
  */
+const TRIGGER_KINDS = ["cron", "event"] as const;
+
 export function TriggerSection({
   trigger,
   onChange,
@@ -65,10 +68,13 @@ export function TriggerSection({
           <IssueLabelField trigger={trigger} onChange={onChange} />
         ) : null}
       </SettingsSection>
-      {trigger.kind === "event" ? (
-        <EventSwitches trigger={trigger} onChange={onChange} />
-      ) : null}
-      {trigger.kind === "cron" ? schedule : null}
+      <TabsTransition value={trigger.kind} order={TRIGGER_KINDS}>
+        {trigger.kind === "event" ? (
+          <EventSwitches trigger={trigger} onChange={onChange} />
+        ) : (
+          schedule
+        )}
+      </TabsTransition>
     </>
   );
 }

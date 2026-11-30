@@ -8,6 +8,7 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
+  TabsTransition,
 } from "@vvedantb/ui";
 import { IconMessage, IconTrash, IconX } from "@tabler/icons-react";
 import { usePendingReviewComments } from "@/lib/contexts/PendingReviewCommentsContext";
@@ -16,6 +17,7 @@ import type { ReviewEvent } from "@eva/shared";
 import { PrReviewForm } from "./PrReviewForm";
 
 type ComposerMode = "comment" | "review";
+const PR_COMPOSER_MODES: ReadonlyArray<ComposerMode> = ["comment", "review"];
 
 /**
  * The single floating control over a pull request, as t3code has it: commenting
@@ -125,33 +127,35 @@ export function PrComposer({
             </Button>
           </div>
         </div>
-        {activeMode === "comment" ? (
-          <PrCommentForm
-            repoId={repoId}
-            prNumber={prNumber}
-            body={commentBody}
-            onBodyChange={setCommentBody}
-            onPosted={() => {
-              setCommentBody("");
-              setOpen(false);
-              onPosted();
-            }}
-          />
-        ) : (
-          <PrReviewForm
-            repoId={repoId}
-            prNumber={prNumber}
-            body={reviewBody}
-            onBodyChange={setReviewBody}
-            event={reviewEvent}
-            onEventChange={setReviewEvent}
-            onSubmitted={() => {
-              setReviewBody("");
-              setOpen(false);
-              onPosted();
-            }}
-          />
-        )}
+        <TabsTransition value={activeMode} order={PR_COMPOSER_MODES}>
+          {activeMode === "comment" ? (
+            <PrCommentForm
+              repoId={repoId}
+              prNumber={prNumber}
+              body={commentBody}
+              onBodyChange={setCommentBody}
+              onPosted={() => {
+                setCommentBody("");
+                setOpen(false);
+                onPosted();
+              }}
+            />
+          ) : (
+            <PrReviewForm
+              repoId={repoId}
+              prNumber={prNumber}
+              body={reviewBody}
+              onBodyChange={setReviewBody}
+              event={reviewEvent}
+              onEventChange={setReviewEvent}
+              onSubmitted={() => {
+                setReviewBody("");
+                setOpen(false);
+                onPosted();
+              }}
+            />
+          )}
+        </TabsTransition>
       </PopoverContent>
     </Popover>
   );
