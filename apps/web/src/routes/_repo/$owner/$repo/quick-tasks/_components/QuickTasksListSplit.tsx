@@ -1,6 +1,5 @@
 import { IconChecklist } from "@tabler/icons-react";
-import type { Id, api } from "@eva/backend";
-import type { FunctionReturnType } from "convex/server";
+import type { Id } from "@eva/backend";
 import { Spinner } from "@vvedantb/ui";
 import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
 import { QuickTasksListView } from "@/lib/components/quick-tasks/QuickTasksListView";
@@ -16,10 +15,10 @@ import { useDetailPaneSignals } from "@/lib/hooks/useDetailPaneSignals";
 import type { TaskDetailTab } from "@/lib/components/tasks/_components/task-detail-constants";
 import type { TaskRouteSandboxTab } from "@/lib/search-params";
 
-type Task = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
+import type { QuickTaskColumns } from "../_utils";
 
 interface QuickTasksListSplitProps {
-  tasks: Task[];
+  columns: QuickTaskColumns;
   isSelecting: boolean;
   selectedIds: Set<Id<"agentTasks">>;
   onToggleSelect: (
@@ -63,7 +62,7 @@ interface QuickTasksListSplitProps {
  * on screen. With no selection neither fires, so the list is what you land on.
  */
 export function QuickTasksListSplit({
-  tasks,
+  columns,
   isSelecting,
   selectedIds,
   onToggleSelect,
@@ -94,7 +93,7 @@ export function QuickTasksListSplit({
           leftPanel={() => (
             <div className="flex h-full min-h-0 flex-col overflow-hidden">
               <QuickTasksListView
-                tasks={tasks}
+                columns={columns}
                 isSelecting={isSelecting}
                 selectedIds={selectedIds}
                 onToggleSelect={onToggleSelect}

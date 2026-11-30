@@ -38,7 +38,7 @@ import {
 import { QuickTasksBulkModals } from "./_components/QuickTasksBulkModals";
 import {
   QUICK_TASK_VIEWS,
-  useFilteredQuickTasks,
+  useQuickTaskColumns,
   useQuickTaskFilters,
   useQuickTaskTodoDrafts,
 } from "./_utils";
@@ -51,6 +51,7 @@ import {
   TASK_TAGS,
   clearedQuickTaskFilter,
   clearedQuickTaskFilters,
+  hasActiveQuickTaskFilters,
   quickTaskFilterChips,
   type QuickTaskFilterKey,
 } from "@eva/shared";
@@ -93,7 +94,8 @@ function RepoQuickTasksClient() {
     taskResolve.status === "ready"
       ? (taskResolve.convexId ?? undefined)
       : undefined;
-  const tasks = useQuery(api.agentTasks.getAllTasks, { repoId: repo._id });
+  const columns = useQuickTaskColumns([repo._id]);
+  const tasks = columns.tasks;
   const { draft: draftParam } = useSearch({
     from: "/_repo/$owner/$repo/quick-tasks",
   });
@@ -130,10 +132,15 @@ function RepoQuickTasksClient() {
     return [...tagSet].sort();
   })();
 
-  const quickTasks = useFilteredQuickTasks(tasks);
+  const quickTasks = tasks ?? [];
   const todoDrafts = useQuickTaskTodoDrafts([repo._id]);
-  const hasAnyTasks = (tasks ?? []).length > 0 || (drafts ?? []).length > 0;
-  const hasQuickTasks = quickTasks.length > 0 || todoDrafts.length > 0;
+  const hasQuickTasks =
+    quickTasks.length > 0 || columns.total > 0 || todoDrafts.length > 0;
+  const hasAnyTasks =
+    hasQuickTasks ||
+    (drafts ?? []).length > 0 ||
+    q.trim() !== "" ||
+    hasActiveQuickTaskFilters(filters);
 
   const selectedTasks = quickTasks.filter((t) => selectedIds.has(t._id));
   const toggleSelect = selection.toggle;
@@ -386,7 +393,7 @@ function RepoQuickTasksClient() {
                   {view === "kanban" ? (
                     <QuickTasksKanbanBoard
                       placement={placement}
-                      tasks={quickTasks}
+                      columns={columns}
                       isSelecting={isSelecting}
                       selectedIds={selectedIds}
                       onToggleSelect={toggleSelect}
@@ -394,7 +401,7 @@ function RepoQuickTasksClient() {
                   ) : (
                     <QuickTasksListSplit
                       placement={placement}
-                      tasks={quickTasks}
+                      columns={columns}
                       isSelecting={isSelecting}
                       selectedIds={selectedIds}
                       onToggleSelect={toggleSelect}

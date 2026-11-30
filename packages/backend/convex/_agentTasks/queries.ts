@@ -36,6 +36,7 @@ import { sessionStatusValidator } from "../_validators/enums";
 import { resolveStorageEntries } from "../_chat/storageUrls";
 import {
   chatTurnFlagsForRepos,
+  chatTurnFlagsForSessions,
   openChatEntityIdsForRepo,
   taskIsExecuting,
 } from "../_chat/turnProjection";
@@ -48,9 +49,11 @@ import { gatherAccessibleRepos } from "../_githubRepos/helpers";
 import { loadProjectTaskFacts } from "../_projects/taskTable";
 import { projectTaskFactsValidator } from "../_validators/projectTasks";
 import {
+  isLiveSandboxStatus,
   liveOwnedSessionStatuses,
   liveTaskSandboxStatuses,
 } from "../_sessions/ownedSession";
+import { findOwnedSession, sessionOwnerEntityId } from "../_sessions/owner";
 
 /**
  * A task list row enriched with its latest run, busy state and session
@@ -190,22 +193,63 @@ async function repoWideLookups(
   };
 }
 
-async function enrichTasksWithLastRun(
+async function sessionLookupsByPointRead(
+  db: QueryCtx["db"],
+  tasks: ReadonlyArray<Doc<"agentTasks">>,
+) {
+  const sessions = (
+    await Promise.all(
+      tasks.map((task) => findOwnedSession(db, { kind: "task", taskId: task._id })),
+    )
+  ).filter((session) => session !== null);
+  const flags = await chatTurnFlagsForSessions(
+    db,
+    sessions.map((session) => session._id),
+  );
+  const liveByTask = new Map<string, Doc<"sessions">["status"]>();
+  for (const session of sessions) {
+    const ownerId = sessionOwnerEntityId(session);
+    if (ownerId && isLiveSandboxStatus(session.status)) {
+      liveByTask.set(String(ownerId), session.status);
+    }
+  }
+  return {
+    flags,
+    sandboxStatus: (task: Doc<"agentTasks">) => liveByTask.get(String(task._id)),
+  };
+}
+
+async function sessionLookupsForRepos(
+  db: QueryCtx["db"],
+  repoIds: ReadonlySet<Id<"githubRepos">>,
+) {
+  const [flags, sandboxStatus] = await Promise.all([
+    chatTurnFlagsForRepos(db, repoIds),
+    liveTaskSandboxStatuses(db, repoIds),
+  ]);
+  return { flags, sandboxStatus };
+}
+
+export async function enrichTasksWithLastRun(
   db: QueryCtx["db"],
   userId: Id<"users">,
   tasks: Array<Doc<"agentTasks">>,
 ) {
   const repoIds = repoIdsOf(tasks);
+  const pointReads = tasks.length <= POINT_READ_LIMIT;
   const [
-    { openIds: openChatEntityIds, awaitingAnswerIds },
+    {
+      flags: { openIds: openChatEntityIds, awaitingAnswerIds },
+      sandboxStatus: taskSandboxStatus,
+    },
     { summariesByTask, hasUnread: unreadOf },
-    taskSandboxStatus,
   ] = await Promise.all([
-    chatTurnFlagsForRepos(db, repoIds),
-    tasks.length <= POINT_READ_LIMIT
+    pointReads
+      ? sessionLookupsByPointRead(db, tasks)
+      : sessionLookupsForRepos(db, repoIds),
+    pointReads
       ? pointReadLookups(db, userId, tasks, repoIds)
       : repoWideLookups(db, userId, [...repoIds]),
-    liveTaskSandboxStatuses(db, repoIds),
   ]);
 
   return Promise.all(

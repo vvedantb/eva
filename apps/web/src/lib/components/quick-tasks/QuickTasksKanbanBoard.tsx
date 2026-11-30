@@ -13,17 +13,19 @@ import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
 import {
   useQuickTaskFilters,
   useQuickTaskTodoDrafts,
+  type QuickTask as Task,
+  type QuickTaskColumns,
 } from "@/routes/_repo/$owner/$repo/quick-tasks/_utils";
+import { ColumnLoadingMore } from "./ColumnLoadingMore";
 import { QuickTaskDraftRow } from "./QuickTaskDraftRow";
 import { useQuickTaskBoardActions } from "./useQuickTaskBoardActions";
 import type { DisplayTaskStatus } from "@/lib/components/tasks/TaskStatusBadge";
 
-type Task = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 type TaskStatus = Task["status"];
 
 interface QuickTasksKanbanBoardProps {
-  tasks: Task[];
+  columns: QuickTaskColumns;
   isSelecting: boolean;
   selectedIds: Set<Id<"agentTasks">>;
   onToggleSelect: (
@@ -35,7 +37,7 @@ interface QuickTasksKanbanBoardProps {
 }
 
 export function QuickTasksKanbanBoard({
-  tasks: externalTasks,
+  columns,
   isSelecting,
   selectedIds,
   onToggleSelect,
@@ -55,7 +57,7 @@ export function QuickTasksKanbanBoard({
   const todoDrafts = archived ? [] : liveTodoDrafts;
   const visibleStatuses = new Set<DisplayTaskStatus>(statuses);
 
-  const tasks = externalTasks;
+  const tasks = columns.tasks ?? [];
   const {
     currentUserId,
     errorTaskIdSet,
@@ -93,6 +95,11 @@ export function QuickTasksKanbanBoard({
         visibleStatuses={visibleStatuses}
         onStatusChange={handleStatusChange}
         fillHeight
+        columnCount={columns.count}
+        onColumnEndReached={(status) => columns.column(status).loadMore()}
+        columnFooter={(status) => (
+          <ColumnLoadingMore status={columns.column(status).status} />
+        )}
         columnLead={(status) =>
           status === "todo"
             ? todoDrafts.map((draft) => (

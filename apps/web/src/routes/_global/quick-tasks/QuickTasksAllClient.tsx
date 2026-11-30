@@ -16,6 +16,7 @@ import {
   TASK_TAGS,
   clearedQuickTaskFilter,
   clearedQuickTaskFilters,
+  hasActiveQuickTaskFilters,
   quickTaskFilterChips,
   type QuickTaskFilterKey,
 } from "@eva/shared";
@@ -45,12 +46,12 @@ import {
 import { QuickTasksBulkModals } from "@/routes/_repo/$owner/$repo/quick-tasks/_components/QuickTasksBulkModals";
 import {
   QUICK_TASK_VIEWS,
-  useFilteredQuickTasks,
+  useQuickTaskColumns,
   useQuickTaskFilters,
   useQuickTaskTodoDrafts,
+  type QuickTask as Task,
 } from "@/routes/_repo/$owner/$repo/quick-tasks/_utils";
 
-type Task = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
 type Draft = FunctionReturnType<typeof api.agentTasks.listDrafts>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 type Selection = ReturnType<typeof useListSelection<Task["_id"]>>;
@@ -79,11 +80,8 @@ export function QuickTasksAllClient() {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);
   const repoIds = appFilter.apps?.map((app) => app._id);
-  const tasks = usePerAppRows<Task>(
-    api.agentTasks.getAllTasks,
-    "quick-tasks",
-    repoIds,
-  );
+  const columns = useQuickTaskColumns(repoIds);
+  const tasks = columns.tasks;
   const drafts = usePerAppRows<Draft>(
     api.agentTasks.listDrafts,
     "quick-task-drafts",
@@ -122,10 +120,15 @@ export function QuickTasksAllClient() {
       ...(tasks ?? []).flatMap((task) => task.tags ?? []),
     ]),
   ].sort();
-  const quickTasks = useFilteredQuickTasks(tasks);
+  const quickTasks = tasks ?? [];
   const todoDrafts = useQuickTaskTodoDrafts(repoIds ?? []);
-  const hasAnyTasks = (tasks ?? []).length > 0 || (drafts ?? []).length > 0;
-  const hasQuickTasks = quickTasks.length > 0 || todoDrafts.length > 0;
+  const hasQuickTasks =
+    quickTasks.length > 0 || columns.total > 0 || todoDrafts.length > 0;
+  const hasAnyTasks =
+    hasQuickTasks ||
+    (drafts ?? []).length > 0 ||
+    filters.q.trim() !== "" ||
+    hasActiveQuickTaskFilters(filters);
   const showApps = appFilter.selected === undefined && (repos?.length ?? 0) > 1;
 
   const placement: TaskPlacement = {
@@ -279,7 +282,7 @@ export function QuickTasksAllClient() {
                 >
                   {view === "kanban" ? (
                     <QuickTasksKanbanBoard
-                      tasks={quickTasks}
+                      columns={columns}
                       isSelecting={selection.isSelecting}
                       selectedIds={selection.selectedIds}
                       onToggleSelect={selection.toggle}
@@ -287,7 +290,7 @@ export function QuickTasksAllClient() {
                     />
                   ) : (
                     <QuickTasksListView
-                      tasks={quickTasks}
+                      columns={columns}
                       isSelecting={selection.isSelecting}
                       selectedIds={selection.selectedIds}
                       onToggleSelect={selection.toggle}

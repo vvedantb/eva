@@ -1,12 +1,9 @@
 import { useEffect } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
+import { useStandupTimeline } from "@eva/shared/standupTimeline";
 import { api, DAILY_STANDUP_KEY } from "@eva/backend";
-import {
-  mergeStandupTimelines,
-  standupEntryHeading,
-  standupEntryTime,
-} from "@eva/shared";
+import { standupEntryHeading, standupEntryTime } from "@eva/shared";
 import {
   cn,
   CenteredSpinner,
@@ -15,6 +12,7 @@ import {
   Markdown,
   EmptyState,
   Button,
+  Spinner,
 } from "@vvedantb/ui";
 import { m } from "motion/react";
 import { IconSunrise, IconPlus } from "@tabler/icons-react";
@@ -22,10 +20,7 @@ import dayjs from "dayjs";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 import { AppFilter } from "@/lib/components/AppFilter";
 import { AppLogo } from "@/lib/components/AppLogo";
-import {
-  useStandupLists,
-  useStandupStatuses,
-} from "@/lib/components/today/useAppStandups";
+import { useStandupStatuses } from "@/lib/components/today/useAppStandups";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { withMutationToast } from "@/lib/utils/mutationToast";
@@ -43,7 +38,8 @@ const standupProseClass =
 
 /**
  * Every published "Daily standup" run as a changelog-style timeline, for one
- * app or all of them (newest first, each post tagged with its app). Opening
+ * app or all of them (newest first, each post tagged with its app), paged on
+ * the server (`today.listStandupPage`) with "Load older". Opening
  * the page marks the shown apps' standups read.
  */
 export function TodayClient() {
@@ -53,7 +49,9 @@ export function TodayClient() {
   const shownRepos = appFilter.apps ?? [];
   const shownIds = shownRepos.map((repo) => repo._id);
   const statusOf = useStandupStatuses(shownIds);
-  const lists = useStandupLists(shownIds);
+  const standups = useStandupTimeline(
+    repos === undefined ? undefined : shownIds,
+  );
   const install = useMutation(api.automations.installSystemAutomation);
   const markRead = useMutation(api.today.markStandupsRead);
 
@@ -70,9 +68,9 @@ export function TodayClient() {
   }, [unreadKey, repos, markRead]);
 
   const timeline =
-    repos === undefined || lists === undefined
+    repos === undefined || standups.status === "loading"
       ? undefined
-      : mergeStandupTimelines(lists);
+      : standups.rows;
   const anyEnabled = shownIds.some(
     (repoId) => statusOf(repoId)?.enabled === true,
   );
@@ -138,8 +136,8 @@ export function TodayClient() {
         )
       ) : (
         <ol className="relative space-y-4 border-l border-border pl-6 sm:pl-8">
-          {timeline.map(({ repoId, entry }, index) => {
-            const entryRepo = repoById.get(repoId);
+          {timeline.map((entry, index) => {
+            const entryRepo = repoById.get(entry.repoId);
             return (
               <m.li
                 key={entry.id}
@@ -190,6 +188,22 @@ export function TodayClient() {
               </m.li>
             );
           })}
+          {standups.status === "canLoadMore" ||
+          standups.status === "loadingMore" ? (
+            <li>
+              <Button
+                size="xs"
+                variant="secondary"
+                onClick={standups.loadMore}
+                disabled={standups.status === "loadingMore"}
+              >
+                {standups.status === "loadingMore" ? (
+                  <Spinner size="sm" />
+                ) : null}
+                Load older
+              </Button>
+            </li>
+          ) : null}
         </ol>
       )}
     </PageWrapper>
