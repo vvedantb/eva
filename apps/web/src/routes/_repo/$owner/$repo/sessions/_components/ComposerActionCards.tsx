@@ -12,7 +12,7 @@ import { IconHistory, IconSunrise } from "@tabler/icons-react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { sessionHrefForRow } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { entityPathSegment } from "@/lib/numId";
-import { toInternalRepoHref } from "@/lib/utils/repoUrl";
+import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 
 type ActionCard = {
   key: string;
@@ -23,13 +23,14 @@ type ActionCard = {
 };
 
 /**
- * Suggested next steps under the landing composer: Today while the Daily
- * standup is on, and the user's most recent session. Today reuses the
- * sidebar's `standupStatus` query, so the card and the sidebar dot agree on
- * unread; it stays after the standup is read and only its copy changes.
+ * Suggested next steps under the landing composer: Today (this app picked)
+ * while the Daily standup is on, and the user's most recent session. Today
+ * reuses the rail badge's `standupStatus` query, so the card and the badge
+ * agree on unread; it stays after the standup is read and only its copy
+ * changes.
  */
 export function ComposerActionCards() {
-  const { repo, repoId, basePath } = useRepo();
+  const { repo, repoId } = useRepo();
   const status = useQuery(api.today.standupStatus, { repoId });
   const sessions = useQuery(api.sessions.list, { repoId });
   const me = useQuery(api.auth.me);
@@ -44,7 +45,7 @@ export function ComposerActionCards() {
           ? "Today"
           : `New standup · ${standupEntryHeading(status.unreadAt)}`,
       action: status.unreadAt === null ? "View Today" : "Open Today",
-      href: toInternalRepoHref(`${basePath}/today`),
+      href: `/today?app=${repoId}`,
     });
   }
   const [lastSession] = sortSessionsForSidebar(
@@ -77,7 +78,7 @@ export function ComposerActionCards() {
             {card.title}
           </p>
           <Button asChild size="xs" variant="secondary" className="shrink-0">
-            <Link to={card.href}>{card.action}</Link>
+            <Link {...hrefToNavigateOptions(card.href)}>{card.action}</Link>
           </Button>
         </Surface>
       ))}
