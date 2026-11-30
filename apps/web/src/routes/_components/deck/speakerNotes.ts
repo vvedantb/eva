@@ -534,7 +534,8 @@ Same idea as Simple Mode: take the machinery away, keep the answer.`,
 It needed heavy AI usage, so it wasn't feasible at the time, and it can be looked at again when there's spare usage.
 → Documents: one place in Eva for PRDs and other docs, kept beside the work.
 That one needs more work before it pays off.
-→ So parked isn't dropped, the idea just waits for the right time.`,
+→ So parked isn't dropped, the idea just waits for the right time.
+→ Every decision and piece of research is stored in ADRs, so I can revisit why I did something a certain way, almost like memory for agents.`,
 
   "annual-g03-skills": `So without guidance the agent invented its own way every time, and you ended up with five different styles in one codebase.
 So I wrote CarePulse skills the agent read before it touched that part of the code.

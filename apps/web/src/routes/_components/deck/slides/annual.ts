@@ -261,7 +261,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-g01-parked",
     title: "Built, then parked",
     Component: AnnualParked,
-    steps: 3,
+    steps: 4,
   },
   {
     id: "a13-people",
