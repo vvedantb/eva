@@ -57,7 +57,6 @@ import { AnnualHandoff } from "./annual/c03-handoff";
 import { AnnualAccounts } from "./annual/c04-accounts";
 import { AnnualMcp } from "./annual/c05-mcp";
 import { AnnualSandboxEconomics } from "./annual/c07-sandbox-economics";
-import { AnnualSecurity } from "./annual/d01-security";
 import { AnnualDesignSystem } from "./annual/d02-design-system";
 import { AnnualFrontendPerf } from "./annual/d04-frontend-perf";
 import { AnnualAbandoned } from "./annual/d06-abandoned";
@@ -205,12 +204,6 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "friday-b13-reliability",
     title: "When it breaks",
     Component: FridayReliability,
-    steps: 3,
-  },
-  {
-    id: "annual-d01-security",
-    title: "One guard on every door",
-    Component: AnnualSecurity,
     steps: 3,
   },
   {

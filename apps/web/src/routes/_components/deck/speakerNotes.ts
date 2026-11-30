@@ -659,13 +659,6 @@ We'd been in the cloud since March; this swapped the engine under every workspac
 → And September: multi-repo sessions, and decision models for classifying work at scale.
 So a lot of this quarter was identifying slop and clearing it, not adding new things.`,
 
-  "annual-d01-security": `So signing in was never the problem; knowing whose data you were seeing once you were in was.
-In August I audited everything, and ownership was checked unevenly across codebases, sessions, tasks, teams, workspaces, snapshots and integrations.
-→ So the checks moved into shared helpers, one guard on every door, and any new screen got it for free.
-→ And production dependency warnings went from 2 critical and 48 high down to 0 critical and 2 high.
-I hardened sign-in too, like explicit consent and tying refresh tokens to the app they were issued to.
-→ Then I checked it all against real production data, not just tests.`,
-
   "annual-d02-design-system": `So without a shared component set, every new screen turned into a fresh argument about how things should look.
 These tiles are the library in miniature: four colours, four surface tones and four of the shapes every screen uses.
 And the rules are written down: surfaces separated by tone instead of decorative lines, one shadow system, and animations on shared timings.
@@ -691,7 +684,7 @@ So that's the same question answered, reversed, and reversed again, and owning t
 
   "annual-d07-lessons": `So these are two sentences from the project's own notes, written during the year, not made up for this deck.
 "Most failures are not model failures. They are system design failures."
-Everyone's arguing about which model is best, but turns that finish what they start, one guard on every door, the enforced quality bar, none of those are about the model.
+Everyone's arguing about which model is best, but turns that finish what they start, the enforced quality bar, none of those are about the model.
 → And: "Autonomy is an infrastructure decision", so how far I can trust an agent on its own depends on what's built around it, not which model I pick.
 → So both point the same way: build the system.`,
 
