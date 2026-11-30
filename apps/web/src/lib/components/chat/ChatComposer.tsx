@@ -242,26 +242,26 @@ export function ChatComposer({
           </div>
         ) : null}
         {stashButton}
-        {visibleModelPicker ? (
-          <div className="ml-auto min-w-0 max-sm:shrink sm:shrink-0">
-            <ModelSelectWithTraits
-              value={visibleModelPicker.model}
-              options={visibleModelPicker.modelOptions}
-              onValueChange={visibleModelPicker.setModel}
-              accounts={visibleModelPicker.accounts}
-              accountId={visibleModelPicker.accountId}
-              onAccountChange={visibleModelPicker.onAccountChange}
-              traits={visibleModelPicker.displayTraits}
-              onTraitsChange={visibleModelPicker.onTraitsChange}
-              className="h-7 w-auto max-w-full justify-start border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-surface-secondary hover:text-foreground"
-            />
-          </div>
-        ) : null}
-        {visibleUsageMeter ? (
-          <div className={visibleModelPicker ? "shrink-0" : "ml-auto shrink-0"}>
-            {visibleUsageMeter}
-          </div>
-        ) : null}
+        <div className="ml-auto flex min-w-0 items-center gap-0.5">
+          {visibleUsageMeter ? (
+            <div className="shrink-0">{visibleUsageMeter}</div>
+          ) : null}
+          {visibleModelPicker ? (
+            <div className="min-w-0 max-sm:shrink sm:shrink-0">
+              <ModelSelectWithTraits
+                value={visibleModelPicker.model}
+                options={visibleModelPicker.modelOptions}
+                onValueChange={visibleModelPicker.setModel}
+                accounts={visibleModelPicker.accounts}
+                accountId={visibleModelPicker.accountId}
+                onAccountChange={visibleModelPicker.onAccountChange}
+                traits={visibleModelPicker.displayTraits}
+                onTraitsChange={visibleModelPicker.onTraitsChange}
+                className="h-7 w-auto max-w-full justify-start border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-surface-secondary hover:text-foreground"
+              />
+            </div>
+          ) : null}
+        </div>
       </div>
     );
 
