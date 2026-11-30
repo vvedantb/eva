@@ -24,55 +24,6 @@
   --markdown-alert-important: var(--status-code-review);
 }
 
-/* `@vvedantb/ui/tokens/css/markdown.css` (0.60.0) still reads the shadcn
- * channel variables as `rgb(var(--foreground))`, which is invalid with the
- * full-colour tokens. These rules repeat only its colour declarations, as full
- * colours. Delete this block once the package reads full colours. */
-@layer components {
-  .markdown :is(h1, h2, h3, h4, h5, h6) {
-    color: var(--foreground);
-  }
-  .markdown h6,
-  .markdown li::marker,
-  .markdown-link-icon,
-  .markdown-inline-code[data-file] svg,
-  .markdown-code-header {
-    color: var(--muted);
-  }
-  .markdown hr {
-    border-top: 1px solid var(--border);
-  }
-  .markdown .task-list-item > input[type="checkbox"] {
-    accent-color: var(--accent);
-  }
-  .markdown blockquote {
-    border-left: 2px solid var(--border);
-    color: var(--muted);
-  }
-  .markdown-alert {
-    background: color-mix(in oklab, var(--alert) 6%, transparent);
-  }
-  .markdown-alert[data-alert="important"] {
-    --alert: var(--markdown-alert-important, var(--accent));
-  }
-  .markdown-alert[data-alert="caution"] {
-    --alert: var(--danger);
-  }
-  .markdown .markdown-alert-title {
-    color: var(--alert);
-  }
-  .markdown-link {
-    color: var(--accent);
-    text-decoration-color: color-mix(in oklab, var(--accent) 30%, transparent);
-  }
-  .markdown-inline-code {
-    background: color-mix(in oklab, var(--foreground) 6%, transparent);
-  }
-  .markdown tbody tr + tr {
-    border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
-  }
-}
-
 /* Streamdown styles its tables, diagrams and controls with Tailwind classes
  * inside its own dist, which the content globs never reach. */
 @source "../node_modules/streamdown/dist";
@@ -384,6 +335,13 @@
   :root {
     /* Page canvas behind the shell panels. */
     --app-shell: var(--background);
+    /* Brand colours for the package Spinner and LoadingState. */
+    --spinner-track: var(--eva-brand-purple);
+    --spinner-arc: var(--eva-brand-purple);
+    --spinner-lead: var(--eva-brand-blue);
+    --loading-dot-1: var(--eva-brand-purple);
+    --loading-dot-2: color-mix(in oklab, var(--eva-brand-purple), var(--eva-brand-blue));
+    --loading-dot-3: var(--eva-brand-blue);
     /* Soft hover/selected fill (`bg-accent-soft`). The theme picker retints it
      * for a chromatic accent. The package's `--accent` is the brand colour. */
     --accent-soft: var(--surface-secondary);

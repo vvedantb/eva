@@ -120,8 +120,8 @@ importers:
         specifier: ^3.36.1
         version: 3.41.1(react@19.3.0)
       '@vvedantb/ui':
-        specifier: 0.77.0
-        version: 0.77.0(86a5cd47b52058dd338835f626e08f22)
+        specifier: 0.79.0
+        version: 0.79.0(86a5cd47b52058dd338835f626e08f22)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -557,8 +557,8 @@ importers:
         specifier: 0.17.0
         version: 0.17.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.29.0(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0)(utf-8-validate@6.0.6))(hono@4.12.25)(react@19.3.0)(typescript@7.0.1-rc)(zod@4.6.7))(convex@1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0)(utf-8-validate@6.0.6))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
       '@vvedantb/ui':
-        specifier: ^0.77.0
-        version: 0.77.0(9a0ce654860c96dc91f4b9dcfb61718a)
+        specifier: ^0.79.0
+        version: 0.79.0(9a0ce654860c96dc91f4b9dcfb61718a)
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0
@@ -884,8 +884,8 @@ importers:
         specifier: 19.3.0
         version: 19.3.0
       '@vvedantb/ui':
-        specifier: 0.77.0
-        version: 0.77.0(a58b84cdbc7a89b6a66655abe9448404)
+        specifier: 0.79.0
+        version: 0.79.0(a58b84cdbc7a89b6a66655abe9448404)
       cronstrue:
         specifier: ^3.13.0
         version: 3.14.0
@@ -6780,8 +6780,8 @@ packages:
       zod:
         optional: true
 
-  '@vvedantb/ui@0.77.0':
-    resolution: {integrity: sha512-TE5zzE9or2qARGBa3vVgxa67tw5VbsdOyTMx1m/NumXoMN2P+kTAiKWomitwdOcjGRlMUyFzEYSFWUUH6Cb4Tw==}
+  '@vvedantb/ui@0.79.0':
+    resolution: {integrity: sha512-bcXWE8fRIvUA5fK/YKc9yV24t180lZa66JMcEfGm8bQ0Eu3MKX7HwK7/G9RS9nnd7fPCemtVqBaHSgnTZAVk+Q==}
     peerDependencies:
       '@clerk/react': '>=6'
       '@json-render/core': '>=0.21.0'
@@ -17695,7 +17695,7 @@ snapshots:
       quickjs-emscripten-core: 0.32.0
       zod: 4.6.7
 
-  '@vvedantb/ui@0.77.0(86a5cd47b52058dd338835f626e08f22)':
+  '@vvedantb/ui@0.79.0(86a5cd47b52058dd338835f626e08f22)':
     dependencies:
       '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
@@ -17755,7 +17755,7 @@ snapshots:
       motion: 12.38.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       zod: 4.6.7
 
-  '@vvedantb/ui@0.77.0(9a0ce654860c96dc91f4b9dcfb61718a)':
+  '@vvedantb/ui@0.79.0(9a0ce654860c96dc91f4b9dcfb61718a)':
     dependencies:
       '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
@@ -17816,7 +17816,7 @@ snapshots:
       motion: 12.38.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       zod: 4.6.7
 
-  '@vvedantb/ui@0.77.0(a58b84cdbc7a89b6a66655abe9448404)':
+  '@vvedantb/ui@0.79.0(a58b84cdbc7a89b6a66655abe9448404)':
     dependencies:
       '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
