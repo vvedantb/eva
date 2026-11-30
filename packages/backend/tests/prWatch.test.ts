@@ -61,7 +61,7 @@ describe("evaluatePrWatch", () => {
       snapshot({ checks: [check("build", "pending")] }),
     );
     expect(report.changes).toEqual([]);
-    expect(report.exhausted).toBe(false);
+    expect(report.ended).toBeNull();
   });
 
   test("a newly failed check wakes once, even while others still run", () => {
@@ -174,7 +174,7 @@ describe("evaluatePrWatch", () => {
       seen({ commentWakes: PR_WATCH_COMMENT_WAKE_LIMIT - 1 }),
       snapshot({ remarks: [remark], remarksNewestAt: 5_000 }),
     );
-    expect(report.exhausted).toBe(true);
+    expect(report.ended).toBe("comment_limit");
   });
 
   test("the first read records the baseline without reporting old state", () => {
@@ -232,7 +232,7 @@ describe("evaluatePrWatch", () => {
         remarksNewestAt: 5_000,
       }),
     );
-    expect(report.exhausted).toBe(false);
+    expect(report.ended).toBeNull();
     expect(report.next.commentWakes).toBe(0);
   });
 });
@@ -316,16 +316,16 @@ describe("bot remarks", () => {
       seen({ botWakes: PR_WATCH_BOT_WAKE_LIMIT - 2 }),
       "new1",
     );
-    expect(report.exhausted).toBe(false);
+    expect(report.ended).toBeNull();
     report = pushWithBotRemark(report.next, "new2");
-    expect(report.exhausted).toBe(true);
+    expect(report.ended).toBe("bot_limit");
 
     const withPerson = evaluatePrWatch(
       seen({ botWakes: PR_WATCH_BOT_WAKE_LIMIT - 1 }),
       snapshot({ remarks: [codex, remark], remarksNewestAt: 2_000 }),
     );
     expect(withPerson.next.botWakes).toBe(0);
-    expect(withPerson.exhausted).toBe(false);
+    expect(withPerson.ended).toBeNull();
   });
 });
 

@@ -6,7 +6,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
-import { IconGitPullRequest } from "@tabler/icons-react";
+import { IconEye, IconGitPullRequest } from "@tabler/icons-react";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
 import { useViewPrsChip } from "@/lib/hooks/useViewPrsChip";
@@ -28,6 +28,7 @@ export function ViewPrsChip({ owner }: { owner: PrOwnerRef }) {
   const [open, setOpen] = useState(false);
   const closeTimer = useRef<number | undefined>(undefined);
   if (prs.length === 0) return null;
+  const watched = prs.filter((pr) => pr.watching).length;
 
   const cancelClose = () => window.clearTimeout(closeTimer.current);
   const openNow = () => {
@@ -57,6 +58,16 @@ export function ViewPrsChip({ owner }: { owner: PrOwnerRef }) {
         >
           <IconGitPullRequest className="size-3.5 shrink-0 text-muted-foreground" />
           {prs.length === 1 ? "View PR" : "View PRs"}
+          {watched > 0 ? (
+            <IconEye
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-label={
+                watched === 1
+                  ? "Eva is watching 1 pull request"
+                  : `Eva is watching ${watched} pull requests`
+              }
+            />
+          ) : null}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

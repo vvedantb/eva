@@ -1,4 +1,4 @@
-import type { Infer } from "convex/values";
+import { v, type Infer } from "convex/values";
 import type { prWatchValidator } from "../validators";
 import type { CiCompleted } from "../_automationEvents/events";
 import {
@@ -8,6 +8,14 @@ import {
 } from "../_automationEvents/messages";
 
 export type PrWatch = Infer<typeof prWatchValidator>;
+
+/** Why a watch ended by itself; the chat gets a record of it. */
+export const prWatchEndValidator = v.union(
+  v.literal("bot_limit"),
+  v.literal("comment_limit"),
+  v.literal("unreadable"),
+);
+export type PrWatchEnd = Infer<typeof prWatchEndValidator>;
 
 /**
  * Comment-only wakes in a row before the watch ends. Check or conflict news
@@ -56,7 +64,7 @@ export type PrWatchChange =
 export interface PrWatchReport {
   changes: PrWatchChange[];
   next: PrWatch;
-  exhausted: boolean;
+  ended: Extract<PrWatchEnd, "bot_limit" | "comment_limit"> | null;
 }
 
 /**
@@ -173,9 +181,12 @@ export function evaluatePrWatch(
       commentWakes,
       botWakes,
     },
-    exhausted:
-      (commentsOnly && commentWakes >= PR_WATCH_COMMENT_WAKE_LIMIT) ||
-      botWakes >= PR_WATCH_BOT_WAKE_LIMIT,
+    ended:
+      botWakes >= PR_WATCH_BOT_WAKE_LIMIT
+        ? "bot_limit"
+        : commentsOnly && commentWakes >= PR_WATCH_COMMENT_WAKE_LIMIT
+          ? "comment_limit"
+          : null,
   };
 }
 
@@ -222,6 +233,22 @@ const REMARK_TRIAGE = `Investigate each comment before you act. Reviewers can be
 - A suggestion to build it another way, a matter of taste or scope, or a claim you cannot confirm: do not change the code. Ask the user in this chat, with your recommendation, and call \`notify_user\`.
 - A wrong claim: reply on the comment with why.`;
 
+function stopReason(end: PrWatchEnd): string {
+  switch (end) {
+    case "bot_limit":
+      return `after ${PR_WATCH_BOT_WAKE_LIMIT} bot-only updates`;
+    case "comment_limit":
+      return `after ${PR_WATCH_COMMENT_WAKE_LIMIT} comment-only updates`;
+    case "unreadable":
+      return `after ${PR_WATCH_UNREADABLE_MS / 60_000} minutes of failed GitHub reads`;
+  }
+}
+
+/** The chat's record that a watch ended by itself, for the user. */
+export function prWatchEndedAlert(prNumber: number, end: PrWatchEnd): string {
+  return `Eva stopped watching #${prNumber} ${stopReason(end)}. Turn it back on in the PR menu.`;
+}
+
 /** The message that wakes the agent. */
 export function buildPrWatchMessage(params: {
   prNumber: number;
@@ -235,12 +262,8 @@ export function buildPrWatchMessage(params: {
   const remarks = report.changes.flatMap((change) =>
     change.kind === "remarks" ? change.remarks : [],
   );
-  const stopped =
-    (report.next.botWakes ?? 0) >= PR_WATCH_BOT_WAKE_LIMIT
-      ? `${PR_WATCH_BOT_WAKE_LIMIT} updates in a row with bot comments and none from a person`
-      : `${PR_WATCH_COMMENT_WAKE_LIMIT} comment-only updates in a row`;
-  const closing = report.exhausted
-    ? `Eva stopped watching after ${stopped}. Call \`watch_pull_request\` to watch it again.`
+  const closing = report.ended
+    ? `Eva stopped watching ${stopReason(report.ended)}. Call \`watch_pull_request\` to watch it again.`
     : "Eva keeps watching and wakes you on the next change, so end your turn when you are done. Call `unwatch_pull_request` when you no longer need updates.";
   return capLength(
     [
