@@ -316,7 +316,6 @@ export const experimentalFlagsFields = {
   openPrsOnGithub: v.optional(v.boolean()),
   scopeCheck: v.optional(v.boolean()),
   manualSideBranchPublish: v.optional(v.boolean()),
-  /** Retired: the PR watch is on for everyone. Kept so stored user rows still validate. */
   prWatch: v.optional(v.boolean()),
   draftReadiness: v.optional(v.boolean()),
   skillSuggestions: v.optional(v.boolean()),

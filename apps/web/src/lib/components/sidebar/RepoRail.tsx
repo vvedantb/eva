@@ -71,6 +71,7 @@ function isRowActive(
 }
 
 const CUTOUT_COLOR = "var(--segment)";
+const INBOX_HAS_SIDEBAR_PANEL = false;
 
 const RAIL_BADGE_LIVE_CLASS = cn(CORNER_BADGE_CLASS, "bg-success text-white");
 
@@ -152,10 +153,7 @@ function RepoRailView({
   activeSandboxCounts,
 }: RepoRailViewProps) {
   const { setSessionsNavMode } = useSidebar();
-  // Tiles whose page has no sidebar panel must not peek: hovering one would
-  // hide the panel, and the package stops listening for hover while it is
-  // hidden, so the peek could never close or reopen.
-  const sessionsUseTabs = useChromeSessionTabsActive("/sessions");
+  const sessionsHasSidebarPanel = !useChromeSessionTabsActive("/sessions");
   const { openSearch } = useSearch();
   const simpleView = useSimpleView();
   const homeActive =
@@ -203,7 +201,7 @@ function RepoRailView({
               label="Inbox"
               showTooltip={false}
               active={inboxActive}
-              peek={false}
+              peek={INBOX_HAS_SIDEBAR_PANEL}
             >
               <Link to="/inbox" onClick={onNavigate}>
                 <InboxArrowIcon
@@ -225,7 +223,7 @@ function RepoRailView({
             }
             tooltip={sessionsLabel ? `Sessions (${sessionsLabel})` : "Sessions"}
             active={sessionsActive}
-            peek={!sessionsUseTabs}
+            peek={sessionsHasSidebarPanel}
           >
             <Link
               to="/sessions"
