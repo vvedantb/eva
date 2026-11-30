@@ -6,7 +6,7 @@ import {
   contextCompactsAutomatically,
   contextUsedRatio,
 } from "@eva/shared/contextUsage";
-import type { Id } from "@eva/backend";
+import type { Id, PrOwnerRef } from "@eva/backend";
 import {
   Button,
   ContextUsage,
@@ -179,4 +179,25 @@ export function ProjectContextUsage({
   if (simpleView) return null;
   const aggregated = aggregateUsage(logs);
   return <ContextUsageDisplay aggregated={aggregated} />;
+}
+
+/**
+ * The context meter of a sandbox chat's owner. A session reads its chat's
+ * logs, a task its own, and a project the whole project's (its chat and tasks).
+ */
+export function OwnerContextUsage({
+  repoId,
+  owner,
+  chatId,
+}: {
+  repoId: Id<"githubRepos">;
+  owner: PrOwnerRef;
+  chatId: Id<"sessionChats"> | undefined;
+}) {
+  if (owner.kind === "project") {
+    return <ProjectContextUsage repoId={repoId} projectId={owner.projectId} />;
+  }
+  const entityId = owner.kind === "task" ? owner.taskId : chatId;
+  if (entityId === undefined) return null;
+  return <EntityContextUsage repoId={repoId} entityId={entityId} />;
 }

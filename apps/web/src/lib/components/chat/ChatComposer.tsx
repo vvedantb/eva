@@ -113,6 +113,7 @@ interface ChatComposerProps {
   statusChips?: React.ReactNode;
   streamingActivity?: string;
   streamingTurnId?: string;
+  usageMeter?: React.ReactNode;
   underCardLeading?: React.ReactNode;
   draft?: ChatDraftSeed;
   localDraft?: LocalChatDraft;
@@ -142,6 +143,7 @@ export function ChatComposer({
   statusChips,
   streamingActivity,
   streamingTurnId,
+  usageMeter,
   underCardLeading,
   draft,
   localDraft,
@@ -152,6 +154,7 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const simpleView = useSimpleView();
   const visibleModelPicker = simpleView ? undefined : modelPicker;
+  const visibleUsageMeter = simpleView ? undefined : usageMeter;
   const skillItems = useSkillSlashItems(
     repo?.id,
     modelPicker ? getAIModelProvider(modelPicker.model) : undefined,
@@ -231,7 +234,7 @@ export function ChatComposer({
   }));
 
   const mutedBar = (stashButton: ReactNode) =>
-    !underCardLeading && !stashButton && !visibleModelPicker ? null : (
+    !underCardLeading && !stashButton && !visibleModelPicker && !visibleUsageMeter ? null : (
       <div className="mx-auto flex w-[calc(100%-1.5rem)] md:w-[calc(100%-2rem)] items-center gap-0.5 rounded-b-surface bg-surface-secondary/70 px-2 py-0.5">
         {underCardLeading ? (
           <div className="min-w-0 max-sm:flex-1 max-sm:basis-0">
@@ -252,6 +255,11 @@ export function ChatComposer({
               onTraitsChange={visibleModelPicker.onTraitsChange}
               className="h-7 w-auto max-w-full justify-start border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-surface-secondary hover:text-foreground"
             />
+          </div>
+        ) : null}
+        {visibleUsageMeter ? (
+          <div className={visibleModelPicker ? "shrink-0" : "ml-auto shrink-0"}>
+            {visibleUsageMeter}
           </div>
         ) : null}
       </div>
