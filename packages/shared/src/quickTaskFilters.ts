@@ -10,7 +10,8 @@ import {
 /** The web toolbar order of the sort fields. */
 export const QUICK_TASK_SORT_FIELDS = ["status", "updated", "lastRun", "created", "title", "priority"] as const;
 export type QuickTaskSortField = (typeof QUICK_TASK_SORT_FIELDS)[number];
-export type QuickTaskSortDir = "asc" | "desc";
+export const QUICK_TASK_SORT_DIRS = ["asc", "desc"] as const;
+export type QuickTaskSortDir = (typeof QUICK_TASK_SORT_DIRS)[number];
 
 export const QUICK_TASK_SORT_FIELD_LABELS: Record<QuickTaskSortField, string> = {
   status: "Status",
@@ -41,7 +42,7 @@ const TIME_RANGE_MS: Record<Exclude<QuickTaskTimeRange, "all">, number> = {
 /**
  * What the list shows. `user` (the creator) is "all" or a user id; `assignee`
  * (the code reviewer) is "all", "unassigned" or a user id. Project tasks never
- * reach the list (`agentTasks.getAllTasks`), so there is no project filter.
+ * reach the list (`agentTasks.listQuickTaskPage`), so there is no project filter.
  */
 export interface QuickTaskListFilters {
   q: string;
@@ -93,32 +94,50 @@ export type FilterableQuickTask = {
   lastRunStartedAt?: number;
 };
 
+/** The filters the server applies to one status column: every list filter except the status set. */
+export type QuickTaskQueryFilters = Omit<QuickTaskListFilters, "statuses">;
+
+/** The list filters as the paged queries take them (`agentTasks.listQuickTaskPage`, `agentTasks.countQuickTasks`). */
+export function quickTaskQueryFilters(filters: QuickTaskListFilters): QuickTaskQueryFilters {
+  return {
+    q: filters.q,
+    user: filters.user,
+    assignee: filters.assignee,
+    tags: filters.tags,
+    timeRange: filters.timeRange,
+    sortField: filters.sortField,
+    sortDir: filters.sortDir,
+  };
+}
+
 /**
- * The tasks the list shows, in its order: the search (title or description),
- * then every filter, drafts left out, then the sort. `now` anchors the time
- * range.
+ * Whether the list shows this task: the search (title or description), then
+ * every filter; drafts never show. `now` anchors the time range.
+ */
+export function quickTaskMatches(task: FilterableQuickTask, filters: Omit<QuickTaskListFilters, "sortField" | "sortDir">, now = Date.now()): boolean {
+  const query = filters.q.trim().toLowerCase();
+  if (query && !task.title.toLowerCase().includes(query) && !task.description?.toLowerCase().includes(query)) {
+    return false;
+  }
+  if (filters.user !== "all" && task.createdBy !== filters.user) return false;
+  if (filters.assignee === "unassigned" ? task.assignedTo !== undefined : filters.assignee !== "all" && task.assignedTo !== filters.assignee) {
+    return false;
+  }
+  if (task.status === "draft" || !filters.statuses.some((status) => status === task.status)) return false;
+  if (filters.tags.length > 0 && !task.tags?.some((tag) => filters.tags.includes(tag))) return false;
+  return filters.timeRange === "all" || task.createdAt >= now - TIME_RANGE_MS[filters.timeRange];
+}
+
+/**
+ * The tasks the list shows (`quickTaskMatches`), in its order. `now` anchors
+ * the time range.
  */
 export function applyQuickTaskFilters<T extends FilterableQuickTask>(
   tasks: readonly T[],
   filters: QuickTaskListFilters,
   now = Date.now(),
 ): T[] {
-  const query = filters.q.trim().toLowerCase();
-  const statuses = new Set<string>(filters.statuses);
-  const tags = new Set(filters.tags);
-  const cutoff = filters.timeRange === "all" ? undefined : now - TIME_RANGE_MS[filters.timeRange];
-  const shown = tasks.filter((task) => {
-    if (query && !task.title.toLowerCase().includes(query) && !task.description?.toLowerCase().includes(query)) {
-      return false;
-    }
-    if (filters.user !== "all" && task.createdBy !== filters.user) return false;
-    if (filters.assignee === "unassigned" ? task.assignedTo !== undefined : filters.assignee !== "all" && task.assignedTo !== filters.assignee) {
-      return false;
-    }
-    if (task.status === "draft" || !statuses.has(task.status)) return false;
-    if (tags.size > 0 && !task.tags?.some((tag) => tags.has(tag))) return false;
-    return cutoff === undefined || task.createdAt >= cutoff;
-  });
+  const shown = tasks.filter((task) => quickTaskMatches(task, filters, now));
   return shown.sort((a, b) => {
     let cmp = 0;
     if (filters.sortField === "status") {

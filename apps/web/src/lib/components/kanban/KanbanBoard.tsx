@@ -47,7 +47,15 @@ interface KanbanBoardProps<T extends BaseTask> {
   fillHeight?: boolean;
   columnExtra?: (status: TaskStatus) => ReactNode;
   columnLead?: (status: TaskStatus) => ReactNode[];
+  /** A server count per column, for boards that load their columns in pages. */
+  columnCount?: (status: TaskStatus) => ColumnCount | undefined;
+  /** The column scrolled to its last loaded card: load its next page. */
+  onColumnEndReached?: (status: TaskStatus) => void;
+  columnFooter?: (status: TaskStatus) => ReactNode;
 }
+
+/** `capped`: the server stopped counting, so `count` is a lower bound. */
+export type ColumnCount = { count: number; capped: boolean };
 
 const COLUMNS: KanbanColumnDef[] = KANBAN_STATUSES.map((status) => ({
   id: status,
@@ -64,6 +72,9 @@ export function KanbanBoard<T extends BaseTask>({
   fillHeight = false,
   columnExtra,
   columnLead,
+  columnCount,
+  onColumnEndReached,
+  columnFooter,
 }: KanbanBoardProps<T>) {
   const [activeItem, setActiveItem] = useState<T | null>(null);
   const [activeOverlayWidth, setActiveOverlayWidth] = useState<number | null>(
@@ -186,7 +197,18 @@ export function KanbanBoard<T extends BaseTask>({
                         scrollKey={scrollKey}
                         status={status}
                         items={itemsByStatus.get(status) ?? []}
-                        count={countByStatus[status] ?? 0}
+                        count={
+                          columnCount?.(status) ?? {
+                            count: countByStatus[status] ?? 0,
+                            capped: false,
+                          }
+                        }
+                        onEndReached={
+                          onColumnEndReached
+                            ? () => onColumnEndReached(status)
+                            : undefined
+                        }
+                        footer={columnFooter?.(status)}
                         headerExtra={columnExtra?.(status)}
                         lead={columnLead?.(status) ?? []}
                         renderCard={renderCard}
@@ -212,11 +234,15 @@ function VirtualKanbanColumn<T extends BaseTask>({
   lead,
   renderCard,
   droppedId,
+  onEndReached,
+  footer,
 }: {
   scrollKey: string;
   status: TaskStatus;
   items: T[];
-  count: number;
+  count: ColumnCount;
+  onEndReached?: () => void;
+  footer?: ReactNode;
   headerExtra?: ReactNode;
   lead: ReactNode[];
   renderCard: (item: T) => ReactNode;
@@ -232,7 +258,10 @@ function VirtualKanbanColumn<T extends BaseTask>({
     <KanbanColumn
       id={status}
       config={statusConfig[status]}
-      count={count + lead.length}
+      count={count.count + lead.length}
+      countLabel={
+        count.capped ? `${count.count + lead.length}+` : undefined
+      }
       headerExtra={headerExtra}
       scrollRef={scrollRef}
     >
@@ -243,6 +272,7 @@ function VirtualKanbanColumn<T extends BaseTask>({
             customScrollParent={scrollParent}
             totalCount={items.length}
             overscan={200}
+            endReached={onEndReached}
             itemContent={(index) => {
               const task = items[index];
               return (
@@ -259,6 +289,7 @@ function VirtualKanbanColumn<T extends BaseTask>({
           />
         )}
       </SortableContext>
+      {footer}
     </KanbanColumn>
   );
 }

@@ -190,7 +190,7 @@ async function repoWideLookups(
   };
 }
 
-async function enrichTasksWithLastRun(
+export async function enrichTasksWithLastRun(
   db: QueryCtx["db"],
   userId: Id<"users">,
   tasks: Array<Doc<"agentTasks">>,

@@ -14,6 +14,8 @@
     "./agentTurnLimits": "./src/agentTurnLimits.ts",
     "./agentGoal": "./src/agentGoal.ts",
     "./projectProgress": "./src/projectProgress.ts",
+    "./quickTaskFilters": "./src/quickTaskFilters.ts",
+    "./pagedColumns": "./src/pagedColumns.ts",
     "./appHref": "./src/appHref.ts",
     "./spotlight": "./src/spotlight.ts",
     "./appTabSlug": "./src/appTabSlug.ts",
