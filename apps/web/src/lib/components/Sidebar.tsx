@@ -52,7 +52,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
     setSessionsNavMode,
   } = useSidebar();
   const hoverPin = useSidebarHoverPin();
-  const { peeking, previewPath, peekProps } = useSidebarPeek();
+  const { peeking, previewPath, tile, peekProps } = useSidebarPeek();
   const previewing = collapsed && peeking && previewPath !== null;
   const panelPathname = previewing ? previewPath : pathname;
   const { pageTitle } = usePageTitle();
@@ -172,6 +172,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
           />
           {showSidePanel ? (
             <SidebarPanel
+              hoverTile={hoverPin && collapsed ? tile : null}
               panelKey={panelKey}
               flags={flags}
               contextSidebarMode={contextSidebarMode}
