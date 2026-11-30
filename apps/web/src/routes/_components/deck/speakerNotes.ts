@@ -675,6 +675,12 @@ Cos a checker nobody reads is a checker that isn't running.
 There were smaller savings too, like 489 kB of icons, but these were the three that counted.
 So speed's one kind of polish, and looking the same everywhere is another.`,
 
+  "annual-d05-load-and-pages": `So that was the first round of waiting, and today I did a second.
+→ Refreshing Eva used to revalidate about 300 files one by one; now the hashed assets are cached for good, so a refresh paints in 208 milliseconds instead of 1,220.
+→ I also cut the first-load JavaScript and CSS from 545 to 448 kilobytes gzipped, by stopping one backend import from pulling a whole barrel into the entry.
+→ And Quick Tasks now loads in pages of 30 per column, with search, filters and sort on the server; at 3,000 tasks the first page dropped from 444 milliseconds and 1,572 documents read to 109 and 121.
+Today's timeline pages the same way, and the phone uses the same queries.`,
+
   "annual-d06-abandoned": `So deciding not to do something is design work too, but it only counts if it's written down.
 Moving the background workers to another host got dropped cos the new architecture just removed the problem, which is the cheapest kind of cancellation.
 → The new framework I formally assessed, and the verdict was written down word for word: do not adopt.
