@@ -100,8 +100,6 @@ function reloadOnStaleChunk(error: Error) {
   reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM });
 }
 
-// The router mounts only after Clerk loads (see InnerApp), so fetch the shell
-// and this URL's route chunks now, in parallel with Clerk.
 if (hadSession) {
   void import("@/lib/components/AppShellChrome").catch(reloadOnStaleChunk);
   const { matchedRoutes } = router.getMatchedRoutes(

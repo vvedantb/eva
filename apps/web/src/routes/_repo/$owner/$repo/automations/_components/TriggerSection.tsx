@@ -19,11 +19,6 @@ import {
   TabsTransition,
 } from "@vvedantb/ui";
 
-/**
- * Trigger picker for a user automation: its cron schedule (rendered by the
- * caller as `schedule`) or repo events, one switch each. Any switched-on event
- * starts a run. Saves on change, like the other switches.
- */
 const TRIGGER_KINDS = ["cron", "event"] as const;
 
 export function TriggerSection({

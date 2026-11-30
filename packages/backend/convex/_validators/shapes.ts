@@ -322,7 +322,6 @@ export const experimentalFlagsFields = {
   skillSuggestions: v.optional(v.boolean()),
   workspaceTabs: v.optional(v.boolean()),
   viewPrsChip: v.optional(v.boolean()),
-  /** Retired: hover-pin sidebar is the default. Kept so stored user rows still validate. */
   sidebarHoverPin: v.optional(v.boolean()),
 };
 

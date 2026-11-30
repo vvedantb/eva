@@ -50,7 +50,6 @@ function PresenceHeartbeat() {
   return <PresenceInner userId={userId} />;
 }
 
-/** Search-as-you-type query params change per keystroke; send only the settled URL. */
 const PATH_UPDATE_DEBOUNCE_MS = 400;
 
 function PresenceInner({ userId }: { userId: Id<"users"> }) {

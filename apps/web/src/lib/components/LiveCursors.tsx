@@ -52,7 +52,6 @@ function subscribeLayout(onChange: () => void) {
   };
 }
 
-/** Viewport box of the element at `path`, re-read on scroll and resize. */
 function useElementBox(path: string | undefined): Box | null {
   const snapshot = useSyncExternalStore(subscribeLayout, () => {
     if (path === undefined) return "";
@@ -85,7 +84,7 @@ function RemoteCursorItem({ cursor }: { cursor: RemoteCursor }) {
     <>
       {hoverBox === null ? null : (
         <div
-          className="absolute rounded-md border-2"
+          className="absolute rounded-control border-2"
           style={{
             left: hoverBox.left - 2,
             top: hoverBox.top - 2,
@@ -120,7 +119,6 @@ function RemoteCursorItem({ cursor }: { cursor: RemoteCursor }) {
   );
 }
 
-/** While following, scroll the same container to the same depth as the teammate. */
 function FollowScrollSync({
   scrollPath,
   ratio,

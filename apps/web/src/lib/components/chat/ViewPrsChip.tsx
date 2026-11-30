@@ -52,7 +52,6 @@ export function ViewPrsChip({ owner }: { owner: PrOwnerRef }) {
             if (event.pointerType === "mouse") closeSoon();
           }}
           onPointerDown={(event) => {
-            // The hover already opened the menu; a mouse click must not toggle it shut.
             if (event.pointerType === "mouse") event.preventDefault();
           }}
         >

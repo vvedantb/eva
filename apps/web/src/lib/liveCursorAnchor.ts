@@ -1,11 +1,3 @@
-/**
- * Live cursors point at elements, not viewport percentages: teammates see the
- * same route and data, so the DOM tree matches even when window sizes differ.
- * A path is `tag:index` steps from `<html>`; the tag check makes a path that
- * lands on a different tree resolve to null, and callers fall back to the
- * viewport percentage.
- */
-
 /** Overlays (follow layer, cursor layer) that must never become an anchor. */
 export const CURSOR_IGNORE_ATTR = "data-cursor-ignore";
 const IGNORE_SELECTOR = `[${CURSOR_IGNORE_ATTR}]`;
