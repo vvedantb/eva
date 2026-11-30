@@ -6,7 +6,6 @@ const ALLOWED = {
   "push.unregister": "Device push tokens: the web has no phone push.",
   "crashReports.report": "Phone crash reports: a native or JS crash closes the phone app; the web has no such crash to report.",
   "chats.get": "The web moves onto chats.* one action at a time (#1302).",
-  "today.listStandups": "The web pages Today with today.listStandupPage; installed APKs keep calling this until the phone moves over.",
 };
 
 /** `api.module.fn` references (not URLs such as https://api.github.com). */

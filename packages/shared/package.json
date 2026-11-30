@@ -16,6 +16,8 @@
     "./projectProgress": "./src/projectProgress.ts",
     "./quickTaskFilters": "./src/quickTaskFilters.ts",
     "./pagedColumns": "./src/pagedColumns.ts",
+    "./quickTaskColumns": "./src/quickTaskColumns.ts",
+    "./standupTimeline": "./src/standupTimeline.ts",
     "./appHref": "./src/appHref.ts",
     "./spotlight": "./src/spotlight.ts",
     "./appTabSlug": "./src/appTabSlug.ts",

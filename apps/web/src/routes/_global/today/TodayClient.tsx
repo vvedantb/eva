@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
-import { usePaginatedQuery } from "convex-helpers/react";
+import { useStandupTimeline } from "@eva/shared/standupTimeline";
 import { api, DAILY_STANDUP_KEY } from "@eva/backend";
 import { standupEntryHeading, standupEntryTime } from "@eva/shared";
 import {
@@ -24,8 +24,6 @@ import { useStandupStatuses } from "@/lib/components/today/useAppStandups";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { withMutationToast } from "@/lib/utils/mutationToast";
-
-const STANDUP_PAGE_SIZE = 10;
 
 const standupProseClass =
   "text-sm " +
@@ -51,10 +49,8 @@ export function TodayClient() {
   const shownRepos = appFilter.apps ?? [];
   const shownIds = shownRepos.map((repo) => repo._id);
   const statusOf = useStandupStatuses(shownIds);
-  const standups = usePaginatedQuery(
-    api.today.listStandupPage,
-    repos === undefined ? "skip" : { repoIds: shownIds },
-    { initialNumItems: STANDUP_PAGE_SIZE },
+  const standups = useStandupTimeline(
+    repos === undefined ? undefined : shownIds,
   );
   const install = useMutation(api.automations.installSystemAutomation);
   const markRead = useMutation(api.today.markStandupsRead);
@@ -72,9 +68,9 @@ export function TodayClient() {
   }, [unreadKey, repos, markRead]);
 
   const timeline =
-    repos === undefined || standups.status === "LoadingFirstPage"
+    repos === undefined || standups.status === "loading"
       ? undefined
-      : standups.results;
+      : standups.rows;
   const anyEnabled = shownIds.some(
     (repoId) => statusOf(repoId)?.enabled === true,
   );
@@ -192,16 +188,16 @@ export function TodayClient() {
               </m.li>
             );
           })}
-          {standups.status === "CanLoadMore" ||
-          standups.status === "LoadingMore" ? (
+          {standups.status === "canLoadMore" ||
+          standups.status === "loadingMore" ? (
             <li>
               <Button
                 size="xs"
                 variant="secondary"
-                onClick={() => standups.loadMore(STANDUP_PAGE_SIZE)}
-                disabled={standups.status === "LoadingMore"}
+                onClick={standups.loadMore}
+                disabled={standups.status === "loadingMore"}
               >
-                {standups.status === "LoadingMore" ? (
+                {standups.status === "loadingMore" ? (
                   <Spinner size="sm" />
                 ) : null}
                 Load older

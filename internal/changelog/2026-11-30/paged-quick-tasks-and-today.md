@@ -6,4 +6,5 @@
 - "All apps" merges the apps on the server, so sort order holds across apps.
 - Today pages its timeline on the server (`today.listStandupPage`) with "Load older", replacing the cap of 31 posts per app.
 - `usePagedColumns` (`@eva/shared/pagedColumns`) pages several columns of one query, pinning each page's end so pages keep tiling while rows move.
-- `getAllTasks`, `projects.list` and `listStandups` are unchanged for old phone builds. Projects stay unpaged: their stage is derived from task, PR and report facts, so storing it needs its own change.
+- The phone uses the same paged queries through shared hooks (`useQuickTaskColumns`, `useStandupTimeline` in `@eva/shared`): Quick Tasks sections get "Load more", Today gets "Load older".
+- `getAllTasks`, `projects.list` and `listStandups` are unchanged for installed APKs. Projects stay unpaged: their stage is derived from task, PR and report facts, so storing it needs its own change.
