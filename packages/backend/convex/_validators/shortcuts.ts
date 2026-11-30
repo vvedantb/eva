@@ -52,6 +52,12 @@ export const SHORTCUT_DEFS = {
     group: "Global",
     defaultHotkey: "Control+Alt+B",
   },
+  toggleManagerAve: {
+    name: "Toggle Manager Ave",
+    description: "Open or minimise the Manager Ave chat.",
+    group: "Global",
+    defaultHotkey: "Control+M",
+  },
   showShortcuts: {
     name: "Show keyboard shortcuts",
     description: "Open the shortcut cheatsheet.",
