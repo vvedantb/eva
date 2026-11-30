@@ -23,6 +23,8 @@ export const Route = createFileRoute("/_global")({
   component: GlobalMainContent,
 });
 
+const FULL_HEIGHT_BOARD_PAGES = ["/projects", "/quick-tasks"];
+
 function GlobalMainContent() {
   const { pathname } = useLocation();
   const isSessionsLanding =
@@ -30,20 +32,22 @@ function GlobalMainContent() {
   const chromeSessionTabs = useChromeSessionTabsActive(pathname);
   const isAvePath = pathname === "/ave" || pathname.startsWith("/ave/");
   const isInbox = pathname === "/inbox" || pathname.startsWith("/inbox/");
+  const isBoardPage = FULL_HEIGHT_BOARD_PAGES.some(
+    (page) => pathname === page || pathname === `${page}/`,
+  );
+  const fillsViewport = isInbox || isAvePath || isBoardPage;
 
   return (
     <div
       className={cn(
         "relative flex flex-col",
-        isInbox || isAvePath
-          ? SHELL_VIEWPORT_ROUTE_CLASS
-          : SHELL_DOCUMENT_ROUTE_CLASS,
+        fillsViewport ? SHELL_VIEWPORT_ROUTE_CLASS : SHELL_DOCUMENT_ROUTE_CLASS,
       )}
     >
       <div
         className={cn(
           "relative flex flex-1 flex-col bg-background",
-          (isInbox || isAvePath) && "min-h-0 overflow-hidden",
+          fillsViewport && "min-h-0 overflow-hidden",
         )}
       >
         {chromeSessionTabs && isSessionsLanding ? (
@@ -52,7 +56,7 @@ function GlobalMainContent() {
         <div
           className={cn(
             "vt-page",
-            isInbox || isAvePath
+            fillsViewport
               ? "relative z-10 flex w-full min-h-0 flex-1 flex-col overflow-hidden"
               : isGlobalSettingsPath(pathname)
                 ? "relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col"

@@ -13,16 +13,13 @@ import {
 import { RepoRail } from "@/lib/components/sidebar/RepoRail";
 import { SidebarMobileHeader } from "@/lib/components/sidebar/_components/SidebarMobileHeader";
 import { SidebarPanel } from "@/lib/components/sidebar/_components/SidebarPanel";
-import { type ContextSidebarMode } from "@/lib/components/sidebar/contextSidebarModes";
 import {
-  getInitialContextSidebarMode,
   getSidebarPanelFlags,
   getSidebarPanelKey,
   getSidebarScrollKey,
   parseSidebarRepoRoute,
 } from "@/lib/components/sidebar/sidebarPanelState";
 import { SIDEBAR_RESIZE } from "@/lib/components/sidebar/shellLayout";
-import { useSidebarRepoData } from "@/lib/components/sidebar/useSidebarRepoData";
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useThemeContext } from "@/lib/contexts/useThemeContext";
@@ -76,25 +73,11 @@ export function Sidebar({ children }: { children: ReactNode }) {
     setCollapsed(!collapsed);
   });
   const simpleView = useSimpleView();
-  const [modeOverride, setModeOverride] = useState<{
-    pathname: string;
-    mode: ContextSidebarMode;
-  } | null>(null);
-  const storedContextSidebarMode =
-    modeOverride?.pathname === panelPathname
-      ? modeOverride.mode
-      : getInitialContextSidebarMode(panelPathname);
-  const contextSidebarMode =
-    simpleView && storedContextSidebarMode === "reviews"
-      ? "main"
-      : storedContextSidebarMode;
-  const setContextSidebarMode = (mode: ContextSidebarMode) =>
-    setModeOverride({ pathname: panelPathname, mode });
 
   const repos = useQuery(api.githubRepos.list, {});
 
   const route = parseSidebarRepoRoute(panelPathname);
-  const { owner, repoName, appName, isRepoRoute } = route;
+  const { isRepoRoute } = route;
 
   const useChromeSessionTabs = useChromeSessionTabsActive(panelPathname);
   const flags = getSidebarPanelFlags({
@@ -102,7 +85,6 @@ export function Sidebar({ children }: { children: ReactNode }) {
     isRepoRoute,
     simpleView,
     useChromeSessionTabs,
-    contextSidebarMode,
   });
   const { isGlobalSessionsLanding, isRepoSessionsPath, showSidePanel } = flags;
 
@@ -113,19 +95,12 @@ export function Sidebar({ children }: { children: ReactNode }) {
     }
   }, [isGlobalSessionsLanding, isRepoSessionsPath, previewing, setSessionsNavMode]);
 
-  const { repo, repoLogoUrl, teamBackgroundUrl } = useSidebarRepoData(
-    owner,
-    repoName,
-    appName,
-  );
-
+  const panelKey = getSidebarPanelKey(flags);
   const { scrollRef: sidebarScrollRef } = usePersistedScrollParent(
-    getSidebarScrollKey(route, contextSidebarMode),
+    getSidebarScrollKey(route, panelKey),
   );
 
   const { theme, toggleTheme } = useThemeContext();
-
-  const panelKey = getSidebarPanelKey(flags, contextSidebarMode);
 
   return (
     <AppShell.Root
@@ -166,13 +141,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
             <SidebarPanel
               panelKey={panelKey}
               flags={flags}
-              contextSidebarMode={contextSidebarMode}
-              setContextSidebarMode={setContextSidebarMode}
               pathname={panelPathname}
-              route={route}
-              repo={repo}
-              repoLogoUrl={repoLogoUrl}
-              teamBackgroundUrl={teamBackgroundUrl}
               scrollRef={sidebarScrollRef}
               onNavigate={closeMobileSidebar}
             />

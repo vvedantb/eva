@@ -422,6 +422,11 @@ export async function liveTaskSandboxStatuses(
 
 const LIVE_SANDBOX_STATUSES = ["active", "starting", "stopping"] as const;
 
+/** Whether a session's sandbox counts as live for list rows (`liveOwnedSessionStatuses`). */
+export function isLiveSandboxStatus(status: Doc<"sessions">["status"]): boolean {
+  return LIVE_SANDBOX_STATUSES.some((live) => live === status);
+}
+
 /**
  * Live sandbox status of every task or project session in these repos, keyed
  * by owner id. Lists show it as the owner's sandbox status: one indexed read

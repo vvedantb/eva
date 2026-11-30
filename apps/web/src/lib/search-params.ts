@@ -44,6 +44,12 @@ export const timeRangeParser = parseAsStringLiteral(timeRanges)
   .withDefault("30d")
   .withOptions(searchOptions);
 
+/**
+ * `?app=<id>` on cross-app pages: a link's one-off override of the saved app
+ * filter (`useAppFilter`). Picking in the filter clears it.
+ */
+export const appOverrideParser = parseAsString.withOptions(searchOptions);
+
 export const quickTaskSortFieldParser = parseAsStringLiteral(
   QUICK_TASK_SORT_FIELDS,
 ).withOptions(searchOptions);

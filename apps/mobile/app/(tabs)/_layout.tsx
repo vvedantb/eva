@@ -1,8 +1,8 @@
 import { useAuth } from "@clerk/expo";
 import {
+  IconGitPullRequest,
   IconInbox,
   IconLayoutKanban,
-  IconSettings,
   IconTerminal2,
 } from "@tabler/icons-react-native";
 import { GlassBlurProvider } from "@vvedantb/native-ui/floating";
@@ -14,6 +14,7 @@ import { Redirect } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import type { ColorValue } from "react-native";
 import { EnsureUser } from "@/auth/EnsureUser";
+import { useSimpleView } from "@/chat/ComposerFooter";
 import { useReportLastCrash } from "@/logging/useReportLastCrash";
 import { useAppBadge, usePush } from "@/push/push";
 
@@ -34,8 +35,8 @@ const sessionsIcon = ({ color, size }: TabIconProps) => (
 const projectsIcon = ({ color, size }: TabIconProps) => (
   <IconLayoutKanban color={iconColor(color)} size={size} />
 );
-const settingsIcon = ({ color, size }: TabIconProps) => (
-  <IconSettings color={iconColor(color)} size={size} />
+const reviewsIcon = ({ color, size }: TabIconProps) => (
+  <IconGitPullRequest color={iconColor(color)} size={size} />
 );
 
 function SignedInEffects() {
@@ -45,9 +46,14 @@ function SignedInEffects() {
   return null;
 }
 
-/** The floating pill tab bar from @vvedantb/native-ui over Expo Router tabs (as vmem). */
+/**
+ * The floating pill tab bar from @vvedantb/native-ui over Expo Router tabs (as vmem):
+ * Inbox, Sessions, Projects and Reviews. Settings is a stack screen behind each
+ * header's gear. Simple view hides Reviews (`href: null`), as the web.
+ */
 export default function TabsLayout() {
   const { isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+  const simpleView = useSimpleView();
   if (!isSignedIn) return <Redirect href="/sign-in" />;
   return (
     <EnsureUser>
@@ -67,8 +73,8 @@ export default function TabsLayout() {
             options={{ title: "Projects", tabBarIcon: projectsIcon }}
           />
           <Tabs.Screen
-            name="settings"
-            options={{ title: "Settings", tabBarIcon: settingsIcon }}
+            name="reviews"
+            options={{ title: "Reviews", tabBarIcon: reviewsIcon, href: simpleView ? null : undefined }}
           />
         </Tabs>
       </GlassBlurProvider>

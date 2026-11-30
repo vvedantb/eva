@@ -1,10 +1,11 @@
 import { useQueryState } from "nuqs";
 import { timeRangeParser } from "@/lib/search-params";
+import { useAppFilter } from "@/lib/hooks/useAppFilter";
 import { api } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { cn, CenteredSpinner, tokenTransition } from "@vvedantb/ui";
 import { m } from "motion/react";
-import { useRepo } from "@/lib/contexts/RepoContext";
+import { AppFilter } from "@/lib/components/AppFilter";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 import { Kpi, KpiGroup } from "@/lib/components/analytics/Kpi";
 import { PRsOverTimeChart } from "@/lib/components/analytics/PRsOverTimeChart";
@@ -37,9 +38,15 @@ const STATS_RANGES = ["7d", "30d", "90d", "all"] as const;
 
 const HOURS_SAVED_PER_TASK = 2;
 
+/**
+ * Stats for one app or every app, opened from the rail. The queries take a
+ * list of app ids, so "All apps" and a single app share one code path.
+ */
 export function StatsClient() {
-  const { repo } = useRepo();
+  const repos = useQuery(api.githubRepos.list, {});
+  const appFilter = useAppFilter(repos);
   const [timeRange, setTimeRange] = useQueryState("range", timeRangeParser);
+  const repoIds = appFilter.apps?.map((repo) => repo._id);
 
   const today = useQuantizedNow(DAY_MS);
 
@@ -47,27 +54,38 @@ export function StatsClient() {
   const bucketSize = getBucketSize(timeRange);
   const timelineStart = startTime ?? today - 90 * DAY_MS;
 
-  const impactStats = useQuery(api.analytics.getImpactStats, {
-    repoId: repo._id,
-    startTime,
-    previousStartTime: getPreviousStartTime(timeRange, today),
-  });
-  const timeline = useQuery(api.analytics.getActivityTimeline, {
-    repoId: repo._id,
-    startTime: timelineStart,
-    endTime: today,
-    bucketSizeMs: bucketSize,
-  });
-  const leaderboard = useQuery(api.analytics.getLeaderboard, {
-    repoId: repo._id,
-    startTime,
-  });
-  const heatmap = useQuery(api.analytics.getActivityHeatmap, {
-    repoId: repo._id,
-    startTime: today - 365 * DAY_MS,
-  });
+  const impactStats = useQuery(
+    api.analytics.getImpactStats,
+    repoIds
+      ? {
+          repoIds,
+          startTime,
+          previousStartTime: getPreviousStartTime(timeRange, today),
+        }
+      : "skip",
+  );
+  const timeline = useQuery(
+    api.analytics.getActivityTimeline,
+    repoIds
+      ? {
+          repoIds,
+          startTime: timelineStart,
+          endTime: today,
+          bucketSizeMs: bucketSize,
+        }
+      : "skip",
+  );
+  const leaderboard = useQuery(
+    api.analytics.getLeaderboard,
+    repoIds ? { repoIds, startTime } : "skip",
+  );
+  const heatmap = useQuery(
+    api.analytics.getActivityHeatmap,
+    repoIds ? { repoIds, startTime: today - 365 * DAY_MS } : "skip",
+  );
 
   const isLoading =
+    repoIds === undefined ||
     impactStats === undefined ||
     timeline === undefined ||
     leaderboard === undefined ||
@@ -80,11 +98,18 @@ export function StatsClient() {
       comfortable
       insetHeader
       headerRight={
-        <TimeRangeFilter
-          value={timeRange}
-          onChange={setTimeRange}
-          ranges={STATS_RANGES}
-        />
+        <div className="flex items-center gap-2">
+          <AppFilter
+            value={appFilter.value}
+            onChange={appFilter.setValue}
+            repos={repos ?? []}
+          />
+          <TimeRangeFilter
+            value={timeRange}
+            onChange={setTimeRange}
+            ranges={STATS_RANGES}
+          />
+        </div>
       }
     >
       {isLoading ? (
@@ -192,7 +217,7 @@ export function StatsClient() {
           </div>
 
           <EvaMergeShareChart
-            repoId={repo._id}
+            repoIds={repoIds}
             startTime={timelineStart}
             endTime={today}
             bucketSizeMs={bucketSize}

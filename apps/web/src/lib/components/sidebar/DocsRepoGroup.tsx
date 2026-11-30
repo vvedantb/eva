@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -25,7 +25,6 @@ import {
   ListEnter,
 } from "@vvedantb/ui";
 import {
-  IconFile,
   IconMessage,
   IconPlus,
   IconTrash,
@@ -40,37 +39,49 @@ import { NewDocumentDialog } from "@/lib/components/docs/NewDocumentDialog";
 import { useCreateDoc } from "@/lib/components/docs/useCreateDoc";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
-import { ContextSidebarHeaderIconButton } from "@/lib/components/sidebar/ContextSidebarHeaderAction";
+import {
+  RepoSectionGroup,
+  RepoSectionGroupAction,
+  useRepoGroupPreview,
+} from "@/lib/components/sidebar/_components/RepoSectionGroup";
+import {
+  repoBasePaths,
+  repoSubPathMatches,
+} from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import {
   SharedLayoutNav,
   SharedLayoutNavSurface,
   sidebarNavLinkClass,
 } from "@/lib/components/sidebar/SharedLayoutNav";
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
-import { entityPathSegment, routeNumIdFromPath } from "@/lib/numId";
+import { entityPathSegment } from "@/lib/numId";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
+import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
-interface DocsSidebarProps {
-  repoId: Id<"githubRepos">;
-  basePath: string;
+interface DocsRepoGroupProps {
+  repo: RepoWithLogo;
   pathname: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onNavigate?: () => void;
-  createRequestId?: number;
 }
 
-export function DocsSidebar({
-  repoId,
-  basePath,
+/** One app's documents in the cross-repo Documents sidebar, with `+` to add one. */
+export function DocsRepoGroup({
+  repo,
   pathname,
+  open,
+  onOpenChange,
   onNavigate,
-  createRequestId,
-}: DocsSidebarProps) {
+}: DocsRepoGroupProps) {
   const navigate = useNavigate();
-  const docs = useQuery(api.docs.list, {
-    repoId,
-    excludeEvaRecaps: true,
-  });
+  const repoId = repo._id;
+  const basePath = repoBasePaths(repo)[0];
+  const docs = useQuery(
+    api.docs.list,
+    open ? { repoId, excludeEvaRecaps: true } : "skip",
+  );
   const createDoc = useCreateDoc();
   const removeDoc = useMutation(api.docs.remove).withOptimisticUpdate(
     (localStore, args) => {
@@ -93,19 +104,6 @@ export function DocsSidebar({
   const [showUploadSection, setShowUploadSection] = useState(false);
   const [pastedPrdContent, setPastedPrdContent] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const lastCreateRequestIdRef = useRef(createRequestId ?? 0);
-
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change --
-     `createRequestId` is a bumped counter from the shell's "New document"
-     command, which lives outside this subtree; the ref guard makes repeats
-     no-ops. */
-  useEffect(() => {
-    if (createRequestId === undefined) return;
-    if (createRequestId <= lastCreateRequestIdRef.current) return;
-    lastCreateRequestIdRef.current = createRequestId;
-    setIsCreateDialogOpen(true);
-  }, [createRequestId]);
-  /* eslint-enable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
 
   const filteredDocs = docs
     ? docs.filter((doc) => doc.kind !== "pr-recap")
@@ -212,7 +210,7 @@ export function DocsSidebar({
       : null;
     const isViewing =
       deletePathSegment !== null &&
-      routeNumIdFromPath(pathname, `${basePath}/docs`) === deletePathSegment;
+      repoSubPathMatches(repo, pathname, `/docs/${deletePathSegment}`);
     setIsDeleting(true);
     try {
       await removeDoc({ id: target.id });
@@ -233,48 +231,175 @@ export function DocsSidebar({
     setIsDeleting(false);
   };
 
+  const selectedDocId =
+    filteredDocs.find((doc) => {
+      const segment = entityPathSegment(doc);
+      return segment ? repoSubPathMatches(repo, pathname, `/docs/${segment}`) : false;
+    })?._id ?? null;
+  const { visible: visibleDocs, showMore } = useRepoGroupPreview(
+    filteredDocs,
+    selectedDocId,
+  );
+
   return (
-    <>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".md,.txt"
-        className="hidden"
-        onChange={handleUploadSelect}
-      />
+    <RepoSectionGroup
+      repos={[repo]}
+      label={repoDisplayLabel(repo)}
+      open={open}
+      onOpenChange={onOpenChange}
+      action={
+        <RepoSectionGroupAction
+          label={`New document in ${repoDisplayLabel(repo)}`}
+          icon={IconPlus}
+          onClick={() => setIsCreateDialogOpen(true)}
+        />
+      }
+      dialogs={
+        <>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".md,.txt"
+            className="hidden"
+            onChange={handleUploadSelect}
+          />
 
-      <ContextSidebarHeaderIconButton
-        title="New document"
-        icon={IconPlus}
-        onClick={() => setIsCreateDialogOpen(true)}
-      />
+          <NewDocumentDialog
+            open={isCreateDialogOpen}
+            onOpenChange={(open) => {
+              setIsCreateDialogOpen(open);
+              if (!open) {
+                setShowUploadSection(false);
+                setPastedPrdContent("");
+              }
+            }}
+            onCreate={handleCreateDoc}
+            placeholder="e.g., User Authentication PRD"
+            busy={isUploading}
+            extra={
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 rounded-control border border-border bg-surface-secondary/40 px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-surface-secondary/60 hover:text-foreground"
+                onClick={() => setShowUploadSection(true)}
+              >
+                <IconUpload size={14} />
+                Upload PRD instead
+              </button>
+            }
+            alternate={
+              showUploadSection ? (
+                <div className="space-y-4">
+                  <Surface density="tight">
+                    <p className="text-sm font-medium">Upload a file</p>
+                    <p className="mb-3 text-sm text-muted-foreground">
+                      Supported formats: .md, .txt
+                    </p>
+                    <Button
+                      variant="secondary"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isUploading}
+                    >
+                      {isUploading ? (
+                        <Spinner size="sm" />
+                      ) : (
+                        <IconUpload size={14} />
+                      )}
+                      Click to upload
+                    </Button>
+                  </Surface>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">Paste PRD content</label>
+                    <Textarea
+                      value={pastedPrdContent}
+                      onChange={(event) => setPastedPrdContent(event.target.value)}
+                      placeholder="Paste your PRD here..."
+                      rows={8}
+                    />
+                  </div>
+                  <DialogFooter>
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setShowUploadSection(false);
+                        setPastedPrdContent("");
+                      }}
+                      disabled={isUploading}
+                    >
+                      Back
+                    </Button>
+                    <Button
+                      onClick={handlePasteUpload}
+                      disabled={isUploading || pastedPrdContent.trim().length === 0}
+                    >
+                      {isUploading && <Spinner size="sm" />}
+                      Upload from paste
+                    </Button>
+                  </DialogFooter>
+                </div>
+              ) : undefined
+            }
+          />
 
+          <Dialog
+            open={!!docToDelete}
+            onOpenChange={(v) => {
+              if (!v) setDocToDelete(null);
+            }}
+          >
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Delete Document</DialogTitle>
+              </DialogHeader>
+              <p className="text-muted-foreground">
+                Are you sure you want to delete{" "}
+                <strong>{docToDelete?.title}</strong>?
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                This action cannot be undone. The document will be permanently
+                deleted.
+              </p>
+              <DialogFooter>
+                <Button variant="ghost" onClick={() => setDocToDelete(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={() => void handleDelete()}
+                  disabled={isDeleting}
+                >
+                  {isDeleting && <Spinner size="sm" />}
+                  Delete
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </>
+      }
+    >
       <div className="flex-1">
         {docs === undefined ? (
-          <div className="flex items-center justify-center py-8">
+          <div className="flex items-center justify-center py-3">
             <Spinner size="sm" />
           </div>
         ) : filteredDocs.length === 0 ? (
-          <div className="px-4 py-8 text-center">
-            <IconFile
-              size={20}
-              className="mx-auto mb-2 text-muted-foreground opacity-50"
-            />
-            <p className="text-sm font-medium text-foreground">
+          <div className="px-2.5 py-3 text-center">
+            <p className="text-xs font-medium text-foreground">
               No documents yet
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Create one to get started.
+            <p className="mt-0.5 text-2xs text-muted-foreground">
+              Press + to create one.
             </p>
           </div>
         ) : (
-          <SharedLayoutNav layoutId="docs-nav" className="space-y-1">
-            {filteredDocs.map((doc, index) => {
+          <SharedLayoutNav layoutId={`docs-nav-${repoId}`} className="space-y-1">
+            {visibleDocs.map((doc, index) => {
               const segment = entityPathSegment(doc);
               if (!segment) return null;
               const href = `${basePath}/docs/${segment}/${DOC_VIEWER_DEFAULT_TAB}`;
-              const isSelected = pathname.startsWith(
-                `${basePath}/docs/${segment}`,
+              const isSelected = repoSubPathMatches(
+                repo,
+                pathname,
+                `/docs/${segment}`,
               );
               return (
                 <ListEnter key={doc._id} index={index} fast>
@@ -361,119 +486,11 @@ export function DocsSidebar({
                 </ListEnter>
               );
             })}
+            {showMore}
           </SharedLayoutNav>
         )}
       </div>
 
-      <NewDocumentDialog
-        open={isCreateDialogOpen}
-        onOpenChange={(open) => {
-          setIsCreateDialogOpen(open);
-          if (!open) {
-            setShowUploadSection(false);
-            setPastedPrdContent("");
-          }
-        }}
-        onCreate={handleCreateDoc}
-        placeholder="e.g., User Authentication PRD"
-        busy={isUploading}
-        extra={
-          <button
-            type="button"
-            className="flex w-full items-center gap-2 rounded-control border border-border bg-surface-secondary/40 px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-surface-secondary/60 hover:text-foreground"
-            onClick={() => setShowUploadSection(true)}
-          >
-            <IconUpload size={14} />
-            Upload PRD instead
-          </button>
-        }
-        alternate={
-          showUploadSection ? (
-            <div className="space-y-4">
-              <Surface density="tight">
-                <p className="text-sm font-medium">Upload a file</p>
-                <p className="mb-3 text-sm text-muted-foreground">
-                  Supported formats: .md, .txt
-                </p>
-                <Button
-                  variant="secondary"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isUploading}
-                >
-                  {isUploading ? (
-                    <Spinner size="sm" />
-                  ) : (
-                    <IconUpload size={14} />
-                  )}
-                  Click to upload
-                </Button>
-              </Surface>
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium">Paste PRD content</label>
-                <Textarea
-                  value={pastedPrdContent}
-                  onChange={(event) => setPastedPrdContent(event.target.value)}
-                  placeholder="Paste your PRD here..."
-                  rows={8}
-                />
-              </div>
-              <DialogFooter>
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    setShowUploadSection(false);
-                    setPastedPrdContent("");
-                  }}
-                  disabled={isUploading}
-                >
-                  Back
-                </Button>
-                <Button
-                  onClick={handlePasteUpload}
-                  disabled={isUploading || pastedPrdContent.trim().length === 0}
-                >
-                  {isUploading && <Spinner size="sm" />}
-                  Upload from paste
-                </Button>
-              </DialogFooter>
-            </div>
-          ) : undefined
-        }
-      />
-
-      <Dialog
-        open={!!docToDelete}
-        onOpenChange={(v) => {
-          if (!v) setDocToDelete(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Document</DialogTitle>
-          </DialogHeader>
-          <p className="text-muted-foreground">
-            Are you sure you want to delete{" "}
-            <strong>{docToDelete?.title}</strong>?
-          </p>
-          <p className="mt-2 text-sm text-muted-foreground">
-            This action cannot be undone. The document will be permanently
-            deleted.
-          </p>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setDocToDelete(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => void handleDelete()}
-              disabled={isDeleting}
-            >
-              {isDeleting && <Spinner size="sm" />}
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+    </RepoSectionGroup>
   );
 }

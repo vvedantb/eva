@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { AveLauncherProviderContext } from "@/lib/components/ave/AveLauncherContext";
 import { AveLauncherSurface } from "@/lib/components/ave/AveLauncherSurface";
+import { useShortcut } from "@/lib/hotkeys/useShortcut";
 
 type AvePanelState = "closed" | "open" | "minimized";
 
@@ -36,13 +37,23 @@ export function AveLauncherProvider({
     setPanel((prev) => (prev === "closed" ? prev : "minimized"));
   const open = () => setPanel("open");
   const isOpen = panel === "open";
+  const toggle = isOpen ? minimize : open;
+
+  useShortcut(
+    "toggleManagerAve",
+    (e) => {
+      e.preventDefault();
+      toggle();
+    },
+    { enabled: enabled && !onAveRoute },
+  );
 
   return (
     <AveLauncherProviderContext
       value={{
         isOpen,
         isHidden: onAveRoute,
-        toggle: isOpen ? minimize : open,
+        toggle,
       }}
     >
       {children}

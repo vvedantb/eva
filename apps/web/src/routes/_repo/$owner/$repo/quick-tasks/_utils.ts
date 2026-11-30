@@ -1,13 +1,16 @@
+import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
 import { useLocalStorage } from "usehooks-ts";
+import {
+  useQuickTaskColumns as useSharedQuickTaskColumns,
+  type QuickTaskColumns,
+  type QuickTaskPageRow,
+} from "@eva/shared/quickTaskColumns";
 import { useQueryStates } from "nuqs";
 import type { FunctionReturnType } from "convex/server";
-import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import {
   QUICK_TASK_SORT_DEFAULTS,
   quickTaskTodoDrafts,
-  applyQuickTaskFilters,
-  groupByTaskStatus,
   type QuickTaskListFilters,
 } from "@eva/shared";
 import {
@@ -82,22 +85,15 @@ export function useQuickTaskFilters(): [
   return [filters, setParams];
 }
 
-export type QuickTask = FunctionReturnType<
-  typeof api.agentTasks.getAllTasks
->[number];
+export type QuickTask = QuickTaskPageRow;
+export type { QuickTaskColumns };
 
-function groupByStatusOrder(tasks: QuickTask[]): QuickTask[] {
-  return groupByTaskStatus(tasks).flatMap((section) => section.tasks);
-}
-
-export function useFilteredQuickTasks(
-  tasks: QuickTask[] | undefined,
-  options?: { groupByStatus?: boolean },
-): QuickTask[] {
+/** The board's paged status columns under the page's filters (`useQuickTaskColumns` in `@eva/shared`). */
+export function useQuickTaskColumns(
+  repoIds: readonly Id<"githubRepos">[] | undefined,
+): QuickTaskColumns {
   const [filters] = useQuickTaskFilters();
-  const groupByStatus = options?.groupByStatus ?? false;
-  const sorted = applyQuickTaskFilters(tasks ?? [], filters);
-  return groupByStatus ? groupByStatusOrder(sorted) : sorted;
+  return useSharedQuickTaskColumns(repoIds, filters);
 }
 
 /**
@@ -105,8 +101,10 @@ export function useFilteredQuickTasks(
  * list's filters (`quickTaskTodoDrafts`). Shares the drafts query cache
  * with the page's `?draft=` modal.
  */
-export function useQuickTaskTodoDrafts(repoId: Id<"githubRepos">) {
+export function useQuickTaskTodoDrafts(repoIds: readonly Id<"githubRepos">[]) {
   const [filters] = useQuickTaskFilters();
-  const drafts = useQuery(api.agentTasks.listDrafts, { repoId });
+  const drafts = usePerAppRows<
+    FunctionReturnType<typeof api.agentTasks.listDrafts>[number]
+  >(api.agentTasks.listDrafts, "quick-task-drafts", repoIds);
   return quickTaskTodoDrafts(drafts ?? [], filters);
 }

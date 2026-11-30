@@ -1,7 +1,7 @@
 import { requiredEnv } from "@vvedantb/server";
 import { v } from "convex/values";
-import type { GenericDatabaseReader, StorageReader } from "convex/server";
-import type { DataModel, Doc, Id } from "../_generated/dataModel";
+import type { StorageReader } from "convex/server";
+import type { Doc } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
 import { authQuery, hasTeamAccess, userCanAccessRepo } from "../functions";
 import {
@@ -28,26 +28,6 @@ import {
   pagedReader,
   readAllPages,
 } from "../_shared/readLimits";
-
-async function repoActiveSandboxCount(
-  db: GenericDatabaseReader<DataModel>,
-  repoId: Id<"githubRepos">,
-): Promise<number> {
-  const activeOwnedSessions = (
-    await db
-      .query("sessions")
-      .withIndex("by_repo_and_status", (q) =>
-        q.eq("repoId", repoId).eq("status", "active"),
-      )
-      .take(64)
-  ).filter(
-    (s) =>
-      !isStandaloneSession(s) &&
-      s.deletedAt === undefined &&
-      s.sandboxId !== undefined,
-  );
-  return activeOwnedSessions.length;
-}
 
 async function attachLogoUrls(
   storage: StorageReader,
@@ -76,28 +56,6 @@ export const list = authQuery({
       args.includeHidden === true,
     );
     return await attachLogoUrls(ctx.storage, repos);
-  },
-});
-
-/**
- * How many active sandboxes (quick task or project) each app currently has.
- * Used by the left rail to badge app icons with a live count. Apps with none
- * are omitted, so the rail renders nothing for them.
- */
-export const listActiveSandboxCounts = authQuery({
-  args: {},
-  returns: v.array(
-    v.object({ repoId: v.id("githubRepos"), count: v.number() }),
-  ),
-  handler: async (ctx) => {
-    const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
-    const counts = await Promise.all(
-      repos.map(async (repo) => ({
-        repoId: repo._id,
-        count: await repoActiveSandboxCount(ctx.db, repo._id),
-      })),
-    );
-    return counts.filter((entry) => entry.count > 0);
   },
 });
 

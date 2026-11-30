@@ -1,3 +1,5 @@
+import { AppTag } from "@/lib/components/AppLogo";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
   cn,
   Badge,
@@ -61,6 +63,7 @@ type User = FunctionReturnType<typeof api.users.listAll>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 interface QuickTaskCardProps {
+  app?: RepoWithLogo;
   id: Id<"agentTasks">;
   title: string;
   description?: string;
@@ -94,6 +97,7 @@ interface QuickTaskCardProps {
 }
 
 export function QuickTaskCard({
+  app,
   id,
   title,
   description,
@@ -211,14 +215,28 @@ export function QuickTaskCard({
     />
   ) : null;
 
-  const titleBlock = (
+  const titleLine = (
     <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
+      {app && isRow ? (
+        <span className="shrink-0 self-center">
+          <AppTag repo={app} />
+        </span>
+      ) : null}
       <EntityNumLabel numId={numId} />
       <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 tracking-[-0.01em] text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
         {title}
       </MarqueeOnHover>
     </div>
   );
+  const titleBlock =
+    app && !isRow ? (
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <AppTag repo={app} />
+        {titleLine}
+      </div>
+    ) : (
+      titleLine
+    );
 
   const marks = (
     <>

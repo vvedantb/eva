@@ -1,8 +1,16 @@
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
+import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
-import { useRepo } from "@/lib/contexts/RepoContext";
+import { AppRepoScope } from "@/lib/contexts/RepoContext";
 import { PageWrapper } from "@/lib/components/PageWrapper";
+import { AppFilter } from "@/lib/components/AppFilter";
+import type { ProjectPlacement } from "@/lib/components/projects/projectPlacement";
+import { useAppFilter } from "@/lib/hooks/useAppFilter";
+import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
+import { entityPathSegment } from "@/lib/numId";
+import { encodeRepoParam, repoHref } from "@/lib/utils/repoUrl";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
   Button,
   CenteredSpinner,
@@ -39,7 +47,6 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { projectStageConfig } from "@/lib/components/projects/ProjectPhaseBadge";
-import { useProjectListStatuses } from "@/lib/components/projects/useProjectStatus";
 import {
   PROJECT_SORT_FIELDS,
   PROJECT_SORT_FIELD_LABELS,
@@ -51,7 +58,10 @@ import {
   type ProjectFilterKey,
 } from "@eva/shared";
 import type { ProjectStage } from "@eva/shared/projectStatus";
-import { PROJECT_STAGES } from "@eva/shared/projectView";
+import {
+  PROJECT_STAGES,
+  type ProjectListStatus,
+} from "@eva/shared/projectView";
 import { ProjectsTimeline } from "@/lib/components/projects/ProjectsTimeline";
 import { ProjectsListView } from "@/lib/components/projects/ProjectsListView";
 import { ProjectsKanbanView } from "./_components/ProjectsKanbanView";
@@ -85,13 +95,63 @@ function isProjectView(value: string): value is ProjectView {
   return VIEW_OPTIONS.some((opt) => opt.key === value);
 }
 
+type ProjectRow = FunctionReturnType<typeof api.projects.list>[number];
+type ProjectStatusRow = FunctionReturnType<
+  typeof api.projects.listStatusesForRepo
+>[number];
+
+/**
+ * Projects for one app or every app, opened from the rail. Each app's
+ * projects and statuses load with the per-app queries and join into one
+ * list, so search, sort, counts and select-all work across apps. On "All
+ * apps" each card shows its app.
+ */
 export function ProjectsClient() {
-  const { repo, basePath, owner, name } = useRepo();
-  const projects = useQuery(api.projects.list, { repoId: repo._id });
-  const statuses = useProjectListStatuses(repo._id);
+  const repos = useQuery(api.githubRepos.list, {});
+  const appFilter = useAppFilter(repos);
+  const repoIds = appFilter.apps?.map((app) => app._id);
+  const projects = usePerAppRows<ProjectRow>(
+    api.projects.list,
+    "projects",
+    repoIds,
+  );
+  const statusRows = usePerAppRows<ProjectStatusRow>(
+    api.projects.listStatusesForRepo,
+    "project-statuses",
+    repoIds,
+  );
+  const statuses =
+    statusRows === undefined
+      ? undefined
+      : new Map<string, ProjectListStatus>(
+          statusRows.map((row) => [String(row.projectId), row]),
+        );
+  const appById = new Map<string, RepoWithLogo>(
+    (repos ?? []).map((repo) => [repo._id, repo]),
+  );
+  const placement: ProjectPlacement = {
+    hrefFor: (project) => {
+      const app = appById.get(project.repoId);
+      if (!app) return "/projects";
+      const segment = entityPathSegment(project);
+      const base = `${repoHref(app.owner, app.name, app.rootDirectory)}/projects`;
+      return segment ? `${base}/${segment}` : base;
+    },
+    appFor:
+      appFilter.selected === undefined && (repos?.length ?? 0) > 1
+        ? (project) => appById.get(project.repoId)
+        : undefined,
+    scrollKey: `projects/${appFilter.value}`,
+  };
   const stageOf = (projectId: string): ProjectStage =>
     statuses?.get(projectId)?.stage ?? "todo";
   const [isCreating, setIsCreating] = useState(false);
+  const [newProjectAppId, setNewProjectAppId] = useState<string | null>(null);
+  const [newProjectDraft, setNewProjectDraft] = useState("");
+  const newProjectApp =
+    repos?.find((repo) => repo._id === newProjectAppId) ??
+    appFilter.selected ??
+    repos?.[0];
   const [
     {
       q,
@@ -116,7 +176,10 @@ export function ProjectsClient() {
   const exitSelectMode = () => {
     selection.exit();
   };
-  const projectArchive = useProjectArchive(repo._id, exitSelectMode);
+  const projectArchive = useProjectArchive(
+    (id) => projects?.find((project) => project._id === id)?.repoId,
+    exitSelectMode,
+  );
   const hasProjects = projects !== undefined && projects.length > 0;
 
   const filteredSorted = searchAndSortProjects(
@@ -164,6 +227,11 @@ export function ProjectsClient() {
 
   const toolbarContent = (
     <div className="flex max-sm:flex-wrap items-center max-sm:justify-end gap-1.5 sm:gap-2">
+      <AppFilter
+        value={appFilter.value}
+        onChange={appFilter.setValue}
+        repos={repos ?? []}
+      />
       <ToggleSearch
         value={searchQuery}
         onChange={(v) => setParams({ q: v ?? "" })}
@@ -372,9 +440,7 @@ export function ProjectsClient() {
                     projectsByPhase={projectsByPhase}
                     visiblePhases={visiblePhases}
                     statuses={statuses}
-                    owner={owner}
-                    name={name}
-                    basePath={basePath}
+                    placement={placement}
                     onArchive={projectArchive.requestSingle}
                     isSelecting={selection.isSelecting}
                     selectedIds={selection.selectedIds}
@@ -386,7 +452,7 @@ export function ProjectsClient() {
                   projects={filteredSorted}
                   stageOf={stageOf}
                   statuses={statuses}
-                  basePath={basePath}
+                  hrefFor={placement.hrefFor}
                   range={timelineRange}
                   zoom={timelineZoom}
                   onRangeChange={(r) => setParams({ timelineRange: r })}
@@ -397,6 +463,7 @@ export function ProjectsClient() {
                   projectsByPhase={projectsByPhase}
                   visiblePhases={visiblePhases}
                   statuses={statuses}
+                  placement={placement}
                   onArchive={projectArchive.requestSingle}
                   isSelecting={selection.isSelecting}
                   selectedIds={selection.selectedIds}
@@ -422,10 +489,37 @@ export function ProjectsClient() {
           )}
         </div>
       </PageWrapper>
-      <NewProjectModal
-        isOpen={isCreating}
-        onClose={() => setIsCreating(false)}
-      />
+      {isCreating && newProjectApp ? (
+        <AppRepoScope
+          key={newProjectApp._id}
+          owner={newProjectApp.owner}
+          repoParam={encodeRepoParam(
+            newProjectApp.name,
+            newProjectApp.rootDirectory,
+          )}
+        >
+          <NewProjectModal
+            isOpen
+            onClose={() => {
+              setIsCreating(false);
+              setNewProjectDraft("");
+            }}
+            initialPrompt={newProjectDraft}
+            onPromptChange={setNewProjectDraft}
+            appPicker={
+              (repos?.length ?? 0) > 1 ? (
+                <AppFilter
+                  allowAll={false}
+                  value={newProjectApp._id}
+                  onChange={setNewProjectAppId}
+                  repos={repos ?? []}
+                  className="h-7"
+                />
+              ) : undefined
+            }
+          />
+        </AppRepoScope>
+      ) : null}
       <ProjectArchiveDialog
         target={projectArchive.target}
         onClose={projectArchive.close}

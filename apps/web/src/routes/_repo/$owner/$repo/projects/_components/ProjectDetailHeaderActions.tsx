@@ -67,10 +67,11 @@ export function ProjectDetailHeaderActions({
   const projectsPath = `${basePath}/projects`;
   const segment = entityPathSegment(project);
   const isArchived = project.archivedAt !== undefined;
-  const projectArchive = useProjectArchive(repoId, () => {
+  const projectArchive = useProjectArchive(() => repoId, () => {
     void navigate({ to: toInternalRepoHref(projectsPath) });
   });
   const projectMenu = useProjectMenu({
+    repoId,
     projectId,
     title: project.title,
     description: project.description,

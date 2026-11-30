@@ -40,9 +40,19 @@ export function repoSessionsIndexPath(repo: RepoPathParts): string {
 
 /** Whether `pathname` is under this repo/app (any sub-page). */
 export function repoMatchesPath(repo: RepoPathParts, pathname: string): boolean {
-  return repoBasePaths(repo).some(
-    (base) => pathname === base || pathname.startsWith(`${base}/`),
-  );
+  return repoSubPathMatches(repo, pathname, "");
+}
+
+/** Whether `pathname` is at or under `subPath` (`/docs/3`) in this repo/app. */
+export function repoSubPathMatches(
+  repo: RepoPathParts,
+  pathname: string,
+  subPath: string,
+): boolean {
+  return repoBasePaths(repo).some((base) => {
+    const href = `${base}${subPath}`;
+    return pathname === href || pathname.startsWith(`${href}/`);
+  });
 }
 
 /**
