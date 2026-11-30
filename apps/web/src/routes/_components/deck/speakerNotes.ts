@@ -732,12 +732,12 @@ On screen is every model in the picker, grouped by provider: Claude, Codex, Open
 A session remembered the last model you used, so you weren't picking every time.
 → So if one supplier stalled, the work just moved to another, and nobody changed how they worked.`,
 
-  "annual-c03-handoff": `So switching provider was only useful if you didn't have to start again.
-Each provider kept its own private transcript, so before this, switching halfway through meant the new one started blind.
-We hit this for real: we wanted to move a job from Claude to Cursor models halfway through.
-→ So I made the whole conversation move across word for word, here from Claude to Cursor, with a handed-over badge.
-Every reply was stamped with the model that wrote it, and on a switch only the turns the new provider hadn't seen got passed across, capped in size and clearly marked.
-And the badge keeps the transcript honest about who wrote what.
+  "annual-c03-handoff": `So switching provider's only useful if you don't have to start again.
+We hit this for real: Zuza was working on Matt's account, it ran out of usage, and she couldn't just carry on with another provider.
+That's cos each provider kept its own private transcript, so the context was stuck inside it, and a new one would've started blind.
+→ So I made the context hand off: the whole conversation moves across word for word, here from Claude to Cursor, with a handed-over badge.
+Only the turns the new provider hasn't seen get passed across, capped in size and clearly marked, and the agent can also read the chat history itself if it needs more.
+Every reply's stamped with the model that wrote it, so the transcript stays honest about who wrote what.
 Now, provider capacity was paid for per person, so the next question was whether you could share it.`,
 
   "annual-c04-accounts": `So the answer was yes, in two steps.
