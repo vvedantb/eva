@@ -455,8 +455,7 @@ That was three defects: a liveness check that matched its own wrapper, a kill th
 So three defects, three tests, each with its own name.
 → Then a three-minute wait, even though the workspace itself resumed in eight seconds.
 It was a warm-up on a stale model setting holding the launch lock, so now anything waiting just waits, re-checks and restarts.
-→ And nobody reported this last one: 65 restarts against 146 launches in 24 hours, which I found by searching live traffic.
-And that same habit turned up a bigger problem in the database.`,
+→ And nobody reported this last one: 65 restarts against 146 launches in 24 hours, which I found by searching live traffic.`,
 
   "a11-craft": `So this is what measuring looks like in practice.
 These bars came out of the animation work in September.
@@ -542,8 +541,7 @@ Bee answers during the meeting, from your own notes and the web.
 → First, proof: screenshots of the change and a walkthrough video, so anyone can see what actually changed.
 → Then the audits, security, code review and code clean-up, and each one just gets a tick once it's run.
 → And comments: anyone can pin a comment on the live preview, resolve or reopen it, and send it straight to Eva to fix.
-Same idea as Simple Mode: take the machinery away, keep the answer.
-But simple by default doesn't mean everyone's stuck with it.`,
+Same idea as Simple Mode: take the machinery away, keep the answer.`,
 
   "annual-g01-parked": `So not everything built in Eva was kept, and knowing when to park something is a lesson in itself.
 → Testing Arena: one agent tries to break the interface, and another examines the code for issues.
@@ -591,8 +589,7 @@ Eva's connector opened that up to everyone.
 → Anyone can connect Claude to Eva and ask about live data, so people build their own dashboards and KPIs.
 → Matt's the example: he designed a dashboard with Claude, uploaded it to Eva, and it's now live in CarePulse as the referral activity page.
 → So it's read-only, it's live, and there's no developer in the way.
-It goes through a read-only copy of the database, and every request's scoped to the person asking.
-Cos opening data up to everyone is only safe if the locks are designed in from the start.`,
+It goes through a read-only copy of the database, and every request's scoped to the person asking.`,
 
   "annual-g08-judgement": `So here's another one that looks simple: travel-time search on the referral portal, finding homes by how long it takes to get there.
 → Google's APIs: when I asked, the AI sized it at about 685 to 1,330 dollars a month, and its first recommendation was still to keep Google.
@@ -611,8 +608,7 @@ It admitted it had no evidence, and the next question found the real cause: abou
 Hundreds of test files had never run in CI at all, so we deleted the fake ones, 21,708 lines, kept the real testing, and the CI check went from 83.6 seconds to 16.6.
 → Home care tiers on CarePulse, where the AI said no backend change was needed.
 I asked whether it actually saved in the backend or was just the frontend, and had it tested against staging before I believed it.
-→ So the right question is still the human's job.
-And the system includes the packages we depend on.`,
+→ So the right question is still the human's job.`,
 
   "annual-g10-repos": `So Eva isn't just used to build Eva.
 → Every codebase we work on is set up in it: Eva itself, CarePulse v3, CarePulse v2, eProcurement, and the cost model.
@@ -647,8 +643,7 @@ So I can't imagine going back.`,
   "annual-g13-carepulse-cleanup": `So alongside the features, I've been leaving CarePulse cleaner than I found it.
 → Done: feature flags removed once their feature was live, a dev-only overlay taken out, and an audit gate on every pull request, about 1,800 lines deleted across four clean-ups.
 → In review: the no-comments rule and a Mantine linter that bans custom font sizes, so the agent can't drift from the design system.
-→ And next: Codex review on every pull request, lint rules for Convex queries, and one shared UI package.
-But skills and rules only shape the code, the understanding still has to come from me.`,
+→ And next: Codex review on every pull request, lint rules for Convex queries, and one shared UI package.`,
 
   "a15-framework": `So this is the senior engineer framework, Technical, Impact and Collaboration, with the proof under each.
 → Technical: the sandbox move planned in six phases, workspaces from 40 seconds to under one, seven dropped plans kept in writing, write clashes from 6.7 a second to one a minute, and patching Vercel Sandbox and Convex.
@@ -673,7 +668,7 @@ And some of that was bolted on fast.`,
 
   "annual-b06-q3": `So July to September was the clean-up: finding the slop that had piled up and making the product dependable.
 → July was almost all the sandbox cutover.
-We'd been in the cloud since March; this swapped the engine under every workspace, from Daytona to Vercel, which I'll take apart phase by phase later.
+We'd been in the cloud since March; this swapped the engine under every workspace, from Daytona to Vercel.
 → August: durable turns, so a long run survives an interruption instead of stalling, plus security work and the design system the interface now sits on.
 → And September: multi-repo sessions, and decision models for classifying work at scale.
 So a lot of this quarter was identifying slop and clearing it, not adding new things.`,
@@ -684,8 +679,7 @@ In August I audited everything, and ownership was checked unevenly across codeba
 → So the checks moved into shared helpers, one guard on every door, and any new screen gets it for free.
 → And production dependency warnings went from 2 critical and 48 high down to 0 critical and 2 high.
 I hardened sign-in too, like explicit consent and tying refresh tokens to the app they were issued to.
-→ Then I checked it all against real production data, not just tests.
-And all of this rests on measuring things, which is the skill I've built most this year outside programming.`,
+→ Then I checked it all against real production data, not just tests.`,
 
   "annual-d02-design-system": `So without a shared component set, every new screen turns into a fresh argument about how things should look.
 These tiles are the library in miniature: four colours, four surface tones and four of the shapes every screen uses.
@@ -693,8 +687,7 @@ And the rules are written down: surfaces separated by tone instead of decorative
 Two moves in August made it possible: the web app and the browser extension moved to Tailwind v4, and everything switched to a single icon library.
 → So that's 110 files and 18,197 lines, measured in September.
 And since October those components ship as shared packages, used across every app, and Eva moved onto them too.
-→ So consistency's where you start now, not a clean-up job afterwards.
-But a house style only lasts if a machine enforces it.`,
+→ So consistency's where you start now, not a clean-up job afterwards.`,
 
   "annual-d04-frontend-perf": `So waiting's a tax on every change, so I measured three separate waits and cut them.
 → The local build went from 28 seconds to 2.6, which is the wait between making a change and seeing it.
@@ -740,8 +733,7 @@ If one puts its prices up, falls behind or goes down, I didn't want us stuck.
 On screen is every model in the picker, grouped by provider: Claude, Codex, OpenCode and Cursor.
 → That's four providers and twenty-one models, and it's the real list that ships, as of mid-September.
 A session remembers the last model you used, so you're not picking every time.
-→ So if one supplier stalls, the work just moves to another, and nobody changes how they work.
-But having a choice is only worth it if you can change your mind halfway through a job.`,
+→ So if one supplier stalls, the work just moves to another, and nobody changes how they work.`,
 
   "annual-c03-handoff": `So switching provider's only useful if you don't have to start again.
 Each provider keeps its own private transcript, so before this, switching halfway through meant the new one started blind.
@@ -781,7 +773,7 @@ And there's two separate secrets, so one leak doesn't give away the other.`,
 → And a weekly sweep clears up anything the normal path missed.
 So nothing keeps billing once the work's finished.
 That's partly why we changed provider, cos the old one's snapshots couldn't capture running processes or a seeded database, so every start had to redo the whole setup.
-So that's what was built, and now I'll show you how the decisions were made, starting with the biggest one.`,
+So that's what was built; now, how the decisions got made.`,
 
   "annual-c08-occ": `So the last slide was things breaking, and this one's things being slow.
 The obvious move would've been a bigger database, but the system was arguing with itself.
