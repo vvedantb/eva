@@ -1,18 +1,14 @@
 import { api, type Id } from "@eva/backend";
 import {
-  ARCHIVE_LIST_MODES,
-  ARCHIVE_LIST_MODE_LABELS,
   QUICK_TASK_LIST_DEFAULTS,
   TASK_STATUS_LABELS,
   TASK_TAGS,
   applyQuickTaskFilters,
-  archiveCopy,
   clearedQuickTaskFilters,
   groupByTaskStatus,
   quickTaskTodoDrafts,
   runAllPlan,
   startAll,
-  type ArchiveListMode,
   type DisplayTaskStatus,
   type QuickTaskListFilters,
 } from "@eva/shared";
@@ -39,7 +35,6 @@ import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { CardGap, FoldFooter, FoldHeader } from "@/ui/FoldHeader";
 import { persistedIdSet } from "@/storage/persistedStore";
 import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
-import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
@@ -74,10 +69,9 @@ export function useQuickTaskRepo() {
  * (`useQuickTaskActions`). It opens as the web does: the repo's quick tasks
  * (never a project's), recently updated first (`QUICK_TASK_LIST_DEFAULTS`). A `SectionList`, as a
  * repo's tasks have no cap. "Select" in a row's menu starts the web select
- * mode with its bulk bar (`QuickTaskBulkBar`). An Active / Archived switch,
- * as the sessions list, shows the archived tasks (`agentTasks.listArchived`)
- * instead, without drafts, Run All or select. The web kanban, drag between
- * sections and "Import from Linear" are not here.
+ * mode with its bulk bar (`QuickTaskBulkBar`). No archived view, as the web
+ * (#1637). The web kanban, drag between sections and "Import from Linear" are
+ * not here.
  */
 export function QuickTasksSection() {
   const { repos, repo, setRepo } = useQuickTaskRepo();
@@ -95,30 +89,10 @@ export function QuickTasksSection() {
   );
 }
 
-const QUICK_TASK_LIST_QUERIES = {
-  active: api.agentTasks.getAllTasks,
-  archived: api.agentTasks.listArchived,
-};
-
-const MODE_OPTIONS = ARCHIVE_LIST_MODES.map((value) => ({ value, label: ARCHIVE_LIST_MODE_LABELS[value] }));
-
 function QuickTaskList({ repo }: { repo: Repo }) {
-  const [mode, setMode] = useState<ArchiveListMode>("active");
-  return (
-    <View className="flex-1">
-      <View className="px-4 pb-2">
-        <SegmentedTabs value={mode} options={MODE_OPTIONS} onChange={setMode} />
-      </View>
-      <QuickTaskModeList key={mode} repo={repo} mode={mode} />
-    </View>
-  );
-}
-
-function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }) {
   const { openNew } = useQuickTaskRepo();
-  const archived = mode === "archived";
-  const tasks = useQuery(QUICK_TASK_LIST_QUERIES[mode], { repoId: repo._id });
-  const drafts = useQuery(api.agentTasks.listDrafts, archived ? "skip" : { repoId: repo._id });
+  const tasks = useQuery(api.agentTasks.getAllTasks, { repoId: repo._id });
+  const drafts = useQuery(api.agentTasks.listDrafts, { repoId: repo._id });
   const errorTaskIds = useQuery(
     api.agentTasks.getTaskIdsWithFailedRun,
     tasks ? { repoId: repo._id, taskIds: tasks.map((task) => task._id) } : "skip",
@@ -142,13 +116,11 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
     repo,
     users,
     projects,
-    onSelect: archived
-      ? undefined
-      : (task) => {
-          impactHaptic("light");
-          setSelecting(true);
-          setSelected(new Set([task._id]));
-        },
+    onSelect: (task) => {
+      impactHaptic("light");
+      setSelecting(true);
+      setSelected(new Set([task._id]));
+    },
   });
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
@@ -188,9 +160,6 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
     setRunningAll(false);
   };
 
-  if (tasks.length === 0 && archived) {
-    return <EmptyState icon={IconChecklist} title={archiveCopy("task").emptyArchived} />;
-  }
   if (tasks.length === 0 && liveDrafts.length === 0) {
     return (
       <EmptyState
@@ -250,7 +219,7 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
               count={section.count}
               open={section.open}
               onToggle={() => toggle(section.status)}
-              onRunAll={!archived && section.status === "todo" && todoCount > 0 ? () => setRunAllOpen(true) : undefined}
+              onRunAll={section.status === "todo" && todoCount > 0 ? () => setRunAllOpen(true) : undefined}
               runningAll={runningAll}
             />
           )}
