@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { api } from "@eva/backend";
 import { patchLoadedQuery } from "@vvedantb/server";
 import {
+  SearchInput,
   Spinner,
   Switch,
   SettingsToggleRow,
@@ -195,6 +197,7 @@ const pageDescription = (
 );
 
 export function ExperimentalSettingsClient() {
+  const [search, setSearch] = useState("");
   const flags = useQuery(api.auth.getExperimentalFlags);
   const setFlag = useMutation(
     api.auth.setExperimentalFlag,
@@ -224,16 +227,41 @@ export function ExperimentalSettingsClient() {
     );
   }
 
+  const needle = search.trim().toLowerCase();
+  const matches = (flag: FlagRow) =>
+    flag.title.toLowerCase().includes(needle) ||
+    flag.description.toLowerCase().includes(needle);
+  const visibleGroups = FLAG_GROUPS.map((group, groupIndex) => ({
+    group,
+    groupIndex,
+    flags: group.flags.filter(matches),
+  })).filter(({ flags: groupFlags }) => groupFlags.length > 0);
+
   return (
     <SettingsPage title="Experimental">
       {pageDescription}
-      {FLAG_GROUPS.map((group, groupIndex) => (
+      <div className="px-4">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          onClear={() => setSearch("")}
+          placeholder="Search experimental features"
+          className="w-full max-w-none"
+          inputClassName="h-9 rounded-lg text-sm"
+        />
+      </div>
+      {visibleGroups.length === 0 && (
+        <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+          No features match "{search.trim()}".
+        </p>
+      )}
+      {visibleGroups.map(({ group, groupIndex, flags: groupFlags }) => (
         <SettingsSection
           key={group.title}
           title={group.title}
           bodyVariant="list"
         >
-          {group.flags.map((flag, flagIndex) => (
+          {groupFlags.map((flag, flagIndex) => (
             <ListEnter
               key={flag.key}
               index={GROUP_START_INDEX[groupIndex] + flagIndex}
