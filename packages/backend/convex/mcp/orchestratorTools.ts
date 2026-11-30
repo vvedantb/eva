@@ -4,6 +4,7 @@ import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { entityHref } from "@eva/shared";
 import {
+  APP_PARAM_DESCRIPTION,
   matchRepoByName,
   mcpGetContext,
   mcpListUserRepos,
@@ -100,9 +101,7 @@ export function fleetTools(
         app: z
           .string()
           .optional()
-          .describe(
-            'App name within a monorepo (e.g. "web"). Used with repoName when a repo has multiple apps.',
-          ),
+          .describe(APP_PARAM_DESCRIPTION),
         includeIdle: z
           .boolean()
           .default(false)
@@ -230,9 +229,7 @@ export function fleetTools(
         app: z
           .string()
           .optional()
-          .describe(
-            'App name within a monorepo (e.g. "web"). Required when a repo has multiple apps.',
-          ),
+          .describe(APP_PARAM_DESCRIPTION),
         title: z
           .string()
           .optional()

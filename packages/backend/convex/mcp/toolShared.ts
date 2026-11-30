@@ -178,10 +178,28 @@ export function repoRefLabel(repo: {
   return `${repo.owner}/${repo.name}/${app}`;
 }
 
+const ROOT_APP_LABEL = "(root)";
+const ROOT_APP_ALIASES = new Set([ROOT_APP_LABEL, "root", ".", "/"]);
+
+/** Shared `.describe()` text for every MCP tool's `app` parameter. */
+export const APP_PARAM_DESCRIPTION = `App within a monorepo: its rootDirectory or last segment (e.g. "web"), or "${ROOT_APP_LABEL}" for the repo root. Required when a repo has multiple apps.`;
+
+/** The `app` value that selects this entry; the one error messages list. */
+function appLabel(repo: RepoInfo): string {
+  return repo.rootDirectory ?? ROOT_APP_LABEL;
+}
+
+function appMatches(repo: RepoInfo, normalizedApp: string): boolean {
+  if (!repo.rootDirectory) return ROOT_APP_ALIASES.has(normalizedApp);
+  const rootDir = repo.rootDirectory.toLowerCase();
+  return rootDir === normalizedApp || rootDir.endsWith(`/${normalizedApp}`);
+}
+
 /**
  * Picks one repo out of the user's repos by name, disambiguating monorepo apps
- * by `rootDirectory`. Pure so both the repo-scoped and orchestrator tools can
- * share it.
+ * by `rootDirectory` (`(root)` selects the entry without one). Never guesses
+ * the root when `app` is omitted. Pure so both the repo-scoped and
+ * orchestrator tools can share it.
  */
 export function matchRepoByName(
   repos: RepoInfo[],
@@ -204,21 +222,15 @@ export function matchRepoByName(
   } else if (nameMatches.length === 1) {
     repo = nameMatches[0];
   } else if (normalizedApp) {
-    repo = nameMatches.find((r) => {
-      if (!r.rootDirectory) return false;
-      const rootDir = r.rootDirectory.toLowerCase();
-      return rootDir === normalizedApp || rootDir.endsWith(`/${normalizedApp}`);
-    });
+    repo = nameMatches.find((r) => appMatches(r, normalizedApp));
     if (!repo) {
-      const apps = nameMatches
-        .map((r) => r.rootDirectory ?? "(root)")
-        .join(", ");
+      const apps = nameMatches.map(appLabel).join(", ");
       return toolErrorResult(
         `Multiple apps found for "${repoName}" but none matched app "${app}". Available apps: ${apps}`,
       );
     }
   } else {
-    const apps = nameMatches.map((r) => r.rootDirectory ?? "(root)").join(", ");
+    const apps = nameMatches.map(appLabel).join(", ");
     return toolErrorResult(
       `Multiple apps found for "${repoName}". Specify the "app" parameter to disambiguate. Available apps: ${apps}`,
     );
