@@ -6,7 +6,7 @@ import { visualizer } from "rollup-plugin-visualizer";
 import path from "path";
 import { tablerDeepImports } from "./vite/deepImports";
 import { tablerIconData } from "./vite/tablerIconData";
-import { originHints } from "./vite/originHints";
+import { originHints } from "@vvedantb/config";
 import { convexDevProxy } from "./vite/convexDevProxy";
 import { redline } from "@vvedantb/redline/vite";
 
