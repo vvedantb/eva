@@ -820,6 +820,18 @@
 
   ::view-transition-group(panel) {
     animation: none;
+    /* Above the page snapshot: the unpinned panel floats over the page. */
+    z-index: 1;
+  }
+
+  /*
+   * The unpinned panel floats over the page. The transition layer paints above
+   * the whole document, so without a name of its own the incoming page covers
+   * the open panel for the length of a swap. Name it for every swap while it
+   * is open; its group sits above the page and does not animate.
+   */
+  html:active-view-transition [data-sidebar-peek] .vt-panel {
+    view-transition-name: panel;
   }
 
   html:active-view-transition-type(rail-down)::view-transition-old(panel),
