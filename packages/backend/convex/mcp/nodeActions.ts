@@ -19,7 +19,6 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import {
   ASK_TEAMMATE_TOOL_NAMES,
   buildTools,
-  PR_WATCH_TOOL_NAMES,
 } from "./tools";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import {
@@ -1572,8 +1571,7 @@ export const handleMcpRequest = internalAction({
         const flags = resolveExperimentalFlags(user);
         const tools = buildTools(credentials, ctx).filter(
           (tool) =>
-            (flags.askTeammates || !ASK_TEAMMATE_TOOL_NAMES.has(tool.name)) &&
-            (flags.prWatch || !PR_WATCH_TOOL_NAMES.has(tool.name)),
+            flags.askTeammates || !ASK_TEAMMATE_TOOL_NAMES.has(tool.name),
         );
         let supabase: EvaTool[] = [];
         try {

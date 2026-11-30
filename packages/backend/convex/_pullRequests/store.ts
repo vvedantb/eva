@@ -24,7 +24,6 @@ import {
 import { extractPrNumber } from "../_github/prUrl";
 import { isEntityArchived, isEntityDeleted } from "../numId";
 import { internal } from "../_generated/api";
-import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import { isSessionArchived } from "../_sessions/archive";
 import { newPrWatch } from "./watchEvaluate";
 import {
@@ -454,11 +453,11 @@ export async function recordPullRequest(
       createdAt: now,
       updatedAt: now,
     });
-    if (isLivePrState(args.state)) {
-      const chat = await activePrChat(ctx, args.owner);
-      if (chat !== null && resolveExperimentalFlags(chat.user).prWatch) {
-        await startPullRequestWatch(ctx, id);
-      }
+    if (
+      isLivePrState(args.state) &&
+      (await activePrChat(ctx, args.owner)) !== null
+    ) {
+      await startPullRequestWatch(ctx, id);
     }
   }
   await syncOwnerPrSummary(ctx, ownerRef(owner));

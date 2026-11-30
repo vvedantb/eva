@@ -281,7 +281,6 @@ export const experimentalFlagKeyValidator = v.union(
   v.literal("openPrsOnGithub"),
   v.literal("scopeCheck"),
   v.literal("manualSideBranchPublish"),
-  v.literal("prWatch"),
   v.literal("draftReadiness"),
   v.literal("skillSuggestions"),
   v.literal("workspaceTabs"),
@@ -317,6 +316,7 @@ export const experimentalFlagsFields = {
   openPrsOnGithub: v.optional(v.boolean()),
   scopeCheck: v.optional(v.boolean()),
   manualSideBranchPublish: v.optional(v.boolean()),
+  /** Retired: the PR watch is on for everyone. Kept so stored user rows still validate. */
   prWatch: v.optional(v.boolean()),
   draftReadiness: v.optional(v.boolean()),
   skillSuggestions: v.optional(v.boolean()),
@@ -345,7 +345,6 @@ export const resolvedExperimentalFlagsValidator = v.object({
   openPrsOnGithub: v.boolean(),
   scopeCheck: v.boolean(),
   manualSideBranchPublish: v.boolean(),
-  prWatch: v.boolean(),
   draftReadiness: v.boolean(),
   skillSuggestions: v.boolean(),
   workspaceTabs: v.boolean(),
