@@ -24,10 +24,7 @@ const bashDescribe = hasShellTools() ? describe : describe.skip;
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-// The sandbox exports the installation token minted at start-up; after an hour
-// GitHub rejects it. The fake `gh` stands in for `gh auth status`: it fails
-// unless it runs with the token the backend currently hands out.
-bashDescribe("gh shim gives gh a fresh token, not the start-up one", () => {
+bashDescribe("gh shim gives gh the backend's current token, not the expired start-up env token", () => {
   let dir: string;
   let shimDir: string;
   let callsFile: string;
