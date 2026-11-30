@@ -47,6 +47,14 @@ export function repoHref(
   return repoBasePath({ owner, name, rootDirectory });
 }
 
+/** An app's Settings page: Repository by default, or `subPath` under `/settings`. */
+export function appSettingsHref(
+  repo: { owner: string; name: string; rootDirectory?: string },
+  subPath = "/config",
+): string {
+  return `${repoHref(repo.owner, repo.name, repo.rootDirectory)}/settings${subPath}`;
+}
+
 /** @deprecated Alias of {@link repoHref} — both are slash form now. */
 export function repoPublicHref(
   owner: string,
@@ -139,6 +147,7 @@ const RAIL_GLOBAL_SECTIONS = new Set([
   "testing-arena",
   "stats",
   "today",
+  "settings",
 ]);
 
 /**

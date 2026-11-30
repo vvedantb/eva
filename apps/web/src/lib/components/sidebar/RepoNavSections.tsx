@@ -1,13 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { ComponentType } from "react";
-import { IconChevronRight } from "@tabler/icons-react";
 import {
   cn,
   BoardIcon,
   ChecklistIcon,
-  SettingsIcon,
-  type IconProps,
-  Button,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -19,10 +15,6 @@ import {
   sidebarNavLinkClass,
   sidebarSectionLabelClass,
 } from "@/lib/components/sidebar/SharedLayoutNav";
-import {
-  contextSidebarModeForNav,
-  type ContextSidebarMode,
-} from "@/lib/components/sidebar/contextSidebarModes";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import type { RepoDoc } from "@/lib/components/sidebar/sidebarPanelState";
 
@@ -30,10 +22,6 @@ type RepoMainNavIcon = ComponentType<{
   size?: number;
   className?: string;
 }>;
-
-function SettingsTurnIcon(props: IconProps) {
-  return <SettingsIcon {...props} variant="turn" />;
-}
 
 type RepoMainNavItem = {
   name: string;
@@ -53,21 +41,19 @@ interface RepoNavSectionsProps {
   pathname: string;
   collapsed: boolean;
   repo: RepoDoc | null | undefined;
-  onOpenContextSidebar: (mode: ContextSidebarMode) => void;
   onNavigate: () => void;
 }
 
 /**
- * Per-repo build-pipeline navigation (Ship/More groups) for the active repo.
- * The far-left `RepoRail` handles switching between repos and holds Inbox,
- * Documents, Reviews, Testing Arena, Stats and Today.
+ * Per-repo build-pipeline navigation (Ship) for the active repo. The far-left
+ * `RepoRail` handles switching between repos and holds Inbox, Documents,
+ * Reviews, Testing Arena, Stats, Today and Settings.
  */
 export function RepoNavSections({
   repoBasePath,
   pathname,
   collapsed,
   repo,
-  onOpenContextSidebar,
   onNavigate,
 }: RepoNavSectionsProps) {
   const isDev = import.meta.env.DEV;
@@ -90,18 +76,6 @@ export function RepoNavSections({
           },
         ],
       },
-      {
-        label: "More",
-        items: simpleView
-          ? []
-          : [
-              {
-                name: "Settings",
-                href: `${repoBasePath}/settings/config`,
-                icon: SettingsTurnIcon,
-              },
-            ],
-      },
     ];
     return allGroups.flatMap((g) => {
       if (g.devOnly && !isDev) return [];
@@ -115,54 +89,7 @@ export function RepoNavSections({
     sidebarNavLinkClass(isActive, collapsed);
 
   const renderRepoNavItem = (item: RepoMainNavItem) => {
-    const isActive =
-      item.name === "Settings"
-        ? pathname.startsWith(`${repoBasePath}/settings`)
-        : pathname.startsWith(item.href);
-    const contextMode = contextSidebarModeForNav(item.name);
-
-    if (contextMode && !collapsed) {
-      return (
-        <SharedLayoutNavSurface
-          key={item.name}
-          itemId={item.name}
-          isActive={isActive}
-          className="group relative"
-        >
-          <button
-            type="button"
-            onClick={() => {
-              onOpenContextSidebar(contextMode);
-            }}
-            className={cn(navItemClass(isActive), "w-full pr-9")}
-          >
-            <item.icon
-              size={19}
-              className={cn(
-                "shrink-0",
-                isActive ? "text-sidebar-primary" : "text-muted-foreground",
-              )}
-            />
-            <span className="truncate">{item.name}</span>
-          </button>
-          <Button
-            shape="rounded"
-            size="icon-sm"
-            variant="ghost"
-            className="reveal-on-hover hit-target transition-opacity absolute right-2 top-1/2 z-20 h-6 w-6 -translate-y-1/2 text-muted-foreground hover:text-sidebar-foreground"
-            aria-label={`Open ${item.name.toLowerCase()} sidebar`}
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              onOpenContextSidebar(contextMode);
-            }}
-            title={`Open ${item.name.toLowerCase()} sidebar`}
-          >
-            <IconChevronRight size={14} className="text-muted-foreground" />
-          </Button>
-        </SharedLayoutNavSurface>
-      );
-    }
+    const isActive = pathname.startsWith(item.href);
 
     const linkElement = (
       <SharedLayoutNavSurface
@@ -172,14 +99,7 @@ export function RepoNavSections({
       >
         <Link
           to={item.href}
-          onClick={() => {
-            if (contextMode) {
-              onOpenContextSidebar(contextMode);
-            }
-            if (!contextMode) {
-              onNavigate();
-            }
-          }}
+          onClick={onNavigate}
           className={navItemClass(isActive)}
         >
           <item.icon

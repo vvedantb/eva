@@ -38,9 +38,17 @@ import { useSearch } from "@/lib/contexts/SearchContext";
 import { isHomePath } from "@/lib/components/sidebar/homePaths";
 import { RAIL_SECTION_TILES } from "@/lib/components/sidebar/railSections";
 import { useStandupStatuses } from "@/lib/components/today/useAppStandups";
-import { railSectionFromPath } from "@/lib/components/sidebar/sidebarPanelState";
+import {
+  isSettingsPath,
+  railSectionFromPath,
+} from "@/lib/components/sidebar/sidebarPanelState";
+
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
-import { repoSectionFromPath, repoSectionHref } from "@/lib/utils/repoUrl";
+import {
+  appSettingsHref,
+  repoSectionFromPath,
+  repoSectionHref,
+} from "@/lib/utils/repoUrl";
 import { repoTileColor } from "@/lib/utils/repoTileColor";
 import {
   appLeafName,
@@ -184,6 +192,11 @@ function RepoRailView({
     pathname.startsWith("/automations/") ||
     (pathParts.includes("automations") && pathParts[0] !== "automations");
   const railSection = railSectionFromPath(pathname);
+  const onSettings = isSettingsPath(pathname);
+  const settingsApp =
+    repos.find((row) =>
+      isRowActive(row, currentOwner, currentName, currentAppName),
+    ) ?? repos[0];
   const sessionsLabel = countLabel(activeSessionCount);
   const [renameRepo, setRenameRepo] = useState<RepoWithLogo | null>(null);
   const currentSection = repoSectionFromPath(pathname);
@@ -270,6 +283,7 @@ function RepoRailView({
                 !sessionsActive &&
                 !automationsActive &&
                 railSection === null &&
+                !onSettings &&
                 isRowActive(row, currentOwner, currentName, currentAppName);
               const tooltip = simpleView
                 ? displayName
@@ -418,7 +432,15 @@ function RepoRailView({
             </TooltipContent>
           </Tooltip>
           <SidebarUserMenu name={userName} showSearch={showSearch} />
-          <RailSettingsMenu onNavigate={onNavigate} />
+          <RailSettingsMenu
+            href={
+              simpleView || settingsApp === undefined
+                ? undefined
+                : appSettingsHref(settingsApp)
+            }
+            active={onSettings}
+            onNavigate={onNavigate}
+          />
         </Sidebar.RailGroup>
       </Sidebar.RailFooter>
     </Sidebar.Rail>
