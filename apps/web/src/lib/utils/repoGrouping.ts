@@ -1,5 +1,6 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@eva/backend";
+import { repoDisplayLabel } from "@eva/shared";
 
 /** A single repo row from `githubRepos.list` (root repo or a monorepo app). */
 export type RepoWithLogo = FunctionReturnType<
@@ -27,4 +28,10 @@ export function groupByGithubRepo(repos: RepoWithLogo[]): RepoWithLogo[][] {
 /** The app that stands for a GitHub repo: its root app, else the first. */
 export function githubRepoPrimaryApp(apps: RepoWithLogo[]): RepoWithLogo {
   return apps.find((app) => !app.rootDirectory) ?? apps[0];
+}
+
+/** A GitHub repo group's title: the repo name for a monorepo, else the app's label. */
+export function githubRepoLabel(apps: RepoWithLogo[]): string {
+  const primary = githubRepoPrimaryApp(apps);
+  return apps.length > 1 ? primary.name : repoDisplayLabel(primary);
 }

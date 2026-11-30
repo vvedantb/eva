@@ -12,15 +12,27 @@ import { IconBrandGithub, IconTerminal2 } from "@tabler/icons-react";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
+interface CodebaseCard {
+  repo: RepoWithLogo;
+  label: string;
+}
+
 interface CodebasePickerProps {
   hrefFor: (repo: RepoWithLogo) => string;
-  pick?: (repos: RepoWithLogo[]) => RepoWithLogo[];
+  cards?: (repos: RepoWithLogo[]) => CodebaseCard[];
+}
+
+function oneCardPerApp(repos: RepoWithLogo[]): CodebaseCard[] {
+  return repos.map((repo) => ({ repo, label: repoDisplayLabel(repo) }));
 }
 
 /** "Select a codebase" landing for a cross-app rail section (Sessions, Documents, …). */
-export function CodebasePicker({ hrefFor, pick }: CodebasePickerProps) {
-  const allRepos = useQuery(api.githubRepos.list, {});
-  const repos = allRepos && pick ? pick(allRepos) : allRepos;
+export function CodebasePicker({
+  hrefFor,
+  cards = oneCardPerApp,
+}: CodebasePickerProps) {
+  const repos = useQuery(api.githubRepos.list, {});
+  const entries = repos === undefined ? undefined : cards(repos);
 
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center">
@@ -28,9 +40,9 @@ export function CodebasePicker({ hrefFor, pick }: CodebasePickerProps) {
         <h1 className="mb-4 text-lg font-semibold tracking-[-0.02em] text-foreground">
           Select a codebase
         </h1>
-        {repos === undefined ? (
+        {entries === undefined ? (
           <CenteredSpinner label="Loading codebases" />
-        ) : repos.length === 0 ? (
+        ) : entries.length === 0 ? (
           <EmptyState.Root>
             <EmptyState.Icon icon={IconTerminal2} size={28} />
             <EmptyState.Title>No codebases yet</EmptyState.Title>
@@ -40,7 +52,7 @@ export function CodebasePicker({ hrefFor, pick }: CodebasePickerProps) {
           </EmptyState.Root>
         ) : (
           <div className="space-y-2">
-            {repos.map((repo, index) => (
+            {entries.map(({ repo, label }, index) => (
               <ListEnter key={repo._id} index={index}>
                 <Link
                   to={hrefFor(repo)}
@@ -60,7 +72,7 @@ export function CodebasePicker({ hrefFor, pick }: CodebasePickerProps) {
                       />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-foreground">
-                          {repoDisplayLabel(repo)}
+                          {label}
                         </p>
                         <p className="mt-0.5 truncate text-xs text-muted-foreground">
                           {repo.owner}/{repo.name}

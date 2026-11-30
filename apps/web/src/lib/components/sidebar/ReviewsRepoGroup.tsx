@@ -15,8 +15,8 @@ import {
   repoSubPathMatches,
 } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import {
+  githubRepoLabel,
   githubRepoPrimaryApp,
-  repoDisplayLabel,
   type RepoWithLogo,
 } from "@/lib/utils/repoGrouping";
 import {
@@ -82,7 +82,7 @@ export function ReviewsRepoGroup({
   return (
     <RepoSectionGroup
       repos={apps}
-      label={apps.length > 1 ? repo.name : repoDisplayLabel(repo)}
+      label={githubRepoLabel(apps)}
       open={open}
       onOpenChange={onOpenChange}
       dialogs={
