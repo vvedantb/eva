@@ -1,6 +1,7 @@
 import { useState, type ComponentType, type ReactNode } from "react";
 import {
   cn,
+  Button,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -19,7 +20,6 @@ interface RepoSectionGroupProps {
   onOpenChange: (open: boolean) => void;
   badge?: ReactNode;
   action?: ReactNode;
-  /** Rendered outside the collapsible body, so dialogs work while collapsed. */
   dialogs?: ReactNode;
   children: ReactNode;
 }
@@ -44,6 +44,7 @@ export function RepoSectionGroup({
     <Collapsible open={open} onOpenChange={onOpenChange}>
       <div className="flex items-center gap-0.5">
         <CollapsibleTrigger asChild>
+          {/* design-check-ignore-next-line — a full-width group header row; Button would force control height and padding */}
           <button
             type="button"
             className={cn(
@@ -55,6 +56,7 @@ export function RepoSectionGroup({
               logoUrl={repo.logoUrl}
               size={18}
               fallback={
+                // design-check-ignore-next-line — 18px logo tile; no radius token is this small
                 <span className="flex size-[18px] items-center justify-center rounded-sm bg-surface-secondary text-3xs font-semibold text-muted-foreground">
                   {label.charAt(0).toUpperCase()}
                 </span>
@@ -100,12 +102,14 @@ export function RepoSectionGroupAction({
   className,
 }: RepoSectionGroupActionProps) {
   return (
-    <button
-      type="button"
+    <Button
+      shape="rounded"
+      size="icon-sm"
+      variant="ghost"
       aria-label={label}
       title={label}
       className={cn(
-        "motion-press flex size-7 max-sm:size-10 shrink-0 items-center justify-center rounded-menu-item text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground active:scale-[0.92]",
+        "motion-press size-7 max-sm:size-10 shrink-0 rounded-menu-item text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground active:scale-[0.92]",
         className,
       )}
       onClick={(e) => {
@@ -115,7 +119,7 @@ export function RepoSectionGroupAction({
       }}
     >
       <Icon size={14} />
-    </button>
+    </Button>
   );
 }
 
