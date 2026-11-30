@@ -664,7 +664,7 @@ So we never needed a third idea, and everything since built on these two.`,
 → Documents got comments, suggested edits and version history, so people could work on the same thing together.
 → Then the projects roadmap, so a sequence of work became one thing you could see.
 → And Testing Arena opened up to everyone, so trying out a change stopped being a developer-only thing.
-And some of that was bolted on fast.`,
+And some of these things got built quick.`,
 
   "annual-b06-q3": `So July to September was the clean-up: finding the slop that had piled up and making Eva dependable.
 → July was almost all the sandbox cutover.
