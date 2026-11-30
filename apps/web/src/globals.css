@@ -1032,47 +1032,6 @@ html[data-blur-pid] [data-pii] {
   animation: shimmer-text 1.4s linear infinite;
 }
 
-/* <Shimmer/> (@vvedantb/ui, mask mode) — highlight sweep across text, on the compositor.
- * `.shimmer-overlay` clips a copy of the text in the highlight colour;
- * `.shimmer-band` masks that copy to a soft band and translates one way while
- * `.shimmer-copy` inside it translates the other by the same amount, so the
- * copy stays put over the base text and only the mask moves. Nothing
- * repaints — two transform animations and a static mask — where the old
- * `background-clip: text` sweep repainted the glyphs every frame. The band
- * centre travels −0.25w → 1.25w, the path the old 250%-wide background swept
- * from position 100% to 0%, over the same duration. */
-.shimmer-overlay {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  user-select: none;
-}
-.shimmer-band {
-  position: absolute;
-  inset: 0;
-  mask-image: linear-gradient(
-    90deg,
-    transparent calc(50% - var(--shimmer-spread)),
-    #000,
-    transparent calc(50% + var(--shimmer-spread))
-  );
-  animation: shimmer-band var(--shimmer-duration) linear infinite;
-}
-.shimmer-copy {
-  display: block;
-  color: var(--background);
-  animation: shimmer-band var(--shimmer-duration) linear infinite reverse;
-}
-@keyframes shimmer-band {
-  from {
-    translate: -75% 0;
-  }
-  to {
-    translate: 75% 0;
-  }
-}
-
 /*
  * Infinite animations pause when the tab is in the background, a parked
  * subtree is `aria-hidden` (cached session shell, minimized Ave), or the
