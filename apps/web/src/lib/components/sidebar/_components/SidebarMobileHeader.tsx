@@ -1,5 +1,3 @@
-"use client";
-
 import { Link } from "@tanstack/react-router";
 import { IconMoon, IconSun, IconCircleHalf } from "@tabler/icons-react";
 import { AveHeaderButton } from "@/lib/components/ave/AveHeaderButton";
@@ -27,7 +25,7 @@ export function SidebarMobileHeader({
       ) : (
         <Link
           to="/home"
-          className="flex min-w-0 items-center gap-2 justify-self-center rounded-surface border border-border bg-muted/40 px-2.5 py-1.5"
+          className="flex min-w-0 items-center gap-2 justify-self-center rounded-surface border border-border bg-surface-secondary/40 px-2.5 py-1.5"
         >
           <LogoMark size={26} />
           <span className="text-sm font-semibold tracking-[-0.02em] text-primary">
@@ -36,9 +34,6 @@ export function SidebarMobileHeader({
         </Link>
       )}
       <Sidebar.MobileActions>
-        {/* Manager Ave's summon button lives here below `md`; the floating
-            launcher is desktop-only because it covers the composer's send
-            button on a phone. */}
         <AveHeaderButton />
         <Button
           shape="rounded"

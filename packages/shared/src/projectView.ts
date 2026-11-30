@@ -17,10 +17,6 @@ import {
   type ProjectTaskStage,
 } from "./projectStatus";
 
-// How web and phone show a project's derived status (`./projectStatus`) from
-// the rows they already load: `agentTasks.listByProject` plus the tasks whose
-// latest run failed (`agentRuns.getTaskIdsWithLatestRunError`).
-
 /** Project stages in workflow order: kanban columns and list sections. */
 export const PROJECT_STAGES = [
   "todo",
@@ -39,9 +35,8 @@ export const PROJECT_STAGE_LABELS: Record<ProjectStage, string> = {
  * the order of the task counts and progress bar parts a project shows.
  */
 export const PROJECT_TASK_DISPLAY_STATUSES = [
-  "triage",
-  "working",
   "blocked",
+  "working",
   "idle",
   "archived",
 ] as const satisfies readonly ProjectTaskDisplayStatus[];
@@ -50,15 +45,14 @@ export const PROJECT_TASK_DISPLAY_STATUS_LABELS: Record<
   ProjectTaskDisplayStatus,
   string
 > = {
-  triage: "Triage",
   working: "Working",
-  blocked: "Blocked",
+  blocked: "Needs you",
   idle: "Idle",
   archived: "Archived",
 };
 
 /**
- * Why a task waits for a person, in plain words: a Blocked row's second line
+ * Why a task waits for a person, in plain words: a Needs you row's second line
  * (`projectTaskSummaryLine`). Review and question rows add the PR or the
  * question when they know it.
  */
@@ -67,7 +61,6 @@ export const NEEDS_YOU_LABELS: Record<NeedsYouReason, string> = {
   failed: "Failed twice",
   stopped: "Run stopped",
   pr_closed: "PR closed",
-  approve: "Needs approval",
   review: "Needs you: review",
   question: "Asks you a question",
 };
@@ -75,7 +68,7 @@ export const NEEDS_YOU_LABELS: Record<NeedsYouReason, string> = {
 /** A task that asked its coordinator a question and waits for the answer. */
 export const WAITING_FOR_COORDINATOR_LABEL = "Waiting for coordinator";
 
-/** An approved Triage item the coordinator has not placed yet. */
+/** A task handed to the coordinator that it has not started or merged yet. */
 export const WITH_COORDINATOR_LABEL = "With Eva";
 
 /** The fields of an `agentTasks.listByProject` row the status rules read. */
@@ -85,24 +78,17 @@ export interface ProjectTaskRow {
   status: Doc<"agentTasks">["status"];
   prState?: Doc<"agentTasks">["prState"];
   approvedAt?: number;
-  /** A Triage approval handed it to the coordinator (`withCoordinator`). */
   handedToCoordinatorAt?: number;
   run?: Doc<"agentTasks">["run"];
   coordinatorRetries?: number;
-  /** A task in a repo the caller cannot access: only status fields are set. */
   locked?: boolean;
-  /**
-   * The server's facts for the task (`listByProject`): the usage limit and
-   * open ask the row alone does not carry.
-   */
   facts?: ProjectTaskFacts;
 }
 
 /**
  * One row as the shared rules read it. A row with the server's `facts` uses
  * them as they are. Without them the usage limit and open asks never show
- * here. A locked row counts as approved: its approval is not
- * the caller's to give.
+ * here. A locked row counts as approved.
  */
 export function projectTaskFactsFromRow(
   row: ProjectTaskRow,
@@ -158,7 +144,6 @@ export interface ProjectTaskView {
   displayStatus: ProjectTaskDisplayStatus;
   needsYou: NeedsYouReason | undefined;
   waitingForCoordinator: boolean;
-  /** Handed to the coordinator by a Triage approval; not started yet. */
   withCoordinator?: boolean;
 }
 
@@ -241,22 +226,31 @@ export function projectArchivedShare(counts: ProjectStatus["counts"]): {
 }
 
 /**
- * True for a todo task nobody approved yet that the caller can see: what
- * Approve (`approveProjectTasks`) and Reject act on in Triage.
+ * A project task in To Do: until its chat has a message, the chat opens on
+ * its prompt (title, prompt and an action) in place of an empty chat.
  */
-export function isUnapprovedTodoTask(row: ProjectTaskRow): boolean {
-  return (
-    row.locked !== true &&
-    row.status === "todo" &&
-    row.approvedAt === undefined
-  );
+export function showsProjectTaskPrompt(task: {
+  projectId?: string;
+  status: Doc<"agentTasks">["status"];
+}): boolean {
+  return task.projectId !== undefined && task.status === "todo";
 }
 
-/** The todo tasks a person approves with one "Approve all". */
-export function unapprovedTodoTaskIds<Row extends ProjectTaskRow>(
-  rows: readonly Row[],
-): Row["_id"][] {
-  return rows.filter(isUnapprovedTodoTask).map((row) => row._id);
+/**
+ * The prompt card's action: "with_eva" while the task is handed to the
+ * coordinator (a quiet `WITH_COORDINATOR_LABEL` line, no button), else Start
+ * (`agentTasks.startExecution`) on an approved todo task. None while a run
+ * starts, or on a read-only (archived) task.
+ */
+export function projectTaskPromptAction(
+  row: ProjectTaskRow,
+  state: { hasActiveRun: boolean; readOnly: boolean },
+): "start" | "with_eva" | undefined {
+  if (state.readOnly || state.hasActiveRun || row.status !== "todo") {
+    return undefined;
+  }
+  if (row.handedToCoordinatorAt !== undefined) return "with_eva";
+  return row.approvedAt !== undefined ? "start" : undefined;
 }
 
 /** What `projectTaskSummaryLine` reads of an `agentTasks.listByProject` row. */
@@ -266,11 +260,8 @@ export interface SummarizableProjectTaskRow {
   phaseLabel?: string;
   prUrl?: string;
   prState?: Doc<"agentTasks">["prState"];
-  /** The open task the coordinator added this Triage item to. */
   mergedIntoTaskId?: string;
-  /** Archived on its own: listed under Archived (`projectTaskStatusSections`). */
   archivedAt?: number;
-  /** A multi-repo task's PRs, one per repo (`listByProject`). */
   repoPrs?: ReadonlyArray<{
     prUrl: string;
     prState: NonNullable<Doc<"agentTasks">["prState"]>;
@@ -285,22 +276,16 @@ export function prShortLabel(prUrl: string): string {
   return prUrl.split(/[?#]/)[0].split("/").filter(Boolean).pop() ?? prUrl;
 }
 
-/** The one reason a row shows, by its display status. */
 function projectTaskReason(
   row: SummarizableProjectTaskRow,
   view: ProjectTaskView,
   facts: {
     ask: string | undefined;
     failed: boolean;
-    authorName: string | undefined;
     mergedIntoNumId: number | undefined;
   },
 ): string {
   switch (view.displayStatus) {
-    case "triage":
-      return facts.authorName
-        ? `Added by ${facts.authorName}`
-        : NEEDS_YOU_LABELS.approve;
     case "working":
       return view.waitingForCoordinator
         ? WAITING_FOR_COORDINATOR_LABEL
@@ -331,9 +316,8 @@ function projectTaskReason(
 /**
  * A project task row's second line, one plain sentence for web and phone:
  * "#904 · Needs you: review PR #9003 · api · Phase 2 · 1 report". The task
- * number, the one reason for its display status (who added a Triage task, a
- * Blocked task's needs-you reason or open question, Idle's wait, Archived's
- * end), the repo when it is not the project's (`otherRepoLabel`), the phase,
+ * number, the one reason for its display status (a Needs you task's reason
+ * or open question, Idle's wait or "With Eva", Archived's end), the repo when it is not the project's (`otherRepoLabel`), the phase,
  * and the open report count.
  */
 export function projectTaskSummaryLine(
@@ -342,13 +326,8 @@ export function projectTaskSummaryLine(
   extra: {
     notes: ProjectTaskNotes | undefined;
     failed: boolean;
-    /** Who added a Triage task, by first name, once known. */
-    authorName: string | undefined;
-    /** Set only when the task's repo differs from the project's home repo. */
     otherRepoLabel: string | undefined;
-    /** The task number of a task, by id: names a merged item's target. */
     numIdOf?: (taskId: string) => number | undefined;
-    /** The task is open as a chat tab beside Eva (web). */
     open?: boolean;
   },
 ): string {
@@ -359,7 +338,6 @@ export function projectTaskSummaryLine(
     projectTaskReason(row, view, {
       ask: extra.notes?.ask,
       failed: extra.failed,
-      authorName: extra.authorName,
       mergedIntoNumId:
         row.mergedIntoTaskId !== undefined
           ? extra.numIdOf?.(row.mergedIntoTaskId)
@@ -396,19 +374,14 @@ export function projectTaskPullRequests<
 }
 
 /**
- * A task's own stage in words, for its Details: Triage until approved, then
- * To do, Working, In review, Done or Cancelled. The Tasks list groups by
- * display status instead (a task in review sits under "Blocked" there).
+ * A task's own stage in words, for its header: To do, Working, In review,
+ * Done or Cancelled. The Tasks list groups by display status instead (a task
+ * in review sits under "Needs you" there).
  */
-export function projectTaskStageLabel(
-  stage: ProjectTaskStage,
-  row: Pick<ProjectTaskRow, "approvedAt" | "locked">,
-): string {
+export function projectTaskStageLabel(stage: ProjectTaskStage): string {
   switch (stage) {
     case "todo":
-      return row.approvedAt !== undefined || row.locked === true
-        ? "To do"
-        : "Triage";
+      return "To do";
     case "in_progress":
       return "Working";
     case "in_review":
@@ -420,6 +393,31 @@ export function projectTaskStageLabel(
   }
 }
 
+/**
+ * One task card under Eva's reply (`projects.listChatTaskCards`), for web and
+ * phone: the task's number, title, view and its own stage in words, from the
+ * project's task list (`agentTasks.listByProject`) so it stays live. Null for
+ * a task not in the list (archived), locked to the reader, or with no number
+ * to open it by.
+ */
+export function projectChatTaskCard<
+  Row extends ProjectTaskRow & { numId?: number; title: string },
+>(
+  rows: readonly Row[],
+  taskId: string,
+  failedTaskIds: ReadonlySet<string>,
+): { numId: number; title: string; view: ProjectTaskView; stageLabel: string } | null {
+  const row = rows.find((entry) => entry._id === taskId);
+  if (!row || row.locked === true || row.numId === undefined) return null;
+  const view = projectTaskView(row, failedTaskIds.has(row._id));
+  return {
+    numId: row.numId,
+    title: row.title,
+    view,
+    stageLabel: projectTaskStageLabel(view.stage),
+  };
+}
+
 /** What `projectTaskFacts` reads of a project task (its `agentTasks` row). */
 export interface FactsProjectTaskRow extends ProjectTaskRow {
   repoId?: string;
@@ -429,9 +427,10 @@ export interface FactsProjectTaskRow extends ProjectTaskRow {
 }
 
 /**
- * A project task's Details facts, for web and phone: the plain text
+ * A project task's status and PR line under its title in its header, for
+ * web and phone: the plain text
  * "Working · Phase 2 · docs", then its PR links. The text is the task's own
- * stage (`projectTaskStageLabel`: "In review", not the list's "Blocked"
+ * stage (`projectTaskStageLabel`: "In review", not the list's "Needs you"
  * group), the phase, and on a multi-repo task
  * each repo without a PR. A PR link names its repo on a multi-repo task, so
  * each repo shows once. A `listByProject` row carries the server's facts; a
@@ -450,11 +449,10 @@ export function projectTaskFacts<
   prs: readonly Pr[],
 ): {
   text: string;
-  /** Each PR with its link label: "#12", or "api #12" on a multi-repo task. */
   prs: Array<Pr & { label: string }>;
 } {
   const view = projectTaskView(row, false);
-  const status = row.archivedAt !== undefined ? "Archived" : projectTaskStageLabel(view.stage, row);
+  const status = row.archivedAt !== undefined ? "Archived" : projectTaskStageLabel(view.stage);
   const linked = row.linkedRepoIds ?? [];
   const multiRepo = linked.length > 0;
   const repoLabel = (repoId: string) => {
@@ -504,7 +502,7 @@ export function projectTaskPrLine(
     .join(" · ");
 }
 
-/** The task counts as one muted line: "3 triage · 2 blocked · 1 archived". */
+/** The task counts as one muted line: "2 needs you · 3 working · 1 archived". */
 export function projectStatusCountsLine(
   counts: ProjectStatus["counts"],
 ): string {
@@ -547,7 +545,6 @@ export interface SectionableProjectTaskRow extends ProjectTaskRow {
   lastRunStartedAt?: number;
 }
 
-/** A task archived on its own: Archived, waiting for no one. */
 function archivedTaskView(row: ProjectTaskRow): ProjectTaskView {
   return {
     ...projectTaskView(row, false),
@@ -559,7 +556,7 @@ function archivedTaskView(row: ProjectTaskRow): ProjectTaskView {
 
 /**
  * A project's task list: one section per display status that has tasks
- * (Triage, Working, Blocked, Idle, Archived), each row with its view. Tasks
+ * (Needs you, Working, Idle, Archived), each row with its view. Tasks
  * archived on their own (`archivedRows`, `listByProject` with `archived`)
  * join Archived beside the done and cancelled tasks. Idle keeps the
  * project's order (`taskNumber`); every other section puts the latest run

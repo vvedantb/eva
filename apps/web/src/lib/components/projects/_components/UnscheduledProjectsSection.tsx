@@ -1,5 +1,3 @@
-"use client";
-
 import type { FunctionReturnType } from "convex/server";
 import type { api, Id } from "@eva/backend";
 import { entityPathSegment } from "@/lib/numId";
@@ -49,7 +47,7 @@ export function UnscheduledProjectsSection({
           return (
             <div
               key={project._id}
-              className="flex items-center gap-2.5 border-b border-border/60 px-3 py-2 last:border-b-0 hover:bg-muted/40 max-sm:py-3"
+              className="flex items-center gap-2.5 border-b border-border/60 px-3 py-2 last:border-b-0 hover:bg-surface-secondary/40 max-sm:py-3"
             >
               <Icon size={14} className={`shrink-0 ${config.text}`} />
               <button

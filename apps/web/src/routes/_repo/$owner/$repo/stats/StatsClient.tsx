@@ -2,8 +2,7 @@ import { useQueryState } from "nuqs";
 import { timeRangeParser } from "@/lib/search-params";
 import { api } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { cn } from "@eva/ui";
-import { CenteredSpinner, tokenTransition } from "@vvedantb/ui";
+import { cn, CenteredSpinner, tokenTransition } from "@vvedantb/ui";
 import { m } from "motion/react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { PageWrapper } from "@/lib/components/PageWrapper";
@@ -34,19 +33,14 @@ import {
 } from "@tabler/icons-react";
 import { useLoadedFade } from "@/lib/hooks/useLoadedFade";
 
-/** Stats aggregates by day, so the hourly "24h" range is not offered here. */
 const STATS_RANGES = ["7d", "30d", "90d", "all"] as const;
 
-/** Hours we credit back to a human for each task the agent completed. */
 const HOURS_SAVED_PER_TASK = 2;
 
 export function StatsClient() {
   const { repo } = useRepo();
   const [timeRange, setTimeRange] = useQueryState("range", timeRangeParser);
 
-  // Analytics windows are measured from this clock. Queries take the timestamp
-  // as an argument because they cannot read it themselves — a Convex query is
-  // cached against its data, so a clock read freezes at first compute time.
   const today = useQuantizedNow(DAY_MS);
 
   const startTime = getStartTime(timeRange, today);

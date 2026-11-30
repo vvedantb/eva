@@ -16,7 +16,6 @@ type SeededAppResult = {
   seededSnapshotName: string | null;
 };
 
-/** A per-app entry counts as seeded by explicit status, or (legacy rows) by name. */
 function isSeededEntry(a: SeededAppResult): boolean {
   return a.status ? a.status === "seeded" : a.seededSnapshotName !== null;
 }
@@ -48,11 +47,8 @@ export function BuildRow({
 }) {
   return (
     <>
-      <tr className="cursor-pointer hover:bg-muted/30" onClick={onToggle}>
+      <tr className="cursor-pointer hover:bg-surface-secondary/30" onClick={onToggle}>
         <td className="px-2 py-2 sm:px-4">
-          {/* The row keeps its click target, but the disclosure also needs to be
-              a real control so it is reachable by keyboard and screen reader.
-              `stopPropagation` stops the row handler undoing this one. */}
           <button
             type="button"
             aria-expanded={isExpanded}
@@ -159,7 +155,7 @@ export function BuildRow({
                   </div>
                 )}
                 {build.logs ? (
-                  <pre className="max-h-64 overflow-y-auto overflow-x-hidden scroll-fade rounded bg-muted/50 p-2 font-mono text-3xs leading-relaxed whitespace-pre-wrap break-all sm:p-3 sm:text-2xs">
+                  <pre className="max-h-64 overflow-y-auto overflow-x-hidden scroll-fade rounded bg-surface-secondary/50 p-2 font-mono text-3xs leading-relaxed whitespace-pre-wrap break-all sm:p-3 sm:text-2xs">
                     {build.logs}
                   </pre>
                 ) : (
@@ -205,7 +201,6 @@ export function BuildStatusBadge({
   );
 }
 
-/** Build type badge: "Base image" (foundation only) vs "Seeded" (boots + seeds DB). */
 function BuildKindBadge({ kind }: { kind?: "base" | "seeded" }) {
   if (!kind) {
     return <span className="text-muted-foreground">&mdash;</span>;
@@ -218,20 +213,18 @@ function BuildKindBadge({ kind }: { kind?: "base" | "seeded" }) {
     );
   }
   return (
-    <span className="inline-flex items-center rounded-surface bg-muted px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">
+    <span className="inline-flex items-center rounded-surface bg-surface-secondary px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">
       Base image
     </span>
   );
 }
 
-/** Compact per-build seeding summary: seeded/total, coloured by completeness. */
 function SeededSummary({ seededApps }: { seededApps?: SeededAppResult[] }) {
   if (!seededApps || seededApps.length === 0) {
     return <span className="text-muted-foreground">&mdash;</span>;
   }
   const total = seededApps.length;
   const seeded = seededApps.filter(isSeededEntry).length;
-  // Still seeding: show a spinner with progress so far.
   if (seededApps.some((a) => a.status === "running")) {
     return (
       <span className="inline-flex items-center gap-1 text-blue-500">

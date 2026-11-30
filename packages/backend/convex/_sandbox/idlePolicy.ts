@@ -1,13 +1,3 @@
-/**
- * Pure decision logic for the idle-pause sweep (`sandboxIdlePause.ts`). No
- * Convex imports so the policy is unit-testable and the sweep stays a thin
- * read → decide → stop loop.
- *
- * Rule (Amp-orb style): a sandbox pauses once BOTH graces have elapsed —
- * `afterAgent` since the last agent turn finished AND `afterInteraction` since
- * the last human interaction — and nothing is busy or present right now.
- */
-
 export type SandboxIdlePauseMode = "off" | "on";
 
 /**
@@ -58,18 +48,11 @@ export interface IdleThresholds {
   afterInteractionMs: number;
 }
 
-/**
- * Shape of the optional idle fields on the `appSettings` row. The two
- * `sandboxIdleStop*` fields belong to the earlier idle-stop sweep; they are
- * read only when the newer `sandboxIdlePause*` fields were never saved, so a
- * row configured before the sweeps were unified keeps its behaviour.
- */
+/** Shape of the optional idle fields on the `appSettings` row. */
 export interface IdleSettingsSource {
   sandboxIdlePauseMode?: SandboxIdlePauseMode;
   sandboxIdleAfterAgentMinutes?: number;
   sandboxIdleAfterInteractionMinutes?: number;
-  sandboxIdleStopEnabled?: boolean;
-  sandboxIdleStopMinutes?: number;
 }
 
 const MINUTE_MS = 60_000;
@@ -83,18 +66,16 @@ function clampMinutes(value: number | undefined, fallback: number): number {
 export function resolveIdleThresholds(
   doc: IdleSettingsSource | null | undefined,
 ): IdleThresholds {
-  const legacyMode: SandboxIdlePauseMode =
-    doc?.sandboxIdleStopEnabled === false ? "off" : IDLE_PAUSE_DEFAULTS.mode;
   const afterAgentMinutes = clampMinutes(
     doc?.sandboxIdleAfterAgentMinutes,
     IDLE_PAUSE_DEFAULTS.afterAgentMinutes,
   );
   const afterInteractionMinutes = clampMinutes(
-    doc?.sandboxIdleAfterInteractionMinutes ?? doc?.sandboxIdleStopMinutes,
+    doc?.sandboxIdleAfterInteractionMinutes,
     IDLE_PAUSE_DEFAULTS.afterInteractionMinutes,
   );
   return {
-    mode: doc?.sandboxIdlePauseMode ?? legacyMode,
+    mode: doc?.sandboxIdlePauseMode ?? IDLE_PAUSE_DEFAULTS.mode,
     afterAgentMs: afterAgentMinutes * MINUTE_MS,
     afterInteractionMs: afterInteractionMinutes * MINUTE_MS,
   };
@@ -128,11 +109,8 @@ export type IdlePauseDecision =
 export interface IdlePauseInput {
   now: number;
   mode: SandboxIdlePauseMode;
-  /** Entity sandbox status: only `"active"` is eligible. */
   status: string | undefined;
-  /** An agent turn / run / build is in flight or queued. */
   busy: boolean;
-  /** Someone has a sandbox tab open right now (presence room). */
   present: boolean;
   lastUserActivityAt: number;
   lastAgentFinishedAt: number | undefined;

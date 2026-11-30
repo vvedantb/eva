@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation, useAction } from "convex/react";
 import { patchLoadedQuery } from "@vvedantb/server";
@@ -63,7 +61,6 @@ export function TeamEnvVarsClient() {
 
   return (
     <div className="space-y-4">
-      {/* Which team these variables belong to reads before the variables. */}
       <div className="flex flex-wrap items-center gap-2 rounded-control border border-border px-3 py-2">
         <IconUsers size={16} className="text-muted-foreground" />
         <p className="text-xs">

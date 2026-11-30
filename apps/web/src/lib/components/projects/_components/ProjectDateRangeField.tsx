@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Popover,
   PopoverTrigger,
@@ -12,8 +10,6 @@ import {
   FIELD_ROW_CLASS,
   FIELD_TEXT_CLASS,
 } from "@/lib/components/fields/FieldsSection";
-
-/** One end of the range: its date (or placeholder) behind a calendar popover. */
 function DateEnd({
   value,
   placeholder,

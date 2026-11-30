@@ -11,8 +11,8 @@ import {
 import { getUserPresenceRow, mergeLastSeen } from "./_users/lastSeen";
 import { teamMemberRoleValidator } from "./validators";
 import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
+import { LIST_LIMIT } from "./_shared/readLimits";
 
-/** Throws when this membership is its team's only owner, so a team never loses its last owner. */
 async function assertNotLastOwner(
   db: GenericDatabaseReader<DataModel>,
   membership: Doc<"teamMembers">,
@@ -48,8 +48,6 @@ export const list = authQuery({
           fullName: v.optional(v.string()),
           firstName: v.optional(v.string()),
           lastName: v.optional(v.string()),
-          // Presence, for the team page's Activity tab. Deliberately raw: only
-          // a client can re-evaluate "seen in the last two minutes" over time.
           lastSeenAt: v.optional(v.number()),
           lastSeenPath: v.optional(v.string()),
         }),
@@ -69,7 +67,7 @@ export const list = authQuery({
     const members = await ctx.db
       .query("teamMembers")
       .withIndex("by_team", (q) => q.eq("teamId", args.teamId))
-      .collect();
+      .take(LIST_LIMIT);
 
     return await Promise.all(
       members.map(async (member) => {
@@ -121,9 +119,8 @@ export const listForRepo = authQuery({
     const members = await ctx.db
       .query("teamMembers")
       .withIndex("by_team", (q) => q.eq("teamId", teamId))
-      .collect();
+      .take(LIST_LIMIT);
 
-    // The repo's connector can be outside its team: names only for them.
     const callerOnTeam = members.some((m) => m.userId === ctx.userId);
     const users = await Promise.all(
       members.map((member) => ctx.db.get(member.userId)),

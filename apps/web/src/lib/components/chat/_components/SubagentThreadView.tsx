@@ -1,5 +1,3 @@
-"use client";
-
 import { useQueries } from "convex/react";
 import { IconRobot } from "@tabler/icons-react";
 import {
@@ -25,11 +23,9 @@ import { buildSubagentThread, isEmptySubagentThread } from "../subagentThread";
 /** A transcript message that holds some of this subagent's steps. */
 export interface SubagentSource {
   messageId: string;
-  /** The trimmed log from `listByParent`, shown until the full one loads. */
   activityLog: string;
 }
 
-/** Longest parent title kept whole; the breadcrumb leaf needs the room. */
 const PARENT_TITLE_MAX = 32;
 
 function shortTitle(title: string): string {
@@ -38,13 +34,6 @@ function shortTitle(title: string): string {
     : title;
 }
 
-/**
- * Untrimmed logs for the messages that hold this subagent's steps. The prompt
- * and its messages ride fields `listByParent` strips, so the view fetches them
- * only while it is open — uncached, so the subscription dies with the view.
- * Keyed by a joined id string so the compiler only rebuilds the query map
- * (and `useQueries` only resubscribes) when the set of messages changes.
- */
 function useFullActivityLogs(sources: ReadonlyArray<SubagentSource>): string[] {
   const idsKey = sources.map((source) => source.messageId).join(" ");
   const queries = Object.fromEntries(
@@ -78,7 +67,6 @@ export function SubagentThreadView({
   agent: SubagentView;
   parentTitle: string;
   sources: ReadonlyArray<SubagentSource>;
-  /** The running turn's streaming payload, when it holds this subagent. */
   liveActivity: string | undefined;
   canStop: boolean;
   onRequestStop: RequestAgentStop;
@@ -96,7 +84,6 @@ export function SubagentThreadView({
   );
   const running = subagentTone(agent.status) === "active";
   const lastBlock = thread.blocks.at(-1);
-  // Older runs and non-Claude agents never recorded the prompt or messages.
   const onlyToolCalls =
     !running &&
     thread.prompt === undefined &&
@@ -140,7 +127,7 @@ export function SubagentThreadView({
             ) : null}
             {thread.prompt ? (
               <AIMessage from="user">
-                <MessageContent className="rounded-surface bg-muted px-3 py-2 text-foreground group-[.is-user]:bg-muted">
+                <MessageContent className="rounded-surface bg-surface-secondary px-3 py-2 text-foreground group-[.is-user]:bg-surface-secondary group-[.is-user]:text-foreground">
                   <Markdown>{thread.prompt}</Markdown>
                 </MessageContent>
               </AIMessage>

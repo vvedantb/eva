@@ -8,6 +8,7 @@ import {
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { filterActiveEntities } from "../numId";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { findChatForPrUrl, type PrChat } from "../_github/evaPrOwnership";
 import {
   automationAction,
@@ -25,33 +26,37 @@ import {
   repoEventValidator,
   STALE_EVENT_RUN_MS,
   STALE_WAITING_RUN_MS,
+  triggerHasEvent,
   triggerMatchesEvent,
+  prEventHeadSha,
   type RepoEvent,
 } from "./events";
 import { MAX_CI_FIX_ATTEMPTS } from "./messages";
 import { pickOnePerPreset } from "./select";
 import { isTerminalRunStatus } from "../_automations/runStatus";
+import { syncCheckRunLater } from "../_automations/checkRun";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
 import { chatEntityKindValidator } from "../_validators/enums";
 
-/** Every run an automation made for one PR or issue. */
+function headShaList(headSha: string | undefined): string[] | undefined {
+  return headSha === undefined ? undefined : [headSha];
+}
+
 async function runsForTarget(
   db: DatabaseReader,
   automationId: Id<"automations">,
   targetUrl: string,
 ): Promise<Array<Doc<"automationRuns">>> {
-  return await db
-    .query("automationRuns")
-    .withIndex("by_automation_and_targetUrl", (q) =>
-      q.eq("automationId", automationId).eq("targetUrl", targetUrl),
-    )
-    .collect();
+  return await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("automationRuns")
+      .withIndex("by_automation_and_targetUrl", (q) =>
+        q.eq("automationId", automationId).eq("targetUrl", targetUrl),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
 }
 
-/**
- * CI fix messages sent for a PR since it was last fully green. The "stopping
- * here" note counts too, which is what keeps the PR quiet after it.
- */
 function countCiAttempts(runs: ReadonlyArray<Doc<"automationRuns">>): number {
   return runs.filter(
     (run) =>
@@ -61,10 +66,6 @@ function countCiAttempts(runs: ReadonlyArray<Doc<"automationRuns">>): number {
   ).length;
 }
 
-/**
- * Whether this automation should queue a run for the event. Routing presets
- * only act on PRs Eva opened, and CI auto-fix stops once it has given up.
- */
 async function shouldQueue(
   ctx: MutationCtx,
   automation: Doc<"automations">,
@@ -72,28 +73,34 @@ async function shouldQueue(
   eventKey: string,
   chat: PrChat | null,
 ): Promise<boolean> {
-  const sameKey = await ctx.db
-    .query("automationRuns")
-    .withIndex("by_automation_and_eventKey", (q) =>
-      q.eq("automationId", automation._id).eq("eventKey", eventKey),
-    )
-    .collect();
-  // A run still waiting out its debounce absorbs this webhook. One already
-  // claimed (`running`) does not: it may have fetched before this happened.
-  if (sameKey.some((run) => run.status === "queued")) return false;
-  // One task per monitor per window, whatever became of the last one.
+  const sameKey = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("automationRuns")
+      .withIndex("by_automation_and_eventKey", (q) =>
+        q.eq("automationId", automation._id).eq("eventKey", eventKey),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  const waiting = sameKey.find((run) => run.status === "queued");
+  if (waiting !== undefined) {
+    const headSha = prEventHeadSha(event);
+    if (headSha !== undefined) {
+      await ctx.db.patch(waiting._id, {
+        headSha,
+        headShas: [...(waiting.headShas ?? []), headSha],
+      });
+    }
+    return false;
+  }
   if (event.kind === "production_alert") {
     const since = Date.now() - ALERT_DEDUPE_WINDOW_MS;
     return !sameKey.some((run) => run.startedAt >= since);
   }
-  // One task per issue, however often the label comes and goes, and whether
-  // or not the run that made it finished cleanly.
   if (event.kind === "issue_labeled") {
     return !sameKey.some(
       (run) => run.createdTaskId !== undefined || run.status === "running",
     );
   }
-  // The same commit failing twice (a re-run) is still one attempt.
   if (
     event.kind === "ci_failed" &&
     sameKey.some((run) => run.status === "running" || run.status === "success")
@@ -106,7 +113,6 @@ async function shouldQueue(
   if (chat === null) return false;
   if (event.kind === "ci_failed") {
     const runs = await runsForTarget(ctx.db, automation._id, event.prUrl);
-    // Attempt MAX + 1 is the one-off "stopping here" note, then silence.
     return countCiAttempts(runs) <= MAX_CI_FIX_ATTEMPTS;
   }
   return true;
@@ -129,12 +135,14 @@ export const dispatch = internalMutation({
     }> = [];
     for (const repo of repos) {
       const automations = filterActiveEntities(
-        await ctx.db
-          .query("automations")
-          .withIndex("by_repo_and_enabled", (q) =>
-            q.eq("repoId", repo._id).eq("enabled", true),
-          )
-          .collect(),
+        await readAllPages((cursor) =>
+          pagedReader(ctx.db)
+            .query("automations")
+            .withIndex("by_repo_and_enabled", (q) =>
+              q.eq("repoId", repo._id).eq("enabled", true),
+            )
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        ),
       );
       for (const automation of automations) {
         if (triggerMatchesEvent(automationTrigger(automation), event)) {
@@ -170,10 +178,6 @@ export const dispatch = internalMutation({
   },
 });
 
-/**
- * Queues one automation's run for an event, unless dedupe says the event is
- * already covered. The flush action handles it after the event's debounce.
- */
 async function queueEventRun(
   ctx: MutationCtx,
   automation: Doc<"automations">,
@@ -193,6 +197,8 @@ async function queueEventRun(
     eventKind: event.kind,
     eventKey,
     targetUrl: repoEventTargetUrl(event),
+    headSha: prEventHeadSha(event),
+    headShas: headShaList(prEventHeadSha(event)),
   });
   const debounce = EVENT_DEBOUNCE_MS[event.kind];
   await ctx.scheduler.runAfter(
@@ -200,8 +206,6 @@ async function queueEventRun(
     internal._automationEvents.flush.flush,
     { runId, event },
   );
-  // Backstop: a flush that dies mid-way must not leave the run queued,
-  // which would block this PR, issue or monitor for good.
   await ctx.scheduler.runAfter(
     debounce +
       (automationAction(automation) === "run"
@@ -236,12 +240,9 @@ export const receiveAlert = internalMutation({
     const id = ctx.db.normalizeId("automations", automationId);
     const stored = id === null ? null : await ctx.db.get(id);
     if (stored === null || stored.deletedAt !== undefined) return "not_found";
-    const trigger = automationTrigger(stored);
-    if (trigger.kind !== "event" || trigger.event !== "production_alert") {
+    if (!triggerHasEvent(automationTrigger(stored), "production_alert")) {
       return "not_found";
     }
-    // Both sides are SHA-256 hex of the secret, so comparing them leaks
-    // nothing a timing attack could use.
     if (
       secretHash === null ||
       stored.alertSecretHash === undefined ||
@@ -249,8 +250,6 @@ export const receiveAlert = internalMutation({
     ) {
       return "unauthorized";
     }
-    // A switched-off automation still answers, so Axiom's test send passes;
-    // it simply does nothing.
     if (alert === null || !stored.enabled) return "ignored";
     const repo = await ctx.db.get(stored.repoId);
     if (repo === null) return "not_found";
@@ -277,6 +276,7 @@ export const expireEventRun = internalMutation({
       error: "Timed out before it finished",
       finishedAt: Date.now(),
     });
+    await syncCheckRunLater(ctx, run);
     return null;
   },
 });
@@ -314,8 +314,6 @@ export const settleEventRun = internalMutation({
     const run = await ctx.db.get(runId);
     if (!run) return null;
     if (isTerminalRunStatus(run.status)) {
-      // Expired or cancelled first: keep that outcome, but still advance the
-      // cursor so the next webhook does not redo this work.
       if (eventCursor !== undefined) await ctx.db.patch(runId, { eventCursor });
       return null;
     }
@@ -354,11 +352,8 @@ export const getFlushContext = internalQuery({
       runStartedAt: v.number(),
       chat: v.union(v.null(), prChatValidator),
       clerkUserId: v.union(v.null(), v.string()),
-      /** CI fix messages already sent since the PR was last green. */
       ciAttempts: v.number(),
-      /** GitHub time of the newest review comment already delivered. */
       feedbackCursor: v.union(v.null(), v.number()),
-      /** Another run for this PR is mid-flush; wait for its cursor. */
       siblingRunning: v.boolean(),
     }),
   ),
@@ -472,15 +467,18 @@ export const noteCiPassed = internalMutation({
     const automationIds: Array<Id<"automations">> = [];
     let installationId: number | null = null;
     for (const repo of repos) {
-      const automations = await ctx.db
-        .query("automations")
-        .withIndex("by_repo_and_enabled", (q) =>
-          q.eq("repoId", repo._id).eq("enabled", true),
-        )
-        .collect();
+      const automations = await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("automations")
+          .withIndex("by_repo_and_enabled", (q) =>
+            q.eq("repoId", repo._id).eq("enabled", true),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
       for (const automation of automations) {
-        const trigger = automationTrigger(automation);
-        if (trigger.kind !== "event" || trigger.event !== "ci_failed") continue;
+        if (!triggerHasEvent(automationTrigger(automation), "ci_failed")) {
+          continue;
+        }
         const runs = await runsForTarget(ctx.db, automation._id, passed.prUrl);
         if (countCiAttempts(runs) === 0) continue;
         automationIds.push(automation._id);

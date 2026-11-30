@@ -1,5 +1,3 @@
-"use client";
-
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { patchLoadedQuery } from "@vvedantb/server";
@@ -13,7 +11,6 @@ export function useMoveAgentTask() {
   const { repoId } = useRepo();
   return useMutation(api.agentTasks.update).withOptimisticUpdate(
     (localStore, args) => {
-      // Moving to a different repo — remove from the current repo's list
       if (args.repoId) {
         patchLoadedQuery(
           localStore,
@@ -30,7 +27,6 @@ interface MoveTaskDialogProps {
   targetId: Id<"githubRepos"> | null;
   targetAppName: string;
   onClose: () => void;
-  /** After a successful move, once the dialog has closed. */
   onDone?: () => void;
   taskId: Id<"agentTasks">;
   taskTitle: string;
@@ -56,7 +52,7 @@ export function MoveTaskDialog({
       if (onDone) onDone();
     } catch (err) {
       console.error("Failed to move task:", err);
-      toast.error("Could not move the task. Try again.");
+      toast.error("Could not move the task.");
     }
     setIsMoving(false);
   };

@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Popover, PopoverTrigger, PopoverContent, Button } from "@vvedantb/ui";
 import { useMutation } from "convex/react";
@@ -57,7 +55,6 @@ export function SchedulePopover({
       }
       setOpen(false);
     } catch {
-      // error toast already shown
     }
   }
 
@@ -71,7 +68,6 @@ export function SchedulePopover({
       );
       setOpen(false);
     } catch {
-      // error toast already shown
     }
   }
 

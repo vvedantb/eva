@@ -1,5 +1,3 @@
-"use client";
-
 import { lazy, Suspense } from "react";
 import { m } from "motion/react";
 import { tokenTransition, Spinner } from "@vvedantb/ui";
@@ -11,7 +9,6 @@ import {
   type RepoDoc,
 } from "@/lib/components/sidebar/sidebarPanelState";
 
-/** Panel bodies load on demand so unused modes stay off the shell chunk. */
 const SettingsSidebar = lazy(() =>
   import("@/lib/components/sidebar/SettingsSidebar").then((mod) => ({
     default: mod.SettingsSidebar,

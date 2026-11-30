@@ -1,8 +1,7 @@
 import { useEffect } from "react";
 import type { KeyboardEvent } from "react";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { Button } from "@vvedantb/ui";
+import { cn, Button } from "@vvedantb/ui";
 import type { DeckSlide } from "../slides/types";
 import { getSpeakerNotes } from "../speakerNotes";
 import { DeckStepContext } from "./DeckPrimitives";
@@ -33,9 +32,7 @@ interface PresenterViewProps {
   slides: readonly DeckSlide[];
   slide: number;
   onNavigate: (slide: number) => void;
-  /** The deck's own route path, e.g. "/slides/annual-cdm". Also the sync channel key. */
   basePath: string;
-  /** Whose deck it is: accent colours, typeface and stage. Eva when absent. */
   brand?: DeckBrand;
 }
 
@@ -54,19 +51,13 @@ export function PresenterView({
   const nav = useDeckNavigation(slides, slide, onNavigate, (next, step) =>
     postDeckMessage({ deck: basePath, slide: next, step }),
   );
-  // Destructured: reading `scale` off the object passed as a ref would make the
-  // React Compiler treat it as a ref read during render.
   const { scale: stageScale, measure: measureStage } = useStageScale();
-  // The stage's messages only ever move the preview forward. Its timers are
-  // throttled whenever its window is hidden or covered, so a late step would
-  // otherwise pull the preview back.
-  const syncRef = deckSyncRef(basePath, (remoteSlide, remoteStep) => {
-    if (remoteSlide === slide && remoteStep <= nav.step) return;
-    nav.applyRemote(remoteSlide, remoteStep);
+  const syncRef = deckSyncRef(basePath, (stageSlide, stageStep) => {
+    const stageIsBehindPreview = stageSlide === slide && stageStep <= nav.step;
+    if (stageIsBehindPreview) return;
+    nav.applyRemote(stageSlide, stageStep);
   });
 
-  // Next and back move whole slides, each starting from its first step: the
-  // stage plays the build itself.
   const slideNav: DeckNavigation = {
     ...nav,
     next: () => nav.goTo(slide + 1),
@@ -75,22 +66,18 @@ export function PresenterView({
 
   const { entry, step, total } = nav;
 
-  // The preview plays each build on its own clock, the same one the stage uses,
-  // so it never sits on step 0 waiting for a hidden stage. These local steps
-  // are not broadcast (`applyRemote` does not post), so the windows never fight.
-  // A timer is outside React, so this is an effect.
-  const autoNext = (nav.direction > 0 || step === 0) && step < entry.steps;
-  const applyStep = nav.applyRemote;
+  const previewPlaysNextStep =
+    (nav.direction > 0 || step === 0) && step < entry.steps;
+  const applyStepWithoutBroadcast = nav.applyRemote;
   useEffect(() => {
-    if (!autoNext) return;
+    if (!previewPlaysNextStep) return;
     const timer = setTimeout(
-      () => applyStep(slide, step + 1),
+      () => applyStepWithoutBroadcast(slide, step + 1),
       autoStepDelay(entry, step),
     );
     return () => clearTimeout(timer);
-  }, [autoNext, applyStep, slide, step, entry]);
+  }, [previewPlaysNextStep, applyStepWithoutBroadcast, slide, step, entry]);
   const upcoming = slide < total ? slides[slide] : undefined;
-  // The preview has to match the stage, including a light slide's surface.
   const theme = entry.theme ?? "dark";
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -102,8 +89,6 @@ export function PresenterView({
     <div
       tabIndex={-1}
       onKeyDown={handleKeyDown}
-      // The presenter window owns the keys, so it has to hold focus from the
-      // first paint; the same callback attaches the two-window sync.
       ref={(el) => {
         if (!el) return;
         el.focus();
@@ -122,15 +107,9 @@ export function PresenterView({
               height: DESIGN_H,
               transform: `scale(${stageScale})`,
               transformOrigin: "center",
-              // Same viewing distance as the stage, so a camera shot reads
-              // identically in the preview. The rounded clip below keeps this
-              // element itself flat, which is fine: every camera carries its
-              // own perspective, so nothing depends on it chaining deeper.
               perspective: STAGE_PERSPECTIVE,
               perspectiveOrigin: "50% 50%",
             }}
-            // The frame sits on the canvas itself, so the border hugs the slide
-            // rather than the letterboxed pane around it.
             className={cn(
               "relative shrink-0 overflow-hidden rounded-[20px] ring-2 ring-white/10",
               DECK_TONES[theme].stage,
@@ -140,7 +119,6 @@ export function PresenterView({
             )}
           >
             <DeckAmbient theme={theme} />
-            {/* Keyed on the slide id so a slide change remounts the build. */}
             <DeckThemeScope theme={theme}>
               <DeckStepContext key={entry.id} value={step}>
                 <entry.Component />
@@ -156,9 +134,6 @@ export function PresenterView({
           <span className="min-w-0 flex-1 truncate text-base font-medium text-white/85">
             {entry.title}
           </span>
-          {/* `icon` not `icon-sm`: 40×40 each, and gap-2 keeps the two targets
-              clear of one another. The Button variant already carries the
-              house press (scale 0.96 on named properties). */}
           <div className="flex shrink-0 items-center gap-2">
             <Button
               type="button"

@@ -1,8 +1,6 @@
-﻿"use client";
-
 import { useNavigate } from "@tanstack/react-router";
-import { cn } from "@eva/ui";
 import {
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -30,7 +28,6 @@ interface OverflowSession {
   title: string;
   updatedAt?: number;
   _creationTime: number;
-  /** Linked-in row: the session's primary repo owns its URL. */
   linkedFrom?: RepoPathParts;
 }
 
@@ -41,7 +38,6 @@ export interface OverflowGroup {
 
 interface SessionTabsOverflowMenuProps {
   groups: OverflowGroup[];
-  /** All apps - so empty apps still get a New session entry. */
   allRepos: RepoWithLogo[];
   pathname: string;
 }
@@ -94,7 +90,7 @@ export function SessionTabsOverflowMenu({
                     logoUrl={repo.logoUrl}
                     size={16}
                     fallback={
-                      <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[9px] font-semibold text-muted-foreground">
+                      <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-surface-secondary text-[9px] font-semibold text-muted-foreground">
                         {label.charAt(0).toUpperCase()}
                       </span>
                     }

@@ -1,23 +1,21 @@
-"use client";
-
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQueryState } from "nuqs";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { api, type Id, type SandboxOwner } from "@eva/backend";
+import { sandboxAutoWakeEligible } from "@eva/shared";
 import { Spinner, TabsTransition, useRequestConfirm } from "@vvedantb/ui";
 import { useTaskDetail } from "./useTaskDetail";
-import {
-  TASK_DETAILS_TAB,
-  TaskDetailsPane,
-  type TaskDetailsTab,
-} from "./TaskDetailsPane";
-import { TaskDetailsRailFrame } from "./TaskDetailsRailFrame";
+import { TaskDetailsPane } from "./TaskDetailsPane";
+import { ProjectTaskPageRedirect } from "./ProjectTaskPageRedirect";
 import { TaskFooter } from "./_components/TaskFooter";
 import { ResolveConfirmDialog } from "@/lib/components/tasks/_components/TaskConfirmDialogs";
 import { TaskSandboxPanel } from "./TaskSandboxPanel";
-import { TaskSandboxChatPanel } from "./TaskSandboxChatPanel";
+import {
+  TaskChatUsageLimits,
+  TaskSandboxChatPanel,
+} from "./TaskSandboxChatPanel";
 import { useTaskAgentActive } from "./taskAgentActivity";
 import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
 import {
@@ -58,18 +56,12 @@ interface TaskDetailInlineProps {
   taskId: Id<"agentTasks">;
   allTags?: string[];
   routing?: UseTaskDetailRouting;
-  /**
-   * `project-task` only: open the right pane on Details (a task that has
-   * never run). A `?file=` / `?diffFile=` in the URL still wins.
-   */
-  openOnDetails?: boolean;
 }
 
 export function TaskDetailInline({
   taskId,
   allTags = [],
   routing,
-  openOnDetails = false,
 }: TaskDetailInlineProps) {
   const navigate = useNavigate();
   const { basePath } = useRepo();
@@ -81,28 +73,9 @@ export function TaskDetailInline({
   const quickTaskHeaderActionsSlot = useQuickTaskHeaderActionsSlot();
   const simpleView = useSimpleView();
   const isHiddenTab = useIsHiddenSandboxTab();
-  // Embedded (non quick-sandbox) tab: the URL's `?file=` / `?diffFile=` own
-  // it, so a reload lands back on Files / Review. A tab the user picks
-  // afterwards overrides that for this mount. A project task that has never
-  // run starts on Details.
-  const [pickedSandboxTab, setEmbeddedSandboxTab] = useState<
-    SandboxTab | TaskDetailsTab | null
-  >(
-    routing?.mode === "project-task" &&
-      openOnDetails &&
-      !fileViewerPath &&
-      !diffFile
-      ? TASK_DETAILS_TAB.value
-      : null,
+  const [pickedSandboxTab, setEmbeddedSandboxTab] = useState<SandboxTab | null>(
+    null,
   );
-  const urlSandboxTab: SandboxTab = simpleView
-    ? "preview"
-    : fileViewerPath && !isHiddenTab("files")
-      ? "files"
-      : diffFile
-        ? "review"
-        : "preview";
-  const embeddedSandboxTab = pickedSandboxTab ?? urlSandboxTab;
   const sandboxRailWidthPx = useSandboxRailWidthPx();
   const prewarmSessionChatDaemon = useMutation(
     api.sessionWorkflow.prewarmDaemon,
@@ -118,15 +91,13 @@ export function TaskDetailInline({
     isArchived,
     hasRuns,
     latestPrUrl,
-    latestPrError,
-    latestDeployment,
+    deploymentStatus,
     executionError,
     showResolveConfirm,
     setShowResolveConfirm,
     isStarting,
     handleStartExecution,
     handleResolveConflicts,
-    // Sandbox preview
     canStartSandbox,
     canViewSandbox,
     showSandbox,
@@ -144,11 +115,18 @@ export function TaskDetailInline({
     taskSession,
   } = detail;
   const { sandbox } = taskSession;
-  // A task chats in a session chat (a project task's own chat in the
-  // project's session); before that chat exists, the task id reads empty.
+  const urlSandboxTab: SandboxTab = simpleView
+    ? "preview"
+    : fileViewerPath && !isHiddenTab("files")
+      ? "files"
+      : diffFile ||
+          (routing?.mode === "project-task" && latestPrUrl !== undefined)
+        ? "review"
+        : "preview";
+  const embeddedSandboxTab = pickedSandboxTab ?? urlSandboxTab;
   const chatId = taskSession.owned?.chatId;
   const chatParentId = chatId;
-  const isAgentActive = useTaskAgentActive(chatParentId, task);
+  const isAgentActive = useTaskAgentActive(chatParentId);
   const chatUnread = useChatUnread(chatParentId);
   const { request: requestConfirm } = useRequestConfirm();
 
@@ -159,8 +137,6 @@ export function TaskDetailInline({
 
   const [expandRightSignal, setExpandRightSignal] = useState(0);
 
-  // Chat file chips → Files tab + `?file=` (same pattern as sessions).
-  // Must stay above early returns so hooks order is stable.
   const openFile = (path: string) => {
     if (isHiddenTab("files")) return;
     if (routing?.mode === "quick-sandbox") {
@@ -188,8 +164,7 @@ export function TaskDetailInline({
     setExpandRightSignal((n) => n + 1);
   };
 
-  // Must stay above early returns — same hooks-order constraint as openFile.
-  const handleSandboxTabChange = (tab: SandboxTab | TaskDetailsTab) => {
+  const handleSandboxTabChange = (tab: SandboxTab) => {
     if (routing?.mode === "quick-sandbox") {
       if (tab === "prd" || !isTaskRouteSandboxTab(tab)) {
         routing.quick.onSandboxTabChange("preview");
@@ -200,8 +175,6 @@ export function TaskDetailInline({
     }
     setEmbeddedSandboxTab(tab);
   };
-  // Declared here, not inline in the chat panel JSX, so it keeps its identity
-  // and does not re-render every transcript row (same as SessionDetailClient).
   const openAgentsTab = () => {
     handleSandboxTabChange("agents");
     setExpandRightSignal((n) => n + 1);
@@ -225,11 +198,14 @@ export function TaskDetailInline({
   }
 
   const isQuickTask = task.projectId === undefined;
+  if (!isQuickTask && routing?.mode !== "project-task") {
+    return <ProjectTaskPageRedirect task={task} />;
+  }
   const isSandboxViewActive = showSandbox;
 
   const routeSandboxTab: TaskRouteSandboxTab =
     routing?.mode === "quick-sandbox" ? routing.quick.sandboxTab : "preview";
-  const activeSandboxTab: SandboxTab | TaskDetailsTab =
+  const activeSandboxTab: SandboxTab =
     routing?.mode === "quick-sandbox" ? routeSandboxTab : embeddedSandboxTab;
 
   const detailsPane = (
@@ -240,36 +216,8 @@ export function TaskDetailInline({
       allTags={allTags}
     />
   );
-  // A project task's right pane leads with Details. Before its sandbox
-  // exists, Details sits beside the "no sandbox yet" state on a small rail.
   const isProjectTaskPage = routing?.mode === "project-task";
-  const withDetailsRail = (
-    emptyState: ReactNode,
-    collapsed: boolean,
-    onToggle: () => void,
-  ) =>
-    isProjectTaskPage ? (
-      <TaskDetailsRailFrame
-        activeTab={
-          activeSandboxTab === TASK_DETAILS_TAB.value
-            ? TASK_DETAILS_TAB.value
-            : "preview"
-        }
-        onTabChange={handleSandboxTabChange}
-        collapsed={collapsed}
-        onToggle={onToggle}
-        details={detailsPane}
-      >
-        {emptyState}
-      </TaskDetailsRailFrame>
-    ) : (
-      emptyState
-    );
 
-  // Always mount the sandbox panel when the task can have a sandbox so tabs
-  // (Diffs, etc.) stay reachable while stopped — same as sessions. Panes
-  // self-gate with their own inactive empty states. Tasks that never ran
-  // still get the honest empty message.
   const sandboxRightPanel = (
     panes: SandboxPanesApi,
     owner: SandboxOwner,
@@ -295,15 +243,16 @@ export function TaskDetailInline({
           canStartSandbox && !isSandboxStopping ? handleStartSandbox : undefined
         }
         isSandboxStarting={isSandboxStarting}
-        autoWakeEligible={
-          sandbox.status === "closed" &&
-          sandboxId !== undefined &&
-          canStartSandbox &&
-          !hasActiveRun
-        }
+        autoWakeEligible={sandboxAutoWakeEligible({
+          status: sandbox.status,
+          sandboxId,
+          sandboxError: sandbox.sandboxError,
+          canStart: canStartSandbox,
+          isBusy: hasActiveRun,
+        })}
+        isArchived={isArchived}
         collapsed={collapsed}
         onToggle={onToggle}
-        details={isProjectTaskPage ? detailsPane : undefined}
         miniPlayer={
           isQuickTask && task.numId !== undefined
             ? {
@@ -314,22 +263,18 @@ export function TaskDetailInline({
         }
       />
     ) : (
-      withDetailsRail(
-        <SandboxEmptyRailFrame
-          collapsed={isProjectTaskPage ? false : collapsed}
-          onToggle={onToggle}
-          showToggle={!isProjectTaskPage}
-        >
-          <div className="flex flex-col items-center gap-3 text-center">
-            <p className="text-sm text-muted-foreground">
-              No sandbox for this task yet — it becomes available once the task
-              has run
-            </p>
-          </div>
-        </SandboxEmptyRailFrame>,
-        collapsed,
-        onToggle,
-      )
+      <SandboxEmptyRailFrame
+        collapsed={isProjectTaskPage ? false : collapsed}
+        onToggle={onToggle}
+        showToggle={!isProjectTaskPage}
+      >
+        <div className="flex flex-col items-center gap-3 text-center">
+          <p className="text-sm text-muted-foreground">
+            No sandbox for this task yet — it becomes available once the task
+            has run
+          </p>
+        </div>
+      </SandboxEmptyRailFrame>
     );
 
   const layout = (
@@ -339,9 +284,9 @@ export function TaskDetailInline({
     }) => ReactNode,
   ) => (
     <ResizablePanelLayout
-      // Remount per task: the open flag is read once at mount.
       key={taskId}
       storageKey="task-sandbox-panel"
+      chatPane="left"
       collapsedStorageKey={`task-sandbox-panel:${taskId}`}
       leftDefaultSize="40%"
       leftMinWidthPx={350}
@@ -356,6 +301,7 @@ export function TaskDetailInline({
           taskId={taskId}
           isSandboxActive={isSandboxActive}
           isSandboxToggling={isSandboxStarting || isSandboxStopping}
+          isSandboxStopping={isSandboxStopping}
           sandboxStartupActivity={sandboxStartupActivity}
           onOpenFile={openFile}
           onViewDiff={openDiffs}
@@ -401,25 +347,21 @@ export function TaskDetailInline({
           }
         </SandboxWorkspace>
       ) : (
-        layout(({ rightPanelCollapsed, onToggleRightPanel }) =>
-          withDetailsRail(
-            <SandboxNotStartedRail
-              collapsed={isProjectTaskPage ? false : rightPanelCollapsed}
-              onToggle={onToggleRightPanel}
-              ownerLabel="task"
-              showToggle={!isProjectTaskPage}
-              isPending={sandbox.sessionPending}
-              onStart={
-                canStartSandbox && !isSandboxStopping
-                  ? () => void handleStartSandbox()
-                  : undefined
-              }
-              isStarting={isSandboxStarting}
-            />,
-            rightPanelCollapsed,
-            onToggleRightPanel,
-          ),
-        )
+        layout(({ rightPanelCollapsed, onToggleRightPanel }) => (
+          <SandboxNotStartedRail
+            collapsed={isProjectTaskPage ? false : rightPanelCollapsed}
+            onToggle={onToggleRightPanel}
+            ownerLabel="task"
+            showToggle={!isProjectTaskPage}
+            isPending={sandbox.sessionPending}
+            onStart={
+              canStartSandbox && !isSandboxStopping
+                ? () => void handleStartSandbox()
+                : undefined
+            }
+            isStarting={isSandboxStarting}
+          />
+        ))
       )}
     </SandboxSurfaceProviders>
   );
@@ -429,42 +371,42 @@ export function TaskDetailInline({
 
   const quickTaskHeaderActions =
     isQuickTask && actionsSlotElement ? (
-      <TaskFooter
-        variant="header"
-        taskId={taskId}
-        task={task}
-        chatId={chatId}
-        isAgentActive={isAgentActive}
-        status={status}
-        hasActiveRun={hasActiveRun}
-        hasRuns={hasRuns}
-        latestPrUrl={latestPrUrl}
-        latestPrError={latestPrError}
-        latestDeployment={latestDeployment}
-        executionError={executionError}
-        isStarting={isStarting}
-        canStartSandbox={canStartSandbox}
-        isSandboxActive={isSandboxActive}
-        isSandboxStarting={isSandboxStarting}
-        isSandboxStopping={isSandboxStopping}
-        sandbox={sandbox}
-        canCreatePr={canCreatePr}
-        isCreatingPr={isCreatingPr}
-        onCreatePr={handleCreatePr}
-        onStartSandbox={handleStartSandbox}
-        onStopSandbox={handleStopSandbox}
-        onStartExecution={handleStartExecution}
-        onResolveConfirm={() =>
-          requestConfirm(
-            () => setShowResolveConfirm(true),
-            handleResolveConflicts,
-          )
-        }
-      />
+      <>
+        <TaskChatUsageLimits taskId={taskId} />
+        <TaskFooter
+          variant="header"
+          taskId={taskId}
+          task={task}
+          chatId={chatId}
+          isAgentActive={isAgentActive}
+          status={status}
+          hasActiveRun={hasActiveRun}
+          hasRuns={hasRuns}
+          latestPrUrl={latestPrUrl}
+          deploymentStatus={deploymentStatus}
+          executionError={executionError}
+          isStarting={isStarting}
+          canStartSandbox={canStartSandbox}
+          isSandboxActive={isSandboxActive}
+          isSandboxStarting={isSandboxStarting}
+          isSandboxStopping={isSandboxStopping}
+          sandbox={sandbox}
+          canCreatePr={canCreatePr}
+          isCreatingPr={isCreatingPr}
+          onCreatePr={handleCreatePr}
+          onStartSandbox={handleStartSandbox}
+          onStopSandbox={handleStopSandbox}
+          onStartExecution={handleStartExecution}
+          onResolveConfirm={() =>
+            requestConfirm(
+              () => setShowResolveConfirm(true),
+              handleResolveConflicts,
+            )
+          }
+        />
+      </>
     ) : null;
 
-  // Navigation, so it goes next to the breadcrumb rather than into the header's
-  // action cluster — same split as the project header.
   const quickTaskSurfaceTabs =
     isQuickTask && canViewSandbox && titleSlotElement ? (
       <SandboxSurfaceTabs

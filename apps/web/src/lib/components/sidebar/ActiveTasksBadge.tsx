@@ -1,5 +1,3 @@
-"use client";
-
 import { Badge, tokenTransition, CountPop, countLabel } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";

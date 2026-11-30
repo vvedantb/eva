@@ -1,5 +1,3 @@
-"use client";
-
 import { SettingsSection } from "@vvedantb/ui";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { EvaConfigManagedNote } from "./EvaConfigReadOnly";

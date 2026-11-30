@@ -25,7 +25,6 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 interface ProjectsListViewProps {
   projectsByPhase: Record<ProjectStage, Project[]>;
   visiblePhases: Set<ProjectStage>;
-  /** Derived status by project id (`useProjectListStatuses`). */
   statuses: ReadonlyMap<string, ProjectListStatus>;
   onArchive: (id: Id<"projects">, title: string) => void;
   isSelecting?: boolean;
@@ -78,8 +77,6 @@ export function ProjectsListView({
         if (!visiblePhases.has(phase)) return [];
         const cfg = projectStageConfig[phase];
         const items = projectsByPhase[phase] ?? [];
-        // Shift-click spans this section only — the visible order of the group
-        // the click landed in, not the whole flattened list.
         const sectionIds = items.map((p) => p._id);
         const Icon = cfg.icon;
 
@@ -90,7 +87,7 @@ export function ProjectsListView({
             onOpenChange={() => toggleSection(phase)}
           >
             <CollapsibleTrigger asChild>
-              <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/50 sticky top-0 z-10 bg-background">
+              <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-surface-secondary/50 sticky top-0 z-10 bg-background">
                 <IconChevronRight
                   size={14}
                   className={`text-muted-foreground transition-transform duration-[var(--motion-base)] ${

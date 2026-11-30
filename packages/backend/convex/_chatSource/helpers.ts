@@ -19,12 +19,6 @@ import {
   type ChatRef,
 } from "../validators";
 
-/**
- * The chat (session / quick task / project) a doc or artifact was created
- * from. One implementation for both tables: store it on create, check the
- * caller can see it, and resolve it to a display summary for lists.
- */
-
 export const chatSourceArgValidator = chatRefValidator;
 export type ChatSourceArg = ChatRef;
 
@@ -52,7 +46,7 @@ export type ChatSourceStoredFields = {
 /**
  * Stored source fields for a chat id with no caller check. For system writes
  * keyed by a sandbox entity id or a message parent; null when the id is not a
- * live session, quick task or project. A parallel chat id resolves to its
+ * live session, quick task or project. A session chat id resolves to its
  * session, which owns docs, artifacts and the Log.
  */
 export async function chatSourceFieldsForEntityId(
@@ -64,8 +58,6 @@ export async function chatSourceFieldsForEntityId(
     const chat = await db.get(sessionChatId);
     const session = chat ? await db.get(chat.sessionId) : null;
     if (!chat || !session) return null;
-    // An owned session's chat files under its owner (`sessionOwner`; a project
-    // task's own chat under that task).
     return chatSourceFieldsForEntityId(
       db,
       String(sessionOwnerEntityId(session) ?? session._id),
@@ -75,8 +67,6 @@ export async function chatSourceFieldsForEntityId(
   if (sessionId) {
     const session = await db.get(sessionId);
     if (!session) return null;
-    // A task's or project's session files its docs, artifacts and Log under
-    // its owner.
     const ownerId = sessionOwnerEntityId(session);
     if (ownerId) return chatSourceFieldsForEntityId(db, ownerId);
     return { sourceKind: "session", sourceSessionId: sessionId };
@@ -236,7 +226,6 @@ async function summariseSession(
   cache: RepoCache,
 ): Promise<ChatSourceSummary> {
   const session = await ctx.db.get(sessionId);
-  // An archived task or project still links; only a deleted session hides.
   if (!session || isEntityDeleted(session)) return null;
   return summarise(
     "session",
@@ -310,7 +299,6 @@ export async function listRowsForChatSource(
   return sourceRows(ctx, table, source);
 }
 
-/** `listRowsForChatSource` without the overloads, for callers holding any table. */
 async function sourceRows(
   ctx: QueryCtx,
   table: ChatSourceTable,

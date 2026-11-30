@@ -1,11 +1,9 @@
-"use client";
-
 import { Link } from "@tanstack/react-router";
 import type { ComponentType } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { IconSunrise } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -49,9 +47,6 @@ export function RepoTopNav({
   repo,
   onNavigate,
 }: RepoTopNavProps) {
-  // Today only exists while the "Daily standup" system automation is on, so
-  // the entry appears with the install and disappears with the uninstall.
-  // A dot marks a standup the user has not opened yet.
   const standup = useQuery(
     api.today.standupStatus,
     repo ? { repoId: repo._id } : "skip",

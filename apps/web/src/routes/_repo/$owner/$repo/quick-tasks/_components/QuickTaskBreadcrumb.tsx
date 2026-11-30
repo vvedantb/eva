@@ -1,5 +1,3 @@
-"use client";
-
 import type { BreadcrumbSwitcherItem } from "@/lib/components/BreadcrumbSwitcher";
 import { RepoSectionBreadcrumb } from "@/lib/components/RepoSectionBreadcrumb";
 import { useRepo } from "@/lib/contexts/RepoContext";

@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
@@ -70,7 +68,6 @@ export function QuickTaskTaskPageContent({
               to: toInternalRepoHref(
                 `${basePath}/quick-tasks/${pathSegment}/sandbox/${tab}`,
               ),
-              // Keep diffFile across sandbox tabs.
               search: true,
             });
           },

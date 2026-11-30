@@ -1,7 +1,4 @@
-"use client";
-
 import type { Id } from "@eva/backend";
-import { useRepo } from "@/lib/contexts/RepoContext";
 import { QuickTaskHeaderTitleSlot } from "@/lib/components/quick-tasks/QuickTaskHeaderActionsSlot";
 import { QuickTaskDetailHeaderActions } from "./QuickTaskDetailHeaderActions";
 import { useQuickTaskNeighbors } from "../_utils/useQuickTaskNeighbors";
@@ -30,7 +27,6 @@ export function QuickTaskSplitDetailHeader({
   navSurface,
   sandboxTab,
 }: QuickTaskSplitDetailHeaderProps) {
-  const { repo } = useRepo();
   const { prevTaskId, nextTaskId, handleNavigatePrev, handleNavigateNext } =
     useQuickTaskNeighbors({ taskId, navSurface, sandboxTab });
 
@@ -38,8 +34,6 @@ export function QuickTaskSplitDetailHeader({
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
       <QuickTaskHeaderTitleSlot />
       <QuickTaskDetailHeaderActions
-        repoId={repo._id}
-        taskId={taskId}
         prevTaskId={prevTaskId ?? undefined}
         nextTaskId={nextTaskId ?? undefined}
         onNavigatePrev={handleNavigatePrev}

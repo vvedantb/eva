@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef } from "react";
 import { useQueryState } from "nuqs";
 import { useStickToBottomContext } from "use-stick-to-bottom";
@@ -9,7 +7,7 @@ import { messageLinkParser } from "@/lib/search-params";
 
 /**
  * The current page URL aimed at one message. The rest of the URL stays
- * (`?chat=2`, `?subagent=…`), so the link opens the same chat it came from.
+ * (`?tasks=…`, `?subagent=…`), so the link opens the same chat it came from.
  */
 export function messageLinkUrl(messageId: string): string {
   return messageLinkHref(window.location.href, messageId);
@@ -47,14 +45,12 @@ export function ChatMessageScroll({
   smooth?: boolean;
 }) {
   const { scrollRef, stopScroll } = useStickToBottomContext();
-  // React re-attaches a ref whose callback identity changes; scroll only once.
   const scrolledRef = useRef(false);
 
   const ref = (node: HTMLSpanElement | null) => {
     if (!node || scrolledRef.current) return;
     scrolledRef.current = true;
     stopScroll();
-    // One frame of slack: the rows are still laying out on the first commit.
     requestAnimationFrame(() => {
       scrollRef.current
         ?.querySelector<HTMLElement>(

@@ -1,5 +1,3 @@
-"use client";
-
 import { Link } from "@tanstack/react-router";
 import {
   IconKey,
@@ -31,7 +29,6 @@ export function SettingsSidebar({
 }: SettingsSidebarProps) {
   const baseUrl = `${basePath}/settings`;
 
-  // Simple view redirects out of /settings entirely, so no filtering here.
   const navigationGroups = [
     {
       label: "General",

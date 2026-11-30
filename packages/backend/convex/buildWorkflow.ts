@@ -1,25 +1,12 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
+import { normalizeIdOrThrow } from "./functions";
 import {
-  assertProjectNotArchived,
-  authMutation,
-  getProjectWithAccess,
-  normalizeIdOrThrow,
-} from "./functions";
-import {
-  approveTasks,
   mergeHandedTask,
   retryFailedTask,
   scheduleReadyProjectTasks,
   startHandedTask,
 } from "./_projects/scheduler";
-
-// A project's child tasks run in parallel, each like a quick task, started by
-// the scheduler (`_projects/scheduler.ts`) once approved: the coordinator's
-// at creation, a person's once approved (at creation or from Triage). There
-// is no project build to start, schedule or cancel.
-
-// --- Scheduler ---
 
 /**
  * Starts the project's ready child tasks: approved `todo` tasks, not halted
@@ -36,26 +23,6 @@ export const scheduleReadyTasks = internalMutation({
 });
 
 /**
- * A person approves tasks waiting in Triage: they go to the coordinator,
- * which starts each or adds it to an open task (`approveTasks`). Nothing
- * starts here.
- */
-export const approveProjectTasks = authMutation({
-  args: {
-    projectId: v.id("projects"),
-    taskIds: v.array(v.id("agentTasks")),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    assertProjectNotArchived(
-      await getProjectWithAccess(ctx.db, args.projectId, ctx.userId),
-    );
-    await approveTasks(ctx, args.projectId, args.taskIds);
-    return null;
-  },
-});
-
-/**
  * The coordinator restarts a failed child task, once (`retryFailedTask`),
  * with a note on what went wrong that the retried run's prompt carries.
  * Internal: the coordinator's `retry_task` tool calls it; a person restarts a
@@ -63,7 +30,6 @@ export const approveProjectTasks = authMutation({
  */
 export const retryFailedTaskAsCoordinator = internalMutation({
   args: {
-    /** The coordinator's project: the task must belong to it. */
     projectId: v.string(),
     taskId: v.string(),
     note: v.string(),
@@ -80,7 +46,7 @@ export const retryFailedTaskAsCoordinator = internalMutation({
   },
 });
 
-/** The coordinator's `start_task`: starts a handed Triage item (`startHandedTask`). */
+/** The coordinator's `start_task`: starts a handed task (`startHandedTask`). */
 export const startTaskAsCoordinator = internalMutation({
   args: { projectId: v.string(), taskId: v.string() },
   returns: v.null(),
@@ -95,7 +61,7 @@ export const startTaskAsCoordinator = internalMutation({
 });
 
 /**
- * The coordinator's `merge_task_into`: closes a handed Triage item as added
+ * The coordinator's `merge_task_into`: closes a handed task as added
  * to an open task (`mergeHandedTask`). Returns the target's task number.
  */
 export const mergeTaskIntoAsCoordinator = internalMutation({

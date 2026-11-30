@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation as useConvexMutation } from "convex/react";
@@ -93,18 +91,13 @@ function MergeAction({
   const canMerge = canMergePr(overview);
   const blocked = mergeBlocker(overview)?.detail ?? null;
   const buttonLabel = mergeButtonLabel(overview);
-  // Only a stack that lands more than this PR needs listing in the dialog.
   const stackTargets = overview.stack ? stackMergeTargets(overview.stack) : [];
   const methodLabel =
     MERGE_METHODS.find((entry) => entry.value === method)?.label ?? "Merge";
 
   const runMerge = async () => {
-    // The skip-confirm click calls this straight from the trigger, so the
-    // trigger's disabled state is the only thing between two merges.
     if (merging) return;
     setMerging(true);
-    // No `||` in the try and no `finally`: React Compiler bails on the whole
-    // file for either.
     try {
       const result = await mergePr({
         repoId,
@@ -181,7 +174,6 @@ function MergeAction({
       <Dialog
         open={confirming}
         onOpenChange={(open) => {
-          // Closing mid-merge would hide the only progress the user sees.
           if (!merging) setConfirming(open);
         }}
       >
@@ -204,7 +196,7 @@ function MergeAction({
             )}
           </DialogHeader>
           {stackTargets.length > 1 ? (
-            <ol className="space-y-1 rounded-surface bg-muted/50 px-3 py-2 text-sm">
+            <ol className="space-y-1 rounded-surface bg-surface-secondary/50 px-3 py-2 text-sm">
               {stackTargets.map((entry) => (
                 <li key={entry.number} className="flex min-w-0 gap-2">
                   <span className="shrink-0 tabular-nums text-muted-foreground">
@@ -284,28 +276,25 @@ function ReopenAction({
   );
 }
 
-/**
- * Revert as work, not as an API call. GitHub has no "undo this merge" endpoint —
- * the revert is a commit on the base branch — so this starts a session there with
- * the revert already asked for, the same shape as the header's conflict remedy.
- */
 function RevertAction({ overview }: { overview: PrOverview }) {
   const navigate = useNavigate();
   const { repoId, basePath } = useRepo();
-  const createSession = useConvexMutation(api.sessions.create);
+  const createSession = useConvexMutation(api.chats.start);
   const [starting, setStarting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
 
   const start = async () => {
-    // Same as merge: the skip-confirm path calls this from the trigger.
     if (starting) return;
     setStarting(true);
-    // Built before the `try`: expression-level control flow inside one bails
-    // the whole file out of the React Compiler.
     const request = revertSessionRequest(overview);
     try {
-      const { numId } = await createSession({ repoId, ...request });
+      const { numId } = await createSession({
+        repoId,
+        title: request.title,
+        prompt: request.message,
+        baseBranch: request.baseBranch,
+      });
       await navigate({
         to: toInternalRepoHref(`${basePath}/sessions/${numId}`),
       });

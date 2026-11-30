@@ -5,6 +5,7 @@ import { assertMessageParentAccess, authQuery } from "../functions";
 import { chatHtmlRenderFields, messageFields } from "../validators";
 import { latestChatMessageId, resolveChatParent } from "../_chat/chatParent";
 import { chatEntityKindValidator } from "../_validators/enums";
+import { LIST_LIMIT } from "../_shared/readLimits";
 
 const renderValidator = v.object({
   _id: v.id("chatHtmlRenders"),
@@ -59,7 +60,7 @@ export const listByParent = authQuery({
     return await ctx.db
       .query("chatHtmlRenders")
       .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
-      .collect();
+      .take(LIST_LIMIT);
   },
 });
 

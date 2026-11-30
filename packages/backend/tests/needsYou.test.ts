@@ -11,13 +11,6 @@ import {
 } from "@eva/shared/needsYou";
 import { modules } from "./_helpers/convexModules";
 
-/**
- * The Inbox's Needs you view: the shared rules that place a row in a group,
- * and `needsYou.list` over real rows (a project's Triage task, a quick task's
- * PR to review, a failed quick task, and someone else's quick task that must
- * not show).
- */
-
 const CLERK_ID = "clerk|needs-you";
 const OTHER_CLERK_ID = "clerk|needs-you-other";
 
@@ -25,7 +18,6 @@ describe("Needs you rules", () => {
   test("a project task lands in its group; the rest stay on the project", () => {
     expect(needsYouGroupForProjectTask("question")).toBe("question");
     expect(needsYouGroupForProjectTask("review")).toBe("review");
-    expect(needsYouGroupForProjectTask("approve")).toBe("triage");
     expect(needsYouGroupForProjectTask("failed")).toBe("failed");
     expect(needsYouGroupForProjectTask("stopped")).toBeUndefined();
     expect(needsYouGroupForProjectTask(undefined)).toBeUndefined();
@@ -36,7 +28,6 @@ describe("Needs you rules", () => {
     expect(
       needsYouGroupForQuickTask({ ...base, status: "code_review", prState: "open" }),
     ).toBe("review");
-    // A draft PR is not ready for review.
     expect(
       needsYouGroupForQuickTask({ ...base, status: "code_review", prState: "draft" }),
     ).toBeUndefined();
@@ -87,7 +78,6 @@ describe("needsYou.list", () => {
         createdAt: 0,
         updatedAt: 0,
       };
-      // A person's project task, not approved: Triage.
       await ctx.db.insert("agentTasks", {
         ...task,
         projectId,
@@ -97,7 +87,6 @@ describe("needsYou.list", () => {
         numId: 1,
         createdBy: otherUserId,
       });
-      // The caller's quick task with an open PR: To review.
       await ctx.db.insert("agentTasks", {
         ...task,
         title: "Fix login test",
@@ -107,7 +96,6 @@ describe("needsYou.list", () => {
         numId: 2,
         createdBy: userId,
       });
-      // The caller's quick task whose last run failed: Failed.
       const failedId = await ctx.db.insert("agentTasks", {
         ...task,
         title: "Seed script",
@@ -115,16 +103,27 @@ describe("needsYou.list", () => {
         numId: 3,
         createdBy: userId,
       });
-      await ctx.db.insert("agentRuns", {
-        taskId: failedId,
+      const failedSessionId = await ctx.db.insert("sessions", {
+        owner: { kind: "task", taskId: failedId },
         repoId,
-        status: "error",
-        logs: [],
-        startedAt: 1,
-        finishedAt: 2,
-        error: "Tests failed",
+        userId,
+        title: "Seed script",
+        status: "closed",
       });
-      // Someone else's quick task with an open PR: not the caller's to review.
+      await ctx.db.insert("turns", {
+        entityId: failedSessionId,
+        sessionId: failedSessionId,
+        streamingEntityId: String(failedSessionId),
+        state: "error",
+        open: false,
+        turnStartedAt: 1,
+        finishedAt: 2,
+        leaseExpiresAt: 2,
+        leaseGeneration: 1,
+        model: "claude:opus",
+        repoId,
+        taskRun: { mode: "implementation" },
+      });
       await ctx.db.insert("agentTasks", {
         ...task,
         title: "Someone else's PR",
@@ -141,14 +140,12 @@ describe("needsYou.list", () => {
       .withIdentity({ subject: CLERK_ID })
       .query(api.needsYou.list, {});
     const byTitle = new Map(rows.map((row) => [row.title, row]));
-    expect(byTitle.get("Promo code box")?.group).toBe("triage");
-    expect(byTitle.get("Promo code box")?.projectTitle).toBe("Checkout");
+    expect(byTitle.has("Promo code box")).toBe(false);
     expect(byTitle.get("Fix login test")?.group).toBe("review");
     expect(byTitle.get("Fix login test")?.detail).toBe("PR #1466");
     expect(byTitle.get("Seed script")?.group).toBe("failed");
     expect(byTitle.has("Someone else's PR")).toBe(false);
 
-    // A repo's inbox lists that repo only (here the one repo there is).
     const scoped = await t
       .withIdentity({ subject: CLERK_ID })
       .query(api.needsYou.list, { repoId });

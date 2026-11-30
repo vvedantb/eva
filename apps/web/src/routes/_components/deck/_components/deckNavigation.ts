@@ -2,22 +2,14 @@ import { useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { DeckSlide } from "../slides/types";
 
-/**
- * Where the build is up to, plus which slide that build belongs to and which
- * way we travelled to get there. Keeping all three in one state object is what
- * lets an external slide change (URL, outline click, browser back) implicitly
- * reset the build to step 0 without an effect.
- */
 interface DeckState {
   slide: number;
   step: number;
   direction: number;
 }
 
-/** Wait before an auto-playing build starts, so the slide's entrance lands first. */
-const AUTO_FIRST_MS = 1100;
-/** Gap between auto-played build steps. */
-const AUTO_STEP_MS = 1500;
+const FIRST_STEP_AFTER_ENTRANCE_MS = 1100;
+const GAP_BETWEEN_STEPS_MS = 1500;
 
 /**
  * How long to wait before auto-playing the build step after `step`. The stage
@@ -25,7 +17,7 @@ const AUTO_STEP_MS = 1500;
  * the other window's timers are throttled (a hidden or covered window).
  */
 export function autoStepDelay(entry: DeckSlide, step: number): number {
-  return entry.autoMs?.[step] ?? (step === 0 ? AUTO_FIRST_MS : AUTO_STEP_MS);
+  return entry.autoMs?.[step] ?? (step === 0 ? FIRST_STEP_AFTER_ENTRANCE_MS : GAP_BETWEEN_STEPS_MS);
 }
 
 export function clamp(value: number, min: number, max: number): number {
@@ -38,7 +30,6 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 export interface DeckNavigation {
-  /** The slide being shown, already clamped to the deck. */
   entry: DeckSlide;
   total: number;
   step: number;
@@ -46,9 +37,7 @@ export interface DeckNavigation {
   goTo: (target: number) => void;
   next: () => void;
   prev: () => void;
-  /** Back one whole slide, landing on its finished build. */
   prevSlide: () => void;
-  /** Jumps to a slide *and* a build step, for the other window's messages. */
   applyRemote: (slide: number, step: number) => void;
 }
 
@@ -106,7 +95,6 @@ export function useDeckNavigation(
 
   function prevSlide() {
     if (slide <= 1) return;
-    // Step back onto the *finished* previous slide rather than replaying its build.
     const resting = slides[slide - 2].steps;
     setDeckState({ slide: slide - 1, step: resting, direction: -1 });
     onNavigate(slide - 1);
@@ -115,7 +103,6 @@ export function useDeckNavigation(
 
   function prev() {
     if (step > 0) {
-      // Backwards, so an auto-playing build does not step forward again.
       setDeckState({ slide, step: step - 1, direction: -1 });
       onMove(slide, step - 1);
       return;

@@ -1,7 +1,3 @@
-// `UserInitials` / `UserProfileHoverCardBody` are deliberately NOT re-exported
-// here. This barrel is imported by `@eva/backend`'s Convex functions, and those
-// components pull in React, `@vvedantb/ui` and `convex-helpers/react` — which the
-// Convex bundler cannot resolve. Import them from `@eva/shared/user-initials`.
 export { getUserInitials } from "./components/getUserInitials";
 export { FALLBACK_GIT_BASE_BRANCH } from "./gitDefaults";
 export {
@@ -37,7 +33,6 @@ export {
 export {
   carriedAccountForProvider,
   defaultAccountForProvider,
-  projectPickerAccounts,
   toPickerAccounts,
   type PickerAccount,
 } from "./providerAccounts";
@@ -95,7 +90,6 @@ export {
   EDITOR_PORT,
   previewProxyPort,
 } from "./sandboxPorts";
-export { MAX_PARALLEL_CHATS } from "./sessionChats";
 export { terminalHistoryTail } from "./terminalHistory";
 export { isAgentBrowsingActive } from "./agentBrowsing";
 export {
@@ -150,6 +144,7 @@ export {
   chatStreamingEntityId,
   findStreamingTargetMessage,
 } from "./chatStreaming";
+export { isChatTurnExecuting } from "./chatTurnExecuting";
 export {
   threadAnswerContent,
   threadPendingQuestion,
@@ -169,6 +164,8 @@ export {
   isLivePrState,
   orderPrsLiveFirst,
   prStateLabel,
+  prWatchActionLabel,
+  prWatchErrorMessage,
   prStateTone,
   pullRequestRepoLabel,
   pullRequestsMenuLabel,
@@ -201,8 +198,10 @@ export {
   chatSourceKindLabel,
   chatSourceLabel,
   chatSourceShortLabel,
+  ownerLabel,
   type ChatSourceKind,
   type ChatSourceLabelFields,
+  type OwnerLabelKind,
 } from "./chatSourceLabel";
 export { standupEntryHeading, standupEntryTime } from "./standup";
 export {
@@ -296,7 +295,7 @@ export {
   headerBlocker,
   mergeBlocker,
   mergeButtonLabel,
-  parseGithubPrLink,
+  parseGithubItemLink,
   prNumberFromGithubUrl,
   prReviewers,
   revertSessionRequest,
@@ -307,7 +306,7 @@ export {
   stackVerdict,
   verdictSuccessTitle,
   type CheckCounts,
-  type GithubPrLink,
+  type GithubItemLink,
   type MergeMethod,
   type PrBlocker,
   type PrCheck,
@@ -336,7 +335,11 @@ export {
   type TimelineEvent,
   type TimelineRow,
 } from "./prTimeline";
-export { SANDBOX_CHAT_COPY, sandboxComposerState } from "./sandboxComposer";
+export {
+  SANDBOX_CHAT_COPY,
+  sandboxChatEmptyState,
+  sandboxComposerState,
+} from "./sandboxComposer";
 export {
   QUEUE_PANEL_LABEL,
   moveQueuedId,
@@ -424,6 +427,7 @@ export {
   messageAttachments,
   normalizeContentType,
   splitAgentMedia,
+  type AgentMediaItem,
   type AttachmentFileKind,
   type ResolvedMediaEntry,
 } from "./attachmentLabels";
@@ -445,9 +449,11 @@ export {
 export { stripErrorPrefix, turnErrorTitle } from "./turnError";
 export {
   PREVIEW_SANDBOX_ALLOWED_STATUSES,
+  sandboxAutoWakeEligible,
   taskCanCreatePr,
   taskCanResolveConflicts,
   taskCanStartSandbox,
+  taskPrUrl,
 } from "./ownedSandboxRules";
 export {
   collectQuestionSteps,

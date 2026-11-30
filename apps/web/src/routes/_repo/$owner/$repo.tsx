@@ -5,9 +5,7 @@ import { SessionChromeTabsBar } from "@/lib/components/sidebar/session-tabs/Sess
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
 import { SHELL_VIEWPORT_ROUTE_CLASS } from "@/lib/components/sidebar/shellLayout";
 import { RepoProvider, RepoGate } from "@/lib/contexts/RepoContext";
-import { LiveCursors } from "@/lib/components/LiveCursors";
-import { IS_EMBEDDED } from "@/lib/embed/embedded";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 
 export const Route = createFileRoute("/_repo/$owner/$repo")({
   component: RepoLayoutInner,
@@ -20,9 +18,6 @@ function MainContent({ children }: { children: ReactNode }) {
   return (
     <div
       className={cn(
-        // `dvh`, not `vh`: with `overflow-hidden` on the shell, a `100vh`
-        // height on iOS pushes the bottom of every repo page under the browser
-        // chrome with no way to scroll to it.
         "relative flex flex-col",
         SHELL_VIEWPORT_ROUTE_CLASS,
       )}
@@ -52,8 +47,6 @@ function RepoLayoutInner() {
           </div>
         </RepoGate>
       </MainContent>
-      {/* The host window already draws cursors; a second layer would double them. */}
-      {IS_EMBEDDED ? null : <LiveCursors />}
     </RepoProvider>
   );
 }

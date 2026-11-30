@@ -1,5 +1,3 @@
-"use client";
-
 import {
   createContext,
   use,
@@ -10,8 +8,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { cn } from "@eva/ui";
-import { Button } from "@vvedantb/ui";
+import { cn, Button } from "@vvedantb/ui";
 
 type SetHeaderAction = (node: ReactNode) => void;
 
@@ -47,8 +44,6 @@ export function ContextSidebarHeaderIconButton({
   className?: string;
 }) {
   const setHeaderAction = use(HeaderActionContext);
-  // Written in an effect (not during render) so React Compiler can compile the
-  // file; clicks on the parked button only happen after commit.
   const onClickRef = useRef(onClick);
   useEffect(() => {
     onClickRef.current = onClick;

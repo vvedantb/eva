@@ -1,3 +1,4 @@
+import { readTaskReportsInState } from "./reports";
 import type { Infer } from "convex/values";
 import {
   projectStatus,
@@ -20,13 +21,6 @@ import {
   projectTaskFacts,
   taskLabel,
 } from "./scheduler";
-
-/**
- * One table of a project's child tasks with their derived state, shared by
- * the coordinator's prompt (`formatProjectTaskTable`) and the coordinator's
- * `list_agents` project scope. The rules are the shared ones
- * (`@eva/shared/projectStatus`).
- */
 
 /**
  * Every child task's facts for the project, in no set order. The one loader
@@ -58,7 +52,6 @@ export async function derivedProjectStage(
 /** At most this many tasks go into the coordinator's prompt table. */
 export const PROJECT_TASK_TABLE_PROMPT_LIMIT = 60;
 
-/** Longest ask or report text one table row carries. */
 const ROW_TEXT_MAX = 300;
 
 export { projectTaskFactsValidator, projectTaskRowValidator };
@@ -69,7 +62,6 @@ function clip(text: string): string {
   return text.length > ROW_TEXT_MAX ? `${text.slice(0, ROW_TEXT_MAX)}…` : text;
 }
 
-/** One task's row, from its facts plus what only the table shows. */
 async function taskRow(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
@@ -77,12 +69,7 @@ async function taskRow(
   coordinatorLastTurnAt: number,
 ): Promise<ProjectTaskRow> {
   const [reports, repo] = await Promise.all([
-    db
-      .query("projectTaskReports")
-      .withIndex("by_task_and_state", (q) =>
-        q.eq("taskId", task._id).eq("state", "open"),
-      )
-      .collect(),
+    readTaskReportsInState(db, task._id, "open"),
     task.repoId ? db.get(task.repoId) : null,
   ]);
   const ask = reports.find((row) => row.kind === "ask");
@@ -93,7 +80,7 @@ async function taskRow(
     title: task.title,
     status: task.status,
     stage: projectTaskStage(facts),
-    approved: facts.approved,
+    withCoordinator: facts.withCoordinator === true,
     phaseLabel: task.phaseLabel,
     repoId: task.repoId,
     repo: repo ? `${repo.owner}/${repo.name}` : undefined,
@@ -143,16 +130,15 @@ export async function loadProjectTaskRows(
   );
 }
 
-/** One line of the prompt table. */
 function formatRow(row: ProjectTaskRow): string {
   if (row.locked) return `| (a task in a repo you cannot open) | | | | | |`;
   const state = row.waitingForCoordinator
     ? "waiting for you (it asked)"
     : row.needsYou
       ? `${row.stage}, needs a person: ${row.needsYou}`
-      : row.approved || row.stage !== "todo"
-        ? row.stage
-        : "todo, in Triage (a person approves it)";
+      : row.withCoordinator
+        ? "todo, handed to you (start_task or merge_task_into)"
+        : row.stage;
   const notes = [
     row.openAsk ? `asks: ${row.openAsk}` : "",
     ...row.newReports.map((text) => `report: ${text}`),

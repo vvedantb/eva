@@ -1,23 +1,25 @@
 import { v } from "convex/values";
+import type { FunctionReturnType } from "convex/server";
+import { errorMessage } from "@vvedantb/server";
 import { internalMutation, internalQuery } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { workflow } from "./workflowManager";
 import { authMutation, hasRepoAccess } from "./functions";
-import { trackEvaluationWorkflow } from "./workflowWatchdog";
-import { clearStreamingActivity, llmJson } from "./_taskWorkflow/helpers";
-import { prepareSandboxSteps } from "./_sandbox_runtime/prepareSandboxSteps";
+import { llmJson } from "./_shared/llmJson";
 import { buildRootDirectoryInstruction } from "./prompts";
-import { buildEvaArenaUrl } from "./_taskWorkflow/urls";
+import { buildEvaArenaUrl } from "./_env/webAppUrl";
 import { evaluationStatusValidator } from "./validators";
-import { evalCompleteEvent } from "./evaluationWorkflow";
 import {
   browserRunJsonSchema,
   buildBrowserRunPrompt,
   scheduleArenaCheckCompletion,
 } from "./_arena/browserRun";
 import { findReposByOwnerAndName } from "./_githubRepos/helpers";
+import { runOneShotAgent } from "./_agentJobs/runOneShotAgent";
+import { startAgentJob } from "./_agentJobs/slot";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 
 const scenarioSnapshotValidator = v.object({
   id: v.id("arenaScenarios"),
@@ -40,102 +42,70 @@ export const arenaBrowserWorkflow = workflow.define({
     branchName: v.optional(v.string()),
   },
   handler: async (step, args): Promise<void> => {
-    // Outside the try so the finally can tear the sandbox down even when
-    // prepare throws part-way through.
-    let sandboxId: string | undefined;
-    let sandboxRepoId: Id<"githubRepos"> | undefined;
+    const saveFailure = async (error: string) => {
+      await step.runMutation(internal.evaluationWorkflow.saveWorkflowFailure, {
+        reportId: args.reportId,
+        error,
+      });
+    };
+    await step.runMutation(internal.evaluationWorkflow.setRunning, {
+      reportId: args.reportId,
+    });
+    let data: FunctionReturnType<typeof internal.arenaBrowserWorkflow.getRunData>;
     try {
-      await step.runMutation(internal.evaluationWorkflow.setRunning, {
+      data = await step.runQuery(internal.arenaBrowserWorkflow.getRunData, {
         reportId: args.reportId,
       });
+    } catch (error) {
+      await saveFailure(errorMessage(error));
+      return;
+    }
+    if (data.prNumber !== undefined && data.headSha !== undefined) {
+      await step.runAction(internal.arenaActions.createCheckRun, {
+        reportId: args.reportId,
+      });
+    }
 
-      const data = await step.runQuery(
-        internal.arenaBrowserWorkflow.getRunData,
-        { reportId: args.reportId },
-      );
-      sandboxRepoId = data.repoId;
-
-      if (data.prNumber !== undefined && data.headSha !== undefined) {
-        await step.runAction(internal.arenaActions.createCheckRun, {
-          reportId: args.reportId,
-        });
-      }
-
-      ({ sandboxId } = await prepareSandboxSteps(step, {
-        installationId: args.installationId,
-        repoOwner: data.repoOwner,
-        repoName: data.repoName,
-        ephemeral: true,
-        repoId: data.repoId,
-        streamingEntityId: String(args.reportId),
-        baseBranch: args.branchName,
-      }));
-
-      const { port } = await step.runAction(
-        internal.arenaActions.startAppForRun,
-        { sandboxId, repoId: data.repoId },
-      );
-
-      await step.runAction(internal.sandbox.launchOnExistingSandbox, {
-        sandboxId,
-        entityId: String(args.reportId),
-        prompt: buildBrowserRunPrompt({
+    await runOneShotAgent(step, {
+      ownerId: args.reportId,
+      userId: args.userId,
+      installationId: args.installationId,
+      repo: { id: data.repoId, owner: data.repoOwner, name: data.repoName },
+      sandbox: { kind: "ephemeral", baseBranch: args.branchName },
+      agent: { model: "sonnet", allowedTools: "Bash,Read,Glob,Grep" },
+      prompt: async (sandboxId) => {
+        const { port } = await step.runAction(
+          internal.arenaActions.startAppForRun,
+          { sandboxId, repoId: data.repoId },
+        );
+        return buildBrowserRunPrompt({
           docTitle: data.docTitle,
           docContent: data.docContent,
           scenarios: data.scenarios,
           port,
           rootDirInstruction: data.rootDirInstruction,
-        }),
-        userId: args.userId,
-        // Same callback and event as the code review: one report, one agent turn.
-        completionMutation: "evaluationWorkflow:handleCompletion",
-        entityIdField: "reportId",
-        model: "sonnet",
-        allowedTools: "Bash,Read,Glob,Grep",
-        repoId: data.repoId,
-      });
-
-      const result = await step.awaitEvent(evalCompleteEvent);
-
-      const screenshots = await step.runAction(
-        internal.arenaActions.collectScreenshots,
-        {
-          sandboxId,
-          repoId: data.repoId,
-          scenarioIds: data.scenarios.map((s) => s.id),
-        },
-      );
-
-      await step.runMutation(internal.arenaBrowserWorkflow.saveResult, {
-        reportId: args.reportId,
-        success: result.success,
-        result: result.result,
-        error: result.error,
-        scenarios: data.scenarios,
-        screenshots,
-      });
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Browser run failed";
-      await step.runMutation(internal.evaluationWorkflow.saveWorkflowFailure, {
-        reportId: args.reportId,
-        error: errorMessage,
-      });
-      throw error;
-    } finally {
-      // Ephemeral sandbox: nothing references it once results are saved.
-      // Best-effort — a failed delete must not fail the workflow.
-      if (sandboxId && sandboxRepoId) {
-        try {
-          await step.runAction(internal.sandbox.deleteSandbox, {
+        });
+      },
+      onResult: async (result, sandboxId) => {
+        const screenshots = await step.runAction(
+          internal.arenaActions.collectScreenshots,
+          {
             sandboxId,
-            repoId: sandboxRepoId,
-          });
-        } catch (cleanupError) {
-          console.error("Failed to cleanup browser-run sandbox:", cleanupError);
-        }
-      }
-    }
+            repoId: data.repoId,
+            scenarioIds: data.scenarios.map((s) => s.id),
+          },
+        );
+        await step.runMutation(internal.arenaBrowserWorkflow.saveResult, {
+          reportId: args.reportId,
+          success: result.success,
+          result: result.result,
+          error: result.error,
+          scenarios: data.scenarios,
+          screenshots,
+        });
+      },
+      onError: saveFailure,
+    });
   },
 });
 
@@ -161,10 +131,12 @@ export const getRunData = internalQuery({
     const repo = await ctx.db.get(doc.repoId);
     if (!repo) throw new Error("Repository not found");
 
-    const scenarios = await ctx.db
-      .query("arenaScenarios")
-      .withIndex("by_doc", (q) => q.eq("docId", doc._id))
-      .collect();
+    const scenarios = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("arenaScenarios")
+        .withIndex("by_doc", (q) => q.eq("docId", doc._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     if (scenarios.length === 0) {
       throw new Error("This document has no browser scenarios");
     }
@@ -217,10 +189,12 @@ export const getCheckRunContext = internalQuery({
     const doc = await ctx.db.get(report.docId);
     const repo = await ctx.db.get(report.repoId);
     if (!doc || !repo || doc.numId === undefined) return null;
-    const scenarios = await ctx.db
-      .query("arenaScenarios")
-      .withIndex("by_doc", (q) => q.eq("docId", doc._id))
-      .collect();
+    const scenarios = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("arenaScenarios")
+        .withIndex("by_doc", (q) => q.eq("docId", doc._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
 
     return {
       installationId: repo.installationId,
@@ -279,7 +253,6 @@ export const saveResult = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await clearStreamingActivity(ctx, String(args.reportId));
     const report = await ctx.db.get(args.reportId);
     if (!report) return null;
 
@@ -337,7 +310,6 @@ type StartBrowserRunParams = {
   pr?: { number: number; headSha: string };
 };
 
-/** Inserts a browser report and starts its workflow. Shared by manual and PR runs. */
 async function startBrowserRun(
   ctx: MutationCtx,
   params: StartBrowserRunParams,
@@ -356,18 +328,15 @@ async function startBrowserRun(
     updatedAt: now,
   });
 
-  const workflowId = await workflow.start(
-    ctx,
-    internal.arenaBrowserWorkflow.arenaBrowserWorkflow,
-    {
+  await startAgentJob(ctx, reportId, () =>
+    workflow.start(ctx, internal.arenaBrowserWorkflow.arenaBrowserWorkflow, {
       reportId,
       docId: params.doc._id,
       userId: params.userId,
       installationId: params.repo.installationId,
       branchName: params.branchName,
-    },
+    }),
   );
-  await trackEvaluationWorkflow(ctx, reportId, workflowId);
   return reportId;
 }
 
@@ -404,10 +373,12 @@ export const startManualRun = authMutation({
       throw new Error("Add a browser scenario before running a test");
     }
 
-    const reports = await ctx.db
-      .query("evaluationReports")
-      .withIndex("by_doc", (q) => q.eq("docId", args.docId))
-      .collect();
+    const reports = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("evaluationReports")
+        .withIndex("by_doc", (q) => q.eq("docId", args.docId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const active = reports.find(
       (r) =>
         r.kind === "browser" &&
@@ -439,17 +410,18 @@ export const startPrRuns = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    // Monorepos have one githubRepos row per app, each with its own docs.
     const repos = await findReposByOwnerAndName(ctx.db, args);
 
     for (const repo of repos) {
       if (repo.connected === false) continue;
-      const docs = await ctx.db
-        .query("docs")
-        .withIndex("by_repo_and_deleted", (q) =>
-          q.eq("repoId", repo._id).eq("deletedAt", undefined),
-        )
-        .collect();
+      const docs = await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("docs")
+          .withIndex("by_repo_and_deleted", (q) =>
+            q.eq("repoId", repo._id).eq("deletedAt", undefined),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
 
       for (const doc of docs) {
         const userId = doc.arenaPrRunsUserId;
@@ -457,10 +429,12 @@ export const startPrRuns = internalMutation({
         if (!(await hasRepoAccess(ctx.db, repo._id, userId))) continue;
         if (!(await hasScenarios(ctx, doc._id))) continue;
 
-        const reports = await ctx.db
-          .query("evaluationReports")
-          .withIndex("by_doc", (q) => q.eq("docId", doc._id))
-          .collect();
+        const reports = await readAllPages((cursor) =>
+          pagedReader(ctx.db)
+            .query("evaluationReports")
+            .withIndex("by_doc", (q) => q.eq("docId", doc._id))
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        );
         if (reports.some((r) => r.headSha === args.headSha)) continue;
 
         await startBrowserRun(ctx, {

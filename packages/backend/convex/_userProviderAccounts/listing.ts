@@ -1,16 +1,10 @@
+import type { ProjectAccount } from "../_projects/projectAccount";
 import type { QueryCtx } from "../_generated/server";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import { resolveUserDisplayFirstName } from "./defaults";
 import { listTeammateUserIds } from "./sharing";
+import { SMALL_SET_LIMIT } from "../_shared/readLimits";
 
-/**
- * Building the list of accounts a user may run on. Lives here rather than in
- * `userProviderAccounts.ts` because the plan-usage query needs exactly the same
- * list — a popover that listed a different set of credentials from the picker
- * would be showing headroom for accounts the user cannot spend.
- */
-
-/** The masked stand-in for a credential value. Never the real one. */
 const MASKED_CREDENTIAL_VALUE = "••••••";
 
 /**
@@ -30,10 +24,9 @@ export async function listAccountsFor(
     ctx.db
       .query("userProviderAccounts")
       .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect(),
+      .take(SMALL_SET_LIMIT),
   ]);
   const displayName = ownName ?? "Personal";
-  // Teammates repeat across rows, so resolve each name once.
   const usedByIds = [
     ...new Set(
       rows.flatMap((row) =>
@@ -97,15 +90,15 @@ export async function listSelectableAccountsFor(
 type AccountListItem = Awaited<ReturnType<typeof listAccountsFor>>[number];
 
 /**
- * Decision 20: a project's coordinator and child tasks run on the project's
- * account (`projects.providerAccountId`, checked against the project owner),
- * so a picker for them lists it first, even when the pool owner (a child
- * task's creator) could not pick it. Unchanged without a project account.
+ * A project's account is the one Eva's chat runs on, held by the project's
+ * owner (`_projects/projectAccount.ts`), so a picker in its chats lists it
+ * first, even when the pool owner (a child task's creator) could not pick
+ * it. Unchanged without a project account.
  */
 export async function withProjectAccountFirst(
   ctx: QueryCtx,
   rows: AccountListItem[],
-  project: Pick<Doc<"projects">, "userId" | "providerAccountId"> | null,
+  project: ProjectAccount | null,
 ): Promise<AccountListItem[]> {
   const accountId = project?.providerAccountId;
   if (!project || accountId === undefined) return rows;

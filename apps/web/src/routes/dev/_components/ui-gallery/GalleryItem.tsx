@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 
 /** One labelled specimen on the UI gallery page. */
 export function GalleryItem({
@@ -13,8 +13,6 @@ export function GalleryItem({
 }) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", className)}>
-      {/* Fixed line height: `normal` on an 11px font is fractional, which put
-          specimens on half pixels and made their antialiasing flip between runs. */}
       <span className="font-mono text-2xs leading-4 text-muted-foreground">
         {label}
       </span>

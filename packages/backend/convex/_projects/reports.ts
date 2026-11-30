@@ -1,3 +1,4 @@
+import { LIST_LIMIT, READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import {
   internalMutation,
@@ -8,78 +9,63 @@ import type { Doc, Id } from "../_generated/dataModel";
 import {
   authQuery,
   getProjectWithAccess,
-  hasActiveRun,
   listProjectTasksForUser,
   normalizeIdOrThrow,
 } from "../functions";
 import { projectTaskReportFields } from "../validators";
 import { isEntityArchived } from "../numId";
 import { sessionOwner, findOwnedSession } from "../_sessions/owner";
-import { ensureTaskChat } from "../_sessions/ownedSession";
 import type { SessionChatContext } from "../_sessionChats/helpers";
 import { requestCoordinatorWake } from "./coordinatorWake";
-import { startProjectTask, taskLabel } from "./scheduler";
-import { taskWorkSessionBusy } from "../_taskWorkflow/startRun";
+import { taskLabel } from "./scheduler";
+import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
+import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
 import { chatMessageRoute, mentionsEva } from "@eva/shared";
 import { extractMentionedUserIds } from "../_mentions/extractMentionedUserIds";
 
-/**
- * Hub awareness between a project's coordinator and its child tasks
- * (decision 14, plan step 6.6). A child task reports up with
- * `report_to_coordinator`: a `report` is a note and the task keeps working;
- * an `ask` is a question.
- *
- * The ask rules:
- * 1. The task's turn ends (the tool tells the agent to stop). A run that
- *    ended on its ask (`runEndedOnAsk`) is a normal outcome, never an error:
- *    the completion is taken as a success whatever the agent reported (the
- *    commit gate fails a turn that only asked), and the run is recorded with
- *    `RUN_WAITING_FOR_ANSWER`. The task stays `in_progress` and keeps its
- *    parallel slot (`completeRun`), and reads as waiting, not failed.
- * 2. An ask wakes the coordinator at once (`requestCoordinatorWake`).
- * 3. The coordinator answers with `send_chat_message`
- *    (`answerAskAsCoordinator`), which starts the task's next run with the
- *    answer in its prompt. If it cannot answer, the task shows "needs you"
- *    once its turn ended (`openAskHolder` in the scheduler) and a person
- *    answers. An answer is taken only when the run can start, so a refused
- *    answer leaves the ask open.
- * 4. A person can always answer in the task chat (`routePersonChatMessage`).
- *    The first answer wins: it marks the ask answered, so a late coordinator
- *    answer is refused and starts no second run.
- * 5. One open ask for each task: a second is refused.
- * 6. No timeout: an unanswered ask stays open.
- * 7. Stopping or cancelling the task closes it (`closeTaskReports`).
- * 8. Asks and reports are rows, so the card state comes from data.
- */
-
 /** Longest report or ask text kept; the rest is cut. */
 export const MAX_TASK_REPORT_CHARS = 4_000;
+
+export async function readTaskReportsInState(
+  db: DatabaseReader,
+  taskId: Id<"agentTasks">,
+  state: Doc<"projectTaskReports">["state"],
+): Promise<Doc<"projectTaskReports">[]> {
+  return await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("projectTaskReports")
+      .withIndex("by_task_and_state", (q) =>
+        q.eq("taskId", taskId).eq("state", state),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
 
 /** The task's open ask, or null. */
 export async function findOpenAsk(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
 ): Promise<Doc<"projectTaskReports"> | null> {
-  const open = await db
-    .query("projectTaskReports")
-    .withIndex("by_task_and_state", (q) =>
-      q.eq("taskId", taskId).eq("state", "open"),
-    )
-    .collect();
+  const open = await readTaskReportsInState(db, taskId, "open");
   return open.find((row) => row.kind === "ask") ?? null;
 }
 
 /**
- * True when the task's run ended on an ask it filed during that run: the
- * open ask is newer than the run's start. An older open ask (a person
- * restarted the task without answering) does not count.
+ * Whether the task filed an ask (open, answered or closed) at or after
+ * `since`, a run's start: that run ended on its question.
  */
-export async function runEndedOnAsk(
+export async function askFiledDuring(
   db: DatabaseReader,
-  run: Pick<Doc<"agentRuns">, "taskId" | "startedAt">,
+  taskId: Id<"agentTasks">,
+  since: number,
 ): Promise<boolean> {
-  const ask = await findOpenAsk(db, run.taskId);
-  return ask !== null && ask.createdAt >= (run.startedAt ?? 0);
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("projectTaskReports")
+      .withIndex("by_task_and_state", (q) => q.eq("taskId", taskId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  return rows.some((row) => row.kind === "ask" && row.createdAt >= since);
 }
 
 /**
@@ -125,7 +111,6 @@ export async function fileTaskReport(
   return reportId;
 }
 
-/** Marks the task's open ask answered (rule 4); null when none is open. */
 async function answerOpenAsk(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
@@ -146,16 +131,10 @@ export async function closeTaskReports(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
 ): Promise<void> {
-  const open = await ctx.db
-    .query("projectTaskReports")
-    .withIndex("by_task_and_state", (q) =>
-      q.eq("taskId", taskId).eq("state", "open"),
-    )
-    .collect();
+  const open = await readTaskReportsInState(ctx.db, taskId, "open");
   for (const row of open) await ctx.db.patch(row._id, { state: "closed" });
 }
 
-/** The prompt note that hands an answer to the task's next run. */
 function answerNote(
   ask: Pick<Doc<"projectTaskReports">, "text">,
   from: string,
@@ -164,18 +143,36 @@ function answerNote(
   return `You asked: ${ask.text}\nThe answer from ${from}:\n${answer.trim()}\nGo on with the task.`;
 }
 
-/**
- * Whether the task's next run can start now: the task is live and nothing
- * holds its session. Checked before an answer is taken, so a refused answer
- * changes nothing.
- */
 async function canResumeAskingTask(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
 ): Promise<boolean> {
   if (isEntityArchived(task) || task.status === "cancelled") return false;
-  if (await hasActiveRun(ctx.db, task._id)) return false;
-  return !(await taskWorkSessionBusy(ctx.db, task));
+  return !(await hasActiveTaskRun(ctx.db, task));
+}
+
+async function resumeWithAnswer(
+  ctx: MutationCtx,
+  task: Doc<"agentTasks">,
+  p: {
+    userId: Id<"users">;
+    answer: string;
+    note: string;
+    sentViaOrchestrator?: boolean;
+  },
+): Promise<void> {
+  try {
+    await startTaskRunTurn(ctx, task, {
+      userId: p.userId,
+      note: p.note,
+      displayContent: p.answer,
+      sentViaOrchestrator: p.sentViaOrchestrator,
+    });
+  } catch (error) {
+    console.error(
+      `[project-reports] task=${task._id} did not resume: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
 }
 
 /**
@@ -193,7 +190,8 @@ export type PersonChatRoute = "answered" | "posted" | "continue";
  * open ask, the message is the answer: the ask closes and the task's next run
  * starts with it. In a coordinator's chat, a message for teammates only stays
  * a quiet comment (`chatMessageRoute`); any other message wakes Eva.
- * `insertUserRow`: the caller has not stored the message.
+ * `userRow`: what the chat shows for the message when it is stored here (a
+ * quiet comment).
  */
 export async function routePersonChatMessage(
   ctx: MutationCtx,
@@ -201,17 +199,19 @@ export async function routePersonChatMessage(
     context: SessionChatContext;
     userId: Id<"users">;
     message: string;
-    insertUserRow: boolean;
+    userRow: Pick<
+      Doc<"messages">,
+      "content" | "attachmentStorageIds" | "annotation"
+    >;
   },
 ): Promise<PersonChatRoute> {
   const { chat, session } = params.context;
   const owner = sessionOwner(session);
   const insertUserRow = async () => {
-    if (!params.insertUserRow) return;
     await ctx.db.insert("messages", {
       parentId: chat._id,
       role: "user",
-      content: params.message,
+      ...params.userRow,
       timestamp: Date.now(),
       userId: params.userId,
     });
@@ -237,9 +237,11 @@ export async function routePersonChatMessage(
   const ask = await findOpenAsk(ctx.db, task._id);
   if (!ask || !(await canResumeAskingTask(ctx, task))) return "continue";
   await answerOpenAsk(ctx, task._id, params.userId);
-  await insertUserRow();
-  // A failed start shows on the task as a failed run (`startTaskRun`).
-  await startProjectTask(ctx, task, answerNote(ask, "a person", params.message));
+  await resumeWithAnswer(ctx, task, {
+    userId: params.userId,
+    answer: params.message,
+    note: answerNote(ask, "a person", params.message),
+  });
   return "answered";
 }
 
@@ -279,29 +281,16 @@ export const answerAskAsCoordinator = internalMutation({
     }
     const ask = open ? await answerOpenAsk(ctx, task._id, "coordinator") : null;
     if (ask) {
-      const { chat } = await ensureTaskChat(ctx, task);
-      await ctx.db.insert("messages", {
-        parentId: chat._id,
-        role: "user",
-        content: args.message,
-        timestamp: Date.now(),
+      await resumeWithAnswer(ctx, task, {
         userId,
+        answer: args.message,
+        note: answerNote(ask, "the project coordinator", args.message),
         sentViaOrchestrator: true,
       });
-      await startProjectTask(
-        ctx,
-        task,
-        answerNote(ask, "the project coordinator", args.message),
-      );
       return "answered";
     }
     const latestAsk = (
-      await ctx.db
-        .query("projectTaskReports")
-        .withIndex("by_task_and_state", (q) =>
-          q.eq("taskId", task._id).eq("state", "answered"),
-        )
-        .collect()
+      await readTaskReportsInState(ctx.db, task._id, "answered")
     )
       .filter((row) => row.kind === "ask")
       .sort((a, b) => (b.answeredAt ?? 0) - (a.answeredAt ?? 0))[0];
@@ -365,7 +354,7 @@ export const listTaskReports = authQuery({
       .query("projectTaskReports")
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
       .order("desc")
-      .collect();
+      .take(LIST_LIMIT);
     return rows.filter((row) => visible.has(String(row.taskId)));
   },
 });

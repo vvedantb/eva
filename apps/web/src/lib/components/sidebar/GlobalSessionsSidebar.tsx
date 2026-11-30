@@ -1,17 +1,10 @@
-"use client";
-
 import { useQueries } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { perRepoQueryCache, sessionListEntries } from "@eva/shared";
+import { perRepoQueryCache, sessionListEntries, ARCHIVE_LIST_MODES } from "@eva/shared";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import {
-  CenteredSpinner,
-  tokenTransition,
-  useRequestConfirm,
-} from "@vvedantb/ui";
-import { AnimatePresence, m } from "motion/react";
+import { CenteredSpinner, useRequestConfirm, TabsTransition } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
 import { LinkedSessionGroupSection } from "@/lib/components/sidebar/_components/LinkedSessionGroupSection";
 import { ListModeTabs } from "@/lib/components/ListModeTabs";
@@ -47,17 +40,11 @@ const SESSION_LIST_QUERIES = {
   archived: api.sessions.listArchived,
 } satisfies Record<SessionListMode, unknown>;
 
-/** One list query per repo for the mode, cached so `useQueries` keeps its subscriptions. */
 const sessionListQueries = perRepoQueryCache<
   (typeof SESSION_LIST_QUERIES)[SessionListMode],
   RepoRow["_id"]
 >();
 
-/**
- * One app's rows out of the `useQueries` map. A failed query is reported as an
- * `Error` value; a group treats that the same as "still loading" rather than
- * rendering a half-built list.
- */
 function listedSessions(
   result: SessionListItem[] | Error | undefined,
 ): SessionListItem[] | undefined {
@@ -73,7 +60,6 @@ export function GlobalSessionsSidebar({
   onNavigate,
 }: GlobalSessionsSidebarProps) {
   const { settings } = useSessionsSidebarSettings();
-  // Not persisted: the list opens on Active each time.
   const [listMode, setListMode] = useState<SessionListMode>("active");
   const { request: requestConfirm } = useRequestConfirm();
   const { archive } = useArchiveSession();
@@ -93,8 +79,6 @@ export function GlobalSessionsSidebar({
   const [sessionToArchive, setSessionToArchive] =
     useState<SessionArchiveTarget | null>(null);
 
-  // The only watch on the lists: the rows are handed to each group as a prop.
-  // The list mode picks active or archived rows, so linked groups form in both.
   const sessionsByRepoId = useQueries(
     sessionListQueries(
       SESSION_LIST_QUERIES[listMode],
@@ -103,7 +87,6 @@ export function GlobalSessionsSidebar({
     ),
   );
   const currentUserId = useQuery(api.auth.me, settings.onlyMine ? {} : "skip");
-  // "Only my sessions" drops a teammate's rows before any group sees them.
   const visibleSessions = (repoId: RepoRow["_id"]) => {
     const rows = listedSessions(sessionsByRepoId[repoId]);
     return settings.onlyMine
@@ -111,7 +94,6 @@ export function GlobalSessionsSidebar({
       : rows;
   };
 
-  // Linked groups and apps as one ordered list (`sessionListEntries`).
   const orderedEntries =
     repos === undefined
       ? undefined
@@ -148,71 +130,62 @@ export function GlobalSessionsSidebar({
           <ListModeTabs mode={listMode} onChange={setListMode} />
         </div>
         <div>
-          <AnimatePresence mode="wait" initial={false}>
-            <m.div
-              key={listMode}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={tokenTransition.fast}
-            >
-              {orderedEntries === undefined ? (
-                <CenteredSpinner
-                  label="Loading sessions"
-                  className="min-h-48"
-                />
-              ) : orderedEntries.length === 0 ? (
-                <div className="px-3 py-8 text-center">
-                  <p className="text-sm font-medium text-foreground">
-                    No apps yet
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Connect a codebase from Home.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {orderedEntries.map((entry) =>
-                    entry.kind === "group" ? (
-                      <LinkedSessionGroupSection
-                        key={entry._id}
-                        group={entry.group}
-                        // Linked groups start open; a toggle is remembered.
-                        open={linkedGroupOpen.storedOpen(entry._id) ?? true}
-                        onOpenChange={(open) => {
-                          linkedGroupOpen.setGroupOpen(entry._id, open);
-                        }}
-                        pathname={pathname}
-                        listMode={listMode}
-                        onNavigate={onNavigate}
-                        sessionSortOrder={settings.sessionSortOrder}
-                        sessionPreviewCount={settings.sessionPreviewCount}
-                        onRenameRequest={onRenameRequest}
-                        onArchiveRequest={onArchiveRequest}
-                      />
-                    ) : (
-                      <GlobalSessionGroup
-                        key={entry._id}
-                        repo={entry.repo}
-                        pathname={pathname}
-                        sessions={entry.sessions}
-                        open={isGroupOpen(entry.repo)}
-                        onOpenChange={(open) => {
-                          setGroupOpen(entry.repo._id, open);
-                        }}
-                        onNavigate={onNavigate}
-                        sessionSortOrder={settings.sessionSortOrder}
-                        sessionPreviewCount={settings.sessionPreviewCount}
-                        listMode={listMode}
-                        onRenameRequest={onRenameRequest}
-                        onArchiveRequest={onArchiveRequest}
-                      />
-                    ),
-                  )}
-                </div>
-              )}
-            </m.div>
-          </AnimatePresence>
+          <TabsTransition value={listMode} order={ARCHIVE_LIST_MODES}>
+            {orderedEntries === undefined ? (
+              <CenteredSpinner
+                label="Loading sessions"
+                className="min-h-48"
+              />
+            ) : orderedEntries.length === 0 ? (
+              <div className="px-3 py-8 text-center">
+                <p className="text-sm font-medium text-foreground">
+                  No apps yet
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Connect a codebase from Home.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {orderedEntries.map((entry) =>
+                  entry.kind === "group" ? (
+                    <LinkedSessionGroupSection
+                      key={entry._id}
+                      group={entry.group}
+                      open={linkedGroupOpen.storedOpen(entry._id) ?? true}
+                      onOpenChange={(open) => {
+                        linkedGroupOpen.setGroupOpen(entry._id, open);
+                      }}
+                      pathname={pathname}
+                      listMode={listMode}
+                      onNavigate={onNavigate}
+                      sessionSortOrder={settings.sessionSortOrder}
+                      sessionPreviewCount={settings.sessionPreviewCount}
+                      onRenameRequest={onRenameRequest}
+                      onArchiveRequest={onArchiveRequest}
+                    />
+                  ) : (
+                    <GlobalSessionGroup
+                      key={entry._id}
+                      repo={entry.repo}
+                      pathname={pathname}
+                      sessions={entry.sessions}
+                      open={isGroupOpen(entry.repo)}
+                      onOpenChange={(open) => {
+                        setGroupOpen(entry.repo._id, open);
+                      }}
+                      onNavigate={onNavigate}
+                      sessionSortOrder={settings.sessionSortOrder}
+                      sessionPreviewCount={settings.sessionPreviewCount}
+                      listMode={listMode}
+                      onRenameRequest={onRenameRequest}
+                      onArchiveRequest={onArchiveRequest}
+                    />
+                  ),
+                )}
+              </div>
+            )}
+          </TabsTransition>
         </div>
       </div>
 

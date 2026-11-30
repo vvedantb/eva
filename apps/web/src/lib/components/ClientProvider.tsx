@@ -1,5 +1,3 @@
-﻿"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
   useConvexAuth,
@@ -38,7 +36,6 @@ function EnsureUser() {
   return null;
 }
 
-/** Mirrors Convex auth into `convexPrefetch`, which route loaders read outside React. */
 function TrackConvexAuth() {
   const { isAuthenticated } = useConvexAuth();
   useEffect(() => {
@@ -53,29 +50,27 @@ function PresenceHeartbeat() {
   return <PresenceInner userId={userId} />;
 }
 
+const PATH_UPDATE_DEBOUNCE_MS = 400;
+
 function PresenceInner({ userId }: { userId: Id<"users"> }) {
   usePresence(api.presence, "platform", userId);
   const location = useLocation();
   const updatePath = useMutation(api.presence.updatePath);
   const lastPathRef = useRef("");
+  const path = `${location.pathname}${location.searchStr}`;
 
   useEffect(() => {
-    const path = location.pathname;
-    if (path !== lastPathRef.current) {
+    if (path === lastPathRef.current) return;
+    const timer = setTimeout(() => {
       lastPathRef.current = path;
       updatePath({ path }).catch(() => {});
-    }
-  }, [location.pathname, updatePath]);
+    }, PATH_UPDATE_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [path, updatePath]);
 
   return null;
 }
 
-/**
- * How long an unused query stays subscribed, and how many may wait. The
- * library defaults (5 min, 250) kept every full transcript a session switch
- * left behind live in memory and still receiving updates. 1 min covers a
- * quick switch back; older sessions reload their tail first.
- */
 const QUERY_CACHE_EXPIRATION_MS = 60_000;
 const QUERY_CACHE_MAX_IDLE_ENTRIES = 50;
 
@@ -110,8 +105,6 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         <Navigate to="/" />
       </Unauthenticated>
       <Authenticated>
-        {/* TooltipProvider lives in `__root`, above the layers that render
-            outside this gate. */}
         <ThemeProvider>
           {children}
           <BlurPidEffect />

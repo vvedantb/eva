@@ -20,10 +20,13 @@ import {
   openChatEntityIdsFor,
   sessionIsExecuting,
 } from "./_chat/turnProjection";
-import { listLiveSessionChats } from "./_sessionChats/helpers";
+import { findMainChat } from "./_sessionChats/helpers";
 import { requestSessionSandboxStop } from "./_sessions/sandbox";
 import { usageLimitHoldFor } from "./_queues/helpers";
 import { sessionOwner } from "./_sessions/owner";
+import { listSandboxOwnerRows } from "./_sandbox/owner";
+import { findLatestTurn } from "./_chat/turnStore";
+import { isTrackedWorkflowRunning } from "./workflowManager";
 import {
   getSandboxActivity,
   sandboxActivityRefArgs,
@@ -42,20 +45,6 @@ import {
   sandboxIdlePauseModeValidator,
 } from "./_validators/tableFields";
 
-/**
- * Idle pause: stops sandboxes nobody is using (Amp-orb style) so Vercel stops
- * billing provisioned memory for them. Pause/resume is already what Stop and
- * Start do (snapshot + resume), so the only new behaviour is *when* a stop is
- * requested.
- *
- * Gated by `appSettings.sandboxIdlePauseMode`:
- *   - `off`     — this module does nothing (default; identical to pre-feature).
- *   - `on`      — logs `[sandboxIdlePause] pause …` and requests the stop.
- *
- * The daily `sandboxAutoStop` sweep is untouched and keeps running alongside.
- */
-
-/** Upper bound on pauses per 5-minute tick so one sweep never floods the provider. */
 const MAX_PAUSES_PER_RUN = 25;
 
 const settingsShape = {
@@ -100,8 +89,6 @@ export const setSandboxIdlePauseSettings = authMutation({
     if (existing) {
       await ctx.db.patch(existing._id, patch);
     } else {
-      // The daily auto-stop fields are required on the row; mirror the
-      // defaults `getSandboxAutoStopSettings` reports when no row exists.
       await ctx.db.insert("appSettings", {
         sandboxAutoStopEnabled: false,
         sandboxAutoStopTime: "22:00",
@@ -130,7 +117,6 @@ export const switchOffInternal = internalMutation({
   },
 });
 
-/** Same cap per repo and kind as the rail's awake-sandbox counts. */
 const AWAKE_PER_REPO_LIMIT = 64;
 
 const awakeSandboxValidator = v.object({
@@ -138,17 +124,13 @@ const awakeSandboxValidator = v.object({
   entityId: v.string(),
   title: v.string(),
   repoLabel: v.string(),
-  /** App path to the session, quick task or project; absent before numId backfill. */
   href: v.optional(v.string()),
-  /** An agent turn, run or queued follow-up holds the sandbox awake. */
   busy: v.boolean(),
-  /** First name of someone with a sandbox tab open right now. */
   viewerName: v.optional(v.string()),
   lastUserActivityAt: v.number(),
   lastUserActivitySource: v.optional(sandboxActivitySourceValidator),
   lastUserName: v.optional(v.string()),
   lastAgentFinishedAt: v.optional(v.number()),
-  /** When both idle graces end; the 5-minute sweep pauses it after this. */
   idleDeadline: v.number(),
 });
 
@@ -175,8 +157,6 @@ export const listAwakeSandboxes = authQuery({
           entities.map(async (entity) => {
             const candidate = await inspectEntity(ctx, entity);
             if (!candidate) return null;
-            // A task's or project's session shows as its owner: that is the
-            // page the user opens (the session itself is hidden).
             const shown = await shownSandboxOwner(ctx, entity.doc);
             return {
               kind: shown.kind,
@@ -217,7 +197,6 @@ export const listAwakeSandboxes = authQuery({
 
 type AwakeEntity = { kind: "session"; doc: Doc<"sessions"> };
 
-/** Awake (status `active`, sandbox attached, not deleted) sessions in one repo. */
 async function awakeEntitiesInRepo(
   ctx: QueryCtx,
   repoId: Id<"githubRepos">,
@@ -233,7 +212,6 @@ async function awakeEntitiesInRepo(
     .map((doc) => ({ kind: "session" as const, doc }));
 }
 
-/** What the status page shows for a session: its owner when it has one. */
 async function shownSandboxOwner(
   ctx: QueryCtx,
   session: Doc<"sessions">,
@@ -294,7 +272,6 @@ const candidateValidator = v.object({
   status: v.optional(v.string()),
   busy: v.boolean(),
   present: v.boolean(),
-  /** A user on a sandbox tab right now; credited when presence resets the clock. */
   presentUserId: v.optional(v.id("users")),
   lastUserActivityAt: v.number(),
   lastUserActivitySource: v.optional(sandboxActivitySourceValidator),
@@ -304,20 +281,12 @@ const candidateValidator = v.object({
 
 type Candidate = Infer<typeof candidateValidator>;
 
-/**
- * True when a fresh streaming row or a queued follow-up exists for the entity.
- * A stale streaming row (see `isStreamingRowFresh`) does not count: leftover
- * rows from crashed turns or old data must not pin a sandbox awake forever.
- * Open turns, runs and workflows are the authoritative busy signals and are
- * checked separately by the callers.
- */
 async function hasPendingWork(ctx: QueryCtx, entityId: string): Promise<boolean> {
   const streaming = await ctx.db
     .query("streamingActivity")
     .withIndex("by_entity", (q) => q.eq("entityId", entityId))
     .first();
   if (streaming && isStreamingRowFresh(streaming, Date.now())) return true;
-  // A session chat's turn streams under the chat id and queues on it too.
   const parentId = ctx.db.normalizeId("sessionChats", entityId);
   if (!parentId) return false;
   const queued = await ctx.db
@@ -326,10 +295,6 @@ async function hasPendingWork(ctx: QueryCtx, entityId: string): Promise<boolean>
     .order("asc")
     .first();
   if (queued === null) return false;
-  // A queue waiting out a usage limit sends nothing for hours, so it must not
-  // keep the VM billing; its resume drain wakes the sandbox again. The raw
-  // account pick stands in for the dequeue-time resolve: a message on another
-  // account is not held, so the drain has already sent it.
   const hold = await usageLimitHoldFor(
     ctx,
     parentId,
@@ -345,23 +310,17 @@ async function inspectSession(
 ): Promise<Candidate | null> {
   const session = await ctx.db.get(sessionId);
   if (!session) return null;
-  // A session's turns, staged prompts and queues live on its chats, so any
-  // live chat with work keeps the sandbox awake.
-  const chats = await listLiveSessionChats(ctx.db, sessionId);
-  let chatBusy = false;
-  for (const chat of chats) {
-    if (chat.pendingTurn !== undefined) chatBusy = true;
-    else if (await hasPendingWork(ctx, String(chat._id))) chatBusy = true;
-    if (chatBusy) break;
-  }
+  const chat = await findMainChat(ctx.db, sessionId);
+  const chatBusy =
+    chat !== null &&
+    (chat.pendingTurn !== undefined ||
+      (await hasPendingWork(ctx, String(chat._id))));
   const busy =
     sessionIsExecuting(
       session,
       await openChatEntityIdsFor(ctx.db, sessionId),
     ) ||
     chatBusy ||
-    // Streaming rows keyed by the session itself: a session that predates
-    // chats and has not been opened (so has no Main chat row) yet.
     (await hasPendingWork(ctx, String(sessionId)));
   return await finishCandidate(
     ctx,
@@ -413,18 +372,20 @@ export const inspectCandidate = internalQuery({
 });
 
 /**
- * What Eva wants for one Vercel sandbox, judged from every entity that points
- * at it:
- *   - `unknown`  — no session owns it (another
- *                  deployment, seed prep, arena): never touch it.
- *   - `wanted`   — an owner is active/starting, busy, or has a tab open.
- *   - `stopping` — an owner is mid-stop and nothing wants the VM.
- *   - `closed`   — every owner is stopped and idle, so a running VM is a leak.
+ * What Eva wants for one Vercel sandbox, judged from every row that points at
+ * it (`listSandboxOwnerRows`):
+ *   - `unknown`  — no row owns it (another deployment, seed prep, a one-shot
+ *                  agent that stores no sandbox id): never touch it.
+ *   - `wanted`   — a session is active/starting, busy, or has a tab open; or a
+ *                  doc or automation run still needs it (`oneShotWantsSandbox`).
+ *   - `stopping` — a session is mid-stop and nothing wants the VM.
+ *   - `closed`   — nothing wants it, so a running VM is a leak.
  *
  * The Vercel SDK resumes a stopped sandbox on any exec (lazy resume), so a
  * background job that runs a command after Stop silently wakes the VM while
- * the owner row still says `closed`. Idle pause only scans `active` rows, so
- * those VMs used to bill until someone stopped them by hand.
+ * the owner row still says `closed`. Idle pause only scans `active` sessions,
+ * so the leak sweep is what stops those VMs and every idle doc or automation
+ * VM.
  */
 export type SandboxOwnerState = "unknown" | "wanted" | "stopping" | "closed";
 
@@ -442,20 +403,16 @@ async function resolveSandboxOwnerState(
   | { state: "unknown" }
   | { state: Exclude<SandboxOwnerState, "unknown">; repoId: Id<"githubRepos"> }
 > {
-  const sessions = await ctx.db
-    .query("sessions")
-    .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
-    .collect();
-  const owners = sessions.map((doc) => ({
-    repoId: doc.repoId,
-    inspect: () => inspectSession(ctx, doc._id),
-  }));
-  // The repo resolves the Vercel credentials a stop needs.
-  const repoId = owners.find((owner) => owner.repoId)?.repoId;
+  const { sessions, docs, automationRuns } = await listSandboxOwnerRows(
+    ctx.db,
+    sandboxId,
+  );
+  const oneShots = [...docs, ...automationRuns];
+  const repoId = sessions[0]?.repoId ?? oneShots[0]?.repoId;
   if (!repoId) return { state: "unknown" };
   let stopping = false;
-  for (const owner of owners) {
-    const candidate = await owner.inspect();
+  for (const session of sessions) {
+    const candidate = await inspectSession(ctx, session._id);
     if (!candidate) continue;
     if (
       candidate.status === "active" ||
@@ -467,7 +424,28 @@ async function resolveSandboxOwnerState(
     }
     if (candidate.status === "stopping") stopping = true;
   }
+  if (oneShots.length > 0) {
+    const { afterAgentMs } = resolveIdleThresholds(
+      await ctx.db.query("appSettings").first(),
+    );
+    for (const owner of oneShots) {
+      if (await oneShotWantsSandbox(ctx, owner, afterAgentMs)) {
+        return { state: "wanted", repoId };
+      }
+    }
+  }
   return { state: stopping ? "stopping" : "closed", repoId };
+}
+
+async function oneShotWantsSandbox(
+  ctx: QueryCtx,
+  owner: Doc<"docs"> | Doc<"automationRuns">,
+  afterAgentMs: number,
+): Promise<boolean> {
+  if (await isTrackedWorkflowRunning(ctx, owner.activeWorkflowId)) return true;
+  const turn = await findLatestTurn(ctx, owner._id);
+  if (turn === null) return false;
+  return turn.open || (turn.finishedAt ?? 0) + afterAgentMs > Date.now();
 }
 
 /** Internal: owner state for one sandbox. Background jobs check it before exec. */
@@ -542,8 +520,6 @@ export const run = internalAction({
     let busy = 0;
     let present = 0;
     let paused = 0;
-    // Inspect each sandbox just before deciding on it: `pause` re-checks only
-    // status and busy, so a batched read could act on stale presence.
     for (const ref of refs) {
       const candidate = await ctx.runQuery(
         internal.sandboxIdlePause.inspectCandidate,
@@ -552,8 +528,6 @@ export const run = internalAction({
       if (!candidate) continue;
       if (candidate.present) {
         present += 1;
-        // Presence is an interaction: restart the grace from now so the
-        // sandbox outlives the tab by the configured window, not by zero.
         await ctx.runMutation(internal._sandbox.activity.touchUser, {
           ...ref,
           source: "viewing",

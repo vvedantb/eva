@@ -1,20 +1,18 @@
 import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { Message, MessageContent, ProviderIcon } from "@vvedantb/ui";
+import {
+  cn,
+  Message,
+  MessageContent,
+  ProviderIcon,
+} from "@vvedantb/ui";
 import { useAppScheme, Reveal } from "../../_components/DeckPrimitives";
 
-/** What the one person types. Short enough to sit on a single line. */
 const MESSAGES: readonly string[] = [
   "Ship the referral export fix",
   "Review overnight bug reports",
   "Draft the September changelog",
 ];
 
-/**
- * The composer bottom row: the app's compact prompt pill plus the muted bar
- * that carries the model picker. Static copies of `ChatComposer`'s markup —
- * the real components need a Convex repo, a draft and a submit handler.
- */
 function EvaComposer() {
   return (
     <div className="p-3">
@@ -26,7 +24,7 @@ function EvaComposer() {
           <IconArrowUp className="size-4" />
         </span>
       </div>
-      <div className="mx-auto flex w-[calc(100%-1.5rem)] items-center gap-0.5 rounded-b-surface bg-muted/70 px-2 py-0.5">
+      <div className="mx-auto flex w-[calc(100%-1.5rem)] items-center gap-0.5 rounded-b-surface bg-surface-secondary/70 px-2 py-0.5">
         <div className="ml-auto flex h-7 items-center gap-1.5 px-2 text-xs text-muted-foreground">
           <ProviderIcon provider="claude" size={14} />
           <span>Fable 5.1</span>

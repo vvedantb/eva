@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex/react";
 import { api } from "@eva/backend";
 
@@ -10,17 +8,16 @@ export function useSimpleView(): boolean {
 }
 
 const SIMPLE_VIEW_SANDBOX_TABS = new Set([
-  // A project task's Details (TaskDetailsPane): its prompt and properties.
-  "task-details",
   "preview",
   "browser",
+  "task-preview",
+  "task-browser",
   "prd",
   "designs",
   "artifacts",
   "documents",
 ]);
 
-/** Shown only with the `workspaceTabs` experimental flag. */
 const WORKSPACE_SANDBOX_TABS = new Set(["editor", "computer", "files"]);
 
 type SandboxTabFlags = { simpleView: boolean; workspaceTabs: boolean };

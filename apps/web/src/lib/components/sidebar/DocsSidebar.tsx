@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useEffect, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
@@ -109,12 +107,10 @@ export function DocsSidebar({
   }, [createRequestId]);
   /* eslint-enable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
 
-  // PR recaps live under Reviews now — Documents is non-recap only.
   const filteredDocs = docs
     ? docs.filter((doc) => doc.kind !== "pr-recap")
     : [];
 
-  /** Opens a just-created doc in the viewer and closes the dialog. */
   const finishCreate = (
     created: Awaited<ReturnType<typeof createDoc>>,
   ): boolean => {
@@ -210,9 +206,6 @@ export function DocsSidebar({
     target: { id: Id<"docs">; title: string } | null = docToDelete,
   ) => {
     if (!target) return;
-    // Resolved before the try (it needs no await, and the guard above already
-    // proves target): React Compiler bails on the whole file when a
-    // conditional or logical expression sits inside a try/catch.
     const docToDeleteSegment = docs?.find((d) => d._id === target.id);
     const deletePathSegment = docToDeleteSegment
       ? entityPathSegment(docToDeleteSegment)
@@ -326,8 +319,6 @@ export function DocsSidebar({
                       chatSourceRoute(doc.source, "documents") ? (
                         <ContextMenuItem
                           onClick={() => {
-                            // The guard above narrows the JSX, not this
-                            // callback, so the source is re-checked here.
                             if (!doc.source) return;
                             const route = chatSourceRoute(
                               doc.source,
@@ -389,7 +380,7 @@ export function DocsSidebar({
         extra={
           <button
             type="button"
-            className="flex w-full items-center gap-2 rounded-control border border-border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+            className="flex w-full items-center gap-2 rounded-control border border-border bg-surface-secondary/40 px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-surface-secondary/60 hover:text-foreground"
             onClick={() => setShowUploadSection(true)}
           >
             <IconUpload size={14} />

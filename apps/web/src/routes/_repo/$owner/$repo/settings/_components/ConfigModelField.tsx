@@ -1,9 +1,7 @@
-"use client";
-
 import type { AIModel, StoredModelTraits } from "@eva/backend";
 import type { useAvailableAiModels } from "@/lib/hooks/useAvailableAiModels";
 import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
-import { SettingsField } from "@vvedantb/ui";
+import { buttonVariants, SettingsField } from "@vvedantb/ui";
 
 type ModelFieldState = Pick<
   ReturnType<typeof useAvailableAiModels>,
@@ -34,7 +32,11 @@ export function ConfigModelField({
         onValueChange={onValueChange}
         traits={traits}
         onTraitsChange={onTraitsChange}
-        className="h-9 min-w-0 w-full rounded-control border border-input px-3.5 text-sm font-normal text-foreground hover:bg-muted hover:text-foreground"
+        className={buttonVariants({
+          variant: "outline",
+          shape: "rounded",
+          className: "h-9 w-full min-w-0 justify-start text-sm [&>span]:flex-1",
+        })}
       />
     </SettingsField>
   );

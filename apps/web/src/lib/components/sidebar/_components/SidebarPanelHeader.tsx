@@ -1,12 +1,10 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { m } from "motion/react";
 import { IconChevronLeft, IconX } from "@tabler/icons-react";
 import { RepoLogo } from "@/lib/components/RepoLogo";
-import { cn } from "@eva/ui";
-import { Button, tokenTransition } from "@vvedantb/ui";
+import { cn, Button, tokenTransition } from "@vvedantb/ui";
 import { AutomationsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/AutomationsSidebarOptionsMenu";
+import { SidebarPinButton } from "@/lib/components/sidebar/_components/SidebarPinButton";
 import { SessionsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/SessionsSidebarOptionsMenu";
 import { type ContextSidebarMode } from "@/lib/components/sidebar/contextSidebarModes";
 import {
@@ -50,16 +48,11 @@ export function SidebarPanelHeader({
     <div
       className={cn(
         "relative flex items-center overflow-hidden",
-        // Repo identity keeps a reserved tall slot so team art
-        // resolving later does not shift the nav list (CLS). 128px: the
-        // inset banner then ends near the rail's first track.
         isSourceListHeader ? "px-2 pt-3" : "h-32 px-3",
       )}
     >
       {teamBackgroundUrl && !showContextSidebar && !isFlatPanel ? (
-        // Inset and rounded like the rail tracks: the top lines up with the
-        // rail's first track (12px); ~8px gap to the rail track and the edge.
-        <div className="absolute top-3 right-2 bottom-0 left-1 overflow-hidden rounded-t-surface">
+        <div className="absolute inset-0 overflow-hidden" aria-hidden>
           <img
             src={teamBackgroundUrl}
             alt=""
@@ -120,8 +113,6 @@ function FlatPanelHeaderContent({
 }) {
   return (
     <>
-      {/* Lines the title up with nav row icons: nav px-2 + row
-          px-4, or the Sessions grid's tighter px-2.5. */}
       <span
         className={cn(
           "min-w-0 flex-1 truncate text-base font-semibold tracking-[-0.02em] text-sidebar-primary",
@@ -135,6 +126,7 @@ function FlatPanelHeaderContent({
         {flags.showGlobalAutomationsPanel ? (
           <AutomationsSidebarOptionsMenu />
         ) : null}
+        <SidebarPinButton />
         <Button
           shape="rounded"
           size="icon-sm"
@@ -180,6 +172,7 @@ function ContextPanelHeaderContent({
       </span>
       <div className="relative z-10 ml-auto flex shrink-0 items-center">
         {headerAction}
+        <SidebarPinButton />
         <Button
           shape="rounded"
           size="icon-sm"
@@ -221,12 +214,11 @@ function RepoIdentityHeaderContent({
                 : repoName
           }
         >
-          {/* Always reserve the logo slot so late logoUrl does not reflow the title. */}
           <RepoLogo
             logoUrl={repoLogoUrl}
             size={28}
             fallback={
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-sm font-semibold text-muted-foreground">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-surface-secondary text-sm font-semibold text-muted-foreground">
                 {(repo ? repoDisplayLabel(repo) : (repoName ?? "?"))
                   .charAt(0)
                   .toUpperCase()}
@@ -243,6 +235,7 @@ function RepoIdentityHeaderContent({
         </div>
       ) : null}
 
+      <SidebarPinButton />
       <Button
         shape="rounded"
         size="icon"

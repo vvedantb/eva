@@ -6,15 +6,8 @@ import schema from "../convex/schema";
 import { ensureMainChat } from "../convex/_sessionChats/helpers";
 import { modules } from "./_helpers/convexModules";
 
-/**
- * Heavy sessions hold transcripts over the 16 MiB per-function read limit.
- * The Main chat backfill moves them in bounded pages across mutations, runs
- * sessions one at a time, and costs little on a rerun.
- */
-
 const TIMEOUT_MS = 30_000;
 
-/** ~0.9 MB per message, so a few of them exceed one 2 MiB page. */
 const BIG_CONTENT = "x".repeat(900_000);
 const HEAVY_MESSAGES = 6;
 
@@ -50,11 +43,6 @@ async function fixture() {
         userId,
         createdAt: 1,
       });
-      await ctx.db.insert("sessionDaemonStates", {
-        sessionId,
-        repoId,
-        userId,
-      });
       return sessionId;
     };
     const lightSessionId = await insertSession("Light", 2);
@@ -84,16 +72,11 @@ async function fixture() {
         .query("queuedMessages")
         .withIndex("by_parent_and_order", (q) => q.eq("parentId", sessionId))
         .collect();
-      const daemonStates = await ctx.db
-        .query("sessionDaemonStates")
-        .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-        .collect();
       return {
         chats: chats.length,
         legacyMessages: legacyMessages.length,
         chatMessages: chatMessages.length,
         legacyQueued: legacyQueued.length,
-        daemonStates: daemonStates.length,
       };
     });
 
@@ -118,7 +101,6 @@ describe("backfillSessionChats", () => {
       expect(state.chats).toBe(1);
       expect(state.chatMessages).toBeGreaterThan(0);
       expect(state.legacyMessages).toBeGreaterThan(0);
-      expect(state.daemonStates).toBe(1);
     },
     TIMEOUT_MS,
   );
@@ -143,7 +125,6 @@ describe("backfillSessionChats", () => {
           legacyMessages: 0,
           chatMessages: messages,
           legacyQueued: 0,
-          daemonStates: 0,
         });
       }
 

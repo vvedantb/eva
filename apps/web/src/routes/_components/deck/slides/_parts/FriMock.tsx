@@ -1,12 +1,11 @@
 import type { CSSProperties, ReactNode } from "react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 
 const DOTS = ["red", "amber", "green"];
 
 interface FriWindowProps {
   label?: ReactNode;
-  /** Sits at the right of the title bar: device buttons, counters, chips. */
   trailing?: ReactNode;
   children: ReactNode;
   className?: string;

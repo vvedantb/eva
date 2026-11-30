@@ -1,8 +1,5 @@
-"use client";
-
-import type { RefCallback } from "react";
-import { cn } from "@eva/ui";
-import { Sidebar } from "@vvedantb/ui";
+import { cn, Sidebar } from "@vvedantb/ui";
+import { type RefCallback } from "react";
 import { OnlineTeamAvatars } from "@/lib/components/sidebar/TeamMembers";
 import { ContextSidebarHeaderActionProvider } from "@/lib/components/sidebar/ContextSidebarHeaderAction";
 import { SidebarPanelBody } from "@/lib/components/sidebar/_components/SidebarPanelBody";
@@ -30,7 +27,8 @@ interface SidebarPanelProps {
 
 /**
  * Secondary sidebar column next to the rail: header, nav list, footer. The
- * package `Sidebar.Panel` owns the layout and hides it when collapsed on desktop.
+ * package `Sidebar.Panel` owns the layout: on desktop it floats as a card with
+ * a dock arrow at its rail tile, and it hides when unpinned until hovered.
  */
 export function SidebarPanel({
   panelKey,
@@ -48,9 +46,7 @@ export function SidebarPanel({
   const { repoBasePath, repoName, appName, isRepoRoute } = route;
   const { showGlobalSessionsPanel, showGlobalAutomationsPanel } = flags;
   return (
-    // No edge line: the panel shares the page tone, and the gap to the
-    // content divides them, as on the rail (docs/eva-ui.md).
-    <Sidebar.Panel className="vt-panel bg-sidebar">
+    <Sidebar.Panel className="vt-panel max-md:bg-sidebar [&_[data-dock-arrow]]:bg-sidebar [&_[data-sidebar-card]]:bg-sidebar">
       <ContextSidebarHeaderActionProvider key={panelKey}>
         {(headerAction) => (
           <>
@@ -59,17 +55,15 @@ export function SidebarPanel({
               flags={flags}
               contextSidebarMode={contextSidebarMode}
               headerAction={headerAction}
-              teamBackgroundUrl={teamBackgroundUrl}
               repo={repo}
               repoName={repoName}
               appName={appName}
               repoLogoUrl={repoLogoUrl}
+              teamBackgroundUrl={teamBackgroundUrl}
               onClose={onNavigate}
               onBackToMain={() => setContextSidebarMode("main")}
             />
 
-            {/* `max-md:overscroll-y-contain`: below `md` this is a drawer over
-                the page, and a scroll past its end moved the page behind. */}
             <nav
               ref={scrollRef}
               className={cn(
@@ -97,7 +91,6 @@ export function SidebarPanel({
               </div>
             </nav>
 
-            {/* Footer shows online teammates only. */}
             {showGlobalSessionsPanel ||
             showGlobalAutomationsPanel ||
             (isRepoRoute && repoBasePath) ? (

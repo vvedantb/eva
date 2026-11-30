@@ -3,7 +3,7 @@
 Android companion app for Eva. It tells you when an agent needs your input or someone mentions you, and lets you answer and reply from your phone. It is not a copy of the web app.
 
 - Android only. Distribution is by sideloaded APK from GitHub Releases (see [RELEASE.md](RELEASE.md)). Eva is not in V Store. The code is cross-platform; iOS needs a paid Apple developer account for installs and push.
-- Expo SDK 57 (React Native 0.86), Expo Router, NativeWind, Clerk. UI from `@vvedantb/native-ui` (pinned to a git commit, see below): `/auth` (sign-in), `/tab-bar` (floating tabs), `/ai` (chat parts), `/layout`, `/primitives`, `/toast`.
+- Expo SDK 58 (React Native 0.88), Expo Router, NativeWind, Clerk. UI from `@vvedantb/native-ui` (pinned to a git commit, see below): `/auth` (sign-in), `/tab-bar` (floating tabs), `/ai` (chat parts), `/layout`, `/primitives`, `/toast`.
 - Data comes live from the same Convex deployment as the web app, through `api` from `@eva/backend`.
 
 ## What it does
@@ -12,7 +12,7 @@ Android companion app for Eva. It tells you when an agent needs your input or so
 | --- | --- |
 | Inbox | `notifications.list`. Tap opens the chat (`chatTarget`), or the web page for docs and comments. |
 | Sessions | `mobile.listChats`: recent open sessions across every repo you can access. A help-circle marks a session waiting on your answer. |
-| Chat | `mobile.getChat`, `messages.listByParent`, `turns.getChatStatus`, `pendingQuestions.getActive`. Agent questions dock in place of the composer. Session chats reply with `sessionWorkflow.enqueueMessage`; quick tasks and projects are read-only, with "Open on web". |
+| Chat | `chats.get`, `messages.listByParent`, `turns.getChatStatus`, `pendingQuestions.getActive`. Agent questions dock in place of the composer. Every chat (session, quick task, project) replies with `chats.send`, stops with `chats.stop` and picks a model with `chats.setModel`, as the web. |
 | Settings | Account and sign out. Sign-out removes this phone's push token. |
 
 Push (see `packages/backend/convex/push.ts`) goes out for:

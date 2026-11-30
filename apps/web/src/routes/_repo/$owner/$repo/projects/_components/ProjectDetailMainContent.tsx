@@ -14,13 +14,10 @@ interface ProjectDetailMainContentProps {
   projectId: Id<"projects">;
   project: ProjectDetailProject;
   mainTab: ProjectMainTab;
-  /** The coordinator: its chat and rail (Tasks first). */
   coordinatorContent: ReactNode;
   basePath: string;
-  /** A task is open (`$taskNumId`): it replaces the coordinator. */
   isTaskOpen: boolean;
   selectedTaskId?: Id<"agentTasks">;
-  /** Resolve status of selectedTaskId's numId; undefined when no task is selected. */
   selectedTaskStatus?: EntityResolveStatus;
 }
 
@@ -64,6 +61,7 @@ export function ProjectDetailMainContent({
             title={project.title}
             description={project.description}
             readOnly={project.archivedAt !== undefined}
+            projectHref={projectHref}
             documentsHref={
               projectSegment
                 ? `${projectHref}/sandbox/documents`

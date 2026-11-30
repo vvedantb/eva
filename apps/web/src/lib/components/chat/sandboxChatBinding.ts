@@ -1,10 +1,11 @@
-"use client";
-
 import { useChatTranscript } from "@/lib/hooks/useChatTranscript";
+import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import {
+  api,
   type AIModel,
   type Id,
   type ModelTraitsExecutionArgs,
+  type PrOwnerRef,
   type StoredModelTraits,
 } from "@eva/backend";
 import type { ModelAccount } from "@vvedantb/ui";
@@ -21,25 +22,23 @@ import {
   type SandboxTurnPorts,
   type SandboxTurnSettings,
 } from "./sandboxChatTurn";
-import { useChatTurnStatus } from "./useChatTurnOpen";
 
 /**
  * Everything that differs between the chats on the shared sandbox panel: a
- * quick task (its owned session's Main chat), a project task or a project.
- * Each builds one (`useTaskChatBinding`, `useProjectChatBinding`); the shared
- * panel and annotation send do the rest.
+ * session's chat, a quick task (its owned session's Main chat), a project
+ * task or a project. Each builds one (`useSessionChatBinding`,
+ * `useTaskChatBinding`, `useProjectChatBinding`); the shared panel and
+ * annotation send do the rest.
  */
 export interface SandboxChatBinding {
-  /** The owner's chat on its session; undefined until the session exists. */
   entity: ChatEntityRef | undefined;
-  /** What the chat speaks for, for copy. */
-  ownerLabel: "task" | "project";
-  /** The entity's live doc; undefined while it loads. */
+  ownerLabel: "session" | "task" | "project";
+  prOwner: PrOwnerRef;
+  active: boolean;
   doc:
     | (SandboxChatOwnerDoc & { title: string; sandboxBranch?: string })
     | null
     | undefined;
-  /** The branch Eva booted the sandbox on, when the entity pins one. */
   intendedBranch?: string;
   model: AIModel;
   setModel: (model: AIModel) => void;
@@ -47,20 +46,14 @@ export interface SandboxChatBinding {
   displayTraits: NonNullable<ChatModelPicker["displayTraits"]>;
   executionTraits: ModelTraitsExecutionArgs;
   onTraitsChange: (partial: Partial<StoredModelTraits>) => void;
-  /** The sticky account; null = Team. */
-  providerAccountId: Id<"userProviderAccounts"> | null;
-  /**
-   * The owner's accounts: the chat runs on the owner's credentials whoever
-   * sends, so any viewer picks from these (as in a session chat).
-   */
+  providerAccountId: Id<"userProviderAccounts"> | null | undefined;
   accounts: ReadonlyArray<ModelAccount>;
   resolveAccountId: (
     id: string | null,
   ) => Id<"userProviderAccounts"> | undefined;
-  persistAccount: (id: Id<"userProviderAccounts"> | null) => Promise<unknown>;
-  prewarm: () => Promise<unknown>;
+  switchProviderAccount: (id: Id<"userProviderAccounts"> | null) => Promise<void>;
+  isSwitchingAccount: boolean;
   ports: SandboxTurnPorts;
-  /** Stops whatever turn owns the chat bubble. */
   cancel: () => Promise<null>;
 }
 
@@ -72,8 +65,36 @@ export function sandboxTurnSettings(
     model: binding.model,
     effortLevel: binding.displayTraits.effortLevel,
     executionTraits: binding.executionTraits,
-    providerAccountId: binding.resolveAccountId(binding.providerAccountId),
+    providerAccountId: binding.resolveAccountId(
+      binding.providerAccountId ?? null,
+    ),
   };
+}
+
+/**
+ * The chat's settings for a new session made from it (a fork, or a plan
+ * implemented in a new session): same model, traits and account.
+ */
+export function newSessionSettings(binding: SandboxChatBinding) {
+  return {
+    model: binding.model,
+    ...binding.executionTraits,
+    reasoningLevel: binding.displayTraits.effortLevel,
+    thinkingEnabled: binding.displayTraits.thinkingEnabled,
+    use1mContext: binding.displayTraits.use1mContext,
+    fastMode: binding.displayTraits.fastMode,
+    providerAccountId:
+      binding.resolveAccountId(binding.providerAccountId ?? null) ?? null,
+  };
+}
+
+/** The usage chip's account name; a loading chat is not called Team. */
+export function usageAccountLabel(binding: SandboxChatBinding): string {
+  if (binding.providerAccountId === null) return "Team";
+  return (
+    binding.accounts.find((account) => account.id === binding.providerAccountId)
+      ?.label ?? "Selected account"
+  );
 }
 
 /**
@@ -82,8 +103,12 @@ export function sandboxTurnSettings(
  */
 export function useSandboxChatTranscript(binding: SandboxChatBinding) {
   const { parentId } = sandboxChatKeys(binding.entity);
-  const status = useChatTurnStatus(parentId);
-  const messages = useChatTranscript(parentId ?? "skip");
+  const live = binding.active ? parentId : undefined;
+  const status = useHeldQuery(
+    api.turns.getChatStatus,
+    live ? { entityId: live } : "skip",
+  );
+  const messages = useChatTranscript(live ?? "skip");
   const isExecuting = isChatTurnExecuting({ status, messages });
   return { messages, isExecuting };
 }

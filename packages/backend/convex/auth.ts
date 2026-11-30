@@ -15,6 +15,7 @@ import { getCurrentUserId, userAuth } from "./_auth/currentUser";
 import { resolveExperimentalFlags } from "./_auth/experimentalFlags";
 import type { ExperimentalFlagKey } from "./_auth/experimentalFlags";
 import type { Doc } from "./_generated/dataModel";
+import { resolveNotificationPrefs } from "@eva/shared/notificationRouting";
 
 /** Returns the Clerk ID for a given user, or null if the user doesn't exist. */
 export const getUserClerkId = internalQuery({
@@ -92,8 +93,6 @@ export const ensureUserExists = mutation({
       throw new Error("Clerk user ID is required");
     }
 
-    // Only the claims the token carries. Sandbox VM and MCP tokens hold `sub`
-    // alone, so an absent claim must never overwrite a stored email or name.
     const profile: Partial<Pick<Doc<"users">, ProfileField>> = {
       ...(email ? { email } : {}),
       ...(typeof identity.firstName === "string"
@@ -126,20 +125,6 @@ export const ensureUserExists = mutation({
       };
     }
 
-    // No record for this Clerk ID. Before creating one, check whether this
-    // person already exists under a stale Clerk ID from a different Clerk
-    // instance — copying a prod snapshot into dev carries prod's Clerk IDs,
-    // which never match the dev instance's IDs for the same human. Rebinding
-    // the existing record beats stranding its data behind an orphaned ID.
-    //
-    // Email is the only identifier shared across instances. Clerk keeps
-    // addresses unique per instance, so within one instance this can only fire
-    // after an account is deleted and recreated, where reclaiming the record is
-    // also what you want.
-    //
-    // Only a verified address may claim a record: otherwise anyone who signs up
-    // with an existing user's address unverified would take over their account.
-    // Unverified callers get a fresh record below instead.
     if (email && identity.emailVerified === true) {
       const userWithSameEmail = await ctx.db
         .query("users")
@@ -195,25 +180,33 @@ export const setTheme = authMutation({
   },
 });
 
-/**
- * Returns whether the current user has opted in to email notifications
- * (daily summary + weekly changelog). Defaults to false (opt-in).
- */
-export const getEmailNotificationsEnabled = authQuery({
+/** The current user's email and push choices, defaults filled in. */
+export const getNotificationPrefs = authQuery({
   args: {},
-  returns: v.boolean(),
+  returns: v.object({
+    email: v.boolean(),
+    push: v.boolean(),
+    productUpdates: v.boolean(),
+  }),
   handler: async (ctx) => {
     const user = await ctx.db.get(ctx.userId);
-    return user?.emailNotificationsEnabled ?? false;
+    return resolveNotificationPrefs(user?.notificationPrefs);
   },
 });
 
-/** Updates the current user's email notification opt-in preference. */
-export const setEmailNotificationsEnabled = authMutation({
-  args: { enabled: v.boolean() },
+/** Sets the given notification choices; a missing key keeps its value. */
+export const setNotificationPrefs = authMutation({
+  args: {
+    email: v.optional(v.boolean()),
+    push: v.optional(v.boolean()),
+    productUpdates: v.optional(v.boolean()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await ctx.db.patch(ctx.userId, { emailNotificationsEnabled: args.enabled });
+    const user = await ctx.db.get(ctx.userId);
+    await ctx.db.patch(ctx.userId, {
+      notificationPrefs: { ...user?.notificationPrefs, ...args },
+    });
     return null;
   },
 });
@@ -287,8 +280,6 @@ export const setShortcutOverride = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    // The id vocabulary is derived from SHORTCUT_DEFS rather than repeated as a
-    // validator union, so the check happens here instead of in `args`.
     if (!isShortcutId(args.id)) {
       throw new Error(`Unknown shortcut id: ${args.id}`);
     }

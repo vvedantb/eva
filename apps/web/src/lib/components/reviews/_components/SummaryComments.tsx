@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useLocalStorage } from "usehooks-ts";
 import {
@@ -20,7 +18,6 @@ import {
 } from "@eva/shared";
 import { SummarySection } from "./SummarySection";
 
-/** What a first render carries; the recent remarks are the ones worth arriving for. */
 const COMMENT_PAGE = 10;
 
 /**
@@ -119,8 +116,6 @@ function CommentEntry({ comment }: { comment: SummaryComment }) {
     />
   );
 }
-
-/** Bot remarks, folded behind one row naming who wrote them and when. */
 function BotGroup({ comments }: { comments: readonly SummaryComment[] }) {
   const authors = [
     ...new Map(
@@ -130,7 +125,7 @@ function BotGroup({ comments }: { comments: readonly SummaryComment[] }) {
   const latest = comments[0]?.at ?? null;
   return (
     <Collapsible className="overflow-hidden rounded-lg bg-card">
-      <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/40">
+      <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-secondary/40">
         <span className="flex shrink-0 -space-x-1.5">
           {authors.slice(0, 3).map((author) => (
             <span

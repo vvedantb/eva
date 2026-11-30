@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import {
@@ -37,7 +35,6 @@ export function SessionArtifactsPanel({ source }: { source: ChatSourceArg }) {
     >
       <ArtifactList
         artifacts={artifacts ?? []}
-        // A project rolls up its child tasks' rows: name the task that made each.
         showSource={source.kind === "project" ? "task" : false}
         compact
         onOpen={open}

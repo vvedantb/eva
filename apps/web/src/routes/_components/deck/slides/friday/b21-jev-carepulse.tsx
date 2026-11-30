@@ -6,7 +6,7 @@ import {
   IconSend,
 } from "@tabler/icons-react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import {
   useAppScheme,
   Accent,
@@ -32,7 +32,6 @@ import { Fri2Chip } from "../_parts/Fri2Chip";
 const TYPE = 1;
 const GUARD = 2;
 
-/** Seconds per typed character, and when the flag lands after the last one. */
 const CHAR = 0.028;
 const TYPE_START = 0.45;
 
@@ -42,15 +41,10 @@ const H = 380;
 
 interface Field {
   label: string;
-  /** Placeholder text only. The flagged line is invented and identifies no one. */
   text: string;
   score: number;
 }
 
-/**
- * Three free-text fields from the referral form. Two are already filled and
- * checked; the broker types the middle one live.
- */
 const FIELDS: readonly Field[] = [
   {
     label: "Summary of care needs",
@@ -70,14 +64,9 @@ const FIELDS: readonly Field[] = [
 ];
 
 const TYPED = 1;
-/**
- * The flag line, 50%, is our own assumption (carepulse-ts pull request 2487,
- * merged 14 October 2026). Field scores here are illustrative, not real calls.
- */
 const LINE = 50;
 
 const typedText = FIELDS[TYPED]?.text ?? "";
-/** The flag lands just after the last character. */
 const FLAG_AT = TYPE_START + typedText.length * CHAR + 0.25;
 
 interface Guard {
@@ -103,7 +92,6 @@ const GLOW = [
   { x: FORM_W + 220, y: H / 2, size: 620 },
 ];
 
-/** A blinking caret: at the start while empty, at the end once typed. */
 function Caret({ shown, delay }: { shown: boolean; delay: number }) {
   return (
     <m.span
@@ -125,10 +113,6 @@ function Caret({ shown, delay }: { shown: boolean; delay: number }) {
   );
 }
 
-/**
- * The broker's typing, one character at a time. Untyped characters are
- * invisible but keep their width, so there is no caret while typing.
- */
 function TypedText({ typing }: { typing: boolean }) {
   return (
     <span>
@@ -155,8 +139,6 @@ function FieldRow({ field, index }: { field: Field; index: number }) {
   const step = useDeckStep();
   const live = index === TYPED;
   const typing = step >= TYPE;
-  // The filled fields were checked before the slide; the typed one is
-  // checked the moment typing stops.
   const scored = live ? typing : true;
   const flagged = live && typing;
   const at = live && step === TYPE ? FLAG_AT : 0.6 + index * 0.2;
@@ -171,7 +153,7 @@ function FieldRow({ field, index }: { field: Field; index: number }) {
             "rounded-full px-2 py-0.5 font-medium tabular-nums",
             above
               ? "bg-status-progress-bg text-status-progress"
-              : "bg-muted text-muted-foreground",
+              : "bg-surface-secondary text-muted-foreground",
           )}
           initial={{ opacity: 0, scale: 0.8 }}
           animate={
@@ -245,7 +227,7 @@ function ReferralForm() {
           Post a referral
         </span>
         <span className="text-xs text-muted-foreground">Step 2 of 4</span>
-        <span className="rounded-full bg-muted px-2.5 py-0.5 text-2xs text-muted-foreground">
+        <span className="rounded-full bg-surface-secondary px-2.5 py-0.5 text-2xs text-muted-foreground">
           CarePulse
         </span>
         <m.span
@@ -270,7 +252,6 @@ function ReferralForm() {
   );
 }
 
-/** The one question asked of every field, beside the form. */
 function Question() {
   const step = useDeckStep();
   const asked = step >= TYPE;
@@ -281,7 +262,6 @@ function Question() {
       className="absolute top-0 flex flex-col gap-4"
       style={{ left: FORM_W + 40, width: W - FORM_W - 40 }}
     >
-      {/* Jev's tile from the slide before grows into this card. */}
       <m.div
         layoutId={SHARED.jev}
         className="rounded-[22px] p-5 ring-1 ring-white/10 ring-inset"

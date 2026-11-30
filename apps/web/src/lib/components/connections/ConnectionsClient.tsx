@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useAction, useMutation } from "convex/react";
@@ -41,7 +39,6 @@ function sourceBadge(source: ConnectorStatus["source"]): {
 }
 
 interface ConnectionsClientProps {
-  /** Test / screenshot override. Omit in production. */
   statusesOverride?: ReadonlyArray<ConnectorStatus>;
 }
 

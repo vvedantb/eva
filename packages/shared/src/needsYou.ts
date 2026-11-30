@@ -1,17 +1,10 @@
 import type { NeedsYouReason } from "./projectStatus";
-
-/**
- * The Inbox's "Needs you" view: work that waits for a person, across
- * projects, quick tasks and sessions. Derived from live state, never from a
- * read flag: a row leaves the list when someone acts on it. The backend query
- * (`needsYou.list`) builds the rows; web and phone group and label them here.
- */
+import { ownerLabel } from "./chatSourceLabel";
 
 /** The Needs you groups, in their on-screen order. */
 export const NEEDS_YOU_GROUPS = [
   "question",
   "review",
-  "triage",
   "failed",
 ] as const;
 export type NeedsYouGroup = (typeof NEEDS_YOU_GROUPS)[number];
@@ -19,7 +12,6 @@ export type NeedsYouGroup = (typeof NEEDS_YOU_GROUPS)[number];
 export const NEEDS_YOU_GROUP_LABELS: Record<NeedsYouGroup, string> = {
   question: "Questions",
   review: "To review",
-  triage: "Triage",
   failed: "Failed",
 };
 
@@ -35,8 +27,6 @@ export function needsYouGroupForProjectTask(
       return "question";
     case "review":
       return "review";
-    case "approve":
-      return "triage";
     case "failed":
       return "failed";
     default:
@@ -44,7 +34,6 @@ export function needsYouGroupForProjectTask(
   }
 }
 
-/** Quick task statuses that mean "the work is done, its PR waits for a person". */
 const QUICK_TASK_REVIEW_STATUSES: ReadonlySet<string> = new Set([
   "code_review",
   "business_review",
@@ -81,7 +70,7 @@ export function needsYouSourceLabel(row: {
   if (row.source === "project") {
     return row.projectTitle ? `Project · ${row.projectTitle}` : "Project";
   }
-  return row.source === "quick_task" ? "Quick task" : "Session";
+  return ownerLabel(row.source);
 }
 
 /**

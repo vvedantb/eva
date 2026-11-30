@@ -1,12 +1,11 @@
-"use client";
-
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { archiveCopy } from "@eva/shared";
 import { patchLoadedQuery } from "@vvedantb/server";
 import { useMutation } from "convex/react";
 import { useState } from "react";
-import { toast, ConfirmDialog } from "@vvedantb/ui";
+import { ConfirmDialog } from "@vvedantb/ui";
+import { undoToast } from "@/lib/utils/undoToast";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 
@@ -39,21 +38,17 @@ export function useTaskArchive() {
       () => mutationError(copy.unarchiveFailed, "task-unarchive"),
     );
   };
-
-  /** Resolves `true` once archived; `false` after the error toast. */
   const archive = (ids: ReadonlyArray<Id<"agentTasks">>) => {
     const copy = archiveCopy("task", ids.length);
     return Promise.all(ids.map((id) => archiveTask({ id }))).then(
       () => {
-        toast.success(copy.archived, {
-          id: "task-archive",
-          action: {
-            label: "Undo",
-            onClick: () => {
-              void unarchive(ids);
-            },
+        undoToast(
+          copy.archived,
+          () => {
+            void unarchive(ids);
           },
-        });
+          { id: "task-archive" },
+        );
         return true;
       },
       () => {
@@ -69,7 +64,6 @@ export function useTaskArchive() {
 interface ArchiveTaskDialogProps {
   open: boolean;
   onClose: () => void;
-  /** After a successful archive, once the dialog has closed. */
   onDone?: () => void;
   taskId: Id<"agentTasks">;
   taskTitle: string;

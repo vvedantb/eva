@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v, type Infer } from "convex/values";
 import type {
   GenericDatabaseReader,
@@ -61,6 +62,45 @@ export async function findSandboxOwnerBySandboxId(
   }
 
   return null;
+}
+
+/**
+ * Every row that points at `sandboxId`. A session holds it for itself, a quick
+ * task or a project; a doc holds its interview's persistent VM; an automation
+ * run holds its run's VM. The other one-shot agents (evaluation, test gen, PR
+ * recap, arena) store no sandbox id and delete their VM when they finish.
+ */
+export type SandboxOwnerRows = {
+  sessions: Doc<"sessions">[];
+  docs: Doc<"docs">[];
+  automationRuns: Doc<"automationRuns">[];
+};
+
+export async function listSandboxOwnerRows(
+  db: GenericDatabaseReader<DataModel>,
+  sandboxId: string,
+): Promise<SandboxOwnerRows> {
+  const [sessions, docs, automationRuns] = await Promise.all([
+    readAllPages((cursor) =>
+      pagedReader(db)
+        .query("sessions")
+        .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
+    readAllPages((cursor) =>
+      pagedReader(db)
+        .query("docs")
+        .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
+    readAllPages((cursor) =>
+      pagedReader(db)
+        .query("automationRuns")
+        .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
+  ]);
+  return { sessions, docs, automationRuns };
 }
 
 /** Resolves and authorizes any sandbox owner without duplicating table policy. */

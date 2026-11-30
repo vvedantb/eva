@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery, useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { api } from "@eva/backend";
@@ -29,7 +27,6 @@ interface FlagGroup {
   flags: FlagRow[];
 }
 
-/** Every flag, once, in the section it shows under. */
 const FLAG_GROUPS: FlagGroup[] = [
   {
     title: "Appearance",
@@ -105,6 +102,12 @@ const FLAG_GROUPS: FlagGroup[] = [
         description:
           "Suggest a / skill that fits your message while you type. Chips appear above the composer; tap one to add it.",
       },
+      {
+        key: "viewPrsChip",
+        title: "View PRs chip",
+        description:
+          "Show a chip above the composer when the chat has pull requests. Tap it to open one.",
+      },
     ],
   },
   {
@@ -163,12 +166,6 @@ const FLAG_GROUPS: FlagGroup[] = [
           "Open a pull request on GitHub in a new tab when you click it in the Reviews sidebar, instead of the review view in Eva. Cmd or Ctrl-click still opens it in Eva.",
       },
       {
-        key: "prWatch",
-        title: "Pull request watch",
-        description:
-          "Let the agent watch its pull requests. Eva wakes the chat when checks fail or pass, a reviewer comments, or the branch conflicts.",
-      },
-      {
         key: "viewVercelDeployment",
         title: "View Vercel Deployment",
         description:
@@ -178,7 +175,6 @@ const FLAG_GROUPS: FlagGroup[] = [
   },
 ];
 
-/** Each group's first row index, so the enter stagger flows down the page. */
 const GROUP_START_INDEX = FLAG_GROUPS.map((_, groupIndex) =>
   FLAG_GROUPS.slice(0, groupIndex).reduce(
     (count, group) => count + group.flags.length,

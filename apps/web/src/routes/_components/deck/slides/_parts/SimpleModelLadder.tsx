@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { IconChevronRight } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { Slider } from "@vvedantb/ui";
+import { cn, Slider } from "@vvedantb/ui";
 import type { ModelOption } from "@vvedantb/ui";
 
 /**
@@ -23,7 +22,6 @@ export function SimpleModelLadder<TModel extends string>({
 }: {
   value: TModel;
   steps: ReadonlyArray<ModelOption<TModel>>;
-  /** Ladder id to park the thumb on when `value` is off-ladder. */
   snappedId: TModel;
   disabled?: boolean;
   onValueChange: (model: TModel) => void;

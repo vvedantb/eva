@@ -12,14 +12,26 @@ import { entityHref } from "@eva/shared";
 import { isEntityArchived, isEntityDeleted } from "./numId";
 import { isSessionArchived } from "./_sessions/archive";
 import {
-  drainSessionChatQueues,
-} from "./_queues/helpers";
-import { ensureMainChat, findMainChat } from "./_sessionChats/helpers";
+  ensureMainChat,
+  findMainChat,
+  type SessionChatContext,
+} from "./_sessionChats/helpers";
+import {
+  queueSystemChatMessage,
+  stickyTurnSettings,
+} from "./_sessions/execution";
 import { ensureOwnerChat, loadOwnerEntity } from "./_sessions/ownedSession";
 import { findWorkChat } from "./_sessions/ownerState";
 import { listDirectoryForTeam, teamHasOtherMembers } from "./workProfiles";
 import {
-  DEFAULT_AI_MODEL,
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  SMALL_SET_LIMIT,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
+import {
+  normalizeAIModel,
   roleUserValidator,
   routedSourceKindValidator,
   routedThreadStatusValidator,
@@ -47,7 +59,6 @@ const threadSummary = v.object({
       needsReply: v.boolean(),
     }),
   ),
-  /** True when the caller is a participant Eva is still waiting on. */
   needsMyReply: v.boolean(),
   sourceOwnerUserId: v.optional(v.id("users")),
   sourceKind: routedSourceKindValidator,
@@ -75,7 +86,6 @@ const messageSummary = v.object({
   createdAt: v.number(),
 });
 
-/** Questions are answered in Manager Ave, which `/ave` opens full screen. */
 const AVE_HREF = "/ave";
 
 function normalizeTopicKey(raw: string): string {
@@ -98,7 +108,6 @@ function titleOf(question: string): string {
   return trimmed.length > 120 ? `${trimmed.slice(0, 117)}…` : trimmed;
 }
 
-/** A title quoted mid-sentence keeps its own punctuation out of ours. */
 function quotedTitle(question: string): string {
   return `"${titleOf(question).replace(/[.?!]+$/, "")}"`;
 }
@@ -114,7 +123,6 @@ function clipContext(text: string, max: number): string {
   return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
 }
 
-/** Briefing the teammate sees above Eva's question. */
 function composeAskContext(
   agentContext: string,
   source: SourceRecord,
@@ -136,7 +144,6 @@ async function latestUserRequest(
   ctx: QueryCtx,
   sourceId: string,
 ): Promise<string | undefined> {
-  // A task's or project's chat is its session's (none before it chatted).
   const sessionId = ctx.db.normalizeId("sessions", sourceId);
   const taskId = ctx.db.normalizeId("agentTasks", sourceId);
   const projectId = ctx.db.normalizeId("projects", sourceId);
@@ -183,11 +190,6 @@ function sourceHref(
   return entityHref(kind, repo, numId);
 }
 
-/**
- * The source chat's id with its table still attached. `sourceId` is the same
- * id as a plain string (how threads store it); `ref` is what writes use, so no
- * caller has to cast the string back to the right table.
- */
 type SourceRef =
   | { kind: "session"; id: Id<"sessions"> }
   | { kind: "task"; id: Id<"agentTasks"> }
@@ -201,7 +203,6 @@ type SourceRecord = {
   numId: number | undefined;
   title: string;
   ownerUserId: Id<"users">;
-  lastModel: Doc<"sessions">["lastModel"];
   deleted: boolean;
   archived: boolean;
 };
@@ -224,7 +225,6 @@ async function loadSource(
       numId: session.numId,
       title: session.title,
       ownerUserId: session.userId,
-      lastModel: session.lastModel,
       deleted: isEntityDeleted(session),
       archived: isSessionArchived(session),
     };
@@ -248,7 +248,6 @@ async function loadSource(
       numId: task.numId,
       title: task.title,
       ownerUserId: task.createdBy,
-      lastModel: undefined,
       deleted: false,
       archived: isEntityArchived(task),
     };
@@ -265,7 +264,6 @@ async function loadSource(
     numId: project.numId,
     title: project.title,
     ownerUserId: project.userId,
-    lastModel: undefined,
     deleted: false,
     archived: isEntityArchived(project),
   };
@@ -290,8 +288,6 @@ async function enrichThread(
   const needsMyReply = rows.some(
     (row) => row.userId === viewerUserId && row.needsReply,
   );
-  // Stable order for the UI — row order is insertion order, which shuffles as
-  // people are added to an existing thread.
   participants.sort((a, b) => a.name.localeCompare(b.name));
   return {
     _id: thread._id,
@@ -360,7 +356,7 @@ async function threadParticipants(
   return await ctx.db
     .query("routedParticipants")
     .withIndex("by_thread", (q) => q.eq("threadId", threadId))
-    .collect();
+    .take(SMALL_SET_LIMIT);
 }
 
 function notifyEntityArgs(
@@ -375,20 +371,11 @@ function notifyEntityArgs(
   return { projectId: source.ref.id };
 }
 
-/**
- * Where a source's transcript and queue live: a session's Main chat, or the
- * chat a task or project talks in (`ensureOwnerChat`, created on first need).
- * Undefined when the source is gone.
- */
 async function transcriptParent(
   ctx: MutationCtx,
   source: SourceRecord,
 ): Promise<
-  | {
-      sessionId: Id<"sessions">;
-      parentId: Id<"sessionChats">;
-      model: Doc<"sessions">["lastModel"];
-    }
+  | { context: SessionChatContext; model: Doc<"sessionChats">["lastModel"] }
   | undefined
 > {
   if (source.ref.kind === "session") {
@@ -396,9 +383,8 @@ async function transcriptParent(
     if (!session) return undefined;
     const chat = await ensureMainChat(ctx, session);
     return {
-      sessionId: session._id,
-      parentId: chat._id,
-      model: chat.lastModel ?? source.lastModel,
+      context: { session, chat },
+      model: chat.lastModel,
     };
   }
   const entity = await loadOwnerEntity(
@@ -408,12 +394,8 @@ async function transcriptParent(
       : { kind: "project", projectId: source.ref.id },
   );
   if (!entity) return undefined;
-  const { session, chat } = await ensureOwnerChat(ctx, entity);
-  return {
-    sessionId: session._id,
-    parentId: chat._id,
-    model: chat.lastModel ?? source.lastModel,
-  };
+  const context = await ensureOwnerChat(ctx, entity);
+  return { context, model: context.chat.lastModel };
 }
 
 async function insertSystemAlert(
@@ -424,7 +406,7 @@ async function insertSystemAlert(
   const parent = await transcriptParent(ctx, source);
   if (!parent) return undefined;
   return await ctx.db.insert("messages", {
-    parentId: parent.parentId,
+    parentId: parent.context.chat._id,
     role: "assistant",
     content,
     timestamp: Date.now(),
@@ -442,17 +424,17 @@ async function enqueueSourceWake(
   if (source.deleted || source.archived) return;
   const parent = await transcriptParent(ctx, source);
   if (!parent) return;
-  const now = Date.now();
-  await ctx.db.insert("queuedMessages", {
-    parentId: parent.parentId,
+  await queueSystemChatMessage(ctx, {
+    context: parent.context,
+    userId,
     content,
     displayContent,
-    createdAt: now,
-    order: now,
-    userId,
-    model: parent.model ?? DEFAULT_AI_MODEL,
+    settings: stickyTurnSettings(
+      parent.context.chat,
+      normalizeAIModel(parent.model),
+    ),
+    sentViaOrchestrator: false,
   });
-  await drainSessionChatQueues(ctx, parent.sessionId);
 }
 
 type DirectoryMember = {
@@ -461,10 +443,6 @@ type DirectoryMember = {
   role: RoleUser | null;
 };
 
-/**
- * Who Eva is asking. A role with several matches is no longer ambiguous: the
- * whole role gets the question, which is what a group thread is for.
- */
 async function resolveParticipants(
   ctx: QueryCtx,
   args: {
@@ -503,7 +481,6 @@ async function resolveParticipants(
         "Pass userIds or role (business, dev, designer). Call list_work_profiles first.",
     };
   }
-  // The person driving the source chat must never be asked their own question.
   const others = chosen.filter((row) => row.userId !== args.actorUserId);
   if (others.length === 0) {
     return {
@@ -523,10 +500,6 @@ type AskGate =
     }
   | { ok: false; error: string };
 
-/**
- * Everything that must hold before anyone is picked. `ask` and `candidatesFor`
- * share it so the agent sees the same refusal whichever it calls first.
- */
 async function gateAsk(
   ctx: QueryCtx,
   actorUserId: Id<"users">,
@@ -552,9 +525,6 @@ async function gateAsk(
       error: "This repo is not on a team. Ask in the session chat.",
     };
   }
-  // Count members rather than reading `team.isPersonal`: a team can be flagged
-  // personal and still have several people on it (that is the main working team
-  // in production), so the flag does not answer "is there anyone to ask".
   if (!(await teamHasOtherMembers(ctx, team._id, actorUserId))) {
     return {
       ok: false,
@@ -614,7 +584,7 @@ export const listBySource = authQuery({
       .withIndex("by_source", (q) =>
         q.eq("sourceKind", args.sourceKind).eq("sourceId", source.sourceId),
       )
-      .collect();
+      .take(LIST_LIMIT);
     rows.sort((a, b) => b.lastMessageAt - a.lastMessageAt);
     return await Promise.all(
       rows
@@ -681,12 +651,14 @@ export const countWaitingForMe = authQuery({
   args: {},
   returns: v.number(),
   handler: async (ctx) => {
-    const rows = await ctx.db
-      .query("routedParticipants")
-      .withIndex("by_user_and_needsReply_and_lastMessage", (q) =>
-        q.eq("userId", ctx.userId).eq("needsReply", true),
-      )
-      .collect();
+    const rows = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("routedParticipants")
+        .withIndex("by_user_and_needsReply_and_lastMessage", (q) =>
+          q.eq("userId", ctx.userId).eq("needsReply", true),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const threads = await Promise.all(
       rows.map((row) => ctx.db.get(row.threadId)),
     );
@@ -694,7 +666,6 @@ export const countWaitingForMe = authQuery({
       (thread): thread is Doc<"routedThreads"> =>
         thread !== null && OPEN_STATUSES.has(thread.status),
     );
-    // Team access once per team, not once per thread.
     const teamIds = [...new Set(openThreads.map((thread) => thread.teamId))];
     const access = await Promise.all(
       teamIds.map((teamId) => hasTeamAccess(ctx.db, teamId, ctx.userId)),
@@ -733,8 +704,6 @@ export const reply = authMutation({
       body,
       createdAt: now,
     });
-    // Snapshot before patching, so `needsReply` still reads as it did when Eva
-    // asked and the outstanding list is the people who have not answered yet.
     const rows = await threadParticipants(ctx, thread._id);
     const outstanding: string[] = [];
     for (const row of rows) {
@@ -752,8 +721,6 @@ export const reply = authMutation({
       }
     }
     outstanding.sort((a, b) => a.localeCompare(b));
-    // A group question still needs a human until everyone asked has answered;
-    // Eva is woken on each reply either way (below), so this is display state.
     await ctx.db.patch(thread._id, {
       status: outstanding.length > 0 ? "waiting_human" : "waiting_eva",
       lastMessageAt: now,
@@ -775,7 +742,6 @@ export const reply = authMutation({
         `${name} replied: ${previewOf(body)}`,
       );
       if (source.ownerUserId !== ctx.userId) {
-        // The owner acts in the chat the reply just woke, not in Ave.
         const repo = await ctx.db.get(thread.repoId);
         await createNotification(ctx, {
           userId: source.ownerUserId,
@@ -877,14 +843,14 @@ async function askCore(
   });
   if (!chosen.ok) return chosen;
   const topicKey = normalizeTopicKey(args.topicKey);
-  // One open thread per topic per source, whoever is on it — a second ask adds
-  // people rather than forking the conversation.
-  const existing = await ctx.db
-    .query("routedThreads")
-    .withIndex("by_source_and_topic", (q) =>
-      q.eq("sourceId", source.sourceId).eq("topicKey", topicKey),
-    )
-    .collect();
+  const existing = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("routedThreads")
+      .withIndex("by_source_and_topic", (q) =>
+        q.eq("sourceId", source.sourceId).eq("topicKey", topicKey),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   const open = existing.find((row) => OPEN_STATUSES.has(row.status));
   const now = Date.now();
   let threadId: Id<"routedThreads">;
@@ -913,8 +879,6 @@ async function askCore(
       createdAt: now,
     });
   }
-  // Eva has just asked, so everyone on the thread is on the hook again — the
-  // people already there as well as anyone newly named.
   const alreadyOn = created ? [] : await threadParticipants(ctx, threadId);
   const onThread = new Set(alreadyOn.map((row) => row.userId));
   for (const row of alreadyOn) {
@@ -1085,7 +1049,6 @@ export const candidatesFor = internalQuery({
     const directory = await listDirectoryForTeam(ctx, gate.teamId);
     return {
       ok: true as const,
-      // The person driving the session must not be offered their own question.
       candidates: directory.filter(
         (row) =>
           row.userId !== actorUserId &&

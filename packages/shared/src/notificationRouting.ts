@@ -2,7 +2,7 @@ import type { Doc } from "@eva/backend";
 
 /**
  * Where each notification type is delivered: the one routing table
- * (`internal/plans/todo/notifications-v2-5.md`, "Proposed design"). The
+ * (`internal/plans/implemented/notifications-v2-5.md`, "Proposed design"). The
  * backend reads it to push and to pick the instant email or the daily digest;
  * the web reads it to toast and raise desktop pop-ups; Inbox → Needs you reads
  * it for its question rows.
@@ -22,42 +22,33 @@ type Urgency = NonNullable<Doc<"notifications">["urgency"]>;
 export type NotificationEmail = "instant" | "digest" | "none";
 
 export type NotificationRoute = {
-  /** The Inbox view that asks you to act. Every row is also in Updates. */
   inbox: "needs_you" | "updates";
-  /** Web toast, chime and desktop pop-up. */
   toast: boolean;
-  /** Phone push. */
   push: boolean;
   email: NotificationEmail;
 };
 
 export const NOTIFICATION_ROUTES: Record<NotificationType, NotificationRoute> =
   {
-    // @mention of you (chat or comment).
     mention: { inbox: "needs_you", toast: true, push: true, email: "instant" },
-    // Eva asks you / a routed question or its reply.
     routed_question: {
       inbox: "needs_you",
       toast: true,
       push: true,
       email: "instant",
     },
-    // Eva answered the question you asked her in a reply thread. In Needs
-    // you with the questions: it answers something you asked.
     thread_answer: {
       inbox: "needs_you",
       toast: true,
       push: true,
       email: "digest",
     },
-    // Reply to your comment.
     comment_reply: {
       inbox: "updates",
       toast: true,
       push: true,
       email: "instant",
     },
-    // A reply in a thread you follow.
     thread_reply: {
       inbox: "updates",
       toast: true,
@@ -70,14 +61,12 @@ export const NOTIFICATION_ROUTES: Record<NotificationType, NotificationRoute> =
       push: true,
       email: "instant",
     },
-    // Comment on a task or doc you follow.
     comment_added: {
       inbox: "updates",
       toast: true,
       push: false,
       email: "digest",
     },
-    // A "Make changes" comment re-runs Eva: in-app only.
     changes_requested: {
       inbox: "updates",
       toast: true,
@@ -96,15 +85,12 @@ export const NOTIFICATION_ROUTES: Record<NotificationType, NotificationRoute> =
       push: false,
       email: "digest",
     },
-    // A session archived because its PR merged or closed: inbox only.
     session_archived: {
       inbox: "updates",
       toast: false,
       push: false,
       email: "none",
     },
-    // An agent's `notify_user`, an automation's email draft. An agent message
-    // about a chat also asks for you (`isNeedsYouNotification`).
     system: { inbox: "updates", toast: true, push: false, email: "digest" },
   };
 
@@ -116,10 +102,6 @@ export type RoutableNotification = {
   chatTarget?: string;
 };
 
-/**
- * A chat mention: Jev judges it after it is written (`mentionRouting`).
- * Comment mentions carry their comment and are not judged.
- */
 function isChatMention(notification: RoutableNotification): boolean {
   return (
     notification.type === "mention" && notification.commentId === undefined
@@ -161,6 +143,42 @@ export function notificationEmail(
     return "digest";
   }
   return NOTIFICATION_ROUTES[notification.type].email;
+}
+
+type StoredNotificationPrefs = Doc<"users">["notificationPrefs"];
+
+/** A person's notification channels with the defaults filled in. */
+export type NotificationPrefs = {
+  email: boolean;
+  push: boolean;
+  productUpdates: boolean;
+};
+
+/**
+ * The stored choices with defaults: notification email on (decision 3, plan
+ * `notifications-v2-5.md`), push on, product updates off (opt-in: product
+ * news, not your own work). Desktop pop-ups are per device
+ * (web `desktopNotifications.ts`), not stored here.
+ */
+export function resolveNotificationPrefs(
+  prefs: StoredNotificationPrefs,
+): NotificationPrefs {
+  return {
+    email: prefs?.email ?? true,
+    push: prefs?.push ?? true,
+    productUpdates: prefs?.productUpdates ?? false,
+  };
+}
+
+/**
+ * How a notification is emailed to a person: as its route says (at once or
+ * in the digest) with notification email on, never with it off.
+ */
+export function notificationEmailFor(
+  notification: RoutableNotification,
+  emailOn: boolean,
+): NotificationEmail {
+  return emailOn ? notificationEmail(notification) : "none";
 }
 
 /**

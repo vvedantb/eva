@@ -1,5 +1,3 @@
-"use client";
-
 import {
   IconCode,
   IconLayoutKanban,
@@ -7,8 +5,7 @@ import {
   type Icon,
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import { cn } from "@eva/ui";
-import { LIST_ROW_CONTROL_CLASS } from "@vvedantb/ui";
+import { cn, LIST_ROW_CONTROL_CLASS } from "@vvedantb/ui";
 import {
   chatSourceLabel,
   chatSourceRoute,
@@ -17,7 +14,6 @@ import {
   type ChatSourceKind,
 } from "./chatSource";
 
-// Same icons as PLATFORM_SECTIONS (Sessions / Quick Tasks / Projects).
 const SOURCE_ICONS: Record<ChatSourceKind, Icon> = {
   session: IconTerminal2,
   task: IconCode,
@@ -30,7 +26,7 @@ export function ChatSourceBadge({ source }: { source: ChatSource }) {
   return (
     <span
       title={chatSourceLabel(source)}
-      className="inline-flex max-w-full items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-3xs font-medium tabular-nums text-muted-foreground"
+      className="inline-flex max-w-full items-center gap-1 rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium tabular-nums text-muted-foreground"
     >
       <SourceIcon size={11} aria-hidden className="shrink-0" />
       <span className="truncate">{chatSourceShortLabel(source)}</span>

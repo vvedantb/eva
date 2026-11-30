@@ -1,3 +1,4 @@
+import { taskRunFailure } from "./_agentTasks/taskRunStatus";
 import { v } from "convex/values";
 import { entityHref, repoBasePath } from "@eva/shared";
 import {
@@ -12,37 +13,17 @@ import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { gatherAccessibleRepos } from "./_githubRepos/helpers";
 import { loadProjectTaskRows } from "./_projects/taskTable";
-import { latestTaskRun } from "./_projects/runSettings";
 import { isSessionArchived } from "./_sessions/archive";
-
-/**
- * The Inbox's "Needs you" rows (`@eva/shared/needsYou`): what waits for the
- * caller now, derived from live state. Projects show to everyone who can
- * open their repo (as the project's own task list does); quick tasks and
- * sessions show to the person who made them.
- *
- * - Questions: a project task's open ask the coordinator handed to a person,
- *   any blocking agent question (`pendingQuestions`) on an open turn, and an
- *   unread notification that asks for the caller in a chat: a teammate's
- *   `@`-mention, a routed question, an agent's `notify_user`
- *   (`isNeedsYouNotification`; posting in that chat reads it).
- * - To review: an open (not draft) PR of a project task, quick task or session.
- * - Triage: a project task no one approved yet.
- * - Failed: a project task whose retries are spent, or a quick task whose
- *   last run failed.
- */
+import { LIST_LIMIT, SMALL_SET_LIMIT } from "./_shared/readLimits";
 
 const needsYouRowValidator = v.object({
-  /** Stable per row: the group plus the entity it is about. */
   key: v.string(),
   group: v.union(
     v.literal("question"),
     v.literal("review"),
-    v.literal("triage"),
     v.literal("failed"),
   ),
   title: v.string(),
-  /** The second line: the question, the PR number, the task number. */
   detail: v.optional(v.string()),
   source: v.union(
     v.literal("project"),
@@ -53,43 +34,58 @@ const needsYouRowValidator = v.object({
   projectId: v.optional(v.id("projects")),
   taskId: v.optional(v.id("agentTasks")),
   prUrl: v.optional(v.string()),
-  /** The web page it opens. */
   href: v.optional(v.string()),
-  /** The chat the phone opens (`chats.get` target). */
   chatTarget: v.optional(v.string()),
-  /** The reply thread in that chat the phone opens. */
   threadRootId: v.optional(v.id("messages")),
+  chatKey: v.string(),
+  numId: v.optional(v.number()),
+  notificationId: v.optional(v.id("notifications")),
   repoId: v.id("githubRepos"),
-  /** When it started to wait, for the row's age and the order. */
   at: v.number(),
 });
 
-type NeedsYouRow = typeof needsYouRowValidator.type;
+export type NeedsYouRow = typeof needsYouRowValidator.type;
 
-/** Most quick tasks and sessions of one person one repo reads per kind. */
 const PER_KIND_LIMIT = 100;
 
 export const list = authQuery({
   args: { repoId: v.optional(v.id("githubRepos")) },
   returns: v.array(needsYouRowValidator),
   handler: async (ctx, args) => {
-    const repos =
-      args.repoId === undefined
-        ? await gatherAccessibleRepos(ctx.db, ctx.userId, false)
-        : (await hasRepoAccess(ctx.db, args.repoId, ctx.userId))
-          ? [await ctx.db.get(args.repoId)].filter((repo) => repo !== null)
-          : [];
-    const [perRepo, asks] = await Promise.all([
-      Promise.all(repos.map((repo) => repoRows(ctx.db, repo, ctx.userId))),
-      notificationRows(
-        ctx.db,
-        ctx.userId,
-        new Set(repos.map((repo) => repo._id)),
-      ),
-    ]);
-    return [...perRepo.flat(), ...asks];
+    const repos = await inboxRepos(ctx.db, ctx.userId, args.repoId);
+    const { live, asks } = await collectNeedsYou(ctx.db, ctx.userId, repos);
+    return [...live, ...asks];
   },
 });
+
+/** The repos the Inbox reads: every repo the caller can open, or the one asked for. */
+export async function inboxRepos(
+  db: DatabaseReader,
+  userId: Id<"users">,
+  repoId: Id<"githubRepos"> | undefined,
+): Promise<Doc<"githubRepos">[]> {
+  if (repoId === undefined) return await gatherAccessibleRepos(db, userId, false);
+  if (!(await hasRepoAccess(db, repoId, userId))) return [];
+  const repo = await db.get(repoId);
+  return repo ? [repo] : [];
+}
+
+/**
+ * The Needs you rows, split by where they come from: `live` from the state of
+ * tasks, sessions and turns, `asks` from unread notifications that ask for
+ * the caller in a chat. The Inbox files the two in different groups.
+ */
+export async function collectNeedsYou(
+  db: DatabaseReader,
+  userId: Id<"users">,
+  repos: readonly Doc<"githubRepos">[],
+): Promise<{ live: NeedsYouRow[]; asks: NeedsYouRow[] }> {
+  const [perRepo, asks] = await Promise.all([
+    Promise.all(repos.map((repo) => repoRows(db, repo, userId))),
+    notificationRows(db, userId, new Set(repos.map((repo) => repo._id))),
+  ]);
+  return { live: perRepo.flat(), asks };
+}
 
 async function repoRows(
   db: DatabaseReader,
@@ -105,14 +101,8 @@ async function repoRows(
   return [...projects, ...quickTasks, ...sessions, ...questions];
 }
 
-/** Most unread notifications the notification rows look through. */
 const NOTIFICATION_SCAN_LIMIT = 100;
 
-/**
- * The caller's unread notifications that ask for them in a chat, as
- * Questions. A row leaves once the caller posts in that chat
- * (`notifyChatMentions` reads it) or reads or archives it in Updates.
- */
 async function notificationRows(
   db: DatabaseReader,
   userId: Id<"users">,
@@ -150,6 +140,8 @@ async function notificationRows(
         href: row.href,
         chatTarget,
         threadRootId: row.threadRootId,
+        chatKey: chatTarget,
+        notificationId: row._id,
         repoId,
         at: row.createdAt,
       };
@@ -158,7 +150,6 @@ async function notificationRows(
   return rows.filter((row) => row !== null);
 }
 
-/** Which kind of chat a notification's `chatTarget` names. */
 async function chatSource(
   db: DatabaseReader,
   chatTarget: string,
@@ -189,7 +180,6 @@ async function chatSource(
   return db.normalizeId("sessions", chatTarget) ? { kind: "session" } : null;
 }
 
-/** Each live project's child tasks that wait for a person. */
 async function projectRows(
   db: DatabaseReader,
   repo: Doc<"githubRepos">,
@@ -200,7 +190,7 @@ async function projectRows(
     .withIndex("by_repo_and_archived", (q) =>
       q.eq("repoId", repo._id).eq("archivedAt", undefined),
     )
-    .collect();
+    .take(LIST_LIMIT);
   const base = repoBasePath(repo);
   const perProject = await Promise.all(
     projects.map(async (project) => {
@@ -239,6 +229,8 @@ async function projectRows(
                 ? `${base}/projects/${project.numId}/${task.numId}/activity`
                 : undefined,
             chatTarget: String(task._id),
+            chatKey: String(task._id),
+            numId: task.numId,
             repoId: repo._id,
             at: task.updatedAt,
           },
@@ -249,7 +241,6 @@ async function projectRows(
   return perProject.flat();
 }
 
-/** The caller's quick tasks with an open PR to review, or a failed last run. */
 async function quickTaskRows(
   db: DatabaseReader,
   repo: Doc<"githubRepos">,
@@ -275,25 +266,27 @@ async function quickTaskRows(
   const quick = (tasks: Doc<"agentTasks">[]) =>
     tasks.filter((task) => task.projectId === undefined);
   const todoTasks = quick(todo);
-  const latestRuns = await Promise.all(
-    todoTasks.map((task) => latestTaskRun(db, task._id)),
+  const failures = await Promise.all(
+    todoTasks.map((task) => taskRunFailure(db, task)),
   );
   const candidates = [
     ...quick([...codeReview, ...businessReview]).map((task) => ({
       task,
       lastRunFailed: false,
+      runError: undefined,
       at: task.updatedAt,
     })),
     ...todoTasks.map((task, index) => {
-      const run = latestRuns[index];
+      const failure = failures[index] ?? null;
       return {
         task,
-        lastRunFailed: run?.status === "error",
-        at: run?.finishedAt ?? task.updatedAt,
+        lastRunFailed: failure !== null,
+        runError: failure?.error,
+        at: failure?.at ?? task.updatedAt,
       };
     }),
   ];
-  return candidates.flatMap(({ task, lastRunFailed, at }): NeedsYouRow[] => {
+  return candidates.flatMap(({ task, lastRunFailed, runError, at }): NeedsYouRow[] => {
     const group = needsYouGroupForQuickTask({
       status: task.status,
       prState: task.prState,
@@ -308,14 +301,16 @@ async function quickTaskRows(
         detail:
           group === "review" && task.prUrl
             ? `PR ${prLabel(task.prUrl)}`
-            : task.numId !== undefined
-              ? `#${task.numId}`
+            : group === "failed"
+              ? runError
               : undefined,
         source: "quick_task",
         taskId: task._id,
         prUrl: group === "review" ? task.prUrl : undefined,
         href: entityHref("task", repo, task.numId),
         chatTarget: String(task._id),
+        chatKey: String(task._id),
+        numId: task.numId,
         repoId: repo._id,
         at,
       },
@@ -323,7 +318,6 @@ async function quickTaskRows(
   });
 }
 
-/** The caller's live standalone sessions with an open PR to review. */
 async function sessionRows(
   db: DatabaseReader,
   repo: Doc<"githubRepos">,
@@ -354,6 +348,8 @@ async function sessionRows(
         prUrl: session.prUrl,
         href: entityHref("session", repo, session.numId),
         chatTarget: String(session._id),
+        chatKey: String(session._id),
+        numId: session.numId,
         repoId: repo._id,
         at: session.updatedAt ?? session._creationTime,
       },
@@ -361,12 +357,6 @@ async function sessionRows(
   });
 }
 
-/**
- * Blocking agent questions (`pendingQuestions`) on the repo's open chat
- * turns: only an open turn can hold one, so this reads one small range per
- * open turn. A session's or quick task's question goes to its maker; a
- * project's (coordinator or task chat) to everyone on the repo.
- */
 async function questionRows(
   db: DatabaseReader,
   repo: Doc<"githubRepos">,
@@ -378,8 +368,8 @@ async function questionRows(
       .withIndex("by_repo_open", (q) =>
         q.eq("repoId", repo._id).eq("open", true),
       )
-      .collect()
-  ).filter((turn) => turn.lane === undefined && turn.sessionId !== undefined);
+      .take(LIST_LIMIT)
+  ).filter((turn) => turn.sessionId !== undefined);
   const base = repoBasePath(repo);
   const perTurn = await Promise.all(
     turns.map(async (turn): Promise<NeedsYouRow | null> => {
@@ -389,7 +379,7 @@ async function questionRows(
           .withIndex("by_entity", (q) =>
             q.eq("entityId", String(turn.entityId)),
           )
-          .collect(),
+          .take(SMALL_SET_LIMIT),
         turn.sessionId ? db.get(turn.sessionId) : null,
       ]);
       const open = pending.find((row) => row.answer === undefined);
@@ -410,6 +400,8 @@ async function questionRows(
           ...common,
           title: session.title,
           source: "session",
+          chatKey: String(session._id),
+          numId: session.numId,
           href: entityHref("session", repo, session.numId),
         };
       }
@@ -422,6 +414,7 @@ async function questionRows(
           source: "project",
           projectTitle: project.title,
           projectId: project._id,
+          chatKey: String(project._id),
           href: entityHref("project", repo, project.numId),
         };
       }
@@ -434,6 +427,8 @@ async function questionRows(
           title: task.title,
           source: "quick_task",
           taskId: task._id,
+          chatKey: String(task._id),
+          numId: task.numId,
           href: entityHref("task", repo, task.numId),
         };
       }
@@ -446,6 +441,8 @@ async function questionRows(
         projectTitle: project.title,
         projectId: project._id,
         taskId: task._id,
+        chatKey: String(task._id),
+        numId: task.numId,
         href:
           project.numId !== undefined && task.numId !== undefined
             ? `${base}/projects/${project.numId}/${task.numId}/activity`
@@ -456,7 +453,6 @@ async function questionRows(
   return perTurn.filter((row) => row !== null);
 }
 
-/** "#9003" from a GitHub PR URL, else the URL's last part. */
 function prLabel(prUrl: string): string {
   const number = prUrl.split("/").pop();
   return number ? `#${number}` : prUrl;

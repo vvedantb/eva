@@ -1,5 +1,3 @@
-"use client";
-
 import { ConfirmDialog } from "@vvedantb/ui";
 
 type TaskConfirmDialogProps = {
@@ -9,7 +7,6 @@ type TaskConfirmDialogProps = {
   isLoading: boolean;
 };
 
-/** The task and project run actions close the dialog before they start. */
 function closeThen(
   onOpenChange: (open: boolean) => void,
   onConfirm: () => void,

@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import type { Id } from "@eva/backend";
 import { toast, useRequestConfirm } from "@vvedantb/ui";
@@ -14,11 +12,9 @@ type TaskMenuArgs = Omit<
   TaskCardMenuItemsProps,
   "variant" | "onArchive" | "onUnarchive" | "onMove"
 > & {
-  /** After an archive or move takes the task off this page (the task header). */
   onRemoved?: () => void;
 };
 
-/** "codebase/app" for monorepos, the codebase name for single-app repos. */
 function moveTargetName(
   targetId: Id<"githubRepos"> | null,
   groupedCodebases: GroupedCodebase[] | undefined,
@@ -68,7 +64,7 @@ export function useTaskMenu({ onRemoved, ...args }: TaskMenuArgs) {
         () => {
           moveTask({ id, repoId: targetId }).then(onRemoved, (err: unknown) => {
             console.error("Failed to move task:", err);
-            toast.error("Could not move the task. Try again.");
+            toast.error("Could not move the task.");
           });
         },
       ),

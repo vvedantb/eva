@@ -23,10 +23,12 @@ import {
   ownerRef,
   setPullRequestState,
   setPullRequestWatch,
+  startPullRequestWatch,
   taskRelatedPrLinks,
   type PrOwnerRef,
 } from "./store";
 import { siblingPrValidator } from "../prBody";
+import { isLivePrState } from "@eva/shared";
 
 const pullRequestValidator = v.object({
   _id: v.id("pullRequests"),
@@ -34,7 +36,6 @@ const pullRequestValidator = v.object({
   ...pullRequestFields,
 });
 
-/** One row of the Review pane's Pull requests tab. */
 const pullRequestListItemValidator = v.object({
   _id: v.id("pullRequests"),
   prUrl: v.string(),
@@ -48,9 +49,7 @@ const pullRequestListItemValidator = v.object({
   repoId: v.id("githubRepos"),
   repoOwner: v.string(),
   repoName: v.string(),
-  /** True for a multi-repo session's or task's linked-repo PR. */
   linkedRepo: v.boolean(),
-  /** The agent is watching it (`watch_pull_request`). */
   watching: v.boolean(),
   createdAt: v.number(),
   updatedAt: v.number(),
@@ -85,8 +84,6 @@ export const listForOwner = authQuery({
   handler: async (ctx, args) => {
     if (!(await canReadOwner(ctx.db, args.owner, ctx.userId))) return [];
     const own = await listOwnerPullRequests(ctx.db, args.owner);
-    // A multi-repo task also lists each linked repo's PR, in repos the
-    // reader can open.
     const linked =
       args.owner.kind === "task"
         ? await listTaskLinkedPullRequests(ctx.db, args.owner.taskId)
@@ -125,17 +122,29 @@ export const listForOwner = authQuery({
   },
 });
 
-/** Stops the agent's watch on a PR (the eye button on its row). */
-export const stopWatch = authMutation({
-  args: { pullRequestId: v.id("pullRequests") },
+/**
+ * Turns the agent's watch on a PR on or off (the eye toggle on its row and the
+ * PR menus). Only an open or draft PR can be watched; a watch already running
+ * is left as it is.
+ */
+export const setWatch = authMutation({
+  args: { pullRequestId: v.id("pullRequests"), watching: v.boolean() },
   returns: v.null(),
-  handler: async (ctx, { pullRequestId }) => {
+  handler: async (ctx, { pullRequestId, watching }) => {
     const row = await ctx.db.get(pullRequestId);
-    if (!row || row.watch === undefined) return null;
+    if (!row) return null;
     if (!(await canReadOwner(ctx.db, ownerRef(row.owner), ctx.userId))) {
       throw new Error("Not authorized");
     }
-    await setPullRequestWatch(ctx, row._id, undefined);
+    if (!watching) {
+      if (row.watch !== undefined) {
+        await setPullRequestWatch(ctx, row._id, undefined);
+      }
+      return null;
+    }
+    if (row.watch === undefined && isLivePrState(row.state)) {
+      await startPullRequestWatch(ctx, row._id);
+    }
     return null;
   },
 });
@@ -176,33 +185,6 @@ export const record = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await recordPullRequest(ctx, args);
-    return null;
-  },
-});
-
-/**
- * Overwrites a row with what GitHub reports now. Bookkeeping only — the owner
- * does not react (no archive, no notification), so a backfill can correct
- * historic rows without replaying their lifecycle.
- */
-export const applyGitHubSnapshot = internalMutation({
-  args: {
-    prUrl: v.string(),
-    state: prStateValidator,
-    title: v.string(),
-    headBranch: v.string(),
-    baseBranch: v.string(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const row = await findPullRequestByUrl(ctx.db, args.prUrl);
-    if (!row) return null;
-    await setPullRequestState(ctx, row, {
-      state: args.state,
-      title: args.title,
-      headBranch: args.headBranch,
-      baseBranch: args.baseBranch,
-    });
     return null;
   },
 });

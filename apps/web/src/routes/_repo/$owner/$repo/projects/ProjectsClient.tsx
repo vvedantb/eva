@@ -29,7 +29,6 @@ import {
 } from "@vvedantb/ui";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import {
-  IconArchive,
   IconLayoutKanban,
   IconPlus,
   IconFilter,
@@ -49,8 +48,7 @@ import {
   searchAndSortProjects,
   projectFilterChips,
   toggleHiddenProjectPhase,
-  archiveCopy,
-  type ArchiveListMode,
+  type ProjectFilterKey,
 } from "@eva/shared";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import { PROJECT_STAGES } from "@eva/shared/projectView";
@@ -60,10 +58,9 @@ import { ProjectsKanbanView } from "./_components/ProjectsKanbanView";
 import { ProjectArchiveDialog } from "./_components/ProjectArchiveDialog";
 import { ProjectsSelectButton } from "./_components/ProjectsSelectButton";
 import { ProjectsBulkBar } from "./_components/ProjectsBulkBar";
-import { useProjectsSelection } from "./_components/useProjectsSelection";
+import { useListSelection } from "@/lib/components/quick-tasks/useListSelection";
 import { useProjectArchive } from "./_components/useProjectArchive";
-import { ListModeTabs } from "@/lib/components/ListModeTabs";
-import { ActiveFiltersBar } from "./_components/ActiveFiltersBar";
+import { ActiveFiltersBar } from "@/lib/components/ActiveFiltersBar";
 import { useProjectFilters, type ProjectView } from "./_utils";
 
 const VIEW_OPTIONS: {
@@ -76,10 +73,8 @@ const VIEW_OPTIONS: {
   { key: "list", icon: IconList, label: "List view" },
 ];
 
-/** The views in their toolbar order (the content slides by it). */
 const PROJECT_VIEW_ORDER = VIEW_OPTIONS.map((opt) => opt.key);
 
-/** Each view's own layout, kept on its sliding panel. */
 const PROJECT_VIEW_PANEL_CLASS: Record<ProjectView, string> = {
   kanban: "flex min-h-0 min-w-0 flex-1 flex-col",
   timeline: "flex flex-1 min-h-0 min-w-0",
@@ -92,20 +87,8 @@ function isProjectView(value: string): value is ProjectView {
 
 export function ProjectsClient() {
   const { repo, basePath, owner, name } = useRepo();
-  // Not persisted, as the Sessions sidebar: the page opens on Active.
-  const [listMode, setListMode] = useState<ArchiveListMode>("active");
-  const isArchivedList = listMode === "archived";
-  const liveProjects = useQuery(
-    api.projects.list,
-    isArchivedList ? "skip" : { repoId: repo._id },
-  );
-  const archivedProjects = useQuery(
-    api.projects.listArchived,
-    isArchivedList ? { repoId: repo._id } : "skip",
-  );
-  const projects = isArchivedList ? archivedProjects : liveProjects;
-  // Each project's stage is derived from its child tasks, never stored.
-  const statuses = useProjectListStatuses(repo._id, isArchivedList);
+  const projects = useQuery(api.projects.list, { repoId: repo._id });
+  const statuses = useProjectListStatuses(repo._id);
   const stageOf = (projectId: string): ProjectStage =>
     statuses?.get(projectId)?.stage ?? "todo";
   const [isCreating, setIsCreating] = useState(false);
@@ -121,20 +104,13 @@ export function ProjectsClient() {
     },
     setParams,
   ] = useProjectFilters();
-  // The Archived list has no Timeline: an archived project's dates are
-  // read-only, and the timeline drags them. It shows the list instead.
-  const view = isArchivedList && savedView === "timeline" ? "list" : savedView;
-  const viewOptions = isArchivedList
-    ? VIEW_OPTIONS.filter((opt) => opt.key !== "timeline")
-    : VIEW_OPTIONS;
+  const view = savedView;
   const searchQuery = q;
-  // Derive the visible set from the persisted blocklist so new columns show
-  // by default and "all visible" is independent of how many columns exist.
   const hiddenPhaseSet = new Set<ProjectStage>(hiddenPhases);
   const visiblePhases = new Set<ProjectStage>(
     PROJECT_STAGES.filter((c) => !hiddenPhaseSet.has(c)),
   );
-  const selection = useProjectsSelection(
+  const selection = useListSelection(
     (projects ?? []).map((project) => project._id),
   );
   const exitSelectMode = () => {
@@ -182,21 +158,12 @@ export function ProjectsClient() {
     PROJECT_STAGES,
   );
 
-  const clearFilter = (key: string) => {
-    const chip = activeFilterLabels.find((filter) => filter.key === key);
-    if (chip) setParams(clearedProjectFilter(chip.key));
+  const clearFilter = (key: ProjectFilterKey) => {
+    setParams(clearedProjectFilter(key));
   };
 
   const toolbarContent = (
     <div className="flex max-sm:flex-wrap items-center max-sm:justify-end gap-1.5 sm:gap-2">
-      <ListModeTabs
-        mode={listMode}
-        onChange={(mode) => {
-          exitSelectMode();
-          setListMode(mode);
-        }}
-        className="w-40"
-      />
       <ToggleSearch
         value={searchQuery}
         onChange={(v) => setParams({ q: v ?? "" })}
@@ -211,10 +178,8 @@ export function ProjectsClient() {
             if (isProjectView(value)) setParams({ view: value });
           }}
         >
-          {/* Taller below `sm` so the icon-only triggers clear the tap floor;
-              `hit-target` is no use inside the list's own overflow clip. */}
-          <TabsList className="tabs-segmented h-8 max-sm:h-10">
-            {viewOptions.map((opt) => (
+          <TabsList variant="segmented" className="h-8 max-sm:h-10">
+            {VIEW_OPTIONS.map((opt) => (
               <Tooltip key={opt.key}>
                 <TooltipTrigger asChild>
                   <TabsTrigger
@@ -231,14 +196,9 @@ export function ProjectsClient() {
           </TabsList>
         </Tabs>
       )}
-      {/* The timeline has no rows to check, so selection is not offered there;
-          the Archived list has none, as quick tasks (row Unarchive only). */}
       <ProjectsSelectButton
         visible={
-          hasProjects &&
-          view !== "timeline" &&
-          !selection.isSelecting &&
-          !isArchivedList
+          hasProjects && view !== "timeline" && !selection.isSelecting
         }
         onClick={selection.enter}
       />
@@ -332,17 +292,15 @@ export function ProjectsClient() {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {isArchivedList ? null : (
-        <Button
-          size="sm"
-          aria-label="New project"
-          className="motion-press hover:scale-[1.01] active:scale-[0.96]"
-          onClick={() => setIsCreating(true)}
-        >
-          <IconPlus size={16} aria-hidden />
-          <span className="hidden sm:inline">New Project</span>
-        </Button>
-      )}
+      <Button
+        size="sm"
+        aria-label="New project"
+        className="motion-press hover:scale-[1.01] active:scale-[0.96]"
+        onClick={() => setIsCreating(true)}
+      >
+        <IconPlus size={16} aria-hidden />
+        <span className="hidden sm:inline">New Project</span>
+      </Button>
     </div>
   );
 
@@ -364,15 +322,6 @@ export function ProjectsClient() {
           )}
           {projects === undefined || statuses === undefined ? (
             <CenteredSpinner label="Loading projects" />
-          ) : projects.length === 0 && isArchivedList ? (
-            <div className="flex min-h-0 flex-1 items-center justify-center">
-              <EmptyState.Root>
-                <EmptyState.Icon icon={IconArchive} size={24} />
-                <EmptyState.Title>
-                  {archiveCopy("project").emptyArchived}
-                </EmptyState.Title>
-              </EmptyState.Root>
-            </div>
           ) : projects.length === 0 ? (
             <div className="flex min-h-0 flex-1 items-center justify-center">
               <EmptyState.Root>
@@ -456,7 +405,7 @@ export function ProjectsClient() {
               )}
             </TabsTransition>
           )}
-          {hasProjects && !isArchivedList && (
+          {hasProjects && (
             <ProjectsBulkBar
               isSelecting={selection.isSelecting}
               selectedCount={selection.selectedIds.size}

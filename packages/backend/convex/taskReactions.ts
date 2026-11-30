@@ -1,11 +1,8 @@
 import { v } from "convex/values";
 import { authQuery, authMutation, hasTaskAccess } from "./functions";
 import { reactionTargetValidator } from "./validators";
+import { WIDE_LIMIT } from "./_shared/readLimits";
 
-// The UI only needs which emoji exist on each target and who reacted, so the
-// query projects away `_id`/`_creationTime`/`createdAt`. Keeping the shape lean
-// also lets the client build optimistic rows from real values (no fabricated
-// Id needed).
 const reactionViewValidator = v.object({
   targetType: reactionTargetValidator,
   targetId: v.string(),
@@ -23,7 +20,7 @@ export const listByTask = authQuery({
     const reactions = await ctx.db
       .query("taskReactions")
       .withIndex("by_task", (q) => q.eq("taskId", args.taskId))
-      .collect();
+      .take(WIDE_LIMIT);
     return reactions.map((reaction) => ({
       targetType: reaction.targetType,
       targetId: reaction.targetId,

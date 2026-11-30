@@ -1,5 +1,3 @@
-"use client";
-
 import { formatDurationMs } from "@eva/shared/duration";
 import { useCountUpDisplay } from "@vvedantb/ui";
 import { formatCost, formatTokens, type LogTotals } from "../_utils";

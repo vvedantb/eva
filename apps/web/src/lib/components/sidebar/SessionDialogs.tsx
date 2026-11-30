@@ -1,5 +1,3 @@
-"use client";
-
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
 import { useState } from "react";
@@ -34,7 +32,6 @@ interface SessionDialogsProps {
   onCloseRename: () => void;
   archiveTarget: SessionArchiveTarget | null;
   onCloseArchive: () => void;
-  /** After a successful archive, e.g. to close the mobile sidebar drawer. */
   onArchived?: () => void;
 }
 

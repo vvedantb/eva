@@ -1,14 +1,15 @@
-"use client";
-
-import { cn } from "@eva/ui";
 import type { ProjectStatus } from "@eva/shared/projectStatus";
 import { projectStatusSegments } from "@eva/shared/projectView";
-import { Tooltip, TooltipTrigger, TooltipContent } from "@vvedantb/ui";
+import {
+  cn,
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "@vvedantb/ui";
 import { projectTaskDisplayStatusConfig } from "./ProjectPhaseBadge";
 import { ProjectStageCounts } from "./ProjectStageCounts";
 
 interface ProjectProgressBarProps {
-  /** The project's derived status (`useProjectTaskStatus` / `useProjectListStatuses`). */
   status: Pick<ProjectStatus, "counts"> | undefined;
   className?: string;
 }
@@ -19,8 +20,6 @@ export function ProjectProgressBar({
 }: ProjectProgressBarProps) {
   if (!status) return null;
 
-  // Fills stay at full track width and scale from the left — same compositor
-  // rule as UsageBar. The global `html[data-page-motion=off]` rule snaps it.
   const segments = projectStatusSegments(status);
 
   if (segments.length === 0) {

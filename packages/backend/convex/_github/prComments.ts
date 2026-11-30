@@ -1,4 +1,9 @@
 export const PR_RECAP_COMMENT_MARKER = "<!-- eva-pr-recap -->";
+/**
+ * Marks an automation run's PR comment. The agent posts as the same GitHub App,
+ * so the PR watch tells the two apart by this marker.
+ */
+export const AUTOMATION_COMMENT_MARKER = "<!-- eva-automation -->";
 
 /** Builds the sticky GitHub PR comment body linking to the Eva recap doc. */
 export function buildPrRecapCommentBody(params: {

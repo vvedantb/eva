@@ -1,15 +1,9 @@
-"use client";
-
 import { MultipleChoiceQuestion } from "@/lib/components/plan/MultipleChoiceQuestion";
 import type { ParsedQuestion } from "@eva/shared/pendingQuestion";
 
 interface ChatQuestionDockProps {
   questions: ParsedQuestion[];
   onAnswer: (answer: string) => Promise<void>;
-  /**
-   * Set for a blocking AskUserQuestion: the answer resumes the paused turn as a
-   * tool_result instead of being sent as a new chat message.
-   */
   onAnswerStructured?: (answers: Record<string, string>) => Promise<void>;
   isLoading: boolean;
 }
@@ -29,10 +23,9 @@ export function ChatQuestionDock({
   isLoading,
 }: ChatQuestionDockProps) {
   return (
-    <div className="p-3 md:p-4 max-w-3xl mx-auto w-full">
+    <div className="p-3 md:p-4 max-w-3xl mx-auto w-full" data-chat-question-dock>
       <div className="max-h-[min(60dvh,34rem)] overflow-y-auto rounded-surface bg-card p-3">
         <MultipleChoiceQuestion
-          // Reset selections when the agent moves on to a different question set.
           key={questions.map((question) => question.question).join("\u0000")}
           questions={questions}
           onAnswer={onAnswer}

@@ -8,7 +8,6 @@ export default function SignUp() {
     <SignUpScreen
       header={<EvaMark size={40} />}
       title="Create your account"
-      subtitle="Welcome! Please fill in the details to get started."
       googleLabel="Continue with Google"
       signInHref="/sign-in"
       minPasswordLength={8}

@@ -28,7 +28,6 @@ export default function DiffScreen() {
   const pr = chat?.repoId === undefined || prNumber === undefined ? null : { repoId: chat.repoId, prNumber };
   const { state, reload } = usePrDiff(pr);
 
-  // After a deep link, Back opens the chat the diff belongs to.
   const fallbackHref: Href = { pathname: "/chat/[target]", params: { target } };
 
   if (pr === null) {
@@ -40,11 +39,7 @@ export default function DiffScreen() {
         ) : chat === null ? (
           <EmptyState icon={IconAlertTriangle} title="Chat not found" description="It was deleted, or you no longer have access." />
         ) : (
-          <EmptyState
-            icon={IconGitPullRequest}
-            title="No pull request yet"
-            description="Once a pull request is opened for this work, its diff will appear here."
-          />
+          <EmptyState icon={IconGitPullRequest} title="No pull request yet" />
         )}
       </View>
     );

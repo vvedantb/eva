@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useEffect } from "react";
 import type { MutableRefObject } from "react";
 import type { FunctionReturnType } from "convex/server";
@@ -40,9 +38,7 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 interface ProjectsTimelineProps {
   projects: Project[];
-  /** The project's derived stage (`projectStatus`). */
   stageOf: (projectId: string) => ProjectStage;
-  /** Derived status by project id (`useProjectListStatuses`). */
   statuses: ReadonlyMap<string, ProjectListStatus>;
   basePath: string;
   range: GanttRange;
@@ -51,15 +47,11 @@ interface ProjectsTimelineProps {
   onZoomChange: (zoom: number) => void;
 }
 
-// status.color is only used by the sidebar dot fallback (we supply a stage
-// icon instead), but GanttFeature requires it, so map stages to their bar colour.
 function stageStatus(stage: ProjectStage): GanttStatus {
   const { label, barColor } = projectStageConfig[stage];
   return { id: stage, name: label, color: barColor };
 }
 
-/** Lives inside GanttProvider so it can read scrollToToday from context and
- *  hand it to the toolbar, which renders outside the provider. */
 function GanttTodayBridge({
   targetRef,
 }: {
@@ -93,8 +85,6 @@ export function ProjectsTimeline({
         id: _id,
         priority,
         projectLead,
-        model,
-        providerAccountId,
         ...safeFields
       } = args;
       patchLoadedQuery(
@@ -112,10 +102,6 @@ export function ProjectsTimeline({
                     : {}),
                   ...(projectLead !== undefined
                     ? { projectLead: projectLead ?? undefined }
-                    : {}),
-                  ...(model !== undefined ? { model: model ?? undefined } : {}),
-                  ...(providerAccountId !== undefined
-                    ? { providerAccountId: providerAccountId ?? undefined }
                     : {}),
                 }
               : p,
