@@ -719,6 +719,23 @@
     }
   }
 
+  /* A teammate's click under their live cursor: one ring that grows and fades. */
+  .live-cursor-click {
+    translate: -50% -50%;
+    animation: live-cursor-click 500ms ease-out forwards;
+  }
+
+  @keyframes live-cursor-click {
+    from {
+      scale: 0.3;
+      opacity: 1;
+    }
+    to {
+      scale: 1.6;
+      opacity: 0;
+    }
+  }
+
   /*
    * Experimental "Disable page animations" (`html[data-page-motion=off]`):
    * every CSS animation and transition is instant. Durations go to 0s (not
