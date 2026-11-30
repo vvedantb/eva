@@ -2,18 +2,13 @@ import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import {
-  cn,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  Spinner,
-  CountPop,
-  countLabel,
-} from "@vvedantb/ui";
-import { IconChevronDown, IconPlus } from "@tabler/icons-react";
+import { Spinner, CountPop, countLabel } from "@vvedantb/ui";
+import { IconPlus } from "@tabler/icons-react";
 import { AnimatePresence } from "motion/react";
-import { RepoLogo } from "@/lib/components/RepoLogo";
+import {
+  RepoSectionGroup,
+  RepoSectionGroupAction,
+} from "@/lib/components/sidebar/_components/RepoSectionGroup";
 import { SessionListShowMore } from "@/lib/components/sidebar/_components/SessionListShowMore";
 import { SidebarSessionListRow } from "@/lib/components/sidebar/_components/SidebarSessionListRow";
 import { SharedLayoutNav } from "@/lib/components/sidebar/SharedLayoutNav";
@@ -29,7 +24,6 @@ import {
   type SessionSortOrder,
 } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
-import { SESSIONS_ROW_X } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 import { isSessionSidebarActive } from "@/routes/_repo/$owner/$repo/sessions/_utils/sessionReadOnly";
 
@@ -104,115 +98,80 @@ export function GlobalSessionGroup({
   const hasNoResults = !isLoading && sortedSessions.length === 0;
 
   return (
-    <Collapsible open={open} onOpenChange={onOpenChange}>
-      <div className="flex items-center gap-0.5">
-        <CollapsibleTrigger asChild>
-          <button
-            type="button"
-            className={cn(
-              "motion-press flex min-w-0 flex-1 items-center gap-2 rounded-menu-item py-1.5 text-left hover:bg-sidebar-accent/50 active:scale-[0.99]",
-              SESSIONS_ROW_X,
-            )}
-          >
-            <RepoLogo
-              logoUrl={repo.logoUrl}
-              size={18}
-              fallback={
-                <span className="flex size-[18px] items-center justify-center rounded-sm bg-surface-secondary text-3xs font-semibold text-muted-foreground">
-                  {label.charAt(0).toUpperCase()}
-                </span>
-              }
-            />
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate text-xs font-medium text-muted-foreground">
-                {label}
-              </span>
-              <CountPop
-                label={runningLabel}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0"
-              >
-                <span className="size-1.5 rounded-full bg-emerald-500" />
-                <span className="text-2xs font-medium tabular-nums text-muted-foreground">
-                  {runningCount}
-                </span>
-              </CountPop>
-              <IconChevronDown
-                size={14}
-                className={cn(
-                  "shrink-0 text-muted-foreground transition-transform duration-[var(--motion-base)]",
-                  !open && "-rotate-90",
-                )}
-              />
-            </span>
-          </button>
-        </CollapsibleTrigger>
-        {listMode === "active" ? (
-          <button
-            type="button"
-            aria-label={`New session in ${label}`}
-            title={`New session in ${label}`}
-            className="motion-press flex size-7 max-sm:size-10 shrink-0 items-center justify-center rounded-menu-item text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground active:scale-[0.92]"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
+    <RepoSectionGroup
+      repo={repo}
+      open={open}
+      onOpenChange={onOpenChange}
+      badge={
+        <CountPop
+          label={runningLabel}
+          className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0"
+        >
+          <span className="size-1.5 rounded-full bg-emerald-500" />
+          <span className="text-2xs font-medium tabular-nums text-muted-foreground">
+            {runningCount}
+          </span>
+        </CountPop>
+      }
+      action={
+        listMode === "active" ? (
+          <RepoSectionGroupAction
+            label={`New session in ${label}`}
+            icon={IconPlus}
+            onClick={() => {
               navigate({ to: repoSessionsIndexPath(repo) });
               onNavigate?.();
             }}
-          >
-            <IconPlus size={14} />
-          </button>
-        ) : null}
-      </div>
-      <CollapsibleContent>
-        <div className="pb-1">
-          {isLoading ? (
-            <div className="flex items-center justify-center py-3">
-              <Spinner size="sm" />
-            </div>
-          ) : hasNoResults ? (
-            <div className="px-2.5 py-3 text-center">
-              <p className="text-xs font-medium text-foreground">
-                {listMode === "archived"
-                  ? "No archived sessions"
-                  : "No sessions yet"}
-              </p>
-              <p className="mt-0.5 text-2xs text-muted-foreground">
-                {listMode === "archived"
-                  ? "Archive a thread from its menu."
-                  : "Press + to start one."}
-              </p>
-            </div>
-          ) : (
-            <SharedLayoutNav
-              layoutId={`global-sessions-${repo._id}-${listMode}`}
-              className="space-y-0.5"
-            >
-              <AnimatePresence initial={false}>
-                {visibleSessions.map((session) => (
-                  <SidebarSessionListRow
-                    key={session._id}
-                    session={session}
-                    repo={repo}
-                    pathname={pathname}
-                    listMode={listMode}
-                    onNavigate={onNavigate}
-                    onForkNavigate={openFork}
-                    onRenameRequest={onRenameRequest}
-                    onArchiveRequest={onArchiveRequest}
-                  />
-                ))}
-              </AnimatePresence>
-              {hasOverflow ? (
-                <SessionListShowMore
-                  expanded={isListExpanded}
-                  hiddenCount={hiddenCount}
-                  onToggle={() => setIsListExpanded((prev) => !prev)}
-                />
-              ) : null}
-            </SharedLayoutNav>
-          )}
+          />
+        ) : null
+      }
+    >
+      {isLoading ? (
+        <div className="flex items-center justify-center py-3">
+          <Spinner size="sm" />
         </div>
-      </CollapsibleContent>
-    </Collapsible>
+      ) : hasNoResults ? (
+        <div className="px-2.5 py-3 text-center">
+          <p className="text-xs font-medium text-foreground">
+            {listMode === "archived"
+              ? "No archived sessions"
+              : "No sessions yet"}
+          </p>
+          <p className="mt-0.5 text-2xs text-muted-foreground">
+            {listMode === "archived"
+              ? "Archive a thread from its menu."
+              : "Press + to start one."}
+          </p>
+        </div>
+      ) : (
+        <SharedLayoutNav
+          layoutId={`global-sessions-${repo._id}-${listMode}`}
+          className="space-y-0.5"
+        >
+          <AnimatePresence initial={false}>
+            {visibleSessions.map((session) => (
+              <SidebarSessionListRow
+                key={session._id}
+                session={session}
+                repo={repo}
+                pathname={pathname}
+                listMode={listMode}
+                onNavigate={onNavigate}
+                onForkNavigate={openFork}
+                onRenameRequest={onRenameRequest}
+                onArchiveRequest={onArchiveRequest}
+              />
+            ))}
+          </AnimatePresence>
+          {hasOverflow ? (
+            <SessionListShowMore
+              expanded={isListExpanded}
+              hiddenCount={hiddenCount}
+              onToggle={() => setIsListExpanded((prev) => !prev)}
+            />
+          ) : null}
+        </SharedLayoutNav>
+      )}
+    </RepoSectionGroup>
   );
 }

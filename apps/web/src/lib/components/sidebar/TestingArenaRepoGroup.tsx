@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
-import type { Id } from "@eva/backend";
 import { Link } from "@tanstack/react-router";
 import {
   cn,
@@ -22,7 +21,15 @@ import { IconAlertTriangle, IconFileText } from "@tabler/icons-react";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { useQueryState } from "nuqs";
 import { branchParser } from "@/lib/search-params";
-import { ContextSidebarHeaderIconButton } from "@/lib/components/sidebar/ContextSidebarHeaderAction";
+import {
+  RepoSectionGroup,
+  RepoSectionGroupAction,
+  useRepoGroupPreview,
+} from "@/lib/components/sidebar/_components/RepoSectionGroup";
+import {
+  repoBasePaths,
+  repoSubPathMatches,
+} from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import {
   SharedLayoutNav,
   SharedLayoutNavSurface,
@@ -31,41 +38,36 @@ import {
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
 import { entityPathSegment } from "@/lib/numId";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
-interface TestingArenaSidebarProps {
-  repoId: Id<"githubRepos">;
-  basePath: string;
+interface TestingArenaRepoGroupProps {
+  repo: RepoWithLogo;
   pathname: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onNavigate?: () => void;
-  createRequestId?: number;
 }
 
-export function TestingArenaSidebar({
-  repoId,
-  basePath,
+/** One app's testable documents in the cross-repo Testing Arena sidebar. */
+export function TestingArenaRepoGroup({
+  repo,
   pathname,
+  open,
+  onOpenChange,
   onNavigate,
-  createRequestId,
-}: TestingArenaSidebarProps) {
-  const docs = useQuery(api.docs.list, { repoId });
+}: TestingArenaRepoGroupProps) {
+  const repoId = repo._id;
+  const basePath = repoBasePaths(repo)[0];
+  const [showTestAllModal, setShowTestAllModal] = useState(false);
+  const docs = useQuery(
+    api.docs.list,
+    open || showTestAllModal ? { repoId } : "skip",
+  );
   const startEvaluation = useMutation(api.evaluationWorkflow.startEvaluation);
 
   const [branch] = useQueryState("branch", branchParser);
-  const [showTestAllModal, setShowTestAllModal] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
   const [isTestingAll, setIsTestingAll] = useState(false);
-  const lastCreateRequestIdRef = useRef(createRequestId ?? 0);
-
-  /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change --
-     Same shape as DocsSidebar: a bumped counter from the shell's command bar,
-     guarded by a ref so repeats are no-ops. */
-  useEffect(() => {
-    if (createRequestId === undefined) return;
-    if (createRequestId <= lastCreateRequestIdRef.current) return;
-    lastCreateRequestIdRef.current = createRequestId;
-    setShowTestAllModal(true);
-  }, [createRequestId]);
-  /* eslint-enable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change */
 
   const testableDocs = (docs ?? []).filter((d) => d.hasContent);
 
@@ -92,45 +94,100 @@ export function TestingArenaSidebar({
     setIsTestingAll(false);
   };
 
-  return (
-    <>
-      <ContextSidebarHeaderIconButton
-        title={skipConfirmTitle("Test all documents")}
-        icon={IconAlertTriangle}
-        className="text-warning"
-        onClick={() =>
-          requestConfirm(
-            () => setShowTestAllModal(true),
-            () => {
-              void handleTestAll();
-            },
-          )
-        }
-      />
+  const dialog = (
+    <Dialog
+      open={showTestAllModal}
+      onOpenChange={(v) => {
+        if (!v) setShowTestAllModal(false);
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Test all documents</DialogTitle>
+        </DialogHeader>
+        <p className="text-muted-foreground">
+          Run a code evaluation for each of the {testableDocs.length} document
+          {testableDocs.length === 1 ? "" : "s"} with content?
+        </p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Each runs against your codebase sequentially. Empty documents are
+          skipped.
+        </p>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => setShowTestAllModal(false)}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleTestAll}
+            disabled={isTestingAll || testableDocs.length === 0}
+          >
+            {isTestingAll ? <Spinner size="sm" /> : "Run all tests"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 
+  const selectedDocId =
+    (docs ?? []).find((doc) => {
+      const segment = entityPathSegment(doc);
+      return segment ? repoSubPathMatches(repo, pathname, `/testing-arena/${segment}`) : false;
+    })?._id ?? null;
+  const { visible: visibleDocs, showMore } = useRepoGroupPreview(
+    (docs ?? []),
+    selectedDocId,
+  );
+
+  return (
+    <RepoSectionGroup
+      repo={repo}
+      open={open}
+      onOpenChange={onOpenChange}
+      action={
+        <RepoSectionGroupAction
+          label={skipConfirmTitle(
+            `Test all documents in ${repoDisplayLabel(repo)}`,
+          )}
+          icon={IconAlertTriangle}
+          className="text-warning"
+          onClick={() =>
+            requestConfirm(
+              () => setShowTestAllModal(true),
+              () => {
+                if (docs === undefined) setShowTestAllModal(true);
+                else void handleTestAll();
+              },
+            )
+          }
+        />
+      }
+      dialogs={dialog}
+    >
       <div className="flex-1">
         {docs === undefined ? (
-          <div className="flex items-center justify-center py-8">
+          <div className="flex items-center justify-center py-3">
             <Spinner size="sm" />
           </div>
         ) : docs.length === 0 ? (
-          <div className="p-4 text-center">
-            <IconFileText
-              size={28}
-              className="mx-auto mb-2 text-muted-foreground"
-            />
-            <p className="text-sm text-muted-foreground">No documents yet</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Create docs to test against
+          <div className="px-2.5 py-3 text-center">
+            <p className="text-xs font-medium text-foreground">
+              No documents yet
+            </p>
+            <p className="mt-0.5 text-2xs text-muted-foreground">
+              Create docs to test against.
             </p>
           </div>
         ) : (
-          <SharedLayoutNav layoutId="testing-arena-nav" className="space-y-1">
-            {docs.map((doc, index) => {
+          <SharedLayoutNav layoutId={`testing-arena-nav-${repoId}`} className="space-y-1">
+            {visibleDocs.map((doc, index) => {
               const segment = entityPathSegment(doc);
               if (!segment) return null;
               const href = `${basePath}/testing-arena/${segment}`;
-              const isSelected = pathname.startsWith(href);
+              const isSelected = repoSubPathMatches(
+                repo,
+                pathname,
+                `/testing-arena/${segment}`,
+              );
               return (
                 <ListEnter key={doc._id} index={index} fast>
                   <SharedLayoutNavSurface
@@ -170,41 +227,11 @@ export function TestingArenaSidebar({
                 </ListEnter>
               );
             })}
+            {showMore}
           </SharedLayoutNav>
         )}
       </div>
 
-      <Dialog
-        open={showTestAllModal}
-        onOpenChange={(v) => {
-          if (!v) setShowTestAllModal(false);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Test all documents</DialogTitle>
-          </DialogHeader>
-          <p className="text-muted-foreground">
-            Run a code evaluation for each of the {testableDocs.length} document
-            {testableDocs.length === 1 ? "" : "s"} with content?
-          </p>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Each runs against your codebase sequentially. Empty documents are
-            skipped.
-          </p>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setShowTestAllModal(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={handleTestAll}
-              disabled={isTestingAll || testableDocs.length === 0}
-            >
-              {isTestingAll ? <Spinner size="sm" /> : "Run all tests"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+    </RepoSectionGroup>
   );
 }

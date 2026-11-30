@@ -1,9 +1,4 @@
-export type ContextSidebarMode =
-  | "main"
-  | "settings"
-  | "docs"
-  | "reviews"
-  | "testing-arena";
+export type ContextSidebarMode = "main" | "settings";
 
 const CONTEXT_SIDEBAR_BY_NAV_NAME = new Map<string, ContextSidebarMode>([
   ["Settings", "settings"],

@@ -1,0 +1,96 @@
+import { useQuery } from "convex-helpers/react/cache/hooks";
+import { api } from "@eva/backend";
+import { useQueryState } from "nuqs";
+import { CenteredSpinner } from "@vvedantb/ui";
+import { DocsRepoGroup } from "@/lib/components/sidebar/DocsRepoGroup";
+import { ReviewsRepoGroup } from "@/lib/components/sidebar/ReviewsRepoGroup";
+import { TestingArenaRepoGroup } from "@/lib/components/sidebar/TestingArenaRepoGroup";
+import { ReviewsListStateTabs } from "@/lib/components/sidebar/_components/ReviewsListStateTabs";
+import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
+import { railSectionLabel } from "@/lib/components/sidebar/railSections";
+import type { RailSection } from "@/lib/components/sidebar/sidebarPanelState";
+import { pullRequestListStateParser } from "@/lib/search-params";
+
+interface RailSectionSidebarProps {
+  section: RailSection;
+  pathname: string;
+  onNavigate?: () => void;
+}
+
+/**
+ * Cross-repo list for a rail section (Documents, Reviews, Testing Arena):
+ * every app as a collapsible group, like the Sessions sidebar. Only the app
+ * in the URL starts open; the rest remember what the user chose.
+ */
+export function RailSectionSidebar({
+  section,
+  pathname,
+  onNavigate,
+}: RailSectionSidebarProps) {
+  const repos = useQuery(api.githubRepos.list, {});
+  const { isGroupOpen, setGroupOpen } = useSidebarAppGroupOpen(pathname, {
+    storageKey: `eva:${section}-app-groups-open:v1`,
+    sectionSegment: `/${section}`,
+    repos,
+  });
+  const [listState, setListState] = useQueryState(
+    "prState",
+    pullRequestListStateParser,
+  );
+
+  if (repos === undefined) {
+    return (
+      <CenteredSpinner
+        label={`Loading ${railSectionLabel(section).toLowerCase()}`}
+        className="min-h-48"
+      />
+    );
+  }
+  if (repos.length === 0) {
+    return (
+      <div className="px-3 py-8 text-center">
+        <p className="text-sm font-medium text-foreground">No apps yet</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Connect a codebase from Home.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex-1">
+      {section === "reviews" ? (
+        <div className="pb-2 pt-1">
+          <ReviewsListStateTabs
+            state={listState}
+            onChange={(next) => {
+              void setListState(next);
+            }}
+          />
+        </div>
+      ) : null}
+      <div className="space-y-2">
+        {repos.map((repo) => {
+          const groupProps = {
+            repo,
+            pathname,
+            onNavigate,
+            open: isGroupOpen(repo),
+            onOpenChange: (open: boolean) => setGroupOpen(repo._id, open),
+          };
+          return section === "docs" ? (
+            <DocsRepoGroup key={repo._id} {...groupProps} />
+          ) : section === "reviews" ? (
+            <ReviewsRepoGroup
+              key={repo._id}
+              {...groupProps}
+              listState={listState}
+            />
+          ) : (
+            <TestingArenaRepoGroup key={repo._id} {...groupProps} />
+          );
+        })}
+      </div>
+    </div>
+  );
+}

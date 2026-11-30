@@ -1,6 +1,8 @@
-# Documents, Reviews and Testing Arena move to the rail
+# Documents, Reviews and Testing Arena move to the rail, grouped by repo
 
-- The far-left rail shows Documents, Reviews and Testing Arena tiles above Automations when a repo is open. Each tile links to that repo's section, so the drill-down sidebar opens from the route.
-- The repo sidebar loses its "Test" group. It now holds Today, Ship and More.
-- `RepoRail` gets `repoBasePath` from the same `parseSidebarRepoRoute` result that scopes the panel, so rail and panel point at the same repo. Simple view still hides Reviews.
-- `contextSidebarModeForNav` now maps only Settings; the docs, reviews and testing-arena modes still come from the URL in `getInitialContextSidebarMode`.
+- The rail has Documents, Reviews and Testing Arena tiles above Automations on every page. They open `/docs`, `/reviews` and `/testing-arena`.
+- Each section lists every app as a collapsible group, like Sessions. The app in the URL starts open; other groups remember the user's choice. Rows cap at the Sessions "rows per app" setting, with Show more.
+- A group's body unmounts while collapsed, so its Convex query (Documents, Testing Arena) or GitHub call (Reviews) runs only for open groups.
+- `+` (new document) and Test all moved from the panel header to each group header. The `ContextSidebarHeaderAction` slot had no other users, so it is gone.
+- `RepoSectionGroup` is the shared group header for Sessions and the three new sections. `railSectionFromPath` in `sidebarPanelState` picks the panel; `ContextSidebarMode` is now only `main` or `settings`.
+- The repo sidebar loses its "Test" group. Switching apps from a rail section lands on the app root, as it does from Sessions.

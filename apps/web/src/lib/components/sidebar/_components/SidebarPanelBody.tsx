@@ -14,14 +14,9 @@ const SettingsSidebar = lazy(() =>
     default: mod.SettingsSidebar,
   })),
 );
-const DocsSidebar = lazy(() =>
-  import("@/lib/components/sidebar/DocsSidebar").then((mod) => ({
-    default: mod.DocsSidebar,
-  })),
-);
-const ReviewsSidebar = lazy(() =>
-  import("@/lib/components/sidebar/ReviewsSidebar").then((mod) => ({
-    default: mod.ReviewsSidebar,
+const RailSectionSidebar = lazy(() =>
+  import("@/lib/components/sidebar/RailSectionSidebar").then((mod) => ({
+    default: mod.RailSectionSidebar,
   })),
 );
 const GlobalSessionsSidebar = lazy(() =>
@@ -32,11 +27,6 @@ const GlobalSessionsSidebar = lazy(() =>
 const HomeSidebar = lazy(() =>
   import("@/lib/components/sidebar/HomeSidebar").then((mod) => ({
     default: mod.HomeSidebar,
-  })),
-);
-const TestingArenaSidebar = lazy(() =>
-  import("@/lib/components/sidebar/TestingArenaSidebar").then((mod) => ({
-    default: mod.TestingArenaSidebar,
   })),
 );
 const GlobalAutomationsSidebar = lazy(() =>
@@ -59,7 +49,6 @@ const sidebarPanelFallback = (
 interface SidebarPanelBodyProps {
   panelKey: string;
   flags: SidebarPanelFlags;
-  contextSidebarMode: ContextSidebarMode;
   pathname: string;
   repo: RepoDoc | null | undefined;
   repoBasePath: string | null;
@@ -71,7 +60,6 @@ interface SidebarPanelBodyProps {
 export function SidebarPanelBody({
   panelKey,
   flags,
-  contextSidebarMode,
   pathname,
   repo,
   repoBasePath,
@@ -86,7 +74,13 @@ export function SidebarPanelBody({
       transition={tokenTransition.base}
     >
       <Suspense fallback={sidebarPanelFallback}>
-        {flags.showGlobalSessionsPanel ? (
+        {flags.railSection !== null ? (
+          <RailSectionSidebar
+            section={flags.railSection}
+            pathname={pathname}
+            onNavigate={onNavigate}
+          />
+        ) : flags.showGlobalSessionsPanel ? (
           <GlobalSessionsSidebar pathname={pathname} onNavigate={onNavigate} />
         ) : flags.showGlobalAutomationsPanel ? (
           <GlobalAutomationsSidebar
@@ -98,11 +92,9 @@ export function SidebarPanelBody({
         ) : flags.showGlobalSettingsPanel ? (
           <GlobalSettingsSidebar pathname={pathname} onNavigate={onNavigate} />
         ) : flags.showContextSidebar ? (
-          <ContextSidebarBody
-            contextSidebarMode={contextSidebarMode}
+          <SettingsSidebar
+            basePath={repoBasePath ?? ""}
             pathname={pathname}
-            repo={repo}
-            repoBasePath={repoBasePath}
             onNavigate={onNavigate}
           />
         ) : repoBasePath ? (
@@ -128,52 +120,5 @@ export function SidebarPanelBody({
         ) : null}
       </Suspense>
     </m.div>
-  );
-}
-
-function ContextSidebarBody({
-  contextSidebarMode,
-  pathname,
-  repo,
-  repoBasePath,
-  onNavigate,
-}: {
-  contextSidebarMode: ContextSidebarMode;
-  pathname: string;
-  repo: RepoDoc | null | undefined;
-  repoBasePath: string | null;
-  onNavigate: () => void;
-}) {
-  return contextSidebarMode === "settings" ? (
-    <SettingsSidebar
-      basePath={repoBasePath ?? ""}
-      pathname={pathname}
-      onNavigate={onNavigate}
-    />
-  ) : repo && repoBasePath ? (
-    contextSidebarMode === "docs" ? (
-      <DocsSidebar
-        repoId={repo._id}
-        basePath={repoBasePath}
-        pathname={pathname}
-        onNavigate={onNavigate}
-      />
-    ) : contextSidebarMode === "reviews" ? (
-      <ReviewsSidebar
-        repoId={repo._id}
-        basePath={repoBasePath}
-        pathname={pathname}
-        onNavigate={onNavigate}
-      />
-    ) : (
-      <TestingArenaSidebar
-        repoId={repo._id}
-        basePath={repoBasePath}
-        pathname={pathname}
-        onNavigate={onNavigate}
-      />
-    )
-  ) : (
-    sidebarPanelFallback
   );
 }
