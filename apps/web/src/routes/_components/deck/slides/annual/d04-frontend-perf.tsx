@@ -13,9 +13,16 @@ import {
   EASE,
   STAGGER,
   Sheen,
+  MaskedText,
   Spotlight,
   cueTransition,
 } from "../../_components/motion";
+
+const AGENT_FIXES: readonly string[] = [
+  "Next.js → Vite",
+  "Fake sign-in for agents",
+  "Faster pages",
+];
 
 export interface Drop {
   label: string;
@@ -199,6 +206,21 @@ export function AnnualFrontendPerf() {
         <Title size="md">Three waits, measured and cut</Title>
       </Reveal>
       <DropList drops={DROPS} />
+      <Reveal step={4} className="mt-2 flex justify-center gap-3">
+        {AGENT_FIXES.map((fix) => (
+          <span
+            key={fix}
+            className="rounded-full bg-white/[0.07] px-4 py-2 text-sm text-white/80"
+          >
+            {fix}
+          </span>
+        ))}
+      </Reveal>
+      <p className="mt-6 text-center text-3xl text-white/85">
+        <MaskedText step={4} delay={0.2}>
+          Slow now hurts <Accent>every agent</Accent>, not one user
+        </MaskedText>
+      </p>
     </Shell>
   );
 }

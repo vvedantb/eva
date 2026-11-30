@@ -217,7 +217,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-d04-frontend-perf",
     title: "Three waits, measured and cut",
     Component: AnnualFrontendPerf,
-    steps: 3,
+    steps: 4,
   },
   {
     id: "annual-d05-load-and-pages",

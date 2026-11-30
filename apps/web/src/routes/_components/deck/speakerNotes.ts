@@ -679,7 +679,8 @@ It's my code, not a library I'm renting, so I have complete control over it.`,
 → And the code checker's false warnings went from 8,862 to none.
 Cos a checker nobody reads is a checker that isn't running.
 There were smaller savings too, like 489 kB of icons, but these were the three that counted.
-So speed's one kind of polish, and looking the same everywhere is another.`,
+→ And performance matters more now than it used to: before, a slow app meant one user had a bad experience, and now it means every agent on the team does.
+That's why I moved from Next.js to Vite, why agents can open Eva signed in through a fake sign-in, an idea from Krzys, and why I keep speeding up every page.`,
 
   "annual-d05-load-and-pages": `So that was the first round of waiting, and today I did a second.
 → Refreshing Eva used to revalidate about 300 files one by one; now the hashed assets are cached for good, so a refresh paints in 208 milliseconds instead of 1,220.
