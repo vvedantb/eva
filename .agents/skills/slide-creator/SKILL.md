@@ -163,6 +163,7 @@ script the presenter reads out, in their own voice
 deck is the model):
 
 - one spoken sentence per line, opening with "So…", contractions, "cos";
+- a review of past work is told in past tense ("I built", "it went from"); present tense only for what is ongoing, planned, on screen or a personal view;
 - match the audience. Ask who is in the room before writing notes. For a technical audience (a manager, other developers), tell the story (the problem, the decision, the trade-off, what changed) and never define common terms. Teach from zero only for a non-technical room (the Bee deck);
 - start the line where a build step lands with `→ `, so the presenter can keep
   in time with the auto-build;
