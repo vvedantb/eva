@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { m } from "motion/react";
 import { IconChevronLeft, IconX } from "@tabler/icons-react";
 import { RepoLogo } from "@/lib/components/RepoLogo";
@@ -19,7 +18,6 @@ interface SidebarPanelHeaderProps {
   panelKey: string;
   flags: SidebarPanelFlags;
   contextSidebarMode: ContextSidebarMode;
-  headerAction: ReactNode;
   teamBackgroundUrl: string | null;
   repo: RepoDoc | null | undefined;
   repoName: string | null;
@@ -34,7 +32,6 @@ export function SidebarPanelHeader({
   panelKey,
   flags,
   contextSidebarMode,
-  headerAction,
   teamBackgroundUrl,
   repo,
   repoName,
@@ -86,7 +83,6 @@ export function SidebarPanelHeader({
         ) : showContextSidebar ? (
           <ContextPanelHeaderContent
             title={getContextSidebarTitle(contextSidebarMode)}
-            headerAction={headerAction}
             onClose={onClose}
             onBackToMain={onBackToMain}
           />
@@ -144,12 +140,10 @@ function FlatPanelHeaderContent({
 
 function ContextPanelHeaderContent({
   title,
-  headerAction,
   onClose,
   onBackToMain,
 }: {
   title: string;
-  headerAction: ReactNode;
   onClose: () => void;
   onBackToMain: () => void;
 }) {
@@ -171,7 +165,6 @@ function ContextPanelHeaderContent({
         </span>
       </span>
       <div className="relative z-10 ml-auto flex shrink-0 items-center">
-        {headerAction}
         <SidebarPinButton />
         <Button
           shape="rounded"

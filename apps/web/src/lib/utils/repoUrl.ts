@@ -131,7 +131,14 @@ export function toDisplayRepoHref(href: string): string {
   return href;
 }
 
-const RAIL_GLOBAL_SECTIONS = new Set(["sessions", "automations"]);
+const RAIL_GLOBAL_SECTIONS = new Set([
+  "sessions",
+  "automations",
+  "docs",
+  "reviews",
+  "testing-arena",
+  "stats",
+]);
 
 /**
  * The repo section a path sits in (`quick-tasks`, `projects`, …), or null for a

@@ -36,6 +36,8 @@ import { ShortcutKbd } from "@/lib/components/ui/Kbd";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useSearch } from "@/lib/contexts/SearchContext";
 import { isHomePath } from "@/lib/components/sidebar/homePaths";
+import { RAIL_SECTION_TILES } from "@/lib/components/sidebar/railSections";
+import { railSectionFromPath } from "@/lib/components/sidebar/sidebarPanelState";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { repoSectionFromPath, repoSectionHref } from "@/lib/utils/repoUrl";
 import { repoTileColor } from "@/lib/utils/repoTileColor";
@@ -108,7 +110,8 @@ function RepoRailLiveData(props: RepoRailProps) {
 
 /**
  * Far-left icon rail: global destinations (Eva, Inbox, Sessions), then repos,
- * then Automations / collapse / search / account / settings at the bottom.
+ * then the cross-repo Documents / Reviews / Testing Arena, then Automations /
+ * search / account / settings at the bottom.
  * Teams and Artifacts live in the workspace sidebar behind the Eva tile;
  * Testing (dev) lives in the Settings sidebar. The gear goes straight to the
  * first Settings route (Theme).
@@ -170,6 +173,7 @@ function RepoRailView({
     pathname === "/automations" ||
     pathname.startsWith("/automations/") ||
     (pathParts.includes("automations") && pathParts[0] !== "automations");
+  const railSection = railSectionFromPath(pathname);
   const sessionsLabel = countLabel(activeSessionCount);
   const [renameRepo, setRenameRepo] = useState<RepoWithLogo | null>(null);
   const currentSection = repoSectionFromPath(pathname);
@@ -255,6 +259,7 @@ function RepoRailView({
               const active =
                 !sessionsActive &&
                 !automationsActive &&
+                railSection === null &&
                 isRowActive(row, currentOwner, currentName, currentAppName);
               const tooltip = simpleView
                 ? displayName
@@ -341,6 +346,27 @@ function RepoRailView({
         />
       ) : null}
       <Sidebar.RailFooter>
+        <Sidebar.RailGroup>
+          {RAIL_SECTION_TILES.filter(
+            (tile) => tile.inSimpleView || !simpleView,
+          ).map((tile) => {
+            const active =
+              railSection === tile.section ||
+              pathname === `/${tile.section}`;
+            return (
+              <Sidebar.RailItem
+                key={tile.section}
+                asChild
+                label={tile.label}
+                active={active}
+              >
+                <Link to={`/${tile.section}`} onClick={onNavigate}>
+                  <tile.icon size={22} className="shrink-0" />
+                </Link>
+              </Sidebar.RailItem>
+            );
+          })}
+        </Sidebar.RailGroup>
         <Sidebar.RailGroup>
           {simpleView ? null : (
             <Sidebar.RailItem

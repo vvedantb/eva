@@ -3,12 +3,8 @@ import type { ComponentType } from "react";
 import { IconChevronRight } from "@tabler/icons-react";
 import {
   cn,
-  BarChartIcon,
   BoardIcon,
   ChecklistIcon,
-  DocumentIcon,
-  FlaskIcon,
-  ReviewIcon,
   SettingsIcon,
   type IconProps,
   Button,
@@ -62,10 +58,10 @@ interface RepoNavSectionsProps {
 }
 
 /**
- * Per-repo build-pipeline navigation (Build/Ship/Test/More groups) for the
- * active repo. The far-left `RepoRail` handles switching between repos;
- * Inbox is on the left icon rail (global); Today stays above these groups
- * in `RepoTopNav` because it is per-repo.
+ * Per-repo build-pipeline navigation (Ship/More groups) for the active repo.
+ * The far-left `RepoRail` handles switching between repos and holds Inbox,
+ * Documents, Reviews, Testing Arena and Stats; Today stays above these groups in
+ * `RepoTopNav` because it is per-repo.
  */
 export function RepoNavSections({
   repoBasePath,
@@ -96,53 +92,21 @@ export function RepoNavSections({
         ],
       },
       {
-        label: "Test",
-        items: [
-          {
-            name: "Documents",
-            href: `${repoBasePath}/docs`,
-            icon: DocumentIcon,
-          },
-          ...(simpleView
-            ? []
-            : [
-                {
-                  name: "Reviews",
-                  href: `${repoBasePath}/reviews`,
-                  icon: ReviewIcon,
-                } satisfies RepoMainNavItem,
-              ]),
-          {
-            name: "Testing Arena",
-            href: `${repoBasePath}/testing-arena`,
-            icon: FlaskIcon,
-          },
-        ],
-      },
-      {
         label: "More",
-        items: [
-          {
-            name: "Stats",
-            href: `${repoBasePath}/stats`,
-            icon: BarChartIcon,
-          },
-          ...(simpleView
-            ? []
-            : [
-                {
-                  name: "Settings",
-                  href: `${repoBasePath}/settings/config`,
-                  icon: SettingsTurnIcon,
-                } satisfies RepoMainNavItem,
-              ]),
-        ],
+        items: simpleView
+          ? []
+          : [
+              {
+                name: "Settings",
+                href: `${repoBasePath}/settings/config`,
+                icon: SettingsTurnIcon,
+              },
+            ],
       },
     ];
-    if (isDev) return allGroups;
     return allGroups.flatMap((g) => {
-      if (g.devOnly) return [];
-      const items = g.items.filter((i) => !i.devOnly);
+      if (g.devOnly && !isDev) return [];
+      const items = g.items.filter((i) => isDev || !i.devOnly);
       if (items.length === 0) return [];
       return [{ ...g, items }];
     });

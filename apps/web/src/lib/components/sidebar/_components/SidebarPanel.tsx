@@ -1,7 +1,6 @@
 import { cn, Sidebar } from "@vvedantb/ui";
 import { type RefCallback } from "react";
 import { OnlineTeamAvatars } from "@/lib/components/sidebar/TeamMembers";
-import { ContextSidebarHeaderActionProvider } from "@/lib/components/sidebar/ContextSidebarHeaderAction";
 import { SidebarPanelBody } from "@/lib/components/sidebar/_components/SidebarPanelBody";
 import { SidebarPanelHeader } from "@/lib/components/sidebar/_components/SidebarPanelHeader";
 import { type ContextSidebarMode } from "@/lib/components/sidebar/contextSidebarModes";
@@ -44,63 +43,52 @@ export function SidebarPanel({
   onNavigate,
 }: SidebarPanelProps) {
   const { repoBasePath, repoName, appName, isRepoRoute } = route;
-  const { showGlobalSessionsPanel, showGlobalAutomationsPanel } = flags;
+  const { showGlobalSessionsPanel, showGlobalAutomationsPanel, railSection } =
+    flags;
+  const isGroupedPanel =
+    showGlobalSessionsPanel ||
+    showGlobalAutomationsPanel ||
+    railSection !== null;
   return (
     <Sidebar.Panel className="vt-panel max-md:bg-sidebar [&_[data-dock-arrow]]:bg-sidebar [&_[data-sidebar-card]]:bg-sidebar">
-      <ContextSidebarHeaderActionProvider key={panelKey}>
-        {(headerAction) => (
-          <>
-            <SidebarPanelHeader
-              panelKey={panelKey}
-              flags={flags}
-              contextSidebarMode={contextSidebarMode}
-              headerAction={headerAction}
-              repo={repo}
-              repoName={repoName}
-              appName={appName}
-              repoLogoUrl={repoLogoUrl}
-              teamBackgroundUrl={teamBackgroundUrl}
-              onClose={onNavigate}
-              onBackToMain={() => setContextSidebarMode("main")}
-            />
+      <SidebarPanelHeader
+        panelKey={panelKey}
+        flags={flags}
+        contextSidebarMode={contextSidebarMode}
+        repo={repo}
+        repoName={repoName}
+        appName={appName}
+        repoLogoUrl={repoLogoUrl}
+        teamBackgroundUrl={teamBackgroundUrl}
+        onClose={onNavigate}
+        onBackToMain={() => setContextSidebarMode("main")}
+      />
 
-            <nav
-              ref={scrollRef}
-              className={cn(
-                "scrollbar scroll-fade flex min-h-0 flex-1 flex-col justify-between overflow-y-auto px-2 max-md:overscroll-y-contain",
-                flags.isSourceListHeader ? "pb-2 pt-1.5" : "py-2",
-              )}
-            >
-              <div
-                className={
-                  showGlobalSessionsPanel || showGlobalAutomationsPanel
-                    ? "space-y-0"
-                    : "space-y-4"
-                }
-              >
-                <SidebarPanelBody
-                  panelKey={panelKey}
-                  flags={flags}
-                  contextSidebarMode={contextSidebarMode}
-                  pathname={pathname}
-                  repo={repo}
-                  repoBasePath={repoBasePath}
-                  onNavigate={onNavigate}
-                  setContextSidebarMode={setContextSidebarMode}
-                />
-              </div>
-            </nav>
-
-            {showGlobalSessionsPanel ||
-            showGlobalAutomationsPanel ||
-            (isRepoRoute && repoBasePath) ? (
-              <div className="px-6 py-3">
-                <OnlineTeamAvatars collapsed={false} />
-              </div>
-            ) : null}
-          </>
+      <nav
+        ref={scrollRef}
+        className={cn(
+          "scrollbar scroll-fade flex min-h-0 flex-1 flex-col justify-between overflow-y-auto px-2 max-md:overscroll-y-contain",
+          flags.isSourceListHeader ? "pb-2 pt-1.5" : "py-2",
         )}
-      </ContextSidebarHeaderActionProvider>
+      >
+        <div className={isGroupedPanel ? "space-y-0" : "space-y-4"}>
+          <SidebarPanelBody
+            panelKey={panelKey}
+            flags={flags}
+            pathname={pathname}
+            repo={repo}
+            repoBasePath={repoBasePath}
+            onNavigate={onNavigate}
+            setContextSidebarMode={setContextSidebarMode}
+          />
+        </div>
+      </nav>
+
+      {isGroupedPanel || (isRepoRoute && repoBasePath) ? (
+        <div className="px-6 py-3">
+          <OnlineTeamAvatars collapsed={false} />
+        </div>
+      ) : null}
     </Sidebar.Panel>
   );
 }

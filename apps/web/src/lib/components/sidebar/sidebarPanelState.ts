@@ -2,6 +2,7 @@ import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { decodeRepoParam, KNOWN_REPO_SUB_PAGES } from "@/lib/utils/repoUrl";
 import { type ContextSidebarMode } from "@/lib/components/sidebar/contextSidebarModes";
+import { railSectionLabel } from "@/lib/components/sidebar/railSections";
 import {
   isGlobalSettingsPath,
   isHomePath,
@@ -13,18 +14,28 @@ export function getInitialContextSidebarMode(
   pathname: string,
 ): ContextSidebarMode {
   const segments = pathname.split("/").filter(Boolean);
-  for (let i = 2; i < segments.length; i++) {
-    const s = segments[i];
-    if (
-      s === "settings" ||
-      s === "docs" ||
-      s === "reviews" ||
-      s === "testing-arena"
-    ) {
-      return s;
-    }
-  }
-  return "main";
+  return segments.slice(2).includes("settings") ? "settings" : "main";
+}
+
+export type RailSection = "docs" | "reviews" | "testing-arena";
+
+const RAIL_SECTIONS: readonly RailSection[] = ["docs", "reviews", "testing-arena"];
+
+function asRailSection(segment: string | undefined): RailSection | null {
+  return RAIL_SECTIONS.find((section) => section === segment) ?? null;
+}
+
+/**
+ * The cross-repo rail section a path sits in: its `/docs`-style landing, or
+ * that section under any repo or app (either URL form).
+ */
+export function railSectionFromPath(pathname: string): RailSection | null {
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.length === 1) return asRailSection(segments[0]);
+  const { repoBasePath } = parseSidebarRepoRoute(pathname);
+  if (repoBasePath === null) return null;
+  const baseLength = repoBasePath.split("/").filter(Boolean).length;
+  return asRailSection(segments[baseLength]);
 }
 
 export interface SidebarRepoRoute {
@@ -102,6 +113,7 @@ interface SidebarPanelInput {
 }
 
 export interface SidebarPanelFlags {
+  railSection: RailSection | null;
   isGlobalSessionsLanding: boolean;
   isRepoSessionsPath: boolean;
   showGlobalSessionsPanel: boolean;
@@ -142,6 +154,7 @@ export function routeHasSidePanel({
     ((isRepoRoute || isLandingPath(pathname, "/sessions")) &&
       !useChromeSessionTabs) ||
     isLandingPath(pathname, "/automations") ||
+    RAIL_SECTIONS.some((section) => isLandingPath(pathname, `/${section}`)) ||
     isHomePath(pathname) ||
     isGlobalSettingsPanelPath(pathname)
   );
@@ -163,7 +176,11 @@ function getGlobalPanelFlags({
   const showGlobalAutomationsPanel =
     !simpleView &&
     (isLandingPath(pathname, "/automations") || isRepoAutomationsPath);
+  const pathRailSection = railSectionFromPath(pathname);
+  const railSection =
+    simpleView && pathRailSection === "reviews" ? null : pathRailSection;
   return {
+    railSection,
     isGlobalSessionsLanding,
     isRepoSessionsPath,
     showGlobalSessionsPanel,
@@ -180,6 +197,7 @@ export function getSidebarPanelFlags(
   const { isRepoRoute, contextSidebarMode } = input;
   const globalFlags = getGlobalPanelFlags(input);
   const {
+    railSection,
     showGlobalSessionsPanel,
     showGlobalAutomationsPanel,
     showHomePanel,
@@ -190,8 +208,10 @@ export function getSidebarPanelFlags(
     isRepoRoute &&
     !showGlobalSessionsPanel &&
     !showGlobalAutomationsPanel &&
+    railSection === null &&
     contextSidebarMode !== "main";
   const isFlatPanel =
+    railSection !== null ||
     showGlobalSessionsPanel ||
     showGlobalAutomationsPanel ||
     showHomePanel ||
@@ -207,6 +227,7 @@ export function getSidebarPanelFlags(
 }
 
 export function getFlatPanelTitle(flags: SidebarPanelFlags): string {
+  if (flags.railSection !== null) return railSectionLabel(flags.railSection);
   return flags.showGlobalSessionsPanel
     ? "Sessions"
     : flags.showGlobalAutomationsPanel
@@ -221,6 +242,7 @@ export function getSidebarPanelKey(
   flags: SidebarPanelFlags,
   contextSidebarMode: ContextSidebarMode,
 ): string {
+  if (flags.railSection !== null) return `rail-${flags.railSection}`;
   return flags.showGlobalSessionsPanel
     ? "global-sessions"
     : flags.showGlobalAutomationsPanel
@@ -237,15 +259,7 @@ export function getSidebarPanelKey(
 export function getContextSidebarTitle(
   contextSidebarMode: ContextSidebarMode,
 ): string {
-  return contextSidebarMode === "settings"
-    ? "Settings"
-    : contextSidebarMode === "docs"
-      ? "Documents"
-      : contextSidebarMode === "reviews"
-        ? "Reviews"
-        : contextSidebarMode === "testing-arena"
-          ? "Testing Arena"
-          : "";
+  return contextSidebarMode === "settings" ? "Settings" : "";
 }
 
 export function getSidebarScrollKey(

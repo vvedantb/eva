@@ -80,14 +80,10 @@ export function Sidebar({ children }: { children: ReactNode }) {
     pathname: string;
     mode: ContextSidebarMode;
   } | null>(null);
-  const storedContextSidebarMode =
+  const contextSidebarMode =
     modeOverride?.pathname === panelPathname
       ? modeOverride.mode
       : getInitialContextSidebarMode(panelPathname);
-  const contextSidebarMode =
-    simpleView && storedContextSidebarMode === "reviews"
-      ? "main"
-      : storedContextSidebarMode;
   const setContextSidebarMode = (mode: ContextSidebarMode) =>
     setModeOverride({ pathname: panelPathname, mode });
 
