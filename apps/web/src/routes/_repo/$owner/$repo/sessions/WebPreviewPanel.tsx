@@ -7,6 +7,7 @@ import {
   useMediaQuery,
 } from "@vvedantb/ui";
 import { useSessionStorage } from "usehooks-ts";
+import { usePopOutPreview } from "@/lib/hooks/usePopOutPreview";
 import { SandboxAsleepState } from "@/lib/components/sandbox/SandboxAsleepState";
 import { IconRefresh, IconWorld } from "@tabler/icons-react";
 import {
@@ -130,8 +131,12 @@ export function WebPreviewPanel({
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const floating = usePreviewMiniPlayer();
   const isFloating = floating?.entryKey === pathStorageKey;
+  const popOutEnabled = usePopOutPreview();
   const miniPlayerSource =
-    miniPlayer !== undefined && isDesktop && sandboxId !== undefined
+    popOutEnabled &&
+    miniPlayer !== undefined &&
+    isDesktop &&
+    sandboxId !== undefined
       ? { ...miniPlayer, sandboxId }
       : undefined;
   const iframeElement = usePreviewIframeElement(pathStorageKey);

@@ -285,6 +285,7 @@ export const experimentalFlagKeyValidator = v.union(
   v.literal("skillSuggestions"),
   v.literal("workspaceTabs"),
   v.literal("viewPrsChip"),
+  v.literal("popOutPreview"),
 );
 
 /**
@@ -321,6 +322,7 @@ export const experimentalFlagsFields = {
   skillSuggestions: v.optional(v.boolean()),
   workspaceTabs: v.optional(v.boolean()),
   viewPrsChip: v.optional(v.boolean()),
+  popOutPreview: v.optional(v.boolean()),
   sidebarHoverPin: v.optional(v.boolean()),
 };
 
@@ -348,6 +350,7 @@ export const resolvedExperimentalFlagsValidator = v.object({
   skillSuggestions: v.boolean(),
   workspaceTabs: v.boolean(),
   viewPrsChip: v.boolean(),
+  popOutPreview: v.boolean(),
 });
 
 /**
