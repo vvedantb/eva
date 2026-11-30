@@ -111,7 +111,6 @@ export interface SidebarPanelFlags {
   showSidePanel: boolean;
   showContextSidebar: boolean;
   isFlatPanel: boolean;
-  isSourceListHeader: boolean;
 }
 
 const isLandingPath = (pathname: string, root: string) =>
@@ -196,13 +195,11 @@ export function getSidebarPanelFlags(
     showGlobalAutomationsPanel ||
     showHomePanel ||
     showGlobalSettingsPanel;
-  const isSourceListHeader = isFlatPanel || showContextSidebar;
   return {
     ...globalFlags,
     showSidePanel,
     showContextSidebar,
     isFlatPanel,
-    isSourceListHeader,
   };
 }
 

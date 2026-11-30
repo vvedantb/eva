@@ -41,20 +41,12 @@ export function SidebarPanelHeader({
   onClose,
   onBackToMain,
 }: SidebarPanelHeaderProps) {
-  const { isSourceListHeader, isFlatPanel, showContextSidebar } = flags;
+  const { isFlatPanel, showContextSidebar } = flags;
   return (
-    <div
-      className={cn(
-        "relative flex items-center overflow-hidden",
-        isSourceListHeader ? "px-2 pt-3" : "h-32 px-3",
-      )}
-    >
+    <div className="relative flex items-center overflow-hidden px-2 pt-3">
       <m.div
         key={`${panelKey}-header`}
-        className={cn(
-          "relative z-10 flex w-full items-center",
-          isSourceListHeader && "h-11 px-2",
-        )}
+        className="relative z-10 flex h-11 w-full items-center px-2"
         initial={{ opacity: 0, x: -10 }}
         animate={{ opacity: 1, x: 0 }}
         transition={tokenTransition.base}
