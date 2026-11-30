@@ -150,7 +150,6 @@
   "apps/web/src/lib/components/sandbox/_components/RecapWalkthrough.tsx :: raw-radius",
   "apps/web/src/lib/components/sandbox/previewIframeHost.tsx :: text-white-black",
   "apps/web/src/lib/components/sidebar/DocsRepoGroup.tsx :: raw-button",
-  "apps/web/src/lib/components/sidebar/RepoRail.tsx :: raw-radius",
   "apps/web/src/lib/components/sidebar/RepoRail.tsx :: text-white-black",
   "apps/web/src/lib/components/sidebar/SidebarUserMenu.tsx :: raw-button",
   "apps/web/src/lib/components/sidebar/TeamMembers.tsx :: raw-button",

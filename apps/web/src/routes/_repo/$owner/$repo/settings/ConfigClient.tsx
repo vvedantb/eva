@@ -4,6 +4,7 @@ import { api } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
 import { AppSettingsSection } from "./_components/AppSettingsSection";
+import { AppNameSection } from "./_components/AppNameSection";
 import { RepositorySettingsSection } from "./_components/RepositorySettingsSection";
 
 export function ConfigClient() {
@@ -24,6 +25,7 @@ export function ConfigClient() {
 
   return (
     <SettingsPage title="Repository">
+      <AppNameSection app={repo} />
       <RepositorySettingsSection
           repoId={repoId}
           repo={repo}
