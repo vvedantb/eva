@@ -52,6 +52,7 @@ interface SidebarAppGroupOpenOptions {
   storageKey: string;
   sectionSegment: string;
   repos: RepoRow[] | undefined;
+  defaultOpenId?: string;
 }
 
 /** Persisted expand/collapse for app groups in a global sidebar section. */
@@ -64,6 +65,7 @@ export function useSidebarAppGroupOpen(
   const isGroupOpen = (repo: RepoRow): boolean => {
     const open = stored.storedOpen(repo._id);
     if (open !== undefined) return open;
+    if (repo._id === options.defaultOpenId) return true;
     return (
       repoMatchesPath(repo, pathname) &&
       pathname.includes(options.sectionSegment)

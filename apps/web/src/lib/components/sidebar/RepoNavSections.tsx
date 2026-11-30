@@ -3,7 +3,6 @@ import type { ComponentType } from "react";
 import { IconChevronRight } from "@tabler/icons-react";
 import {
   cn,
-  BarChartIcon,
   BoardIcon,
   ChecklistIcon,
   SettingsIcon,
@@ -61,7 +60,7 @@ interface RepoNavSectionsProps {
 /**
  * Per-repo build-pipeline navigation (Ship/More groups) for the active repo.
  * The far-left `RepoRail` handles switching between repos and holds Inbox,
- * Documents, Reviews and Testing Arena; Today stays above these groups in
+ * Documents, Reviews, Testing Arena and Stats; Today stays above these groups in
  * `RepoTopNav` because it is per-repo.
  */
 export function RepoNavSections({
@@ -94,28 +93,20 @@ export function RepoNavSections({
       },
       {
         label: "More",
-        items: [
-          {
-            name: "Stats",
-            href: `${repoBasePath}/stats`,
-            icon: BarChartIcon,
-          },
-          ...(simpleView
-            ? []
-            : [
-                {
-                  name: "Settings",
-                  href: `${repoBasePath}/settings/config`,
-                  icon: SettingsTurnIcon,
-                } satisfies RepoMainNavItem,
-              ]),
-        ],
+        items: simpleView
+          ? []
+          : [
+              {
+                name: "Settings",
+                href: `${repoBasePath}/settings/config`,
+                icon: SettingsTurnIcon,
+              },
+            ],
       },
     ];
-    if (isDev) return allGroups;
     return allGroups.flatMap((g) => {
-      if (g.devOnly) return [];
-      const items = g.items.filter((i) => !i.devOnly);
+      if (g.devOnly && !isDev) return [];
+      const items = g.items.filter((i) => isDev || !i.devOnly);
       if (items.length === 0) return [];
       return [{ ...g, items }];
     });

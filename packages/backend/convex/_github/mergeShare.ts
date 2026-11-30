@@ -86,7 +86,9 @@ const mergedPrsCache = new ActionCache(components.actionCache, {
 });
 
 /**
- * Share of merged PRs that Eva opened, per time bucket, for the Stats page.
+ * Share of merged PRs that Eva opened, per time bucket, for the Stats page,
+ * across the selected apps. Apps of one GitHub repo share a single merged-PR
+ * fetch, so a monorepo's PRs count once.
  *
  * Eva PRs are the repo's `pullRequests` rows (every one sits on an Eva
  * branch). The total counts every merged PR except bot-authored ones; an Eva
@@ -95,7 +97,7 @@ const mergedPrsCache = new ActionCache(components.actionCache, {
  */
 export const getEvaMergeShare = action({
   args: {
-    repoId: v.id("githubRepos"),
+    repoIds: v.array(v.id("githubRepos")),
     startTime: v.number(),
     endTime: v.number(),
     bucketSizeMs: v.number(),
@@ -110,19 +112,38 @@ export const getEvaMergeShare = action({
     }),
   ),
   handler: async (ctx, args) => {
-    await getActionRepoWithAccess(ctx, args.repoId);
-
-    const [merged, evaPrNumbers] = await Promise.all([
-      mergedPrsCache.fetch(
-        ctx,
-        { repoId: args.repoId, since: args.startTime },
-        { force: args.force === true },
+    const apps = await Promise.all(
+      [...new Set(args.repoIds)].map((repoId) =>
+        getActionRepoWithAccess(ctx, repoId),
       ),
-      ctx.runQuery(internal.analytics.listEvaPrNumbers, {
-        repoId: args.repoId,
+    );
+    const appsByGithubRepo = new Map<string, typeof apps>();
+    for (const app of apps) {
+      const key = `${app.owner}/${app.name}`;
+      appsByGithubRepo.set(key, [...(appsByGithubRepo.get(key) ?? []), app]);
+    }
+
+    const perGithubRepo = await Promise.all(
+      [...appsByGithubRepo.values()].map(async (repoApps) => {
+        const [merged, ...evaPrNumbers] = await Promise.all([
+          mergedPrsCache.fetch(
+            ctx,
+            { repoId: repoApps[0]._id, since: args.startTime },
+            { force: args.force === true },
+          ),
+          ...repoApps.map((app) =>
+            ctx.runQuery(internal.analytics.listEvaPrNumbers, {
+              repoId: app._id,
+            }),
+          ),
+        ]);
+        return { merged, evaNumbers: new Set(evaPrNumbers.flat()) };
       }),
-    ]);
-    const evaNumbers = new Set(evaPrNumbers);
+    );
+    const coveredFrom = Math.max(
+      args.startTime,
+      ...perGithubRepo.map(({ merged }) => merged.coveredFrom),
+    );
 
     const buckets: Array<{
       date: number;
@@ -135,17 +156,21 @@ export const getEvaMergeShare = action({
         date: t,
         evaMerged: 0,
         totalMerged: 0,
-        covered: t >= merged.coveredFrom,
+        covered: t >= coveredFrom,
       });
     }
-    for (const pr of merged.prs) {
-      const isEva = evaNumbers.has(pr.number);
-      if (pr.bot && !isEva) continue;
-      const bucket =
-        buckets[Math.floor((pr.mergedAt - args.startTime) / args.bucketSizeMs)];
-      if (!bucket) continue;
-      bucket.totalMerged++;
-      if (isEva) bucket.evaMerged++;
+    for (const { merged, evaNumbers } of perGithubRepo) {
+      for (const pr of merged.prs) {
+        const isEva = evaNumbers.has(pr.number);
+        if (pr.bot && !isEva) continue;
+        const bucket =
+          buckets[
+            Math.floor((pr.mergedAt - args.startTime) / args.bucketSizeMs)
+          ];
+        if (!bucket) continue;
+        bucket.totalMerged++;
+        if (isEva) bucket.evaMerged++;
+      }
     }
     return buckets;
   },

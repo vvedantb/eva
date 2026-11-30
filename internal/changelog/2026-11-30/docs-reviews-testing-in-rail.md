@@ -7,3 +7,6 @@
 - `RepoSectionGroup` is the shared group header for Sessions and the three new sections. `railSectionFromPath` in `sidebarPanelState` picks the panel; `ContextSidebarMode` is now only `main` or `settings`.
 - The repo sidebar loses its "Test" group. Switching apps from a rail section lands on the app root, as it does from Sessions.
 - Reviews groups by GitHub repo, not by app: PRs belong to the repo, so a monorepo's apps share one group. Its header shows each app's logo and the repo name; PR links open under the root app when there is one.
+- Stats moves to the rail at `/stats`, with no panel. An app filter next to the time range picks "All apps" (default) or one app. The old `/owner/repo/stats` link redirects to `/stats?app=<id>`.
+- The four analytics queries and `getEvaMergeShare` take `repoIds` instead of `repoId`. Rows are joined per app; PRs already dedupe by URL, and merge share fetches each GitHub repo's merged PRs once, so monorepo apps never double count. "All apps" reads every app's rows in one query, so a very large team can reach Convex read limits; stored totals would fix that if it happens.
+- On `/docs`, `/reviews` and `/testing-arena` the first group opens when the user has not chosen yet, so the panel never looks empty.

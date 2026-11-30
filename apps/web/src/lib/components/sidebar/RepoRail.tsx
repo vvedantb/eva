@@ -350,7 +350,9 @@ function RepoRailView({
           {RAIL_SECTION_TILES.filter(
             (tile) => tile.inSimpleView || !simpleView,
           ).map((tile) => {
-            const active = railSection === tile.section;
+            const active =
+              railSection === tile.section ||
+              pathname === `/${tile.section}`;
             return (
               <Sidebar.RailItem
                 key={tile.section}
