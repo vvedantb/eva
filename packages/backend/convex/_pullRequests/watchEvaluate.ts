@@ -236,17 +236,17 @@ const REMARK_TRIAGE = `Investigate each comment before you act. Reviewers can be
 function stopReason(end: PrWatchEnd): string {
   switch (end) {
     case "bot_limit":
-      return `after ${PR_WATCH_BOT_WAKE_LIMIT} updates in a row with bot comments and none from a person`;
+      return `after ${PR_WATCH_BOT_WAKE_LIMIT} bot-only updates`;
     case "comment_limit":
-      return `after ${PR_WATCH_COMMENT_WAKE_LIMIT} comment-only updates in a row`;
+      return `after ${PR_WATCH_COMMENT_WAKE_LIMIT} comment-only updates`;
     case "unreadable":
-      return `because GitHub could not read it for ${PR_WATCH_UNREADABLE_MS / 60_000} minutes`;
+      return `after ${PR_WATCH_UNREADABLE_MS / 60_000} minutes of failed GitHub reads`;
   }
 }
 
 /** The chat's record that a watch ended by itself, for the user. */
 export function prWatchEndedAlert(prNumber: number, end: PrWatchEnd): string {
-  return `Eva stopped watching #${prNumber} ${stopReason(end)}. Turn it back on from the pull request menu.`;
+  return `Eva stopped watching #${prNumber} ${stopReason(end)}. Turn it back on in the PR menu.`;
 }
 
 /** The message that wakes the agent. */
