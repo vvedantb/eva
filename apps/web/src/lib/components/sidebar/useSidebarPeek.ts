@@ -1,4 +1,4 @@
-import { dockPopIn, dockPopOut } from "@vvedantb/ui";
+import { dockPopOut } from "@vvedantb/ui";
 import { useRef, useState, type FocusEvent, type PointerEvent } from "react";
 
 const OPEN_DELAY_MS = 120;
@@ -15,8 +15,12 @@ function railLink(target: EventTarget | null): HTMLAnchorElement | null {
   return link instanceof HTMLAnchorElement ? link : null;
 }
 
-function dockPanel(): HTMLElement | null {
-  return document.querySelector<HTMLElement>("[data-shell-dock-panel]");
+function dockCard(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(".vt-panel-card");
+}
+
+function dockArrow(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(".vt-panel [data-dock-arrow]");
 }
 
 /**
@@ -28,10 +32,10 @@ function dockPanel(): HTMLElement | null {
  * The sidebar stays open while a menu opened from it is open, because Radix
  * portals the menu outside the `<aside>`.
  *
- * Opening grows the panel out of the hovered tile and closing shrinks it back
- * into the last one, with the package dock motion the sandbox card uses.
- * Moving between tiles while open only swaps the content. Page motion off
- * skips the motion.
+ * `tile` is the rail tile last hovered. `SidebarPanel` passes it to
+ * `useDockArrow`, which grows the card out of it and points the arrow at it.
+ * Closing shrinks the card and the arrow back into it here, with the package
+ * dock motion the sandbox card uses. Page motion off skips the motion.
  *
  * `previewPath` is the destination of the rail tile last hovered. The panel
  * shows that page's panel until the sidebar closes, without navigating.
@@ -41,7 +45,7 @@ export function useSidebarPeek() {
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const open = useRef(false);
-  const tile = useRef<HTMLElement | null>(null);
+  const [tile, setTile] = useState<HTMLElement | null>(null);
 
   const cancelPending = () => window.clearTimeout(timer.current);
 
@@ -51,10 +55,6 @@ export function useSidebarPeek() {
     timer.current = window.setTimeout(() => {
       open.current = true;
       setPeeking(true);
-      requestAnimationFrame(() => {
-        const panel = dockPanel();
-        if (panel) dockPopIn(panel, tile.current, "left");
-      });
     }, delayMs);
   };
 
@@ -63,16 +63,22 @@ export function useSidebarPeek() {
     if (!open.current) return;
     timer.current = window.setTimeout(() => {
       if (aside.querySelector(OPEN_MENU_OR_POPOVER_TRIGGER)) return;
-      dockPopOut(dockPanel(), tile.current, "left", () => {
-        open.current = false;
-        setPeeking(false);
-        setPreviewPath(null);
-      });
+      dockPopOut(
+        dockCard(),
+        tile,
+        "left",
+        () => {
+          open.current = false;
+          setPeeking(false);
+          setPreviewPath(null);
+        },
+        dockArrow(),
+      );
     }, CLOSE_DELAY_MS);
   };
 
   const onTile = (link: HTMLAnchorElement, delayMs: number) => {
-    tile.current = link;
+    setTile(link);
     setPreviewPath(link.pathname);
     scheduleOpen(delayMs);
   };
@@ -104,5 +110,5 @@ export function useSidebarPeek() {
     },
   };
 
-  return { peeking, previewPath, peekProps };
+  return { peeking, previewPath, tile, peekProps };
 }
