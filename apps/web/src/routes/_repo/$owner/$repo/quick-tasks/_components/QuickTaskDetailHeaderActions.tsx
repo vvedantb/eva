@@ -1,11 +1,8 @@
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import type { Id } from "@eva/backend";
-import { EntityContextUsage } from "@/lib/components/context-usage";
 import { QuickTaskHeaderActionsSlot } from "@/lib/components/quick-tasks/QuickTaskHeaderActionsSlot";
 
 interface QuickTaskDetailHeaderActionsProps {
-  repoId: Id<"githubRepos">;
-  taskId: string;
   prevTaskId?: Id<"agentTasks">;
   nextTaskId?: Id<"agentTasks">;
   onNavigatePrev: () => void;
@@ -13,8 +10,6 @@ interface QuickTaskDetailHeaderActionsProps {
 }
 
 export function QuickTaskDetailHeaderActions({
-  repoId,
-  taskId,
   prevTaskId,
   nextTaskId,
   onNavigatePrev,
@@ -22,7 +17,6 @@ export function QuickTaskDetailHeaderActions({
 }: QuickTaskDetailHeaderActionsProps) {
   return (
     <div className="flex max-sm:min-w-0 max-sm:flex-wrap items-center max-sm:justify-end max-sm:gap-1.5 sm:gap-2">
-      <EntityContextUsage repoId={repoId} entityId={taskId} />
       <QuickTaskHeaderActionsSlot />
       <div className="flex max-sm:shrink-0 items-center gap-0.5 max-sm:gap-1">
         <button
