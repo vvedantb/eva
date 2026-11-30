@@ -1,10 +1,8 @@
-import { api, getAIModelProvider, normalizeAIModel, type Id } from "@eva/backend";
+import { api, type Id } from "@eva/backend";
 import {
   FALLBACK_GIT_BASE_BRANCH,
   PRIORITY_LABELS,
   PRIORITY_ORDER,
-  projectPickerAccounts,
-  toPickerAccounts,
   type Priority,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
@@ -21,10 +19,10 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { FooterSheet, useSimpleView } from "@/chat/ComposerFooter";
-import { ModelChip } from "@/chat/ModelChip";
+import { FooterSheet } from "@/chat/ComposerFooter";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
 import { ProjectProgress, ProjectStageCounts } from "@/projects/ProjectProgress";
+import { ProjectProgressChart } from "@/projects/ProjectProgressChart";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { userLabel } from "@/quickTasks/QuickTaskListOptions";
 import { FieldGroup, FieldRow } from "@/ui/FieldRows";
@@ -44,10 +42,9 @@ type User = FunctionReturnType<typeof api.users.listAll>[number];
  * full), then the web fields column (`ProjectFieldsPanel`): Properties,
  * Dates, Labels and Created. Status is the derived stage and reads only. Priority and Project Lead
  * open a bottom sheet each and write `projects.update`, as the web selects;
- * the model chip (hidden in simple view, as the web) writes the model and,
- * for the project's owner, its account. Field
- * rows are 48 high (web 40). Not here from the web: the
- * members, dates and labels pickers.
+ * no model row (Eva and her tasks run on the model in Eva's chat composer). Field
+ * rows are 48 high (web 40). An archived project reads only: no edits.
+ * Not here from the web: the members, dates and labels pickers.
  */
 export function ProjectOverview({
   project,
@@ -58,7 +55,6 @@ export function ProjectOverview({
   project: Project;
   repo: Repo;
   users: User[] | undefined;
-  /** The derived status (`useProjectTaskStatus`), undefined while the tasks load. */
   status: ProjectStatus | undefined;
 }) {
   const scheme = useScheme();
@@ -66,12 +62,11 @@ export function ProjectOverview({
   const router = useRouter();
   const summaryDoc = useQuery(api.projects.getSummaryDoc, { projectId: project._id });
   const currentUserId = useQuery(api.auth.me, {});
-  const ownAccounts = useQuery(api.userProviderAccounts.listSelectable, {});
-  const simpleView = useSimpleView();
   const updateProject = useMutation(api.projects.update);
   const [editingContext, setEditingContext] = useState(false);
   const [sheet, setSheet] = useState<"priority" | "lead" | null>(null);
-  const openSheet = (next: "priority" | "lead") => () => setSheet(next);
+  const readOnly = project.archivedAt !== undefined;
+  const openSheet = (next: "priority" | "lead") => (readOnly ? undefined : () => setSheet(next));
   const saveContext = (value: string) => {
     setEditingContext(false);
     const description = value.trim();
@@ -85,16 +80,6 @@ export function ProjectOverview({
   const userById = (id: Id<"users"> | undefined) => (id ? users?.find((user) => user._id === id) : undefined);
   const lead = userById(project.projectLead);
   const creator = userById(project.userId);
-  const model = normalizeAIModel(project.model);
-  // As the web field: only the owner changes the account; anyone else sees the owner's.
-  const isOwner = currentUserId !== undefined && currentUserId === project.userId;
-  const accounts = projectPickerAccounts(toPickerAccounts(ownAccounts ?? []), {
-    isOwner,
-    providerAccountId: project.providerAccountId,
-    provider: getAIModelProvider(model),
-    ownerLabel: creator?.firstName?.trim() || creator?.fullName?.trim() || "Personal",
-  });
-  // The stage is derived from the child tasks.
   const stage = status ? { ...projectStageAppearance(status.stage, scheme), label: PROJECT_STAGE_LABELS[status.stage] } : undefined;
   const baseBranch = project.baseBranch ?? repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH;
   const memberCount = project.members?.length ?? 0;
@@ -105,7 +90,6 @@ export function ProjectOverview({
   const muted = theme.mutedForeground;
 
   return (
-    // The project context field scrolls into view 16 above the keyboard.
     <KeyboardAwareScrollView
       bottomOffset={16}
       style={{ flex: 1 }}
@@ -121,14 +105,19 @@ export function ProjectOverview({
         </Text>
         {editingContext ? (
           <Textarea
-            // Uncontrolled so typing never fights the live query; saves when it loses focus, as the web.
             autoFocus
             defaultValue={project.description ?? ""}
             accessibilityLabel="Project context"
             onEndEditing={(event) => saveContext(event.nativeEvent.text)}
           />
         ) : (
-          <Pressable accessibilityRole="button" accessibilityLabel="Edit project context" onPress={() => setEditingContext(true)} className="active:opacity-70">
+          <Pressable
+            accessibilityRole={readOnly ? "text" : "button"}
+            accessibilityLabel={readOnly ? "Project context" : "Edit project context"}
+            disabled={readOnly}
+            onPress={() => setEditingContext(true)}
+            className="active:opacity-70"
+          >
             {project.description ? (
               <Markdown>{project.description}</Markdown>
             ) : (
@@ -145,6 +134,7 @@ export function ProjectOverview({
           <ProjectProgress status={status} />
         </View>
       ) : null}
+      <ProjectProgressChart projectId={project._id} />
       {summaryDoc ? (
         <View className="mt-3 gap-2 rounded-xl p-4" style={{ backgroundColor: theme.card }}>
           <View className="flex-row items-center justify-between gap-3">
@@ -192,22 +182,6 @@ export function ProjectOverview({
           value={memberCount > 0 ? `${memberCount} member${memberCount > 1 ? "s" : ""}` : "Members"}
           color={memberCount > 0 ? undefined : muted}
         />
-        {simpleView ? null : (
-          <View className="min-h-12 flex-row items-center">
-            <ModelChip
-              repoId={project.repoId}
-              model={model}
-              onModelChange={(next) => update({ model: next }, "Couldn't change the model")}
-              account={{
-                accounts,
-                value: project.providerAccountId ?? null,
-                onChange: (providerAccountId) => {
-                  if (isOwner) update({ providerAccountId }, "Couldn't change the account");
-                },
-              }}
-            />
-          </View>
-        )}
         <FieldRow label="Base branch for all tasks in this project" icon={<IconGitBranch size={16} color={muted} />} value={baseBranch} />
       </FieldGroup>
       <FieldGroup title="Dates">
@@ -230,7 +204,6 @@ export function ProjectOverview({
         />
       </FieldGroup>
 
-      {/* The web `PriorityPicker`. */}
       <FooterSheet open={sheet === "priority"} onOpenChange={(open) => setSheet(open ? "priority" : null)} title="Priority">
         <SheetRow
           leading={<PriorityIcon level={undefined} size={20} />}
@@ -248,7 +221,6 @@ export function ProjectOverview({
           />
         ))}
       </FooterSheet>
-      {/* The web Project Lead select: Unassigned, then every teammate. */}
       <FooterSheet open={sheet === "lead"} onOpenChange={(open) => setSheet(open ? "lead" : null)} title="Project Lead">
         <SheetRow title="Unassigned" active={project.projectLead === undefined} onPress={() => update({ projectLead: null }, "Couldn't set the lead")} />
         {(users ?? []).map((user) => (

@@ -1,7 +1,4 @@
-"use client";
-
-import { cn } from "@eva/ui";
-import { Badge, KanbanBoard } from "@vvedantb/ui";
+import { cn, Badge, KanbanBoard } from "@vvedantb/ui";
 import { useCallback, type ReactNode, type RefCallback } from "react";
 
 import type { IconCircle } from "@tabler/icons-react";
@@ -24,7 +21,6 @@ export const KANBAN_COLUMN_WIDTH_CLASS =
 
 interface ColumnConfig {
   bg: string;
-  /** Kept for callers; columns use a flat muted wash. */
   cardBg?: string;
   text: string;
   label: string;
@@ -68,7 +64,7 @@ export function KanbanColumn({
       id={id}
       disabled={!droppable}
       className={cn(
-        "flex min-h-0 min-w-0 flex-1 self-stretch flex-col overflow-clip bg-muted/40",
+        "flex min-h-0 min-w-0 flex-1 self-stretch flex-col overflow-clip bg-surface-secondary/40",
         className,
       )}
     >

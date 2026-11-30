@@ -1,34 +1,28 @@
-"use client";
-
 import type { Id } from "@eva/backend";
 import { api } from "@eva/backend";
-import { firstNameByUserId, repoDisplayLabel } from "@eva/shared";
+import { repoDisplayLabel } from "@eva/shared";
 import {
   PROJECT_TASK_DISPLAY_STATUS_LABELS,
   projectTaskPullRequests,
   projectTaskStatusSections,
   projectTaskSummaryLine,
-  unapprovedTodoTaskIds,
   type ProjectTaskNotes,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { Virtuoso } from "react-virtuoso";
-import { useMutation } from "convex/react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import {
   Accordion,
   AccordionItem,
   AccordionTrigger,
   AccordionContent,
-  Button,
   ListEnter,
   useFirstPaintGate,
 } from "@vvedantb/ui";
 import { IconChevronRight } from "@tabler/icons-react";
 import type { RepoAppMarkRepo } from "@/lib/components/RepoLogo";
-import { withMutationToast } from "@/lib/utils/mutationToast";
 import { ProjectTaskRow } from "./_components/ProjectTaskRow";
 import { ProjectTaskPrRow } from "./_components/ProjectTaskPrRow";
 import {
@@ -39,20 +33,20 @@ import {
 type Task = ProjectTaskListRow;
 type ViewedTask = { row: Task; view: ProjectTaskView };
 
-/** The Pull requests group's key, beside the display statuses. */
+const NO_OPEN_TASKS: ReadonlySet<string> = new Set();
+
 const PULL_REQUESTS = "pull_requests";
 
-/** What every row of the list shares. */
 interface RowContext {
   onSelectTask: (id: Id<"agentTasks">) => void;
+  openTaskIds: ReadonlySet<string>;
   failedTaskIds: ReadonlySet<string>;
-  /** Open asks and reports by task id (`useProjectTaskNotes`). */
   notesByTask: ReadonlyMap<string, ProjectTaskNotes>;
   basePath: string;
   homeRepoId: Id<"githubRepos">;
   reposById: ReadonlyMap<string, RepoAppMarkRepo>;
-  /** Who added each Triage task, first names by user id ("Added by <name>"). */
-  authorNames: ReadonlyMap<string, string>;
+  numIdOf: (taskId: string) => number | undefined;
+  readOnly: boolean;
 }
 
 function ProjectTaskRowFor({
@@ -70,36 +64,24 @@ function ProjectTaskRowFor({
     <ProjectTaskRow
       task={row}
       view={view}
+      open={context.openTaskIds.has(row._id)}
       line={projectTaskSummaryLine(row, view, {
+        open: context.openTaskIds.has(row._id),
         notes: context.notesByTask.get(row._id),
         failed: context.failedTaskIds.has(row._id),
-        authorName:
-          row.createdBy === undefined
-            ? undefined
-            : context.authorNames.get(row.createdBy),
         otherRepoLabel: otherRepo ? repoDisplayLabel(otherRepo) : undefined,
+        numIdOf: context.numIdOf,
       })}
       onSelectTask={context.onSelectTask}
       basePath={context.basePath}
+      readOnly={context.readOnly}
     />
   );
 }
 
-/**
- * A group's header on a soft band: the label, the count and a chevron that
- * turns open, all muted. `actions` sit at the band's end, outside the toggle.
- */
-function GroupHeader({
-  label,
-  count,
-  actions,
-}: {
-  label: string;
-  count: number;
-  actions?: ReactNode;
-}) {
+function GroupHeader({ label, count }: { label: string; count: number }) {
   return (
-    <div className="flex items-center gap-1 rounded-control bg-muted/60 pr-1">
+    <div className="flex items-center gap-1 rounded-control bg-surface-secondary/60 pr-1">
       <AccordionTrigger
         classes={{
           header: "flex min-w-0 flex-1",
@@ -117,7 +99,6 @@ function GroupHeader({
         <span>{label}</span>
         <span className="tabular-nums text-muted-foreground/60">{count}</span>
       </AccordionTrigger>
-      {actions}
     </div>
   );
 }
@@ -125,29 +106,31 @@ function GroupHeader({
 interface ProjectTaskListPanelProps {
   projectId: Id<"projects">;
   tasks: Task[];
-  /** Tasks whose latest run failed (`useProjectTaskStatus`). */
+  archivedTasks: Task[];
+  readOnly: boolean;
   failedTaskIds: ReadonlySet<string>;
   onSelectTask: (id: Id<"agentTasks">) => void;
-  /** The project's repo; a task in another repo names its repo. */
+  openTaskIds?: ReadonlySet<string>;
   homeRepoId: Id<"githubRepos">;
 }
 
 /**
- * The project's tasks as flat rows under muted group headers: Triage,
- * Working, Blocked, Idle, Archived (`projectTaskStatusSections`), then the
+ * The project's tasks as flat rows under muted group headers: Needs you,
+ * Working, Idle, Archived (`projectTaskStatusSections`), then the
  * tasks' Pull requests. Archived starts closed.
  */
 export function ProjectTaskListPanel({
   projectId,
   tasks,
+  archivedTasks,
+  readOnly,
   failedTaskIds,
   onSelectTask,
+  openTaskIds = NO_OPEN_TASKS,
   homeRepoId,
 }: ProjectTaskListPanelProps) {
   const { basePath } = useRepo();
   const firstPaint = useFirstPaintGate();
-  const approveTasks = useMutation(api.buildWorkflow.approveProjectTasks);
-  const [isApproving, setIsApproving] = useState(false);
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
   const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
   const repos = useQuery(api.githubRepos.list, {});
@@ -156,36 +139,16 @@ export function ProjectTaskListPanel({
   );
 
   const notesByTask = useProjectTaskNotes(projectId);
-  const sections = projectTaskStatusSections(tasks, failedTaskIds);
-  const pullRequests = projectTaskPullRequests(tasks);
-  const toApprove = unapprovedTodoTaskIds(tasks);
-  const triageAuthorIds = [
-    ...new Set(
-      (
-        sections.find((section) => section.status === "triage")?.tasks ?? []
-      ).flatMap(({ row }) =>
-        row.createdBy !== undefined ? [row.createdBy] : [],
-      ),
-    ),
-  ];
-  const authors = useQuery(
-    api.users.getMany,
-    triageAuthorIds.length > 0 ? { ids: triageAuthorIds } : "skip",
+  const numIdById = new Map(
+    [...tasks, ...archivedTasks].map((task) => [String(task._id), task.numId]),
   );
+  const sections = projectTaskStatusSections(
+    tasks,
+    failedTaskIds,
+    archivedTasks,
+  );
+  const pullRequests = projectTaskPullRequests(tasks);
 
-  const approveAll = async () => {
-    setIsApproving(true);
-    await withMutationToast(
-      approveTasks({ projectId, taskIds: toApprove }),
-      toApprove.length === 1 ? "Task approved" : "Tasks approved",
-      "Couldn't approve the tasks",
-      "project-approve",
-    ).catch(() => undefined);
-    setIsApproving(false);
-  };
-
-  // Groups come and go with their tasks, so the open set is derived: each
-  // group's default, flipped where the reader toggled it.
   const groups = [
     ...sections.map((section) => ({
       key: section.status,
@@ -215,27 +178,15 @@ export function ProjectTaskListPanel({
 
   const context: RowContext = {
     onSelectTask,
+    openTaskIds,
     failedTaskIds,
     notesByTask,
     basePath,
     homeRepoId,
     reposById,
-    authorNames: firstNameByUserId(authors ?? []),
+    numIdOf: (taskId) => numIdById.get(taskId),
+    readOnly,
   };
-
-  // Tasks added without "Start now" wait in Triage: its header approves them
-  // all.
-  const triageActions =
-    toApprove.length > 0 ? (
-      <Button
-        size="xs"
-        variant="ghost"
-        disabled={isApproving}
-        onClick={() => void approveAll()}
-      >
-        Approve all
-      </Button>
-    ) : undefined;
 
   return (
     <div
@@ -255,7 +206,6 @@ export function ProjectTaskListPanel({
             <GroupHeader
               label={PROJECT_TASK_DISPLAY_STATUS_LABELS[status]}
               count={sectionTasks.length}
-              actions={status === "triage" ? triageActions : undefined}
             />
             <AccordionContent className="pt-1 pb-0">
               {scrollParent ? (
@@ -281,7 +231,10 @@ export function ProjectTaskListPanel({
             <GroupHeader label="Pull requests" count={pullRequests.length} />
             <AccordionContent className="pt-1 pb-0">
               {pullRequests.map((task) => (
-                <ProjectTaskPrRow key={task._id} task={task} />
+                <ProjectTaskPrRow
+                  key={`${task._id}:${task.prUrl}`}
+                  task={task}
+                />
               ))}
             </AccordionContent>
           </AccordionItem>

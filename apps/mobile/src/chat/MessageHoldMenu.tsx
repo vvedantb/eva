@@ -7,6 +7,7 @@ import {
   IconGitCompare,
   IconGitFork,
   IconLink,
+  IconMessages,
   IconRefresh,
   IconThumbDown,
   IconThumbDownFilled,
@@ -24,17 +25,13 @@ import { useScheme } from "@/ui/theme";
 /** What a held message offers: each action is there only when it applies. */
 export type HeldMessage = {
   text: string;
-  /** The message's web permalink. */
   link: string;
-  /** Agent replies: the viewer's thumbs and the setter (`null` clears). */
   rating?: { sentiment: Sentiment | undefined; onRate: (sentiment: Sentiment | null) => void };
   onFork?: () => void;
-  /** A failed turn: re-sends the prompt it answered. */
   onRetry?: () => void;
-  /** A session reply that changed code: Diff this turn and Restore. */
   turn?: TurnChangesTarget;
-  /** An Eva reply: opens it as selectable text, to quote a part of it. */
   onSelectText?: () => void;
+  onReply?: () => void;
 };
 
 /**
@@ -60,10 +57,10 @@ export function useMessageMenu(onRestore: (turn: TurnChangesTarget) => void): (m
   ];
 
   return (message) => {
-    const { rating, onFork, onRetry, turn, onSelectText } = message;
-    const actions: MessageSheetAction[] = [
-      { key: "copy", label: "Copy text", icon: IconClipboard, onPress: () => copy(message.text, "Copied") },
-    ];
+    const { rating, onFork, onRetry, turn, onSelectText, onReply } = message;
+    const actions: MessageSheetAction[] = [];
+    if (onReply) actions.push({ key: "reply", label: "Reply in thread", icon: IconMessages, onPress: onReply });
+    actions.push({ key: "copy", label: "Copy text", icon: IconClipboard, onPress: () => copy(message.text, "Copied") });
     if (onSelectText) actions.push({ key: "select", label: "Select text", icon: IconCursorText, onPress: onSelectText });
     actions.push({ key: "link", label: "Copy link", icon: IconLink, onPress: () => copy(message.link, "Link copied") });
     if (onFork) actions.push({ key: "fork", label: "Fork from here", icon: IconGitFork, onPress: onFork });
@@ -81,7 +78,6 @@ export function useMessageMenu(onRestore: (turn: TurnChangesTarget) => void): (m
       });
       actions.push({
         key: "restore",
-        // Dimmed while the sandbox sleeps; the short label, as the card shows one line.
         label: restoreTurnLabel(true),
         icon: IconArrowBackUp,
         disabled: !turn.sandboxRunning,

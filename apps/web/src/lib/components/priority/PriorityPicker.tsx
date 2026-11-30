@@ -1,8 +1,6 @@
-"use client";
-
 import { useState } from "react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Popover,
   PopoverTrigger,
   PopoverContent,
@@ -21,6 +19,7 @@ interface PriorityPickerProps {
   onChange: (priority: Priority | undefined) => void;
   compact?: boolean;
   className?: string;
+  disabled?: boolean;
 }
 
 const NO_PRIORITY_VALUE = "__no_priority__";
@@ -30,6 +29,7 @@ export function PriorityPicker({
   onChange,
   compact = false,
   className,
+  disabled = false,
 }: PriorityPickerProps) {
   const [open, setOpen] = useState(false);
 
@@ -38,11 +38,9 @@ export function PriorityPicker({
       <PopoverTrigger asChild>
         <button
           type="button"
+          disabled={disabled}
           className={cn(
-            // `min-h-10` rather than a height: the trigger is ~26px
-            // tall, and callers that pass their own `h-*` (the quick-task
-            // option chips) must keep it from `sm` up.
-            "inline-flex max-sm:min-h-10 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground",
+            "inline-flex max-sm:min-h-10 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-surface-secondary/80 hover:text-foreground",
             className,
           )}
           aria-label={`Priority: ${value ? PRIORITY_LABELS[value] : "No priority"}`}

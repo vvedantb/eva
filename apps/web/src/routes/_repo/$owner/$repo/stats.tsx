@@ -1,7 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { StatsClient } from "./stats/StatsClient";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { useRepo } from "@/lib/contexts/RepoContext";
+import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 
 export const Route = createFileRoute("/_repo/$owner/$repo/stats")({
-  staticData: { title: "Stats" },
-  component: StatsClient,
+  component: RepoStatsRedirect,
 });
+
+function RepoStatsRedirect() {
+  const { repo } = useRepo();
+  return <Navigate {...hrefToNavigateOptions(`/stats?app=${repo._id}`)} replace />;
+}

@@ -1,12 +1,9 @@
-"use client";
-
 import { useLocalStorage } from "usehooks-ts";
 import {
   SIDE_PANEL_RAIL_LABELLED_WIDTH_PX,
   SIDE_PANEL_RAIL_WIDTH_PX,
 } from "@vvedantb/ui";
 
-/** One preference for every sandbox rail in the app, hence a fixed key. */
 const STORAGE_KEY = "eva:sandbox-rail:labels";
 
 interface SandboxRailLabels {

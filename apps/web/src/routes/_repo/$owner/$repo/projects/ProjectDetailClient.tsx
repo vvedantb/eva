@@ -24,7 +24,14 @@ import { ProjectBreadcrumb } from "./_components/ProjectBreadcrumb";
 import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
 import type { EntityResolveStatus } from "@/lib/numId";
 import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandboxTabs";
-import { ProjectDetailHeaderActions } from "./_components/ProjectDetailHeaderActions";
+import {
+  useProjectTaskTabRows,
+  useProjectTaskTabs,
+} from "@/lib/components/projects/useProjectTaskTabs";
+import {
+  ProjectDetailHeaderActions,
+  type ProjectShownChat,
+} from "./_components/ProjectDetailHeaderActions";
 import { ProjectDetailMainContent } from "./_components/ProjectDetailMainContent";
 import { ProjectDetailSandboxContent } from "./_components/ProjectDetailSandboxContent";
 
@@ -38,12 +45,9 @@ export function ProjectDetailClient({
 }: {
   projectId: Id<"projects">;
   projectNumId?: number;
-  /** The coordinator rail's tab (Tasks on the project index). */
   sandboxTab: ProjectSandboxTab;
-  /** Primary tab. `work` is the index route, so deep links keep working. */
   mainTab?: ProjectMainTab;
   selectedTaskId?: Id<"agentTasks">;
-  /** Resolve status of selectedTaskId's numId; undefined when no task is selected. */
   selectedTaskStatus?: EntityResolveStatus;
 }) {
   const navigate = useNavigate();
@@ -61,7 +65,6 @@ export function ProjectDetailClient({
     isSandboxStopping,
     sandboxId: projectSandboxId,
   } = sandbox;
-  // The project chats in its session's Main chat; nothing before it exists.
   const chatId = sandbox.projectSession.owned?.chatId;
   const chatTurnOpen = useChatTurnOpen(chatId);
   const chatUnread = useChatUnread(chatId);
@@ -77,7 +80,47 @@ export function ProjectDetailClient({
   const projectPathSegment = entityPathSegment({ numId: projectNumId });
   const [expandRightSignal, setExpandRightSignal] = useState(0);
 
-  // Chat file chips → Files tab + `?file=` (same pattern as sessions).
+  const openThread = (messageId: string) => {
+    if (!projectPathSegment) return;
+    void navigate({
+      to: toInternalRepoHref(
+        `${basePath}/projects/${projectPathSegment}/sandbox/replies`,
+      ),
+      search: (prev) => ({ ...prev, thread: messageId }),
+    });
+    setExpandRightSignal((n) => n + 1);
+  };
+
+  const closeThread = () => {
+    if (!projectPathSegment) return;
+    void navigate({
+      to: toInternalRepoHref(
+        `${basePath}/projects/${projectPathSegment}/sandbox/replies`,
+      ),
+      search: (prev) => ({ ...prev, thread: undefined }),
+      replace: true,
+    });
+  };
+
+  const taskTabs = useProjectTaskTabs({
+    basePath,
+    projectPathSegment,
+    sandboxTab,
+    onShowPanel: () => setExpandRightSignal((n) => n + 1),
+  });
+  const taskTabRows = useProjectTaskTabRows(projectId, repo._id, taskTabs);
+  const onCoordinatorChat =
+    mainTab === "work" &&
+    selectedTaskStatus === undefined &&
+    sandbox.sandbox.owner !== undefined;
+  const shownChat: ProjectShownChat = !onCoordinatorChat
+    ? { kind: "eva" }
+    : taskTabRows.selectedRow
+      ? { kind: "task", taskId: taskTabRows.selectedRow._id }
+      : taskTabRows.selectedLoading
+        ? { kind: "loading" }
+        : { kind: "eva" };
+
   const openFile = (path: string) => {
     if (simpleView) return;
     if (!projectPathSegment) return;
@@ -115,8 +158,6 @@ export function ProjectDetailClient({
     setExpandRightSignal((n) => n + 1);
   });
 
-  // Chat sub-agent CTA row → Agents tab + expand the sandbox pane (same shape
-  // as SessionDetailClient's onOpenAgentsTab; the tab is a route segment here).
   const openAgentsTab = () => {
     if (!projectPathSegment) return;
     void navigate({
@@ -143,7 +184,6 @@ export function ProjectDetailClient({
       title={
         <ProjectBreadcrumb projectId={project._id} title={project.title} />
       }
-      /* Project / Sandbox live in the header. */
       titleAfter={
         projectPathSegment ? (
           <ProjectMainTabs
@@ -166,6 +206,7 @@ export function ProjectDetailClient({
           sandbox={sandbox}
           chatId={chatId}
           chatTurnOpen={chatTurnOpen}
+          shownChat={shownChat}
         />
       }
     >
@@ -185,6 +226,10 @@ export function ProjectDetailClient({
             chatTurnOpen={chatTurnOpen}
             sandboxRailWidthPx={sandboxRailWidthPx}
             expandRightSignal={expandRightSignal}
+            onThreadOpen={openThread}
+            onCloseThread={closeThread}
+            taskTabs={taskTabs}
+            taskTabRows={taskTabRows}
             openFile={openFile}
             openDiffs={openDiffs}
             openAgentsTab={openAgentsTab}

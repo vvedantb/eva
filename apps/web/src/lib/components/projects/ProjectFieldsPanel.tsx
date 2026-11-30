@@ -1,7 +1,5 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api, getAIModelProvider, normalizeAIModel } from "@eva/backend";
+import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import {
   Select,
@@ -26,10 +24,7 @@ import {
   IconInfoCircle,
 } from "@tabler/icons-react";
 import dayjs from "@eva/shared/dates";
-import {
-  FALLBACK_GIT_BASE_BRANCH,
-  projectPickerAccounts,
-} from "@eva/shared";
+import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { UserInitials } from "@eva/shared/user-initials";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import {
@@ -42,18 +37,13 @@ import { ProjectStageBadge } from "./ProjectPhaseBadge";
 import { useProjectTaskStatus } from "./useProjectStatus";
 import { ProjectDateRangeField } from "./_components/ProjectDateRangeField";
 import { PriorityPicker } from "@/lib/components/priority/PriorityPicker";
-import {
-  useAvailableAiModels,
-  useProviderAccounts,
-} from "@/lib/hooks/useAvailableAiModels";
 import { ProjectTagsPopover } from "./_components/ProjectTagsPopover";
-import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { useUpdateProject } from "./useUpdateProject";
 
 /**
  * Project fields as a single column, one row per field — the Overview tab's
  * right-hand column. Mirrors the task Properties column (StatusFieldsSection).
+ * An archived project's fields are disabled.
  */
 export function ProjectFieldsPanel({
   projectId,
@@ -61,10 +51,8 @@ export function ProjectFieldsPanel({
   projectId: Id<"projects">;
 }) {
   const { repo } = useRepo();
-  const simpleView = useSimpleView();
   const project = useQuery(api.projects.get, { id: projectId });
   const users = useQuery(api.users.listAll);
-  const currentUserId = useQuery(api.auth.me);
   const updateProject = useUpdateProject(projectId);
   const { status } = useProjectTaskStatus(projectId, repo._id);
 
@@ -73,26 +61,10 @@ export function ProjectFieldsPanel({
     [user.firstName, user.lastName].filter(Boolean).join(" ") ||
     "Unnamed User";
 
-  const currentModel = normalizeAIModel(project?.model);
-  const { options: modelOptions } = useAvailableAiModels(
-    project?.repoId,
-    currentModel,
-  );
-  const { options: accounts, resolveId: resolveAccountId } =
-    useProviderAccounts();
-
   if (!project) return null;
 
-  const isOwner =
-    currentUserId !== undefined && currentUserId === project.userId;
+  const readOnly = project.archivedAt !== undefined;
   const creator = (users ?? []).find((user) => user._id === project.userId);
-  const displayAccounts = projectPickerAccounts(accounts, {
-    isOwner,
-    providerAccountId: project.providerAccountId,
-    provider: getAIModelProvider(currentModel),
-    ownerLabel:
-      creator?.firstName?.trim() || creator?.fullName?.trim() || "Personal",
-  });
   const displayBaseBranch =
     project.baseBranch ?? repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH;
   const lead = project.projectLead
@@ -102,7 +74,6 @@ export function ProjectFieldsPanel({
   return (
     <div className="space-y-4">
       <FieldsSection title="Properties">
-        {/* Stage is derived from the child tasks. */}
         {status ? (
           <div className={FIELD_ROW_CLASS}>
             <ProjectStageBadge stage={status.stage} />
@@ -116,10 +87,12 @@ export function ProjectFieldsPanel({
               updateProject({ id: projectId, priority: p ?? null })
             }
             className={FIELD_TEXT_CLASS}
+            disabled={readOnly}
           />
         </div>
 
         <Select
+          disabled={readOnly}
           value={project.projectLead ?? "none"}
           onValueChange={(val) =>
             updateProject({
@@ -163,6 +136,7 @@ export function ProjectFieldsPanel({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
+              disabled={readOnly}
               className={`${FIELD_ROW_CLASS} w-full gap-1.5 ${FIELD_TEXT_CLASS} ${!project.members?.length ? "text-muted-foreground" : ""}`}
             >
               <IconUsers size={14} className="text-muted-foreground shrink-0" />
@@ -200,28 +174,6 @@ export function ProjectFieldsPanel({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        {simpleView ? null : (
-          <div className={FIELD_ROW_CLASS}>
-            <ModelSelectWithTraits
-              value={currentModel}
-              options={modelOptions}
-              onValueChange={(nextModel) =>
-                updateProject({ id: projectId, model: nextModel })
-              }
-              accounts={displayAccounts}
-              accountId={project.providerAccountId ?? null}
-              onAccountChange={(nextAccountId) => {
-                if (!isOwner) return;
-                updateProject({
-                  id: projectId,
-                  providerAccountId: resolveAccountId(nextAccountId) ?? null,
-                });
-              }}
-              className={`px-0 ${FIELD_TEXT_CLASS}`}
-            />
-          </div>
-        )}
-
         <div className={`${FIELD_ROW_CLASS} gap-1.5 ${FIELD_TEXT_CLASS}`}>
           <IconGitBranch size={14} className="text-muted-foreground" />
           <span>{displayBaseBranch}</span>
@@ -252,6 +204,7 @@ export function ProjectFieldsPanel({
           onEndChange={(date) =>
             updateProject({ id: projectId, projectEndDate: date ?? undefined })
           }
+          disabled={readOnly}
         />
       </FieldsSection>
 
@@ -260,6 +213,7 @@ export function ProjectFieldsPanel({
           tags={project.tags}
           onUpdate={(tags) => updateProject({ id: projectId, tags })}
           className={`${FIELD_ROW_CLASS} h-10 w-full`}
+          disabled={readOnly}
         />
       </FieldsSection>
 

@@ -1,4 +1,4 @@
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { IconHelpCircle } from "@tabler/icons-react";
 
 /**

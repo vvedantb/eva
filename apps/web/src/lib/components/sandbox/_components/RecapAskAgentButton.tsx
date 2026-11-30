@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
@@ -16,15 +14,9 @@ interface RecapAskAgentButtonProps {
   step: RecapWalkthroughStep;
   prUrl: string;
   prNumber: number;
-  /**
-   * Branch a new session starts on: the head branch of an open PR from this
-   * repo, so the agent reads the code under review. Null starts on the repo's
-   * default branch (a fork, or a closed PR whose change is on the base).
-   */
   workBranch: string | null;
 }
 
-/** The prompt both paths send: the step as context, then a default question. */
 function stepPrompt({
   step,
   prUrl,
@@ -67,13 +59,13 @@ function AskInChat({
 function AskInNewSession(props: RecapAskAgentButtonProps) {
   const navigate = useNavigate();
   const { repoId, basePath } = useRepo();
-  const createSession = useMutation(api.sessions.create);
+  const createSession = useMutation(api.chats.start);
 
   const start = async () => {
     const { numId } = await createSession({
       repoId,
       title: `PR #${props.prNumber}: ${props.step.title}`,
-      message: stepPrompt(props),
+      prompt: stepPrompt(props),
       ...(props.workBranch !== null ? { baseBranch: props.workBranch } : {}),
     });
     await navigate({

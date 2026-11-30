@@ -48,18 +48,19 @@ import {
   searchAndSortProjects,
   projectFilterChips,
   toggleHiddenProjectPhase,
+  type ProjectFilterKey,
 } from "@eva/shared";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import { PROJECT_STAGES } from "@eva/shared/projectView";
 import { ProjectsTimeline } from "@/lib/components/projects/ProjectsTimeline";
 import { ProjectsListView } from "@/lib/components/projects/ProjectsListView";
 import { ProjectsKanbanView } from "./_components/ProjectsKanbanView";
-import { ProjectDeleteDialog } from "./_components/ProjectDeleteDialog";
+import { ProjectArchiveDialog } from "./_components/ProjectArchiveDialog";
 import { ProjectsSelectButton } from "./_components/ProjectsSelectButton";
 import { ProjectsBulkBar } from "./_components/ProjectsBulkBar";
-import { useProjectsSelection } from "./_components/useProjectsSelection";
-import { useProjectDelete } from "./_components/useProjectDelete";
-import { ActiveFiltersBar } from "./_components/ActiveFiltersBar";
+import { useListSelection } from "@/lib/components/quick-tasks/useListSelection";
+import { useProjectArchive } from "./_components/useProjectArchive";
+import { ActiveFiltersBar } from "@/lib/components/ActiveFiltersBar";
 import { useProjectFilters, type ProjectView } from "./_utils";
 
 const VIEW_OPTIONS: {
@@ -72,10 +73,8 @@ const VIEW_OPTIONS: {
   { key: "list", icon: IconList, label: "List view" },
 ];
 
-/** The views in their toolbar order (the content slides by it). */
 const PROJECT_VIEW_ORDER = VIEW_OPTIONS.map((opt) => opt.key);
 
-/** Each view's own layout, kept on its sliding panel. */
 const PROJECT_VIEW_PANEL_CLASS: Record<ProjectView, string> = {
   kanban: "flex min-h-0 min-w-0 flex-1 flex-col",
   timeline: "flex flex-1 min-h-0 min-w-0",
@@ -89,29 +88,35 @@ function isProjectView(value: string): value is ProjectView {
 export function ProjectsClient() {
   const { repo, basePath, owner, name } = useRepo();
   const projects = useQuery(api.projects.list, { repoId: repo._id });
-  // Each project's stage is derived from its child tasks, never stored.
   const statuses = useProjectListStatuses(repo._id);
   const stageOf = (projectId: string): ProjectStage =>
     statuses?.get(projectId)?.stage ?? "todo";
   const [isCreating, setIsCreating] = useState(false);
   const [
-    { q, view, hiddenPhases, sortField, sortDir, timelineRange, timelineZoom },
+    {
+      q,
+      view: savedView,
+      hiddenPhases,
+      sortField,
+      sortDir,
+      timelineRange,
+      timelineZoom,
+    },
     setParams,
   ] = useProjectFilters();
+  const view = savedView;
   const searchQuery = q;
-  // Derive the visible set from the persisted blocklist so new columns show
-  // by default and "all visible" is independent of how many columns exist.
   const hiddenPhaseSet = new Set<ProjectStage>(hiddenPhases);
   const visiblePhases = new Set<ProjectStage>(
     PROJECT_STAGES.filter((c) => !hiddenPhaseSet.has(c)),
   );
-  const selection = useProjectsSelection(
+  const selection = useListSelection(
     (projects ?? []).map((project) => project._id),
   );
   const exitSelectMode = () => {
     selection.exit();
   };
-  const projectDelete = useProjectDelete(repo._id, exitSelectMode);
+  const projectArchive = useProjectArchive(repo._id, exitSelectMode);
   const hasProjects = projects !== undefined && projects.length > 0;
 
   const filteredSorted = searchAndSortProjects(
@@ -153,9 +158,8 @@ export function ProjectsClient() {
     PROJECT_STAGES,
   );
 
-  const clearFilter = (key: string) => {
-    const chip = activeFilterLabels.find((filter) => filter.key === key);
-    if (chip) setParams(clearedProjectFilter(chip.key));
+  const clearFilter = (key: ProjectFilterKey) => {
+    setParams(clearedProjectFilter(key));
   };
 
   const toolbarContent = (
@@ -174,9 +178,7 @@ export function ProjectsClient() {
             if (isProjectView(value)) setParams({ view: value });
           }}
         >
-          {/* Taller below `sm` so the icon-only triggers clear the tap floor;
-              `hit-target` is no use inside the list's own overflow clip. */}
-          <TabsList className="tabs-segmented h-8 max-sm:h-10">
+          <TabsList variant="segmented" className="h-8 max-sm:h-10">
             {VIEW_OPTIONS.map((opt) => (
               <Tooltip key={opt.key}>
                 <TooltipTrigger asChild>
@@ -194,9 +196,10 @@ export function ProjectsClient() {
           </TabsList>
         </Tabs>
       )}
-      {/* The timeline has no rows to check, so selection is not offered there. */}
       <ProjectsSelectButton
-        visible={hasProjects && view !== "timeline" && !selection.isSelecting}
+        visible={
+          hasProjects && view !== "timeline" && !selection.isSelecting
+        }
         onClick={selection.enter}
       />
       {hasProjects && (
@@ -372,7 +375,7 @@ export function ProjectsClient() {
                     owner={owner}
                     name={name}
                     basePath={basePath}
-                    onDelete={projectDelete.requestSingle}
+                    onArchive={projectArchive.requestSingle}
                     isSelecting={selection.isSelecting}
                     selectedIds={selection.selectedIds}
                     onToggleSelect={selection.toggle}
@@ -394,7 +397,7 @@ export function ProjectsClient() {
                   projectsByPhase={projectsByPhase}
                   visiblePhases={visiblePhases}
                   statuses={statuses}
-                  onDelete={projectDelete.requestSingle}
+                  onArchive={projectArchive.requestSingle}
                   isSelecting={selection.isSelecting}
                   selectedIds={selection.selectedIds}
                   onToggleSelect={selection.toggle}
@@ -412,8 +415,8 @@ export function ProjectsClient() {
                 selection.selectAll(filteredSorted.map((p) => p._id))
               }
               onClearSelection={selection.clear}
-              onDelete={() =>
-                projectDelete.requestBulk([...selection.selectedIds])
+              onArchive={() =>
+                projectArchive.requestBulk([...selection.selectedIds])
               }
             />
           )}
@@ -423,11 +426,11 @@ export function ProjectsClient() {
         isOpen={isCreating}
         onClose={() => setIsCreating(false)}
       />
-      <ProjectDeleteDialog
-        target={projectDelete.target}
-        onClose={projectDelete.close}
-        onConfirm={projectDelete.confirm}
-        isDeleting={projectDelete.isDeleting}
+      <ProjectArchiveDialog
+        target={projectArchive.target}
+        onClose={projectArchive.close}
+        onConfirm={projectArchive.confirm}
+        isArchiving={projectArchive.isArchiving}
       />
     </>
   );

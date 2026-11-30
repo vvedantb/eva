@@ -1,28 +1,30 @@
-"use client";
-
 import { Link, useLocation } from "@tanstack/react-router";
 import { SettingsIcon, Sidebar } from "@vvedantb/ui";
 import { GLOBAL_SETTINGS_NAV } from "@/lib/components/sidebar/globalSettingsNav";
-import { isGlobalSettingsPath } from "@/lib/components/sidebar/homePaths";
 
-/** First entry in the global Settings sidebar — rail gear lands here. */
-const SETTINGS_LANDING_HREF = GLOBAL_SETTINGS_NAV[0].href;
+const USER_SETTINGS_HREF = GLOBAL_SETTINGS_NAV[0].href;
 
 /**
- * Compact settings gear under the rail avatar. Opens the global Settings panel
- * on the first nav route (Theme) — user-level, not per-repo.
+ * Settings gear under the rail avatar. Opens the Settings panel on its App
+ * tab for the current (or first) app; with no app settings to show (simple
+ * view, no apps) it opens the user's settings instead.
  */
-export function RailSettingsMenu({ onNavigate }: { onNavigate?: () => void }) {
+export function RailSettingsMenu({
+  href = USER_SETTINGS_HREF,
+  active,
+  onNavigate,
+}: {
+  href?: string;
+  active: boolean;
+  onNavigate?: () => void;
+}) {
   const { pathname } = useLocation();
-  const showTesting = import.meta.env.DEV;
-  const isActive =
-    isGlobalSettingsPath(pathname) ||
-    (showTesting &&
-      (pathname === "/testing" || pathname.startsWith("/testing/")));
-
+  const onTesting =
+    import.meta.env.DEV &&
+    (pathname === "/testing" || pathname.startsWith("/testing/"));
   return (
-    <Sidebar.RailItem asChild label="Settings" active={isActive}>
-      <Link to={SETTINGS_LANDING_HREF} onClick={onNavigate}>
+    <Sidebar.RailItem asChild label="Settings" active={active || onTesting}>
+      <Link to={href} onClick={onNavigate}>
         <SettingsIcon size={22} variant="turn" className="shrink-0" />
       </Link>
     </Sidebar.RailItem>

@@ -175,7 +175,7 @@ export function QuickTasksToolbar({
             if (isQuickTaskView(value)) onViewChange(value);
           }}
         >
-          <TabsList className="tabs-segmented h-8">
+          <TabsList variant="segmented" className="h-8">
             <Tooltip>
               <TooltipTrigger asChild>
                 <TabsTrigger
@@ -221,8 +221,6 @@ export function QuickTasksToolbar({
                   onClick={onStartSelecting}
                 >
                   <IconCheckbox size={16} />
-                  {/* `sr-only`, not `hidden`: the tooltip below is hover-only,
-                      so on touch this span is the button's only name. */}
                   <span className="max-sm:sr-only">Select</span>
                 </Button>
               </TooltipTrigger>

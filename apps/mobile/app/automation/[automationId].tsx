@@ -1,5 +1,5 @@
 import { api } from "@eva/backend";
-import { automationRunTone, automationWhenText, isAutomationRunActive } from "@eva/shared/automations";
+import { automationRunTone, automationWhenText, canRunByHand, isAutomationRunActive } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { formatDuration } from "@eva/shared/duration";
 import { IconChevronDown, IconChevronRight, IconGitPullRequest, IconPlayerPlay, IconPlayerStop, IconRobot } from "@tabler/icons-react-native";
@@ -23,7 +23,7 @@ type Run = FunctionReturnType<typeof api.automations.listRuns>[number];
 
 /**
  * One automation (the web automation page): when it runs, an On switch
- * (`automations.update`), Run now (`automations.runNow`), its prompt, and its
+ * (`automations.update`), Run now for a scheduled one (`automations.runNow`), its prompt, and its
  * last 50 runs, newest first. A run row is its status, when it started and
  * how long it took; a tap opens its result (the report, the error, the pull
  * request it opened) and marks it read, as the web; a run in progress can be
@@ -35,7 +35,6 @@ export default function AutomationScreen() {
   const params = useLocalSearchParams<{ automationId: string; repo?: string }>();
   const insets = useSafeAreaInsets();
   const theme = EVA_THEME[useScheme()];
-  // The automation resolves through the repo's list, so its id keeps its table type.
   const repos = useQuery(api.githubRepos.list, {});
   const repo = repos?.find((candidate) => candidate._id === params.repo);
   const automations = useQuery(api.automations.list, repo ? { repoId: repo._id } : "skip");
@@ -70,7 +69,6 @@ export default function AutomationScreen() {
   };
   const start = () => {
     setStarting(true);
-    // Chained, not try / finally, which React Compiler cannot compile.
     runNow({ automationId: automation._id })
       .then(() => toast.success("Run started"))
       .catch((cause: Error) => toast.error(cause.message || "Couldn't start the run"))
@@ -101,15 +99,17 @@ export default function AutomationScreen() {
             }
           />
         </View>
-        <Button
-          fullWidth={false}
-          loading={starting}
-          disabled={starting || active}
-          leftIcon={<IconPlayerPlay size={16} color={theme.primaryForeground} />}
-          onPress={start}
-        >
-          Run now
-        </Button>
+        {canRunByHand(automation.trigger) ? (
+          <Button
+            fullWidth={false}
+            loading={starting}
+            disabled={starting || active}
+            leftIcon={<IconPlayerPlay size={16} color={theme.primaryForeground} />}
+            onPress={start}
+          >
+            Run now
+          </Button>
+        ) : null}
         <View className="gap-2">
           <Text accessibilityRole="header" className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
             Prompt
@@ -141,20 +141,17 @@ export default function AutomationScreen() {
   );
 }
 
-/** The web `RunAccordion` row: status, start time and duration; open, the report, the error and the PR, with Stop while it runs. */
 function RunRow({ run, first }: { run: Run; first: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const acknowledge = useMutation(api.automations.acknowledgeRun);
   const cancel = useMutation(api.automations.cancelRun);
   const openPr = useOpenPr();
   const active = isAutomationRunActive(run.status);
-  // The newest run starts open, as the web Latest tab; a running one too.
   const [open, setOpen] = useState(first || active);
   const Chevron = open ? IconChevronDown : IconChevronRight;
   const toggle = () => {
     const next = !open;
     setOpen(next);
-    // Opening a finished run reads it, as the web.
     if (next && !run.acknowledged && !active) acknowledge({ runId: run._id }).catch(() => undefined);
   };
   return (

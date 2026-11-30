@@ -33,7 +33,7 @@ This avoids:
 ## The Callback Bundle
 
 **Source:** `callback-src/` (entry: `index.ts`)  
-**Generated artifact:** `convex/_daytona/callbackScript.generated.ts` (esbuild bundle, regenerated on `predeploy`)  
+**Generated artifact:** `convex/_sandbox_runtime/callbackScript.generated.ts` (esbuild bundle, regenerated on `predeploy`)  
 **Runtime:** Detached Node process inside the sandbox, communicates only via HTTP POSTs and polling mutations
 
 The callback owns seven core capabilities:
@@ -49,7 +49,7 @@ The callback owns seven core capabilities:
 
 - Single evolving todo checklist across tool-use/tool-result deltas
 - Subagent steps nested under parent `toolUseId` for drill-in UI
-- Feeds `packages/ui/src/ai-elements/activity-tasks.tsx`
+- Feeds the chat activity UI (`apps/web/src/lib/components/StreamingActivityDisplay.tsx`)
 - **Files:** `callback-src/parse/canonical.ts`, `callback-src/parse/toolSteps.ts`
 
 ### 3. Usage & Cost Capture
@@ -62,7 +62,7 @@ The callback owns seven core capabilities:
 
 - In-sandbox: 150 ms flush + 10 s keep-alive ping; fatal-failure escalation
 - Per-turn daemon watchdog on `NO_MESSAGE_TIMEOUT` / `MAX_TOTAL_RUNTIME`
-- Host-side liveness via `convex/workflowWatchdog.ts`, `convex/_taskWorkflow/watchdog.ts`
+- Host-side liveness via the turn lease reconciler (`convex/turns.ts` `reconcile`) and the backstops in `convex/workflowWatchdog.ts` (chat turns) and `convex/agentJobs.ts` (one-shot agents)
 - **Files:** `callback-src/runtime/heartbeats.ts`, `callback-src/providers/claudeSdkDaemon.ts:131`
 
 ### 5. MCP-Config Injection
@@ -96,7 +96,7 @@ Every runner reshapes its vendor events into the JSONL line shapes the provider 
 
 **File:** `convex/_sandbox/provider.ts` (contract) + `vercelProvider.ts` (implementation)
 
-Eva runs sandboxes behind a `SandboxClient` / `SandboxHandle` contract. Vercel is the only sandbox provider (Daytona support was removed; `SandboxProviderKind` and `SandboxCredentials` are Vercel-only types, and `_sandbox/factory.ts` has a single `getSandboxClient` path).
+Eva runs sandboxes behind a `SandboxClient` / `SandboxHandle` contract. Vercel is the only sandbox provider (`SandboxProviderKind` and `SandboxCredentials` are Vercel-only types, and `_sandbox/factory.ts` has a single `getSandboxClient` path).
 
 - **Vercel:** Wraps raw `@vercel/sandbox` ^2.4.0; name-addressed, persistent-by-default, stops auto-snapshot, restores sub-second (~0.3s regardless of size).
 
@@ -142,17 +142,17 @@ Only if eva stands up a long-lived Node host tier (e.g. for sub-150 ms token str
 
 ## Related Files
 
-- `convex/_daytona/callbackScript.generated.ts` — bundled agent loop (regen'd on predeploy)
-- `convex/_daytona/launch.ts` — uploads bundle, launches detached
-- `convex/_daytona/execution.ts` — prewarm daemon, dev-server detection
-- `convex/_daytona/helpers.ts` — token minting, script signing
-- `convex/_daytona/resumeSandboxSteps.ts` — archived-sandbox thaw across durable steps
+- `convex/_sandbox_runtime/callbackScript.generated.ts` — bundled agent loop (regen'd on predeploy)
+- `convex/_sandbox_runtime/launch.ts` — uploads bundle, launches detached
+- `convex/_sandbox_runtime/execution.ts` — prewarm daemon, dev-server detection
+- `convex/_sandbox_runtime/helpers.ts` — token minting, script signing
+- `convex/_sandbox_runtime/resumeSandboxSteps.ts` — stopped-sandbox wake across durable steps
 - `convex/_sandbox/provider.ts` — abstraction contract
 - `convex/_sandbox/vercelProvider.ts` — implementation (sole sandbox provider)
 - `convex/http.ts` — heartbeat + mutation endpoints
 - `convex/_sessions/workflow.ts` — durable-workflow main loop, `awaitEvent` on completion
 - `convex/_sessions/execution.ts` — prompt staging, daemon prewarm trigger
-- `convex/workflowWatchdog.ts`, `convex/_taskWorkflow/watchdog.ts` — liveness checks
+- `convex/turns.ts`, `convex/workflowWatchdog.ts`, `convex/agentJobs.ts` — liveness checks and backstops
 - `convex/pendingQuestions.ts` — blocking question round-trip table + mutations
 - `callback-src/` — in-sandbox agent source (entry: `index.ts`)
   - `providers/claudeSdk.ts` — SDK integration, `query()` call
@@ -165,7 +165,7 @@ Only if eva stands up a long-lived Node host tier (e.g. for sub-150 ms token str
 ## Key Constraints
 
 - **Convex action wall-clock limit:** ~10 minutes (cited repeatedly across workflows)
-- **IPv4-only:** Daytona/Vercel sandboxes don't support IPv6; all services bind to IPv4
+- **IPv4-only:** Vercel sandboxes don't support IPv6; all services bind to IPv4
 - **Vercel port cap:** 4 exposed ports — 3000 (app Preview auth proxy), 8080 (editor), 6080 (desktop), 54321 (local Supabase Kong). App listens on the UI port (or 13000 when UI port is 3000); Eva launches `exec next|vite -p <listen>` so customer `-p` flags cannot steal the wrong port.
 - **Daemon idle-exit:** 45 minutes; next turn respawns
 - **Heartbeat flush:** 150 ms (accumulated events)

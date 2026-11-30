@@ -1,5 +1,3 @@
-"use client";
-
 import { Progress, useCountUpDisplay } from "@vvedantb/ui";
 import { Widget } from "@/lib/components/Widget";
 

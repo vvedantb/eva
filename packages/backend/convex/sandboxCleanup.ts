@@ -6,6 +6,11 @@ import {
 } from "./_generated/server";
 import { SANDBOX_DELETE_GRACE_MS } from "./_sandbox/vercelSnapshotOptions";
 import {
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
+import {
   clearDeletedSessionSandbox,
   isSessionArchived,
   sessionDeleteAfter,
@@ -83,8 +88,6 @@ export const sweepDeadSandboxes = internalMutation({
     for (const session of page.page) {
       if (!session.sandboxId) continue;
       if (!isSessionArchived(session)) continue;
-      // Normal sweeps wait for closed (stop finished). skipGrace one-offs
-      // also clear stopping/active leftovers that still bill for snapshots.
       if (!skipGrace && session.status !== "closed") continue;
       if (
         !skipGrace &&
@@ -175,7 +178,11 @@ export const countDeadSandboxes = internalQuery({
   handler: async (ctx) => {
     let sessionDeadWithSandbox = 0;
     let sessionAnyWithSandbox = 0;
-    const allSessions = await ctx.db.query("sessions").collect();
+    const allSessions = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessions")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const session of allSessions) {
       if (!session.sandboxId) continue;
       sessionAnyWithSandbox++;
@@ -190,7 +197,11 @@ export const listGithubRepoIds = internalQuery({
   args: {},
   returns: v.array(v.id("githubRepos")),
   handler: async (ctx) => {
-    const repos = await ctx.db.query("githubRepos").collect();
+    const repos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     return repos.map((repo) => repo._id);
   },
 });
@@ -205,7 +216,11 @@ export const listVisibleGithubRepoIds = internalQuery({
   args: {},
   returns: v.array(v.id("githubRepos")),
   handler: async (ctx) => {
-    const repos = await ctx.db.query("githubRepos").collect();
+    const repos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     return repos.filter((repo) => repo.hidden !== true).map((repo) => repo._id);
   },
 });

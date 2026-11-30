@@ -1,20 +1,11 @@
-"use client";
-
 import { Link } from "@tanstack/react-router";
 import { Button, Popover, PopoverContent, PopoverTrigger, cn } from "@vvedantb/ui";
 import { IconStack2 } from "@tabler/icons-react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import type { StatusTone } from "./prOverviewMeta";
+import { TONE_TEXT_CLASS } from "./prOverviewMeta";
 import { PrRow } from "@/lib/components/pr-menu/PrRow";
 import { stackVerdict, type PrStack } from "@eva/shared";
-
-const VERDICT_TONE_CLASS: Record<StatusTone, string> = {
-  success: "text-emerald-700 dark:text-emerald-300",
-  failure: "text-destructive",
-  pending: "text-muted-foreground",
-  neutral: "text-muted-foreground",
-};
 
 /**
  * The header's stack control: a quiet "2/4" chip that opens the whole stack,
@@ -32,7 +23,7 @@ export function PrStackPopover({ stack }: { stack: PrStack }) {
         <Button
           size="xs"
           variant="ghost"
-          className="shrink-0 gap-1 rounded-full bg-muted/60 px-2 font-normal text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="shrink-0 gap-1 rounded-full bg-surface-secondary/60 px-2 font-normal text-muted-foreground hover:bg-surface-secondary hover:text-foreground"
           aria-label={`Stack #${stack.number}, pull request ${stack.position} of ${stack.size}`}
           title={`Stack #${stack.number} · PR ${stack.position} of ${stack.size} · targets ${stack.baseRef}`}
         >
@@ -47,7 +38,7 @@ export function PrStackPopover({ stack }: { stack: PrStack }) {
           <p
             className={cn(
               "text-sm font-medium",
-              VERDICT_TONE_CLASS[verdict.tone],
+              TONE_TEXT_CLASS[verdict.tone],
             )}
           >
             {verdict.label}
@@ -68,7 +59,7 @@ export function PrStackPopover({ stack }: { stack: PrStack }) {
                   aria-current={current ? "page" : undefined}
                   className={cn(
                     "flex items-start gap-2.5 rounded-menu-item px-2 py-1.5",
-                    current ? "bg-muted" : "hover:bg-muted/60",
+                    current ? "bg-surface-secondary" : "hover:bg-surface-secondary/60",
                   )}
                 >
                   <PrRow

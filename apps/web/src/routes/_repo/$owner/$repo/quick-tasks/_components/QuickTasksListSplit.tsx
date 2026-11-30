@@ -1,5 +1,3 @@
-"use client";
-
 import { IconChecklist } from "@tabler/icons-react";
 import type { Id, api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
@@ -28,11 +26,11 @@ interface QuickTasksListSplitProps {
     options?: SelectionToggleOptions<Id<"agentTasks">>,
   ) => void;
   selectedTaskId?: Id<"agentTasks">;
-  /** Resolve status of the numId in the URL; undefined when no task is selected. */
   selectedTaskStatus?: EntityResolveStatus;
   detailTab?: TaskDetailTab;
   sandboxTab?: TaskRouteSandboxTab;
   navSurface: "detail" | "sandbox";
+  archived?: boolean;
 }
 
 /**
@@ -72,6 +70,7 @@ export function QuickTasksListSplit({
   detailTab,
   sandboxTab,
   navSurface,
+  archived = false,
 }: QuickTasksListSplitProps) {
   const { basePath } = useRepo();
   const { expandRightSignal, collapseRightSignal, nudge } =
@@ -81,11 +80,10 @@ export function QuickTasksListSplit({
       <div className="min-h-0 flex-1 overflow-hidden">
         <ResizablePanelLayout
           storageKey="quick-tasks-split"
+          chatPane="right"
           leftDefaultSize="33%"
           leftMinWidthPx={260}
           rightMinWidthPx={360}
-          // The detail pane is the point of this view, so it starts open —
-          // unlike the sidebar-style panels the other call sites use.
           defaultRightCollapsed={false}
           expandRightSignal={expandRightSignal}
           collapseRightSignal={collapseRightSignal}
@@ -99,6 +97,7 @@ export function QuickTasksListSplit({
                 onToggleSelect={onToggleSelect}
                 selectedTaskId={selectedTaskId}
                 onOpenTask={nudge}
+                archived={archived}
               />
             </div>
           )}
@@ -116,9 +115,6 @@ export function QuickTasksListSplit({
                 />
               ) : selectedTaskId ? (
                 <>
-                  {/* Outside the keyed pane so the portal targets survive a
-                      task switch — remounting them mid-switch would drop the
-                      surface switcher and actions for a frame. */}
                   <QuickTaskSplitDetailHeader
                     taskId={selectedTaskId}
                     navSurface={navSurface}

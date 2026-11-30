@@ -25,9 +25,8 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 interface ProjectsListViewProps {
   projectsByPhase: Record<ProjectStage, Project[]>;
   visiblePhases: Set<ProjectStage>;
-  /** Derived status by project id (`useProjectListStatuses`). */
   statuses: ReadonlyMap<string, ProjectListStatus>;
-  onDelete: (id: Id<"projects">, title: string) => void;
+  onArchive: (id: Id<"projects">, title: string) => void;
   isSelecting?: boolean;
   selectedIds?: Set<Id<"projects">>;
   onToggleSelect?: (
@@ -40,7 +39,7 @@ export function ProjectsListView({
   projectsByPhase,
   visiblePhases,
   statuses,
-  onDelete,
+  onArchive,
   isSelecting = false,
   selectedIds,
   onToggleSelect,
@@ -78,8 +77,6 @@ export function ProjectsListView({
         if (!visiblePhases.has(phase)) return [];
         const cfg = projectStageConfig[phase];
         const items = projectsByPhase[phase] ?? [];
-        // Shift-click spans this section only — the visible order of the group
-        // the click landed in, not the whole flattened list.
         const sectionIds = items.map((p) => p._id);
         const Icon = cfg.icon;
 
@@ -90,7 +87,7 @@ export function ProjectsListView({
             onOpenChange={() => toggleSection(phase)}
           >
             <CollapsibleTrigger asChild>
-              <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/50 sticky top-0 z-10 bg-background">
+              <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-surface-secondary/50 sticky top-0 z-10 bg-background">
                 <IconChevronRight
                   size={14}
                   className={`text-muted-foreground transition-transform duration-[var(--motion-base)] ${
@@ -142,13 +139,14 @@ export function ProjectsListView({
                               sandboxStatus={project.sandboxStatus}
                               hasUnread={project.hasUnread}
                               isAwaitingAnswer={project.isAwaitingAnswer}
+                              archived={project.archivedAt !== undefined}
                               href={
                                 entityPathSegment(project)
                                   ? `${basePath}/projects/${entityPathSegment(project)}`
                                   : `${basePath}/projects`
                               }
-                              onDelete={() =>
-                                onDelete(project._id, project.title)
+                              onArchive={() =>
+                                onArchive(project._id, project.title)
                               }
                               isSelecting={isSelecting}
                               isSelected={selectedIds?.has(project._id)}

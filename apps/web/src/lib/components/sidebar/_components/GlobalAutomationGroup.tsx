@@ -1,11 +1,9 @@
-"use client";
-
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -39,7 +37,6 @@ type AutomationListItem = FunctionReturnType<
 
 interface GlobalAutomationGroupProps {
   repo: RepoWithLogo;
-  /** Deduped to this app by the parent panel. */
   automations: AutomationListItem[];
   isLoading: boolean;
   pathname: string;
@@ -98,7 +95,7 @@ export function GlobalAutomationGroup({
               logoUrl={repo.logoUrl}
               size={18}
               fallback={
-                <span className="flex size-[18px] items-center justify-center rounded-sm bg-muted text-3xs font-semibold text-muted-foreground">
+                <span className="flex size-[18px] items-center justify-center rounded-sm bg-surface-secondary text-3xs font-semibold text-muted-foreground">
                   {label.charAt(0).toUpperCase()}
                 </span>
               }
@@ -160,8 +157,6 @@ export function GlobalAutomationGroup({
                     segment,
                     pathname,
                   );
-                  // Plain `string`, not a template-literal type: `<Link to>` is a
-                  // union of known route paths and rejects the narrowed form.
                   const href: string = `${baseUrl}/${segment}`;
                   return (
                     <m.div
@@ -196,7 +191,7 @@ export function GlobalAutomationGroup({
                               {automation.title}
                             </span>
                             {automation.systemKey !== undefined && (
-                              <span className="shrink-0 rounded-full bg-muted px-1.5 text-3xs text-muted-foreground">
+                              <span className="shrink-0 rounded-full bg-surface-secondary px-1.5 text-3xs text-muted-foreground">
                                 System
                               </span>
                             )}

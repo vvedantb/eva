@@ -9,6 +9,7 @@ import {
   type PrState,
 } from "../_pullRequests/store";
 import { requestSessionSandboxStop } from "./sandbox";
+import { isStandaloneSession } from "./owner";
 
 /**
  * A session auto-archives only once every PR it holds is terminal (merged or
@@ -64,7 +65,6 @@ export function sessionPrArchiveNotificationCopy(args: {
   };
 }
 
-/** Inbox-only notice to the session owner. Never emails (see DIGEST_EXCLUDED_TYPES). */
 async function notifySessionOwnerOfPrArchive(
   ctx: MutationCtx,
   session: Doc<"sessions">,
@@ -85,10 +85,6 @@ async function notifySessionOwnerOfPrArchive(
   });
 }
 
-/**
- * The session creator's experimental "Disable auto-archive" opt-out. It only
- * blocks the PR-driven archive; a reopened PR still unarchives as before.
- */
 async function ownerDisabledAutoArchive(
   ctx: MutationCtx,
   session: Doc<"sessions">,
@@ -108,7 +104,7 @@ export async function reconcileSessionArchiveState(
   sessionId: Id<"sessions">,
 ): Promise<void> {
   const session = await ctx.db.get(sessionId);
-  if (!session) return;
+  if (!session || !isStandaloneSession(session)) return;
   const rows = await listOwnerPullRequests(ctx.db, {
     kind: "session",
     sessionId,
@@ -122,8 +118,6 @@ export async function reconcileSessionArchiveState(
 
   if (needsArchive) {
     await archiveSession(ctx, session);
-    // Merged/closed sessions are read-only — stop any live sandbox so VMs
-    // aren't left running forever after the last PR the session opened lands.
     if (
       session.status === "active" ||
       session.status === "starting" ||
@@ -132,7 +126,6 @@ export async function reconcileSessionArchiveState(
     ) {
       await requestSessionSandboxStop(ctx, session._id);
     }
-    // Primary first, then in the order the PRs were opened.
     const ordered = [...rows].sort(
       (a, b) => Number(b.primary) - Number(a.primary) || a.createdAt - b.createdAt,
     );

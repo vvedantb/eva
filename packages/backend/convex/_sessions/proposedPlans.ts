@@ -1,3 +1,4 @@
+import { LIST_LIMIT } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { authMutation, authQuery, hasRepoAccess } from "../functions";
 import { proposedPlanFields } from "../validators";
@@ -18,7 +19,7 @@ export const listBySession = authQuery({
     return await ctx.db
       .query("proposedPlans")
       .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
-      .collect();
+      .take(LIST_LIMIT);
   },
 });
 

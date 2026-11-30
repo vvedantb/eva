@@ -21,7 +21,7 @@ import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, Text, View, type TextStyle } from "react-native";
 import { UserMessageText } from "@/chat/MentionChip";
 import {
@@ -87,14 +87,13 @@ export function TaskActivity({
   creator,
   users,
   reactionsFor,
-  isProjectTask,
   currentUserId,
   onReply,
   onEdit,
   onDelete,
+  readOnly,
 }: {
   taskId: Id<"agentTasks">;
-  isProjectTask: boolean;
   createdAt: number;
   creator: User | undefined;
   users: User[] | undefined;
@@ -103,13 +102,12 @@ export function TaskActivity({
   onReply: (comment: TaskComment) => void;
   onEdit: (comment: TaskComment) => void;
   onDelete: (id: Id<"taskComments">) => void;
+  readOnly: boolean;
 }) {
   const theme = EVA_THEME[useScheme()];
-  // The held comment and where it is on screen, for the hold menu.
   const [held, setHeld] = useState<{ comment: TaskComment; anchor: HeldRect } | null>(null);
   const menuFor = held?.comment ?? null;
   const [deleting, setDeleting] = useState<TaskComment | null>(null);
-  // "More reactions" outlives the menu it opens from, so it lives here.
   const [pickingFor, setPickingFor] = useState<TaskComment | null>(null);
   const pickingReactions = pickingFor
     ? reactionsFor("comment", pickingFor._id)
@@ -141,7 +139,6 @@ export function TaskActivity({
           <ReactionChips groups={reaction.groups} onToggle={reaction.toggle} />
         ) : null}
         {(replies.get(comment._id) ?? []).length > 0 ? (
-          // Replies indent under their parent with a hairline, as the web thread.
           <View
             className="gap-3 pl-3"
             style={{
@@ -162,14 +159,13 @@ export function TaskActivity({
   const menuReactions = menuFor
     ? reactionsFor("comment", menuFor._id)
     : undefined;
-  const ownComment = menuFor !== null && menuFor.authorId === currentUserId;
+  const ownComment = !readOnly && menuFor !== null && menuFor.authorId === currentUserId;
   return (
     <View className="gap-3">
       {held && menuFor && menuReactions ? (
         <ReactableMenu
           anchor={held.anchor}
           onClose={() => setHeld(null)}
-          // The held comment, drawn again on the card colour: the measured box is the comment, not its padded card.
           preview={
             <View style={{ backgroundColor: theme.card }}>
               <CommentBody comment={menuFor} users={users} onMenu={undefined} />
@@ -178,7 +174,7 @@ export function TaskActivity({
           groups={menuReactions.groups}
           onToggleReaction={menuReactions.toggle}
           onMoreReactions={() => setPickingFor(menuFor)}
-          onReply={() => onReply(menuFor)}
+          onReply={readOnly ? undefined : () => onReply(menuFor)}
           onEdit={ownComment ? () => onEdit(menuFor) : undefined}
           copyText={mentionTokensToEditableText(menuFor.content)}
           onDelete={ownComment ? () => setDeleting(menuFor) : undefined}
@@ -223,7 +219,6 @@ export function TaskActivity({
                 item={item}
                 creator={creator}
                 users={users}
-                isProjectTask={isProjectTask}
               />
             ))}
           </View>
@@ -233,14 +228,11 @@ export function TaskActivity({
   );
 }
 
-/** One rail event: the actor's initials (or a dot), the sentence, and how long ago. */
 function RailRow({
   item,
   creator,
   users,
-  isProjectTask,
 }: {
-  isProjectTask: boolean;
   item: Exclude<TaskTimelineItem, { kind: "comment" }>;
   creator: User | undefined;
   users: User[] | undefined;
@@ -268,7 +260,7 @@ function RailRow({
         <Text style={strong}>
           {creator ? getUserDisplayName(creator) : "Someone"}
         </Text>
-        {isProjectTask ? " created the task" : " created the quick task"}
+        {" created the quick task"}
       </>
     );
   } else {
@@ -318,10 +310,6 @@ function RailRow({
   );
 }
 
-/**
- * A comment's author, age and text; a deleted one reads the web placeholder.
- * Its "…" (or a long press) opens the comment menu.
- */
 function CommentBody({
   comment,
   users,
@@ -329,14 +317,12 @@ function CommentBody({
 }: {
   comment: TaskComment;
   users: User[] | undefined;
-  /** Opens the comment's hold menu at where the comment is on screen. */
   onMenu: ((anchor: HeldRect) => void) | undefined;
 }) {
   const theme = EVA_THEME[useScheme()];
   const author = users?.find((user) => user._id === comment.authorId);
   const deleted = isCommentDeleted(comment);
-  // Measured at the hold (imperative), so the menu draws the comment where it is.
-  const box = useRef<View>(null);
+  const box = useRef<ComponentRef<typeof View>>(null);
   const openMenu = () => {
     if (onMenu) measureHeld(box.current, onMenu);
   };

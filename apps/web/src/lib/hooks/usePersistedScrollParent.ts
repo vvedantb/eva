@@ -1,5 +1,3 @@
-"use client";
-
 import { usePersistedScrollParent as usePackageScrollParent } from "@vvedantb/ui";
 
 const STORAGE_PREFIX = "eva:list-scroll:";

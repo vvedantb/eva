@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, useId, type KeyboardEvent } from "react";
 import { useLocalStorage } from "usehooks-ts";
 import { Input, Popover, PopoverAnchor, PopoverContent } from "@vvedantb/ui";
@@ -32,7 +30,6 @@ export function PreviewPathInput({
   );
   const [focused, setFocused] = useState(false);
   const [listDismissed, setListDismissed] = useState(false);
-  // Like a browser address bar: focus lists the full history; typing filters it.
   const [typedSinceFocus, setTypedSinceFocus] = useState(false);
   const matches = filterPreviewPathHistory(
     history,

@@ -1,11 +1,9 @@
-"use client";
-
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -103,7 +101,7 @@ export function HomeTeamsNav({
                       logoUrl={team.logoUrl}
                       size={14}
                       fallback={
-                        <span className="flex size-3.5 items-center justify-center rounded-sm bg-muted text-[8px] font-semibold text-muted-foreground">
+                        <span className="flex size-3.5 items-center justify-center rounded-sm bg-surface-secondary text-[8px] font-semibold text-muted-foreground">
                           {label.charAt(0).toUpperCase()}
                         </span>
                       }

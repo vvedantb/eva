@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -72,8 +70,6 @@ export function AssignTasksModal({
 
   const handleAssign = async (userId: Id<"users">) => {
     setIsLoading(true);
-    // Built out here: a ternary inside the `try` bails the React Compiler out
-    // of this whole file. See CLAUDE.md.
     const successMessage = `Assigned ${count} task${count === 1 ? "" : "s"}`;
     try {
       await withMutationToast(

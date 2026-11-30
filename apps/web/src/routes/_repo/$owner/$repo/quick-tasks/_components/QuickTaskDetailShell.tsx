@@ -1,7 +1,4 @@
-"use client";
-
 import { type ReactNode } from "react";
-import { useRepo } from "@/lib/contexts/RepoContext";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 import { Spinner } from "@vvedantb/ui";
 import { useQuickTaskNeighbors } from "../_utils/useQuickTaskNeighbors";
@@ -30,7 +27,6 @@ export function QuickTaskDetailShell({
   sandboxTab,
   children,
 }: QuickTaskDetailShellProps) {
-  const { repo } = useRepo();
   const {
     tasks,
     selectedTask,
@@ -41,8 +37,6 @@ export function QuickTaskDetailShell({
     handleBack,
   } = useQuickTaskNeighbors({ taskId, navSurface, sandboxTab });
 
-  // Names the browser tab. Here rather than in the page contents: this shell
-  // wraps both the detail and sandbox surfaces, so one call covers both.
   useEntityDocumentTitle(selectedTask?.title);
 
   if (tasks === undefined) {
@@ -67,8 +61,6 @@ export function QuickTaskDetailShell({
         titleAfter={<QuickTaskHeaderTitleSlot />}
         headerRight={
           <QuickTaskDetailHeaderActions
-            repoId={repo._id}
-            taskId={taskId}
             prevTaskId={prevTaskId ?? undefined}
             nextTaskId={nextTaskId ?? undefined}
             onNavigatePrev={handleNavigatePrev}
@@ -78,7 +70,6 @@ export function QuickTaskDetailShell({
         fillHeight
         childPadding={false}
       >
-        {/* Detail keeps page gutters; sandbox is flush like sessions/projects. */}
         <div
           className={
             navSurface === "detail"

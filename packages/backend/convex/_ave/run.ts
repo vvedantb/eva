@@ -1,19 +1,15 @@
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
-import { upsertStreamingActivity } from "../streaming";
-import { clearStreamingActivity } from "../_taskWorkflow/helpers";
+import {
+  clearStreamingActivity,
+  upsertStreamingActivity,
+} from "../streaming";
 import { AVE_CONTEXT_ROWS, type AveContextRow } from "./context";
 import { buildAveInstructions } from "./prompt";
+import { avePageContextValidator } from "../_validators/tableFields";
 import { startRun } from "./threads";
 
-/**
- * Run-state mutations for one Manager Ave run (`mcp/aveRun.ts`). Every one is
- * fenced on `runId`: a run that was cancelled, reset, or reclaimed by the
- * watchdog can still be executing, and its late writes must land nowhere.
- */
-
-/** The thread, but only while `runId` is still the run in flight. */
 async function fencedThread(
   ctx: MutationCtx,
   threadId: Id<"aveThreads">,
@@ -36,6 +32,7 @@ const claimedRunValidator = v.object({
       content: v.string(),
       isSystemAlert: v.optional(v.boolean()),
       modelMessages: v.optional(v.string()),
+      pageContext: v.optional(avePageContextValidator),
     }),
   ),
 });
@@ -60,6 +57,7 @@ export const claimRun = internalMutation({
       content: row.content,
       isSystemAlert: row.isSystemAlert,
       modelMessages: row.modelMessages,
+      pageContext: row.pageContext,
     }));
 
     await clearStreamingActivity(ctx, String(thread._id));
@@ -77,6 +75,13 @@ export const claimRun = internalMutation({
       clerkUserId: user.clerkId,
       instructions: buildAveInstructions({
         now: new Date(),
+        user: {
+          name:
+            user.fullName ??
+            ([user.firstName, user.lastName].filter(Boolean).join(" ") ||
+              undefined),
+          isAdmin: user.isAdmin === true,
+        },
         role: user.role,
         customInstructions: user.customInstructions,
       }),
@@ -109,7 +114,6 @@ export const publishProgress = internalMutation({
   },
 });
 
-/** Writes the reply, then either idles the thread or starts the follow-up run. */
 async function settleRun(
   ctx: MutationCtx,
   threadId: Id<"aveThreads">,
@@ -129,7 +133,6 @@ async function settleRun(
     const placeholder = await ctx.db.get(thread.runMessageId);
     if (placeholder && placeholder.finishedAt === undefined) {
       if (result.content.trim() === "" && result.activityLog === "[]") {
-        // Nothing to salvage: an empty bubble above the alert only adds noise.
         await ctx.db.delete(placeholder._id);
       } else {
         await ctx.db.patch(placeholder._id, {
@@ -154,7 +157,6 @@ async function settleRun(
   }
   await clearStreamingActivity(ctx, String(threadId));
 
-  // A Stop also drops whatever arrived mid-run: the user asked Ave to stand down.
   if (thread.rerunRequested === true && thread.cancelRequested !== true) {
     await startRun(ctx, threadId, now);
     return;

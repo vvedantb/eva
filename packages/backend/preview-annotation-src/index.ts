@@ -1,34 +1,25 @@
-/**
- * Select-element annotation tool injected into previewed pages by the sandbox
- * auth proxy (alongside nav-sync).
- *
- * Lives outside `convex/` and is bundled by `scripts/build-annotation-script.mjs`
- * into `convex/_sandbox_runtime/previewAnnotationScript.generated.ts`. It cannot
- * be embedded via `Function.prototype.toString()` from a Convex module: Convex
- * bundles `convex/` with esbuild `keepNames: true` + `minifyIdentifiers: true`,
- * which rewrites nested functions into `<minified>(fn, "fn")` calls against a
- * module-scope helper. Stringifying only the function body ships those calls
- * without the helper, so the injected copy dies with a ReferenceError before
- * installing a single listener.
- *
- * Runs in the previewed app's page, cross-origin from Eva. No runtime
- * imports: the one import below is type-only and erased, so the message
- * names stay inline literals that the shared protocol type checks.
- */
-
 import type { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
+import { openSelectionCard, type SelectionCard } from "./commentCard";
+import { openCommentsDrawer, type CommentsDrawer } from "./commentsDrawer";
+import {
+  listComments,
+  loadEvaSession,
+  sendComment,
+  type EvaSession,
+} from "./evaApi";
+import type { ToolbarTheme } from "./theme";
+import { mountToolbar, type Toolbar } from "./toolbar";
 
 type Msg = typeof PREVIEW_FRAME_MESSAGE;
 
-/** Message names Eva sends into the page. */
 type InboundType = Msg[
   | "annotateMode"
-  | "annotateFreeze"
   | "annotateClear"
   | "screenshotCapture"
   | "snapshotCapture"
   | "webMcpList"
-  | "webMcpInvoke"];
+  | "webMcpInvoke"
+  | "toolbarState"];
 
 interface EvaAnnotationContext {
   tagName: string;
@@ -57,15 +48,10 @@ interface EvaAnnotationContext {
     borderRadius: string;
   };
   reactComponents: string[];
-  /** Role / aria / focusability summary, e.g. `role="button", focusable`. */
   accessibility: string;
-  /** Trimmed text of the parent element (<=150 chars). */
   nearbyText: string;
-  /** Up to four sibling identifiers, e.g. `button "Save", div.row (7 total)`. */
   nearbyElements: string;
-  /** Readable ancestor path below `html`, crossing shadow boundaries. */
   fullPath: string;
-  /** Tag-aware computed styles, e.g. `color: rgb(0, 0, 0); font-size: 14px`. */
   stylesSummary: string;
   environment: {
     viewportWidth: number;
@@ -113,7 +99,6 @@ interface EvaWebMcpDiscovery {
 
 function evaPreviewAnnotationScript(): void {
   const ATTR = "data-eva-annotate";
-  /** Computed values that carry no signal, so they never reach the agent. */
   const STYLE_DEFAULTS = [
     "rgba(0, 0, 0, 0)",
     "rgb(0, 0, 0)",
@@ -176,7 +161,6 @@ function evaPreviewAnnotationScript(): void {
     annotations?: { readOnlyHint?: boolean };
   };
   const compatibilityTools = new Map<string, RegisteredWebMcpTool>();
-  /** Our own shim, once installed — never mistaken for the page's own. */
   let compatibilityContext: object | null = null;
 
   function normalizeToolName(value: unknown): string | null {
@@ -185,21 +169,11 @@ function evaPreviewAnnotationScript(): void {
     return /^[A-Za-z0-9_.-]{1,128}$/.test(name) ? name : null;
   }
 
-  /**
-   * Reads a `modelContext` implementation off a host object. `Reflect.get`
-   * rather than a cast: `modelContext` is not in lib.dom yet and the repo bans
-   * type assertions.
-   */
   function modelContextOn(host: object): object | null {
     const value = Reflect.get(host, "modelContext");
     return value !== null && typeof value === "object" ? value : null;
   }
 
-  /**
-   * The implementation the previewed page itself provides, if any. Our shim is
-   * installed at `</head>` before app code runs, so it would otherwise always
-   * win and a page registering tools the spec way would list none.
-   */
   function pageModelContext(): object | null {
     for (const host of [navigator, document, window]) {
       const ctx = modelContextOn(host);
@@ -248,8 +222,6 @@ function evaPreviewAnnotationScript(): void {
             new DOMException("The WebMCP tool is stale", "InvalidStateError"),
           );
         }
-        // Forward the caller's signal so an Eva-side timeout actually reaches
-        // the tool; a fresh controller here could never be aborted.
         return Promise.resolve(
           registered.execute(input, {
             signal: options?.signal ?? new AbortController().signal,
@@ -258,10 +230,6 @@ function evaPreviewAnnotationScript(): void {
       },
     };
     try {
-      // `navigator` is the surface the spec (and the official polyfill) uses.
-      // `writable` matters: a module doing `navigator.modelContext = impl` runs
-      // in strict mode, so a non-writable property would throw a TypeError and
-      // take the previewed app down with it.
       Object.defineProperty(navigator, "modelContext", {
         value: ctx,
         configurable: true,
@@ -269,8 +237,6 @@ function evaPreviewAnnotationScript(): void {
       });
       compatibilityContext = ctx;
     } catch {
-      // A locked-down navigator is not worth breaking annotation over; form
-      // tools still work and `implementation` reports "none".
     }
   }
   ensureModelContext();
@@ -340,25 +306,12 @@ function evaPreviewAnnotationScript(): void {
     }
   }
 
-  /**
-   * Eva's origin, handed over by the proxy at injection time. `document.referrer`
-   * alone is not usable: the proxy sends `referrer-policy: no-referrer`, so on an
-   * authenticated load the referrer is empty (guard disabled, replies broadcast
-   * to "*"), and after an in-app navigation it becomes the preview's own origin
-   * (Eva's messages silently dropped). Read once, then removed so the previewed
-   * page keeps its own global scope.
-   */
   function injectedParentOrigin(): string {
     const raw = Reflect.get(window, "__evaPreviewParentOrigin");
     Reflect.deleteProperty(window, "__evaPreviewParentOrigin");
     return typeof raw === "string" && raw ? originOf(raw) : "";
   }
 
-  /**
-   * Eva's origin, or "" when unknown (ungated proxy with no Eva URL, and a
-   * browser without `ancestorOrigins` or a referrer). Unknown means silent:
-   * the bridge never posts to "*" and never trusts a message of any origin.
-   */
   const parentOrigin =
     injectedParentOrigin() ||
     originOf(window.location.ancestorOrigins?.item(0) ?? "") ||
@@ -369,6 +322,10 @@ function evaPreviewAnnotationScript(): void {
   let overlay: HTMLDivElement | null = null;
   let labelEl: HTMLDivElement | null = null;
   let rectRaf = 0;
+  let toolbar: Toolbar | null = null;
+  let selectionCard: SelectionCard | null = null;
+  let evaSession: EvaSession | null = null;
+  let commentsDrawer: CommentsDrawer | null = null;
 
   function post(
     payload:
@@ -393,7 +350,10 @@ function evaPreviewAnnotationScript(): void {
           } | null;
         }
       | { type: Msg["annotateDismissed"] }
-      | { type: Msg["annotateFrozen"]; frozen: boolean }
+      | {
+          type: Msg["toolbarAction"];
+          action: "select" | "comments" | "sketch" | "screenshot";
+        }
       | {
           type: Msg["screenshot"];
           requestId: string;
@@ -433,8 +393,6 @@ function evaPreviewAnnotationScript(): void {
           message: string;
         },
   ): void {
-    // Payloads carry page text, console output and failing request URLs, so
-    // they go to Eva's exact origin, never "*".
     if (!parentOrigin) return;
     window.parent.postMessage(payload, parentOrigin);
   }
@@ -534,11 +492,6 @@ function evaPreviewAnnotationScript(): void {
     return names;
   }
 
-  /**
-   * Drops CSS-module hash suffixes: `card_a1b2c3` -> `card`. Underscore only —
-   * a hyphen rule would eat ordinary utility classes (`items-center` ->
-   * `items`).
-   */
   function stripClassHash(className: string): string {
     return className.replace(/_[a-zA-Z0-9]{5,}$/, "");
   }
@@ -786,26 +739,31 @@ function evaPreviewAnnotationScript(): void {
     labelEl.style.left = Math.max(0, rect.left) + "px";
   }
 
-  function chipLabel(el: Element): string {
+  function elementChip(el: Element): string {
     const tag = el.tagName.toLowerCase();
     const rawClass = el.classList.item(0);
-    // Fall back to the raw class when the strip consumes all of it (a class
-    // that is nothing but a hash), rather than rendering "<div.>".
     const stripped = rawClass ? stripClassHash(rawClass) : "";
     const cls =
       el instanceof HTMLElement && rawClass ? "." + (stripped || rawClass) : "";
+    return "<" + tag + cls + ">";
+  }
+
+  function chipLabel(el: Element): string {
     const react = collectReactNames(el);
     const reactPrefix = react[0] ? react[0] + " " : "";
-    return reactPrefix + "<" + tag + cls + ">";
+    return reactPrefix + elementChip(el);
   }
 
   function clearAll(): void {
+    selectionCard?.close();
+    selectionCard = null;
     selectedEl = null;
     paintBox(null, "", false);
   }
 
   function setMode(active: boolean): void {
     modeActive = active;
+    toolbar?.update({ selecting: active });
     document.documentElement.style.cursor = active ? "crosshair" : "";
     if (!active) {
       clearAll();
@@ -818,9 +776,16 @@ function evaPreviewAnnotationScript(): void {
       rectRaf = 0;
       if (!selectedEl || !document.contains(selectedEl)) {
         post({ type: "eva-preview-annotate-rect", rect: null });
+        selectionCard?.close();
         return;
       }
       const rect = selectedEl.getBoundingClientRect();
+      selectionCard?.reposition({
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      });
       post({
         type: "eva-preview-annotate-rect",
         rect: {
@@ -850,6 +815,27 @@ function evaPreviewAnnotationScript(): void {
     paintBox(target, chipLabel(target), false);
   }
 
+  function styleLines(summary: string): { prop: string; value: string }[] {
+    const out: { prop: string; value: string }[] = [];
+    for (const entry of summary.split("; ")) {
+      const separator = entry.indexOf(": ");
+      const prop = separator === -1 ? entry : entry.slice(0, separator);
+      if (prop) {
+        out.push({
+          prop,
+          value: separator === -1 ? "" : entry.slice(separator + 2),
+        });
+      }
+    }
+    return out;
+  }
+
+  function finishSelection(notice: string): void {
+    clearAll();
+    setMode(false);
+    toolbar?.update({ notice });
+  }
+
   function onClick(event: MouseEvent): void {
     if (!modeActive) return;
     const target = event.target;
@@ -867,6 +853,42 @@ function evaPreviewAnnotationScript(): void {
     const context = captureContext(target);
     const rect = target.getBoundingClientRect();
     paintBox(target, chipLabel(target), true);
+    if (!embedded) {
+      selectionCard?.close();
+      const session = evaSession;
+      selectionCard = openSelectionCard({
+        info: {
+          chip: elementChip(target),
+          reactName: context.reactComponents[0] ?? "",
+          text: context.textContent,
+          accessibility: context.accessibility,
+          html: context.outerHTML,
+          styles: styleLines(context.stylesSummary),
+        },
+        rect,
+        submitLabel: session ? "Send to Eva" : "Copy for Eva",
+        requireNote: session !== null,
+        onSubmit: async (note) => {
+          if (session) {
+            try {
+              await sendComment(session, { feedback: note, context });
+            } catch (error) {
+              return error instanceof Error ? error.message : "Couldn't send";
+            }
+            finishSelection("Sent to Eva");
+            return null;
+          }
+          const ok = await copyToClipboard(
+            formatContextForClipboard(context, note),
+          );
+          if (!ok) return "Couldn't copy";
+          finishSelection("Copied for Eva");
+          return null;
+        },
+        onCancel: clearAll,
+      });
+      return;
+    }
     post({
       type: "eva-preview-annotate-selected",
       context,
@@ -887,9 +909,6 @@ function evaPreviewAnnotationScript(): void {
       post({ type: "eva-preview-annotate-dismissed" });
       return;
     }
-    // F freezes motion mid-transition, so the user can then click the state
-    // they want to comment on. A key, because reaching for a menu takes longer
-    // than most transitions last.
     const typing =
       event.target instanceof HTMLElement &&
       (event.target.isContentEditable ||
@@ -912,11 +931,6 @@ function evaPreviewAnnotationScript(): void {
   let frozenMedia: HTMLMediaElement[] = [];
   let freezeStyle: HTMLStyleElement | null = null;
 
-  /**
-   * Pauses every running animation, transition and playing media element in
-   * place, and holds CSS animations that start later. JS loops that draw each
-   * frame themselves (canvas, requestAnimationFrame) cannot be paused here.
-   */
   function setFrozen(next: boolean): void {
     if (next === frozen) return;
     frozen = next;
@@ -938,18 +952,16 @@ function evaPreviewAnnotationScript(): void {
       freezeStyle?.remove();
       freezeStyle = null;
       for (const animation of frozenAnimations) {
-        // A node removed while frozen leaves an animation that cannot play.
         try {
           animation.play();
         } catch {
-          // Nothing to resume.
         }
       }
       for (const media of frozenMedia) void media.play().catch(() => {});
       frozenAnimations = [];
       frozenMedia = [];
     }
-    post({ type: "eva-preview-annotate-frozen", frozen });
+    toolbar?.update({ frozen });
   }
 
   function onScrollOrResize(): void {
@@ -992,12 +1004,6 @@ function evaPreviewAnnotationScript(): void {
     return tag;
   }
 
-  /**
-   * Never reads `element.value`. The snapshot is shown in Eva and sent to the
-   * model, and unlabelled fields are common in small dev apps, so falling back
-   * to the live value would ship whatever the user had typed — a password, an
-   * API key, an email address — straight into the conversation.
-   */
   function accessibleName(element: HTMLElement): string {
     const labelled = element.getAttribute("aria-label");
     if (labelled) return labelled.replace(/\s+/g, " ").trim().slice(0, 80);
@@ -1092,7 +1098,6 @@ function evaPreviewAnnotationScript(): void {
     };
   }
 
-  /** Page implementation first, our compatibility shim only as a fallback. */
   function modelContextRoot(): object | null {
     return pageModelContext() ?? compatibilityContext;
   }
@@ -1169,10 +1174,6 @@ function evaPreviewAnnotationScript(): void {
     };
   }
 
-  /**
-   * The fields a declarative form tool advertises. Shared by listing and
-   * invoking so an invoke can only ever fill what the agent was shown.
-   */
   function declaredFormFields(form: HTMLFormElement): {
     properties: Record<string, unknown>;
     required: string[];
@@ -1269,8 +1270,6 @@ function evaPreviewAnnotationScript(): void {
     for (const tool of [...fromApi, ...fromForms]) {
       if (!byName.has(tool.name)) byName.set(tool.name, tool);
     }
-    // Reported verbatim in the prompt sent to the agent, so it has to be
-    // honest about where the tools actually came from.
     const implementation = pageModelContext()
       ? "native"
       : fromApi.length > 0
@@ -1295,8 +1294,6 @@ function evaPreviewAnnotationScript(): void {
       const formName = normalizeToolName(
         node.getAttribute("toolname") ?? node.getAttribute("data-webmcp-tool"),
       );
-      // Same rule as listing: a form without a description is never shown to
-      // the agent, so it must not be submittable either.
       if (formName === name && formToolDescription(node)) return node;
     }
     return null;
@@ -1306,9 +1303,6 @@ function evaPreviewAnnotationScript(): void {
     form: HTMLFormElement,
     args: Record<string, unknown>,
   ): void {
-    // Only the fields listing advertised. `namedItem` also matches by id, so
-    // an unchecked key could reach controls the tool never declared before
-    // `requestSubmit()` fires the page's real handler.
     const declared = new Set(Object.keys(declaredFormFields(form).properties));
     for (const key of Object.keys(args)) {
       if (!declared.has(key)) continue;
@@ -1316,8 +1310,6 @@ function evaPreviewAnnotationScript(): void {
       const value = args[key];
       const text =
         typeof value === "string" ? value : JSON.stringify(value ?? "");
-      // A radio group comes back as a RadioNodeList; its `value` setter checks
-      // the matching radio.
       if (
         control instanceof HTMLInputElement ||
         control instanceof HTMLTextAreaElement ||
@@ -1331,12 +1323,6 @@ function evaPreviewAnnotationScript(): void {
 
   const PAGE_TOOL_TIMEOUT_MS = 25_000;
 
-  /**
-   * Runs page-provided WebMCP code under a deadline. The web executor waits
-   * ~30 s and the backend ~40 s, so the page must give up first with a clear
-   * error rather than leave both hanging. The signal is aborted on timeout so
-   * well-behaved tools can stop work too.
-   */
   function withPageTimeout(
     timeoutMessage: string,
     run: (signal: AbortSignal) => unknown,
@@ -1348,8 +1334,6 @@ function evaPreviewAnnotationScript(): void {
         controller.abort(error);
         reject(error);
       }, PAGE_TOOL_TIMEOUT_MS);
-      // `.then(run)` so a synchronous throw from page code becomes a rejection
-      // instead of escaping into the page.
       Promise.resolve(controller.signal)
         .then(run)
         .then(
@@ -1404,9 +1388,6 @@ function evaPreviewAnnotationScript(): void {
     name: string,
     args: Record<string, unknown>,
   ): Promise<unknown> {
-    // One deadline for lookup and execution together: either can hang.
-    // A native `<form toolname>` without `toolautosubmit` is filled and then
-    // waits for a person to press submit, so say that rather than "timed out".
     const form = findDeclarativeForm(name);
     const waitsForUser = form !== null && !form.hasAttribute("toolautosubmit");
     const timeoutMessage = waitsForUser
@@ -1417,7 +1398,6 @@ function evaPreviewAnnotationScript(): void {
     );
   }
 
-  /** Native tool results arrive as JSON text; unwrap them when they parse. */
   function parseJsonText(value: unknown): unknown {
     if (typeof value !== "string") return value;
     try {
@@ -1458,9 +1438,6 @@ function evaPreviewAnnotationScript(): void {
         );
       });
       if (typeof executeTool === "function" && match) {
-        // Chrome's native ModelContext takes the arguments as JSON text and
-        // answers with JSON text; it also reports `inputSchema` as a string,
-        // which is how a native tool is told apart from a polyfill's.
         const native = typeof Reflect.get(match, "inputSchema") === "string";
         const result: unknown = await executeTool.call(
           ctx,
@@ -1494,6 +1471,9 @@ function evaPreviewAnnotationScript(): void {
   function restoreCaptureChrome(): void {
     if (overlay) overlay.style.display = overlayDisplayForCapture;
     if (labelEl) labelEl.style.display = labelDisplayForCapture;
+    toolbar?.setHiddenForCapture(false);
+    selectionCard?.setHiddenForCapture(false);
+    commentsDrawer?.setHiddenForCapture(false);
   }
 
   let overlayDisplayForCapture = "";
@@ -1554,10 +1534,110 @@ function evaPreviewAnnotationScript(): void {
     labelDisplayForCapture = labelEl?.style.display ?? "";
     if (overlay) overlay.style.display = "none";
     if (labelEl) labelEl.style.display = "none";
+    toolbar?.setHiddenForCapture(true);
+    selectionCard?.setHiddenForCapture(true);
+    commentsDrawer?.setHiddenForCapture(true);
     return loadHtml2Canvas()
       .then(renderViewportCanvas)
       .then((canvas) => canvas.toDataURL("image/png"))
       .finally(restoreCaptureChrome);
+  }
+
+  function parseToolbarTheme(value: unknown): ToolbarTheme | null {
+    if (typeof value !== "object" || value === null) return null;
+    const read = (key: string): string => {
+      const field = Reflect.get(value, key);
+      return typeof field === "string" ? field : "";
+    };
+    const theme: ToolbarTheme = {
+      fontFamily: read("fontFamily"),
+      surface: read("surface"),
+      surfaceText: read("surfaceText"),
+      barShadow: read("barShadow"),
+      tipShadow: read("tipShadow"),
+      tipRadius: read("tipRadius"),
+      idleText: read("idleText"),
+      hoverBg: read("hoverBg"),
+      hoverText: read("hoverText"),
+      activeBg: read("activeBg"),
+      activeText: read("activeText"),
+      badgeBg: read("badgeBg"),
+      badgeText: read("badgeText"),
+      disc: read("disc"),
+      destructive: read("destructive"),
+      border: read("border"),
+      primary: read("primary"),
+      primaryText: read("primaryText"),
+      field: read("field"),
+      popover: read("popover"),
+      muted: read("muted"),
+      warning: read("warning"),
+      inputBorder: read("inputBorder"),
+      focusBorder: read("focusBorder"),
+      secondaryText: read("secondaryText"),
+      tabTrack: read("tabTrack"),
+      tabPill: read("tabPill"),
+    };
+    return Object.values(theme).some((entry) => entry === "") ? null : theme;
+  }
+
+  const embedded = window !== window.top;
+
+  function copyToClipboard(text: string): Promise<boolean> {
+    return navigator.clipboard.writeText(text).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  function formatContextForClipboard(
+    context: EvaAnnotationContext,
+    note: string,
+  ): string {
+    const lines = note ? [`Feedback: ${note}`, ""] : [];
+    lines.push(
+      `Element: ${context.selector}`,
+      `Page: ${context.pageUrl}`,
+      `Path: ${context.fullPath}`,
+    );
+    if (context.reactComponents.length > 0) {
+      lines.push(`React: ${context.reactComponents.join(" > ")}`);
+    }
+    if (context.textContent) lines.push(`Text: ${context.textContent}`);
+    if (context.stylesSummary) lines.push(`Styles: ${context.stylesSummary}`);
+    lines.push(`HTML: ${context.outerHTML}`);
+    return lines.join("\n");
+  }
+
+  function saveScreenshotLocally(): void {
+    toolbar?.update({ capturing: true });
+    captureViewport()
+      .then((dataUrl) => fetch(dataUrl))
+      .then((response) => response.blob())
+      .then(async (blob) => {
+        try {
+          await navigator.clipboard.write([
+            new ClipboardItem({ [blob.type || "image/png"]: blob }),
+          ]);
+          toolbar?.update({ notice: "Screenshot copied" });
+        } catch {
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(blob);
+          link.download = "preview-screenshot.png";
+          link.click();
+          URL.revokeObjectURL(link.href);
+          toolbar?.update({ notice: "Screenshot downloaded" });
+        }
+      })
+      .catch((error) => {
+        toolbar?.update({
+          notice:
+            error instanceof Error
+              ? error.message
+              : "Couldn't render this page as an image",
+        });
+      })
+      .finally(() => toolbar?.update({ capturing: false }));
   }
 
   window.addEventListener("message", (event) => {
@@ -1570,12 +1650,22 @@ function evaPreviewAnnotationScript(): void {
       setMode(active);
       return;
     }
-    if (type === ("eva-preview-annotate-freeze" satisfies InboundType)) {
-      setFrozen(Reflect.get(data, "active") === true);
-      return;
-    }
     if (type === ("eva-preview-annotate-clear" satisfies InboundType)) {
       clearAll();
+      return;
+    }
+    if (type === ("eva-preview-toolbar-state" satisfies InboundType)) {
+      const theme = parseToolbarTheme(Reflect.get(data, "theme"));
+      if (theme) toolbar?.setTheme(theme);
+      const count = Reflect.get(data, "commentCount");
+      toolbar?.update({
+        selectEnabled: Reflect.get(data, "selectEnabled") === true,
+        commentsEnabled: Reflect.get(data, "commentsEnabled") === true,
+        commentsActive: Reflect.get(data, "commentsActive") === true,
+        commentCount: typeof count === "number" ? count : 0,
+        sketchEnabled: Reflect.get(data, "sketchEnabled") === true,
+        sketchActive: Reflect.get(data, "sketchActive") === true,
+      });
       return;
     }
     if (type === ("eva-preview-screenshot-capture" satisfies InboundType)) {
@@ -1684,11 +1774,74 @@ function evaPreviewAnnotationScript(): void {
   window.addEventListener("scroll", onScrollOrResize, true);
   window.addEventListener("resize", onScrollOrResize);
 
+  const ownsToolbar =
+    window === window.top ||
+    (window.parent === window.top && parentOrigin !== window.location.origin);
+  if (ownsToolbar) {
+    toolbar = mountToolbar(
+      {
+        select: () => {
+          if (embedded) {
+            post({ type: "eva-preview-toolbar-action", action: "select" });
+          } else {
+            setMode(!modeActive);
+          }
+        },
+        comments: () => {
+          if (embedded) {
+            post({ type: "eva-preview-toolbar-action", action: "comments" });
+            return;
+          }
+          if (commentsDrawer) {
+            commentsDrawer.close();
+            commentsDrawer = null;
+            toolbar?.update({ commentsActive: false });
+            return;
+          }
+          if (!evaSession) return;
+          commentsDrawer = openCommentsDrawer({
+            session: evaSession,
+            onClose: () => {
+              commentsDrawer = null;
+              toolbar?.update({ commentsActive: false });
+            },
+            onCount: (commentCount) => toolbar?.update({ commentCount }),
+          });
+          toolbar?.update({ commentsActive: true });
+        },
+        freeze: () => setFrozen(!frozen),
+        sketch: () =>
+          post({ type: "eva-preview-toolbar-action", action: "sketch" }),
+        screenshot: () => {
+          if (embedded) {
+            post({ type: "eva-preview-toolbar-action", action: "screenshot" });
+          } else {
+            saveScreenshotLocally();
+          }
+        },
+      },
+      { selectEnabled: !embedded },
+    );
+  }
+
+  if (ownsToolbar && !embedded) {
+    void loadEvaSession().then(async (session) => {
+      if (!session) return;
+      evaSession = session;
+      toolbar?.update({ commentsEnabled: true });
+      try {
+        const existing = await listComments(session);
+        toolbar?.update({
+          commentCount: existing.filter((c) => c.resolved === null).length,
+        });
+      } catch {
+      }
+    });
+  }
+
   post({ type: "eva-preview-annotate-ready" });
 }
 
-// A throw here would silently disable annotations, exactly the failure mode the
-// build step exists to prevent. Log loudly so the iframe console names it.
 try {
   evaPreviewAnnotationScript();
 } catch (error) {

@@ -1,10 +1,9 @@
 import { useMutation } from "convex/react";
 import { CenteredSpinner } from "@vvedantb/ui";
 import { api } from "@eva/backend";
-import type { Doc, Id } from "@eva/backend";
-import { chatStreamingEntityId, sandboxStartupEntityId } from "@eva/shared";
+import type { Id } from "@eva/backend";
+import { sandboxAutoWakeEligible } from "@eva/shared";
 import { useEffect, useRef, useState } from "react";
-import { useChatTranscript } from "@/lib/hooks/useChatTranscript";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
 import { ChatPanel } from "./ChatPanel";
@@ -15,20 +14,14 @@ import { useSandboxRailWidthPx } from "@/lib/components/sandbox/useSandboxRailLa
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   useAgentBrowsingAutoSwitch,
-  useSandboxLifecycle,
+  useSandboxControls,
 } from "@/lib/components/sandbox/useSandboxLifecycle";
 
 export function SessionDetailClient({
   sessionId,
-  chatNumber,
-  onChatChange,
   activeSandboxTab,
   onSandboxTabChange,
   onOpenFile,
@@ -36,83 +29,31 @@ export function SessionDetailClient({
   isRouteActive = true,
 }: {
   sessionId: Id<"sessions">;
-  /** Chat tab from the URL (`?chat=N`); null means Main. */
-  chatNumber: number | null;
-  onChatChange: (number: number | null) => void;
-  /** Builtin tab id (SandboxTab) or a custom tab's name slug. */
   activeSandboxTab: string;
   onSandboxTabChange: (tab: string) => void;
-  /** Opens a file (by full sandbox path) in the File Viewer tab. */
   onOpenFile: (path: string) => void;
-  /** Opens the PR tab (Diffs sub-tab); optional repo-relative path scrolls to that file. */
   onViewDiff?: (repoRelativePath?: string) => void;
-  /**
-   * False while this session shell is kept mounted but another session is
-   * shown — Preview must not clear/refetch from sibling URL churn.
-   */
   isRouteActive?: boolean;
 }) {
   const { basePath, repo } = useRepo();
   const sandboxRailWidthPx = useSandboxRailWidthPx();
-  // Hidden cached shells keep the last paint so switching back does not flash.
-  // Skipping the hot streams — and the session doc itself — is what stops a
-  // background turn from re-rendering a whole chat tree the user cannot see.
   const session = useHeldQuery(
     api.sessions.get,
     isRouteActive ? { id: sessionId } : "skip",
   );
-  // The session's chats: Main plus any parallel chats. The URL picks one;
-  // a missing or closed number falls back to Main server-side.
-  const chats = useHeldQuery(
-    api.sessionChats.listForSession,
-    isRouteActive ? { sessionId } : "skip",
-  );
-  // Held per session, not per chat number: a tab switch keeps the old chat
-  // painted until the new one resolves instead of unmounting the page.
   const activeChat = useHeldQuery(
     api.sessionChats.resolveForSession,
-    isRouteActive
-      ? { sessionId, ...(chatNumber !== null ? { number: chatNumber } : {}) }
-      : "skip",
+    isRouteActive ? { sessionId } : "skip",
     sessionId,
   );
-  const chatStatuses = useHeldQuery(
-    api.turns.listSessionChatStatuses,
-    isRouteActive ? { sessionId } : "skip",
-  );
   const chatId = activeChat?._id;
-  const messages = useChatTranscript(isRouteActive && chatId ? chatId : "skip");
-  const queuedMessages = useHeldQuery(
-    api.queuedMessages.listByParent,
-    isRouteActive && chatId ? { parentId: chatId } : "skip",
-  );
-  const streaming = useHeldQuery(
-    api.streaming.get,
-    isRouteActive && chatId
-      ? { entityId: chatStreamingEntityId(chatId) }
-      : "skip",
-  );
-  const startupStreaming = useHeldQuery(
-    api.streaming.get,
-    isRouteActive
-      ? { entityId: sandboxStartupEntityId({ kind: "session", sessionId }) }
-      : "skip",
-  );
-  // Names the browser tab. Gated on `isRouteActive`: up to three session shells
-  // stay mounted at once, and a hidden one must not title the tab.
   useEntityDocumentTitle(session?.title, isRouteActive);
   const startSandboxMutation = useMutation(api.sessions.startSandbox);
   const stopSandboxMutation = useMutation(api.sessions.stopSandbox);
   const stopWorkSandbox = useMutation(api.sessions.stopWorkSandbox);
   const ensureMainChat = useMutation(api.sessionChats.ensureMain);
-  const createChat = useMutation(api.sessionChats.create);
-  const [isCreatingChat, setIsCreatingChat] = useState(false);
 
-  // A session created before chats existed has no Main chat row yet; opening
-  // it is what creates one (and moves its transcript onto it). Keyed on the
-  // boolean so it fires once per empty result, not on every chats update.
-  const needsMainChat =
-    isRouteActive && chats !== undefined && chats.length === 0;
+  const needsMainChat = isRouteActive && activeChat === null;
   /* eslint-disable no-effect/no-event-handler --
      The missing Main chat is a server-side fact about a legacy session that
      only the live query reveals; there is no click to hang this on. */
@@ -122,32 +63,17 @@ export function SessionDetailClient({
   }, [needsMainChat, sessionId, ensureMainChat]);
   /* eslint-enable no-effect/no-event-handler */
 
-  // Pre-warm the active chat's daemon as soon as it is known (once the sandbox
-  // is), so the user's first message is warm instead of paying a ~20s cold
-  // respawn. Only the visible tab: idle daemons for every chat would hold
-  // memory the running ones need. Idempotent server-side (skips if a daemon
-  // is already alive), so re-firing when the sandbox id resolves is cheap.
   const prewarmDaemon = useMutation(api.sessionWorkflow.prewarmDaemon);
   const sandboxId = session?.sandboxId;
-  // A closed/stopping session keeps its sandboxId, so gate on status too:
-  // prewarming resumes the stopped Vercel VM (server-side no-op now, but this
-  // avoids the pointless round-trip on every closed-session page open).
   const sandboxStatus = session?.status;
-  // Depend on the scalar fields only — depending on the `session` doc identity
-  // re-fired this on every patch to the doc (status flips, updatedAt, PR
-  // state…), and a burst of prewarms can race the server's alive-check into
-  // launching duplicate daemons (observed in prod: 5 daemons on one session).
   const sessionArchived = session?.archive !== undefined;
   /* eslint-disable no-effect/no-event-handler --
      Prewarms the sandbox daemon for the session the route landed on; the
      trigger is navigation plus server-side status, not a click. */
   useEffect(() => {
-    // A hidden cached shell must not resume a VM the user is not looking at.
     if (!isRouteActive) return;
     if (!sandboxId || !chatId) return;
     if (sandboxStatus === "closed" || sandboxStatus === "stopping") return;
-    // Don't prewarm (which resumes the VM) an archived session — auto-stop
-    // below owns its teardown.
     if (sessionArchived) return;
     void prewarmDaemon({ chatId });
   }, [
@@ -160,9 +86,6 @@ export function SessionDetailClient({
   ]);
   /* eslint-enable no-effect/no-event-handler */
 
-  // Recover sandboxes left running in an archived session (the archive's own
-  // stop may have raced). A merged PR the owner kept live (Disable
-  // auto-archive) is not archived, so its sandbox stays up.
   const archiveAutoStopKey = useRef<string | null>(null);
   /* eslint-disable no-effect/no-event-handler --
      The auto-archive is a GitHub webhook landing in Convex, so the teardown has
@@ -182,36 +105,23 @@ export function SessionDetailClient({
     void stopSandboxMutation({ sessionId });
   }, [session, sessionId, stopSandboxMutation]);
   /* eslint-enable no-effect/no-event-handler */
-  // `stopping` is a transient backend state set synchronously by `stopSandbox`,
-  // cleared once the Vercel sandbox's stop call completes. Showing the spinner
-  // (and disabling Start) for its full duration prevents the stop/start race
-  // that previously orphaned sandboxes.
-  const lifecycle = useSandboxLifecycle(session?.status);
-  const isSandboxStarting = lifecycle.isStarting;
-  const isSandboxStopping = lifecycle.isStopping;
+  const {
+    isSandboxActive,
+    isSandboxStarting,
+    isSandboxStopping,
+    sandboxStartupActivity,
+    handleSandboxToggle,
+  } = useSandboxControls({
+    status: session?.status,
+    owner: { kind: "session", sessionId },
+    active: isRouteActive,
+    start: () => startSandboxMutation({ sessionId }),
+    stop: () => stopWorkSandbox({ target: { sessionId } }),
+  });
   const simpleView = useSimpleView();
-  const handleSandboxToggle = (action: "start" | "stop") =>
-    lifecycle.run(action, async () => {
-      // The toast is the error report; nothing else to do on failure.
-      await (
-        action === "start"
-          ? catchMutationError(
-              startSandboxMutation({ sessionId }),
-              "Couldn't start sandbox",
-              "session-sandbox-start",
-            )
-          : catchMutationError(
-              stopWorkSandbox({ target: { sessionId } }),
-              "Couldn't stop sandbox",
-              "session-sandbox-stop",
-            )
-      ).catch(() => undefined);
-    });
 
   const [expandRightSignal, setExpandRightSignal] = useState(0);
 
-  // Must stay above loading/null early returns — Phase 3 review comments
-  // introduced this hook after them and tripped React #310 on session resolve.
   const handleViewDiff = (repoRelativePath?: string) => {
     if (simpleView) return;
     if (onViewDiff) {
@@ -221,40 +131,9 @@ export function SessionDetailClient({
     }
     setExpandRightSignal((n) => n + 1);
   };
-  // Declared here, not inline in the ChatPanel JSX: inline, the compiler
-  // rebuilds them with that whole block, so they change on every switch
-  // (`isRouteActive`) and re-render each transcript row they reach.
-  const openPrdTab = () => {
-    onSandboxTabChange("prd");
-    setExpandRightSignal((n) => n + 1);
-  };
   const openAgentsTab = () => {
     onSandboxTabChange("agents");
     setExpandRightSignal((n) => n + 1);
-  };
-
-  const handleCreateChat = async () => {
-    if (isCreatingChat) return;
-    setIsCreatingChat(true);
-    // Built above the `try`: a conditional inside it trips the compiler lint.
-    const createArgs = { sessionId, ...(chatId ? { fromChatId: chatId } : {}) };
-    try {
-      const created = await withMutationToast(
-        createChat(createArgs),
-        "New chat opened",
-        "Couldn't open a new chat",
-        "session-chat-create",
-      );
-      onChatChange(created.number);
-    } catch {
-      setIsCreatingChat(false);
-      return;
-    }
-    setIsCreatingChat(false);
-  };
-
-  const handleSelectChat = (chat: Doc<"sessionChats">) => {
-    onChatChange(chat.number);
   };
 
   useAgentBrowsingAutoSwitch(
@@ -276,53 +155,27 @@ export function SessionDetailClient({
     );
   }
 
-  // Main is being created by the effect above (legacy session on first open).
   if (activeChat === null) {
     return <CenteredSpinner label="Opening chat" />;
   }
 
-  const isSandboxActive = session.status === "active";
-  // `archive` is the one lock: a merged/closed PR locks the session only
-  // through auto-archive, which the owner can turn off.
   const isArchived = session.archive !== undefined;
 
   const chatPanel = (
     <ChatPanel
-      // One mount per chat: composer draft, attachments and local state must
-      // not carry over to another tab.
       key={activeChat._id}
-      sessionId={sessionId}
       session={session}
       chat={activeChat}
-      chats={chats ?? []}
-      chatStatuses={chatStatuses ?? []}
-      onSelectChat={handleSelectChat}
-      onCreateChat={() => void handleCreateChat()}
-      isCreatingChat={isCreatingChat}
-      title={session.title}
-      branchName={session.branchName}
-      sandboxBranch={session.sandboxBranch}
-      sandboxGitSync={session.sandboxGitSync}
-      prState={session.prState}
-      messages={messages ?? []}
-      isLoadingMessages={messages === undefined}
-      queuedMessages={queuedMessages ?? []}
-      streamingActivity={streaming?.currentActivity}
-      streamingContent={streaming?.currentContent}
-      streamingPendingQuestion={streaming?.pendingQuestion}
-      startupStreamingActivity={startupStreaming?.currentActivity}
+      sandboxStartupActivity={sandboxStartupActivity}
       isSandboxActive={isSandboxActive}
       isSandboxToggling={isSandboxStarting || isSandboxStopping}
       isSandboxStopping={isSandboxStopping}
       onSandboxToggle={handleSandboxToggle}
       isArchived={isArchived}
-      isReadOnly={isArchived}
       isRouteActive={isRouteActive}
       onOpenFile={onOpenFile}
       onViewDiff={handleViewDiff}
-      onOpenPrdTab={openPrdTab}
       onOpenAgentsTab={openAgentsTab}
-      backgroundAgents={activeChat.backgroundAgents}
     />
   );
 
@@ -341,31 +194,22 @@ export function SessionDetailClient({
       >
         {(panes, owner, terminalPanel) => (
           <ResizablePanelLayout
+            chatPane="left"
             leftPanel={() => chatPanel}
             rightPanel={({ rightPanelCollapsed, onToggleRightPanel }) => (
               <SandboxPanel
-                sessionId={sessionId}
-                chatId={activeChat._id}
-                sandboxId={session.sandboxId}
+                session={session}
+                chat={activeChat}
                 isActive={isSandboxActive}
                 isRouteActive={isRouteActive}
-                repoId={session.repoId}
-                prUrl={session.prUrl}
-                // Prefer session (set after services start); fall back to app
-                // settings so preview doesn't default to 3000 before that lands.
                 devPort={session.devPort ?? repo.devPort}
                 devCommand={session.devCommand ?? repo.devCommand}
                 owner={owner}
                 panes={panes}
                 terminalPanel={terminalPanel}
-                planContent={session.planContent}
-                messages={messages ?? []}
-                backgroundAgents={activeChat.backgroundAgents}
-                streamingActivity={streaming?.currentActivity}
                 isArchived={isArchived}
                 activeTab={activeSandboxTab}
                 onTabChange={onSandboxTabChange}
-                agentBrowsingAt={session.agentBrowsingAt}
                 onStartSandbox={
                   isArchived || isSandboxStopping
                     ? undefined
@@ -374,12 +218,13 @@ export function SessionDetailClient({
                       }
                 }
                 isSandboxStarting={isSandboxStarting}
-                autoWakeEligible={
-                  session.status === "closed" &&
-                  session.sandboxId !== undefined &&
-                  session.sandboxError === undefined &&
-                  !isArchived
-                }
+                autoWakeEligible={sandboxAutoWakeEligible({
+                  status: session.status,
+                  sandboxId: session.sandboxId,
+                  sandboxError: session.sandboxError,
+                  canStart: !isArchived,
+                  isBusy: false,
+                })}
                 collapsed={rightPanelCollapsed}
                 onToggle={onToggleRightPanel}
                 miniPlayer={

@@ -1,5 +1,3 @@
-"use client";
-
 import { useEditor, EditorContent } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
@@ -56,7 +54,7 @@ export function MarkdownEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="scrollbar min-h-0 flex-1 overflow-y-auto rounded-control border border-border bg-muted/40">
+      <div className="scrollbar min-h-0 flex-1 overflow-y-auto rounded-control border border-border bg-surface-secondary/40">
         <EditorContent
           editor={editor}
           className="[&_.tiptap]:min-h-48 [&_.tiptap]:outline-hidden"

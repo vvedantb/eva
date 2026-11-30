@@ -1,7 +1,7 @@
 import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { decodeRepoParam, KNOWN_REPO_SUB_PAGES } from "@/lib/utils/repoUrl";
-import { type ContextSidebarMode } from "@/lib/components/sidebar/contextSidebarModes";
+import { railSectionLabel } from "@/lib/components/sidebar/railSections";
 import {
   isGlobalSettingsPath,
   isHomePath,
@@ -9,22 +9,39 @@ import {
 
 const KNOWN_SUB_PAGES = KNOWN_REPO_SUB_PAGES;
 
-export function getInitialContextSidebarMode(
-  pathname: string,
-): ContextSidebarMode {
+export type RailSection = "docs" | "reviews" | "testing-arena";
+
+const RAIL_SECTIONS: readonly RailSection[] = ["docs", "reviews", "testing-arena"];
+
+function asRailSection(segment: string | undefined): RailSection | null {
+  return RAIL_SECTIONS.find((section) => section === segment) ?? null;
+}
+
+/**
+ * The cross-repo rail section a path sits in: its `/docs`-style landing, or
+ * that section under any repo or app (either URL form).
+ */
+export function railSectionFromPath(pathname: string): RailSection | null {
   const segments = pathname.split("/").filter(Boolean);
-  for (let i = 2; i < segments.length; i++) {
-    const s = segments[i];
-    if (
-      s === "settings" ||
-      s === "docs" ||
-      s === "reviews" ||
-      s === "testing-arena"
-    ) {
-      return s;
-    }
-  }
-  return "main";
+  if (segments.length === 1) return asRailSection(segments[0]);
+  return asRailSection(repoSectionSegment(pathname));
+}
+
+function repoSectionSegment(pathname: string): string | undefined {
+  const { repoBasePath } = parseSidebarRepoRoute(pathname);
+  if (repoBasePath === null) return undefined;
+  const baseLength = repoBasePath.split("/").filter(Boolean).length;
+  return pathname.split("/").filter(Boolean)[baseLength];
+}
+
+/** An app's Settings page (`/owner/repo/settings/...`): the App tab. */
+export function isAppSettingsPath(pathname: string): boolean {
+  return repoSectionSegment(pathname) === "settings";
+}
+
+/** Any Settings page: an app's (App tab) or the user's `/settings/*` (You tab). */
+export function isSettingsPath(pathname: string): boolean {
+  return isGlobalSettingsPath(pathname) || isAppSettingsPath(pathname);
 }
 
 export interface SidebarRepoRoute {
@@ -71,9 +88,6 @@ export function parseSidebarRepoRoute(pathname: string): SidebarRepoRoute {
   }
   const o = segments[0];
   const n = segments[1];
-  // Guard non-repo routes before the repo-route heuristic below, otherwise
-  // sub-paths like /teams/{id}/members are misread as /owner/repo/appName
-  // (because "members" isn't a KNOWN_SUB_PAGE) and the repo nav renders.
   if (NON_REPO_ROUTES.has(o)) {
     return { ...NON_REPO_ROUTE };
   }
@@ -101,18 +115,17 @@ interface SidebarPanelInput {
   isRepoRoute: boolean;
   simpleView: boolean;
   useChromeSessionTabs: boolean;
-  contextSidebarMode: ContextSidebarMode;
 }
 
 export interface SidebarPanelFlags {
+  railSection: RailSection | null;
   isGlobalSessionsLanding: boolean;
   isRepoSessionsPath: boolean;
   showGlobalSessionsPanel: boolean;
   showGlobalAutomationsPanel: boolean;
   showHomePanel: boolean;
-  showGlobalSettingsPanel: boolean;
+  showSettingsPanel: boolean;
   showSidePanel: boolean;
-  showContextSidebar: boolean;
   isFlatPanel: boolean;
   isSourceListHeader: boolean;
 }
@@ -120,7 +133,6 @@ export interface SidebarPanelFlags {
 const isLandingPath = (pathname: string, root: string) =>
   pathname === root || pathname === `${root}/`;
 
-/** Root settings, plus the dev-only `/testing` pages that share its panel. */
 function isGlobalSettingsPanelPath(pathname: string): boolean {
   return (
     isGlobalSettingsPath(pathname) ||
@@ -142,11 +154,11 @@ export function routeHasSidePanel({
   SidebarPanelInput,
   "pathname" | "isRepoRoute" | "useChromeSessionTabs"
 >): boolean {
-  // Experimental Chrome tabs replace the sessions second column (rail only).
   return (
     ((isRepoRoute || isLandingPath(pathname, "/sessions")) &&
       !useChromeSessionTabs) ||
     isLandingPath(pathname, "/automations") ||
+    RAIL_SECTIONS.some((section) => isLandingPath(pathname, `/${section}`)) ||
     isHomePath(pathname) ||
     isGlobalSettingsPanelPath(pathname)
   );
@@ -160,25 +172,26 @@ function getGlobalPanelFlags({
 }: SidebarPanelInput) {
   const pathParts = pathname.split("/").filter(Boolean);
   const isGlobalSessionsLanding = isLandingPath(pathname, "/sessions");
-  // Per-app Sessions sidebar was removed; any sessions URL (landing or deep
-  // link like /$owner/$repo/.../sessions/$numId/preview) uses the root list.
   const isRepoSessionsPath = isRepoRoute && pathParts.includes("sessions");
   const isSessionsPath = isGlobalSessionsLanding || isRepoSessionsPath;
   const showGlobalSessionsPanel = isSessionsPath && !useChromeSessionTabs;
-  // Automations mirror Sessions: one cross-repo panel behind the rail entry,
-  // shown for the landing page and for every repo-scoped automation URL.
   const isRepoAutomationsPath =
     isRepoRoute && pathParts.includes("automations");
   const showGlobalAutomationsPanel =
     !simpleView &&
     (isLandingPath(pathname, "/automations") || isRepoAutomationsPath);
+  const pathRailSection = railSectionFromPath(pathname);
+  const railSection =
+    simpleView && pathRailSection === "reviews" ? null : pathRailSection;
   return {
+    railSection,
     isGlobalSessionsLanding,
     isRepoSessionsPath,
     showGlobalSessionsPanel,
     showGlobalAutomationsPanel,
     showHomePanel: isHomePath(pathname),
-    showGlobalSettingsPanel: isGlobalSettingsPanelPath(pathname),
+    showSettingsPanel:
+      isGlobalSettingsPanelPath(pathname) || isAppSettingsPath(pathname),
   };
 }
 
@@ -186,84 +199,59 @@ function getGlobalPanelFlags({
 export function getSidebarPanelFlags(
   input: SidebarPanelInput,
 ): SidebarPanelFlags {
-  const { isRepoRoute, contextSidebarMode } = input;
   const globalFlags = getGlobalPanelFlags(input);
   const {
+    railSection,
     showGlobalSessionsPanel,
     showGlobalAutomationsPanel,
     showHomePanel,
-    showGlobalSettingsPanel,
+    showSettingsPanel,
   } = globalFlags;
   const showSidePanel = routeHasSidePanel(input);
-  const showContextSidebar =
-    isRepoRoute &&
-    !showGlobalSessionsPanel &&
-    !showGlobalAutomationsPanel &&
-    contextSidebarMode !== "main";
-  // Global panels are a source list: compact title row (like nested Sandboxes),
-  // not a 64px page heading and not an empty column.
   const isFlatPanel =
+    railSection !== null ||
     showGlobalSessionsPanel ||
     showGlobalAutomationsPanel ||
     showHomePanel ||
-    showGlobalSettingsPanel;
-  const isSourceListHeader = isFlatPanel || showContextSidebar;
+    showSettingsPanel;
   return {
     ...globalFlags,
     showSidePanel,
-    showContextSidebar,
     isFlatPanel,
-    isSourceListHeader,
+    isSourceListHeader: isFlatPanel,
   };
 }
 
 export function getFlatPanelTitle(flags: SidebarPanelFlags): string {
+  if (flags.railSection !== null) return railSectionLabel(flags.railSection);
   return flags.showGlobalSessionsPanel
     ? "Sessions"
     : flags.showGlobalAutomationsPanel
       ? "Automations"
-      : flags.showGlobalSettingsPanel
+      : flags.showSettingsPanel
         ? "Settings"
         : "Home";
 }
 
 /** One key drives the header/nav enter animations and the header-action scope. */
-export function getSidebarPanelKey(
-  flags: SidebarPanelFlags,
-  contextSidebarMode: ContextSidebarMode,
-): string {
+export function getSidebarPanelKey(flags: SidebarPanelFlags): string {
+  if (flags.railSection !== null) return `rail-${flags.railSection}`;
   return flags.showGlobalSessionsPanel
     ? "global-sessions"
     : flags.showGlobalAutomationsPanel
       ? "global-automations"
-      : flags.showGlobalSettingsPanel
-        ? "global-settings"
+      : flags.showSettingsPanel
+        ? "settings"
         : flags.showHomePanel
           ? "home"
-          : flags.showContextSidebar
-            ? contextSidebarMode
-            : "main";
-}
-
-export function getContextSidebarTitle(
-  contextSidebarMode: ContextSidebarMode,
-): string {
-  return contextSidebarMode === "settings"
-    ? "Settings"
-    : contextSidebarMode === "docs"
-      ? "Documents"
-      : contextSidebarMode === "reviews"
-        ? "Reviews"
-        : contextSidebarMode === "testing-arena"
-          ? "Testing Arena"
-          : "";
+          : "main";
 }
 
 export function getSidebarScrollKey(
   { owner, repoName, appName }: SidebarRepoRoute,
-  contextSidebarMode: ContextSidebarMode,
+  panelKey: string,
 ): string {
   return owner && repoName
-    ? `${owner}/${repoName}${appName ? `/${appName}` : ""}/sidebar/${contextSidebarMode}`
-    : `sidebar/${contextSidebarMode}`;
+    ? `${owner}/${repoName}${appName ? `/${appName}` : ""}/sidebar/${panelKey}`
+    : `sidebar/${panelKey}`;
 }

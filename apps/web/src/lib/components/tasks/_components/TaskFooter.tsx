@@ -1,9 +1,6 @@
-"use client";
-
 import { CHAT_HEADER_ACTIONS_CLASS } from "@/lib/components/ChatPageWrapper";
 import { useRef } from "react";
-import { taskScheduledAt, type api, type Doc, type Id } from "@eva/backend";
-import type { FunctionReturnType } from "convex/server";
+import { taskScheduledAt, type Doc, type Id } from "@eva/backend";
 import {
   Button,
   Tooltip,
@@ -32,42 +29,33 @@ import {
   TaskFooterMoreMenu,
 } from "./TaskFooterMoreMenu";
 import { TaskHeaderMenu } from "./TaskHeaderMenu";
+import { ArchivedLabel } from "@/lib/components/ArchivedLabel";
 import type { OwnedSandboxFields } from "@/lib/components/sandbox/useOwnedSession";
+import type { TaskDeploymentStatus } from "./StatusFieldsControls";
 
-type RunDoc = NonNullable<
-  FunctionReturnType<typeof api.agentRuns.listByTask>
->[number];
 
 interface TaskFooterProps {
   taskId: Id<"agentTasks">;
   task: Doc<"agentTasks"> | undefined;
-  /** The task's chat, once it exists: the header menu's Recap chat. */
   chatId?: Id<"sessionChats">;
-  /** Main run or chat turn: `useTaskAgentActive`. */
   isAgentActive: boolean;
   status: TaskStatus | undefined;
   hasActiveRun: boolean;
   hasRuns: boolean;
   latestPrUrl: string | undefined;
-  latestPrError: string | undefined;
-  latestDeployment: RunDoc | undefined;
+  deploymentStatus: TaskDeploymentStatus;
   executionError: string | null;
   isStarting: boolean;
   canStartSandbox: boolean;
   isSandboxActive: boolean;
   isSandboxStarting: boolean;
   isSandboxStopping: boolean;
-  /** The task's sandbox checkout (a quick task's lives on its session). */
-  sandbox: Pick<OwnedSandboxFields, "sandboxGitSync" | "gitTarget">;
-  isRunningDevServer: boolean;
-  isRunningBackgroundCommands: boolean;
+  sandbox:Pick<OwnedSandboxFields, "sandboxGitSync" | "gitTarget">;
   canCreatePr: boolean;
   isCreatingPr: boolean;
   onCreatePr: () => void;
   onStartSandbox: () => void;
   onStopSandbox: () => void;
-  onRunDevServer: () => void;
-  onRunBackgroundCommands: () => void;
   onStartExecution: () => void;
   onResolveConfirm: () => void;
   variant?: "footer" | "header";
@@ -79,8 +67,6 @@ const TASK_FOOTER_LAYOUT = {
     iconSize: 16,
     root: "flex shrink-0 items-center gap-1.5 sm:gap-2",
     row: "flex shrink-0 items-center gap-1.5 sm:gap-2",
-    // The chat header track, as on session and project headers; Run stays
-    // outside it as the filled primary action.
     actions: CHAT_HEADER_ACTIONS_CLASS,
   },
   footer: {
@@ -101,8 +87,6 @@ const TASK_FOOTER_LAYOUT = {
   }
 >;
 
-// `todo` only offers a first run; once it has run, the sandbox toggle takes
-// its place (`canStartSandbox` covers that case).
 function getShowRunButton({
   task,
   status,
@@ -116,6 +100,7 @@ function getShowRunButton({
 }): boolean {
   return (
     !task?.projectId &&
+    task?.archivedAt === undefined &&
     ((status === "todo" && !hasRuns) ||
       (status === "in_progress" && !hasActiveRun))
   );
@@ -126,17 +111,15 @@ function TaskFooterError({
   motionKey,
   className,
   executionError,
-  latestPrError,
 }: {
   visible: boolean;
   motionKey: string;
   className: string;
   executionError: string | null;
-  latestPrError: string | undefined;
 }) {
   return (
     <AnimatePresence initial={false}>
-      {visible && (executionError || latestPrError) ? (
+      {visible && executionError ? (
         <m.p
           key={motionKey}
           className={className}
@@ -145,7 +128,7 @@ function TaskFooterError({
           exit={{ opacity: 0 }}
           transition={tokenTransition.fast}
         >
-          {executionError ?? latestPrError}
+          {executionError}
         </m.p>
       ) : null}
     </AnimatePresence>
@@ -161,8 +144,7 @@ export function TaskFooter({
   hasActiveRun,
   hasRuns,
   latestPrUrl,
-  latestPrError,
-  latestDeployment,
+  deploymentStatus,
   executionError,
   isStarting,
   canStartSandbox,
@@ -170,15 +152,11 @@ export function TaskFooter({
   isSandboxStarting,
   isSandboxStopping,
   sandbox,
-  isRunningDevServer,
-  isRunningBackgroundCommands,
   canCreatePr,
   isCreatingPr,
   onCreatePr,
   onStartSandbox,
   onStopSandbox,
-  onRunDevServer,
-  onRunBackgroundCommands,
   onStartExecution,
   onResolveConfirm,
   variant = "footer",
@@ -193,15 +171,7 @@ export function TaskFooter({
     hasRuns,
     hasActiveRun,
   });
-  // One control for both directions, on every surface: the sandbox chat header
-  // no longer carries a start/stop pair, so a header that only knew how to stop
-  // left a slept sandbox with no way back. Held open through both transitions
-  // rather than popping out, so the row does not jump while it wakes or sleeps.
   const showSandboxToggle = isSandboxActive || canStartSandbox;
-  // Inert, not hidden, mid-turn — see `SleepControlTooltip`. Gated on the one
-  // "sandbox busy" status (main run or chat turn, synthetic turns included),
-  // not `hasActiveRun`: that also counts *queued* runs, and a task waiting in
-  // the queue is no reason to refuse to sleep it.
   const sleepBlockedMidTurn = isAgentActive;
   const prLinks = usePrLinkMenuItems({
     createPr: {
@@ -211,14 +181,12 @@ export function TaskFooter({
     },
     prUrl: latestPrUrl,
     owner: { kind: "task", taskId },
-    hasDeployment: Boolean(latestDeployment?.deploymentStatus),
+    hasDeployment: deploymentStatus !== undefined,
   });
   const moreMenu = getMoreMenuVisibility({
     simpleView,
     hasActiveRun,
     status,
-    canStartSandbox,
-    isSandboxActive,
     isHeader,
     hasPrItems: prLinks.hasItems,
   });
@@ -232,7 +200,6 @@ export function TaskFooter({
         motionKey="footer-error"
         className="text-xs text-destructive text-right"
         executionError={executionError}
-        latestPrError={latestPrError}
       />
       <div className={layout.row}>
         <TaskFooterError
@@ -240,7 +207,6 @@ export function TaskFooter({
           motionKey="header-error"
           className="text-xs text-destructive max-w-[min(240px,40vw)] truncate"
           executionError={executionError}
-          latestPrError={latestPrError}
         />
         <AnimatePresence initial={false} mode="popLayout">
           {showRunButton ? (
@@ -265,6 +231,9 @@ export function TaskFooter({
           <div className="h-6 w-px bg-muted-foreground/20" />
         )}
         <div className={layout.actions}>
+          {isHeader && task?.archivedAt !== undefined ? (
+            <ArchivedLabel />
+          ) : null}
           {isHeader ? (
             <PrMergeConfetti owner={{ kind: "task", taskId }} />
           ) : null}
@@ -281,11 +250,7 @@ export function TaskFooter({
               }}
               visibility={moreMenu}
               isStarting={isStarting}
-              isRunningDevServer={isRunningDevServer}
-              isRunningBackgroundCommands={isRunningBackgroundCommands}
               onResolveConfirm={onResolveConfirm}
-              onRunDevServer={onRunDevServer}
-              onRunBackgroundCommands={onRunBackgroundCommands}
             />
           ) : moreMenu.showMoreMenu ? (
             <TaskFooterMoreMenu
@@ -294,11 +259,7 @@ export function TaskFooter({
               buttonSize={buttonSize}
               iconSize={iconSize}
               isStarting={isStarting}
-              isRunningDevServer={isRunningDevServer}
-              isRunningBackgroundCommands={isRunningBackgroundCommands}
               onResolveConfirm={onResolveConfirm}
-              onRunDevServer={onRunDevServer}
-              onRunBackgroundCommands={onRunBackgroundCommands}
             />
           ) : null}
           <SandboxCommitPushButton
@@ -355,11 +316,6 @@ function SplitRunButton({
   const isScheduled = scheduledAt !== undefined;
   const iconSize = size === "sm" ? 16 : 18;
 
-  // The two halves cancel their own press (`SPLIT_BUTTON_HALF`) so the wrapper
-  // scales as one unit. `motion-press` owns that: the hand-listed
-  // `transition-[transform,background-color]` it replaces named `transform`,
-  // which never matches the `scale` property Tailwind compiles `scale-[0.96]`
-  // to, so the split button did not press at all.
   return (
     <div className="group/split motion-press flex items-center active:scale-[0.96]">
       <Tooltip>

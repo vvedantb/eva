@@ -5,8 +5,7 @@ FOLLOW ALL OF THESE RULES
 
 ## Git / ship
 
-- NEVER create a new branch, push, or open a PR unless the user asks.
-- If already on main and the user asks to ship: commit and push directly to main.
+- When a task is done, commit and push to main; no new branch or PR unless the user asks.
 - Prefer `/preflight` occasionally over husky commit/push gates (hooks under `.husky/` are commented out).
 - Before reporting no GitHub access, push via `http.extraheader` with `$GH_TOKEN`; if it 401s, `git credential fill` for vvedantb/eva gives a fresh token for every installed repo.
 - Plans: final step is `/ship` unless the user says not to.
@@ -29,12 +28,13 @@ FOLLOW ALL OF THESE RULES
 - Avoid useEffect; use it only when absolutely necessary (it invites performance regressions), preferring derived state, event handlers or `useSyncExternalStore`.
 - Never call a component as a function in render; name hook-calling helpers `use*` (the compiler memoises capitalised calls and skips them).
 - Do not run dev / lint / build unless the user asks.
-- After medium+ changes: no banned types; `tsc` where relevant; `/changelog` (or `internal/changelog.md`).
+- After medium+ changes: no banned types; `tsc` where relevant; `/changelog` (one file in `internal/changelog/<YYYY-MM-DD>/`).
 - Tests: default is no new test; a test must call real code and fail when behaviour breaks; never regex source files.
 - Before a PR that touches async code, run `/parallel-awaits` with `--diff origin/main`.
 - Eliminate duplication, centralise your changes so its easier to update them
 - Keep-alive UI hides with React `<Activity>`; use a `hidden` class only where effects must keep running (terminals, on WebGL xterm).
 - Web: no `prefers-reduced-motion` or `useReducedMotion`; only "Disable page animations" turns motion off (design-check enforces).
+- Changing the preview comment card, comments drawer or toolbar? Update the injected copy in `packages/backend/preview-annotation-src` and run `pnpm preview:parity`.
 - Never put a live `filter: blur()` / beam halo on a spinning BorderBeam — measured GPU floor, already removed.
 - For debugging, use Eva MCP and Convex CLI for prod logs
 

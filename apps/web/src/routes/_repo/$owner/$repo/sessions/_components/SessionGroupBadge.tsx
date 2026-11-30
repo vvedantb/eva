@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { useNavigate } from "@tanstack/react-router";
@@ -54,7 +52,7 @@ export function SessionGroupBadge({ sessionId }: SessionGroupBadgeProps) {
           <button
             type="button"
             title={group.name ?? "Linked sessions"}
-            className="motion-press inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground active:scale-[0.97]"
+            className="motion-press inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-secondary px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground active:scale-[0.97]"
           >
             <IconLink size={12} />
             <span className="tabular-nums">{group.members.length} linked</span>
@@ -126,7 +124,6 @@ export function SessionGroupBadge({ sessionId }: SessionGroupBadgeProps) {
         onOpenChange={setIsArchiveOpen}
         sessionId={sessionId}
         label={group.name ?? "Linked sessions"}
-        // This session was in the group, so it is archived now.
         onArchived={() => void navigate({ to: "/sessions" })}
       />
     </>

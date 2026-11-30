@@ -30,8 +30,6 @@ export function UserMessageAttachments({
   );
   if (resolved.length === 0 && viewer === null) return null;
 
-  // Only the images take part in the lightbox, so a thumb's gallery position is
-  // its index among images, not among all attachments.
   const galleryImages = resolved
     .filter((item) => isImageContentType(item.contentType))
     .map((item) => ({ url: item.url, alt: "Attached image" }));
@@ -50,7 +48,7 @@ export function UserMessageAttachments({
                   <button
                     type="button"
                     onClick={() => setLightboxIndex(galleryIndex)}
-                    className="block size-24 cursor-pointer overflow-hidden rounded-surface border border-border bg-muted motion-press active:scale-[0.99]"
+                    className="block size-24 cursor-pointer overflow-hidden rounded-surface border border-border bg-surface-secondary motion-press active:scale-[0.99]"
                   >
                     <img
                       src={item.url}
@@ -67,7 +65,7 @@ export function UserMessageAttachments({
               <ListEnter key={item.url} index={index} fast>
                 <button
                   type="button"
-                  className="flex max-w-56 items-center gap-2 rounded-surface border border-border bg-muted px-2.5 py-1.5 text-xs text-foreground hover:bg-muted/80"
+                  className="flex max-w-56 items-center gap-2 rounded-surface border border-border bg-surface-secondary px-2.5 py-1.5 text-xs text-foreground hover:bg-surface-secondary/80"
                   onClick={() => {
                     void (async () => {
                       try {

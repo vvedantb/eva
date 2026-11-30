@@ -10,6 +10,7 @@ import {
   requireTeamOwner,
 } from "../functions";
 import { normalizePath } from "../repoUtils";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   aiModelValidator,
   reasoningLevelValidator,
@@ -83,18 +84,10 @@ interface CreateRepoArgs {
   githubId: number;
   rootDirectory?: string;
   teamId?: Id<"teams">;
-  /** Add the row hidden: a detected app the user chose not to show. */
   hidden?: boolean;
-  /** Return the existing row instead of throwing "already exists". */
   ifMissing?: boolean;
 }
 
-/**
- * Inserts a repo row, handling deduplication and monorepo sub-app setup.
- *
- * The caller (`github:connectRepo`) owns the installation authorization and
- * passes GitHub's own id, owner and name, never the client's.
- */
 async function insertRepo(
   ctx: Pick<MutationCtx, "db" | "scheduler">,
   args: CreateRepoArgs,
@@ -104,10 +97,12 @@ async function insertRepo(
     ? normalizePath(args.rootDirectory)
     : undefined;
 
-  const byGithubId = await ctx.db
-    .query("githubRepos")
-    .withIndex("by_github_id", (q) => q.eq("githubId", args.githubId))
-    .collect();
+  const byGithubId = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("githubRepos")
+      .withIndex("by_github_id", (q) => q.eq("githubId", args.githubId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   const match = byGithubId.find(
     (r) => (r.rootDirectory ?? undefined) === (normalizedRoot ?? undefined),
   );
@@ -136,16 +131,17 @@ async function insertRepo(
     throw new Error("Not authorized to add repositories to this team");
   }
   if (!teamId) {
-    const teams = await ctx.db
-      .query("teams")
-      .withIndex("by_created_by", (q) => q.eq("createdBy", userId))
-      .collect();
+    const teams = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("teams")
+        .withIndex("by_created_by", (q) => q.eq("createdBy", userId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const personalTeam = teams.find((t) => t.isPersonal === true);
     teamId = personalTeam?._id;
   }
 
   if (normalizedRoot && args.hidden !== true) {
-    // An app row replaces its own team's root row, never another team's.
     const rootEntry = candidates.find(
       (r) =>
         !r.rootDirectory &&
@@ -169,7 +165,6 @@ async function insertRepo(
     ...(args.hidden === true ? { hidden: true } : {}),
   });
   if (args.hidden === true) return repoId;
-  // A repo that already commits `.eva/config.json` is ready without setup.
   await ctx.scheduler.runAfter(0, internal._evaConfig.sync.syncEvaConfig, {
     repoId,
   });
@@ -249,7 +244,6 @@ export const updateConfig = authMutation({
     for (const siblingId of siblingIds) {
       await ctx.db.patch(siblingId, sharedPatch);
     }
-    // `.eva/` is read from the default branch, so a new branch means a resync.
     if (
       args.defaultBaseBranch !== undefined &&
       args.defaultBaseBranch !== repo.defaultBaseBranch
@@ -259,7 +253,6 @@ export const updateConfig = authMutation({
       });
     }
 
-    // Per-app, never siblings: apps of one monorepo need different sizes.
     if (args.sandboxSize !== undefined) {
       await ctx.db.patch(args.repoId, { sandboxSize: args.sandboxSize });
     }

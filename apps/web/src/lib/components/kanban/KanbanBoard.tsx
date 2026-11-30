@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import {
@@ -11,8 +9,8 @@ import {
 import { SortableContext } from "@dnd-kit/sortable";
 import { m, AnimatePresence } from "motion/react";
 import { Virtuoso } from "react-virtuoso";
-import { cn } from "@eva/ui";
 import {
+  cn,
   KanbanCard,
   KanbanProvider,
   tokenTransition,
@@ -48,7 +46,6 @@ interface KanbanBoardProps<T extends BaseTask> {
   renderOverlay: (item: T) => ReactNode;
   fillHeight?: boolean;
   columnExtra?: (status: TaskStatus) => ReactNode;
-  /** Keyed rows above a column's cards that are not cards (no drag); counted in the header. */
   columnLead?: (status: TaskStatus) => ReactNode[];
 }
 
@@ -71,10 +68,6 @@ export function KanbanBoard<T extends BaseTask>({
   const [activeOverlayWidth, setActiveOverlayWidth] = useState<number | null>(
     null,
   );
-  // The card a drop is moving. It must not glide: the user already carried it
-  // to its column, and a glide would fly it back from where the drag began.
-  // Cleared once the move commits (a Convex mutation resolves after the query
-  // shows it).
   const [droppedId, setDroppedId] = useState<string | null>(null);
 
   const itemsById = new Map(items.map((item) => [item._id, item]));
@@ -128,11 +121,8 @@ export function KanbanBoard<T extends BaseTask>({
       await onStatusChange(activeId, status);
     } catch (err) {
       console.error("Failed to update status:", err);
-      toast.error("Could not move the card. Try again.");
+      toast.error("Could not move the card.");
     }
-    // Clear after the try/catch instead of using `finally`: React Compiler
-    // bails on the whole file when it meets a `finally` clause. The catch
-    // swallows, so this runs on success and on error.
     setDroppedId(null);
   };
 

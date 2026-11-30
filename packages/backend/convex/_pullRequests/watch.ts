@@ -1,34 +1,29 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v, type Infer } from "convex/values";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { isEntityDeleted } from "../numId";
-import { isSessionArchived } from "../_sessions/archive";
 import { prWatchValidator } from "../validators";
 import { isLivePrState } from "@eva/shared";
 import {
   listOwnerPullRequests,
   findPullRequestByUrl,
   setPullRequestWatch,
+  startPullRequestWatch,
+  activePrChat,
   type PrOwnerRef,
 } from "./store";
-import { newPrWatch, PR_WATCH_DEBOUNCE_MS } from "./watchEvaluate";
+import {
+  PR_WATCH_DEBOUNCE_MS,
+  prWatchEndedAlert,
+  prWatchEndValidator,
+  type PrWatchEnd,
+} from "./watchEvaluate";
+import { resolveChatParent } from "../_chat/chatParent";
+import { insertTurnFollowUp } from "../_messages/replies";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
 import { chatEntityKindValidator } from "../_validators/enums";
 
-/**
- * The agent's PR watch (`watch_pull_request`). No polling: the GitHub webhook
- * notes activity on a watched PR, one debounced check per burst reads the PR
- * (`watchCheck.ts`), and anything new wakes the chat through the same
- * `orchestratorSendMessage` path the CI and review automations use. The state
- * lives on the `pullRequests` row: one owner per PR, found by URL from every
- * webhook, and the Review pane already reads that row.
- */
-
-/**
- * Schedules one check for a watched PR. A check already waiting absorbs this
- * call, so a burst of webhooks makes one read and at most one wake.
- */
 async function scheduleWatchCheck(
   ctx: MutationCtx,
   row: Doc<"pullRequests">,
@@ -72,12 +67,14 @@ export const noteHeadStatus = internalMutation({
   returns: v.null(),
   handler: async (ctx, { owner, name, branches }) => {
     for (const branch of branches) {
-      const watched = await ctx.db
-        .query("pullRequests")
-        .withIndex("by_head_and_watch", (q) =>
-          q.eq("headBranch", branch).gt("watch.startedAt", 0),
-        )
-        .collect();
+      const watched = await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("pullRequests")
+          .withIndex("by_head_and_watch", (q) =>
+            q.eq("headBranch", branch).gt("watch.startedAt", 0),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
       for (const row of watched) {
         if (!isLivePrState(row.state)) continue;
         const repo = await ctx.db.get(row.repoId);
@@ -104,15 +101,17 @@ export const noteBasePush = internalMutation({
   handler: async (ctx, { owner, name, branch }) => {
     const repos = await findReposByOwnerAndName(ctx.db, { owner, name });
     for (const repo of repos) {
-      const watched = await ctx.db
-        .query("pullRequests")
-        .withIndex("by_repo_base_and_watch", (q) =>
-          q
-            .eq("repoId", repo._id)
-            .eq("baseBranch", branch)
-            .gt("watch.startedAt", 0),
-        )
-        .collect();
+      const watched = await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("pullRequests")
+          .withIndex("by_repo_base_and_watch", (q) =>
+            q
+              .eq("repoId", repo._id)
+              .eq("baseBranch", branch)
+              .gt("watch.startedAt", 0),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
       for (const row of watched) {
         if (isLivePrState(row.state)) {
           await scheduleWatchCheck(ctx, row, PR_WATCH_DEBOUNCE_MS);
@@ -163,8 +162,6 @@ export const startWatch = internalMutation({
   args: {
     kind: chatEntityKindValidator,
     id: v.string(),
-    /** Session only: the calling chat inside the session. */
-    sessionChatId: v.optional(v.string()),
     prUrl: v.optional(v.string()),
   },
   returns: watchReplyValidator,
@@ -193,24 +190,13 @@ export const startWatch = internalMutation({
         error: `Pull request #${row.prNumber} is ${row.state}; there is nothing to watch.`,
       };
     }
-    const sessionChatId =
-      owner.kind === "session" && args.sessionChatId !== undefined
-        ? (ctx.db.normalizeId("sessionChats", args.sessionChatId) ?? undefined)
-        : undefined;
-    const fresh = newPrWatch(Date.now(), sessionChatId);
     if (row.watch === undefined) {
-      await setPullRequestWatch(ctx, row._id, fresh);
-      // Read the baseline now, so what is already true is never reported.
-      await ctx.scheduler.runAfter(
-        0,
-        internal._pullRequests.watchCheck.check,
-        { pullRequestId: row._id, checkAt: fresh.startedAt },
-      );
+      await startPullRequestWatch(ctx, row._id);
     } else {
       await setPullRequestWatch(ctx, row._id, {
         ...row.watch,
-        sessionChatId: fresh.sessionChatId,
         commentWakes: 0,
+        botWakes: 0,
       });
     }
     return { ok: true, prUrl: row.prUrl, prNumber: row.prNumber };
@@ -241,58 +227,22 @@ export const stopWatchForChat = internalMutation({
   },
 });
 
-/**
- * Where a wake goes, or null when nobody should be woken: the chat was
- * archived or deleted, or the session chat that asked was closed.
- */
-async function wakeTarget(
+async function postWatchEndedAlert(
   ctx: MutationCtx,
   row: Doc<"pullRequests">,
-  watch: NonNullable<Doc<"pullRequests">["watch"]>,
-): Promise<{
-  kind: "session" | "task" | "project";
-  id: string;
-  chat?: string;
-  clerkUserId: string;
-} | null> {
-  const owner = row.owner;
-  const clerkIdOf = async (userId: Doc<"users">["_id"]) =>
-    (await ctx.db.get(userId))?.clerkId ?? null;
-
-  if (owner.kind === "session") {
-    const session = await ctx.db.get(owner.sessionId);
-    if (!session || isSessionArchived(session) || isEntityDeleted(session)) {
-      return null;
-    }
-    let chat: string | undefined;
-    if (watch.sessionChatId !== undefined) {
-      const chatDoc = await ctx.db.get(watch.sessionChatId);
-      if (!chatDoc || chatDoc.archived === true) return null;
-      chat = String(chatDoc.number);
-    }
-    const clerkUserId = await clerkIdOf(session.userId);
-    if (clerkUserId === null) return null;
-    return {
-      kind: "session",
-      id: session._id,
-      ...(chat === undefined ? {} : { chat }),
-      clerkUserId,
-    };
-  }
-  if (owner.kind === "task") {
-    const task = await ctx.db.get(owner.taskId);
-    if (!task || isEntityDeleted(task)) return null;
-    const clerkUserId = await clerkIdOf(task.createdBy);
-    return clerkUserId === null
-      ? null
-      : { kind: "task", id: task._id, clerkUserId };
-  }
-  const project = await ctx.db.get(owner.projectId);
-  if (!project || isEntityDeleted(project)) return null;
-  const clerkUserId = await clerkIdOf(project.userId);
-  return clerkUserId === null
-    ? null
-    : { kind: "project", id: project._id, clerkUserId };
+  ended: PrWatchEnd,
+): Promise<void> {
+  const chat = await activePrChat(ctx, row.owner);
+  if (chat === null) return;
+  const parentId = await resolveChatParent(ctx.db, chat.kind, chat.id);
+  if (parentId === null) return;
+  await insertTurnFollowUp(ctx, {
+    parentId,
+    role: "assistant",
+    content: prWatchEndedAlert(row.prNumber, ended),
+    timestamp: Date.now(),
+    isSystemAlert: true,
+  });
 }
 
 /**
@@ -314,7 +264,6 @@ export const claimCheck = internalMutation({
       target: v.object({
         kind: chatEntityKindValidator,
         id: v.string(),
-        chat: v.optional(v.string()),
         clerkUserId: v.string(),
       }),
     }),
@@ -324,14 +273,18 @@ export const claimCheck = internalMutation({
     const watch = row?.watch;
     if (!row || watch === undefined) return null;
     const debounced = watch.checkAt === checkAt;
-    // `startWatch` schedules the baseline read outside the debounce, keyed by
-    // `startedAt`, so a webhook meanwhile cannot cancel it.
     const baseline =
       watch.headSha === undefined && checkAt === watch.startedAt;
     if (!debounced && !baseline) return null;
     const repo = await ctx.db.get(row.repoId);
-    const target = await wakeTarget(ctx, row, watch);
-    if (!isLivePrState(row.state) || repo === null || target === null) {
+    const chat = await activePrChat(ctx, row.owner);
+    const clerkUserId = chat?.user.clerkId;
+    if (
+      !isLivePrState(row.state) ||
+      repo === null ||
+      chat === null ||
+      clerkUserId === undefined
+    ) {
       await setPullRequestWatch(ctx, row._id, undefined);
       return null;
     }
@@ -345,15 +298,16 @@ export const claimCheck = internalMutation({
       owner: repo.owner,
       name: repo.name,
       installationId: repo.installationId,
-      target,
+      target: { kind: chat.kind, id: chat.id, clerkUserId },
     };
   },
 });
 
 /**
- * Stores what a check found. Null ends the watch. Ignored when the watch was
- * stopped or restarted while the check ran. `retryInMs` schedules another
- * check after a failed read.
+ * Stores what a check found. Null ends the watch; with `ended`, the chat gets
+ * a system alert saying why, so the user knows to turn it back on. Ignored
+ * when the watch was stopped or restarted while the check ran. `retryInMs`
+ * schedules another check after a failed read.
  */
 export const recordCheck = internalMutation({
   args: {
@@ -361,9 +315,10 @@ export const recordCheck = internalMutation({
     startedAt: v.number(),
     next: v.union(prWatchValidator, v.null()),
     retryInMs: v.optional(v.number()),
+    ended: v.optional(prWatchEndValidator),
   },
   returns: v.null(),
-  handler: async (ctx, { pullRequestId, startedAt, next, retryInMs }) => {
+  handler: async (ctx, { pullRequestId, startedAt, next, retryInMs, ended }) => {
     const row = await ctx.db.get(pullRequestId);
     const current = row?.watch;
     if (!row || current === undefined || current.startedAt !== startedAt) {
@@ -371,13 +326,13 @@ export const recordCheck = internalMutation({
     }
     if (next === null) {
       await setPullRequestWatch(ctx, row._id, undefined);
+      if (ended !== undefined) {
+        await postWatchEndedAlert(ctx, row, ended);
+      }
       return null;
     }
-    // A check scheduled while this one ran stays scheduled; re-aiming to
-    // another session chat meanwhile wins too.
     const stored = {
       ...next,
-      sessionChatId: current.sessionChatId,
       ...(current.checkAt === undefined ? {} : { checkAt: current.checkAt }),
     };
     await setPullRequestWatch(ctx, row._id, stored);

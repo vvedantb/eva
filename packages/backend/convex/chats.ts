@@ -1,5 +1,4 @@
-import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
+import { v, type Infer } from "convex/values";
 import {
   authMutation,
   authQuery,
@@ -8,11 +7,12 @@ import {
 } from "./functions";
 import { assertStandaloneSession } from "./_sessions/owner";
 import { stopChat, stopTask } from "./_sessions/stop";
-import type { SessionChatContext } from "./_sessionChats/helpers";
 import { ensureOwnerChat } from "./_sessions/ownedSession";
-import { findWorkChat } from "./_sessions/ownerState";
 import { mobileChatValidator, resolveMobileChat } from "./_mobile/chatTarget";
-import { sendSessionChatMessage } from "./_sessions/execution";
+import {
+  sendSessionChatMessage,
+  stickyTurnSettings,
+} from "./_sessions/execution";
 import {
   createSession,
   stopAndArchiveSession,
@@ -22,21 +22,13 @@ import {
   setSessionChatModel,
   setSessionChatTraits,
 } from "./_sessionChats/mutations";
+import type { Id } from "./_generated/dataModel";
 import {
   aiModelValidator,
-  launchTraitsFromStored,
   normalizeAIModel,
+  previewAnnotationValidator,
   reasoningLevelValidator,
 } from "./validators";
-
-/**
- * Chat actions both clients call: open a chat by one string `target` (a
- * session chat, quick task or project; see `_mobile/chatTarget.ts`), send,
- * stop, pick a model, start a session and archive one. Each runs its whole
- * decision here, once, so the web and the phone cannot drift. The phone uses
- * all of them; the web moves onto them one action at a time. `mobile.*` keeps
- * the old names as aliases for installed APKs.
- */
 
 /** One chat by target, for the chat screen. Null when missing or not allowed. */
 export const get = authQuery({
@@ -51,7 +43,6 @@ export const get = authQuery({
   },
 });
 
-/** Resolves a target the caller may write to (repo access), or throws. */
 async function resolveWritableChat(ctx: AuthMutationCtx, target: string) {
   const resolved = await resolveMobileChat(ctx.db, target);
   if (!resolved) throw new Error("Chat not found");
@@ -60,81 +51,6 @@ async function resolveWritableChat(ctx: AuthMutationCtx, target: string) {
   return resolved;
 }
 
-/** The sticky composer traits a phone reply carries (the app has no traits menu). */
-function storedTraits(
-  model: string,
-  row: Pick<
-    Doc<"sessionChats">,
-    | "lastReasoningLevel"
-    | "lastThinkingEnabled"
-    | "lastUse1mContext"
-    | "lastFastMode"
-  >,
-) {
-  return launchTraitsFromStored(model, {
-    reasoningLevel: row.lastReasoningLevel,
-    thinkingEnabled: row.lastThinkingEnabled,
-    use1mContext: row.lastUse1mContext,
-    fastMode: row.lastFastMode,
-  });
-}
-
-/**
- * Replies in any chat the app opens (session chat, quick task, project) with
- * the chat's sticky model and traits. Sends at once when the chat is idle and
- * queues behind a running turn otherwise, like the web composer.
- * `attachmentStorageIds` come from `messages.generateUploadUrl` uploads.
- */
-export const send = authMutation({
-  args: {
-    target: v.string(),
-    message: v.string(),
-    attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const message = args.message.trim();
-    if (!message) return null;
-    const { chat, entity } = await resolveWritableChat(ctx, args.target);
-    if (!chat.canReply) throw new Error("This chat is closed");
-    const model = normalizeAIModel(chat.model);
-    const { attachmentStorageIds } = args;
-    // A reply in a session chat runs on that chat's sticky picks.
-    const sendToSessionChat = (
-      context: SessionChatContext,
-      chatModel: typeof model,
-    ) =>
-      sendSessionChatMessage(ctx, {
-        context,
-        userId: ctx.userId,
-        content: message,
-        settings: {
-          model: chatModel,
-          ...storedTraits(chatModel, context.chat),
-          providerAccountId: context.chat.providerAccountId,
-          attachmentStorageIds,
-        },
-      });
-    switch (entity.kind) {
-      case "session":
-        await sendToSessionChat(entity.context, model);
-        return null;
-      case "task":
-      case "project": {
-        // A task's or project's first send creates its session chat; later
-        // sends resolve as that session chat directly (`resolveMobileChat`).
-        const context = await ensureOwnerChat(ctx, entity);
-        await sendToSessionChat(
-          context,
-          normalizeAIModel(context.chat.lastModel),
-        );
-        return null;
-      }
-    }
-  },
-});
-
-/** The composer traits a pick may set, as the web traits menu. */
 const traitArgs = {
   reasoningLevel: v.optional(reasoningLevelValidator),
   thinkingEnabled: v.optional(v.boolean()),
@@ -142,12 +58,100 @@ const traitArgs = {
   fastMode: v.optional(v.boolean()),
 };
 
+const sendArgs = {
+  target: v.string(),
+  message: v.string(),
+  displayContent: v.optional(v.string()),
+  annotation: v.optional(previewAnnotationValidator),
+  attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
+  settings: v.optional(
+    v.object({
+      model: aiModelValidator,
+      ...traitArgs,
+      providerAccountId: v.optional(v.id("userProviderAccounts")),
+    }),
+  ),
+  sourceProposedPlanId: v.optional(v.id("proposedPlans")),
+};
+
+const sendArgsValidator = v.object(sendArgs);
+
 /**
- * The composer model picker: sets a chat's sticky model and traits, which
- * `sendMessage` then uses. Shares the writes of the web picker's mutations
- * (`sessionChats.setModel` / `setTraits`), so a pick reconciles the sticky
- * account as on the web. A task's or project's pick lands on its session
- * chat, created on first need.
+ * The whole decision of `send` for one caller. The web and phone mutation and
+ * the preview-link HTTP route (`previewComments.sendForUser`) both run it, so
+ * a message from a direct sandbox link takes the same path as one from the app.
+ */
+export async function sendChatMessage(
+  ctx: AuthMutationCtx,
+  args: Infer<typeof sendArgsValidator>,
+): Promise<null> {
+  const message = args.message.trim();
+  if (!message) return null;
+  const { chat, entity } = await resolveWritableChat(ctx, args.target);
+  if (!chat.canReply) throw new Error("This chat is closed");
+  const context =
+    entity.kind === "session"
+      ? entity.context
+      : await ensureOwnerChat(ctx, entity);
+  if (args.sourceProposedPlanId !== undefined) {
+    await markPlanImplementedIn(
+      ctx,
+      args.sourceProposedPlanId,
+      context.session._id,
+    );
+  }
+  const { attachmentStorageIds } = args;
+  await sendSessionChatMessage(ctx, {
+    context,
+    userId: ctx.userId,
+    content: message,
+    displayContent: args.displayContent?.trim() || undefined,
+    annotation: args.annotation,
+    settings: args.settings
+      ? { ...args.settings, attachmentStorageIds }
+      : stickyTurnSettings(
+          context.chat,
+          normalizeAIModel(context.chat.lastModel ?? chat.model),
+          attachmentStorageIds,
+        ),
+  });
+  return null;
+}
+
+/**
+ * Sends a person's message in any chat the apps open (session chat, quick
+ * task, project). The server alone decides whether it runs now or queues:
+ * behind a running turn, for a free parallel-chat slot, for a usage-limit
+ * reset, or for Eva to wake (`sendSessionChatMessage`). A project task that
+ * waits on its question takes the message as the answer.
+ * `attachmentStorageIds` come from `messages.generateUploadUrl` uploads.
+ */
+export const send = authMutation({
+  args: sendArgs,
+  returns: v.null(),
+  handler: (ctx, args) => sendChatMessage(ctx, args),
+});
+
+async function markPlanImplementedIn(
+  ctx: AuthMutationCtx,
+  planId: Id<"proposedPlans">,
+  sessionId: Id<"sessions">,
+): Promise<void> {
+  const plan = await ctx.db.get(planId);
+  if (!plan || plan.sessionId !== sessionId) return;
+  const now = Date.now();
+  await ctx.db.patch(planId, {
+    implementedAt: now,
+    implementationSessionId: sessionId,
+    updatedAt: now,
+  });
+}
+
+/**
+ * The composer model picker on the web and the phone: sets a chat's sticky
+ * model and traits, which `send` then uses. A model pick reconciles the
+ * sticky account to the model's provider (`setSessionChatModel`). A task's or
+ * project's pick lands on its session chat, created on first need.
  */
 export const setModel = authMutation({
   args: {
@@ -168,7 +172,6 @@ export const setModel = authMutation({
         return null;
       case "task":
       case "project": {
-        // The pick lands on the owner's session chat, created on first need.
         const context = await ensureOwnerChat(ctx, entity);
         if (model !== undefined) await setSessionChatModel(ctx, context, model);
         await setSessionChatTraits(ctx, context.chat._id, traits);
@@ -179,8 +182,10 @@ export const setModel = authMutation({
 });
 
 /**
- * The Stop button: the web chat Stop (`sessions.stopChatTurn`) for a mobile
- * target. Stops the chat's turn and its task's run, then starts its queue.
+ * The chat Stop button, on the web, the phone and MCP: stops the exact chat
+ * the target names (its open turn) and the task run shown in it (a quick or
+ * project task's). What was queued before it waits for Steer. Name the task
+ * when its chat may not exist yet (a quick task's first run).
  */
 export const stop = authMutation({
   args: { target: v.string() },
@@ -194,38 +199,37 @@ export const stop = authMutation({
       case "task":
         await stopTask(ctx, entity.task);
         return null;
-      case "project": {
-        // No session chat yet: nothing runs, and stopping never creates one.
-        const found = await findWorkChat(ctx.db, entity);
-        if (found) await stopChat(ctx, found);
+      case "project":
         return null;
-      }
     }
   },
 });
 
 /**
- * Starts a session from the phone, as the web sessions landing composer does:
- * `prompt` is the first message. The composer footer's model, traits, account
- * and base branch are optional; each absent one is the default, as on the web.
- * Open the returned `sessionId` as the chat target.
+ * Starts a session with `prompt` as its first message: the sessions landing
+ * composer on the web and the phone, and every "start a session for this"
+ * button. The composer footer's model, traits, account and base branch are
+ * optional; each absent one is the default. MCP `create_session` starts its
+ * sessions here too. Open the returned `sessionId` (or `numId`) as the chat.
  */
 export const start = authMutation({
   args: {
     repoId: v.id("githubRepos"),
     prompt: v.string(),
-    /** The session title; a fork passes `forkThreadTitle`. Default: generated from the prompt, as on the web. */
     title: v.optional(v.string()),
     attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
     model: v.optional(aiModelValidator),
     ...traitArgs,
-    /** The model picker's account, as the web landing sends it: null is Team; absent is the user's default. */
     providerAccountId: v.optional(
       v.union(v.id("userProviderAccounts"), v.null()),
     ),
     baseBranch: v.optional(v.string()),
-    /** "Stack a new session" on a pull request: the session's PR joins that PR's stack, as the web composer sends. */
     stackOnPrNumber: v.optional(v.number()),
+    linkedRepoIds: v.optional(v.array(v.id("githubRepos"))),
+    repoGroupId: v.optional(v.id("repoGroups")),
+    installDependencies: v.optional(v.boolean()),
+    fromSessionId: v.optional(v.id("sessions")),
+    sentViaOrchestrator: v.optional(v.boolean()),
   },
   returns: v.object({ sessionId: v.id("sessions"), numId: v.number() }),
   handler: async (ctx, { prompt: rawPrompt, ...args }) => {
@@ -238,8 +242,6 @@ export const start = authMutation({
     return await createSession(ctx, {
       ...args,
       message: prompt,
-      // `createSession` needs a model to queue the first message; the web
-      // composer sends the same normalised repo default.
       model: args.model ?? normalizeAIModel(repo.defaultModel),
     });
   },

@@ -43,14 +43,11 @@ export async function resolveChatParent(
     const taskId = db.normalizeId("agentTasks", entityId);
     const task = taskId ? await db.get(taskId) : null;
     if (!task) return null;
-    // The chat the task talks in (`findWorkChat`): the Main chat of its own
-    // session. A run's cards land there too.
     const taskChat = await findWorkChat(db, { kind: "task", task });
     return taskChat?.chat._id ?? null;
   }
   const projectId = db.normalizeId("projects", entityId);
   if (!projectId) return null;
-  // A project's chat is its session's Main chat.
   const session = await findOwnedSession(db, { kind: "project", projectId });
   return session ? ((await findMainChat(db, session._id))?._id ?? null) : null;
 }
@@ -70,4 +67,19 @@ export async function latestChatMessageId(
     .order("desc")
     .first();
   return latest?._id;
+}
+
+/**
+ * Where a row the agent just made (an artifact, a doc) shows as an inline card:
+ * the chat the token names and its newest turn. Null outside a live chat.
+ */
+export async function chatTurnAnchor(
+  db: DatabaseReader,
+  entityKind: ChatEntityKind,
+  entityId: string,
+): Promise<{ chatParentId: ChatParentId; messageId?: Id<"messages"> } | null> {
+  const chatParentId = await resolveChatParent(db, entityKind, entityId);
+  if (!chatParentId) return null;
+  const messageId = await latestChatMessageId(db, chatParentId);
+  return { chatParentId, ...(messageId ? { messageId } : {}) };
 }

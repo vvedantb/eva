@@ -4,23 +4,21 @@ import type { DatabaseReader } from "./_generated/server";
 import { authMutation, authQuery, hasRepoAccess } from "./functions";
 import { filterActiveEntities } from "./numId";
 import { DAILY_STANDUP_KEY } from "./_automations/systemAutomations";
+import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
-/** A month of a daily automation — deep enough to never need paging. */
 const ENTRY_LIMIT = 31;
 
-/**
- * This repo's active "Daily standup" install, matched by system key (unlike
- * the global changelog, which is title-matched across every repo).
- */
 async function findStandupAutomation(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
 ): Promise<Doc<"automations"> | null> {
   const rows = filterActiveEntities(
-    await db
-      .query("automations")
-      .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-      .collect(),
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("automations")
+        .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
   );
   return rows.find((row) => row.systemKey === DAILY_STANDUP_KEY) ?? null;
 }
@@ -31,11 +29,6 @@ type StandupEntry = {
   publishedAt: number;
 };
 
-/**
- * Published standups, newest first. A successful run can still finish without
- * a summary; those have nothing to render, so they are dropped rather than
- * shown as blank cards.
- */
 async function publishedStandups(
   db: DatabaseReader,
   automationId: Id<"automations">,

@@ -1,5 +1,3 @@
-"use client";
-
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
@@ -67,8 +65,6 @@ export function ChangeStatusModal({
   const handleChangeStatus = async () => {
     if (!selectedStatus) return;
     setIsLoading(true);
-    // Built out here: a ternary inside the `try` bails the React Compiler out
-    // of this whole file. See CLAUDE.md.
     const successMessage = `Updated ${count} task${count === 1 ? "" : "s"}`;
     try {
       await withMutationToast(

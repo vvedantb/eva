@@ -1,9 +1,7 @@
-"use client";
-
 import { Children, type ReactNode } from "react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Card,
   CardContent,
   tokenTransition,
@@ -18,28 +16,16 @@ import {
 } from "@tabler/icons-react";
 
 interface KpiProps {
-  /** Optional leading icon shown in a rounded pill next to the label. */
   icon?: TablerIcon;
   label: string;
   value: string | number;
-  /** Small supporting text: under the value when stacked, inline beside the label when row. */
   subtitle?: string;
-  /** Provide both current and previous to render a trend chip (stacked layout only). */
   previousValue?: number;
   currentValue?: number;
-  /**
-   * "stacked" (default): label/icon header, optional trend chip, then large value.
-   * "row": compact layout with the icon pill on the left and value + label on the right.
-   */
   layout?: "stacked" | "row";
-  /** Bumps the value text size; used for primary/hero cards in either layout. */
   size?: "default" | "lg";
 }
 
-/**
- * Trend chip rendered to the right of the label: green for a rise, red for a
- * fall, muted for no change. Mirrors the HeroUI KPI.Trend look.
- */
 function TrendBadge({
   current,
   previous,
@@ -58,7 +44,7 @@ function TrendBadge({
 
   if (diff === 0) {
     return (
-      <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
+      <span className="inline-flex items-center gap-0.5 rounded-full bg-surface-secondary px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
         <IconMinus size={12} />
         0%
       </span>
@@ -105,7 +91,7 @@ export function Kpi({
 
   if (layout === "row") {
     return (
-      <Card className="h-full transition-[background-color] duration-[var(--motion-base)] hover:bg-muted/40">
+      <Card className="h-full transition-[background-color] duration-[var(--motion-base)] hover:bg-surface-secondary/40">
         <CardContent className="flex h-full flex-row items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
           {Icon && (
             <div className="motion-base rounded-lg bg-secondary p-1.5 text-muted-foreground sm:p-2">

@@ -1,4 +1,4 @@
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { IconAlertTriangle } from "@tabler/icons-react";
 
 /**

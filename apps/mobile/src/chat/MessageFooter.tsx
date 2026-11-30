@@ -3,6 +3,7 @@ import { formatClockTime } from "@eva/shared/dayLabel";
 import { formatDuration } from "@eva/shared/duration";
 import { MessageActionsBar, MessageMeta } from "@vvedantb/native-ui/ai";
 import { ProviderIcon } from "@vvedantb/native-ui/brand";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 
 export type Sentiment = "positive" | "negative";
@@ -19,17 +20,18 @@ export function MessageFooter({
   finishedAt,
   turn,
   className,
+  leading,
 }: {
   at: number;
   finishedAt?: number;
-  /** Agent replies: the user turn before it (`buildPrecedingUserTurns`), which holds the model it ran on. */
   turn?: { model?: string; reasoningLevel?: string; credentialSourceLabel?: string };
-  /** Extra classes for the row, such as a teammate's inset. */
   className?: string;
+  leading?: ReactNode;
 }) {
   const meta = finishedAt ? `${formatClockTime(finishedAt)} · ${formatDuration(at, finishedAt)}` : formatClockTime(at);
   return (
     <MessageActionsBar className={`gap-1.5 ${className ?? ""}`}>
+      {leading}
       {turn?.model ? <ModelIcon {...turn} model={turn.model} /> : null}
       <MessageMeta>{meta}</MessageMeta>
     </MessageActionsBar>

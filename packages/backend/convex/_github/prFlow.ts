@@ -3,8 +3,16 @@
 import { v } from "convex/values";
 import { action, internalAction, type ActionCtx } from "../_generated/server";
 import { api, internal } from "../_generated/api";
-import { appendRelatedPrsSection, buildPrBody, type SiblingPr } from "../prBody";
-import { buildEvaSessionUrl } from "../_taskWorkflow/urls";
+import {
+  appendRelatedPrsSection,
+  buildPrBody,
+  buildTaskPrSections,
+  upsertRelatedPrsBlock,
+  type SiblingPr,
+} from "../prBody";
+import { isLivePrState } from "@eva/shared";
+import { buildEvaSessionUrl, buildEvaTaskUrl } from "../_env/webAppUrl";
+import { sessionOwnerTaskId } from "../_sessions/owner";
 import { resolveSessionBaseBranch } from "../_sessions/baseBranch";
 import { extractPrNumber } from "./helpers";
 import { isBranchNotAheadError } from "./prErrors";
@@ -15,6 +23,7 @@ import { getInstallationOctokit } from "../githubAuth";
 import { addPullRequestToStack } from "./prStack";
 import { invalidatePrOverviewCache } from "./prOverview";
 import { sessionPullRequestLabels } from "./prLabels";
+import { getPullRequest, patchPullRequest } from "./pullRequestWrite";
 import { errorMessage } from "@vvedantb/server";
 
 /**
@@ -49,7 +58,6 @@ export const createSessionPr = action({
     ]);
     let prUrl = sessionRepoPullRequest(sessionPrs, undefined)?.prUrl;
     if (prUrl === undefined) {
-      // Recovery for sessions that pushed commits before auto-draft existed.
       const created = await ctx.runAction(
         internal.github.createDraftSessionPr,
         {
@@ -74,12 +82,6 @@ export const createSessionPr = action({
       });
     }
 
-    // Write the reviewer description here rather than on every push: this is
-    // the moment the work is offered for review, the diff is final, the
-    // session sandbox is normally still up, and it costs one model call per
-    // review instead of one per turn. Scheduled, not awaited, so the modal
-    // returns straight away. If idle pause stopped the sandbox, the action
-    // resumes it for the model call and stops it again.
     if (session.sandboxId !== undefined) {
       await ctx.scheduler.runAfter(0, internal.github.generatePrDescription, {
         installationId: repo.installationId,
@@ -100,13 +102,6 @@ export const createSessionPr = action({
   },
 });
 
-/**
- * The single GitHub call behind every draft PR a multi-repo session opens —
- * the primary repo's PR and each linked `sessionRepos` PR alike. Delegates to
- * `taskWorkflowActions.createPullRequest` (open-or-update-existing, then wait
- * for the head ref to be visible) so there is exactly one codepath that talks
- * to GitHub for a draft session PR, whichever repo it belongs to.
- */
 async function createDraftPrOnGitHub(
   ctx: ActionCtx,
   args: {
@@ -136,24 +131,21 @@ async function createDraftPrOnGitHub(
   );
 }
 
-/**
- * "Related pull requests" entries for a new session PR: every PR the session
- * already holds except the one being opened (`sessionRepoId` names its repo;
- * undefined is the primary repo).
- */
 async function siblingPullRequests(
   ctx: ActionCtx,
   sessionPrs: Doc<"pullRequests">[],
   sessionRepoId: Id<"sessionRepos"> | undefined,
 ): Promise<SiblingPr[]> {
-  const others = sessionPrs.filter(
-    (pr) =>
+  const others = sessionPrs.filter((pr) => {
+    if (pr.owner.kind === "task") return true;
+    return (
       pr.owner.kind === "session" &&
       !(
         pr.owner.sessionRepoId === sessionRepoId &&
         (sessionRepoId === undefined ? pr.primary : pr.origin === "eva")
-      ),
-  );
+      )
+    );
+  });
   return Promise.all(
     others.map(async (pr): Promise<SiblingPr> => {
       const repo = await ctx.runQuery(internal.githubRepos.getInternal, {
@@ -195,9 +187,6 @@ export const createDraftSessionPr = internalAction({
     });
     if (!repo) return null;
 
-    // The reviewer-facing description is generated from the diff after the PR
-    // exists (`generatePrDescription`).
-
     const evaUrl = buildEvaSessionUrl(
       repo.owner,
       repo.name,
@@ -205,9 +194,6 @@ export const createDraftSessionPr = internalAction({
       repo.rootDirectory,
     );
 
-    // Every other PR the session already holds — each linked repo's, and any
-    // the agent opened on a side branch. One opened after this PR is not
-    // retrofitted into its body.
     const siblingPrs = await siblingPullRequests(ctx, sessionPrs, undefined);
     const body = appendRelatedPrsSection(
       buildPrBody([], evaUrl),
@@ -295,21 +281,42 @@ export const createDraftSessionRepoPr = internalAction({
     });
     if (!primaryRepo) return null;
 
-    // Every sibling PR already known: the primary's, every other linked
-    // repo's, and any side-branch PR, whichever exist at this point.
-    const siblingPrs = await siblingPullRequests(
-      ctx,
-      sessionPrs,
-      linkedRepo._id,
-    );
+    const taskId = sessionOwnerTaskId(session);
+    const task = taskId
+      ? await ctx.runQuery(internal.agentTasks.getInternal, { id: taskId })
+      : null;
+    const taskPrs = task
+      ? await ctx.runQuery(internal.pullRequests.listForOwnerInternal, {
+          owner: { kind: "task", taskId: task._id },
+        })
+      : [];
 
-    const evaUrl = buildEvaSessionUrl(
-      primaryRepo.owner,
-      primaryRepo.name,
-      linkedRepo.sessionId,
-      primaryRepo.rootDirectory,
+    const siblingPrs = [
+      ...(await siblingPullRequests(ctx, taskPrs, undefined)),
+      ...(await siblingPullRequests(ctx, sessionPrs, linkedRepo._id)),
+    ];
+
+    const evaUrl = task
+      ? buildEvaTaskUrl(
+          primaryRepo.owner,
+          primaryRepo.name,
+          task._id,
+          task.projectId,
+          primaryRepo.rootDirectory,
+        )
+      : buildEvaSessionUrl(
+          primaryRepo.owner,
+          primaryRepo.name,
+          linkedRepo.sessionId,
+          primaryRepo.rootDirectory,
+        );
+    const body = appendRelatedPrsSection(
+      buildPrBody(
+        task ? buildTaskPrSections(task.description, []) : [],
+        evaUrl,
+      ),
+      siblingPrs,
     );
-    const body = appendRelatedPrsSection(buildPrBody([], evaUrl), siblingPrs);
 
     let result: string;
     try {
@@ -347,9 +354,45 @@ export const createDraftSessionRepoPr = internalAction({
       `[github] Created draft PR for sessionRepo ${args.sessionRepoId}: ${result}`,
     );
 
+    const taskPr = taskPrs.find((pr) => pr.primary && isLivePrState(pr.state));
+    if (task && taskPr) {
+      await patchTaskPrRelatedPrs(ctx, task._id, taskPr);
+    }
+
     return result;
   },
 });
+
+async function patchTaskPrRelatedPrs(
+  ctx: ActionCtx,
+  taskId: Id<"agentTasks">,
+  taskPr: Doc<"pullRequests">,
+): Promise<void> {
+  try {
+    const [repo, relatedPrs] = await Promise.all([
+      ctx.runQuery(internal.githubRepos.getInternal, { id: taskPr.repoId }),
+      ctx.runQuery(internal.pullRequests.taskRelatedPrLinksInternal, {
+        taskId,
+      }),
+    ]);
+    if (!repo) return;
+    const octokit = await getInstallationOctokit(repo.installationId);
+    const target = {
+      owner: repo.owner,
+      repo: repo.name,
+      pull_number: taskPr.prNumber,
+    };
+    const current = await getPullRequest(octokit, target);
+    const body = upsertRelatedPrsBlock(current.body ?? "", relatedPrs);
+    if (body !== (current.body ?? "")) {
+      await patchPullRequest(octokit, target, { body });
+    }
+  } catch (error) {
+    console.error(
+      `[github] Failed to list related PRs on task PR ${taskPr.prUrl}: ${errorMessage(error)}`,
+    );
+  }
+}
 
 /**
  * Joins a stacked session's new PR to the GitHub stack of the PR it was started
@@ -391,7 +434,6 @@ export const linkSessionPrToStack = internalAction({
       return null;
     }
 
-    // Both overviews gained or changed a stack.
     await Promise.all(
       [args.parentPrNumber, childPrNumber].map((prNumber) =>
         invalidatePrOverviewCache(ctx, { repoId: args.repoId, prNumber }),

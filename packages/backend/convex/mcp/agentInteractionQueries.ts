@@ -6,7 +6,7 @@ import {
 } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { hasRepoAccess } from "../functions";
-import { listSessionChats } from "../_sessionChats/helpers";
+import { findMainChat } from "../_sessionChats/helpers";
 import { entityVisible } from "../numId";
 import { createNotification } from "../notifications";
 import {
@@ -14,15 +14,6 @@ import {
   notificationUrgencyValidator,
 } from "../validators";
 
-// Backing functions for mcp/agentInteractionTools.ts. Internal only: the tools
-// resolve the caller's Eva user id first and pass it in, and every function
-// here scopes what it reads or writes to that user.
-
-/**
- * Upper bound on question rows one listing reads. A row only lives while a
- * turn is paused inside AskUserQuestion (and is cleared when the sandbox
- * stops), so the whole table is small; the cap just keeps the read bounded.
- */
 const PENDING_SCAN_LIMIT = 500;
 
 type ChatHit =
@@ -30,13 +21,7 @@ type ChatHit =
   | { kind: "task"; doc: Doc<"agentTasks"> }
   | { kind: "project"; doc: Doc<"projects"> };
 
-/**
- * The chat a pendingQuestions row belongs to. `entityId` is the generic
- * session/task/project id, and a Convex id encodes its table, so trying each
- * table in turn is a lookup rather than a guess.
- */
 async function findChat(ctx: QueryCtx, id: string): Promise<ChatHit | null> {
-  // A session's questions are keyed by the chat that asked them.
   const chatId = ctx.db.normalizeId("sessionChats", id);
   const sessionId =
     chatId !== null
@@ -49,32 +34,27 @@ async function findChat(ctx: QueryCtx, id: string): Promise<ChatHit | null> {
   if (chatId) return null;
   const taskId = ctx.db.normalizeId("agentTasks", id);
   if (taskId) {
-    const doc = entityVisible(await ctx.db.get(taskId));
+    const doc = await ctx.db.get(taskId);
     return doc ? { kind: "task", doc } : null;
   }
   const projectId = ctx.db.normalizeId("projects", id);
   if (projectId) {
-    const doc = entityVisible(await ctx.db.get(projectId));
+    const doc = await ctx.db.get(projectId);
     return doc ? { kind: "project", doc } : null;
   }
   return null;
 }
 
-/**
- * The `pendingQuestions.entityId` values one named chat covers. A session's
- * questions are keyed by its chats, so naming the session fans out to them.
- */
 async function questionEntityIds(
   ctx: QueryCtx,
   entityId: string,
 ): Promise<string[]> {
   const sessionId = ctx.db.normalizeId("sessions", entityId);
   if (!sessionId) return [entityId];
-  const chats = await listSessionChats(ctx.db, sessionId);
-  return chats.map((chat) => String(chat._id));
+  const chat = await findMainChat(ctx.db, sessionId);
+  return chat ? [String(chat._id)] : [];
 }
 
-/** A chat's repo. A project's child task inherits its project's repo. */
 async function chatRepoId(
   ctx: QueryCtx,
   hit: ChatHit,
@@ -136,7 +116,6 @@ export const listPendingQuestionsForUser = internalQuery({
       rows = await ctx.db.query("pendingQuestions").take(PENDING_SCAN_LIMIT);
     }
 
-    // Each row resolves its chat and repo on its own; the sort below fixes order.
     const result = [];
     const resolved = await Promise.all(
       rows.map(async (row) => {
@@ -179,8 +158,10 @@ export const listPendingQuestionsForUser = internalQuery({
  * any, was already resolved and access-checked by the MCP tool; it is
  * re-normalised here so a bad id links nothing rather than throwing.
  *
- * Urgency follows the inbox's own semantics: `normal` rides the daily digest,
- * `low` stays in the inbox only (no digest, no toast or chime).
+ * Urgency is the modifier on the routing table
+ * (`@eva/shared/notificationRouting`): `normal` rides the daily digest, `low`
+ * stays in the inbox only (no digest, no toast or chime). With a chat it is a
+ * Needs you question.
  */
 export const notifyUserFromAgent = internalMutation({
   args: {
@@ -230,14 +211,13 @@ export const notifyUserFromAgent = internalMutation({
       }
     }
 
-    const notificationId = await createNotification(ctx, {
+    return await createNotification(ctx, {
       userId,
       type: "system",
       title: args.title,
       message: args.message,
+      urgency: args.urgency,
       ...link,
     });
-    await ctx.db.patch(notificationId, { urgency: args.urgency });
-    return notificationId;
   },
 });

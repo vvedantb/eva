@@ -7,7 +7,7 @@ import {
 } from "@vvedantb/ui";
 import type { Id } from "@eva/backend";
 import { IconDots } from "@tabler/icons-react";
-import { ProjectContextUsage } from "@/lib/components/context-usage";
+import { ProjectChatUsageLimits } from "@/lib/components/projects/ProjectSandboxChatPanel";
 import { SandboxStartStopButton } from "@/lib/components/sandbox/SandboxStartStopButton";
 import { PrMergeConfetti } from "@/lib/components/celebration/PrMergeConfetti";
 import { useNavigate } from "@tanstack/react-router";
@@ -18,21 +18,31 @@ import { ProjectCardMenuItems } from "@/lib/components/projects/_components/Proj
 import { useProjectMenu } from "@/lib/components/projects/_components/useProjectMenu";
 import { useRecapChat } from "@/lib/components/chat/useRecapChat";
 import { RecapChatMenuItem } from "@/lib/components/chat/RecapChatMenuItem";
-import { ProjectDeleteDialog } from "./ProjectDeleteDialog";
-import { useProjectDelete } from "./useProjectDelete";
+import { ArchivedLabel } from "@/lib/components/ArchivedLabel";
+import { useChatTurnOpen } from "@/lib/components/chat/useChatTurnOpen";
+import { useTaskDetail } from "@/lib/components/tasks/useTaskDetail";
+import { PROJECT_TASK_ROUTING } from "@/lib/components/tasks/useTaskDetailControls";
+import { ProjectArchiveDialog } from "./ProjectArchiveDialog";
+import { useProjectArchive } from "./useProjectArchive";
 import type {
   ProjectDetailProject,
   ProjectSandboxState,
 } from "./projectDetailHelpers";
+
+/** The chat the coordinator view shows: Eva's, an open task tab's, or a task tab still loading. */
+export type ProjectShownChat =
+  | { kind: "eva" }
+  | { kind: "task"; taskId: Id<"agentTasks"> }
+  | { kind: "loading" };
 
 interface ProjectDetailHeaderActionsProps {
   projectId: Id<"projects">;
   project: ProjectDetailProject;
   repoId: Id<"githubRepos">;
   sandbox: ProjectSandboxState;
-  /** The project's main chat, once it exists: Recap chat recaps it. */
   chatId: Id<"sessionChats"> | undefined;
   chatTurnOpen: boolean | undefined;
+  shownChat: ProjectShownChat;
 }
 
 export function ProjectDetailHeaderActions({
@@ -42,6 +52,7 @@ export function ProjectDetailHeaderActions({
   sandbox,
   chatId,
   chatTurnOpen,
+  shownChat,
 }: ProjectDetailHeaderActionsProps) {
   const {
     isSandboxActive,
@@ -55,8 +66,8 @@ export function ProjectDetailHeaderActions({
   const navigate = useNavigate();
   const projectsPath = `${basePath}/projects`;
   const segment = entityPathSegment(project);
-  // Deleted: this page has nothing left to show.
-  const projectDelete = useProjectDelete(repoId, () => {
+  const isArchived = project.archivedAt !== undefined;
+  const projectArchive = useProjectArchive(repoId, () => {
     void navigate({ to: toInternalRepoHref(projectsPath) });
   });
   const projectMenu = useProjectMenu({
@@ -66,17 +77,20 @@ export function ProjectDetailHeaderActions({
     projectLead: project.projectLead,
     href: segment ? `${projectsPath}/${segment}` : undefined,
     branchName: project.branchName,
-    onDelete: () => projectDelete.requestSingle(projectId, project.title),
+    archived: isArchived,
+    onArchive: () => projectArchive.requestSingle(projectId, project.title),
   });
 
   return (
     <div className="flex max-sm:min-w-0 flex-col items-end gap-1">
       <div className="flex max-sm:flex-wrap items-center max-sm:justify-end gap-1.5 sm:gap-2">
+        {isArchived ? <ArchivedLabel /> : null}
         <PrMergeConfetti owner={{ kind: "project", projectId }} />
-        {/* The controls share the chat header track. Tasks start through
-            Approve and the project scheduler, so there is no build button. */}
         <div className={CHAT_HEADER_ACTIONS_CLASS}>
-          <ProjectContextUsage repoId={repoId} projectId={projectId} />
+          <ProjectChatUsageLimits
+            projectId={projectId}
+            projectSession={sandbox.projectSession}
+          />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="secondary" size="icon-sm" aria-label="More">
@@ -95,29 +109,57 @@ export function ProjectDetailHeaderActions({
               />
             </DropdownMenuContent>
           </DropdownMenu>
-          {/* Siblings of the menu: Radix unmounts menu content on close. */}
           {projectMenu.dialogs}
-          <ProjectDeleteDialog
-            target={projectDelete.target}
-            onClose={projectDelete.close}
-            onConfirm={projectDelete.confirm}
-            isDeleting={projectDelete.isDeleting}
+          <ProjectArchiveDialog
+            target={projectArchive.target}
+            onClose={projectArchive.close}
+            onConfirm={projectArchive.confirm}
+            isArchiving={projectArchive.isArchiving}
           />
-          {/* One control for both directions — see `SandboxStartStopButton`.
-            Inert while a chat turn is in flight. This is the
-            only wake/sleep control now, the sandbox chat header carries
-            usage alone. The coordinator is read-only: no Commit & push. */}
-          <SandboxStartStopButton
-            isActive={isSandboxActive}
-            isToggling={isSandboxStarting || isSandboxStopping}
-            onToggle={(action) => {
-              if (action === "start") void handleStartSandbox();
-              else void handleStopSandbox();
-            }}
-            isAssistantResponding={chatTurnOpen === true}
-          />
+          {isArchived || shownChat.kind === "loading" ? null : shownChat.kind === "task" ? (
+            <ProjectTaskSandboxButton
+              key={shownChat.taskId}
+              taskId={shownChat.taskId}
+            />
+          ) : (
+            <SandboxStartStopButton
+              isActive={isSandboxActive}
+              isToggling={isSandboxStarting || isSandboxStopping}
+              onToggle={(action) => {
+                if (action === "start") void handleStartSandbox();
+                else void handleStopSandbox();
+              }}
+              isAssistantResponding={chatTurnOpen === true}
+            />
+          )}
         </div>
       </div>
     </div>
+  );
+}
+
+function ProjectTaskSandboxButton({ taskId }: { taskId: Id<"agentTasks"> }) {
+  const {
+    isLoading,
+    canStartSandbox,
+    isSandboxActive,
+    isSandboxStarting,
+    isSandboxStopping,
+    taskSession,
+    handleStartSandbox,
+    handleStopSandbox,
+  } = useTaskDetail(taskId, PROJECT_TASK_ROUTING);
+  const turnOpen = useChatTurnOpen(taskSession.owned?.chatId);
+  if (isLoading || !(canStartSandbox || isSandboxActive)) return null;
+  return (
+    <SandboxStartStopButton
+      isActive={isSandboxActive}
+      isToggling={isSandboxStarting || isSandboxStopping}
+      onToggle={(action) => {
+        if (action === "start") void handleStartSandbox();
+        else void handleStopSandbox();
+      }}
+      isAssistantResponding={turnOpen === true}
+    />
   );
 }

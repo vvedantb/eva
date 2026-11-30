@@ -1,4 +1,4 @@
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import type { GitStatus } from "@pierre/trees";
 
 const STATUS_META: Record<GitStatus, { label: string; className: string }> = {
@@ -18,15 +18,15 @@ const STATUS_META: Record<GitStatus, { label: string; className: string }> = {
   },
   renamed: {
     label: "Renamed",
-    className: "border-border bg-muted text-muted-foreground",
+    className: "border-border bg-surface-secondary text-muted-foreground",
   },
   untracked: {
     label: "Untracked",
-    className: "border-border bg-muted text-muted-foreground",
+    className: "border-border bg-surface-secondary text-muted-foreground",
   },
   ignored: {
     label: "Ignored",
-    className: "border-border bg-muted text-muted-foreground",
+    className: "border-border bg-surface-secondary text-muted-foreground",
   },
 };
 
@@ -51,11 +51,6 @@ export function FileStatusChip({ status }: { status: GitStatus }) {
 
 type Block = "added" | "removed" | "neutral";
 
-/**
- * GitHub's five-square change indicator. Squares are proportional once a file
- * has more than five changed lines, and any non-zero side always claims at
- * least one square so a 300/1 change still shows the deletion.
- */
 function diffBlocks(additions: number, deletions: number): Block[] {
   const total = additions + deletions;
   if (total === 0) return Array.from({ length: 5 }, () => "neutral");

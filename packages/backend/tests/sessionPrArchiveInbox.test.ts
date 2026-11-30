@@ -15,7 +15,6 @@ async function fixture() {
   const ids = await t.run(async (ctx) => {
     const ownerUserId = await ctx.db.insert("users", {
       email: "vedant@example.com",
-      emailNotificationsEnabled: true,
     });
     const repoId = await ctx.db.insert("githubRepos", {
       owner: "vvedantb",
@@ -288,7 +287,6 @@ describe("a session holding several pull requests", () => {
         prNumber: 700,
       });
       const session = await t.run(async (ctx) => ctx.db.get(sessionId));
-      // The session's own PR stays the one its chrome links to.
       expect(session?.prUrl).toBe(PR_URL);
       expect(session?.prCount).toBe(2);
     },

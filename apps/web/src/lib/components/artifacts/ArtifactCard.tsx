@@ -1,12 +1,10 @@
-"use client";
-
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { cn } from "@eva/ui";
 import {
+  cn,
   ContextMenu,
   ContextMenuTrigger,
   ContextMenuContent,
@@ -50,9 +48,7 @@ export function ArtifactCard({
   onOpen,
 }: {
   artifact: ArtifactRow;
-  /** `"task"`: only rows a child task made (a project's own tab). */
   showSource?: boolean | "task";
-  /** Sandbox pane: a list row. The global Artifacts page keeps the tile. */
   compact?: boolean;
   onOpen?: (artifactId: string) => void;
 }) {
@@ -178,7 +174,7 @@ export function ArtifactCard({
               <Link
                 to="/artifacts/$artifactId"
                 params={{ artifactId: artifact._id }}
-                className="flex h-full flex-col gap-2 rounded-surface bg-card p-4 transition-colors hover:bg-muted"
+                className="flex h-full flex-col gap-2 rounded-surface bg-card p-4 transition-colors hover:bg-surface-secondary"
               >
                 <div className="flex items-center gap-2">
                   <IconLayoutDashboard

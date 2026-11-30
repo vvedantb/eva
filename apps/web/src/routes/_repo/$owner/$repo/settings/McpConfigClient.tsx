@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -41,8 +39,6 @@ export function McpConfigClient() {
 
   const handleSave = async () => {
     setSaving(true);
-    // Built before the try: React Compiler bails on the whole file when a
-    // logical expression sits inside a try/catch.
     const trimmedPrompt = draft.trim() || undefined;
     try {
       await withMutationToast(
@@ -120,8 +116,7 @@ export function McpConfigClient() {
         }
       >
         {prompt ? (
-          // Nested inside the card, so the prompt steps to the muted tone.
-          <pre className="whitespace-pre-wrap max-sm:wrap-break-word rounded-control border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed text-foreground/80">
+          <pre className="whitespace-pre-wrap max-sm:wrap-break-word rounded-control border border-border bg-surface-secondary/40 p-3 font-mono text-xs leading-relaxed text-foreground/80">
             {prompt}
           </pre>
         ) : (

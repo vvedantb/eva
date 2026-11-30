@@ -1,22 +1,25 @@
-"use client";
-
 import type { FunctionReturnType } from "convex/server";
-import { useMutation } from "convex/react";
-import { api, type Id } from "@eva/backend";
-import { cn } from "@eva/ui";
+import type { api, Id } from "@eva/backend";
 import {
+  cn,
   Badge,
   LIST_ROW_CONTROL_CLASS,
   ListRow,
-  toast,
   RelativeDateTime,
 } from "@vvedantb/ui";
 import {
   IconExternalLink,
   IconEye,
+  IconEyeOff,
   IconGitPullRequest,
 } from "@tabler/icons-react";
-import { prStateLabel } from "@eva/shared";
+import {
+  isLivePrState,
+  prStateLabel,
+  prWatchActionLabel,
+  pullRequestRepoLabel,
+} from "@eva/shared";
+import { useSetPrWatch } from "@/lib/components/pr-menu/useSetPrWatch";
 import { prStateIconClass } from "@/lib/components/prStateIconClass";
 import {
   pullRequestContextFromRow,
@@ -27,16 +30,15 @@ export type ReviewPullRequest = FunctionReturnType<
   typeof api.pullRequests.listForOwner
 >[number];
 
-
 const ROW_ICON_BUTTON_CLASS = cn(
   LIST_ROW_CONTROL_CLASS,
-  "shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground",
+  "shrink-0 rounded-md p-1 text-muted-foreground hover:bg-surface-secondary hover:text-foreground",
 );
 
 /**
  * The Pull requests tab: every PR the session, quick task or project holds —
  * the one Eva opened, each linked repo's, and any the agent opened on a side
- * branch. Picking one points Summary, Timeline and Code at it. Rows reuse the
+ * branch. Rows name their repo once the list spans several. Picking one points Summary, Timeline and Code at it. Rows reuse the
  * sidebar Reviews row's layout (state-coloured icon, title, then number and
  * age) so a PR reads the same in both places. Dragging a row into the
  * composer attaches the PR as context for the next prompt.
@@ -56,9 +58,6 @@ export function PullRequestsTab({
         <IconGitPullRequest className="h-10 w-10 text-muted-foreground/60" />
         <div className="max-w-md space-y-1">
           <p className="text-sm font-medium">No pull request yet</p>
-          <p className="text-sm text-muted-foreground">
-            Once a pull request is opened for this work, it will appear here.
-          </p>
         </div>
       </div>
     );
@@ -71,6 +70,7 @@ export function PullRequestsTab({
           <li key={pr._id}>
             <PullRequestRow
               pr={pr}
+              repoLabel={pullRequestRepoLabel(pr, items)}
               selected={pr._id === selectedId}
               onSelect={() => onSelect(pr._id)}
             />
@@ -83,10 +83,12 @@ export function PullRequestsTab({
 
 function PullRequestRow({
   pr,
+  repoLabel,
   selected,
   onSelect,
 }: {
   pr: ReviewPullRequest;
+  repoLabel: string | undefined;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -127,10 +129,8 @@ function PullRequestRow({
           <div className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
             <span className="shrink-0">#{pr.prNumber}</span>
             <span className="shrink-0">{prStateLabel(pr.state)}</span>
-            {pr.linkedRepo ? (
-              <span className="truncate">
-                {pr.repoOwner}/{pr.repoName}
-              </span>
+            {repoLabel ? (
+              <span className="truncate">{repoLabel}</span>
             ) : null}
             {pr.headBranch ? (
               <span className="truncate font-mono">{pr.headBranch}</span>
@@ -140,7 +140,9 @@ function PullRequestRow({
             </span>
           </div>
         </div>
-        {pr.watching ? <StopWatchButton pr={pr} /> : null}
+        {pr.watching || isLivePrState(pr.state) ? (
+          <WatchToggleButton pr={pr} />
+        ) : null}
         <a
           href={pr.prUrl}
           target="_blank"
@@ -156,25 +158,19 @@ function PullRequestRow({
   );
 }
 
-/**
- * Shown while the agent watches the PR (`watch_pull_request`): checks,
- * reviews and conflicts wake its chat. Clicking stops the watch.
- */
-function StopWatchButton({ pr }: { pr: ReviewPullRequest }) {
-  const stopWatch = useMutation(api.pullRequests.stopWatch);
+function WatchToggleButton({ pr }: { pr: ReviewPullRequest }) {
+  const setPrWatch = useSetPrWatch();
+  const label = `${prWatchActionLabel(pr.watching)} #${pr.prNumber}`;
   return (
     <button
       type="button"
-      onClick={() => {
-        stopWatch({ pullRequestId: pr._id }).catch(() => {
-          toast.error("Could not stop watching this pull request");
-        });
-      }}
-      aria-label={`Stop watching #${pr.prNumber}`}
-      title="The agent is watching this PR for checks, reviews and conflicts. Click to stop."
+      onClick={() => setPrWatch(pr._id, !pr.watching)}
+      aria-label={label}
+      aria-pressed={pr.watching}
+      title={label}
       className={ROW_ICON_BUTTON_CLASS}
     >
-      <IconEye size={14} />
+      {pr.watching ? <IconEye size={14} /> : <IconEyeOff size={14} />}
     </button>
   );
 }

@@ -1,18 +1,16 @@
-"use client";
-
+import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
 import { IconPencil } from "@tabler/icons-react";
 import {
+  cn,
   AutomationIcon,
   IconEva,
   InboxArrowIcon,
   SearchIcon,
-  SidebarToggleIcon,
   TerminalIcon,
   ContextMenu,
   ContextMenuContent,
@@ -27,19 +25,30 @@ import {
   CORNER_BADGE_CLASS,
   UnreadCornerBadge,
   Sidebar,
-  shellDockTileProps,
 } from "@vvedantb/ui";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { RepoLabelDialog } from "@/lib/components/RepoLabelDialog";
 import { RailAppHotkeys } from "@/lib/components/sidebar/RailAppHotkeys";
+import { RailMentionsHoverCard } from "@/lib/components/sidebar/RailMentionsHoverCard";
 import { RailSettingsMenu } from "@/lib/components/sidebar/RailSettingsMenu";
 import { SidebarUserMenu } from "@/lib/components/sidebar/SidebarUserMenu";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useSearch } from "@/lib/contexts/SearchContext";
 import { isHomePath } from "@/lib/components/sidebar/homePaths";
+import { RAIL_SECTION_TILES } from "@/lib/components/sidebar/railSections";
+import { useStandupStatuses } from "@/lib/components/today/useAppStandups";
+import {
+  isSettingsPath,
+  railSectionFromPath,
+} from "@/lib/components/sidebar/sidebarPanelState";
+
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
-import { repoSectionFromPath, repoSectionHref } from "@/lib/utils/repoUrl";
+import {
+  appSettingsHref,
+  repoSectionFromPath,
+  repoSectionHref,
+} from "@/lib/utils/repoUrl";
 import { repoTileColor } from "@/lib/utils/repoTileColor";
 import {
   appLeafName,
@@ -59,7 +68,6 @@ interface RepoRailProps {
   showSearch?: boolean;
 }
 
-/** Whether a repo row (root repo or monorepo app) matches the active URL. */
 function isRowActive(
   row: RepoWithLogo,
   owner: string | null,
@@ -73,17 +81,22 @@ function isRowActive(
   return appName === undefined;
 }
 
-/**
- * Cut-out tone for the solid active rail icons: the active pill's fill
- * (`bg-segment`, eva's `--segment-active`), so the cut-out reads as a hole in the icon.
- */
 const CUTOUT_COLOR = "var(--segment)";
+const INBOX_HAS_SIDEBAR_PANEL = false;
 
-/** Green: something is running right now (sessions, sandboxes). */
 const RAIL_BADGE_LIVE_CLASS = cn(CORNER_BADGE_CLASS, "bg-success text-white");
 
-function InboxUnreadBadge() {
-  return <UnreadCornerBadge count={useQuery(api.notifications.countUnread)} />;
+function InboxNeedsYouBadge() {
+  return <UnreadCornerBadge count={useQuery(api.needsYou.list, {})?.length} />;
+}
+
+function TodayUnreadBadge() {
+  const repos = useQuery(api.githubRepos.list, {});
+  const statusOf = useStandupStatuses((repos ?? []).map((repo) => repo._id));
+  const unreadApps = (repos ?? []).filter(
+    (repo) => (statusOf(repo._id)?.unreadAt ?? null) !== null,
+  ).length;
+  return <UnreadCornerBadge count={unreadApps} />;
 }
 
 function AutomationsUnreadBadge() {
@@ -115,7 +128,8 @@ function RepoRailLiveData(props: RepoRailProps) {
 
 /**
  * Far-left icon rail: global destinations (Eva, Inbox, Sessions), then repos,
- * then Automations / collapse / search / account / settings at the bottom.
+ * then the cross-repo Documents / Reviews / Testing Arena, then Automations /
+ * search / account / settings at the bottom.
  * Teams and Artifacts live in the workspace sidebar behind the Eva tile;
  * Testing (dev) lives in the Settings sidebar. The gear goes straight to the
  * first Settings route (Theme).
@@ -159,47 +173,43 @@ function RepoRailView({
   activeSessionCount,
   activeSandboxCounts,
 }: RepoRailViewProps) {
-  const { collapsed, setCollapsed, setSessionsNavMode } = useSidebar();
+  const { setSessionsNavMode } = useSidebar();
+  const sessionsUseTabs = useChromeSessionTabsActive("/sessions");
   const { openSearch } = useSearch();
   const simpleView = useSimpleView();
-  // The Eva tile owns the home panel (Codebases / Teams / Artifacts),
-  // so it stays lit on any of those routes.
   const homeActive =
     pathname === "/" || pathname.startsWith("/setup") || isHomePath(pathname);
   const inboxActive = pathname === "/inbox" || pathname.startsWith("/inbox/");
   const pathParts = pathname.split("/").filter(Boolean);
   const onRepoSessionsPath =
     pathParts.includes("sessions") && pathParts[0] !== "sessions";
-  // Deep session links always belong to the root Sessions rail entry (no
-  // per-app sessions sidebar), so highlight Sessions whenever the path is one.
   const sessionsActive =
     pathname === "/sessions" ||
     pathname.startsWith("/sessions/") ||
     onRepoSessionsPath;
-  // Deep automation links belong to the root Automations rail entry too.
   const automationsActive =
     pathname === "/automations" ||
     pathname.startsWith("/automations/") ||
     (pathParts.includes("automations") && pathParts[0] !== "automations");
+  const railSection = railSectionFromPath(pathname);
+  const onSettings = isSettingsPath(pathname);
+  const settingsApp =
+    repos.find((row) =>
+      isRowActive(row, currentOwner, currentName, currentAppName),
+    ) ?? repos[0];
   const sessionsLabel = countLabel(activeSessionCount);
   const [renameRepo, setRenameRepo] = useState<RepoWithLogo | null>(null);
-  // Carry the section (Quick Tasks, Projects, …) across an app switch, but not
-  // the entity below it: task 204 belongs to the app you are leaving.
   const currentSection = repoSectionFromPath(pathname);
-  // Plain `string`, not a template-literal type: `<Link to>` is a union of
-  // known route paths and rejects the narrowed form.
   const railHref = (row: RepoWithLogo): string =>
     repoSectionHref(row.owner, row.name, row.rootDirectory, currentSection);
 
   return (
-    <Sidebar.Rail>
+    <Sidebar.Rail data-sidebar-rail="">
       <RailAppHotkeys
         repos={repos}
         section={currentSection}
         onNavigate={onNavigate}
       />
-      {/* Three package rail groups: a shared trough each, with one pill that
-          slides to the active tile. The gaps divide them, so there are no rules. */}
       <Sidebar.RailHeader>
         <Sidebar.RailGroup>
           <Sidebar.RailItem
@@ -209,24 +219,30 @@ function RepoRailView({
             active={homeActive}
           >
             <Link to="/home" onClick={onNavigate}>
-              {/* The package app glyph at the rail icon size (22): no disc, so
-                  the group's pill shows behind it when Home is active. */}
               <IconEva size={22} className="shrink-0" />
             </Link>
           </Sidebar.RailItem>
-          <Sidebar.RailItem asChild label="Inbox" active={inboxActive}>
-            <Link to="/inbox" onClick={onNavigate}>
-              <InboxArrowIcon
-                size={22}
-                active={inboxActive}
-                cutoutColor={CUTOUT_COLOR}
-                className="shrink-0"
-              />
-              <ErrorBoundary>
-                <InboxUnreadBadge />
-              </ErrorBoundary>
-            </Link>
-          </Sidebar.RailItem>
+          <RailMentionsHoverCard onNavigate={onNavigate}>
+            <Sidebar.RailItem
+              asChild
+              label="Inbox"
+              showTooltip={false}
+              active={inboxActive}
+              peek={INBOX_HAS_SIDEBAR_PANEL}
+            >
+              <Link to="/inbox" onClick={onNavigate}>
+                <InboxArrowIcon
+                  size={22}
+                  active={inboxActive}
+                  cutoutColor={CUTOUT_COLOR}
+                  className="shrink-0"
+                />
+                <ErrorBoundary>
+                  <InboxNeedsYouBadge />
+                </ErrorBoundary>
+              </Link>
+            </Sidebar.RailItem>
+          </RailMentionsHoverCard>
           <Sidebar.RailItem
             asChild
             label={
@@ -234,6 +250,7 @@ function RepoRailView({
             }
             tooltip={sessionsLabel ? `Sessions (${sessionsLabel})` : "Sessions"}
             active={sessionsActive}
+            peek={!sessionsUseTabs}
           >
             <Link
               to="/sessions"
@@ -254,28 +271,20 @@ function RepoRailView({
               />
             </Link>
           </Sidebar.RailItem>
-          {/* Manager Ave used to sit here. It now lives in the floating launcher
-            (`AveLauncherProvider`), which owns the orchestrator query too. */}
         </Sidebar.RailGroup>
       </Sidebar.RailHeader>
-      {/* Drawer below `md`: keep a scroll here off the page behind.
-          `justify-center-safe` centres the repo group, but a list taller than
-          the rail starts at the top so its first tiles stay reachable. */}
       <Sidebar.RailBody className="scrollbar scroll-fade justify-center-safe max-md:overscroll-y-contain">
         {repos.length === 0 ? null : (
           <Sidebar.RailGroup>
             {repos.map((row, index) => {
               const displayName = repoDisplayLabel(row);
-              // Mirrors RailAppHotkeys: only the first nine tiles get a slot.
               const hotkeySlot = index < 9 ? index + 1 : null;
-              // While the global Sessions destination is highlighted, don't also
-              // light up a repo tile — the rail should show one active target.
               const active =
                 !sessionsActive &&
                 !automationsActive &&
+                railSection === null &&
+                !onSettings &&
                 isRowActive(row, currentOwner, currentName, currentAppName);
-              // Simple view hides keycap hints and the GitHub `owner/repo`
-              // identifier; the hotkeys themselves still work.
               const tooltip = simpleView
                 ? displayName
                 : `${displayName} · ${row.owner}/${row.name}`;
@@ -287,7 +296,6 @@ function RepoRailView({
 
               return (
                 <ContextMenu key={row._id}>
-                  {/* Eva's tooltip, not the tile's: it shows the hotkey keycap. */}
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <ContextMenuTrigger asChild>
@@ -302,7 +310,6 @@ function RepoRailView({
                                 } active`
                           }
                           active={active}
-                          // Idle app logos sit further back than the icon tiles.
                           className={active ? undefined : "opacity-50"}
                         >
                           <Link to={railHref(row)} onClick={onNavigate}>
@@ -364,6 +371,32 @@ function RepoRailView({
       ) : null}
       <Sidebar.RailFooter>
         <Sidebar.RailGroup>
+          {RAIL_SECTION_TILES.filter(
+            (tile) => tile.inSimpleView || !simpleView,
+          ).map((tile) => {
+            const active =
+              railSection === tile.section ||
+              pathname === `/${tile.section}`;
+            return (
+              <Sidebar.RailItem
+                key={tile.section}
+                asChild
+                label={tile.label}
+                active={active}
+              >
+                <Link to={`/${tile.section}`} onClick={onNavigate}>
+                  <tile.icon size={22} className="shrink-0" />
+                  {tile.section === "today" ? (
+                    <ErrorBoundary>
+                      <TodayUnreadBadge />
+                    </ErrorBoundary>
+                  ) : null}
+                </Link>
+              </Sidebar.RailItem>
+            );
+          })}
+        </Sidebar.RailGroup>
+        <Sidebar.RailGroup>
           {simpleView ? null : (
             <Sidebar.RailItem
               asChild
@@ -383,18 +416,6 @@ function RepoRailView({
               </Link>
             </Sidebar.RailItem>
           )}
-          <Sidebar.RailItem
-            {...shellDockTileProps}
-            label={collapsed ? "Show sidebar" : "Hide sidebar"}
-            onClick={() => setCollapsed(!collapsed)}
-          >
-            <SidebarToggleIcon
-              size={22}
-              collapsed={collapsed}
-              className="shrink-0"
-            />
-          </Sidebar.RailItem>
-          {/* Eva's tooltip, not the tile's: it shows the shortcut keycap. */}
           <Tooltip>
             <TooltipTrigger asChild>
               <Sidebar.RailItem
@@ -411,7 +432,15 @@ function RepoRailView({
             </TooltipContent>
           </Tooltip>
           <SidebarUserMenu name={userName} showSearch={showSearch} />
-          <RailSettingsMenu onNavigate={onNavigate} />
+          <RailSettingsMenu
+            href={
+              simpleView || settingsApp === undefined
+                ? undefined
+                : appSettingsHref(settingsApp)
+            }
+            active={onSettings}
+            onNavigate={onNavigate}
+          />
         </Sidebar.RailGroup>
       </Sidebar.RailFooter>
     </Sidebar.Rail>

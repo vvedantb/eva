@@ -1,10 +1,10 @@
-"use client";
-
+import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
 import { api } from "@eva/backend";
 import { patchLoadedQuery } from "@vvedantb/server";
 import {
+  SearchInput,
   Spinner,
   Switch,
   SettingsToggleRow,
@@ -29,7 +29,6 @@ interface FlagGroup {
   flags: FlagRow[];
 }
 
-/** Every flag, once, in the section it shows under. */
 const FLAG_GROUPS: FlagGroup[] = [
   {
     title: "Appearance",
@@ -38,7 +37,7 @@ const FLAG_GROUPS: FlagGroup[] = [
         key: "disablePageMotion",
         title: "Disable page animations",
         description:
-          "Skip page and list enters, chart draws, and panel motion. Hover marquees, loading UI, the composer beam, and the sessions sidebar working indicator stay on.",
+          "Make every animation and transition instant. Spinners, pulses and shimmers stay on.",
       },
       {
         key: "sessionTabs",
@@ -57,6 +56,18 @@ const FLAG_GROUPS: FlagGroup[] = [
         title: "Claude-style activity steps",
         description:
           "Keep a reply's activity steps open in chat after the agent finishes, instead of folding them under Worked for. Text the agent writes between tool runs shows in order, between the steps (new turns only).",
+      },
+      {
+        key: "workspaceTabs",
+        title: "Editor, Computer and Files tabs",
+        description:
+          "Show the code editor, the sandbox desktop and the file viewer in the sandbox panel.",
+      },
+      {
+        key: "popOutPreview",
+        title: "Pop out preview",
+        description:
+          "Show a button in the preview toolbar that floats the preview in a mini player.",
       },
       {
         key: "simpleView",
@@ -98,6 +109,12 @@ const FLAG_GROUPS: FlagGroup[] = [
         title: "Skill suggestions",
         description:
           "Suggest a / skill that fits your message while you type. Chips appear above the composer; tap one to add it.",
+      },
+      {
+        key: "viewPrsChip",
+        title: "View PRs chip",
+        description:
+          "Show a chip above the composer when the chat has pull requests. Tap it to open one.",
       },
     ],
   },
@@ -157,12 +174,6 @@ const FLAG_GROUPS: FlagGroup[] = [
           "Open a pull request on GitHub in a new tab when you click it in the Reviews sidebar, instead of the review view in Eva. Cmd or Ctrl-click still opens it in Eva.",
       },
       {
-        key: "prWatch",
-        title: "Pull request watch",
-        description:
-          "Let the agent watch its pull requests. Eva wakes the chat when checks fail or pass, a reviewer comments, or the branch conflicts.",
-      },
-      {
         key: "viewVercelDeployment",
         title: "View Vercel Deployment",
         description:
@@ -172,7 +183,6 @@ const FLAG_GROUPS: FlagGroup[] = [
   },
 ];
 
-/** Each group's first row index, so the enter stagger flows down the page. */
 const GROUP_START_INDEX = FLAG_GROUPS.map((_, groupIndex) =>
   FLAG_GROUPS.slice(0, groupIndex).reduce(
     (count, group) => count + group.flags.length,
@@ -187,6 +197,7 @@ const pageDescription = (
 );
 
 export function ExperimentalSettingsClient() {
+  const [search, setSearch] = useState("");
   const flags = useQuery(api.auth.getExperimentalFlags);
   const setFlag = useMutation(
     api.auth.setExperimentalFlag,
@@ -216,16 +227,41 @@ export function ExperimentalSettingsClient() {
     );
   }
 
+  const needle = search.trim().toLowerCase();
+  const matches = (flag: FlagRow) =>
+    flag.title.toLowerCase().includes(needle) ||
+    flag.description.toLowerCase().includes(needle);
+  const visibleGroups = FLAG_GROUPS.map((group, groupIndex) => ({
+    group,
+    groupIndex,
+    flags: group.flags.filter(matches),
+  })).filter(({ flags: groupFlags }) => groupFlags.length > 0);
+
   return (
     <SettingsPage title="Experimental">
       {pageDescription}
-      {FLAG_GROUPS.map((group, groupIndex) => (
+      <div className="px-4">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          onClear={() => setSearch("")}
+          placeholder="Search experimental features"
+          className="w-full max-w-none"
+          inputClassName="h-9 rounded-lg text-sm"
+        />
+      </div>
+      {visibleGroups.length === 0 && (
+        <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+          No features match "{search.trim()}".
+        </p>
+      )}
+      {visibleGroups.map(({ group, groupIndex, flags: groupFlags }) => (
         <SettingsSection
           key={group.title}
           title={group.title}
           bodyVariant="list"
         >
-          {group.flags.map((flag, flagIndex) => (
+          {groupFlags.map((flag, flagIndex) => (
             <ListEnter
               key={flag.key}
               index={GROUP_START_INDEX[groupIndex] + flagIndex}

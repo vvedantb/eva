@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import {
   DropdownMenu,
@@ -16,7 +14,7 @@ import {
   railTileClass,
   railTileStateClass,
 } from "@vvedantb/ui";
-import { useClerk } from "@clerk/clerk-react";
+import { useClerk } from "@clerk/react";
 import { UserInitials } from "@eva/shared/user-initials";
 import {
   IconUserCog,
@@ -31,7 +29,6 @@ import { useSearch } from "@/lib/contexts/SearchContext";
 
 interface SidebarUserMenuProps {
   name: string;
-  /** Search only does anything on repo routes, so the item is gated. */
   showSearch?: boolean;
 }
 

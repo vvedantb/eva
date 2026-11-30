@@ -1,9 +1,6 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { m, type Variants } from "motion/react";
-import { cn } from "@eva/ui";
-import { motionEase } from "@vvedantb/ui";
+import { cn, motionEase } from "@vvedantb/ui";
 
 /**
  * Tone-only card used by every grid on the page. Hierarchy comes from the
@@ -120,33 +117,5 @@ export function LandingSectionHeading({
         {intro}
       </p>
     </div>
-  );
-}
-
-/**
- * Capabilities as one quiet mono line rather than a row of pills. Every item
- * carries its own dot, so a wrapped line never starts with a stray separator.
- */
-export function LandingCapabilityLine({
-  items,
-  className,
-}: {
-  items: readonly string[];
-  className?: string;
-}) {
-  return (
-    <ul
-      className={cn(
-        "flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-xs text-muted-foreground",
-        className,
-      )}
-    >
-      {items.map((item) => (
-        <li key={item} className="flex items-center gap-2">
-          <span aria-hidden className="size-1 rounded-full bg-primary/50" />
-          {item}
-        </li>
-      ))}
-    </ul>
   );
 }

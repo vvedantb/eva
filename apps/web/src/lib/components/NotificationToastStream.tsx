@@ -1,5 +1,3 @@
-﻿"use client";
-
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
@@ -30,11 +28,14 @@ import {
   isDesktopNotificationsEnabled,
   showDesktopNotification,
 } from "@/lib/components/notifications/desktopNotifications";
+import {
+  isAwaitingRouting,
+  notificationToasts,
+} from "@eva/shared/notificationRouting";
 
 const TOAST_LIMIT = 4;
 const TOAST_TTL_MS = 9000;
 
-/** Matches `--motion-base` / `--motion-ease-out` in globals.css. */
 const TOAST_DURATION_S = 0.22;
 
 type ToastEntry = {
@@ -42,22 +43,7 @@ type ToastEntry = {
   expiresAt: number;
 };
 
-/**
- * Whether a notification has finished arriving. A mention is written to the
- * inbox before routing has judged it, and its urgency decides whether it
- * announces itself at all — so an unrouted mention is held back rather than
- * toasted on the guess that it matters. Routing lands seconds later and the
- * row arrives properly then. Every other type is complete on insert.
- */
-function hasArrived(notification: Notification): boolean {
-  return !(
-    notification.type === "mention" && notification.urgency === undefined
-  );
-}
-
 export function NotificationToastStream() {
-  // `{}` is the unarchived inbox: `notifications.list` now takes an `archived`
-  // flag, and toasts only ever announce live notifications.
   const notifications = useQuery(api.notifications.list, {});
   const flags = useQuery(api.auth.getExperimentalFlags);
   const isBellEnabled = flags?.notificationBell === true;
@@ -87,8 +73,6 @@ export function NotificationToastStream() {
     }
     dismissToast(notification._id);
     if (notification.href && isInternalAppHref(notification.href)) {
-      // Same treatment as the inbox: the `repo--app` rewrite plus the search
-      // split the router needs to see a comment anchor at all.
       navigate(hrefToNavigateOptions(notification.href));
       return;
     }
@@ -99,7 +83,9 @@ export function NotificationToastStream() {
     if (!notifications) {
       return;
     }
-    const arrived = notifications.filter(hasArrived);
+    const arrived = notifications.filter(
+      (notification) => !isAwaitingRouting(notification),
+    );
     const currentIds = new Set(arrived.map((notification) => notification._id));
     const seenNotificationIds = seenNotificationIdsRef.current;
     if (!seenNotificationIds) {
@@ -112,25 +98,15 @@ export function NotificationToastStream() {
     );
     seenNotificationIdsRef.current = currentIds;
 
-    // Routing judged these incidental, so they are inbox-only: seen (they will
-    // not toast later) but never announced.
-    const announced = newlyArrived.filter(
-      (notification) => notification.urgency !== "low",
-    );
+    const announced = newlyArrived.filter(notificationToasts);
     if (announced.length === 0) {
       return;
     }
 
-    // One bell per batch (behind the `notificationBell` flag), however many
-    // landed together, and only for unread arrivals. `list` returns the newest 100, so pruning an old notification
-    // pulls the next one into the window and it reads as newly arrived — but
-    // anything resurfacing that way is long since read.
     if (isBellEnabled && announced.some((notification) => !notification.read)) {
       playNotificationBell();
     }
 
-    // The in-app toast is enough while Eva is focused; otherwise also raise an
-    // OS pop-up so it reaches someone working in another app.
     if (!document.hasFocus() && isDesktopNotificationsEnabled()) {
       for (const notification of announced) {
         if (notification.read) continue;
@@ -162,7 +138,6 @@ export function NotificationToastStream() {
       }
       return next.slice(0, TOAST_LIMIT);
     });
-    // Re-running on a flag flip is harmless: nothing is newly arrived then.
   }, [notifications, isBellEnabled]);
 
   useEffect(() => {
@@ -180,7 +155,6 @@ export function NotificationToastStream() {
     return () => window.clearTimeout(timeoutId);
   }, [toasts]);
 
-  // Keep the fixed host mounted so AnimatePresence can play exit animations.
   const toastTransition = { duration: TOAST_DURATION_S, ease: motionEase };
   const toastEnter = { opacity: 0, y: -8 };
   const toastRest = { opacity: 1, y: 0 };
@@ -196,8 +170,6 @@ export function NotificationToastStream() {
         {toasts.map((entry) => {
           const notification = entry.notification;
           const config = getNotificationAppearance(notification);
-          // Same two-line split as the inbox row, so a toast and the row it
-          // becomes read the same way.
           const { subject, event } = splitNotificationTitle(notification);
           return (
             <m.div

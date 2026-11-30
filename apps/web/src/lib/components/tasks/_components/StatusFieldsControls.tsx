@@ -1,7 +1,5 @@
-"use client";
-
 import type { ReactMutation } from "convex/react";
-import type { api, Doc, Id, normalizeAIModel } from "@eva/backend";
+import type { api, Id } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import {
   Select,
@@ -25,7 +23,7 @@ import {
   IconInfoCircle,
   IconBrandVercelFilled,
 } from "@tabler/icons-react";
-import { getUserInitials, storedRunTraits, toRunTraitArgs } from "@eva/shared";
+import { getUserInitials } from "@eva/shared";
 import { UserInitials } from "@eva/shared/user-initials";
 import { Facehash } from "facehash";
 import {
@@ -40,7 +38,6 @@ import {
   type Priority,
 } from "@/lib/components/priority/priorityMeta";
 import { BranchSelect } from "@/lib/components/BranchSelect";
-import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
 import {
   FIELD_ROW_CLASS,
   FIELD_TEXT_CLASS,
@@ -54,17 +51,13 @@ import {
   NO_PRIORITY_VALUE,
   UNASSIGNED_VALUE,
 } from "./task-detail-constants";
-import type {
-  useAvailableAiModels,
-  useTaskOwnerProviderAccounts,
-} from "@/lib/hooks/useAvailableAiModels";
 
-type RunDoc = NonNullable<
-  FunctionReturnType<typeof api.agentRuns.listByTask>
->[number];
+/** The task branch's latest deployment (`agentTasks.getRunFacts`). */
+export type TaskDeploymentStatus = NonNullable<
+  FunctionReturnType<typeof api.agentTasks.getRunFacts>
+>["deploymentStatus"];
 type Users = FunctionReturnType<typeof api.users.listAll> | undefined;
 type ProjectOptions = FunctionReturnType<typeof api.projects.list>;
-type TaskDoc = Doc<"agentTasks"> | undefined;
 type UpdateTask = ReactMutation<typeof api.agentTasks.update>;
 type UpdateStatus = ReactMutation<typeof api.agentTasks.updateStatus>;
 
@@ -94,13 +87,16 @@ export function StatusSelectField({
   taskId,
   status,
   updateStatus,
+  disabled,
 }: {
   taskId: Id<"agentTasks">;
   status: TaskStatus | undefined;
   updateStatus: UpdateStatus;
+  disabled: boolean;
 }) {
   return (
     <Select
+      disabled={disabled}
       value={status ?? ""}
       onValueChange={(val) => {
         const matched = TASK_STATUSES.find((s) => s === val);
@@ -139,13 +135,16 @@ export function PrioritySelectField({
   taskId,
   priority,
   updateTask,
+  disabled,
 }: {
   taskId: Id<"agentTasks">;
   priority: Priority | undefined;
   updateTask: UpdateTask;
+  disabled: boolean;
 }) {
   return (
     <Select
+      disabled={disabled}
       value={priority ?? NO_PRIORITY_VALUE}
       onValueChange={(val) => {
         if (val === NO_PRIORITY_VALUE) {
@@ -196,11 +195,13 @@ export function ReviewerSelectField({
   assignedTo,
   users,
   updateTask,
+  disabled,
 }: {
   taskId: Id<"agentTasks">;
   assignedTo: Id<"users"> | undefined;
   users: Users;
   updateTask: UpdateTask;
+  disabled: boolean;
 }) {
   const assignedUser = assignedTo
     ? users?.find((u) => u._id === assignedTo)
@@ -212,6 +213,7 @@ export function ReviewerSelectField({
 
   return (
     <Select
+      disabled={disabled}
       value={assignedTo ?? UNASSIGNED_VALUE}
       onValueChange={(val) => {
         if (val === UNASSIGNED_VALUE) {
@@ -267,82 +269,18 @@ export function ReviewerSelectField({
   );
 }
 
-export function ModelField({
-  taskId,
-  task,
-  currentModel,
-  modelOptions,
-  accounts,
-  resolveAccountId,
-  modelLockReason,
-  isOwner,
-  updateTask,
-}: {
-  taskId: Id<"agentTasks">;
-  task: TaskDoc;
-  currentModel: ReturnType<typeof normalizeAIModel>;
-  modelOptions: ReturnType<typeof useAvailableAiModels>["options"];
-  accounts: ReturnType<typeof useTaskOwnerProviderAccounts>["options"];
-  resolveAccountId: ReturnType<
-    typeof useTaskOwnerProviderAccounts
-  >["resolveId"];
-  modelLockReason: string | undefined;
-  isOwner: boolean;
-  updateTask: UpdateTask;
-}) {
-  return (
-    <div className={FIELD_ROW_CLASS}>
-      <ModelSelectWithTraits
-        value={currentModel}
-        options={modelOptions}
-        onValueChange={() => undefined}
-        accounts={accounts}
-        accountId={task?.providerAccountId ?? null}
-        onSelectionChange={(nextModel, nextAccountId) => {
-          if (modelLockReason) return;
-          if (isOwner) {
-            updateTask({
-              id: taskId,
-              model: nextModel,
-              providerAccountId: resolveAccountId(nextAccountId) ?? null,
-            });
-            return;
-          }
-          updateTask({ id: taskId, model: nextModel });
-        }}
-        canSelectTeamWhilePersonal={isOwner}
-        disabled={modelLockReason !== undefined}
-        traits={storedRunTraits(task)}
-        onTraitsChange={(partial) =>
-          updateTask({ id: taskId, ...toRunTraitArgs(partial) })
-        }
-        className={`px-0 ${FIELD_TEXT_CLASS}`}
-      />
-      {modelLockReason ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <IconInfoCircle
-              size={12}
-              className="cursor-help text-muted-foreground"
-            />
-          </TooltipTrigger>
-          <TooltipContent>{modelLockReason}</TooltipContent>
-        </Tooltip>
-      ) : null}
-    </div>
-  );
-}
-
 export function BaseBranchRow({
   taskId,
   hasProject,
   status,
   baseBranch,
   updateTask,
+  disabled,
 }: {
   taskId: Id<"agentTasks">;
   hasProject: boolean;
   status: TaskStatus | undefined;
+  disabled: boolean;
   baseBranch: string;
   updateTask: UpdateTask;
 }) {
@@ -359,6 +297,7 @@ export function BaseBranchRow({
         >
           {status === "todo" ? (
             <BranchSelect
+              disabled={disabled}
               value={baseBranch}
               onValueChange={(val) => {
                 updateTask({ id: taskId, baseBranch: val });
@@ -390,14 +329,14 @@ export function BaseBranchRow({
 
 export function DeploymentRow({
   viewVercelDeployment,
-  latestDeployment,
+  deploymentStatus,
 }: {
   viewVercelDeployment: boolean;
-  latestDeployment: RunDoc | undefined;
+  deploymentStatus: TaskDeploymentStatus;
 }) {
   return (
     <AnimatePresence initial={false}>
-      {viewVercelDeployment && latestDeployment?.deploymentStatus ? (
+      {viewVercelDeployment && deploymentStatus ? (
         <m.div
           key="vercel-deployment"
           className={`${FIELD_ROW_CLASS} gap-1.5 ${FIELD_TEXT_CLASS}`}
@@ -409,12 +348,12 @@ export function DeploymentRow({
           <IconBrandVercelFilled
             size={14}
             className={
-              DEPLOYMENT_STATUS_CONFIG[latestDeployment.deploymentStatus]
+              DEPLOYMENT_STATUS_CONFIG[deploymentStatus]
                 ?.iconColor ?? "text-muted-foreground"
             }
           />
           <span>
-            {DEPLOYMENT_STATUS_CONFIG[latestDeployment.deploymentStatus]
+            {DEPLOYMENT_STATUS_CONFIG[deploymentStatus]
               ?.label ?? "Unknown"}
           </span>
         </m.div>
@@ -429,12 +368,14 @@ export function ProjectSelectField({
   projectOptions,
   onCreateProject,
   updateTask,
+  disabled,
 }: {
   taskId: Id<"agentTasks">;
   projectId: Id<"projects"> | undefined;
   projectOptions: ProjectOptions;
   onCreateProject: () => void;
   updateTask: UpdateTask;
+  disabled: boolean;
 }) {
   const hasSelectedProject =
     projectId !== undefined &&
@@ -448,6 +389,7 @@ export function ProjectSelectField({
 
   return (
     <Select
+      disabled={disabled}
       value={selectedProjectValue}
       onValueChange={(val) => {
         if (val === NEW_PROJECT_VALUE) {

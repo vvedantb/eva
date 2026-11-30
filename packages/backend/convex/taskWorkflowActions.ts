@@ -26,20 +26,21 @@ import {
   buildPrBody,
   buildTaskPrSections,
   buildProjectPrSections,
+  upsertRelatedPrsBlock,
+  type SiblingPr,
 } from "./prBody";
-import { buildEvaTaskUrl, buildEvaProjectUrl } from "./_taskWorkflow/urls";
+import { buildEvaTaskUrl, buildEvaProjectUrl } from "./_env/webAppUrl";
 import {
   MAX_POLL_ATTEMPTS,
   POLL_INTERVAL_MS,
   isTerminalDeploymentStatus,
   resolveStableDeploymentUrl,
   type DeploymentStatus,
-} from "./_taskWorkflow/deploymentHelpers";
+} from "./_deployment/deploymentHelpers";
 import { fetchGitHubDeploymentSnapshot } from "./_github/deploymentSnapshot";
 import { errorMessage } from "@vvedantb/server";
 
-// Re-export URL builders for backwards compatibility
-export { buildEvaTaskUrl, buildEvaSessionUrl } from "./_taskWorkflow/urls";
+export { buildEvaTaskUrl, buildEvaSessionUrl } from "./_env/webAppUrl";
 
 function buildTaskPullRequestBody(params: {
   repoOwner: string;
@@ -49,6 +50,7 @@ function buildTaskPullRequestBody(params: {
   taskDescription: string | undefined;
   rootDirectory: string;
   changeRequests: string[];
+  relatedPrs: readonly SiblingPr[];
 }): string {
   const sections = buildTaskPrSections(
     params.taskDescription,
@@ -61,18 +63,12 @@ function buildTaskPullRequestBody(params: {
     params.projectId,
     params.rootDirectory || undefined,
   );
-  return buildPrBody(sections, evaUrl);
+  return upsertRelatedPrsBlock(
+    buildPrBody(sections, evaUrl),
+    params.relatedPrs,
+  );
 }
 
-/**
- * Runs a manual PR attempt and rethrows its failure as a `ConvexError`.
- *
- * Production Convex redacts plain `Error` messages, so every reason a manual
- * "Create PR" can fail — branch not ahead, missing base branch, GitHub
- * rejection — reached the user as a bare "Server Error" with nothing to act on.
- * `ConvexError` data crosses the wire, so the UI shows the reason. The original
- * is logged first, because the rethrow drops its stack.
- */
 async function withVisiblePrFailure<T>(
   label: string,
   attempt: () => Promise<T>,
@@ -114,10 +110,6 @@ type TaskPrCreationData = FunctionReturnType<
   typeof internal.taskWorkflow.getTaskPrCreationData
 >;
 
-/**
- * Opens and records the task's PR, or returns the live one already on the
- * task branch. The one path for the "Create PR" button and the task chat.
- */
 async function openTaskPr(
   ctx: GenericActionCtx<DataModel>,
   taskId: Id<"agentTasks">,
@@ -141,6 +133,7 @@ async function openTaskPr(
       taskDescription: data.taskDescription,
       rootDirectory: data.rootDirectory,
       changeRequests: data.changeRequests,
+      relatedPrs: data.relatedPrs,
     }),
     labels: taskPullRequestLabels({
       rootDirectory: data.rootDirectory,
@@ -151,7 +144,6 @@ async function openTaskPr(
 
   await ctx.runMutation(internal.taskWorkflow.recordManualTaskPr, {
     taskId,
-    runId: data.latestRunId ?? undefined,
     prUrl,
     draft,
   });
@@ -182,7 +174,6 @@ export const ensureTaskChatPr = internalAction({
         data.taskStatus !== "code_review",
       );
     } catch (error) {
-      // A turn that left the branch level with base (a revert) has no diff.
       if (!isBranchNotAheadError(error)) throw error;
     }
     return null;
@@ -286,81 +277,6 @@ export const createPullRequest = internalAction({
   },
 });
 
-export const createTaskPullRequest = internalAction({
-  args: {
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    branchName: v.string(),
-    baseBranch: v.optional(v.string()),
-    title: v.string(),
-    taskId: v.id("agentTasks"),
-    projectId: v.optional(v.id("projects")),
-    taskDescription: v.optional(v.string()),
-    rootDirectory: v.string(),
-    changeRequests: v.array(v.string()),
-    draft: v.optional(v.boolean()),
-  },
-  returns: v.string(),
-  handler: async (_ctx, args): Promise<string> => {
-    const isQuickTask = !args.projectId;
-    return await createPullRequestWithGitHub({
-      installationId: args.installationId,
-      repoOwner: args.repoOwner,
-      repoName: args.repoName,
-      branchName: args.branchName,
-      baseBranch: args.baseBranch,
-      title: args.title,
-      body: buildTaskPullRequestBody({
-        repoOwner: args.repoOwner,
-        repoName: args.repoName,
-        taskId: args.taskId,
-        projectId: args.projectId,
-        taskDescription: args.taskDescription,
-        rootDirectory: args.rootDirectory,
-        changeRequests: args.changeRequests,
-      }),
-      labels: taskPullRequestLabels({
-        rootDirectory: args.rootDirectory,
-        isQuickTask,
-      }),
-      draft: args.draft,
-    });
-  },
-});
-
-export const refreshTaskPullRequestBody = internalAction({
-  args: {
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    branchName: v.string(),
-    taskId: v.id("agentTasks"),
-    projectId: v.optional(v.id("projects")),
-    taskDescription: v.optional(v.string()),
-    rootDirectory: v.string(),
-    changeRequests: v.array(v.string()),
-  },
-  returns: v.string(),
-  handler: async (_ctx, args): Promise<string> => {
-    return await refreshPullRequestBodyWithGitHub({
-      installationId: args.installationId,
-      repoOwner: args.repoOwner,
-      repoName: args.repoName,
-      branchName: args.branchName,
-      body: buildTaskPullRequestBody({
-        repoOwner: args.repoOwner,
-        repoName: args.repoName,
-        taskId: args.taskId,
-        projectId: args.projectId,
-        taskDescription: args.taskDescription,
-        rootDirectory: args.rootDirectory,
-        changeRequests: args.changeRequests,
-      }),
-    });
-  },
-});
-
 /**
  * Updates a linked GitHub PR title to `Eva: <title>` after a rename in Eva.
  * Skips merged PRs. Best-effort — failures are logged and never thrown.
@@ -414,7 +330,7 @@ export const convertPrToDraft = internalAction({
         repo: args.repoName,
         pull_number: args.prNumber,
       });
-      if (pr.draft) return true; // already draft
+      if (pr.draft) return true;
       await convertPullRequestToDraft(octokit, pr.node_id);
       console.log(
         `[github] Converted PR #${args.prNumber} back to draft (${args.repoOwner}/${args.repoName})`,
@@ -462,8 +378,6 @@ export const reopenPullRequest = internalAction({
           `[github] Reopened PR #${args.prNumber} (${args.repoOwner}/${args.repoName})`,
         );
       }
-      // GitHub preserves the previous draft state on reopen, so flip it if the
-      // target status doesn't match.
       await syncPullRequestDraftState(octokit, pr, args.asReady);
       if (args.asReady) await removeLegacyDraftLabel(octokit, target, pr);
       return true;
@@ -529,9 +443,8 @@ export const markPrReadyForReview = internalAction({
         pull_number: args.prNumber,
       };
       const pr = await getPullRequest(octokit, target);
-      // Older Eva PRs carry a `draft` label; clear it even if already ready.
       await removeLegacyDraftLabel(octokit, target, pr);
-      if (!pr.draft) return true; // already ready
+      if (!pr.draft) return true;
       await markPullRequestReadyForReview(octokit, pr.node_id);
       console.log(
         `[github] Marked PR #${args.prNumber} as ready for review (${args.repoOwner}/${args.repoName})`,
@@ -571,10 +484,6 @@ type DeploymentPollArgs = {
   attempt: number;
 };
 
-/**
- * Shared GitHub poll + retry decision. Callers persist onto the run or
- * session row and schedule the next attempt for their own action.
- */
 async function runDeploymentPollAttempt(
   ctx: GenericActionCtx<DataModel>,
   args: DeploymentPollArgs,
@@ -653,47 +562,6 @@ async function runDeploymentPollAttempt(
     await maybeReschedule();
   }
 }
-
-/** Polls GitHub deployment status for a task run branch, scheduling retries until terminal or max attempts. */
-export const pollDeploymentStatus = internalAction({
-  args: {
-    runId: v.id("agentRuns"),
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    repoId: v.id("githubRepos"),
-    branchName: v.string(),
-    deploymentProjectName: v.optional(v.string()),
-    attempt: v.number(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await runDeploymentPollAttempt(ctx, args, {
-      logPrefix: "[deployment-poll]",
-      persistQueued: async () => {
-        await ctx.runMutation(internal.agentRuns.updateDeploymentStatus, {
-          runId: args.runId,
-          deploymentStatus: "queued",
-        });
-      },
-      persistStatus: async (deploymentStatus, deploymentUrl) => {
-        await ctx.runMutation(internal.agentRuns.updateDeploymentStatus, {
-          runId: args.runId,
-          deploymentStatus,
-          deploymentUrl,
-        });
-      },
-      reschedule: async () => {
-        await ctx.scheduler.runAfter(
-          POLL_INTERVAL_MS,
-          internal.taskWorkflowActions.pollDeploymentStatus,
-          { ...args, attempt: args.attempt + 1 },
-        );
-      },
-    });
-    return null;
-  },
-});
 
 /** Polls GitHub deployment status for a session branch, scheduling retries until terminal or max attempts. */
 export const pollSessionDeploymentStatus = internalAction({

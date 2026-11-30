@@ -13,7 +13,6 @@
   "dependencies": {
     "@clerk/chrome-extension": "^2.9.15",
     "@eva/backend": "workspace:*",
-    "@eva/ui": "workspace:*",
     "@radix-ui/react-collapsible": "^1.1.12",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-dropdown-menu": "^2.1.16",
@@ -29,7 +28,7 @@
     "@streamdown/math": "^1.0.1",
     "@streamdown/mermaid": "^1.0.1",
     "@tabler/icons-react": "^3.36.1",
-    "@vvedantb/ui": "0.63.0",
+    "@vvedantb/ui": "0.84.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",

@@ -3,13 +3,14 @@ import {
   getAIModelProvider,
   normalizeAIModel,
   taskScheduledAt,
+  type AIModel,
   type Id,
 } from "@eva/backend";
+import { useTaskChatModel } from "@/quickTasks/useTaskChatModel";
 import {
   PRIORITY_LABELS,
   TASK_STATUS_LABELS,
   formatEntityNumLabel,
-  mentionTokensToEditableText,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
@@ -20,13 +21,11 @@ import {
   canEditTaskText,
   getUserDisplayName,
   taskTextLockReason,
-  type ReactionGroup,
 } from "@eva/shared/taskDetail";
 import {
   IconChecklist,
   IconCalendarClock,
   IconClock,
-  IconFileText,
   IconFolder,
   IconMessage,
   IconPlayerPlay,
@@ -46,15 +45,15 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import dayjs from "dayjs";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
-import { Pressable, Text, TextInput, View, type TextStyle } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import {
   KeyboardAwareScrollView,
   type KeyboardAwareScrollViewRef,
 } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ComposerMentionChips, UserMessageText } from "@/chat/MentionChip";
+import { ComposerMentionChips } from "@/chat/MentionChip";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { TypingIndicator } from "@/chat/TypingIndicator";
 import { useDraftSync, type DraftTarget } from "@/chat/useDraftSync";
@@ -72,30 +71,22 @@ import {
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
-import {
-  ReactionChips,
-  TaskActivity,
-  useTaskReactions,
-} from "@/quickTasks/TaskActivity";
+import { TaskActivity, useTaskReactions } from "@/quickTasks/TaskActivity";
 import {
   CommentModeChip,
-  EmojiPickerSheet,
-  ReactableMenu,
   TaskSubscribers,
-  measureHeld,
-  type HeldRect,
   useCommentMutations,
   type CommentMode,
 } from "@/quickTasks/TaskDiscussion";
 import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { useTaskGitActions } from "@/sandbox/OwnedSandboxActions";
 import { FieldGroup, FieldRow } from "@/ui/FieldRows";
-import { displayTitle } from "@/ui/format";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 import { HeaderMoreButton } from "@/ui/HeaderRail";
+import { ArchivedBar } from "@/ui/ArchivedBar";
+import { TaskDescription, TaskTitle } from "@/quickTasks/TaskText";
 
-/** A quick-task row (`getAllTasks`) or a project task row (`listByProject`): one validator, the wider inferred type. */
 type QuickTask = FunctionReturnType<typeof api.agentTasks.listByProject>[number];
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 type User = FunctionReturnType<typeof api.users.listAll>[number];
@@ -112,9 +103,11 @@ type Field = "status" | "priority" | "reviewer" | "tags" | "project";
  * the unread dot) and, when the web shows it, Run Eva. The title and the
  * description edit in place while the web allows it (`canEditTaskText`).
  * Routes as `/quick-task/<taskId>?repo=<repoId>&numId=<numId>`; the task
- * resolves through the repo's quick tasks, so its id keeps its table type. A
- * project task is never a quick task: it resolves by its number
- * (`getByNumId`), then through its project's list (`listByProject`).
+ * resolves through the repo's quick tasks (live, then archived), so its id
+ * keeps its table type. An archived task opens read-only under its
+ * `ArchivedBar`. A project task is never a quick task: it resolves by its
+ * number (`getByNumId`) and opens as its chat, as on the web (a link to it
+ * lands here).
  */
 export default function QuickTaskScreen() {
   const router = useRouter();
@@ -126,19 +119,26 @@ export default function QuickTaskScreen() {
     api.agentTasks.getAllTasks,
     repo ? { repoId: repo._id } : "skip",
   );
-  const quickTask = tasks?.find((candidate) => candidate._id === params.taskId);
+  const liveTask = tasks?.find((candidate) => candidate._id === params.taskId);
+  const archivedTasks = useQuery(
+    api.agentTasks.listArchived,
+    repo && tasks !== undefined && liveTask === undefined ? { repoId: repo._id } : "skip",
+  );
+  const quickTask = liveTask ?? archivedTasks?.find((candidate) => candidate._id === params.taskId);
   const numId = Number(params.numId);
-  const byNumber = repo !== undefined && tasks !== undefined && quickTask === undefined && Number.isInteger(numId);
+  const byNumber =
+    repo !== undefined && archivedTasks !== undefined && quickTask === undefined && Number.isInteger(numId);
   const numbered = useQuery(api.agentTasks.getByNumId, repo && byNumber ? { repoId: repo._id, numId } : "skip");
-  const projectId = numbered?._id === params.taskId ? numbered.projectId : undefined;
-  const projectTasks = useQuery(api.agentTasks.listByProject, projectId ? { projectId } : "skip");
-  const task = quickTask ?? projectTasks?.find((candidate) => candidate._id === params.taskId);
+  if (numbered?._id === params.taskId && numbered.projectId !== undefined) {
+    return <Redirect href={{ pathname: "/chat/[target]", params: { target: numbered._id } }} />;
+  }
+  const task = quickTask;
 
   const loading =
     repos === undefined ||
     (repo !== undefined && tasks === undefined) ||
-    (byNumber && numbered === undefined) ||
-    (projectId !== undefined && projectTasks === undefined);
+    (liveTask === undefined && tasks !== undefined && archivedTasks === undefined) ||
+    (byNumber && numbered === undefined);
   if (loading || !repo || !task || !tasks) {
     return (
       <View className="flex-1">
@@ -146,11 +146,10 @@ export default function QuickTaskScreen() {
         {loading ? (
           <CenteredSpinner label="Loading task" />
         ) : (
-          // The web `EntityNotFound` for a task.
           <EmptyState
             icon={IconChecklist}
             title="Task not found"
-            description="It was deleted, or you no longer have access."
+            description="It does not exist, or you no longer have access."
           />
         )}
       </View>
@@ -177,18 +176,20 @@ function TaskOverview({
 }) {
   const users = useQuery(api.users.listAll, {});
   const projects = useQuery(api.projects.list, { repoId: repo._id });
-  const runs = useQuery(api.agentRuns.listByTask, { taskId: task._id });
-  const hasActiveRun =
-    runs?.some((run) => run.status === "queued" || run.status === "running") ??
-    false;
-  // The web page's sandbox and git actions, leading the "…" sheet.
-  const git = useTaskGitActions({ task, runCount: runs?.length ?? 0, hasActiveRun });
+  const runFacts = useQuery(api.agentTasks.getRunFacts, { taskId: task._id });
+  const hasActiveRun = runFacts?.hasActiveRun ?? false;
+  const hasRuns = runFacts?.hasRuns ?? false;
+  const project = useQuery(api.projects.get, task.projectId ? { id: task.projectId } : "skip");
+  const git = useTaskGitActions({ task, projectPrUrl: project?.prUrl, hasRuns, hasActiveRun });
+  const archived = task.archivedAt !== undefined;
+  const readOnly = archived || project?.archivedAt !== undefined;
   const actions = useQuickTaskActions({
     repo,
     users,
     projects,
-    onDeleted: onLeave,
+    onArchived: onLeave,
     extraRows: git.rows,
+    readOnly,
   });
   const theme = EVA_THEME[useScheme()];
   const currentUserId = useQuery(api.auth.me, {});
@@ -197,14 +198,14 @@ function TaskOverview({
   });
   const updateTask = useMutation(api.agentTasks.update);
   const reactionsFor = useTaskReactions(task._id, users, currentUserId);
+  const taskModel = useTaskChatModel(task._id);
 
-  const editable = runs !== undefined && canEditTaskText(task.status, hasActiveRun);
+  const editable = !readOnly && runFacts !== undefined && canEditTaskText(task.status, hasActiveRun);
   const update: UpdateTask = (fields, failure) => {
     updateTask({ id: task._id, ...fields }).catch(() => toast.error(failure));
   };
   const creator = users?.find((user) => user._id === task.createdBy);
   const scheduledAt = taskScheduledAt(task);
-  // The web `SchedulePopover`: a first run at a time, changed or removed until it starts.
   const [scheduling, setScheduling] = useState(false);
   const schedule = useMutation(api.agentTasks.scheduleExecution);
   const updateSchedule = useMutation(api.agentTasks.updateScheduledExecution);
@@ -217,7 +218,6 @@ function TaskOverview({
   const comments = useCommentMutations(task._id);
   const [commentMode, setCommentMode] = useState<CommentMode>({ kind: "new" });
   const scroll = useRef<KeyboardAwareScrollViewRef>(null);
-  // Reply and Edit happen in the comment box at the end: bring it into view.
   const changeCommentMode = (mode: CommentMode) => {
     setCommentMode(mode);
     if (mode.kind !== "new") scroll.current?.scrollToEnd({ animated: true });
@@ -230,11 +230,10 @@ function TaskOverview({
         onBack={onLeave}
         headerRight={<HeaderMoreButton label="Task actions" onPress={() => actions.openSheet(task)} />}
       />
-      {/* The focused field (the comment box, the description or the title) scrolls into view 16 above the keyboard. */}
+      {archived ? <ArchivedBar onUnarchive={() => actions.unarchive(task._id)} /> : null}
       <KeyboardAwareScrollView
         ref={scroll}
         bottomOffset={16}
-        // A style, not a class: the keyboard-controller view takes no NativeWind `className`.
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
@@ -247,7 +246,7 @@ function TaskOverview({
           title={task.title}
           editable={editable}
           lockReason={
-            runs === undefined
+            runFacts === undefined
               ? undefined
               : taskTextLockReason(hasActiveRun, "Title")
           }
@@ -255,9 +254,9 @@ function TaskOverview({
         />
         {scheduledAt ? (
           <Pressable
-            accessibilityRole={task.status === "todo" ? "button" : "text"}
-            accessibilityHint={task.status === "todo" ? "Changes or removes the schedule" : undefined}
-            disabled={task.status !== "todo"}
+            accessibilityRole={task.status === "todo" && !readOnly ? "button" : "text"}
+            accessibilityHint={task.status === "todo" && !readOnly ? "Changes or removes the schedule" : undefined}
+            disabled={task.status !== "todo" || readOnly}
             onPress={() => setScheduling(true)}
             hitSlop={{ top: 8, bottom: 8 }}
             className="mt-2 flex-row items-center gap-1.5 self-start rounded-full px-2.5 py-1 active:opacity-70"
@@ -277,7 +276,7 @@ function TaskOverview({
           <TaskDescription
             description={task.description}
             repoId={repo._id}
-            model={task.model}
+            model={taskModel}
             editable={editable}
             reactions={reactionsFor("description", task._id)}
             onSave={(description) =>
@@ -303,6 +302,7 @@ function TaskOverview({
           projects={projects}
           allTags={allTags}
           update={update}
+          readOnly={readOnly}
         />
 
         <FieldGroup title="Activity">
@@ -314,8 +314,8 @@ function TaskOverview({
               creator={creator}
               users={users}
               reactionsFor={reactionsFor}
-              isProjectTask={task.projectId !== undefined}
               currentUserId={currentUserId}
+              readOnly={readOnly}
               onReply={(comment) => changeCommentMode({ kind: "reply", comment })}
               onEdit={(comment) => changeCommentMode({ kind: "edit", comment })}
               onDelete={(id) => {
@@ -330,13 +330,12 @@ function TaskOverview({
           </View>
         </FieldGroup>
         <View className="mt-4">
-          {/* Once the person is known: presence heartbeats need their id. */}
-          {currentUserId ? (
+          {currentUserId && !readOnly ? (
             <CommentComposer
               currentUserId={currentUserId}
               taskId={task._id}
               repoId={repo._id}
-              model={task.model}
+              model={taskModel}
               users={users}
               mode={commentMode}
               onModeChange={changeCommentMode}
@@ -356,7 +355,7 @@ function TaskOverview({
         }
         onRemove={() => writeSchedule(cancelSchedule({ id: task._id }), "Schedule removed", "Couldn't remove schedule")}
       />
-      <TaskDock onSchedule={() => setScheduling(true)} task={task} runs={runs} hasActiveRun={hasActiveRun} />
+      <TaskDock onSchedule={() => setScheduling(true)} task={task} hasRuns={runFacts?.hasRuns} hasActiveRun={hasActiveRun} />
 
       {actions.dialogs}
       {git.dialogs}
@@ -369,25 +368,26 @@ type UpdateTask = (
   failure: string,
 ) => void;
 
-/** The web Properties pane (`StatusFieldsSection`): a row per field; a tap opens its sheet, and a pick writes at once. */
 function TaskProperties({
   task,
   users,
   projects,
   allTags,
   update,
+  readOnly,
 }: {
   task: QuickTask;
   users: User[] | undefined;
   projects: FunctionReturnType<typeof api.projects.list> | undefined;
   allTags: string[];
   update: UpdateTask;
+  readOnly: boolean;
 }) {
   const scheme = useScheme();
   const muted = EVA_THEME[scheme].mutedForeground;
   const updateStatus = useMutation(api.agentTasks.updateStatus);
   const [field, setField] = useState<Field | null>(null);
-  const openField = (next: Field) => () => setField(next);
+  const openField = (next: Field) => (readOnly ? undefined : () => setField(next));
   const reviewer = task.assignedTo
     ? users?.find((user) => user._id === task.assignedTo)
     : undefined;
@@ -444,7 +444,6 @@ function TaskProperties({
           color={project ? undefined : muted}
           onPress={openField("project")}
         />
-        {task.projectId ? <ProjectSummaryRow projectId={task.projectId} /> : null}
       </FieldGroup>
       <FooterSheet
         open={field === "status"}
@@ -501,224 +500,12 @@ function TaskProperties({
   );
 }
 
-/** A project task's link to its project's summary document, once the coordinator wrote one. */
-function ProjectSummaryRow({ projectId }: { projectId: Id<"projects"> }) {
-  const router = useRouter();
-  const muted = EVA_THEME[useScheme()].mutedForeground;
-  const summaryDoc = useQuery(api.projects.getSummaryDoc, { projectId });
-  if (!summaryDoc) return null;
-  return (
-    <FieldRow
-      label="Project summary"
-      icon={<IconFileText size={16} color={muted} />}
-      value={summaryDoc.title}
-      onPress={() => router.push({ pathname: "/doc/[docId]", params: { docId: summaryDoc._id, repo: summaryDoc.repoId } })}
-    />
-  );
-}
-
-/** The web `TaskHeader` title: a tap edits it while editable; Return or leaving the field saves a changed, non-empty title. */
-function TaskTitle({
-  title,
-  editable,
-  lockReason,
-  onSave,
-}: {
-  title: string;
-  editable: boolean;
-  lockReason: string | undefined;
-  onSave: (title: string) => void;
-}) {
-  const theme = EVA_THEME[useScheme()];
-  const [editing, setEditing] = useState<string | null>(null);
-  const style: TextStyle = {
-    fontSize: 18,
-    lineHeight: 26,
-    fontWeight: "600",
-    color: theme.foreground,
-  };
-  if (editing !== null) {
-    const save = () => {
-      const trimmed = editing.trim();
-      if (trimmed && trimmed !== title) onSave(trimmed);
-      setEditing(null);
-    };
-    return (
-      <TextInput
-        autoFocus
-        accessibilityLabel="Task title"
-        value={editing}
-        onChangeText={setEditing}
-        // Return blurs (`blurAndSubmit`), so leaving the field is the one save.
-        onBlur={save}
-        returnKeyType="done"
-        submitBehavior="blurAndSubmit"
-        multiline
-        className="font-instrument-sans-semibold rounded-lg px-2 py-1"
-        style={{
-          ...style,
-          marginHorizontal: -8,
-          backgroundColor: theme.secondary,
-        }}
-      />
-    );
-  }
-  return (
-    <Pressable
-      accessibilityRole={editable ? "button" : "header"}
-      accessibilityLabel={displayTitle(title)}
-      accessibilityHint={editable ? "Edits the title" : lockReason}
-      disabled={!editable}
-      onPress={() => setEditing(title)}
-      className="active:opacity-70"
-    >
-      <Text
-        accessibilityRole="header"
-        className="font-instrument-sans-semibold"
-        style={style}
-      >
-        {displayTitle(title)}
-      </Text>
-    </Pressable>
-  );
-}
-
-/**
- * The web `TaskDescription`: the Markdown with mention chips, or "No
- * description". While editable a tap opens the mention composer on it ("Add
- * description..." when empty); its send saves, Cancel leaves it as it was.
- * A long press opens the reactions (and Edit, Copy text), as the web hover.
- */
-function TaskDescription({
-  description,
-  repoId,
-  model,
-  editable,
-  reactions,
-  onSave,
-}: {
-  description: string | undefined;
-  repoId: Id<"githubRepos">;
-  model: QuickTask["model"];
-  editable: boolean;
-  reactions: { groups: ReactionGroup[]; toggle: (emoji: string) => void };
-  onSave: (description: string) => void;
-}) {
-  const theme = EVA_THEME[useScheme()];
-  const composer = useMentionComposer(
-    repoId,
-    getAIModelProvider(normalizeAIModel(model)),
-  );
-  const [editing, setEditing] = useState(false);
-  // Where the held description is on screen, while its hold menu is open.
-  const [menuAnchor, setMenuAnchor] = useState<HeldRect | null>(null);
-  const box = useRef<View>(null);
-  const [pickingEmoji, setPickingEmoji] = useState(false);
-  const text = description?.trim() ?? "";
-  if (editing) {
-    return (
-      <View className="gap-2">
-        <PromptInput
-          value={composer.text}
-          onChangeText={composer.setText}
-          menu={
-            composer.menu ? (
-              <MentionMenu
-                menu={composer.menu}
-                onPick={composer.pick}
-                onDismiss={composer.dismiss}
-              />
-            ) : null
-          }
-          header={
-            composer.picks.length > 0 ? (
-              <ComposerMentionChips
-                picks={composer.picks}
-                onRemove={composer.removePick}
-              />
-            ) : undefined
-          }
-          onSubmit={(next) => {
-            const tokenized = composer.tokenize(next).trim();
-            if (tokenized !== text) onSave(tokenized);
-            setEditing(false);
-          }}
-          placeholder="Add description..."
-          accessibilityLabel="Task description"
-        />
-        <View className="flex-row justify-end">
-          <Button variant="ghost" size="sm" onPress={() => setEditing(false)}>
-            Cancel
-          </Button>
-        </View>
-      </View>
-    );
-  }
-  const body = text ? (
-    <UserMessageText content={text} />
-  ) : (
-    <Text
-      className="font-instrument-sans text-sm"
-      style={{ color: withAlpha(theme.mutedForeground, 0.6) }}
-    >
-      {editable ? "Add description..." : "No description"}
-    </Text>
-  );
-  const startEditing = () => {
-    composer.load(text);
-    setEditing(true);
-  };
-  return (
-    <>
-      <Pressable
-        accessibilityRole={editable ? "button" : undefined}
-        accessibilityLabel={
-          editable ? (text ? "Edit description" : "Add description") : undefined
-        }
-        accessibilityHint="Long press to react"
-        onPress={editable ? startEditing : undefined}
-        ref={box}
-        onLongPress={() => measureHeld(box.current, setMenuAnchor)}
-        className="rounded-lg active:opacity-70"
-      >
-        {body}
-      </Pressable>
-      {reactions.groups.length > 0 ? (
-        <ReactionChips groups={reactions.groups} onToggle={reactions.toggle} />
-      ) : null}
-      <ReactableMenu
-        anchor={menuAnchor}
-        onClose={() => setMenuAnchor(null)}
-        // The description, drawn again over the page.
-        preview={<View style={{ backgroundColor: theme.background }}>{body}</View>}
-        groups={reactions.groups}
-        onToggleReaction={reactions.toggle}
-        onMoreReactions={() => setPickingEmoji(true)}
-        onEdit={editable ? startEditing : undefined}
-        copyText={text ? mentionTokensToEditableText(text) : undefined}
-      />
-      <EmojiPickerSheet
-        open={pickingEmoji}
-        onOpenChange={setPickingEmoji}
-        groups={reactions.groups}
-        onPick={reactions.toggle}
-      />
-    </>
-  );
-}
-
 const COMMENT_PLACEHOLDER: Record<CommentMode["kind"], string> = {
   new: "Add a comment...",
   reply: "Leave a reply...",
   edit: "Edit comment...",
 };
 
-/**
- * The web comment boxes in one: "Add a comment..." posts a top-level comment;
- * after Reply it answers that comment, and after Edit it holds your comment's
- * text and saves it. The chip above it names the comment; its X goes back to
- * a new comment.
- */
 function CommentComposer({
   currentUserId,
   taskId,
@@ -731,13 +518,11 @@ function CommentComposer({
   currentUserId: Id<"users">;
   taskId: Id<"agentTasks">;
   repoId: Id<"githubRepos">;
-  model: QuickTask["model"];
+  model: AIModel | undefined;
   users: User[] | undefined;
   mode: CommentMode;
   onModeChange: (mode: CommentMode) => void;
 }) {
-  // A new comment and each reply keep their own draft on the server, as the
-  // web boxes do; an edit has none. Each has its own typing room too.
   const draftTargetFor = (next: CommentMode): DraftTarget | null =>
     next.kind === "edit"
       ? null
@@ -763,9 +548,6 @@ function CommentComposer({
   );
   const comments = useCommentMutations(taskId);
   const [sending, setSending] = useState(false);
-  // A new mode resets the box during render: an edit loads its comment; a new
-  // comment or a reply loads its last known draft, and a draft from elsewhere
-  // (the web) comes in on a later render (`pull`).
   const [shownMode, setShownMode] = useState(mode);
   const modeChanged = shownMode !== mode;
   if (modeChanged) {
@@ -795,7 +577,6 @@ function CommentComposer({
         });
       }
       typing.stopTyping();
-      // An edit by the person, so the sent draft is cleared on the server too.
       composer.setText("");
       onModeChange({ kind: "new" });
     } catch {
@@ -849,21 +630,15 @@ function CommentComposer({
   );
 }
 
-/**
- * The bottom bar, as the project page: "Chat" (the task chat, with the unread
- * dot) and, when the web shows its Run button, "Run Eva" (outside a project;
- * a first run from To Do, or In Progress with no run going).
- */
 function TaskDock({
   task,
-  runs,
+  hasRuns,
   hasActiveRun,
   onSchedule,
 }: {
-  /** The web Run button's schedule half: pick a time for the run instead. */
   onSchedule: () => void;
   task: QuickTask;
-  runs: FunctionReturnType<typeof api.agentRuns.listByTask> | undefined;
+  hasRuns: boolean | undefined;
   hasActiveRun: boolean;
 }) {
   const router = useRouter();
@@ -873,8 +648,9 @@ function TaskDock({
   const [busy, setBusy] = useState(false);
   const canRun =
     task.projectId === undefined &&
-    runs !== undefined &&
-    ((task.status === "todo" && runs.length === 0) ||
+    task.archivedAt === undefined &&
+    hasRuns !== undefined &&
+    ((task.status === "todo" && !hasRuns) ||
       (task.status === "in_progress" && !hasActiveRun));
   const unread = task.hasUnread && !task.isExecuting;
   const run = async () => {
@@ -928,7 +704,6 @@ function TaskDock({
         </View>
       ) : null}
       {canRun && task.status === "todo" ? (
-        // The web split button's schedule half, as a 44 square beside Run Eva.
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Schedule run"

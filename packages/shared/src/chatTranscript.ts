@@ -1,17 +1,11 @@
 /**
- * How a chat transcript loads, shared by the web (`useChatTranscript`) and
- * the phone so both read the same, small results from `messages.listByParent`:
- * the newest {@link TRANSCRIPT_TAIL_MESSAGES} first, then live `since` the
- * tail's oldest row, then older history in pages that double. A whole
- * 400-message chat reads about 3.2 MB, so neither client asks for it at once.
+ * Messages a chat opens with. 10 covers the last turn (the only one in the
+ * viewport on open) and a few turns above it. Each assistant row carries an
+ * activity log, so the tail is what makes switching chats slow: 10 rows read
+ * about a third of what 30 did (load test, 26 November 2026). Older rows load
+ * as the reader scrolls up.
  */
-
-/**
- * Messages a chat opens with. 30 covers the last turn (the only one in the
- * viewport on open) and most of the first screen above it, at about a tenth
- * of a heavy chat's payload.
- */
-export const TRANSCRIPT_TAIL_MESSAGES = 30;
+export const TRANSCRIPT_TAIL_MESSAGES = 10;
 
 /** Args of the tail subscription. */
 export function transcriptTailArgs<P>(parentId: P) {

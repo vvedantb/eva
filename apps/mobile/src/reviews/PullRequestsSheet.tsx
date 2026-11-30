@@ -1,9 +1,25 @@
 import { api, type Id, type PrOwnerRef } from "@eva/backend";
-import { isLivePrState, orderPrsLiveFirst, prNumberFromGithubUrl, pullRequestsMenuLabel } from "@eva/shared";
-import { IconExternalLink, IconGitPullRequest, IconGitPullRequestClosed, IconLink, IconStack2 } from "@tabler/icons-react-native";
+import {
+  isLivePrState,
+  orderPrsLiveFirst,
+  prNumberFromGithubUrl,
+  prWatchActionLabel,
+  prWatchErrorMessage,
+  pullRequestRepoLabel,
+  pullRequestsMenuLabel,
+} from "@eva/shared";
+import {
+  IconExternalLink,
+  IconEye,
+  IconEyeOff,
+  IconGitPullRequest,
+  IconGitPullRequestClosed,
+  IconLink,
+  IconStack2,
+} from "@tabler/icons-react-native";
 import { SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
@@ -99,7 +115,6 @@ export function usePullRequestsSheet() {
   const [pickedId, setPickedId] = useState<OwnerPr["_id"] | null>(null);
   const [closeTarget, setCloseTarget] = useState<PrCloseTarget | null>(null);
   const prs = orderPrsLiveFirst(useOwnerPullRequests(owner ?? undefined));
-  // Read from the live list, so a PR closed elsewhere shows its new state here.
   const picked = pickedId === null ? undefined : prs.find((pr) => pr._id === pickedId);
 
   const dismiss = () => {
@@ -110,7 +125,6 @@ export function usePullRequestsSheet() {
     setPickedId(null);
     setOwner(next);
   };
-  // Leaves the sheet first: the next screen or dialog must not open under it.
   const act = (run: () => void) => {
     dismiss();
     run();
@@ -150,7 +164,7 @@ export function usePullRequestsSheet() {
                 key={pr._id}
                 leading={<StateIcon size={20} color={state.text} />}
                 title={pr.title ?? `Pull request #${pr.prNumber}`}
-                detail={`#${pr.prNumber} · ${state.label}`}
+                detail={[`#${pr.prNumber}`, state.label, pullRequestRepoLabel(pr, prs)].filter(Boolean).join(" · ")}
                 onPress={() => setPickedId(pr._id)}
               />
             );
@@ -169,7 +183,6 @@ export function usePullRequestsSheet() {
   return { openFor, sheet };
 }
 
-/** One PR's page: the web `PrActionItems`, with Open PR first, as the phone has a PR screen. */
 function PrActions({
   pr,
   onOpen,
@@ -185,6 +198,7 @@ function PrActions({
 }) {
   const live = isLivePrState(pr.state);
   const headBranch = pr.headBranch;
+  const setWatch = useMutation(api.pullRequests.setWatch);
   return (
     <>
       <SheetRow icon={IconGitPullRequest} title="Open PR" onPress={onOpen} />
@@ -207,13 +221,24 @@ function PrActions({
           );
         }}
       />
+      {live || pr.watching ? (
+        <SheetRow
+          icon={pr.watching ? IconEyeOff : IconEye}
+          title={prWatchActionLabel(pr.watching)}
+          onPress={() => {
+            onDone();
+            setWatch({ pullRequestId: pr._id, watching: !pr.watching }).catch(() =>
+              toast.error(prWatchErrorMessage(!pr.watching)),
+            );
+          }}
+        />
+      ) : null}
       {live && headBranch !== undefined ? (
         <SheetRow icon={IconStack2} title="Stack a new session" onPress={() => onStack(headBranch)} />
       ) : null}
       {live ? (
         <>
           <MenuDivider />
-          {/* Closing notifies every reviewer and stops CI, so it asks first, as the web. */}
           <SheetRow icon={IconGitPullRequestClosed} title="Close without merging" danger onPress={onClose} />
         </>
       ) : null}

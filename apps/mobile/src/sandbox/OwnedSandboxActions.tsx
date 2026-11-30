@@ -5,6 +5,7 @@ import {
   taskCanCreatePr,
   taskCanResolveConflicts,
   taskCanStartSandbox,
+  taskPrUrl,
   WAKE_EVA_LABEL,
   WAKE_EVA_RETRY_LABEL,
 } from "@eva/shared";
@@ -30,12 +31,6 @@ type Owner =
 type Project = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 type Task = NonNullable<FunctionReturnType<typeof api.agentTasks.get>>;
 
-/**
- * A task's or project's own sandbox, as the web pages drive it
- * (`useOwnedSession`, `useTaskDetailControls`): its session (made on the first
- * wake, `sessions.ensureOwned`), awake or not, a wake or sleep in flight, and
- * work it has not pushed (Commit & push, `sandbox.commitAndPushSandbox`).
- */
 function useOwnedSandbox(owner: Owner | null) {
   const owned = useQuery(api.sessions.getOwnedWithSeed, owner ? { owner } : "skip")
     ?.session;
@@ -58,7 +53,6 @@ function useOwnedSandbox(owner: Owner | null) {
       sandbox.isActive &&
       ((sync?.uncommittedFiles ?? 0) > 0 || (sync?.unpushedCommits ?? 0) > 0),
     wake: async () => {
-      // A task or project that never had a session gets one first, as the web's `ensureOwned`.
       if (owned) {
         sandbox.toggle("start");
         return;
@@ -69,7 +63,7 @@ function useOwnedSandbox(owner: Owner | null) {
         const { sessionId } = await ensureOwned({ owner });
         await startSandbox({ sessionId });
       } catch {
-        toast.error("Could not start the sandbox. Try again.");
+        toast.error("Couldn't start sandbox");
       }
       setWaking(false);
     },
@@ -87,8 +81,6 @@ function useOwnedSandbox(owner: Owner | null) {
   };
 }
 
-/** Opens a PR on the phone's PR screen in `repoId` when the URL names one, else in the browser. */
-/** The sandbox rows both pages share: wake (or retry) or sleep. */
 function SandboxRows({
   sandbox,
   canWake,
@@ -109,7 +101,6 @@ function SandboxRows({
           disabled={sandbox.isToggling}
           onPress={() => {
             close();
-            // Sleeping mid-turn leaves the turn hanging, as the web warns.
             if (agentActive) toast(MID_TURN_SLEEP_HINT);
             else sandbox.sleep();
           }}
@@ -129,7 +120,6 @@ function SandboxRows({
   );
 }
 
-/** The web `ResolveConfirmDialog`. */
 function ResolveDialog({
   open,
   onOpenChange,
@@ -160,23 +150,23 @@ function ResolveDialog({
  */
 export function useTaskGitActions({
   task,
-  runCount,
+  projectPrUrl,
+  hasRuns,
   hasActiveRun,
 }: {
   task: Pick<Task, "_id" | "status" | "prUrl" | "projectId" | "repoId">;
-  runCount: number;
+  projectPrUrl: string | undefined;
+  hasRuns: boolean;
   hasActiveRun: boolean;
 }) {
+  const prUrl = taskPrUrl(task, projectPrUrl);
   const sandbox = useOwnedSandbox({ kind: "task", taskId: task._id });
   const simpleView = useSimpleView();
-  const prRow = useOwnerPrRow({ kind: "task", taskId: task._id }, task.prUrl, task.repoId);
+  const prRow = useOwnerPrRow({ kind: "task", taskId: task._id }, prUrl, task.repoId);
   const createTaskPr = useAction(api.taskWorkflowActions.createTaskPr);
   const startExecution = useMutation(api.agentTasks.startExecution);
   const [resolving, setResolving] = useState(false);
-  // A project task's PR is its project's: the project page creates it, as the web.
-  const canCreatePr =
-    task.projectId === undefined &&
-    taskCanCreatePr({ latestPrUrl: task.prUrl, runCount, hasActiveRun });
+  const canCreatePr = taskCanCreatePr({ latestPrUrl: prUrl, hasRuns, hasActiveRun });
   const canResolve =
     !simpleView &&
     taskCanResolveConflicts(
@@ -187,7 +177,7 @@ export function useTaskGitActions({
     <>
       <SandboxRows
         sandbox={sandbox}
-        canWake={taskCanStartSandbox(task.status, runCount > 0)}
+        canWake={taskCanStartSandbox(task.status, hasRuns)}
         agentActive={hasActiveRun}
         close={close}
       />

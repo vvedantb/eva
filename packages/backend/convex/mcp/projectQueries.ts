@@ -3,22 +3,18 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import type { DatabaseReader } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
+  assertTaskNotArchived,
   getProjectWithAccess,
   normalizeIdOrThrow,
   taskRunPending,
 } from "../functions";
-import { chatEntityKindValidator } from "../validators";
 import { sessionOwner } from "../_sessions/owner";
 import { loadSessionChat } from "../_sessionChats/helpers";
-import { isEntityDeleted } from "../numId";
+import { isEntityArchived } from "../numId";
 import { listProjectTasks } from "../_projects/scheduler";
 import { loadProjectTaskRows } from "../_projects/taskTable";
 import { projectTaskRowValidator } from "../_validators/projectTasks";
 import { upsertProjectSummary } from "../_projects/summary";
-
-// The Convex side of the project-aware MCP tools (`mcp/projectScope.ts`
-// holds the pure rules). Every function here is internal: the tool that
-// calls it resolved the caller from its sandbox token first.
 
 const callerOwnerValidator = v.union(
   v.object({ kind: v.literal("project"), projectId: v.string() }),
@@ -31,7 +27,6 @@ const callerOwnerValidator = v.union(
 
 type CallerOwner = Infer<typeof callerOwnerValidator>;
 
-/** The task's project, as the caller owner carries it. */
 async function taskOwner(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
@@ -48,14 +43,13 @@ async function taskOwner(
 }
 
 /**
- * Who a sandbox token speaks for (`sessionOwner`): a session chat names its
- * session's owner, a task or project token names itself. Null for a
- * standalone session or an unknown id. This is what makes "this project" and
- * "my task" resolve without an id.
+ * Who a sandbox token speaks for (`sessionOwner`): its chat's or session's
+ * owner. Null for a standalone session or an unknown id (a one-shot agent's
+ * owner). This is what makes "this project" and "my task" resolve without an
+ * id.
  */
 export const resolveCallerOwner = internalQuery({
   args: {
-    entityKind: v.optional(chatEntityKindValidator),
     entityId: v.optional(v.string()),
     chatId: v.optional(v.string()),
   },
@@ -74,16 +68,6 @@ export const resolveCallerOwner = internalQuery({
       return owner.kind === "task" ? await taskOwner(ctx.db, owner.taskId) : null;
     }
     if (args.entityId === undefined) return null;
-    if (args.entityKind === "task") {
-      const taskId = ctx.db.normalizeId("agentTasks", args.entityId);
-      return taskId ? await taskOwner(ctx.db, taskId) : null;
-    }
-    if (args.entityKind === "project") {
-      const projectId = ctx.db.normalizeId("projects", args.entityId);
-      return projectId
-        ? { kind: "project", projectId: String(projectId) }
-        : null;
-    }
     const sessionId = ctx.db.normalizeId("sessions", args.entityId);
     const session = sessionId ? await ctx.db.get(sessionId) : null;
     if (!session) return null;
@@ -166,21 +150,16 @@ export const rowSourceScope = internalQuery({
   },
 });
 
-/**
- * The task of the coordinator's project it may change or delete: one that
- * has not started (still todo or draft, no run pending). Throws otherwise.
- * The one rule for `update_task` and `delete_task` in a coordinator chat.
- */
 async function notStartedProjectTask(
   db: DatabaseReader,
   projectId: string,
   taskId: string,
-  action: "change" | "delete",
+  action: "change" | "archive",
 ): Promise<Doc<"agentTasks">> {
   const task = await db.get(
     normalizeIdOrThrow(db, "agentTasks", taskId, "Task"),
   );
-  if (!task || isEntityDeleted(task) || String(task.projectId) !== projectId) {
+  if (!task || isEntityArchived(task) || String(task.projectId) !== projectId) {
     throw new Error("That task is not part of this project.");
   }
   const started =
@@ -212,6 +191,7 @@ export const editTaskAsCoordinator = internalMutation({
       args.taskId,
       "change",
     );
+    await assertTaskNotArchived(ctx.db, task);
     if (args.phaseLabel !== undefined) {
       await ctx.db.patch(task._id, {
         phaseLabel: args.phaseLabel.trim() || undefined,
@@ -223,14 +203,14 @@ export const editTaskAsCoordinator = internalMutation({
 });
 
 /**
- * Throws unless the coordinator may delete this task of its project: only a
+ * Throws unless the coordinator may archive this task of its project: only a
  * task that has not started (`notStartedProjectTask`).
  */
-export const assertCoordinatorMayDeleteTask = internalQuery({
+export const assertCoordinatorMayArchiveTask = internalQuery({
   args: { projectId: v.string(), taskId: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await notStartedProjectTask(ctx.db, args.projectId, args.taskId, "delete");
+    await notStartedProjectTask(ctx.db, args.projectId, args.taskId, "archive");
     return null;
   },
 });

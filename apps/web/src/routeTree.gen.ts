@@ -13,21 +13,30 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as GlobalRouteImport } from './routes/_global'
 import { Route as RepoRouteImport } from './routes/_repo'
 import { Route as AgentCallbackRouteImport } from './routes/agent-callback'
-import { Route as PreviewAuthRouteImport } from './routes/preview-auth'
-import { Route as SlidesRouteImport } from './routes/slides'
 import { Route as GlobalAutomationsRouteImport } from './routes/_global/automations'
 import { Route as GlobalAveRouteImport } from './routes/_global/ave'
 import { Route as GlobalChangelogRouteImport } from './routes/_global/changelog'
+import { Route as GlobalDocsRouteImport } from './routes/_global/docs'
 import { Route as GlobalFeedbackRouteImport } from './routes/_global/feedback'
 import { Route as GlobalHomeRouteImport } from './routes/_global/home'
 import { Route as GlobalInboxRouteImport } from './routes/_global/inbox'
+import { Route as GlobalReviewsRouteImport } from './routes/_global/reviews'
 import { Route as GlobalSessionsRouteImport } from './routes/_global/sessions'
 import { Route as GlobalSettingsRouteRouteImport } from './routes/_global/settings/route'
+import { Route as GlobalStatsRouteImport } from './routes/_global/stats'
 import { Route as GlobalTestingRouteImport } from './routes/_global/testing'
+import { Route as GlobalTestingArenaRouteImport } from './routes/_global/testing-arena'
+import { Route as GlobalTodayRouteImport } from './routes/_global/today'
 import { Route as GlobalWhatsNewRouteImport } from './routes/_global/whats-new'
 import { Route as DevFeaturePreviewsRouteImport } from './routes/dev/feature-previews'
 import { Route as DevLandingDemosRouteImport } from './routes/dev/landing-demos'
+import { Route as DevPreviewParityRouteImport } from './routes/dev/preview-parity'
 import { Route as DevUiGalleryRouteImport } from './routes/dev/ui-gallery'
+import { Route as SlidesIndexRouteImport } from './routes/slides/index'
+import { Route as SlidesAnnualCdmRouteImport } from './routes/slides/annual-cdm'
+import { Route as SlidesBeeRouteImport } from './routes/slides/bee'
+import { Route as SlidesFridaySessionRouteImport } from './routes/slides/friday-session'
+import { Route as SlidesIntroToEvaRouteImport } from './routes/slides/intro-to-eva'
 import { Route as GlobalArtifactsIndexRouteImport } from './routes/_global/artifacts/index'
 import { Route as GlobalArtifactsArtifactIdRouteImport } from './routes/_global/artifacts/$artifactId'
 import { Route as GlobalSettingsIndexRouteImport } from './routes/_global/settings/index'
@@ -166,16 +175,6 @@ const AgentCallbackRoute = AgentCallbackRouteImport.update({
   path: '/agent-callback',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PreviewAuthRoute = PreviewAuthRouteImport.update({
-  id: '/preview-auth',
-  path: '/preview-auth',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SlidesRoute = SlidesRouteImport.update({
-  id: '/slides',
-  path: '/slides',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const GlobalAutomationsRoute = GlobalAutomationsRouteImport.update({
   id: '/automations',
   path: '/automations',
@@ -189,6 +188,11 @@ const GlobalAveRoute = GlobalAveRouteImport.update({
 const GlobalChangelogRoute = GlobalChangelogRouteImport.update({
   id: '/changelog',
   path: '/changelog',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalDocsRoute = GlobalDocsRouteImport.update({
+  id: '/docs',
+  path: '/docs',
   getParentRoute: () => GlobalRoute,
 } as any)
 const GlobalFeedbackRoute = GlobalFeedbackRouteImport.update({
@@ -206,6 +210,11 @@ const GlobalInboxRoute = GlobalInboxRouteImport.update({
   path: '/inbox',
   getParentRoute: () => GlobalRoute,
 } as any)
+const GlobalReviewsRoute = GlobalReviewsRouteImport.update({
+  id: '/reviews',
+  path: '/reviews',
+  getParentRoute: () => GlobalRoute,
+} as any)
 const GlobalSessionsRoute = GlobalSessionsRouteImport.update({
   id: '/sessions',
   path: '/sessions',
@@ -216,9 +225,24 @@ const GlobalSettingsRouteRoute = GlobalSettingsRouteRouteImport.update({
   path: '/settings',
   getParentRoute: () => GlobalRoute,
 } as any)
+const GlobalStatsRoute = GlobalStatsRouteImport.update({
+  id: '/stats',
+  path: '/stats',
+  getParentRoute: () => GlobalRoute,
+} as any)
 const GlobalTestingRoute = GlobalTestingRouteImport.update({
   id: '/testing',
   path: '/testing',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalTestingArenaRoute = GlobalTestingArenaRouteImport.update({
+  id: '/testing-arena',
+  path: '/testing-arena',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalTodayRoute = GlobalTodayRouteImport.update({
+  id: '/today',
+  path: '/today',
   getParentRoute: () => GlobalRoute,
 } as any)
 const GlobalWhatsNewRoute = GlobalWhatsNewRouteImport.update({
@@ -236,9 +260,39 @@ const DevLandingDemosRoute = DevLandingDemosRouteImport.update({
   path: '/dev/landing-demos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DevPreviewParityRoute = DevPreviewParityRouteImport.update({
+  id: '/dev/preview-parity',
+  path: '/dev/preview-parity',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DevUiGalleryRoute = DevUiGalleryRouteImport.update({
   id: '/dev/ui-gallery',
   path: '/dev/ui-gallery',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SlidesIndexRoute = SlidesIndexRouteImport.update({
+  id: '/slides/',
+  path: '/slides/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SlidesAnnualCdmRoute = SlidesAnnualCdmRouteImport.update({
+  id: '/slides/annual-cdm',
+  path: '/slides/annual-cdm',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SlidesBeeRoute = SlidesBeeRouteImport.update({
+  id: '/slides/bee',
+  path: '/slides/bee',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SlidesFridaySessionRoute = SlidesFridaySessionRouteImport.update({
+  id: '/slides/friday-session',
+  path: '/slides/friday-session',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SlidesIntroToEvaRoute = SlidesIntroToEvaRouteImport.update({
+  id: '/slides/intro-to-eva',
+  path: '/slides/intro-to-eva',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GlobalArtifactsIndexRoute = GlobalArtifactsIndexRouteImport.update({
@@ -945,21 +999,30 @@ const RepoOwnerRepoQuickTasksNumIdSandboxReviewDiffsDiffViewRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agent-callback': typeof AgentCallbackRoute
-  '/preview-auth': typeof PreviewAuthRoute
-  '/slides': typeof SlidesRoute
   '/settings': typeof GlobalSettingsRouteRouteWithChildren
   '/automations': typeof GlobalAutomationsRoute
   '/ave': typeof GlobalAveRoute
   '/changelog': typeof GlobalChangelogRoute
+  '/docs': typeof GlobalDocsRoute
   '/feedback': typeof GlobalFeedbackRoute
   '/home': typeof GlobalHomeRoute
   '/inbox': typeof GlobalInboxRoute
+  '/reviews': typeof GlobalReviewsRoute
   '/sessions': typeof GlobalSessionsRoute
+  '/stats': typeof GlobalStatsRoute
   '/testing': typeof GlobalTestingRoute
+  '/testing-arena': typeof GlobalTestingArenaRoute
+  '/today': typeof GlobalTodayRoute
   '/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
+  '/dev/preview-parity': typeof DevPreviewParityRoute
   '/dev/ui-gallery': typeof DevUiGalleryRoute
+  '/slides/annual-cdm': typeof SlidesAnnualCdmRoute
+  '/slides/bee': typeof SlidesBeeRoute
+  '/slides/friday-session': typeof SlidesFridaySessionRoute
+  '/slides/intro-to-eva': typeof SlidesIntroToEvaRoute
+  '/slides/': typeof SlidesIndexRoute
   '/teams/$teamId': typeof GlobalTeamsTeamIdRouteRouteWithChildren
   '/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
   '/settings/accounts': typeof GlobalSettingsAccountsRoute
@@ -1083,20 +1146,29 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/agent-callback': typeof AgentCallbackRoute
-  '/preview-auth': typeof PreviewAuthRoute
-  '/slides': typeof SlidesRoute
   '/automations': typeof GlobalAutomationsRoute
   '/ave': typeof GlobalAveRoute
   '/changelog': typeof GlobalChangelogRoute
+  '/docs': typeof GlobalDocsRoute
   '/feedback': typeof GlobalFeedbackRoute
   '/home': typeof GlobalHomeRoute
   '/inbox': typeof GlobalInboxRoute
+  '/reviews': typeof GlobalReviewsRoute
   '/sessions': typeof GlobalSessionsRoute
+  '/stats': typeof GlobalStatsRoute
   '/testing': typeof GlobalTestingRoute
+  '/testing-arena': typeof GlobalTestingArenaRoute
+  '/today': typeof GlobalTodayRoute
   '/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
+  '/dev/preview-parity': typeof DevPreviewParityRoute
   '/dev/ui-gallery': typeof DevUiGalleryRoute
+  '/slides/annual-cdm': typeof SlidesAnnualCdmRoute
+  '/slides/bee': typeof SlidesBeeRoute
+  '/slides/friday-session': typeof SlidesFridaySessionRoute
+  '/slides/intro-to-eva': typeof SlidesIntroToEvaRoute
+  '/slides': typeof SlidesIndexRoute
   '/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
   '/settings/accounts': typeof GlobalSettingsAccountsRoute
   '/settings/connections': typeof GlobalSettingsConnectionsRoute
@@ -1199,21 +1271,30 @@ export interface FileRoutesById {
   '/_global': typeof GlobalRouteWithChildren
   '/_repo': typeof RepoRouteWithChildren
   '/agent-callback': typeof AgentCallbackRoute
-  '/preview-auth': typeof PreviewAuthRoute
-  '/slides': typeof SlidesRoute
   '/_global/settings': typeof GlobalSettingsRouteRouteWithChildren
   '/_global/automations': typeof GlobalAutomationsRoute
   '/_global/ave': typeof GlobalAveRoute
   '/_global/changelog': typeof GlobalChangelogRoute
+  '/_global/docs': typeof GlobalDocsRoute
   '/_global/feedback': typeof GlobalFeedbackRoute
   '/_global/home': typeof GlobalHomeRoute
   '/_global/inbox': typeof GlobalInboxRoute
+  '/_global/reviews': typeof GlobalReviewsRoute
   '/_global/sessions': typeof GlobalSessionsRoute
+  '/_global/stats': typeof GlobalStatsRoute
   '/_global/testing': typeof GlobalTestingRoute
+  '/_global/testing-arena': typeof GlobalTestingArenaRoute
+  '/_global/today': typeof GlobalTodayRoute
   '/_global/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
+  '/dev/preview-parity': typeof DevPreviewParityRoute
   '/dev/ui-gallery': typeof DevUiGalleryRoute
+  '/slides/annual-cdm': typeof SlidesAnnualCdmRoute
+  '/slides/bee': typeof SlidesBeeRoute
+  '/slides/friday-session': typeof SlidesFridaySessionRoute
+  '/slides/intro-to-eva': typeof SlidesIntroToEvaRoute
+  '/slides/': typeof SlidesIndexRoute
   '/_global/teams/$teamId': typeof GlobalTeamsTeamIdRouteRouteWithChildren
   '/_global/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
   '/_global/settings/accounts': typeof GlobalSettingsAccountsRoute
@@ -1339,21 +1420,30 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/agent-callback'
-    | '/preview-auth'
-    | '/slides'
     | '/settings'
     | '/automations'
     | '/ave'
     | '/changelog'
+    | '/docs'
     | '/feedback'
     | '/home'
     | '/inbox'
+    | '/reviews'
     | '/sessions'
+    | '/stats'
     | '/testing'
+    | '/testing-arena'
+    | '/today'
     | '/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
+    | '/dev/preview-parity'
     | '/dev/ui-gallery'
+    | '/slides/annual-cdm'
+    | '/slides/bee'
+    | '/slides/friday-session'
+    | '/slides/intro-to-eva'
+    | '/slides/'
     | '/teams/$teamId'
     | '/artifacts/$artifactId'
     | '/settings/accounts'
@@ -1477,20 +1567,29 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/agent-callback'
-    | '/preview-auth'
-    | '/slides'
     | '/automations'
     | '/ave'
     | '/changelog'
+    | '/docs'
     | '/feedback'
     | '/home'
     | '/inbox'
+    | '/reviews'
     | '/sessions'
+    | '/stats'
     | '/testing'
+    | '/testing-arena'
+    | '/today'
     | '/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
+    | '/dev/preview-parity'
     | '/dev/ui-gallery'
+    | '/slides/annual-cdm'
+    | '/slides/bee'
+    | '/slides/friday-session'
+    | '/slides/intro-to-eva'
+    | '/slides'
     | '/artifacts/$artifactId'
     | '/settings/accounts'
     | '/settings/connections'
@@ -1592,21 +1691,30 @@ export interface FileRouteTypes {
     | '/_global'
     | '/_repo'
     | '/agent-callback'
-    | '/preview-auth'
-    | '/slides'
     | '/_global/settings'
     | '/_global/automations'
     | '/_global/ave'
     | '/_global/changelog'
+    | '/_global/docs'
     | '/_global/feedback'
     | '/_global/home'
     | '/_global/inbox'
+    | '/_global/reviews'
     | '/_global/sessions'
+    | '/_global/stats'
     | '/_global/testing'
+    | '/_global/testing-arena'
+    | '/_global/today'
     | '/_global/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
+    | '/dev/preview-parity'
     | '/dev/ui-gallery'
+    | '/slides/annual-cdm'
+    | '/slides/bee'
+    | '/slides/friday-session'
+    | '/slides/intro-to-eva'
+    | '/slides/'
     | '/_global/teams/$teamId'
     | '/_global/artifacts/$artifactId'
     | '/_global/settings/accounts'
@@ -1733,11 +1841,15 @@ export interface RootRouteChildren {
   GlobalRoute: typeof GlobalRouteWithChildren
   RepoRoute: typeof RepoRouteWithChildren
   AgentCallbackRoute: typeof AgentCallbackRoute
-  PreviewAuthRoute: typeof PreviewAuthRoute
-  SlidesRoute: typeof SlidesRoute
   DevFeaturePreviewsRoute: typeof DevFeaturePreviewsRoute
   DevLandingDemosRoute: typeof DevLandingDemosRoute
+  DevPreviewParityRoute: typeof DevPreviewParityRoute
   DevUiGalleryRoute: typeof DevUiGalleryRoute
+  SlidesAnnualCdmRoute: typeof SlidesAnnualCdmRoute
+  SlidesBeeRoute: typeof SlidesBeeRoute
+  SlidesFridaySessionRoute: typeof SlidesFridaySessionRoute
+  SlidesIntroToEvaRoute: typeof SlidesIntroToEvaRoute
+  SlidesIndexRoute: typeof SlidesIndexRoute
   PKindIdRoute: typeof PKindIdRoute
 }
 
@@ -1771,20 +1883,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AgentCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/preview-auth': {
-      id: '/preview-auth'
-      path: '/preview-auth'
-      fullPath: '/preview-auth'
-      preLoaderRoute: typeof PreviewAuthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/slides': {
-      id: '/slides'
-      path: '/slides'
-      fullPath: '/slides'
-      preLoaderRoute: typeof SlidesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_global/automations': {
       id: '/_global/automations'
       path: '/automations'
@@ -1804,6 +1902,13 @@ declare module '@tanstack/react-router' {
       path: '/changelog'
       fullPath: '/changelog'
       preLoaderRoute: typeof GlobalChangelogRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/docs': {
+      id: '/_global/docs'
+      path: '/docs'
+      fullPath: '/docs'
+      preLoaderRoute: typeof GlobalDocsRouteImport
       parentRoute: typeof GlobalRoute
     }
     '/_global/feedback': {
@@ -1827,6 +1932,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GlobalInboxRouteImport
       parentRoute: typeof GlobalRoute
     }
+    '/_global/reviews': {
+      id: '/_global/reviews'
+      path: '/reviews'
+      fullPath: '/reviews'
+      preLoaderRoute: typeof GlobalReviewsRouteImport
+      parentRoute: typeof GlobalRoute
+    }
     '/_global/sessions': {
       id: '/_global/sessions'
       path: '/sessions'
@@ -1841,11 +1953,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GlobalSettingsRouteRouteImport
       parentRoute: typeof GlobalRoute
     }
+    '/_global/stats': {
+      id: '/_global/stats'
+      path: '/stats'
+      fullPath: '/stats'
+      preLoaderRoute: typeof GlobalStatsRouteImport
+      parentRoute: typeof GlobalRoute
+    }
     '/_global/testing': {
       id: '/_global/testing'
       path: '/testing'
       fullPath: '/testing'
       preLoaderRoute: typeof GlobalTestingRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/testing-arena': {
+      id: '/_global/testing-arena'
+      path: '/testing-arena'
+      fullPath: '/testing-arena'
+      preLoaderRoute: typeof GlobalTestingArenaRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/today': {
+      id: '/_global/today'
+      path: '/today'
+      fullPath: '/today'
+      preLoaderRoute: typeof GlobalTodayRouteImport
       parentRoute: typeof GlobalRoute
     }
     '/_global/whats-new': {
@@ -1869,11 +2002,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevLandingDemosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dev/preview-parity': {
+      id: '/dev/preview-parity'
+      path: '/dev/preview-parity'
+      fullPath: '/dev/preview-parity'
+      preLoaderRoute: typeof DevPreviewParityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dev/ui-gallery': {
       id: '/dev/ui-gallery'
       path: '/dev/ui-gallery'
       fullPath: '/dev/ui-gallery'
       preLoaderRoute: typeof DevUiGalleryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/slides/': {
+      id: '/slides/'
+      path: '/slides'
+      fullPath: '/slides/'
+      preLoaderRoute: typeof SlidesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/slides/annual-cdm': {
+      id: '/slides/annual-cdm'
+      path: '/slides/annual-cdm'
+      fullPath: '/slides/annual-cdm'
+      preLoaderRoute: typeof SlidesAnnualCdmRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/slides/bee': {
+      id: '/slides/bee'
+      path: '/slides/bee'
+      fullPath: '/slides/bee'
+      preLoaderRoute: typeof SlidesBeeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/slides/friday-session': {
+      id: '/slides/friday-session'
+      path: '/slides/friday-session'
+      fullPath: '/slides/friday-session'
+      preLoaderRoute: typeof SlidesFridaySessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/slides/intro-to-eva': {
+      id: '/slides/intro-to-eva'
+      path: '/slides/intro-to-eva'
+      fullPath: '/slides/intro-to-eva'
+      preLoaderRoute: typeof SlidesIntroToEvaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_global/artifacts/': {
@@ -2764,11 +2939,16 @@ interface GlobalRouteChildren {
   GlobalAutomationsRoute: typeof GlobalAutomationsRoute
   GlobalAveRoute: typeof GlobalAveRoute
   GlobalChangelogRoute: typeof GlobalChangelogRoute
+  GlobalDocsRoute: typeof GlobalDocsRoute
   GlobalFeedbackRoute: typeof GlobalFeedbackRoute
   GlobalHomeRoute: typeof GlobalHomeRoute
   GlobalInboxRoute: typeof GlobalInboxRoute
+  GlobalReviewsRoute: typeof GlobalReviewsRoute
   GlobalSessionsRoute: typeof GlobalSessionsRoute
+  GlobalStatsRoute: typeof GlobalStatsRoute
   GlobalTestingRoute: typeof GlobalTestingRoute
+  GlobalTestingArenaRoute: typeof GlobalTestingArenaRoute
+  GlobalTodayRoute: typeof GlobalTodayRoute
   GlobalWhatsNewRoute: typeof GlobalWhatsNewRoute
   GlobalTeamsTeamIdRouteRoute: typeof GlobalTeamsTeamIdRouteRouteWithChildren
   GlobalArtifactsArtifactIdRoute: typeof GlobalArtifactsArtifactIdRoute
@@ -2782,11 +2962,16 @@ const GlobalRouteChildren: GlobalRouteChildren = {
   GlobalAutomationsRoute: GlobalAutomationsRoute,
   GlobalAveRoute: GlobalAveRoute,
   GlobalChangelogRoute: GlobalChangelogRoute,
+  GlobalDocsRoute: GlobalDocsRoute,
   GlobalFeedbackRoute: GlobalFeedbackRoute,
   GlobalHomeRoute: GlobalHomeRoute,
   GlobalInboxRoute: GlobalInboxRoute,
+  GlobalReviewsRoute: GlobalReviewsRoute,
   GlobalSessionsRoute: GlobalSessionsRoute,
+  GlobalStatsRoute: GlobalStatsRoute,
   GlobalTestingRoute: GlobalTestingRoute,
+  GlobalTestingArenaRoute: GlobalTestingArenaRoute,
+  GlobalTodayRoute: GlobalTodayRoute,
   GlobalWhatsNewRoute: GlobalWhatsNewRoute,
   GlobalTeamsTeamIdRouteRoute: GlobalTeamsTeamIdRouteRouteWithChildren,
   GlobalArtifactsArtifactIdRoute: GlobalArtifactsArtifactIdRoute,
@@ -3370,11 +3555,15 @@ const rootRouteChildren: RootRouteChildren = {
   GlobalRoute: GlobalRouteWithChildren,
   RepoRoute: RepoRouteWithChildren,
   AgentCallbackRoute: AgentCallbackRoute,
-  PreviewAuthRoute: PreviewAuthRoute,
-  SlidesRoute: SlidesRoute,
   DevFeaturePreviewsRoute: DevFeaturePreviewsRoute,
   DevLandingDemosRoute: DevLandingDemosRoute,
+  DevPreviewParityRoute: DevPreviewParityRoute,
   DevUiGalleryRoute: DevUiGalleryRoute,
+  SlidesAnnualCdmRoute: SlidesAnnualCdmRoute,
+  SlidesBeeRoute: SlidesBeeRoute,
+  SlidesFridaySessionRoute: SlidesFridaySessionRoute,
+  SlidesIntroToEvaRoute: SlidesIntroToEvaRoute,
+  SlidesIndexRoute: SlidesIndexRoute,
   PKindIdRoute: PKindIdRoute,
 }
 export const routeTree = rootRouteImport

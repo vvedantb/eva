@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation, useConvex } from "convex/react";
@@ -32,6 +30,7 @@ import {
   Spinner,
   useDragSensors,
   MarqueeOnHover,
+  TabsTransition,
 } from "@vvedantb/ui";
 import { ProjectStageBadge } from "@/lib/components/projects/ProjectPhaseBadge";
 import { useProjectListStatuses } from "@/lib/components/projects/useProjectStatus";
@@ -68,7 +67,7 @@ function SortableTaskItem({ task, index }: { task: Task; index: number }) {
     <div
       ref={setNodeRef}
       style={style}
-      className={`group flex items-center gap-2 rounded-lg px-3 py-2 bg-muted/40 ${
+      className={`group flex items-center gap-2 rounded-lg px-3 py-2 bg-surface-secondary/40 ${
         isDragging ? "opacity-50" : ""
       }`}
     >
@@ -88,6 +87,8 @@ function SortableTaskItem({ task, index }: { task: Task; index: number }) {
     </div>
   );
 }
+
+const GROUP_TASK_TABS = ["new", "existing"];
 
 export function GroupTasksModal({
   isOpen,
@@ -109,7 +110,6 @@ export function GroupTasksModal({
     ids: "",
   });
   const selectedIds = selectedTasks.map((task) => task._id).join(",");
-  // Reset order when the modal opens or the selection set changes.
   if (isOpen && (!syncKey.open || syncKey.ids !== selectedIds)) {
     setSyncKey({ open: true, ids: selectedIds });
     setOrderedTasks(selectedTasks);
@@ -118,15 +118,9 @@ export function GroupTasksModal({
   }
 
   const projects = useQuery(api.projects.list, { repoId: repo._id });
-  // A project's stage is derived from its tasks; any project takes new tasks
-  // (a done project opens again).
   const statuses = useProjectListStatuses(repo._id);
   const createFromTasks = useMutation(api.projects.createFromTasks);
   const assignToProject = useMutation(api.agentTasks.assignToProject);
-
-  // The house activation split. A lone `PointerSensor` armed on distance never
-  // works on touch: the finger is also describing a scroll, the browser wins the
-  // gesture, and the drag dies. See `useDragSensors`.
   const sensors = useDragSensors({ sortable: true });
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -159,8 +153,6 @@ export function GroupTasksModal({
       setTitle("");
       onSuccess();
       onClose();
-      // Nested ifs rather than a ternary: React Compiler bails on the whole
-      // file when a conditional expression sits inside a try/catch.
       if (created) {
         const segment = entityPathSegment(created);
         if (segment) {
@@ -179,8 +171,6 @@ export function GroupTasksModal({
   const handleAddToProject = async () => {
     if (!selectedProjectId || taskIds.length === 0) return;
     setIsLoading(true);
-    // Built out here: a ternary inside the `try` bails the React Compiler out
-    // of this whole file. See CLAUDE.md.
     const successMessage = `Added ${taskIds.length} task${taskIds.length === 1 ? "" : "s"} to project`;
     try {
       await withMutationToast(
@@ -248,53 +238,58 @@ export function GroupTasksModal({
               Existing Project
             </TabsTrigger>
           </TabsList>
-          <TabsContent value="new">
-            <div className="pt-2 space-y-1.5">
-              <label className="text-sm font-medium">Project title</label>
-              <Input
-                placeholder="e.g. Bug fixes, UI improvements..."
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                autoFocus
-              />
-            </div>
-          </TabsContent>
-          <TabsContent value="existing">
-            <div className="pt-2 space-y-2 max-h-80 overflow-y-auto">
-              {projects?.length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-4">
-                  No projects
-                </p>
-              )}
-              {projects?.map((project) => {
-                const stage = statuses?.get(project._id)?.stage;
-                return (
-                  <button
-                    key={project._id}
-                    type="button"
-                    onClick={() => setSelectedProjectId(project._id)}
-                    className={`w-full rounded-lg p-3 text-left transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35 ${
-                      selectedProjectId === project._id
-                        ? "ring-2 ring-primary bg-accent-soft"
-                        : "bg-muted hover:bg-muted/70"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 justify-between">
-                      <span className="text-sm font-medium truncate">
-                        {project.title}
-                      </span>
-                      {stage ? <ProjectStageBadge stage={stage} /> : null}
-                    </div>
-                    {project.description && (
-                      <p className="text-xs text-muted-foreground mt-1 line-clamp-1">
-                        {project.description}
-                      </p>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </TabsContent>
+          <TabsTransition value={activeTab} order={GROUP_TASK_TABS}>
+            {activeTab === "new" ? (
+              <TabsContent forceMount value="new">
+                <div className="pt-2 space-y-1.5">
+                  <label className="text-sm font-medium">Project title</label>
+                  <Input
+                    placeholder="e.g. Bug fixes, UI improvements..."
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    autoFocus
+                  />
+                </div>
+              </TabsContent>
+            ) : (
+              <TabsContent forceMount value="existing">
+                <div className="pt-2 space-y-2 max-h-80 overflow-y-auto">
+                  {projects?.length === 0 && (
+                    <p className="text-sm text-muted-foreground text-center py-4">
+                      No projects
+                    </p>
+                  )}
+                  {projects?.map((project) => {
+                    const stage = statuses?.get(project._id)?.stage;
+                    return (
+                      <button
+                        key={project._id}
+                        type="button"
+                        onClick={() => setSelectedProjectId(project._id)}
+                        className={`w-full rounded-lg p-3 text-left transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35 ${
+                          selectedProjectId === project._id
+                            ? "ring-2 ring-primary bg-accent-soft"
+                            : "bg-surface-secondary hover:bg-surface-secondary/70"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 justify-between">
+                          <span className="text-sm font-medium truncate">
+                            {project.title}
+                          </span>
+                          {stage ? <ProjectStageBadge stage={stage} /> : null}
+                        </div>
+                        {project.description && (
+                          <p className="text-xs text-muted-foreground mt-1 line-clamp-1">
+                            {project.description}
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </TabsContent>
+            )}
+          </TabsTransition>
         </Tabs>
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>

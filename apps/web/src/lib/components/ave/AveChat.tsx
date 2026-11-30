@@ -1,9 +1,8 @@
-"use client";
-
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { Button, ErrorBoundary } from "@vvedantb/ui";
 import { ChatBody } from "@/lib/components/chat/ChatBody";
 import { useAveChat } from "@/lib/components/ave/useAveChat";
+import { AVE_SURFACE_ATTR } from "@/lib/components/ave/pageSelection";
 import { useMarkAveRead } from "@/lib/components/ave/aveUnread";
 import {
   RoutedQuestionDock,
@@ -24,9 +23,7 @@ export function AveChat({
   size = "popover",
   visible = true,
 }: {
-  /** The full-screen `/ave` page has room for a taller question dock. */
   size?: RoutedQuestionDockSize;
-  /** False while the popover is minimized: it stays mounted but unseen. */
   visible?: boolean;
 }) {
   return (
@@ -57,7 +54,7 @@ function AveChatBody({
   useMarkAveRead(visible);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div {...AVE_SURFACE_ATTR} className="flex min-h-0 flex-1 flex-col">
       <ChatBody
         conversationId={chat.conversationId}
         messages={chat.messages}

@@ -1,12 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { extractFunctionSource } from "./_helpers/previewProxySource";
 
-/**
- * The grant is a five-minute bearer token. Eva mints a fresh one on every
- * preview load, so it often arrives while the session cookie is already
- * valid. The proxy used to let those requests through with the grant still in
- * the iframe URL, where apps copied it into shareable links.
- */
 const authorizeSource = extractFunctionSource(
   "function authorize(clientReq, clientRes) {",
 );
@@ -34,7 +28,7 @@ ${authorizeSource}
 return authorize;`,
 );
 
-type Res = { status: number; headers: Record<string, string> };
+type Res = { status: number; headers: Record<string, string | string[]> };
 
 function run(opts: {
   url: string;
@@ -58,7 +52,7 @@ function run(opts: {
       },
     },
     {
-      writeHead(status: number, headers: Record<string, string>) {
+      writeHead(status: number, headers: Record<string, string | string[]>) {
         res.status = status;
         res.headers = headers;
       },
@@ -88,7 +82,9 @@ describe("previewProxy authorize strips the grant from the browser URL", () => {
     expect(allowed).toBe(false);
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe("/");
-    expect(res.headers["set-cookie"]).toContain("__eva_preview_session=minted");
+    expect(res.headers["set-cookie"]).toEqual(
+      expect.arrayContaining([expect.stringContaining("__eva_preview_session=minted")]),
+    );
   });
 
   test("valid session without a grant passes through", () => {

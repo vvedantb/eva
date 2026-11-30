@@ -1,7 +1,7 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 
-/** The scoped repo, its logo and its team's header art. */
+/** The scoped repo, its logo and its team's background image. */
 export function useSidebarRepoData(
   owner: string | null,
   repoName: string | null,

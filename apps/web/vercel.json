@@ -7,11 +7,24 @@
   "installCommand": "cd ../.. && HUSKY=0 pnpm install --frozen-lockfile --filter @eva/web...",
   "rewrites": [
     {
+      "source": "/preview-auth",
+      "destination": "/preview-auth.html"
+    },
+    {
       "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }
   ],
   "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
     {
       "source": "/((?!assets/).*)",
       "headers": [

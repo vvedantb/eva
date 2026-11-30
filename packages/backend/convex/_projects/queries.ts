@@ -1,8 +1,10 @@
+import { LIST_LIMIT, READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { findLivePullRequestOnBranch } from "../_pullRequests/store";
 import { authQuery, hasRepoAccess } from "../functions";
 import { internalQuery } from "../_generated/server";
-import { entityVisible, filterActiveEntities } from "../numId";
+import type { DatabaseReader } from "../_generated/server";
+import { filterUnarchived } from "../numId";
 import {
   taskProgressValidator,
   taskProgressFields,
@@ -14,60 +16,91 @@ import {
   projectListItemValidator,
 } from "./helpers";
 import { resolveProjectBranchName } from "../_git/branchNames";
-import { resolveProjectBaseBranch } from "../_taskWorkflow/resolveBaseBranch";
+import { resolveProjectBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { unreadLookupForList } from "../chatReads";
 import { awaitingAnswerEntityIdsForRepo } from "../_chat/turnProjection";
 import { projectStatus } from "@eva/shared/projectStatus";
 import { loadProjectTaskFacts } from "./taskTable";
-import { isCoordinatorPaused } from "./coordinatorWake";
 import {
   projectSandboxStatus,
 } from "../_sessions/ownedSession";
 
-/** A repo's projects that are not soft-deleted, in creation order. */
-function liveProjectsForRepo(
+function projectsForRepo(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
+  archived = false,
 ) {
-  return db
-    .query("projects")
-    .withIndex("by_repo_and_deleted", (q) =>
-      q.eq("repoId", repoId).eq("deletedAt", undefined),
-    )
-    .collect();
+  const query = db.query("projects").withIndex("by_repo_and_archived", (q) =>
+    archived
+      ? q.eq("repoId", repoId).gte("archivedAt", 0)
+      : q.eq("repoId", repoId).eq("archivedAt", undefined),
+  );
+  return archived
+    ? query.order("desc").take(LIST_LIMIT)
+    : query.take(LIST_LIMIT);
 }
 
-/** Lists all projects for a repo. */
+async function readProjectTasks(
+  db: DatabaseReader,
+  projectId: Id<"projects">,
+) {
+  return filterUnarchived(
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("agentTasks")
+        .withIndex("by_project", (q) => q.eq("projectId", projectId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
+  );
+}
+
+async function toProjectListItems(
+  db: GenericDatabaseReader<DataModel>,
+  userId: Id<"users">,
+  repoId: Id<"githubRepos">,
+  archived: boolean,
+) {
+  const [projects, awaitingAnswerIds] = await Promise.all([
+    projectsForRepo(db, repoId, archived),
+    awaitingAnswerEntityIdsForRepo(db, repoId),
+  ]);
+  const hasUnread = await unreadLookupForList(
+    db,
+    userId,
+    repoId,
+    projects.length,
+  );
+  return await Promise.all(
+    projects.map(async (project) => ({
+      ...project,
+      sandboxStatus: await projectSandboxStatus(db, project),
+      hasUnread: await hasUnread(project),
+      isAwaitingAnswer: awaitingAnswerIds.has(String(project._id)),
+    })),
+  );
+}
+
+/** Lists the live projects of a repo. */
 export const list = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(projectListItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const [projects, awaitingAnswerIds] = await Promise.all([
-      liveProjectsForRepo(ctx.db, args.repoId),
-      awaitingAnswerEntityIdsForRepo(ctx.db, args.repoId),
-    ]);
-    const hasUnread = await unreadLookupForList(
-      ctx.db,
-      ctx.userId,
-      args.repoId,
-      projects.length,
-    );
-    return await Promise.all(
-      projects.map(async (project) => ({
-        ...project,
-        // A project's sandbox lives on its session; the row shows that.
-        sandboxStatus: await projectSandboxStatus(ctx.db, project),
-        hasUnread: await hasUnread(project),
-        isAwaitingAnswer: awaitingAnswerIds.has(String(project._id)),
-      })),
-    );
+    return toProjectListItems(ctx.db, ctx.userId, args.repoId, false);
   },
 });
 
-/** A project's tasks by display status (`projectTaskDisplayStatus`). */
+/** Lists the archived projects of a repo, most recently archived first. */
+export const listArchived = authQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.array(projectListItemValidator),
+  handler: async (ctx, args) => {
+    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    return toProjectListItems(ctx.db, ctx.userId, args.repoId, true);
+  },
+});
+
 const displayStatusCountsValidator = v.object({
-  triage: v.number(),
   working: v.number(),
   blocked: v.number(),
   idle: v.number(),
@@ -75,14 +108,14 @@ const displayStatusCountsValidator = v.object({
 });
 
 /**
- * Every live project of a repo with its derived status, in one call for the
- * projects list (`projectStatus` over each project's task facts): its stage,
+ * Every live (or, with `archived`, archived) project of a repo with its
+ * derived status, in one call for the projects list (`projectStatus` over each project's task facts): its stage,
  * task counts by display status, how many tasks need a person, and whether its
  * coordinator's automatic turns are paused at the hourly cap (that needs a
  * person too). Tasks in repos the caller cannot open still count.
  */
 export const listStatusesForRepo = authQuery({
-  args: { repoId: v.id("githubRepos") },
+  args: { repoId: v.id("githubRepos"), archived: v.optional(v.boolean()) },
   returns: v.array(
     v.object({
       projectId: v.id("projects"),
@@ -93,32 +126,27 @@ export const listStatusesForRepo = authQuery({
       ),
       counts: displayStatusCountsValidator,
       needsYouCount: v.number(),
-      coordinatorPaused: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const projects = await liveProjectsForRepo(ctx.db, args.repoId);
+    const projects = await projectsForRepo(ctx.db, args.repoId, args.archived);
     return await Promise.all(
       projects.map(async (project) => {
-        const [facts, coordinatorPaused] = await Promise.all([
-          loadProjectTaskFacts(ctx.db, project),
-          isCoordinatorPaused(ctx.db, project._id),
-        ]);
+        const facts = await loadProjectTaskFacts(ctx.db, project);
         const status = projectStatus([...facts.values()]);
         return {
           projectId: project._id,
           stage: status.stage,
           counts: status.counts,
           needsYouCount: status.needsYou.length,
-          coordinatorPaused,
         };
       }),
     );
   },
 });
 
-/** Retrieves a project by ID. */
+/** Retrieves a project by ID, archived ones too (its page opens read-only). */
 export const get = authQuery({
   args: { id: v.id("projects") },
   returns: v.union(projectValidator, v.null()),
@@ -128,13 +156,11 @@ export const get = authQuery({
       return null;
     }
     if (!(await hasRepoAccess(ctx.db, project.repoId, ctx.userId))) return null;
-    const visible = entityVisible(project);
-    if (!visible) return null;
-    return visible;
+    return project;
   },
 });
 
-/** Resolves a project by per-repo numeric id (URL segment). */
+/** Resolves a project by per-repo numeric id (URL segment), archived ones too. */
 export const getByNumId = authQuery({
   args: {
     repoId: v.id("githubRepos"),
@@ -149,9 +175,7 @@ export const getByNumId = authQuery({
         q.eq("repoId", args.repoId).eq("numId", args.numId),
       )
       .first();
-    const visible = entityVisible(project);
-    if (!visible) return null;
-    return visible;
+    return project;
   },
 });
 
@@ -163,12 +187,7 @@ export const getTaskCount = authQuery({
     const project = await ctx.db.get(args.projectId);
     if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
       return 0;
-    const tasks = filterActiveEntities(
-      await ctx.db
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .collect(),
-    );
+    const tasks = await readProjectTasks(ctx.db, args.projectId);
     return tasks.length;
   },
 });
@@ -207,12 +226,7 @@ export const getProjectPrCreationData = internalQuery({
 
     const branchName = resolveProjectBranchName(args.projectId, project);
 
-    const tasks = filterActiveEntities(
-      await ctx.db
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .collect(),
-    );
+    const tasks = await readProjectTasks(ctx.db, args.projectId);
     const completedTasks = tasks
       .filter(
         (t) =>
@@ -233,8 +247,6 @@ export const getProjectPrCreationData = internalQuery({
       projectTitle: project.title,
       projectDescription: project.description,
       rootDirectory: repo.rootDirectory ?? "",
-      // Only a live PR on the current branch counts: a merged one belongs to
-      // an earlier branch version, and the next cycle needs its own PR.
       existingPrUrl:
         (await findLivePullRequestOnBranch(ctx.db, project.repoId, branchName))
           ?.prUrl ?? null,
@@ -243,8 +255,6 @@ export const getProjectPrCreationData = internalQuery({
   },
 });
 
-/** Reduces a project's tasks into a status-count breakdown. Shared by the
- *  single-project and batched progress queries so the shape stays in sync. */
 function computeTaskProgress(tasks: Doc<"agentTasks">[]) {
   return {
     total: tasks.length,
@@ -269,12 +279,7 @@ export const getTaskProgress = authQuery({
     ) {
       return computeTaskProgress([]);
     }
-    const tasks = filterActiveEntities(
-      await ctx.db
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .collect(),
-    );
+    const tasks = await readProjectTasks(ctx.db, args.projectId);
     return computeTaskProgress(tasks);
   },
 });
@@ -283,21 +288,16 @@ export const getTaskProgress = authQuery({
  *  query, so the timeline can render per-project progress without issuing one
  *  request per row. */
 export const listTaskProgress = authQuery({
-  args: { repoId: v.id("githubRepos") },
+  args: { repoId: v.id("githubRepos"), archived: v.optional(v.boolean()) },
   returns: v.array(
     v.object({ projectId: v.id("projects"), ...taskProgressFields }),
   ),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const projects = await liveProjectsForRepo(ctx.db, args.repoId);
+    const projects = await projectsForRepo(ctx.db, args.repoId, args.archived);
     return await Promise.all(
       projects.map(async (project) => {
-        const tasks = filterActiveEntities(
-          await ctx.db
-            .query("agentTasks")
-            .withIndex("by_project", (q) => q.eq("projectId", project._id))
-            .collect(),
-        );
+        const tasks = await readProjectTasks(ctx.db, project._id);
         return { projectId: project._id, ...computeTaskProgress(tasks) };
       }),
     );

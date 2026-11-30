@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Input, Button, tokenTransition, SettingsField } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
@@ -57,7 +55,7 @@ export function DomainsSection({
                   <button
                     type="button"
                     onClick={() => removeDomain(domain)}
-                    className="relative rounded-sm p-0.5 text-muted-foreground transition-colors after:absolute after:inset-[-6px] hover:bg-muted hover:text-foreground"
+                    className="relative rounded-sm p-0.5 text-muted-foreground transition-colors after:absolute after:inset-[-6px] hover:bg-surface-secondary hover:text-foreground"
                     aria-label={`Remove ${domain}`}
                   >
                     <IconX size={12} />

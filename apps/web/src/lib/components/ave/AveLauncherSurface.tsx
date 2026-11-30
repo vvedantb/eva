@@ -1,8 +1,7 @@
-"use client";
-
 import { AveLauncherButton } from "@/lib/components/ave/AveLauncherButton";
 import { AvePanel } from "@/lib/components/ave/AvePanel";
 import { useAveLauncherPosition } from "@/lib/components/ave/useAveLauncherPosition";
+import { AVE_SURFACE_ATTR } from "@/lib/components/ave/pageSelection";
 
 function preloadAvePanelBody() {
   void import("@/lib/components/ave/AvePanelBody");
@@ -27,9 +26,7 @@ export function AveLauncherSurface({
   onMinimize,
 }: {
   isOpen: boolean;
-  /** The panel keeps its chat once opened, so mounting outlives being open. */
   isMounted: boolean;
-  /** On `/ave` the page is the chat; hide the floating copy of it. */
   isHidden: boolean;
   onOpen: () => void;
   onMinimize: () => void;
@@ -38,7 +35,7 @@ export function AveLauncherSurface({
     useAveLauncherPosition();
 
   return (
-    <div className="contents" style={cssVars}>
+    <div {...AVE_SURFACE_ATTR} className="contents" style={cssVars}>
       {isMounted ? (
         <AvePanel visible={isOpen && !isHidden} onMinimize={onMinimize} />
       ) : null}

@@ -29,7 +29,7 @@ export function LogsViewTabs({ value, onChange }: LogsViewTabsProps) {
         if (isLogView(next)) onChange(next);
       }}
     >
-      <TabsList className="tabs-segmented h-8">
+      <TabsList variant="segmented" className="h-8">
         {VIEWS.map((view) => (
           <TabsTrigger
             key={view.value}
