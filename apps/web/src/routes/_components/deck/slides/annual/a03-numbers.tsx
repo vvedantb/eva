@@ -24,18 +24,23 @@ interface Stat {
   accent?: boolean;
 }
 
-const HEADLINE: Stat[] = [
-  { value: 5673, label: "changes shipped", delay: 0.55, accent: true },
-  { value: 1015, label: "quick tasks raised", delay: 0.75 },
-  { value: 767, label: "sessions", delay: 0.87 },
-  { value: 1891, label: "release notes written", delay: 0.99 },
+/**
+ * Eva main branch and Eva production records, 11 January to 30 November 2026.
+ * Sessions leave out the 772 quick tasks and projects moved into sessions on
+ * 11 November; release notes count changelog entries, old and new format.
+ */
+export const HEADLINE: Stat[] = [
+  { value: 5886, label: "changes shipped", delay: 0.55, accent: true },
+  { value: 1053, label: "quick tasks raised", delay: 0.75 },
+  { value: 847, label: "sessions", delay: 0.87 },
+  { value: 2084, label: "release notes written", delay: 0.99 },
 ];
 
 const SECONDARY: Stat[] = [
   { value: 16, label: "people with accounts", delay: 0 },
-  { value: 19, label: "automations running", delay: 0.08 },
-  { value: 706, label: "automation runs", delay: 0.16 },
-  { value: 125, label: "documents written", delay: 0.24 },
+  { value: 21, label: "automations running", delay: 0.08 },
+  { value: 775, label: "automation runs", delay: 0.16 },
+  { value: 136, label: "documents written", delay: 0.24 },
 ];
 
 const NUMBER_CLASS =

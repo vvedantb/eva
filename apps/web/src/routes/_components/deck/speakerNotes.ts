@@ -397,10 +397,10 @@ So let's start with Eva, cos it's the biggest bit.`,
 → And it's still going.`,
 
   "a03-numbers": `So this is the year's output, from Eva's own records and the project history, up to this week.
-Top row: 5,673 changes shipped, 1,015 quick tasks, 767 sessions and 1,891 sets of release notes.
+Top row: 5,886 changes shipped, 1,053 quick tasks, 847 sessions and 2,084 sets of release notes.
 That's about eighteen changes a day, every day, since January, and holding that pace mattered more than any one big week.
 → But the real question was whether anyone else used it, and that's the second row.
-16 people with accounts, 19 automations that ran 706 times, and 125 documents written in it.
+16 people with accounts, 21 automations that ran 775 times, and 136 documents written in it.
 So it wasn't just built, it was used.
 But those sixteen people didn't all turn up at once, and the timing was interesting.`,
 
@@ -409,7 +409,7 @@ This is sessions started per month this year.
 The early months were small, and June was a genuine zero, not missing data.
 → Then from July it lit up, which was when workspaces moved to Vercel and started in under a second.
 From July, monthly sessions roughly tripled, and they've kept climbing since.
-November's only up to this week, and it leaves out the old quick tasks we moved into sessions on 11 November, cos counting those would make the bar look much bigger than it really is.
+November leaves out the old quick tasks we moved into sessions on 11 November, cos counting those would make the bar look much bigger than it really is.
 And I'm calling out the June gap on purpose, cos being upfront about it is what makes the rest believable.`,
 
   "a06-impact": `So the easy read is that AI makes developers type faster, but that wasn't what changed.
