@@ -17,7 +17,7 @@ import {
   cueTransition,
 } from "../../_components/motion";
 
-interface Drop {
+export interface Drop {
   label: string;
   before: number;
   beforeText: string;
@@ -59,9 +59,9 @@ const ROW_H = 120;
 const BLEED = 260;
 const HEAD_GLOW =
   "radial-gradient(circle, #fff 0 16%, rgba(59,125,216,0.5) 34%, transparent 70%)";
-const LIGHT = [
+const lightFor = (drops: readonly Drop[]) => [
   null,
-  ...DROPS.map((_, index) => ({
+  ...drops.map((_, index) => ({
     x: BLEED + 930,
     y: BLEED + index * ROW_H + ROW_H / 2,
     size: 340,
@@ -176,24 +176,29 @@ function DropRow({ drop, index }: { drop: Drop; index: number }) {
   );
 }
 
+export function DropList({ drops }: { drops: readonly Drop[] }) {
+  return (
+    <div className="relative isolate mt-20">
+      <div
+        className="pointer-events-none absolute isolate -z-10"
+        style={{ inset: -BLEED }}
+      >
+        <Spotlight shots={lightFor(drops)} />
+      </div>
+      {drops.map((drop, index) => (
+        <DropRow key={drop.label} drop={drop} index={index} />
+      ))}
+    </div>
+  );
+}
+
 export function AnnualFrontendPerf() {
   return (
     <Shell className="py-14">
       <Reveal>
         <Title size="md">Three waits, measured and cut</Title>
       </Reveal>
-
-      <div className="relative isolate mt-20">
-        <div
-          className="pointer-events-none absolute isolate -z-10"
-          style={{ inset: -BLEED }}
-        >
-          <Spotlight shots={LIGHT} />
-        </div>
-        {DROPS.map((drop, index) => (
-          <DropRow key={drop.label} drop={drop} index={index} />
-        ))}
-      </div>
+      <DropList drops={DROPS} />
     </Shell>
   );
 }

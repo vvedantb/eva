@@ -59,6 +59,7 @@ import { AnnualMcp } from "./annual/c05-mcp";
 import { AnnualSandboxEconomics } from "./annual/c07-sandbox-economics";
 import { AnnualDesignSystem } from "./annual/d02-design-system";
 import { AnnualFrontendPerf } from "./annual/d04-frontend-perf";
+import { AnnualLoadAndPages } from "./annual/d05-load-and-pages";
 import { AnnualAbandoned } from "./annual/d06-abandoned";
 import { AnnualLessons } from "./annual/d07-lessons";
 import { AnnualDurable } from "./annual/d08-durable";
@@ -216,6 +217,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-d04-frontend-perf",
     title: "Three waits, measured and cut",
     Component: AnnualFrontendPerf,
+    steps: 3,
+  },
+  {
+    id: "annual-d05-load-and-pages",
+    title: "Faster to open, faster to list",
+    Component: AnnualLoadAndPages,
     steps: 3,
   },
   {
