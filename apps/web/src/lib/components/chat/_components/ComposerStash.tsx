@@ -116,7 +116,7 @@ export function ComposerStash({
             onClick={() => setOpen((prev) => !prev)}
           >
             <IconBookmark aria-hidden className="size-3.5" />
-            <span>Stash</span>
+            <span className="max-sm:hidden">Stash</span>
             <m.span
               key={pulseKey}
               initial={{ opacity: 0, y: 2 }}

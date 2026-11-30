@@ -197,6 +197,7 @@ export interface ChatBodyProps {
   preInputContent?: React.ReactNode;
   composerChips?: React.ReactNode;
   transcriptTail?: React.ReactNode;
+  usageMeter?: React.ReactNode;
   underCardLeading?: React.ReactNode;
   draft?: ChatDraftSeed;
   localDraft?: LocalChatDraft;
@@ -265,6 +266,7 @@ function ChatBodyInner({
   preInputContent,
   composerChips,
   transcriptTail,
+  usageMeter,
   underCardLeading,
   draft,
   localDraft,
@@ -1068,6 +1070,7 @@ function ChatBodyInner({
                 statusChips={composerChips}
                 streamingActivity={deferredStreamingActivity}
                 streamingTurnId={streamingTargetId}
+                usageMeter={usageMeter}
                 underCardLeading={underCardLeading}
                 draft={draft}
                 localDraft={localDraft}
