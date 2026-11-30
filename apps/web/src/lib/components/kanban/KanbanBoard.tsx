@@ -47,9 +47,7 @@ interface KanbanBoardProps<T extends BaseTask> {
   fillHeight?: boolean;
   columnExtra?: (status: TaskStatus) => ReactNode;
   columnLead?: (status: TaskStatus) => ReactNode[];
-  /** A server count per column, for boards that load their columns in pages. */
   columnCount?: (status: TaskStatus) => ColumnCount | undefined;
-  /** The column scrolled to its last loaded card: load its next page. */
   onColumnEndReached?: (status: TaskStatus) => void;
   columnFooter?: (status: TaskStatus) => ReactNode;
 }

@@ -25,7 +25,6 @@ import { useAppFilter } from "@/lib/hooks/useAppFilter";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
-/** Standups the page shows at first and adds on each "Load older". */
 const STANDUP_PAGE_SIZE = 10;
 
 const standupProseClass =

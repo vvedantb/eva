@@ -90,7 +90,6 @@ export type QuickTask = FunctionReturnType<
   typeof api.agentTasks.listQuickTaskPage
 >["page"][number];
 
-/** Tasks one column page holds (the server caps it at its point-read limit). */
 const QUICK_TASK_PAGE_SIZE = 30;
 
 type ColumnCount = FunctionReturnType<typeof api.agentTasks.countQuickTasks>;
