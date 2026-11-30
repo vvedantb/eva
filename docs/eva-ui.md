@@ -25,7 +25,7 @@ The shadcn class names still work: `bg-primary` is the brand, `text-muted-foregr
 
 **Layout & surface colors**
 
-- Sidebar shares the canvas tone (`--sidebar` = `--background`); neither the rail nor the panel has an edge line.
+- The sidebar panel is a floating card: inset 12px top and bottom, 8px on the right, the rail-track radius and fill (`bg-default`, `dark:bg-surface`). Neither the rail nor the panel has an edge line.
 - Hierarchy comes from: surface tone steps > whitespace > typography weight/size.
 
 **Hover & interaction**
@@ -49,7 +49,7 @@ Groups of controls sit on a **track**: the segmented-tabs trough (`--default` li
 - One pill per group slides to the active tile with the tabs motion (`--tabs-dur`, `--tabs-ease`); moving to another group snaps.
 - No rail edge, no `RailSeparator`. The sidebar panel beside it has no edge line either; its own nav highlight stays the grey `bg-sidebar-accent` (a list, not a tab group).
 - Rail icons are 22px. Home uses the package `IconEva`, with no disc, so its pill shows.
-- An uploaded repo banner in the panel header is inset — its top level with the rail's first track (12px), ~8px from the rail track and the panel edge — with `rounded-t-surface` corners, in a 128px header (`h-32`, reserved for every repo so a loading banner does not shift the nav); the panel itself has no fill, margin or radius.
+- The panel header has no banner image; a repo header keeps its 128px height (`h-32`).
 
 **Button tracks**
 
