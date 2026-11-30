@@ -2,15 +2,14 @@ import { lazy, Suspense } from "react";
 import { m } from "motion/react";
 import { tokenTransition, Spinner } from "@vvedantb/ui";
 import { RepoNavSections } from "@/lib/components/sidebar/RepoNavSections";
-import { type ContextSidebarMode } from "@/lib/components/sidebar/contextSidebarModes";
 import {
   type SidebarPanelFlags,
   type RepoDoc,
 } from "@/lib/components/sidebar/sidebarPanelState";
 
-const SettingsSidebar = lazy(() =>
-  import("@/lib/components/sidebar/SettingsSidebar").then((mod) => ({
-    default: mod.SettingsSidebar,
+const SettingsPanel = lazy(() =>
+  import("@/lib/components/sidebar/SettingsPanel").then((mod) => ({
+    default: mod.SettingsPanel,
   })),
 );
 const RailSectionSidebar = lazy(() =>
@@ -33,11 +32,6 @@ const GlobalAutomationsSidebar = lazy(() =>
     default: mod.GlobalAutomationsSidebar,
   })),
 );
-const GlobalSettingsSidebar = lazy(() =>
-  import("@/lib/components/sidebar/GlobalSettingsSidebar").then((mod) => ({
-    default: mod.GlobalSettingsSidebar,
-  })),
-);
 
 const sidebarPanelFallback = (
   <div className="flex items-center justify-center py-8">
@@ -52,7 +46,6 @@ interface SidebarPanelBodyProps {
   repo: RepoDoc | null | undefined;
   repoBasePath: string | null;
   onNavigate: () => void;
-  setContextSidebarMode: (mode: ContextSidebarMode) => void;
 }
 
 /** Animated, lazily loaded nav list for the active sidebar panel. */
@@ -63,7 +56,6 @@ export function SidebarPanelBody({
   repo,
   repoBasePath,
   onNavigate,
-  setContextSidebarMode,
 }: SidebarPanelBodyProps) {
   return (
     <m.div
@@ -88,23 +80,14 @@ export function SidebarPanelBody({
           />
         ) : flags.showHomePanel ? (
           <HomeSidebar pathname={pathname} onNavigate={onNavigate} />
-        ) : flags.showGlobalSettingsPanel ? (
-          <GlobalSettingsSidebar pathname={pathname} onNavigate={onNavigate} />
-        ) : flags.showContextSidebar ? (
-          <SettingsSidebar
-            basePath={repoBasePath ?? ""}
-            pathname={pathname}
-            onNavigate={onNavigate}
-          />
+        ) : flags.showSettingsPanel ? (
+          <SettingsPanel pathname={pathname} onNavigate={onNavigate} />
         ) : repoBasePath ? (
           <RepoNavSections
             repoBasePath={repoBasePath}
             pathname={pathname}
             collapsed={false}
             repo={repo}
-            onOpenContextSidebar={(mode) => {
-              setContextSidebarMode(mode);
-            }}
             onNavigate={onNavigate}
           />
         ) : null}

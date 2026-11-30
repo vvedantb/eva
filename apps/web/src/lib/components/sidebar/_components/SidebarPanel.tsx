@@ -3,7 +3,6 @@ import { type RefCallback } from "react";
 import { OnlineTeamAvatars } from "@/lib/components/sidebar/TeamMembers";
 import { SidebarPanelBody } from "@/lib/components/sidebar/_components/SidebarPanelBody";
 import { SidebarPanelHeader } from "@/lib/components/sidebar/_components/SidebarPanelHeader";
-import { type ContextSidebarMode } from "@/lib/components/sidebar/contextSidebarModes";
 import {
   type SidebarPanelFlags,
   type SidebarRepoRoute,
@@ -13,8 +12,6 @@ import {
 interface SidebarPanelProps {
   panelKey: string;
   flags: SidebarPanelFlags;
-  contextSidebarMode: ContextSidebarMode;
-  setContextSidebarMode: (mode: ContextSidebarMode) => void;
   pathname: string;
   route: SidebarRepoRoute;
   repo: RepoDoc | null | undefined;
@@ -32,8 +29,6 @@ interface SidebarPanelProps {
 export function SidebarPanel({
   panelKey,
   flags,
-  contextSidebarMode,
-  setContextSidebarMode,
   pathname,
   route,
   repo,
@@ -54,14 +49,12 @@ export function SidebarPanel({
       <SidebarPanelHeader
         panelKey={panelKey}
         flags={flags}
-        contextSidebarMode={contextSidebarMode}
         repo={repo}
         repoName={repoName}
         appName={appName}
         repoLogoUrl={repoLogoUrl}
         teamBackgroundUrl={teamBackgroundUrl}
         onClose={onNavigate}
-        onBackToMain={() => setContextSidebarMode("main")}
       />
 
       <nav
@@ -79,7 +72,6 @@ export function SidebarPanel({
             repo={repo}
             repoBasePath={repoBasePath}
             onNavigate={onNavigate}
-            setContextSidebarMode={setContextSidebarMode}
           />
         </div>
       </nav>

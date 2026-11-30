@@ -13,9 +13,7 @@ import {
 import { RepoRail } from "@/lib/components/sidebar/RepoRail";
 import { SidebarMobileHeader } from "@/lib/components/sidebar/_components/SidebarMobileHeader";
 import { SidebarPanel } from "@/lib/components/sidebar/_components/SidebarPanel";
-import { type ContextSidebarMode } from "@/lib/components/sidebar/contextSidebarModes";
 import {
-  getInitialContextSidebarMode,
   getSidebarPanelFlags,
   getSidebarPanelKey,
   getSidebarScrollKey,
@@ -76,16 +74,6 @@ export function Sidebar({ children }: { children: ReactNode }) {
     setCollapsed(!collapsed);
   });
   const simpleView = useSimpleView();
-  const [modeOverride, setModeOverride] = useState<{
-    pathname: string;
-    mode: ContextSidebarMode;
-  } | null>(null);
-  const contextSidebarMode =
-    modeOverride?.pathname === panelPathname
-      ? modeOverride.mode
-      : getInitialContextSidebarMode(panelPathname);
-  const setContextSidebarMode = (mode: ContextSidebarMode) =>
-    setModeOverride({ pathname: panelPathname, mode });
 
   const repos = useQuery(api.githubRepos.list, {});
 
@@ -98,7 +86,6 @@ export function Sidebar({ children }: { children: ReactNode }) {
     isRepoRoute,
     simpleView,
     useChromeSessionTabs,
-    contextSidebarMode,
   });
   const { isGlobalSessionsLanding, isRepoSessionsPath, showSidePanel } = flags;
 
@@ -115,13 +102,12 @@ export function Sidebar({ children }: { children: ReactNode }) {
     appName,
   );
 
+  const panelKey = getSidebarPanelKey(flags);
   const { scrollRef: sidebarScrollRef } = usePersistedScrollParent(
-    getSidebarScrollKey(route, contextSidebarMode),
+    getSidebarScrollKey(route, panelKey),
   );
 
   const { theme, toggleTheme } = useThemeContext();
-
-  const panelKey = getSidebarPanelKey(flags, contextSidebarMode);
 
   return (
     <AppShell.Root
@@ -162,8 +148,6 @@ export function Sidebar({ children }: { children: ReactNode }) {
             <SidebarPanel
               panelKey={panelKey}
               flags={flags}
-              contextSidebarMode={contextSidebarMode}
-              setContextSidebarMode={setContextSidebarMode}
               pathname={panelPathname}
               route={route}
               repo={repo}
