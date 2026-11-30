@@ -503,7 +503,7 @@ function UserTurnBubble({
       ) : null}
       <MessageContent
         className={cn(
-          "group px-3 py-2 text-foreground",
+          "group px-3 py-2 text-foreground group-[.is-user]:text-foreground",
           isOtherUser
             ? "bg-secondary group-[.is-user]:ml-0 group-[.is-user]:bg-secondary"
             : isMcpProvenance
