@@ -57,7 +57,6 @@ import { AnnualHandoff } from "./annual/c03-handoff";
 import { AnnualAccounts } from "./annual/c04-accounts";
 import { AnnualMcp } from "./annual/c05-mcp";
 import { AnnualSandboxEconomics } from "./annual/c07-sandbox-economics";
-import { AnnualOcc } from "./annual/c08-occ";
 import { AnnualSecurity } from "./annual/d01-security";
 import { AnnualDesignSystem } from "./annual/d02-design-system";
 import { AnnualFrontendPerf } from "./annual/d04-frontend-perf";
@@ -194,12 +193,6 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "a09-design",
     title: "Decided on paper first",
     Component: AnnualDesign,
-    steps: 3,
-  },
-  {
-    id: "annual-c08-occ",
-    title: "The database was fighting itself",
-    Component: AnnualOcc,
     steps: 3,
   },
   {

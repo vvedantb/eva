@@ -706,7 +706,7 @@ Both patches lived in the repo, reviewed like any other change and re-applied on
 
   "annual-d08-durable": `So a turn would break part-way, and the screen just sat on Working with nothing behind it.
 Most of the "Eva's stuck" reports were this one fault.
-I'd chased the symptoms case by case before, so this time I fixed the cause once.
+I fixed the cause once, not each symptom.
 → So here the same turn gets interrupted at the same point, and this time it survives and finishes.
 I made every turn save its place as it went, instead of living in one process's memory.
 And it's fenced, so an old turn can't come back and write over the one that replaced it.
@@ -753,15 +753,6 @@ If the environment doesn't give it access to everything you and the rest of the 
 → Then Krzys helped me go further: the idle stop came down from an hour to 10 minutes, with activity tracking on previews, so a workspace only times out when you've genuinely left, not while you're on the tab.
 So nothing keeps billing once the work's finished.
 So that's what was built; now, how the decisions got made.`,
-
-  "annual-c08-occ": `So this one's about Eva being slow.
-The obvious move would've been a bigger database, but the system was arguing with itself.
-→ Three days of live traffic showed almost all the load was writes colliding, not expensive reads, and these bars are the OCC retries.
-→ The cause: two parts of the system writing the same row at the same moment, so each made the other retry.
-→ So the fix came down to two figures.
-Lease renewals went from about 6.7 writes a second while streaming to roughly one a minute, cos I made them only write when something changed or less than half the lease was left.
-And live cursor writes went from 20 a second to at most 6.7, cos they're throttled and ignore movement too small to see.
-And under a lot of the "it's stuck" reports there was one more structural fault.`,
 
   "intro-01-title": `Welcome, and the one line to open on: Eva is a platform for AI agents that actually ship code.
 Detail: Eva is an open-source AI dev platform. Say what it is not before what it is. Not a chatbot that suggests diffs, and not an autocomplete. These are agents that clone your repo, run your tests, and open real pull requests. The word lands out of a blur, so let it settle before speaking.`,
