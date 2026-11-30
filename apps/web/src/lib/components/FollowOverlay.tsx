@@ -57,15 +57,16 @@ function FollowOverlayInner({
 
     if (lastPathRef.current === undefined) {
       lastPathRef.current = lastSeenPath;
-      if (window.location.pathname !== lastSeenPath) {
-        navigate({ to: lastSeenPath });
+      const here = `${window.location.pathname}${window.location.search}`;
+      if (here !== lastSeenPath) {
+        navigate({ href: lastSeenPath });
       }
       return;
     }
 
     if (lastSeenPath !== lastPathRef.current) {
       lastPathRef.current = lastSeenPath;
-      navigate({ to: lastSeenPath });
+      navigate({ href: lastSeenPath });
     }
   }, [lastSeenPath, navigate]);
 
