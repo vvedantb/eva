@@ -286,7 +286,6 @@ export const experimentalFlagKeyValidator = v.union(
   v.literal("skillSuggestions"),
   v.literal("workspaceTabs"),
   v.literal("viewPrsChip"),
-  v.literal("sidebarHoverPin"),
 );
 
 /**
@@ -323,6 +322,7 @@ export const experimentalFlagsFields = {
   skillSuggestions: v.optional(v.boolean()),
   workspaceTabs: v.optional(v.boolean()),
   viewPrsChip: v.optional(v.boolean()),
+  /** Retired: hover-pin sidebar is the default. Kept so stored user rows still validate. */
   sidebarHoverPin: v.optional(v.boolean()),
 };
 
@@ -351,7 +351,6 @@ export const resolvedExperimentalFlagsValidator = v.object({
   skillSuggestions: v.boolean(),
   workspaceTabs: v.boolean(),
   viewPrsChip: v.boolean(),
-  sidebarHoverPin: v.boolean(),
 });
 
 /**

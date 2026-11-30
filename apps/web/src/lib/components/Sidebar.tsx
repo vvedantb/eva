@@ -5,10 +5,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import {
-  cn,
   AppShell,
   Sidebar as ShellSidebar,
   useMediaQuery,
+  useSidebarPeek,
 } from "@vvedantb/ui";
 import { RepoRail } from "@/lib/components/sidebar/RepoRail";
 import { SidebarMobileHeader } from "@/lib/components/sidebar/_components/SidebarMobileHeader";
@@ -22,11 +22,9 @@ import {
   parseSidebarRepoRoute,
 } from "@/lib/components/sidebar/sidebarPanelState";
 import { SIDEBAR_RESIZE } from "@/lib/components/sidebar/shellLayout";
-import { useSidebarPeek } from "@/lib/components/sidebar/useSidebarPeek";
 import { useSidebarRepoData } from "@/lib/components/sidebar/useSidebarRepoData";
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
-import { useSidebarHoverPin } from "@/lib/hooks/useSidebarHoverPin";
 import { useThemeContext } from "@/lib/contexts/useThemeContext";
 import { usePageTitle } from "@/lib/contexts/PageTitleContext";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
@@ -51,9 +49,9 @@ export function Sidebar({ children }: { children: ReactNode }) {
     setMobileOpen,
     setSessionsNavMode,
   } = useSidebar();
-  const hoverPin = useSidebarHoverPin();
-  const { peeking, previewPath, tile, peekProps } = useSidebarPeek();
-  const previewing = collapsed && peeking && previewPath !== null;
+  const peek = useSidebarPeek();
+  const { previewPath } = peek;
+  const previewing = collapsed && previewPath !== null;
   const panelPathname = previewing ? previewPath : pathname;
   const { pageTitle } = usePageTitle();
   const routeTitle = useMatches({
@@ -142,7 +140,9 @@ export function Sidebar({ children }: { children: ReactNode }) {
         isDesktop={isDesktop}
         mobileOpen={mobileOpen}
         onMobileOpenChange={setMobileOpen}
-        collapsed={collapsed && !peeking}
+        collapsed={collapsed}
+        onCollapsedChange={setCollapsed}
+        peek={peek}
         panelHidden={!showSidePanel}
       >
         <SidebarMobileHeader
@@ -151,15 +151,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
           onToggleTheme={toggleTheme}
         />
         <ShellSidebar.Backdrop />
-        <ShellSidebar.Aside
-          {...(hoverPin && collapsed ? peekProps : {})}
-          className={cn(
-            hoverPin && collapsed && "md:transition-none",
-            collapsed &&
-              peeking &&
-              "md:bg-transparent md:[&_.vt-panel-card]:smooth-shadow-ring-xl",
-          )}
-        >
+        <ShellSidebar.Aside>
           <RepoRail
             repos={repos ?? []}
             currentOwner={railRoute.owner}
@@ -172,7 +164,6 @@ export function Sidebar({ children }: { children: ReactNode }) {
           />
           {showSidePanel ? (
             <SidebarPanel
-              hoverTile={hoverPin && collapsed ? tile : null}
               panelKey={panelKey}
               flags={flags}
               contextSidebarMode={contextSidebarMode}

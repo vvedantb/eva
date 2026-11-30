@@ -38,6 +38,5 @@ export function resolveExperimentalFlags(
     skillSuggestions: flags?.skillSuggestions ?? false,
     workspaceTabs: flags?.workspaceTabs ?? false,
     viewPrsChip: flags?.viewPrsChip ?? false,
-    sidebarHoverPin: flags?.sidebarHoverPin ?? false,
   };
 }
