@@ -4,6 +4,19 @@ Read this when doing frontend / design work in `apps/web`.
 
 Skeleton loading states: see `docs/skullet.md` (use `LoadingSkeleton`, not `skullet/react`).
 
+## Names for the app chrome
+
+Use these names in requests and code reviews, so everyone means the same part.
+
+| Name | What it is | Code |
+| --- | --- | --- |
+| App rail | Left icon column: Home, Inbox, Sessions, the repos | `RepoRail` |
+| Sidebar panel | The panel beside the app rail (Sessions, repo nav, settings) | `SidebarPanel` |
+| Sandbox rail | Right vertical icon strip: preview, files, terminal | `SidePanelTabs.Rail`, `SandboxSurfaceTabs` |
+| Sandbox card | The panel the sandbox rail opens | `SandboxPanelFrame` |
+
+"Vertical tabs" on its own means the app rail and sidebar panel, not the sandbox rail.
+
 ## Surfaces (tone-based)
 
 `globals.css` imports `@vvedantb/ui/tokens`, so the tokens are the package's full colours (oklch or `rgb()`), never bare `R G B` channels. Surfaces: `--background` (page canvas) → `--surface-card`/`--overlay` (surface, elevated) → `--surface-secondary` (fill) → `--default` (secondary fill). `--muted` is grey **text**; `--accent` is the **brand** colour. Eva's own tokens (`--status-*`, `--cat-*`, `--warning-bg`, `--accent-soft`…) sit in `globals.css`. Brand (`--accent`, which `--focus` and `--chart-1` follow), `--accent-soft`, `--radius` and `--font-*` are user-defined via theme settings — never hardcode them.
@@ -25,7 +38,7 @@ The shadcn class names still work: `bg-primary` is the brand, `text-muted-foregr
 
 **Layout & surface colors**
 
-- The sidebar panel is a floating card: inset 12px top and bottom, 8px on the right, the rail-track radius and fill (`bg-default`, `dark:bg-surface`). Neither the rail nor the panel has an edge line.
+- With the `sidebarHoverPin` flag on, the sidebar panel is a floating card: inset 12px top and bottom, 8px on the right, the rail-track radius and fill (`bg-default`, `dark:bg-surface`). With it off, the panel is flat and shares the canvas tone (`bg-sidebar`). Neither the rail nor the panel has an edge line.
 - Hierarchy comes from: surface tone steps > whitespace > typography weight/size.
 
 **Hover & interaction**
