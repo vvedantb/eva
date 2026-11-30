@@ -174,12 +174,6 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 4,
   },
   {
-    id: "annual-g07-live-data",
-    title: "Live data for everyone",
-    Component: AnnualLiveData,
-    steps: 3,
-  },
-  {
     id: "07-sandbox",
     title: "Workspaces in under a second",
     Component: Slide07Sandbox,
@@ -264,6 +258,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 3,
   },
   {
+    id: "annual-g01-parked",
+    title: "Built, then parked",
+    Component: AnnualParked,
+    steps: 3,
+  },
+  {
     id: "a13-people",
     title: "Their problems set the agenda",
     Component: AnnualPeople,
@@ -288,6 +288,18 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 3,
   },
   {
+    id: "friday-b19-pipeline",
+    title: "Code review to live",
+    Component: FridayPipeline,
+    steps: 3,
+  },
+  {
+    id: "annual-g04-feedback",
+    title: "Every chat teaches Eva",
+    Component: AnnualFeedback,
+    steps: 3,
+  },
+  {
     id: "annual-g11-configurable",
     title: "Simple by default, configurable by choice",
     Component: AnnualConfigurable,
@@ -298,6 +310,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     title: "The Today page",
     Component: AnnualToday,
     steps: 2,
+  },
+  {
+    id: "annual-g07-live-data",
+    title: "Live data for everyone",
+    Component: AnnualLiveData,
+    steps: 3,
   },
   {
     id: "friday-b18-limits",
@@ -321,24 +339,6 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-e03-patch-packages",
     title: "Patch the package",
     Component: AnnualPatchPackages,
-    steps: 3,
-  },
-  {
-    id: "annual-g01-parked",
-    title: "Built, then parked",
-    Component: AnnualParked,
-    steps: 3,
-  },
-  {
-    id: "friday-b19-pipeline",
-    title: "Code review to live",
-    Component: FridayPipeline,
-    steps: 3,
-  },
-  {
-    id: "annual-g04-feedback",
-    title: "Every chat teaches Eva",
-    Component: AnnualFeedback,
     steps: 3,
   },
   {

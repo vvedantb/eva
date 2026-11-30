@@ -206,7 +206,7 @@ Look at this first card: before, a dead agent would sit there showing Working fo
 → And if you hit your usage limit, the chat said so, said when it reset, and let you switch to a teammate's shared account in one click.
 Under all of it, I made a turn's lifecycle a state machine, so it couldn't end up in an invalid state, which was exactly what kept happening before the Q3 clean-up.
 So the work went into making errors preventable, and when you do hit one, you can carry on.
-So reliability's one kind of trust, and the other's who can see what.`,
+And to fix the slow parts, I measured first.`,
 
   "friday-b14-mobile": `Work gets raised when you think of it, which is usually not at a desk.
 → Step 1: the desktop frame folds into a phone and the content reflows into one pane. Pinch-zoom is back, and controls sit where a thumb can reach.
@@ -529,13 +529,12 @@ Bee answers during the meeting, from your own notes and the web.
 → And comments: anyone can pin a comment on the live preview, resolve or reopen it, and send it straight to Eva to fix.
 Same idea as Simple Mode: take the machinery away, keep the answer.`,
 
-  "annual-g01-parked": `So not everything built in Eva was kept, and knowing when to park something is a lesson in itself.
+  "annual-g01-parked": `And the same goes for features: some got built, then parked.
 → Testing Arena: one agent tried to break the interface, and another examined the code for issues.
 It needed heavy AI usage, so it wasn't feasible at the time, and it can be looked at again when there's spare usage.
 → Documents: one place in Eva for PRDs and other docs, kept beside the work.
 That one needs more work before it pays off.
-→ So parked isn't dropped, the idea just waits for the right time.
-So where's all of this heading?`,
+→ So parked isn't dropped, the idea just waits for the right time.`,
 
   "annual-g03-skills": `So without guidance the agent invented its own way every time, and you ended up with five different styles in one codebase.
 So I wrote CarePulse skills the agent read before it touched that part of the code.
@@ -554,8 +553,7 @@ The first one's live: Lauren's "no comments" rule now runs on Eva as a shared li
 → Today, an automation writes a stand-up for each app every day: what merged into main, so what actually went live, and what's new in the app.
 That's been running since August.
 → And in progress, I'm rebuilding it as a live dashboard, not once a day: what needs you, what's in progress, and what's merged.
-So the business team gets a much better view of where every project's at, without having to ask anyone.
-So that's Eva; what did the year actually teach me?`,
+So the business team gets a much better view of where every project's at, without having to ask anyone.`,
 
   "annual-g06-understanding": `So AI's taken away the coding, but not the understanding, and it shouldn't.
 These are four CarePulse changes from the last few months, what each looked like versus what it actually took.
@@ -575,7 +573,8 @@ So I built the Eva MCP, and now everyone on the team uses it: it opens up all ou
 → Anyone can connect Claude to Eva and ask about live data, so people build their own dashboards, KPIs and artifacts, and that's been really nice to see.
 → Matt's the example: he designed a dashboard with Claude, uploaded it to Eva, and it's now live in CarePulse as the referral activity page.
 → So it's read-only, it's live, and there's no developer in the way.
-It goes through a read-only copy of the database, and every request's scoped to the person asking.`,
+It goes through a read-only copy of the database, and every request's scoped to the person asking.
+So that's Eva; what did the year actually teach me?`,
 
   "annual-g08-judgement": `So here's another one that looked simple: travel-time search on the referral portal, finding homes by how long it takes to get there.
 → Google's APIs: when I asked, the AI sized it at about 685 to 1,330 dollars a month, and its first recommendation was still to keep Google.
