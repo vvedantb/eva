@@ -101,7 +101,7 @@ export function SidebarPanel({
   );
   return floating ? (
     <Sidebar.Panel className="vt-panel my-3 mr-2 h-auto overflow-visible bg-transparent">
-      <Card className="vt-panel-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-[calc(var(--radius-lg)+0.25rem)]">
+      <Card className="vt-panel-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-[calc(var(--radius-lg)+0.25rem)] bg-sidebar">
         {content}
       </Card>
     </Sidebar.Panel>
