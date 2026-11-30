@@ -686,6 +686,7 @@ That's why I moved from Next.js to Vite, why agents can open Eva signed in throu
   "annual-d03-checks": `So the other waits agents sit in are the checks.
 → Type checking moved to tsrs, oxc's Rust port of TypeScript 7: the web app went from 9.1 seconds to 2.7, about three times quicker, with the same diagnostics.
 → Tests moved to Bun and run in parallel: the same 2,947 tests went from 63 seconds to about 6.
+→ Linting is on oxlint instead of ESLint, and it runs over the whole web app in about three seconds.
 → And making CI quicker on Eva at least brings the bill down, and it's good for agents, since they don't wait as long for tests or anything else to run.`,
 
   "annual-d05-load-and-pages": `So those were the waits in the dev loop, and today I did a round on Eva itself.

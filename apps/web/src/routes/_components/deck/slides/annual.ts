@@ -224,7 +224,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-d03-checks",
     title: "Checks that agents wait on",
     Component: AnnualFastChecks,
-    steps: 3,
+    steps: 4,
   },
   {
     id: "annual-d05-load-and-pages",
