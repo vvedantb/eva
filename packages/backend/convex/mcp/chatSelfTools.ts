@@ -713,7 +713,7 @@ Name no chat and it runs for your own. Only on an active sandbox with a running 
 - the branch starts to conflict with its base branch.
 Several changes close together arrive as one message, queued after any turn already running. Act on it, then end your turn; Eva keeps watching.
 
-The watch ends when the PR merges or closes, when you call unwatch_pull_request, after 10 comment-only wakes in a row, after 10 wakes with bot comments and none from a person, or when GitHub cannot read the PR for 15 minutes. It does not report the current state: run \`gh pr checks\` now if you need it. Only pull requests linked to this chat can be watched.`,
+The watch ends when the PR merges or closes, when you call unwatch_pull_request, after 10 comment-only wakes in a row, after 5 wakes with bot comments and none from a person, or when GitHub cannot read the PR for 15 minutes. It does not report the current state: run \`gh pr checks\` now if you need it. Only pull requests linked to this chat can be watched.`,
       mutating: true,
       input: watchPrArgs,
       handler: async ({ prUrl }) => {

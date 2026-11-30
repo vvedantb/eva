@@ -19,7 +19,7 @@ export const PR_WATCH_COMMENT_WAKE_LIMIT = 10;
  * on every push, and an agent that pushes a fix for each comment, would
  * otherwise wake each other for ever; passing checks do not reset this.
  */
-export const PR_WATCH_BOT_WAKE_LIMIT = 10;
+export const PR_WATCH_BOT_WAKE_LIMIT = 5;
 /** One check after a burst of webhooks (several check suites finish together). */
 export const PR_WATCH_DEBOUNCE_MS = 60_000;
 /** A PR GitHub cannot read for this long ends the watch. */
