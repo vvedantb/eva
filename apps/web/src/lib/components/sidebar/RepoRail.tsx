@@ -153,7 +153,7 @@ function RepoRailView({
   activeSandboxCounts,
 }: RepoRailViewProps) {
   const { setSessionsNavMode } = useSidebar();
-  const sessionsHasSidebarPanel = !useChromeSessionTabsActive("/sessions");
+  const sessionsUseTabs = useChromeSessionTabsActive("/sessions");
   const { openSearch } = useSearch();
   const simpleView = useSimpleView();
   const homeActive =
@@ -223,7 +223,7 @@ function RepoRailView({
             }
             tooltip={sessionsLabel ? `Sessions (${sessionsLabel})` : "Sessions"}
             active={sessionsActive}
-            peek={sessionsHasSidebarPanel}
+            peek={!sessionsUseTabs}
           >
             <Link
               to="/sessions"

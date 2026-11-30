@@ -22,6 +22,8 @@ export interface RiskFinding {
 export interface MergeRisk {
   level: RiskLevel;
   findings: RiskFinding[];
+  /** Set when every changed file only touched comments or blank lines. */
+  cosmeticOnly?: true;
 }
 
 interface PathRule {
@@ -92,6 +94,34 @@ const SWALLOWED_ERROR =
 const LARGE_CHANGED_LINES = 800;
 const LARGE_CHANGED_FILES = 40;
 
+/**
+ * A changed line that cannot change behaviour: blank, or a comment on its own
+ * (`//`, `# ` (with a space, so a JS `#private` field is code), a `/* … *\/` or
+ * JSDoc line, `<!-- -->`, a JSX `{/* *\/}`).
+ * A line with code before a trailing comment still counts as code. It is a
+ * text check, not a parse, so a comment marker inside a multi-line string can
+ * fool it; the cost is a missed warning on a file that did change.
+ */
+const COMMENT_OR_BLANK =
+  /^\s*($|\/\/|#(\s|$)|\/\*|\*|<!--.*-->\s*$|\{\s*\/\*.*\*\/\s*\}\s*$)/;
+
+function changedLines(patch: string): string[] {
+  return patch
+    .split("\n")
+    .filter(
+      (line) =>
+        (line.startsWith("+") && !line.startsWith("+++")) ||
+        (line.startsWith("-") && !line.startsWith("---")),
+    )
+    .map((line) => line.slice(1));
+}
+
+/** True when a modified file's diff only adds or removes comments and blank lines. */
+function isCosmeticOnly(file: ChangedFile): boolean {
+  if (file.status !== "modified" || file.patch === undefined) return false;
+  return changedLines(file.patch).every((line) => COMMENT_OR_BLANK.test(line));
+}
+
 function addedLines(patch: string | undefined): string[] {
   if (patch === undefined) return [];
   return patch
@@ -106,11 +136,18 @@ export function assessMergeRisk(files: ReadonlyArray<ChangedFile>): MergeRisk {
     if (paths.length > 0) findings.push({ level, reason, paths });
   };
 
+  const substantive = files.filter((file) => !isCosmeticOnly(file));
+  if (files.length > 0 && substantive.length === 0) {
+    return { level: "low", findings: [], cosmeticOnly: true };
+  }
+
   for (const rule of PATH_RULES) {
     add(
       rule.level,
       rule.reason,
-      files.filter((file) => rule.test(file.filename)).map((f) => f.filename),
+      substantive
+        .filter((file) => rule.test(file.filename))
+        .map((f) => f.filename),
     );
   }
   add(
@@ -128,17 +165,17 @@ export function assessMergeRisk(files: ReadonlyArray<ChangedFile>): MergeRisk {
       .map((f) => f.filename),
   );
 
-  const changedLines = files.reduce(
+  const lineCount = substantive.reduce(
     (sum, file) => sum + file.additions + file.deletions,
     0,
   );
   if (
-    changedLines > LARGE_CHANGED_LINES ||
-    files.length > LARGE_CHANGED_FILES
+    lineCount > LARGE_CHANGED_LINES ||
+    substantive.length > LARGE_CHANGED_FILES
   ) {
     findings.push({
       level: "medium",
-      reason: `Large change: ${changedLines} lines across ${files.length} files. Consider splitting it.`,
+      reason: `Large change: ${lineCount} lines across ${substantive.length} files. Consider splitting it.`,
       paths: [],
     });
   }
@@ -164,6 +201,9 @@ const LEVEL_LABEL: Record<RiskLevel, string> = {
 
 export function formatMergeRisk(risk: MergeRisk): string {
   const heading = `### Merge risk: ${LEVEL_LABEL[risk.level]}`;
+  if (risk.cosmeticOnly) {
+    return `${heading}\nComments and blank lines only, so no behaviour changes.`;
+  }
   if (risk.findings.length === 0) {
     return `${heading}\nNo risky paths or patterns found by Eva's fixed checks.`;
   }
