@@ -9,12 +9,6 @@ const hosts = new Set<HTMLElement>();
 let observer: ResizeObserver | null = null;
 let fontsWatched = false;
 
-/**
- * Measures every given label in one pass: all reads, then all writes. A
- * write between two reads forces the browser to lay the page out again, so
- * measuring labels one by one costs one full layout per label (a board of
- * 80 cards spent ~350 ms on it).
- */
 function measure(targets: Iterable<Element>) {
   const results: Array<{ host: HTMLElement; text: string; shift: number }> = [];
   for (const host of targets) {
@@ -52,11 +46,6 @@ function sharedObserver(): ResizeObserver {
   return observer;
 }
 
-/**
- * Observes a label until it unmounts. Observing fires the shared observer
- * once, so a new label is measured with every other label of the same frame.
- * `text` is passed so a new text re-observes, and so re-measures, the label.
- */
 function trackLabel(host: HTMLSpanElement, text: ReactNode) {
   void text;
   hosts.add(host);
