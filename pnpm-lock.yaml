@@ -261,6 +261,9 @@ importers:
       convex:
         specifier: ^1.40.0
         version: 1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0)(utf-8-validate@6.0.6)
+      cron-parser:
+        specifier: ^5.5.0
+        version: 5.5.0
       cronstrue:
         specifier: ^3.13.0
         version: 3.14.0
@@ -889,6 +892,9 @@ importers:
       '@vvedantb/ui':
         specifier: 0.84.1
         version: 0.84.1(a58b84cdbc7a89b6a66655abe9448404)
+      cron-parser:
+        specifier: ^5.5.0
+        version: 5.5.0
       cronstrue:
         specifier: ^3.13.0
         version: 3.14.0

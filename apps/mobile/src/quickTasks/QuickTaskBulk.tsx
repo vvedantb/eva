@@ -1,7 +1,9 @@
 import { api, type Id } from "@eva/backend";
 import { ARCHIVE_LABEL, archiveCopy, type DisplayTaskStatus } from "@eva/shared";
+import { scheduleTaskRuns, scheduleTasksError, scheduleTasksLabel } from "@eva/shared/scheduleTasks";
 import {
   IconArchive,
+  IconCalendarClock,
   IconFolders,
   IconPlayerPlay,
   IconRefresh,
@@ -17,11 +19,12 @@ import { useState } from "react";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { GroupTasksSheet } from "@/quickTasks/GroupTasksSheet";
 import { ReviewerSheet, TagsSheet, TaskStatusRows } from "@/quickTasks/OptionChips";
+import { ScheduleSheet } from "@/ui/ScheduleSheet";
 
 type QuickTask = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
-type Sheet = "status" | "assign" | "labels" | "project" | "run" | "archive";
+type Sheet = "status" | "assign" | "labels" | "project" | "schedule" | "run" | "archive";
 
 const plural = (count: number) => `${count} task${count === 1 ? "" : "s"}`;
 
@@ -66,6 +69,8 @@ export function QuickTaskBulkBar({
   const startExecution = useMutation(api.agentTasks.startExecution);
   const archiveTask = useMutation(api.agentTasks.archive);
   const unarchiveTask = useMutation(api.agentTasks.unarchive);
+  const scheduleExecution = useMutation(api.agentTasks.scheduleExecution);
+  const updateScheduledExecution = useMutation(api.agentTasks.updateScheduledExecution);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [pickedTags, setPickedTags] = useState<string[]>([]);
   const ids = [...selected];
@@ -93,6 +98,19 @@ export function QuickTaskBulkBar({
     const started = results.filter(Boolean).length;
     if (started === count) toast.success(`Started ${plural(started)}`);
     else toast.error(`Started ${started} of ${plural(count)}`);
+  };
+
+  const scheduleRuns = async (scheduledAt: number) => {
+    setSheet(null);
+    onExitSelect();
+    const scheduled = await scheduleTaskRuns(
+      ids,
+      (id) => scheduleExecution({ id, scheduledAt }),
+      (id) => updateScheduledExecution({ id, scheduledAt }),
+    );
+    const failure = scheduleTasksError(scheduled, count);
+    if (failure === null) toast.success(`Scheduled ${plural(count)}`);
+    else toast.error(failure);
   };
 
   const copy = archiveCopy("task", count);
@@ -159,6 +177,7 @@ export function QuickTaskBulkBar({
           },
           { key: "labels", label: "Add Labels", icon: IconTags, disabled: count === 0, onClick: () => setSheet("labels") },
           { key: "project", label: "Group into Project", icon: IconFolders, disabled: count === 0, onClick: () => setSheet("project") },
+          { key: "schedule", label: "Schedule Run", icon: IconCalendarClock, disabled: count === 0, onClick: () => setSheet("schedule") },
           { key: "archive", label: ARCHIVE_LABEL, icon: IconArchive, disabled: count === 0, onClick: () => setSheet("archive") },
         ]}
       />
@@ -194,6 +213,13 @@ export function QuickTaskBulkBar({
         taskIds={ids}
         projects={projects}
         onDone={onExitSelect}
+      />
+      <ScheduleSheet
+        open={sheet === "schedule"}
+        onOpenChange={(open) => setSheet(open ? "schedule" : null)}
+        title={scheduleTasksLabel(count)}
+        scheduledAt={undefined}
+        onSchedule={(at) => void scheduleRuns(at)}
       />
       <ConfirmDialog
         open={sheet === "run"}

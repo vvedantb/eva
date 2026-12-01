@@ -12,6 +12,7 @@ import {
   withTriggerEvent,
 } from "@eva/shared/automations";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { CRON_GUIDE_FIELDS, CRON_GUIDE_SYMBOLS, nextCronDate } from "@eva/shared/cronSchedule";
 import { IconCopy, IconTrash } from "@tabler/icons-react-native";
 import { SettingsField, SettingsSection, SettingsStack } from "@vvedantb/native-ui/layout";
 import { Button, ConfirmDialog, Input, Textarea } from "@vvedantb/native-ui/primitives";
@@ -336,6 +337,7 @@ export function CronField({ cronSchedule, onSave }: { cronSchedule: string; onSa
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? cronSchedule;
   const reading = shown ? describeCron(shown) : null;
+  const nextAt = shown ? nextCronDate(shown) : null;
   return (
     <SettingsSection title="Cron Schedule">
       <SettingsField
@@ -347,6 +349,11 @@ export function CronField({ cronSchedule, onSave }: { cronSchedule: string; onSa
             <Text className="font-instrument-sans-medium text-center text-base" style={{ color: reading.valid ? theme.foreground : theme.mutedForeground }}>
               {reading.valid ? reading.text : reading.partial ? "Type a cron expression..." : "Invalid cron expression"}
             </Text>
+            {reading.valid && nextAt ? (
+              <Text className="font-instrument-sans text-center text-xs" style={{ color: theme.mutedForeground }}>
+                next at {nextAt}
+              </Text>
+            ) : null}
           </View>
         ) : null}
         <Input
@@ -364,7 +371,34 @@ export function CronField({ cronSchedule, onSave }: { cronSchedule: string; onSa
           }}
         />
       </SettingsField>
+      <CronGuide />
     </SettingsSection>
+  );
+}
+
+function CronGuide() {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <View className="gap-2 rounded-xl p-3" style={{ backgroundColor: theme.muted }}>
+      <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.mutedForeground, fontWeight: "500" }}>
+        Cron format reference
+      </Text>
+      <Text className="font-mono text-xs" style={{ color: theme.mutedForeground, lineHeight: 18 }}>
+        {CRON_GUIDE_FIELDS.join("\n")}
+      </Text>
+      <View className="gap-1">
+        {CRON_GUIDE_SYMBOLS.map(([symbol, meaning]) => (
+          <View key={symbol} className="flex-row gap-3">
+            <Text className="font-mono w-16 text-xs" style={{ color: theme.foreground }}>
+              {symbol}
+            </Text>
+            <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+              {meaning}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </View>
   );
 }
 
