@@ -28,7 +28,6 @@ export function FoldHeader({
   color: string;
   label: string;
   count: number;
-  /** The count is a lower bound: shown as "99+", read as "more than 99". */
   capped?: boolean;
   noun: string;
   open: boolean;

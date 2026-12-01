@@ -89,11 +89,6 @@ async function resolveReportKey(
 
 type ObservedReading = Omit<Doc<"agentUsageLimits">, "_id" | "_creationTime" | "providerAccountId" | "teamId">;
 
-/**
- * Upserts the reading for one credential. Authoritative provider snapshots
- * replace the row so vanished windows are cleared; partial stream observations
- * patch only what they actually observed.
- */
 async function upsertReading(
   db: GenericDatabaseWriter<DataModel>,
   key: UsageLimitRowKey,
@@ -239,22 +234,15 @@ export const getReadingInternal = internalQuery({
 const usageLimitCredentialValidator = v.object({
   providerAccountId: v.optional(v.id("userProviderAccounts")),
   teamId: v.optional(v.id("teams")),
-  /** For a team credential set on a repo, not the team: the repo that holds it. */
   tokenRepoId: v.optional(v.id("githubRepos")),
   accountLabel: v.string(),
 });
 
 type UsageLimitCredential = Infer<typeof usageLimitCredentialValidator>;
 
-/** Most teams one viewer belongs to that the usage card lists. */
 const MAX_USAGE_TEAMS = 50;
-/** Most repos of one team checked for a repo-level shared token. */
 const MAX_TEAM_REPOS_CHECKED = 100;
 
-/**
- * Where a team's shared Claude token lives: the team's env vars (`{}`), one of
- * its repos' env vars (`{ tokenRepoId }`), or nowhere (`null`).
- */
 async function sharedClaudeTokenSource(
   db: GenericDatabaseReader<DataModel>,
   teamId: Id<"teams">,
@@ -275,11 +263,6 @@ async function sharedClaudeTokenSource(
   return null;
 }
 
-/**
- * Every Claude credential the viewer may run on: their own and shared Claude
- * accounts, plus the shared token of each team they belong to. Not tied to a
- * repo, so one list serves the app rail and every chat.
- */
 async function listUsageLimitCredentials(
   ctx: QueryCtx,
   userId: Id<"users">,

@@ -70,7 +70,6 @@ async function accountToken(
   return { kind: "token", token: decryptValue(entry.value) };
 }
 
-/** The team's shared token: from a team repo's env vars when one holds it, else the team's. */
 async function teamToken(
   ctx: ActionCtx,
   teamId: Id<"teams">,

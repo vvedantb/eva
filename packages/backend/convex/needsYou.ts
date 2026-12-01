@@ -244,11 +244,6 @@ async function projectRows(
   return perProject.flat();
 }
 
-/**
- * Whether a project task can land in a Needs you group, from cheap reads:
- * "failed" needs a To Do task, "review" an open PR, "question" an open ask.
- * The rest skip the full facts read (`projectTaskNeedsYou`).
- */
 async function mayNeedYou(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
@@ -335,10 +330,6 @@ async function quickTaskRows(
   });
 }
 
-/**
- * The caller's standalone sessions whose open PR waits for review, across
- * `repos`. Read by owner and PR state, so only those sessions are read.
- */
 async function sessionRows(
   db: DatabaseReader,
   repos: readonly Doc<"githubRepos">[],
