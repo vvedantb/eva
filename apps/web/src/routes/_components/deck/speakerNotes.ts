@@ -500,6 +500,8 @@ First, vmem, my BSc final-year project at City St George's, University of London
 vmem meant you told it something once, and any AI tool could recall it.
 → It saved chats, files and notes in one place, linked the people and projects they mentioned into a graph, and any AI tool could read it over MCP.
 → It's live and hosted, with a Chrome extension, and Jev ranks what it recalls.
+→ I still use it every day on my personal Claude account, and it's been a great addition to my life: it's connected to my X bookmarks and browsing history, and I get daily recaps, action items for tomorrow, things to watch out for, reminders about bookmarks, and lessons from what I watched.
+→ It also taught me how to structure codebases, decompose them and build modules and reusable components, and through constant questioning of the AI, to understand code I didn't write.
 It was my final-year degree project, and it got 80%, done alongside full-time work on Eva, so it took a lot of time management.`,
 
   "annual-s04-flowtape": `So next, flowtape.`,
@@ -507,21 +509,24 @@ It was my final-year degree project, and it got 80%, done alongside full-time wo
   "annual-f02-flowtape": `So writing a journey test as code takes ages, so most journeys never get one.
 flowtape turned a journey you clicked through into a test an agent could run.
 → It recorded the journey, turned it into a prompt an agent could replay and explore, and hid passwords and personal details like NHS numbers before anything was saved.
-→ So tests came from clicking, not writing code, and it's published on npm.`,
+→ So tests came from clicking, not writing code, and it's published on npm.
+→ It's paused for now, as I don't have the time at the moment, but I'll pick it up.
+The idea I want next is recording real user interactions and behaviour in the dev server, so we can store that data and create tests an agent can walk through as the user.`,
 
   "annual-s05-redline": `So next, Redline.`,
 
   "annual-f03-redline": `So checking a change by clicking through by eye, it's easy to miss a page.
 Redline showed what a change did to every page of an app.
 → It built the app before and after the change, screenshotted every page at both, and pointed to the files most likely responsible for what changed.
-→ So visual checks are done by a tool, not by eye, it's used in Eva's own development, and it's published on npm.`,
+→ So visual checks are done by a tool, not by eye, it's used in Eva's own development, and it's published on npm.
+→ It's paused for now too, but I'm still interested in the idea of seeing the before and after pages, and I'll pick it back up.`,
 
   "annual-s06-bee": `So the last side project, Bee.`,
 
   "annual-f04-bee": `So someone asks something in a meeting, and you're stuck searching your notes while everyone waits.
 Bee answers during the meeting, from your own notes and the web.
 → It's a desktop app for Windows and Mac that listens in, and finds your own notes and short answers in a small bar at the top of the screen.
-→ I presented it to the company this month, and it's still in progress, so it's open to anyone who wants to test it.`,
+→ I presented it to the company this month, and it's still in progress, just paused while I finish the projects refactor. I'll pick it back up in the coming weeks.`,
 
   "annual-g02-checks": `So the business team shouldn't have to ask a developer or read the changes to know if work's ready.
 → First, proof: screenshots of the change and a walkthrough video, so anyone could see what actually changed.

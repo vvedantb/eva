@@ -29,7 +29,7 @@ function ProjectRecap({ recap }: { recap: Recap }) {
       <div className="mt-12 grid grid-cols-2 gap-5">
         {columns.map((column, index) => (
           <Reveal key={column.label} step={index + 1}>
-            <Card className="flex h-[300px] flex-col gap-6 rounded-[28px] p-8">
+            <Card className="flex min-h-[300px] flex-col gap-6 rounded-[28px] p-8">
               <div className={LABEL}>{column.label}</div>
               <ul className="flex flex-col gap-4">
                 {column.items.map((item) => (
@@ -65,7 +65,8 @@ export function ProjectVmem() {
         ],
         changed: [
           "Live and hosted, with a Chrome extension",
-          "Jev ranks what it recalls",
+          "I use it daily: bookmarks and history in, daily recaps out",
+          "Taught me to read code I did not write, by questioning the AI",
           "Final-year degree project: 80%, alongside full-time work",
         ],
       }}
@@ -90,6 +91,7 @@ export function ProjectFlowtape() {
         changed: [
           "Tests come from clicking, not writing code",
           "Published on npm",
+          "Paused for now. Next: record real use in the dev server, so an agent can walk it as the user",
         ],
       }}
     />
@@ -114,6 +116,7 @@ export function ProjectRedline() {
           "Visual checks by a tool, not by eye",
           "Used in Eva's own development",
           "Published on npm",
+          "Paused for now. I still want the before and after view",
         ],
       }}
     />
@@ -136,7 +139,7 @@ export function ProjectBee() {
         ],
         changed: [
           "Presented to the company in November",
-          "Still in progress, open to testers",
+          "Paused for the projects refactor, back in the coming weeks",
         ],
       }}
     />
