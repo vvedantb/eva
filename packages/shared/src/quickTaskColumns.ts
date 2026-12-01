@@ -3,7 +3,7 @@ import type { OptimisticLocalStore } from "convex/browser";
 import { useQueries } from "convex-helpers/react/cache/hooks";
 import { getFunctionName, type FunctionArgs, type FunctionReturnType, type PaginationOptions } from "convex/server";
 import { stableRequest, usePagedColumns } from "./pagedColumns";
-import { quickTaskQueryFilters, quickTaskQueryNow, type QuickTaskListFilters } from "./quickTaskFilters";
+import { QUICK_TASK_COUNT_CAP, quickTaskQueryFilters, quickTaskQueryNow, type QuickTaskListFilters } from "./quickTaskFilters";
 import { TASK_STATUSES, type DisplayTaskStatus } from "./taskMeta";
 
 /** A row of a quick-task column page: a task with its last run, busy state and sandbox status. */
@@ -53,6 +53,22 @@ export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | unde
 }
 
 export type QuickTaskColumns = ReturnType<typeof useQuickTaskColumns>;
+
+/**
+ * A column's size for its header: the server count (or the loaded rows
+ * until it arrives) plus `extra` rows the column leads with (the To Do
+ * drafts). A capped count stays at `QUICK_TASK_COUNT_CAP` and reads "99+".
+ */
+export function quickTaskColumnSize(count: QuickTaskColumnCount | undefined, loaded: number, extra: number) {
+  const capped = count?.capped === true;
+  const total = (count?.count ?? loaded) + extra;
+  return { count: capped ? Math.min(total, QUICK_TASK_COUNT_CAP) : total, capped };
+}
+
+/** The header text for `quickTaskColumnSize`: "12", or "99+" when capped. */
+export function quickTaskCountLabel(size: { count: number; capped: boolean }): string {
+  return size.capped ? `${size.count}+` : String(size.count);
+}
 
 /** The fields an optimistic update may change on a loaded quick-task row. */
 export type QuickTaskPatch = Partial<Pick<QuickTaskPageRow, "status" | "assignedTo" | "tags" | "updatedAt">>;

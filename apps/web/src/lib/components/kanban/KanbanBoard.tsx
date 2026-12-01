@@ -7,6 +7,10 @@ import {
   pointerWithin,
 } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
+import {
+  quickTaskColumnSize,
+  quickTaskCountLabel,
+} from "@eva/shared/quickTaskColumns";
 import { m, AnimatePresence } from "motion/react";
 import { Virtuoso } from "react-virtuoso";
 import {
@@ -251,15 +255,14 @@ function VirtualKanbanColumn<T extends BaseTask>({
   );
 
   const itemIds = useMemo(() => items.map((item) => item._id), [items]);
+  const size = quickTaskColumnSize(count, items.length, lead.length);
 
   return (
     <KanbanColumn
       id={status}
       config={statusConfig[status]}
-      count={count.count + lead.length}
-      countLabel={
-        count.capped ? `${count.count + lead.length}+` : undefined
-      }
+      count={size.count}
+      countLabel={quickTaskCountLabel(size)}
       headerExtra={headerExtra}
       scrollRef={scrollRef}
     >

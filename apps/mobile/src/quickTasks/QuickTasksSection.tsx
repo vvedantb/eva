@@ -13,7 +13,7 @@ import {
   type QuickTaskListFilters,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { useQuickTaskColumns, type QuickTaskPageRow } from "@eva/shared/quickTaskColumns";
+import { quickTaskColumnSize, useQuickTaskColumns, type QuickTaskPageRow } from "@eva/shared/quickTaskColumns";
 import type { PagedColumn } from "@eva/shared/pagedColumns";
 import { IconChecklist, IconPlayerPlay, IconPlus } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
@@ -152,7 +152,7 @@ function QuickTaskList({ repo }: { repo: Repo }) {
   const sections = TASK_STATUSES.filter((status) => filters.statuses.includes(status)).map((status) => ({
     status,
     column: columns.column(status),
-    total: columns.count(status)?.count,
+    total: columns.count(status),
   }));
   const hasAnyTasks =
     shown.length > 0 ||
@@ -225,7 +225,7 @@ function QuickTaskList({ repo }: { repo: Repo }) {
             return {
               status: section.status,
               column: section.column,
-              count: (section.total ?? section.column.rows.length) + drafts.length,
+              size: quickTaskColumnSize(section.total, section.column.rows.length, drafts.length),
               open,
               data: open ? rows : [],
             };
@@ -240,7 +240,7 @@ function QuickTaskList({ repo }: { repo: Repo }) {
           renderSectionHeader={({ section }) => (
             <StatusHeader
               status={section.status}
-              count={section.count}
+              size={section.size}
               open={section.open}
               onToggle={() => toggle(section.status)}
               onRunAll={section.status === "todo" && todoCount > 0 ? () => setRunAllOpen(true) : undefined}
@@ -266,7 +266,7 @@ function QuickTaskList({ repo }: { repo: Repo }) {
           renderSectionFooter={({ section }) => (
             <>
               {section.open ? <LoadMoreTasks column={section.column} /> : null}
-              <FoldFooter open={section.open} count={section.count} empty="No tasks" />
+              <FoldFooter open={section.open} count={section.size.count} empty="No tasks" />
             </>
           )}
           contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: tabBarReserve(largerText, insets.bottom) }}
@@ -376,14 +376,14 @@ function RunAllDialog({
 
 function StatusHeader({
   status,
-  count,
+  size,
   open,
   onToggle,
   onRunAll,
   runningAll,
 }: {
   status: DisplayTaskStatus;
-  count: number;
+  size: { count: number; capped: boolean };
   open: boolean;
   onToggle: () => void;
   onRunAll?: () => void;
@@ -396,7 +396,8 @@ function StatusHeader({
       icon={icon}
       color={text}
       label={TASK_STATUS_LABELS[status]}
-      count={count}
+      count={size.count}
+      capped={size.capped}
       noun="task"
       open={open}
       onToggle={onToggle}
