@@ -11,7 +11,7 @@ import { View } from "react-native";
 import { clearAppBadge, getPushToken } from "@/push/push";
 import { AppearanceTiles } from "@/settings/AppearanceTiles";
 import { SettingsSwitch } from "@/settings/SettingsSwitch";
-import { SETTINGS_PAGES } from "@/settings/settingsPages";
+import { APP_SETTINGS_PAGES, SETTINGS_PAGES } from "@/settings/settingsPages";
 
 /**
  * The web settings a phone needs, with the web section names and copy:
@@ -55,6 +55,11 @@ export default function SettingsScreen() {
           </SettingsSection>
           <SettingsSection title={null} bodyVariant="list">
             {SETTINGS_PAGES.map((page) => (
+              <SubmenuRow key={page.title} icon={page.icon} title={page.title} onPress={() => router.push(page.href)} />
+            ))}
+          </SettingsSection>
+          <SettingsSection title="App" bodyVariant="list">
+            {APP_SETTINGS_PAGES.map((page) => (
               <SubmenuRow key={page.title} icon={page.icon} title={page.title} onPress={() => router.push(page.href)} />
             ))}
           </SettingsSection>

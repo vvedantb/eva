@@ -46,6 +46,8 @@
     "./evaTheme": "./src/evaTheme.ts",
     "./providerCredentials": "./src/providerCredentials.ts",
     "./connectorStatus": "./src/connectorStatus.ts",
+    "./envVars": "./src/envVars.ts",
+    "./usageFormat": "./src/usageFormat.ts",
     "./experimentalFlags": "./src/experimentalFlags.ts",
     "./sandboxAwake": "./src/sandboxAwake.ts",
     "./gitDefaults": "./src/gitDefaults.ts",
