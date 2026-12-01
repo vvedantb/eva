@@ -48,12 +48,14 @@ export const mobileChatValidator = v.object({
     v.object({
       id: v.id("agentTasks"),
       sessionChatId: v.optional(v.id("sessionChats")),
+      sessionId: v.optional(v.id("sessions")),
     }),
   ),
   project: v.optional(
     v.object({
       id: v.id("projects"),
       sessionChatId: v.optional(v.id("sessionChats")),
+      sessionId: v.optional(v.id("sessions")),
     }),
   ),
 });
@@ -192,7 +194,7 @@ export async function resolveMobileChat(
           model: chat.lastModel ?? seed.model,
           providerAccountId: chat.providerAccountId,
           accountOwnerId: task.createdBy,
-          task: { id: task._id, sessionChatId: chat._id },
+          task: { id: task._id, sessionChatId: chat._id, sessionId: session._id },
           traits: storedComposerTraits(chat),
           sandboxActive: ownedSandboxActive,
           sandboxBranch: ownedSandboxActive ? session.sandboxBranch : undefined,
@@ -255,7 +257,7 @@ export async function resolveMobileChat(
           model: chat.lastModel ?? seed.model,
           providerAccountId: chat.providerAccountId,
           accountOwnerId: project.userId,
-          project: { id: project._id, sessionChatId: chat._id },
+          project: { id: project._id, sessionChatId: chat._id, sessionId: session._id },
           traits: storedComposerTraits(chat),
           sandboxActive: ownedSandboxActive,
           sandboxBranch: ownedSandboxActive ? session.sandboxBranch : undefined,
