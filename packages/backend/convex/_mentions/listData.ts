@@ -3,8 +3,7 @@ import type { QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { authQuery, hasRepoAccess, isTaskVisibleTo } from "../functions";
 import { archivedProjectIds, entityVisible, filterLiveTasks } from "../numId";
-import { takeStandaloneSessions } from "../_sessions/standaloneScan";
-import { pagedReader } from "../_shared/readLimits";
+import { listRepoSessionsByArchive } from "../_sessions/archive";
 import { findRepoByPath } from "../_githubRepos/helpers";
 import { OPEN_TASK_STATUSES } from "../validators";
 import { getUserDisplayName } from "@eva/shared/taskDetail";
@@ -111,15 +110,10 @@ export const listData = authQuery({
       });
     }
 
-    const sessions = await takeStandaloneSessions(
-      (cursor, numItems) =>
-        pagedReader(ctx.db)
-          .query("sessions")
-          .withIndex("by_repo_and_deleted", (q) =>
-            q.eq("repoId", args.repoId).eq("deletedAt", undefined),
-          )
-          .order("desc")
-          .paginate({ cursor, numItems }),
+    const sessions = await listRepoSessionsByArchive(
+      ctx.db,
+      args.repoId,
+      false,
       MENTION_LIST_CAP,
     );
     for (const session of sessions) {

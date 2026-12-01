@@ -21,7 +21,7 @@ import {
   chatTurnFlagsForRepos,
   sessionIsExecuting,
 } from "../_chat/turnProjection";
-import { unreadLookupForRepo } from "../chatReads";
+import { unreadLookupForList } from "../chatReads";
 import {
   findWorkSession,
   isStandaloneSession,
@@ -217,7 +217,7 @@ async function toSessionListItems(
       archived,
       new Set(sessions.map((session) => String(session._id))),
     ),
-    unreadLookupForRepo(db, userId, repoId),
+    unreadLookupForList(db, userId, repoId, sessions.length),
   ]);
   const rows = [...sessions, ...linked.map((row) => row.session)];
   const [{ openIds: openSessionIds, awaitingAnswerIds }, groupNames] =

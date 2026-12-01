@@ -31,8 +31,8 @@ const DOCS_PER_UNIT: Record<SeedChunkKind, number> = {
   teammates: 2,
   shellRepos: 1,
   sessions: 16,
-  projects: 26,
-  quickTasks: 8,
+  projects: 38,
+  quickTasks: 12,
   docs: 1,
   automations: 2,
   focalMessages: 4,
@@ -362,6 +362,7 @@ async function insertTaskWithChildren(
     lastRunStartedAt: createdAt + DAY,
   });
   if (status !== "draft") {
+    await insertTaskWorkSession(db, refs, taskId, status, createdAt, i);
     await db.insert("chatReads", {
       userId,
       parentId: taskId,
@@ -394,6 +395,52 @@ async function insertTaskWithChildren(
       createdAt,
     });
   }
+}
+
+/**
+ * A started task's work session, its chat and two closed turns: a chat reply,
+ * then a task-mode run. Every other To Do task's last run failed; an In
+ * Progress task has its run still open.
+ */
+async function insertTaskWorkSession(
+  db: SeedDb,
+  refs: SeedRefs,
+  taskId: Id<"agentTasks">,
+  status: (typeof TASK_STATUSES)[number],
+  createdAt: number,
+  i: number,
+) {
+  const { repoId, userId } = refs;
+  const sessionId = await db.insert("sessions", {
+    repoId,
+    userId,
+    title: `Task ${i}`,
+    owner: { kind: "task", taskId },
+    status: "closed",
+  });
+  const chatId = await db.insert("sessionChats", { sessionId, repoId, userId });
+  const turn = (startedAt: number, state: "done" | "error" | "running", taskRun: boolean) =>
+    db.insert("turns", {
+      entityId: chatId,
+      streamingEntityId: String(chatId),
+      sessionId,
+      state,
+      open: state === "running",
+      turnStartedAt: startedAt,
+      ...(state === "running" ? {} : { finishedAt: startedAt + 60_000 }),
+      ...(state === "error" ? { error: "Agent exited" } : {}),
+      leaseExpiresAt: startedAt + 600_000,
+      leaseGeneration: 1,
+      model: "opus",
+      repoId,
+      taskRun: taskRun ? { mode: "implementation" } : undefined,
+    });
+  await turn(createdAt, "done", false);
+  await turn(
+    createdAt + DAY,
+    status === "in_progress" ? "running" : status === "todo" && i % 2 === 1 ? "error" : "done",
+    true,
+  );
 }
 
 const SEEDERS: Record<SeedChunkKind, Seeder> = {
