@@ -15,6 +15,7 @@ import { Pressable, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AutomationSettings } from "@/automations/AutomationSettings";
+import { FindingsList } from "@/automations/FindingsList";
 import { useOpenPr } from "@/reviews/PullRequestsSheet";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { SwitchRow } from "@/ui/SwitchRow";
@@ -37,8 +38,8 @@ const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
  * how long it took; a tap opens its result (the report, the error, the pull
  * request it opened) and marks it read, as the web; a run in progress can be
  * stopped. Settings is the web Settings tab (`AutomationSettings`). Not here
- * from the web: findings' actions, email drafts and the live activity of a
- * running run.
+ * from the web: email drafts and the live activity of a running run. With
+ * Actions on, a run lists its findings to turn into tasks (`FindingsList`).
  */
 export default function AutomationScreen() {
   const params = useLocalSearchParams<{ automationId: string; repo?: string; tab?: string }>();
@@ -135,7 +136,7 @@ export default function AutomationScreen() {
           ) : (
             <View className="overflow-hidden rounded-xl border" style={{ borderColor: theme.border, backgroundColor: theme.card }}>
               {runs.map((run, index) => (
-                <RunRow key={run._id} run={run} first={index === 0} />
+                <RunRow key={run._id} run={run} first={index === 0} actionsEnabled={automation.actionsEnabled === true} />
               ))}
             </View>
           )}
@@ -147,7 +148,7 @@ export default function AutomationScreen() {
   );
 }
 
-function RunRow({ run, first }: { run: Run; first: boolean }) {
+function RunRow({ run, first, actionsEnabled }: { run: Run; first: boolean; actionsEnabled: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const acknowledge = useMutation(api.automations.acknowledgeRun);
   const cancel = useMutation(api.automations.cancelRun);
@@ -182,6 +183,7 @@ function RunRow({ run, first }: { run: Run; first: boolean }) {
       {open ? (
         <View className="gap-3 px-3 pb-3">
           {run.resultSummary ? <Markdown>{run.resultSummary}</Markdown> : null}
+          {actionsEnabled && run.findings && run.findings.length > 0 ? <FindingsList run={run} /> : null}
           {run.error ? (
             <Text className="font-instrument-sans text-sm" style={{ color: theme.destructive }}>
               {run.error}
