@@ -34,7 +34,8 @@ import { useAttachments } from "@/chat/useAttachments";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { RepoLogo } from "@/ui/RepoLogo";
-import { rememberRepo, repoName, RepoSheet, useLastRepoId } from "@/ui/RepoPicker";
+import { rememberRepo, repoName, useLastRepoId } from "@/ui/RepoPicker";
+import { CodebasesSheet, LinkedCodebaseChips, useCodebases } from "@/sessions/CodebasesSheet";
 import { useScheme } from "@/ui/theme";
 import { EvaAurora } from "@/ui/EvaAurora";
 
@@ -71,6 +72,7 @@ export default function NewSessionScreen() {
   const accounts = toPickerAccounts(useQuery(api.userProviderAccounts.listSelectable, {}) ?? []);
   const lastRepoId = useLastRepoId();
   const repo = repos?.find((candidate) => candidate._id === (picked ?? repoParam ?? lastRepoId)) ?? repos?.[0];
+  const codebases = useCodebases(repos);
   const firstName = user?.firstName?.trim();
   const foreground = EVA_THEME[scheme].foreground;
   const muted = EVA_THEME[scheme].mutedForeground;
@@ -119,6 +121,7 @@ export default function NewSessionScreen() {
         use1mContext: display.use1mContext,
         fastMode: display.fastMode,
         providerAccountId,
+        ...codebases.startArgs(),
       });
       router.replace({ pathname: "/chat/[target]", params: { target: sessionId } });
     } catch (error) {
@@ -166,14 +169,22 @@ export default function NewSessionScreen() {
               </Text>
               <IconChevronDown size={16} color={foreground} />
             </Pressable>
-            <RepoSheet open={pickingRepo} onOpenChange={setPickingRepo} repos={repos} value={repo} onChange={(repoId) => {
+            <CodebasesSheet
+              open={pickingRepo}
+              onOpenChange={setPickingRepo}
+              repos={repos}
+              primary={repo}
+              codebases={codebases}
+              onPickPrimary={(repoId) => {
                 setPicked(repoId);
                 rememberRepo(repoId);
-              }} />
+              }}
+            />
             <Text className="font-instrument-sans-semibold text-xl" style={{ color: foreground, fontWeight: "600", letterSpacing: -0.5 }}>
               ?
             </Text>
           </View>
+          <LinkedCodebaseChips codebases={codebases} />
           <ComposerSuggestions
             onPaste={() => void attachments.paste()}
             skills={suggestions.chips}
