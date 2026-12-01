@@ -56,7 +56,7 @@ const SECTIONS: readonly {
       {
         name: "Breaks down large problems",
         proof: [
-          "Sandbox move: spike to switch in 3 weeks",
+          "Sandbox move: spike to old provider gone in 3 weeks",
           "Stuck turns fixed once, at the cause",
         ],
       },

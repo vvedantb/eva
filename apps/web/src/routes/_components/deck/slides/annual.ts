@@ -75,7 +75,6 @@ import { AnnualAbandoned } from "./annual/d06-abandoned";
 import { AnnualLessons } from "./annual/d07-lessons";
 import { AnnualDurable } from "./annual/d08-durable";
 
-import { Slide04Sessions } from "./04-sessions";
 import { FridayReliability } from "./friday/b13-reliability";
 import { FridayLimits } from "./friday/b18-limits";
 /**
@@ -122,12 +121,6 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 3,
   },
   { id: "a07-how", title: "How it works", Component: AnnualHow, steps: 2 },
-  {
-    id: "04-sessions",
-    title: "Sessions grew up",
-    Component: Slide04Sessions,
-    steps: 3,
-  },
   {
     id: "annual-b04-around-chat",
     title: "Everything around the chat",
@@ -201,6 +194,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 4,
   },
   {
+    id: "annual-g07-live-data",
+    title: "Live data for everyone",
+    Component: AnnualLiveData,
+    steps: 3,
+  },
+  {
     id: "annual-c09-ave",
     title: "Manager Ave: one chat runs the rest",
     Component: AnnualAve,
@@ -246,6 +245,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-c11-incidents",
     title: "Incidents, and what they taught me",
     Component: AnnualIncidents,
+    steps: 3,
+  },
+  {
+    id: "a13-people",
+    title: "Their problems set the agenda",
+    Component: AnnualPeople,
     steps: 3,
   },
   {
@@ -315,12 +320,6 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 4,
   },
   {
-    id: "a13-people",
-    title: "Their problems set the agenda",
-    Component: AnnualPeople,
-    steps: 3,
-  },
-  {
     id: "a14-users",
     title: "Built for who uses it",
     Component: AnnualUsers,
@@ -331,6 +330,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     title: "Simple Mode",
     Component: Slide05SimpleMode,
     steps: 1,
+  },
+  {
+    id: "annual-g11-configurable",
+    title: "Simple by default, configurable by choice",
+    Component: AnnualConfigurable,
+    steps: 3,
   },
   {
     id: "annual-g02-checks",
@@ -369,22 +374,10 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 4,
   },
   {
-    id: "annual-g11-configurable",
-    title: "Simple by default, configurable by choice",
-    Component: AnnualConfigurable,
-    steps: 3,
-  },
-  {
     id: "annual-g05-today",
     title: "The Today page",
     Component: AnnualToday,
     steps: 2,
-  },
-  {
-    id: "annual-g07-live-data",
-    title: "Live data for everyone",
-    Component: AnnualLiveData,
-    steps: 3,
   },
   {
     id: "friday-b18-limits",
@@ -443,22 +436,6 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     section: "carepulse",
   },
   {
-    id: "annual-g06-understanding",
-    title: "AI writes the code, not the understanding",
-    Component: AnnualUnderstanding,
-    steps: 5,
-    theme: "light",
-    section: "carepulse",
-  },
-  {
-    id: "annual-g08-judgement",
-    title: "The judgement is still ours",
-    Component: AnnualJudgement,
-    steps: 4,
-    theme: "light",
-    section: "carepulse",
-  },
-  {
     id: "friday-b20-jev-what",
     title: "What Jev is",
     Component: FridayJevWhat,
@@ -471,6 +448,22 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     title: "Jev inside CarePulse",
     Component: FridayJevCarePulse,
     steps: 2,
+    theme: "light",
+    section: "carepulse",
+  },
+  {
+    id: "annual-g06-understanding",
+    title: "AI writes the code, not the understanding",
+    Component: AnnualUnderstanding,
+    steps: 5,
+    theme: "light",
+    section: "carepulse",
+  },
+  {
+    id: "annual-g08-judgement",
+    title: "The judgement is still ours",
+    Component: AnnualJudgement,
+    steps: 4,
     theme: "light",
     section: "carepulse",
   },

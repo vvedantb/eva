@@ -80,8 +80,8 @@ export function AnnualParked() {
       </p>
       <p className="mt-4 text-2xl text-white/70">
         <MaskedText step={4} delay={0.1}>
-          Every decision and finding is stored in <Accent>ADRs</Accent>, memory
-          for agents
+          Every decision and finding is written down in plans and{" "}
+          <Accent>ADRs</Accent>, memory for agents
         </MaskedText>
       </p>
     </Shell>

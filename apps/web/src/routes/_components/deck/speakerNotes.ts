@@ -60,8 +60,7 @@ The pattern was the same each time: they described it, Eva built it, they review
 → Krzys, since July: eProcurement evaluation and moderation, KPI fixes, and a planned move of the backend to Effect.
 → George, since September, on testing: checking assessment outcomes, auto-archiving and new emails in their own sandboxes, and speeding up Referral Portal loads.
 → And me, since January: the domiciliary care and nursing home SUPA archives, and eProcurement fixes.
-So that's 400 pieces of work raised by colleagues, up to the end of October.
-So what did all that actually change for the organisation?`,
+So that's 400 pieces of work raised by colleagues, up to the end of October.`,
 
   "10-code-reviews": `Reading every change by hand was the slowest step, so it moved to the model and people kept the part that matters.
 → Step 1: the strike draws through all five old habits and the old lane fades back.
@@ -206,8 +205,7 @@ Look at this first card: before, a dead agent would sit there showing Working fo
 → If a turn stalled before it had written anything, it tried once more on its own before anyone was told.
 → And if you hit your usage limit, the chat said so, said when it reset, and let you switch to a teammate's shared account in one click.
 Under all of it, I made a turn's lifecycle a state machine, so it couldn't end up in an invalid state, which was exactly what kept happening before the Q3 clean-up.
-So the work went into making errors preventable, and when you do hit one, you can carry on.
-And to fix the slow parts, I measured first.`,
+So the work went into making errors preventable, and when you do hit one, you can carry on.`,
 
   "friday-b14-mobile": `Work gets raised when you think of it, which is usually not at a desk.
 → Step 1: the desktop frame folds into a phone and the content reflows into one pane. Pinch-zoom is back, and controls sit where a thumb can reach.
@@ -421,7 +419,7 @@ Three things changed, and none of them was typing speed.
 → And third, what a person actually did: you used to write every line, and now, with Eva, you direct the work and guard the bits that are hard to undo.
 That third one mattered most, cos it's what made the other two safe.
 So Eva was built to remove the wait between someone needing something and it being built.
-And behind all that sat the first big decision on Eva.`,
+And behind all that sat one of the big decisions on Eva.`,
 
   "a07-how": `So here's the whole loop.
 → You describe it in a chat, Eva builds it in its own cloud workspace with a live preview, and you try it, ask for changes, and it goes live when you're happy.
@@ -459,7 +457,7 @@ The custom rules only existed where an off-the-shelf rule couldn't say what I wa
 → And the written rules: unsafe type shortcuts and certain React patterns are banned, data's checked at the edge, and every change needs a type check and release notes.
 → So a test that's permanently red is a broken test, cos once people stop reading the results, the tests protect nothing.`,
 
-  "a13-people": `So every incident here was found by a coworker, not by a test, and each one changed how I work.
+  "a13-people": `And these ones were all found by a coworker, not by a test, and each one changed how I work.
 In August a coworker's session sat on Working for two hours with their messages unanswered.
 A stuck runner was holding the lock to start a new one, while the watchdog kept extending its own deadline.
 → In September two of a coworker's messages were dropped, cos a fix had landed on sessions only and not on the other chat screens.
@@ -533,13 +531,13 @@ It's paused for now too, but I'm still interested in the idea of seeing the befo
   "annual-f04-bee": `So someone asks something in a meeting, and you're stuck searching your notes while everyone waits.
 Bee answers during the meeting, from your own notes and the web.
 → It's a desktop app for Windows and Mac that listens in, and finds your own notes and short answers in a small bar at the top of the screen.
-→ I presented it to the company this month, and it's still in progress, just paused while I finish the projects refactor. I'll pick it back up in the coming weeks.
+→ I presented it to the company in November, and it's still in progress, just paused while I finish the projects refactor. I'll pick it back up in the coming weeks.
 And it's turning into a desktop assistant: like the Grok bot, but voice only, and I think there's a strong fit for it in Eva, so I'm hoping to integrate it.`,
 
   "annual-g02-checks": `So the business team shouldn't have to ask a developer or read the changes to know if work's ready.
 → First, proof: screenshots of the change, a walkthrough video, and a PR recap, where an agent walks through the change step by step with the real diff, so anyone could see what actually changed.
 Since August, proof and audits run as skills when someone asks, not as a built-in pipeline.
-→ Then the audits, security, code review and code clean-up, and each one just got a tick once it had run.
+→ Then the audits, security, code review and code clean-up, which the agent runs as a skill when asked and ticks off.
 → And comments: anyone can pin a comment on the live preview, resolve or reopen it, and send it straight to Eva to fix.
 Same idea as Simple Mode: take the machinery away, keep the answer.`,
 
@@ -551,7 +549,7 @@ It needed heavy AI usage, so it wasn't feasible at the time, and it can be looke
 → Documents: one place in Eva for PRDs and other docs, kept beside the work.
 That one needs more work before it pays off.
 → So parked isn't dropped, the idea just waits for the right time.
-→ Every decision and piece of research is stored in ADRs, so I can revisit why I did something a certain way, almost like memory for agents.`,
+→ Every decision and piece of research is written down in plans and ADRs, so I can revisit why I did something a certain way, almost like memory for agents.`,
 
   "annual-g03-skills": `So without guidance the agent invented its own way every time, and you ended up with five different styles in one codebase.
 So I wrote CarePulse skills the agent read before it touched that part of the code.
@@ -592,7 +590,8 @@ And when a chat switches provider, the new agent gets the Log too, so it knows w
 → Today, an automation writes a stand-up for each app every day: what merged into main, so what actually went live, and what's new in the app.
 That's been running since August.
 → And in progress, I'm rebuilding it as a live dashboard, not once a day: what needs you, what's in progress, and what's merged.
-So the business team gets a much better view of where every project's at, without having to ask anyone.`,
+So the business team gets a much better view of where every project's at, without having to ask anyone.
+So that's Eva; what did the year actually teach me?`,
 
   "annual-g06-understanding": `So AI's taken away the coding, but not the understanding, and it shouldn't.
 These are four CarePulse changes from the last few months, what each looked like versus what it actually took.
@@ -608,12 +607,11 @@ One of my questions was "so this entire time you weren't using Jev?", which expo
 Different AIs find different things, Amp and Codex both found issues, so the next step is checks good enough that we don't need to read it at all.`,
 
   "annual-g07-live-data": `So getting numbers out of the database used to mean asking a developer and waiting.
-So I built the Eva MCP, and now everyone on the team uses it: it opens up all our data in the database.
+And that MCP is what everyone on the team now uses for data: it opens up all our data in the database.
 → Anyone can connect Claude to Eva and ask about live data, so people build their own dashboards, KPIs and artifacts, and that's been really nice to see.
 → Matt's the example: he designed a dashboard with Claude, uploaded it to Eva, and it's now live in CarePulse as the referral activity page.
 → So it's read-only, it's live, and there's no developer in the way.
-It goes through a read-only copy of the database, and every request's scoped to the person asking.
-So that's Eva; what did the year actually teach me?`,
+It goes through a read-only copy of the database, and every request's scoped to the person asking.`,
 
   "annual-g08-judgement": `So here's another one that looked simple: travel-time search on the referral portal, finding homes by how long it takes to get there.
 → Google's APIs: when I asked, the AI sized it at about 685 to 1,330 dollars a month, and its first recommendation was still to keep Google.
@@ -682,7 +680,7 @@ They get shipped quicker, they're easier for us and the agents to review, we con
   "a15-framework": `So this is the senior engineer framework, Technical, Impact and Collaboration, with the proof under each.
 → Technical: the sandbox move planned in six phases, workspaces from 40 seconds to under one, seven dropped plans kept in writing, write clashes from 6.7 a second to one a minute, patching Vercel Sandbox and Convex, and building evals instead of vibe checks, like vmem's recall tests and Jev getting 59 out of 59.
 Beyond coding: coming up with ideas, finding problems to solve, measured performance work, and user experience and animation.
-Impact: the sandbox move from spike to switch in three weeks, and stuck turns fixed once, at the cause.
+Impact: the sandbox move from spike to the old provider gone in three weeks, and stuck turns fixed once, at the cause.
 For process: Eva running many agents in parallel without conflicts, vmem as a company brain, the Redline and flowtape experiments, work to make CI quicker, a Mantine linter, and the Jev score on every message, which was Zuza's idea.
 Identifying work: critical warnings from 2 to 0 and high from 48 to 2, and next, automating the release, and for empathy, Simple Mode's five-step slider and the PID checker for referral brokers.
 Collaboration: demoing Eva at every dev stand-up for the first two quarters, daily summaries and a weekly changelog for non-engineers, and plans logged in Eva with specs saved in the codebase, Zuza's idea too.
@@ -736,7 +734,7 @@ That's why I moved from Next.js to Vite, why agents can open Eva signed in throu
 → Linting is on oxlint instead of ESLint, and it runs over the whole web app in about three seconds.
 → And making CI quicker on Eva at least brings the bill down, and it's good for agents, since they don't wait as long for tests or anything else to run.`,
 
-  "annual-d05-load-and-pages": `So those were the waits in the dev loop, and today I did a round on Eva itself.
+  "annual-d05-load-and-pages": `So those were the waits in the dev loop, and last week I did a round on Eva itself.
 → Refreshing Eva used to revalidate about 300 files one by one; now the hashed assets are cached for good, so a refresh paints in 208 milliseconds instead of 1,220.
 → I also cut the first-load JavaScript and CSS from 545 to 448 kilobytes gzipped, by stopping one backend import from pulling a whole barrel into the entry.
 → And Quick Tasks now loads in pages of 30 per column, with search, filters and sort on the server; at 3,000 tasks the first page dropped from 444 milliseconds and 1,572 documents read to 109 and 121.
@@ -808,9 +806,10 @@ And in October repos started owning their own setup in a .eva folder, so the com
   "annual-g20-merged": `So leaving Eva's own repo out, this is what Eva got merged into our actual work: CarePulse and the cost model.
 → It started at a handful a month in February and grew to about fifty a month by October and November.
 → That's 235 merged pull requests, and 69% of the ones that were closed out got merged.
-These come from Eva's own records, bucketed by when the work started, not when it merged.`,
+These come from Eva's own records, bucketed by when the work started, not when it merged.
+So what did all that actually change for the organisation?`,
 
-  "annual-c01-providers": `So the first big decision on Eva was not to depend on one AI supplier.
+  "annual-c01-providers": `So one of the big decisions on Eva was not to depend on one AI supplier.
 If one put its prices up, fell behind or went down, I didn't want us stuck.
 On screen is every model in the picker, grouped by provider: Claude, Codex, OpenCode and Cursor.
 → That's four providers and twenty-one models, and it's the real list that shipped, as of mid-September.
