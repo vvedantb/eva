@@ -204,7 +204,6 @@ export {
   type OwnerLabelKind,
 } from "./chatSourceLabel";
 export {
-  mergeStandupTimelines,
   standupEntryHeading,
   standupEntryTime,
 } from "./standup";
@@ -217,7 +216,11 @@ export {
   QUICK_TASK_TIME_RANGES,
   QUICK_TASK_TIME_RANGE_LABELS,
   activeQuickTaskFilterKeys,
+  QUICK_TASK_SORT_DIRS,
   applyQuickTaskFilters,
+  quickTaskMatches,
+  quickTaskQueryFilters,
+  quickTaskQueryNow,
   quickTaskTodoDrafts,
   clearedQuickTaskFilter,
   clearedQuickTaskFilters,
@@ -230,6 +233,7 @@ export {
   type QuickTaskFilterChip,
   type QuickTaskFilterKey,
   type QuickTaskListFilters,
+  type QuickTaskQueryFilters,
   type QuickTaskSortDir,
   type QuickTaskSortField,
   type QuickTaskTimeRange,

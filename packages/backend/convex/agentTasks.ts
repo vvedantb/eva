@@ -10,6 +10,8 @@ export {
   listOpenTaskTitles,
 } from "./_agentTasks/queries";
 
+export { listQuickTaskPage, countQuickTasks } from "./_agentTasks/listPage";
+
 export {
   update,
   updateStatus,

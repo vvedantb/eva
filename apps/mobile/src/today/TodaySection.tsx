@@ -1,10 +1,11 @@
 import { api, type Id } from "@eva/backend";
 import { standupEntryHeading, standupEntryTime } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { useStandupTimeline } from "@eva/shared/standupTimeline";
 import { IconSunrise } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { Markdown } from "@vvedantb/native-ui/markdown";
-import { EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
+import { Button, EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect } from "react";
@@ -21,15 +22,15 @@ const DOT = 8;
 const RING = 4;
 
 /**
- * Whether the Projects tab shows Today for a repo: while its Daily standup
+ * Whether the Inbox tab shows Today for a repo: while its Daily standup
  * automation is on, as the web sidebar, or while it has standups. The web
  * keeps a paused standup's page reachable by URL; a phone has no URL bar,
  * so the history keeps the section.
  */
 export function useShowsToday(repoId: Id<"githubRepos"> | undefined) {
   const status = useQuery(api.today.standupStatus, repoId ? { repoId } : "skip");
-  const entries = useQuery(api.today.listStandups, repoId ? { repoId } : "skip");
-  return status?.enabled === true || (entries?.length ?? 0) > 0;
+  const timeline = useStandupTimeline(repoId ? [repoId] : undefined);
+  return status?.enabled === true || timeline.rows.length > 0;
 }
 
 /**
@@ -58,7 +59,8 @@ export function useMarkStandupsRead(active: boolean) {
  * The web Today page (`TodayClient`) for one repo: every published Daily
  * standup as a timeline, a rail down the left with a dot per entry (the
  * newest in the primary colour), each a card with its day and publish time
- * over the summary, its headings as quiet labels (`headings="label"`).
+ * over the summary, its headings as quiet labels (`headings="label"`), paged on the server with
+ * "Load older" (`useStandupTimeline`, as the web).
  * Not here from the web: the "Daily standup is off" state and its "Turn on
  * Daily standup" button, as the section only shows while the standup is on
  * or has history.
@@ -72,7 +74,8 @@ export function TodaySection() {
 }
 
 function StandupList({ repoId }: { repoId: Id<"githubRepos"> }) {
-  const entries = useQuery(api.today.listStandups, { repoId });
+  const timeline = useStandupTimeline([repoId]);
+  const entries = timeline.status === "loading" ? undefined : timeline.rows;
   const theme = EVA_THEME[useScheme()];
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
@@ -91,6 +94,22 @@ function StandupList({ repoId }: { repoId: Id<"githubRepos"> }) {
       {...LIST_WINDOW}
       data={entries}
       keyExtractor={(entry) => entry.id}
+      onEndReached={timeline.status === "canLoadMore" ? timeline.loadMore : undefined}
+      ListFooterComponent={
+        timeline.status === "canLoadMore" || timeline.status === "loadingMore" ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            fullWidth={false}
+            loading={timeline.status === "loadingMore"}
+            disabled={timeline.status === "loadingMore"}
+            onPress={timeline.loadMore}
+            className="self-center"
+          >
+            Load older
+          </Button>
+        ) : undefined
+      }
       renderItem={({ item: entry, index }) => (
         <View style={{ borderLeftWidth: 1, borderLeftColor: theme.border, paddingLeft: RAIL_INSET, paddingBottom: 16 }}>
           <View

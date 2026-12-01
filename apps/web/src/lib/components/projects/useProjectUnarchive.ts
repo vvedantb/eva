@@ -9,10 +9,13 @@ import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
  * Brings archived projects back with their tasks: the Archived list's
  * Unarchive, the project page's Unarchive and the archive toast's Undo.
  */
-export function useProjectUnarchive(repoId: Id<"githubRepos"> | undefined) {
+export function useProjectUnarchive(
+  repoIdOf: (id: Id<"projects">) => Id<"githubRepos"> | undefined,
+) {
   const unarchiveProject = useMutation(
     api.projects.unarchive,
   ).withOptimisticUpdate((localStore, args) => {
+    const repoId = repoIdOf(args.id);
     if (!repoId) return;
     patchLoadedQuery(localStore, api.projects.listArchived, { repoId }, (list) =>
       list.filter((p) => p._id !== args.id),

@@ -1,12 +1,11 @@
 import { useState, type MouseEvent } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useMutation } from "convex/react";
+import { useMutation, useQueries } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import { runAllPlan, startAll } from "@eva/shared";
 import { patchLoadedQuery } from "@vvedantb/server";
 import { toast, useRequestConfirm } from "@vvedantb/ui";
-import { useRepo } from "@/lib/contexts/RepoContext";
 
 type Task = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
 
@@ -19,11 +18,12 @@ export function useQuickTaskBoardActions(
   tasks: readonly Task[],
   archived: boolean,
 ) {
-  const { repoId } = useRepo();
   const currentUserId = useQuery(api.auth.me);
   const updateStatus = useMutation(
     api.agentTasks.updateStatus,
   ).withOptimisticUpdate((localStore, args) => {
+    const repoId = tasks.find((task) => task._id === args.id)?.repoId;
+    if (repoId === undefined) return;
     patchLoadedQuery(localStore, api.agentTasks.getAllTasks, { repoId }, (cur) =>
       cur.map((task) =>
         task._id === args.id
@@ -33,10 +33,29 @@ export function useQuickTaskBoardActions(
     );
   });
   const startExecution = useMutation(api.agentTasks.startExecution);
-  const errorTaskIds = useQuery(api.agentTasks.getTaskIdsWithFailedRun, {
-    repoId,
-    taskIds: tasks.map((task) => task._id),
-  });
+  const taskIdsByRepo = new Map<Id<"githubRepos">, Id<"agentTasks">[]>();
+  for (const task of tasks) {
+    if (task.repoId === undefined) continue;
+    taskIdsByRepo.set(task.repoId, [
+      ...(taskIdsByRepo.get(task.repoId) ?? []),
+      task._id,
+    ]);
+  }
+  const failedByRepo: Record<string, Id<"agentTasks">[] | Error | undefined> =
+    useQueries(
+      Object.fromEntries(
+        [...taskIdsByRepo].map(([repoId, taskIds]) => [
+          repoId,
+          {
+            query: api.agentTasks.getTaskIdsWithFailedRun,
+            args: { repoId, taskIds },
+          },
+        ]),
+      ),
+    );
+  const errorTaskIds = Object.values(failedByRepo).flatMap((ids) =>
+    ids === undefined || ids instanceof Error ? [] : ids,
+  );
   const [isRunningAll, setIsRunningAll] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
@@ -75,7 +94,7 @@ export function useQuickTaskBoardActions(
 
   return {
     currentUserId,
-    errorTaskIdSet: new Set<string>(errorTaskIds ?? []),
+    errorTaskIdSet: new Set<string>(errorTaskIds),
     changeStatus,
     showRunAll: !archived && tasks.some((task) => task.status === "todo"),
     isRunningAll,

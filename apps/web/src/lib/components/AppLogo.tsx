@@ -27,3 +27,13 @@ export function AppLogo({
     />
   );
 }
+
+/** An app's logo and name, tagging a card or post on an "All apps" view. */
+export function AppTag({ repo }: { repo: RepoWithLogo }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-2xs font-medium text-muted-foreground">
+      <AppLogo repo={repo} size={14} />
+      <span className="truncate">{repoDisplayLabel(repo)}</span>
+    </span>
+  );
+}

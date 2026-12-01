@@ -4,6 +4,7 @@ import { findOpenTurn, type TurnEntityId } from "./turnStore";
 import {
   LIST_LIMIT,
   READ_PAGE_SIZE,
+  SMALL_SET_LIMIT,
   pagedReader,
   readAllPages,
 } from "../_shared/readLimits";
@@ -59,6 +60,37 @@ export async function chatTurnFlagsForRepos(
     openIds: await idsOfTurns(db, turns),
     awaitingAnswerIds: await awaitingAnswerIdsOf(db, turns),
   };
+}
+
+/**
+ * Both list flags for the given sessions' chats, from one open-turn read per
+ * session: a page of rows reads its own sessions instead of every open turn
+ * in the repo (`chatTurnFlagsForRepos`). Same id shape.
+ */
+export async function chatTurnFlagsForSessions(
+  db: DatabaseReader,
+  sessionIds: ReadonlyArray<Id<"sessions">>,
+): Promise<{
+  openIds: ReadonlySet<string>;
+  awaitingAnswerIds: ReadonlySet<string>;
+}> {
+  const turns = (
+    await Promise.all(
+      sessionIds.map((sessionId) =>
+        db
+          .query("turns")
+          .withIndex("by_session_open", (q) =>
+            q.eq("sessionId", sessionId).eq("open", true),
+          )
+          .take(SMALL_SET_LIMIT),
+      ),
+    )
+  ).flat();
+  const [openIds, awaitingAnswerIds] = await Promise.all([
+    idsOfTurns(db, turns),
+    awaitingAnswerIdsOf(db, turns),
+  ]);
+  return { openIds, awaitingAnswerIds };
 }
 
 async function awaitingAnswerIdsOf(

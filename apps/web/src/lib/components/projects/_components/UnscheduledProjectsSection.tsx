@@ -1,6 +1,5 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api, Id } from "@eva/backend";
-import { entityPathSegment } from "@/lib/numId";
 import { useNavigate } from "@tanstack/react-router";
 import { IconChevronRight } from "@tabler/icons-react";
 import type { ProjectStage } from "@eva/shared/projectStatus";
@@ -13,7 +12,7 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 interface UnscheduledProjectsSectionProps {
   projects: Project[];
   stageOf: (projectId: string) => ProjectStage;
-  basePath: string;
+  hrefFor: (project: Project) => string;
   onSchedule: (id: Id<"projects">, start: number, end: number) => void;
 }
 
@@ -23,7 +22,7 @@ interface UnscheduledProjectsSectionProps {
 export function UnscheduledProjectsSection({
   projects,
   stageOf,
-  basePath,
+  hrefFor,
   onSchedule,
 }: UnscheduledProjectsSectionProps) {
   const navigate = useNavigate();
@@ -55,7 +54,7 @@ export function UnscheduledProjectsSection({
                 onClick={() =>
                   navigate({
                     to: toInternalRepoHref(
-                      `${basePath}/projects/${entityPathSegment(project) ?? ""}`,
+                      hrefFor(project),
                     ),
                   })
                 }

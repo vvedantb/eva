@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, type ReactNode } from "react";
 import {
   Dialog,
   DialogContent,
@@ -36,6 +36,9 @@ interface NewProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreated?: (projectId: Id<"projects">) => void;
+  appPicker?: ReactNode;
+  initialPrompt?: string;
+  onPromptChange?: (prompt: string) => void;
 }
 
 /**
@@ -49,6 +52,9 @@ export function NewProjectModal({
   isOpen,
   onClose,
   onCreated,
+  appPicker,
+  initialPrompt = "",
+  onPromptChange,
 }: NewProjectModalProps) {
   const { repo, basePath } = useRepo();
   const navigate = useNavigate();
@@ -57,7 +63,11 @@ export function NewProjectModal({
     setBaseBranch,
     repoDefaultBranch: defaultBranch,
   } = useBaseBranchState();
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPromptState] = useState(initialPrompt);
+  const setPrompt = (next: string) => {
+    setPromptState(next);
+    onPromptChange?.(next);
+  };
   const [priority, setPriority] = useState<Priority | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -153,6 +163,7 @@ export function NewProjectModal({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 border-t border-border px-5 py-3 max-sm:gap-3">
+          {appPicker}
           <Popover>
             <PopoverTrigger asChild>
               <button

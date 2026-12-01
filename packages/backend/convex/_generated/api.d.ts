@@ -18,6 +18,7 @@ import type * as _agentTasks_drafts from "../_agentTasks/drafts.js";
 import type * as _agentTasks_execution from "../_agentTasks/execution.js";
 import type * as _agentTasks_helpers from "../_agentTasks/helpers.js";
 import type * as _agentTasks_internal from "../_agentTasks/internal.js";
+import type * as _agentTasks_listPage from "../_agentTasks/listPage.js";
 import type * as _agentTasks_mutations from "../_agentTasks/mutations.js";
 import type * as _agentTasks_previewGate from "../_agentTasks/previewGate.js";
 import type * as _agentTasks_prompts from "../_agentTasks/prompts.js";
@@ -622,6 +623,7 @@ declare const fullApi: ApiFromModules<{
   "_agentTasks/execution": typeof _agentTasks_execution;
   "_agentTasks/helpers": typeof _agentTasks_helpers;
   "_agentTasks/internal": typeof _agentTasks_internal;
+  "_agentTasks/listPage": typeof _agentTasks_listPage;
   "_agentTasks/mutations": typeof _agentTasks_mutations;
   "_agentTasks/previewGate": typeof _agentTasks_previewGate;
   "_agentTasks/prompts": typeof _agentTasks_prompts;

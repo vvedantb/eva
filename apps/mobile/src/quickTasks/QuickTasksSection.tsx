@@ -1,22 +1,20 @@
 import { api, type Id } from "@eva/backend";
 import {
-  ARCHIVE_LIST_MODES,
-  ARCHIVE_LIST_MODE_LABELS,
   QUICK_TASK_LIST_DEFAULTS,
   TASK_STATUS_LABELS,
+  TASK_STATUSES,
   TASK_TAGS,
-  applyQuickTaskFilters,
-  archiveCopy,
   clearedQuickTaskFilters,
-  groupByTaskStatus,
+  hasActiveQuickTaskFilters,
   quickTaskTodoDrafts,
   runAllPlan,
   startAll,
-  type ArchiveListMode,
   type DisplayTaskStatus,
   type QuickTaskListFilters,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { useQuickTaskColumns, type QuickTaskPageRow } from "@eva/shared/quickTaskColumns";
+import type { PagedColumn } from "@eva/shared/pagedColumns";
 import { IconChecklist, IconPlayerPlay, IconPlus } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { impactHaptic } from "@vvedantb/native-ui/haptics";
@@ -39,14 +37,13 @@ import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { CardGap, FoldFooter, FoldHeader } from "@/ui/FoldHeader";
 import { persistedIdSet } from "@/storage/persistedStore";
 import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
-import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
 const closedQuickTaskStatuses = persistedIdSet("quickTaskStatusesClosed");
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
-type QuickTask = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
+type QuickTask = QuickTaskPageRow;
 type ListItem = { kind: "draft"; draft: QuickTaskDraft } | { kind: "task"; task: QuickTask };
 
 /** The Quick Tasks repo (`useRepoParam`), and the new-task screen on it. */
@@ -72,12 +69,12 @@ export function useQuickTaskRepo() {
  * new-task screen; drafts take no menu, select or Run All. To Do carries
  * the web "Run" (Run All) when it has tasks; a long press on a row opens the web row menu as a sheet
  * (`useQuickTaskActions`). It opens as the web does: the repo's quick tasks
- * (never a project's), recently updated first (`QUICK_TASK_LIST_DEFAULTS`). A `SectionList`, as a
- * repo's tasks have no cap. "Select" in a row's menu starts the web select
- * mode with its bulk bar (`QuickTaskBulkBar`). An Active / Archived switch,
- * as the sessions list, shows the archived tasks (`agentTasks.listArchived`)
- * instead, without drafts, Run All or select. The web kanban, drag between
- * sections and "Import from Linear" are not here.
+ * (never a project's), recently updated first (`QUICK_TASK_LIST_DEFAULTS`). Each status loads in
+ * pages on the server with the list's search, filters and sort (`useQuickTaskColumns`, as the web);
+ * a section's "Load more", or scrolling to the list's end, loads its next page. "Select" in a row's menu starts the web select
+ * mode with its bulk bar (`QuickTaskBulkBar`). No archived view, as the web
+ * (#1637). The web kanban, drag between sections and "Import from Linear" are
+ * not here.
  */
 export function QuickTasksSection() {
   const { repos, repo, setRepo } = useQuickTaskRepo();
@@ -95,30 +92,12 @@ export function QuickTasksSection() {
   );
 }
 
-const QUICK_TASK_LIST_QUERIES = {
-  active: api.agentTasks.getAllTasks,
-  archived: api.agentTasks.listArchived,
-};
-
-const MODE_OPTIONS = ARCHIVE_LIST_MODES.map((value) => ({ value, label: ARCHIVE_LIST_MODE_LABELS[value] }));
-
 function QuickTaskList({ repo }: { repo: Repo }) {
-  const [mode, setMode] = useState<ArchiveListMode>("active");
-  return (
-    <View className="flex-1">
-      <View className="px-4 pb-2">
-        <SegmentedTabs value={mode} options={MODE_OPTIONS} onChange={setMode} />
-      </View>
-      <QuickTaskModeList key={mode} repo={repo} mode={mode} />
-    </View>
-  );
-}
-
-function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }) {
   const { openNew } = useQuickTaskRepo();
-  const archived = mode === "archived";
-  const tasks = useQuery(QUICK_TASK_LIST_QUERIES[mode], { repoId: repo._id });
-  const drafts = useQuery(api.agentTasks.listDrafts, archived ? "skip" : { repoId: repo._id });
+  const [filters, setFilters] = useState<QuickTaskListFilters>(QUICK_TASK_LIST_DEFAULTS);
+  const columns = useQuickTaskColumns([repo._id], filters);
+  const tasks = columns.tasks;
+  const drafts = useQuery(api.agentTasks.listDrafts, { repoId: repo._id });
   const errorTaskIds = useQuery(
     api.agentTasks.getTaskIdsWithFailedRun,
     tasks ? { repoId: repo._id, taskIds: tasks.map((task) => task._id) } : "skip",
@@ -128,7 +107,6 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
   const projects = useQuery(api.projects.list, { repoId: repo._id });
   const currentUserId = useQuery(api.auth.me, {});
   const startExecution = useMutation(api.agentTasks.startExecution);
-  const [filters, setFilters] = useState<QuickTaskListFilters>(QUICK_TASK_LIST_DEFAULTS);
   const [closed, toggle] = closedQuickTaskStatuses.useSet("all");
   const [runAllOpen, setRunAllOpen] = useState(false);
   const [runningAll, setRunningAll] = useState(false);
@@ -142,13 +120,11 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
     repo,
     users,
     projects,
-    onSelect: archived
-      ? undefined
-      : (task) => {
-          impactHaptic("light");
-          setSelecting(true);
-          setSelected(new Set([task._id]));
-        },
+    onSelect: (task) => {
+      impactHaptic("light");
+      setSelecting(true);
+      setSelected(new Set([task._id]));
+    },
   });
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
@@ -164,7 +140,6 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
     return () => subscription.remove();
   }, [selecting]);
 
-  if (tasks === undefined) return <QuickTaskPlaceholders />;
   const toggleSelected = (id: Id<"agentTasks">) => {
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);
@@ -172,11 +147,21 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
     setSelected(next);
   };
   const changeFilters = (patch: Partial<QuickTaskListFilters>) => setFilters({ ...filters, ...patch });
-  const shown = applyQuickTaskFilters(tasks, filters);
+  const shown = tasks ?? [];
   const liveDrafts = drafts ?? [];
   const shownDrafts = quickTaskTodoDrafts(liveDrafts, filters);
-  const allTags = [...new Set([...TASK_TAGS, ...tasks.flatMap((task) => task.tags ?? [])])].sort();
-  const sections = groupByTaskStatus(shown).filter((section) => filters.statuses.includes(section.status));
+  const allTags = [...new Set([...TASK_TAGS, ...shown.flatMap((task) => task.tags ?? [])])].sort();
+  const sections = TASK_STATUSES.filter((status) => filters.statuses.includes(status)).map((status) => ({
+    status,
+    column: columns.column(status),
+    total: columns.count(status)?.count,
+  }));
+  const hasAnyTasks =
+    shown.length > 0 ||
+    columns.total > 0 ||
+    liveDrafts.length > 0 ||
+    filters.q.trim() !== "" ||
+    hasActiveQuickTaskFilters(filters);
   const errors = new Set<string>(errorTaskIds ?? []);
   const draftTaskIds = new Set<string>(draftMarks?.taskIds ?? []);
   const todoCount = shown.filter((task) => task.status === "todo").length;
@@ -188,10 +173,7 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
     setRunningAll(false);
   };
 
-  if (tasks.length === 0 && archived) {
-    return <EmptyState icon={IconChecklist} title={archiveCopy("task").emptyArchived} />;
-  }
-  if (tasks.length === 0 && liveDrafts.length === 0) {
+  if (tasks !== undefined && !hasAnyTasks) {
     return (
       <EmptyState
         icon={IconChecklist}
@@ -215,7 +197,9 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
     <View className="flex-1">
       <QuickTaskToolbar filters={filters} onChange={changeFilters} users={users} allTags={allTags} />
       <ActiveFiltersBar filters={filters} onChange={changeFilters} users={users} />
-      {shown.length === 0 && shownDrafts.length === 0 ? (
+      {tasks === undefined ? (
+        <QuickTaskPlaceholders />
+      ) : shown.length === 0 && shownDrafts.length === 0 ? (
         <EmptyState
           icon={IconChecklist}
           title="No matching quick tasks"
@@ -235,12 +219,20 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
           {...LIST_WINDOW}
           sections={sections.map((section) => {
             const open = !closed.has(section.status);
-            const rows: ListItem[] = [
-              ...(section.status === "todo" ? shownDrafts.map((draft): ListItem => ({ kind: "draft", draft })) : []),
-              ...section.tasks.map((task): ListItem => ({ kind: "task", task })),
-            ];
-            return { status: section.status, count: rows.length, open, data: open ? rows : [] };
+            const drafts = section.status === "todo" ? shownDrafts.map((draft): ListItem => ({ kind: "draft", draft })) : [];
+            const rows: ListItem[] = [...drafts, ...section.column.rows.map((task): ListItem => ({ kind: "task", task }))];
+            return {
+              status: section.status,
+              column: section.column,
+              count: (section.total ?? section.column.rows.length) + drafts.length,
+              open,
+              data: open ? rows : [],
+            };
           })}
+          onEndReached={() => {
+            const last = sections.findLast((section) => !closed.has(section.status) && section.column.status === "canLoadMore");
+            last?.column.loadMore();
+          }}
           keyExtractor={(item) => (item.kind === "draft" ? item.draft._id : item.task._id)}
           keyboardShouldPersistTaps="handled"
           stickySectionHeadersEnabled={false}
@@ -250,7 +242,7 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
               count={section.count}
               open={section.open}
               onToggle={() => toggle(section.status)}
-              onRunAll={!archived && section.status === "todo" && todoCount > 0 ? () => setRunAllOpen(true) : undefined}
+              onRunAll={section.status === "todo" && todoCount > 0 ? () => setRunAllOpen(true) : undefined}
               runningAll={runningAll}
             />
           )}
@@ -270,7 +262,12 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
               />
             );
           }}
-          renderSectionFooter={({ section }) => <FoldFooter open={section.open} count={section.count} empty="No tasks" />}
+          renderSectionFooter={({ section }) => (
+            <>
+              {section.open ? <LoadMoreTasks column={section.column} /> : null}
+              <FoldFooter open={section.open} count={section.count} empty="No tasks" />
+            </>
+          )}
           contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: tabBarReserve(largerText, insets.bottom) }}
         />
       )}
@@ -279,7 +276,7 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
       <QuickTaskBulkBar
         isSelecting={selecting}
         selected={selected}
-        tasks={tasks}
+        tasks={shown}
         totalCount={shown.length}
         users={users}
         projects={projects}
@@ -297,6 +294,23 @@ function QuickTaskModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }
         onConfirm={() => void runAll()}
       />
     </View>
+  );
+}
+
+function LoadMoreTasks({ column }: { column: PagedColumn<QuickTask> }) {
+  if (column.status !== "canLoadMore" && column.status !== "loadingMore") return null;
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      fullWidth={false}
+      loading={column.status === "loadingMore"}
+      disabled={column.status === "loadingMore"}
+      onPress={column.loadMore}
+      className="mt-2 self-center"
+    >
+      Load more
+    </Button>
   );
 }
 

@@ -31,17 +31,19 @@ export interface ProjectArchiveController {
  * shows its reason and the dialog stays.
  */
 export function useProjectArchive(
-  repoId: Id<"githubRepos">,
+  repoIdOf: (id: Id<"projects">) => Id<"githubRepos"> | undefined,
   onArchived: () => void,
 ): ProjectArchiveController {
   const archiveProject = useMutation(
     api.projects.archive,
   ).withOptimisticUpdate((localStore, args) => {
+    const repoId = repoIdOf(args.id);
+    if (repoId === undefined) return;
     patchLoadedQuery(localStore, api.projects.list, { repoId }, (list) =>
       list.filter((p) => p._id !== args.id),
     );
   });
-  const unarchive = useProjectUnarchive(repoId);
+  const unarchive = useProjectUnarchive(repoIdOf);
   const [pending, setPending] = useState<PendingArchive | null>(null);
   const [isArchiving, setIsArchiving] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();

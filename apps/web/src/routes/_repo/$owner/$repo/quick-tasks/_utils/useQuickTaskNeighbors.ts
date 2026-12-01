@@ -4,7 +4,8 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
-import { useFilteredQuickTasks, useQuickTaskFilters } from "../_utils";
+import { applyQuickTaskFilters, groupByTaskStatus } from "@eva/shared";
+import { useQuickTaskFilters } from "../_utils";
 import type { TaskRouteSandboxTab } from "@/lib/search-params";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 
@@ -27,15 +28,15 @@ export function useQuickTaskNeighbors({
 }: UseQuickTaskNeighborsArgs) {
   const navigate = useNavigate();
   const { basePath, repo } = useRepo();
-  const [{ view }] = useQuickTaskFilters();
+  const [filters] = useQuickTaskFilters();
 
   const tasks = useQuery(api.agentTasks.getAllTasks, { repoId: repo._id });
 
   const selectedTask = tasks?.find((t) => t._id === taskId);
 
-  const orderedTasks = useFilteredQuickTasks(tasks, {
-    groupByStatus: view === "kanban" || view === "list",
-  });
+  const orderedTasks = groupByTaskStatus(
+    applyQuickTaskFilters(tasks ?? [], filters),
+  ).flatMap((section) => section.tasks);
 
   const neighborIds = (() => {
     if (orderedTasks.length === 0) {

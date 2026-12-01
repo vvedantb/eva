@@ -31,6 +31,7 @@ interface KanbanColumnProps {
   id: string;
   config: ColumnConfig;
   count: number;
+  countLabel?: string;
   children: ReactNode;
   droppable?: boolean;
   headerExtra?: ReactNode;
@@ -43,6 +44,7 @@ export function KanbanColumn({
   id,
   config,
   count,
+  countLabel,
   children,
   droppable = true,
   headerExtra,
@@ -75,7 +77,9 @@ export function KanbanColumn({
         >
           <Icon size={14} className={config.text} />
           {config.label}
-          <span className="tabular-nums text-foreground/50">{count}</span>
+          <span className="tabular-nums text-foreground/50">
+            {countLabel ?? count}
+          </span>
         </Badge>
         {headerExtra}
       </div>

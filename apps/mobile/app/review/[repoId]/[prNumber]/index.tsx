@@ -85,7 +85,7 @@ export default function ReviewScreen() {
     (force) => (repoId === undefined ? Promise.reject(new Error("Repo not found")) : getOverview({ repoId, prNumber, force })),
     "Couldn't load pull request",
   );
-  const back = () => goBackOrReplace(router, "/sessions?section=reviews");
+  const back = () => goBackOrReplace(router, "/reviews");
   const bare = (body: ReactNode) => (
     <View className="flex-1" style={{ paddingTop: insets.top + 8 }}>
       <View className="flex-row px-3 pb-2">
