@@ -850,10 +850,15 @@ And now it suggests the next step after work finishes, and guides new users thro
 → So you talk to one agent, not ten tabs.`,
 
   "annual-c10-coordinator": `So big work doesn't fit in one session or one quick task, and that's what projects are for now.
+Projects went through three shapes this year.
+First it was a pipeline: an AI interview, then a spec, then tasks, then a build.
+In May I added a tasks-only option, cos people wanted to skip the ceremony, and in practice a project became a folder for tasks.
+And now it's a coordinator chat, like Claude Projects or Amp spaces, and the old interview, spec and build code was deleted in November.
 → A project opens on a coordinator chat: it plans the work and proposes tasks in batches, and one Approve starts them.
 Each task runs on its own, with its own sandbox, branch and pull request, all in parallel.
 → Feedback goes to the coordinator too: it groups items by area and sends each one to an open task that already covers it, instead of starting a new one, and the coordinator never edits code itself.
 → So you can see what's launched, what's running and what's left, and the Inbox opens on only what needs you.
+From interview and spec, to a folder of tasks, to a coordinator chat.
 This went in in the last week of November.`,
 
   "annual-c07-sandbox-economics": `So one workspace per job meant the sandbox bill went up, so I looked into where the usage was going.

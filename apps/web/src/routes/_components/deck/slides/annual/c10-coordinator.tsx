@@ -5,6 +5,8 @@ import { ProjectRecap } from "./f02-projects";
  * internal/changelog/2026-11.md, 23 to 25 November 2026: projects run by a
  * coordinator chat with parallel child tasks, Triage handed to the
  * coordinator, feedback grouped by area, and the Inbox "Needs you" view.
+ * Earlier shapes: interview, spec and build (February to July), the "Tasks
+ * only" mode (8 May), and the old flow removed on 25 November.
  */
 export function AnnualCoordinator() {
   return (
@@ -27,7 +29,8 @@ export function AnnualCoordinator() {
         ],
         lesson: (
           <>
-            You see what is <Accent>launched, running and left</Accent>
+            Interview and spec, then a folder of tasks, now{" "}
+            <Accent>a coordinator chat</Accent>
           </>
         ),
       }}
