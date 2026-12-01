@@ -14,19 +14,21 @@ import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { useNewAutomation } from "@/automations/useNewAutomation";
 import { useRepoParam } from "@/ui/RepoPicker";
+import { StatsSection } from "@/stats/StatsSection";
 
-type Section = "projects" | "docs" | "automations";
+type Section = "projects" | "docs" | "automations" | "stats";
 
 const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
   { id: "projects", label: "Projects" },
   { id: "docs", label: "Documents" },
   { id: "automations", label: "Automations" },
+  { id: "stats", label: "Stats" },
 ];
 
 /**
  * The Projects tab holds the web's per-repo pages that are not a place to
  * chat: Projects (`ProjectsClient`), Documents (the drawer's Documents
- * panel) and Automations (the web Automations sidebar), switched by pills under the title (`?section=`)
+ * panel), Automations (the web Automations sidebar) and Stats (the web Stats page, its own app filter), switched by pills under the title (`?section=`)
  * or a sideways swipe on the content (`Pager`), as the Sessions tab. All
  * of them share the repo (`?repo=`). Today moved to the Inbox tab. The
  * title follows the section; Projects, Documents and Automations have a "+"
@@ -94,6 +96,8 @@ export default function ProjectsScreen() {
               return <DocsSection />;
             case "automations":
               return <AutomationsSection />;
+            case "stats":
+              return <StatsSection />;
             default:
               return <ProjectsSection />;
           }

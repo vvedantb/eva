@@ -21,6 +21,8 @@ import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { SwitchRow } from "@/ui/SwitchRow";
 import { TimeAgo } from "@/ui/TimeAgo";
 import { useScheme } from "@/ui/theme";
+import { RunEmail } from "@/automations/RunEmail";
+import { LiveActivityStatus } from "@/chat/AssistantMessage";
 
 type Run = FunctionReturnType<typeof api.automations.listRuns>[number];
 type Tab = "runs" | "settings";
@@ -148,6 +150,11 @@ export default function AutomationScreen() {
   );
 }
 
+function RunLiveActivity({ runId }: { runId: Run["_id"] }) {
+  const streaming = useQuery(api.streaming.get, { entityId: `automation-run-${runId}` });
+  return <LiveActivityStatus activityLog={streaming?.currentActivity} />;
+}
+
 function RunRow({ run, first, actionsEnabled }: { run: Run; first: boolean; actionsEnabled: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const acknowledge = useMutation(api.automations.acknowledgeRun);
@@ -189,11 +196,13 @@ function RunRow({ run, first, actionsEnabled }: { run: Run; first: boolean; acti
               {run.error}
             </Text>
           ) : null}
-          {!run.resultSummary && !run.error ? (
+          {active ? <RunLiveActivity runId={run._id} /> : null}
+          {!active && !run.resultSummary && !run.error ? (
             <Text className="font-instrument-sans text-sm" style={{ color: theme.mutedForeground }}>
-              {active ? "Running…" : "No report"}
+              No report
             </Text>
           ) : null}
+          {run.email ? <RunEmail runId={run._id} email={run.email} /> : null}
           <View className="flex-row flex-wrap gap-2">
             {run.prUrl ? (
               <Button

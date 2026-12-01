@@ -4,24 +4,12 @@ import {
   localCronToUtc,
   utcCronToLocal,
 } from "@eva/shared/automations";
-import { CronExpressionParser } from "cron-parser";
+import {
+  CRON_GUIDE_FIELDS,
+  CRON_GUIDE_SYMBOLS,
+  nextCronDate,
+} from "@eva/shared/cronSchedule";
 import { Input, SettingsField, SettingsSection } from "@vvedantb/ui";
-
-function nextCronDate(utcExpression: string): string | null {
-  try {
-    const iter = CronExpressionParser.parse(utcExpression, { tz: "UTC" });
-    const next = iter.next().toDate();
-    return next.toLocaleString("en-GB", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return null;
-  }
-}
 
 interface CronScheduleCardProps {
   value: string;
@@ -136,24 +124,10 @@ function CronGuide() {
       </div>
       <div className="p-2 flex flex-col gap-3 sm:flex-row sm:gap-6 sm:p-3">
         <pre className="overflow-x-auto font-mono text-2xs text-muted-foreground leading-relaxed shrink-0">
-          {"┌─ minute (0-59)\n"}
-          {"│ ┌─ hour (0-23)\n"}
-          {"│ │ ┌─ day of month (1-31)\n"}
-          {"│ │ │ ┌─ month (1-12)\n"}
-          {"│ │ │ │ ┌─ day of week (0-6)\n"}
-          {"* * * * *"}
+          {CRON_GUIDE_FIELDS.join("\n")}
         </pre>
         <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-2xs content-start sm:gap-x-4">
-          {(
-            [
-              ["*", "any value"],
-              [",", "list separator"],
-              ["-", "range"],
-              ["/", "step values"],
-              ["0-6", "day of week range"],
-              ["SUN-SAT", "day names"],
-            ] as const
-          ).map(([symbol, desc]) => (
+          {CRON_GUIDE_SYMBOLS.map(([symbol, desc]) => (
             <div key={symbol} className="contents">
               <span className="font-mono text-foreground/70">{symbol}</span>
               <span className="text-muted-foreground">{desc}</span>

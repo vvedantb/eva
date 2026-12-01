@@ -35,6 +35,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "convex": "^1.40.0",
+    "cron-parser": "^5.5.0",
     "cronstrue": "^3.13.0",
     "dayjs": "^1.11.13",
     "expo": "^58.0.0",

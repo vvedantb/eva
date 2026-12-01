@@ -1,4 +1,9 @@
 import { useMutation } from "convex/react";
+import {
+  scheduleTaskRuns,
+  scheduleTasksError,
+  scheduleTasksLabel,
+} from "@eva/shared/scheduleTasks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { useState } from "react";
@@ -52,39 +57,19 @@ export function ScheduleTasksModal({
     setIsLoading(true);
     setError(null);
     try {
-      const taskIds = [...selectedTaskIds];
-      const results = await Promise.all(
-        taskIds.map(async (id) => {
-          try {
-            await schedule({ id, scheduledAt: timestamp });
-            return true;
-          } catch {
-            try {
-              await updateSchedule({ id, scheduledAt: timestamp });
-              return true;
-            } catch (updateErr) {
-              console.error(`Failed to schedule task ${id}:`, updateErr);
-              return false;
-            }
-          }
-        }),
+      const scheduledCount = await scheduleTaskRuns(
+        [...selectedTaskIds],
+        (id) => schedule({ id, scheduledAt: timestamp }),
+        (id) => updateSchedule({ id, scheduledAt: timestamp }),
       );
-      const scheduledCount = results.filter(Boolean).length;
-      if (scheduledCount === count) {
+      const failure = scheduleTasksError(scheduledCount, count);
+      if (failure === null) {
         setIsLoading(false);
         onSuccess();
         handleClose();
         return;
       }
-      if (scheduledCount === 0) {
-        setError(
-          "Failed to schedule any selected tasks. Only todo tasks can be scheduled.",
-        );
-      } else {
-        setError(
-          `Scheduled ${scheduledCount} of ${count} tasks. ${count - scheduledCount} failed (may not be in todo status).`,
-        );
-      }
+      setError(failure);
     } catch (err) {
       console.error("Failed to schedule tasks:", err);
       setError("Failed to schedule selected tasks.");
@@ -102,7 +87,7 @@ export function ScheduleTasksModal({
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>
-            Schedule {count} task{count === 1 ? "" : "s"}
+            {scheduleTasksLabel(count)}
           </DialogTitle>
           <DialogDescription>
             Set a date and time to run the selected task
@@ -137,7 +122,7 @@ export function ScheduleTasksModal({
           </Button>
           <Button onClick={handleSchedule} disabled={isLoading || !timestamp}>
             {isLoading && <Spinner size="sm" />}
-            Schedule {count} task{count === 1 ? "" : "s"}
+            {scheduleTasksLabel(count)}
           </Button>
         </DialogFooter>
       </DialogContent>
