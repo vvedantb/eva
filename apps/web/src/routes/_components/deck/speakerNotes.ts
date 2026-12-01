@@ -659,7 +659,7 @@ So I can't imagine going back.
 → Looking back, the year feels like five compressed into one.
 I laugh at what I was doing, and last year's CDM reads like a baby wrote it: I've absorbed so much that my head used to hurt.
 It's slowed down over the last six months and probably won't be as quick as at the peak, but it's been fun, and I'm excited to see how our roles, our work and AI evolve.
-So let me map all of this back to the framework.`,
+So here's what I want to get better at next.`,
 
   "annual-g15-phone-app": `So I built the phone app with AI, and it came together fast.
 → Day 1 was the first commit.
@@ -685,6 +685,16 @@ At the time the surface areas really were different, which is why those copies w
 → The bigger lesson from CarePulse this year is the value of smaller pull requests behind feature flags.
 They get shipped quicker, they're easier for us and the agents to review, we control who sees a feature, and launching it is just turning the flag on.
 And a lot of the newer CarePulse work runs on one model: Jev.`,
+
+  "annual-g23-next-year": `So next year, for me, is less about building more and more about measuring what the agents do.
+A lot of this comes from looking at Arize, which scores agent conversations in production and checks for regressions before anything ships.
+→ First, a score on every task and session: did the agent reach the goal, and how cleanly did it get there.
+Then the chats that are going badly get flagged, using low scores and the frustration signals we already capture, so I see them first instead of finding out later.
+And regressions get caught: a fixed set of real tasks re-run whenever a model, prompt or harness changes, compared against the last run, before it merges.
+→ Second, guards and clean code: more of the feedback turned into lints and Jev checks so the agent can't drift, and the clean-up automations back on, with feature flags removed once a feature's live.
+And third, helping the rest of the team work this way, writing their own skills and automations, so not everything goes through me.
+→ So the shift for me is from building agents to measuring them.
+So let me map all of this back to the framework.`,
 
   "a15-framework": `So this is the senior engineer framework, Technical, Impact and Collaboration, with the proof under each.
 → Technical: the sandbox move planned in six phases, workspaces from 40 seconds to under one, seven dropped plans kept in writing, write clashes from 6.7 a second to one a minute, patching Vercel Sandbox and Convex, and building evals instead of vibe checks, like vmem's recall tests and Jev getting 59 out of 59.

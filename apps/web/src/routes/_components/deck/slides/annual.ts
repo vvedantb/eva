@@ -15,6 +15,7 @@ import { AnnualProvidersResearch } from "./annual/c12-providers-research";
 import { AnnualTeamsBot } from "./annual/g22-teams-bot";
 import { AnnualLearningFromOthers } from "./annual/c13-learning-from-others";
 import { AnnualDifferently } from "./annual/c14-differently";
+import { AnnualNextYear } from "./annual/g23-next-year";
 import { AnnualChecks } from "./annual/g02-checks";
 import { AnnualSkills } from "./annual/g03-skills";
 import { AnnualFeedback } from "./annual/g04-feedback";
@@ -556,6 +557,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     title: "What AI unlocked for me",
     Component: AnnualUnlocked,
     steps: 4,
+  },
+  {
+    id: "annual-g23-next-year",
+    title: "Next year, for me",
+    Component: AnnualNextYear,
+    steps: 3,
   },
   {
     id: "a15-framework",
