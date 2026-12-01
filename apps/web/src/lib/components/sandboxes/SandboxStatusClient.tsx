@@ -1,57 +1,14 @@
-import dayjs from "dayjs";
 import { useQuery } from "convex/react";
 import { Link } from "@tanstack/react-router";
-import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { ownerLabel } from "@eva/shared";
+import {
+  awakeSandboxesTitle,
+  keptAwakeLine,
+  turnOffLabel,
+} from "@eva/shared/sandboxAwake";
 import { Spinner, SettingsToggleRow, SettingsSection } from "@vvedantb/ui";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
-
-type AwakeSandboxes = FunctionReturnType<
-  typeof api.sandboxIdlePause.listAwakeSandboxes
->;
-type AwakeSandbox = AwakeSandboxes["sandboxes"][number];
-
-const SOURCE_LABELS: Record<
-  NonNullable<AwakeSandbox["lastUserActivitySource"]>,
-  string
-> = {
-  chat: "chat",
-  start: "a sandbox start",
-  viewing: "an open sandbox tab",
-  "preview-tab": "the Preview tab",
-  "preview-page": "the preview page",
-  terminal: "the terminal",
-  files: "the file browser",
-  services: "a service start or stop",
-};
-
-function formatClock(at: number): string {
-  const time = dayjs(at);
-  return time.isSame(dayjs(), "day")
-    ? time.format("HH:mm")
-    : time.format("D MMM HH:mm");
-}
-
-function keptAwakeLine(sandbox: AwakeSandbox): string {
-  const by = sandbox.lastUserName ? ` by ${sandbox.lastUserName}` : "";
-  const via = sandbox.lastUserActivitySource
-    ? ` via ${SOURCE_LABELS[sandbox.lastUserActivitySource]}`
-    : "";
-  return `Kept awake${by}${via} at ${formatClock(sandbox.lastUserActivityAt)}`;
-}
-
-function turnOffLabel(
-  sandbox: AwakeSandbox,
-  mode: AwakeSandboxes["mode"],
-): string {
-  if (mode === "off") return "Idle pause off";
-  if (sandbox.busy) return "On while the agent works";
-  if (sandbox.viewerName) return `On while ${sandbox.viewerName} views it`;
-  return dayjs(sandbox.idleDeadline).isAfter(dayjs())
-    ? `Pauses at ${formatClock(sandbox.idleDeadline)}`
-    : "Pauses within 5 min";
-}
 
 /**
  * Every awake sandbox the user can see, who last kept it awake, and when it
@@ -74,7 +31,7 @@ export function SandboxStatusClient() {
   return (
     <SettingsPage title="Sandbox status">
       <SettingsSection
-        title={`Awake sandboxes (${data.sandboxes.length})`}
+        title={awakeSandboxesTitle(data.sandboxes.length)}
         description={
           autoStop.enabled
             ? `Daily stop at ${autoStop.time} (${autoStop.timeZone})`

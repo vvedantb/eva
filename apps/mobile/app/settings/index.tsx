@@ -1,25 +1,27 @@
 import { api } from "@eva/backend";
-import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useAuth, useUser } from "@clerk/expo";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsSection, SettingsToggleRow } from "@vvedantb/native-ui/layout";
-import { ConfirmDialog, Switch } from "@vvedantb/native-ui/primitives";
-import { tokens } from "@vvedantb/native-ui/theme";
+import { ConfirmDialog, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { useMutation, useQuery } from "convex/react";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { clearAppBadge, getPushToken } from "@/push/push";
 import { AppearanceTiles } from "@/settings/AppearanceTiles";
-import { useScheme } from "@/ui/theme";
+import { SettingsSwitch } from "@/settings/SettingsSwitch";
+import { SETTINGS_PAGES } from "@/settings/settingsPages";
 
 /**
  * The web settings a phone needs, with the web section names and copy:
- * Appearance (Theme), Email (Notifications), the Push switch in place of the
- * web's desktop pop-ups, and the account. A stack screen, opened by the gear
+ * Appearance (Theme), the web's other pages as rows (`SETTINGS_PAGES`), Email
+ * (Notifications), the Push switch in place of the web's desktop pop-ups, and
+ * the account. A stack screen, opened by the gear
  * in each root tab header (`SettingsButton`), so it has Back and no tab bar.
  */
 export default function SettingsScreen() {
+  const router = useRouter();
   const { signOut } = useAuth();
   const { user } = useUser();
   const unregister = useMutation(api.push.unregister);
@@ -35,7 +37,6 @@ export default function SettingsScreen() {
   const productUpdatesOn = prefs?.productUpdates ?? false;
   const toggleProductUpdates = (productUpdates: boolean) => void setPrefs({ productUpdates });
   const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const scheme = useScheme();
 
   const handleSignOut = async () => {
     const token = await getPushToken({ ask: false });
@@ -52,38 +53,25 @@ export default function SettingsScreen() {
           <SettingsSection title="Appearance">
             <AppearanceTiles />
           </SettingsSection>
+          <SettingsSection title={null} bodyVariant="list">
+            {SETTINGS_PAGES.map((page) => (
+              <SubmenuRow key={page.title} icon={page.icon} title={page.title} onPress={() => router.push(page.href)} />
+            ))}
+          </SettingsSection>
           <SettingsSection title="Email" bodyVariant="list">
             <SettingsToggleRow
               title="Notifications"
               checked={emailOn}
               disabled={prefs === undefined}
               onCheckedChange={toggleEmail}
-              action={
-                <Switch
-                  size="md"
-                  checked={emailOn}
-                  disabled={prefs === undefined}
-                  onCheckedChange={toggleEmail}
-                  offColor={EVA_THEME[scheme].muted}
-                  thumbStyle={{ backgroundColor: emailOn ? EVA_THEME[scheme].primaryForeground : tokens.color.white }}
-                />
-              }
+              action={<SettingsSwitch checked={emailOn} disabled={prefs === undefined} onCheckedChange={toggleEmail} />}
             />
             <SettingsToggleRow
               title="Product updates"
               checked={productUpdatesOn}
               disabled={prefs === undefined}
               onCheckedChange={toggleProductUpdates}
-              action={
-                <Switch
-                  size="md"
-                  checked={productUpdatesOn}
-                  disabled={prefs === undefined}
-                  onCheckedChange={toggleProductUpdates}
-                  offColor={EVA_THEME[scheme].muted}
-                  thumbStyle={{ backgroundColor: productUpdatesOn ? EVA_THEME[scheme].primaryForeground : tokens.color.white }}
-                />
-              }
+              action={<SettingsSwitch checked={productUpdatesOn} disabled={prefs === undefined} onCheckedChange={toggleProductUpdates} />}
             />
           </SettingsSection>
           <SettingsSection
@@ -95,16 +83,7 @@ export default function SettingsScreen() {
               checked={pushOn}
               disabled={prefs === undefined}
               onCheckedChange={togglePush}
-              action={
-                <Switch
-                  size="md"
-                  checked={pushOn}
-                  disabled={prefs === undefined}
-                  onCheckedChange={togglePush}
-                  offColor={EVA_THEME[scheme].muted}
-                  thumbStyle={{ backgroundColor: pushOn ? EVA_THEME[scheme].primaryForeground : tokens.color.white }}
-                />
-              }
+              action={<SettingsSwitch checked={pushOn} disabled={prefs === undefined} onCheckedChange={togglePush} />}
             />
           </SettingsSection>
           <SettingsSection title="Account" description={user?.primaryEmailAddress?.emailAddress ?? "Signed in"}>
