@@ -1,4 +1,4 @@
-import { useLocation, useMatches, useRouterState } from "@tanstack/react-router";
+import { useLocation, useMatches } from "@tanstack/react-router";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { useUser } from "@clerk/react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -26,6 +26,7 @@ import { useThemeContext } from "@/lib/contexts/useThemeContext";
 import { usePageTitle } from "@/lib/contexts/PageTitleContext";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
+import { useRenderedPathname } from "@/lib/hooks/useRenderedPathname";
 
 /**
  * The app shell: the package `AppShell` and `Sidebar` parts own the rail width,
@@ -34,9 +35,7 @@ import { useSimpleView } from "@/lib/hooks/useSimpleView";
  */
 export function Sidebar({ children }: { children: ReactNode }) {
   const { pathname: pendingPathname } = useLocation();
-  const pathname = useRouterState({
-    select: (s) => s.resolvedLocation?.pathname ?? s.location.pathname,
-  });
+  const pathname = useRenderedPathname();
   const railRoute = parseSidebarRepoRoute(pendingPathname);
   const { user } = useUser();
   const {
