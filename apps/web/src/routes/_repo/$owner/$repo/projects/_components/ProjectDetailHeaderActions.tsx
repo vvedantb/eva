@@ -7,7 +7,6 @@ import {
 } from "@vvedantb/ui";
 import type { Id } from "@eva/backend";
 import { IconDots } from "@tabler/icons-react";
-import { ProjectChatUsageLimits } from "@/lib/components/projects/ProjectSandboxChatPanel";
 import { SandboxStartStopButton } from "@/lib/components/sandbox/SandboxStartStopButton";
 import { PrMergeConfetti } from "@/lib/components/celebration/PrMergeConfetti";
 import { useNavigate } from "@tanstack/react-router";
@@ -88,10 +87,6 @@ export function ProjectDetailHeaderActions({
         {isArchived ? <ArchivedLabel /> : null}
         <PrMergeConfetti owner={{ kind: "project", projectId }} />
         <div className={CHAT_HEADER_ACTIONS_CLASS}>
-          <ProjectChatUsageLimits
-            projectId={projectId}
-            projectSession={sandbox.projectSession}
-          />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="secondary" size="icon-sm" aria-label="More">

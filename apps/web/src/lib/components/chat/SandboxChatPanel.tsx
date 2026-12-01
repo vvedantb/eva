@@ -14,7 +14,6 @@ import { ChatBody, type ChatBodyProps } from "./ChatBody";
 import { SandboxBranchChip } from "./SandboxBranchChip";
 import {
   sandboxTurnSettings,
-  usageAccountLabel,
   useSandboxChatTranscript,
   type SandboxChatBinding,
 } from "./sandboxChatBinding";
@@ -63,7 +62,6 @@ export interface SandboxChatState {
     attachmentStorageIds?: Id<"_storage">[],
     options?: ChatTurnSendOptions,
   ) => Promise<void>;
-  usageAccountLabel: string;
 }
 
 interface SandboxChatSlots {
@@ -231,7 +229,6 @@ export function SandboxChatPanel({
     messages,
     queuedCount: queuedMessages?.length ?? 0,
     handleSend,
-    usageAccountLabel: usageAccountLabel(binding),
   };
   const chatMessages = history.messages ?? messages ?? [];
   const isSandboxStarting = isSandboxToggling && !isSandboxStopping;

@@ -1,5 +1,4 @@
 import type { Doc, Id } from "@eva/backend";
-import { UsageLimitsIndicator } from "@/lib/components/usage-limits";
 import { SandboxCommitPushButton } from "@/lib/components/sandbox/SandboxCommitPushButton";
 import { SandboxStartStopButton } from "@/lib/components/sandbox/SandboxStartStopButton";
 import {
@@ -14,7 +13,6 @@ import { canSendSessionForReview } from "../_utils/sessionReadOnly";
 import { PrMergeConfetti } from "@/lib/components/celebration/PrMergeConfetti";
 
 interface SessionChatHeaderArgs {
-  repoId: Id<"githubRepos">;
   session: Doc<"sessions">;
   chatId: Id<"sessionChats">;
   isExecuting: boolean;
@@ -23,9 +21,6 @@ interface SessionChatHeaderArgs {
   isSandboxToggling: boolean;
   sandboxGitSync: Doc<"sessions">["sandboxGitSync"];
   isAssistantResponding: boolean;
-  model: string | null | undefined;
-  providerAccountId: Id<"userProviderAccounts"> | null | undefined;
-  usageAccountLabel: string;
   onSandboxToggle: (action: "start" | "stop") => void;
   onOpenReviewModal: () => void;
 }
@@ -36,7 +31,6 @@ interface SessionChatHeaderArgs {
  * which then skips the call on a cache hit and drops `useSessionSandboxError`.
  */
 export function useSessionChatHeader({
-  repoId,
   session,
   chatId,
   isExecuting,
@@ -45,9 +39,6 @@ export function useSessionChatHeader({
   isSandboxToggling,
   sandboxGitSync,
   isAssistantResponding,
-  model,
-  providerAccountId,
-  usageAccountLabel,
   onSandboxToggle,
   onOpenReviewModal,
 }: SessionChatHeaderArgs) {
@@ -73,12 +64,6 @@ export function useSessionChatHeader({
           onRetry={() => onSandboxToggle("start")}
         />
       ) : null}
-      <UsageLimitsIndicator
-        repoId={repoId}
-        model={model}
-        providerAccountId={providerAccountId}
-        accountLabel={usageAccountLabel}
-      />
       <SandboxCommitPushButton
         gitSync={sandboxGitSync}
         isSandboxActive={isSandboxActive}

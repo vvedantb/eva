@@ -57,7 +57,7 @@ export function UsageLimitRecoveryBanner({
     currentAccountId !== undefined;
   const entries = useQuery(
     api.usageLimits.getForViewer,
-    showsCard ? { repoId: surface.repoId, now } : "skip",
+    showsCard ? { now } : "skip",
   );
 
   let card = null;

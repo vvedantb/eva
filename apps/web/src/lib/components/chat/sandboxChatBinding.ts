@@ -88,15 +88,6 @@ export function newSessionSettings(binding: SandboxChatBinding) {
   };
 }
 
-/** The usage chip's account name; a loading chat is not called Team. */
-export function usageAccountLabel(binding: SandboxChatBinding): string {
-  if (binding.providerAccountId === null) return "Team";
-  return (
-    binding.accounts.find((account) => account.id === binding.providerAccountId)
-      ?.label ?? "Selected account"
-  );
-}
-
 /**
  * The chat transcript and whether a turn owns it. Same rule as every chat
  * (`isChatTurnExecuting`); a task's run is a turn in its chat.
