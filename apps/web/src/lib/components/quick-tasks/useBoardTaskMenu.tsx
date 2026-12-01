@@ -18,7 +18,6 @@ import { useTaskMenu } from "./_components/useTaskMenu";
 
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 
-/** The attribute a card root carries (`QuickTaskCard`) so the board menu finds its task. */
 const TASK_MENU_ID_ATTRIBUTE = "data-task-id";
 
 type ActiveMenu =
