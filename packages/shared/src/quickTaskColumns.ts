@@ -61,7 +61,6 @@ type RowMove = { before: QuickTaskPageRow; after: QuickTaskPageRow | null };
 
 type ColumnQueryArgs = FunctionArgs<typeof api.agentTasks.countQuickTasks> & { paginationOpts?: PaginationOptions };
 
-/** A column query's filters without its status or page: the same for every column of one view. */
 function viewKey({ status: _status, paginationOpts: _page, ...filters }: ColumnQueryArgs): string {
   return JSON.stringify(filters);
 }
