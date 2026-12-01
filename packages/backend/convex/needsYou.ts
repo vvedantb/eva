@@ -13,6 +13,7 @@ import type { DatabaseReader } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { gatherAccessibleRepos } from "./_githubRepos/helpers";
 import { loadProjectTaskRows } from "./_projects/taskTable";
+import { findOpenAsk } from "./_projects/reports";
 import { isSessionArchived } from "./_sessions/archive";
 import { LIST_LIMIT, SMALL_SET_LIMIT } from "./_shared/readLimits";
 
@@ -80,11 +81,12 @@ export async function collectNeedsYou(
   userId: Id<"users">,
   repos: readonly Doc<"githubRepos">[],
 ): Promise<{ live: NeedsYouRow[]; asks: NeedsYouRow[] }> {
-  const [perRepo, asks] = await Promise.all([
+  const [perRepo, sessions, asks] = await Promise.all([
     Promise.all(repos.map((repo) => repoRows(db, repo, userId))),
+    sessionRows(db, repos, userId),
     notificationRows(db, userId, new Set(repos.map((repo) => repo._id))),
   ]);
-  return { live: perRepo.flat(), asks };
+  return { live: [...perRepo.flat(), ...sessions], asks };
 }
 
 async function repoRows(
@@ -92,13 +94,12 @@ async function repoRows(
   repo: Doc<"githubRepos">,
   userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
-  const [projects, quickTasks, sessions, questions] = await Promise.all([
+  const [projects, quickTasks, questions] = await Promise.all([
     projectRows(db, repo, userId),
     quickTaskRows(db, repo, userId),
-    sessionRows(db, repo, userId),
     questionRows(db, repo, userId),
   ]);
-  return [...projects, ...quickTasks, ...sessions, ...questions];
+  return [...projects, ...quickTasks, ...questions];
 }
 
 const NOTIFICATION_SCAN_LIMIT = 100;
@@ -194,7 +195,9 @@ async function projectRows(
   const base = repoBasePath(repo);
   const perProject = await Promise.all(
     projects.map(async (project) => {
-      const rows = await loadProjectTaskRows(db, project, userId);
+      const rows = await loadProjectTaskRows(db, project, userId, (task) =>
+        mayNeedYou(db, task),
+      );
       const waiting = rows.flatMap((row) => {
         if (row.locked) return [];
         const group = needsYouGroupForProjectTask(row.needsYou);
@@ -239,6 +242,15 @@ async function projectRows(
     }),
   );
   return perProject.flat();
+}
+
+async function mayNeedYou(
+  db: DatabaseReader,
+  task: Doc<"agentTasks">,
+): Promise<boolean> {
+  if (task.status === "cancelled") return false;
+  if (task.status === "todo" || task.prState === "open") return true;
+  return (await findOpenAsk(db, task._id)) !== null;
 }
 
 async function quickTaskRows(
@@ -320,22 +332,27 @@ async function quickTaskRows(
 
 async function sessionRows(
   db: DatabaseReader,
-  repo: Doc<"githubRepos">,
+  repos: readonly Doc<"githubRepos">[],
   userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
+  const repoById = new Map(repos.map((repo) => [repo._id, repo]));
   const sessions = await db
     .query("sessions")
-    .withIndex("by_repo_owner_deleted_and_archived_at", (q) =>
-      q
-        .eq("repoId", repo._id)
-        .eq("owner.kind", "standalone")
-        .eq("deletedAt", undefined)
-        .eq("archive.archivedAt", undefined),
+    .withIndex("by_user_and_pr_state", (q) =>
+      q.eq("userId", userId).eq("prState", "open"),
     )
     .order("desc")
-    .take(PER_KIND_LIMIT);
+    .take(LIST_LIMIT);
   return sessions.flatMap((session): NeedsYouRow[] => {
-    if (session.userId !== userId || isSessionArchived(session)) return [];
+    const repo = repoById.get(session.repoId);
+    if (
+      !repo ||
+      session.owner.kind !== "standalone" ||
+      session.deletedAt !== undefined ||
+      isSessionArchived(session)
+    ) {
+      return [];
+    }
     const group = needsYouGroupForSession(session);
     if (!group) return [];
     return [

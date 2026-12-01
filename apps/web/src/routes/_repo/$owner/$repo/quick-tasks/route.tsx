@@ -1,7 +1,6 @@
-import { api } from "@eva/backend";
 import { createFileRoute } from "@tanstack/react-router";
-import { prefetchRepo, prewarm } from "@/lib/convexPrefetch";
 import { QuickTasksClient } from "./QuickTasksClient";
+import { prefetchQuickTasks } from "./_utils/prefetchQuickTasks";
 import {
   parseCommentAnchorSearchField,
   parseDiffSearchFields,
@@ -19,13 +18,3 @@ export const Route = createFileRoute("/_repo/$owner/$repo/quick-tasks")({
     ...parseCommentAnchorSearchField(search),
   }),
 });
-
-async function prefetchQuickTasks(params: { owner: string; repo: string }) {
-  const repo = await prefetchRepo(params);
-  if (!repo) return;
-  const byRepo = { repoId: repo._id };
-  prewarm(api.agentTasks.getAllTasks, byRepo);
-  prewarm(api.agentTasks.listDrafts, byRepo);
-  prewarm(api.projects.list, byRepo);
-  prewarm(api.users.listAll, {});
-}

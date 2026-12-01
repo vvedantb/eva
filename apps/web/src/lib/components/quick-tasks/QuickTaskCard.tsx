@@ -371,11 +371,6 @@ export function QuickTaskCard({
   return wrappedCard;
 }
 
-/**
- * A mark's tooltip, mounted once the card is first hovered with a mouse. A
- * board renders dozens of cards and most marks are never hovered, so their
- * tooltip roots are not worth building up front. Touch has no hover tooltip.
- */
 function CardHint({
   armed,
   hint,
