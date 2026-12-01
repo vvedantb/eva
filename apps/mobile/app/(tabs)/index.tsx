@@ -23,8 +23,7 @@ import { SectionList, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { InboxRowItem, type InboxRepo, type InboxRow } from "@/inbox/InboxRowItem";
-import { TodaySection, useMarkStandupsRead, useShowsToday } from "@/today/TodaySection";
-import { useRepoParam } from "@/ui/RepoPicker";
+import { TodaySection, useMarkStandupsRead } from "@/today/TodaySection";
 import { SettingsButton } from "@/ui/SettingsButton";
 import { TabScreen } from "@/ui/TabScreen";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
@@ -39,18 +38,17 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
 ];
 
 /**
- * The Inbox tab: the Inbox and, while the repo's Daily standup is on or has
- * history (`useShowsToday`), Today (once a Projects section), switched by
- * pills under the title (`?section=`) or a sideways swipe (`Pager`), as the
- * other tabs. With Today hidden there are no pills. The gear opens Settings.
+ * The Inbox tab: the Inbox and Today (always there, as the web rail's Today;
+ * its off state turns the Daily standup on), switched by pills under the
+ * title (`?section=`) or a sideways swipe (`Pager`), as the other tabs. The
+ * gear opens Settings.
  * The Inbox page is the web Inbox at phone width: one list grouped by urgency
  * (`@eva/shared/inbox`), a tap opens the chat, a swipe left is Done with Undo.
  */
 export default function InboxScreen() {
   const router = useRouter();
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
-  const { repo } = useRepoParam();
-  const sections = useShowsToday(repo?._id) ? SECTIONS : SECTIONS.filter((option) => option.id !== "today");
+  const sections = SECTIONS;
   const lastSection = lastTabSection.useValue("inbox");
   const index = sectionIndex(sections, sectionParam ?? lastSection ?? undefined);
   const showSection = (next: string | undefined) => {
@@ -63,11 +61,9 @@ export default function InboxScreen() {
   return (
     <TabScreen>
       <PageHeader title={section.label} action={<SettingsButton />} />
-      {sections.length > 1 ? (
-        <View className="px-4 pb-2">
-          <PillTabs options={sections} value={section.id} onChange={showSection} progress={progress} />
-        </View>
-      ) : null}
+      <View className="px-4 pb-2">
+        <PillTabs options={sections} value={section.id} onChange={showSection} progress={progress} />
+      </View>
       <Pager
         index={index}
         count={sections.length}

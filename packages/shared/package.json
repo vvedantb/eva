@@ -18,6 +18,7 @@
     "./pagedColumns": "./src/pagedColumns.ts",
     "./quickTaskColumns": "./src/quickTaskColumns.ts",
     "./standupTimeline": "./src/standupTimeline.ts",
+    "./linearImport": "./src/linearImport.ts",
     "./appHref": "./src/appHref.ts",
     "./spotlight": "./src/spotlight.ts",
     "./appTabSlug": "./src/appTabSlug.ts",

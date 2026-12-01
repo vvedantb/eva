@@ -28,6 +28,7 @@ import { Tabs } from "expo-router/js-tabs";
 import { useEffect, useState } from "react";
 import { BackHandler, SectionList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LinearImportSheet } from "@/quickTasks/LinearImportSheet";
 import { ActiveFiltersBar, QuickTaskToolbar } from "@/quickTasks/QuickTaskListOptions";
 import { QuickTaskBulkBar } from "@/quickTasks/QuickTaskBulk";
 import type { QuickTaskDraft } from "@/quickTasks/DraftsMenu";
@@ -109,6 +110,7 @@ function QuickTaskList({ repo }: { repo: Repo }) {
   const startExecution = useMutation(api.agentTasks.startExecution);
   const [closed, toggle] = closedQuickTaskStatuses.useSet("all");
   const [runAllOpen, setRunAllOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [runningAll, setRunningAll] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<Id<"agentTasks">>>(new Set());
@@ -195,7 +197,8 @@ function QuickTaskList({ repo }: { repo: Repo }) {
 
   return (
     <View className="flex-1">
-      <QuickTaskToolbar filters={filters} onChange={changeFilters} users={users} allTags={allTags} />
+      <QuickTaskToolbar filters={filters} onChange={changeFilters} users={users} allTags={allTags} onImport={() => setImporting(true)} />
+      <LinearImportSheet open={importing} onOpenChange={setImporting} repoId={repo._id} />
       <ActiveFiltersBar filters={filters} onChange={changeFilters} users={users} />
       {tasks === undefined ? (
         <QuickTaskPlaceholders />
@@ -274,6 +277,7 @@ function QuickTaskList({ repo }: { repo: Repo }) {
       {actions.dialogs}
       <Tabs.Screen options={{ tabBarStyle: selecting ? { display: "none" } : undefined }} />
       <QuickTaskBulkBar
+        repoId={repo._id}
         isSelecting={selecting}
         selected={selected}
         tasks={shown}
