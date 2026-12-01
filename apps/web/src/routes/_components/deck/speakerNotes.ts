@@ -501,14 +501,13 @@ First, vmem, my BSc final-year project at City St George's, University of London
   "annual-f01-vmem": `So every AI tool starts from scratch, and you end up explaining yourself again and again.
 vmem meant you told it something once, and any AI tool could recall it.
 → It saved chats, files and notes in one place, linked the people and projects they mentioned into a graph, and any AI tool could read it over MCP.
-→ It's live and hosted, with a Chrome extension, and Jev ranks what it recalls.
-→ The biggest learning was that vmem had to be present on every surface: you can't have perfect memory unless you capture literally everything you do, hence the Chrome extension, the desktop app and the Android app, as well as the web dashboard.
-It also imports ChatGPT, Claude, Grok and DeepSeek exports and syncs Drive, Gmail, Notion, Figma and GitHub.
-→ I measured recall on my own test set: on my hardest queries, recall at five went from 78% to 97% after I improved the ranking.
-And it's careful with your data: a conflicting update becomes a proposal in an inbox, not a silent overwrite, and a background job merges near-duplicates and remembers the merges you rejected.
+It's live and hosted, and it's on every surface: the web dashboard, a Chrome extension, a desktop app and an Android app, and it imports ChatGPT, Claude, Grok and DeepSeek exports and syncs Drive, Gmail, Notion, Figma and GitHub.
 → I still use it every day on my personal Claude account, and it's been a great addition to my life: it's connected to my X bookmarks and browsing history, and I get daily recaps, action items for tomorrow, things to watch out for, reminders about bookmarks, and lessons from what I watched.
-→ It also taught me how to structure codebases, decompose them and build modules and reusable components, and through constant questioning of the AI, to understand code I didn't write.
-It was my final-year degree project, and it got 80%, done alongside full-time work on Eva, so it took a lot of time management. It was 2,384 commits over eleven months, mostly alongside Eva.`,
+It also taught me how to structure codebases, decompose them and build modules and reusable components, and through constant questioning of the AI, to understand code I didn't write.
+I measured recall on my own test set: on my hardest queries, recall at five went from 78% to 97% after I improved the ranking, and Jev ranks what it recalls.
+And it's careful with your data: a conflicting update becomes a proposal in an inbox, not a silent overwrite, and a background job merges near-duplicates and remembers the merges you rejected.
+It was my final-year degree project, and it got 80%, done alongside full-time work on Eva, so it took a lot of time management: 2,384 commits over eleven months.
+→ The biggest learning was that vmem had to be present on every surface: you can't have perfect memory unless you capture literally everything you do, hence the Chrome extension, the desktop app and the Android app.`,
 
   "annual-s04-flowtape": `So next, flowtape.`,
 
@@ -516,7 +515,7 @@ It was my final-year degree project, and it got 80%, done alongside full-time wo
 flowtape turned a journey you clicked through into a test an agent could run.
 → It recorded the journey, turned it into a prompt an agent could replay and explore, and hid passwords and personal details like NHS numbers before anything was saved.
 → So tests came from clicking, not writing code, and it's published on npm.
-→ It's paused for now, as I don't have the time at the moment, but I'll pick it up.
+It's paused for now, as I don't have the time at the moment, but I'll pick it up.
 The idea I want next is recording real user interactions and behaviour in the dev server, so we can store that data and create tests an agent can walk through as the user.`,
 
   "annual-s05-redline": `So next, Redline.`,
@@ -525,7 +524,7 @@ The idea I want next is recording real user interactions and behaviour in the de
 Redline showed what a change did to every page of an app.
 → It built the app before and after the change, screenshotted every page at both, and pointed to the files most likely responsible for what changed.
 → So visual checks are done by a tool, not by eye, it's used in Eva's own development, and it's published on npm.
-→ It's paused for now too, but I'm still interested in the idea of seeing the before and after pages, and I'll pick it back up.`,
+It's paused for now too, but I'm still interested in the idea of seeing the before and after pages, and I'll pick it back up.`,
 
   "annual-s06-bee": `So the last side project, Bee.`,
 
@@ -533,7 +532,7 @@ Redline showed what a change did to every page of an app.
 Bee answers during the meeting, from your own notes and the web.
 → It's a desktop app for Windows and Mac that listens in, and finds your own notes and short answers in a small bar at the top of the screen.
 → I presented it to the company this month, and it's still in progress, just paused while I finish the projects refactor. I'll pick it back up in the coming weeks.
-→ And it's turning into a desktop assistant: like the Grok bot, but voice only, and I think there's a strong fit for it in Eva, so I'm hoping to integrate it.`,
+And it's turning into a desktop assistant: like the Grok bot, but voice only, and I think there's a strong fit for it in Eva, so I'm hoping to integrate it.`,
 
   "annual-g02-checks": `So the business team shouldn't have to ask a developer or read the changes to know if work's ready.
 → First, proof: screenshots of the change, a walkthrough video, and a PR recap, where an agent walks through the change step by step with the real diff, so anyone could see what actually changed.
@@ -648,7 +647,8 @@ I laugh at what I was doing, and last year's CDM reads like a baby wrote it: I'v
 It's slowed down over the last six months and probably won't be as quick as at the peak, but it's been fun, and I'm excited to see how our roles, our work and AI evolve.`,
 
   "annual-g15-phone-app": `So I built the phone app with AI, and it came together fast.
-→ Day 1 was the first commit, and by day 2 Android builds were shipping from GitHub.
+→ Day 1 was the first commit.
+→ By day 2, Android builds were shipping from GitHub.
 → By day 4 it looked like the web app, in light and dark.
 → And day 6 was the first release to phones.
 → It's about 24,000 lines across 144 files, and it runs on the same backend as the web app.`,
@@ -670,7 +670,7 @@ At the time the surface areas really were different, which is why those copies w
 They get shipped quicker, they're easier for us and the agents to review, we control who sees a feature, and launching it is just turning the flag on.`,
 
   "a15-framework": `So this is the senior engineer framework, Technical, Impact and Collaboration, with the proof under each.
-→ Technical: the sandbox move planned in six phases, workspaces from 40 seconds to under one, seven dropped plans kept in writing, write clashes from 6.7 a second to one a minute, and patching Vercel Sandbox and Convex.
+→ Technical: the sandbox move planned in six phases, workspaces from 40 seconds to under one, seven dropped plans kept in writing, write clashes from 6.7 a second to one a minute, patching Vercel Sandbox and Convex, and building evals instead of vibe checks, like vmem's recall tests and Jev getting 59 out of 59.
 Beyond coding: coming up with ideas, finding problems to solve, measured performance work, and user experience and animation.
 Impact: the sandbox move from spike to switch in three weeks, and stuck turns fixed once, at the cause.
 For process: Eva running many agents in parallel without conflicts, vmem as a company brain, the Redline and flowtape experiments, work to make CI quicker, a Mantine linter, and the Jev score on every message, which was Zuza's idea.
