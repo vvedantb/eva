@@ -6,6 +6,9 @@ import { AnnualAve } from "./annual/c09-ave";
 import { AnnualCoordinator } from "./annual/c10-coordinator";
 import { AnnualAutomations } from "./annual/g16-automations";
 import { AnnualRemembers } from "./annual/g17-remembers";
+import { AnnualIncidents } from "./annual/c11-incidents";
+import { AnnualTeam } from "./annual/g18-team";
+import { AnnualSkillsOverPipelines } from "./annual/g19-skills";
 import { AnnualChecks } from "./annual/g02-checks";
 import { AnnualSkills } from "./annual/g03-skills";
 import { AnnualFeedback } from "./annual/g04-feedback";
@@ -154,6 +157,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 6,
   },
   {
+    id: "annual-g18-team",
+    title: "Built for a team",
+    Component: AnnualTeam,
+    steps: 3,
+  },
+  {
     id: "a06-impact",
     title: "What it changed",
     Component: AnnualImpact,
@@ -226,6 +235,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 3,
   },
   {
+    id: "annual-c11-incidents",
+    title: "Incidents, and what they taught me",
+    Component: AnnualIncidents,
+    steps: 3,
+  },
+  {
     id: "a11-craft",
     title: "Measure it, do not guess",
     Component: AnnualCraft,
@@ -272,6 +287,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     title: "One of everything",
     Component: AnnualOneOfEverything,
     steps: 5,
+  },
+  {
+    id: "annual-g19-skills",
+    title: "From pipelines to skills",
+    Component: AnnualSkillsOverPipelines,
+    steps: 3,
   },
   {
     id: "annual-d06-abandoned",

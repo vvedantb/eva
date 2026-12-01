@@ -1,9 +1,4 @@
-import {
-  Accent,
-  Reveal,
-  Shell,
-  Title,
-} from "../../_components/DeckPrimitives";
+import { Accent, Reveal, Shell, Title } from "../../_components/DeckPrimitives";
 import { MaskedText } from "../../_components/motion";
 import { DropList } from "./d04-frontend-perf";
 import type { Drop } from "./d04-frontend-perf";

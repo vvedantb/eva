@@ -46,7 +46,8 @@ export function AnnualUnlocked() {
       </Reveal>
       <Reveal step={2} delay={0.5}>
         <p className="mt-3 text-2xl text-white/80">
-          Staying on top of AI is now part of the job: people on X, Krzys, side projects
+          Staying on top of AI is now part of the job: people on X, Krzys, side
+          projects
         </p>
       </Reveal>
       <Reveal step={2} delay={0.7}>
@@ -67,8 +68,8 @@ export function AnnualUnlocked() {
       </p>
       <p className="mt-4 text-2xl text-white/70">
         <MaskedText step={4} delay={0.1}>
-          A year that felt like <Accent>five</Accent>, and I am excited for
-          what comes next
+          A year that felt like <Accent>five</Accent>, and I am excited for what
+          comes next
         </MaskedText>
       </p>
     </Shell>

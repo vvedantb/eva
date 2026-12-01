@@ -36,6 +36,7 @@ const SECTIONS: readonly {
         proof: [
           "Write clashes: 6.7 a second to 1 a minute",
           "Patched Vercel Sandbox and Convex",
+          "Evals, not vibe checks: vmem recall, Jev 59 of 59",
         ],
       },
       {

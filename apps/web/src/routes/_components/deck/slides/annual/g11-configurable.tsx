@@ -10,8 +10,7 @@ import { MaskedText } from "../../_components/motion";
 const LABEL = "text-sm font-semibold tracking-[0.14em] text-white/45 uppercase";
 
 const AUTOMATIC: readonly string[] = [
-  "Proof recorded with one checkbox",
-  "Audits run in the background",
+  "Proof and audits as skills, when asked",
   "Pull requests opened and kept up to date",
   "Titles, tags and PR descriptions written",
   "Finished work closed and archived",
@@ -70,8 +69,7 @@ export function AnnualConfigurable() {
 
       <p className="mt-8 text-3xl text-white/85">
         <MaskedText step={3} delay={0.1}>
-          Not everyone works the same way, so people{" "}
-          <Accent>opt in</Accent>
+          Not everyone works the same way, so people <Accent>opt in</Accent>
         </MaskedText>
       </p>
     </Shell>

@@ -38,6 +38,8 @@ Figures: auto-merge landed 3 September 2026. Six nightly routines: critical bugs
 Next: Those overnight routines are the next story: work that starts itself.`,
 
   "07-sandbox": `So if every job got its own isolated workspace, starting one had to be cheap, and it used to be a coffee break.
+We picked Daytona at the start cos it was cheap, but we had a lot of issues with it: sandboxes crashing, the dev server crashing, type checking breaking the sandbox, and builds crashing the server.
+It also couldn't snapshot a running sandbox, like one with a seeded database, which we needed.
 → On top's Daytona, the old provider, and underneath's Vercel Sandbox, and I'll just let it run.
 About forty seconds before, under one now, so more than forty times faster.
 Those were measured before and after the move, which landed in early July.
@@ -479,6 +481,7 @@ These are the four things for next year.
 → Automate the release is the one lighting up: marking work ready should be the last human step, like it already is for Eva itself.
 Guard the irreversible, so attention goes on data, permissions and anything that's hard to undo.
 Software that fits us, tools shaped around how we work, not the other way round.
+The first pieces are already in: agents watch their own pull requests and react to CI results and comments, which is on for everyone now, and Axiom alerts open quick tasks automatically.
 And the end goal for Eva is mission control: you define the output, the agent builds it, it goes into production, and it runs 24/7, with automated checks, events when something errors, and automated fixes getting shipped.
 None of these are dated commitments, they're the direction.
 → So the question stops being how fast can we build it, and becomes how fast can we decide.`,
@@ -534,6 +537,7 @@ Bee answers during the meeting, from your own notes and the web.
 
   "annual-g02-checks": `So the business team shouldn't have to ask a developer or read the changes to know if work's ready.
 → First, proof: screenshots of the change, a walkthrough video, and a PR recap, where an agent walks through the change step by step with the real diff, so anyone could see what actually changed.
+Since August, proof and audits run as skills when someone asks, not as a built-in pipeline.
 → Then the audits, security, code review and code clean-up, and each one just got a tick once it had run.
 → And comments: anyone can pin a comment on the live preview, resolve or reopen it, and send it straight to Eva to fix.
 Same idea as Simple Mode: take the machinery away, keep the answer.`,
@@ -618,7 +622,7 @@ So it's still up to a person to think through these edge cases and make the call
 So anyone can open a session or a quick task on any of them, and the setup's already done.`,
 
   "annual-g11-configurable": `So unlike Amp or Cursor, Eva's audience isn't only developers, so it had to be simple by default and configurable for the people who want more.
-→ First, what was done for you: one checkbox to record proof, audits in the background, pull requests that opened themselves and kept their status up to date, and titles, tags and PR descriptions written for you.
+→ First, what was done for you: proof and audits as skills whenever you ask, pull requests that opened themselves and kept their status up to date, and titles, tags and PR descriptions written for you.
 And quick tasks and sessions close and archive themselves when the work's done.
 → But not everyone wanted all that, so each person can turn things on or off under Experimental settings.
 A lot of these came from changes Krzys wanted: turning off auto-archiving, choosing whether pull requests open automatically, and Claude-style activity steps.
@@ -726,7 +730,8 @@ That's why I moved from Next.js to Vite, why agents can open Eva signed in throu
 → Refreshing Eva used to revalidate about 300 files one by one; now the hashed assets are cached for good, so a refresh paints in 208 milliseconds instead of 1,220.
 → I also cut the first-load JavaScript and CSS from 545 to 448 kilobytes gzipped, by stopping one backend import from pulling a whole barrel into the entry.
 → And Quick Tasks now loads in pages of 30 per column, with search, filters and sort on the server; at 3,000 tasks the first page dropped from 444 milliseconds and 1,572 documents read to 109 and 121.
-Today's timeline pages the same way, and the phone uses the same queries.`,
+Today's timeline pages the same way, and the phone uses the same queries.
+The reads were narrowed using a load-test tool I built, which runs our real queries at one to a thousand times today's data and compares the results.`,
 
   "annual-d06-abandoned": `So deciding not to do something is design work too, but it only counts if it's written down.
 Moving the background workers to another host got dropped cos the new architecture just removed the problem, which is the cheapest kind of cancellation.
@@ -755,6 +760,7 @@ Most of the "Eva's stuck" reports were this one fault.
 I fixed the cause once, not each symptom.
 → So here the same turn gets interrupted at the same point, and this time it survives and finishes.
 I made every turn save its place as it went, instead of living in one process's memory.
+That sits on Convex workflows, which goes back to the first architecture move of the year: in February I moved everything off Inngest onto Convex, so there was one backend instead of two.
 And it's fenced, so an old turn can't come back and write over the one that replaced it.
 → So now interrupted doesn't mean lost.
 But things still go wrong sometimes, so the question's what you see when they do.`,
@@ -765,7 +771,29 @@ When an agent needs a secret, it asks in the chat, and the value's saved encrypt
 Voice dictation cleans out fillers and self-corrections before it lands in the composer, and Cmd+S stashes a draft so you can come back to it.
 → Artifacts are live dashboards hosted inside Eva, and they can keep their own state.
 Every workspace has a terminal, editor and desktop, plus custom tabs for anything else on a port, like Supabase Studio.
+And one session can now run several chats at once on one sandbox, like Claude and Codex side by side, fork into a copy with its own sandbox and database, and hold several pull requests.
 And the Inbox opens on what needs you: questions, reviews and triage.`,
+
+  "annual-c11-incidents": `So not everything went well, and these are the incidents I learnt the most from.
+→ Security: in March a lot of backend functions didn't need a sign-in at all, and an audit in August found we checked that you were signed in but often not that the thing was yours, so another team's env vars or terminals were reachable if you knew the IDs.
+The fix was one shared set of guards that every sensitive read and write goes through, and in November I blocked the agent's own sandbox token from secrets too.
+CI: I deleted it in August to speed up merges, and two weeks later the auto-merge bot merged a change that crashed every session page, so CI came back with gates that can only get stricter.
+→ Hidden limits: a Convex action nested inside another silently dies at about 300 seconds, which caused four prod incidents, and what looked like watchdog kills were really the sandbox running out of memory during type checking.
+And dev touched prod: copying prod data into dev let dev's clean-up jobs stop live prod sandboxes, and sandboxes were holding prod secrets and sending real email until they got an allowlist.
+→ So the lesson I keep: the error you see is rarely the cause, so read the raw logs before trusting the label.`,
+
+  "annual-g18-team": `So Eva's built for a team, not one person.
+→ Teams have their own members, env vars and access, so you only see your team's work.
+And Eva Assist is our Chrome extension: you pin an issue on a live page, it finds the React component behind it and creates a task, and it's rolled out to everyone through Intune.
+→ Jev makes small decisions inside Eva too: whether a draft is ready, which tags a task gets, how serious an automation finding is, and whether a change went beyond what was asked.
+And the Stats page shows the merge rate, the first-try rate, hours saved and the share of merged pull requests Eva opened.
+→ Across our four repos, 1,359 pull requests from Eva have been merged, from Eva's own records.`,
+
+  "annual-g19-skills": `So the other big simplification was swapping built-in pipelines for skills.
+→ Proof and audits used to be pipelines built into Eva, with their own steps, toggles and settings, and session modes made you pick edit, plan or design before every turn.
+→ In August I removed the pipelines, 566 proof rows and 139 audits deleted, and proof and audits became skills the agent runs when you ask, and the modes became plan and design skills the agent picks up itself.
+And in October repos started owning their own setup in a .eva folder, so the commands and MCP servers live in the code, reviewed like anything else.
+→ So less platform, more agent: if an agent can read a skill, Eva doesn't need to build the pipeline.`,
 
   "annual-c01-providers": `So the first big decision on Eva was not to depend on one AI supplier.
 If one put its prices up, fell behind or went down, I didn't want us stuck.

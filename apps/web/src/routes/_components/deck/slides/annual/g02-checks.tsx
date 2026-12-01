@@ -27,7 +27,11 @@ const GROUPS: readonly CheckGroup[] = [
   { label: "Audits", items: ["Security", "Code review", "Code clean-up"] },
   {
     label: "Comments",
-    items: ["Pinned on the live preview", "Resolved or reopened", "Sent to Eva to fix"],
+    items: [
+      "Pinned on the live preview",
+      "Resolved or reopened",
+      "Sent to Eva to fix",
+    ],
   },
 ];
 

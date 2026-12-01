@@ -76,8 +76,7 @@ export function AnnualPeople() {
       <div className="mt-24 text-center">
         <p className="text-3xl text-white/90">
           <MaskedText step={3} delay={0.2}>
-            Every one of these came from <Accent>a coworker</Accent>, not a
-            test
+            Every one of these came from <Accent>a coworker</Accent>, not a test
           </MaskedText>
         </p>
       </div>
