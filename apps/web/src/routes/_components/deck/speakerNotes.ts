@@ -559,6 +559,13 @@ So I wrote CarePulse skills the agent read before it touched that part of the co
 → For design review, I got Zuza to write one, so the agent followed CarePulse's design standards too.
 → So the agent wrote code the way the team would.`,
 
+  "annual-g21-preview-comments": `So comments on the preview got their own upgrade at the end of November, and that one was Zuza's suggestion again.
+→ The toolbar now lives on the page itself: select an element, open the comments, freeze the page, sketch on it, or take a screenshot.
+And the comments drawer lists every comment by page, with Eva's reply next to each one, so you can see what's been dealt with.
+→ Anyone in the chat can resolve or reopen a comment, and the badge only counts the open ones.
+And it works on a shared sandbox link too, so someone can comment and send it straight to Eva without opening the app.
+→ So feedback goes right where you see the problem, not into a separate message describing it.`,
+
   "annual-g16-automations": `So some work doesn't need a person to start it at all.
 → On CarePulse I set up automations on a schedule: dead code clean-up, improving code structure, adding tests for bugs that had already been fixed, finding critical bugs, security scans and Sentry issues.
 On Eva there's one that adds tests for past fix commits, so the same bug can't quietly come back.

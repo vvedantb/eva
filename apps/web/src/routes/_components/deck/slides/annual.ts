@@ -10,6 +10,7 @@ import { AnnualIncidents } from "./annual/c11-incidents";
 import { AnnualTeam } from "./annual/g18-team";
 import { AnnualSkillsOverPipelines } from "./annual/g19-skills";
 import { AnnualMerged } from "./annual/g20-merged";
+import { AnnualPreviewComments } from "./annual/g21-preview-comments";
 import { AnnualChecks } from "./annual/g02-checks";
 import { AnnualSkills } from "./annual/g03-skills";
 import { AnnualFeedback } from "./annual/g04-feedback";
@@ -335,6 +336,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-g02-checks",
     title: "Ready, at a glance",
     Component: AnnualChecks,
+    steps: 3,
+  },
+  {
+    id: "annual-g21-preview-comments",
+    title: "Comments on the live preview",
+    Component: AnnualPreviewComments,
     steps: 3,
   },
   {
