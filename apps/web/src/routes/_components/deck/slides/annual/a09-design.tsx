@@ -1,5 +1,4 @@
 import { m } from "motion/react";
-import { cn } from "@vvedantb/ui";
 import {
   Reveal,
   Shell,
@@ -16,7 +15,6 @@ import {
   MaskedText,
   STAGGER,
   Sheen,
-  cueTransition,
 } from "../../_components/motion";
 import type { AnnualPhase } from "../_parts/AnnualPhasePipeline";
 import { AnnualPhasePipeline } from "../_parts/AnnualPhasePipeline";
@@ -38,28 +36,12 @@ const PHASES: readonly AnnualPhase[] = [
   { label: "Old code removed", date: "29 Jul" },
 ];
 
-const OPTIONS: readonly { text: string; rejected: boolean }[] = [
-  { text: "7 plans shelved", rejected: false },
-  { text: "11% worse — rejected", rejected: true },
-  { text: "5× more painting — rejected", rejected: true },
+const NOT_DONE: readonly string[] = [
+  "7 plans shelved",
+  "Terminal, desktop, volumes: deferred",
 ];
 
 const seconds = (n: number) => (n / 100).toFixed(2);
-
-function Strike({ on, delay }: { on: boolean; delay: number }) {
-  return (
-    <m.span
-      aria-hidden
-      className="pointer-events-none absolute inset-x-5 top-1/2 h-px origin-left bg-white/45"
-      initial={{ scaleX: 0 }}
-      animate={{ scaleX: on ? 1 : 0 }}
-      transition={cueTransition(on, delay, {
-        duration: DUR.slow,
-        ease: EASE.inOut,
-      })}
-    />
-  );
-}
 
 export function AnnualDesign() {
   const step = useDeckStep();
@@ -105,46 +87,29 @@ export function AnnualDesign() {
       </div>
 
       <div className="mt-20 flex justify-center gap-4">
-        {OPTIONS.map((option, index) => {
-          const delay = index * STAGGER.block;
-          return (
-            <m.div
-              key={option.text}
-              initial={{ opacity: 0, y: 18, scale: 0.94 }}
-              animate={
-                shelved
-                  ? {
-                      opacity: option.rejected ? [0, 1, 0.6] : 1,
-                      y: 0,
-                      scale: option.rejected ? [0.94, 1, 0.97] : 1,
-                    }
-                  : { opacity: 0, y: 18, scale: 0.94 }
-              }
-              transition={
-                shelved
-                  ? {
-                      duration: option.rejected ? 1.4 : DUR.slow,
-                      ease: EASE.expo,
-                      times: option.rejected ? [0, 0.4, 1] : undefined,
-                      delay,
-                      y: { duration: DUR.slow, ease: EASE.expo, delay },
-                    }
-                  : LEAVE
-              }
-              className={cn(
-                "relative rounded-full px-6 py-3 text-[15px]",
-                option.rejected
-                  ? "bg-white/[0.04] text-white/90"
-                  : "bg-white/[0.08] text-white",
-              )}
-            >
-              {option.text}
-              {option.rejected ? (
-                <Strike on={shelved} delay={delay + 0.45} />
-              ) : null}
-            </m.div>
-          );
-        })}
+        {NOT_DONE.map((text, index) => (
+          <m.div
+            key={text}
+            initial={{ opacity: 0, y: 18, scale: 0.94 }}
+            animate={
+              shelved
+                ? { opacity: 1, y: 0, scale: 1 }
+                : { opacity: 0, y: 18, scale: 0.94 }
+            }
+            transition={
+              shelved
+                ? {
+                    duration: DUR.slow,
+                    ease: EASE.expo,
+                    delay: index * STAGGER.block,
+                  }
+                : LEAVE
+            }
+            className="rounded-full bg-white/[0.08] px-6 py-3 text-[15px] text-white"
+          >
+            {text}
+          </m.div>
+        ))}
       </div>
     </Shell>
   );

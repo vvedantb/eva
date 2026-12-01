@@ -442,8 +442,7 @@ Ripping it out in one go would've left everyone stuck mid-job if it went wrong.
 → So it went in six phases over July: a spike, a neutral contract, the old provider behind it, the new one, the switch-over, then the old code deleted, with nobody stuck mid-job.
 → And this is the number the spike was written to test: a 6GB workspace restored in about a third of a second, where before it took minutes.
 It was an explicit go or no-go, and the answer was go.
-→ And the options I didn't take were kept too: seven shelved plans still written up, and two rejected animation options with the measurement that ruled them out, one 11% worse and one doing five times more painting.
-I also wrote down at the time that the terminal, desktop and named volumes were deferred on purpose, not forgotten.
+→ And what I didn't do was written down too: seven shelved plans still written up, and the terminal, desktop and named volumes marked as deferred on purpose, not forgotten.
 Once the engine was swapped, the next problem was turns dying half-way.`,
 
   "a11-craft": `So this is what measuring looks like in practice.
