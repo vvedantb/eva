@@ -18,7 +18,11 @@ interface CheckGroup {
 const GROUPS: readonly CheckGroup[] = [
   {
     label: "Proof",
-    items: ["Screenshots of the change", "A walkthrough video"],
+    items: [
+      "Screenshots of the change",
+      "A walkthrough video",
+      "A recap that walks through the change",
+    ],
   },
   { label: "Audits", items: ["Security", "Code review", "Code clean-up"] },
   {

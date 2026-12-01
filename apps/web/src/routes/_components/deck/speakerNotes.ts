@@ -475,6 +475,7 @@ PRD became Plan, cos that's what people actually meant, and the daily summary we
 → None of this made Eva cleverer, it just made it usable.`,
 
   "a08-ahead": `So Eva now finishes work faster than we can check it in, so the hard part's no longer building the thing, it's deciding and checking either side of the build.
+The bottleneck moved from writing and generating code to reviewing pull requests, and PR recaps are one answer: the agent explains the change step by step, so a review starts from understanding, not from the raw diff.
 These are the four things for next year.
 → Automate the release is the one lighting up: marking work ready should be the last human step, like it already is for Eva itself.
 Guard the irreversible, so attention goes on data, permissions and anything that's hard to undo.
@@ -533,7 +534,7 @@ Bee answers during the meeting, from your own notes and the web.
 → I presented it to the company this month, and it's still in progress, just paused while I finish the projects refactor. I'll pick it back up in the coming weeks.`,
 
   "annual-g02-checks": `So the business team shouldn't have to ask a developer or read the changes to know if work's ready.
-→ First, proof: screenshots of the change and a walkthrough video, so anyone could see what actually changed.
+→ First, proof: screenshots of the change, a walkthrough video, and a PR recap, where an agent walks through the change step by step with the real diff, so anyone could see what actually changed.
 → Then the audits, security, code review and code clean-up, and each one just got a tick once it had run.
 → And comments: anyone can pin a comment on the live preview, resolve or reopen it, and send it straight to Eva to fix.
 Same idea as Simple Mode: take the machinery away, keep the answer.`,
