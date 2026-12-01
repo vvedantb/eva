@@ -114,3 +114,16 @@ const neutral = {
 export const EVA_THEME = { light, dark, neutral } as const;
 
 export type EvaThemeScheme = keyof typeof EVA_THEME;
+
+/**
+ * The new session composer's aurora (web `eva-blob`, globals.css): Eva's brand
+ * purple and blue (`--eva-brand-purple`, `--eva-brand-blue`) and the teal
+ * `--chart-5`, the same in every scheme. Each blob is its tone at 22% fading
+ * out, drifting on its own path and pace.
+ */
+export const EVA_AURORA = {
+  purple: "#8b3fb8",
+  blue: "#3b7dd8",
+  teal: "#06b6d4",
+  centreOpacity: 0.22,
+};
