@@ -570,7 +570,7 @@ The first one's live: Lauren's "no comments" rule now runs on Eva as a shared li
 → Agent memory: when it's switched on for a repo, every chat reads the memory file first and writes one-line entries with a source and date, and never secrets, client data or personal details.
 It lives in the code repo itself, so a memory change ships in the normal pull request.
 → Memory dreaming: a weekly automation that merges duplicates, fixes entries that have gone stale against the code, and strips anything sensitive.
-→ And the Log: every session, quick task and project keeps a log of decisions, research, answered questions, changes made and notes, which was Zuza's idea.
+→ And the Log: every session, quick task and project keeps a log of decisions, research, answered questions, changes made and notes, which was Zuza's idea, and the design follows GitHub Next's Chopin, which keeps decisions apart from prose so a rewrite can't lose them.
 It's append-only, so a changed decision becomes a new entry that replaces the old one, and nothing gets rewritten.
 → So if we need a retrospective, or come back to a project months later, every decision and the reason for it is still there.
 And when a chat switches provider, the new agent gets the Log too, so it knows what was decided.`,
@@ -621,7 +621,8 @@ So anyone can open a session or a quick task on any of them, and the setup's alr
 And quick tasks and sessions close and archive themselves when the work's done.
 → But not everyone wanted all that, so each person can turn things on or off under Experimental settings.
 A lot of these came from changes Krzys wanted: turning off auto-archiving, choosing whether pull requests open automatically, and Claude-style activity steps.
-There were 19 switches in all.`,
+There were 19 switches in all.
+→ Not everyone has the same workflow, so letting people opt into what they want and out of what they don't has been really good for the experience.`,
 
   "annual-g12-unlocked": `So one personal bit, cos the switch to AI has honestly been amazing for me.
 → Before, I had an ideas list of over 40 things, and most of it I had to scrap, cos one person can't build all that, so I just kept filtering it down.
@@ -659,7 +660,9 @@ At the time the surface areas really were different, which is why those copies w
   "annual-g13-carepulse-cleanup": `So alongside the features, I've been leaving CarePulse cleaner than I found it.
 → Done: feature flags removed once their feature was live, a dev-only overlay taken out, and an audit gate on every pull request, about 1,800 lines deleted across four clean-ups.
 → In review: the no-comments rule and a Mantine linter that bans custom font sizes, so the agent can't drift from the design system.
-→ And next: Codex review on every pull request, lint rules for Convex queries, and one shared UI package.`,
+→ And next: Codex review on every pull request, lint rules for Convex queries, and one shared UI package.
+→ The bigger lesson from CarePulse this year is the value of smaller pull requests behind feature flags.
+They get shipped quicker, they're easier for us and the agents to review, we control who sees a feature, and launching it is just turning the flag on.`,
 
   "a15-framework": `So this is the senior engineer framework, Technical, Impact and Collaboration, with the proof under each.
 → Technical: the sandbox move planned in six phases, workspaces from 40 seconds to under one, seven dropped plans kept in writing, write clashes from 6.7 a second to one a minute, and patching Vercel Sandbox and Convex.

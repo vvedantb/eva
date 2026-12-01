@@ -337,7 +337,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-g11-configurable",
     title: "Simple by default, configurable by choice",
     Component: AnnualConfigurable,
-    steps: 2,
+    steps: 3,
   },
   {
     id: "annual-g05-today",
@@ -403,7 +403,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-g13-carepulse-cleanup",
     title: "Leaving CarePulse cleaner",
     Component: AnnualCarePulseCleanup,
-    steps: 3,
+    steps: 4,
     theme: "light",
     section: "carepulse",
   },

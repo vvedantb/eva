@@ -5,6 +5,7 @@ import {
   Shell,
   Title,
 } from "../../_components/DeckPrimitives";
+import { MaskedText } from "../../_components/motion";
 
 const LABEL = "text-sm font-semibold tracking-[0.14em] text-white/45 uppercase";
 
@@ -71,6 +72,12 @@ export function AnnualCarePulseCleanup() {
           </Reveal>
         ))}
       </div>
+
+      <p className="mt-10 text-3xl text-white/85">
+        <MaskedText step={4} delay={0.1}>
+          Small PRs behind flags: <Accent>launched with a switch</Accent>
+        </MaskedText>
+      </p>
     </Shell>
   );
 }
