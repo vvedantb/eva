@@ -182,35 +182,38 @@ export function QuickTasksKanbanBoard({
           );
           return placement.scopeCard ? placement.scopeCard(task, card) : card;
         }}
-        renderOverlay={(task) => (
-          <QuickTaskCard
-            id={task._id}
-            title={task.title}
-            description={task.description}
-            status={task.status}
-            isAgentActive={task.isExecuting}
-            hasUnread={task.hasUnread}
-            isAwaitingAnswer={task.isAwaitingAnswer}
-            archived={archived}
-            priority={task.priority}
-            numId={task.numId}
-            hasError={errorTaskIdSet.has(task._id)}
-            sandboxStatus={task.sandboxStatus}
-            scheduledAt={taskScheduledAt(task)}
-            tags={task.tags}
-            createdByUser={users?.find((u) => u._id === task.createdBy)}
-            createdAt={task.createdAt}
-            groupedCodebases={groupedCodebases ?? undefined}
-            isSelecting={isSelecting}
-            isSelected={selectedIds.has(task._id)}
-            assignedTo={task.assignedTo}
-            projectId={task.projectId}
-            repoId={task.repoId}
-            users={users ?? undefined}
-            currentUserId={currentUserId ?? undefined}
-            projects={projects ?? undefined}
-          />
-        )}
+        renderOverlay={(task) => {
+          const card = (
+            <QuickTaskCard
+              id={task._id}
+              title={task.title}
+              description={task.description}
+              status={task.status}
+              isAgentActive={task.isExecuting}
+              hasUnread={task.hasUnread}
+              isAwaitingAnswer={task.isAwaitingAnswer}
+              archived={archived}
+              priority={task.priority}
+              numId={task.numId}
+              hasError={errorTaskIdSet.has(task._id)}
+              sandboxStatus={task.sandboxStatus}
+              scheduledAt={taskScheduledAt(task)}
+              tags={task.tags}
+              createdByUser={users?.find((u) => u._id === task.createdBy)}
+              createdAt={task.createdAt}
+              groupedCodebases={groupedCodebases ?? undefined}
+              isSelecting={isSelecting}
+              isSelected={selectedIds.has(task._id)}
+              assignedTo={task.assignedTo}
+              projectId={task.projectId}
+              repoId={task.repoId}
+              users={users ?? undefined}
+              currentUserId={currentUserId ?? undefined}
+              projects={projects ?? undefined}
+            />
+          );
+          return placement.scopeCard ? placement.scopeCard(task, card) : card;
+        }}
       />
       <RunAllDialog {...runAllDialog} />
     </>
