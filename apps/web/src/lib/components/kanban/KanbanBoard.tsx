@@ -176,6 +176,7 @@ export function KanbanBoard<T extends BaseTask>({
         }
       >
         <div
+          data-kanban-scroller
           className={cn(
             "flex w-full min-w-0 items-stretch gap-2 pb-1 sm:gap-3",
             fillHeight &&
@@ -254,6 +255,7 @@ function VirtualKanbanColumn<T extends BaseTask>({
     `${scrollKey}/quick-tasks/kanban/${status}`,
   );
 
+  const [seen, setSeen] = useState(false);
   const itemIds = useMemo(() => items.map((item) => item._id), [items]);
   const size = quickTaskColumnSize(count, items.length, lead.length);
 
@@ -264,11 +266,16 @@ function VirtualKanbanColumn<T extends BaseTask>({
       count={size.count}
       countLabel={quickTaskCountLabel(size)}
       headerExtra={headerExtra}
-      scrollRef={scrollRef}
+      scrollRef={(node) => {
+        scrollRef(node);
+        return node && !seen
+          ? watchUntilNearView(node, () => setSeen(true))
+          : undefined;
+      }}
     >
       {lead}
       <SortableContext items={itemIds}>
-        {scrollParent && (
+        {scrollParent && seen && (
           <Virtuoso
             customScrollParent={scrollParent}
             totalCount={items.length}
@@ -293,4 +300,27 @@ function VirtualKanbanColumn<T extends BaseTask>({
       {footer}
     </KanbanColumn>
   );
+}
+
+const NEAR_VIEW_PX = 64;
+
+/**
+ * Calls `onNear` once `column` comes within `NEAR_VIEW_PX` of the board's
+ * visible area. A board scrolls sideways; a column off to the side renders
+ * its header and count but not its cards until the user scrolls to it.
+ */
+function watchUntilNearView(column: HTMLElement, onNear: () => void) {
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      onNear();
+    },
+    {
+      root: column.closest("[data-kanban-scroller]"),
+      rootMargin: `0px ${NEAR_VIEW_PX}px`,
+    },
+  );
+  observer.observe(column);
+  return () => observer.disconnect();
 }

@@ -2,7 +2,7 @@ import { api, type Id } from "@eva/backend";
 import type { OptimisticLocalStore } from "convex/browser";
 import { useQueries } from "convex-helpers/react/cache/hooks";
 import { getFunctionName, type FunctionArgs, type FunctionReturnType, type PaginationOptions } from "convex/server";
-import { stableRequest, usePagedColumns } from "./pagedColumns";
+import { pageArgs, stableRequest, usePagedColumns } from "./pagedColumns";
 import { QUICK_TASK_COUNT_CAP, quickTaskQueryFilters, quickTaskQueryNow, type QuickTaskListFilters } from "./quickTaskFilters";
 import { TASK_STATUSES, type DisplayTaskStatus } from "./taskMeta";
 
@@ -15,6 +15,31 @@ export type QuickTaskColumnCount = FunctionReturnType<typeof api.agentTasks.coun
 const QUICK_TASK_PAGE_SIZE = 30;
 
 /**
+ * A status column's query args under the list's filters, or null for a
+ * hidden status or before the apps load. One builder for the page hook and
+ * the route prefetch, so both subscribe to the same queries.
+ */
+function quickTaskColumnArgs(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
+  const queryFilters = { ...quickTaskQueryFilters(filters), now: quickTaskQueryNow(filters.timeRange) };
+  const shown = new Set<DisplayTaskStatus>(filters.statuses);
+  return (status: DisplayTaskStatus) =>
+    repoIds === undefined || !shown.has(status) ? null : { ...queryFilters, repoIds: [...repoIds], status };
+}
+
+/**
+ * The first page and the count of every shown column: what a board shows
+ * before any scrolling. A route warms these while the pointer rests on its
+ * link, so the board can draw at once.
+ */
+export function quickTaskFirstQueries(repoIds: readonly Id<"githubRepos">[], filters: QuickTaskListFilters) {
+  const argsFor = quickTaskColumnArgs(repoIds, filters);
+  return TASK_STATUSES.flatMap((status) => {
+    const args = argsFor(status);
+    return args === null ? [] : [{ page: pageArgs(args, QUICK_TASK_PAGE_SIZE, null), count: args }];
+  });
+}
+
+/**
  * The quick-task status columns (web board and list, phone list), paged on
  * the server with the list's search, filters and sort
  * (`agentTasks.listQuickTaskPage`), and each column's count under the same
@@ -23,10 +48,8 @@ const QUICK_TASK_PAGE_SIZE = 30;
  * column has its first page; `total` sums the shown columns' counts.
  */
 export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
-  const queryFilters = { ...quickTaskQueryFilters(filters), now: quickTaskQueryNow(filters.timeRange) };
   const shown = new Set<DisplayTaskStatus>(filters.statuses);
-  const argsFor = (status: DisplayTaskStatus) =>
-    repoIds === undefined || !shown.has(status) ? null : { ...queryFilters, repoIds: [...repoIds], status };
+  const argsFor = quickTaskColumnArgs(repoIds, filters);
   const column = usePagedColumns(api.agentTasks.listQuickTaskPage, TASK_STATUSES, argsFor, QUICK_TASK_PAGE_SIZE);
   const countQuery = api.agentTasks.countQuickTasks;
   const countArgs = TASK_STATUSES.flatMap((status) => {

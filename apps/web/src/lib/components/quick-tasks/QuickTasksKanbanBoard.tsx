@@ -130,7 +130,7 @@ export function QuickTasksKanbanBoard({
             app={placement.appFor?.(task)}
             id={task._id}
             title={task.title}
-            description={task.description}
+            description={task.descriptionPreview}
             status={task.status}
             isAgentActive={task.isExecuting}
             hasUnread={task.hasUnread}
@@ -174,7 +174,7 @@ export function QuickTasksKanbanBoard({
             <QuickTaskCard
               id={task._id}
               title={task.title}
-              description={task.description}
+              description={task.descriptionPreview}
               status={task.status}
               isAgentActive={task.isExecuting}
               hasUnread={task.hasUnread}

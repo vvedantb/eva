@@ -250,7 +250,7 @@ export function QuickTasksListView({
                                       layout="row"
                                       id={task._id}
                                       title={task.title}
-                                      description={task.description}
+                                      description={task.descriptionPreview}
                                       status={task.status}
                                       isAgentActive={task.isExecuting}
                                       hasUnread={task.hasUnread}

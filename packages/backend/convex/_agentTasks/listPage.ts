@@ -48,8 +48,19 @@ const filterArgs = {
 const MAX_REPOS = 100;
 const MAX_ROWS_READ = 2000;
 
+/**
+ * How much of a task's description a board row carries: the card's hover
+ * preview clamps to three lines. Descriptions are about half of a task's
+ * bytes; the task page reads the full text.
+ */
+const DESCRIPTION_PREVIEW_CHARS = 280;
+
+const { description: _description, ...pageRowFields } =
+  agentTaskWithLastRunValidator.fields;
+
 const quickTaskPageRowValidator = v.object({
-  ...agentTaskWithLastRunValidator.fields,
+  ...pageRowFields,
+  descriptionPreview: v.optional(v.string()),
   hasFailedRun: v.boolean(),
 });
 
@@ -192,7 +203,8 @@ async function columnInMemory(
  * One page of a quick-task status column across the given apps, with the
  * list's search, filters and sort applied on the server, enriched like
  * `getAllTasks` rows. "All apps" passes every app; the merge sorts across
- * them. A page holds at most `POINT_READ_LIMIT` tasks. `hasFailedRun` is the
+ * them. A page holds at most `POINT_READ_LIMIT` tasks. A row carries
+ * `descriptionPreview`, not the full description. `hasFailedRun` is the
  * failed badge (`taskRunFailure`), read per page so a turn written in one
  * task's chat re-runs only the page that holds it.
  */
@@ -222,7 +234,11 @@ export const listQuickTaskPage = authQuery({
     ]);
     return {
       ...result,
-      page: rows.map((row, i) => ({ ...row, hasFailedRun: failures[i] !== null })),
+      page: rows.map(({ description, ...row }, i) => ({
+        ...row,
+        descriptionPreview: description?.slice(0, DESCRIPTION_PREVIEW_CHARS),
+        hasFailedRun: failures[i] !== null,
+      })),
     };
   },
 });
