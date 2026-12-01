@@ -12,6 +12,7 @@
     "./ave": "./src/ave.ts",
     "./routedThreads": "./src/routedThreads.ts",
     "./automationFindings": "./src/automationFindings.ts",
+    "./codebases": "./src/codebases.ts",
     "./backgroundAgents": "./src/backgroundAgents.ts",
     "./artifactBridge": "./src/artifactBridge.ts",
     "./agentTurnLimits": "./src/agentTurnLimits.ts",
