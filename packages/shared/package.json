@@ -34,6 +34,8 @@
     "./docComments": "./src/docComments.ts",
     "./evaMark": "./src/evaMark.ts",
     "./evaTheme": "./src/evaTheme.ts",
+    "./experimentalFlags": "./src/experimentalFlags.ts",
+    "./sandboxAwake": "./src/sandboxAwake.ts",
     "./gitDefaults": "./src/gitDefaults.ts",
     "./htmlRender": "./src/htmlRender.ts",
     "./mentionText": "./src/mentionText.ts",
