@@ -94,7 +94,7 @@ export function QuickTasksSection() {
         <QuickTaskList
           repos={filter.repos ?? []}
           repoIds={appIds(filter.apps)}
-          oneApp={filter.selected !== undefined}
+          oneApp={filter.selected}
           appOf={filter.showApp ? filter.appOf : undefined}
         />
       )}
@@ -110,7 +110,7 @@ function QuickTaskList({
 }: {
   repos: App[];
   repoIds: Id<"githubRepos">[];
-  oneApp: boolean;
+  oneApp: App | undefined;
   appOf?: (repoId: string | undefined) => App | undefined;
 }) {
   const { openNew } = useQuickTaskRepo();
@@ -215,8 +215,14 @@ function QuickTaskList({
 
   return (
     <View className="flex-1">
-      <QuickTaskToolbar filters={filters} onChange={changeFilters} users={users} allTags={allTags} onImport={() => setImporting(true)} />
-      <LinearImportSheet open={importing} onOpenChange={setImporting} repoId={repo._id} />
+      <QuickTaskToolbar
+        filters={filters}
+        onChange={changeFilters}
+        users={users}
+        allTags={allTags}
+        onImport={oneApp ? () => setImporting(true) : undefined}
+      />
+      {oneApp ? <LinearImportSheet open={importing} onOpenChange={setImporting} repoId={oneApp._id} /> : null}
       <ActiveFiltersBar filters={filters} onChange={changeFilters} users={users} />
       {tasks === undefined ? (
         <QuickTaskPlaceholders />
@@ -295,20 +301,22 @@ function QuickTaskList({
       )}
       {actions.dialogs}
       <Tabs.Screen options={{ tabBarStyle: selecting ? { display: "none" } : undefined }} />
-      <QuickTaskBulkBar
-        repoId={repo._id}
-        isSelecting={selecting}
-        selected={selected}
-        tasks={shown}
-        totalCount={shown.length}
-        users={users}
-        projects={projects}
-        allTags={allTags}
-        currentUserId={currentUserId}
-        onExitSelect={exitSelect}
-        onSelectAll={() => setSelected(new Set(shown.map((task) => task._id)))}
-        onClearSelection={() => setSelected(new Set())}
-      />
+      {oneApp ? (
+        <QuickTaskBulkBar
+          repoId={oneApp._id}
+          isSelecting={selecting}
+          selected={selected}
+          tasks={shown}
+          totalCount={shown.length}
+          users={users}
+          projects={projects}
+          allTags={allTags}
+          currentUserId={currentUserId}
+          onExitSelect={exitSelect}
+          onSelectAll={() => setSelected(new Set(shown.map((task) => task._id)))}
+          onClearSelection={() => setSelected(new Set())}
+        />
+      ) : null}
       <RunAllDialog
         open={runAllOpen}
         onOpenChange={setRunAllOpen}

@@ -13,6 +13,7 @@ import { TabScreen } from "@/ui/TabScreen";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { useNewAutomation } from "@/automations/useNewAutomation";
+import { useRepoParam } from "@/ui/RepoPicker";
 
 type Section = "projects" | "docs" | "automations";
 
@@ -35,7 +36,8 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
 export default function ProjectsScreen() {
   const router = useRouter();
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
-  const { repo, openNew } = useProjectRepo();
+  const { openNew } = useProjectRepo();
+  const { repo } = useRepoParam();
   const newAutomation = useNewAutomation(repo?._id);
   const sections = SECTIONS;
   const lastSection = lastTabSection.useValue("projects");
