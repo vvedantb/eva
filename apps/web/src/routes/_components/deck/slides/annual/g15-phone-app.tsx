@@ -53,6 +53,11 @@ export function AnnualPhoneApp() {
           <Accent>sharing</Accent> Eva&apos;s backend
         </MaskedText>
       </p>
+      <p className="mt-6 text-3xl text-white/85">
+        <MaskedText step={6} delay={0.1}>
+          2026: no more localhost. 2027: <Accent>no more laptop</Accent>
+        </MaskedText>
+      </p>
     </Shell>
   );
 }

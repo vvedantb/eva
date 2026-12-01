@@ -9,6 +9,7 @@ import { AnnualRemembers } from "./annual/g17-remembers";
 import { AnnualIncidents } from "./annual/c11-incidents";
 import { AnnualTeam } from "./annual/g18-team";
 import { AnnualSkillsOverPipelines } from "./annual/g19-skills";
+import { AnnualMerged } from "./annual/g20-merged";
 import { AnnualChecks } from "./annual/g02-checks";
 import { AnnualSkills } from "./annual/g03-skills";
 import { AnnualFeedback } from "./annual/g04-feedback";
@@ -160,7 +161,13 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-g18-team",
     title: "Built for a team",
     Component: AnnualTeam,
-    steps: 3,
+    steps: 2,
+  },
+  {
+    id: "annual-g20-merged",
+    title: "Eva's pull requests, merged into our work",
+    Component: AnnualMerged,
+    steps: 2,
   },
   {
     id: "a06-impact",
@@ -280,7 +287,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-g15-phone-app",
     title: "The phone app, built with AI",
     Component: AnnualPhoneApp,
-    steps: 5,
+    steps: 6,
   },
   {
     id: "annual-g14-one-of-everything",

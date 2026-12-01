@@ -492,6 +492,7 @@ The reason it exists is that running coding agents locally on my laptop just did
 The laptop overheated, agents crashed, and as soon as I ran a few in parallel they clashed: same checkout, same files, same ports.
 So the work had to move to the cloud, with each job in its own isolated workspace.
 That was the idea Eva was built around, and it's now what the team builds with.
+For me, Eva was the signal for the end of local development: 2026 was the year of no more localhost.
 And it all started on one evening in January.`,
 
   "annual-s02-carepulse": `So that's Eva, and now the second section: CarePulse.`,
@@ -652,7 +653,8 @@ It's slowed down over the last six months and probably won't be as quick as at t
 → By day 2, Android builds were shipping from GitHub.
 → By day 4 it looked like the web app, in light and dark.
 → And day 6 was the first release to phones.
-→ It's about 24,000 lines across 144 files, and it runs on the same backend as the web app.`,
+→ It's about 24,000 lines across 144 files, and it runs on the same backend as the web app.
+→ And with the work running in the cloud and Eva on my phone, I don't need a heavy, expensive laptop to do it: if 2026 was no more localhost, 2027 could be no more laptop.`,
 
   "annual-g14-one-of-everything": `So the last few weeks went on cutting Eva down to one of everything.
 → Quick tasks, projects and sessions each had their own copy of the chat, and I merged them into one engine.
@@ -788,15 +790,18 @@ And dev touched prod: copying prod data into dev let dev's clean-up jobs stop li
 And Eva Assist is our Chrome extension: you pin an issue on a live page, it finds the React component behind it and creates a task, and it's rolled out to everyone through Intune.
 → Jev makes small decisions inside Eva too: whether a draft is ready, which tags a task gets, how serious an automation finding is, and whether a change went beyond what was asked.
 And the Stats page shows the merge rate, the first-try rate, hours saved and the share of merged pull requests Eva opened.
-→ Across our four repos, 1,359 pull requests from Eva have been merged, which is 88% of the ones that were closed out: 94% on Eva and 66% on CarePulse.
-And of the quick tasks that finished, 592 were done and 344 cancelled, so about 63% shipped.
-Those come from Eva's own records today.`,
+Of the quick tasks that finished, 592 were done and 344 cancelled, so about 63% shipped, from Eva's own records today.`,
 
   "annual-g19-skills": `So the other big simplification was swapping built-in pipelines for skills.
 → Proof and audits used to be pipelines built into Eva, with their own steps, toggles and settings, and session modes made you pick edit, plan or design before every turn.
 → In August I removed the pipelines, 566 proof rows and 139 audits deleted, and proof and audits became skills the agent runs when you ask, and the modes became plan and design skills the agent picks up itself.
 And in October repos started owning their own setup in a .eva folder, so the commands and MCP servers live in the code, reviewed like anything else.
 → So less platform, more agent: if an agent can read a skill, Eva doesn't need to build the pipeline.`,
+
+  "annual-g20-merged": `So leaving Eva's own repo out, this is what Eva got merged into our actual work: CarePulse and the cost model.
+→ It started at a handful a month in February and grew to about fifty a month by October and November.
+→ That's 235 merged pull requests, and 69% of the ones that were closed out got merged.
+These come from Eva's own records, bucketed by when the work started, not when it merged.`,
 
   "annual-c01-providers": `So the first big decision on Eva was not to depend on one AI supplier.
 If one put its prices up, fell behind or went down, I didn't want us stuck.

@@ -29,9 +29,6 @@ export const TEAM_ROWS: readonly (readonly Feature[])[] = [
   ],
 ];
 
-export const EVA_PRS_MERGED = "1,359";
-export const EVA_MERGE_RATE = "88%";
-
 export function AnnualTeam() {
   return (
     <FeatureRows
@@ -42,12 +39,6 @@ export function AnnualTeam() {
       }
       rows={TEAM_ROWS}
       columns={2}
-      lesson={
-        <>
-          <Accent>{EVA_PRS_MERGED}</Accent> Eva pull requests merged,{" "}
-          <Accent>{EVA_MERGE_RATE}</Accent> of those closed out
-        </>
-      }
     />
   );
 }
