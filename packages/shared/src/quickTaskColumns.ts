@@ -1,5 +1,5 @@
 import { api, type Id } from "@eva/backend";
-import { useQueries } from "convex/react";
+import { useQueries } from "convex-helpers/react/cache/hooks";
 import { getFunctionName, type FunctionReturnType } from "convex/server";
 import { stableRequest, usePagedColumns } from "./pagedColumns";
 import { quickTaskQueryFilters, quickTaskQueryNow, type QuickTaskListFilters } from "./quickTaskFilters";

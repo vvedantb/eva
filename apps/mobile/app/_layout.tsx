@@ -18,6 +18,7 @@ import { PasteInputProvider } from "@vvedantb/native-ui/paste-input";
 import { NativeUiProvider } from "@vvedantb/native-ui/theme";
 import { Toaster } from "@vvedantb/native-ui/toast";
 import { isMaintenanceError } from "@eva/shared";
+import { QueryCacheProvider } from "@eva/shared/queryCache";
 import { ConvexProvider } from "convex/react";
 import { useFonts } from "expo-font";
 import { type ErrorBoundaryProps, Stack, ThemeProvider } from "expo-router";
@@ -128,6 +129,7 @@ export default function RootLayout() {
             <PasteInputProvider>
             <GestureHandlerProvider>
               <AuthProviders loaded={false} publishableKey={PUBLISHABLE_KEY} tokenCache={tokenCache} convex={convex}>
+                <QueryCacheProvider>
                 <ThemeProvider value={navigationTheme(scheme)}>
                   <NativeUiProvider>
                     <MaintenanceGate>
@@ -143,6 +145,7 @@ export default function RootLayout() {
                     <StatusBar style={scheme === "light" ? "dark" : "light"} />
                   </NativeUiProvider>
                 </ThemeProvider>
+                </QueryCacheProvider>
               </AuthProviders>
             </GestureHandlerProvider>
             </PasteInputProvider>
