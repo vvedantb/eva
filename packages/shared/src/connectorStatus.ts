@@ -15,6 +15,7 @@ export interface ConnectorStatus {
   envTeamName: string | null;
 }
 
+/** A connection's line under its name (Settings → Connections, web and phone). */
 export function statusDetail(status: ConnectorStatus): string {
   if (status.source === "oauth") {
     const who = status.accountLabel ?? "you";
@@ -28,5 +29,12 @@ export function statusDetail(status: ConnectorStatus): string {
     const key = status.envKey ?? "API key";
     return `Using ${team} ${key}`;
   }
+  return "Not connected";
+}
+
+/** A connection's source badge: Connected, Env key or Not connected. */
+export function connectorSourceLabel(source: ConnectorStatus["source"]): string {
+  if (source === "oauth") return "Connected";
+  if (source === "env") return "Env key";
   return "Not connected";
 }
