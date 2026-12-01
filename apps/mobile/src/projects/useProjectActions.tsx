@@ -26,6 +26,7 @@ type User = FunctionReturnType<typeof api.users.listAll>[number];
 /** The project fields the menu reads: a `projects.list` row or a `projects.get` result. */
 export interface ProjectMenuTarget {
   _id: Id<"projects">;
+  repoId: Id<"githubRepos">;
   title: string;
   numId?: number;
   projectLead?: Id<"users">;
@@ -47,13 +48,13 @@ type Page = "root" | "lead" | "copy";
  * Not here from the web menu: Edit details, Open in new tab and the PR submenus.
  */
 export function useProjectActions({
-  repo,
+  repos,
   users,
   onArchived,
   extraRows,
 }: {
   extraRows?: (close: () => void) => ReactNode;
-  repo: { owner: string; name: string; rootDirectory?: string };
+  repos: readonly { _id: Id<"githubRepos">; owner: string; name: string; rootDirectory?: string }[];
   users: User[] | undefined;
   onArchived?: () => void;
 }) {
@@ -102,6 +103,7 @@ export function useProjectActions({
     );
   };
 
+  const repoOf = (project: ProjectMenuTarget) => repos.find((repo) => repo._id === project.repoId);
   const body = (project: ProjectMenuTarget) => {
     switch (page) {
       case "root":
@@ -170,7 +172,16 @@ export function useProjectActions({
         return (
           <>
             <SheetRow icon={IconClipboard} title="Title" onPress={() => copy(project.title)} />
-            <SheetRow icon={IconLink} title="Link" onPress={() => copy(`${WEB_URL}${entityHref("project", repo, project.numId)}`)} />
+            {repoOf(project) ? (
+              <SheetRow
+                icon={IconLink}
+                title="Link"
+                onPress={() => {
+                  const repo = repoOf(project);
+                  if (repo) copy(`${WEB_URL}${entityHref("project", repo, project.numId)}`);
+                }}
+              />
+            ) : null}
             {project.branchName ? (
               <SheetRow icon={IconGitBranch} title="Branch name" onPress={() => copy(project.branchName ?? "", "Branch name copied")} />
             ) : null}

@@ -1,6 +1,5 @@
+import { ALL_APPS } from "@eva/shared/appFilter";
 import { z } from "zod";
-
-export const ALL_APPS = "all";
 
 export const APP_FILTER_STORAGE_KEY = "eva:app-filter:v1";
 

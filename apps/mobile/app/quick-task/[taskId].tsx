@@ -185,7 +185,7 @@ function TaskOverview({
   const archived = task.archivedAt !== undefined;
   const readOnly = archived || project?.archivedAt !== undefined;
   const actions = useQuickTaskActions({
-    repo,
+    repos: [repo],
     users,
     projects,
     onArchived: onLeave,

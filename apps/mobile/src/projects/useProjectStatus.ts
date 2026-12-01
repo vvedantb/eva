@@ -3,5 +3,5 @@ import { projectStatusHooks } from "@eva/shared/projectStatusHooks";
 
 export type { ProjectTaskListRow } from "@eva/shared/projectStatusHooks";
 
-export const { useProjectTaskStatus, useProjectListStatuses, useProjectTaskNotes } =
+export const { useProjectTaskStatus, useProjectTaskNotes } =
   projectStatusHooks(useQuery);

@@ -6,6 +6,7 @@ import {
   TASK_TAGS,
   clearedQuickTaskFilters,
   hasActiveQuickTaskFilters,
+  perRepoQueryCache,
   quickTaskTodoDrafts,
   runAllPlan,
   startAll,
@@ -13,6 +14,7 @@ import {
   type QuickTaskListFilters,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { usePerAppRows } from "@eva/shared/appFilter";
 import { quickTaskColumnSize, useQuickTaskColumns, type QuickTaskPageRow } from "@eva/shared/quickTaskColumns";
 import type { PagedColumn } from "@eva/shared/pagedColumns";
 import { IconChecklist, IconPlayerPlay, IconPlus } from "@tabler/icons-react-native";
@@ -21,7 +23,7 @@ import { impactHaptic } from "@vvedantb/native-ui/haptics";
 import { Button, ConfirmDialog, EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, useQueries, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
@@ -37,31 +39,39 @@ import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { CardGap, FoldFooter, FoldHeader } from "@/ui/FoldHeader";
 import { persistedIdSet } from "@/storage/persistedStore";
-import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
+import { AppSection, appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
 const closedQuickTaskStatuses = persistedIdSet("quickTaskStatusesClosed");
 
-type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 type QuickTask = QuickTaskPageRow;
+type Project = FunctionReturnType<typeof api.projects.list>[number];
+
+const draftMarkQueries = perRepoQueryCache<typeof api.drafts.listMarks, Id<"githubRepos">>();
+
+function useDraftCommentTaskIds(repoIds: readonly Id<"githubRepos">[]): Set<string> {
+  const results: Record<string, { taskIds: Id<"agentTasks">[] } | Error | undefined> = useQueries(
+    draftMarkQueries(api.drafts.listMarks, "quick-task-draft-marks", repoIds),
+  );
+  return new Set(Object.values(results).flatMap((marks) => (marks === undefined || marks instanceof Error ? [] : marks.taskIds)));
+}
 type ListItem = { kind: "draft"; draft: QuickTaskDraft } | { kind: "task"; task: QuickTask };
 
-/** The Quick Tasks repo (`useRepoParam`), and the new-task screen on it. */
+/** The new-task screen, on the app the filter picked (else the screen's own pick), as the web "New Task". */
 export function useQuickTaskRepo() {
   const router = useRouter();
-  const { repos, repo, setRepo } = useRepoParam();
+  const { selected } = useAppFilter();
   return {
-    repos,
-    repo,
-    setRepo,
     openNew: () =>
-      router.push(repo ? { pathname: "/quick-task/new", params: { repoId: repo._id } } : "/quick-task/new"),
+      router.push(selected ? { pathname: "/quick-task/new", params: { repoId: selected._id } } : "/quick-task/new"),
   };
 }
 
 /**
- * The web Quick Tasks list view at phone width, for one repo: the repo
+ * The web Quick Tasks list view at phone width, for one app or all (the app
+ * filter, as the web; the per-app lists join, on "All apps" each row names
+ * its app, and select waits for one app, as the web bulk actions): the app
  * picker, the toolbar (search and the Options sheet: sort and filters, the
  * web `QuickTasksToolbar`) and its "Filtered by" chips, then a collapsible
  * section per shown status (icon, label, count) in workflow order, each with
@@ -78,30 +88,39 @@ export function useQuickTaskRepo() {
  * not here.
  */
 export function QuickTasksSection() {
-  const { repos, repo, setRepo } = useQuickTaskRepo();
-  if (repos === undefined) return <QuickTaskPlaceholders />;
-  if (!repo) {
-    return <EmptyState icon={IconChecklist} title="No repos" description="Connect a repo on the web. It shows up here." />;
-  }
   return (
-    <View className="flex-1">
-      <View className="px-4">
-        <RepoPicker repos={repos} value={repo} onChange={setRepo} />
-      </View>
-      <QuickTaskList key={repo._id} repo={repo} />
-    </View>
+    <AppSection icon={IconChecklist} placeholder={<QuickTaskPlaceholders />}>
+      {(filter) => (
+        <QuickTaskList
+          repos={filter.repos ?? []}
+          repoIds={appIds(filter.apps)}
+          oneApp={filter.selected}
+          appOf={filter.showApp ? filter.appOf : undefined}
+        />
+      )}
+    </AppSection>
   );
 }
 
-function QuickTaskList({ repo }: { repo: Repo }) {
+function QuickTaskList({
+  repos,
+  repoIds,
+  oneApp,
+  appOf,
+}: {
+  repos: App[];
+  repoIds: Id<"githubRepos">[];
+  oneApp: App | undefined;
+  appOf?: (repoId: string | undefined) => App | undefined;
+}) {
   const { openNew } = useQuickTaskRepo();
   const [filters, setFilters] = useState<QuickTaskListFilters>(QUICK_TASK_LIST_DEFAULTS);
-  const columns = useQuickTaskColumns([repo._id], filters);
+  const columns = useQuickTaskColumns(repoIds, filters);
   const tasks = columns.tasks;
-  const drafts = useQuery(api.agentTasks.listDrafts, { repoId: repo._id });
-  const draftMarks = useQuery(api.drafts.listMarks, { repoId: repo._id });
+  const drafts = usePerAppRows<QuickTaskDraft>(api.agentTasks.listDrafts, "quick-task-drafts", repoIds);
+  const draftTaskIds = useDraftCommentTaskIds(repoIds);
   const users = useQuery(api.users.listAll, {});
-  const projects = useQuery(api.projects.list, { repoId: repo._id });
+  const projects = usePerAppRows<Project>(api.projects.list, "projects", repoIds);
   const currentUserId = useQuery(api.auth.me, {});
   const startExecution = useMutation(api.agentTasks.startExecution);
   const [closed, toggle] = closedQuickTaskStatuses.useSet("all");
@@ -115,14 +134,16 @@ function QuickTaskList({ repo }: { repo: Repo }) {
     setSelected(new Set());
   };
   const actions = useQuickTaskActions({
-    repo,
+    repos,
     users,
     projects,
-    onSelect: (task) => {
-      impactHaptic("light");
-      setSelecting(true);
-      setSelected(new Set([task._id]));
-    },
+    onSelect: oneApp
+      ? (task) => {
+          impactHaptic("light");
+          setSelecting(true);
+          setSelected(new Set([task._id]));
+        }
+      : undefined,
   });
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
@@ -163,7 +184,6 @@ function QuickTaskList({ repo }: { repo: Repo }) {
   const errors = new Set<string>(
     (tasks ?? []).filter((task) => task.hasFailedRun).map((task) => task._id),
   );
-  const draftTaskIds = new Set<string>(draftMarks?.taskIds ?? []);
   const todoCount = shown.filter((task) => task.status === "todo").length;
   const plan = runAllPlan(shown, currentUserId);
   const runAll = async () => {
@@ -195,8 +215,14 @@ function QuickTaskList({ repo }: { repo: Repo }) {
 
   return (
     <View className="flex-1">
-      <QuickTaskToolbar filters={filters} onChange={changeFilters} users={users} allTags={allTags} onImport={() => setImporting(true)} />
-      <LinearImportSheet open={importing} onOpenChange={setImporting} repoId={repo._id} />
+      <QuickTaskToolbar
+        filters={filters}
+        onChange={changeFilters}
+        users={users}
+        allTags={allTags}
+        onImport={oneApp ? () => setImporting(true) : undefined}
+      />
+      {oneApp ? <LinearImportSheet open={importing} onOpenChange={setImporting} repoId={oneApp._id} /> : null}
       <ActiveFiltersBar filters={filters} onChange={changeFilters} users={users} />
       {tasks === undefined ? (
         <QuickTaskPlaceholders />
@@ -249,7 +275,7 @@ function QuickTaskList({ repo }: { repo: Repo }) {
           )}
           ItemSeparatorComponent={CardGap}
           renderItem={({ item, section }) => {
-            if (item.kind === "draft") return <QuickTaskDraftRow draft={item.draft} />;
+            if (item.kind === "draft") return <QuickTaskDraftRow draft={item.draft} app={appOf?.(item.draft.repoId)} />;
             const { task } = item;
             return (
               <QuickTaskRow
@@ -258,6 +284,7 @@ function QuickTaskList({ repo }: { repo: Repo }) {
                 hasError={errors.has(task._id)}
                 hasDraftComment={draftTaskIds.has(task._id)}
                 creator={users?.find((user) => user._id === task.createdBy)}
+                app={appOf?.(task.repoId)}
                 onLongPress={() => actions.openSheet(task)}
                 selection={selecting ? { checked: selected.has(task._id), onToggle: () => toggleSelected(task._id) } : undefined}
               />
@@ -274,20 +301,22 @@ function QuickTaskList({ repo }: { repo: Repo }) {
       )}
       {actions.dialogs}
       <Tabs.Screen options={{ tabBarStyle: selecting ? { display: "none" } : undefined }} />
-      <QuickTaskBulkBar
-        repoId={repo._id}
-        isSelecting={selecting}
-        selected={selected}
-        tasks={shown}
-        totalCount={shown.length}
-        users={users}
-        projects={projects}
-        allTags={allTags}
-        currentUserId={currentUserId}
-        onExitSelect={exitSelect}
-        onSelectAll={() => setSelected(new Set(shown.map((task) => task._id)))}
-        onClearSelection={() => setSelected(new Set())}
-      />
+      {oneApp ? (
+        <QuickTaskBulkBar
+          repoId={oneApp._id}
+          isSelecting={selecting}
+          selected={selected}
+          tasks={shown}
+          totalCount={shown.length}
+          users={users}
+          projects={projects}
+          allTags={allTags}
+          currentUserId={currentUserId}
+          onExitSelect={exitSelect}
+          onSelectAll={() => setSelected(new Set(shown.map((task) => task._id)))}
+          onClearSelection={() => setSelected(new Set())}
+        />
+      ) : null}
       <RunAllDialog
         open={runAllOpen}
         onOpenChange={setRunAllOpen}

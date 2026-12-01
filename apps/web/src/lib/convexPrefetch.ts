@@ -2,7 +2,8 @@ import { api } from "@eva/backend";
 import type { FunctionArgs, FunctionReference } from "convex/server";
 import { convex } from "@/lib/convex";
 import { decodeRepoParam } from "@/lib/utils/repoUrl";
-import { appFilterApps, initialAppFilterValue } from "@/lib/hooks/useAppFilter";
+import { resolveAppFilter } from "@eva/shared/appFilter";
+import { initialAppFilterValue } from "@/lib/hooks/useAppFilter";
 import { QUICK_TASK_LIST_DEFAULTS } from "@eva/shared";
 import { quickTaskFirstQueries } from "@eva/shared/quickTaskColumns";
 
@@ -44,7 +45,7 @@ export async function prefetchRepo(params: { owner: string; repo: string }) {
 async function prefetchApps(searchStr: string) {
   if (!convexAuthenticated) return null;
   const repos = await convex.query(api.githubRepos.list, {});
-  return appFilterApps(repos, initialAppFilterValue(searchStr)).apps ?? null;
+  return resolveAppFilter(repos, initialAppFilterValue(searchStr)).apps ?? null;
 }
 
 /** Warms the Projects page: the people list and each app's projects and their statuses. */

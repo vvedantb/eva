@@ -16,6 +16,7 @@ import { displayTitle } from "@/ui/format";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { AwaitingAnswerMark, NeedsYouMark } from "@/ui/RowStatus";
 import { useScheme } from "@/ui/theme";
+import { AppTag, type App } from "@/ui/AppFilter";
 
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 type User = FunctionReturnType<typeof api.users.listAll>[number];
@@ -45,11 +46,13 @@ export function ProjectRow({
   project,
   status,
   users,
+  app,
   onLongPress,
 }: {
   project: Project;
   status: ProjectListStatus | undefined;
   users: User[] | undefined;
+  app?: App;
   onLongPress: () => void;
 }) {
   const router = useRouter();
@@ -87,6 +90,11 @@ export function ProjectRow({
     >
       <View className="flex-row items-start gap-2">
         <View className="min-w-0 flex-1">
+          {app ? (
+            <View className="mb-1">
+              <AppTag app={app} />
+            </View>
+          ) : null}
           <View className="min-w-0 flex-row items-baseline gap-1.5">
             {numLabel ? (
               <Text style={{ ...META_TEXT, fontFamily: "monospace", color: withAlpha(muted, 0.55), fontVariant: ["tabular-nums"] }}>

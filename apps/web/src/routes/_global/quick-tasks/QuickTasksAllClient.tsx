@@ -32,7 +32,7 @@ import { useTaskArchive } from "@/lib/components/quick-tasks/_components/Archive
 import { useBulkRunTasks } from "@/lib/components/quick-tasks/RunTasksModal";
 import { AppRepoScope } from "@/lib/contexts/RepoContext";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
-import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
+import { usePerAppRows } from "@eva/shared/appFilter";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { entityPathSegment } from "@/lib/numId";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
