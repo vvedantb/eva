@@ -12,10 +12,7 @@ import { ProjectTaskPageRedirect } from "./ProjectTaskPageRedirect";
 import { TaskFooter } from "./_components/TaskFooter";
 import { ResolveConfirmDialog } from "@/lib/components/tasks/_components/TaskConfirmDialogs";
 import { TaskSandboxPanel } from "./TaskSandboxPanel";
-import {
-  TaskChatUsageLimits,
-  TaskSandboxChatPanel,
-} from "./TaskSandboxChatPanel";
+import { TaskSandboxChatPanel } from "./TaskSandboxChatPanel";
 import { useTaskAgentActive } from "./taskAgentActivity";
 import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
 import {
@@ -372,7 +369,6 @@ export function TaskDetailInline({
   const quickTaskHeaderActions =
     isQuickTask && actionsSlotElement ? (
       <>
-        <TaskChatUsageLimits taskId={taskId} />
         <TaskFooter
           variant="header"
           taskId={taskId}

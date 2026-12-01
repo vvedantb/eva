@@ -82,7 +82,7 @@ export function UsageButton({ chat }: { chat: Chat }) {
     if (refreshing) return;
     setRefreshing(true);
     try {
-      const response = await refreshAll({ repoId: chat.repoId });
+      const response = await refreshAll({});
       for (const result of response.results) {
         const failure = usageRefreshFailure(result);
         if (failure) toast.error(failure);
@@ -153,7 +153,7 @@ function UsageSheet({
   refreshing: boolean;
 }) {
   const now = useNow(60_000);
-  const entries = useQuery(api.usageLimits.getForViewer, open ? { repoId: chat.repoId, now } : "skip");
+  const entries = useQuery(api.usageLimits.getForViewer, open ? { now } : "skip");
 
   return (
     <FooterSheet open={open} onOpenChange={onOpenChange} title="Usage">

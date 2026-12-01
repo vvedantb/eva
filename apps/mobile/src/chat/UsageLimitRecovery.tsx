@@ -54,7 +54,7 @@ export function UsageLimitRecoveryCard({
   const [inFlightKey, setInFlightKey] = useState<string | null>(null);
   const retryLastTurn = useMutation(api.sessionWorkflow.retryLastTurnWithAccount);
   const now = useNow(60_000);
-  const entries = useQuery(api.usageLimits.getForViewer, { repoId: chat.repoId, now });
+  const entries = useQuery(api.usageLimits.getForViewer, { now });
 
   const provider = getAIModelProvider(normalizeAIModel(chat.model));
   const label = providerLabel(provider);

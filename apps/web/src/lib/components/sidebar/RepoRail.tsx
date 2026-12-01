@@ -28,6 +28,7 @@ import { SidebarUserMenu } from "@/lib/components/sidebar/SidebarUserMenu";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useSearch } from "@/lib/contexts/SearchContext";
+import { UsageLimitsIndicator } from "@/lib/components/usage-limits";
 import { isHomePath } from "@/lib/components/sidebar/homePaths";
 import {
   RAIL_SECTION_TILES,
@@ -330,6 +331,9 @@ function RepoRailView({
               </Link>
             </Sidebar.RailItem>
           )}
+          <ErrorBoundary>
+            <UsageLimitsIndicator />
+          </ErrorBoundary>
           <Tooltip>
             <TooltipTrigger asChild>
               <Sidebar.RailItem

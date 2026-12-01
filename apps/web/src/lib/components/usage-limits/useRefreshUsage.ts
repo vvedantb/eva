@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAction } from "convex/react";
-import { api, type Id } from "@eva/backend";
+import { api } from "@eva/backend";
 import { toast } from "@vvedantb/ui";
 import {
   USAGE_REFRESH_FAILED,
@@ -17,7 +17,7 @@ import {
  * card updates itself the moment a row is written. A second open while one is
  * in flight is dropped rather than doubling the probes.
  */
-export function useRefreshUsage(repoId: Id<"githubRepos">) {
+export function useRefreshUsage() {
   const refreshAll = useAction(api.usageLimitsActions.refreshAll);
   const [pending, setPending] = useState(false);
 
@@ -26,7 +26,7 @@ export function useRefreshUsage(repoId: Id<"githubRepos">) {
     setPending(true);
     let results: readonly UsageRefreshOutcome[] = [];
     try {
-      const response = await refreshAll({ repoId });
+      const response = await refreshAll({});
       results = response.results;
     } catch {
       toast.error(USAGE_REFRESH_FAILED);
