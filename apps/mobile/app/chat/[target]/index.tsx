@@ -28,6 +28,8 @@ import {
   findBubbleGroups,
   EVA_MENTION_ITEM,
   archiveCopy,
+  previewWakePath,
+  type PreviewWakeKind,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { turnCheckpoint } from "@eva/shared/turnCheckpoint";
@@ -38,7 +40,8 @@ import { showsProjectTaskPrompt } from "@eva/shared/projectView";
 import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
 import { formatQuestionAnswers, type ParsedQuestion, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
-import { IconChevronDown, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles } from "@tabler/icons-react-native";
+import { IconChevronDown, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld } from "@tabler/icons-react-native";
+import * as WebBrowser from "expo-web-browser";
 import {
   ChoiceQuestion,
   Conversation,
@@ -116,6 +119,7 @@ import { textColor, useScheme } from "@/ui/theme";
 import { useChatTranscript } from "@/chat/useChatTranscript";
 import { ProjectTaskFacts, useProjectTaskRow } from "@/projects/ProjectTaskFacts";
 import { ProjectTaskPromptCard } from "@/projects/ProjectTaskPromptCard";
+import { useComposerPrediction } from "@/chat/useComposerPrediction";
 
 type PendingQuestion = NonNullable<FunctionReturnType<typeof api.pendingQuestions.getActive>>;
 
@@ -183,7 +187,7 @@ export default function ChatScreen() {
   );
   const { mineByMessageId: mine, agentReports } = groupChatFeedback(feedbackRows ?? [], me ?? undefined);
   const chatProject = chat?.project ? { projectId: chat.project.id, repoId: chat.repoId } : undefined;
-  const { cards, outputs } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chatProject);
+  const { cards, outputs } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chatProject, chat?.repoId);
   const planAfter = useProposedPlans(chat, sessionRow?.planContent);
   const [seenRows] = useState(createSeenRows);
   const restore = useTurnRestore();
@@ -252,6 +256,8 @@ export default function ChatScreen() {
         prUrl: chat.prUrl,
         prState: sessionRow?.prState,
         repoId: chat.repoId,
+        sandboxId: sessionRow?.sandboxId,
+        isExecuting: working,
         hasUnpushedWork:
           sessionRow?.status === "active" &&
           ((sessionRow.sandboxGitSync?.uncommittedFiles ?? 0) > 0 || (sessionRow.sandboxGitSync?.unpushedCommits ?? 0) > 0),
@@ -335,6 +341,23 @@ export default function ChatScreen() {
     visible.map((message) => ({ id: message._id, text: tokenizedToDisplayText(message.content), skip: message.isSystemAlert === true })),
   );
   const leadingMenu: MenuEntry[] = [{ label: "Find in chat", icon: IconSearch, onSelect: () => setFind({ target, activeId: null }) }];
+  const previewOwner: { kind: PreviewWakeKind; id: string } | null = chat.session
+    ? { kind: "session", id: chat.session.id }
+    : chat.task
+      ? { kind: "task", id: chat.task.id }
+      : chat.project
+        ? { kind: "project", id: chat.project.id }
+        : null;
+  if (previewOwner) {
+    leadingMenu.push({
+      label: "Open preview",
+      icon: IconWorld,
+      onSelect: () =>
+        void WebBrowser.openBrowserAsync(
+          webUrl(previewWakePath({ kind: previewOwner.kind, id: previewOwner.id, path: sessionRow?.previewPath })),
+        ),
+    });
+  }
   if (parentId && visible.length > 0) {
     leadingMenu.push({
       label: "Recap chat",
@@ -385,7 +408,11 @@ export default function ChatScreen() {
             documents={findDocuments}
             rowIndex={(messageId) => newestFirst.findIndex((message) => message._id === messageId)}
             onActiveChange={(activeId) => setFind({ target, activeId })}
-            onClose={() => setFind(null)}
+            onClose={() => {
+              transcript.reachSearch("");
+              setFind(null);
+            }}
+            onQueryChange={transcript.reachSearch}
           />
         ) : null}
         <SeenRowsContext.Provider value={seenRows}>
@@ -585,6 +612,11 @@ function ChatDock({
   );
   draft.pull(composer);
   const suggestions = useSkillSuggestions(composer.skills, composer.text);
+  const lastMessageId = messagesNewestFirst[0]?._id;
+  const prediction = useComposerPrediction(
+    composer.text,
+    chat.parentId && !working && lastMessageId ? { parentId: chat.parentId, lastMessageId } : undefined,
+  );
   const modelPick = useChatModelPick(target, chat, me);
   const router = useRouter();
   const prNumber = chat.prUrl === undefined ? undefined : prNumberFromGithubUrl(chat.prUrl);
@@ -684,6 +716,8 @@ function ChatDock({
           composer.insertSkill(item);
           suggestions.dismiss(item.id);
         }}
+        prediction={prediction}
+        onUsePrediction={composer.setText}
       />
       <PromptInput
         layout="inline"

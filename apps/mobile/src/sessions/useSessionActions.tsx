@@ -1,5 +1,5 @@
 import { api, type Id } from "@eva/backend";
-import { sessionCountLabel, sessionMenuActions, type PrState, type SessionMenuAction } from "@eva/shared";
+import { sessionCountLabel, sessionForkBlockedReason, sessionMenuActions, type PrState, type SessionMenuAction } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   IconArchive,
@@ -8,6 +8,7 @@ import {
   IconCloudUpload,
   IconEye,
   IconGitBranch,
+  IconGitFork,
   IconGitPullRequest,
   IconLink,
   IconLinkOff,
@@ -29,7 +30,8 @@ import {
   MenuSheet,
 } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useAction, useConvex, useMutation, useQuery } from "convex/react";
+import { useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { Fragment, useRef, useState, type ComponentType, type ComponentRef } from "react";
 import { Text, type TextInput } from "react-native";
@@ -50,6 +52,8 @@ export type SessionActionTarget = {
   repoId?: Id<"githubRepos">;
   hasUnpushedWork?: boolean;
   inGroup?: boolean;
+  sandboxId?: string;
+  isExecuting?: boolean;
 };
 
 /** A linked-session group, for its header menu (Rename group, and Archive group in the active list). */
@@ -69,6 +73,7 @@ export const SESSION_ACTION_ITEMS: Record<
 > = {
   rename: { label: "Rename", icon: IconPencil },
   regenerateTitle: { label: "Regenerate title", icon: IconSparkles },
+  fork: { label: "Fork session", icon: IconGitFork },
   copyTitle: { label: "Copy title", icon: IconClipboard },
   copyLink: { label: "Copy link", icon: IconLink },
   copyBranchName: { label: "Copy branch name", icon: IconGitBranch },
@@ -101,6 +106,9 @@ export function useSessionActions({
   const removeFromGroup = useMutation(api.sessions.removeFromGroup);
   const renameGroup = useMutation(api.sessions.renameGroup);
   const regenerateTitle = useAction(api.textGen.regenerateSessionTitle);
+  const forkSession = useAction(api.sandbox.forkSession);
+  const convex = useConvex();
+  const router = useRouter();
   const simpleView = useSimpleView();
   const scheme = useScheme();
   const [sheetTarget, setSheetTarget] = useState<SessionActionTarget | null>(null);
@@ -156,6 +164,22 @@ export function useSessionActions({
           () => toast.error("Couldn't regenerate title", { id: "session-regenerate-title" }),
         );
         return;
+      case "fork": {
+        const blocked = sessionForkBlockedReason(target);
+        if (blocked !== null) {
+          toast(`Can't fork: ${blocked}`, { id: "session-fork" });
+          return;
+        }
+        toast.loading("Forking session…", { id: "session-fork" });
+        forkSession({ sessionId: target.sessionId })
+          .then(async ({ numId }) => {
+            const forked = target.repoId ? await convex.query(api.sessions.getByNumId, { repoId: target.repoId, numId }) : null;
+            toast.success("Session forked", { id: "session-fork" });
+            if (forked) router.push({ pathname: "/chat/[target]", params: { target: forked._id } });
+          })
+          .catch((error: Error) => toast.error(error.message || "Couldn't fork session", { id: "session-fork" }));
+        return;
+      }
       case "copyTitle":
         void Clipboard.setStringAsync(target.title);
         return;

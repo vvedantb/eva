@@ -1,5 +1,5 @@
 import { api } from "@eva/backend";
-import { collectQuestionSteps, stripErrorPrefix } from "@eva/shared";
+import { splitStepsAtQuestions, stripErrorPrefix } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { parseActivityLog, type ActivityLogStep } from "@eva/shared/activityTrace";
 import {
@@ -377,9 +377,27 @@ export function AssistantMessage({
 }) {
   const steps = parseActivityLog(activityLog);
   const segments = foldedActivitySegments(steps);
-  const settled = content !== "" || duration !== undefined;
-  const questionSteps = settled ? collectQuestionSteps(steps) : [];
-  const trace = <SegmentList segments={segments} steps={steps} messageId={messageId} live={duration === undefined} />;
+  const [foldOpen, setFoldOpen] = useState(false);
+  const chunks = splitStepsAtQuestions(steps);
+  const traceLive = duration === undefined;
+  const trace =
+    chunks.length === 1 ? (
+      <SegmentList segments={segments} steps={steps} messageId={messageId} live={traceLive} />
+    ) : (
+      chunks.map((chunk, index) => (
+        <View key={chunk.question?.toolUseId ?? index} className="gap-2">
+          <SegmentList
+            segments={foldedActivitySegments(chunk.steps)}
+            steps={chunk.steps}
+            messageId={messageId}
+            live={traceLive && index === chunks.length - 1}
+          />
+          {chunk.question ? <ActivityQuestionCard questions={chunk.question.questions ?? []} answers={chunk.question.answers} /> : null}
+        </View>
+      ))
+    );
+  const traceShowsQuestions = !hideTrace && segments.length > 0 && (duration === undefined || foldOpen);
+  const foldedQuestions = traceShowsQuestions ? [] : chunks.flatMap((chunk) => (chunk.question ? [chunk.question] : []));
   const prose = (
     <Markdown onCopyCode={copyText} onCopyTable={copyText}>
       {content}
@@ -394,11 +412,13 @@ export function AssistantMessage({
           </AgentTrace>
         ) : null
       ) : duration !== undefined ? (
-        <AgentTraceFold duration={duration}>{trace}</AgentTraceFold>
+        <AgentTraceFold duration={duration} open={foldOpen} onOpenChange={setFoldOpen}>
+          {trace}
+        </AgentTraceFold>
       ) : (
         <AgentTrace>{trace}</AgentTrace>
       )}
-      {questionSteps.map((step, index) => (
+      {foldedQuestions.map((step, index) => (
         <ActivityQuestionCard key={step.toolUseId ?? index} questions={step.questions ?? []} answers={step.answers} />
       ))}
       {failure ? (
