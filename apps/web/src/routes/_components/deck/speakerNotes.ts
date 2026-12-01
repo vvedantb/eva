@@ -809,7 +809,15 @@ And in October repos started owning their own setup in a .eva folder, so the com
 These come from Eva's own records, bucketed by when the work started, not when it merged.
 So what did all that actually change for the organisation?`,
 
-  "annual-c12-providers-research": `So where the work runs was a decision I researched before I made it.
+  "annual-c13-learning-from-others": `So a lot of what's in Eva started with looking at how other products do it, before building anything.
+→ t3code gave us plan mode, skills from each harness in the composer, and the card an agent uses to ask for a secret.
+GitHub Next's Chopin was the model for the Log, Agentation for selecting an element on the preview, and Cognition's Agent Memory Repo for agent memory kept in the repo.
+→ Amp and Capy shaped the coordinator projects, and the push to make Eva act on its own, and TypeSafe's Jev is what Eva uses for calibrated judgements.
+I also checked Eva's turn design against Vercel's durable harness, Anthropic's Managed Agents and Rivet.
+→ And some research ended in a no: TanStack AI was assessed and written up as not adopting, so nobody has to re-argue it.
+So research comes first, and the no gets written down as well as the yes.`,
+
+  "annual-c12-providers-research": `And where the work runs was a decision I researched before I made it too.
 I compared seven sandbox providers on price and on whether they can snapshot a running sandbox, like one with a seeded database already up, priced for the same four CPUs and eight gigs of memory.
 → Daytona was the cheapest, about 33 cents an hour, so that's what we started on, but it can't snapshot a running box, so every start re-ran the database setup.
 E2B cost about the same and could snapshot everything, with about a second to resume.

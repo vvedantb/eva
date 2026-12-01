@@ -13,6 +13,7 @@ import { AnnualMerged } from "./annual/g20-merged";
 import { AnnualPreviewComments } from "./annual/g21-preview-comments";
 import { AnnualProvidersResearch } from "./annual/c12-providers-research";
 import { AnnualTeamsBot } from "./annual/g22-teams-bot";
+import { AnnualLearningFromOthers } from "./annual/c13-learning-from-others";
 import { AnnualChecks } from "./annual/g02-checks";
 import { AnnualSkills } from "./annual/g03-skills";
 import { AnnualFeedback } from "./annual/g04-feedback";
@@ -211,6 +212,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-c10-coordinator",
     title: "Projects: many agents, one coordinator",
     Component: AnnualCoordinator,
+    steps: 3,
+  },
+  {
+    id: "annual-c13-learning-from-others",
+    title: "Learning from other products",
+    Component: AnnualLearningFromOthers,
     steps: 3,
   },
   {
