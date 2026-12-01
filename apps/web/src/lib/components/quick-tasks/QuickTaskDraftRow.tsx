@@ -1,9 +1,5 @@
-import {
-  cn,
-  Badge,
-  ListRow,
-  MarqueeOnHover,
-} from "@vvedantb/ui";
+import { cn, Badge, ListRow } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import type { Id } from "@eva/backend";
 import { tokenizedToDisplayText } from "@eva/shared";
 import { useNavigate } from "@tanstack/react-router";

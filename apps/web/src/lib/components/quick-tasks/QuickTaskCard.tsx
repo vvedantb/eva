@@ -17,9 +17,9 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  MarqueeOnHover,
   UnreadDot,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { api, type Id } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { FunctionReturnType } from "convex/server";

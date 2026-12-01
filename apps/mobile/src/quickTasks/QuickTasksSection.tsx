@@ -99,10 +99,6 @@ function QuickTaskList({ repo }: { repo: Repo }) {
   const columns = useQuickTaskColumns([repo._id], filters);
   const tasks = columns.tasks;
   const drafts = useQuery(api.agentTasks.listDrafts, { repoId: repo._id });
-  const errorTaskIds = useQuery(
-    api.agentTasks.getTaskIdsWithFailedRun,
-    tasks ? { repoId: repo._id, taskIds: tasks.map((task) => task._id) } : "skip",
-  );
   const draftMarks = useQuery(api.drafts.listMarks, { repoId: repo._id });
   const users = useQuery(api.users.listAll, {});
   const projects = useQuery(api.projects.list, { repoId: repo._id });
@@ -164,7 +160,9 @@ function QuickTaskList({ repo }: { repo: Repo }) {
     liveDrafts.length > 0 ||
     filters.q.trim() !== "" ||
     hasActiveQuickTaskFilters(filters);
-  const errors = new Set<string>(errorTaskIds ?? []);
+  const errors = new Set<string>(
+    (tasks ?? []).filter((task) => task.hasFailedRun).map((task) => task._id),
+  );
   const draftTaskIds = new Set<string>(draftMarks?.taskIds ?? []);
   const todoCount = shown.filter((task) => task.status === "todo").length;
   const plan = runAllPlan(shown, currentUserId);

@@ -1,4 +1,4 @@
-import { useQueries } from "convex/react";
+import { useQueries } from "convex-helpers/react/cache/hooks";
 import type { FunctionReference } from "convex/server";
 import type { Id } from "@eva/backend";
 import { perRepoQueryCache } from "@eva/shared";

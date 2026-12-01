@@ -15,8 +15,8 @@ import {
   skipConfirmTitle,
   useRequestConfirm,
   ListEnter,
-  MarqueeOnHover,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { IconAlertTriangle, IconFileText } from "@tabler/icons-react";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { useQueryState } from "nuqs";

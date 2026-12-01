@@ -8,8 +8,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
   CrossfadeIcon,
-  MarqueeOnHover,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import {
   IconChevronDown,
   IconChevronRight,

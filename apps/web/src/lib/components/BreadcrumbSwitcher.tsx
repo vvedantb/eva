@@ -3,8 +3,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  MarqueeOnHover,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { IconCheck, IconChevronDown } from "@tabler/icons-react";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 
