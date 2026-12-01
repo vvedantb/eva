@@ -34,7 +34,7 @@ import {
   RAIL_SECTION_TILES,
   type RailTileGroup,
 } from "@/lib/components/sidebar/railSections";
-import { useStandupStatuses } from "@/lib/components/today/useAppStandups";
+import { useStandupStatuses } from "@eva/shared/standupTimeline";
 import {
   isSettingsPath,
   railSectionFromPath,

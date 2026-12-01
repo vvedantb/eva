@@ -17,6 +17,7 @@ import { displayTitle, timeAgo } from "@/ui/format";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { AwaitingAnswerMark, WorkingMark } from "@/ui/RowStatus";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
+import { AppTag, type App } from "@/ui/AppFilter";
 
 type QuickTask = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
 type QuickTaskRowTask = Pick<
@@ -66,7 +67,7 @@ export function MetaPill({ icon: Icon, label }: { icon?: ComponentType<IconProps
  * card's shell: the To Do stripe, the title, then the "Draft" badge and the
  * age. A tap opens the new-task screen with the draft loaded. No menu, no select mode and no Run All: a draft is not a task yet.
  */
-export function QuickTaskDraftRow({ draft }: { draft: QuickTaskDraft }) {
+export function QuickTaskDraftRow({ draft, app }: { draft: QuickTaskDraft; app?: App }) {
   const router = useRouter();
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
@@ -80,6 +81,7 @@ export function QuickTaskDraftRow({ draft }: { draft: QuickTaskDraft }) {
       className="min-h-[72px] gap-1.5 px-3 py-3 pl-3.5"
       onPress={() => router.push(quickTaskDraftRoute(draft))}
     >
+      {app ? <AppTag app={app} /> : null}
       <Text numberOfLines={1} className="font-instrument-sans-medium text-sm" style={{ fontWeight: "500", color: theme.foreground }}>
         {displayTitle(draft.title)}
       </Text>
@@ -109,6 +111,7 @@ export function QuickTaskRow({
   hasError,
   creator,
   hasDraftComment,
+  app,
   onLongPress,
   selection,
 }: {
@@ -117,6 +120,7 @@ export function QuickTaskRow({
   hasError: boolean;
   creator: User | undefined;
   hasDraftComment: boolean;
+  app?: App;
   onLongPress?: () => void;
   selection?: { checked: boolean; onToggle: () => void };
 }) {
@@ -170,6 +174,7 @@ export function QuickTaskRow({
       onLongPress={selection ? selection.onToggle : onLongPress}
       longPressLabel="Task actions"
     >
+      {app ? <AppTag app={app} /> : null}
       <View className="flex-row items-start gap-2">
         {selection ? <Checkbox checked={selection.checked} onCheckedChange={selection.onToggle} accessibilityLabel="Select task" /> : null}
         <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">

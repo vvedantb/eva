@@ -2,9 +2,8 @@ import { useQueryState } from "nuqs";
 import { useLocalStorage } from "usehooks-ts";
 import { appOverrideParser } from "@/lib/search-params";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
-
+import { ALL_APPS, resolveAppFilter } from "@eva/shared/appFilter";
 import {
-  ALL_APPS,
   APP_FILTER_STORAGE_KEY,
   savedAppFilterValue,
 } from "@/lib/appFilterStorage";
@@ -17,27 +16,12 @@ import {
 export function useAppFilter(repos: RepoWithLogo[] | undefined) {
   const [saved, setSaved] = useLocalStorage(APP_FILTER_STORAGE_KEY, ALL_APPS);
   const [override, setOverride] = useQueryState("app", appOverrideParser);
-  const { selected, apps } = appFilterApps(repos, override ?? saved);
   return {
-    value: selected ? selected._id : ALL_APPS,
-    selected,
-    apps,
+    ...resolveAppFilter(repos, override ?? saved),
     setValue: (next: string) => {
       setSaved(next);
       void setOverride(null);
     },
-  };
-}
-
-/** The apps a filter value shows: the picked app, or every app for "all" or an unknown id. */
-export function appFilterApps<Repo extends { _id: string }>(
-  repos: Repo[] | undefined,
-  value: string,
-) {
-  const selected = repos?.find((repo) => repo._id === value);
-  return {
-    selected,
-    apps: repos === undefined ? undefined : selected ? [selected] : repos,
   };
 }
 

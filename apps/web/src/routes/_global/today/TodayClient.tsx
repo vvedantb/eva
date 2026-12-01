@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
-import { useStandupTimeline } from "@eva/shared/standupTimeline";
+import { useStandupStatuses, useStandupTimeline } from "@eva/shared/standupTimeline";
 import { api, DAILY_STANDUP_KEY } from "@eva/backend";
 import { standupEntryHeading, standupEntryTime } from "@eva/shared";
 import {
@@ -20,7 +20,6 @@ import dayjs from "dayjs";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 import { AppFilter } from "@/lib/components/AppFilter";
 import { AppLogo } from "@/lib/components/AppLogo";
-import { useStandupStatuses } from "@/lib/components/today/useAppStandups";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
 import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { withMutationToast } from "@/lib/utils/mutationToast";

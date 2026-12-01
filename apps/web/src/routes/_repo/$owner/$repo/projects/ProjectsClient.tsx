@@ -7,7 +7,7 @@ import { PageWrapper } from "@/lib/components/PageWrapper";
 import { AppFilter } from "@/lib/components/AppFilter";
 import type { ProjectPlacement } from "@/lib/components/projects/projectPlacement";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
-import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
+import { usePerAppRows } from "@eva/shared/appFilter";
 import { entityPathSegment } from "@/lib/numId";
 import { repoHref } from "@/lib/utils/repoUrl";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";

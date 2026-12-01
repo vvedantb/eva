@@ -59,7 +59,7 @@ export default function ProjectScreen() {
   const users = useQuery(api.users.listAll, {});
   const tab: Tab = params.tab === "overview" || params.tab === "documents" || params.tab === "replies" ? params.tab : "coordinator";
   const git = useProjectGitActions(project);
-  const actions = useProjectActions({ repo: repo ?? EMPTY_REPO, users, onArchived: leave, extraRows: git.rows });
+  const actions = useProjectActions({ repos: repo ? [repo] : [], users, onArchived: leave, extraRows: git.rows });
 
   const loading =
     repos === undefined ||
@@ -144,7 +144,6 @@ function ProjectTab({
   );
 }
 
-const EMPTY_REPO = { owner: "", name: "" };
 
 function Screen({ title, onBack, headerRight, children }: { title: string; onBack: () => void; headerRight?: ReactNode; children: ReactNode }) {
   return (

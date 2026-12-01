@@ -65,7 +65,7 @@ export function ProjectTasks({
   const repos = useQuery(api.githubRepos.list, {});
   const notesByTask = useProjectTaskNotes(project._id);
   const archivedTasks = useQuery(api.agentTasks.listByProject, { projectId: project._id, archived: true });
-  const actions = useQuickTaskActions({ repo, users, projects });
+  const actions = useQuickTaskActions({ repos: [repo], users, projects });
   const [toggled, toggle] = toggledProjectTaskStatuses.useSet("all");
   const sections = tasks === undefined ? [] : projectTaskStatusSections(tasks, failedTaskIds, archivedTasks ?? []);
 

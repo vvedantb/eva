@@ -11,7 +11,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
-import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
+import { usePerAppRows } from "@eva/shared/appFilter";
 import type { TaskPlacement } from "./taskPlacement";
 import { TaskCardMenuItems } from "./_components/TaskCardMenuItems";
 import { useTaskMenu } from "./_components/useTaskMenu";

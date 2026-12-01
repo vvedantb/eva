@@ -18,6 +18,7 @@
     "./agentGoal": "./src/agentGoal.ts",
     "./projectProgress": "./src/projectProgress.ts",
     "./quickTaskFilters": "./src/quickTaskFilters.ts",
+    "./appFilter": "./src/appFilter.ts",
     "./pagedColumns": "./src/pagedColumns.ts",
     "./queryCache": "./src/queryCache.ts",
     "./quickTaskColumns": "./src/quickTaskColumns.ts",

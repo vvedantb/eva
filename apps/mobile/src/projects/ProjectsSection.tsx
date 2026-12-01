@@ -1,4 +1,5 @@
-import { api } from "@eva/backend";
+import { api, type Id } from "@eva/backend";
+import { usePerAppRows } from "@eva/shared/appFilter";
 import {
   PROJECT_LIST_DEFAULTS,
   PROJECT_SORT_FIELDS,
@@ -27,11 +28,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
 import { ProjectRow } from "@/projects/ProjectRow";
 import { useProjectActions } from "@/projects/useProjectActions";
-import { useProjectListStatuses } from "@/projects/useProjectStatus";
 import { CardGap, FoldFooter, FoldHeader } from "@/ui/FoldHeader";
 import { FilterChipsBar } from "@/ui/FilterChipsBar";
 import { persistedIdSet } from "@/storage/persistedStore";
-import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
+import { AppSection, appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
@@ -41,22 +41,22 @@ const STAGE_LIST_DEFAULTS: StageListFilters = { ...PROJECT_LIST_DEFAULTS, hidden
 
 const toggledProjectPhases = persistedIdSet("projectPhasesToggled");
 
-type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
+type ProjectStatusRow = FunctionReturnType<typeof api.projects.listStatusesForRepo>[number];
+type ProjectListRow = FunctionReturnType<typeof api.projects.list>[number];
 
-/** The Projects repo (`useRepoParam`), and the new-project screen on it. */
+/** The new-project screen, on the app the filter picked (else the screen's own pick), as the web "New Project". */
 export function useProjectRepo() {
   const router = useRouter();
-  const { repos, repo, setRepo } = useRepoParam();
+  const { selected } = useAppFilter();
   return {
-    repos,
-    repo,
-    setRepo,
-    openNew: () => router.push(repo ? { pathname: "/project/new", params: { repoId: repo._id } } : "/project/new"),
+    openNew: () => router.push(selected ? { pathname: "/project/new", params: { repoId: selected._id } } : "/project/new"),
   };
 }
 
 /**
- * The web Projects list view at phone width, for one repo: the repo picker,
+ * The web Projects list view at phone width, for one app or all (the app
+ * filter, as the web; the per-app lists join, and on "All apps" each card
+ * names its app): the app picker,
  * the toolbar (search and the Options sheet: sort and stages, the web
  * `ProjectsClient` toolbar) and its "Filtered by" chips, then a collapsible
  * section per shown derived stage (`projectStatus`: To Do, In Progress,
@@ -68,31 +68,32 @@ export function useProjectRepo() {
  * bulk bar.
  */
 export function ProjectsSection() {
-  const { repos, repo, setRepo } = useProjectRepo();
-  if (repos === undefined) return <ProjectPlaceholders />;
-  if (!repo) {
-    return <EmptyState icon={IconLayoutKanban} title="No repos" description="Connect a repo on the web. It shows up here." />;
-  }
   return (
-    <View className="flex-1">
-      <View className="px-4">
-        <RepoPicker repos={repos} value={repo} onChange={setRepo} />
-      </View>
-      <ProjectList key={repo._id} repo={repo} />
-    </View>
+    <AppSection icon={IconLayoutKanban} placeholder={<ProjectPlaceholders />}>
+      {(filter) => <ProjectList repos={filter.repos ?? []} repoIds={appIds(filter.apps)} appOf={filter.showApp ? filter.appOf : undefined} />}
+    </AppSection>
   );
 }
 
-function ProjectList({ repo }: { repo: Repo }) {
+function ProjectList({
+  repos,
+  repoIds,
+  appOf,
+}: {
+  repos: App[];
+  repoIds: Id<"githubRepos">[];
+  appOf?: (repoId: string) => App | undefined;
+}) {
   const { openNew } = useProjectRepo();
   const scheme = useScheme();
-  const projects = useQuery(api.projects.list, { repoId: repo._id });
-  const statuses = useProjectListStatuses(repo._id);
+  const projects = usePerAppRows<ProjectListRow>(api.projects.list, "projects", repoIds);
+  const statusRows = usePerAppRows<ProjectStatusRow>(api.projects.listStatusesForRepo, "project-statuses", repoIds);
+  const statuses = statusRows === undefined ? undefined : new Map(statusRows.map((row) => [String(row.projectId), row]));
   const stageOf = (projectId: string): ProjectStage => statuses?.get(projectId)?.stage ?? "todo";
   const users = useQuery(api.users.listAll, {});
   const [filters, setFilters] = useState<StageListFilters>(STAGE_LIST_DEFAULTS);
   const [toggled, toggle] = toggledProjectPhases.useSet("all");
-  const actions = useProjectActions({ repo, users });
+  const actions = useProjectActions({ repos, users });
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
 
@@ -178,6 +179,7 @@ function ProjectList({ repo }: { repo: Repo }) {
               project={project}
               status={statuses?.get(project._id)}
               users={users}
+              app={appOf?.(project.repoId)}
               onLongPress={() => actions.openSheet(project)}
             />
           )}
