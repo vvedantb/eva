@@ -1,6 +1,9 @@
 import type { DeckSlide } from "./types";
 import { AnnualParked } from "./annual/g01-parked";
 import { AnnualPhoneApp } from "./annual/g15-phone-app";
+import { AnnualAroundChat } from "./annual/b04-around-chat";
+import { AnnualAve } from "./annual/c09-ave";
+import { AnnualCoordinator } from "./annual/c10-coordinator";
 import { AnnualChecks } from "./annual/g02-checks";
 import { AnnualSkills } from "./annual/g03-skills";
 import { AnnualFeedback } from "./annual/g04-feedback";
@@ -119,6 +122,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 3,
   },
   {
+    id: "annual-b04-around-chat",
+    title: "Everything around the chat",
+    Component: AnnualAroundChat,
+    steps: 2,
+  },
+  {
     id: "a03-numbers",
     title: "What the year has produced",
     Component: AnnualNumbers,
@@ -171,6 +180,18 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     title: "Other tools can drive Eva",
     Component: AnnualMcp,
     steps: 4,
+  },
+  {
+    id: "annual-c09-ave",
+    title: "Manager Ave: one chat runs the rest",
+    Component: AnnualAve,
+    steps: 3,
+  },
+  {
+    id: "annual-c10-coordinator",
+    title: "Projects: many agents, one coordinator",
+    Component: AnnualCoordinator,
+    steps: 3,
   },
   {
     id: "07-sandbox",

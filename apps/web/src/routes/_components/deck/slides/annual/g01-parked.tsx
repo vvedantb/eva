@@ -23,8 +23,8 @@ const PARKED: readonly Parked[] = [
     icon: <IconSwords size={26} stroke={1.6} className="text-white/80" />,
     name: "Testing Arena",
     what: [
-      "One agent tries to break the interface",
-      "One agent examines the code for issues",
+      "Code: the doc is the spec, issues become tasks",
+      "Browser: an agent runs scenarios on every PR",
     ],
     learnt: "Needs heavy AI usage. Revisit when there is spare usage",
   },

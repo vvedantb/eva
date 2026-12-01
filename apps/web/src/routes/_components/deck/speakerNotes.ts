@@ -480,8 +480,7 @@ These are the four things for next year.
 → Automate the release is the one lighting up: marking work ready should be the last human step, like it already is for Eva itself.
 Guard the irreversible, so attention goes on data, permissions and anything that's hard to undo.
 Software that fits us, tools shaped around how we work, not the other way round.
-And many agents, one coordinator, which I've literally just started planning: each thread gets its own agent, branch and workspace, and the main chat becomes the coordinator.
-The hard bits are the merge order, keeping cost down when five threads means five workspaces, and stopping the main chat drowning in updates.
+And the end goal for Eva is mission control: you define the output, the agent builds it, it goes into production, and it runs 24/7, with automated checks, events when something errors, and automated fixes getting shipped.
 None of these are dated commitments, they're the direction.
 → So the question stops being how fast can we build it, and becomes how fast can we decide.`,
 
@@ -540,7 +539,9 @@ Bee answers during the meeting, from your own notes and the web.
 Same idea as Simple Mode: take the machinery away, keep the answer.`,
 
   "annual-g01-parked": `And the same goes for features: some got built, then parked.
-→ Testing Arena: one agent tried to break the interface, and another examined the code for issues.
+→ Testing Arena tested a change two ways, both from a doc.
+The code side read the doc as the spec and returned a ranked list of issues in the codebase, which you could turn straight into tasks or a fix PR.
+The browser side drafted plain-English scenarios from the doc, then an agent ran each one in a real browser against the dev server, with pass or fail, notes and a screenshot, and it could run on every pull request as a GitHub check.
 It needed heavy AI usage, so it wasn't feasible at the time, and it can be looked at again when there's spare usage.
 → Documents: one place in Eva for PRDs and other docs, kept beside the work.
 That one needs more work before it pays off.
@@ -738,6 +739,14 @@ And it's fenced, so an old turn can't come back and write over the one that repl
 → So now interrupted doesn't mean lost.
 But things still go wrong sometimes, so the question's what you see when they do.`,
 
+  "annual-b04-around-chat": `And around the chat itself, a lot of smaller things added up.
+→ Subagents open as their own threads, so you can see what each one did.
+When an agent needs a secret, it asks in the chat, and the value's saved encrypted and never shown in the conversation.
+Voice dictation cleans out fillers and self-corrections before it lands in the composer, and Cmd+S stashes a draft so you can come back to it.
+→ Artifacts are live dashboards hosted inside Eva, and they can keep their own state.
+Every workspace has a terminal, editor and desktop, plus custom tabs for anything else on a port, like Supabase Studio.
+And the Inbox opens on what needs you: questions, reviews and triage.`,
+
   "annual-c01-providers": `So the first big decision on Eva was not to depend on one AI supplier.
 If one put its prices up, fell behind or went down, I didn't want us stuck.
 On screen is every model in the picker, grouped by provider: Claude, Codex, OpenCode and Cursor.
@@ -770,6 +779,20 @@ The point is the agent should be able to do everything a human can, so we don't 
 → And that's what I realised building it: a model is only as good as the environment it's in.
 If the environment doesn't give it access to everything you and the rest of the company can reach, you're handicapping it down to its core abilities.`,
 
+
+  "annual-c09-ave": `So once everything in Eva was a tool, I built an agent that uses them all: Manager Ave.
+→ You tell Ave what you want, and it starts sessions and quick tasks in any repo, watches them, passes results between them and reports back in one chat.
+→ Early on, when I asked it to spin up a session, it started grepping the code and doing the work itself, cos its instructions were wrong, so I made it supervise only, never write code.
+It also used to run in its own sandbox, which is where its stalled turns came from, so I moved it onto the server with no sandbox at all.
+And now it suggests the next step after work finishes, and guides new users through Eva.
+→ So you talk to one agent, not ten tabs.`,
+
+  "annual-c10-coordinator": `So big work doesn't fit in one session or one quick task, and that's what projects are for now.
+→ A project opens on a coordinator chat: it plans the work and proposes tasks in batches, and one Approve starts them.
+Each task runs on its own, with its own sandbox, branch and pull request, all in parallel.
+→ Feedback goes to the coordinator too: it groups items by area and sends each one to an open task that already covers it, instead of starting a new one, and the coordinator never edits code itself.
+→ So you can see what's launched, what's running and what's left, and the Inbox opens on only what needs you.
+This went in in the last week of November.`,
 
   "annual-c07-sandbox-economics": `So one workspace per job meant the sandbox bill went up, so I looked into where the usage was going.
 → While the work's going, its snapshot never expires, and we only keep the latest one.

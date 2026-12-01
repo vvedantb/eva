@@ -14,7 +14,7 @@ const LABEL = "text-sm font-semibold tracking-[0.14em] text-white/45 uppercase";
  * GitHub Releases workflow lands on 8 November, the phone UI matching the web
  * on 10 November (#1185) and the first commit tagged [release] on 12 November.
  */
-const MILESTONES: readonly { date: string; text: string }[] = [
+export const MILESTONES: readonly { date: string; text: string }[] = [
   { date: "Day 1", text: "First commit" },
   { date: "Day 2", text: "Android builds ship from GitHub" },
   { date: "Day 4", text: "Looks like the web app, light and dark" },
@@ -22,7 +22,7 @@ const MILESTONES: readonly { date: string; text: string }[] = [
 ];
 
 /** `apps/mobile` on 30 November 2026: .ts and .tsx files outside node_modules. */
-const SOURCE_FILES = "144";
+export const SOURCE_FILES = "144";
 const SOURCE_LINES = "24,162";
 
 export function AnnualPhoneApp() {

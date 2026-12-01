@@ -15,7 +15,7 @@ import type { Drop } from "./d04-frontend-perf";
  * The oxlint run time is one local run of `oxlint .` in apps/web on
  * 30 November 2026; no ESLint timing exists to compare it with.
  */
-const DROPS: readonly Drop[] = [
+export const DROPS: readonly Drop[] = [
   {
     label: "Type check, web app",
     before: 9.1,

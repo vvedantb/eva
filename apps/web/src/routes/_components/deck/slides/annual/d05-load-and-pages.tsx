@@ -7,7 +7,7 @@ import type { Drop } from "./d04-frontend-perf";
  * (local production build, 40 ms latency, 2x CPU throttle, median of 7 runs)
  * and paged-quick-tasks-and-today.md (load test at 100x, 3,000 tasks).
  */
-const DROPS: readonly Drop[] = [
+export const DROPS: readonly Drop[] = [
   {
     label: "Refresh, first paint",
     before: 1220,
