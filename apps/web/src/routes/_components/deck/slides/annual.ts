@@ -8,7 +8,6 @@ import { AnnualToday } from "./annual/g05-today";
 import { AnnualUnderstanding } from "./annual/g06-understanding";
 import { AnnualLiveData } from "./annual/g07-live-data";
 import { AnnualJudgement } from "./annual/g08-judgement";
-import { AnnualCatching } from "./annual/g09-catching";
 import { AnnualRepos } from "./annual/g10-repos";
 import { AnnualConfigurable } from "./annual/g11-configurable";
 import { AnnualCarePulseCleanup } from "./annual/g13-carepulse-cleanup";
@@ -328,12 +327,6 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     title: "Two lessons, one direction",
     Component: AnnualLessons,
     steps: 2,
-  },
-  {
-    id: "annual-g09-catching",
-    title: "Catching the AI",
-    Component: AnnualCatching,
-    steps: 4,
   },
   {
     id: "annual-e03-patch-packages",

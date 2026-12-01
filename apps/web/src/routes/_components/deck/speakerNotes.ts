@@ -587,15 +587,6 @@ The Google code's still there so we can swap provider if we need to, and it ship
 → The AI never raised either problem on its own, cost and rate limits only came up cos I put them in the brief and kept pushing.
 So it's still up to a person to think through these edge cases and make the call.`,
 
-  "annual-g09-catching": `So a lot of my job now is asking the AI the question it didn't ask itself, and these three are in my own words from the chats.
-→ In October, a production database error on CarePulse: the AI wanted to change how connections are shared, and I asked if that was really right, cos Prisma's own example did what we already had.
-It admitted it had no evidence, and the next question found the real cause: about 22 database calls for every page view.
-→ On Eva, I asked, honestly, had our tests ever stopped a regression.
-Hundreds of test files had never run in CI at all, so we deleted the fake ones, 21,708 lines, kept the real testing, and the CI check went from 83.6 seconds to 16.6.
-→ Home care tiers on CarePulse, where the AI said no backend change was needed.
-I asked whether it actually saved in the backend or was just the frontend, and had it tested against staging before I believed it.
-→ So the right question is still the human's job.`,
-
   "annual-g10-repos": `So Eva wasn't just used to build Eva.
 → Every codebase we work on was set up in it: Eva itself, CarePulse v3, CarePulse v2, eProcurement, and the cost model.
 So anyone can open a session or a quick task on any of them, and the setup's already done.`,
