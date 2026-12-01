@@ -304,11 +304,6 @@ function VirtualKanbanColumn<T extends BaseTask>({
 
 const NEAR_VIEW_PX = 64;
 
-/**
- * Calls `onNear` once `column` comes within `NEAR_VIEW_PX` of the board's
- * visible area. A board scrolls sideways; a column off to the side renders
- * its header and count but not its cards until the user scrolls to it.
- */
 function watchUntilNearView(column: HTMLElement, onNear: () => void) {
   const observer = new IntersectionObserver(
     (entries) => {

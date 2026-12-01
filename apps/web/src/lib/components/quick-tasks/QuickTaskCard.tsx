@@ -70,7 +70,6 @@ interface QuickTaskCardProps {
   isSelected?: boolean;
   isActive?: boolean;
   onToggleSelect?: (event: { shiftKey: boolean }) => void;
-  /** Opens the board's task menu under the card's "…" button (`useBoardTaskMenu`). */
   onOpenMenu?: (button: HTMLElement) => void;
   repoId?: Id<"githubRepos">;
   isAgentActive?: boolean;

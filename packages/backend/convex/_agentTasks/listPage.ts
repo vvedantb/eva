@@ -48,11 +48,6 @@ const filterArgs = {
 const MAX_REPOS = 100;
 const MAX_ROWS_READ = 2000;
 
-/**
- * How much of a task's description a board row carries: the card's hover
- * preview clamps to three lines. Descriptions are about half of a task's
- * bytes; the task page reads the full text.
- */
 const DESCRIPTION_PREVIEW_CHARS = 280;
 
 const { description: _description, ...pageRowFields } =

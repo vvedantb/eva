@@ -1,12 +1,13 @@
 import { useQueryState } from "nuqs";
 import { useLocalStorage } from "usehooks-ts";
-import { z } from "zod";
 import { appOverrideParser } from "@/lib/search-params";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
-export const ALL_APPS = "all";
-
-const APP_FILTER_STORAGE_KEY = "eva:app-filter:v1";
+import {
+  ALL_APPS,
+  APP_FILTER_STORAGE_KEY,
+  savedAppFilterValue,
+} from "@/lib/appFilterStorage";
 
 /**
  * The app filter shared by every cross-app page (Projects, Stats, Today):
@@ -40,20 +41,10 @@ export function appFilterApps<Repo extends { _id: string }>(
   };
 }
 
-const savedValue = z.string().catch(ALL_APPS);
-
 /**
  * The filter value a page will open with, read outside React (a route
  * prefetch): the `?app=` override, else the saved choice.
  */
 export function initialAppFilterValue(searchStr: string): string {
-  const override = new URLSearchParams(searchStr).get("app");
-  if (override) return override;
-  const raw = localStorage.getItem(APP_FILTER_STORAGE_KEY);
-  if (raw === null) return ALL_APPS;
-  try {
-    return savedValue.parse(JSON.parse(raw));
-  } catch {
-    return ALL_APPS;
-  }
+  return new URLSearchParams(searchStr).get("app") || savedAppFilterValue();
 }

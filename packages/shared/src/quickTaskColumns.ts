@@ -14,11 +14,6 @@ export type QuickTaskColumnCount = FunctionReturnType<typeof api.agentTasks.coun
 
 const QUICK_TASK_PAGE_SIZE = 30;
 
-/**
- * A status column's query args under the list's filters, or null for a
- * hidden status or before the apps load. One builder for the page hook and
- * the route prefetch, so both subscribe to the same queries.
- */
 function quickTaskColumnArgs(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
   const queryFilters = { ...quickTaskQueryFilters(filters), now: quickTaskQueryNow(filters.timeRange) };
   const shown = new Set<DisplayTaskStatus>(filters.statuses);

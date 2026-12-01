@@ -41,10 +41,6 @@ export async function prefetchRepo(params: { owner: string; repo: string }) {
   });
 }
 
-/**
- * The apps a cross-app page (`/projects`, `/quick-tasks`) will show, read
- * the way `useAppFilter` reads them, or null before Convex is authenticated.
- */
 async function prefetchApps(searchStr: string) {
   if (!convexAuthenticated) return null;
   const repos = await convex.query(api.githubRepos.list, {});
@@ -52,7 +48,7 @@ async function prefetchApps(searchStr: string) {
 }
 
 /** Warms the Projects page: the people list and each app's projects and their statuses. */
-export async function prefetchProjects(searchStr: string) {
+export async function prefetchAllAppsProjects(searchStr: string) {
   const apps = await prefetchApps(searchStr);
   if (apps === null) return;
   prewarm(api.users.listAll, {});
@@ -67,7 +63,7 @@ export async function prefetchProjects(searchStr: string) {
  * and, when the link carries no filters, each column's first page and count
  * (`quickTaskFirstQueries`) under the default filters.
  */
-export async function prefetchQuickTasks(searchStr: string) {
+export async function prefetchAllAppsQuickTasks(searchStr: string) {
   const apps = await prefetchApps(searchStr);
   if (apps === null) return;
   prewarm(api.users.listAll, {});
