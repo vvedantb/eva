@@ -192,6 +192,4 @@ export function formatBucketLabel(
 }
 
 /** Share of `total` as a whole-number percentage, 0 when there is no total. */
-export function sharePercent(part: number, total: number): number {
-  return total > 0 ? Math.round((part / total) * 100) : 0;
-}
+export { sharePercent } from "@eva/shared/usageFormat";

@@ -37,6 +37,7 @@ import {
   IconTrash,
   IconX,
 } from "@tabler/icons-react";
+import { groupEnvVars, nextSandboxScope } from "@eva/shared/envVars";
 import { EnvVarProviderSlots } from "@/lib/components/EnvVarProviderSlots";
 import { parseEnvVars } from "./_utils/parseEnvVars";
 import {
@@ -60,14 +61,6 @@ export interface EnvVar {
   seedOnly?: boolean;
 }
 
-function nextSandboxScope(v: EnvVar): {
-  sandboxExclude: boolean;
-  seedOnly: boolean;
-} {
-  if (!v.sandboxExclude) return { sandboxExclude: true, seedOnly: true };
-  if (v.seedOnly) return { sandboxExclude: true, seedOnly: false };
-  return { sandboxExclude: false, seedOnly: false };
-}
 
 interface EnvVarsTableProps {
   vars: EnvVar[] | undefined;
@@ -274,15 +267,11 @@ export function EnvVarsTable({
   const infraSlots = filterSlotsForScope(INFRA_ENV_VARS, scope);
   const convexSlots = filterSlotsForScope(CONVEX_ENV_VARS, scope);
   const freeformVars = vars?.filter((v) => !SLOT_ENV_VAR_KEYS.has(v.key));
-  const sandboxVars = (
-    freeformVars?.filter((v) => !v.sandboxExclude) ?? []
-  ).sort((a, b) => a.key.localeCompare(b.key));
-  const seedOnlyVars = (freeformVars?.filter((v) => v.seedOnly) ?? []).sort(
-    (a, b) => a.key.localeCompare(b.key),
-  );
-  const excludedVars = (
-    freeformVars?.filter((v) => v.sandboxExclude && !v.seedOnly) ?? []
-  ).sort((a, b) => a.key.localeCompare(b.key));
+  const {
+    sandbox: sandboxVars,
+    seed: seedOnlyVars,
+    excluded: excludedVars,
+  } = groupEnvVars(freeformVars ?? []);
   const showTable =
     (freeformVars && freeformVars.length > 0) || addingTo === "sandbox";
 
