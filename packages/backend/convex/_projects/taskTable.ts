@@ -100,15 +100,22 @@ async function taskRow(
 
 /**
  * The project's task rows in `taskNumber` order. With `userId`, a task in a
- * repo that user cannot open is a locked row.
+ * repo that user cannot open is a locked row. With `include`, only the tasks
+ * it keeps get a row, so a caller that needs a few rows skips the facts of
+ * the rest.
  */
 export async function loadProjectTaskRows(
   db: DatabaseReader,
   project: Doc<"projects">,
   userId: Id<"users"> | undefined,
+  include?: (task: Doc<"agentTasks">) => Promise<boolean>,
 ): Promise<ProjectTaskRow[]> {
   const [tasks, context, coordinator] = await Promise.all([
-    listProjectTasks(db, project._id),
+    listProjectTasks(db, project._id).then(async (all) => {
+      if (!include) return all;
+      const kept = await Promise.all(all.map(include));
+      return all.filter((_, index) => kept[index]);
+    }),
     loadProjectFactsContext(db, project, Date.now()),
     db
       .query("sessions")
