@@ -881,12 +881,12 @@ describe("mobile api", () => {
   test("sessionMenuActions lists the web row menu in its order and groups, per list and view", () => {
     const pr = { branchName: "eva/login", prUrl: "https://github.com/vvedantb/eva/pull/1" };
     expect(sessionMenuActions({ archived: false, simpleView: false, ...pr })).toEqual([
-      ["rename", "regenerateTitle", "copyTitle", "copyLink", "copyBranchName"],
+      ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
       ["openPr", "sendForReview"],
       ["archive"],
     ]);
     expect(sessionMenuActions({ archived: false, simpleView: false, ...pr, prState: "open", hasUnpushedWork: true })).toEqual([
-      ["rename", "regenerateTitle", "copyTitle", "copyLink", "copyBranchName"],
+      ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
       ["commitPush", "openPr"],
       ["archive"],
     ]);
@@ -896,7 +896,7 @@ describe("mobile api", () => {
       ["unarchive"],
     ]);
     expect(sessionMenuActions({ archived: false, simpleView: true, ...pr })).toEqual([
-      ["rename", "regenerateTitle", "copyTitle", "copyLink"],
+      ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink"],
       ["archive"],
     ]);
     expect(sessionMenuActions({ archived: true, simpleView: true, inGroup: true })).toEqual([

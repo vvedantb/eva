@@ -23,8 +23,9 @@ import { useScheme } from "@/ui/theme";
  * step through the matches. Each match brings its message to the top of
  * the inverted list (`scrollToIndex`, which reaches rows the list has not
  * drawn yet), and `onActiveChange` names that message so its row can show it
- * is the one. It searches the loaded messages; older pages load as the reader
- * scrolls up, as the transcript does. It owns the query, so a keystroke
+ * is the one. As the web, a query also loads older history down to its oldest
+ * match (`onQueryChange`, the transcript's `reachSearch`), so the count covers
+ * the whole chat. It owns the query, so a keystroke
  * redraws the bar, not the transcript. Render it inside `Conversation`.
  */
 export function ThreadFindBar({
@@ -32,11 +33,13 @@ export function ThreadFindBar({
   rowIndex,
   onActiveChange,
   onClose,
+  onQueryChange,
 }: {
   documents: readonly ThreadFindDocument[];
   rowIndex: (messageId: string) => number;
   onActiveChange: (messageId: string | null) => void;
   onClose: () => void;
+  onQueryChange?: (query: string) => void;
 }) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
@@ -81,6 +84,7 @@ export function ThreadFindBar({
         onChange={(next) => {
           setQuery(next);
           setActiveIndex(0);
+          onQueryChange?.(normalizeFindQuery(next));
           jumpTo(findThreadMatches(documents, next), 0);
         }}
         label="Find in thread"
@@ -106,7 +110,14 @@ export function ThreadFindBar({
           <FindButton icon={IconChevronDown} label="Next match" disabled={matchCount === 0} onPress={() => step("next")} />
         </>
       ) : null}
-      <FindButton icon={IconX} label="Close find" onPress={onClose} />
+      <FindButton
+        icon={IconX}
+        label="Close find"
+        onPress={() => {
+          onQueryChange?.("");
+          onClose();
+        }}
+      />
     </View>
   );
 }

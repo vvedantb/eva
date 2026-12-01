@@ -50,6 +50,8 @@ export function sessionActionTarget({ session, repo, inGroup }: SessionRow): Ses
     prState: session.prState,
     repoId: repo._id,
     inGroup,
+    sandboxId: session.sandboxId,
+    isExecuting: session.isExecuting,
   };
 }
 

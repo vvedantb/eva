@@ -176,6 +176,7 @@ export {
 export {
   canSendSessionForReview,
   sessionCountLabel,
+  sessionForkBlockedReason,
   sessionMenuActions,
   type SessionMenuAction,
 } from "./sessionMenu";

@@ -1,6 +1,6 @@
 import type { Id } from "@eva/backend";
 import { api } from "@eva/backend";
-import { isTitleRegenerating } from "@eva/shared";
+import { isTitleRegenerating, sessionForkBlockedReason } from "@eva/shared";
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -109,12 +109,7 @@ export function SessionMenuItems({
   const branchName = simpleView ? undefined : session.branchName;
   const prUrl = simpleView ? undefined : session.prUrl;
   const prs = useOwnerPullRequests({ kind: "session", sessionId: session._id });
-  const forkBlockedReason =
-    session.sandboxId === undefined
-      ? "No sandbox"
-      : session.isExecuting === true
-        ? "Agent working"
-        : null;
+  const forkBlockedReason = sessionForkBlockedReason(session);
 
   const showOpenPr = prs.length === 0 && prUrl !== undefined;
   const showSendForReview = onSendForReview !== undefined && !simpleView;
