@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useQueries, type PaginatedQueryArgs, type PaginatedQueryItem, type PaginatedQueryReference, type RequestForQueries } from "convex/react";
+import type { PaginatedQueryArgs, PaginatedQueryItem, PaginatedQueryReference, RequestForQueries } from "convex/react";
+import { useQueries } from "convex-helpers/react/cache/hooks";
 import { getFunctionName, type PaginationResult } from "convex/server";
 import type { Value } from "convex/values";
 
@@ -37,7 +38,9 @@ type ColumnPages = { argsKey: string; ends: string[] };
  * the previous one's end (`endCursor`), so pages keep tiling the list while
  * rows move. Args that change start the column over. A column whose loaded
  * rows are fewer than a page (a sparse filter ended its read early) asks for
- * the next page on its own.
+ * the next page on its own. Pinning gives a loaded page new args, so until
+ * the pinned read arrives the page keeps its last result instead of going
+ * back to loading (which would blank the board and replay its entry motion).
  */
 export function usePagedColumns<Query extends PaginatedQueryReference, Column extends string>(
   query: Query,
@@ -46,6 +49,7 @@ export function usePagedColumns<Query extends PaginatedQueryReference, Column ex
   pageSize: number,
 ): (column: string) => PagedColumn<PaginatedQueryItem<Query>> {
   const [pagesByColumn, setPagesByColumn] = useState<Partial<Record<Column, ColumnPages>>>({});
+  const [lastPages, setLastPages] = useState<Record<string, PaginationResult<PaginatedQueryItem<Query>>>>({});
   const plans = columns.map((column) => {
     const args = argsFor(column);
     const argsKey = args === null ? "" : JSON.stringify(args);
@@ -74,8 +78,16 @@ export function usePagedColumns<Query extends PaginatedQueryReference, Column ex
 
   const byColumn = new Map<string, PagedColumn<PaginatedQueryItem<Query>>>();
   const growing: Array<{ column: Column; pages: ColumnPages }> = [];
+  const nextLastPages: Record<string, PaginationResult<PaginatedQueryItem<Query>>> = {};
   for (const plan of plans) {
-    const pages = plan.args === null ? [] : plan.ends.map((_, i) => results[`${plan.column}:${i}`]).concat(results[`${plan.column}:${plan.ends.length}`]);
+    const pageCount = plan.args === null ? 0 : plan.ends.length + 1;
+    const pages = Array.from({ length: pageCount }, (_, i) => {
+      const lastKey = `${plan.column}:${plan.argsKey}:${i}`;
+      const fresh = results[`${plan.column}:${i}`];
+      const page = fresh === undefined ? lastPages[lastKey] : fresh;
+      if (page !== undefined && !(page instanceof Error)) nextLastPages[lastKey] = page;
+      return page;
+    });
     const rows: Array<PaginatedQueryItem<Query>> = [];
     let last: PaginationResult<PaginatedQueryItem<Query>> | undefined;
     for (const page of pages) {
@@ -97,6 +109,10 @@ export function usePagedColumns<Query extends PaginatedQueryReference, Column ex
         if (next !== null) setPagesByColumn((prev) => ({ ...prev, [plan.column]: next }));
       },
     });
+  }
+  const lastKeys = Object.keys(nextLastPages);
+  if (lastKeys.length !== Object.keys(lastPages).length || lastKeys.some((key) => lastPages[key] !== nextLastPages[key])) {
+    setLastPages(nextLastPages);
   }
   if (growing.length > 0) {
     setPagesByColumn((prev) => {

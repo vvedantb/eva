@@ -37,7 +37,7 @@ import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { entityPathSegment } from "@/lib/numId";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
-import { encodeRepoParam, repoHref } from "@/lib/utils/repoUrl";
+import { repoHref } from "@/lib/utils/repoUrl";
 import { QuickTasksToolbar } from "@/routes/_repo/$owner/$repo/quick-tasks/_components/QuickTasksToolbar";
 import {
   QuickTasksBulkBar,
@@ -58,11 +58,7 @@ type Selection = ReturnType<typeof useListSelection<Task["_id"]>>;
 
 function AppScope({ app, children }: { app: RepoWithLogo; children: ReactNode }) {
   return (
-    <AppRepoScope
-      key={app._id}
-      owner={app.owner}
-      repoParam={encodeRepoParam(app.name, app.rootDirectory)}
-    >
+    <AppRepoScope key={app._id} app={app}>
       {children}
     </AppRepoScope>
   );
@@ -227,7 +223,7 @@ export function QuickTasksAllClient() {
                 className="flex min-w-0 flex-1 min-h-0"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 8 }}
+                exit={{ opacity: 0, transition: { duration: 0 } }}
                 transition={tokenTransition.base}
               >
                 <CenteredSpinner label="Loading quick tasks" />

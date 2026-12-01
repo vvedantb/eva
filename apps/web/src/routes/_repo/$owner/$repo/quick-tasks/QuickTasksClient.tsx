@@ -334,7 +334,7 @@ function RepoQuickTasksClient() {
                 className="flex min-w-0 flex-1 min-h-0"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 8 }}
+                exit={{ opacity: 0, transition: { duration: 0 } }}
                 transition={tokenTransition.base}
               >
                 <CenteredSpinner label="Loading quick tasks" />

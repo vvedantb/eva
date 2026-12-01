@@ -17,6 +17,7 @@
     "./projectProgress": "./src/projectProgress.ts",
     "./quickTaskFilters": "./src/quickTaskFilters.ts",
     "./pagedColumns": "./src/pagedColumns.ts",
+    "./queryCache": "./src/queryCache.ts",
     "./quickTaskColumns": "./src/quickTaskColumns.ts",
     "./standupTimeline": "./src/standupTimeline.ts",
     "./linearImport": "./src/linearImport.ts",

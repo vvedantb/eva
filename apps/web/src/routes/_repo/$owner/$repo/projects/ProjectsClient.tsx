@@ -9,7 +9,7 @@ import type { ProjectPlacement } from "@/lib/components/projects/projectPlacemen
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
 import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
 import { entityPathSegment } from "@/lib/numId";
-import { encodeRepoParam, repoHref } from "@/lib/utils/repoUrl";
+import { repoHref } from "@/lib/utils/repoUrl";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
   Button,
@@ -490,14 +490,7 @@ export function ProjectsClient() {
         </div>
       </PageWrapper>
       {isCreating && newProjectApp ? (
-        <AppRepoScope
-          key={newProjectApp._id}
-          owner={newProjectApp.owner}
-          repoParam={encodeRepoParam(
-            newProjectApp.name,
-            newProjectApp.rootDirectory,
-          )}
-        >
+        <AppRepoScope key={newProjectApp._id} app={newProjectApp}>
           <NewProjectModal
             isOpen
             onClose={() => {
