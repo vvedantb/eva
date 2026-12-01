@@ -8,6 +8,13 @@ import {
 } from "./taskMeta";
 
 /** The web toolbar order of the sort fields. */
+/**
+ * The most a quick-task column counts before it shows "99+"
+ * (`countQuickTasks`). Counting means reading rows, so a column stops at
+ * the first rows past this cap instead of reading every task.
+ */
+export const QUICK_TASK_COUNT_CAP = 99;
+
 export const QUICK_TASK_SORT_FIELDS = ["status", "updated", "lastRun", "created", "title", "priority"] as const;
 export type QuickTaskSortField = (typeof QUICK_TASK_SORT_FIELDS)[number];
 export const QUICK_TASK_SORT_DIRS = ["asc", "desc"] as const;

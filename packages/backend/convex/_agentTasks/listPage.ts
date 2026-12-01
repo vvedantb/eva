@@ -4,6 +4,7 @@ import { paginationOptsValidator, paginationResultValidator } from "convex/serve
 import type { PaginationOptions, PaginationResult } from "convex/server";
 import { mergedStream, stream } from "convex-helpers/server/stream";
 import {
+  QUICK_TASK_COUNT_CAP,
   QUICK_TASK_SORT_DIRS,
   QUICK_TASK_SORT_FIELDS,
   QUICK_TASK_TIME_RANGES,
@@ -16,7 +17,7 @@ import type { QueryCtx } from "../_generated/server";
 import schema from "../schema";
 import { authQuery, hasRepoAccess } from "../functions";
 import { literalUnion } from "../_validators/enums";
-import { LIST_LIMIT, WIDE_LIMIT } from "../_shared/readLimits";
+import { LIST_LIMIT } from "../_shared/readLimits";
 import { POINT_READ_LIMIT } from "../chatReads";
 import { agentTaskWithLastRunValidator, enrichTasksWithLastRun } from "./queries";
 import { taskRunFailure } from "./taskRunStatus";
@@ -46,7 +47,6 @@ const filterArgs = {
 
 const MAX_REPOS = 100;
 const MAX_ROWS_READ = 2000;
-const COUNT_LIMIT = WIDE_LIMIT;
 
 const quickTaskPageRowValidator = v.object({
   ...agentTaskWithLastRunValidator.fields,
@@ -229,31 +229,32 @@ export const listQuickTaskPage = authQuery({
 
 /**
  * How many tasks a status column holds under the same search and filters as
- * `listQuickTaskPage`. Reads at most `COUNT_LIMIT` tasks across the apps;
- * past that, `capped` is true and `count` is a lower bound.
+ * `listQuickTaskPage`, up to `QUICK_TASK_COUNT_CAP`: the column header shows
+ * "99+" past it. It reads the column's filtered stream only until one task
+ * past the cap, so a long column (Merged) costs ~100 reads, not every task.
+ * A sparse filter stops at `MAX_ROWS_READ` rows read; then `capped` is true
+ * and `count` is a lower bound.
  */
 export const countQuickTasks = authQuery({
   args: filterArgs,
   returns: v.object({ count: v.number(), capped: v.boolean() }),
   handler: async (ctx, args) => {
     const repoIds = await accessibleRepoIds(ctx, args.repoIds);
-    const now = args.now;
-    let count = 0;
-    let read = 0;
-    for (const repoId of repoIds) {
-      const tasks = await ctx.db
-        .query("agentTasks")
-        .withIndex("by_repo_status_archived_and_updatedAt", (q) =>
-          q.eq("repoId", repoId).eq("status", args.status).eq("archivedAt", undefined),
-        )
-        .order("desc")
-        .take(COUNT_LIMIT - read + 1);
-      const capped = read + tasks.length > COUNT_LIMIT;
-      const counted = capped ? tasks.slice(0, COUNT_LIMIT - read) : tasks;
-      count += counted.filter((task) => shows(task, args, now)).length;
-      read += counted.length;
-      if (capped) return { count, capped: true };
+    if (repoIds.length === 0) return { count: 0, capped: false };
+    const { page, isDone } = await columnStream(
+      ctx,
+      repoIds,
+      args,
+      { field: "updatedAt", order: "desc" },
+      args.now,
+    ).paginate({
+      numItems: QUICK_TASK_COUNT_CAP + 1,
+      cursor: null,
+      maximumRowsRead: MAX_ROWS_READ,
+    });
+    if (page.length > QUICK_TASK_COUNT_CAP) {
+      return { count: QUICK_TASK_COUNT_CAP, capped: true };
     }
-    return { count, capped: false };
+    return { count: page.length, capped: !isDone };
   },
 });

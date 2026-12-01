@@ -1,4 +1,8 @@
 import { useState } from "react";
+import {
+  quickTaskColumnSize,
+  quickTaskCountLabel,
+} from "@eva/shared/quickTaskColumns";
 import { Virtuoso } from "react-virtuoso";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, taskScheduledAt } from "@eva/backend";
@@ -155,7 +159,9 @@ export function QuickTasksListView({
             const items: Task[] = column.rows;
             const drafts = status === "todo" ? todoDrafts : [];
             const count = columns.count(status);
-            const shownCount = (count?.count ?? items.length) + drafts.length;
+            const countLabel = quickTaskCountLabel(
+              quickTaskColumnSize(count, items.length, drafts.length),
+            );
             const sectionIds = items.map((t) => t._id);
             const Icon = cfg.icon;
 
@@ -181,7 +187,7 @@ export function QuickTasksListView({
                             {cfg.label}
                           </span>
                           <span className="text-xs text-muted-foreground/60 tabular-nums">
-                            {count?.capped ? `${shownCount}+` : shownCount}
+                            {countLabel}
                           </span>
                         </button>
                       </CollapsibleTrigger>
