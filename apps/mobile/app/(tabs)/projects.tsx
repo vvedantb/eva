@@ -28,8 +28,9 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
  * panel) and Automations (the web Automations sidebar), switched by pills under the title (`?section=`)
  * or a sideways swipe on the content (`Pager`), as the Sessions tab. All
  * of them share the repo (`?repo=`). Today moved to the Inbox tab. The
- * title follows the section; Projects and Automations have a "+" (the web
- * "New Project" and the Automations Hub's "New"); the gear opens Settings.
+ * title follows the section; Projects, Documents and Automations have a "+"
+ * (the web "New Project", "New document" and the Automations Hub's "New");
+ * the gear opens Settings.
  */
 export default function ProjectsScreen() {
   const router = useRouter();
@@ -54,6 +55,13 @@ export default function ProjectsScreen() {
           <View className="flex-row items-center gap-2">
             {section.id === "projects" ? (
               <HeaderIconButton label="New project" onPress={openNew}>
+                <IconPlus size={18} color={foreground} />
+              </HeaderIconButton>
+            ) : section.id === "docs" ? (
+              <HeaderIconButton
+                label="New document"
+                onPress={() => router.push(repo ? { pathname: "/doc/new", params: { repo: repo._id } } : "/doc/new")}
+              >
                 <IconPlus size={18} color={foreground} />
               </HeaderIconButton>
             ) : section.id === "automations" ? (
