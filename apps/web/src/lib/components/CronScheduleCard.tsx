@@ -94,7 +94,7 @@ function CronPreview({
 }) {
   if (allowManual && schedule === "manual") {
     return (
-      <div className="mb-2 rounded-surface bg-muted/50 px-3 py-2 text-center">
+      <div className="mb-2 rounded-surface bg-surface-secondary/50 px-3 py-2 text-center">
         <p className="text-sm text-muted-foreground">Manual only</p>
       </div>
     );
@@ -106,7 +106,7 @@ function CronPreview({
 
   if (!result.valid) {
     return (
-      <div className="mb-2 rounded-surface bg-muted/50 px-3 py-2 text-center">
+      <div className="mb-2 rounded-surface bg-surface-secondary/50 px-3 py-2 text-center">
         <p className="text-sm text-muted-foreground">
           {result.partial
             ? "Type a cron expression..."
@@ -119,7 +119,7 @@ function CronPreview({
   const next = nextCronDate(schedule);
 
   return (
-    <div className="mb-2 rounded-surface bg-muted/50 px-3 py-2 text-center">
+    <div className="mb-2 rounded-surface bg-surface-secondary/50 px-3 py-2 text-center">
       <p className="text-lg font-medium">{result.text}</p>
       {next && <p className="text-2xs text-muted-foreground">next at {next}</p>}
     </div>
@@ -128,8 +128,8 @@ function CronPreview({
 
 function CronGuide() {
   return (
-    <div className="mt-3 rounded-surface border border-border bg-muted/40 overflow-hidden">
-      <div className="bg-muted/30 px-3 py-1.5">
+    <div className="mt-3 rounded-surface border border-border bg-surface-secondary/40 overflow-hidden">
+      <div className="bg-surface-secondary/30 px-3 py-1.5">
         <p className="text-2xs font-medium text-muted-foreground">
           Cron format reference
         </p>

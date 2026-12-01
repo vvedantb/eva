@@ -23,11 +23,11 @@ export function isTaskDetailTab(v: string): v is TaskDetailTab {
 
 /**
  * Segmented-tab styling, still used by the marketing landing mock
- * (`LandingTaskDetailMock`). `tabs-segmented` (globals.css) drives the trough +
- * active-pill fills; inactive labels use muted-foreground so they read dimmed.
+ * (`LandingTaskDetailMock`). `variant="segmented"` on the TabsList draws the trough +
+ * active pill; inactive labels use muted-foreground so they read dimmed.
  */
 export const TASK_DETAIL_TAB_LIST_CLASS =
-  "sticky top-0 z-10 h-auto w-fit gap-0.5 p-1 shadow-none tabs-segmented";
+  "sticky top-0 z-10 h-auto w-fit gap-0.5 p-1 shadow-none";
 
 export const TASK_DETAIL_TAB_TRIGGER_CLASS =
-  "gap-1 px-3 py-1.5 text-xs font-medium sm:gap-1.5 sm:text-sm transition-[color,background-color] data-[state=active]:text-foreground data-[state=inactive]:bg-transparent data-[state=inactive]:text-muted-foreground data-[state=inactive]:hover:bg-muted data-[state=inactive]:hover:text-foreground";
+  "gap-1 px-3 py-1.5 text-xs font-medium sm:gap-1.5 sm:text-sm transition-[color,background-color] data-[state=active]:text-foreground data-[state=inactive]:bg-transparent data-[state=inactive]:text-muted-foreground data-[state=inactive]:hover:bg-surface-secondary data-[state=inactive]:hover:text-foreground";

@@ -16,21 +16,30 @@ const NO_SKILLS: readonly MentionItem[] = [];
  * - The web `SkillSuggestionChips` (`useSkillSuggestions`): one chip per
  *   skill Eva suggests for the draft, `/label` (the kit chip has no icon for
  *   the web sparkles). A tap adds the same `/skill` pick the `/` picker would.
+ * - The web composer prediction (`useComposerPrediction`): the likely next
+ *   message, where the web shows ghost text; a tap puts it in the composer.
  */
 export function ComposerSuggestions({
   onPaste,
   skills = NO_SKILLS,
   onPickSkill,
+  prediction = null,
+  onUsePrediction,
 }: {
   onPaste: () => void;
   skills?: readonly MentionItem[];
   onPickSkill?: (item: MentionItem) => void;
+  prediction?: string | null;
+  onUsePrediction?: (text: string) => void;
 }) {
   const hasImage = useClipboardHasImage();
-  if (!hasImage && skills.length === 0) return null;
+  if (!hasImage && skills.length === 0 && prediction === null) return null;
   return (
     <Animated.View entering={CHIP_ENTER}>
       <Suggestions className="pb-2" contentContainerClassName="px-3">
+        {prediction !== null ? (
+          <Suggestion suggestion={prediction} onPress={() => onUsePrediction?.(prediction)} testID="prediction-chip" />
+        ) : null}
         {hasImage ? <Suggestion suggestion="Paste image" onPress={onPaste} testID="paste-image-chip" /> : null}
         {skills.map((skill) => (
           <Suggestion key={skill.id} suggestion={`Add /${skill.label} to your message`} onPress={() => onPickSkill?.(skill)}>

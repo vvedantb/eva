@@ -164,6 +164,8 @@ export {
   isLivePrState,
   orderPrsLiveFirst,
   prStateLabel,
+  prWatchActionLabel,
+  prWatchErrorMessage,
   prStateTone,
   pullRequestRepoLabel,
   pullRequestsMenuLabel,
@@ -174,6 +176,7 @@ export {
 export {
   canSendSessionForReview,
   sessionCountLabel,
+  sessionForkBlockedReason,
   sessionMenuActions,
   type SessionMenuAction,
 } from "./sessionMenu";
@@ -201,7 +204,10 @@ export {
   type ChatSourceLabelFields,
   type OwnerLabelKind,
 } from "./chatSourceLabel";
-export { standupEntryHeading, standupEntryTime } from "./standup";
+export {
+  standupEntryHeading,
+  standupEntryTime,
+} from "./standup";
 export {
   QUICK_TASK_FILTER_DEFAULTS,
   QUICK_TASK_LIST_DEFAULTS,
@@ -211,7 +217,11 @@ export {
   QUICK_TASK_TIME_RANGES,
   QUICK_TASK_TIME_RANGE_LABELS,
   activeQuickTaskFilterKeys,
+  QUICK_TASK_SORT_DIRS,
   applyQuickTaskFilters,
+  quickTaskMatches,
+  quickTaskQueryFilters,
+  quickTaskQueryNow,
   quickTaskTodoDrafts,
   clearedQuickTaskFilter,
   clearedQuickTaskFilters,
@@ -224,6 +234,7 @@ export {
   type QuickTaskFilterChip,
   type QuickTaskFilterKey,
   type QuickTaskListFilters,
+  type QuickTaskQueryFilters,
   type QuickTaskSortDir,
   type QuickTaskSortField,
   type QuickTaskTimeRange,

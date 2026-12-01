@@ -1,6 +1,4 @@
-"use client";
-
-import { useState, useRef } from "react";
+import { useState, useRef, type ReactNode } from "react";
 import {
   Dialog,
   DialogContent,
@@ -108,6 +106,7 @@ interface QuickTaskModalProps {
   projects?: Project[];
   allTags?: string[];
   initialDraft?: QuickTaskDraft;
+  appPicker?: ReactNode;
 }
 
 type Repo = ReturnType<typeof useRepo>["repo"];
@@ -370,7 +369,7 @@ function TagsPicker({
                 {tagSearch.trim() ? (
                   <button
                     type="button"
-                    className="w-full px-2 py-1.5 text-sm text-left hover:bg-muted rounded-sm"
+                    className="w-full px-2 py-1.5 text-sm text-left hover:bg-surface-secondary rounded-sm"
                     onClick={() => addCustomTag(tagSearch)}
                   >
                     Create &quot;{tagSearch.trim()}&quot;
@@ -468,7 +467,7 @@ function DraftRow({
     );
   }
   return (
-    <div className="group relative flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-muted">
+    <div className="group relative flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-surface-secondary">
       <button
         type="button"
         className="absolute inset-0 z-1 cursor-pointer focus-visible:outline-hidden"
@@ -548,6 +547,7 @@ export function QuickTaskModal({
   projects,
   allTags,
   initialDraft,
+  appPicker,
 }: QuickTaskModalProps) {
   const { repo } = useRepo();
   const simpleView = useSimpleView();
@@ -865,6 +865,7 @@ export function QuickTaskModal({
                 onToggle={() => handleToggle({ isListening, toggle })}
               />
             ) : null}
+            {appPicker}
             <PriorityPicker
               value={priority}
               onChange={setPriority}

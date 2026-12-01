@@ -1,5 +1,3 @@
-"use client";
-
 import { Badge, Button, Spinner, tokenTransition } from "@vvedantb/ui";
 import type { AgentGoal } from "@eva/backend";
 import { IconTargetArrow, IconX } from "@tabler/icons-react";
@@ -36,7 +34,7 @@ export function GoalBanner({
       {goal === undefined ? null : (
         <m.div
           key="goal"
-          className="mb-2 flex items-start gap-2.5 rounded-surface bg-muted p-3"
+          className="mb-2 flex items-start gap-2.5 rounded-surface bg-surface-secondary p-3"
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 8 }}

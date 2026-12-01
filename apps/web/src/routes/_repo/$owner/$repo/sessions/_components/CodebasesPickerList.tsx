@@ -1,9 +1,7 @@
-"use client";
-
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Button,
   Checkbox,
   DropdownMenu,
@@ -102,7 +100,7 @@ export function OwnGroupRow({
     <div
       className={cn(
         "group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm",
-        active ? "bg-muted" : "hover:bg-muted/60",
+        active ? "bg-surface-secondary" : "hover:bg-surface-secondary/60",
       )}
     >
       <button
@@ -161,7 +159,7 @@ export function ForeignGroupRow({ group }: { group: CodebaseGroup }) {
         repoHref(primary.owner, primary.name, primary.rootDirectory),
       )}
       search={(prev) => ({ ...prev, linked, group: String(group._id) })}
-      className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/60"
+      className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface-secondary/60"
     >
       <RowIdentity
         logoUrl={primary.logoUrl}
@@ -220,7 +218,7 @@ export function AppRow({
     <div
       className={cn(
         "flex items-center gap-2 rounded-md pr-2 text-sm",
-        active || isSelected ? "bg-muted" : "hover:bg-muted/60",
+        active || isSelected ? "bg-surface-secondary" : "hover:bg-surface-secondary/60",
       )}
     >
       <Link

@@ -1,5 +1,3 @@
-"use client";
-
 import { api } from "@eva/backend";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import {

@@ -1,8 +1,6 @@
-﻿"use client";
-
 import { useNavigate } from "@tanstack/react-router";
-import { cn } from "@eva/ui";
 import {
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -92,7 +90,7 @@ export function SessionTabsOverflowMenu({
                     logoUrl={repo.logoUrl}
                     size={16}
                     fallback={
-                      <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[9px] font-semibold text-muted-foreground">
+                      <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-surface-secondary text-[9px] font-semibold text-muted-foreground">
                         {label.charAt(0).toUpperCase()}
                       </span>
                     }

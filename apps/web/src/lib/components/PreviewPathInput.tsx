@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, useId, type KeyboardEvent } from "react";
 import { useLocalStorage } from "usehooks-ts";
 import { Input, Popover, PopoverAnchor, PopoverContent } from "@vvedantb/ui";

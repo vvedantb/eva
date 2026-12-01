@@ -1,5 +1,3 @@
-"use client";
-
 import { useLocalStorage } from "usehooks-ts";
 
 const SESSION_TAB_ORDER_KEY = "eva:session-tabs:order";

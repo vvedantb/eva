@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -152,7 +150,7 @@ function DrawerPanel({
         >
           <TabsList
             size="sm"
-            className="tabs-segmented"
+            variant="segmented"
             aria-label="Which pages"
           >
             <TabsTrigger value="page">On this page ({onPageCount})</TabsTrigger>
@@ -169,7 +167,7 @@ function DrawerPanel({
         >
           <TabsList
             size="sm"
-            className="tabs-segmented"
+            variant="segmented"
             aria-label="Open or resolved"
           >
             <TabsTrigger value="open">

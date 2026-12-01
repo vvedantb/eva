@@ -11,6 +11,7 @@ import {
   TabsList,
   TabsTrigger,
   Textarea,
+  TabsTransition,
 } from "@vvedantb/ui";
 import { IconMail, IconSend, IconTrash } from "@tabler/icons-react";
 import { HtmlPreviewFrame } from "@/lib/components/docs/_components/HtmlPreviewFrame";
@@ -21,6 +22,7 @@ import {
 
 type RunEmail = NonNullable<Doc<"automationRuns">["email"]>;
 type Mode = "preview" | "edit";
+const EMAIL_MODES: ReadonlyArray<Mode> = ["preview", "edit"];
 
 /**
  * A run's email. A draft is reviewed here: preview it exactly as recipients
@@ -78,7 +80,7 @@ function EmailDraft({
       : `${preview.recipientCount} recipient${preview.recipientCount === 1 ? "" : "s"}`;
 
   return (
-    <div className="space-y-3 rounded-surface bg-muted p-3">
+    <div className="space-y-3 rounded-surface bg-surface-secondary p-3">
       <div className="flex flex-wrap items-center gap-2">
         <IconMail size={14} className="shrink-0 text-muted-foreground" />
         <p className="text-sm font-medium">Email draft</p>
@@ -98,36 +100,39 @@ function EmailDraft({
         </Tabs>
       </div>
 
-      <div className={mode === "edit" ? "space-y-2" : "hidden"}>
-        <Input
-          aria-label="Subject"
-          defaultValue={email.subject}
-          onBlur={(e) => save({ subject: e.target.value })}
-        />
-        <Textarea
-          aria-label="Body (markdown)"
-          className="min-h-[320px] font-mono text-xs"
-          defaultValue={email.body}
-          onBlur={(e) => save({ body: e.target.value })}
-        />
-      </div>
-      {mode === "preview" ? (
-        <div className="space-y-2">
-          <p className="truncate text-sm">
-            <span className="text-muted-foreground">Subject: </span>
-            {email.subject}
-          </p>
-          <div className="h-[560px]">
-            {preview ? (
-              <HtmlPreviewFrame html={preview.html} title="Email preview" />
-            ) : (
-              <div className="flex h-full items-center justify-center">
-                <Spinner />
-              </div>
-            )}
+      <TabsTransition value={mode} order={EMAIL_MODES}>
+        {mode === "edit" ? (
+          <div className="space-y-2">
+            <Input
+              aria-label="Subject"
+              defaultValue={email.subject}
+              onBlur={(e) => save({ subject: e.target.value })}
+            />
+            <Textarea
+              aria-label="Body (markdown)"
+              className="min-h-[320px] font-mono text-xs"
+              defaultValue={email.body}
+              onBlur={(e) => save({ body: e.target.value })}
+            />
           </div>
-        </div>
-      ) : null}
+        ) : (
+            <div className="space-y-2">
+              <p className="truncate text-sm">
+                <span className="text-muted-foreground">Subject: </span>
+                {email.subject}
+              </p>
+              <div className="h-[560px]">
+                {preview ? (
+                  <HtmlPreviewFrame html={preview.html} title="Email preview" />
+                ) : (
+                  <div className="flex h-full items-center justify-center">
+                    <Spinner />
+                  </div>
+                )}
+              </div>
+            </div>
+        )}
+      </TabsTransition>
 
       <div className="flex justify-end gap-2">
         <Button

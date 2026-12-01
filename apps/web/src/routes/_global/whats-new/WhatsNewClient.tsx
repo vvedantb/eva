@@ -1,10 +1,8 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { cn } from "@eva/ui";
 import {
+  cn,
   CenteredSpinner,
   tokenTransition,
   staggerDelay,
@@ -31,9 +29,6 @@ export function WhatsNewClient() {
         <EmptyState.Root>
           <EmptyState.Icon icon={IconSparkles} size={24} />
           <EmptyState.Title>Nothing new yet</EmptyState.Title>
-          <EmptyState.Description>
-            Published weekly updates will show up here.
-          </EmptyState.Description>
         </EmptyState.Root>
       ) : (
         <ol className="relative space-y-4 border-l border-border pl-6 sm:pl-8">
@@ -92,7 +87,7 @@ function ChangelogFeedbackSummary({
 }) {
   const { topPick, email } = feedback;
   return (
-    <div className="mx-4 mt-3 rounded-surface bg-muted px-3 py-2 text-xs text-muted-foreground">
+    <div className="mx-4 mt-3 rounded-surface bg-surface-secondary px-3 py-2 text-xs text-muted-foreground">
       <p className="mb-1 font-medium text-foreground">
         Email feedback{" "}
         <span className="font-normal text-muted-foreground">· admins only</span>

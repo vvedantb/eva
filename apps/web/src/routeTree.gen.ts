@@ -16,12 +16,19 @@ import { Route as AgentCallbackRouteImport } from './routes/agent-callback'
 import { Route as GlobalAutomationsRouteImport } from './routes/_global/automations'
 import { Route as GlobalAveRouteImport } from './routes/_global/ave'
 import { Route as GlobalChangelogRouteImport } from './routes/_global/changelog'
+import { Route as GlobalDocsRouteImport } from './routes/_global/docs'
 import { Route as GlobalFeedbackRouteImport } from './routes/_global/feedback'
 import { Route as GlobalHomeRouteImport } from './routes/_global/home'
 import { Route as GlobalInboxRouteImport } from './routes/_global/inbox'
+import { Route as GlobalProjectsRouteImport } from './routes/_global/projects'
+import { Route as GlobalQuickTasksRouteImport } from './routes/_global/quick-tasks'
+import { Route as GlobalReviewsRouteImport } from './routes/_global/reviews'
 import { Route as GlobalSessionsRouteImport } from './routes/_global/sessions'
 import { Route as GlobalSettingsRouteRouteImport } from './routes/_global/settings/route'
+import { Route as GlobalStatsRouteImport } from './routes/_global/stats'
 import { Route as GlobalTestingRouteImport } from './routes/_global/testing'
+import { Route as GlobalTestingArenaRouteImport } from './routes/_global/testing-arena'
+import { Route as GlobalTodayRouteImport } from './routes/_global/today'
 import { Route as GlobalWhatsNewRouteImport } from './routes/_global/whats-new'
 import { Route as DevFeaturePreviewsRouteImport } from './routes/dev/feature-previews'
 import { Route as DevLandingDemosRouteImport } from './routes/dev/landing-demos'
@@ -185,6 +192,11 @@ const GlobalChangelogRoute = GlobalChangelogRouteImport.update({
   path: '/changelog',
   getParentRoute: () => GlobalRoute,
 } as any)
+const GlobalDocsRoute = GlobalDocsRouteImport.update({
+  id: '/docs',
+  path: '/docs',
+  getParentRoute: () => GlobalRoute,
+} as any)
 const GlobalFeedbackRoute = GlobalFeedbackRouteImport.update({
   id: '/feedback',
   path: '/feedback',
@@ -200,6 +212,21 @@ const GlobalInboxRoute = GlobalInboxRouteImport.update({
   path: '/inbox',
   getParentRoute: () => GlobalRoute,
 } as any)
+const GlobalProjectsRoute = GlobalProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalQuickTasksRoute = GlobalQuickTasksRouteImport.update({
+  id: '/quick-tasks',
+  path: '/quick-tasks',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalReviewsRoute = GlobalReviewsRouteImport.update({
+  id: '/reviews',
+  path: '/reviews',
+  getParentRoute: () => GlobalRoute,
+} as any)
 const GlobalSessionsRoute = GlobalSessionsRouteImport.update({
   id: '/sessions',
   path: '/sessions',
@@ -210,9 +237,24 @@ const GlobalSettingsRouteRoute = GlobalSettingsRouteRouteImport.update({
   path: '/settings',
   getParentRoute: () => GlobalRoute,
 } as any)
+const GlobalStatsRoute = GlobalStatsRouteImport.update({
+  id: '/stats',
+  path: '/stats',
+  getParentRoute: () => GlobalRoute,
+} as any)
 const GlobalTestingRoute = GlobalTestingRouteImport.update({
   id: '/testing',
   path: '/testing',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalTestingArenaRoute = GlobalTestingArenaRouteImport.update({
+  id: '/testing-arena',
+  path: '/testing-arena',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalTodayRoute = GlobalTodayRouteImport.update({
+  id: '/today',
+  path: '/today',
   getParentRoute: () => GlobalRoute,
 } as any)
 const GlobalWhatsNewRoute = GlobalWhatsNewRouteImport.update({
@@ -973,11 +1015,18 @@ export interface FileRoutesByFullPath {
   '/automations': typeof GlobalAutomationsRoute
   '/ave': typeof GlobalAveRoute
   '/changelog': typeof GlobalChangelogRoute
+  '/docs': typeof GlobalDocsRoute
   '/feedback': typeof GlobalFeedbackRoute
   '/home': typeof GlobalHomeRoute
   '/inbox': typeof GlobalInboxRoute
+  '/projects': typeof GlobalProjectsRoute
+  '/quick-tasks': typeof GlobalQuickTasksRoute
+  '/reviews': typeof GlobalReviewsRoute
   '/sessions': typeof GlobalSessionsRoute
+  '/stats': typeof GlobalStatsRoute
   '/testing': typeof GlobalTestingRoute
+  '/testing-arena': typeof GlobalTestingArenaRoute
+  '/today': typeof GlobalTodayRoute
   '/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
@@ -1114,11 +1163,18 @@ export interface FileRoutesByTo {
   '/automations': typeof GlobalAutomationsRoute
   '/ave': typeof GlobalAveRoute
   '/changelog': typeof GlobalChangelogRoute
+  '/docs': typeof GlobalDocsRoute
   '/feedback': typeof GlobalFeedbackRoute
   '/home': typeof GlobalHomeRoute
   '/inbox': typeof GlobalInboxRoute
+  '/projects': typeof GlobalProjectsRoute
+  '/quick-tasks': typeof GlobalQuickTasksRoute
+  '/reviews': typeof GlobalReviewsRoute
   '/sessions': typeof GlobalSessionsRoute
+  '/stats': typeof GlobalStatsRoute
   '/testing': typeof GlobalTestingRoute
+  '/testing-arena': typeof GlobalTestingArenaRoute
+  '/today': typeof GlobalTodayRoute
   '/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
@@ -1235,11 +1291,18 @@ export interface FileRoutesById {
   '/_global/automations': typeof GlobalAutomationsRoute
   '/_global/ave': typeof GlobalAveRoute
   '/_global/changelog': typeof GlobalChangelogRoute
+  '/_global/docs': typeof GlobalDocsRoute
   '/_global/feedback': typeof GlobalFeedbackRoute
   '/_global/home': typeof GlobalHomeRoute
   '/_global/inbox': typeof GlobalInboxRoute
+  '/_global/projects': typeof GlobalProjectsRoute
+  '/_global/quick-tasks': typeof GlobalQuickTasksRoute
+  '/_global/reviews': typeof GlobalReviewsRoute
   '/_global/sessions': typeof GlobalSessionsRoute
+  '/_global/stats': typeof GlobalStatsRoute
   '/_global/testing': typeof GlobalTestingRoute
+  '/_global/testing-arena': typeof GlobalTestingArenaRoute
+  '/_global/today': typeof GlobalTodayRoute
   '/_global/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
@@ -1379,11 +1442,18 @@ export interface FileRouteTypes {
     | '/automations'
     | '/ave'
     | '/changelog'
+    | '/docs'
     | '/feedback'
     | '/home'
     | '/inbox'
+    | '/projects'
+    | '/quick-tasks'
+    | '/reviews'
     | '/sessions'
+    | '/stats'
     | '/testing'
+    | '/testing-arena'
+    | '/today'
     | '/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
@@ -1520,11 +1590,18 @@ export interface FileRouteTypes {
     | '/automations'
     | '/ave'
     | '/changelog'
+    | '/docs'
     | '/feedback'
     | '/home'
     | '/inbox'
+    | '/projects'
+    | '/quick-tasks'
+    | '/reviews'
     | '/sessions'
+    | '/stats'
     | '/testing'
+    | '/testing-arena'
+    | '/today'
     | '/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
@@ -1640,11 +1717,18 @@ export interface FileRouteTypes {
     | '/_global/automations'
     | '/_global/ave'
     | '/_global/changelog'
+    | '/_global/docs'
     | '/_global/feedback'
     | '/_global/home'
     | '/_global/inbox'
+    | '/_global/projects'
+    | '/_global/quick-tasks'
+    | '/_global/reviews'
     | '/_global/sessions'
+    | '/_global/stats'
     | '/_global/testing'
+    | '/_global/testing-arena'
+    | '/_global/today'
     | '/_global/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
@@ -1844,6 +1928,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GlobalChangelogRouteImport
       parentRoute: typeof GlobalRoute
     }
+    '/_global/docs': {
+      id: '/_global/docs'
+      path: '/docs'
+      fullPath: '/docs'
+      preLoaderRoute: typeof GlobalDocsRouteImport
+      parentRoute: typeof GlobalRoute
+    }
     '/_global/feedback': {
       id: '/_global/feedback'
       path: '/feedback'
@@ -1865,6 +1956,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GlobalInboxRouteImport
       parentRoute: typeof GlobalRoute
     }
+    '/_global/projects': {
+      id: '/_global/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof GlobalProjectsRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/quick-tasks': {
+      id: '/_global/quick-tasks'
+      path: '/quick-tasks'
+      fullPath: '/quick-tasks'
+      preLoaderRoute: typeof GlobalQuickTasksRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/reviews': {
+      id: '/_global/reviews'
+      path: '/reviews'
+      fullPath: '/reviews'
+      preLoaderRoute: typeof GlobalReviewsRouteImport
+      parentRoute: typeof GlobalRoute
+    }
     '/_global/sessions': {
       id: '/_global/sessions'
       path: '/sessions'
@@ -1879,11 +1991,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GlobalSettingsRouteRouteImport
       parentRoute: typeof GlobalRoute
     }
+    '/_global/stats': {
+      id: '/_global/stats'
+      path: '/stats'
+      fullPath: '/stats'
+      preLoaderRoute: typeof GlobalStatsRouteImport
+      parentRoute: typeof GlobalRoute
+    }
     '/_global/testing': {
       id: '/_global/testing'
       path: '/testing'
       fullPath: '/testing'
       preLoaderRoute: typeof GlobalTestingRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/testing-arena': {
+      id: '/_global/testing-arena'
+      path: '/testing-arena'
+      fullPath: '/testing-arena'
+      preLoaderRoute: typeof GlobalTestingArenaRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/today': {
+      id: '/_global/today'
+      path: '/today'
+      fullPath: '/today'
+      preLoaderRoute: typeof GlobalTodayRouteImport
       parentRoute: typeof GlobalRoute
     }
     '/_global/whats-new': {
@@ -2844,11 +2977,18 @@ interface GlobalRouteChildren {
   GlobalAutomationsRoute: typeof GlobalAutomationsRoute
   GlobalAveRoute: typeof GlobalAveRoute
   GlobalChangelogRoute: typeof GlobalChangelogRoute
+  GlobalDocsRoute: typeof GlobalDocsRoute
   GlobalFeedbackRoute: typeof GlobalFeedbackRoute
   GlobalHomeRoute: typeof GlobalHomeRoute
   GlobalInboxRoute: typeof GlobalInboxRoute
+  GlobalProjectsRoute: typeof GlobalProjectsRoute
+  GlobalQuickTasksRoute: typeof GlobalQuickTasksRoute
+  GlobalReviewsRoute: typeof GlobalReviewsRoute
   GlobalSessionsRoute: typeof GlobalSessionsRoute
+  GlobalStatsRoute: typeof GlobalStatsRoute
   GlobalTestingRoute: typeof GlobalTestingRoute
+  GlobalTestingArenaRoute: typeof GlobalTestingArenaRoute
+  GlobalTodayRoute: typeof GlobalTodayRoute
   GlobalWhatsNewRoute: typeof GlobalWhatsNewRoute
   GlobalTeamsTeamIdRouteRoute: typeof GlobalTeamsTeamIdRouteRouteWithChildren
   GlobalArtifactsArtifactIdRoute: typeof GlobalArtifactsArtifactIdRoute
@@ -2862,11 +3002,18 @@ const GlobalRouteChildren: GlobalRouteChildren = {
   GlobalAutomationsRoute: GlobalAutomationsRoute,
   GlobalAveRoute: GlobalAveRoute,
   GlobalChangelogRoute: GlobalChangelogRoute,
+  GlobalDocsRoute: GlobalDocsRoute,
   GlobalFeedbackRoute: GlobalFeedbackRoute,
   GlobalHomeRoute: GlobalHomeRoute,
   GlobalInboxRoute: GlobalInboxRoute,
+  GlobalProjectsRoute: GlobalProjectsRoute,
+  GlobalQuickTasksRoute: GlobalQuickTasksRoute,
+  GlobalReviewsRoute: GlobalReviewsRoute,
   GlobalSessionsRoute: GlobalSessionsRoute,
+  GlobalStatsRoute: GlobalStatsRoute,
   GlobalTestingRoute: GlobalTestingRoute,
+  GlobalTestingArenaRoute: GlobalTestingArenaRoute,
+  GlobalTodayRoute: GlobalTodayRoute,
   GlobalWhatsNewRoute: GlobalWhatsNewRoute,
   GlobalTeamsTeamIdRouteRoute: GlobalTeamsTeamIdRouteRouteWithChildren,
   GlobalArtifactsArtifactIdRoute: GlobalArtifactsArtifactIdRoute,

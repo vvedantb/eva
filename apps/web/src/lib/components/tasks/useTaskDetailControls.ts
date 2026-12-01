@@ -1,5 +1,3 @@
-"use client";
-
 import { convexErrorMessage } from "@vvedantb/ui";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@eva/backend";

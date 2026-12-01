@@ -7,7 +7,7 @@ import {
 } from "@tabler/icons-react";
 import { m } from "motion/react";
 import { buildAutomationEmailHtml } from "@eva/backend";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import {
   useAppScheme,
   Accent,
@@ -131,7 +131,7 @@ function Row({
         open ? "bg-primary/15" : "bg-transparent",
       )}
     >
-      <span className="relative flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
+      <span className="relative flex size-9 shrink-0 items-center justify-center rounded-xl bg-surface-secondary">
         <img src="/icon.png" alt="" className="size-6 rounded-md" />
         {fresh && !open ? (
           <span className="absolute -top-0.5 -right-0.5">

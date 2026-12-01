@@ -1,8 +1,6 @@
-"use client";
-
 import type { ReactNode } from "react";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { IconArrowNarrowRight, IconArrowUpRight } from "@tabler/icons-react";
 import { headerBlocker } from "@eva/shared";
 import { PrHeaderActions } from "./PrHeaderActions";

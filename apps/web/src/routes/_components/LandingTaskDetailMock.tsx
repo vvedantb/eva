@@ -1,7 +1,5 @@
-"use client";
-
-import { cn } from "@eva/ui";
 import {
+  cn,
   Accordion,
   AccordionContent,
   AccordionItem,
@@ -54,8 +52,8 @@ function LandingMockAvatar({
 /** Static task-detail frame using real Eva tab, badge, run, and activity-step UI. */
 export function LandingTaskDetailMock() {
   return (
-    <div className="landing-mock-frame overflow-hidden rounded-2xl bg-muted/40 p-1.5">
-      <div className="flex items-center justify-between gap-3 bg-muted/30 px-3 py-2">
+    <div className="landing-mock-frame overflow-hidden rounded-2xl bg-surface-secondary/40 p-1.5">
+      <div className="flex items-center justify-between gap-3 bg-surface-secondary/30 px-3 py-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex shrink-0 items-center gap-1" aria-hidden>
             <span className="size-2 rounded-full bg-foreground/15" />
@@ -99,7 +97,7 @@ export function LandingTaskDetailMock() {
         </div>
 
         <Tabs value="activity" className="w-full">
-          <TabsList className={TASK_DETAIL_TAB_LIST_CLASS}>
+          <TabsList variant="segmented" className={TASK_DETAIL_TAB_LIST_CLASS}>
             <TabsTrigger
               value="activity"
               className={TASK_DETAIL_TAB_TRIGGER_CLASS}
@@ -116,7 +114,7 @@ export function LandingTaskDetailMock() {
             <Accordion type="multiple" defaultValue={[MOCK_RUN_ID]}>
               <AccordionItem
                 value={MOCK_RUN_ID}
-                className="rounded-surface bg-muted/40 px-3"
+                className="rounded-surface bg-surface-secondary/40 px-3"
               >
                 <AccordionTrigger className="hover:no-underline">
                   <div className="mr-2 flex min-w-0 flex-1 items-center justify-between gap-3">
@@ -198,7 +196,7 @@ function LandingMockSystemAlert() {
 
 function LandingMockCommentThread() {
   return (
-    <div className="space-y-3 rounded-surface bg-muted/40 p-3">
+    <div className="space-y-3 rounded-surface bg-surface-secondary/40 p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <LandingMockAvatar initials="AK" />

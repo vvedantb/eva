@@ -1,17 +1,15 @@
-﻿"use client";
-
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
   LoadingState,
   RelativeDateTime,
-  MarqueeOnHover,
   UnreadDot,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import {
   IconGitFork,
   IconGitPullRequest,

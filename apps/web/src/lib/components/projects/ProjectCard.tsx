@@ -1,11 +1,11 @@
-"use client";
-
+import { AppTag } from "@/lib/components/AppLogo";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import type { Id } from "@eva/backend";
 import type { MouseEvent } from "react";
 import { UserInitials } from "@eva/shared/user-initials";
 import { IconDots } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   AvatarStack,
   ContextMenu,
   ContextMenuTrigger,
@@ -19,9 +19,9 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  MarqueeOnHover,
   UnreadDot,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import {
@@ -67,9 +67,12 @@ interface ProjectCardProps {
   onClick?: (event: MouseEvent<HTMLElement>) => void;
   archived?: boolean;
   onArchive: () => void;
+  repoId: Id<"githubRepos">;
+  app?: RepoWithLogo;
 }
 
 export function ProjectCard({
+  app,
   projectId,
   userId,
   title,
@@ -92,9 +95,11 @@ export function ProjectCard({
   onClick,
   archived,
   onArchive,
+  repoId,
 }: ProjectCardProps) {
   const simpleView = useSimpleView();
   const { menuProps, dialogs, isEditOpen } = useProjectMenu({
+    repoId,
     projectId,
     title,
     description,
@@ -162,6 +167,11 @@ export function ProjectCard({
           />
         ) : null}
         <div className="min-w-0 flex-1">
+          {app ? (
+            <div className="mb-1">
+              <AppTag repo={app} />
+            </div>
+          ) : null}
           <div className="flex min-w-0 items-baseline gap-1.5">
             <EntityNumLabel numId={numId} />
             <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 tracking-[-0.01em] text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">

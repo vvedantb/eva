@@ -124,6 +124,7 @@ const awakeSandboxValidator = v.object({
   entityId: v.string(),
   title: v.string(),
   repoLabel: v.string(),
+  repoId: v.id("githubRepos"),
   href: v.optional(v.string()),
   busy: v.boolean(),
   viewerName: v.optional(v.string()),
@@ -163,6 +164,7 @@ export const listAwakeSandboxes = authQuery({
               entityId: String(entity.doc._id),
               title: shown.title,
               repoLabel: repoDisplayLabel(repo),
+              repoId: repo._id,
               href:
                 shown.numId === undefined
                   ? undefined

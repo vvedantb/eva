@@ -410,6 +410,8 @@ export const prWatchValidator = v.object({
   conflicting: v.boolean(),
   remarksThrough: v.number(),
   commentWakes: v.number(),
+  /** Wakes with bot remarks since a person last commented. */
+  botWakes: v.optional(v.number()),
   checkAt: v.optional(v.number()),
   unreadableSince: v.optional(v.number()),
 });

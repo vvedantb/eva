@@ -131,7 +131,7 @@ function TestingArenaDetail({ doc, tab }: { doc: ArenaDoc; tab: ArenaTab }) {
           >
             <TabsList
               size="sm"
-              className="tabs-segmented"
+              variant="segmented"
               aria-label="Test type"
             >
               <TabsTrigger value="code">Code</TabsTrigger>

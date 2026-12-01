@@ -19,6 +19,7 @@ import {
 import {
   parseCiCompleted,
   parseCiPassed,
+  parsePrCommentActivity,
   parseRepoEvents,
 } from "./_automationEvents/events";
 import { parseAxiomAlert } from "./_automationEvents/axiomAlert";
@@ -576,7 +577,10 @@ http.route({
       );
     }
     const ciCompleted = parseCiCompleted(event ?? "", body);
-    const watchUrls = prWatchUrls(repoEvents, ciCompleted);
+    const watchUrls = prWatchUrls(
+      parsePrCommentActivity(event ?? "", body),
+      ciCompleted,
+    );
     if (watchUrls.length > 0) {
       await ctx.scheduler.runAfter(
         0,

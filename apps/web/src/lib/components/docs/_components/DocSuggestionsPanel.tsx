@@ -1,5 +1,3 @@
-"use client";
-
 import { useEditorState } from "@tiptap/react";
 import type { Editor } from "@tiptap/core";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -7,8 +5,8 @@ import { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import type { Id } from "@eva/backend";
 import { UserInitials } from "@eva/shared/user-initials";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Button,
   LIST_ROW_CONTROL_CLASS,
   tokenTransition,

@@ -69,7 +69,7 @@ export function SandboxSurfaceTabs({
     >
       <TabsList
         size="sm"
-        className="tabs-segmented"
+        variant="segmented"
         aria-label={`${mainLabel} or sandbox`}
       >
         <TabsTrigger value="main">{mainLabel}</TabsTrigger>

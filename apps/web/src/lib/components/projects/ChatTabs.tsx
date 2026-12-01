@@ -1,8 +1,6 @@
-"use client";
-
 import type { ComponentProps, ReactNode } from "react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   LoadingState,
   Tooltip,
   TooltipContent,
@@ -65,7 +63,7 @@ export function ChatTab({
       {...root}
       className={cn(
         "flex h-8 shrink-0 items-center rounded-lg motion-base",
-        selected ? "bg-card" : "hover:bg-muted/80",
+        selected ? "bg-card" : "hover:bg-surface-secondary/80",
         className,
       )}
     >
@@ -105,7 +103,7 @@ export function ChatTab({
         <button
           type="button"
           aria-label={closeLabel}
-          className="motion-press mr-1 flex size-5 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground active:scale-[0.92]"
+          className="motion-press mr-1 flex size-5 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-surface-secondary hover:text-foreground active:scale-[0.92]"
           onClick={onClose}
         >
           <IconX className="size-3.5" />
@@ -134,7 +132,7 @@ export function ChatTabAddButton({
           type="button"
           aria-label={label}
           disabled={disabled}
-          className="motion-press flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/80 hover:text-foreground active:scale-[0.92] disabled:opacity-50"
+          className="motion-press flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-surface-secondary/80 hover:text-foreground active:scale-[0.92] disabled:opacity-50"
           onClick={onClick}
         >
           <IconPlus className="size-4" />

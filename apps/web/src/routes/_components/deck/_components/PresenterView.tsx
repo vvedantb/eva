@@ -1,7 +1,6 @@
 import type { KeyboardEvent } from "react";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { Button } from "@vvedantb/ui";
+import { cn, Button } from "@vvedantb/ui";
 import type { DeckSlide } from "../slides/types";
 import { getSpeakerNotes } from "../speakerNotes";
 import { DeckStepContext } from "./DeckPrimitives";

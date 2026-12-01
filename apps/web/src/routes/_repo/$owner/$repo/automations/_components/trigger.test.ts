@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { automationTriggerOf, capitalise, describeTrigger } from "./trigger";
+import type { AutomationTrigger } from "@eva/backend";
+import { repoEventTitle, withTriggerEvent } from "@eva/shared/automations";
+import { automationTriggerOf, describeTrigger } from "./trigger";
 
 describe("automation triggers", () => {
   it("treats rows without a trigger as scheduled", () => {
@@ -31,6 +33,21 @@ describe("automation triggers", () => {
   });
 
   it("sentence-cases event labels", () => {
-    expect(capitalise("a PR is merged")).toBe("A PR is merged");
+    expect(repoEventTitle("pr_merged")).toBe("A PR is merged");
+  });
+
+  it("keeps toggled events in the event list order", () => {
+    const merged: Extract<AutomationTrigger, { kind: "event" }> = {
+      kind: "event",
+      events: ["pr_merged"],
+    };
+    expect(withTriggerEvent(merged, "pr_opened", true)).toEqual({
+      kind: "event",
+      events: ["pr_opened", "pr_merged"],
+    });
+    expect(withTriggerEvent(merged, "pr_merged", false)).toEqual({
+      kind: "event",
+      events: [],
+    });
   });
 });

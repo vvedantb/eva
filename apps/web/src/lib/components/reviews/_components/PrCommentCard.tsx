@@ -1,8 +1,5 @@
-"use client";
-
 import type { ReactNode } from "react";
-import { cn } from "@eva/ui";
-import { Markdown, RelativeDateTime } from "@vvedantb/ui";
+import { cn, Markdown, RelativeDateTime } from "@vvedantb/ui";
 import { IconExternalLink, IconFileCode } from "@tabler/icons-react";
 import { MARKDOWN_CLASS } from "./prOverviewMeta";
 import { PrAvatar } from "./prReviewParts";

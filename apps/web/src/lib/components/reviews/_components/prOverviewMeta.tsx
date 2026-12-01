@@ -1,5 +1,3 @@
-"use client";
-
 import {
   reviewStateMeta,
   type PrOverview,
@@ -106,7 +104,7 @@ export function statusMeta(
   if (draft) {
     return {
       label: "Draft",
-      className: "bg-muted/60 text-muted-foreground",
+      className: "bg-surface-secondary/60 text-muted-foreground",
       textClassName: "text-muted-foreground",
       icon: IconGitPullRequestDraft,
     };
@@ -134,7 +132,7 @@ export const SECTION_LABEL_CLASS =
 
 /** Shared idiom for a quiet, non-blocking notice (truncation, empty states). */
 export const NOTICE_CLASS =
-  "rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground";
+  "rounded-md bg-surface-secondary/50 px-3 py-2 text-xs text-muted-foreground";
 
 export function ReviewStateIcon({ state }: { state: string }) {
   if (state === "COMMENTED") {

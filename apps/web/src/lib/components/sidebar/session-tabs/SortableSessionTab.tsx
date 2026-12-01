@@ -1,6 +1,4 @@
-"use client";
-
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {

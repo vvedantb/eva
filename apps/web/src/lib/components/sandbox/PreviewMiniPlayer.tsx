@@ -1,12 +1,9 @@
-"use client";
-
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { AnimatePresence, m } from "motion/react";
-import { cn } from "@eva/ui";
-import { springTransition, useMediaQuery } from "@vvedantb/ui";
+import { cn, springTransition, useMediaQuery } from "@vvedantb/ui";
 import { PreviewMiniPlayerChrome } from "./_components/PreviewMiniPlayerChrome";
 import { dropPreviewGroup, PreviewAnchor } from "./previewIframeHost";
 import { DEFAULT_MINI_PLAYER_LOGICAL_SIZE } from "./previewContain";
@@ -87,7 +84,7 @@ function PreviewMiniPlayerWindow({ entry }: { entry: PreviewMiniPlayerEntry }) {
           role="miniPlayer"
         />
       </div>
-      <div className="relative h-2.5 shrink-0 bg-muted">
+      <div className="relative h-2.5 shrink-0 bg-surface-secondary">
         <div
           {...resizeHandlers}
           role="separator"

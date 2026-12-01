@@ -7,7 +7,6 @@ import {
 } from "@vvedantb/ui";
 import type { Id } from "@eva/backend";
 import { IconDots } from "@tabler/icons-react";
-import { ProjectContextUsage } from "@/lib/components/context-usage";
 import { ProjectChatUsageLimits } from "@/lib/components/projects/ProjectSandboxChatPanel";
 import { SandboxStartStopButton } from "@/lib/components/sandbox/SandboxStartStopButton";
 import { PrMergeConfetti } from "@/lib/components/celebration/PrMergeConfetti";
@@ -68,10 +67,11 @@ export function ProjectDetailHeaderActions({
   const projectsPath = `${basePath}/projects`;
   const segment = entityPathSegment(project);
   const isArchived = project.archivedAt !== undefined;
-  const projectArchive = useProjectArchive(repoId, () => {
+  const projectArchive = useProjectArchive(() => repoId, () => {
     void navigate({ to: toInternalRepoHref(projectsPath) });
   });
   const projectMenu = useProjectMenu({
+    repoId,
     projectId,
     title: project.title,
     description: project.description,
@@ -88,7 +88,6 @@ export function ProjectDetailHeaderActions({
         {isArchived ? <ArchivedLabel /> : null}
         <PrMergeConfetti owner={{ kind: "project", projectId }} />
         <div className={CHAT_HEADER_ACTIONS_CLASS}>
-          <ProjectContextUsage repoId={repoId} projectId={projectId} />
           <ProjectChatUsageLimits
             projectId={projectId}
             projectSession={sandbox.projectSession}

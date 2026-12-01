@@ -1,5 +1,3 @@
-"use client";
-
 import { useDeferredValue, useState } from "react";
 import {
   IconChevronDown,
@@ -182,7 +180,7 @@ export function ThreadFindBar({
           />
           <button
             type="button"
-            className="hit-target inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="hit-target inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-secondary hover:text-foreground"
             aria-label="Close find"
             onClick={() => setOpen(false)}
           >
@@ -194,7 +192,7 @@ export function ThreadFindBar({
             <div className="flex items-center gap-0.5">
               <button
                 type="button"
-                className="hit-target inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                className="hit-target inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-secondary hover:text-foreground disabled:opacity-40"
                 aria-label="Previous match"
                 disabled={matchCount === 0}
                 onClick={() => handleStep("previous")}
@@ -203,7 +201,7 @@ export function ThreadFindBar({
               </button>
               <button
                 type="button"
-                className="hit-target inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                className="hit-target inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-secondary hover:text-foreground disabled:opacity-40"
                 aria-label="Next match"
                 disabled={matchCount === 0}
                 data-testid="thread-find-next"

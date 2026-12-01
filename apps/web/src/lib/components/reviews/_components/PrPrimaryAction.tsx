@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation as useConvexMutation } from "convex/react";
@@ -198,7 +196,7 @@ function MergeAction({
             )}
           </DialogHeader>
           {stackTargets.length > 1 ? (
-            <ol className="space-y-1 rounded-surface bg-muted/50 px-3 py-2 text-sm">
+            <ol className="space-y-1 rounded-surface bg-surface-secondary/50 px-3 py-2 text-sm">
               {stackTargets.map((entry) => (
                 <li key={entry.number} className="flex min-w-0 gap-2">
                   <span className="shrink-0 tabular-nums text-muted-foreground">

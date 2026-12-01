@@ -1,8 +1,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
-import { springTransition } from "@vvedantb/ui";
+import { cn, springTransition } from "@vvedantb/ui";
 import { EASE_OUT } from "./DeckPrimitives";
 import { BRAND_CLASS } from "./deckTone";
 import type { DeckBrand } from "./deckTone";

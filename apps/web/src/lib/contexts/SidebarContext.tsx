@@ -1,23 +1,11 @@
-"use client";
-
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { useSessionStorage } from "usehooks-ts";
+import { useLocalStorage, useSessionStorage } from "usehooks-ts";
 import { popInShellPanelNextFrame, popOutShellPanel } from "@vvedantb/ui";
 
-const COOKIE_NAME = "sidebar-collapsed";
-const ONE_YEAR = 60 * 60 * 24 * 365;
+const COLLAPSED_KEY = "eva-sidebar-collapsed";
 const SESSIONS_NAV_MODE_KEY = "eva-sessions-nav-mode";
 
 export type SessionsNavMode = "global" | "repo";
-
-function readCookie(): boolean {
-  if (typeof document === "undefined") return false;
-  return document.cookie.includes(`${COOKIE_NAME}=true`);
-}
-
-function writeCookie(collapsed: boolean) {
-  document.cookie = `${COOKIE_NAME}=${collapsed}; path=/; max-age=${ONE_YEAR}; SameSite=Lax`;
-}
 
 interface SidebarContextType {
   collapsed: boolean;
@@ -31,13 +19,12 @@ interface SidebarContextType {
 const SidebarContext = createContext<SidebarContextType | undefined>(undefined);
 
 export function SidebarProvider({ children }: { children: ReactNode }) {
-  const [collapsed, setCollapsedState] = useState(readCookie);
+  const [collapsed, setCollapsedState] = useLocalStorage(COLLAPSED_KEY, false);
   const [sessionsNavMode, setSessionsNavMode] =
     useSessionStorage<SessionsNavMode>(SESSIONS_NAV_MODE_KEY, "repo");
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const setCollapsed = (value: boolean) => {
-    writeCookie(value);
     if (value) {
       popOutShellPanel(() => setCollapsedState(true));
       return;

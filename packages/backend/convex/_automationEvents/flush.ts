@@ -19,6 +19,7 @@ import {
   buildIssueTaskDescription,
   buildReviewFeedbackMessage,
   collectFeedback,
+  type BotFeedback,
   MAX_CI_FIX_ATTEMPTS,
   tailLog,
   type FailedCheck,
@@ -75,6 +76,7 @@ export async function fetchFeedback(
   { octokit, owner, repo }: RepoRef,
   prNumber: number,
   after: number,
+  bots?: BotFeedback,
 ): Promise<ReturnType<typeof collectFeedback>> {
   const since = new Date(after).toISOString();
   const [reviews, inline, comments] = await Promise.all([
@@ -99,7 +101,7 @@ export async function fetchFeedback(
       per_page: 100,
     }),
   ]);
-  return collectFeedback({ reviews, inline, comments }, after);
+  return collectFeedback({ reviews, inline, comments }, after, bots);
 }
 
 /**

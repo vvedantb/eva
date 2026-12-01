@@ -1,6 +1,5 @@
 export {
   list,
-  listActiveSandboxCounts,
   countActiveSessions,
   get,
   getAccessibleForAction,

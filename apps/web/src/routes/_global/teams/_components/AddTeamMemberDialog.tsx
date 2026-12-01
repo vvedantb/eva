@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -53,7 +51,7 @@ export function AddTeamMemberDialog({ teamId }: { teamId: Id<"teams"> }) {
     } catch (err) {
       const message = userFacingErrorMessage(
         err instanceof Error ? err : null,
-        "Couldn't add that member. Try again.",
+        "Couldn't add that member.",
       );
       setDialog((prev) => ({
         ...prev,

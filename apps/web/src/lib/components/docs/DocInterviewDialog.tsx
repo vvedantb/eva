@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
@@ -321,7 +319,7 @@ export function DocInterviewDialog({
                     body = (
                       <ChatMessage
                         role="assistant"
-                        content="Something went wrong. Please try again."
+                        content="Something went wrong."
                       />
                     );
                   } else {

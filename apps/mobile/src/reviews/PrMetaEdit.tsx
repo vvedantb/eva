@@ -24,7 +24,7 @@ import { SearchInput } from "@vvedantb/native-ui/search-input";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type ComponentRef } from "react";
 import { Pressable, Text, View, type TextInput } from "react-native";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { PrAvatar, TEXT_XS } from "@/reviews/ReviewSummary";
@@ -234,7 +234,7 @@ export function DescriptionEditSheet({
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
   const [draft, setDraft] = useState(body);
-  const field = useRef<TextInput>(null);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
   const edit = usePrEdit(repoId, prNumber, () => {
     onOpenChange(false);
     onSaved();
@@ -309,7 +309,7 @@ export function RenameDialog({
 }) {
   const scheme = useScheme();
   const [draft, setDraft] = useState(title);
-  const field = useRef<TextInput>(null);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
   const edit = usePrEdit(repoId, prNumber, () => {
     onOpenChange(false);
     onSaved();

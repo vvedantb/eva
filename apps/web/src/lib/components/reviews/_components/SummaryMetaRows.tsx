@@ -1,8 +1,10 @@
-"use client";
-
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@vvedantb/ui";
+import {
+  cn,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@vvedantb/ui";
 import {
   IconRocket,
   IconTag,
@@ -173,7 +175,7 @@ export function SummaryMetaRows({
 
 function LabelChip({ label }: { label: PrLabel }) {
   return (
-    <span className="inline-flex max-w-48 items-center gap-1.5 rounded-full bg-muted/60 px-2 py-0.5 text-xs">
+    <span className="inline-flex max-w-48 items-center gap-1.5 rounded-full bg-surface-secondary/60 px-2 py-0.5 text-xs">
       <LabelDot color={label.color} />
       <span className="truncate">{label.name}</span>
     </span>

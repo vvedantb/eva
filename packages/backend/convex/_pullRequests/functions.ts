@@ -23,10 +23,12 @@ import {
   ownerRef,
   setPullRequestState,
   setPullRequestWatch,
+  startPullRequestWatch,
   taskRelatedPrLinks,
   type PrOwnerRef,
 } from "./store";
 import { siblingPrValidator } from "../prBody";
+import { isLivePrState } from "@eva/shared";
 
 const pullRequestValidator = v.object({
   _id: v.id("pullRequests"),
@@ -120,17 +122,29 @@ export const listForOwner = authQuery({
   },
 });
 
-/** Stops the agent's watch on a PR (the eye button on its row). */
-export const stopWatch = authMutation({
-  args: { pullRequestId: v.id("pullRequests") },
+/**
+ * Turns the agent's watch on a PR on or off (the eye toggle on its row and the
+ * PR menus). Only an open or draft PR can be watched; a watch already running
+ * is left as it is.
+ */
+export const setWatch = authMutation({
+  args: { pullRequestId: v.id("pullRequests"), watching: v.boolean() },
   returns: v.null(),
-  handler: async (ctx, { pullRequestId }) => {
+  handler: async (ctx, { pullRequestId, watching }) => {
     const row = await ctx.db.get(pullRequestId);
-    if (!row || row.watch === undefined) return null;
+    if (!row) return null;
     if (!(await canReadOwner(ctx.db, ownerRef(row.owner), ctx.userId))) {
       throw new Error("Not authorized");
     }
-    await setPullRequestWatch(ctx, row._id, undefined);
+    if (!watching) {
+      if (row.watch !== undefined) {
+        await setPullRequestWatch(ctx, row._id, undefined);
+      }
+      return null;
+    }
+    if (row.watch === undefined && isLivePrState(row.state)) {
+      await startPullRequestWatch(ctx, row._id);
+    }
     return null;
   },
 });

@@ -29,7 +29,7 @@ import { impactHaptic } from "@vvedantb/native-ui/haptics";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, Text, View, type TextInput } from "react-native";
 import { ModelIcon } from "@/chat/MessageFooter";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
@@ -176,7 +176,6 @@ export function QueuedMessagesPanel({
           if (!next) setDeleting(null);
         }}
         title="Delete queued message"
-        description="Remove this queued prompt before it runs?"
         confirmLabel="Delete"
         variant="destructive"
         onConfirm={() => {
@@ -261,7 +260,7 @@ function EditQueuedSheet({
 }) {
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
-  const field = useRef<TextInput>(null);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
   const save = () => {
     if (!row) return;
     setSaving(true);

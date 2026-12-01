@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { useIntersectionObserver } from "usehooks-ts";
 import type { DiffView } from "@/lib/search-params";

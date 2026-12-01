@@ -1,7 +1,4 @@
-"use client";
-
-import { cn } from "@eva/ui";
-import { Button, tokenTransition } from "@vvedantb/ui";
+import { cn, Button, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { IconAlertTriangle, IconX } from "@tabler/icons-react";
 import {

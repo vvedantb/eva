@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { EvaDiscMark } from "../_components/deck/_components/EvaDiscMark";
 import { DeckAmbient } from "../_components/deck/_components/DeckAmbient";
 import { DeckCard } from "../_components/deck/_components/DeckCard";

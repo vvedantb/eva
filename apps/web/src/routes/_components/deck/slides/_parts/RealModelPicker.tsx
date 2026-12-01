@@ -9,8 +9,8 @@ import {
   type AIModel,
   type StoredModelTraits,
 } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   findModelOption,
   ModelPickerContent,
   PromptInputSubmit,
@@ -78,7 +78,7 @@ function ComposerBar({ model }: { model: AIModel }) {
         </span>
         <PromptInputSubmit />
       </m.div>
-      <div className="mx-auto flex w-[calc(100%-1.5rem)] items-center gap-0.5 rounded-b-surface bg-muted/70 px-2 py-0.5">
+      <div className="mx-auto flex w-[calc(100%-1.5rem)] items-center gap-0.5 rounded-b-surface bg-surface-secondary/70 px-2 py-0.5">
         <span className="ml-auto flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground">
           <ProviderIcon provider={option?.provider ?? "claude"} size={14} />
           <span className="whitespace-nowrap">

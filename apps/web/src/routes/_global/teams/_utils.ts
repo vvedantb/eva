@@ -28,11 +28,12 @@ const REPO_SECTION_LABELS: Record<string, string> = {
  * `/acme/web/sessions/12` → "acme/web · Sessions". Returns null when there is
  * no path to describe, so callers can fall back to "Online".
  *
- * Deliberately segment-based rather than route-matched: presence stores a bare
- * pathname, and a label only needs the first three segments.
+ * Deliberately segment-based rather than route-matched: a label only needs the
+ * first segments of the pathname, so the query string is dropped.
  */
-export function describeLocation(pathname?: string): string | null {
-  if (!pathname) return null;
+export function describeLocation(path?: string): string | null {
+  if (!path) return null;
+  const pathname = path.split("?")[0] ?? "";
   const segments = pathname.split("/").filter((segment) => segment.length > 0);
   const first = segments[0];
   if (first === undefined) return "Home";

@@ -1,5 +1,3 @@
-"use client";
-
 import type { ComponentProps, ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAction } from "convex/react";
@@ -206,7 +204,7 @@ const ISSUE_STATUS: Record<
   },
   not_planned: {
     label: "Not planned",
-    className: "bg-muted/60 text-muted-foreground",
+    className: "bg-surface-secondary/60 text-muted-foreground",
     icon: IconCircleOff,
   },
 };

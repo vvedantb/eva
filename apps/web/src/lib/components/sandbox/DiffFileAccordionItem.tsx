@@ -1,5 +1,3 @@
-"use client";
-
 import {
   AccordionContent,
   AccordionItem,
@@ -179,7 +177,7 @@ export function DiffFileAccordionItem({
                   }
                   aria-label={`Mark ${path} as viewed`}
                   title="Viewed"
-                  className="size-5 rounded-md border-border bg-muted/60"
+                  className="size-5 rounded-md border-border bg-surface-secondary/60"
                 />
               </span>
             </div>

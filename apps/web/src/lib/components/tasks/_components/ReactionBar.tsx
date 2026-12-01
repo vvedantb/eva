@@ -1,8 +1,6 @@
-﻿"use client";
-
 import { AnimatePresence, m } from "motion/react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
@@ -49,7 +47,7 @@ export function ReactionBar({ groups, toggle }: ReactionBarProps) {
                     "flex h-10 items-center gap-1 rounded-full border px-2 text-xs leading-none transition-colors sm:h-6",
                     group.reactedByMe
                       ? "border-primary bg-primary/10 text-foreground"
-                      : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
+                      : "border-border bg-surface-secondary/40 text-muted-foreground hover:bg-surface-secondary hover:text-foreground",
                   )}
                 >
                   <span className="text-sm leading-none">{group.emoji}</span>

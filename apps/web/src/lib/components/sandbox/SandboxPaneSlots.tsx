@@ -1,9 +1,7 @@
-"use client";
-
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api, type Doc, type Id, type SandboxOwner } from "@eva/backend";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { DESKTOP_PORT, EDITOR_PORT, previewWakePath } from "@eva/shared";
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
 import { isSandboxVmTab } from "@/lib/search-params";

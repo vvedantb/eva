@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import {
@@ -79,7 +77,7 @@ export function ActivityTimeline({
       setDeletingCommentId(null);
     } catch (err) {
       console.error("Failed to delete comment:", err);
-      toast.error("Could not delete the comment. Try again.");
+      toast.error("Could not delete the comment.");
     }
     setIsDeletingComment(false);
   };

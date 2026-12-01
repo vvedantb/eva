@@ -44,8 +44,6 @@
       "@types/react-dom": "19.3.0",
       "react": "19.3.0",
       "react-dom": "19.3.0",
-      "@eva/mobile>react": "19.2.3",
-      "@eva/mobile>react-dom": "19.2.3",
       "axios": "1.18.0",
       "brace-expansion@1.1.15": "1.1.18",
       "convex-helpers": "0.1.114",
@@ -86,7 +84,7 @@
     }
   },
   "devDependencies": {
-    "@vvedantb/config": "^0.18.0",
+    "@vvedantb/config": "^0.20.0",
     "husky": "^9.1.7",
     "knip": "6.27.0",
     "lint-staged": "^16.2.7",

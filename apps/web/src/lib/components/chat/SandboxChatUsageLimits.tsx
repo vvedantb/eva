@@ -1,5 +1,3 @@
-"use client";
-
 import { UsageLimitsIndicator } from "@/lib/components/usage-limits";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import {

@@ -93,7 +93,7 @@ export function ChatHeader({
   const sessionItems = (actions: SessionMenuAction[]): MenuEntry[] =>
     actions.map((action) => ({ ...(sessionMenu ? sessionMenu.itemFor(action) : SESSION_ACTION_ITEMS[action]), onSelect: () => sessionMenu?.onSelect(action) }));
   const [sessionMain = [], ...sessionRest] = sessionMenu?.groups ?? [];
-  const isEdit = (action: SessionMenuAction) => action === "rename" || action === "regenerateTitle";
+  const isEdit = (action: SessionMenuAction) => action === "rename" || action === "regenerateTitle" || action === "fork";
   const menuGroups: MenuEntry[][] = [
     leadingItems,
     sessionItems(sessionMain.filter(isEdit)),

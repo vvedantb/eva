@@ -1,5 +1,9 @@
-import { cn } from "@eva/ui";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
+import {
+  cn,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@vvedantb/ui";
 import { IconAlertTriangle, IconShieldCheck } from "@tabler/icons-react";
 import {
   formatPercent,
@@ -18,7 +22,7 @@ import {
 } from "@/lib/components/chat/_components/scopeCheckSummary";
 
 const TONE_CLASS: Record<ScopeCheckTone, string> = {
-  clear: "bg-muted text-foreground",
+  clear: "bg-surface-secondary text-foreground",
   review: "bg-warning-bg text-warning-strong",
   flagged: "bg-destructive-bg text-destructive-strong",
 };
@@ -127,7 +131,7 @@ function FlaggedHunkRow({
       title={title}
       className={cn(
         ROW_CLASS,
-        "motion-press hover:bg-muted active:scale-[0.99]",
+        "motion-press hover:bg-surface-secondary active:scale-[0.99]",
       )}
       onClick={() => onViewDiff(hunk.file)}
     >

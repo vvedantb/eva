@@ -6,7 +6,7 @@ import { visualizer } from "rollup-plugin-visualizer";
 import path from "path";
 import { tablerDeepImports } from "./vite/deepImports";
 import { tablerIconData } from "./vite/tablerIconData";
-import { originHints } from "./vite/originHints";
+import { originHints } from "@vvedantb/config";
 import { convexDevProxy } from "./vite/convexDevProxy";
 import { redline } from "@vvedantb/redline/vite";
 
@@ -221,14 +221,12 @@ export default defineConfig({
         main: path.resolve(__dirname, "index.html"),
         previewAuth: path.resolve(__dirname, "preview-auth.html"),
       },
+      treeshake: {
+        moduleSideEffects: (id) => !/\/packages\/(backend|shared)\//.test(id),
+      },
       output: {
         codeSplitting: {
           groups: [
-            {
-              name: "vendor-radix",
-              test: /node_modules[\\/]@radix-ui/,
-              priority: 15,
-            },
             {
               name: "vendor-convex",
               test: /node_modules[\\/](convex|convex-helpers)/,

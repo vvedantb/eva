@@ -1,7 +1,4 @@
-"use client";
-
 import type { Doc, Id } from "@eva/backend";
-import { EntityContextUsage } from "@/lib/components/context-usage";
 import { UsageLimitsIndicator } from "@/lib/components/usage-limits";
 import { SandboxCommitPushButton } from "@/lib/components/sandbox/SandboxCommitPushButton";
 import { SandboxStartStopButton } from "@/lib/components/sandbox/SandboxStartStopButton";
@@ -76,7 +73,6 @@ export function useSessionChatHeader({
           onRetry={() => onSandboxToggle("start")}
         />
       ) : null}
-      <EntityContextUsage repoId={repoId} entityId={chatId} />
       <UsageLimitsIndicator
         repoId={repoId}
         model={model}

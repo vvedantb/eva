@@ -1,5 +1,3 @@
-"use client";
-
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
 import type { ChatEntityRef } from "./sandboxChatSurface";

@@ -1,5 +1,3 @@
-"use client";
-
 import { TURN_DIFF_TITLE, turnDiffRange } from "@eva/shared/turnCheckpoint";
 import { useQuery } from "@tanstack/react-query";
 import { useAction } from "convex/react";

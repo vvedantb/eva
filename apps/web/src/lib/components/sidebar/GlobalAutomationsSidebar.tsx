@@ -1,6 +1,4 @@
-"use client";
-
-import { useQueries } from "convex/react";
+import { useQueries } from "convex-helpers/react/cache/hooks";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";

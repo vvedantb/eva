@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { api, type Id } from "@eva/backend";

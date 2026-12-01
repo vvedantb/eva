@@ -1,5 +1,3 @@
-"use client";
-
 import type { PrState } from "@eva/shared";
 import { m } from "motion/react";
 import { api, type Id } from "@eva/backend";

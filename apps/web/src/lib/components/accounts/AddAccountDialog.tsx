@@ -1,10 +1,8 @@
-"use client";
-
 import { useEffect, useState } from "react";
 import { useAction } from "convex/react";
 import { api, PROVIDER_LABELS, type AIProvider, type Id } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Button,
   Dialog,
   DialogContent,
@@ -161,8 +159,8 @@ function AddAccountForm({
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors max-sm:min-h-10",
                   provider === option
-                    ? "border-border bg-muted text-foreground"
-                    : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted/60",
+                    ? "border-border bg-surface-secondary text-foreground"
+                    : "border-transparent bg-surface-secondary/40 text-muted-foreground hover:bg-surface-secondary/60",
                   editing !== null && "cursor-not-allowed opacity-60",
                 )}
               >

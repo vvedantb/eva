@@ -38,7 +38,7 @@ export function ReviewCode({ pr, state, onOpenFile }: { pr: DiffRef; state: PrDi
         <FlatList
           data={diff.entries}
           keyExtractor={(entry) => entry.path}
-          ListHeaderComponent={diff.truncated ? <TruncatedNote /> : null}
+          ListHeaderComponent={diff.truncated ? <TruncatedNote /> : undefined}
           ItemSeparatorComponent={ListDivider}
           contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
           renderItem={({ item }) => <FileRow pr={pr} entry={item} onOpen={() => onOpenFile(item.path)} />}

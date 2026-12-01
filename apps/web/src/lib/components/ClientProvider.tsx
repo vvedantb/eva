@@ -1,5 +1,3 @@
-﻿"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
   useConvexAuth,
@@ -52,19 +50,23 @@ function PresenceHeartbeat() {
   return <PresenceInner userId={userId} />;
 }
 
+const PATH_UPDATE_DEBOUNCE_MS = 400;
+
 function PresenceInner({ userId }: { userId: Id<"users"> }) {
   usePresence(api.presence, "platform", userId);
   const location = useLocation();
   const updatePath = useMutation(api.presence.updatePath);
   const lastPathRef = useRef("");
+  const path = `${location.pathname}${location.searchStr}`;
 
   useEffect(() => {
-    const path = location.pathname;
-    if (path !== lastPathRef.current) {
+    if (path === lastPathRef.current) return;
+    const timer = setTimeout(() => {
       lastPathRef.current = path;
       updatePath({ path }).catch(() => {});
-    }
-  }, [location.pathname, updatePath]);
+    }, PATH_UPDATE_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [path, updatePath]);
 
   return null;
 }

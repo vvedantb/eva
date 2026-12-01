@@ -1,5 +1,3 @@
-"use client";
-
 import { createContext, useContext } from "react";
 import type { ChatDraftTarget } from "@/lib/components/chat/useChatDraftSeed";
 

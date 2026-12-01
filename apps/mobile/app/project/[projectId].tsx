@@ -20,8 +20,9 @@ import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
 import { HeaderMoreButton } from "@/ui/HeaderRail";
 import { ArchivedBar } from "@/ui/ArchivedBar";
+import { ProjectReplies } from "@/projects/ProjectReplies";
 
-type Tab = "overview" | "coordinator" | "documents";
+type Tab = "overview" | "coordinator" | "documents" | "replies";
 
 /**
  * One project, as the web project page (`ProjectDetailClient`) on a phone:
@@ -56,7 +57,7 @@ export default function ProjectScreen() {
   const listed = live ?? archivedProjects?.find((candidate) => candidate._id === params.projectId);
   const project = useQuery(api.projects.get, listed ? { id: listed._id } : "skip");
   const users = useQuery(api.users.listAll, {});
-  const tab: Tab = params.tab === "overview" || params.tab === "documents" ? params.tab : "coordinator";
+  const tab: Tab = params.tab === "overview" || params.tab === "documents" || params.tab === "replies" ? params.tab : "coordinator";
   const git = useProjectGitActions(project);
   const actions = useProjectActions({ repo: repo ?? EMPTY_REPO, users, onArchived: leave, extraRows: git.rows });
 
@@ -94,6 +95,7 @@ export default function ProjectScreen() {
             { value: "overview", label: "Project" },
             { value: "coordinator", label: "Sandbox" },
             { value: "documents", label: "Documents" },
+            { value: "replies", label: "Replies" },
           ]}
           onChange={(next) => router.setParams({ tab: next })}
         />
@@ -129,6 +131,7 @@ function ProjectTab({
   if (tab === "overview") {
     return <ProjectOverview project={project} repo={repo} users={users} status={status} />;
   }
+  if (tab === "replies") return <ProjectReplies projectId={project._id} users={users} />;
   if (tab === "documents") return <ProjectDocuments projectId={project._id} repoId={repo._id} tasks={tasks} />;
   return (
     <ProjectTasks

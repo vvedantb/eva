@@ -1,5 +1,3 @@
-"use client";
-
 import {
   IconWorld,
   IconWorldFilled,
@@ -27,8 +25,8 @@ import {
   useSimpleView,
 } from "@/lib/hooks/useSimpleView";
 import { useSandboxRailLabels } from "@/lib/components/sandbox/useSandboxRailLabels";
-import { cn } from "@eva/ui";
 import {
+  cn,
   ListEnter,
   SidePanelTabs,
   useMediaQuery,

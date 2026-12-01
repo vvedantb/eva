@@ -1,4 +1,4 @@
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import type { GitStatus } from "@pierre/trees";
 
 const STATUS_META: Record<GitStatus, { label: string; className: string }> = {
@@ -18,15 +18,15 @@ const STATUS_META: Record<GitStatus, { label: string; className: string }> = {
   },
   renamed: {
     label: "Renamed",
-    className: "border-border bg-muted text-muted-foreground",
+    className: "border-border bg-surface-secondary text-muted-foreground",
   },
   untracked: {
     label: "Untracked",
-    className: "border-border bg-muted text-muted-foreground",
+    className: "border-border bg-surface-secondary text-muted-foreground",
   },
   ignored: {
     label: "Ignored",
-    className: "border-border bg-muted text-muted-foreground",
+    className: "border-border bg-surface-secondary text-muted-foreground",
   },
 };
 

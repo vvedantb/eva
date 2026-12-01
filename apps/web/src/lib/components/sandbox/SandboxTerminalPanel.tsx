@@ -1,5 +1,3 @@
-"use client";
-
 import {
   IconCheck,
   IconChevronDown,
@@ -7,8 +5,8 @@ import {
   IconTerminal2,
   IconX,
 } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -48,7 +46,7 @@ export function SandboxTerminalPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-card">
-      <div className="flex h-10 shrink-0 items-center border-b border-border bg-muted/40 pl-2">
+      <div className="flex h-10 shrink-0 items-center border-b border-border bg-surface-secondary/40 pl-2">
         <div
           className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scrollbar-thin"
           role="tablist"
@@ -86,7 +84,7 @@ export function SandboxTerminalPanel({
                   </button>
                   <button
                     type="button"
-                    className="hit-target mr-1 flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground transition-[color,background-color,scale] hover:bg-muted hover:text-foreground active:scale-[0.96]"
+                    className="hit-target mr-1 flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground transition-[color,background-color,scale] hover:bg-surface-secondary hover:text-foreground active:scale-[0.96]"
                     aria-label={`Close ${pane.title}`}
                     onClick={() => closeTerminal(pane.id)}
                   >

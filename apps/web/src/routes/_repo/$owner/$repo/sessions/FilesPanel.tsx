@@ -1,12 +1,9 @@
-"use client";
-
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryState } from "nuqs";
 import { useLocalStorage } from "usehooks-ts";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { Button, Spinner } from "@vvedantb/ui";
+import { cn, Button, Spinner } from "@vvedantb/ui";
 import { IconFileText, IconRefresh } from "@tabler/icons-react";
 import { toRepoRelativePath } from "@eva/shared";
 import { RepoLogo } from "@/lib/components/RepoLogo";
@@ -60,8 +57,8 @@ function FilesRootSelector({
             className={cn(
               "flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-xs",
               active
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                ? "bg-surface-secondary text-foreground"
+                : "text-muted-foreground hover:bg-surface-secondary/60 hover:text-foreground",
             )}
           >
             <RepoLogo

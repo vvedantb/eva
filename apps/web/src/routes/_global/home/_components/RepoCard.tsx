@@ -11,8 +11,8 @@ import { RepoLabelDialog } from "@/lib/components/RepoLabelDialog";
 import { useRepoLogoUpload } from "@/lib/hooks/useRepoLogoUpload";
 import { appLeafName, repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { catchMutationError } from "@/lib/utils/mutationToast";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Card,
   CardContent,
   ContextMenu,

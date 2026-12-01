@@ -1,4 +1,4 @@
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import type { Icon } from "@tabler/icons-react";
 import {
   IconAdjustmentsHorizontal,
@@ -232,7 +232,7 @@ function ResultCard() {
         {[0.9, 0.7, 0.8].map((width) => (
           <span
             key={width}
-            className="h-2 rounded-full bg-muted"
+            className="h-2 rounded-full bg-surface-secondary"
             style={{ width: `${width * 100}%` }}
           />
         ))}

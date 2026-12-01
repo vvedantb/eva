@@ -1,5 +1,3 @@
-"use client";
-
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
@@ -11,7 +9,7 @@ import {
   forwardRef,
   type CSSProperties,
 } from "react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 
 const EXTENSIONS = [
   StarterKit.configure({

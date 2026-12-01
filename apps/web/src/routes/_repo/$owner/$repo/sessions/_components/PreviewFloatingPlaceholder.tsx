@@ -1,5 +1,3 @@
-"use client";
-
 import { AnimatePresence, m } from "motion/react";
 import { IconPictureInPicture } from "@tabler/icons-react";
 import { Button, tokenTransition } from "@vvedantb/ui";

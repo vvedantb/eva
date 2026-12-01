@@ -1,12 +1,10 @@
-"use client";
-
 import { forwardRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
-import { cn } from "@eva/ui";
+import { cn, fieldFocusClass } from "@vvedantb/ui";
 import {
   MentionEditor,
   type MentionEditorHandle,
@@ -109,7 +107,8 @@ export const DescriptionMentionEditor = forwardRef<
       placeholder={placeholder}
       ariaLabel={ariaLabel ?? placeholder ?? "Description"}
       className={cn(
-        "rounded-control border border-input px-3 py-2 text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+        "rounded-field border border-border px-3 py-2 text-sm",
+        fieldFocusClass,
         minHeight,
         className,
       )}

@@ -1,5 +1,3 @@
-"use client";
-
 import { Suspense, use, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useNavigate } from "@tanstack/react-router";
@@ -178,7 +176,7 @@ export function ProjectProgressChart({
     chart.totals.shipped === 0 && chart.totals.archived === 0 && chart.totals.open === 0;
 
   return (
-    <section aria-label="Progress" className="rounded-surface bg-muted/40 p-4">
+    <section aria-label="Progress" className="rounded-surface bg-surface-secondary/40 p-4">
       <div className="mb-2 flex items-center gap-4 text-xs text-muted-foreground">
         {(["shipped", "archived", "open"] as const).map((key) => (
           <span key={key} className="flex items-center gap-1.5">
@@ -226,7 +224,7 @@ export function ProjectProgressChart({
               key={task.id}
               type="button"
               onClick={() => openTask(task)}
-              className="flex w-full items-center gap-2 rounded-control px-1 py-1 text-left hover:bg-muted/60 focus-visible:outline-hidden"
+              className="flex w-full items-center gap-2 rounded-control px-1 py-1 text-left hover:bg-surface-secondary/60 focus-visible:outline-hidden"
             >
               <span
                 aria-hidden

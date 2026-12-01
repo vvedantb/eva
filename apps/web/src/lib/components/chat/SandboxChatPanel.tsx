@@ -1,5 +1,3 @@
-"use client";
-
 import type { ProjectChatTaskCards } from "@/lib/components/projects/ProjectChatTaskCard";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
@@ -30,6 +28,7 @@ import {
 } from "./sandboxChatSurface";
 import { sandboxChatKeys } from "./sandboxChatTurn";
 import { SubagentThreadLayer } from "./SubagentThreadLayer";
+import { OwnerContextUsage } from "@/lib/components/context-usage";
 import { ViewPrsChip } from "./ViewPrsChip";
 import { useQueryState } from "nuqs";
 import type { ReactNode } from "react";
@@ -316,6 +315,13 @@ export function SandboxChatPanel({
             <ViewPrsChip owner={binding.prOwner} />
             {statusChips}
           </SandboxChatStatusChips>
+        }
+        usageMeter={
+          <OwnerContextUsage
+            repoId={repo._id}
+            owner={binding.prOwner}
+            chatId={entity?.chatId}
+          />
         }
         underCardLeading={
           <SandboxBranchChip

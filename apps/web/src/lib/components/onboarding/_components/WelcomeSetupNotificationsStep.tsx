@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex/react";
 import { api } from "@eva/backend";
 import { Button, Spinner } from "@vvedantb/ui";
@@ -26,7 +24,7 @@ export function WelcomeSetupNotificationsStep({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3 rounded-surface bg-muted/40 p-3">
+      <div className="flex items-center justify-between gap-3 rounded-surface bg-surface-secondary/40 p-3">
         <div className="flex items-center gap-2">
           <IconMail size={14} className="text-primary" />
           <h3 className="text-sm font-medium">Email</h3>

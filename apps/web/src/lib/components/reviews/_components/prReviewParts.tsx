@@ -1,6 +1,4 @@
-"use client";
-
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 
 /** `+n −m` in mono, green and red — the diffstat t3code puts on every row. */
 export function PrDiffStat({
@@ -49,14 +47,14 @@ export function PrAvatar({
       <img
         src={avatarUrl}
         alt=""
-        className={cn("size-4 shrink-0 rounded-full bg-muted", className)}
+        className={cn("size-4 shrink-0 rounded-full bg-surface-secondary", className)}
       />
     );
   }
   return (
     <span
       className={cn(
-        "flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[8px] font-medium uppercase text-muted-foreground",
+        "flex size-4 shrink-0 items-center justify-center rounded-full bg-surface-secondary text-[8px] font-medium uppercase text-muted-foreground",
         className,
       )}
     >

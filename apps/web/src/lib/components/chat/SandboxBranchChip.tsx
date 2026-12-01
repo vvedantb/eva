@@ -1,8 +1,11 @@
-"use client";
-
 import { IconGitBranch } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { toast, Tooltip, TooltipContent, TooltipTrigger } from "@vvedantb/ui";
+import {
+  cn,
+  toast,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@vvedantb/ui";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 interface SandboxBranchChipProps {
@@ -39,7 +42,7 @@ export function SandboxBranchChip({
             });
           }}
           className={cn(
-            "motion-press flex h-7 min-w-0 max-w-[min(220px,40vw)] items-center gap-1 rounded-md px-2 text-xs font-normal hover:bg-muted hover:text-foreground active:scale-[0.97]",
+            "motion-press flex h-7 min-w-0 max-w-[min(140px,30vw)] items-center gap-1 rounded-md px-2 text-xs font-normal hover:bg-surface-secondary hover:text-foreground active:scale-[0.97]",
             isMismatched ? "text-warning" : "text-muted-foreground",
           )}
         >

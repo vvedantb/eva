@@ -232,8 +232,7 @@ export function SandboxPanel({
                 <p className="text-sm font-medium">No plan yet</p>
                 <p className="text-sm text-muted-foreground">
                   Run <span className="font-mono">/eva-plan</span> in the
-                  composer and describe what you want to build — the plan will
-                  appear here once generated.
+                  composer and describe what you want to build.
                 </p>
               </div>
             </div>

@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { IconPaperclip } from "@tabler/icons-react";
@@ -183,7 +181,7 @@ export function TaskFilesSection({
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground"
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-surface-secondary/80 hover:text-foreground"
         >
           <IconPaperclip size={14} />
           <span>Attach files</span>

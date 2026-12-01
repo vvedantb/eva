@@ -23,8 +23,8 @@ import {
   SettingsStack,
   SettingsToggleRow,
   SettingsSection,
-  MarqueeOnHover,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { m } from "motion/react";
 import { IconPlayerPlay, IconTrash } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
@@ -310,7 +310,6 @@ function SettingsForm({
         <SettingsField
           label="Prompt"
           htmlFor={promptFieldId}
-          description="The prompt that will be executed on each run."
         >
           <Textarea
             id={promptFieldId}

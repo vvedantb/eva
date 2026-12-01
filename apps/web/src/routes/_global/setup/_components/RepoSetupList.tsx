@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Button, Input } from "@vvedantb/ui";
 import { RepoSetupCard, type GitHubRepo } from "./RepoSetupCard";

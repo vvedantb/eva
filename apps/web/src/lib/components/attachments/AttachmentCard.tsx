@@ -44,7 +44,7 @@ export function AttachmentCard({
   );
 
   return (
-    <div className="group relative flex w-52 max-w-full items-center gap-2 rounded-surface border border-border bg-muted px-2 py-1.5">
+    <div className="group relative flex w-52 max-w-full items-center gap-2 rounded-surface border border-border bg-surface-secondary px-2 py-1.5">
       {onOpen ? (
         <button
           type="button"

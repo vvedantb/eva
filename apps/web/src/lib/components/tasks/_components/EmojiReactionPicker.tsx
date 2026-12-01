@@ -1,12 +1,10 @@
-"use client";
-
 import { useState } from "react";
 import { QUICK_REACTIONS } from "@eva/shared/taskDetail";
 import { useAction } from "convex/react";
 import { EmojiPicker } from "frimousse";
 import { api } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
@@ -14,6 +12,7 @@ import {
   PopoverContent,
   PopoverTrigger,
   useIdleCallback,
+  fieldFocusClass,
 } from "@vvedantb/ui";
 import { IconMoodSmile } from "@tabler/icons-react";
 
@@ -100,7 +99,7 @@ function EmojiRow({
           type="button"
           onClick={() => onChoose(item)}
           aria-label={`React with ${item}`}
-          className="flex size-8 items-center justify-center rounded-md text-lg transition-colors hover:bg-muted"
+          className="flex size-8 items-center justify-center rounded-md text-lg transition-colors hover:bg-surface-secondary"
         >
           {item}
         </button>
@@ -152,8 +151,8 @@ export function EmojiReactionPicker({
   const triggerClassName = cn(
     "flex items-center justify-center text-muted-foreground transition-[opacity,background-color,color] hover:text-foreground focus-visible:opacity-100 data-[state=open]:text-foreground data-[state=open]:opacity-100",
     variant === "ghost"
-      ? "size-10 rounded-md hover:bg-muted/60 data-[state=open]:bg-muted sm:size-7"
-      : "h-10 rounded-full bg-muted/40 px-2 hover:bg-muted data-[state=open]:bg-muted sm:h-6",
+      ? "size-10 rounded-md hover:bg-surface-secondary/60 data-[state=open]:bg-surface-secondary sm:size-7"
+      : "h-10 rounded-full bg-surface-secondary/40 px-2 hover:bg-surface-secondary data-[state=open]:bg-surface-secondary sm:h-6",
     !alwaysVisible && "reveal-on-hover",
   );
 
@@ -190,7 +189,7 @@ export function EmojiReactionPicker({
                 {QUICK_REACTIONS.map((emoji) => (
                   <span
                     key={emoji}
-                    className="size-8 animate-pulse rounded-md bg-muted"
+                    className="size-8 animate-pulse rounded-md bg-surface-secondary"
                   />
                 ))}
               </div>
@@ -220,7 +219,10 @@ export function EmojiReactionPicker({
           <EmojiPicker.Search
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            className="z-10 mx-2 mt-2 appearance-none rounded-control border border-input bg-popover px-2.5 py-2 text-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ring/45"
+            className={cn(
+              "z-10 mx-2 mt-2 appearance-none rounded-field border border-border bg-field-background px-2.5 py-2 text-sm",
+              fieldFocusClass,
+            )}
           />
           <EmojiPicker.Viewport className="relative flex-1 outline-hidden">
             <EmojiPicker.Loading className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
@@ -247,7 +249,7 @@ export function EmojiReactionPicker({
                 ),
                 Emoji: ({ emoji, ...props }) => (
                   <button
-                    className="flex size-8 items-center justify-center rounded-md text-lg transition-colors data-active:bg-muted"
+                    className="flex size-8 items-center justify-center rounded-md text-lg transition-colors data-active:bg-surface-secondary"
                     {...props}
                   >
                     {emoji.emoji}

@@ -24,8 +24,6 @@ import { SectionList, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { QuickTasksSection, useQuickTaskRepo } from "@/quickTasks/QuickTasksSection";
-import { useSimpleView } from "@/chat/ComposerFooter";
-import { ReviewsSection } from "@/reviews/ReviewsSection";
 import {
   SessionGroupFooter,
   SessionGroupHeader,
@@ -38,41 +36,35 @@ import {
 import { SessionListOptionsButton, useSessionListSettings } from "@/sessions/SessionListOptions";
 import { SESSION_ACTION_ITEMS, useSessionActions } from "@/sessions/useSessionActions";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
+import { SettingsButton } from "@/ui/SettingsButton";
 import { TabScreen } from "@/ui/TabScreen";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
 type SessionTab = "active" | "archived";
-type Section = "sessions" | "quick-tasks" | "reviews";
+type Section = "sessions" | "quick-tasks";
 
 const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
   { id: "sessions", label: "Sessions" },
   { id: "quick-tasks", label: "Quick Tasks" },
-  { id: "reviews", label: "Reviews" },
 ];
 
-function visibleSections(simpleView: boolean) {
-  return simpleView ? SECTIONS.filter((option) => option.id !== "reviews") : SECTIONS;
-}
-
 /**
- * The Sessions tab holds the web's places to work on a repo: Sessions, Quick
- * Tasks and Reviews (pull requests), switched by pills under the title
+ * The Sessions tab holds the web's places to work on a repo: Sessions and
+ * Quick Tasks (Reviews has its own tab), switched by pills under the title
  * (`?section=`, so a link or back press keeps it), or by a sideways swipe on
  * the content (`Pager`): the content follows the finger and the pill
  * indicator moves with it. A swipe that starts on a session row and goes
  * left is the row's Archive; one that goes right, or starts anywhere else,
  * moves the section. Either way the section is set in place (`setParams`),
- * so it adds no history. The title and "+" follow the section; Reviews has
- * no "+", as the web. Simple view drops Reviews, as the web Reviews route
- * redirects away in simple view.
+ * so it adds no history. The title and "+" follow the section; the gear
+ * opens Settings.
  */
 export default function SessionsScreen() {
   const router = useRouter();
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
-  const simpleView = useSimpleView();
-  const sections = visibleSections(simpleView);
+  const sections = SECTIONS;
   const lastSection = lastTabSection.useValue("sessions");
   const index = sectionIndex(sections, sectionParam ?? lastSection ?? undefined);
   const showSection = (next: string | undefined) => {
@@ -95,14 +87,13 @@ export default function SessionsScreen() {
               <IconSearch size={18} color={foreground} />
             </HeaderIconButton>
             {section.id === "sessions" ? <SessionListOptionsButton /> : null}
-            {section.id === "reviews" ? null : (
-              <HeaderIconButton
-                label={isQuickTasks ? "New quick task" : "New session"}
-                onPress={isQuickTasks ? openNewQuickTask : () => router.push("/session/new")}
-              >
-                <IconPlus size={18} color={foreground} />
-              </HeaderIconButton>
-            )}
+            <HeaderIconButton
+              label={isQuickTasks ? "New quick task" : "New session"}
+              onPress={isQuickTasks ? openNewQuickTask : () => router.push("/session/new")}
+            >
+              <IconPlus size={18} color={foreground} />
+            </HeaderIconButton>
+            <SettingsButton />
           </View>
         }
       />
@@ -120,8 +111,7 @@ export default function SessionsScreen() {
         progress={progress}
         onIndexChange={(next) => showSection(sections[next]?.id)}
         renderPage={(page) => {
-          const id = sections[page]?.id;
-          return id === "reviews" ? <ReviewsSection /> : id === "quick-tasks" ? <QuickTasksSection /> : <SessionsSection />;
+          return sections[page]?.id === "quick-tasks" ? <QuickTasksSection /> : <SessionsSection />;
         }}
       />
     </TabScreen>

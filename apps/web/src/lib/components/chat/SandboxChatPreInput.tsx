@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { BackgroundAgentsChip } from "./BackgroundAgentsChip";
 import { GoalBanner } from "./GoalBanner";

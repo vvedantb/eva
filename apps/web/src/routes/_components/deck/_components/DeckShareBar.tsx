@@ -6,8 +6,7 @@ import {
   IconPlayerStop,
   IconUsers,
 } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { tokenTransition, springTransition } from "@vvedantb/ui";
+import { cn, tokenTransition, springTransition } from "@vvedantb/ui";
 import type { DeckTheme } from "./DeckPrimitives";
 import { DECK_TONES } from "./deckTone";
 import type { LiveShare } from "./useLiveShare";

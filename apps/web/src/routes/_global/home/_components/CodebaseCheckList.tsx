@@ -34,7 +34,7 @@ export function CodebaseCheckList({
             <label
               key={item.key}
               title={item.title}
-              className="flex min-w-0 cursor-pointer items-center gap-3 rounded-surface px-2 py-1.5 hover:bg-muted/40"
+              className="flex min-w-0 cursor-pointer items-center gap-3 rounded-surface px-2 py-1.5 hover:bg-surface-secondary/40"
             >
               <Checkbox
                 checked={item.checked}

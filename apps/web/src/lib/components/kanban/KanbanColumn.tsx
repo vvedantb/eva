@@ -1,7 +1,4 @@
-"use client";
-
-import { cn } from "@eva/ui";
-import { Badge, KanbanBoard } from "@vvedantb/ui";
+import { cn, Badge, KanbanBoard } from "@vvedantb/ui";
 import { useCallback, type ReactNode, type RefCallback } from "react";
 
 import type { IconCircle } from "@tabler/icons-react";
@@ -34,6 +31,7 @@ interface KanbanColumnProps {
   id: string;
   config: ColumnConfig;
   count: number;
+  countLabel?: string;
   children: ReactNode;
   droppable?: boolean;
   headerExtra?: ReactNode;
@@ -46,6 +44,7 @@ export function KanbanColumn({
   id,
   config,
   count,
+  countLabel,
   children,
   droppable = true,
   headerExtra,
@@ -67,7 +66,7 @@ export function KanbanColumn({
       id={id}
       disabled={!droppable}
       className={cn(
-        "flex min-h-0 min-w-0 flex-1 self-stretch flex-col overflow-clip bg-muted/40",
+        "flex min-h-0 min-w-0 flex-1 self-stretch flex-col overflow-clip bg-surface-secondary/40",
         className,
       )}
     >
@@ -78,7 +77,9 @@ export function KanbanColumn({
         >
           <Icon size={14} className={config.text} />
           {config.label}
-          <span className="tabular-nums text-foreground/50">{count}</span>
+          <span className="tabular-nums text-foreground/50">
+            {countLabel ?? count}
+          </span>
         </Badge>
         {headerExtra}
       </div>

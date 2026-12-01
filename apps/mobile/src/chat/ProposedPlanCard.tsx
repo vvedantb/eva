@@ -31,7 +31,7 @@ import * as Clipboard from "expo-clipboard";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { useRouter } from "expo-router";
-import { useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useRef, useState, type ComponentType, type ReactNode, type ComponentRef } from "react";
 import { Pressable, Text, View, type TextInput } from "react-native";
 import type { Chat } from "@/chat/useChatModelPick";
 import { useScheme } from "@/ui/theme";
@@ -296,7 +296,7 @@ function PlanEditSheet({
   onSave: (markdown: string) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState(planMarkdown);
-  const field = useRef<TextInput>(null);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
   return (
     <Sheet
       open={open}

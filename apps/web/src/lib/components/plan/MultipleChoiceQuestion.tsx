@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
 import {
   Badge,
@@ -169,7 +167,7 @@ export function MultipleChoiceQuestion({
                   className={`relative shadow-none transition-[background-color,border-color,box-shadow] duration-[var(--motion-fast)] has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring/35 ${
                     isSelected
                       ? "border-primary bg-accent-soft ring-1 ring-primary"
-                      : "border-transparent bg-secondary hover:bg-muted"
+                      : "border-transparent bg-secondary hover:bg-surface-secondary"
                   } ${isLoading ? "pointer-events-none opacity-50" : ""}`}
                 >
                   <button
@@ -218,7 +216,7 @@ export function MultipleChoiceQuestion({
               className={`relative shadow-none transition-[background-color,border-color,box-shadow] duration-[var(--motion-fast)] has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring/35 ${
                 otherActive[currentStep]
                   ? "border-primary bg-accent-soft ring-1 ring-primary"
-                  : "border-transparent bg-secondary hover:bg-muted"
+                  : "border-transparent bg-secondary hover:bg-surface-secondary"
               } ${isLoading ? "pointer-events-none opacity-50" : ""}`}
             >
               <button

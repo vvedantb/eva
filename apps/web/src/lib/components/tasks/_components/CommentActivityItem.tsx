@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -8,8 +6,8 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { patchLoadedQuery } from "@vvedantb/server";
 import { UserInitials } from "@eva/shared/user-initials";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Button,
   DropdownMenu,
   DropdownMenuContent,
@@ -143,7 +141,7 @@ export function CommentActivityItem({
       setEditText("");
     } catch (err) {
       console.error("Failed to update comment:", err);
-      toast.error("Could not save the comment. Try again.");
+      toast.error("Could not save the comment.");
     }
     setIsSaving(false);
   };

@@ -1,5 +1,6 @@
 import {
   api,
+  getAIModelProvider,
   normalizeAIModel,
   storedTraitsFromRepoDefaults,
   type AIModel,
@@ -29,6 +30,8 @@ import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { OptionPillFrame, PriorityChip, ProjectChip, ReviewerChip, TagsChip } from "@/quickTasks/OptionChips";
 import { rememberRepo, RepoPicker, useLastRepoId } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
+import { MentionMenu } from "@/chat/MentionMenu";
+import { useMentionComposer } from "@/chat/useMentionComposer";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
@@ -109,7 +112,6 @@ function NewQuickTaskForm({
   const drafts = useQuery(api.agentTasks.listDrafts, repoArgs);
   const navigation = useNavigation();
 
-  const [prompt, setPrompt] = useState(initialDraft ? draftPrompt(initialDraft) : "");
   const [priority, setPriority] = useState<Priority | undefined>(undefined);
   const [assignedTo, setAssignedTo] = useState<Id<"users"> | undefined>(undefined);
   const [tags, setTags] = useState<string[]>(initialDraft?.tags ?? []);
@@ -125,6 +127,9 @@ function NewQuickTaskForm({
 
   const project = useQuery(api.projects.get, projectId ? { id: projectId } : "skip");
   const model = pickedModel ?? normalizeAIModel(repo.defaultModel);
+  const composer = useMentionComposer(repo._id, getAIModelProvider(model), undefined, [], initialDraft ? draftPrompt(initialDraft) : "");
+  const prompt = composer.text;
+  const description = composer.tokenize(prompt).trim();
   const traits: StoredModelTraits = { ...storedTraitsFromRepoDefaults(repo), ...pickedTraits };
   const repoBranch = repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH;
   const baseBranch = pickedBranch?.repoId === repo._id ? pickedBranch.branch : repoBranch;
@@ -136,18 +141,17 @@ function NewQuickTaskForm({
       ? {
           id: activeDraftId ?? undefined,
           repoId: repo._id,
-          description: prompt.trim(),
+          description,
           baseBranch: branchLocked ? undefined : baseBranch,
           projectId,
         }
       : null;
-  useEffect(
-    () =>
-      navigation.addListener("beforeRemove", () => {
-        if (draftToSave) saveDraft(draftToSave).catch(() => toast.error("Couldn't save draft"));
-      }),
-    [navigation, draftToSave, saveDraft],
-  );
+  useEffect(() => {
+    const unsubscribe = navigation.addListener("removed", () => {
+      if (draftToSave) saveDraft(draftToSave).catch(() => toast.error("Couldn't save draft"));
+    });
+    return () => queueMicrotask(unsubscribe);
+  }, [navigation, draftToSave, saveDraft]);
 
   const allTags = [...new Set([...TASK_TAGS, ...(tasks ?? []).flatMap((task) => task.tags ?? [])])].sort();
   const canSubmit = saving === null && prompt.trim().length > 0 && displayBranch.length > 0;
@@ -160,14 +164,14 @@ function NewQuickTaskForm({
   };
 
   const loadDraft = (draft: QuickTaskDraft) => {
-    setPrompt(draftPrompt(draft));
+    composer.load(draftPrompt(draft));
     setPickedBranch(draft.baseBranch ? { repoId: repo._id, branch: draft.baseBranch } : null);
     setActiveDraftId(draft._id);
     setProjectId(draft.projectId);
     setTags(draft.tags ?? []);
   };
   const resetForm = () => {
-    setPrompt("");
+    composer.load("");
     setPriority(undefined);
     setAssignedTo(undefined);
     setTags([]);
@@ -187,7 +191,7 @@ function NewQuickTaskForm({
     }
     setSaving(run ? "run" : "save");
     const fields = {
-      description: prompt.trim(),
+      description,
       baseBranch: branchLocked ? undefined : baseBranch,
       model,
       reasoningLevel: traits.effortLevel,
@@ -214,9 +218,10 @@ function NewQuickTaskForm({
       <KeyboardAvoidingView style={{ flex: 1 }}>
         <ScrollView className="flex-1" keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 4, paddingHorizontal: 16, paddingBottom: 16 }}>
           <RepoPicker repos={repos} value={repo} onChange={changeRepo} />
+          {composer.menu ? <MentionMenu menu={composer.menu} onPick={composer.pick} onDismiss={composer.dismiss} /> : null}
           <TextInput
             value={prompt}
-            onChangeText={setPrompt}
+            onChangeText={composer.setText}
             placeholder="Describe the task…"
             placeholderTextColor={theme.mutedForeground}
             accessibilityLabel="Describe the task"

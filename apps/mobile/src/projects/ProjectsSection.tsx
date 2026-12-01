@@ -1,9 +1,6 @@
 import { api } from "@eva/backend";
 import {
-  ARCHIVE_LIST_MODES,
-  ARCHIVE_LIST_MODE_LABELS,
   PROJECT_LIST_DEFAULTS,
-  archiveCopy,
   PROJECT_SORT_FIELDS,
   PROJECT_SORT_FIELD_LABELS,
   clearedProjectFilter,
@@ -11,7 +8,6 @@ import {
   projectFilterChips,
   searchAndSortProjects,
   toggleHiddenProjectPhase,
-  type ArchiveListMode,
   type ProjectListFilters,
 } from "@eva/shared";
 import type { ProjectStage } from "@eva/shared/projectStatus";
@@ -36,7 +32,6 @@ import { CardGap, FoldFooter, FoldHeader } from "@/ui/FoldHeader";
 import { FilterChipsBar } from "@/ui/FilterChipsBar";
 import { persistedIdSet } from "@/storage/persistedStore";
 import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
-import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
@@ -68,8 +63,7 @@ export function useProjectRepo() {
  * Done; icon, label, count; `listStatusesForRepo`), each with its
  * project cards or "No projects". Sections with projects start open, as the
  * web. A long press on a card opens the web project menu as a sheet
- * (`useProjectActions`). An Active / Archived switch, as the sessions list,
- * shows the archived projects (`projects.listArchived`) instead. A `SectionList`, as a repo's projects have no cap.
+ * (`useProjectActions`). No archived view, as the web (#1637). A `SectionList`, as a repo's projects have no cap.
  * Not here from the web: the kanban and timeline views, select mode and its
  * bulk bar.
  */
@@ -89,30 +83,11 @@ export function ProjectsSection() {
   );
 }
 
-const PROJECT_LIST_QUERIES = {
-  active: api.projects.list,
-  archived: api.projects.listArchived,
-};
-
-const MODE_OPTIONS = ARCHIVE_LIST_MODES.map((value) => ({ value, label: ARCHIVE_LIST_MODE_LABELS[value] }));
-
 function ProjectList({ repo }: { repo: Repo }) {
-  const [mode, setMode] = useState<ArchiveListMode>("active");
-  return (
-    <View className="flex-1">
-      <View className="px-4 pb-2">
-        <SegmentedTabs value={mode} options={MODE_OPTIONS} onChange={setMode} />
-      </View>
-      <ProjectModeList key={mode} repo={repo} mode={mode} />
-    </View>
-  );
-}
-
-function ProjectModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }) {
   const { openNew } = useProjectRepo();
   const scheme = useScheme();
-  const projects = useQuery(PROJECT_LIST_QUERIES[mode], { repoId: repo._id });
-  const statuses = useProjectListStatuses(repo._id, mode === "archived");
+  const projects = useQuery(api.projects.list, { repoId: repo._id });
+  const statuses = useProjectListStatuses(repo._id);
   const stageOf = (projectId: string): ProjectStage => statuses?.get(projectId)?.stage ?? "todo";
   const users = useQuery(api.users.listAll, {});
   const [filters, setFilters] = useState<StageListFilters>(STAGE_LIST_DEFAULTS);
@@ -128,9 +103,6 @@ function ProjectModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }) 
     filters,
   );
 
-  if (projects.length === 0 && mode === "archived") {
-    return <EmptyState icon={IconLayoutKanban} title={archiveCopy("project").emptyArchived} />;
-  }
   if (projects.length === 0) {
     return (
       <EmptyState
@@ -164,7 +136,6 @@ function ProjectModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }) 
         <EmptyState
           icon={IconLayoutKanban}
           title="No matching projects"
-          description="Try clearing filters to see all projects."
           action={
             <Button
               size="sm"

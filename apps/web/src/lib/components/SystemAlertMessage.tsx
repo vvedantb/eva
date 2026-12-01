@@ -1,8 +1,7 @@
-"use client";
-
 import { useState } from "react";
 import { m } from "motion/react";
 import {
+  cn,
   Button,
   Dialog,
   DialogContent,
@@ -13,7 +12,6 @@ import {
   RelativeDateTime,
 } from "@vvedantb/ui";
 import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
 
 interface SystemAlertMessageProps {
   content: string;
@@ -104,7 +102,7 @@ export function SystemAlertMessage({
                 {tone.title}
               </DialogTitle>
             </DialogHeader>
-            <pre className="whitespace-pre-wrap max-sm:wrap-break-word text-sm text-muted-foreground bg-muted rounded-surface p-4 max-h-[min(16rem,50dvh)] overflow-y-auto scroll-fade">
+            <pre className="whitespace-pre-wrap max-sm:wrap-break-word text-sm text-muted-foreground bg-surface-secondary rounded-surface p-4 max-h-[min(16rem,50dvh)] overflow-y-auto scroll-fade">
               {errorDetail}
             </pre>
             <DialogFooter>

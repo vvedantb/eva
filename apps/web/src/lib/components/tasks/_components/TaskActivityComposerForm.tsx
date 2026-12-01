@@ -1,5 +1,3 @@
-"use client";
-
 import { taskTypingRoom } from "@eva/shared/typingPresence";
 import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
@@ -77,7 +75,7 @@ export function TaskActivityComposerForm({
       await createComment({ taskId, content });
     } catch (err) {
       console.error("Failed to add comment:", err);
-      toast.error("Could not post the comment. Try again.");
+      toast.error("Could not post the comment.");
     }
     setIsSubmitting(false);
   };

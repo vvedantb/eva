@@ -5,9 +5,7 @@ import { SessionChromeTabsBar } from "@/lib/components/sidebar/session-tabs/Sess
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
 import { SHELL_VIEWPORT_ROUTE_CLASS } from "@/lib/components/sidebar/shellLayout";
 import { RepoProvider, RepoGate } from "@/lib/contexts/RepoContext";
-import { LiveCursors } from "@/lib/components/LiveCursors";
-import { IS_EMBEDDED } from "@/lib/embed/embedded";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 
 export const Route = createFileRoute("/_repo/$owner/$repo")({
   component: RepoLayoutInner,
@@ -49,7 +47,6 @@ function RepoLayoutInner() {
           </div>
         </RepoGate>
       </MainContent>
-      {IS_EMBEDDED ? null : <LiveCursors />}
     </RepoProvider>
   );
 }

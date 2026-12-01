@@ -1,7 +1,5 @@
-"use client";
-
 import { useState } from "react";
-import { Calendar, Button } from "@vvedantb/ui";
+import { Calendar, Button, Input } from "@vvedantb/ui";
 import dayjs from "@eva/shared/dates";
 
 function parseTimestamp(
@@ -80,11 +78,11 @@ export function ScheduleDateTimePicker({
       <div className="border-t px-3 py-2 flex flex-col gap-2">
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
           Time
-          <input
+          <Input
             type="time"
             value={time}
             onChange={(e) => onTimeChange(e.target.value)}
-            className="flex-1 rounded-control border border-input bg-background px-2 py-1 text-sm"
+            className="h-8 flex-1"
           />
         </label>
         {showPreview && timestamp && (

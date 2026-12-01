@@ -1,8 +1,5 @@
-"use client";
-
 import { useState } from "react";
-import { cn } from "@eva/ui";
-import { Button } from "@vvedantb/ui";
+import { cn, Button } from "@vvedantb/ui";
 import { useHotkeyRecorder, type Hotkey } from "@tanstack/react-hotkeys";
 import { Kbd } from "@/lib/components/ui/Kbd";
 import { slotDigitOf, type ShortcutDef } from "@/lib/hotkeys/registry";

@@ -1,6 +1,6 @@
 import { AnimatePresence, m } from "motion/react";
 import { IconCircleCheckFilled } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { useDeckStep } from "../../_components/DeckPrimitives";
 import {
   BRAND,

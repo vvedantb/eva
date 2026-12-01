@@ -1,5 +1,4 @@
-import { cn } from "@eva/ui";
-import { CrossfadeIcon, tokenTransition } from "@vvedantb/ui";
+import { cn, CrossfadeIcon, tokenTransition } from "@vvedantb/ui";
 import { IconCheck, IconChevronRight, IconRobot } from "@tabler/icons-react";
 import { AnimatePresence, m } from "motion/react";
 import type { BackgroundAgentEntry } from "@eva/backend";
@@ -111,7 +110,7 @@ export function AgentSpawnCtaRow({
         <button
           type="button"
           onClick={onOpen}
-          className="motion-press mt-2 flex w-full items-center gap-2 rounded-surface border border-border bg-muted/30 px-2.5 py-1.5 text-left text-2sm hover:bg-accent-soft/50 active:scale-[0.99]"
+          className="motion-press mt-2 flex w-full items-center gap-2 rounded-surface border border-border bg-surface-secondary/30 px-2.5 py-1.5 text-left text-2sm hover:bg-accent-soft/50 active:scale-[0.99]"
         >
           <span
             aria-hidden

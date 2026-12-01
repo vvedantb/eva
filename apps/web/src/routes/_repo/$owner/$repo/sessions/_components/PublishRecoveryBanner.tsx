@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, type MouseEventHandler } from "react";
 import { api, type Id } from "@eva/backend";
 import {
@@ -51,7 +49,7 @@ function LinkedRepoRecoveryRow({
   onRequest: MouseEventHandler<HTMLButtonElement>;
 }) {
   return (
-    <div className="mb-2 flex flex-wrap items-center gap-2 rounded-surface bg-muted/30 px-3 py-1.5">
+    <div className="mb-2 flex flex-wrap items-center gap-2 rounded-surface bg-surface-secondary/30 px-3 py-1.5">
       <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
         {linkedRepoRecoveryText(label, requested)}
       </span>
@@ -146,7 +144,7 @@ export function PublishRecoveryBanner({
             exit={{ opacity: 0, y: 8 }}
             transition={tokenTransition.fast}
           >
-            <div className="mb-2 flex flex-wrap items-center gap-2 rounded-surface border border-border bg-muted/30 px-3 py-2.5">
+            <div className="mb-2 flex flex-wrap items-center gap-2 rounded-surface border border-border bg-surface-secondary/30 px-3 py-2.5">
               <Badge
                 variant="destructive"
                 className="shrink-0 rounded-md px-1.5 py-0 text-3xs font-semibold tracking-wide uppercase"

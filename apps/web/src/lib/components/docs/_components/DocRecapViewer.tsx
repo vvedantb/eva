@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, useEffect, useRef } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -221,7 +219,7 @@ export function DocRecapViewer({
         </div>
       </div>
       {doc.prUrl || doc.headSha ? (
-        <div className="mx-3 mb-2 rounded-surface border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground sm:mx-4">
+        <div className="mx-3 mb-2 rounded-surface border border-border bg-surface-secondary/40 px-3 py-2 text-xs text-muted-foreground sm:mx-4">
           <span>Auto-generated recap</span>
           {doc.headSha ? (
             <span className="ml-2 font-mono">{doc.headSha.slice(0, 7)}</span>

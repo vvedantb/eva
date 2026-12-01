@@ -48,7 +48,7 @@ export function TerminalKeyRow({ onKey }: { onKey: (data: string) => void }) {
             event.preventDefault();
             onKey(key.data);
           }}
-          className="motion-press flex h-9 min-w-9 shrink-0 items-center justify-center rounded-md bg-muted px-2 font-mono text-xs text-muted-foreground active:scale-[0.96] active:bg-secondary"
+          className="motion-press flex h-9 min-w-9 shrink-0 items-center justify-center rounded-md bg-surface-secondary px-2 font-mono text-xs text-muted-foreground active:scale-[0.96] active:bg-secondary"
         >
           {key.label}
         </button>

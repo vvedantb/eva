@@ -36,6 +36,7 @@ import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { rememberRepo, repoName, RepoSheet, useLastRepoId } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
+import { EvaAurora } from "@/ui/EvaAurora";
 
 const newSessionDrafts = persistedStore<string | null>("newSessionDraft", null, jsonParser(z.string()));
 
@@ -128,6 +129,7 @@ export default function NewSessionScreen() {
 
   return (
     <View className="flex-1">
+      <EvaAurora />
       <RouterStackPageHeader title="New session" fallbackHref="/sessions" />
       {repos === undefined ? (
         <CenteredSpinner label="Loading repos" />

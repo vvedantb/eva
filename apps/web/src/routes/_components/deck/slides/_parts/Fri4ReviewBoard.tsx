@@ -1,7 +1,11 @@
 import { IconLayoutKanban, IconPointerFilled } from "@tabler/icons-react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
-import { Badge, BorderBeam, ListRow } from "@vvedantb/ui";
+import {
+  cn,
+  Badge,
+  BorderBeam,
+  ListRow,
+} from "@vvedantb/ui";
 import { EntityNumLabel } from "@/lib/components/ui/EntityNumLabel";
 import {
   statusConfig,
@@ -100,8 +104,8 @@ function TaskRow({
         </span>
       </div>
       <div className="flex items-center gap-1.5">
-        <span className="size-4 rounded-full bg-muted" />
-        <span className="h-1.5 w-12 rounded-full bg-muted" />
+        <span className="size-4 rounded-full bg-surface-secondary" />
+        <span className="h-1.5 w-12 rounded-full bg-surface-secondary" />
       </div>
     </ListRow>
   );
@@ -281,7 +285,7 @@ export function Fri4ReviewBoard() {
       >
         <IconLayoutKanban size={16} className="text-muted-foreground" />
         <span className="text-sm font-medium text-foreground">Quick tasks</span>
-        <span className="ml-auto rounded-full bg-muted px-2.5 py-0.5 text-2xs text-muted-foreground">
+        <span className="ml-auto rounded-full bg-surface-secondary px-2.5 py-0.5 text-2xs text-muted-foreground">
           vvedantb/eva
         </span>
       </div>
@@ -290,7 +294,7 @@ export function Fri4ReviewBoard() {
         {COLUMNS.map((col, index) => (
           <div
             key={col.status}
-            className="flex flex-col overflow-clip rounded-surface bg-muted/40"
+            className="flex flex-col overflow-clip rounded-surface bg-surface-secondary/40"
             style={{ width: COL_W, height: 296 }}
           >
             <ColumnHeader

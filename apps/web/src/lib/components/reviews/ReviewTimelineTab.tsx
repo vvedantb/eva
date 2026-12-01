@@ -1,5 +1,3 @@
-"use client";
-
 import type { Id } from "@eva/backend";
 import { Button, Spinner } from "@vvedantb/ui";
 import { IconGitPullRequest } from "@tabler/icons-react";

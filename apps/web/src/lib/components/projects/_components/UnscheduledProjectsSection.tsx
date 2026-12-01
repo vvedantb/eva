@@ -1,8 +1,5 @@
-"use client";
-
 import type { FunctionReturnType } from "convex/server";
 import type { api, Id } from "@eva/backend";
-import { entityPathSegment } from "@/lib/numId";
 import { useNavigate } from "@tanstack/react-router";
 import { IconChevronRight } from "@tabler/icons-react";
 import type { ProjectStage } from "@eva/shared/projectStatus";
@@ -15,7 +12,7 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 interface UnscheduledProjectsSectionProps {
   projects: Project[];
   stageOf: (projectId: string) => ProjectStage;
-  basePath: string;
+  hrefFor: (project: Project) => string;
   onSchedule: (id: Id<"projects">, start: number, end: number) => void;
 }
 
@@ -25,7 +22,7 @@ interface UnscheduledProjectsSectionProps {
 export function UnscheduledProjectsSection({
   projects,
   stageOf,
-  basePath,
+  hrefFor,
   onSchedule,
 }: UnscheduledProjectsSectionProps) {
   const navigate = useNavigate();
@@ -49,7 +46,7 @@ export function UnscheduledProjectsSection({
           return (
             <div
               key={project._id}
-              className="flex items-center gap-2.5 border-b border-border/60 px-3 py-2 last:border-b-0 hover:bg-muted/40 max-sm:py-3"
+              className="flex items-center gap-2.5 border-b border-border/60 px-3 py-2 last:border-b-0 hover:bg-surface-secondary/40 max-sm:py-3"
             >
               <Icon size={14} className={`shrink-0 ${config.text}`} />
               <button
@@ -57,7 +54,7 @@ export function UnscheduledProjectsSection({
                 onClick={() =>
                   navigate({
                     to: toInternalRepoHref(
-                      `${basePath}/projects/${entityPathSegment(project) ?? ""}`,
+                      hrefFor(project),
                     ),
                   })
                 }

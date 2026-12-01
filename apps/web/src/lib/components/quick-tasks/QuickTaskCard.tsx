@@ -1,7 +1,7 @@
-﻿"use client";
-
-import { cn } from "@eva/ui";
+import { AppTag } from "@/lib/components/AppLogo";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
+  cn,
   Badge,
   BorderBeam,
   Checkbox,
@@ -17,9 +17,9 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  MarqueeOnHover,
   UnreadDot,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { api, type Id } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { FunctionReturnType } from "convex/server";
@@ -47,7 +47,7 @@ import {
   type Priority,
 } from "@/lib/components/priority/priorityMeta";
 import dayjs, { compactRelativeTime } from "@eva/shared/dates";
-import type { MouseEvent } from "react";
+import { useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { EntityNumLabel } from "@/lib/components/ui/EntityNumLabel";
@@ -63,6 +63,7 @@ type User = FunctionReturnType<typeof api.users.listAll>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 interface QuickTaskCardProps {
+  app?: RepoWithLogo;
   id: Id<"agentTasks">;
   title: string;
   description?: string;
@@ -96,6 +97,7 @@ interface QuickTaskCardProps {
 }
 
 export function QuickTaskCard({
+  app,
   id,
   title,
   description,
@@ -134,6 +136,8 @@ export function QuickTaskCard({
   const isInProgress = !hasError && status === "in_progress";
   const showAgentPulse = !hasError && !isInProgress && isAgentActive;
   const simpleView = useSimpleView();
+  const [armed, setArmed] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const { menuProps, dialogs, hasDialogOpen } = useTaskMenu({
     id,
@@ -170,12 +174,13 @@ export function QuickTaskCard({
     </span>
   );
 
-  const menu = (
-    <DropdownMenu>
+  const kebabClass = cn(CARD_KEBAB_CLASS, LIST_ROW_CONTROL_CLASS);
+  const menu = armed ? (
+    <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className={cn(CARD_KEBAB_CLASS, LIST_ROW_CONTROL_CLASS)}
+          className={kebabClass}
           onClick={(e) => e.stopPropagation()}
           aria-label="Task actions"
         >
@@ -186,6 +191,19 @@ export function QuickTaskCard({
         <TaskCardMenuItems variant="dropdown" {...menuProps} />
       </DropdownMenuContent>
     </DropdownMenu>
+  ) : (
+    <button
+      type="button"
+      className={kebabClass}
+      onClick={(e) => {
+        e.stopPropagation();
+        setArmed(true);
+        setMenuOpen(true);
+      }}
+      aria-label="Task actions"
+    >
+      <IconDots className="size-3.5" />
+    </button>
   );
 
   const tagBadges = tags?.map((tag) => (
@@ -213,79 +231,70 @@ export function QuickTaskCard({
     />
   ) : null;
 
-  const titleBlock = (
+  const titleLine = (
     <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
+      {app && isRow ? (
+        <span className="shrink-0 self-center">
+          <AppTag repo={app} />
+        </span>
+      ) : null}
       <EntityNumLabel numId={numId} />
       <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 tracking-[-0.01em] text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
         {title}
       </MarqueeOnHover>
     </div>
   );
+  const titleBlock =
+    app && !isRow ? (
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <AppTag repo={app} />
+        {titleLine}
+      </div>
+    ) : (
+      titleLine
+    );
 
+  const scheduledHint = scheduledAt
+    ? `${status === "todo" ? "Scheduled" : "Was scheduled"} for ${dayjs(scheduledAt).format("MMM D, h:mm A")}`
+    : null;
   const marks = (
     <>
       {priority ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="relative flex items-center hit-target">
-              <PriorityIcon level={priority} size={14} />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>{PRIORITY_LABELS[priority]}</TooltipContent>
-        </Tooltip>
+        <CardHint armed={armed} hint={PRIORITY_LABELS[priority]}>
+          <span className="relative flex items-center hit-target">
+            <PriorityIcon level={priority} size={14} />
+          </span>
+        </CardHint>
       ) : null}
       {isAwaitingAnswer ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="relative flex items-center hit-target">
-              <AwaitingAnswerMark />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>Eva asked you a question</TooltipContent>
-        </Tooltip>
+        <CardHint armed={armed} hint="Eva asked you a question">
+          <span className="relative flex items-center hit-target">
+            <AwaitingAnswerMark />
+          </span>
+        </CardHint>
       ) : showAgentPulse ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="relative flex items-center hit-target">
-              <LoadingState
-                label="Working"
-                variant="Drive"
-                size="sm"
-                iconOnly
-              />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>Eva is replying</TooltipContent>
-        </Tooltip>
+        <CardHint armed={armed} hint="Eva is replying">
+          <span className="relative flex items-center hit-target">
+            <LoadingState label="Working" variant="Drive" size="sm" iconOnly />
+          </span>
+        </CardHint>
       ) : sandboxStatus && showsSandboxStatusDot(sandboxStatus, simpleView) ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span
-              className={cn(
-                "relative size-2 shrink-0 rounded-full hit-target",
-                SANDBOX_STATUS_STYLES[sandboxStatus].dot,
-              )}
-            />
-          </TooltipTrigger>
-          <TooltipContent>
-            {SANDBOX_STATUS_STYLES[sandboxStatus].label}
-          </TooltipContent>
-        </Tooltip>
+        <CardHint armed={armed} hint={SANDBOX_STATUS_STYLES[sandboxStatus].label}>
+          <span
+            className={cn(
+              "relative size-2 shrink-0 rounded-full hit-target",
+              SANDBOX_STATUS_STYLES[sandboxStatus].dot,
+            )}
+          />
+        </CardHint>
       ) : null}
       <UnreadDot show={hasUnread && !isAgentActive} />
-      {scheduledAt ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="relative flex items-center text-primary hit-target">
-              <IconClock className="size-3.5" />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>
-            {status === "todo"
-              ? `Scheduled for ${dayjs(scheduledAt).format("MMM D, h:mm A")}`
-              : `Was scheduled for ${dayjs(scheduledAt).format("MMM D, h:mm A")}`}
-          </TooltipContent>
-        </Tooltip>
+      {scheduledHint ? (
+        <CardHint armed={armed} hint={scheduledHint}>
+          <span className="relative flex items-center text-primary hit-target">
+            <IconClock className="size-3.5" />
+          </span>
+        </CardHint>
       ) : null}
     </>
   );
@@ -377,6 +386,9 @@ export function QuickTaskCard({
           : undefined
       }
       aria-label={title}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") setArmed(true);
+      }}
       contentClassName={
         isRow
           ? "px-2.5 py-1.5 pl-3 sm:pl-3.5"
@@ -432,5 +444,28 @@ export function QuickTaskCard({
 
       {dialogs}
     </>
+  );
+}
+
+/**
+ * A mark's tooltip, mounted once the card is first hovered with a mouse. A
+ * board renders dozens of cards and most marks are never hovered, so their
+ * tooltip roots are not worth building up front. Touch has no hover tooltip.
+ */
+function CardHint({
+  armed,
+  hint,
+  children,
+}: {
+  armed: boolean;
+  hint: ReactNode;
+  children: ReactElement;
+}) {
+  if (!armed) return children;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
   );
 }

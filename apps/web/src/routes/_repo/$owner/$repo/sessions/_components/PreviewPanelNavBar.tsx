@@ -1,8 +1,6 @@
-"use client";
-
 import type { ReactNode, RefObject } from "react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Button,
   DropdownMenu,
   DropdownMenuContent,

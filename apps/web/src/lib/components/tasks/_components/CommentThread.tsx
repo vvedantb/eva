@@ -1,9 +1,11 @@
-"use client";
-
 import type { Id, api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { cn } from "@eva/ui";
-import { Separator, Surface, ListEnter } from "@vvedantb/ui";
+import {
+  cn,
+  Separator,
+  Surface,
+  ListEnter,
+} from "@vvedantb/ui";
 import { CommentActivityItem } from "./CommentActivityItem";
 import { CommentReplyComposer } from "./CommentReplyComposer";
 import type { TaskComment } from "@eva/shared/taskDetail";

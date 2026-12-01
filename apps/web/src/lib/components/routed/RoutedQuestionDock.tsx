@@ -1,12 +1,10 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { cn } from "@eva/ui";
 import {
+  cn,
   CenteredSpinner,
   Collapsible,
   CollapsibleContent,
@@ -41,7 +39,7 @@ const BODY_MAX_HEIGHT: Record<RoutedQuestionDockSize, string> = {
 };
 
 const PAGER_BUTTON_CLASS =
-  "flex size-6 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
+  "flex size-6 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
 
 /**
  * Questions Eva routed to the caller, docked above Manager Ave's composer.
@@ -131,13 +129,13 @@ function TeammateChips({
   return (
     <div className="flex flex-wrap gap-1.5">
       {replied.length > 0 ? (
-        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-2xs text-success">
+        <span className="inline-flex items-center gap-1 rounded-full bg-surface-secondary px-2 py-0.5 text-2xs text-success">
           <IconCheck size={12} />
           {participantNames(replied)} replied
         </span>
       ) : null}
       {pending.length > 0 ? (
-        <span className="rounded-full bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
+        <span className="rounded-full bg-surface-secondary px-2 py-0.5 text-2xs text-muted-foreground">
           {replied.length > 0 ? "Waiting on" : "Also asked"}{" "}
           {participantNames(pending)}
         </span>
@@ -211,7 +209,7 @@ function QuestionCard({
               />
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <p className="mt-1.5 whitespace-pre-wrap rounded-lg bg-muted px-2.5 py-2 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-1.5 whitespace-pre-wrap rounded-lg bg-surface-secondary px-2.5 py-2 text-xs leading-relaxed text-muted-foreground">
                 {briefing.context}
               </p>
             </CollapsibleContent>

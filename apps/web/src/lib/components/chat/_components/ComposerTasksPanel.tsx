@@ -1,5 +1,5 @@
-import { cn } from "@eva/ui";
 import {
+  cn,
   Button,
   Collapsible,
   CollapsibleContent,
@@ -142,7 +142,7 @@ export function ComposerTasksPanel({ steps, turnId }: ComposerTasksPanelProps) {
       {progress && turnId !== undefined ? (
         <m.div
           key={turnId}
-          className="w-full rounded-b-none rounded-t-surface bg-muted/50"
+          className="w-full rounded-b-none rounded-t-surface bg-surface-secondary/50"
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 8 }}

@@ -1,10 +1,7 @@
-"use client";
-
 import { useNavigate } from "@tanstack/react-router";
 import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { cn } from "@eva/ui";
-import { Spinner } from "@vvedantb/ui";
+import { cn, Spinner } from "@vvedantb/ui";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import {
   repoBasePaths,

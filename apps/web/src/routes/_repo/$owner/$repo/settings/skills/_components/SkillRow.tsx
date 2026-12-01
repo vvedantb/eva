@@ -1,10 +1,7 @@
-"use client";
-
 import { type api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { cn } from "@eva/ui";
-import { Badge, Button } from "@vvedantb/ui";
+import { cn, Badge, Button } from "@vvedantb/ui";
 import { IconFileText } from "@tabler/icons-react";
 import { SkillContentDialog } from "./SkillContentDialog";
 
@@ -17,7 +14,7 @@ export function SkillRow({ skill }: { skill: Skill }) {
     <>
       <div
         className={cn(
-          "px-4 py-3 transition-colors hover:bg-muted/40",
+          "px-4 py-3 transition-colors hover:bg-surface-secondary/40",
           !skill.available && "opacity-60",
         )}
       >

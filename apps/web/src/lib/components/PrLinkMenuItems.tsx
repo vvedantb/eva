@@ -1,5 +1,3 @@
-"use client";
-
 import type { PrState } from "@eva/shared";
 import type { ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";

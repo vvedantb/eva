@@ -1,10 +1,7 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { Button, Spinner } from "@vvedantb/ui";
+import { cn, Button, Spinner } from "@vvedantb/ui";
 import { WorkerPoolContextProvider } from "@pierre/diffs/react";
 import { IconAlertTriangle, IconGitPullRequest } from "@tabler/icons-react";
 import type { ReviewTab } from "@/lib/search-params";
@@ -207,9 +204,6 @@ function OverviewGate({
         <IconGitPullRequest className="h-10 w-10 text-muted-foreground/60" />
         <div className="max-w-md space-y-1">
           <p className="text-sm font-medium">No pull request yet</p>
-          <p className="text-sm text-muted-foreground">
-            Once a pull request is opened for this work, it will appear here.
-          </p>
         </div>
       </div>
     );

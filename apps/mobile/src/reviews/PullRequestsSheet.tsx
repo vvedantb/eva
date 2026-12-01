@@ -3,13 +3,23 @@ import {
   isLivePrState,
   orderPrsLiveFirst,
   prNumberFromGithubUrl,
+  prWatchActionLabel,
+  prWatchErrorMessage,
   pullRequestRepoLabel,
   pullRequestsMenuLabel,
 } from "@eva/shared";
-import { IconExternalLink, IconGitPullRequest, IconGitPullRequestClosed, IconLink, IconStack2 } from "@tabler/icons-react-native";
+import {
+  IconExternalLink,
+  IconEye,
+  IconEyeOff,
+  IconGitPullRequest,
+  IconGitPullRequestClosed,
+  IconLink,
+  IconStack2,
+} from "@tabler/icons-react-native";
 import { SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
@@ -188,6 +198,7 @@ function PrActions({
 }) {
   const live = isLivePrState(pr.state);
   const headBranch = pr.headBranch;
+  const setWatch = useMutation(api.pullRequests.setWatch);
   return (
     <>
       <SheetRow icon={IconGitPullRequest} title="Open PR" onPress={onOpen} />
@@ -210,6 +221,18 @@ function PrActions({
           );
         }}
       />
+      {live || pr.watching ? (
+        <SheetRow
+          icon={pr.watching ? IconEyeOff : IconEye}
+          title={prWatchActionLabel(pr.watching)}
+          onPress={() => {
+            onDone();
+            setWatch({ pullRequestId: pr._id, watching: !pr.watching }).catch(() =>
+              toast.error(prWatchErrorMessage(!pr.watching)),
+            );
+          }}
+        />
+      ) : null}
       {live && headBranch !== undefined ? (
         <SheetRow icon={IconStack2} title="Stack a new session" onPress={() => onStack(headBranch)} />
       ) : null}

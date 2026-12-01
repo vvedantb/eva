@@ -1,8 +1,6 @@
-"use client";
-
 import { useState, useEffect, useRef } from "react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Popover,
   PopoverContent,
   PopoverTrigger,

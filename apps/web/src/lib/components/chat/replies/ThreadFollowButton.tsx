@@ -1,5 +1,3 @@
-"use client";
-
 import { useMutation } from "convex/react";
 import { IconCheck } from "@tabler/icons-react";
 import { Button, toast } from "@vvedantb/ui";

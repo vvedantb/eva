@@ -1,8 +1,5 @@
-"use client";
-
 import { useState, useRef } from "react";
-import { cn } from "@eva/ui";
-import { Button } from "@vvedantb/ui";
+import { cn, Button } from "@vvedantb/ui";
 import { IconPencil } from "@tabler/icons-react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -118,7 +115,7 @@ export function TaskDescription({
           !isEditing &&
             canEditTaskText &&
             !isEmptyPlaceholder &&
-            "cursor-pointer hover:bg-muted/50",
+            "cursor-pointer hover:bg-surface-secondary/50",
         )}
       >
         {isEditing ? (
@@ -145,7 +142,7 @@ export function TaskDescription({
           <button
             type="button"
             onClick={handleClick}
-            className="rounded text-sm text-muted-foreground/60 max-sm:flex max-sm:min-h-10 max-sm:w-full max-sm:items-center max-sm:text-left max-sm:hover:bg-muted/50"
+            className="rounded text-sm text-muted-foreground/60 max-sm:flex max-sm:min-h-10 max-sm:w-full max-sm:items-center max-sm:text-left max-sm:hover:bg-surface-secondary/50"
           >
             Add description...
           </button>

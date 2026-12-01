@@ -1,5 +1,3 @@
-"use client";
-
 import { ConfirmDialog } from "@vvedantb/ui";
 
 type TaskConfirmDialogProps = {

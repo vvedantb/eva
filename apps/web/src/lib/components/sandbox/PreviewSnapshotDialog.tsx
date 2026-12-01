@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Button,
   Dialog,
@@ -127,7 +125,7 @@ export function PreviewSnapshotDialog({
             <img
               src={snapshot.screenshotDataUrl}
               alt="Preview snapshot"
-              className="max-h-48 rounded-md bg-muted object-contain"
+              className="max-h-48 rounded-md bg-surface-secondary object-contain"
             />
           ) : null}
         </DialogBody>

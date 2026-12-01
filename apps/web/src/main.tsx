@@ -12,7 +12,6 @@ import { clientEnv } from "./env/client";
 import { convex } from "./lib/convex";
 import { DeploymentErrorFallback } from "./lib/components/DeploymentErrorFallback";
 import { RouteNotFound } from "./lib/components/RouteNotFound";
-import { EvaUiProvider } from "@eva/ui";
 import {
   claimStaleDeployReload,
   installStaleDeployReload,
@@ -94,13 +93,21 @@ declare module "@tanstack/react-router" {
 
 const hadSession = readSignedInHint();
 
+function reloadOnStaleChunk(error: Error) {
+  if (!isChunkLoadError(error)) return;
+  if (!claimStaleDeployReload()) return;
+  closeConvexBeforeReload();
+  reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM });
+}
+
 if (hadSession) {
-  void import("@/lib/components/AppShellChrome").catch((error: Error) => {
-    if (!isChunkLoadError(error)) return;
-    if (!claimStaleDeployReload()) return;
-    closeConvexBeforeReload();
-    reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM });
-  });
+  void import("@/lib/components/AppShellChrome").catch(reloadOnStaleChunk);
+  const { matchedRoutes } = router.getMatchedRoutes(
+    toInternalRepoHref(window.location.pathname),
+  );
+  for (const route of matchedRoutes) {
+    void router.loadRouteChunk(route)?.catch(reloadOnStaleChunk);
+  }
 }
 
 const rootElement = document.getElementById("root");
@@ -109,15 +116,13 @@ if (rootElement) {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <MotionProvider reducedMotion="never">
-          <EvaUiProvider>
-            <ClerkProvider
-              publishableKey={clientEnv.VITE_CLERK_PUBLISHABLE_KEY}
-              signInFallbackRedirectUrl="/home"
-              signUpFallbackRedirectUrl="/home"
-            >
-              <InnerApp hadSession={hadSession} router={router} />
-            </ClerkProvider>
-          </EvaUiProvider>
+          <ClerkProvider
+            publishableKey={clientEnv.VITE_CLERK_PUBLISHABLE_KEY}
+            signInFallbackRedirectUrl="/home"
+            signUpFallbackRedirectUrl="/home"
+          >
+            <InnerApp hadSession={hadSession} router={router} />
+          </ClerkProvider>
         </MotionProvider>
       </QueryClientProvider>
     </StrictMode>,

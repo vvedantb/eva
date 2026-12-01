@@ -1,11 +1,9 @@
-"use client";
-
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
 import { compactRelativeTime } from "@eva/shared/dates";
 import type { ProjectTaskView } from "@eva/shared/projectView";
 import { IconLock } from "@tabler/icons-react";
 import {
+  cn,
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
@@ -149,7 +147,7 @@ export function ProjectTaskRow({
       }}
       aria-label={task.title}
       aria-current={open ? "true" : undefined}
-      className={open ? "bg-muted hover:bg-muted" : FLAT_ROW_CLASS}
+      className={open ? "bg-surface-secondary hover:bg-surface-secondary" : FLAT_ROW_CLASS}
       contentClassName={FLAT_ROW_CONTENT_CLASS}
     >
       <ProjectFlatRowBody

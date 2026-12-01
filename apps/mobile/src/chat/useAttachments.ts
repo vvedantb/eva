@@ -25,9 +25,15 @@ type Pending = AttachmentData & { storageId?: Id<"_storage"> };
  * or files (HTML, Markdown, text, as the web), paste images into the field, or
  * take the clipboard's from the chip; upload each to Convex storage
  * (`messages.generateUploadUrl`), and hand the storage ids to the send.
- * Uploads start on pick, so Send waits only for the last one.
+ * Uploads start on pick, so Send waits only for the last one. With
+ * `onUploaded` (a task's files, which attach at once) each upload goes there
+ * and leaves the list; `existing` counts files already attached towards the
+ * limit.
  */
-export function useAttachments() {
+export function useAttachments({
+  existing = 0,
+  onUploaded,
+}: { existing?: number; onUploaded?: (storageId: Id<"_storage">) => void } = {}) {
   const generateUploadUrl = useMutation(api.messages.generateUploadUrl);
   const [items, setItems] = useState<Pending[]>([]);
 
@@ -52,6 +58,11 @@ export function useAttachments() {
     );
     uploaded
       .then((storageId) => {
+        if (onUploaded) {
+          onUploaded(storageId);
+          setItems((current) => current.filter((entry) => entry.id !== item.id));
+          return;
+        }
         setItems((current) => current.map((entry) => (entry.id === item.id ? { ...entry, storageId } : entry)));
       })
       .catch(() => {
@@ -63,7 +74,7 @@ export function useAttachments() {
   const admit = <T extends { mediaType?: string; filename?: string; size?: number }>(picked: T[]): T[] => {
     const allowed = picked.filter((file) => isAllowedAttachmentFile(file));
     const small = allowed.filter((file) => (file.size ?? 0) <= MAX_CHAT_ATTACHMENT_BYTES);
-    const kept = small.slice(0, Math.max(0, MAX_CHAT_ATTACHMENTS - items.length));
+    const kept = small.slice(0, Math.max(0, MAX_CHAT_ATTACHMENTS - existing - items.length));
     const code = allowed.length < picked.length ? "accept" : small.length < allowed.length ? "max_file_size" : kept.length < small.length ? "max_files" : null;
     if (code) toast.error(chatAttachmentErrorMessage({ code }));
     return kept;

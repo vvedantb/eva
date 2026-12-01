@@ -15,7 +15,8 @@ import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { FooterSheet } from "@/chat/ComposerFooter";
-import { ProjectSheet, ReviewerSheet, TagsSheet, TaskStatusRows } from "@/quickTasks/OptionChips";
+import { GroupTasksSheet } from "@/quickTasks/GroupTasksSheet";
+import { ReviewerSheet, TagsSheet, TaskStatusRows } from "@/quickTasks/OptionChips";
 
 type QuickTask = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
 type User = FunctionReturnType<typeof api.users.listAll>[number];
@@ -27,14 +28,15 @@ const plural = (count: number) => `${count} task${count === 1 ? "" : "s"}`;
 /**
  * The web Quick Tasks bulk bar (`QuickTasksBulkBar` and its modals) on the
  * phone: once tasks are selected, the bar takes the tab bar's place with
- * Status, Assign and Run, then in More: Assign to Me, Add Labels, Move to
- * project and Archive (the web keeps Archive on the bar; at 390 it does not fit). Each runs the web's per-task writes; Run and
+ * Status, Assign and Run, then in More: Assign to Me, Add Labels, Group into
+ * Project (`GroupTasksSheet`) and Archive (the web keeps Archive on the bar; at 390 it does not fit). Each runs the web's per-task writes; Run and
  * Archive ask first, as the web, and Archive offers Undo (`unarchive`), as the
  * web toast. Status, Assign and the project close the bar once applied; Add
  * Labels adds the picked tags to each task when its sheet closes.
  */
 export function QuickTaskBulkBar({
   isSelecting,
+  repoId,
   selected,
   tasks,
   totalCount,
@@ -47,6 +49,7 @@ export function QuickTaskBulkBar({
   onClearSelection,
 }: {
   isSelecting: boolean;
+  repoId: Id<"githubRepos">;
   selected: ReadonlySet<Id<"agentTasks">>;
   tasks: readonly QuickTask[];
   totalCount: number;
@@ -61,7 +64,6 @@ export function QuickTaskBulkBar({
   const updateStatus = useMutation(api.agentTasks.updateStatus);
   const updateTask = useMutation(api.agentTasks.update);
   const startExecution = useMutation(api.agentTasks.startExecution);
-  const assignToProject = useMutation(api.agentTasks.assignToProject);
   const archiveTask = useMutation(api.agentTasks.archive);
   const unarchiveTask = useMutation(api.agentTasks.unarchive);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -156,7 +158,7 @@ export function QuickTaskBulkBar({
             },
           },
           { key: "labels", label: "Add Labels", icon: IconTags, disabled: count === 0, onClick: () => setSheet("labels") },
-          { key: "project", label: "Move to project", icon: IconFolders, disabled: count === 0, onClick: () => setSheet("project") },
+          { key: "project", label: "Group into Project", icon: IconFolders, disabled: count === 0, onClick: () => setSheet("project") },
           { key: "archive", label: ARCHIVE_LABEL, icon: IconArchive, disabled: count === 0, onClick: () => setSheet("archive") },
         ]}
       />
@@ -185,22 +187,13 @@ export function QuickTaskBulkBar({
         value={pickedTags}
         onChange={setPickedTags}
       />
-      <ProjectSheet
+      <GroupTasksSheet
         open={sheet === "project"}
         onOpenChange={(open) => setSheet(open ? "project" : null)}
+        repoId={repoId}
+        taskIds={ids}
         projects={projects}
-        value={undefined}
-        onChange={(projectId) => {
-          if (!projectId) {
-            each((id) => updateTask({ id, projectId: null }), `Removed ${plural(count)} from their project`, "Couldn't change the project");
-            return;
-          }
-          setSheet(null);
-          onExitSelect();
-          assignToProject({ taskIds: ids, projectId })
-            .then(() => toast.success(`Added ${plural(count)} to project`))
-            .catch(() => toast.error("Couldn't add tasks to project"));
-        }}
+        onDone={onExitSelect}
       />
       <ConfirmDialog
         open={sheet === "run"}

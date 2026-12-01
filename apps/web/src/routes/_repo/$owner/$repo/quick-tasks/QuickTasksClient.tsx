@@ -28,7 +28,7 @@ import { QuickTasksListSplit } from "./_components/QuickTasksListSplit";
 import { QuickTaskDetailShell } from "./_components/QuickTaskDetailShell";
 import { QuickTaskTaskPageContent } from "./_components/QuickTaskTaskPageContent";
 import { useQuickTaskRouteState } from "./_utils/useQuickTaskRouteState";
-import { IconArchive, IconChecklist, IconPlus } from "@tabler/icons-react";
+import { IconChecklist, IconPlus } from "@tabler/icons-react";
 import { QuickTasksToolbar } from "./_components/QuickTasksToolbar";
 import { ActiveFiltersBar } from "@/lib/components/ActiveFiltersBar";
 import {
@@ -38,19 +38,21 @@ import {
 import { QuickTasksBulkModals } from "./_components/QuickTasksBulkModals";
 import {
   QUICK_TASK_VIEWS,
-  useFilteredQuickTasks,
+  useQuickTaskColumns,
   useQuickTaskFilters,
   useQuickTaskTodoDrafts,
 } from "./_utils";
 import { useAgentTaskByNumId } from "@/lib/useResolveByNumId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
+import { RedirectToCrossAppPage } from "@/lib/components/RedirectToCrossAppPage";
+import type { TaskPlacement } from "@/lib/components/quick-tasks/taskPlacement";
+import { entityPathSegment } from "@/lib/numId";
 import {
   TASK_TAGS,
   clearedQuickTaskFilter,
   clearedQuickTaskFilters,
+  hasActiveQuickTaskFilters,
   quickTaskFilterChips,
-  archiveCopy,
-  type ArchiveListMode,
   type QuickTaskFilterKey,
 } from "@eva/shared";
 import { useListSelection } from "@/lib/components/quick-tasks/useListSelection";
@@ -58,29 +60,42 @@ import { useTaskArchive } from "@/lib/components/quick-tasks/_components/Archive
 import { useBulkRunTasks } from "@/lib/components/quick-tasks/RunTasksModal";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 
+/**
+ * The per-app Quick Tasks route. Its list address redirects to the cross-app
+ * `/quick-tasks`; task addresses (`/quick-tasks/<n>`) render the task here.
+ */
 export function QuickTasksClient() {
+  const params = useParams({ strict: false });
+  if (typeof params.numId !== "string") {
+    return <RedirectToCrossAppPage path="/quick-tasks" />;
+  }
+  return <RepoQuickTasksClient />;
+}
+
+function RepoQuickTasksClient() {
   const navigate = useNavigate();
   const params = useParams({ strict: false });
   const routeState = useQuickTaskRouteState();
   const numIdParam =
     typeof params.numId === "string" ? params.numId : undefined;
-  const { basePath, repo, repoId } = useRepo();
+  const { basePath, repo, repoId, owner, name } = useRepo();
+  const placement: TaskPlacement = {
+    repoIds: [repoId],
+    hrefFor: (task) => {
+      const segment = entityPathSegment(task);
+      return segment
+        ? `${basePath}/quick-tasks/${segment}`
+        : `${basePath}/quick-tasks`;
+    },
+    scrollKey: `${owner}/${name}`,
+  };
   const taskResolve = useAgentTaskByNumId(numIdParam, repoId);
   const selectedTaskId =
     taskResolve.status === "ready"
       ? (taskResolve.convexId ?? undefined)
       : undefined;
-  const [listMode, setListMode] = useState<ArchiveListMode>("active");
-  const isArchivedList = listMode === "archived";
-  const liveTasks = useQuery(
-    api.agentTasks.getAllTasks,
-    isArchivedList ? "skip" : { repoId: repo._id },
-  );
-  const archivedTasks = useQuery(
-    api.agentTasks.listArchived,
-    isArchivedList ? { repoId: repo._id } : "skip",
-  );
-  const tasks = isArchivedList ? archivedTasks : liveTasks;
+  const columns = useQuickTaskColumns([repo._id]);
+  const tasks = columns.tasks;
   const { draft: draftParam } = useSearch({
     from: "/_repo/$owner/$repo/quick-tasks",
   });
@@ -117,12 +132,15 @@ export function QuickTasksClient() {
     return [...tagSet].sort();
   })();
 
-  const quickTasks = useFilteredQuickTasks(tasks);
-  const liveTodoDrafts = useQuickTaskTodoDrafts(repo._id);
-  const todoDrafts = isArchivedList ? [] : liveTodoDrafts;
+  const quickTasks = tasks ?? [];
+  const todoDrafts = useQuickTaskTodoDrafts([repo._id]);
+  const hasQuickTasks =
+    quickTasks.length > 0 || columns.total > 0 || todoDrafts.length > 0;
   const hasAnyTasks =
-    (tasks ?? []).length > 0 || (!isArchivedList && (drafts ?? []).length > 0);
-  const hasQuickTasks = quickTasks.length > 0 || todoDrafts.length > 0;
+    hasQuickTasks ||
+    (drafts ?? []).length > 0 ||
+    q.trim() !== "" ||
+    hasActiveQuickTaskFilters(filters);
 
   const selectedTasks = quickTasks.filter((t) => selectedIds.has(t._id));
   const toggleSelect = selection.toggle;
@@ -277,11 +295,6 @@ export function QuickTasksClient() {
         childPadding={false}
         headerRight={
           <QuickTasksToolbar
-            listMode={listMode}
-            onListModeChange={(mode) => {
-              exitSelectMode();
-              setListMode(mode);
-            }}
             view={view}
             onViewChange={(v: "kanban" | "list") => {
               setParams({ view: v });
@@ -321,7 +334,7 @@ export function QuickTasksClient() {
                 className="flex min-w-0 flex-1 min-h-0"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 8 }}
+                exit={{ opacity: 0, transition: { duration: 0 } }}
                 transition={tokenTransition.base}
               >
                 <CenteredSpinner label="Loading quick tasks" />
@@ -336,40 +349,31 @@ export function QuickTasksClient() {
                 exit={{ opacity: 0, y: 8 }}
                 transition={tokenTransition.base}
               >
-                {isArchivedList && !hasAnyTasks ? (
-                  <EmptyState.Root enter>
-                    <EmptyState.Icon icon={IconArchive} size={24} />
-                    <EmptyState.Title>
-                      {archiveCopy("task").emptyArchived}
-                    </EmptyState.Title>
-                  </EmptyState.Root>
-                ) : (
-                  <EmptyState.Root enter={!hasAnyTasks}>
-                    <EmptyState.Icon icon={IconChecklist} size={24} />
-                    <EmptyState.Title>
-                      {hasAnyTasks ? "No matching quick tasks" : "No quick tasks"}
-                    </EmptyState.Title>
-                    <EmptyState.Description>
-                      {hasAnyTasks
-                        ? "Try clearing filters to see all tasks."
-                        : "Quick tasks are standalone tasks not tied to a feature. Create one for small, one-off work."}
-                    </EmptyState.Description>
-                    <EmptyState.Actions>
-                      <Button
-                        size="sm"
-                        onClick={
-                          hasAnyTasks
-                            ? clearAllFilters
-                            : () => setIsCreating(true)
-                        }
-                        className="mt-6"
-                      >
-                        <IconPlus size={16} />
-                        {hasAnyTasks ? "Clear filters" : "Create Quick Task"}
-                      </Button>
-                    </EmptyState.Actions>
-                  </EmptyState.Root>
-                )}
+                <EmptyState.Root enter={!hasAnyTasks}>
+                  <EmptyState.Icon icon={IconChecklist} size={24} />
+                  <EmptyState.Title>
+                    {hasAnyTasks ? "No matching quick tasks" : "No quick tasks"}
+                  </EmptyState.Title>
+                  <EmptyState.Description>
+                    {hasAnyTasks
+                      ? "Try clearing filters to see all tasks."
+                      : "Quick tasks are standalone tasks not tied to a feature. Create one for small, one-off work."}
+                  </EmptyState.Description>
+                  <EmptyState.Actions>
+                    <Button
+                      size="sm"
+                      onClick={
+                        hasAnyTasks
+                          ? clearAllFilters
+                          : () => setIsCreating(true)
+                      }
+                      className="mt-6"
+                    >
+                      <IconPlus size={16} />
+                      {hasAnyTasks ? "Clear filters" : "Create Quick Task"}
+                    </Button>
+                  </EmptyState.Actions>
+                </EmptyState.Root>
               </m.div>
             ) : (
               <m.div
@@ -388,15 +392,16 @@ export function QuickTasksClient() {
                 >
                   {view === "kanban" ? (
                     <QuickTasksKanbanBoard
-                      tasks={quickTasks}
+                      placement={placement}
+                      columns={columns}
                       isSelecting={isSelecting}
                       selectedIds={selectedIds}
                       onToggleSelect={toggleSelect}
-                      archived={isArchivedList}
                     />
                   ) : (
                     <QuickTasksListSplit
-                      tasks={quickTasks}
+                      placement={placement}
+                      columns={columns}
                       isSelecting={isSelecting}
                       selectedIds={selectedIds}
                       onToggleSelect={toggleSelect}
@@ -411,14 +416,13 @@ export function QuickTasksClient() {
                           : undefined
                       }
                       navSurface={routeState?.surface ?? "detail"}
-                      archived={isArchivedList}
                     />
                   )}
                 </TabsTransition>
               </m.div>
             )}
           </AnimatePresence>
-          {hasQuickTasks && !isArchivedList && (
+          {hasQuickTasks && (
             <QuickTasksBulkBar
               isSelecting={isSelecting}
               selectedCount={selectedIds.size}

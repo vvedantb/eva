@@ -1,5 +1,3 @@
-"use client";
-
 import { type ReactNode, Suspense, use } from "react";
 import { useAction } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
@@ -48,7 +46,7 @@ function ShareLineChart({
 }
 
 interface EvaMergeShareChartProps {
-  repoId: Id<"githubRepos">;
+  repoIds: Id<"githubRepos">[];
   startTime: number;
   endTime: number;
   bucketSizeMs: number;
@@ -59,7 +57,7 @@ interface EvaMergeShareChartProps {
  * (an action), so this widget loads on its own instead of holding up the page.
  */
 export function EvaMergeShareChart({
-  repoId,
+  repoIds,
   startTime,
   endTime,
   bucketSizeMs,
@@ -70,13 +68,13 @@ export function EvaMergeShareChart({
     queryKey: [
       "stats",
       "evaMergeShare",
-      repoId,
+      repoIds,
       startTime,
       endTime,
       bucketSizeMs,
     ],
     queryFn: () =>
-      getEvaMergeShare({ repoId, startTime, endTime, bucketSizeMs }),
+      getEvaMergeShare({ repoIds, startTime, endTime, bucketSizeMs }),
     staleTime: 10 * 60_000,
   });
 

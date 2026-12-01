@@ -1,8 +1,5 @@
-"use client";
-
 import { IconArchive } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { buttonTrackClass, tokenTransition } from "@vvedantb/ui";
+import { cn, buttonTrackClass, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 
 interface ChatPageWrapperProps {
@@ -42,7 +39,7 @@ export function ChatPageWrapper({
         {bannerMessage ? (
           <m.div
             key="banner"
-            className="w-full flex items-center gap-2 px-3 py-3 bg-muted/50 sm:px-4 sm:py-5"
+            className="w-full flex items-center gap-2 px-3 py-3 bg-surface-secondary/50 sm:px-4 sm:py-5"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

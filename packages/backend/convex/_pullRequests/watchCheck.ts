@@ -2,6 +2,7 @@
 
 import { v } from "convex/values";
 import { z } from "zod";
+import { requiredEnv } from "@vvedantb/server";
 import { internalAction } from "../_generated/server";
 import { sleep } from "../_shared/async";
 import { internal } from "../_generated/api";
@@ -13,6 +14,7 @@ import {
   PR_WATCH_RETRY_MS,
   PR_WATCH_UNREADABLE_MS,
   type Mergeability,
+  type PrWatchEnd,
   type WatchedCheck,
 } from "./watchEvaluate";
 
@@ -184,13 +186,13 @@ export const check = internalAction({
     const { watch, target } = claimed;
     const record = async (
       next: typeof watch | null,
-      retryInMs?: number,
+      options: { retryInMs?: number; ended?: PrWatchEnd } = {},
     ): Promise<void> => {
       await ctx.runMutation(internal._pullRequests.watch.recordCheck, {
         pullRequestId,
         startedAt: watch.startedAt,
         next,
-        ...(retryInMs === undefined ? {} : { retryInMs }),
+        ...options,
       });
     };
 
@@ -209,6 +211,7 @@ export const check = internalAction({
         ref,
         claimed.prNumber,
         watch.remarksThrough,
+        { selfLogin: `${requiredEnv("GITHUB_APP_SLUG")}[bot]` },
       );
       const report = evaluatePrWatch(watch, {
         headSha: pr.headSha,
@@ -232,7 +235,11 @@ export const check = internalAction({
           sentViaOrchestrator: true,
         });
       }
-      await record(report.exhausted ? null : report.next);
+      if (report.ended === null) {
+        await record(report.next);
+      } else {
+        await record(null, { ended: report.ended });
+      }
     } catch (error) {
       console.error(
         `[prWatch] check failed for ${claimed.prUrl}:`,
@@ -241,9 +248,12 @@ export const check = internalAction({
       const now = Date.now();
       const since = watch.unreadableSince ?? now;
       if (now - since >= PR_WATCH_UNREADABLE_MS) {
-        await record(null);
+        await record(null, { ended: "unreadable" });
       } else {
-        await record({ ...watch, unreadableSince: since }, PR_WATCH_RETRY_MS);
+        await record(
+          { ...watch, unreadableSince: since },
+          { retryInMs: PR_WATCH_RETRY_MS },
+        );
       }
     }
     return null;

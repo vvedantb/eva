@@ -62,10 +62,14 @@ function tabForPage(path: string): Href | null {
       return "/sessions";
     case "quick-tasks":
       return { pathname: "/sessions", params: { section: "quick-tasks" } };
+    case "today":
+      return { pathname: "/", params: { section: "today" } };
     case "reviews":
-      return { pathname: "/sessions", params: { section: "reviews" } };
+      return "/reviews";
     case "projects":
       return "/projects";
+    case "settings":
+      return "/settings";
     default:
       return null;
   }
@@ -146,7 +150,7 @@ export default function SearchScreen() {
           <SheetRow icon={iconFor(item.type)} title={item.title} detail={item.subtitle || undefined} onPress={() => open(item)} />
         )}
         ListEmptyComponent={
-          search.trim() === "" ? null : (
+          search.trim() === "" ? undefined : (
             <Text className="font-instrument-sans py-12 text-center text-sm" style={{ color: theme.mutedForeground }}>
               {results === undefined ? "Searching…" : "No results found"}
             </Text>

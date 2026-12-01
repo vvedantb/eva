@@ -1,5 +1,3 @@
-"use client";
-
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id, type SandboxOwner } from "@eva/backend";

@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { isViewableRecap, type api, type Id } from "@eva/backend";

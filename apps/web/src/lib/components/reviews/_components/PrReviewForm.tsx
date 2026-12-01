@@ -1,10 +1,13 @@
-"use client";
-
 import { useState } from "react";
 import { useAction } from "convex/react";
 import { api, type Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { Button, Spinner, Textarea, toast } from "@vvedantb/ui";
+import {
+  cn,
+  Button,
+  Spinner,
+  Textarea,
+  toast,
+} from "@vvedantb/ui";
 import { IconCheck, IconX } from "@tabler/icons-react";
 import {
   REVIEW_EVENT_OPTIONS,
@@ -116,7 +119,7 @@ export function PrReviewForm({
             onClick={() => onEventChange(option.event)}
             className={cn(
               "flex flex-col rounded-md px-2 py-1.5 text-left transition-colors",
-              event === option.event ? "bg-muted" : "hover:bg-muted/60",
+              event === option.event ? "bg-surface-secondary" : "hover:bg-surface-secondary/60",
             )}
           >
             <span className="flex items-center gap-1.5 text-xs font-medium">

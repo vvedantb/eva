@@ -644,12 +644,17 @@ const SEEDERS: Record<SeedChunkKind, Seeder> = {
   },
 
   focalAutomationRuns: async (db, refs, i, total) => {
+    const startedAt = ago(refs.now, i, total);
+    const success = i % 5 !== 0;
     await db.insert("automationRuns", {
       automationId: refs.automationId,
       repoId: refs.repoId,
-      status: i % 5 === 0 ? "error" : "success",
-      startedAt: ago(refs.now, i, total),
+      status: success ? "success" : "error",
+      startedAt,
       acknowledged: true,
+      ...(success
+        ? { resultSummary: filler(i, 2000), finishedAt: startedAt + 60_000 }
+        : {}),
     });
   },
 

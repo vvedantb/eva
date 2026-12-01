@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, type RefObject } from "react";
 import {
   PromptInputActionMenu,
@@ -126,7 +124,7 @@ export function ComposerPlusMenu({
         aria-label="Add to message"
         className={
           compact
-            ? "size-8 shrink-0 rounded-full bg-muted text-foreground hover:bg-muted/80 hover:text-foreground"
+            ? "size-8 shrink-0 rounded-full bg-surface-secondary text-foreground hover:bg-surface-secondary/80 hover:text-foreground"
             : undefined
         }
       />

@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useState } from "react";
 import { useAction } from "convex/react";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";

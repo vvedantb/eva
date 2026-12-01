@@ -1,9 +1,6 @@
-"use client";
-
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { patchLoadedQuery } from "@vvedantb/server";
 import { useState } from "react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import {
@@ -19,6 +16,7 @@ import {
   Badge,
 } from "@vvedantb/ui";
 import { withMutationToast } from "@/lib/utils/mutationToast";
+import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
 interface TaskForLabel {
   _id: Id<"agentTasks">;
@@ -41,11 +39,8 @@ export function AddLabelsModal({
   const { repoId } = useRepo();
   const updateTask = useMutation(api.agentTasks.update).withOptimisticUpdate(
     (localStore, args) => {
-      patchLoadedQuery(localStore, api.agentTasks.getAllTasks, { repoId }, (current) =>
-        current.map((task) =>
-          task._id === args.id ? { ...task, tags: args.tags ?? task.tags } : task,
-        ),
-      );
+      if (args.tags === undefined) return;
+      patchQuickTask(localStore, repoId, args.id, { tags: args.tags });
     },
   );
   const [labelsInput, setLabelsInput] = useState("");

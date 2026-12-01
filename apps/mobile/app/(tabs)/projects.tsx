@@ -8,40 +8,35 @@ import { useSharedValue } from "react-native-reanimated";
 import { DocsSection } from "@/docs/DocsSection";
 import { AutomationsSection } from "@/automations/AutomationsSection";
 import { ProjectsSection, useProjectRepo } from "@/projects/ProjectsSection";
-import { TodaySection, useMarkStandupsRead, useShowsToday } from "@/today/TodaySection";
+import { SettingsButton } from "@/ui/SettingsButton";
 import { TabScreen } from "@/ui/TabScreen";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
+import { useNewAutomation } from "@/automations/useNewAutomation";
 
-type Section = "projects" | "docs" | "automations" | "today";
+type Section = "projects" | "docs" | "automations";
 
 const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
   { id: "projects", label: "Projects" },
   { id: "docs", label: "Documents" },
   { id: "automations", label: "Automations" },
-  { id: "today", label: "Today" },
 ];
-
-function visibleSections(showsToday: boolean) {
-  return showsToday ? SECTIONS : SECTIONS.filter((option) => option.id !== "today");
-}
 
 /**
  * The Projects tab holds the web's per-repo pages that are not a place to
  * chat: Projects (`ProjectsClient`), Documents (the drawer's Documents
- * panel), Automations (the web Automations sidebar) and Today, switched by pills under the title (`?section=`)
+ * panel) and Automations (the web Automations sidebar), switched by pills under the title (`?section=`)
  * or a sideways swipe on the content (`Pager`), as the Sessions tab. All
- * of them share the repo (`?repo=`). Today shows while the repo's Daily
- * standup is on, as the web sidebar, or has history (`useShowsToday`). The
- * title follows the section; only Projects has the "+" (the web "New
- * Project").
+ * of them share the repo (`?repo=`). Today moved to the Inbox tab. The
+ * title follows the section; Projects and Automations have a "+" (the web
+ * "New Project" and the Automations Hub's "New"); the gear opens Settings.
  */
 export default function ProjectsScreen() {
   const router = useRouter();
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
   const { repo, openNew } = useProjectRepo();
-  const showsToday = useShowsToday(repo?._id);
-  const sections = visibleSections(showsToday);
+  const newAutomation = useNewAutomation(repo?._id);
+  const sections = SECTIONS;
   const lastSection = lastTabSection.useValue("projects");
   const index = sectionIndex(sections, sectionParam ?? lastSection ?? undefined);
   const showSection = (next: string | undefined) => {
@@ -49,7 +44,6 @@ export default function ProjectsScreen() {
     router.setParams({ section: next });
   };
   const section = sections[index] ?? { id: "projects", label: "Projects" };
-  useMarkStandupsRead(section.id === "today");
   const progress = useSharedValue(index);
   const foreground = EVA_THEME[useScheme()].foreground;
   return (
@@ -57,11 +51,18 @@ export default function ProjectsScreen() {
       <PageHeader
         title={section.label}
         action={
-          section.id === "projects" ? (
-            <HeaderIconButton label="New project" onPress={openNew}>
-              <IconPlus size={18} color={foreground} />
-            </HeaderIconButton>
-          ) : undefined
+          <View className="flex-row items-center gap-2">
+            {section.id === "projects" ? (
+              <HeaderIconButton label="New project" onPress={openNew}>
+                <IconPlus size={18} color={foreground} />
+              </HeaderIconButton>
+            ) : section.id === "automations" ? (
+              <HeaderIconButton label="New automation" onPress={newAutomation.open}>
+                <IconPlus size={18} color={foreground} />
+              </HeaderIconButton>
+            ) : null}
+            <SettingsButton />
+          </View>
         }
       />
       <View className="px-4 pb-2">
@@ -83,13 +84,12 @@ export default function ProjectsScreen() {
               return <DocsSection />;
             case "automations":
               return <AutomationsSection />;
-            case "today":
-              return <TodaySection />;
             default:
               return <ProjectsSection />;
           }
         }}
       />
+      {newAutomation.dialog}
     </TabScreen>
   );
 }

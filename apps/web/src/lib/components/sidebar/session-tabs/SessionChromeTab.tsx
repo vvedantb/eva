@@ -1,8 +1,6 @@
-"use client";
-
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,

@@ -1,5 +1,3 @@
-"use client";
-
 import type { FileOptions } from "@pierre/diffs/react";
 import type { ThemeTypes } from "@pierre/diffs";
 import { File } from "@pierre/diffs/react";

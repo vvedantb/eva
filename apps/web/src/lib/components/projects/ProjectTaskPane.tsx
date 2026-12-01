@@ -1,5 +1,3 @@
-"use client";
-
 import { useNavigate } from "@tanstack/react-router";
 import { type Id, type SandboxOwner } from "@eva/backend";
 import { sandboxAutoWakeEligible } from "@eva/shared";

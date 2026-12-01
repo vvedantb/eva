@@ -52,6 +52,12 @@ export const SHORTCUT_DEFS = {
     group: "Global",
     defaultHotkey: "Control+Alt+B",
   },
+  toggleManagerAve: {
+    name: "Toggle Manager Ave",
+    description: "Open or minimise the Manager Ave chat.",
+    group: "Global",
+    defaultHotkey: "Control+M",
+  },
   showShortcuts: {
     name: "Show keyboard shortcuts",
     description: "Open the shortcut cheatsheet.",
@@ -59,9 +65,9 @@ export const SHORTCUT_DEFS = {
     defaultHotkey: "Mod+/",
   },
   jumpToApp: {
-    name: "Jump to app 1–9",
+    name: "Pick app 1–9",
     description:
-      "Open the first to ninth app in the rail. The key must be a digit; the other eight slots follow the same modifiers.",
+      "Pick the first to ninth app in the app filter. The key must be a digit; the other eight slots follow the same modifiers.",
     group: "Navigation",
     defaultHotkey: "Alt+1",
     slots: 9,

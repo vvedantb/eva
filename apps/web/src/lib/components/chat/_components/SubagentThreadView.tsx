@@ -1,5 +1,3 @@
-"use client";
-
 import { useQueries } from "convex/react";
 import { IconRobot } from "@tabler/icons-react";
 import {
@@ -129,7 +127,7 @@ export function SubagentThreadView({
             ) : null}
             {thread.prompt ? (
               <AIMessage from="user">
-                <MessageContent className="rounded-surface bg-muted px-3 py-2 text-foreground group-[.is-user]:bg-muted">
+                <MessageContent className="rounded-surface bg-surface-secondary px-3 py-2 text-foreground group-[.is-user]:bg-surface-secondary group-[.is-user]:text-foreground">
                   <Markdown>{thread.prompt}</Markdown>
                 </MessageContent>
               </AIMessage>

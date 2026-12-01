@@ -1,10 +1,7 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
-import { tokenTransition } from "@vvedantb/ui";
+import { cn, tokenTransition } from "@vvedantb/ui";
 import type { LandingFeature } from "./landingContent";
 import { LANDING_PREVIEWS } from "./previews";
 
@@ -55,7 +52,7 @@ export function LandingShowcase({
 
   return (
     <m.div
-      className="mt-14 rounded-surface bg-muted/50 p-2 sm:p-3"
+      className="mt-14 rounded-surface bg-surface-secondary/50 p-2 sm:p-3"
       viewport={{ amount: 0.25 }}
       onViewportEnter={() => {
         setTab((current) =>

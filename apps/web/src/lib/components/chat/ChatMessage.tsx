@@ -1,5 +1,5 @@
-import { cn } from "@eva/ui";
 import {
+  cn,
   CollapsibleUserMessageBody,
   formatModelDisplayLabel,
   Message as AIMessage,
@@ -438,7 +438,7 @@ function UserTurn({
       {orchestratorTag ? (
         <span
           className={cn(
-            "rounded-md bg-muted px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground",
+            "rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground",
             isOtherUser ? "ml-9" : undefined,
           )}
         >
@@ -503,12 +503,12 @@ function UserTurnBubble({
       ) : null}
       <MessageContent
         className={cn(
-          "group px-3 py-2 text-foreground",
+          "group px-3 py-2 text-foreground group-[.is-user]:text-foreground",
           isOtherUser
             ? "bg-secondary group-[.is-user]:ml-0 group-[.is-user]:bg-secondary"
             : isMcpProvenance
               ?
-                "rounded-surface bg-muted group-[.is-user]:bg-muted"
+                "rounded-surface bg-surface-secondary group-[.is-user]:bg-surface-secondary"
               : "rounded-surface bg-primary/10 group-[.is-user]:bg-primary/10",
         )}
         style={
@@ -970,7 +970,7 @@ function HandoffModelChip({
   return (
     <m.span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground",
+        "inline-flex items-center gap-1 rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground",
         className,
       )}
       initial={{ opacity: 0, y: 4 }}

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { AuthGate } from "@/lib/components/ClientProvider";
 import { AveLauncherProvider } from "@/lib/components/ave/AveLauncherProvider";
 import { FollowOverlay } from "@/lib/components/FollowOverlay";
+import { LiveCursors } from "@/lib/components/LiveCursors";
 import { Sidebar } from "@/lib/components/Sidebar";
 import { SpotlightSearch } from "@/lib/components/SpotlightSearch";
 import { NotificationToastStream } from "@/lib/components/NotificationToastStream";
@@ -47,6 +48,7 @@ export function AppShellChrome({
                       <SpotlightSearch />
                       <ShortcutsCheatsheet />
                       <FollowOverlay />
+                      <LiveCursors />
                       <NotificationToastStream />
                       <UpdateAvailableToast />
                       <ConnectionStatusToast />

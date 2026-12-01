@@ -316,7 +316,7 @@ export function QueuedMessagesPanel<TId extends string>({
             exit={{ opacity: 0, y: 8 }}
             transition={tokenTransition.base}
           >
-            <Queue className="w-full rounded-b-none rounded-t-surface bg-muted/50 shadow-none">
+            <Queue className="w-full rounded-b-none rounded-t-surface bg-surface-secondary/50 shadow-none">
               <QueueSection defaultOpen>
                 <QueueSectionTrigger>
                   <QueueSectionLabel count={items.length} label={label} />

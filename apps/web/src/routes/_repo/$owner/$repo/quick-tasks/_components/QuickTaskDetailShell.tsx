@@ -1,7 +1,4 @@
-"use client";
-
 import { type ReactNode } from "react";
-import { useRepo } from "@/lib/contexts/RepoContext";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 import { Spinner } from "@vvedantb/ui";
 import { useQuickTaskNeighbors } from "../_utils/useQuickTaskNeighbors";
@@ -30,7 +27,6 @@ export function QuickTaskDetailShell({
   sandboxTab,
   children,
 }: QuickTaskDetailShellProps) {
-  const { repo } = useRepo();
   const {
     tasks,
     selectedTask,
@@ -65,8 +61,6 @@ export function QuickTaskDetailShell({
         titleAfter={<QuickTaskHeaderTitleSlot />}
         headerRight={
           <QuickTaskDetailHeaderActions
-            repoId={repo._id}
-            taskId={taskId}
             prevTaskId={prevTaskId ?? undefined}
             nextTaskId={nextTaskId ?? undefined}
             onNavigatePrev={handleNavigatePrev}

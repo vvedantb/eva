@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { NewSessionComposer } from "./sessions/_components/NewSessionComposer";
+import { RedirectToCrossAppPage } from "@/lib/components/RedirectToCrossAppPage";
 
 export const Route = createFileRoute("/_repo/$owner/$repo/")({
-  staticData: { title: "New Session" },
-  component: NewSessionComposer,
+  component: RepoHomeRedirect,
 });
+
+function RepoHomeRedirect() {
+  return <RedirectToCrossAppPage path="/projects" />;
+}

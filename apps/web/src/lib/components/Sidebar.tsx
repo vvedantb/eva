@@ -1,5 +1,3 @@
-"use client";
-
 import { useLocation, useMatches, useRouterState } from "@tanstack/react-router";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { useUser } from "@clerk/react";
@@ -10,20 +8,18 @@ import {
   AppShell,
   Sidebar as ShellSidebar,
   useMediaQuery,
+  useSidebarPeek,
 } from "@vvedantb/ui";
 import { RepoRail } from "@/lib/components/sidebar/RepoRail";
 import { SidebarMobileHeader } from "@/lib/components/sidebar/_components/SidebarMobileHeader";
 import { SidebarPanel } from "@/lib/components/sidebar/_components/SidebarPanel";
-import { type ContextSidebarMode } from "@/lib/components/sidebar/contextSidebarModes";
 import {
-  getInitialContextSidebarMode,
   getSidebarPanelFlags,
   getSidebarPanelKey,
   getSidebarScrollKey,
   parseSidebarRepoRoute,
 } from "@/lib/components/sidebar/sidebarPanelState";
 import { SIDEBAR_RESIZE } from "@/lib/components/sidebar/shellLayout";
-import { useSidebarRepoData } from "@/lib/components/sidebar/useSidebarRepoData";
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useThemeContext } from "@/lib/contexts/useThemeContext";
@@ -50,6 +46,10 @@ export function Sidebar({ children }: { children: ReactNode }) {
     setMobileOpen,
     setSessionsNavMode,
   } = useSidebar();
+  const peek = useSidebarPeek();
+  const { previewPath } = peek;
+  const previewing = collapsed && previewPath !== null;
+  const panelPathname = previewing ? previewPath : pathname;
   const { pageTitle } = usePageTitle();
   const routeTitle = useMatches({
     select: (matches) =>
@@ -73,55 +73,34 @@ export function Sidebar({ children }: { children: ReactNode }) {
     setCollapsed(!collapsed);
   });
   const simpleView = useSimpleView();
-  const [modeOverride, setModeOverride] = useState<{
-    pathname: string;
-    mode: ContextSidebarMode;
-  } | null>(null);
-  const storedContextSidebarMode =
-    modeOverride?.pathname === pathname
-      ? modeOverride.mode
-      : getInitialContextSidebarMode(pathname);
-  const contextSidebarMode =
-    simpleView && storedContextSidebarMode === "reviews"
-      ? "main"
-      : storedContextSidebarMode;
-  const setContextSidebarMode = (mode: ContextSidebarMode) =>
-    setModeOverride({ pathname, mode });
 
   const repos = useQuery(api.githubRepos.list, {});
 
-  const route = parseSidebarRepoRoute(pathname);
-  const { owner, repoName, appName, isRepoRoute } = route;
+  const route = parseSidebarRepoRoute(panelPathname);
+  const { isRepoRoute } = route;
 
-  const useChromeSessionTabs = useChromeSessionTabsActive(pathname);
+  const useChromeSessionTabs = useChromeSessionTabsActive(panelPathname);
   const flags = getSidebarPanelFlags({
-    pathname,
+    pathname: panelPathname,
     isRepoRoute,
     simpleView,
     useChromeSessionTabs,
-    contextSidebarMode,
   });
   const { isGlobalSessionsLanding, isRepoSessionsPath, showSidePanel } = flags;
 
   useEffect(() => {
+    if (previewing) return;
     if (isGlobalSessionsLanding || isRepoSessionsPath) {
       setSessionsNavMode("global");
     }
-  }, [isGlobalSessionsLanding, isRepoSessionsPath, setSessionsNavMode]);
+  }, [isGlobalSessionsLanding, isRepoSessionsPath, previewing, setSessionsNavMode]);
 
-  const { repo, repoLogoUrl, teamBackgroundUrl } = useSidebarRepoData(
-    owner,
-    repoName,
-    appName,
-  );
-
+  const panelKey = getSidebarPanelKey(flags);
   const { scrollRef: sidebarScrollRef } = usePersistedScrollParent(
-    getSidebarScrollKey(route, contextSidebarMode),
+    getSidebarScrollKey(route, panelKey),
   );
 
   const { theme, toggleTheme } = useThemeContext();
-
-  const panelKey = getSidebarPanelKey(flags, contextSidebarMode);
 
   return (
     <AppShell.Root
@@ -137,6 +116,8 @@ export function Sidebar({ children }: { children: ReactNode }) {
         mobileOpen={mobileOpen}
         onMobileOpenChange={setMobileOpen}
         collapsed={collapsed}
+        onCollapsedChange={setCollapsed}
+        peek={peek}
         panelHidden={!showSidePanel}
       >
         <SidebarMobileHeader
@@ -160,13 +141,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
             <SidebarPanel
               panelKey={panelKey}
               flags={flags}
-              contextSidebarMode={contextSidebarMode}
-              setContextSidebarMode={setContextSidebarMode}
-              pathname={pathname}
-              route={route}
-              repo={repo}
-              repoLogoUrl={repoLogoUrl}
-              teamBackgroundUrl={teamBackgroundUrl}
+              pathname={panelPathname}
               scrollRef={sidebarScrollRef}
               onNavigate={closeMobileSidebar}
             />

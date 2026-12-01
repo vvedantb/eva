@@ -1,5 +1,3 @@
-"use client";
-
 import { Navigate } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { api } from "@eva/backend";

@@ -16,6 +16,7 @@
   },
   "rules": {
     "vvedantb/no-comments": "error",
+    "vvedantb/no-filler-copy": "error",
     "react/rules-of-hooks": "error",
     "react/capitalized-calls": "error",
     "react/exhaustive-deps": "warn",
@@ -152,8 +153,6 @@
                 "group": [
                   "react",
                   "react-dom",
-                  "@eva/ui",
-                  "@eva/ui/*",
                   "@vvedantb/ui",
                   "facehash",
                   "convex-helpers/react",

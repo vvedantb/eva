@@ -1,12 +1,10 @@
-"use client";
-
 import {
   IconChevronDown,
   IconPlayerStop,
   IconRobot,
 } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   ActivityTasks,
   Button,
   Collapsible,
@@ -91,7 +89,7 @@ function AgentRow({
   ).length;
 
   return (
-    <Collapsible defaultOpen={running} className="group rounded-xl bg-muted/50">
+    <Collapsible defaultOpen={running} className="group rounded-xl bg-surface-secondary/50">
       <div className="flex items-center gap-2 px-3 py-2.5">
         <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
           <span
@@ -168,10 +166,6 @@ export function AgentsPanel({
         <IconRobot className="h-10 w-10 text-muted-foreground/60" />
         <div className="max-w-md space-y-1">
           <p className="text-sm font-medium">No agents yet</p>
-          <p className="text-sm text-muted-foreground">
-            Sub-agents Eva spawns while working will appear here with their
-            activity and transcripts.
-          </p>
         </div>
       </div>
     );

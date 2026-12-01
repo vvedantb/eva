@@ -1,8 +1,6 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,

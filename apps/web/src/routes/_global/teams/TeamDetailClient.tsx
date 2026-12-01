@@ -106,7 +106,7 @@ export function TeamDetailClient({
             logoUrl={team.logoUrl}
             size={28}
             fallback={
-              <div className="flex size-7 items-center justify-center rounded-md border border-border bg-muted">
+              <div className="flex size-7 items-center justify-center rounded-md border border-border bg-surface-secondary">
                 <IconUsers size={14} className="text-muted-foreground" />
               </div>
             }
@@ -177,7 +177,7 @@ export function TeamDetailClient({
     >
       <div className="mb-4 flex flex-col items-start gap-3 rounded-surface bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="relative size-10 shrink-0 overflow-hidden rounded-md border border-border bg-muted">
+          <div className="relative size-10 shrink-0 overflow-hidden rounded-md border border-border bg-surface-secondary">
             {team.backgroundUrl ? (
               <img
                 src={team.backgroundUrl}

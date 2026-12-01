@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useLocalStorage } from "usehooks-ts";
@@ -253,7 +251,7 @@ export function DiffsPanel({
       ) : (
         <>
           {source.truncated ? (
-            <p className="mx-4 mt-4 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+            <p className="mx-4 mt-4 rounded-lg bg-surface-secondary/50 px-3 py-2 text-xs text-muted-foreground">
               This diff exceeds the size limit. Changes shown are incomplete.
             </p>
           ) : null}

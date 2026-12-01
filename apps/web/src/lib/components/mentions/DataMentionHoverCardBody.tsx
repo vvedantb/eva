@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
@@ -59,7 +57,7 @@ export function DataMentionHoverCardBody({
       <LinkPreviewCard
         pill={{
           label: entity.badge,
-          className: "bg-muted/60 text-muted-foreground",
+          className: "bg-surface-secondary/60 text-muted-foreground",
           icon: <MentionKindIcon kind={entity.kind} size={12} />,
         }}
         reference={entity.numId !== undefined ? `#${entity.numId}` : null}

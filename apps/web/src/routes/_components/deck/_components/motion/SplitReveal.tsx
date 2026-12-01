@@ -1,5 +1,5 @@
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { useMotionCue } from "../deckContext";
 import { AccentText } from "../DeckAccent";
 import { DUR, EASE, STAGGER, cueTransition } from "./tokens";

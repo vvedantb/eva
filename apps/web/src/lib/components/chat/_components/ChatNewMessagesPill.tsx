@@ -1,5 +1,4 @@
-import { cn } from "@eva/ui";
-import { Button, springTransition } from "@vvedantb/ui";
+import { cn, Button, springTransition } from "@vvedantb/ui";
 import { IconArrowUp, IconX } from "@tabler/icons-react";
 import { AnimatePresence, m } from "motion/react";
 import { useState } from "react";
