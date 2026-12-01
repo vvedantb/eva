@@ -114,7 +114,6 @@ export function ChatPanel({
       turnCheckpoint={isArchived ? undefined : { sessionId, repoId: repo._id }}
       frame={(body, state) => (
         <SessionChatFrame
-          binding={binding}
           session={session}
           chatId={chat._id}
           state={state}

@@ -1,16 +1,17 @@
 "use node";
 
 import { v, type Infer } from "convex/values";
-import { api, internal } from "./_generated/api";
+import { internal } from "./_generated/api";
 import type { ActionCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { authAction, getActionRepoWithAccess } from "./functions";
+import { authAction } from "./functions";
 import {
   PROVIDER_PRIMARY_AUTH_KEY,
   usageLimitProviderValidator,
 } from "./validators";
 import { decryptValue } from "./encryption";
 import { resolveAllEnvVars } from "./envVarResolver";
+import { decryptCredentialMap } from "./_envVars/encryptedEntries";
 import https from "node:https";
 import {
   claudeUsageBodyFromUnifiedHeaders,
@@ -69,12 +70,19 @@ async function accountToken(
   return { kind: "token", token: decryptValue(entry.value) };
 }
 
+/** The team's shared token: from a team repo's env vars when one holds it, else the team's. */
 async function teamToken(
   ctx: ActionCtx,
-  repoId: Id<"githubRepos">,
+  teamId: Id<"teams">,
+  tokenRepoId: Id<"githubRepos"> | undefined,
   provider: UsageProvider,
 ): Promise<TokenLookup> {
-  const envVars = await resolveAllEnvVars(ctx, repoId);
+  const envVars =
+    tokenRepoId === undefined
+      ? decryptCredentialMap(
+          await ctx.runQuery(internal.teamEnvVars.getAllInternal, { teamId }),
+        )
+      : await resolveAllEnvVars(ctx, tokenRepoId);
   const token = envVars[PROVIDER_PRIMARY_AUTH_KEY[provider]];
   if (token === undefined || token.length === 0) return { kind: "missing" };
   return { kind: "token", token };
@@ -208,6 +216,7 @@ async function requestInferenceUsage(token: string): Promise<UsageFetch> {
 type RefreshTarget = {
   providerAccountId?: Id<"userProviderAccounts">;
   teamId?: Id<"teams">;
+  tokenRepoId?: Id<"githubRepos">;
   accountLabel: string;
 };
 
@@ -219,14 +228,16 @@ type RefreshResult = {
 
 async function refreshOne(
   ctx: ActionCtx & { userId: Id<"users"> },
-  repoId: Id<"githubRepos">,
   target: RefreshTarget,
 ): Promise<{ ok: boolean; reason?: RefreshFailure }> {
   const accountId = target.providerAccountId;
+  const teamId = target.teamId;
   const lookup =
-    accountId === undefined
-      ? await teamToken(ctx, repoId, USAGE_PROVIDER)
-      : await accountToken(ctx, accountId, USAGE_PROVIDER, ctx.userId);
+    accountId !== undefined
+      ? await accountToken(ctx, accountId, USAGE_PROVIDER, ctx.userId)
+      : teamId !== undefined
+        ? await teamToken(ctx, teamId, target.tokenRepoId, USAGE_PROVIDER)
+        : ({ kind: "missing" } satisfies TokenLookup);
   if (lookup.kind === "missing") return { ok: false, reason: "no-token" };
 
   const result = await requestInferenceUsage(lookup.token);
@@ -242,18 +253,20 @@ async function refreshOne(
   }
 
   const windows: UsageWindow[] = readClaudeUsageWindows(result.body);
-  const accountArg =
-    accountId === undefined ? {} : { providerAccountId: accountId };
+  const keyArgs =
+    accountId !== undefined
+      ? { providerAccountId: accountId }
+      : teamId !== undefined
+        ? { teamId }
+        : {};
   const stored = await ctx.runQuery(internal.usageLimits.getReadingInternal, {
     provider: USAGE_PROVIDER,
-    ...accountArg,
-    ...(target.teamId === undefined ? {} : { teamId: target.teamId }),
+    ...keyArgs,
   });
   const subscriptionType = stored?.subscriptionType;
-  await ctx.runMutation(api.usageLimits.report, {
-    repoId,
+  await ctx.runMutation(internal.usageLimits.storeRefreshedReadingInternal, {
     provider: USAGE_PROVIDER,
-    ...accountArg,
+    ...keyArgs,
     capturedAt: Date.now(),
     completeness: "partial",
     windows,
@@ -263,7 +276,7 @@ async function refreshOne(
 }
 
 /**
- * Refreshes every credential the caller may run on in this repo, in parallel.
+ * Refreshes every credential the caller may run on, in parallel.
  *
  * The target list comes from `usageLimits.listRefreshTargetsInternal`, the same
  * builder `usageLimits.getForViewer` uses, so the button and the card can never
@@ -274,7 +287,7 @@ async function refreshOne(
  * not cost every other credential its reading.
  */
 export const refreshAll = authAction({
-  args: { repoId: v.id("githubRepos") },
+  args: {},
   returns: v.object({
     results: v.array(
       v.object({
@@ -284,16 +297,15 @@ export const refreshAll = authAction({
       }),
     ),
   }),
-  handler: async (ctx, args): Promise<{ results: RefreshResult[] }> => {
-    await getActionRepoWithAccess(ctx, args.repoId);
+  handler: async (ctx): Promise<{ results: RefreshResult[] }> => {
     const targets: RefreshTarget[] = await ctx.runQuery(
       internal.usageLimits.listRefreshTargetsInternal,
-      { userId: ctx.userId, repoId: args.repoId },
+      { userId: ctx.userId },
     );
     const results = await Promise.all(
       targets.map(async (target): Promise<RefreshResult> => ({
         accountLabel: target.accountLabel,
-        ...(await refreshOne(ctx, args.repoId, target)),
+        ...(await refreshOne(ctx, target)),
       })),
     );
     return { results };
