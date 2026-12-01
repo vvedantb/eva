@@ -36,6 +36,11 @@ import {
 } from "@/lib/components/sandbox/chatSource";
 import { ChatSourceBadge } from "@/lib/components/sandbox/ChatSourceBadge";
 import { NewDocumentDialog } from "@/lib/components/docs/NewDocumentDialog";
+import {
+  PRD_UPLOAD_EXTENSIONS,
+  prdTitleFromContent,
+  prdTitleFromFileName,
+} from "@eva/shared/docAuthoring";
 import { useCreateDoc } from "@/lib/components/docs/useCreateDoc";
 import { compactRelativeTime } from "@eva/shared/dates";
 import { DOC_VIEWER_DEFAULT_TAB } from "@/lib/search-params";
@@ -146,18 +151,6 @@ export function DocsRepoGroup({
       reader.readAsText(file);
     });
 
-  const getTitleFromContent = (content: string): string => {
-    const firstLine = content
-      .split("\n")
-      .map((line) => line.trim())
-      .find((line) => line.length > 0);
-
-    if (!firstLine) return "Uploaded PRD";
-
-    const normalized = firstLine.replace(/^#+\s*/, "");
-    return normalized.slice(0, 80) || "Uploaded PRD";
-  };
-
   const createDocFromPrd = async ({
     title,
     prdContent,
@@ -177,7 +170,7 @@ export function DocsRepoGroup({
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    const title = file.name.replace(/\.[^/.]+$/, "") || "Untitled";
+    const title = prdTitleFromFileName(file.name);
     try {
       const prdContent = await readFileContent(file);
       await createDocFromPrd({ title, prdContent });
@@ -193,7 +186,7 @@ export function DocsRepoGroup({
   const handlePasteUpload = async () => {
     const content = pastedPrdContent.trim();
     if (!content) return;
-    const title = getTitleFromContent(content);
+    const title = prdTitleFromContent(content);
     await createDocFromPrd({
       title,
       prdContent: content,
@@ -259,7 +252,7 @@ export function DocsRepoGroup({
           <input
             ref={fileInputRef}
             type="file"
-            accept=".md,.txt"
+            accept={PRD_UPLOAD_EXTENSIONS.join(",")}
             className="hidden"
             onChange={handleUploadSelect}
           />

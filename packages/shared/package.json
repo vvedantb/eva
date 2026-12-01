@@ -34,6 +34,7 @@
     "./duration": "./src/utils/duration.ts",
     "./escapeHtml": "./src/escapeHtml.ts",
     "./docComments": "./src/docComments.ts",
+    "./docAuthoring": "./src/docAuthoring.ts",
     "./evaMark": "./src/evaMark.ts",
     "./evaTheme": "./src/evaTheme.ts",
     "./experimentalFlags": "./src/experimentalFlags.ts",
