@@ -7,9 +7,9 @@ import {
   HoverCardTrigger,
   LoadingState,
   RelativeDateTime,
-  MarqueeOnHover,
   UnreadDot,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import {
   IconGitFork,
   IconGitPullRequest,
