@@ -1,7 +1,6 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, taskScheduledAt } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import type { FunctionReturnType } from "convex/server";
 import { KanbanBoard } from "@/lib/components/kanban/KanbanBoard";
 import { QuickTaskCard } from "./QuickTaskCard";
 import type { SelectionToggleOptions } from "./selectionRange";
@@ -9,7 +8,6 @@ import { RunAllDialog } from "./RunAllDialog";
 import { Button, Spinner, ConfirmSkipHint, skipConfirmTitle } from "@vvedantb/ui";
 import { IconPlayerPlay } from "@tabler/icons-react";
 import type { TaskPlacement } from "@/lib/components/quick-tasks/taskPlacement";
-import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
 import {
   useQuickTaskFilters,
   useQuickTaskTodoDrafts,
@@ -19,9 +17,9 @@ import {
 import { ColumnLoadingMore } from "./ColumnLoadingMore";
 import { QuickTaskDraftRow } from "./QuickTaskDraftRow";
 import { useQuickTaskBoardActions } from "./useQuickTaskBoardActions";
+import { useBoardTaskMenu } from "./useBoardTaskMenu";
 import type { DisplayTaskStatus } from "@/lib/components/tasks/TaskStatusBadge";
 
-type Project = FunctionReturnType<typeof api.projects.list>[number];
 type TaskStatus = Task["status"];
 
 interface QuickTasksKanbanBoardProps {
@@ -45,21 +43,15 @@ export function QuickTasksKanbanBoard({
   placement,
 }: QuickTasksKanbanBoardProps) {
   const { repoIds } = placement;
-  const groupedCodebases = useQuery(api.githubRepos.listGroupedByCodebase);
   const users = useQuery(api.users.listAll);
-  const projects = usePerAppRows<Project>(
-    api.projects.list,
-    "projects",
-    repoIds,
-  );
   const [{ statuses }] = useQuickTaskFilters();
   const liveTodoDrafts = useQuickTaskTodoDrafts(repoIds);
   const todoDrafts = archived ? [] : liveTodoDrafts;
   const visibleStatuses = new Set<DisplayTaskStatus>(statuses);
 
   const tasks = columns.tasks ?? [];
+  const taskMenu = useBoardTaskMenu({ tasks, placement, archived });
   const {
-    currentUserId,
     errorTaskIdSet,
     changeStatus,
     showRunAll,
@@ -89,6 +81,7 @@ export function QuickTasksKanbanBoard({
 
   return (
     <>
+      {taskMenu.wrap(
       <KanbanBoard
         scrollKey={placement.scrollKey}
         items={tasks}
@@ -142,7 +135,6 @@ export function QuickTasksKanbanBoard({
             isAgentActive={task.isExecuting}
             hasUnread={task.hasUnread}
             isAwaitingAnswer={task.isAwaitingAnswer}
-            archived={archived}
             priority={task.priority}
             numId={task.numId}
             hasError={errorTaskIdSet.has(task._id)}
@@ -152,6 +144,7 @@ export function QuickTasksKanbanBoard({
             createdByUser={users?.find((u) => u._id === task.createdBy)}
             createdAt={task.createdAt}
             href={placement.hrefFor(task)}
+            onOpenMenu={(button) => taskMenu.openKebab(task._id, button)}
             onClick={
               isSelecting
                 ? (event) => {
@@ -163,7 +156,6 @@ export function QuickTasksKanbanBoard({
                   }
                 : undefined
             }
-            groupedCodebases={groupedCodebases ?? undefined}
             isSelecting={isSelecting}
             isSelected={selectedIds.has(task._id)}
             onToggleSelect={(event) =>
@@ -172,12 +164,7 @@ export function QuickTasksKanbanBoard({
                 orderedIds: idsByStatus.get(task.status),
               })
             }
-            assignedTo={task.assignedTo}
-            projectId={task.projectId}
             repoId={task.repoId}
-            users={users ?? undefined}
-            currentUserId={currentUserId ?? undefined}
-            projects={projects ?? undefined}
           />
           );
           return placement.scopeCard ? placement.scopeCard(task, card) : card;
@@ -192,7 +179,6 @@ export function QuickTasksKanbanBoard({
               isAgentActive={task.isExecuting}
               hasUnread={task.hasUnread}
               isAwaitingAnswer={task.isAwaitingAnswer}
-              archived={archived}
               priority={task.priority}
               numId={task.numId}
               hasError={errorTaskIdSet.has(task._id)}
@@ -201,20 +187,15 @@ export function QuickTasksKanbanBoard({
               tags={task.tags}
               createdByUser={users?.find((u) => u._id === task.createdBy)}
               createdAt={task.createdAt}
-              groupedCodebases={groupedCodebases ?? undefined}
               isSelecting={isSelecting}
               isSelected={selectedIds.has(task._id)}
-              assignedTo={task.assignedTo}
-              projectId={task.projectId}
               repoId={task.repoId}
-              users={users ?? undefined}
-              currentUserId={currentUserId ?? undefined}
-              projects={projects ?? undefined}
             />
           );
           return placement.scopeCard ? placement.scopeCard(task, card) : card;
         }}
-      />
+      />,
+      )}
       <RunAllDialog {...runAllDialog} />
     </>
   );

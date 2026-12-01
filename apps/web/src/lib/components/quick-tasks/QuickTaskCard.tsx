@@ -5,12 +5,6 @@ import {
   Badge,
   BorderBeam,
   Checkbox,
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuTrigger,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
   LIST_ROW_CONTROL_CLASS,
   ListRow,
   LoadingState,
@@ -51,16 +45,10 @@ import { useState, type MouseEvent, type ReactElement, type ReactNode } from "re
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { EntityNumLabel } from "@/lib/components/ui/EntityNumLabel";
-import { useTaskMenu } from "./_components/useTaskMenu";
-import { TaskCardMenuItems } from "./_components/TaskCardMenuItems";
 import { CARD_KEBAB_CLASS } from "@/lib/components/ui/cardKebab";
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
 
-type GroupedCodebase = FunctionReturnType<
-  typeof api.githubRepos.listGroupedByCodebase
->[number];
 type User = FunctionReturnType<typeof api.users.listAll>[number];
-type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 interface QuickTaskCardProps {
   app?: RepoWithLogo;
@@ -76,23 +64,18 @@ interface QuickTaskCardProps {
   createdAt: number;
   hasError?: boolean;
   sandboxStatus?: SandboxStatus;
-  groupedCodebases?: GroupedCodebase[];
   href?: string;
   onClick?: (event: MouseEvent<HTMLElement>) => void;
   isSelecting?: boolean;
   isSelected?: boolean;
   isActive?: boolean;
   onToggleSelect?: (event: { shiftKey: boolean }) => void;
-  assignedTo?: Id<"users">;
-  projectId?: Id<"projects">;
+  /** Opens the board's task menu under the card's "…" button (`useBoardTaskMenu`). */
+  onOpenMenu?: (button: HTMLElement) => void;
   repoId?: Id<"githubRepos">;
-  users?: User[];
-  currentUserId?: Id<"users">;
-  projects?: Project[];
   isAgentActive?: boolean;
   hasUnread?: boolean;
   isAwaitingAnswer?: boolean;
-  archived?: boolean;
   layout?: "card" | "row";
 }
 
@@ -110,23 +93,17 @@ export function QuickTaskCard({
   createdAt,
   hasError = false,
   sandboxStatus,
-  groupedCodebases,
   href,
   onClick,
   isSelecting,
   isSelected,
   isActive,
   onToggleSelect,
-  assignedTo,
-  projectId,
+  onOpenMenu,
   repoId,
-  users,
-  currentUserId,
-  projects,
   isAgentActive = false,
   hasUnread = false,
   isAwaitingAnswer = false,
-  archived = false,
   layout = "card",
 }: QuickTaskCardProps) {
   const isRow = layout === "row";
@@ -137,23 +114,6 @@ export function QuickTaskCard({
   const showAgentPulse = !hasError && !isInProgress && isAgentActive;
   const simpleView = useSimpleView();
   const [armed, setArmed] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  const { menuProps, dialogs, hasDialogOpen } = useTaskMenu({
-    id,
-    title,
-    status,
-    href,
-    showOpenInNewTab: true,
-    assignedTo,
-    projectId,
-    repoId,
-    groupedCodebases,
-    users,
-    currentUserId,
-    projects,
-    archived,
-  });
 
   const draftMarks = useQuery(
     api.drafts.listMarks,
@@ -174,37 +134,21 @@ export function QuickTaskCard({
     </span>
   );
 
-  const kebabClass = cn(CARD_KEBAB_CLASS, LIST_ROW_CONTROL_CLASS);
-  const menu = armed ? (
-    <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className={kebabClass}
-          onClick={(e) => e.stopPropagation()}
-          aria-label="Task actions"
-        >
-          <IconDots className="size-3.5" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-        <TaskCardMenuItems variant="dropdown" {...menuProps} />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  ) : (
+  const menu = onOpenMenu ? (
     <button
       type="button"
-      className={kebabClass}
+      className={cn(CARD_KEBAB_CLASS, LIST_ROW_CONTROL_CLASS)}
       onClick={(e) => {
         e.stopPropagation();
-        setArmed(true);
-        setMenuOpen(true);
+        e.preventDefault();
+        onOpenMenu(e.currentTarget);
       }}
       aria-label="Task actions"
+      aria-haspopup="menu"
     >
       <IconDots className="size-3.5" />
     </button>
-  );
+  ) : null;
 
   const tagBadges = tags?.map((tag) => (
     <Badge
@@ -374,18 +318,9 @@ export function QuickTaskCard({
           <DynamicLink to={toInternalRepoHref(href)} search={true} />
         ) : undefined
       }
-      onClick={
-        hasDialogOpen || onClick
-          ? (event) => {
-              if (hasDialogOpen) {
-                event.preventDefault();
-                return;
-              }
-              onClick?.(event);
-            }
-          : undefined
-      }
+      onClick={onClick}
       aria-label={title}
+      data-task-id={id}
       onPointerEnter={(event) => {
         if (event.pointerType === "mouse") setArmed(true);
       }}
@@ -433,18 +368,7 @@ export function QuickTaskCard({
     beamedCard
   );
 
-  return (
-    <>
-      <ContextMenu>
-        <ContextMenuTrigger asChild>{wrappedCard}</ContextMenuTrigger>
-        <ContextMenuContent onClick={(e) => e.stopPropagation()}>
-          <TaskCardMenuItems variant="context" {...menuProps} />
-        </ContextMenuContent>
-      </ContextMenu>
-
-      {dialogs}
-    </>
-  );
+  return wrappedCard;
 }
 
 /**
