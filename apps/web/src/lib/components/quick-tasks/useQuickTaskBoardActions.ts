@@ -4,8 +4,8 @@ import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
 import type { QuickTaskPageRow as Task } from "@eva/shared/quickTaskColumns";
 import { runAllPlan, startAll } from "@eva/shared";
-import { patchLoadedQuery } from "@vvedantb/server";
 import { toast, useRequestConfirm } from "@vvedantb/ui";
+import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
 /**
  * The actions the quick-task board and list share: a status change (a drag),
@@ -21,14 +21,10 @@ export function useQuickTaskBoardActions(
     api.agentTasks.updateStatus,
   ).withOptimisticUpdate((localStore, args) => {
     const repoId = tasks.find((task) => task._id === args.id)?.repoId;
-    if (repoId === undefined) return;
-    patchLoadedQuery(localStore, api.agentTasks.getAllTasks, { repoId }, (cur) =>
-      cur.map((task) =>
-        task._id === args.id
-          ? { ...task, status: args.status, updatedAt: Date.now() }
-          : task,
-      ),
-    );
+    patchQuickTask(localStore, repoId, args.id, {
+      status: args.status,
+      updatedAt: Date.now(),
+    });
   });
   const startExecution = useMutation(api.agentTasks.startExecution);
   const errorTaskIds = tasks
