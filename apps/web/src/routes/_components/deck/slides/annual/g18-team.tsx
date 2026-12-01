@@ -4,7 +4,8 @@ import type { Feature } from "../_parts/FeatureRows";
 
 /**
  * Teams and pull requests from Eva production (`teams`, `teamMembers`,
- * `pullRequests`), read 1 December 2026; Jev decisions (internal/changelog
+ * `pullRequests`, `agentTasks`), read 1 December 2026: 1,359 merged and 184
+ * closed unmerged across four repos, 592 quick tasks done and 344 cancelled; Jev decisions (internal/changelog
  * 2026-09.md, 18 and 22 September); Stats KPIs (21 August, 28 October);
  * Eva Assist (`apps/chrome-extension`, `scripts/intune/README.md`).
  */
@@ -29,6 +30,7 @@ export const TEAM_ROWS: readonly (readonly Feature[])[] = [
 ];
 
 export const EVA_PRS_MERGED = "1,359";
+export const EVA_MERGE_RATE = "88%";
 
 export function AnnualTeam() {
   return (
@@ -42,7 +44,8 @@ export function AnnualTeam() {
       columns={2}
       lesson={
         <>
-          <Accent>{EVA_PRS_MERGED}</Accent> pull requests from Eva, merged
+          <Accent>{EVA_PRS_MERGED}</Accent> Eva pull requests merged,{" "}
+          <Accent>{EVA_MERGE_RATE}</Accent> of those closed out
         </>
       }
     />

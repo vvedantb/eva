@@ -482,6 +482,7 @@ These are the four things for next year.
 Guard the irreversible, so attention goes on data, permissions and anything that's hard to undo.
 Software that fits us, tools shaped around how we work, not the other way round.
 The first pieces are already in: agents watch their own pull requests and react to CI results and comments, which is on for everyone now, and Axiom alerts open quick tasks automatically.
+And there's a clear line on what agents do alone: they act on code by themselves, but anything irreversible, like data, secrets and permissions, still needs a person, which is why Ave and the coordinator never write code and the agent's own token can't reach secrets.
 And the end goal for Eva is mission control: you define the output, the agent builds it, it goes into production, and it runs 24/7, with automated checks, events when something errors, and automated fixes getting shipped.
 None of these are dated commitments, they're the direction.
 → So the question stops being how fast can we build it, and becomes how fast can we decide.`,
@@ -787,7 +788,9 @@ And dev touched prod: copying prod data into dev let dev's clean-up jobs stop li
 And Eva Assist is our Chrome extension: you pin an issue on a live page, it finds the React component behind it and creates a task, and it's rolled out to everyone through Intune.
 → Jev makes small decisions inside Eva too: whether a draft is ready, which tags a task gets, how serious an automation finding is, and whether a change went beyond what was asked.
 And the Stats page shows the merge rate, the first-try rate, hours saved and the share of merged pull requests Eva opened.
-→ Across our four repos, 1,359 pull requests from Eva have been merged, from Eva's own records.`,
+→ Across our four repos, 1,359 pull requests from Eva have been merged, which is 88% of the ones that were closed out: 94% on Eva and 66% on CarePulse.
+And of the quick tasks that finished, 592 were done and 344 cancelled, so about 63% shipped.
+Those come from Eva's own records today.`,
 
   "annual-g19-skills": `So the other big simplification was swapping built-in pipelines for skills.
 → Proof and audits used to be pipelines built into Eva, with their own steps, toggles and settings, and session modes made you pick edit, plan or design before every turn.
