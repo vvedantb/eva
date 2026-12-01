@@ -55,15 +55,21 @@ export type MentionMenuState = {
  * `@eva/shared`), and `tokenize` builds the web's wire text on send.
  *
  * As the web on a touch screen, Return while the picker lists something picks
- * the first row instead of adding a line.
+ * the first row instead of adding a line. `initialTokenized` (a saved draft's
+ * text) seeds the first draft, its tokens as picks.
  */
 export function useMentionComposer(
   repoId: Id<"githubRepos"> | undefined,
   provider: AIProvider | undefined,
   onChange?: (tokenized: string) => void,
   extraPeople: readonly MentionItem[] = [],
+  initialTokenized = "",
 ) {
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<Draft>(() => {
+    if (initialTokenized === "") return EMPTY_DRAFT;
+    const loaded = tokenizedToEditable(initialTokenized);
+    return { text: loaded.displayText, mentionMap: loaded.mentionMap, skillMap: loaded.skillMap, inserted: null, dismissed: false };
+  });
   const edit = (next: Draft) => {
     setDraft(next);
     if (next.text !== draft.text) onChange?.(tokenizeMentionText(next.text, next));

@@ -1,11 +1,12 @@
-import { api, type Id } from "@eva/backend";
+import { api, DAILY_STANDUP_KEY, type Id } from "@eva/backend";
 import { standupEntryHeading, standupEntryTime } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { useStandupTimeline } from "@eva/shared/standupTimeline";
-import { IconSunrise } from "@tabler/icons-react-native";
+import { IconPlus, IconSunrise } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Button, EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
+import { toast } from "@vvedantb/native-ui/toast";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect } from "react";
@@ -20,18 +21,6 @@ import { LIST_WINDOW } from "@/ui/listWindow";
 const RAIL_INSET = 24;
 const DOT = 8;
 const RING = 4;
-
-/**
- * Whether the Inbox tab shows Today for a repo: while its Daily standup
- * automation is on, as the web sidebar, or while it has standups. The web
- * keeps a paused standup's page reachable by URL; a phone has no URL bar,
- * so the history keeps the section.
- */
-export function useShowsToday(repoId: Id<"githubRepos"> | undefined) {
-  const status = useQuery(api.today.standupStatus, repoId ? { repoId } : "skip");
-  const timeline = useStandupTimeline(repoId ? [repoId] : undefined);
-  return status?.enabled === true || timeline.rows.length > 0;
-}
 
 /**
  * Opening the Today section reads every standup so far, as opening the web
@@ -61,9 +50,9 @@ export function useMarkStandupsRead(active: boolean) {
  * newest in the primary colour), each a card with its day and publish time
  * over the summary, its headings as quiet labels (`headings="label"`), paged on the server with
  * "Load older" (`useStandupTimeline`, as the web).
- * Not here from the web: the "Daily standup is off" state and its "Turn on
- * Daily standup" button, as the section only shows while the standup is on
- * or has history.
+ * With no standups yet: "No standups yet" while the automation is on, else
+ * the web's "Daily standup is off" with "Turn on Daily standup"
+ * (`automations.installSystemAutomation`).
  */
 export function TodaySection() {
   return (
@@ -75,17 +64,43 @@ export function TodaySection() {
 
 function StandupList({ repoId }: { repoId: Id<"githubRepos"> }) {
   const timeline = useStandupTimeline([repoId]);
+  const status = useQuery(api.today.standupStatus, { repoId });
+  const install = useMutation(api.automations.installSystemAutomation);
   const entries = timeline.status === "loading" ? undefined : timeline.rows;
   const theme = EVA_THEME[useScheme()];
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  if (entries === undefined) return <StandupPlaceholders />;
-  if (entries.length === 0) {
+  if (entries === undefined || status === undefined) return <StandupPlaceholders />;
+  if (entries.length === 0 && status?.enabled === true) {
     return (
       <EmptyState
         icon={IconSunrise}
         title="No standups yet"
         description="The Daily standup automation is on — its first summary will show up here after the next scheduled run."
+      />
+    );
+  }
+  if (entries.length === 0) {
+    return (
+      <EmptyState
+        icon={IconSunrise}
+        title="Daily standup is off"
+        description="Turn on the Daily standup automation and eva will post a short summary of what shipped here every morning."
+        action={
+          <Button
+            size="sm"
+            fullWidth={false}
+            leftIcon={<IconPlus size={16} color={theme.primaryForeground} />}
+            onPress={() => {
+              install({ repoId, key: DAILY_STANDUP_KEY }).then(
+                () => toast.success("Daily standup switched on", { id: "daily-standup-install" }),
+                () => toast.error("Couldn't switch on Daily standup", { id: "daily-standup-install" }),
+              );
+            }}
+          >
+            Turn on Daily standup
+          </Button>
+        }
       />
     );
   }
