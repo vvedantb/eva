@@ -397,11 +397,6 @@ async function insertTaskWithChildren(
   }
 }
 
-/**
- * A started task's work session, its chat and two closed turns: a chat reply,
- * then a task-mode run. Every other To Do task's last run failed; an In
- * Progress task has its run still open.
- */
 async function insertTaskWorkSession(
   db: SeedDb,
   refs: SeedRefs,

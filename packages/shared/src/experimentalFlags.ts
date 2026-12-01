@@ -12,7 +12,6 @@ type UnlistedKey<T extends readonly ExperimentalFlagGroup[]> = Exclude<
   T[number]["flags"][number]["key"]
 >;
 
-/** Fails to compile when a backend flag key is missing from `groups`, so no flag drops off the page unseen. */
 function listEveryFlag<const T extends readonly ExperimentalFlagGroup[]>(
   groups: T & ([UnlistedKey<T>] extends [never] ? unknown : { unlistedFlags: UnlistedKey<T> }),
 ): ExperimentalFlagGroup[] {

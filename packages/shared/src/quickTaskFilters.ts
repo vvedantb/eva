@@ -7,7 +7,6 @@ import {
   type TaskStatus,
 } from "./taskMeta";
 
-/** The web toolbar order of the sort fields. */
 /**
  * The most a quick-task column counts before it shows "99+"
  * (`countQuickTasks`). Counting means reading rows, so a column stops at
