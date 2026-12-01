@@ -387,6 +387,7 @@ Bee's still in progress, but what do we think — would you use Bee?
 → So yeah, that's pretty much it — any questions?`,
 
   "a01-title": `So this is my annual CDM review.
+A year ago I was writing every line myself in an IDE; now I direct agents, and I own the platform the team builds with, so a lot of this is about how I've grown, not just what got built.
 Most of it's Eva, which I've been building since January, plus CarePulse and four side projects: vmem, flowtape, Redline and Bee.
 And at the end I'll map it all back to the senior engineer framework.
 So let's start with Eva, cos it's the biggest bit.`,
@@ -762,6 +763,14 @@ So that's the same question answered, reversed, and reversed again, and owning t
 Everyone's arguing about which model is best, but turns that finish what they start, the enforced quality bar, none of those are about the model.
 → And: "Autonomy is an infrastructure decision", so how far I can trust an agent on its own depends on what's built around it, not which model I pick.
 → So both point the same way: build the system.`,
+
+  "annual-c14-differently": `And looking back, there are a few things I'd do differently.
+→ I'd keep CI even when it slows merges down: I deleted it to go faster, and two weeks later one bad merge crashed every session page.
+And I'd check ownership from day one, not just that someone's signed in, cos that's the gap the August audit found.
+→ I'd plan before copying: quick tasks, projects and sessions each got their own copy of the chat, and merging them back into one took weeks of clean-up.
+And I'd pick infrastructure for reliability, not price: the cheapest sandbox cost us months of crashes before the move.
+I'd also check people actually want something before building it, like the first Teams bot.
+→ So the lesson: building fast is cheap now, but cleaning up after it isn't, so the old principles still apply.`,
 
   "annual-e03-patch-packages": `So a newer lesson: when a package we depend on is wrong, we don't work around it or wait any more, we patch it, the same day.
 → Vercel Sandbox: any command sent to a stopped sandbox woke it back up, and the package had no way to turn that off.

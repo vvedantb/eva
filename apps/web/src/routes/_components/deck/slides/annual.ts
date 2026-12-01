@@ -14,6 +14,7 @@ import { AnnualPreviewComments } from "./annual/g21-preview-comments";
 import { AnnualProvidersResearch } from "./annual/c12-providers-research";
 import { AnnualTeamsBot } from "./annual/g22-teams-bot";
 import { AnnualLearningFromOthers } from "./annual/c13-learning-from-others";
+import { AnnualDifferently } from "./annual/c14-differently";
 import { AnnualChecks } from "./annual/g02-checks";
 import { AnnualSkills } from "./annual/g03-skills";
 import { AnnualFeedback } from "./annual/g04-feedback";
@@ -411,6 +412,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     title: "Two lessons, one direction",
     Component: AnnualLessons,
     steps: 2,
+  },
+  {
+    id: "annual-c14-differently",
+    title: "What I'd do differently",
+    Component: AnnualDifferently,
+    steps: 3,
   },
   {
     id: "annual-e03-patch-packages",
