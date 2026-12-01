@@ -12,6 +12,7 @@ import { SettingsButton } from "@/ui/SettingsButton";
 import { TabScreen } from "@/ui/TabScreen";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
+import { useNewAutomation } from "@/automations/useNewAutomation";
 
 type Section = "projects" | "docs" | "automations";
 
@@ -27,13 +28,14 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
  * panel) and Automations (the web Automations sidebar), switched by pills under the title (`?section=`)
  * or a sideways swipe on the content (`Pager`), as the Sessions tab. All
  * of them share the repo (`?repo=`). Today moved to the Inbox tab. The
- * title follows the section; only Projects has the "+" (the web "New
- * Project"); the gear opens Settings.
+ * title follows the section; Projects and Automations have a "+" (the web
+ * "New Project" and the Automations Hub's "New"); the gear opens Settings.
  */
 export default function ProjectsScreen() {
   const router = useRouter();
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
-  const { openNew } = useProjectRepo();
+  const { repo, openNew } = useProjectRepo();
+  const newAutomation = useNewAutomation(repo?._id);
   const sections = SECTIONS;
   const lastSection = lastTabSection.useValue("projects");
   const index = sectionIndex(sections, sectionParam ?? lastSection ?? undefined);
@@ -52,6 +54,10 @@ export default function ProjectsScreen() {
           <View className="flex-row items-center gap-2">
             {section.id === "projects" ? (
               <HeaderIconButton label="New project" onPress={openNew}>
+                <IconPlus size={18} color={foreground} />
+              </HeaderIconButton>
+            ) : section.id === "automations" ? (
+              <HeaderIconButton label="New automation" onPress={newAutomation.open}>
                 <IconPlus size={18} color={foreground} />
               </HeaderIconButton>
             ) : null}
@@ -83,6 +89,7 @@ export default function ProjectsScreen() {
           }
         }}
       />
+      {newAutomation.dialog}
     </TabScreen>
   );
 }

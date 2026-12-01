@@ -1,0 +1,5 @@
+# Phone automations: create, edit, delete and the Automations Hub
+
+- The phone showed automations read-only. It now matches the web automation pages: the Projects tab's "+" on Automations names a new one (`useNewAutomation`, the web hub's "New"), an "Automations Hub" row opens eva's built-in automations to install, open or uninstall (`app/automations/hub.tsx`), and an automation has Runs | Settings (`?tab=`).
+- Settings (`AutomationSettings`) is the web Settings tab: trigger (Schedule or Event, event switches, issue label), cron in the phone's timezone with its reading, title and prompt, Share across apps, Report only, Actions, email and review, model, traits and account (`ModelChip`), and Delete with the web confirm. A built-in automation edits its schedule or label, the alert webhook secret, Start tasks automatically, email and model, and can be uninstalled.
+- Shared: `triggerForKind`, `withTriggerEvent`, `createsTasks` and `repoEventTitle` move to `@eva/shared/automations`; the web uses them. `SwitchRow` holds the phone's settings switch once.
