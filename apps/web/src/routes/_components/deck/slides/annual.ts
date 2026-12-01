@@ -464,7 +464,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-g12-unlocked",
     title: "What AI unlocked for me",
     Component: AnnualUnlocked,
-    steps: 3,
+    steps: 4,
   },
   {
     id: "a15-framework",

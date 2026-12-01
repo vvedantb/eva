@@ -60,9 +60,15 @@ export function AnnualUnlocked() {
         </p>
       </Reveal>
 
-      <p className="mt-10 text-3xl text-white/85">
+      <p className="mt-7 text-3xl text-white/85">
         <MaskedText step={3} delay={0.1}>
           Building the product is the part I love most
+        </MaskedText>
+      </p>
+      <p className="mt-4 text-2xl text-white/70">
+        <MaskedText step={4} delay={0.1}>
+          A year that felt like <Accent>five</Accent>, and I am excited for
+          what comes next
         </MaskedText>
       </p>
     </Shell>

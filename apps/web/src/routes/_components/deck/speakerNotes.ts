@@ -616,7 +616,10 @@ They've been well received: people said they understood what I was showing, like
 → I enjoy coding, but I enjoy product building and solving problems through it even more now, and AI's let me push that side to the max.
 Compared to last year it honestly feels like I've become a 10x engineer: things that used to take weeks now take days.
 I still read the plans, ask the questions, make the calls and pick which ideas ship, but the typing's the AI's, and the list doesn't have to shrink any more.
-So I can't imagine going back.`,
+So I can't imagine going back.
+→ Looking back, the year feels like five compressed into one.
+I laugh at what I was doing, and last year's CDM reads like a baby wrote it: I've absorbed so much that my head used to hurt.
+It's slowed down over the last six months and probably won't be as quick as at the peak, but it's been fun, and I'm excited to see how our roles, our work and AI evolve.`,
 
   "annual-g15-phone-app": `So I built the phone app with AI, and it came together fast.
 → Day 1 was the first commit, and by day 2 Android builds were shipping from GitHub.
