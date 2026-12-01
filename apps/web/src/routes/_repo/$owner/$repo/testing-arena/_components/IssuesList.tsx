@@ -14,8 +14,8 @@ import {
   Spinner,
   tokenTransition,
   ListEnter,
-  MarqueeOnHover,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { AnimatePresence, m } from "motion/react";
 import {
   IconChevronDown,

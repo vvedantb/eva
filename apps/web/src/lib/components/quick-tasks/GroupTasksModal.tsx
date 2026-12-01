@@ -29,9 +29,9 @@ import {
   TabsContent,
   Spinner,
   useDragSensors,
-  MarqueeOnHover,
   TabsTransition,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { ProjectStageBadge } from "@/lib/components/projects/ProjectPhaseBadge";
 import { useProjectListStatuses } from "@/lib/components/projects/useProjectStatus";
 import { entityPathSegment } from "@/lib/numId";

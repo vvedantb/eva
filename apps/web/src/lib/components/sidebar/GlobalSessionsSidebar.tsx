@@ -1,4 +1,4 @@
-import { useQueries } from "convex/react";
+import { useQueries } from "convex-helpers/react/cache/hooks";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { perRepoQueryCache, sessionListEntries, ARCHIVE_LIST_MODES } from "@eva/shared";

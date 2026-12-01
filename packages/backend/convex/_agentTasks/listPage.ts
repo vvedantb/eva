@@ -19,6 +19,7 @@ import { literalUnion } from "../_validators/enums";
 import { LIST_LIMIT, WIDE_LIMIT } from "../_shared/readLimits";
 import { POINT_READ_LIMIT } from "../chatReads";
 import { agentTaskWithLastRunValidator, enrichTasksWithLastRun } from "./queries";
+import { taskRunFailure } from "./taskRunStatus";
 
 const displayStatusValidator = literalUnion([
   "todo",
@@ -46,6 +47,11 @@ const filterArgs = {
 const MAX_REPOS = 100;
 const MAX_ROWS_READ = 2000;
 const COUNT_LIMIT = WIDE_LIMIT;
+
+const quickTaskPageRowValidator = v.object({
+  ...agentTaskWithLastRunValidator.fields,
+  hasFailedRun: v.boolean(),
+});
 
 type Task = Doc<"agentTasks">;
 type ColumnArgs = QuickTaskQueryFilters & {
@@ -186,11 +192,13 @@ async function columnInMemory(
  * One page of a quick-task status column across the given apps, with the
  * list's search, filters and sort applied on the server, enriched like
  * `getAllTasks` rows. "All apps" passes every app; the merge sorts across
- * them. A page holds at most `POINT_READ_LIMIT` tasks.
+ * them. A page holds at most `POINT_READ_LIMIT` tasks. `hasFailedRun` is the
+ * failed badge (`taskRunFailure`), read per page so a turn written in one
+ * task's chat re-runs only the page that holds it.
  */
 export const listQuickTaskPage = authQuery({
   args: { ...filterArgs, paginationOpts: paginationOptsValidator },
-  returns: paginationResultValidator(agentTaskWithLastRunValidator),
+  returns: paginationResultValidator(quickTaskPageRowValidator),
   handler: async (ctx, { paginationOpts, ...args }) => {
     const repoIds = await accessibleRepoIds(ctx, args.repoIds);
     if (repoIds.length === 0) {
@@ -208,9 +216,13 @@ export const listQuickTaskPage = authQuery({
           maximumRowsRead: opts.endCursor ? undefined : MAX_ROWS_READ,
         })
       : await columnInMemory(ctx, repoIds, args, opts, now);
+    const [rows, failures] = await Promise.all([
+      enrichTasksWithLastRun(ctx.db, ctx.userId, result.page),
+      Promise.all(result.page.map((task) => taskRunFailure(ctx.db, task))),
+    ]);
     return {
       ...result,
-      page: await enrichTasksWithLastRun(ctx.db, ctx.userId, result.page),
+      page: rows.map((row, i) => ({ ...row, hasFailedRun: failures[i] !== null })),
     };
   },
 });

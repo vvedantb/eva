@@ -21,7 +21,6 @@ import {
   toast,
 } from "@vvedantb/ui";
 import { type Id, api } from "@eva/backend";
-import { patchLoadedQuery } from "@vvedantb/server";
 import type { FunctionReturnType } from "convex/server";
 import {
   IconArchive,
@@ -46,6 +45,7 @@ import {
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
+import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
 export type GroupedCodebase = FunctionReturnType<
   typeof api.githubRepos.listGroupedByCodebase
@@ -106,23 +106,17 @@ export function TaskCardMenuItems({
   const updateStatus = useMutation(
     api.agentTasks.updateStatus,
   ).withOptimisticUpdate((localStore, args) => {
-    if (!repoId) return;
-    patchLoadedQuery(localStore, api.agentTasks.getAllTasks, { repoId }, (cur) =>
-      cur.map((task) =>
-        task._id === args.id ? { ...task, status: args.status } : task,
-      ),
-    );
+    patchQuickTask(localStore, repoId, args.id, {
+      status: args.status,
+      updatedAt: Date.now(),
+    });
   });
   const updateTask = useMutation(api.agentTasks.update).withOptimisticUpdate(
     (localStore, args) => {
-      if (!repoId) return;
-      patchLoadedQuery(localStore, api.agentTasks.getAllTasks, { repoId }, (cur) =>
-        cur.map((task) =>
-          task._id === args.id && args.assignedTo !== undefined
-            ? { ...task, assignedTo: args.assignedTo ?? undefined }
-            : task,
-        ),
-      );
+      if (args.assignedTo === undefined) return;
+      patchQuickTask(localStore, repoId, args.id, {
+        assignedTo: args.assignedTo ?? undefined,
+      });
     },
   );
   const startExecution = useMutation(api.agentTasks.startExecution);

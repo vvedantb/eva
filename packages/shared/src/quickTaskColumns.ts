@@ -1,6 +1,7 @@
 import { api, type Id } from "@eva/backend";
+import type { OptimisticLocalStore } from "convex/browser";
 import { useQueries } from "convex-helpers/react/cache/hooks";
-import { getFunctionName, type FunctionReturnType } from "convex/server";
+import { getFunctionName, type FunctionArgs, type FunctionReturnType, type PaginationOptions } from "convex/server";
 import { stableRequest, usePagedColumns } from "./pagedColumns";
 import { quickTaskQueryFilters, quickTaskQueryNow, type QuickTaskListFilters } from "./quickTaskFilters";
 import { TASK_STATUSES, type DisplayTaskStatus } from "./taskMeta";
@@ -52,3 +53,65 @@ export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | unde
 }
 
 export type QuickTaskColumns = ReturnType<typeof useQuickTaskColumns>;
+
+/** The fields an optimistic update may change on a loaded quick-task row. */
+export type QuickTaskPatch = Partial<Pick<QuickTaskPageRow, "status" | "assignedTo" | "tags" | "updatedAt">>;
+
+type RowMove = { before: QuickTaskPageRow; after: QuickTaskPageRow | null };
+
+type ColumnQueryArgs = FunctionArgs<typeof api.agentTasks.countQuickTasks> & { paginationOpts?: PaginationOptions };
+
+/** A column query's filters without its status or page: the same for every column of one view. */
+function viewKey({ status: _status, paginationOpts: _page, ...filters }: ColumnQueryArgs): string {
+  return JSON.stringify(filters);
+}
+
+/**
+ * Applies an optimistic change to one task in every loaded board page
+ * (`listQuickTaskPage`) and column count (`countQuickTasks`), so a drag or a
+ * menu action shows at once. `"remove"` drops the task (archive, move to
+ * another app). A new status moves the row to the top of its new column's
+ * first page, where the default sort (last updated) puts it; the server
+ * result then replaces the guess. Pages and counts are matched by their
+ * filters, so a filtered view only moves rows it already showed.
+ */
+export function patchQuickTaskPages(store: OptimisticLocalStore, taskId: string, patch: QuickTaskPatch | "remove") {
+  const pageQuery = api.agentTasks.listQuickTaskPage;
+  const countQuery = api.agentTasks.countQuickTasks;
+  const movesByFilters = new Map<string, Map<string, RowMove>>();
+  for (const { args, value } of store.getAllQueries(pageQuery)) {
+    if (value === undefined) continue;
+    const filterKey = viewKey(args);
+    let changed = false;
+    const page = value.page.flatMap((row) => {
+      if (row._id !== taskId) return [row];
+      changed = true;
+      const after = patch === "remove" ? null : { ...row, ...patch };
+      const moves = movesByFilters.get(filterKey) ?? new Map<string, RowMove>();
+      moves.set(row._id, { before: row, after });
+      movesByFilters.set(filterKey, moves);
+      return after !== null && after.status === args.status ? [after] : [];
+    });
+    if (changed) store.setQuery(pageQuery, args, { ...value, page });
+  }
+  for (const { args, value } of store.getAllQueries(pageQuery)) {
+    if (value === undefined || args.paginationOpts.cursor !== null) continue;
+    const arriving = [...(movesByFilters.get(viewKey(args))?.values() ?? [])].flatMap(({ before, after }) =>
+      after !== null && after.status === args.status && before.status !== args.status && !value.page.some((row) => row._id === after._id)
+        ? [after]
+        : [],
+    );
+    if (arriving.length > 0) store.setQuery(pageQuery, args, { ...value, page: [...arriving, ...value.page] });
+  }
+  for (const { args, value } of store.getAllQueries(countQuery)) {
+    if (value === undefined) continue;
+    let delta = 0;
+    for (const { before, after } of movesByFilters.get(viewKey(args))?.values() ?? []) {
+      const was = before.status === args.status;
+      const is = after !== null && after.status === args.status;
+      if (was && !is) delta -= 1;
+      if (!was && is) delta += 1;
+    }
+    if (delta !== 0) store.setQuery(countQuery, args, { ...value, count: Math.max(0, value.count + delta) });
+  }
+}
