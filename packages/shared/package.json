@@ -41,6 +41,8 @@
     "./docAuthoring": "./src/docAuthoring.ts",
     "./evaMark": "./src/evaMark.ts",
     "./evaTheme": "./src/evaTheme.ts",
+    "./providerCredentials": "./src/providerCredentials.ts",
+    "./connectorStatus": "./src/connectorStatus.ts",
     "./experimentalFlags": "./src/experimentalFlags.ts",
     "./sandboxAwake": "./src/sandboxAwake.ts",
     "./gitDefaults": "./src/gitDefaults.ts",

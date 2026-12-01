@@ -23,6 +23,7 @@ import {
 } from "@vvedantb/ui";
 import { IconKey, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
 import { relativeTime } from "@/lib/components/artifacts/_format";
+import { credentialCountLabel } from "@eva/shared/providerCredentials";
 import { AddAccountDialog, type EditingAccount } from "./AddAccountDialog";
 import {
   catchMutationError,
@@ -110,8 +111,7 @@ export function AccountsClient() {
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {PROVIDER_LABELS[account.provider]} ·{" "}
-                    {account.credentials.length} credential
-                    {account.credentials.length !== 1 ? "s" : ""}
+                    {credentialCountLabel(account.credentials.length)}
                   </p>
                   {account.lastUsedAt !== undefined && (
                     <p className="truncate text-xs text-muted-foreground">

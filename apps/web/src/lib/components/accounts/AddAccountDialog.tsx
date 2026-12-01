@@ -14,15 +14,12 @@ import {
   Spinner,
   ProviderIcon,
 } from "@vvedantb/ui";
-import { PROVIDER_CREDENTIAL_FIELDS } from "./_credentialSpec";
+import {
+  ACCOUNT_PROVIDERS,
+  PROVIDER_CREDENTIAL_FIELDS,
+} from "@eva/shared/providerCredentials";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
-const PROVIDERS: ReadonlyArray<AIProvider> = [
-  "claude",
-  "cursor",
-  "codex",
-  "opencode",
-];
 
 /** The existing account being edited (values arrive masked; revealed on open). */
 export interface EditingAccount {
@@ -150,7 +147,7 @@ function AddAccountForm({
             Provider
           </p>
           <div className="flex flex-wrap gap-2">
-            {PROVIDERS.map((option) => (
+            {ACCOUNT_PROVIDERS.map((option) => (
               <button
                 key={option}
                 type="button"

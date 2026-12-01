@@ -4,7 +4,7 @@ import {
   type AIProvider,
 } from "@eva/backend";
 
-/** A single credential field a provider account collects. */
+/** A single credential field a provider account collects (Settings → Accounts, web and phone). */
 export interface CredentialFieldSpec {
   key: string;
   label: string;
@@ -68,3 +68,11 @@ export const PROVIDER_CREDENTIAL_FIELDS: Record<
     },
   ],
 };
+
+/** The providers an account can be added for, in the Add account order. */
+export const ACCOUNT_PROVIDERS: ReadonlyArray<AIProvider> = ["claude", "cursor", "codex", "opencode"];
+
+/** "1 credential" / "N credentials", as the Accounts list. */
+export function credentialCountLabel(count: number): string {
+  return `${count} credential${count !== 1 ? "s" : ""}`;
+}
