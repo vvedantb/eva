@@ -120,6 +120,7 @@ import { useChatTranscript } from "@/chat/useChatTranscript";
 import { ProjectTaskFacts, useProjectTaskRow } from "@/projects/ProjectTaskFacts";
 import { ProjectTaskPromptCard } from "@/projects/ProjectTaskPromptCard";
 import { useComposerPrediction } from "@/chat/useComposerPrediction";
+import { RoutedThreadsBanner } from "@/routed/RoutedThreadsBanner";
 
 type PendingQuestion = NonNullable<FunctionReturnType<typeof api.pendingQuestions.getActive>>;
 
@@ -527,6 +528,7 @@ export default function ChatScreen() {
             banners={
               <>
                 <GoalBanner chatId={chat.session?.chatId ?? chat.task?.sessionChatId ?? chat.project?.sessionChatId} target={chat.target} />
+                <RoutedThreadsBanner sessionId={chat.session?.id ?? chat.task?.sessionId ?? chat.project?.sessionId} />
                 {chat.session && canReply ? (
                   <PublishRecoveryBanner sessionId={chat.session.id} newest={newestMessage} isSandboxActive={chat.sandboxActive} />
                 ) : null}

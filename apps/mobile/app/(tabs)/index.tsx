@@ -24,6 +24,7 @@ import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { InboxRowItem, type InboxRepo, type InboxRow } from "@/inbox/InboxRowItem";
 import { TodaySection, useMarkStandupsRead } from "@/today/TodaySection";
+import { AveButton } from "@/ave/AveButton";
 import { SettingsButton } from "@/ui/SettingsButton";
 import { TabScreen } from "@/ui/TabScreen";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
@@ -60,7 +61,12 @@ export default function InboxScreen() {
   const progress = useSharedValue(index);
   return (
     <TabScreen>
-      <PageHeader title={section.label} action={<SettingsButton />} />
+      <PageHeader title={section.label} action={
+          <View className="flex-row items-center gap-2">
+            <AveButton />
+            <SettingsButton />
+          </View>
+        } />
       <View className="px-4 pb-2">
         <PillTabs options={sections} value={section.id} onChange={showSection} progress={progress} />
       </View>

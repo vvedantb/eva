@@ -9,6 +9,8 @@
     "./chatTranscript": "./src/chatTranscript.ts",
     "./assistantCitation": "./src/assistantCitation.ts",
     "./automations": "./src/automations.ts",
+    "./ave": "./src/ave.ts",
+    "./routedThreads": "./src/routedThreads.ts",
     "./automationFindings": "./src/automationFindings.ts",
     "./backgroundAgents": "./src/backgroundAgents.ts",
     "./artifactBridge": "./src/artifactBridge.ts",
