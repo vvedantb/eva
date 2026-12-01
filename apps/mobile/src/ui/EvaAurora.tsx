@@ -1,6 +1,8 @@
 import { EVA_AURORA } from "@eva/shared/evaTheme";
 import { useId, useState } from "react";
 import { StyleSheet, View, type DimensionValue } from "react-native";
+import { api } from "@eva/backend";
+import { useQuery } from "convex/react";
 import Animated, {
   Easing,
   interpolate,
@@ -26,8 +28,8 @@ type Blob = {
 const BLOBS: readonly Blob[] = [
   {
     tone: EVA_AURORA.blue,
-    top: "-25%",
-    right: "-15%",
+    top: "0%",
+    right: "-20%",
     duration: 7000,
     path: [
       { shiftXPercentOfBlob: 0, shiftYPercentOfBlob: 0, scale: 1 },
@@ -37,8 +39,8 @@ const BLOBS: readonly Blob[] = [
   },
   {
     tone: EVA_AURORA.purple,
-    top: "5%",
-    left: "-20%",
+    top: "22%",
+    left: "-25%",
     duration: 7000,
     path: [
       { shiftXPercentOfBlob: 0, shiftYPercentOfBlob: 0, scale: 1.1 },
@@ -48,8 +50,8 @@ const BLOBS: readonly Blob[] = [
   },
   {
     tone: EVA_AURORA.teal,
-    top: "-30%",
-    left: "20%",
+    top: "58%",
+    right: "-15%",
     duration: 9000,
     path: [
       { shiftXPercentOfBlob: -20, shiftYPercentOfBlob: 0, scale: 0.95 },
@@ -59,17 +61,19 @@ const BLOBS: readonly Blob[] = [
   },
 ];
 
-const BLOB_WIDTH_SHARE_OF_SCREEN = 0.6;
+const BLOB_WIDTH_SHARE_OF_SCREEN = 0.75;
 
 /**
  * The web new session composer's aurora (`eva-blob`): Eva's blue, purple and
- * teal as soft blobs behind the page, each drifting on its own path and pace,
- * back and forth; each blob is 60% of the screen's width, its tone at 22%
- * fading out. Transforms only, on the UI thread. With Reduce Motion on, the
- * blobs rest at their first pose.
+ * teal as soft blobs behind the page, each drifting on the web's path and
+ * pace, back and forth; its tone at 22% fading out. Placed for a tall phone
+ * screen so all three show (blue top right, purple left, teal low right), each
+ * 75% of the width. As the web, only "Disable page animations" (the
+ * `disablePageMotion` flag) stills them; the system Reduce Motion does not.
  */
 export function EvaAurora() {
   const [width, setWidth] = useState(0);
+  const still = useQuery(api.auth.getExperimentalFlags, {})?.disablePageMotion === true;
   return (
     <View
       pointerEvents="none"
@@ -78,12 +82,12 @@ export function EvaAurora() {
       style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
-      {width > 0 ? BLOBS.map((blob) => <AuroraBlob key={blob.tone} blob={blob} size={width * BLOB_WIDTH_SHARE_OF_SCREEN} />) : null}
+      {width > 0 ? BLOBS.map((blob) => <AuroraBlob key={`${blob.tone}-${String(still)}`} blob={blob} size={width * BLOB_WIDTH_SHARE_OF_SCREEN} still={still} />) : null}
     </View>
   );
 }
 
-function AuroraBlob({ blob, size }: { blob: Blob; size: number }) {
+function AuroraBlob({ blob, size, still }: { blob: Blob; size: number; still: boolean }) {
   const gradientId = `aurora${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const progress = useSharedValue(0);
   const [started, setStarted] = useState(false);
@@ -100,15 +104,15 @@ function AuroraBlob({ blob, size }: { blob: Blob; size: number }) {
     };
   });
   const start = () => {
-    if (started) return;
+    if (started || still) return;
     setStarted(true);
     progress.set(
       withRepeat(
-        withTiming(1, { duration: blob.duration, easing: Easing.inOut(Easing.ease), reduceMotion: ReduceMotion.System }),
+        withTiming(1, { duration: blob.duration, easing: Easing.inOut(Easing.ease), reduceMotion: ReduceMotion.Never }),
         -1,
         true,
         undefined,
-        ReduceMotion.System,
+        ReduceMotion.Never,
       ),
     );
   };
