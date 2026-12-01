@@ -500,9 +500,13 @@ First, vmem, my BSc final-year project at City St George's, University of London
 vmem meant you told it something once, and any AI tool could recall it.
 → It saved chats, files and notes in one place, linked the people and projects they mentioned into a graph, and any AI tool could read it over MCP.
 → It's live and hosted, with a Chrome extension, and Jev ranks what it recalls.
+→ The biggest learning was that vmem had to be present on every surface: you can't have perfect memory unless you capture literally everything you do, hence the Chrome extension, the desktop app and the Android app, as well as the web dashboard.
+It also imports ChatGPT, Claude, Grok and DeepSeek exports and syncs Drive, Gmail, Notion, Figma and GitHub.
+→ I measured recall on my own test set: on my hardest queries, recall at five went from 78% to 97% after I improved the ranking.
+And it's careful with your data: a conflicting update becomes a proposal in an inbox, not a silent overwrite, and a background job merges near-duplicates and remembers the merges you rejected.
 → I still use it every day on my personal Claude account, and it's been a great addition to my life: it's connected to my X bookmarks and browsing history, and I get daily recaps, action items for tomorrow, things to watch out for, reminders about bookmarks, and lessons from what I watched.
 → It also taught me how to structure codebases, decompose them and build modules and reusable components, and through constant questioning of the AI, to understand code I didn't write.
-It was my final-year degree project, and it got 80%, done alongside full-time work on Eva, so it took a lot of time management.`,
+It was my final-year degree project, and it got 80%, done alongside full-time work on Eva, so it took a lot of time management. It was 2,384 commits over eleven months, mostly alongside Eva.`,
 
   "annual-s04-flowtape": `So next, flowtape.`,
 

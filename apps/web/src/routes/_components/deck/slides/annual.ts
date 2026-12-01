@@ -415,7 +415,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-f01-vmem",
     title: "vmem: one memory for every AI",
     Component: ProjectVmem,
-    steps: 2,
+    steps: 3,
     section: "vmem",
   },
   {

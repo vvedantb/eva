@@ -6,6 +6,7 @@ import {
   Shell,
   Title,
 } from "../../_components/DeckPrimitives";
+import { MaskedText } from "../../_components/motion";
 
 const LABEL = "text-sm font-semibold tracking-[0.14em] text-white/45 uppercase";
 
@@ -13,6 +14,7 @@ interface Recap {
   title: ReactNode;
   built: readonly string[];
   changed: readonly string[];
+  lesson?: ReactNode;
 }
 
 function ProjectRecap({ recap }: { recap: Recap }) {
@@ -45,6 +47,14 @@ function ProjectRecap({ recap }: { recap: Recap }) {
           </Reveal>
         ))}
       </div>
+
+      {recap.lesson ? (
+        <p className="mt-10 text-3xl text-white/85">
+          <MaskedText step={3} delay={0.1}>
+            {recap.lesson}
+          </MaskedText>
+        </p>
+      ) : null}
     </Shell>
   );
 }
@@ -62,13 +72,19 @@ export function ProjectVmem() {
           "Saves chats, files and notes once, in one place",
           "Links people and projects into a graph",
           "Any AI tool can read it, over MCP",
+          "On every surface: web, Chrome extension, desktop, Android",
         ],
         changed: [
-          "Live and hosted, with a Chrome extension",
           "I use it daily: bookmarks and history in, daily recaps out",
           "Taught me to read code I did not write, by questioning the AI",
-          "Final-year degree project: 80%, alongside full-time work",
+          "Recall on my hardest test queries: 78% → 97%",
+          "Final-year project: 80%, 2,384 commits alongside Eva",
         ],
+        lesson: (
+          <>
+            Perfect memory means <Accent>capturing everything</Accent>
+          </>
+        ),
       }}
     />
   );
