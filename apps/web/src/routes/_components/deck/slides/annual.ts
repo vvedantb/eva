@@ -11,6 +11,8 @@ import { AnnualTeam } from "./annual/g18-team";
 import { AnnualSkillsOverPipelines } from "./annual/g19-skills";
 import { AnnualMerged } from "./annual/g20-merged";
 import { AnnualPreviewComments } from "./annual/g21-preview-comments";
+import { AnnualProvidersResearch } from "./annual/c12-providers-research";
+import { AnnualTeamsBot } from "./annual/g22-teams-bot";
 import { AnnualChecks } from "./annual/g02-checks";
 import { AnnualSkills } from "./annual/g03-skills";
 import { AnnualFeedback } from "./annual/g04-feedback";
@@ -212,6 +214,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 3,
   },
   {
+    id: "annual-c12-providers-research",
+    title: "Choosing where the work runs",
+    Component: AnnualProvidersResearch,
+    steps: 3,
+  },
+  {
     id: "07-sandbox",
     title: "Workspaces in under a second",
     Component: Slide07Sandbox,
@@ -318,6 +326,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     title: "Built, then parked",
     Component: AnnualParked,
     steps: 4,
+  },
+  {
+    id: "annual-g22-teams-bot",
+    title: "A Teams bot, twice",
+    Component: AnnualTeamsBot,
+    steps: 3,
   },
   {
     id: "a14-users",

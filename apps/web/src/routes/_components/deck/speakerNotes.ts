@@ -38,7 +38,7 @@ Figures: auto-merge landed 3 September 2026. Six nightly routines: critical bugs
 Next: Those overnight routines are the next story: work that starts itself.`,
 
   "07-sandbox": `So if every job got its own isolated workspace, starting one had to be cheap, and it used to be a coffee break.
-We picked Daytona at the start cos it was cheap, but we had a lot of issues with it: sandboxes crashing, the dev server crashing, type checking breaking the sandbox, and builds crashing the server.
+But Daytona gave us a lot of issues: sandboxes crashing, the dev server crashing, type checking breaking the sandbox, and builds crashing the server.
 It also couldn't snapshot a running sandbox, like one with a seeded database, which we needed.
 → On top's Daytona, the old provider, and underneath's Vercel Sandbox, and I'll just let it run.
 About forty seconds before, under one now, so more than forty times faster.
@@ -808,6 +808,22 @@ And in October repos started owning their own setup in a .eva folder, so the com
 → That's 235 merged pull requests, and 69% of the ones that were closed out got merged.
 These come from Eva's own records, bucketed by when the work started, not when it merged.
 So what did all that actually change for the organisation?`,
+
+  "annual-c12-providers-research": `So where the work runs was a decision I researched before I made it.
+I compared seven sandbox providers on price and on whether they can snapshot a running sandbox, like one with a seeded database already up, priced for the same four CPUs and eight gigs of memory.
+→ Daytona was the cheapest, about 33 cents an hour, so that's what we started on, but it can't snapshot a running box, so every start re-ran the database setup.
+E2B cost about the same and could snapshot everything, with about a second to resume.
+→ Modal was more than double the price and only snapshots the start-up state, and Vercel Sandbox was about double too, but it only bills while the CPU is busy, takes full snapshots, and resumes in under a second.
+At the time the write-up even said don't move to Vercel on price alone.
+→ So we started on the cheapest, and later paid more for speed and reliability, which is the trade-off the next slides show.`,
+
+  "annual-g22-teams-bot": `And one that hasn't shipped yet: a Teams bot, which I've looked at twice.
+→ In January I built a first one: you picked a repo in Teams and asked about the code, and it answered from a sandbox.
+Nobody really used it, so in May I deleted it with the other unused apps rather than keep maintaining it.
+→ In September I looked again, at Vercel Connect and Vercel's Chat SDK.
+They work together: Connect handles the Microsoft sign-in, tokens and verified webhooks, and the Chat SDK's Teams adapter posts the messages.
+→ The verdict was about three to five days for a first version, and the use case would be Eva asking teammates questions in Teams.
+So it's costed and written down, and it's ready when it's worth building.`,
 
   "annual-c01-providers": `So one of the big decisions on Eva was not to depend on one AI supplier.
 If one put its prices up, fell behind or went down, I didn't want us stuck.
