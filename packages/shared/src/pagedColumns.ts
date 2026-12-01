@@ -33,6 +33,16 @@ export function stableRequest(key: string, build: () => RequestForQueries): Requ
 type ColumnPages = { argsKey: string; ends: string[] };
 
 /**
+ * One page's query args. Convex keys a subscription by its args, key order
+ * included, so everything that subscribes to or warms a page builds them
+ * here (`usePagedColumns`, route prefetch).
+ */
+export function pageArgs<Args extends Record<string, Value>>(args: Args, pageSize: number, cursor: string | null, endCursor?: string) {
+  const paginationOpts = endCursor === undefined ? { numItems: pageSize, cursor } : { numItems: pageSize, cursor, endCursor };
+  return { ...args, paginationOpts };
+}
+
+/**
  * Cursor pagination for several columns of one paged query (a board's status
  * columns), each with its own args; `null` args skip a column. A new page pins
  * the previous one's end (`endCursor`), so pages keep tiling the list while
@@ -63,13 +73,10 @@ export function usePagedColumns<Query extends PaginatedQueryReference, Column ex
     for (const plan of plans) {
       if (plan.args === null) continue;
       for (let i = 0; i <= plan.ends.length; i++) {
-        const end = plan.ends[i];
-        const paginationOpts: Record<string, Value> = {
-          numItems: pageSize,
-          cursor: i === 0 ? null : plan.ends[i - 1],
+        entries[`${plan.column}:${i}`] = {
+          query,
+          args: pageArgs(plan.args, pageSize, i === 0 ? null : plan.ends[i - 1], plan.ends[i]),
         };
-        if (end !== undefined) paginationOpts.endCursor = end;
-        entries[`${plan.column}:${i}`] = { query, args: { ...plan.args, paginationOpts } };
       }
     }
     return entries;

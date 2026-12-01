@@ -9,7 +9,7 @@ import {
 } from "@vvedantb/ui";
 import { IconApps } from "@tabler/icons-react";
 import { AppLogo } from "@/lib/components/AppLogo";
-import { ALL_APPS } from "@/lib/hooks/useAppFilter";
+import { ALL_APPS } from "@/lib/appFilterStorage";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 interface AppFilterProps {

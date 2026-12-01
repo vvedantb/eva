@@ -129,6 +129,7 @@
         "apps/web/src/**/*.test.ts",
         "apps/web/src/**/*.test.tsx",
         "apps/web/src/lib/authHint.ts",
+        "apps/web/src/lib/appFilterStorage.ts",
         "apps/web/src/lib/contexts/themeHint.ts",
         "apps/web/src/lib/components/ThemeModeProvider.tsx",
         "apps/web/src/lib/utils/staleDeployReload.ts",
