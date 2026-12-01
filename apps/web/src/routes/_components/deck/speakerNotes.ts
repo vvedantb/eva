@@ -529,7 +529,8 @@ Redline showed what a change did to every page of an app.
   "annual-f04-bee": `So someone asks something in a meeting, and you're stuck searching your notes while everyone waits.
 Bee answers during the meeting, from your own notes and the web.
 → It's a desktop app for Windows and Mac that listens in, and finds your own notes and short answers in a small bar at the top of the screen.
-→ I presented it to the company this month, and it's still in progress, just paused while I finish the projects refactor. I'll pick it back up in the coming weeks.`,
+→ I presented it to the company this month, and it's still in progress, just paused while I finish the projects refactor. I'll pick it back up in the coming weeks.
+→ And it's turning into a desktop assistant: like the Grok bot, but voice only, and I think there's a strong fit for it in Eva, so I'm hoping to integrate it.`,
 
   "annual-g02-checks": `So the business team shouldn't have to ask a developer or read the changes to know if work's ready.
 → First, proof: screenshots of the change, a walkthrough video, and a PR recap, where an agent walks through the change step by step with the real diff, so anyone could see what actually changed.
@@ -677,7 +678,9 @@ Buy-in for Vercel Sandbox for Eva and Claude usage for Bee, and setting everyone
 → Quick tasks first.
 → Then sessions, a couple of days later.
 Projects and automations came later, but they were built out of quick tasks and sessions, not alongside them.
-So we never needed a third idea, and everything since built on these two.`,
+So we never needed a third idea, and everything since built on these two.
+→ And from the start I was trying to put Eva on every surface.
+There was an Analyse page so data analysts could ask questions of our data, which turned into the MCP once Claude could do it better, and a Chrome extension so anyone could report an issue on prod or staging and send it straight into Eva.`,
 
   "annual-b05-q2": `So April to June was where a lot of extra features got bolted on, to make Eva multi-player.
 → Documents got comments, suggested edits and version history, so people could work on the same thing together.

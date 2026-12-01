@@ -34,6 +34,12 @@ export function AnnualFirstWeek() {
           Eva still rests on <Accent>these two ideas</Accent>
         </MaskedText>
       </p>
+      <p className="mt-4 text-2xl leading-snug text-white/70">
+        <MaskedText step={3} delay={0.1}>
+          And from the start, on every surface: data questions and a Chrome
+          extension for bug reports
+        </MaskedText>
+      </p>
     </Shell>
   );
 }

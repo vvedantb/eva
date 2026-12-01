@@ -96,7 +96,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-b02-first-week",
     title: "Week one",
     Component: AnnualFirstWeek,
-    steps: 2,
+    steps: 3,
   },
   {
     id: "annual-b05-q2",
