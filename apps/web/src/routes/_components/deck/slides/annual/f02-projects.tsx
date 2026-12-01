@@ -15,12 +15,17 @@ interface Recap {
   built: readonly string[];
   changed: readonly string[];
   lesson?: ReactNode;
+  labels?: readonly [string, string];
 }
 
 export function ProjectRecap({ recap }: { recap: Recap }) {
+  const [builtLabel, changedLabel] = recap.labels ?? [
+    "What I built",
+    "What it changed",
+  ];
   const columns = [
-    { label: "What I built", items: recap.built },
-    { label: "What it changed", items: recap.changed },
+    { label: builtLabel, items: recap.built },
+    { label: changedLabel, items: recap.changed },
   ];
   return (
     <Shell className="py-12">

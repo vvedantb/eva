@@ -4,6 +4,8 @@ import { AnnualPhoneApp } from "./annual/g15-phone-app";
 import { AnnualAroundChat } from "./annual/b04-around-chat";
 import { AnnualAve } from "./annual/c09-ave";
 import { AnnualCoordinator } from "./annual/c10-coordinator";
+import { AnnualAutomations } from "./annual/g16-automations";
+import { AnnualRemembers } from "./annual/g17-remembers";
 import { AnnualChecks } from "./annual/g02-checks";
 import { AnnualSkills } from "./annual/g03-skills";
 import { AnnualFeedback } from "./annual/g04-feedback";
@@ -308,6 +310,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 3,
   },
   {
+    id: "annual-g16-automations",
+    title: "Work that starts itself",
+    Component: AnnualAutomations,
+    steps: 3,
+  },
+  {
     id: "friday-b19-pipeline",
     title: "Code review to live",
     Component: FridayPipeline,
@@ -318,6 +326,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     title: "Every chat teaches Eva",
     Component: AnnualFeedback,
     steps: 3,
+  },
+  {
+    id: "annual-g17-remembers",
+    title: "Eva remembers",
+    Component: AnnualRemembers,
+    steps: 4,
   },
   {
     id: "annual-g11-configurable",

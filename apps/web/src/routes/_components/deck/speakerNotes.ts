@@ -84,7 +84,6 @@ The board and page are an illustration, not a recording, but Eva's worked like t
 → The goal's the same for CarePulse: the moment a task goes to code review, it's on the CarePulse repo a few minutes later.
 That's a goal, not a date, and "a few minutes" is the target, not something I've measured.
 It needs the model checks first, and a person signing off anything risky.
-And as of last week, automations run on every pull request too: when it opens or gets a push, Eva runs its checks on that commit and comments the result.
 And making those checks good is where the chat feedback comes in.`,
 
   "12-future": `Three shifts to expect, each already true inside Eva rather than predicted.
@@ -554,12 +553,27 @@ So I wrote CarePulse skills the agent read before it touched that part of the co
 → For design review, I got Zuza to write one, so the agent followed CarePulse's design standards too.
 → So the agent wrote code the way the team would.`,
 
+  "annual-g16-automations": `So some work doesn't need a person to start it at all.
+→ On CarePulse I set up automations on a schedule: dead code clean-up, improving code structure, adding tests for bugs that had already been fixed, finding critical bugs, security scans and Sentry issues.
+On Eva there's one that adds tests for past fix commits, so the same bug can't quietly come back.
+→ And now they react to GitHub events instead of a timetable: on CarePulse, every pull request that's opened or updated gets a merge-risk check, and on any repo an automation can now run its checks on each new commit and comment the result.
+→ So it's moving from a timetable to reacting to what's actually happening.`,
+
   "annual-g04-feedback": `So Eva now learns from how people react to it, and cos we own the data, we can actually act on it.
 → Captured: Eva leaves feedback on its own when someone's clearly frustrated or clearly happy in a chat, and anyone can give a thumbs up or down on a reply.
 → Reviewed: it all lands on one Feedback page, so we can see what went wrong, what we need to add, and what to simplify in the codebase.
 Those two went live at the start of November.
 → And it's started: turning that data into new lints and Jev checks, so the agent writes code we're happy to just merge.
 The first one's live: Lauren's "no comments" rule now runs on Eva as a shared lint rule, and the same rule's in review for CarePulse.`,
+
+  "annual-g17-remembers": `So the other half of learning is remembering, and Eva keeps three kinds of memory.
+→ Agent memory: when it's switched on for a repo, every chat reads the memory file first and writes one-line entries with a source and date, and never secrets, client data or personal details.
+It lives in the code repo itself, so a memory change ships in the normal pull request.
+→ Memory dreaming: a weekly automation that merges duplicates, fixes entries that have gone stale against the code, and strips anything sensitive.
+→ And the Log: every session, quick task and project keeps a log of decisions, research, answered questions, changes made and notes, which was Zuza's idea.
+It's append-only, so a changed decision becomes a new entry that replaces the old one, and nothing gets rewritten.
+→ So if we need a retrospective, or come back to a project months later, every decision and the reason for it is still there.
+And when a chat switches provider, the new agent gets the Log too, so it knows what was decided.`,
 
   "annual-g05-today": `So this is where the business team sees what changed in an app, in plain words, without asking a developer or reading code.
 → Today, an automation writes a stand-up for each app every day: what merged into main, so what actually went live, and what's new in the app.
