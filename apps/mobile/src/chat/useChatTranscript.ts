@@ -31,15 +31,15 @@ type Reach = { parentId: TranscriptParentId; search: string } | { parentId: Tran
  * chat counts the whole chat; an empty query stops it.
  */
 export function useChatTranscript(parentId: TranscriptParentId | undefined) {
-  const tail = useQuery(api.messages.listByParent, parentId ? transcriptTailArgs(parentId) : "skip");
   const [liveArgs, setLiveArgs] = useState<ReturnType<typeof transcriptLiveArgs<TranscriptParentId>> | undefined>(
     undefined,
   );
   const ownLiveArgs = parentId && liveArgs?.parentId === parentId ? liveArgs : undefined;
+  const live = useQuery(api.messages.listByParent, ownLiveArgs ?? "skip");
+  const tail = useQuery(api.messages.listByParent, parentId && live === undefined ? transcriptTailArgs(parentId) : "skip");
   if (parentId && tail !== undefined && ownLiveArgs === undefined) {
     setLiveArgs(transcriptLiveArgs(parentId, tail));
   }
-  const live = useQuery(api.messages.listByParent, ownLiveArgs ?? "skip");
   const rows = live ?? tail;
 
   const [older, setOlder] = useState<OlderState>({ parentId: undefined, steps: 0 });

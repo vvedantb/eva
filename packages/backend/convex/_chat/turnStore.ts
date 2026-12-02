@@ -280,10 +280,6 @@ export async function renewTurnLease(
   if (turn.leaseGeneration !== params.leaseGeneration) {
     return { status: "terminal", reason: "superseded" };
   }
-  const current = await findOpenTurn(ctx, turn.entityId);
-  if (!current || current._id !== turn._id) {
-    return { status: "terminal", reason: "superseded" };
-  }
   const now = Date.now();
   if (turnExceededAbsoluteLimit(turn.turnStartedAt, now)) {
     await closeTurn(ctx, turn, "error", {

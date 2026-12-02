@@ -32,7 +32,9 @@ export { transcriptLiveArgs, transcriptTailArgs };
  * both, so the swap moves nothing on screen.
  *
  * The live query subscribes only after the tail resolved: its args come from
- * the tail, and two queries sent together would answer together.
+ * the tail, and two queries sent together would answer together. Once live
+ * rows land the tail unsubscribes: both cover the newest rows, and each
+ * message write re-ran both.
  *
  * `"skip"` (hidden session shells) holds only the tail, like `useHeldQuery`:
  * holding every hidden shell's longer rows kept them all in memory. On
@@ -40,19 +42,19 @@ export { transcriptLiveArgs, transcriptTailArgs };
  */
 export function useChatTranscript(parentId: TranscriptParentId | "skip") {
   const skipped = parentId === "skip";
-  const tail = useHeldQuery(
-    api.messages.listByParent,
-    skipped ? "skip" : transcriptTailArgs(parentId),
-  );
   const [liveArgs, setLiveArgs] = useState<
     ReturnType<typeof transcriptLiveArgs<TranscriptParentId>> | undefined
   >(undefined);
   const ownArgs =
     !skipped && liveArgs?.parentId === parentId ? liveArgs : undefined;
+  const live = useQuery(api.messages.listByParent, ownArgs ?? "skip");
+  const tail = useHeldQuery(
+    api.messages.listByParent,
+    skipped || live !== undefined ? "skip" : transcriptTailArgs(parentId),
+  );
   if (!skipped && tail !== undefined && ownArgs === undefined) {
     setLiveArgs(transcriptLiveArgs(parentId, tail));
   }
-  const live = useQuery(api.messages.listByParent, ownArgs ?? "skip");
   return live ?? tail;
 }
 

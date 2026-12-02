@@ -161,7 +161,7 @@ try {
 
   const initialSessionMode = prepareProviderSessionState();
   const firstAttempt = await runProviderAttempt(initialSessionMode);
-  await flushStreaming();
+  await flushStreaming({ force: true });
 
   let finalCode = firstAttempt.code;
   let finalTimedOutForNoOutput = Boolean(firstAttempt.timedOutForNoOutput);

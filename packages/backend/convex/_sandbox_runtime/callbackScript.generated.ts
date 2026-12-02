@@ -97,14 +97,11 @@ var CLAUDE_PRICING_PER_MILLION = {
   "claude-haiku-4-5": anthropicRow(1, 0.1, 1.25, 5)
 };
 var CODEX_PRICING_PER_MILLION = {
-  // OpenAI API list prices (per 1M tokens).
-  // GPT-6 Astra — third-party report of the OpenAI pricing page, read
   // 2026-09-11; verify against https://developers.openai.com/api/docs/pricing.
   "gpt-6-astra": { input: 10, cached: 1, output: 50 },
   "gpt-5.6-sol": { input: 5, cached: 0.5, output: 30 },
   "gpt-5.6-terra": { input: 2, cached: 0.2, output: 12 },
   "gpt-5.6-luna": { input: 0.2, cached: 0.02, output: 1.2 },
-  // Legacy — kept so in-flight sandboxes still cost-account correctly.
   "gpt-5.5": { input: 5, cached: 0.5, output: 30 },
   "gpt-5.5-pro": { input: 30, cached: 30, output: 180 },
   "gpt-5.4": { input: 1.25, cached: 0.125, output: 10 },
@@ -280,8 +277,6 @@ var AI_FAST_MODE = process.env.AI_FAST_MODE || "";
 var CLAUDE_EFFORT_LEVELS = /* @__PURE__ */ new Set(["low", "medium", "high", "xhigh", "max"]);
 var claudeEffort = PROVIDER === "claude" && CLAUDE_EFFORT_LEVELS.has(REASONING_EFFORT) ? REASONING_EFFORT : "";
 var CODEX_REASONING_EFFORT = {
-  // GPT-5.6 Sol/Terra/Luna: none through \`max\`. GPT-6 Astra accepts
-  // low through \`max\` — the picker never offers "off" for it.
   off: "none",
   low: "low",
   medium: "medium",
@@ -401,12 +396,9 @@ var SECRET_PATTERNS = [
   [/\\bgithub_pat_[A-Za-z0-9_]+/g, "***"],
   [/\\bsk-[A-Za-z0-9_-]{10,}\\b/g, "***"],
   [/\\bAKIA[0-9A-Z]{16}\\b/g, "***"],
-  // Length floor keeps prose ("the bearer of bad news") intact in chat text.
   [/(?<=\\bBearer\\s+)[A-Za-z0-9._~+/=-]{20,}/gi, "***"],
   [/\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9._-]+/g, "***"],
-  // URL userinfo: \`https://user:secret@host\` keeps the user, drops the secret.
-  // The secret stops at \`/\`, so \`//localhost:5173/@fs/x\` is not userinfo.
-  [/\\/\\/([^/\\s:@]+):[^@\\s/]+@/g, "//$1:***@"]
+  [/\\/\\/([^/\\s:@]+):[^@\\s/]+@/g, "//\$1:***@"]
 ];
 function redactSecrets(text) {
   let out = text;
@@ -847,7 +839,7 @@ function copyBaseClaudeConfig() {
   );
 }
 function isSafeClaudeSessionId(sessionId) {
-  return /^[A-Za-z0-9._-]+$/.test(sessionId) && !/^\\.+$/.test(sessionId);
+  return /^[A-Za-z0-9._-]+\$/.test(sessionId) && !/^\\.+\$/.test(sessionId);
 }
 function logTranscriptStats(sessionId, label) {
   if (!isSafeClaudeSessionId(sessionId)) {
@@ -961,7 +953,7 @@ function isJsonObject2(value) {
 var SkipServer = class extends Error {
 };
 function substituteVars(value, env) {
-  return value.replace(/\\$\\{([A-Za-z_][A-Za-z0-9_]*)\\}/g, (_, name) => {
+  return value.replace(/\\\$\\{([A-Za-z_][A-Za-z0-9_]*)\\}/g, (_, name) => {
     const resolved = env[name];
     if (!resolved) throw new SkipServer("missing env var " + name);
     return resolved;
@@ -1173,7 +1165,7 @@ var VM_MEMORY_SAMPLE_INTERVAL_MS = 3e4;
 var lastSampleAt = 0;
 function parseMeminfo(text) {
   const kb = (key) => {
-    const match = new RegExp(\`^\${key}:\\\\s+(\\\\d+) kB$\`, "m").exec(text);
+    const match = new RegExp(\`^\${key}:\\\\s+(\\\\d+) kB\$\`, "m").exec(text);
     return match ? Number(match[1]) : null;
   };
   const total = kb("MemTotal");
@@ -1191,7 +1183,7 @@ function parseMeminfo(text) {
   };
 }
 function parseOomKills(vmstat) {
-  const match = /^oom_kill (\\d+)$/m.exec(vmstat);
+  const match = /^oom_kill (\\d+)\$/m.exec(vmstat);
   return match ? Number(match[1]) : null;
 }
 function readVmMemory() {
@@ -1436,19 +1428,14 @@ async function callStreamingHeartbeatTouch(entityId) {
 // callback-src/parse/stepBudget.ts
 var STEP_FIELD_CAPS = {
   command: 600,
-  /** One-line bash \`detail\` on the step row (the full text rides \`command\`). */
   commandDetail: 300,
   output: 1200,
   editSide: 1e3,
   editsMax: 4,
   filesMax: 10,
   contentPreview: 1e3,
-  /** Reasoning prose per burst; head-capped so one turn's thinking cannot
-   * dominate the payload. Prose rides \`detail\` (see applyReasoningSnapshot). */
   reasoning: 6e3,
-  /** Reply text the agent writes between tool runs, per run; head-capped. */
   response: 4e3,
-  /** Soft ceiling for the whole steps JSON payload (under Convex 1 MiB). */
   jsonBytes: 600 * 1024
 };
 function headCap(text, max) {
@@ -1883,7 +1870,6 @@ var CURSOR_HEURISTIC_TOOL_STEPS = [
     matches: (tool) => tool.includes("glob") || tool.includes("list"),
     toStep: (f) => searchStep("files", f.query || f.path || void 0)
   },
-  // Before grep/search: every web-search name also contains "search".
   {
     matches: (tool) => tool.includes("websearch") || tool.includes("web_search"),
     toStep: (f) => webStep("search", f.query || void 0)
@@ -1972,9 +1958,6 @@ function toolCallToStep(name, input) {
         status: "active"
       };
     }
-    // Subagent spawn. Named \`Agent\` since claude-code v2.1.63; older CLIs emit
-    // \`Task\`. Match both so subagent runs are always recognised (a bare \`Task\`
-    // previously fell through to the generic "Using Task..." row).
     case "Agent":
     case "Task": {
       const prompt = trimmedString(input.prompt);
@@ -2119,7 +2102,6 @@ var CODEX_ITEM_STEPS = [
   },
   {
     matches: (type) => type.includes("command") || type.includes("shell") || type.includes("bash") || type.includes("exec"),
-    // The row detail is capped like every other provider's bash step.
     toStep: (f) => bashStep(
       f.commandValue,
       "Running command...",
@@ -2149,7 +2131,7 @@ function mediaCandidateRoots(workDir, rootDirectory) {
   const roots = [workDir];
   const trimmed = rootDirectory?.trim() ?? "";
   if (trimmed.length > 0 && trimmed !== "." && !trimmed.startsWith("/") && !trimmed.includes("..")) {
-    const appRoot = \`\${workDir}/\${trimmed.replace(/\\/+$/, "")}\`;
+    const appRoot = \`\${workDir}/\${trimmed.replace(/\\/+\$/, "")}\`;
     if (appRoot !== workDir) {
       roots.push(appRoot);
     }
@@ -2904,9 +2886,6 @@ function buildUsageLimitReportArgs(repoId, provider, providerAccountId, snapshot
   return {
     repoId,
     provider,
-    // Stored on the row so the UI can say why a reading has no windows. The
-    // server also reads it for merge-vs-replace, and still accepts the older
-    // \`snapshotComplete\` boolean from callback bundles baked before this.
     completeness: snapshot.completeness,
     ...providerAccountId ? { providerAccountId } : {},
     ...snapshot.subscriptionType === void 0 ? {} : { subscriptionType: snapshot.subscriptionType },
@@ -3647,9 +3626,7 @@ function buildCodexRuntimeConfig(rawValue, encodedValue, fastMode = codexFastMod
   const configuredValue = rawValue || (encodedValue ? decodeBase64(encodedValue) : "");
   const preservedLines = configuredValue ? configuredValue.split(/\\r?\\n/).filter((line) => {
     const trimmed = line.trim().toLowerCase();
-    return !trimmed.startsWith("sandbox_mode") && !trimmed.startsWith("approval_policy") && // Eva owns the Fast toggle; account config must not silently opt in.
-    !trimmed.startsWith("service_tier") && // Drop any configured reasoning effort; the session lever wins when set.
-    !(codexReasoningEffort && trimmed.startsWith("model_reasoning_effort"));
+    return !trimmed.startsWith("sandbox_mode") && !trimmed.startsWith("approval_policy") && !trimmed.startsWith("service_tier") && !(codexReasoningEffort && trimmed.startsWith("model_reasoning_effort"));
   }) : [];
   const normalizedPreservedLines = preservedLines.filter((line) => line.trim());
   const runtimeLines = [
@@ -4689,10 +4666,10 @@ function synchronizeForPush(branch) {
     );
     return { status: "failed" };
   }
-  if (/^0\\s+\\d+$/.test(divergence.stdout)) {
+  if (/^0\\s+\\d+\$/.test(divergence.stdout)) {
     return { status: "ready", remoteExists: true };
   }
-  if (/^[1-9]\\d*\\s+0$/.test(divergence.stdout)) {
+  if (/^[1-9]\\d*\\s+0\$/.test(divergence.stdout)) {
     const fastForward = git(["merge", "--ff-only", remoteRef]);
     if (fastForward.ok) {
       return { status: "ready", remoteExists: true };
@@ -4702,7 +4679,7 @@ function synchronizeForPush(branch) {
     );
     return { status: "failed" };
   }
-  if (/^[1-9]\\d*\\s+[1-9]\\d*$/.test(divergence.stdout)) {
+  if (/^[1-9]\\d*\\s+[1-9]\\d*\$/.test(divergence.stdout)) {
     if (localBranchRewroteOwnHistory(branch, remoteRef)) {
       log(
         \`persistTurnWork: skipped merge \\u2014 local branch rewrote its own history vs origin/\${branch}; left to the workflow publish\`
@@ -4799,6 +4776,20 @@ var flushInterval = null;
 var heartbeatInterval = null;
 var activeFlush = null;
 var flushRequested = false;
+var forceRequested = false;
+var lastSentShape = "";
+var TEXT_ONLY_SEND_INTERVAL_MS = 1e3;
+function streamingShape() {
+  const complete = callbackState.accumulatedSteps.filter(
+    (step) => step.status === "complete"
+  ).length;
+  return [
+    callbackState.accumulatedSteps.length,
+    complete,
+    callbackState.transientThinkingStep?.label ?? "",
+    callbackState.pendingQuestionData
+  ].join("|");
+}
 function ownsHeartbeatLease() {
   return canSendTurnHeartbeat(getTurnOwnership());
 }
@@ -4809,6 +4800,7 @@ function buildStreamingPayload() {
 }
 function markHeartbeatSuccess(payload) {
   callbackState.lastSentPayload = payload;
+  lastSentShape = streamingShape();
   callbackState.lastSentContent = callbackState.currentStreamedContent;
   callbackState.lastStreamingSentAt = Date.now();
   if (callbackState.consecutiveHeartbeatFailures > 0) {
@@ -4861,7 +4853,7 @@ async function sendStreamingHeartbeatUpdate(payload) {
     return false;
   }
 }
-async function flushStreamingPass() {
+async function flushStreamingPass(force) {
   if (!ownsHeartbeatLease()) {
     void flushBackgroundShellQueue();
     return;
@@ -4886,7 +4878,9 @@ async function flushStreamingPass() {
   const contentChanged = callbackState.currentStreamedContent !== callbackState.lastSentContent;
   const activityChanged = payload !== callbackState.lastSentPayload;
   if (hasNew || contentChanged || activityChanged) {
-    await sendStreamingHeartbeatUpdate(payload);
+    if (force || streamingShape() !== lastSentShape || Date.now() - callbackState.lastStreamingSentAt >= TEXT_ONLY_SEND_INTERVAL_MS) {
+      await sendStreamingHeartbeatUpdate(payload);
+    }
   } else if (callbackState.inFlightToolUses > 0 && Date.now() - callbackState.lastStreamingSentAt > 15e3) {
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (entityId) {
@@ -4900,15 +4894,18 @@ async function drainRequestedFlushes() {
   callbackState.flushInProgress = true;
   try {
     do {
+      const force = forceRequested;
       flushRequested = false;
-      await flushStreamingPass();
+      forceRequested = false;
+      await flushStreamingPass(force);
     } while (flushRequested);
   } finally {
     callbackState.flushInProgress = false;
   }
 }
-function flushStreaming() {
+function flushStreaming(options = {}) {
   flushRequested = true;
+  if (options.force) forceRequested = true;
   if (activeFlush) return activeFlush;
   const flush = drainRequestedFlushes();
   activeFlush = flush;
@@ -5017,7 +5014,7 @@ async function stopStreamingLoops() {
   callbackState.streamingLoopsStopped = true;
   if (flushInterval) clearInterval(flushInterval);
   if (heartbeatInterval) clearInterval(heartbeatInterval);
-  await flushStreaming();
+  await flushStreaming({ force: true });
 }
 var LEASE_EXIT_GRACE_MS = 500;
 var leaseExitScheduled = false;
@@ -5074,9 +5071,6 @@ var DAEMON_CLAIM_POLL_TIMING = {
   idleExitMs: 45 * 60 * 1e3,
   fencePollIntervalMs: 5e3,
   fastPollIntervalMs: 50,
-  // Mid-turn the claim only drains cancel/stop-task flags (no turn can be
-  // handed over), so 250ms keeps Stop instant while cutting the busiest
-  // phase's claim reads ~5x versus the 50ms handoff cadence.
   busyPollIntervalMs: 250,
   idlePollIntervalMs: 1e3,
   fastPollWindowMs: 3e4
@@ -5383,8 +5377,6 @@ function extractResultEvent(output) {
           outputTokens: found.outputTokens,
           cacheReadInputTokens: found.cacheReadTokens,
           cacheCreationInputTokens: found.cacheWriteTokens,
-          // OpenCode reports the model the server actually served the turn
-          // with; Cursor's runner does not, so fall back to the configured id.
           model: found.model || (PROVIDER === "opencode" ? normalizedOpencodeModel : normalizedCursorModel)
         })
       };
@@ -5527,7 +5519,7 @@ function resolveProviderAttemptOutcome(attempt, resultEvent) {
   return { success: runSucceededWithResult, error: null };
 }
 async function drainStreamingAndCompleteSteps() {
-  await flushStreaming();
+  await flushStreaming({ force: true });
   for (const step of callbackState.accumulatedSteps) step.status = "complete";
 }
 async function reconcileStreamingAndPersist() {
@@ -5608,7 +5600,6 @@ async function attachChatMediaIfAny(uploaded, target2) {
   const mediaArgs = {
     parentId: ENTITY_ID ?? "",
     mediaStorageIds: uploaded.map((item) => item.storageId),
-    // Chat captions each capture with its file name.
     mediaNames: Object.fromEntries(
       uploaded.map((item) => [item.storageId, item.fileName])
     )
@@ -5669,7 +5660,7 @@ async function uploadAndAttachSandboxMedia(target2) {
   for (const recDir of recordings) {
     if (!existsSync6(recDir)) continue;
     for (const file of readdirSync2(recDir)) {
-      if (!/\\.(webm|mp4|mov|avi)$/i.test(file)) continue;
+      if (!/\\.(webm|mp4|mov|avi)\$/i.test(file)) continue;
       const fp = harvestableFile(recDir, file);
       if (!fp) continue;
       const mimeType = file.endsWith(".mp4") ? "video/mp4" : "video/webm";
@@ -5693,7 +5684,7 @@ async function uploadAndAttachSandboxMedia(target2) {
   for (const ssDir of screenshots) {
     if (!existsSync6(ssDir)) continue;
     for (const file of readdirSync2(ssDir)) {
-      if (!/\\.(png|jpg|jpeg|gif|webp)$/i.test(file)) continue;
+      if (!/\\.(png|jpg|jpeg|gif|webp)\$/i.test(file)) continue;
       const fp = harvestableFile(ssDir, file);
       if (!fp) continue;
       const ext = file.split(".").pop()?.toLowerCase() ?? "png";
@@ -6093,18 +6084,7 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     DISABLE_TELEMETRY: "1",
     DISABLE_AUTOUPDATER: "1",
     DISABLE_ERROR_REPORTING: "1",
-    // Always defer MCP/tool schemas (agent turns only). "auto" made the CLI
-    // await a count_tokens API call before the first request to test a ~10%
-    // threshold: one more API round trip (≥0.12s measured) before every
-    // daemon's first token. With MCP servers still connecting (see below) that
-    // count saw only built-ins, so the first request also went out without
-    // ToolSearch.
     ENABLE_TOOL_SEARCH: "true",
-    // Do not hold the first turn until every HTTP MCP server (eva, linear,
-    // figma) connects. Measured on a warm daemon: init 1.8–2.9s → ~0.1s and
-    // first token ~3s sooner. The servers still join mid-turn; ToolSearch
-    // reaches them and the CLI tells the model a pending server "is still
-    // connecting" instead of reporting its tools missing.
     CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "0"
   };
   if (CLAIM_MUTATION || ENTITY_ID_FIELD === "chatId") {
@@ -6114,8 +6094,6 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
   const thinkingOption = claudeThinkingDisabled ? {} : { thinking: { type: "adaptive", display: "summarized" } };
   return {
     cwd: WORK_DIR,
-    // Multi-repo sessions only: lets Claude read/edit linked repo clones
-    // under the workspace root without moving cwd off the primary repo.
     ...WORKSPACE_ROOT ? { additionalDirectories: [WORKSPACE_ROOT] } : {},
     model: normalizedClaudeModel,
     pathToClaudeCodeExecutable: claudeExecutablePath(),
@@ -6131,21 +6109,13 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
       append: EVA_SDK_SYSTEM_APPEND
     },
     ...permissionOption,
-    // Emit token-level partial (\`stream_event\`) messages so claudeParseLine can
-    // stream text deltas into the reply live (dedup guards the final message).
     includePartialMessages: true,
-    // Forward each subagent's text too (not only its tool calls), so its child
-    // thread view can show the whole transcript. claudeParseLine keeps it out
-    // of the parent's reply.
     forwardSubagentText: true,
     ...allowedToolsOption,
     env,
     ...sessionMode.mode === "session" && sessionMode.sessionId ? { sessionId: sessionMode.sessionId } : {},
     ...sessionMode.mode === "resume" && sessionMode.sessionId ? { resume: sessionMode.sessionId } : {},
     extraArgs,
-    // A repo with \`.eva/mcp.json\` gets the merged set from Eva; its own
-    // \`.mcp.json\` would then add duplicates, such as a second \`eva\`. Repos
-    // without one keep loading \`.mcp.json\` as before.
     ...hasRepoMcpFile ? { strictMcpConfig: true } : {},
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {},
     ...effortOption,
@@ -7148,9 +7118,6 @@ async function ensureSyntheticTurn() {
     const result = await callConvexWithRetry(
       "mutation",
       OPEN_SYNTHETIC_TURN_MUTATION ?? "",
-      // This daemon's own model, so the server stamps the synthetic reply's
-      // provider checkpoint from what actually ran the turn — the sticky
-      // composer pick can move to another provider while this turn is open.
       entityMutationArgs({ model: MODEL })
     );
     const messageId = readSyntheticTurnMessageId(result);
@@ -7985,7 +7952,7 @@ function toTomlValue(value, path3) {
     throw new Error(\`Unsupported Codex config override value at \${path3}: \${typeName}\`);
   }
 }
-var TOML_BARE_KEY = /^[A-Za-z0-9_-]+$/;
+var TOML_BARE_KEY = /^[A-Za-z0-9_-]+\$/;
 function formatTomlKey(key) {
   return TOML_BARE_KEY.test(key) ? key : JSON.stringify(key);
 }
@@ -9147,19 +9114,12 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
   const sqlite = await loadCursorSdkSqlite();
   mkdirSync7(CURSOR_SDK_STORE_DIR, { recursive: true });
   const store4 = await sqlite.SqliteLocalAgentStore.open({
-    // Same directory the agent runs in, so stored agents stay keyed to the
-    // workspace they were created against (AGENT_CWD is WORK_DIR unless a
-    // multi-repo session roots the harness at the workspace instead).
     workspaceRef: AGENT_CWD,
     stateRoot: CURSOR_SDK_STORE_DIR
   });
   const options = {
     apiKey: (process.env.CURSOR_API_KEY || "").trim(),
     model: await resolveCursorModelSelection(sdk),
-    // Manual smoke test (tests/linkedReposHarness.manual.md) decides whether
-    // Cursor can edit outside cwd in a multi-repo session; if not, set
-    // EVA_LINKED_REPOS_CWD_ROOT=1 to root cwd at the workspace instead — no
-    // rebuild needed.
     local: { cwd: AGENT_CWD, store: store4 },
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {}
   };
@@ -9359,7 +9319,6 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
       is_error: outcome.isError,
       result: outcome.resultText,
       duration_ms: outcome.durationMs,
-      // Omitted when Cursor reported no cost; the parser then defaults to 0.
       ...outcome.costUsd === void 0 ? {} : { total_cost_usd: outcome.costUsd },
       usage: {
         input_tokens: outcome.usage.inputTokens,
@@ -9870,7 +9829,7 @@ var SYSTEM_SKILLS_STATE_FILE = "/tmp/eva-system-skills.json";
 var SYSTEM_SKILL_MARKER = "<!-- eva:system-skill -->";
 var EXCLUDE_BEGIN = "# >>> eva-system-skills >>>";
 var EXCLUDE_END = "# <<< eva-system-skills <<<";
-var SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+var SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}\$/;
 var SKILL_ROOTS = [".agents/skills", ".claude/skills"];
 function parseSystemSkillsFile(raw) {
   const parsed = tryParseJsonObject(raw);
@@ -10083,14 +10042,8 @@ function spawnServer() {
         "--port=" + String(OPENCODE_SERVER_PORT)
       ],
       {
-        // Manual smoke test (tests/linkedReposHarness.manual.md) decides
-        // whether Opencode can edit outside cwd in a multi-repo session; if
-        // not, set EVA_LINKED_REPOS_CWD_ROOT=1 to root cwd at the workspace
-        // instead — no rebuild needed.
         cwd: AGENT_CWD,
         env: { ...process.env },
-        // Detached: the server must outlive this turn's callback process so the
-        // next turn reuses it instead of paying a cold start.
         detached: true,
         stdio: ["ignore", logFd, logFd]
       }
@@ -10340,10 +10293,6 @@ async function runOpencodeSdkAttempt(sessionMode) {
   ]);
   const client = sdk.createOpencodeClient({
     baseUrl,
-    // Manual smoke test (tests/linkedReposHarness.manual.md) decides whether
-    // Opencode can edit outside cwd in a multi-repo session; if not, set
-    // EVA_LINKED_REPOS_CWD_ROOT=1 to root cwd at the workspace instead — no
-    // rebuild needed.
     directory: AGENT_CWD
   });
   const mcpRegistered = ensureEvaMcpServers(client);
@@ -10691,7 +10640,7 @@ try {
   }
   const initialSessionMode = prepareProviderSessionState();
   const firstAttempt = await runProviderAttempt(initialSessionMode);
-  await flushStreaming();
+  await flushStreaming({ force: true });
   let finalCode = firstAttempt.code;
   let finalTimedOutForNoOutput = Boolean(firstAttempt.timedOutForNoOutput);
   let finalTimedOutForMaxRuntime = Boolean(firstAttempt.timedOutForMaxRuntime);
