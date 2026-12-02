@@ -77,6 +77,7 @@
     "./safeUrl": "./src/safeUrl.ts",
     "./skillSuggestions": "./src/skillSuggestions.ts",
     "./storageUpload": "./src/storageUpload.ts",
+    "./artifactMeta": "./src/artifactMeta.ts",
     "./taskDetail": "./src/taskDetail.ts",
     "./turnCheckpoint": "./src/turnCheckpoint.ts",
     "./typingPresence": "./src/typingPresence.ts",

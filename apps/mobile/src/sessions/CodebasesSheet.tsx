@@ -93,7 +93,9 @@ export function CodebasesSheet({
 }) {
   const [groupName, setGroupName] = useState("");
   const [deleting, setDeleting] = useState<CodebaseGroup | null>(null);
+  const [renaming, setRenaming] = useState<{ id: CodebaseGroup["_id"]; name: string } | null>(null);
   const createGroup = useMutation(api.repoGroups.create);
+  const updateGroup = useMutation(api.repoGroups.update);
   const removeGroup = useMutation(api.repoGroups.remove);
   const ownGroups = primary ? codebases.groups.filter((group) => group.primaryRepoId === primary._id) : [];
   const foreignGroups = primary ? codebases.groups.filter((group) => group.primaryRepoId !== primary._id) : [];
@@ -113,6 +115,15 @@ export function CodebasesSheet({
         codebases.bindToGroup(id);
       },
       () => toast.error("Couldn't save codebase group", { id: "repo-group-create" }),
+    );
+  };
+
+  const saveRename = () => {
+    const name = renaming?.name.trim();
+    if (!renaming || !name) return;
+    updateGroup({ id: renaming.id, name }).then(
+      () => setRenaming(null),
+      () => toast.error("Couldn't rename codebase group", { id: "repo-group-rename" }),
     );
   };
 
@@ -150,13 +161,35 @@ export function CodebasesSheet({
             ) : null,
           )}
           {ownGroups.map((group) =>
-            group._id === codebases.repoGroupId ? (
+            group._id !== codebases.repoGroupId ? null : renaming?.id === group._id ? (
+              <View key={group._id} className="flex-row items-center gap-2 px-4 pb-2">
+                <View className="min-w-0 flex-1">
+                  <Input
+                    value={renaming.name}
+                    onChangeText={(name) => setRenaming({ id: group._id, name })}
+                    accessibilityLabel="Group name"
+                    onSubmitEditing={saveRename}
+                    returnKeyType="done"
+                    autoFocus
+                  />
+                </View>
+                <Button size="sm" variant="ghost" fullWidth={false} onPress={() => setRenaming(null)}>
+                  Cancel
+                </Button>
+                <Button size="sm" fullWidth={false} disabled={!renaming.name.trim()} onPress={saveRename}>
+                  Save
+                </Button>
+              </View>
+            ) : (
               <View key={group._id} className="flex-row px-4 pb-2">
+                <Button size="sm" variant="ghost" fullWidth={false} onPress={() => setRenaming({ id: group._id, name: group.name })}>
+                  Rename group
+                </Button>
                 <Button size="sm" variant="ghost" fullWidth={false} onPress={() => setDeleting(group)}>
                   Delete group
                 </Button>
               </View>
-            ) : null,
+            ),
           )}
           <MenuDivider />
         </>
