@@ -832,6 +832,7 @@ Of the quick tasks that finished, 592 were done and 344 cancelled, so about 63% 
 
   "annual-g19-skills": `So the other big simplification was swapping built-in pipelines for skills.
 → Proof and audits used to be pipelines built into Eva, with their own steps, toggles and settings, and session modes made you pick edit, plan or design before every turn.
+The reason they were built in was to think about every user, like the business team: it all ran automatically, with nothing to do on their side, cos the simpler it is and the shorter the path from A to B, the more people use it.
 → In August I removed the pipelines, 566 proof rows and 139 audits deleted, and proof and audits became skills the agent runs when you ask, and the modes became plan and design skills the agent picks up itself.
 And in October repos started owning their own setup in a .eva folder, so the commands and MCP servers live in the code, reviewed like anything else.
 → So less platform, more agent: if an agent can read a skill, Eva doesn't need to build the pipeline.`,
