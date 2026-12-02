@@ -33,7 +33,13 @@ export interface Drop {
   unit: string;
 }
 
-const DROPS: readonly Drop[] = [
+/**
+ * Local build: Oxc's native React Compiler replacing Babel (internal/changelog
+ * 2026-08.md). @-mention list: `mentions.listData` on a copy of production
+ * data, one user (internal/changelog/2026-12-01/cheaper-always-on-queries.md
+ * on main). Checker noise: false warnings cleared (2026-08).
+ */
+export const DROPS: readonly Drop[] = [
   {
     label: "Local build",
     before: 28,
@@ -43,12 +49,12 @@ const DROPS: readonly Drop[] = [
     unit: "seconds",
   },
   {
-    label: "Landing page, first download",
-    before: 516,
-    beforeText: "516",
-    after: 362,
+    label: "@-mention list, on every page",
+    before: 305,
+    beforeText: "305",
+    after: 42,
     decimals: 0,
-    unit: "kB",
+    unit: "ms",
   },
   {
     label: "Code checker noise",

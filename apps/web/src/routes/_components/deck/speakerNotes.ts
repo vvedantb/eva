@@ -741,8 +741,9 @@ And I can move the UI onto a UI SDK or Effect UI later, so the agent finds it ea
 It's my code, not a library I'm renting, so I have complete control over it.`,
 
   "annual-d04-frontend-perf": `So waiting was a tax on every change, so I measured three separate waits and cut them.
-→ The local build went from 28 seconds to 2.6, which was the wait between making a change and seeing it.
-→ The landing page's first download went from 516 kB to 362, the wait a visitor paid before anything showed.
+→ The local build went from 28 seconds to 2.6, which was the wait between making a change and seeing it, and that came from the React Compiler: it's been on since July, and it moved off Babel onto Oxc's native version in August.
+→ And this week, the queries every page holds open: the @-mention list went from 305 milliseconds to 42, the Needs you badge from 263 to 99, and the sessions sidebar from 96 to 51, by reading only what each one needs.
+Alongside that: assets cached for a year, heavy lists paged with infinite loading, and components loading lazily, like board cards that only render when they're in view and dialogs that only mount when you open them.
 → And the code checker's false warnings went from 8,862 to none.
 Cos a checker nobody reads is a checker that isn't running.
 There were smaller savings too, like 489 kB of icons, but these were the three that counted.
