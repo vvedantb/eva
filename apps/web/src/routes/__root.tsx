@@ -3,6 +3,7 @@ import {
   Outlet,
   useRouterState,
 } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 import { useAuth } from "@clerk/react";
 import { NuqsAdapter } from "@/lib/nuqsTanstackAdapter";
 import { Analytics } from "@vercel/analytics/react";
@@ -10,13 +11,23 @@ import { TooltipProvider } from "@vvedantb/ui";
 import { ClientProvider } from "@/lib/components/ClientProvider";
 import { AppToaster } from "@/lib/components/AppToaster";
 import { AppShell } from "@/lib/components/AppShell";
-import { PreviewIframeHost } from "@/lib/components/sandbox/previewIframeHost";
-import { PreviewMiniPlayer } from "@/lib/components/sandbox/PreviewMiniPlayer";
 import { ChangelogDialogGate } from "@/lib/components/ChangelogDialogGate";
 import { IS_EMBEDDED } from "@/lib/embed/embedded";
 import { EmbedNavigationBridge } from "@/lib/embed/EmbedNavigationBridge";
 import { useDocumentTitle } from "@/lib/hooks/useDocumentTitle";
 import { PrCloseDialogHost } from "@/lib/components/pr-menu/PrCloseDialogHost";
+
+// Sandbox previews are never on first paint; fetch them after it.
+const PreviewMiniPlayer = lazy(() =>
+  import("@/lib/components/sandbox/PreviewMiniPlayer").then((m) => ({
+    default: m.PreviewMiniPlayer,
+  })),
+);
+const PreviewIframeHost = lazy(() =>
+  import("@/lib/components/sandbox/previewIframeHost").then((m) => ({
+    default: m.PreviewIframeHost,
+  })),
+);
 
 export interface RouterContext {
   isSignedIn: boolean;
@@ -39,8 +50,10 @@ function RootComponent() {
         <AppShell>
           <Outlet />
         </AppShell>
-        <PreviewMiniPlayer />
-        <PreviewIframeHost />
+        <Suspense fallback={null}>
+          <PreviewMiniPlayer />
+          <PreviewIframeHost />
+        </Suspense>
       </NuqsAdapter>
       {IS_EMBEDDED ? <EmbedNavigationBridge /> : null}
       <AppToaster />
