@@ -1,7 +1,6 @@
 import { api, PERSONALISATION_PRESETS } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconBriefcase, IconBrush, IconChevronDown, IconChevronUp, IconCode } from "@tabler/icons-react-native";
-import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsField, SettingsSection } from "@vvedantb/native-ui/layout";
 import { CenteredSpinner, Input, SheetRow, Textarea } from "@vvedantb/native-ui/primitives";
@@ -9,6 +8,7 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { SaveFooter } from "@/settings/SaveFooter";
 import { useScheme } from "@/ui/theme";
 
 type RolePresetKey = keyof typeof PERSONALISATION_PRESETS;
@@ -195,21 +195,5 @@ function WorkProfileSection() {
         </SettingsField>
       </View>
     </SettingsSection>
-  );
-}
-
-function SaveFooter({ dirty, saving, label, onSave }: { dirty: boolean; saving: boolean; label: string; onSave: () => void }) {
-  const muted = EVA_THEME[useScheme()].mutedForeground;
-  return (
-    <View className="flex-row items-center justify-end gap-3">
-      {dirty ? (
-        <Text className="font-instrument-sans text-xs" style={{ color: muted }}>
-          Unsaved changes
-        </Text>
-      ) : null}
-      <Button size="sm" fullWidth={false} loading={saving} disabled={saving || !dirty} onPress={onSave}>
-        {label}
-      </Button>
-    </View>
   );
 }
