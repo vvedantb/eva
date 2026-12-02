@@ -689,6 +689,7 @@ At the time the surface areas really were different, which is why those copies w
 → Done: feature flags removed once their feature was live, Agentation taken out of every codebase, and a Knip audit gate on every pull request that catches dead code and unused exports, about 1,800 lines deleted across four clean-ups.
 → In review: the no-comments rule, and a Mantine linter that bans custom font sizes and style props, with a CI check that only fails on new findings in the diff, so we don't have to fix the whole codebase first.
 And two more in draft: lint rules for Convex queries, and making tabs nested routes, so the agent can't drift from how the codebase is built.
+And also in review: lint rules written as a prompt, where Jev checks each change against the rule, for the ones that are hard to write as a normal lint.
 → And next: Codex review on every pull request, and one shared UI package.
 → The bigger lesson from CarePulse this year is the value of smaller pull requests behind feature flags.
 They get shipped quicker, they're easier for us and the agents to review, we control who sees a feature, and launching it is just turning the flag on.

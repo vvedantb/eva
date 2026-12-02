@@ -37,6 +37,7 @@ export const CLEANUP_COLUMNS: readonly Column[] = [
       "CI fails on new Mantine style props, diff only",
       "Convex query lint rules",
       "Tabs as nested routes",
+      "Lint rules written as prompts, checked by Jev",
     ],
   },
   {
