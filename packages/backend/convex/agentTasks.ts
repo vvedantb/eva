@@ -4,6 +4,7 @@ export {
   getByNumId,
   countSandboxTasks,
   getAllTasks,
+  listQuickTaskNav,
   listArchived,
   getStatusesByIds,
   listAttachments,

@@ -1,13 +1,12 @@
-import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api, type Id } from "@eva/backend";
+import type { Id } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { Spinner } from "@vvedantb/ui";
 import { TaskDetailInline } from "@/lib/components/tasks/TaskDetailInline";
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import type { TaskDetailTab } from "@/lib/components/tasks/_components/task-detail-constants";
 import type { TaskRouteSandboxTab } from "@/lib/search-params";
 import type { QuickTaskRouteState } from "../_utils/useQuickTaskRouteState";
+import { useQuickTaskNav } from "../_utils/useQuickTaskNeighbors";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandboxTabRedirect";
 import {
@@ -25,25 +24,14 @@ export function QuickTaskTaskPageContent({
   routeState,
 }: QuickTaskTaskPageContentProps) {
   const navigate = useNavigate();
-  const { basePath, repo } = useRepo();
+  const { basePath } = useRepo();
   const simpleView = useSimpleView();
   const isHiddenTab = useIsHiddenSandboxTab();
   const params = useParams({ strict: false });
   const pathSegment =
     typeof params.numId === "string" ? params.numId : undefined;
 
-  const tasks = useQuery(api.agentTasks.getAllTasks, { repoId: repo._id });
-
-  const allTags = (() => {
-    if (!tasks) return [];
-    const tagSet = new Set<string>();
-    for (const t of tasks) {
-      if (t.tags) {
-        for (const tag of t.tags) tagSet.add(tag);
-      }
-    }
-    return [...tagSet].sort();
-  })();
+  const { allTags } = useQuickTaskNav();
 
   const routing = (() => {
     if (!pathSegment) return undefined;
@@ -141,14 +129,6 @@ export function QuickTaskTaskPageContent({
         backTo={`${basePath}/quick-tasks`}
         backLabel="Back to Quick Tasks"
       />
-    );
-  }
-
-  if (tasks === undefined) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <Spinner size="lg" />
-      </div>
     );
   }
 

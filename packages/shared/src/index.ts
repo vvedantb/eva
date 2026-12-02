@@ -221,6 +221,7 @@ export {
   QUICK_TASK_SORT_DIRS,
   applyQuickTaskFilters,
   quickTaskMatches,
+  quickTaskMatchesSearch,
   quickTaskQueryFilters,
   quickTaskQueryNow,
   quickTaskTodoDrafts,

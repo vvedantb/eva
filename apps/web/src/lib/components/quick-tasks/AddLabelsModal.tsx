@@ -2,7 +2,6 @@ import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { useState } from "react";
-import { useRepo } from "@/lib/contexts/RepoContext";
 import {
   Dialog,
   DialogContent,
@@ -36,11 +35,10 @@ export function AddLabelsModal({
   selectedTasks,
   onSuccess,
 }: AddLabelsModalProps) {
-  const { repoId } = useRepo();
   const updateTask = useMutation(api.agentTasks.update).withOptimisticUpdate(
     (localStore, args) => {
       if (args.tags === undefined) return;
-      patchQuickTask(localStore, repoId, args.id, { tags: args.tags });
+      patchQuickTask(localStore, args.id, { tags: args.tags });
     },
   );
   const [labelsInput, setLabelsInput] = useState("");
