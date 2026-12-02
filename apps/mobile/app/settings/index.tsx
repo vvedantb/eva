@@ -9,7 +9,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { clearAppBadge, getPushToken } from "@/push/push";
-import { AppearanceTiles } from "@/settings/AppearanceTiles";
+import { AccentSwatches, AppearanceTiles } from "@/settings/AppearanceTiles";
 import { SettingsSwitch } from "@/settings/SettingsSwitch";
 import { PlanUsageRow } from "@/chat/UsageSheet";
 import { APP_SETTINGS_PAGES, HOME_PAGES, SETTINGS_PAGES } from "@/settings/settingsPages";
@@ -57,6 +57,9 @@ export default function SettingsScreen() {
         <View className="gap-8">
           <SettingsSection title="Appearance">
             <AppearanceTiles />
+          </SettingsSection>
+          <SettingsSection title="Customize">
+            <AccentSwatches />
           </SettingsSection>
           <PlanUsageRow />
           <SettingsSection title={null} bodyVariant="list">
