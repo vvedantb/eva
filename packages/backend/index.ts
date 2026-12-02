@@ -33,6 +33,7 @@ export {
   hasStoredRecap,
   isIncompleteReadyRecap,
   isViewableRecap,
+  recapRevisionCount,
 } from "./convex/_prRecapWorkflow/recapState";
 export { type RecapWalkthroughStep } from "./convex/_prRecapWorkflow/walkthrough";
 export { CONNECTOR_ENV_KEYS } from "./convex/_connectors/providers";

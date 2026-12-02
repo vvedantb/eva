@@ -5,6 +5,7 @@ import {
   hasStoredRecap,
   isIncompleteReadyRecap,
   normalizeAIModel,
+  recapRevisionCount,
   type AIModel,
   type RecapWalkthroughStep,
   type StoredModelTraits,
@@ -16,7 +17,8 @@ import { UnifiedDiff } from "@vvedantb/native-ui/ai";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Button, Spinner, Tabs, TabsList, TabsTrigger } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
-import { useAction } from "convex/react";
+import { toast } from "@vvedantb/native-ui/toast";
+import { useAction, useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -145,6 +147,7 @@ export function ReviewRecap({
         )}
       </View>
       {controls(hasStoredRecap(recapDoc) ? "Regenerate" : "Generate", pending && !stalled, "ghost")}
+      <ReviseRecapRow doc={recapDoc} scheme={scheme} />
       {failed ? (
         <Banner tone="destructive" scheme={scheme} title={stalled ? "Recap stopped" : incomplete ? "Recap incomplete" : "Recap failed"}>
           {stalled
@@ -170,6 +173,31 @@ export function ReviewRecap({
       ) : (
         <RecapBody pr={pr} doc={recapDoc} stale={recapDoc.headSha !== undefined && hasStoredRecap(recapDoc) && !pending} scheme={scheme} />
       )}
+    </View>
+  );
+}
+
+/** The web recap's "Revise recap (N)": folds queued Ask Eva feedback into the recap (`docs.reviseRecapFromFeedback`). */
+export function ReviseRecapRow({ doc, scheme }: { doc: RecapDoc; scheme: Scheme }) {
+  const revise = useMutation(api.docs.reviseRecapFromFeedback);
+  const [revising, setRevising] = useState(false);
+  const count = recapRevisionCount(doc);
+  if (count === 0) return null;
+  const start = () => {
+    setRevising(true);
+    revise({ docId: doc._id })
+      .then(() => toast.success("Recap revision started", { id: "doc-revise-recap" }))
+      .catch(() => toast.error("Couldn't revise recap", { id: "doc-revise-recap" }))
+      .then(() => setRevising(false));
+  };
+  return (
+    <View className="flex-row flex-wrap items-center gap-2">
+      <Button size="sm" variant="secondary" fullWidth={false} disabled={revising} loading={revising} onPress={start}>
+        {revising ? "Revising…" : `Revise recap (${count})`}
+      </Button>
+      <Text className="text-sm" style={{ color: EVA_THEME[scheme].mutedForeground }}>
+        Queued Ask Eva feedback
+      </Text>
     </View>
   );
 }

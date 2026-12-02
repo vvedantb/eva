@@ -178,3 +178,27 @@ export function usageLimitHeadroom(
     resetsLabel: tightest?.resetsAt === undefined ? undefined : resetsInLabel(tightest.resetsAt, now),
   };
 }
+
+/** The queue gate's confirm when a model or account switch would send messages held by a usage limit. */
+export const QUEUE_SWITCH_COPY = {
+  title: "Send queued messages now?",
+  confirm: "Switch and send",
+  failed: "Couldn't send the queued messages",
+};
+
+/** "the Team account" or "Sam's account": the account a switch moves the held messages to. */
+export function queueSwitchAccountLabel(credentialLabel: string): string {
+  return credentialLabel === "Team" ? "the Team account" : `${credentialLabel}'s account`;
+}
+
+/** The confirm's body: how many messages wait, for whose limit, and what the switch does. */
+export function queueSwitchDescription(heldCount: number, heldProviderLabel: string, pendingLabel: string): string {
+  const prefix = heldProviderLabel === "" ? "" : `${heldProviderLabel} `;
+  return `${heldCount} ${heldCount === 1 ? "message is" : "messages are"} waiting for the ${prefix}usage limit to reset. Switching to ${pendingLabel} sends ${heldCount === 1 ? "it" : "them"} now.`;
+}
+
+/** "Claude Opus", not bare "Opus", as the web picker's `formatModelDisplayLabel`; GPT models keep their own label. */
+export function modelDisplayLabel(provider: string, providerName: string, optionLabel: string): string {
+  if (provider === "codex") return optionLabel;
+  return optionLabel.toLowerCase().startsWith(providerName.toLowerCase()) ? optionLabel : `${providerName} ${optionLabel}`;
+}

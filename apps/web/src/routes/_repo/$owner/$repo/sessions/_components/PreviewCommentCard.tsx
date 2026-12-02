@@ -1,6 +1,7 @@
 import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import { compactRelativeTime } from "@eva/shared/dates";
+import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import { useMutation } from "convex/react";
 import { cn, Button } from "@vvedantb/ui";
 import {
@@ -58,8 +59,8 @@ export function PreviewCommentCard({
               void catchMutationError(
                 setResolved({ id: comment.id, resolved: !resolved }),
                 resolved
-                  ? "Could not reopen the comment"
-                  : "Could not resolve the comment",
+                  ? PREVIEW_COMMENTS_COPY.reopenFailed
+                  : PREVIEW_COMMENTS_COPY.resolveFailed,
                 "preview-comment-resolve",
               ).catch(() => {});
             }}
@@ -69,7 +70,7 @@ export function PreviewCommentCard({
             ) : (
               <IconCheck className="size-3.5" aria-hidden />
             )}
-            {resolved ? "Reopen" : "Resolve"}
+            {resolved ? PREVIEW_COMMENTS_COPY.reopen : PREVIEW_COMMENTS_COPY.resolve}
           </Button>
           <Button
             size="sm"
@@ -77,7 +78,7 @@ export function PreviewCommentCard({
             className="h-7 px-2 text-xs"
             onClick={() => onViewInChat(comment.id)}
           >
-            View in chat
+            {PREVIEW_COMMENTS_COPY.viewInChat}
             <IconArrowUpRight className="size-3.5" aria-hidden />
           </Button>
         </div>
@@ -90,7 +91,7 @@ function CommentReply({ comment }: { comment: PreviewComment }) {
   if (comment.kind === "queued") {
     return (
       <p className="mt-2 rounded-control bg-surface-secondary px-2 py-1.5 text-xs text-warning">
-        Queued, sends when Eva finishes
+        {PREVIEW_COMMENTS_COPY.queued}
       </p>
     );
   }
@@ -104,7 +105,7 @@ function CommentReply({ comment }: { comment: PreviewComment }) {
       {reply.status === "working" ? (
         <p className="flex items-center gap-1.5">
           <span className="size-1.5 animate-pulse rounded-full bg-primary" />
-          Working…
+          {PREVIEW_COMMENTS_COPY.working}
         </p>
       ) : (
         <p className="line-clamp-3 break-words">{reply.excerpt}</p>
