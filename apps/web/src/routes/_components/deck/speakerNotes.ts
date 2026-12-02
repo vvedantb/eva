@@ -686,9 +686,10 @@ The lesson: building's cheap now, so it's easy to move quickly, but less up-fron
 At the time the surface areas really were different, which is why those copies were kept separate in the first place.`,
 
   "annual-g13-carepulse-cleanup": `So alongside the features, I've been leaving CarePulse cleaner than I found it.
-→ Done: feature flags removed once their feature was live, a dev-only overlay taken out, and an audit gate on every pull request, about 1,800 lines deleted across four clean-ups.
-→ In review: the no-comments rule and a Mantine linter that bans custom font sizes, so the agent can't drift from the design system.
-→ And next: Codex review on every pull request, lint rules for Convex queries, and one shared UI package.
+→ Done: feature flags removed once their feature was live, Agentation taken out of every codebase, and a Knip audit gate on every pull request that catches dead code and unused exports, about 1,800 lines deleted across four clean-ups.
+→ In review: the no-comments rule, and a Mantine linter that bans custom font sizes and style props, with a CI check that only fails on new findings in the diff, so we don't have to fix the whole codebase first.
+And two more in draft: lint rules for Convex queries, and making tabs nested routes, so the agent can't drift from how the codebase is built.
+→ And next: Codex review on every pull request, and one shared UI package.
 → The bigger lesson from CarePulse this year is the value of smaller pull requests behind feature flags.
 They get shipped quicker, they're easier for us and the agents to review, we control who sees a feature, and launching it is just turning the flag on.
 And a lot of the newer CarePulse work runs on one model: Jev.`,

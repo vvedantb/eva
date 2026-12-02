@@ -16,29 +16,32 @@ interface Column {
 
 /**
  * carepulse-ts, November 2026. Done: PRs #2962, #2947, #3093 and #3118 remove
- * 1,837 lines between them (git shortstat); #3119 adds the audit gate. In
- * review: #3140 and #2289. Next: Eva quick tasks #308, #304, #301, #307, #278.
+ * 1,837 lines between them (git shortstat), #3118 removing Agentation; #3119
+ * adds the Knip audit gate. In review: #3140, #2289, #3070, and drafts #3151
+ * and #3152. Next: Eva quick tasks #308, #304, #301, #307, #278.
  */
 export const CLEANUP_COLUMNS: readonly Column[] = [
   {
     label: "Done",
     items: [
       "Feature flags removed once live",
-      "Dev-only overlay taken out",
-      "Audit gate on every pull request",
+      "Agentation removed from every codebase",
+      "Knip audit gate on every pull request",
     ],
   },
   {
     label: "In review",
-    items: ["No-comments lint rule", "Mantine font-size linter"],
+    items: [
+      "No-comments lint rule",
+      "Mantine linter: no custom font sizes",
+      "CI fails on new Mantine style props, diff only",
+      "Convex query lint rules",
+      "Tabs as nested routes",
+    ],
   },
   {
     label: "Next",
-    items: [
-      "Codex review on every pull request",
-      "Lint rules for Convex queries",
-      "One shared UI package",
-    ],
+    items: ["Codex review on every pull request", "One shared UI package"],
   },
 ];
 
@@ -54,7 +57,7 @@ export function AnnualCarePulseCleanup() {
       <div className="mt-10 grid grid-cols-3 gap-4">
         {CLEANUP_COLUMNS.map((column, index) => (
           <Reveal key={column.label} step={index + 1}>
-            <Card className="flex h-[300px] flex-col gap-5 rounded-[28px] p-7">
+            <Card className="flex min-h-[300px] h-full flex-col gap-5 rounded-[28px] p-7">
               <div className={LABEL}>{column.label}</div>
               {index === 0 ? (
                 <div className="text-4xl font-semibold text-white">
