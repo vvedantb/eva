@@ -330,20 +330,37 @@ function ModelSection({ automation, repo, commit }: { automation: Automation; re
 /**
  * The web `CronScheduleCard` for a saved schedule: the cron in the phone's
  * timezone, the plain-words reading above it, saved in UTC when editing ends
- * and only when it changed.
+ * and only when it changed. With `allowManual` (Snapshots), an empty field
+ * is "manual": no schedule, "Manual only" above it.
  */
-export function CronField({ cronSchedule, onSave }: { cronSchedule: string; onSave: (cronSchedule: string) => void }) {
+export function CronField({
+  cronSchedule,
+  onSave,
+  allowManual = false,
+}: {
+  cronSchedule: string;
+  onSave: (cronSchedule: string) => void;
+  allowManual?: boolean;
+}) {
   const theme = EVA_THEME[useScheme()];
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? cronSchedule;
-  const reading = shown ? describeCron(shown) : null;
-  const nextAt = shown ? nextCronDate(shown) : null;
+  const manual = allowManual && (shown === "manual" || shown.trim() === "");
+  const reading = shown && !manual ? describeCron(shown) : null;
+  const nextAt = shown && !manual ? nextCronDate(shown) : null;
   return (
     <SettingsSection title="Cron Schedule">
       <SettingsField
         label="Schedule (cron expression, your timezone)"
-        description="Times are in your local timezone. Examples: 0 6 * * * (daily at 6am), 0 6 * * 1 (weekly Monday at 6am), 0 */6 * * * (every 6 hours)"
+        description={`Times are in your local timezone. Examples: 0 6 * * * (daily at 6am), 0 6 * * 1 (weekly Monday at 6am), 0 */6 * * * (every 6 hours)${allowManual ? ". Leave empty for manual only." : ""}`}
       >
+        {manual ? (
+          <View className="rounded-xl px-3 py-2" style={{ backgroundColor: theme.muted }}>
+            <Text className="font-instrument-sans text-center text-sm" style={{ color: theme.mutedForeground }}>
+              Manual only
+            </Text>
+          </View>
+        ) : null}
         {reading ? (
           <View className="rounded-xl px-3 py-2" style={{ backgroundColor: theme.muted }}>
             <Text className="font-instrument-sans-medium text-center text-base" style={{ color: reading.valid ? theme.foreground : theme.mutedForeground }}>
@@ -358,14 +375,14 @@ export function CronField({ cronSchedule, onSave }: { cronSchedule: string; onSa
         ) : null}
         <Input
           accessibilityLabel="Cron schedule"
-          placeholder="0 6 * * *"
+          placeholder={allowManual ? "0 6 * * * (leave empty for manual)" : "0 6 * * *"}
           autoCapitalize="none"
           autoCorrect={false}
           className="text-center font-mono"
-          value={utcCronToLocal(shown)}
-          onChangeText={(raw) => setDraft(localCronToUtc(raw))}
+          value={manual && shown === "manual" ? "" : utcCronToLocal(shown)}
+          onChangeText={(raw) => setDraft(allowManual && !raw ? "manual" : localCronToUtc(raw))}
           onEndEditing={() => {
-            const next = (draft ?? "").trim();
+            const next = (draft ?? "").trim() || (allowManual ? "manual" : "");
             setDraft(null);
             if (draft !== null && next !== cronSchedule) onSave(next);
           }}
