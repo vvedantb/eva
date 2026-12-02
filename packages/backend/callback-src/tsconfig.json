@@ -12,5 +12,5 @@
     "forceConsistentCasingInFileNames": true
   },
   "include": ["./**/*.ts"],
-  "exclude": ["./.build", "./tests"]
+  "exclude": ["./.build", "./tests", "./bench"]
 }
