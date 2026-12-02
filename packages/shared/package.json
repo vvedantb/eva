@@ -57,6 +57,7 @@
     "./modelPricing": "./src/modelPricing.ts",
     "./inbox": "./src/inbox.ts",
     "./needsYou": "./src/needsYou.ts",
+    "./pointInTimeQuery": "./src/pointInTimeQuery.ts",
     "./notificationRouting": "./src/notificationRouting.ts",
     "./notificationTitle": "./src/notificationTitle.ts",
     "./parseActivitySteps": "./src/utils/parseActivitySteps.ts",

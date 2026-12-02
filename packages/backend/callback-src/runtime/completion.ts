@@ -504,7 +504,7 @@ export function resolveProviderAttemptOutcome(
 
 /** Drain the stream into steps and mark them complete before reading the log. */
 export async function drainStreamingAndCompleteSteps(): Promise<void> {
-  await flushStreaming();
+  await flushStreaming({ force: true });
   for (const step of S.accumulatedSteps) step.status = "complete";
 }
 

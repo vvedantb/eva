@@ -20,6 +20,7 @@ import {
   type MentionTrigger,
 } from "@eva/shared";
 import { useQuery } from "convex/react";
+import { useMentionData } from "@eva/shared/pointInTimeQuery";
 import { useState } from "react";
 
 type Draft = {
@@ -76,7 +77,7 @@ export function useMentionComposer(
   };
   const args = repoId ? { repoId } : "skip";
   const members = useQuery(api.teamMembers.listForRepo, args);
-  const data = useQuery(api.mentions.listData, args);
+  const data = useMentionData(args);
   const repoSkills = useQuery(api.repoSkills.listByRepo, args);
   const systemSkills = useQuery(api.repoSystemSkills.listForRepo, args);
   const catalogProvider = harnessCatalogProvider(provider);
