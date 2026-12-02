@@ -24,7 +24,7 @@ export function ProjectSandboxChatPanel({
     <SandboxChatPanel
       binding={binding}
       {...panel}
-      assistantBubbles
+      bubbleChat="coordinator"
       replyThreads
       onThreadOpen={onThreadOpen}
     />

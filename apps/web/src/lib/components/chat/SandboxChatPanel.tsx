@@ -26,6 +26,7 @@ import {
   startSandboxHandler,
 } from "./sandboxChatSurface";
 import { sandboxChatKeys } from "./sandboxChatTurn";
+import type { BubbleChat } from "./chatBodyUtils";
 import { SubagentThreadLayer } from "./SubagentThreadLayer";
 import { OwnerContextUsage } from "@/lib/components/context-usage";
 import { ViewPrsChip } from "./ViewPrsChip";
@@ -99,7 +100,7 @@ export function SandboxChatPanel({
   onSandboxToggle,
   isArchived = false,
   headerLeft,
-  assistantBubbles = false,
+  bubbleChat,
   replyThreads = false,
   onThreadOpen,
   emptyState,
@@ -113,7 +114,7 @@ export function SandboxChatPanel({
 }: SandboxChatPanelProps &
   SandboxChatSlots & {
     binding: SandboxChatBinding;
-    assistantBubbles?: boolean;
+    bubbleChat?: BubbleChat;
     replyThreads?: boolean;
     onThreadOpen?: (messageId: string) => void;
     emptyState?: ReactNode;
@@ -334,7 +335,7 @@ export function SandboxChatPanel({
         hasPendingContext={hasPendingReviewComments}
         onOpenAgentsTab={onOpenAgentsTab}
         projectTaskCards={projectTaskCards}
-        assistantBubbles={assistantBubbles}
+        bubbleChat={bubbleChat}
         onOpenThread={replyThreads ? openThread : undefined}
         backgroundAgents={doc?.backgroundAgents}
         sandboxRunning={isSandboxActive}

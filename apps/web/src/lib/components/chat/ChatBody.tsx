@@ -97,6 +97,7 @@ import type { ChatDraftSeed } from "@/lib/components/chat/useChatDraftSeed";
 import {
   buildMessageHistory,
   buildPrecedingUserTurns,
+  type BubbleChat,
   type ChatParentId,
   findHandoffBoundaryIds,
   findLastUserMessageIndex,
@@ -218,7 +219,7 @@ export interface ChatBodyProps {
     prompt: string;
   }) => Promise<void>;
   hideJumpRail?: boolean;
-  assistantBubbles?: boolean;
+  bubbleChat?: BubbleChat;
   onOpenThread?: (messageId: string) => void;
 }
 
@@ -283,7 +284,7 @@ function ChatBodyInner({
   afterMessage,
   onForkTranscript,
   hideJumpRail = false,
-  assistantBubbles = false,
+  bubbleChat,
   onOpenThread,
 }: ChatBodyProps) {
   const citations = usePendingCitations();
@@ -375,6 +376,7 @@ function ChatBodyInner({
   const lastMessage = displayMessages[displayMessages.length - 1];
   const streamingTarget = findStreamingTargetMessage(displayMessages);
   const streamingTargetId = streamingTarget?._id;
+  const assistantBubbles = bubbleChat !== undefined;
   const messageGap = assistantBubbles ? "gap-5" : "gap-3";
 
   const [dismissedQuestionKey, setDismissedQuestionKey] = useState<
@@ -847,7 +849,7 @@ function ChatBodyInner({
           showScopeCheck={showScopeCheck}
           isOtherUser={isOtherUser}
           senderFirstName={senderFirstName}
-          assistantBubble={assistantBubbles}
+          bubbleChat={bubbleChat}
           isHandoffBoundary={handoffBoundaryIds.has(message._id)}
           turnModel={precedingUser?.model}
           turnReasoningLevel={precedingUser?.reasoningLevel}
@@ -1044,7 +1046,7 @@ function ChatBodyInner({
             >
               <ChatComposer
                 repo={repo}
-                mentionEva={assistantBubbles}
+                mentionEva={bubbleChat === "coordinator"}
                 conversationId={conversationId}
                 queuedMessages={queuedMessages}
                 queueLabel={queueLabel}

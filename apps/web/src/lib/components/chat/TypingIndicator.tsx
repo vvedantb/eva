@@ -38,14 +38,14 @@ export function TypingDots() {
   );
 }
 
-/** The coordinator's live turn in its bubble: "Eva is typing" and the dots. */
-export function EvaTypingLine() {
+/** A bubble chat's live turn: "Eva is typing" (or "Ave") and the dots. */
+export function BotTypingLine({ name }: { name: string }) {
   return (
     <span
       aria-live="polite"
       className="flex items-center gap-2 text-xs text-muted-foreground"
     >
-      Eva is typing
+      {name} is typing
       <TypingDots />
     </span>
   );
