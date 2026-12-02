@@ -25,8 +25,8 @@ import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandbox
 import { sandboxChatKeys } from "@/lib/components/chat/sandboxChatTurn";
 import type { OwnedSession } from "@/lib/components/sandbox/useOwnedSession";
 import { useProjectChatBinding } from "./ProjectSandboxChatPanel";
-import { useSourceArtifacts } from "@/lib/components/artifacts/SessionArtifactsPanel";
-import { useSourceDocuments } from "@/lib/components/docs/SessionDocumentsPanel";
+import { useSourceArtifacts } from "@/lib/components/artifacts/useSourceArtifacts";
+import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
 import { useProjectDocuments } from "./useProjectDocuments";
 import { ProjectTasksPanel } from "./ProjectTasksPanel";
 import {

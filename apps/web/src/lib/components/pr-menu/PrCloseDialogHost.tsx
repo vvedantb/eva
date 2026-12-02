@@ -1,17 +1,17 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazyWithPreload } from "@/lib/lazyWithPreload";
 import { requestPrClose, usePrCloseRequest } from "./prCloseRequest";
 import { useClosePullRequest } from "./useClosePullRequest";
 
-const loadPrCloseDialog = () =>
-  import("@/lib/components/reviews/_components/PrCloseDialog");
-
-const PrCloseDialog = lazy(() =>
-  loadPrCloseDialog().then((m) => ({ default: m.PrCloseDialog })),
+const PrCloseDialog = lazyWithPreload(() =>
+  import("@/lib/components/reviews/_components/PrCloseDialog").then(
+    (m) => m.PrCloseDialog,
+  ),
 );
 
 /** Fetch the dialog chunk on hover, so it opens without a delay. */
 export function preloadPrCloseDialog(): void {
-  void loadPrCloseDialog();
+  void PrCloseDialog.preload();
 }
 
 /**

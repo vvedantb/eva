@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { SidePanelTabs, type SidePanelTabLayout } from "@vvedantb/ui";
 import { TablerIconByName } from "@/lib/components/TablerIconByName";
+import { preloadSandboxTab } from "@/lib/components/sandbox/lazySandboxPanes";
 
 type SandboxTabIndicator = "activity" | "content";
 
@@ -50,19 +51,23 @@ export function SandboxTabTrigger({
   reselectHint,
 }: SandboxTabTriggerProps) {
   const { icon, activeIcon } = tabIcons(tab.icon);
+  const preload = () => preloadSandboxTab(tab.value);
+  // `contents`: a layout-free wrapper; `SidePanelTabs.Tab` takes no handlers.
   return (
-    <SidePanelTabs.Tab
-      value={tab.value}
-      label={tab.label}
-      icon={icon}
-      activeIcon={activeIcon}
-      layout={layout}
-      count={tab.count}
-      indicator={tab.indicator}
-      indicatorLabel={tab.indicatorLabel}
-      onReselect={onReselect}
-      reselectHint={reselectHint}
-      className={TAB_HOVER_CLASS}
-    />
+    <span className="contents" onPointerEnter={preload} onFocus={preload}>
+      <SidePanelTabs.Tab
+        value={tab.value}
+        label={tab.label}
+        icon={icon}
+        activeIcon={activeIcon}
+        layout={layout}
+        count={tab.count}
+        indicator={tab.indicator}
+        indicatorLabel={tab.indicatorLabel}
+        onReselect={onReselect}
+        reselectHint={reselectHint}
+        className={TAB_HOVER_CLASS}
+      />
+    </span>
   );
 }

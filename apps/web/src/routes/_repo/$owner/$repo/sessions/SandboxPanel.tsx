@@ -16,9 +16,9 @@ import { useSessionPlanDocument } from "./_components/useSessionPlanDocument";
 import { useSessionChatBinding } from "./_components/useSessionChatBinding";
 import type { ProposedPlanRow } from "@eva/shared/proposedPlan";
 import { DesignVariationsPanel } from "./_components/DesignVariationsPanel";
-import { useSourceArtifacts } from "@/lib/components/artifacts/SessionArtifactsPanel";
-import { useSourceDocuments } from "@/lib/components/docs/SessionDocumentsPanel";
-import { FilesPanel } from "./FilesPanel";
+import { useSourceArtifacts } from "@/lib/components/artifacts/useSourceArtifacts";
+import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
+import { LazyFilesPanel } from "@/lib/components/sandbox/lazySandboxPanes";
 import { KeepAlivePane } from "@/lib/components/sandbox/KeepAlivePane";
 import { ReviewChatTargetProvider } from "@/lib/contexts/ReviewChatTargetContext";
 import { SandboxPaneSlots } from "@/lib/components/sandbox/SandboxPaneSlots";
@@ -259,7 +259,7 @@ export function SandboxPanel({
           activeTab={activeTab}
           artifactSource={artifactSource}
           files={
-            <FilesPanel
+            <LazyFilesPanel
               sandboxId={sandboxId}
               repoId={repoId}
               isActive={isActive}

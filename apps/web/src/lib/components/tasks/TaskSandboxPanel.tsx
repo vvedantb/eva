@@ -11,10 +11,10 @@ import { useSandboxFileList } from "@/lib/components/sandbox/useSandboxFileList"
 import { useSandboxRail } from "@/lib/components/sandbox/useSandboxRail";
 import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
-import { FilesPanel } from "@/routes/_repo/$owner/$repo/sessions/FilesPanel";
+import { LazyFilesPanel } from "@/lib/components/sandbox/lazySandboxPanes";
 import { useTaskChatBinding } from "./TaskSandboxChatPanel";
-import { useSourceArtifacts } from "@/lib/components/artifacts/SessionArtifactsPanel";
-import { useSourceDocuments } from "@/lib/components/docs/SessionDocumentsPanel";
+import { useSourceArtifacts } from "@/lib/components/artifacts/useSourceArtifacts";
+import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
 
 interface TaskSandboxPanelProps {
   taskId: Id<"agentTasks">;
@@ -135,7 +135,7 @@ export function TaskSandboxPanel({
           activeTab={tabBarValue}
           artifactSource={artifactSource}
           files={
-            <FilesPanel
+            <LazyFilesPanel
               sandboxId={sandboxId}
               repoId={repoId}
               isActive={isActive}
