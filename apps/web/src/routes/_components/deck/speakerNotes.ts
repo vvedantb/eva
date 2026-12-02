@@ -703,6 +703,8 @@ At the time the surface areas really were different, which is why those copies w
 And two more in draft: lint rules for Convex queries, and making tabs nested routes, so the agent can't drift from how the codebase is built.
 And also in review: lint rules written as a prompt, where Jev checks each change against the rule, for the ones that are hard to write as a normal lint.
 → And next: Codex review on every pull request, and one shared UI package.
+I'd also recommend installing Dillon Mulroy's anti-slop rules, Oxlint rules that reject the weak patterns agents tend to write, plus the type-safety rules I already run on Eva: no any, no type casts, and parsing data at the boundary.
+They'd go in with the same diff-only CI check as the Mantine one, cos on an existing codebase rules like these flag thousands of old lines at once.
 → The bigger lesson from CarePulse this year is the value of smaller pull requests behind feature flags.
 They get shipped quicker, they're easier for us and the agents to review, we control who sees a feature, and launching it is just turning the flag on.
 And a lot of the newer CarePulse work runs on one model: Jev.`,

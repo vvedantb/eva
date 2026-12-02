@@ -18,7 +18,8 @@ interface Column {
  * carepulse-ts, November 2026. Done: PRs #2962, #2947, #3093 and #3118 remove
  * 1,837 lines between them (git shortstat), #3118 removing Agentation; #3119
  * adds the Knip audit gate. In review: #3140, #2289, #3070, and drafts #3151
- * and #3152. Next: Eva quick tasks #308, #304, #301, #307, #278.
+ * and #3152. Next: Eva quick tasks #308, #304, #301, #307, #278, plus
+ * github.com/dmmulroy/anti-slop (Oxlint rules, vendored into the repo).
  */
 export const CLEANUP_COLUMNS: readonly Column[] = [
   {
@@ -42,7 +43,12 @@ export const CLEANUP_COLUMNS: readonly Column[] = [
   },
   {
     label: "Next",
-    items: ["Codex review on every pull request", "One shared UI package"],
+    items: [
+      "Codex review on every pull request",
+      "One shared UI package",
+      "Dillon Mulroy's anti-slop lint rules",
+      "No any, no casts, parse at the boundary",
+    ],
   },
 ];
 
