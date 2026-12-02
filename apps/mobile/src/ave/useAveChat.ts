@@ -19,7 +19,7 @@ const aveDraft = persistedStore<string>("aveDraft", "", jsonParser(z.string()));
 
 /**
  * Manager Ave's live thread, as the web `useAveChat`: the transcript, the
- * streaming turn, send and Stop. A sent message shows at once as a local row
+ * live turn, send and Stop. A sent message shows at once as a local row
  * keyed by its `clientId`; the server row carries the same id, so the local
  * copy drops out the moment the real one lands, and on a failure, so the
  * composer keeps the text. Messages typed while Ave works wait in the queue
@@ -28,7 +28,6 @@ const aveDraft = persistedStore<string>("aveDraft", "", jsonParser(z.string()));
 export function useAveChat() {
   const thread = useQuery(api.ave.getThread, {});
   const serverMessages = useQuery(api.ave.listMessages, {});
-  const streaming = useQuery(api.ave.getStreaming, {});
   const sendMessage = useMutation(api.ave.send);
   const cancelRun = useMutation(api.ave.cancel);
   const [pendingSends, setPendingSends] = useState<AveMessage[]>([]);
@@ -85,8 +84,6 @@ export function useAveChat() {
     isLoading: serverMessages === undefined,
     isExecuting,
     liveReplyId,
-    streamingContent: streaming?.currentContent ?? "",
-    streamingActivity: streaming?.currentActivity,
     send,
     cancel,
     draft,

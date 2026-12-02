@@ -58,6 +58,19 @@ export function EvaReply({ children }: { children: ReactNode }) {
   return <View className="min-w-0 max-w-full px-1">{children}</View>;
 }
 
+/**
+ * Ave's reply in Manager Ave's chat, as the web `bubbleChat="ave"`: its own
+ * filled bubble on the left, sized to the text, with no reasoning trace.
+ */
+export function AveReply({ children }: { children: ReactNode }) {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <MessageContent bubble="tint" className="shrink self-start px-3 py-2" style={{ backgroundColor: theme.secondary }}>
+      {children}
+    </MessageContent>
+  );
+}
+
 function SideBubble({
   avatar,
   joinsNext,

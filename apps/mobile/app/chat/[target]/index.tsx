@@ -26,6 +26,7 @@ import {
   turnErrorTitle,
   visibleChatMessages,
   findBubbleGroups,
+  BUBBLE_CHAT_NAME,
   EVA_MENTION_ITEM,
   archiveCopy,
   previewWakePath,
@@ -108,7 +109,7 @@ import { useSkillSuggestions } from "@/chat/useSkillSuggestions";
 import { toReviewComment, usePendingLineComments } from "@/diff/prDiffStore";
 import { useAttachments } from "@/chat/useAttachments";
 import { type Chat, useChatModelPick } from "@/chat/useChatModelPick";
-import { EvaTypingText, TypingIndicator } from "@/chat/TypingIndicator";
+import { BotTypingText, TypingIndicator } from "@/chat/TypingIndicator";
 import { ThreadTurnStatus } from "@/chat/ThreadTurnStatus";
 import { useDraftSync } from "@/chat/useDraftSync";
 import { useTypingPresence } from "@/chat/useTypingPresence";
@@ -888,7 +889,7 @@ function ChatMessageRow({
     </>
   );
   const replyBody = isUser ? null : live && evaBubble ? (
-    <EvaTypingText />
+    <BotTypingText name={BUBBLE_CHAT_NAME.coordinator} />
   ) : live ? (
     <LiveAssistantMessage streamingEntityId={live} messageId={message._id} />
   ) : (

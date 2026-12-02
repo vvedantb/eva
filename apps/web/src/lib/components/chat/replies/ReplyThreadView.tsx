@@ -178,7 +178,7 @@ export function ReplyThreadView({
                         message,
                         currentUserId ?? undefined,
                       )}
-                      assistantBubble
+                      bubbleChat="coordinator"
                       streamingActivity={
                         message._id === streamingTargetId
                           ? streaming?.currentActivity

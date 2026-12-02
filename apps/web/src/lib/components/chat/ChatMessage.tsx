@@ -46,7 +46,7 @@ import {
 import { SystemAlertMessage } from "@/lib/components/SystemAlertMessage";
 import { UserMessageAttachments } from "@/lib/components/chat/imageAttachments";
 import { EvaIcon } from "@/lib/components/EvaIcon";
-import { EvaTypingLine } from "@/lib/components/chat/TypingIndicator";
+import { BotTypingLine } from "@/lib/components/chat/TypingIndicator";
 import {
   IconGitFork,
   IconMessages,
@@ -57,10 +57,12 @@ import { copyMessageLink } from "@/lib/components/chat/messageLink";
 import { UserMessageAvatar } from "@/lib/components/UserMessageAvatar";
 import { tokenizedToDisplayText } from "@/lib/components/mentions";
 import type {
+  BubbleChat,
   ChatBodyMessage,
   ChatRepo,
 } from "@/lib/components/chat/chatBodyUtils";
 import {
+  BUBBLE_CHAT_NAME,
   collectQuestionSteps,
   getAssistantTurnState,
   stripErrorPrefix,
@@ -123,7 +125,7 @@ interface ChatMessageProps {
   showScopeCheck?: boolean;
   isOtherUser?: boolean;
   senderFirstName?: string;
-  assistantBubble?: boolean;
+  bubbleChat?: BubbleChat;
   joinsNext?: boolean;
   isHandoffBoundary?: boolean;
   turnModel?: string;
@@ -164,7 +166,7 @@ export const ChatMessage = memo(function ChatMessage({
   showScopeCheck = false,
   isOtherUser = false,
   senderFirstName,
-  assistantBubble = false,
+  bubbleChat,
   joinsNext = false,
   isHandoffBoundary = false,
   turnModel,
@@ -217,7 +219,7 @@ export const ChatMessage = memo(function ChatMessage({
       : buildReplyAction(onReply, message._id),
   ].filter((action): action is ChatMessageActionItem => action !== undefined);
   const rowActions = [...userActions, ...checkpoint.items];
-  const toolbarMode = assistantBubble;
+  const toolbarMode = bubbleChat !== undefined;
   const toolbar =
     toolbarMode && !turnState.isStreamingPlaceholder ? (
       <MessageToolbar
@@ -293,7 +295,7 @@ export const ChatMessage = memo(function ChatMessage({
                 turnState={turnState}
                 showTurnMeta={showTurnMeta && !toolbarMode}
                 showScopeCheck={showScopeCheck}
-                bubble={assistantBubble}
+                bubble={bubbleChat}
                 turnModel={turnModel}
                 turnReasoningLevel={turnReasoningLevel}
                 turnCredentialSourceLabel={turnCredentialSourceLabel}
@@ -552,7 +554,7 @@ interface AssistantTurnProps {
   turnState: ReturnType<typeof getAssistantTurnState>;
   showTurnMeta: boolean;
   showScopeCheck: boolean;
-  bubble: boolean;
+  bubble: BubbleChat | undefined;
   turnModel?: string;
   turnReasoningLevel?: string;
   turnCredentialSourceLabel?: string;
@@ -726,11 +728,15 @@ function AssistantTurnContent({
 
   const content = (
     <MessageContent
-      className="px-1 py-2"
+      className={
+        bubble === "ave"
+          ? "rounded-surface bg-surface-secondary py-2 group-[.is-assistant]:px-3"
+          : "px-1 py-2"
+      }
     >
       {isStreamingPlaceholder && bubble ? (
         <>
-          <EvaTypingLine />
+          <BotTypingLine name={BUBBLE_CHAT_NAME[bubble]} />
           <AssistantQuestionCards steps={streamingQuestionSteps} />
         </>
       ) : isStreamingPlaceholder ? (
@@ -791,7 +797,12 @@ function AssistantTurnContent({
   return bubble ? (
     <div className="w-full min-w-0">
       {toolbar ? (
-        <BubbleWithToolbar toolbar={toolbar}>{content}</BubbleWithToolbar>
+        <BubbleWithToolbar
+          toolbar={toolbar}
+          className={bubble === "ave" ? "w-fit max-w-full" : undefined}
+        >
+          {content}
+        </BubbleWithToolbar>
       ) : (
         content
       )}
