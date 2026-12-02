@@ -7,10 +7,10 @@ import {
   projectTaskPullRequests,
   projectTaskStatusSections,
   projectTaskSummaryLine,
+  type ProjectTaskLayout,
   type ProjectTaskNotes,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
-import type { ProjectTaskLayout } from "@/lib/search-params";
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { Virtuoso } from "react-virtuoso";

@@ -52,6 +52,18 @@ export const PROJECT_TASK_DISPLAY_STATUS_LABELS: Record<
 };
 
 /**
+ * A project's Tasks layouts, in their switch order: the status groups as a
+ * list, or as board columns side by side.
+ */
+export const PROJECT_TASK_LAYOUTS = ["list", "board"] as const;
+export type ProjectTaskLayout = (typeof PROJECT_TASK_LAYOUTS)[number];
+
+export const PROJECT_TASK_LAYOUT_LABELS: Record<ProjectTaskLayout, string> = {
+  list: "List",
+  board: "Board",
+};
+
+/**
  * Why a task waits for a person, in plain words: a Needs you row's second line
  * (`projectTaskSummaryLine`). Review and question rows add the PR or the
  * question when they know it.

@@ -1,14 +1,15 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useNavigate } from "@tanstack/react-router";
 import { api, type Id } from "@eva/backend";
-import { projectStatusCountsLine } from "@eva/shared/projectView";
+import {
+  PROJECT_TASK_LAYOUTS,
+  PROJECT_TASK_LAYOUT_LABELS,
+  projectStatusCountsLine,
+} from "@eva/shared/projectView";
 import { Button, Tabs, TabsList, TabsTrigger } from "@vvedantb/ui";
 import { IconPlus } from "@tabler/icons-react";
 import { useQueryState } from "nuqs";
-import {
-  PROJECT_TASK_VIEWS,
-  projectTaskViewParser,
-} from "@/lib/search-params";
+import { projectTaskViewParser } from "@/lib/search-params";
 import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { ProjectProgressBar } from "./ProjectProgressBar";
@@ -80,13 +81,16 @@ export function ProjectTasksPanel({
           <Tabs
             value={layout}
             onValueChange={(value) => {
-              const next = PROJECT_TASK_VIEWS.find((view) => view === value);
+              const next = PROJECT_TASK_LAYOUTS.find((view) => view === value);
               if (next) void setLayout(next);
             }}
           >
             <TabsList size="sm" variant="segmented" aria-label="Tasks layout">
-              <TabsTrigger value="list">List</TabsTrigger>
-              <TabsTrigger value="board">Board</TabsTrigger>
+              {PROJECT_TASK_LAYOUTS.map((view) => (
+                <TabsTrigger key={view} value={view}>
+                  {PROJECT_TASK_LAYOUT_LABELS[view]}
+                </TabsTrigger>
+              ))}
             </TabsList>
           </Tabs>
           {isArchived ? null : (
