@@ -5,24 +5,37 @@ import { formatCost, formatTokens, sharePercent, usageOverviewNotes } from "@eva
 import { IconChartBarOff, IconVariable } from "@tabler/icons-react-native";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsEmptyState, SettingsSection } from "@vvedantb/native-ui/layout";
-import { CenteredSpinner, PillTabs } from "@vvedantb/native-ui/primitives";
+import { CenteredSpinner, Input, PillTabs } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
+import { UsageLedger } from "@/settings/UsageLedger";
 import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
+import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
+
+type LogView = "overview" | "type" | "project";
+
+const LOG_VIEWS: ReadonlyArray<{ value: LogView; label: string }> = [
+  { value: "overview", label: "Overview" },
+  { value: "type", label: "Type" },
+  { value: "project", label: "Project" },
+];
 
 /**
  * An app's Settings → Usage, as the web Overview tab: the range (24 hours to
  * all time), then the period's spend, cache savings, completions and token
  * counts (`usage.summary`), its footnotes, and spend by model with each
- * model's share. The web's spend chart and its Type and Project ledgers are
- * not here.
+ * model's share; Type and Project, the completion ledger as the web's tabs:
+ * the period's spend, then each type's (or project's) completions with their
+ * model, time and cost, searchable by title. The web's spend chart is not here.
  */
 export default function UsageSettingsScreen() {
   const { repos, repo, setRepo } = useRepoParam();
   const [range, setRange] = useState<TimeRange>("7d");
+  const [view, setView] = useState<LogView>("overview");
+  const [query, setQuery] = useState("");
   const progress = useSharedValue(TIME_RANGES.indexOf(range));
   const [now] = useState(() => Date.now());
   return (
@@ -45,7 +58,13 @@ export default function UsageSettingsScreen() {
               }}
               progress={progress}
             />
-            <UsageOverview key={`${repo._id}-${range}`} repoId={repo._id} range={range} now={now} />
+            <SegmentedTabs value={view} options={LOG_VIEWS} onChange={setView} />
+            {view === "overview" ? null : <Input accessibilityLabel="Search" placeholder="Search" value={query} onChangeText={setQuery} />}
+            {view === "overview" ? (
+              <UsageOverview key={`${repo._id}-${range}`} repoId={repo._id} range={range} now={now} />
+            ) : (
+              <UsageLedger key={`${repo._id}-${range}-${view}`} repoId={repo._id} range={range} now={now} byProject={view === "project"} query={query} />
+            )}
           </View>
         </ScreenContainer>
       )}

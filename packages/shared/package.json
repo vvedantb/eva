@@ -51,6 +51,7 @@
     "./connectorStatus": "./src/connectorStatus.ts",
     "./envVars": "./src/envVars.ts",
     "./usageFormat": "./src/usageFormat.ts",
+    "./usageLogs": "./src/usageLogs.ts",
     "./snapshotStatus": "./src/snapshotStatus.ts",
     "./experimentalFlags": "./src/experimentalFlags.ts",
     "./sandboxAwake": "./src/sandboxAwake.ts",
