@@ -1,16 +1,7 @@
 import { Suspense, useState } from "react";
 import { Button, Input } from "@vvedantb/ui";
 import dayjs from "@eva/shared/dates";
-import { lazyWithPreload } from "@/lib/lazyWithPreload";
-
-const Calendar = lazyWithPreload(() =>
-  import("./ScheduleCalendar").then((m) => m.Calendar),
-);
-
-/** Call on hover of whatever opens a picker, so the calendar is ready. */
-export function preloadScheduleCalendar(): void {
-  void Calendar.preload();
-}
+import { LazyCalendar } from "./LazyCalendar";
 
 function parseTimestamp(
   selectedDate: Date | undefined,
@@ -79,7 +70,7 @@ export function ScheduleDateTimePicker({
   return (
     <>
       <Suspense fallback={null}>
-        <Calendar
+        <LazyCalendar
           mode="single"
           selected={selectedDate}
           onSelect={onDateChange}

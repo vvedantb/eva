@@ -8,9 +8,9 @@ import dayjs from "@eva/shared/dates";
 import {
   ScheduleDateTimePicker,
   ScheduleDateTimeActions,
-  preloadScheduleCalendar,
   useScheduleDateTime,
 } from "@/lib/components/ScheduleDateTimePicker";
+import { preloadCalendar } from "@/lib/components/LazyCalendar";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
 interface SchedulePopoverProps {
@@ -84,8 +84,8 @@ export function SchedulePopover({
       <PopoverTrigger
         asChild
         disabled={disabled}
-        onPointerEnter={preloadScheduleCalendar}
-        onFocus={preloadScheduleCalendar}
+        onPointerEnter={preloadCalendar}
+        onFocus={preloadCalendar}
       >
         {trigger ?? (
           <Button
