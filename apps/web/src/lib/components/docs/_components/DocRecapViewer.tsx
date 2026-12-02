@@ -8,6 +8,7 @@ import {
   INCOMPLETE_PR_RECAP_MESSAGE,
   hasStoredRecap,
   isIncompleteReadyRecap,
+  recapRevisionCount,
 } from "@eva/backend";
 import { entityPathSegment } from "@/lib/numId";
 import { useRepo } from "@/lib/contexts/RepoContext";
@@ -85,11 +86,8 @@ export function DocRecapViewer({
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reviseRecap = useMutation(api.docs.reviseRecapFromFeedback);
 
-  const pendingAgentFeedbackCount = doc.pendingAgentCommentIds?.length ?? 0;
-  const canReviseRecap =
-    pendingAgentFeedbackCount > 0 &&
-    !doc.activeWorkflowId &&
-    doc.prRecapStatus !== "pending";
+  const pendingAgentFeedbackCount = recapRevisionCount(doc);
+  const canReviseRecap = pendingAgentFeedbackCount > 0;
 
   const toggleComments = () => {
     setCommentsOpen((v) => !v);

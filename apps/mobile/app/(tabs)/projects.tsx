@@ -1,3 +1,5 @@
+import { api } from "@eva/backend";
+import { useQuery } from "convex/react";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconPlus } from "@tabler/icons-react-native";
 import { PageHeader } from "@vvedantb/native-ui/layout";
@@ -51,6 +53,10 @@ export default function ProjectsScreen() {
   const section = sections[index] ?? { id: "projects", label: "Projects" };
   const progress = useSharedValue(index);
   const foreground = EVA_THEME[useScheme()].foreground;
+  const unreadAutomations = useQuery(api.automations.countUnreadAll, {}) ?? 0;
+  const pills = sections.map((option) =>
+    option.id === "automations" && unreadAutomations > 0 ? { ...option, label: `${option.label} ${unreadAutomations}` } : option,
+  );
   return (
     <TabScreen>
       <PageHeader
@@ -79,7 +85,7 @@ export default function ProjectsScreen() {
       />
       <View className="px-4 pb-2">
         <PillTabs
-          options={sections}
+          options={pills}
           value={section.id}
           onChange={showSection}
           progress={progress}

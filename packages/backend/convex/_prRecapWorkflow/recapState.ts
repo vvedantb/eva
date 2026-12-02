@@ -66,3 +66,13 @@ export function resolvePrRecapWrite(
     prRecapError: input.prRecapError,
   };
 }
+
+/** Queued Ask Eva feedback a reviser can fold into the recap now: 0 while a run holds the doc or the recap is still pending. */
+export function recapRevisionCount(doc: {
+  pendingAgentCommentIds?: ReadonlyArray<string>;
+  activeWorkflowId?: string;
+  prRecapStatus?: PrRecapStatus;
+}): number {
+  if (doc.activeWorkflowId !== undefined || doc.prRecapStatus === "pending") return 0;
+  return doc.pendingAgentCommentIds?.length ?? 0;
+}

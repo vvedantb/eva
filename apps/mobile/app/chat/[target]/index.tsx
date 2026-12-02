@@ -40,7 +40,7 @@ import { showsProjectTaskPrompt } from "@eva/shared/projectView";
 import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
 import { formatQuestionAnswers, type ParsedQuestion, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
-import { IconChevronDown, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld } from "@tabler/icons-react-native";
+import { IconChevronDown, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld, IconMessages } from "@tabler/icons-react-native";
 import * as WebBrowser from "expo-web-browser";
 import {
   ChoiceQuestion,
@@ -120,6 +120,8 @@ import { useChatTranscript } from "@/chat/useChatTranscript";
 import { ProjectTaskFacts, useProjectTaskRow } from "@/projects/ProjectTaskFacts";
 import { ProjectTaskPromptCard } from "@/projects/ProjectTaskPromptCard";
 import { useComposerPrediction } from "@/chat/useComposerPrediction";
+import { useQueueSwitchGuard } from "@/chat/useQueueSwitchGuard";
+import { PreviewCommentsSheet } from "@/chat/PreviewCommentsSheet";
 import { RoutedThreadsBanner } from "@/routed/RoutedThreadsBanner";
 
 type PendingQuestion = NonNullable<FunctionReturnType<typeof api.pendingQuestions.getActive>>;
@@ -195,6 +197,9 @@ export default function ChatScreen() {
   const messageMenu = useMessageMenu(restore.request);
   const quotes = useQuotes();
   const [find, setFind] = useState<{ target: string; activeId: string | null } | null>(null);
+  const previewChatId = chat?.session?.chatId ?? chat?.task?.sessionChatId ?? chat?.project?.sessionChatId;
+  const previewComments = useQuery(api.previewComments.list, previewChatId ? { chatId: previewChatId } : "skip") ?? [];
+  const [previewCommentsOpen, setPreviewCommentsOpen] = useState(false);
   const findOpen = find !== null && find.target === target;
   const findActiveId = findOpen ? find.activeId : null;
   const requestRecap = useMutation(api.chatRecaps.requestFull);
@@ -359,6 +364,13 @@ export default function ChatScreen() {
         ),
     });
   }
+  if (previewComments.length > 0) {
+    leadingMenu.push({
+      label: `Preview comments (${previewComments.length})`,
+      icon: IconMessages,
+      onSelect: () => setPreviewCommentsOpen(true),
+    });
+  }
   if (parentId && visible.length > 0) {
     leadingMenu.push({
       label: "Recap chat",
@@ -404,6 +416,12 @@ export default function ChatScreen() {
       <SandboxErrorBanner sandbox={sandbox} />
       {sessionActions.dialogs}
       <Conversation>
+        <PreviewCommentsSheet
+          open={previewCommentsOpen}
+          onOpenChange={setPreviewCommentsOpen}
+          comments={previewComments}
+          rowIndex={(messageId) => newestFirst.findIndex((message) => message._id === messageId)}
+        />
         {findOpen ? (
           <ThreadFindBar
             documents={findDocuments}
@@ -625,6 +643,13 @@ function ChatDock({
   const review = usePendingLineComments(chat.repoId === undefined || prNumber === undefined ? null : { repoId: chat.repoId, prNumber });
 
   const now = useNow(60_000);
+  const queueGuard = useQueueSwitchGuard({
+    parentId: chat.parentId,
+    messagesNewestFirst,
+    now,
+    pick: modelPick.pick,
+    switchAccount: modelPick.switchAccount,
+  });
   const usageLimitHeld = isHeldByUsageLimit(
     findUsageLimitHold(messagesNewestFirst, now),
     normalizeAIModel(chat.model),
@@ -768,10 +793,11 @@ function ChatDock({
                 <BackgroundProcessesChip sessionId={chat.session?.id} />
               </>
             }
-            model={modelPick.pick ? <ModelChip repoId={chat.repoId} {...modelPick.pick} /> : undefined}
+            model={queueGuard.pick ? <ModelChip repoId={chat.repoId} {...queueGuard.pick} /> : undefined}
           />
         }
       />
+      {queueGuard.dialog}
     </View>
   ) : (
     <View>
