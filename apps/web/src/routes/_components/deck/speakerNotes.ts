@@ -431,10 +431,12 @@ The preview's the bit that matters, cos it's the first point a non-developer can
 So you pick by the size of the job, not by whether you're technical.`,
 
   "annual-e02-carepulse": `So CarePulse kept shipping all year, most of it raised and built through Eva, and everything here went into main, quarter by quarter.
-→ December to February: notes on the AQP list, including Sussex, eProcurement evaluation and the moderation view, a run of fixes for evaluators, and the sandbox setup so the team could work in the cloud.
-→ March to May: mobilisation status on the provider homepage, CQC notifications filtered to AQP homes only and cleared when you dismiss them, and a tidy-up of the resource centre.
-→ June to August: the domiciliary care quality dashboards, with tabs, an admin page for responses, a location breakdown and exports, plus SUPA archives for nursing homes and domiciliary care, and the referral portal dashboard and filters.
+→ December to February: notes on the AQP list, including Sussex, eProcurement evaluation and the moderation view, a run of fixes for evaluators, clarification questions on the mobilisation forms, and the sandbox setup so the team could work in the cloud.
+→ March to May: mobilisation status on the provider homepage, CQC notifications filtered to AQP homes only and cleared when you dismiss them, a tidy-up of the resource centre, the provider onboarding page, and the Sentry, PostHog and Supabase MCPs so Eva's agents could read CarePulse's errors, analytics and data.
+→ June to August: the domiciliary care quality dashboards, with tabs, an admin page for responses, a location breakdown and exports, plus SUPA archives for nursing homes and domiciliary care.
+In July I fixed a production outage where the Effect runtime broke on live pages, in August I moved the web app to Next.js 16, and I built tooling to sync staging data into a local backend, so a sandbox runs on realistic data.
 → September to November was the busiest stretch: the provider homepage redesign, the central contact overview, the SUPA tracker, the Jev PID checker on the care package finder and the referral portal, and comments on the nursing home quality dashboard.
+Plus Care Tiers, built in small pull requests behind flags, and the travel-time search on the referral portal.
 So all the tooling is in service of this work, not instead of it.`,
 
   "a09-design": `So the biggest change of the year was swapping the engine every workspace runs on, and I designed it on paper first.

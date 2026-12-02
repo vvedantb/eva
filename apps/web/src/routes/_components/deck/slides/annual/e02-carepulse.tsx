@@ -20,6 +20,7 @@ const QUARTERS: readonly Quarter[] = [
     items: [
       "AQP list notes",
       "eProcurement evaluation and moderation",
+      "Clarification questions for mobilisation",
       "Sandbox setup for the team",
     ],
   },
@@ -29,6 +30,8 @@ const QUARTERS: readonly Quarter[] = [
       "Mobilisation on the provider homepage",
       "CQC notifications for AQP homes only",
       "Resource centre tidy-up",
+      "Provider onboarding page",
+      "Sentry, PostHog and Supabase MCPs",
     ],
   },
   {
@@ -36,7 +39,8 @@ const QUARTERS: readonly Quarter[] = [
     items: [
       "Domiciliary care quality dashboards",
       "SUPA archives for both services",
-      "Referral portal dashboard",
+      "Next.js 16 upgrade",
+      "Staging data synced to local",
     ],
   },
   {
@@ -47,6 +51,8 @@ const QUARTERS: readonly Quarter[] = [
       "SUPA tracker",
       "Jev PID checker",
       "Nursing home dashboard comments",
+      "Care Tiers, behind flags",
+      "Travel-time search",
     ],
   },
 ];
@@ -60,7 +66,7 @@ function QuarterCard({ quarter, index }: { quarter: Quarter; index: number }) {
       animate={shown ? { opacity: 1, y: 0 } : { opacity: 0.25, y: 12 }}
       transition={{ duration: DUR.slow, ease: EASE.expo }}
     >
-      <Card className="flex h-[330px] flex-col gap-4 rounded-[24px] p-6">
+      <Card className="flex min-h-[330px] h-full flex-col gap-4 rounded-[24px] p-6">
         <div className="text-sm font-medium tracking-[0.18em] text-white/45 uppercase">
           {quarter.when}
         </div>
