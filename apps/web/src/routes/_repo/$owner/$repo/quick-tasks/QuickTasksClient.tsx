@@ -70,7 +70,6 @@ export function QuickTasksClient() {
   return <RepoQuickTasksClient numIdParam={params.numId} />;
 }
 
-/** List view keeps the list with the task beside it; any other view shows the task alone. */
 function RepoQuickTasksClient({ numIdParam }: { numIdParam: string }) {
   const [{ view }] = useQuickTaskFilters();
   if (view !== "list") return <QuickTaskFullPage numIdParam={numIdParam} />;
