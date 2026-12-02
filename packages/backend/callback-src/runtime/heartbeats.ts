@@ -42,11 +42,6 @@ let flushRequested = false;
 let forceRequested = false;
 let lastSentShape = "";
 
-/**
- * Each full heartbeat rewrites the whole `streamingActivity` row (steps up to
- * 600 KB plus all streamed text), so streamed text alone sends at most once a
- * second. A new step, a finished step or a question still sends at once.
- */
 const TEXT_ONLY_SEND_INTERVAL_MS = 1_000;
 
 function streamingShape(): string {
