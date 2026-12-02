@@ -784,7 +784,9 @@ Everyone's arguing about which model is best, but turns that finish what they st
 And I'd check ownership from day one, not just that someone's signed in, cos that's the gap the August audit found.
 → I'd plan before copying: quick tasks, projects and sessions each got their own copy of the chat, and merging them back into one took weeks of clean-up.
 And I'd pick infrastructure for reliability, not price: the cheapest sandbox cost us months of crashes before the move.
+To be fair, Vercel Sandbox didn't exist yet, or was still in private beta, so I couldn't just move straight away.
 I'd also check people actually want something before building it, like the first Teams bot.
+And some of this is hindsight: the whole industry was still working out the best way to work with agents, and there were a lot of unknowns, like whether the models would keep getting better, so some of those early calls were reasonable at the time.
 → So the lesson: building fast is cheap now, but cleaning up after it isn't, so the old principles still apply.`,
 
   "annual-e03-patch-packages": `So a newer lesson: when a package we depend on is wrong, we don't work around it or wait any more, we patch it, the same day.
