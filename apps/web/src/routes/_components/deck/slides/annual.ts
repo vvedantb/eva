@@ -16,6 +16,7 @@ import { AnnualTeamsBot } from "./annual/g22-teams-bot";
 import { AnnualLearningFromOthers } from "./annual/c13-learning-from-others";
 import { AnnualDifferently } from "./annual/c14-differently";
 import { AnnualNextYear } from "./annual/g23-next-year";
+import { ProjectVmemRecall } from "./annual/f05-vmem-recall";
 import { AnnualChecks } from "./annual/g02-checks";
 import { AnnualSkills } from "./annual/g03-skills";
 import { AnnualFeedback } from "./annual/g04-feedback";
@@ -507,6 +508,13 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-f01-vmem",
     title: "vmem: one memory for every AI",
     Component: ProjectVmem,
+    steps: 3,
+    section: "vmem",
+  },
+  {
+    id: "annual-f05-vmem-recall",
+    title: "How vmem recalls, and how I tested it",
+    Component: ProjectVmemRecall,
     steps: 3,
     section: "vmem",
   },

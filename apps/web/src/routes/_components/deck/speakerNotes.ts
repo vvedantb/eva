@@ -518,6 +518,15 @@ And it's careful with your data: a conflicting update becomes a proposal in an i
 It was my final-year degree project, and it got 80%, done alongside full-time work on Eva, so it took a lot of time management: 2,384 commits over eleven months.
 → The biggest learning was that vmem had to be present on every surface: you can't have perfect memory unless you capture literally everything you do, hence the Chrome extension, the desktop app and the Android app.`,
 
+  "annual-f05-vmem-recall": `So for the developer side, this is how vmem actually finds things, and how I checked it helps.
+→ Recall is hybrid: full-text search, recency, the graph of linked people and projects, and vectors when they're on, combined into one ranking.
+Then Jev reranks the top 20, and if Jev isn't available it just falls back to the hybrid order.
+And every result comes with a Context Trace, a score breakdown that shows why it came back.
+→ Then the test: the same task goes to an agent twice, once with vmem and once with no memory at all, with the same prompt that never mentions a memory tool.
+A separate judge scores only the final answer, with no tools of its own, and if either arm touches another memory tool the trial's thrown out.
+It's only six scenarios, so it's a signal, not a benchmark, and the doc says that.
+→ So the point is to judge memory by whether the answer got better, not by how good the search looks.`,
+
   "annual-s04-flowtape": `So next, flowtape.`,
 
   "annual-f02-flowtape": `So writing a journey test as code takes ages, so most journeys never get one.
@@ -541,7 +550,9 @@ It's paused for now too, but I'm still interested in the idea of seeing the befo
 Bee answers during the meeting, from your own notes and the web.
 → It's a desktop app for Windows and Mac that listens in, and finds your own notes and short answers in a small bar at the top of the screen.
 → I presented it to the company in November, and it's still in progress, just paused while I finish the projects refactor. I'll pick it back up in the coming weeks.
-And it's turning into a desktop assistant: like the Grok bot, but voice only, and I think there's a strong fit for it in Eva, so I'm hoping to integrate it.
+It hasn't been top priority lately with the other work, and it's still new, but the meeting notes and action items it wrote were genuinely useful, so I do think there's a path ahead for it.
+The plan is to expand its access and control across your whole laptop, so it's an always-on assistant, like the Grok bot but by voice, not just a meeting assistant or note taker.
+And I think there's a strong fit for it in Eva, so I'm hoping to integrate it.
 And all four of these only exist because of AI, which is the last bit.`,
 
   "annual-g02-checks": `So the business team shouldn't have to ask a developer or read the changes to know if work's ready.
@@ -706,13 +717,13 @@ And third, helping the rest of the team work this way, writing their own skills 
 So let me map all of this back to the framework.`,
 
   "a15-framework": `So this is the senior engineer framework, Technical, Impact and Collaboration, with the proof under each.
-→ Technical: the sandbox move planned in six phases, workspaces from 40 seconds to under one, seven dropped plans kept in writing, write clashes from 6.7 a second to one a minute, patching Vercel Sandbox and Convex, and building evals instead of vibe checks, like vmem's recall tests and Jev getting 59 out of 59.
+→ Technical: the sandbox move planned in six phases after comparing seven providers, paying for reliability over the cheapest option, workspaces from 40 seconds to under one, seven dropped plans kept in writing, patching Vercel Sandbox and Convex, and building evals instead of vibe checks, like vmem's recall tests and Jev getting 59 out of 59.
 Beyond coding: coming up with ideas, finding problems to solve, measured performance work, and user experience and animation.
-Impact: the sandbox move from spike to the old provider gone in three weeks, and stuck turns fixed once, at the cause.
-For process: Eva running many agents in parallel without conflicts, vmem as a company brain, the Redline and flowtape experiments, work to make CI quicker, a Mantine linter, and the Jev score on every message, which was Zuza's idea.
+Impact: the sandbox move from spike to the old provider gone in three weeks, stuck turns fixed once, at the cause, and one chat engine instead of three.
+For process: Eva running many agents in parallel without conflicts, vmem as a company brain, the Redline and flowtape experiments, type checks about three times faster and tests from 63 seconds to 6, the Knip gate and the CarePulse lint rules, and the Jev score on every message, which was Zuza's idea.
 Identifying work: critical warnings from 2 to 0 and high from 48 to 2, and next, automating the release, and for empathy, Simple Mode's five-step slider and the PID checker for referral brokers.
-Collaboration: demoing Eva at every dev stand-up for the first two quarters, daily summaries and a weekly changelog for non-engineers, and plans logged in Eva with specs saved in the codebase, Zuza's idea too.
-Buy-in for Vercel Sandbox for Eva and Claude usage for Bee, and setting everyone up on Eva and answering their quick task, session and MCP questions.`,
+Collaboration: demoing Eva at every dev stand-up for the first two quarters, daily summaries and a weekly changelog for non-engineers, and plans logged in Eva with specs saved in the codebase, Zuza's idea too, plus the Log and PR recaps so the why behind each change is kept.
+Buy-in for Vercel Sandbox for Eva and Claude usage for Bee, and setting everyone up on Eva, answering their quick task, session and MCP questions, and sharing the research I find with the whole team, designers included.`,
 
   "annual-b02-first-week": `So Eva rested on two ideas, and both turned up in the first four days.
 → Quick tasks first.

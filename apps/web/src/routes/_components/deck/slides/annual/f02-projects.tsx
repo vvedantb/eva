@@ -160,8 +160,9 @@ export function ProjectBee() {
         ],
         changed: [
           "Presented to the company in November",
+          "Its meeting notes and action items were useful",
           "Paused for the projects refactor, back in the coming weeks",
-          "Next: a voice-only desktop assistant, a strong fit for Eva",
+          "Next: control of the whole laptop, an always-on assistant",
         ],
       }}
     />
