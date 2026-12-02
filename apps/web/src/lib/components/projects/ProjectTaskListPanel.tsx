@@ -105,10 +105,6 @@ function GroupHeader({ label, count }: { label: string; count: number }) {
   );
 }
 
-/**
- * One board column: the status header and its own scrolling, virtualised
- * rows. Empty columns stay, so the board keeps its shape.
- */
 function BoardColumn({
   status,
   tasks,
