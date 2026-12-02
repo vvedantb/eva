@@ -1,4 +1,4 @@
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import { api } from "@eva/backend";
 import {
   Popover,
@@ -28,9 +28,13 @@ import { useRefreshUsage } from "./useRefreshUsage";
 export function UsageLimitsIndicator() {
   const simpleView = useSimpleView();
   const now = useQuantizedNow(60_000);
-  const entries = useQuery(
+  // `now` is a query arg, so each minute tick is a new subscription that loads
+  // as `undefined`. Holding the last result keeps the tile mounted and the
+  // rail from shifting.
+  const entries = useHeldQuery(
     api.usageLimits.getForViewer,
     simpleView ? "skip" : { now },
+    "rail",
   );
   const summary =
     entries === undefined ? undefined : chipSummary(snapshotsOf(entries), now);
