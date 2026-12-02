@@ -12,7 +12,6 @@ export interface ChatMessageActionItem {
   label: string;
   icon: ReactNode;
   onClick: () => void;
-  /** Hover or focus: prefetch what the click opens. */
   onIntent?: () => void;
   active?: boolean;
   disabled?: boolean;

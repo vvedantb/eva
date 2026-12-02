@@ -50,7 +50,6 @@ const WelcomeSetupDialog = lazy(() =>
   })),
 );
 
-/** Loads the onboarding wizard only for users who still need it. */
 function WelcomeSetupGate() {
   const onboarding = useQuery(api.auth.getOnboardingStatus);
   const isPreview = useDevWelcomeSetupPreview();

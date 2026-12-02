@@ -52,7 +52,6 @@ export function SandboxTabTrigger({
 }: SandboxTabTriggerProps) {
   const { icon, activeIcon } = tabIcons(tab.icon);
   const preload = () => preloadSandboxTab(tab.value);
-  // `contents`: a layout-free wrapper; `SidePanelTabs.Tab` takes no handlers.
   return (
     <span className="contents" onPointerEnter={preload} onFocus={preload}>
       <SidePanelTabs.Tab

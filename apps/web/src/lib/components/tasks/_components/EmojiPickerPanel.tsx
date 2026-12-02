@@ -48,10 +48,8 @@ export function EmojiPickerPanel({
               </div>
             ),
             Emoji: ({ emoji, ...props }) => (
-              <button
-                className="flex size-8 items-center justify-center rounded-md text-lg transition-colors data-active:bg-surface-secondary"
-                {...props}
-              >
+              // design-check-ignore-next-line — frimousse's Emoji slot spreads its own button props; Button would add control padding
+              <button className="flex size-8 items-center justify-center rounded-md text-lg transition-colors data-active:bg-surface-secondary" {...props}>
                 {emoji.emoji}
               </button>
             ),

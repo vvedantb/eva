@@ -17,7 +17,6 @@ import { EmbedNavigationBridge } from "@/lib/embed/EmbedNavigationBridge";
 import { useDocumentTitle } from "@/lib/hooks/useDocumentTitle";
 import { PrCloseDialogHost } from "@/lib/components/pr-menu/PrCloseDialogHost";
 
-// Sandbox previews are never on first paint; fetch them after it.
 const PreviewMiniPlayer = lazy(() =>
   import("@/lib/components/sandbox/PreviewMiniPlayer").then((m) => ({
     default: m.PreviewMiniPlayer,
