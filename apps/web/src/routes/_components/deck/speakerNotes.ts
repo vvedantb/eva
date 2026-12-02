@@ -446,7 +446,10 @@ It was an explicit go or no-go, and the answer was go.
 Once the engine was swapped, the next problem was turns dying half-way.`,
 
   "a11-craft": `So this is what measuring looks like in practice.
-These bars came out of the animation work in September.
+The problem was that Eva itself had got heavy: the pulsing and glowing loading animations were eating about 30% of the CPU, and the composer's glow alone was using about three GPU cores while a turn ran, and that came down to about one.
+And it was memory-hungry: we kept your last five sessions alive in the background, tabs and all, so switching didn't reload, and one Eva tab could use over 1.3 GB.
+So now it keeps three, a hidden session drops its editor and browser frames, and animations pause when you can't see them.
+These bars came out of that animation work in September.
 The loading shimmer went from 32.6 milliseconds of work a second to 1.9, its repaints from 240 a second to none, and a realistic chat screen from 64 to 45.5.
 But the method's the bit I'd defend: a fresh tab every run, medians of three, and paused-frame comparisons to prove it still looked the same.
 And the limit: the test machine had no GPU, so only the main-thread figures carried over.
