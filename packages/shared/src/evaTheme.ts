@@ -111,9 +111,42 @@ const neutral = {
  * values. Neutral is dark-family: the web sets `class="dark neutral"`. Keep in
  * step with globals.css; the names follow its CSS variables.
  */
-export const EVA_THEME = { light, dark, neutral } as const;
+export type EvaThemeScheme = "light" | "dark" | "neutral";
 
-export type EvaThemeScheme = keyof typeof EVA_THEME;
+/** One scheme's colours, by the web's CSS variable names. */
+export type EvaThemeColors = { -readonly [Key in keyof typeof light]: string };
+
+const BASE_THEME: Record<EvaThemeScheme, EvaThemeColors> = { light, dark, neutral };
+
+export const EVA_THEME: Record<EvaThemeScheme, EvaThemeColors> = {
+  light: { ...light },
+  dark: { ...dark },
+  neutral: { ...neutral },
+};
+
+/** An accent for one family: the web `ACCENT_COLORS` entry's `light` or `dark` half. */
+export type EvaAccentColors = { primary: string; foreground: string; accent: string; accentFg: string };
+
+/**
+ * The user's custom accent (the web `applyCustomThemeVars`): its brand fill
+ * and text become `primary`, `primaryForeground` and `ring`, its soft fill and
+ * text `accent` and `accentForeground`; the light half paints light, the dark
+ * half dark and neutral. `undefined` (the zinc default) restores the base
+ * colours. It changes `EVA_THEME` in place, so readers repaint on their next
+ * render.
+ */
+export function applyEvaAccent(accent: { light: EvaAccentColors; dark: EvaAccentColors } | undefined): void {
+  for (const scheme of ["light", "dark", "neutral"] satisfies EvaThemeScheme[]) {
+    const base = BASE_THEME[scheme];
+    const half = accent === undefined ? undefined : scheme === "light" ? accent.light : accent.dark;
+    const colors = EVA_THEME[scheme];
+    colors.primary = half?.primary ?? base.primary;
+    colors.primaryForeground = half?.foreground ?? base.primaryForeground;
+    colors.ring = half?.primary ?? base.ring;
+    colors.accent = half?.accent ?? base.accent;
+    colors.accentForeground = half?.accentFg ?? base.accentForeground;
+  }
+}
 
 /**
  * The new session composer's aurora (web `eva-blob`, globals.css): Eva's brand

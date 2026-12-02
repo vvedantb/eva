@@ -46,6 +46,7 @@
     "./docAuthoring": "./src/docAuthoring.ts",
     "./evaMark": "./src/evaMark.ts",
     "./evaTheme": "./src/evaTheme.ts",
+    "./themeTokens": "./src/themeTokens.ts",
     "./providerCredentials": "./src/providerCredentials.ts",
     "./connectorStatus": "./src/connectorStatus.ts",
     "./envVars": "./src/envVars.ts",
