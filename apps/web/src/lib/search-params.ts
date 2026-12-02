@@ -386,6 +386,15 @@ export const projectTaskTabsParser = parseAsArrayOf(parseAsInteger)
   .withDefault([])
   .withOptions(tabOptions);
 
+/** The project Tasks rail's layouts, in their on-screen order. */
+export const PROJECT_TASK_VIEWS = ["list", "board"] as const;
+export type ProjectTaskLayout = (typeof PROJECT_TASK_VIEWS)[number];
+
+/** The project Tasks rail's layout (`?taskView=board`); absent = list. */
+export const projectTaskViewParser = parseAsStringLiteral(PROJECT_TASK_VIEWS)
+  .withDefault("list")
+  .withOptions(searchOptions);
+
 export const branchParser = parseAsString
   .withDefault("main")
   .withOptions(searchOptions);
