@@ -152,11 +152,13 @@ export {
   threadTurnStatusText,
 } from "./replyThreads";
 export {
+  BUBBLE_CHAT_NAME,
   findBubbleGroups,
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
   otherUserIdsInChat,
+  type BubbleChat,
   type ChatUserAttribution,
 } from "./teammateMessages";
 export {

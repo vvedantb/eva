@@ -16,11 +16,13 @@ export { buildPrecedingUserTurns } from "@eva/shared";
 export { findStreamingTargetMessage } from "@eva/shared";
 export { isChatTurnExecuting } from "@eva/shared";
 export {
+  BUBBLE_CHAT_NAME,
   findBubbleGroups,
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
   otherUserIdsInChat,
+  type BubbleChat,
 } from "@eva/shared";
 
 /**
@@ -31,18 +33,6 @@ export interface ChatRepo {
   id: Id<"githubRepos">;
   basePath: string;
 }
-
-/**
- * A chat whose assistant replies show as bubbles, with a typing line in place
- * of the reasoning trace: the project coordinator (Eva, unfilled, `@Eva`
- * mentions) or Manager Ave (a filled bubble of its own).
- */
-export type BubbleChat = "coordinator" | "ave";
-
-export const BUBBLE_CHAT_NAME = {
-  coordinator: "Eva",
-  ave: "Ave",
-} satisfies Record<BubbleChat, string>;
 
 /** The id a chat's messages hang off: a session chat, or a pre-chat session. */
 export type ChatParentId = Id<"sessionChats"> | Id<"sessions">;

@@ -1,5 +1,5 @@
 import { AVE_COPY } from "@eva/shared/ave";
-import { QUEUE_PANEL_LABEL } from "@eva/shared";
+import { BUBBLE_CHAT_NAME, QUEUE_PANEL_LABEL } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconChevronDown, IconPlayerStop } from "@tabler/icons-react-native";
 import {
@@ -12,7 +12,6 @@ import {
   MessageContent,
   PromptInput,
   PromptInputButton,
-  Shimmer,
 } from "@vvedantb/native-ui/ai";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { CenteredSpinner } from "@vvedantb/native-ui/primitives";
@@ -24,6 +23,8 @@ import { useAveChat, type AveMessage } from "@/ave/useAveChat";
 import { AssistantMessage } from "@/chat/AssistantMessage";
 import { UserMessageText } from "@/chat/MentionChip";
 import { MessageFooter } from "@/chat/MessageFooter";
+import { AveReply } from "@/chat/TeammateTurn";
+import { BotTypingText } from "@/chat/TypingIndicator";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { RoutedQuestionDock } from "@/routed/RoutedQuestionDock";
 import { formatDuration } from "@eva/shared/duration";
@@ -35,6 +36,8 @@ import { useScheme } from "@/ui/theme";
  * model picker or attachments, as on the web. Questions Eva routed to you dock
  * above the composer (`RoutedQuestionDock`); messages typed while Ave works
  * wait in the queue panel until its next run. Opened from the Inbox header.
+ * As on the web, Ave shows no reasoning trace: "Ave is typing…" while it
+ * works, then the reply in its own filled bubble (`AveReply`).
  */
 export default function AveScreen() {
   const scheme = useScheme();
@@ -62,18 +65,13 @@ export default function AveScreen() {
           ListHeaderComponent={
             chat.isExecuting && chat.liveReplyId === undefined ? (
               <View className={`pt-3 ${INSET}`}>
-                <Shimmer>Working…</Shimmer>
+                <AveReply>
+                  <BotTypingText name={BUBBLE_CHAT_NAME.ave} />
+                </AveReply>
               </View>
             ) : undefined
           }
-          renderItem={({ item }) => (
-            <AveRow
-              message={item}
-              live={item._id === chat.liveReplyId}
-              streamingContent={chat.streamingContent}
-              streamingActivity={chat.streamingActivity}
-            />
-          )}
+          renderItem={({ item }) => <AveRow message={item} live={item._id === chat.liveReplyId} />}
         />
         <ConversationDock style={{ backgroundColor: theme.background }}>
           <RoutedQuestionDock />
@@ -115,17 +113,7 @@ function AveEmptyIcon() {
   return <AveMark size={40} />;
 }
 
-function AveRow({
-  message,
-  live,
-  streamingContent,
-  streamingActivity,
-}: {
-  message: AveMessage;
-  live: boolean;
-  streamingContent: string;
-  streamingActivity: string | undefined;
-}) {
+function AveRow({ message, live }: { message: AveMessage; live: boolean }) {
   if (message.isSystemAlert === true) {
     return (
       <View className={INSET}>
@@ -137,20 +125,25 @@ function AveRow({
   return (
     <View className={INSET}>
       <Message from={message.role} className={isUser ? "gap-0.5" : "max-w-full gap-0.5"}>
-        <MessageContent bubble="tint" className={isUser ? undefined : "px-1 py-2"}>
-          {isUser ? (
+        {isUser ? (
+          <MessageContent bubble="tint">
             <UserMessageText content={message.content} />
-          ) : live ? (
-            <AssistantMessage messageId={message._id} content={streamingContent} activityLog={streamingActivity} live />
-          ) : (
-            <AssistantMessage
-              messageId={message._id}
-              content={message.content}
-              activityLog={message.activityLog}
-              duration={message.finishedAt ? formatDuration(message.timestamp, message.finishedAt) : undefined}
-            />
-          )}
-        </MessageContent>
+          </MessageContent>
+        ) : (
+          <AveReply>
+            {live ? (
+              <BotTypingText name={BUBBLE_CHAT_NAME.ave} />
+            ) : (
+              <AssistantMessage
+                messageId={message._id}
+                content={message.content}
+                activityLog={message.activityLog}
+                duration={message.finishedAt ? formatDuration(message.timestamp, message.finishedAt) : undefined}
+                hideTrace
+              />
+            )}
+          </AveReply>
+        )}
         {message.content.trim() !== "" ? (
           <MessageFooter at={message.timestamp} finishedAt={isUser ? undefined : message.finishedAt} />
         ) : null}

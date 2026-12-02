@@ -57,6 +57,18 @@ export function firstNameByUserId<TUserId extends string>(
   return names;
 }
 
+/**
+ * A chat whose assistant replies show as bubbles, with a typing line in place
+ * of the reasoning trace: the project coordinator (Eva, unfilled, `@Eva`
+ * mentions) or Manager Ave (a filled bubble of its own).
+ */
+export type BubbleChat = "coordinator" | "ave";
+
+export const BUBBLE_CHAT_NAME = {
+  coordinator: "Eva",
+  ave: "Ave",
+} satisfies Record<BubbleChat, string>;
+
 function bubbleSender(
   message: ChatUserAttribution,
   currentUserId: string | undefined,
