@@ -39,7 +39,6 @@ const QUARTERS: readonly Quarter[] = [
     items: [
       "Domiciliary care quality dashboards",
       "SUPA archives for both services",
-      "Next.js 16 upgrade",
       "Staging data synced to local",
     ],
   },

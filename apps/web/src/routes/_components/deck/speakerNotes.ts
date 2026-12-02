@@ -434,7 +434,7 @@ So you pick by the size of the job, not by whether you're technical.`,
 → December to February: notes on the AQP list, including Sussex, eProcurement evaluation and the moderation view, a run of fixes for evaluators, clarification questions on the mobilisation forms, and the sandbox setup so the team could work in the cloud.
 → March to May: mobilisation status on the provider homepage, CQC notifications filtered to AQP homes only and cleared when you dismiss them, a tidy-up of the resource centre, the provider onboarding page, and the Sentry, PostHog and Supabase MCPs so Eva's agents could read CarePulse's errors, analytics and data.
 → June to August: the domiciliary care quality dashboards, with tabs, an admin page for responses, a location breakdown and exports, plus SUPA archives for nursing homes and domiciliary care.
-In July I fixed a production outage where the Effect runtime broke on live pages, in August I moved the web app to Next.js 16, and I built tooling to sync staging data into a local backend, so a sandbox runs on realistic data.
+In August I also built tooling to sync staging data into a local backend, so a sandbox runs on realistic data.
 → September to November was the busiest stretch: the provider homepage redesign, the central contact overview, the SUPA tracker, the Jev PID checker on the care package finder and the referral portal, and comments on the nursing home quality dashboard.
 Plus Care Tiers, built in small pull requests behind flags, and the travel-time search on the referral portal.
 So all the tooling is in service of this work, not instead of it.`,
@@ -565,7 +565,8 @@ That one needs more work before it pays off.
 So I wrote CarePulse skills the agent read before it touched that part of the code.
 → These are mine, one per part of how CarePulse is designed: Effect, tables, permissions, filters, RPC and backend calls, each matching how the codebase is actually built.
 → For design review, I got Zuza to write one, so the agent followed CarePulse's design standards too.
-→ So the agent wrote code the way the team would.`,
+→ So the agent wrote code the way the team would.
+And I've been pretty happy with it: most of the time the code structure follows our codebase patterns, and I haven't heard of any issues with those skills, so it's been a good addition.`,
 
   "annual-g21-preview-comments": `So comments on the preview got their own upgrade at the end of November, and that one was Zuza's suggestion again.
 → The toolbar now lives on the page itself: select an element, open the comments, freeze the page, sketch on it, or take a screenshot.
