@@ -560,8 +560,8 @@ importers:
         specifier: 0.17.0
         version: 0.17.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.29.0(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0)(utf-8-validate@6.0.6))(hono@4.12.25)(react@19.3.0)(typescript@7.0.1-rc)(zod@4.6.7))(convex@1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0)(utf-8-validate@6.0.6))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
       '@vvedantb/ui':
-        specifier: ^0.84.1
-        version: 0.84.1(9a0ce654860c96dc91f4b9dcfb61718a)
+        specifier: ^0.85.0
+        version: 0.85.0(9a0ce654860c96dc91f4b9dcfb61718a)
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0
@@ -890,8 +890,8 @@ importers:
         specifier: 19.3.0
         version: 19.3.0
       '@vvedantb/ui':
-        specifier: 0.84.1
-        version: 0.84.1(a58b84cdbc7a89b6a66655abe9448404)
+        specifier: 0.85.0
+        version: 0.85.0(a58b84cdbc7a89b6a66655abe9448404)
       cron-parser:
         specifier: ^5.5.0
         version: 5.5.0
@@ -6791,6 +6791,75 @@ packages:
 
   '@vvedantb/ui@0.84.1':
     resolution: {integrity: sha512-5L3pJh2NB6naG7/YxWPkrvBjJZWNhCwZ+RTE3yqMG1ur0qNTIGkV/Pj9pIIKU91K35knjjUeA7ycAZ+o6tlbqA==}
+    peerDependencies:
+      '@clerk/react': '>=6'
+      '@json-render/core': '>=0.21.0'
+      '@json-render/react': '>=0.21.0'
+      '@radix-ui/react-accordion': ^1.2.12
+      '@radix-ui/react-checkbox': ^1.3.3
+      '@radix-ui/react-collapsible': ^1.1.12
+      '@radix-ui/react-context-menu': ^2.2.15
+      '@radix-ui/react-dialog': ^1.1.15
+      '@radix-ui/react-dropdown-menu': ^2.1.16
+      '@radix-ui/react-hover-card': ^1.1.15
+      '@radix-ui/react-label': ^2.1.8
+      '@radix-ui/react-popover': ^1.1.15
+      '@radix-ui/react-progress': ^1.1.8
+      '@radix-ui/react-scroll-area': ^1.2.10
+      '@radix-ui/react-select': ^2.2.6
+      '@radix-ui/react-separator': ^1.1.8
+      '@radix-ui/react-slider': ^1.4.7
+      '@radix-ui/react-slot': ^1.2.4
+      '@radix-ui/react-switch': ^1.1.7
+      '@radix-ui/react-tabs': ^1.1.13
+      '@radix-ui/react-tooltip': ^1.2.8
+      '@radix-ui/react-use-controllable-state': ^1.2.2
+      '@radix-ui/react-visually-hidden': ^1.2.3
+      '@streamdown/cjk': '*'
+      '@streamdown/code': ^2
+      '@streamdown/math': '*'
+      '@streamdown/mermaid': '*'
+      '@tabler/icons-react': ^3.52.0
+      '@tanstack/react-hotkeys': ^0.27.0
+      '@vvedantb/server': '>=0.19.0'
+      ai: ^7
+      class-variance-authority: ^0.7.1
+      clsx: ^2.1.1
+      cmdk: ^1.1.1
+      convex: ^1.24.0
+      embla-carousel-react: ^8.6.0
+      motion: ^13
+      nanoid: ^5.1.0
+      radix-ui: ^1.4.0
+      react: 19.3.0
+      react-dom: 19.3.0
+      shiki: ^4
+      sonner: ^2.0.3
+      streamdown: ^2.3.0
+      tailwind-merge: ^3
+      use-stick-to-bottom: ^1.1.0
+      vaul: ^1.1.0
+      zod: ^4.0.0
+    peerDependenciesMeta:
+      '@clerk/react':
+        optional: true
+      '@json-render/core':
+        optional: true
+      '@json-render/react':
+        optional: true
+      '@tanstack/react-hotkeys':
+        optional: true
+      '@vvedantb/server':
+        optional: true
+      convex:
+        optional: true
+      motion:
+        optional: true
+      zod:
+        optional: true
+
+  '@vvedantb/ui@0.85.0':
+    resolution: {integrity: sha512-+mRGERsYGa6ZZrp4qL1cBWsG3+mqA4aLx7ko0lZ55clW3eqf/omOYb8XiiTfq6YIJy83yg7Hra0jYuvJKACZNA==}
     peerDependencies:
       '@clerk/react': '>=6'
       '@json-render/core': '>=0.21.0'
@@ -17799,7 +17868,7 @@ snapshots:
       motion: 12.38.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       zod: 4.6.7
 
-  '@vvedantb/ui@0.84.1(9a0ce654860c96dc91f4b9dcfb61718a)':
+  '@vvedantb/ui@0.85.0(9a0ce654860c96dc91f4b9dcfb61718a)':
     dependencies:
       '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
@@ -17860,7 +17929,7 @@ snapshots:
       motion: 12.38.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       zod: 4.6.7
 
-  '@vvedantb/ui@0.84.1(a58b84cdbc7a89b6a66655abe9448404)':
+  '@vvedantb/ui@0.85.0(a58b84cdbc7a89b6a66655abe9448404)':
     dependencies:
       '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)

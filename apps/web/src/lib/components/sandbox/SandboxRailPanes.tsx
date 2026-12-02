@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { SessionArtifactsPanel } from "@/lib/components/artifacts/SessionArtifactsPanel";
+import type { ProjectDocumentsContext } from "@/lib/components/docs/SessionDocumentsPanel";
 import {
-  SessionDocumentsPanel,
-  type ProjectDocumentsContext,
-} from "@/lib/components/docs/SessionDocumentsPanel";
+  LazySessionArtifactsPanel,
+  LazySessionDocumentsPanel,
+} from "./lazySandboxPanes";
 import type { ChatSourceArg } from "./chatSource";
 import type { ChatEntityRef } from "@/lib/components/chat/sandboxChatSurface";
 import {
@@ -42,10 +42,10 @@ export function SandboxRailPanes({
   return (
     <>
       <KeepAlivePane active={activeTab === "artifacts"} className={STACK_PANE}>
-        <SessionArtifactsPanel source={artifactSource} />
+        <LazySessionArtifactsPanel source={artifactSource} />
       </KeepAlivePane>
       <KeepAlivePane active={activeTab === "documents"} className={STACK_PANE}>
-        <SessionDocumentsPanel
+        <LazySessionDocumentsPanel
           source={artifactSource}
           project={projectDocuments}
         />

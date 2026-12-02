@@ -2,7 +2,7 @@ import type { Id, api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { Button, Spinner, SettingsSection } from "@vvedantb/ui";
 import { IconCheck, IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react";
-import { describeCron } from "@/lib/components/CronScheduleCard";
+import { describeCron } from "@eva/shared/automations";
 import { BuildStatusBadge } from "./BuildRow";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { snapshotBuildStatus } from "@eva/shared/snapshotStatus";

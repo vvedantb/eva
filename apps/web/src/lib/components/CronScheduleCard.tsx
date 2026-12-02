@@ -138,5 +138,3 @@ function CronGuide() {
     </div>
   );
 }
-
-export { describeCron };

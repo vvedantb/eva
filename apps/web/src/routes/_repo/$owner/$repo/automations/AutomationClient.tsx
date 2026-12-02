@@ -5,7 +5,7 @@ import { patchLoadedQuery } from "@vvedantb/server";
 import { api } from "@eva/backend";
 import type { Doc } from "@eva/backend";
 import { PageWrapper } from "@/lib/components/PageWrapper";
-import { AutomationCronField } from "./_components/AutomationCronField";
+import { LazyAutomationCronField } from "./_components/LazyAutomationCronField";
 import {
   Button,
   Input,
@@ -288,7 +288,7 @@ function SettingsForm({
         trigger={automationTriggerOf(automation)}
         onChange={(trigger) => commit({ trigger })}
         schedule={
-          <AutomationCronField
+          <LazyAutomationCronField
             cronSchedule={automation.cronSchedule}
             onSave={(cronSchedule) => commit({ cronSchedule })}
           />

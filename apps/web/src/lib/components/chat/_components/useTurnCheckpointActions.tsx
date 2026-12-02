@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
@@ -6,6 +6,7 @@ import { toast, ConfirmDialog } from "@vvedantb/ui";
 import { IconArrowBackUp, IconGitCompare } from "@tabler/icons-react";
 import type { ChatMessageActionItem } from "@/lib/components/chat/ChatMessageActions";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { lazyWithPreload } from "@/lib/lazyWithPreload";
 import {
   DIFF_TURN_LABEL,
   restoreTurnLabel,
@@ -15,7 +16,10 @@ import {
   turnCheckpoint,
   turnRestoredLabel,
 } from "@eva/shared/turnCheckpoint";
-import { TurnDiffDialog } from "./TurnDiffDialog";
+
+const TurnDiffDialog = lazyWithPreload(() =>
+  import("./TurnDiffDialog").then((m) => m.TurnDiffDialog),
+);
 
 /** Session-side context a message row needs to diff or restore a turn. */
 export interface TurnCheckpointContext {
@@ -101,6 +105,7 @@ export function useTurnCheckpointActions({
         setDialogsMounted(true);
         setDiffOpen(true);
       },
+      onIntent: () => void TurnDiffDialog.preload(),
     },
     {
       key: "turn-restore",
@@ -116,13 +121,15 @@ export function useTurnCheckpointActions({
 
   const dialogs = !dialogsMounted ? null : (
     <>
-      <TurnDiffDialog
-        open={diffOpen}
-        onOpenChange={setDiffOpen}
-        repoId={context.repoId}
-        beforeSha={beforeSha}
-        afterSha={afterSha}
-      />
+      <Suspense fallback={null}>
+        <TurnDiffDialog
+          open={diffOpen}
+          onOpenChange={setDiffOpen}
+          repoId={context.repoId}
+          beforeSha={beforeSha}
+          afterSha={afterSha}
+        />
+      </Suspense>
       <ConfirmDialog
         size="md"
         open={restoreOpen}

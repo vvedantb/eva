@@ -12,6 +12,7 @@ export interface ChatMessageActionItem {
   label: string;
   icon: ReactNode;
   onClick: () => void;
+  onIntent?: () => void;
   active?: boolean;
   disabled?: boolean;
 }
@@ -90,6 +91,8 @@ export function ChatMessageActions({
           label={action.label}
           size="icon-xs"
           onClick={action.onClick}
+          onPointerEnter={action.onIntent}
+          onFocus={action.onIntent}
           disabled={action.disabled}
           aria-pressed={action.active}
           className={cn(

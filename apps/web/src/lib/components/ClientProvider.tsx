@@ -13,7 +13,7 @@ import { BlurPidEffect } from "@/lib/components/BlurPidEffect";
 import { PageMotionProvider } from "@/lib/components/PageMotionProvider";
 import { FaviconController } from "@/lib/components/FaviconController";
 import { ThemeModeProvider } from "@/lib/components/ThemeModeProvider";
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { Navigate, useLocation } from "@tanstack/react-router";
 import {
   ensureRuntimeVisibility,
@@ -23,7 +23,7 @@ import {
 import { ThemeProvider } from "../contexts/ThemeContext";
 import { AuthLoadingScreen } from "./AuthLoadingScreen";
 import { MaintenanceGate } from "./MaintenanceScreen";
-import { WelcomeSetupDialog } from "./onboarding/WelcomeSetupDialog";
+import { useDevWelcomeSetupPreview } from "@/lib/dev/preview";
 import { convex } from "@/lib/convex";
 import { setConvexAuthenticated } from "@/lib/convexPrefetch";
 import { api } from "@eva/backend";
@@ -42,6 +42,23 @@ function TrackConvexAuth() {
     setConvexAuthenticated(isAuthenticated);
   }, [isAuthenticated]);
   return null;
+}
+
+const WelcomeSetupDialog = lazy(() =>
+  import("./onboarding/WelcomeSetupDialog").then((m) => ({
+    default: m.WelcomeSetupDialog,
+  })),
+);
+
+function WelcomeSetupGate() {
+  const onboarding = useQuery(api.auth.getOnboardingStatus);
+  const isPreview = useDevWelcomeSetupPreview();
+  if (!isPreview && !onboarding?.show) return null;
+  return (
+    <Suspense fallback={null}>
+      <WelcomeSetupDialog />
+    </Suspense>
+  );
 }
 
 function PresenceHeartbeat() {
@@ -109,7 +126,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           {children}
           <BlurPidEffect />
           <PresenceHeartbeat />
-          <WelcomeSetupDialog />
+          <WelcomeSetupGate />
         </ThemeProvider>
       </Authenticated>
     </>

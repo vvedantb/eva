@@ -10,6 +10,7 @@ import {
   ScheduleDateTimeActions,
   useScheduleDateTime,
 } from "@/lib/components/ScheduleDateTimePicker";
+import { preloadCalendar } from "@/lib/components/LazyCalendar";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
 interface SchedulePopoverProps {
@@ -80,7 +81,12 @@ export function SchedulePopover({
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger asChild disabled={disabled}>
+      <PopoverTrigger
+        asChild
+        disabled={disabled}
+        onPointerEnter={preloadCalendar}
+        onFocus={preloadCalendar}
+      >
         {trigger ?? (
           <Button
             variant="secondary"
