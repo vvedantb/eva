@@ -1,4 +1,20 @@
-import { IconActivity, IconChartBar, IconFlask, IconKey, IconLayoutDashboard, IconPlug, IconRobot, IconServerBolt, IconSparkles, IconThumbUp, IconUserCog, IconVariable, type IconProps } from "@tabler/icons-react-native";
+import {
+  IconActivity,
+  IconChartBar,
+  IconFlask,
+  IconKey,
+  IconLayoutDashboard,
+  IconLayoutGrid,
+  IconPlug,
+  IconRobot,
+  IconServerBolt,
+  IconSettings2,
+  IconSparkles,
+  IconThumbUp,
+  IconUserCog,
+  IconVariable,
+  type IconProps,
+} from "@tabler/icons-react-native";
 import type { Href } from "expo-router";
 import type { ComponentType } from "react";
 
@@ -17,9 +33,13 @@ export const SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon: Co
   { title: "Experimental", href: "/settings/experimental", icon: IconFlask },
 ];
 
-/** An app's settings (the web panel's "App" tab), each with its own app picker: Env Variables and Usage. */
+/** An app's settings (the web panel's "App" tab), in its order and names, each with its own app picker. */
 export const APP_SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon: ComponentType<IconProps> }> = [
+  { title: "Repository", href: "/settings/repository", icon: IconSettings2 },
+  { title: "Skills", href: "/settings/skills", icon: IconSparkles },
+  { title: "Tabs", href: "/settings/tabs", icon: IconLayoutGrid },
   { title: "Env Variables", href: "/settings/env-variables", icon: IconVariable },
+  { title: "MCP Config", href: "/settings/mcp-config", icon: IconPlug },
   { title: "Usage", href: "/settings/usage", icon: IconChartBar },
 ];
 

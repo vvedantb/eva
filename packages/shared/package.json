@@ -32,6 +32,7 @@
     "./appHref": "./src/appHref.ts",
     "./spotlight": "./src/spotlight.ts",
     "./appTabSlug": "./src/appTabSlug.ts",
+    "./repoSettings": "./src/repoSettings.ts",
     "./chatFeedback": "./src/chatFeedback.ts",
     "./chatLog": "./src/chatLog.ts",
     "./chatReadState": "./src/chatReadState.ts",
