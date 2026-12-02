@@ -15,7 +15,7 @@ interface Codebase {
 }
 
 const CODEBASES: readonly Codebase[] = [
-  { name: "Eva", what: "The platform itself" },
+  { name: "Eva", what: "Builds itself" },
   { name: "CarePulse v3", what: "The current web app" },
   { name: "CarePulse v2", what: "The Django backend" },
   { name: "eProcurement", what: "Procurement lifecycle" },

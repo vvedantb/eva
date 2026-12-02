@@ -15,7 +15,11 @@ interface MonthBar {
   sessions: number;
 }
 
-const MONTHS: readonly MonthBar[] = [
+/**
+ * Sessions started per month in 2026, from Eva production, to 30 November.
+ * November leaves out the 772 records moved into sessions on 11 November.
+ */
+export const MONTHS: readonly MonthBar[] = [
   { month: "Jan", sessions: 13 },
   { month: "Feb", sessions: 11 },
   { month: "Mar", sessions: 31 },
@@ -26,7 +30,7 @@ const MONTHS: readonly MonthBar[] = [
   { month: "Aug", sessions: 109 },
   { month: "Sep", sessions: 143 },
   { month: "Oct", sessions: 191 },
-  { month: "Nov", sessions: 157 },
+  { month: "Nov", sessions: 237 },
 ];
 
 const COL_W = 72;

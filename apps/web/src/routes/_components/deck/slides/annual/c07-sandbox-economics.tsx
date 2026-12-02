@@ -170,6 +170,12 @@ export function AnnualSandboxEconomics() {
             );
           })}
         </div>
+
+        <Reveal step={4} className="mt-12 text-center">
+          <p className="text-3xl text-white/85">
+            Idle stop: 1 hour → 10 minutes
+          </p>
+        </Reveal>
       </div>
     </Shell>
   );

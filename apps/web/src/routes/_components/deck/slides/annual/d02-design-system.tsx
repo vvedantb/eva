@@ -11,6 +11,12 @@ import { MoA3AccentRoll } from "../_parts/MoA3AccentRoll";
 import { MOA3_TILES } from "../_parts/MoA3DesignTiles";
 
 const COLUMNS = 6;
+const PACKAGES: readonly string[] = [
+  "@vvedantb/ui",
+  "@vvedantb/native-ui",
+  "@vvedantb/config",
+  "@vvedantb/server",
+];
 const FIGURE = "text-6xl leading-none font-semibold";
 
 function scatter(index: number): { x: number; y: number; rotate: number } {
@@ -102,11 +108,28 @@ export function AnnualDesignSystem() {
         </div>
       </Reveal>
 
-      <div className="mt-14 text-center">
+      <div className="mt-12 text-center">
         <MaskedText step={2} className="text-3xl text-white/85">
           Every new screen <Accent>starts consistent</Accent>
         </MaskedText>
       </div>
+
+      <Reveal step={3} className="mt-8 flex flex-col items-center gap-4">
+        <div className="flex gap-3">
+          {PACKAGES.map((name) => (
+            <span
+              key={name}
+              className="rounded-full bg-white/[0.07] px-4 py-2 font-mono text-sm text-white/80"
+            >
+              {name}
+            </span>
+          ))}
+        </div>
+        <p className="text-xl text-white/60">
+          Published to npm. <Accent>Code I control</Accent>, not a library I
+          rent.
+        </p>
+      </Reveal>
     </Shell>
   );
 }

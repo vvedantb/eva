@@ -13,11 +13,18 @@ import {
   EASE,
   STAGGER,
   Sheen,
+  MaskedText,
   Spotlight,
   cueTransition,
 } from "../../_components/motion";
 
-interface Drop {
+const AGENT_FIXES: readonly string[] = [
+  "Next.js → Vite",
+  "Fake sign-in for agents",
+  "Faster pages",
+];
+
+export interface Drop {
   label: string;
   before: number;
   beforeText: string;
@@ -26,7 +33,13 @@ interface Drop {
   unit: string;
 }
 
-const DROPS: readonly Drop[] = [
+/**
+ * Local build: Oxc's native React Compiler replacing Babel (internal/changelog
+ * 2026-08.md). @-mention list: `mentions.listData` on a copy of production
+ * data, one user (internal/changelog/2026-12-01/cheaper-always-on-queries.md
+ * on main). Checker noise: false warnings cleared (2026-08).
+ */
+export const DROPS: readonly Drop[] = [
   {
     label: "Local build",
     before: 28,
@@ -36,12 +49,12 @@ const DROPS: readonly Drop[] = [
     unit: "seconds",
   },
   {
-    label: "Landing page, first download",
-    before: 516,
-    beforeText: "516",
-    after: 362,
+    label: "@-mention list, on every page",
+    before: 305,
+    beforeText: "305",
+    after: 42,
     decimals: 0,
-    unit: "kB",
+    unit: "ms",
   },
   {
     label: "Code checker noise",
@@ -59,9 +72,9 @@ const ROW_H = 120;
 const BLEED = 260;
 const HEAD_GLOW =
   "radial-gradient(circle, #fff 0 16%, rgba(59,125,216,0.5) 34%, transparent 70%)";
-const LIGHT = [
+const lightFor = (drops: readonly Drop[]) => [
   null,
-  ...DROPS.map((_, index) => ({
+  ...drops.map((_, index) => ({
     x: BLEED + 930,
     y: BLEED + index * ROW_H + ROW_H / 2,
     size: 340,
@@ -176,24 +189,44 @@ function DropRow({ drop, index }: { drop: Drop; index: number }) {
   );
 }
 
+export function DropList({ drops }: { drops: readonly Drop[] }) {
+  return (
+    <div className="relative isolate mt-20">
+      <div
+        className="pointer-events-none absolute isolate -z-10"
+        style={{ inset: -BLEED }}
+      >
+        <Spotlight shots={lightFor(drops)} />
+      </div>
+      {drops.map((drop, index) => (
+        <DropRow key={drop.label} drop={drop} index={index} />
+      ))}
+    </div>
+  );
+}
+
 export function AnnualFrontendPerf() {
   return (
     <Shell className="py-14">
       <Reveal>
         <Title size="md">Three waits, measured and cut</Title>
       </Reveal>
-
-      <div className="relative isolate mt-20">
-        <div
-          className="pointer-events-none absolute isolate -z-10"
-          style={{ inset: -BLEED }}
-        >
-          <Spotlight shots={LIGHT} />
-        </div>
-        {DROPS.map((drop, index) => (
-          <DropRow key={drop.label} drop={drop} index={index} />
+      <DropList drops={DROPS} />
+      <Reveal step={4} className="mt-2 flex justify-center gap-3">
+        {AGENT_FIXES.map((fix) => (
+          <span
+            key={fix}
+            className="rounded-full bg-white/[0.07] px-4 py-2 text-sm text-white/80"
+          >
+            {fix}
+          </span>
         ))}
-      </div>
+      </Reveal>
+      <p className="mt-6 text-center text-3xl text-white/85">
+        <MaskedText step={4} delay={0.2}>
+          Slow now hurts <Accent>every agent</Accent>, not one user
+        </MaskedText>
+      </p>
     </Shell>
   );
 }

@@ -6,6 +6,7 @@ import {
   Shell,
   Title,
 } from "../../_components/DeckPrimitives";
+import { MaskedText } from "../../_components/motion";
 
 const LABEL = "text-sm font-semibold tracking-[0.14em] text-white/45 uppercase";
 
@@ -13,12 +14,18 @@ interface Recap {
   title: ReactNode;
   built: readonly string[];
   changed: readonly string[];
+  lesson?: ReactNode;
+  labels?: readonly [string, string];
 }
 
-function ProjectRecap({ recap }: { recap: Recap }) {
+export function ProjectRecap({ recap }: { recap: Recap }) {
+  const [builtLabel, changedLabel] = recap.labels ?? [
+    "What I built",
+    "What it changed",
+  ];
   const columns = [
-    { label: "What I built", items: recap.built },
-    { label: "What it changed", items: recap.changed },
+    { label: builtLabel, items: recap.built },
+    { label: changedLabel, items: recap.changed },
   ];
   return (
     <Shell className="py-12">
@@ -29,7 +36,7 @@ function ProjectRecap({ recap }: { recap: Recap }) {
       <div className="mt-12 grid grid-cols-2 gap-5">
         {columns.map((column, index) => (
           <Reveal key={column.label} step={index + 1}>
-            <Card className="flex h-[300px] flex-col gap-6 rounded-[28px] p-8">
+            <Card className="flex min-h-[300px] flex-col gap-6 rounded-[28px] p-8">
               <div className={LABEL}>{column.label}</div>
               <ul className="flex flex-col gap-4">
                 {column.items.map((item) => (
@@ -45,6 +52,14 @@ function ProjectRecap({ recap }: { recap: Recap }) {
           </Reveal>
         ))}
       </div>
+
+      {recap.lesson ? (
+        <p className="mt-10 text-3xl text-white/85">
+          <MaskedText step={3} delay={0.1}>
+            {recap.lesson}
+          </MaskedText>
+        </p>
+      ) : null}
     </Shell>
   );
 }
@@ -62,12 +77,19 @@ export function ProjectVmem() {
           "Saves chats, files and notes once, in one place",
           "Links people and projects into a graph",
           "Any AI tool can read it, over MCP",
+          "On every surface: web, Chrome extension, desktop, Android",
         ],
         changed: [
-          "Live and hosted, with a Chrome extension",
-          "Jev ranks what it recalls",
-          "Final-year degree project: 80%, alongside full-time work",
+          "I use it daily: bookmarks and history in, daily recaps out",
+          "Taught me to read code I did not write, by questioning the AI",
+          "Recall on my hardest test queries: 78% → 97%",
+          "Final-year project: 80%, 2,384 commits alongside Eva",
         ],
+        lesson: (
+          <>
+            Perfect memory means <Accent>capturing everything</Accent>
+          </>
+        ),
       }}
     />
   );
@@ -90,6 +112,7 @@ export function ProjectFlowtape() {
         changed: [
           "Tests come from clicking, not writing code",
           "Published on npm",
+          "Paused for now. Next: record real use in the dev server, so an agent can walk it as the user",
         ],
       }}
     />
@@ -114,6 +137,7 @@ export function ProjectRedline() {
           "Visual checks by a tool, not by eye",
           "Used in Eva's own development",
           "Published on npm",
+          "Paused for now. I still want the before and after view",
         ],
       }}
     />
@@ -136,7 +160,9 @@ export function ProjectBee() {
         ],
         changed: [
           "Presented to the company in November",
-          "Still in progress, open to testers",
+          "Its meeting notes and action items were useful",
+          "Paused for the projects refactor, back in the coming weeks",
+          "Next: control of the whole laptop, an always-on assistant",
         ],
       }}
     />

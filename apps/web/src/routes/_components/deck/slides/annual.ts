@@ -1,5 +1,22 @@
 import type { DeckSlide } from "./types";
 import { AnnualParked } from "./annual/g01-parked";
+import { AnnualPhoneApp } from "./annual/g15-phone-app";
+import { AnnualAroundChat } from "./annual/b04-around-chat";
+import { AnnualAve } from "./annual/c09-ave";
+import { AnnualCoordinator } from "./annual/c10-coordinator";
+import { AnnualAutomations } from "./annual/g16-automations";
+import { AnnualRemembers } from "./annual/g17-remembers";
+import { AnnualIncidents } from "./annual/c11-incidents";
+import { AnnualTeam } from "./annual/g18-team";
+import { AnnualSkillsOverPipelines } from "./annual/g19-skills";
+import { AnnualMerged } from "./annual/g20-merged";
+import { AnnualPreviewComments } from "./annual/g21-preview-comments";
+import { AnnualProvidersResearch } from "./annual/c12-providers-research";
+import { AnnualTeamsBot } from "./annual/g22-teams-bot";
+import { AnnualLearningFromOthers } from "./annual/c13-learning-from-others";
+import { AnnualDifferently } from "./annual/c14-differently";
+import { AnnualNextYear } from "./annual/g23-next-year";
+import { ProjectVmemRecall } from "./annual/f05-vmem-recall";
 import { AnnualChecks } from "./annual/g02-checks";
 import { AnnualSkills } from "./annual/g03-skills";
 import { AnnualFeedback } from "./annual/g04-feedback";
@@ -7,9 +24,10 @@ import { AnnualToday } from "./annual/g05-today";
 import { AnnualUnderstanding } from "./annual/g06-understanding";
 import { AnnualLiveData } from "./annual/g07-live-data";
 import { AnnualJudgement } from "./annual/g08-judgement";
-import { AnnualCatching } from "./annual/g09-catching";
 import { AnnualRepos } from "./annual/g10-repos";
 import { AnnualConfigurable } from "./annual/g11-configurable";
+import { AnnualCarePulseCleanup } from "./annual/g13-carepulse-cleanup";
+import { AnnualOneOfEverything } from "./annual/g14-one-of-everything";
 import { AnnualUnlocked } from "./annual/g12-unlocked";
 import { AnnualPatchPackages } from "./annual/e03-patch-packages";
 import { AnnualCarePulse } from "./annual/e02-carepulse";
@@ -40,7 +58,6 @@ import { Slide09Team } from "./09-team";
 import { AnnualImpact } from "./annual/a06-impact";
 import { AnnualHow } from "./annual/a07-how";
 import { AnnualDesign } from "./annual/a09-design";
-import { AnnualDebugging } from "./annual/a10-debugging";
 import { AnnualCraft } from "./annual/a11-craft";
 import { AnnualQuality } from "./annual/a12-quality";
 import { AnnualPeople } from "./annual/a13-people";
@@ -55,17 +72,15 @@ import { AnnualProviders } from "./annual/c01-providers";
 import { AnnualHandoff } from "./annual/c03-handoff";
 import { AnnualAccounts } from "./annual/c04-accounts";
 import { AnnualMcp } from "./annual/c05-mcp";
-import { AnnualMcpSecurity } from "./annual/c06-mcp-security";
 import { AnnualSandboxEconomics } from "./annual/c07-sandbox-economics";
-import { AnnualOcc } from "./annual/c08-occ";
-import { AnnualSecurity } from "./annual/d01-security";
 import { AnnualDesignSystem } from "./annual/d02-design-system";
 import { AnnualFrontendPerf } from "./annual/d04-frontend-perf";
+import { AnnualFastChecks } from "./annual/d03-checks";
+import { AnnualLoadAndPages } from "./annual/d05-load-and-pages";
 import { AnnualAbandoned } from "./annual/d06-abandoned";
 import { AnnualLessons } from "./annual/d07-lessons";
 import { AnnualDurable } from "./annual/d08-durable";
 
-import { Slide04Sessions } from "./04-sessions";
 import { FridayReliability } from "./friday/b13-reliability";
 import { FridayLimits } from "./friday/b18-limits";
 /**
@@ -91,24 +106,18 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-b02-first-week",
     title: "Week one",
     Component: AnnualFirstWeek,
-    steps: 2,
+    steps: 3,
   },
   {
     id: "annual-b05-q2",
-    title: "Chapter two: work together",
+    title: "Work together",
     Component: AnnualQ2,
     steps: 3,
   },
   {
     id: "annual-b06-q3",
-    title: "Chapter three: make it dependable",
+    title: "Make it dependable",
     Component: AnnualQ3,
-    steps: 3,
-  },
-  {
-    id: "04-sessions",
-    title: "Sessions grew up",
-    Component: Slide04Sessions,
     steps: 3,
   },
   {
@@ -116,6 +125,13 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     title: "The story so far",
     Component: AnnualOrigin,
     steps: 3,
+  },
+  { id: "a07-how", title: "How it works", Component: AnnualHow, steps: 2 },
+  {
+    id: "annual-b04-around-chat",
+    title: "Everything around the chat",
+    Component: AnnualAroundChat,
+    steps: 2,
   },
   {
     id: "a03-numbers",
@@ -142,12 +158,23 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 6,
   },
   {
+    id: "annual-g18-team",
+    title: "Built for a team",
+    Component: AnnualTeam,
+    steps: 2,
+  },
+  {
+    id: "annual-g20-merged",
+    title: "Eva's pull requests, merged into our work",
+    Component: AnnualMerged,
+    steps: 2,
+  },
+  {
     id: "a06-impact",
     title: "What it changed",
     Component: AnnualImpact,
     steps: 3,
   },
-  { id: "a07-how", title: "How it works", Component: AnnualHow, steps: 2 },
   {
     id: "annual-c01-providers",
     title: "Not tied to one supplier",
@@ -170,7 +197,7 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-c05-mcp",
     title: "Other tools can drive Eva",
     Component: AnnualMcp,
-    steps: 3,
+    steps: 4,
   },
   {
     id: "annual-g07-live-data",
@@ -179,10 +206,28 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 3,
   },
   {
-    id: "annual-c06-mcp-security",
-    title: "Locked down by design",
-    Component: AnnualMcpSecurity,
-    steps: 2,
+    id: "annual-c09-ave",
+    title: "Manager Ave: one chat runs the rest",
+    Component: AnnualAve,
+    steps: 3,
+  },
+  {
+    id: "annual-c10-coordinator",
+    title: "Projects: many agents, one coordinator",
+    Component: AnnualCoordinator,
+    steps: 3,
+  },
+  {
+    id: "annual-c13-learning-from-others",
+    title: "Learning from other products",
+    Component: AnnualLearningFromOthers,
+    steps: 3,
+  },
+  {
+    id: "annual-c12-providers-research",
+    title: "Choosing where the work runs",
+    Component: AnnualProvidersResearch,
+    steps: 3,
   },
   {
     id: "07-sandbox",
@@ -194,24 +239,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-c07-sandbox-economics",
     title: "Workspaces clean up",
     Component: AnnualSandboxEconomics,
-    steps: 3,
+    steps: 4,
   },
   {
     id: "a09-design",
     title: "Decided on paper first",
     Component: AnnualDesign,
-    steps: 3,
-  },
-  {
-    id: "a10-debugging",
-    title: "Symptom, cause, then a test",
-    Component: AnnualDebugging,
-    steps: 3,
-  },
-  {
-    id: "annual-c08-occ",
-    title: "The database was fighting itself",
-    Component: AnnualOcc,
     steps: 3,
   },
   {
@@ -227,28 +260,46 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 3,
   },
   {
-    id: "annual-d01-security",
-    title: "One guard on every door",
-    Component: AnnualSecurity,
+    id: "annual-c11-incidents",
+    title: "Incidents, and what they taught me",
+    Component: AnnualIncidents,
+    steps: 3,
+  },
+  {
+    id: "a13-people",
+    title: "Their problems set the agenda",
+    Component: AnnualPeople,
     steps: 3,
   },
   {
     id: "a11-craft",
     title: "Measure it, do not guess",
     Component: AnnualCraft,
-    steps: 2,
+    steps: 1,
   },
   {
     id: "annual-d04-frontend-perf",
     title: "Three waits, measured and cut",
     Component: AnnualFrontendPerf,
+    steps: 4,
+  },
+  {
+    id: "annual-d03-checks",
+    title: "Checks that agents wait on",
+    Component: AnnualFastChecks,
+    steps: 4,
+  },
+  {
+    id: "annual-d05-load-and-pages",
+    title: "Faster to open, faster to list",
+    Component: AnnualLoadAndPages,
     steps: 3,
   },
   {
     id: "annual-d02-design-system",
     title: "One visual language",
     Component: AnnualDesignSystem,
-    steps: 2,
+    steps: 3,
   },
   {
     id: "a12-quality",
@@ -257,15 +308,39 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 2,
   },
   {
+    id: "annual-g15-phone-app",
+    title: "The phone app, built with AI",
+    Component: AnnualPhoneApp,
+    steps: 6,
+  },
+  {
+    id: "annual-g14-one-of-everything",
+    title: "One of everything",
+    Component: AnnualOneOfEverything,
+    steps: 5,
+  },
+  {
+    id: "annual-g19-skills",
+    title: "From pipelines to skills",
+    Component: AnnualSkillsOverPipelines,
+    steps: 3,
+  },
+  {
     id: "annual-d06-abandoned",
     title: "Knowing what to stop",
     Component: AnnualAbandoned,
     steps: 3,
   },
   {
-    id: "a13-people",
-    title: "Their problems set the agenda",
-    Component: AnnualPeople,
+    id: "annual-g01-parked",
+    title: "Built, then parked",
+    Component: AnnualParked,
+    steps: 4,
+  },
+  {
+    id: "annual-g22-teams-bot",
+    title: "A Teams bot, twice",
+    Component: AnnualTeamsBot,
     steps: 3,
   },
   {
@@ -281,45 +356,27 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 1,
   },
   {
-    id: "annual-g02-checks",
-    title: "Ready, at a glance",
-    Component: AnnualChecks,
-    steps: 2,
-  },
-  {
     id: "annual-g11-configurable",
     title: "Simple by default, configurable by choice",
     Component: AnnualConfigurable,
-    steps: 2,
-  },
-  {
-    id: "friday-b18-limits",
-    title: "Same problems",
-    Component: FridayLimits,
     steps: 3,
   },
   {
-    id: "annual-d07-lessons",
-    title: "Two lessons, one direction",
-    Component: AnnualLessons,
-    steps: 2,
-  },
-  {
-    id: "annual-g09-catching",
-    title: "Catching the AI",
-    Component: AnnualCatching,
-    steps: 4,
-  },
-  {
-    id: "annual-e03-patch-packages",
-    title: "Patch the package",
-    Component: AnnualPatchPackages,
+    id: "annual-g02-checks",
+    title: "Ready, at a glance",
+    Component: AnnualChecks,
     steps: 3,
   },
   {
-    id: "annual-g01-parked",
-    title: "Built, then parked",
-    Component: AnnualParked,
+    id: "annual-g21-preview-comments",
+    title: "Comments on the live preview",
+    Component: AnnualPreviewComments,
+    steps: 3,
+  },
+  {
+    id: "annual-g16-automations",
+    title: "Work that starts itself",
+    Component: AnnualAutomations,
     steps: 3,
   },
   {
@@ -335,10 +392,40 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     steps: 3,
   },
   {
+    id: "annual-g17-remembers",
+    title: "Eva remembers",
+    Component: AnnualRemembers,
+    steps: 5,
+  },
+  {
     id: "annual-g05-today",
     title: "The Today page",
     Component: AnnualToday,
     steps: 2,
+  },
+  {
+    id: "friday-b18-limits",
+    title: "Same problems",
+    Component: FridayLimits,
+    steps: 3,
+  },
+  {
+    id: "annual-d07-lessons",
+    title: "Two lessons, one direction",
+    Component: AnnualLessons,
+    steps: 2,
+  },
+  {
+    id: "annual-c14-differently",
+    title: "What I'd do differently",
+    Component: AnnualDifferently,
+    steps: 3,
+  },
+  {
+    id: "annual-e03-patch-packages",
+    title: "Patch the package",
+    Component: AnnualPatchPackages,
+    steps: 3,
   },
   {
     id: "a08-ahead",
@@ -371,17 +458,9 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     section: "carepulse",
   },
   {
-    id: "annual-g06-understanding",
-    title: "AI writes the code, not the understanding",
-    Component: AnnualUnderstanding,
-    steps: 5,
-    theme: "light",
-    section: "carepulse",
-  },
-  {
-    id: "annual-g08-judgement",
-    title: "The judgement is still ours",
-    Component: AnnualJudgement,
+    id: "annual-g13-carepulse-cleanup",
+    title: "Leaving CarePulse cleaner",
+    Component: AnnualCarePulseCleanup,
     steps: 4,
     theme: "light",
     section: "carepulse",
@@ -403,6 +482,22 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     section: "carepulse",
   },
   {
+    id: "annual-g06-understanding",
+    title: "AI writes the code, not the understanding",
+    Component: AnnualUnderstanding,
+    steps: 5,
+    theme: "light",
+    section: "carepulse",
+  },
+  {
+    id: "annual-g08-judgement",
+    title: "The judgement is still ours",
+    Component: AnnualJudgement,
+    steps: 4,
+    theme: "light",
+    section: "carepulse",
+  },
+  {
     id: "annual-s03-vmem",
     title: "vmem",
     Component: SectionVmem,
@@ -413,7 +508,14 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-f01-vmem",
     title: "vmem: one memory for every AI",
     Component: ProjectVmem,
-    steps: 2,
+    steps: 3,
+    section: "vmem",
+  },
+  {
+    id: "annual-f05-vmem-recall",
+    title: "How vmem recalls, and how I tested it",
+    Component: ProjectVmemRecall,
+    steps: 3,
     section: "vmem",
   },
   {
@@ -462,6 +564,12 @@ export const ANNUAL_SLIDES: DeckSlide[] = [
     id: "annual-g12-unlocked",
     title: "What AI unlocked for me",
     Component: AnnualUnlocked,
+    steps: 4,
+  },
+  {
+    id: "annual-g23-next-year",
+    title: "Next year, for me",
+    Component: AnnualNextYear,
     steps: 3,
   },
   {

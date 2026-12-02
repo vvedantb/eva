@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { KeyboardEvent } from "react";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { cn, Button } from "@vvedantb/ui";
@@ -16,6 +17,7 @@ import { DeckAmbient } from "./DeckAmbient";
 import { STAGE_PERSPECTIVE } from "./DeckCamera";
 import { DESIGN_H, DESIGN_W, useStageScale } from "./deckStage";
 import {
+  autoStepDelay,
   handleStepKey,
   isTypingTarget,
   useDeckNavigation,
@@ -50,7 +52,11 @@ export function PresenterView({
     postDeckMessage({ deck: basePath, slide: next, step }),
   );
   const { scale: stageScale, measure: measureStage } = useStageScale();
-  const syncRef = deckSyncRef(basePath, nav.applyRemote);
+  const syncRef = deckSyncRef(basePath, (stageSlide, stageStep) => {
+    const stageIsBehindPreview = stageSlide === slide && stageStep <= nav.step;
+    if (stageIsBehindPreview) return;
+    nav.applyRemote(stageSlide, stageStep);
+  });
 
   const slideNav: DeckNavigation = {
     ...nav,
@@ -59,6 +65,18 @@ export function PresenterView({
   };
 
   const { entry, step, total } = nav;
+
+  const previewPlaysNextStep =
+    (nav.direction > 0 || step === 0) && step < entry.steps;
+  const applyStepWithoutBroadcast = nav.applyRemote;
+  useEffect(() => {
+    if (!previewPlaysNextStep) return;
+    const timer = setTimeout(
+      () => applyStepWithoutBroadcast(slide, step + 1),
+      autoStepDelay(entry, step),
+    );
+    return () => clearTimeout(timer);
+  }, [previewPlaysNextStep, applyStepWithoutBroadcast, slide, step, entry]);
   const upcoming = slide < total ? slides[slide] : undefined;
   const theme = entry.theme ?? "dark";
 
