@@ -500,6 +500,7 @@ The laptop overheated, agents crashed, and as soon as I ran a few in parallel th
 So the work had to move to the cloud, with each job in its own isolated workspace.
 That was the idea Eva was built around, and it's now what the team builds with.
 For me, Eva was the signal for the end of local development: 2026 was the year of no more localhost.
+The inspiration was Ramp's Inspect and their engineering blog: they'd built their own background coding agent, running each task in a cloud sandbox with everything it needed to check its own work.
 And it all started on one evening in January.`,
 
   "annual-s02-carepulse": `So that's Eva, and now the second section: CarePulse.`,
@@ -863,7 +864,7 @@ And in October repos started owning their own setup in a .eva folder, so the com
 These come from Eva's own records, bucketed by when the work started, not when it merged.
 So what did all that actually change for the organisation?`,
 
-  "annual-c13-learning-from-others": `So a lot of what's in Eva started with looking at how other products do it, before building anything.
+  "annual-c13-learning-from-others": `So a lot of what's in Eva started with looking at how other products do it, before building anything, right back to Ramp's Inspect at the very start.
 → t3code gave us plan mode, skills from each harness in the composer, and the card an agent uses to ask for a secret.
 GitHub Next's Chopin was the model for the Log, Agentation for selecting an element on the preview, and Cognition's Agent Memory Repo for agent memory kept in the repo.
 → Amp and Capy shaped the coordinator projects, chat recaps came from Amp's Recap, and they pushed me to make Eva act on its own, and TypeSafe's Jev is what Eva uses for calibrated judgements.
