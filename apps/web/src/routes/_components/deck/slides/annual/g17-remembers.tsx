@@ -1,4 +1,9 @@
-import { IconBook2, IconMoon, IconNotes } from "@tabler/icons-react";
+import {
+  IconBook2,
+  IconHistory,
+  IconMoon,
+  IconNotes,
+} from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import {
   Accent,
@@ -18,7 +23,8 @@ interface Store {
 /**
  * internal/changelog/2026-10.md: opt-in agent memory and the "Memory
  * dreaming" system automation (5 October 2026), and the chat Log in the
- * Documents tab (12 October 2026).
+ * Documents tab (12 October 2026); chat recaps, after Amp's Recap
+ * (19 November 2026).
  */
 export const STORES: readonly Store[] = [
   {
@@ -29,12 +35,17 @@ export const STORES: readonly Store[] = [
   {
     icon: <IconMoon size={26} stroke={1.6} />,
     name: "Memory dreaming",
-    line: "Each week: merge duplicates, fix stale entries, strip sensitive data",
+    line: "A weekly clean-up of duplicates and stale entries",
   },
   {
     icon: <IconNotes size={26} stroke={1.6} />,
     name: "The Log",
     line: "Decisions, research, answered questions, changes and notes",
+  },
+  {
+    icon: <IconHistory size={26} stroke={1.6} />,
+    name: "Chat recaps",
+    line: "Come back to a chat, get a short recap of what happened",
   },
 ];
 
@@ -47,10 +58,10 @@ export function AnnualRemembers() {
         </Title>
       </Reveal>
 
-      <div className="mt-12 grid grid-cols-3 gap-5">
+      <div className="mt-12 grid grid-cols-4 gap-4">
         {STORES.map((store, index) => (
           <Reveal key={store.name} step={index + 1}>
-            <Card className="flex h-[250px] flex-col rounded-[28px] p-8">
+            <Card className="flex h-[270px] flex-col rounded-[28px] p-8">
               <span className="text-white/70">{store.icon}</span>
               <div className="mt-5 text-2xl font-semibold text-white">
                 {store.name}
@@ -64,7 +75,7 @@ export function AnnualRemembers() {
       </div>
 
       <p className="mt-10 text-3xl text-white/85">
-        <MaskedText step={4} delay={0.1}>
+        <MaskedText step={5} delay={0.1}>
           Come back months later, and <Accent>the why is still there</Accent>
         </MaskedText>
       </p>

@@ -18,7 +18,10 @@ export const RESEARCH_ROWS: readonly (readonly Feature[])[] = [
     { name: "Agent Memory Repo", line: "Agent memory kept in the repo" },
   ],
   [
-    { name: "Amp and Capy", line: "Coordinator projects, a proactive Eva" },
+    {
+      name: "Amp and Capy",
+      line: "Coordinator projects, recaps, a proactive Eva",
+    },
     { name: "TypeSafe", line: "Jev, for calibrated judgements" },
     {
       name: "Agent harnesses",

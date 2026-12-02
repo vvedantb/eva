@@ -591,6 +591,8 @@ It lives in the code repo itself, so a memory change ships in the normal pull re
 → Memory dreaming: a weekly automation that merges duplicates, fixes entries that have gone stale against the code, and strips anything sensitive.
 → And the Log: every session, quick task and project keeps a log of decisions, research, answered questions, changes made and notes, which was Zuza's idea, and the design follows GitHub Next's Chopin, which keeps decisions apart from prose so a rewrite can't lose them.
 It's append-only, so a changed decision becomes a new entry that replaces the old one, and nothing gets rewritten.
+→ And chat recaps: if you come back to a chat after half an hour or more and something's finished, Eva gives you a short recap of what happened, just for you, from the transcript and the Log, and any chat can be recapped in full from its menu.
+That replaced the old session summary, which woke the sandbox just to write bullets.
 → So if we need a retrospective, or come back to a project months later, every decision and the reason for it is still there.
 And when a chat switches provider, the new agent gets the Log too, so it knows what was decided.
 Memory's for the agents; the business team needed their own view.`,
@@ -846,7 +848,7 @@ So what did all that actually change for the organisation?`,
   "annual-c13-learning-from-others": `So a lot of what's in Eva started with looking at how other products do it, before building anything.
 → t3code gave us plan mode, skills from each harness in the composer, and the card an agent uses to ask for a secret.
 GitHub Next's Chopin was the model for the Log, Agentation for selecting an element on the preview, and Cognition's Agent Memory Repo for agent memory kept in the repo.
-→ Amp and Capy shaped the coordinator projects, and the push to make Eva act on its own, and TypeSafe's Jev is what Eva uses for calibrated judgements.
+→ Amp and Capy shaped the coordinator projects, chat recaps came from Amp's Recap, and they pushed me to make Eva act on its own, and TypeSafe's Jev is what Eva uses for calibrated judgements.
 I also checked Eva's turn design against Vercel's durable harness, Anthropic's Managed Agents and Rivet.
 → And some research ended in a no: TanStack AI was assessed and written up as not adopting, so nobody has to re-argue it.
 So research comes first, and the no gets written down as well as the yes.`,
