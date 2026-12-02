@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@vvedantb/ui";
 import { IconUpload } from "@tabler/icons-react";
+import { artifactNameFromFile, bareArtifactTools } from "@eva/shared/artifactMeta";
 import { parseArtifactMeta, parseStorageId } from "./_meta";
 
 /**
@@ -63,7 +64,7 @@ export function ArtifactUploadDialog({
     const file = e.target.files?.[0];
     if (!file) return;
     const text = await file.text();
-    const meta = parseArtifactMeta(text, file.name.replace(/\.html?$/i, ""));
+    const meta = parseArtifactMeta(text, artifactNameFromFile(file.name));
     setFileName(file.name);
     setHtml(text);
     setName(meta.name);
@@ -127,9 +128,7 @@ export function ArtifactUploadDialog({
     setUploading(false);
   };
 
-  const bareTools = declaredTools
-    .map((t) => t.split("__").pop() ?? t)
-    .join(", ");
+  const bareTools = bareArtifactTools(declaredTools);
 
   return (
     <Dialog

@@ -1,4 +1,4 @@
-import { IconActivity, IconChartBar, IconFlask, IconKey, IconPlug, IconServerBolt, IconUserCog, IconVariable, type IconProps } from "@tabler/icons-react-native";
+import { IconActivity, IconChartBar, IconFlask, IconKey, IconLayoutDashboard, IconPlug, IconRobot, IconServerBolt, IconSparkles, IconThumbUp, IconUserCog, IconVariable, type IconProps } from "@tabler/icons-react-native";
 import type { Href } from "expo-router";
 import type { ComponentType } from "react";
 
@@ -11,6 +11,7 @@ export const SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon: Co
   { title: "Personalisation", href: "/settings/personalisation", icon: IconUserCog },
   { title: "Accounts", href: "/settings/accounts", icon: IconKey },
   { title: "Connections", href: "/settings/connections", icon: IconPlug },
+  { title: "Grok Bot", href: "/settings/grok-bot", icon: IconRobot },
   { title: "Sandboxes", href: "/settings/sandboxes", icon: IconServerBolt },
   { title: "Sandbox status", href: "/settings/sandbox-status", icon: IconActivity },
   { title: "Experimental", href: "/settings/experimental", icon: IconFlask },
@@ -21,3 +22,10 @@ export const APP_SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon
   { title: "Env Variables", href: "/settings/env-variables", icon: IconVariable },
   { title: "Usage", href: "/settings/usage", icon: IconChartBar },
 ];
+
+/** The web home sidebar's pages (`HOME_NAV`): Artifacts, What's New (with its unread dot) and Feedback. */
+export const HOME_PAGES = {
+  artifacts: { title: "Artifacts", href: "/settings/artifacts", icon: IconLayoutDashboard },
+  whatsNew: { title: "What's New", href: "/settings/whats-new", icon: IconSparkles },
+  feedback: { title: "Feedback", href: "/settings/feedback", icon: IconThumbUp },
+} satisfies Record<string, { title: string; href: Href; icon: ComponentType<IconProps> }>;
