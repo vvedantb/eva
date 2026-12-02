@@ -1,3 +1,4 @@
+import { isSeededEntry } from "@eva/shared/snapshotStatus";
 import type { Doc, Id } from "@eva/backend";
 import { Button, Spinner, Collapsible, CollapsibleContent } from "@vvedantb/ui";
 import {
@@ -16,9 +17,6 @@ type SeededAppResult = {
   seededSnapshotName: string | null;
 };
 
-function isSeededEntry(a: SeededAppResult): boolean {
-  return a.status ? a.status === "seeded" : a.seededSnapshotName !== null;
-}
 
 export function BuildRow({
   build,

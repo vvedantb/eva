@@ -5,6 +5,7 @@ import { IconCheck, IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react";
 import { describeCron } from "@/lib/components/CronScheduleCard";
 import { BuildStatusBadge } from "./BuildRow";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
+import { snapshotBuildStatus } from "@eva/shared/snapshotStatus";
 import { useRepo } from "@/lib/contexts/RepoContext";
 
 type Snapshot = NonNullable<
@@ -16,34 +17,6 @@ type SeededApps = FunctionReturnType<
   typeof api.repoSnapshots.getSeededAppStatus
 >;
 
-function getSnapshotBuildStatus(
-  snapshot: Snapshot,
-  builds: Builds | undefined,
-  seededApps: SeededApps | undefined,
-) {
-  const isRunning =
-    builds && builds.length > 0 && builds[0].status === "running";
-  const lastBuild = builds && builds.length > 0 ? builds[0] : null;
-  const isSeeding = (lastBuild?.seededApps ?? []).some(
-    (a) => a.status === "running",
-  );
-  const sharedSeededSnapshotName =
-    seededApps?.find((app) => app.seededSnapshotName !== null)
-      ?.seededSnapshotName ?? null;
-  const hasSeedableApps = (seededApps?.length ?? 0) > 0;
-  const activeBaseSnapshotId = snapshot.baseSnapshotId ?? null;
-  const baseImageReady =
-    lastBuild?.status === "success" && !isRunning && !isSeeding;
-  return {
-    isRunning,
-    lastBuild,
-    isSeeding,
-    sharedSeededSnapshotName,
-    hasSeedableApps,
-    activeBaseSnapshotId,
-    baseImageReady,
-  };
-}
 
 function formatSchedule(schedule: string) {
   if (schedule === "manual") return "Manual";
@@ -77,7 +50,7 @@ export function SnapshotStatusTab({
     hasSeedableApps,
     activeBaseSnapshotId,
     baseImageReady,
-  } = getSnapshotBuildStatus(snapshot, builds, seededApps);
+  } = snapshotBuildStatus(snapshot, builds, seededApps);
 
   return (
     <>

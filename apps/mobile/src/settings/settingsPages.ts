@@ -1,5 +1,6 @@
 import {
   IconActivity,
+  IconCamera,
   IconChartBar,
   IconFlask,
   IconKey,
@@ -10,6 +11,7 @@ import {
   IconServerBolt,
   IconSettings2,
   IconSparkles,
+  IconTerminal2,
   IconThumbUp,
   IconUserCog,
   IconVariable,
@@ -37,8 +39,10 @@ export const SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon: Co
 export const APP_SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon: ComponentType<IconProps> }> = [
   { title: "Repository", href: "/settings/repository", icon: IconSettings2 },
   { title: "Skills", href: "/settings/skills", icon: IconSparkles },
+  { title: "App", href: "/settings/app", icon: IconTerminal2 },
   { title: "Tabs", href: "/settings/tabs", icon: IconLayoutGrid },
   { title: "Env Variables", href: "/settings/env-variables", icon: IconVariable },
+  { title: "Snapshots", href: "/settings/snapshots", icon: IconCamera },
   { title: "MCP Config", href: "/settings/mcp-config", icon: IconPlug },
   { title: "Usage", href: "/settings/usage", icon: IconChartBar },
 ];
