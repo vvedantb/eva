@@ -2,7 +2,6 @@ import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { useState } from "react";
-import { useRepo } from "@/lib/contexts/RepoContext";
 import {
   Dialog,
   DialogContent,
@@ -41,11 +40,10 @@ export function ChangeStatusModal({
   selectedTaskIds,
   onSuccess,
 }: ChangeStatusModalProps) {
-  const { repoId } = useRepo();
   const updateStatus = useMutation(
     api.agentTasks.updateStatus,
   ).withOptimisticUpdate((localStore, args) => {
-    patchQuickTask(localStore, repoId, args.id, {
+    patchQuickTask(localStore, args.id, {
       status: args.status,
       updatedAt: Date.now(),
     });

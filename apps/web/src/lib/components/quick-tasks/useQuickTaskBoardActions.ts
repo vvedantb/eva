@@ -20,8 +20,7 @@ export function useQuickTaskBoardActions(
   const updateStatus = useMutation(
     api.agentTasks.updateStatus,
   ).withOptimisticUpdate((localStore, args) => {
-    const repoId = tasks.find((task) => task._id === args.id)?.repoId;
-    patchQuickTask(localStore, repoId, args.id, {
+    patchQuickTask(localStore, args.id, {
       status: args.status,
       updatedAt: Date.now(),
     });

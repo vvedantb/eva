@@ -3,6 +3,9 @@ import type { PaginatedQueryArgs, PaginatedQueryItem, PaginatedQueryReference, R
 import { useQueries } from "convex-helpers/react/cache/hooks";
 import { getFunctionName, type PaginationResult } from "convex/server";
 import type { Value } from "convex/values";
+import type { LastResults } from "./lastResults";
+
+export { clearLastResults, lastResultStore, type LastResults } from "./lastResults";
 
 /** One column's loaded rows, its load state, and the call that asks for the next page. */
 export type PagedColumn<Row> = {
@@ -51,15 +54,20 @@ export function pageArgs<Args extends Record<string, Value>>(args: Args, pageSiz
  * the next page on its own. Pinning gives a loaded page new args, so until
  * the pinned read arrives the page keeps its last result instead of going
  * back to loading (which would blank the board and replay its entry motion).
+ * Last results live in the caller's `lastPages` store and outlive the
+ * component, so a page revisited after its subscription expired draws its
+ * last rows at once and the live read replaces them. A column whose last
+ * page is such a stale result does not load more, so a stale cursor never
+ * pins live pages.
  */
 export function usePagedColumns<Query extends PaginatedQueryReference, Column extends string>(
   query: Query,
   columns: readonly Column[],
   argsFor: (column: Column) => (PaginatedQueryArgs<Query> & Record<string, Value>) | null,
   pageSize: number,
+  lastPages: LastResults<PaginationResult<PaginatedQueryItem<Query>>>,
 ): (column: string) => PagedColumn<PaginatedQueryItem<Query>> {
   const [pagesByColumn, setPagesByColumn] = useState<Partial<Record<Column, ColumnPages>>>({});
-  const [lastPages, setLastPages] = useState<Record<string, PaginationResult<PaginatedQueryItem<Query>>>>({});
   const plans = columns.map((column) => {
     const args = argsFor(column);
     const argsKey = args === null ? "" : JSON.stringify(args);
@@ -85,29 +93,29 @@ export function usePagedColumns<Query extends PaginatedQueryReference, Column ex
 
   const byColumn = new Map<string, PagedColumn<PaginatedQueryItem<Query>>>();
   const growing: Array<{ column: Column; pages: ColumnPages }> = [];
-  const nextLastPages: Record<string, PaginationResult<PaginatedQueryItem<Query>>> = {};
   for (const plan of plans) {
     const pageCount = plan.args === null ? 0 : plan.ends.length + 1;
     const pages = Array.from({ length: pageCount }, (_, i) => {
-      const lastKey = `${plan.column}:${plan.argsKey}:${i}`;
       const fresh = results[`${plan.column}:${i}`];
-      const page = fresh === undefined ? lastPages[lastKey] : fresh;
-      if (page !== undefined && !(page instanceof Error)) nextLastPages[lastKey] = page;
-      return page;
+      return { page: lastPages.read(`${name}:${plan.column}:${plan.argsKey}:${i}`, fresh), fresh: fresh !== undefined };
     });
     const rows: Array<PaginatedQueryItem<Query>> = [];
     let last: PaginationResult<PaginatedQueryItem<Query>> | undefined;
-    for (const page of pages) {
+    let lastFresh = false;
+    for (const { page, fresh } of pages) {
       if (page instanceof Error) throw page;
       if (page === undefined) break;
       rows.push(...page.page);
       last = page;
+      lastFresh = fresh;
     }
-    const lastLoaded = last !== undefined && pages[pages.length - 1] === last;
+    const lastLoaded = last !== undefined && pages.at(-1)?.page === last;
     const status: PagedColumn<PaginatedQueryItem<Query>>["status"] =
-      plan.args === null ? "done" : pages[0] === undefined ? "loading" : !lastLoaded ? "loadingMore" : last?.isDone === true ? "done" : "canLoadMore";
+      plan.args === null ? "done" : pages[0]?.page === undefined ? "loading" : !lastLoaded ? "loadingMore" : last?.isDone === true ? "done" : "canLoadMore";
     const next =
-      status === "canLoadMore" && last !== undefined ? { argsKey: plan.argsKey, ends: [...plan.ends, last.continueCursor] } : null;
+      status === "canLoadMore" && last !== undefined && lastFresh
+        ? { argsKey: plan.argsKey, ends: [...plan.ends, last.continueCursor] }
+        : null;
     if (next !== null && rows.length < pageSize) growing.push({ column: plan.column, pages: next });
     byColumn.set(plan.column, {
       rows,
@@ -116,10 +124,6 @@ export function usePagedColumns<Query extends PaginatedQueryReference, Column ex
         if (next !== null) setPagesByColumn((prev) => ({ ...prev, [plan.column]: next }));
       },
     });
-  }
-  const lastKeys = Object.keys(nextLastPages);
-  if (lastKeys.length !== Object.keys(lastPages).length || lastKeys.some((key) => lastPages[key] !== nextLastPages[key])) {
-    setLastPages(nextLastPages);
   }
   if (growing.length > 0) {
     setPagesByColumn((prev) => {

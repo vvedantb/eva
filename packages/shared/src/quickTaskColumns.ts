@@ -1,8 +1,8 @@
 import { api, type Id } from "@eva/backend";
 import type { OptimisticLocalStore } from "convex/browser";
 import { useQueries } from "convex-helpers/react/cache/hooks";
-import { getFunctionName, type FunctionArgs, type FunctionReturnType, type PaginationOptions } from "convex/server";
-import { pageArgs, stableRequest, usePagedColumns } from "./pagedColumns";
+import { getFunctionName, type FunctionArgs, type FunctionReturnType, type PaginationOptions, type PaginationResult } from "convex/server";
+import { lastResultStore, pageArgs, stableRequest, usePagedColumns } from "./pagedColumns";
 import { QUICK_TASK_COUNT_CAP, quickTaskQueryFilters, quickTaskQueryNow, type QuickTaskListFilters } from "./quickTaskFilters";
 import { TASK_STATUSES, type DisplayTaskStatus } from "./taskMeta";
 
@@ -13,6 +13,8 @@ export type QuickTaskPageRow = FunctionReturnType<typeof api.agentTasks.listQuic
 export type QuickTaskColumnCount = FunctionReturnType<typeof api.agentTasks.countQuickTasks>;
 
 const QUICK_TASK_PAGE_SIZE = 30;
+const lastPages = lastResultStore<PaginationResult<QuickTaskPageRow>>();
+const lastCounts = lastResultStore<QuickTaskColumnCount>();
 
 function quickTaskColumnArgs(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
   const queryFilters = { ...quickTaskQueryFilters(filters), now: quickTaskQueryNow(filters.timeRange) };
@@ -41,23 +43,28 @@ export function quickTaskFirstQueries(repoIds: readonly Id<"githubRepos">[], fil
  * filters (`agentTasks.countQuickTasks`). Hidden statuses load nothing.
  * `tasks` is every loaded row in column order, or undefined until each shown
  * column has its first page; `total` sums the shown columns' counts.
+ * Pages and counts fall back to their last results, so a revisit draws the
+ * board and its header counts at once.
  */
 export function useQuickTaskColumns(repoIds: readonly Id<"githubRepos">[] | undefined, filters: QuickTaskListFilters) {
   const shown = new Set<DisplayTaskStatus>(filters.statuses);
   const argsFor = quickTaskColumnArgs(repoIds, filters);
-  const column = usePagedColumns(api.agentTasks.listQuickTaskPage, TASK_STATUSES, argsFor, QUICK_TASK_PAGE_SIZE);
+  const column = usePagedColumns(api.agentTasks.listQuickTaskPage, TASK_STATUSES, argsFor, QUICK_TASK_PAGE_SIZE, lastPages);
   const countQuery = api.agentTasks.countQuickTasks;
+  const countName = getFunctionName(countQuery);
   const countArgs = TASK_STATUSES.flatMap((status) => {
     const args = argsFor(status);
     return args === null ? [] : [{ status, args }];
   });
+  const countKeys = new Map<string, string>(countArgs.map(({ status, args }) => [status, `${countName}:${JSON.stringify(args)}`]));
   const counts: Record<string, QuickTaskColumnCount | Error | undefined> = useQueries(
-    stableRequest(`${getFunctionName(countQuery)}:${JSON.stringify(countArgs)}`, () =>
+    stableRequest(`${countName}:${JSON.stringify(countArgs)}`, () =>
       Object.fromEntries(countArgs.map(({ status, args }) => [status, { query: countQuery, args }])),
     ),
   );
   const count = (status: string): QuickTaskColumnCount | undefined => {
-    const result = counts[status];
+    const key = countKeys.get(status);
+    const result = key === undefined ? undefined : lastCounts.read(key, counts[status]);
     return result instanceof Error ? undefined : result;
   };
   const shownStatuses = TASK_STATUSES.filter((status) => shown.has(status));

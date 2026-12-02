@@ -106,7 +106,7 @@ export function TaskCardMenuItems({
   const updateStatus = useMutation(
     api.agentTasks.updateStatus,
   ).withOptimisticUpdate((localStore, args) => {
-    patchQuickTask(localStore, repoId, args.id, {
+    patchQuickTask(localStore, args.id, {
       status: args.status,
       updatedAt: Date.now(),
     });
@@ -114,7 +114,7 @@ export function TaskCardMenuItems({
   const updateTask = useMutation(api.agentTasks.update).withOptimisticUpdate(
     (localStore, args) => {
       if (args.assignedTo === undefined) return;
-      patchQuickTask(localStore, repoId, args.id, {
+      patchQuickTask(localStore, args.id, {
         assignedTo: args.assignedTo ?? undefined,
       });
     },

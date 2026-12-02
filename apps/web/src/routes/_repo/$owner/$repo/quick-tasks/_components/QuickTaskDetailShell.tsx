@@ -1,6 +1,5 @@
 import { type ReactNode } from "react";
 import { PageWrapper } from "@/lib/components/PageWrapper";
-import { Spinner } from "@vvedantb/ui";
 import { useQuickTaskNeighbors } from "../_utils/useQuickTaskNeighbors";
 import type { TaskDetailTab } from "@/lib/components/tasks/_components/task-detail-constants";
 import type { TaskRouteSandboxTab } from "@/lib/search-params";
@@ -14,6 +13,7 @@ import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
 
 interface QuickTaskDetailShellProps {
   taskId: string;
+  taskNumId: number | undefined;
   detailTab: TaskDetailTab;
   navSurface: "detail" | "sandbox";
   sandboxTab?: TaskRouteSandboxTab;
@@ -23,6 +23,7 @@ interface QuickTaskDetailShellProps {
 /** Shared page chrome for quick task detail and sandbox routes. */
 export function QuickTaskDetailShell({
   taskId,
+  taskNumId,
   navSurface,
   sandboxTab,
   children,
@@ -39,14 +40,6 @@ export function QuickTaskDetailShell({
 
   useEntityDocumentTitle(selectedTask?.title);
 
-  if (tasks === undefined) {
-    return (
-      <div className="flex h-full flex-1 items-center justify-center">
-        <Spinner />
-      </div>
-    );
-  }
-
   return (
     <QuickTaskHeaderActionsSlotProvider>
       <PageWrapper
@@ -54,8 +47,8 @@ export function QuickTaskDetailShell({
           <QuickTaskBreadcrumb
             onBack={handleBack}
             taskId={taskId}
-            tasks={tasks}
-            taskNumId={selectedTask?.numId}
+            tasks={tasks ?? []}
+            taskNumId={selectedTask?.numId ?? taskNumId}
           />
         }
         titleAfter={<QuickTaskHeaderTitleSlot />}

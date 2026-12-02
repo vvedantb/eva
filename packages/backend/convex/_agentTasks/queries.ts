@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { quickTaskMatchesSearch } from "@eva/shared";
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
@@ -534,6 +535,80 @@ export const getAllTasks = authQuery({
     const tasks = await listQuickTasksByArchive(ctx, args.repoId, false);
     tasks.sort((a, b) => a.createdAt - b.createdAt);
     return enrichTasksWithLastRun(ctx.db, ctx.userId, tasks);
+  },
+});
+
+/** Each task's latest run start, keyed by task id; tasks that never ran are absent. */
+export async function lastRunStarts(
+  ctx: QueryCtx,
+  tasks: readonly Doc<"agentTasks">[],
+): Promise<Map<string, number>> {
+  const summaries = await Promise.all(
+    tasks.map((task) =>
+      ctx.db
+        .query("agentTaskRunSummaries")
+        .withIndex("by_task", (q) => q.eq("taskId", task._id))
+        .order("desc")
+        .first(),
+    ),
+  );
+  const starts = new Map<string, number>();
+  summaries.forEach((summary) => {
+    if (summary?.lastRunStartedAt !== undefined) {
+      starts.set(String(summary.taskId), summary.lastRunStartedAt);
+    }
+  });
+  return starts;
+}
+
+const navFields = agentTaskWithLastRunValidator.fields;
+
+const quickTaskNavRowValidator = v.object({
+  _id: navFields._id,
+  numId: navFields.numId,
+  title: navFields.title,
+  status: navFields.status,
+  priority: navFields.priority,
+  tags: navFields.tags,
+  createdBy: navFields.createdBy,
+  assignedTo: navFields.assignedTo,
+  createdAt: navFields.createdAt,
+  updatedAt: navFields.updatedAt,
+  lastRunStartedAt: navFields.lastRunStartedAt,
+  matchesSearch: v.boolean(),
+});
+
+/**
+ * The repo's live quick tasks as lean rows for the task page's prev/next,
+ * switcher, title and tags: no description and no session enrichment, so the
+ * page does not wait on `getAllTasks`. `matchesSearch` applies the list
+ * search `q` here, as the description stays on the server. `withLastRun`
+ * reads run starts only when the list sorts by last run.
+ */
+export const listQuickTaskNav = authQuery({
+  args: { repoId: v.id("githubRepos"), q: v.string(), withLastRun: v.boolean() },
+  returns: v.array(quickTaskNavRowValidator),
+  handler: async (ctx, args) => {
+    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    const tasks = await listQuickTasksByArchive(ctx, args.repoId, false);
+    tasks.sort((a, b) => a.createdAt - b.createdAt);
+    const starts = args.withLastRun
+      ? await lastRunStarts(ctx, tasks)
+      : new Map<string, number>();
+    return tasks.map((task) => ({
+      _id: task._id,
+      numId: task.numId,
+      title: task.title,
+      status: task.status,
+      priority: task.priority,
+      tags: task.tags,
+      createdBy: task.createdBy,
+      assignedTo: task.assignedTo,
+      createdAt: task.createdAt,
+      updatedAt: task.updatedAt,
+      lastRunStartedAt: starts.get(String(task._id)),
+      matchesSearch: quickTaskMatchesSearch(task, args.q),
+    }));
   },
 });
 

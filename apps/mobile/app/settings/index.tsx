@@ -1,3 +1,4 @@
+import { clearLastResults } from "@eva/shared/pagedColumns";
 import { api } from "@eva/backend";
 import { useAuth, useUser } from "@clerk/expo";
 import { Button } from "@vvedantb/native-ui/button";
@@ -47,6 +48,7 @@ export default function SettingsScreen() {
     const token = await getPushToken({ ask: false });
     if (token) await unregister({ token });
     await clearAppBadge();
+    clearLastResults();
     await signOut();
   };
 

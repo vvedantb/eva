@@ -19,7 +19,11 @@ import { authQuery, hasRepoAccess } from "../functions";
 import { literalUnion } from "../_validators/enums";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { POINT_READ_LIMIT } from "../chatReads";
-import { agentTaskWithLastRunValidator, enrichTasksWithLastRun } from "./queries";
+import {
+  agentTaskWithLastRunValidator,
+  enrichTasksWithLastRun,
+  lastRunStarts,
+} from "./queries";
 import { taskRunFailure } from "./taskRunStatus";
 
 const displayStatusValidator = literalUnion([
@@ -135,28 +139,6 @@ async function readColumn(
     ),
   );
   return perRepo.flat();
-}
-
-async function lastRunStarts(
-  ctx: QueryCtx,
-  tasks: readonly Task[],
-): Promise<Map<string, number>> {
-  const summaries = await Promise.all(
-    tasks.map((task) =>
-      ctx.db
-        .query("agentTaskRunSummaries")
-        .withIndex("by_task", (q) => q.eq("taskId", task._id))
-        .order("desc")
-        .first(),
-    ),
-  );
-  const starts = new Map<string, number>();
-  summaries.forEach((summary) => {
-    if (summary?.lastRunStartedAt !== undefined) {
-      starts.set(String(summary.taskId), summary.lastRunStartedAt);
-    }
-  });
-  return starts;
 }
 
 async function columnInMemory(
