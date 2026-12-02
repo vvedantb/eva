@@ -797,7 +797,12 @@ function AssistantTurnContent({
   return bubble ? (
     <div className="w-full min-w-0">
       {toolbar ? (
-        <BubbleWithToolbar toolbar={toolbar}>{content}</BubbleWithToolbar>
+        <BubbleWithToolbar
+          toolbar={toolbar}
+          className={bubble === "ave" ? "w-fit max-w-full" : undefined}
+        >
+          {content}
+        </BubbleWithToolbar>
       ) : (
         content
       )}
