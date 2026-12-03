@@ -1,4 +1,5 @@
 import { hasActiveTaskRun } from "./_agentTasks/taskRunStatus";
+import { reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
 import {
   customCtx,
   customMutation,
@@ -29,6 +30,7 @@ import type {
   TableNames,
 } from "./_generated/dataModel";
 import { isEntityArchived } from "./numId";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 import { cancelTaskRunSchedule } from "./_agentTasks/runState";
 
 /** Checks a loaded repo against connector ownership or team membership. */
@@ -186,10 +188,12 @@ export async function listProjectTasksForUser(
   archived = false,
 ): Promise<Array<{ task: Doc<"agentTasks">; canAccess: boolean }>> {
   const tasks = (
-    await db
-      .query("agentTasks")
-      .withIndex("by_project", (q) => q.eq("projectId", projectId))
-      .collect()
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("agentTasks")
+        .withIndex("by_project", (q) => q.eq("projectId", projectId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    )
   ).filter(
     (task) =>
       isEntityArchived(task) === archived && isTaskVisibleTo(task, userId),
@@ -348,6 +352,7 @@ export async function archiveAgentTask(
   if (!task || isEntityArchived(task)) return;
   await cancelTaskRunSchedule(ctx, taskId);
   await ctx.db.patch(taskId, { archivedAt: Date.now() });
+  await reconcileTaskCloseTimes(ctx, taskId);
 }
 
 const getUserIdFromIdentityRef = makeFunctionReference<
@@ -356,7 +361,6 @@ const getUserIdFromIdentityRef = makeFunctionReference<
   Id<"users"> | null
 >("auth:getUserIdFromIdentity");
 
-/** Resolves the authenticated user's ID from within an action context by running a query. */
 async function resolveActionUserId(ctx: ActionCtx): Promise<Id<"users">> {
   const userId = await ctx.runQuery(getUserIdFromIdentityRef);
   if (!userId) {

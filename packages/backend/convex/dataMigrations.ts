@@ -3,18 +3,13 @@ import { components, internal } from "./_generated/api";
 import type { DataModel, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { deriveLogUsage } from "./_logs/usage";
-import type { MutationCtx } from "./_generated/server";
-import {
-  buildProjectBranchName,
-  buildSessionBranchName,
-} from "./_git/branchNames";
-import { recordPullRequest } from "./_pullRequests/store";
 import { pruneSettledBackgroundAgents } from "./_sessions/backgroundAgents";
 import type { BackgroundAgentEntry } from "./_validators/tableFields";
 import { MAX_THREAD_REPLIES } from "./_messages/replies";
 import { joinThread } from "./_messages/threadParticipants";
 import { teamMentionRecipients } from "./_mentions/mentionRecipients";
 import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
+import { backfilledCloseTimes } from "./_agentTasks/closeTimes";
 
 /**
  * Convex Migrations component — batched online migrations with progress,
@@ -42,14 +37,10 @@ import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
  *   npx convex run --component migrations lib:getStatus --watch
  *   npx convex run --component migrations lib:cancel '{name: "dataMigrations:setDefault"}'
  */
-// The second type argument is not optional here: `Migrations` defaults it to
-// `void`, and `customRange` resolves its index field types through it.
 export const dataMigrations = new Migrations<DataModel, typeof schema>(
   components.migrations,
   {
     migrationsLocationPrefix: "dataMigrations:",
-    // Required by any `define` that sets `customRange` — the paginator needs
-    // the schema to resolve the index it ranges over.
     schema,
   },
 );
@@ -91,114 +82,6 @@ export const backfillLogUsageFields = dataMigrations.define({
   },
 });
 
-/**
- * `backfillPullRequests`: moves every PR link into the `pullRequests` table.
- * Run once per deployment, straight after the deploy that adds the table:
- *
- *   npx convex run dataMigrations:backfillPullRequests
- *
- * Until it runs, owners keep showing the PR their old summary fields hold, but
- * nothing else (Pull requests tab, linked-repo PRs, MCP PR lookups) sees it.
- * Each step is idempotent by PR URL. Old runs never recorded a PR's state, so
- * rows start from an inferred state and a scheduled `refreshFromGitHub` reads
- * the real one. The deprecated source fields are cleared as each row moves;
- * dropping them from the schema is a follow-up once this has run everywhere.
- */
-export const backfillPullRequests = dataMigrations.runner([
-  internal.dataMigrations.backfillSessionPullRequests,
-  internal.dataMigrations.backfillSessionRepoPullRequests,
-  internal.dataMigrations.backfillProjectPullRequests,
-]);
-
-async function scheduleGitHubRefresh(
-  ctx: MutationCtx,
-  prUrl: string,
-): Promise<void> {
-  await ctx.scheduler.runAfter(
-    0,
-    internal._pullRequests.refresh.refreshFromGitHub,
-    { prUrl },
-  );
-}
-
-export const backfillSessionPullRequests = dataMigrations.define({
-  table: "sessions",
-  migrateOne: async (ctx, session) => {
-    if (session.prUrl !== undefined) {
-      const row = await recordPullRequest(ctx, {
-        owner: { kind: "session", sessionId: session._id },
-        repoId: session.repoId,
-        prUrl: session.prUrl,
-        state: session.prState ?? "open",
-        primary: true,
-        origin: "eva",
-        headBranch: session.branchName ?? buildSessionBranchName(session._id),
-        baseBranch: session.baseBranch,
-        title: session.title,
-      });
-      if (row && session.prStateOnArchive !== undefined) {
-        await ctx.db.patch(row._id, { stateOnArchive: session.prStateOnArchive });
-      }
-      if (row) await scheduleGitHubRefresh(ctx, row.prUrl);
-    }
-    if (session.prStateOnArchive !== undefined) {
-      await ctx.db.patch(session._id, { prStateOnArchive: undefined });
-    }
-  },
-});
-
-export const backfillSessionRepoPullRequests = dataMigrations.define({
-  table: "sessionRepos",
-  migrateOne: async (ctx, link) => {
-    if (link.prUrl === undefined && link.prState === undefined) return;
-    if (link.prUrl !== undefined) {
-      const row = await recordPullRequest(ctx, {
-        owner: {
-          kind: "session",
-          sessionId: link.sessionId,
-          sessionRepoId: link._id,
-        },
-        repoId: link.repoId,
-        prUrl: link.prUrl,
-        state: link.prState ?? "open",
-        primary: false,
-        origin: "eva",
-        headBranch: link.branchName,
-        baseBranch: link.baseBranch,
-      });
-      if (row) await scheduleGitHubRefresh(ctx, row.prUrl);
-    }
-    return { prUrl: undefined, prState: undefined };
-  },
-});
-
-export const backfillProjectPullRequests = dataMigrations.define({
-  table: "projects",
-  migrateOne: async (ctx, project) => {
-    if (project.prUrl === undefined || project.prCount !== undefined) return;
-    // The stored phase is gone; the GitHub refresh below sets the real state.
-    const row = await recordPullRequest(ctx, {
-      owner: { kind: "project", projectId: project._id },
-      repoId: project.repoId,
-      prUrl: project.prUrl,
-      state: "open",
-      primary: true,
-      origin: "eva",
-      headBranch:
-        project.branchName ??
-        buildProjectBranchName(project._id, project.branchVersion),
-      baseBranch: project.baseBranch,
-      title: project.title,
-    });
-    if (row) await scheduleGitHubRefresh(ctx, row.prUrl);
-  },
-});
-
-/**
- * Caps every stored `backgroundAgents` array at the settled-entry limit that
- * `mergeBackgroundAgents` now enforces on write. Small batches: an unpruned
- * row can hold several hundred KB, and a batch reads all of its rows at once.
- */
 function pruneBackgroundAgentsPatch(doc: {
   backgroundAgents?: BackgroundAgentEntry[];
 }): { backgroundAgents: BackgroundAgentEntry[] } | undefined {
@@ -228,7 +111,6 @@ export const pruneBackgroundAgents = dataMigrations.runner([
   internal.dataMigrations.pruneSessionBackgroundAgents,
 ]);
 
-/** Few chats per batch: one chat reads all its threads and their replies. */
 const THREAD_PARTICIPANTS_BATCH = 5;
 
 /**
@@ -287,5 +169,20 @@ export const handTriageToEva = dataMigrations.define({
   table: "projects",
   migrateOne: async (ctx, project) => {
     await handProjectTriageToEva(ctx, project);
+  },
+});
+
+/**
+ * Stamps `shippedAt` / `closedAt` on project tasks closed before the progress
+ * chart existed (`backfilledCloseTimes`). Open or already stamped tasks are
+ * left alone, so it is safe to re-run. Run once after the deploy:
+ *
+ *   npx convex run dataMigrations:backfillTaskCloseTimes --prod
+ */
+export const backfillTaskCloseTimes = dataMigrations.define({
+  table: "agentTasks",
+  migrateOne: async (ctx, task) => {
+    if (task.projectId === undefined) return;
+    return (await backfilledCloseTimes(ctx, task)) ?? undefined;
   },
 });

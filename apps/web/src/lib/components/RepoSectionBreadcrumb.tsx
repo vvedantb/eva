@@ -1,17 +1,14 @@
-"use client";
-
 import { IconChevronRight } from "@tabler/icons-react";
 import {
   BreadcrumbSwitcher,
   type BreadcrumbSwitcherItem,
 } from "@/lib/components/BreadcrumbSwitcher";
-import { MarqueeOnHover } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 
 interface RepoSectionBreadcrumbProps {
   sectionLabel: string;
   onSectionClick: () => void;
   entityLabel: string;
-  /** When set, the leaf becomes a menu that switches between these siblings. */
   entitySwitcher?: {
     ariaLabel: string;
     emptyLabel: string;

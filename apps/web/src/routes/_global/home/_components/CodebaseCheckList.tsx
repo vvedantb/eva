@@ -2,10 +2,8 @@ import { Checkbox } from "@vvedantb/ui";
 
 export interface CodebaseCheckItem {
   key: string;
-  /** `owner/name` heading the item is grouped under. */
   codebase: string;
   label: string;
-  /** Shown on hover, e.g. the app's folder. */
   title?: string;
   checked: boolean;
 }
@@ -36,7 +34,7 @@ export function CodebaseCheckList({
             <label
               key={item.key}
               title={item.title}
-              className="flex min-w-0 cursor-pointer items-center gap-3 rounded-surface px-2 py-1.5 hover:bg-muted/40"
+              className="flex min-w-0 cursor-pointer items-center gap-3 rounded-surface px-2 py-1.5 hover:bg-surface-secondary/40"
             >
               <Checkbox
                 checked={item.checked}

@@ -45,8 +45,8 @@ export function TypingIndicator({ users }: { users: readonly TypingUser[] }) {
   );
 }
 
-/** The coordinator's live turn in its bubble, as the web `EvaTypingLine`: "Eva is typing…" in muted 12. */
-export function EvaTypingText() {
+/** A bubble chat's live turn, as the web `BotTypingLine`: "Eva is typing…" (or "Ave") in muted 12. */
+export function BotTypingText({ name }: { name: string }) {
   const theme = EVA_THEME[useScheme()];
   return (
     <Text
@@ -54,7 +54,7 @@ export function EvaTypingText() {
       className="font-instrument-sans"
       style={{ fontSize: 12, lineHeight: 16, color: theme.mutedForeground }}
     >
-      Eva is typing…
+      {name} is typing…
     </Text>
   );
 }

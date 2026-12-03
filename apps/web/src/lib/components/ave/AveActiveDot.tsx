@@ -1,14 +1,11 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import {
   AVE_STATE_LABEL,
   type AveLogoState,
 } from "@/lib/components/ave/aveLogoState";
 
-/** The pip's corner, shared by the pip and its tools ripple. */
 const PIP_SPOT = "absolute -right-0.5 -top-0.5 size-2.5 rounded-full";
 const PIP_CLASS = cn(PIP_SPOT, "ring-2 ring-background");
 

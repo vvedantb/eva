@@ -11,8 +11,9 @@ import { useState } from "react";
 type TranscriptParentId = FunctionArgs<typeof api.messages.listByParent>["parentId"];
 type TranscriptMessage = FunctionReturnType<typeof api.messages.listByParent>[number];
 
-/** Older-history state for one chat: how many pages were asked for. */
 type OlderState = { parentId: TranscriptParentId | undefined; steps: number };
+
+type Reach = { parentId: TranscriptParentId; search: string } | { parentId: TranscriptParentId; messageId: string };
 
 /**
  * A chat's transcript as the web loads it (`useChatTranscript` and
@@ -24,20 +25,21 @@ type OlderState = { parentId: TranscriptParentId | undefined; steps: number };
  *
  * `hasOlder` is false until the server says there is history above the
  * loaded rows. A new page keeps the previous older rows painted until it
- * lands, so nothing above the view jumps.
+ * lands, so nothing above the view jumps. `reachSearch` is the web find
+ * query's reach: the oldest older message that matches
+ * (`messages.searchOlderByParent`) and every page down to it load, so Find in
+ * chat counts the whole chat; an empty query stops it.
  */
 export function useChatTranscript(parentId: TranscriptParentId | undefined) {
-  const tail = useQuery(api.messages.listByParent, parentId ? transcriptTailArgs(parentId) : "skip");
   const [liveArgs, setLiveArgs] = useState<ReturnType<typeof transcriptLiveArgs<TranscriptParentId>> | undefined>(
     undefined,
   );
   const ownLiveArgs = parentId && liveArgs?.parentId === parentId ? liveArgs : undefined;
-  // Anchored once per chat, during render: re-anchoring on every tail change
-  // would slide the window this exists to pin.
+  const live = useQuery(api.messages.listByParent, ownLiveArgs ?? "skip");
+  const tail = useQuery(api.messages.listByParent, parentId && live === undefined ? transcriptTailArgs(parentId) : "skip");
   if (parentId && tail !== undefined && ownLiveArgs === undefined) {
     setLiveArgs(transcriptLiveArgs(parentId, tail));
   }
-  const live = useQuery(api.messages.listByParent, ownLiveArgs ?? "skip");
   const rows = live ?? tail;
 
   const [older, setOlder] = useState<OlderState>({ parentId: undefined, steps: 0 });
@@ -45,7 +47,6 @@ export function useChatTranscript(parentId: TranscriptParentId | undefined) {
   const before = rows?.[0]?._creationTime;
   const olderArgs = parentId && before !== undefined && steps > 0 ? olderTranscriptArgs(parentId, before, steps) : "skip";
   const loaded = useQuery(api.messages.listByParent, olderArgs);
-  // Held across a step change (the new page's query starts empty), and dropped for another chat.
   const [held, setHeld] = useState<{ parentId: TranscriptParentId | undefined; rows: TranscriptMessage[] | undefined }>({
     parentId: undefined,
     rows: undefined,
@@ -55,7 +56,6 @@ export function useChatTranscript(parentId: TranscriptParentId | undefined) {
   }
   const heldOlder = held.parentId === parentId ? held.rows : undefined;
 
-  // Before any page, one row read says whether there is history at all.
   const probe = useQuery(
     api.messages.hasMessagesBefore,
     parentId && before !== undefined && steps === 0 ? { parentId, before } : "skip",
@@ -65,19 +65,39 @@ export function useChatTranscript(parentId: TranscriptParentId | undefined) {
   const hasOlder = steps === 0 ? probe === true : !exhausted;
   const isLoadingOlder = olderArgs !== "skip" && loaded === undefined;
 
-  // A held page from an earlier anchor may reach into the live rows.
   const olderRows =
     heldOlder === undefined || before === undefined ? [] : heldOlder.filter((message) => message._creationTime < before);
   const messages = rows === undefined ? undefined : olderRows.length > 0 ? [...olderRows, ...rows] : rows;
+
+  const [reach, setReach] = useState<Reach | null>(null);
+  const ownReach = reach !== null && reach.parentId === parentId ? reach : null;
+  const firstLoaded = messages?.[0]?._creationTime;
+  const searchHit = useQuery(
+    api.messages.searchOlderByParent,
+    parentId && hasOlder && ownReach !== null && "search" in ownReach && firstLoaded !== undefined
+      ? { parentId, query: ownReach.search, before: firstLoaded }
+      : "skip",
+  );
+  if (parentId && ownReach !== null && messages !== undefined && !isLoadingOlder) {
+    if (!hasOlder) setReach(null);
+    else if ("search" in ownReach) {
+      if (searchHit === null) setReach(null);
+      else if (searchHit !== undefined) setReach({ parentId, messageId: searchHit });
+    } else if (messages.some((message) => message._id === ownReach.messageId)) setReach(null);
+    else setOlder({ parentId, steps: steps + 1 });
+  }
 
   return {
     messages,
     hasOlder,
     isLoadingOlder,
-    /** The next, doubled page of history above; a no-op while one loads or when none is left. */
     loadOlder: () => {
       if (!parentId || !hasOlder || isLoadingOlder) return;
       setOlder({ parentId, steps: steps + 1 });
+    },
+    reachSearch: (query: string) => {
+      if (!parentId) return;
+      setReach(query.trim() === "" ? null : { parentId, search: query });
     },
   };
 }

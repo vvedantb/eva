@@ -1,10 +1,10 @@
 import { api } from "@eva/backend";
-import { chatStreamingEntityId } from "@eva/shared";
-import { convex } from "@/lib/convex";
 import {
+  chatStreamingEntityId,
   transcriptLiveArgs,
   transcriptTailArgs,
-} from "@/lib/hooks/useChatTranscript";
+} from "@eva/shared";
+import { convex } from "@/lib/convex";
 import { prefetchRepo, prewarm } from "@/lib/convexPrefetch";
 import { parseRouteNumId } from "@/lib/numId";
 
@@ -26,16 +26,12 @@ export async function prefetchSession(params: {
   if (numId === null) return;
   const repo = await prefetchRepo(params);
   if (!repo) return;
-  // Warm first, then read: `convex.query` reuses the warm subscription, so the
-  // result is not dropped and refetched between the two.
   const byNumId = { repoId: repo._id, numId };
   prewarm(api.sessions.getByNumId, byNumId);
   const session = await convex.query(api.sessions.getByNumId, byNumId);
   if (!session) return;
   const sessionId = session._id;
   prewarm(api.sessions.get, { id: sessionId });
-  prewarm(api.sessionChats.listForSession, { sessionId });
-  prewarm(api.turns.listSessionChatStatuses, { sessionId });
   prewarm(api.sessionChats.resolveForSession, { sessionId });
   const chat = await convex.query(api.sessionChats.resolveForSession, {
     sessionId,
@@ -43,8 +39,6 @@ export async function prefetchSession(params: {
   if (!chat) return;
   prewarm(api.queuedMessages.listByParent, { parentId: chat._id });
   prewarm(api.streaming.get, { entityId: chatStreamingEntityId(chat._id) });
-  // Tail first, then the live list anchored on it, in the order
-  // `useChatTranscript` asks for them.
   const tailArgs = transcriptTailArgs(chat._id);
   prewarm(api.messages.listByParent, tailArgs);
   const tail = await convex.query(api.messages.listByParent, tailArgs);

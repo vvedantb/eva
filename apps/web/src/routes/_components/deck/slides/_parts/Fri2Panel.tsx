@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 
 interface Fri2PanelProps {
   children: ReactNode;
-  /** Optional chrome row above the screen, for a title or a set of tabs. */
   header?: ReactNode;
   className?: string;
   bodyClassName?: string;

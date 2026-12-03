@@ -1,5 +1,3 @@
-"use client";
-
 import { useChatTranscript } from "@/lib/hooks/useChatTranscript";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import {
@@ -7,6 +5,7 @@ import {
   type AIModel,
   type Id,
   type ModelTraitsExecutionArgs,
+  type PrOwnerRef,
   type StoredModelTraits,
 } from "@eva/backend";
 import type { ModelAccount } from "@vvedantb/ui";
@@ -26,27 +25,20 @@ import {
 
 /**
  * Everything that differs between the chats on the shared sandbox panel: a
- * session chat tab, a quick task (its owned session's Main chat), a project
+ * session's chat, a quick task (its owned session's Main chat), a project
  * task or a project. Each builds one (`useSessionChatBinding`,
  * `useTaskChatBinding`, `useProjectChatBinding`); the shared panel and
  * annotation send do the rest.
  */
 export interface SandboxChatBinding {
-  /** The owner's chat on its session; undefined until the session exists. */
   entity: ChatEntityRef | undefined;
-  /** What the chat speaks for, for copy. */
   ownerLabel: "session" | "task" | "project";
-  /**
-   * False while a cached session shell is hidden: the chat's live reads skip
-   * (and hold their last paint) so a background turn re-renders nothing.
-   */
+  prOwner: PrOwnerRef;
   active: boolean;
-  /** The entity's live doc; undefined while it loads. */
   doc:
     | (SandboxChatOwnerDoc & { title: string; sandboxBranch?: string })
     | null
     | undefined;
-  /** The branch Eva booted the sandbox on, when the entity pins one. */
   intendedBranch?: string;
   model: AIModel;
   setModel: (model: AIModel) => void;
@@ -54,25 +46,14 @@ export interface SandboxChatBinding {
   displayTraits: NonNullable<ChatModelPicker["displayTraits"]>;
   executionTraits: ModelTraitsExecutionArgs;
   onTraitsChange: (partial: Partial<StoredModelTraits>) => void;
-  /** The sticky account; null = Team, undefined while the chat loads. */
   providerAccountId: Id<"userProviderAccounts"> | null | undefined;
-  /**
-   * The owner's accounts: the chat runs on the owner's credentials whoever
-   * sends, so any viewer picks from these (as in a session chat).
-   */
   accounts: ReadonlyArray<ModelAccount>;
   resolveAccountId: (
     id: string | null,
   ) => Id<"userProviderAccounts"> | undefined;
-  /**
-   * Persists a new sticky account, then waits for the replacement daemon
-   * (the chat model's one handoff, `useChatModel`).
-   */
   switchProviderAccount: (id: Id<"userProviderAccounts"> | null) => Promise<void>;
-  /** The handoff above is in flight: the composer waits for it. */
   isSwitchingAccount: boolean;
   ports: SandboxTurnPorts;
-  /** Stops whatever turn owns the chat bubble. */
   cancel: () => Promise<null>;
 }
 
@@ -107,15 +88,6 @@ export function newSessionSettings(binding: SandboxChatBinding) {
   };
 }
 
-/** The usage chip's account name; a loading chat is not called Team. */
-export function usageAccountLabel(binding: SandboxChatBinding): string {
-  if (binding.providerAccountId === null) return "Team";
-  return (
-    binding.accounts.find((account) => account.id === binding.providerAccountId)
-      ?.label ?? "Selected account"
-  );
-}
-
 /**
  * The chat transcript and whether a turn owns it. Same rule as every chat
  * (`isChatTurnExecuting`); a task's run is a turn in its chat.
@@ -123,7 +95,6 @@ export function usageAccountLabel(binding: SandboxChatBinding): string {
 export function useSandboxChatTranscript(binding: SandboxChatBinding) {
   const { parentId } = sandboxChatKeys(binding.entity);
   const live = binding.active ? parentId : undefined;
-  // Held: a hidden session shell keeps the status it last painted.
   const status = useHeldQuery(
     api.turns.getChatStatus,
     live ? { entityId: live } : "skip",

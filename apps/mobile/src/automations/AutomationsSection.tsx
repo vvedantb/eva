@@ -1,6 +1,6 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconRobot } from "@tabler/icons-react-native";
+import { IconChevronRight, IconRobot, IconSparkles } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { EmptyState, ListDivider, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
@@ -17,9 +17,10 @@ type AutomationRow = FunctionReturnType<typeof api.automations.list>[number];
 
 /**
  * The web Automations sidebar group for one repo (`GlobalAutomationGroup`):
- * the repo's automations, each a row with the web's dot (green while it is
- * on) and its title. A tap opens it (`/automation/<id>`). Not here from the
- * web: New automation and the Automations Hub (system automations).
+ * a row to the Automations Hub (eva's built-in automations, `/automations/hub`),
+ * then the repo's automations, each a row with the web's dot (green while it
+ * is on) and its title. A tap opens it (`/automation/<id>`). New automation is
+ * the Projects tab's "+" while this section shows (`useNewAutomation`).
  */
 export function AutomationsSection() {
   return (
@@ -35,11 +36,17 @@ function AutomationList({ repoId }: { repoId: Id<"githubRepos"> }) {
   const insets = useSafeAreaInsets();
   if (automations === undefined) return <Placeholders />;
   if (automations.length === 0) {
-    return <EmptyState icon={IconRobot} title="No automations yet" description="Create one on the web. It shows up here." />;
+    return (
+      <View className="flex-1">
+        <HubRow repoId={repoId} />
+        <EmptyState icon={IconRobot} title="No automations yet" description="Create one with +, or install one from the Automations Hub." />
+      </View>
+    );
   }
   return (
     <FlatList
       data={automations}
+      ListHeaderComponent={<HubRow repoId={repoId} />}
       keyExtractor={(automation) => automation._id}
       {...LIST_WINDOW}
       ItemSeparatorComponent={ListDivider}
@@ -59,11 +66,29 @@ function AutomationListRow({ automation, repoId }: { automation: AutomationRow; 
       onPress={() => router.push({ pathname: "/automation/[automationId]", params: { automationId: automation._id, repo: repoId } })}
       className="min-h-14 flex-row items-center gap-3 px-4 py-2 active:opacity-70"
     >
-      {/* The web row dot: green while the automation is on. */}
       <View className="size-2 rounded-full" style={{ backgroundColor: automation.enabled ? theme.success : theme.mutedForeground }} />
       <Text numberOfLines={1} className="font-instrument-sans min-w-0 flex-1 text-sm" style={{ color: theme.foreground }}>
         {automation.title}
       </Text>
+    </Pressable>
+  );
+}
+
+function HubRow({ repoId }: { repoId: Id<"githubRepos"> }) {
+  const router = useRouter();
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push({ pathname: "/automations/hub", params: { repo: repoId } })}
+      className="min-h-14 flex-row items-center gap-3 px-4 py-2 active:opacity-70"
+      style={{ borderBottomWidth: 1, borderColor: theme.border }}
+    >
+      <IconSparkles size={16} color={theme.mutedForeground} />
+      <Text numberOfLines={1} className="font-instrument-sans-medium min-w-0 flex-1 text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
+        Automations Hub
+      </Text>
+      <IconChevronRight size={16} color={theme.mutedForeground} />
     </Pressable>
   );
 }

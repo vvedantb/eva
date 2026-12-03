@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import {
@@ -19,17 +17,14 @@ export function ProjectSandboxChatPanel({
 }: SandboxChatPanelProps & {
   projectId: Id<"projects">;
   projectSession: OwnedSession;
-  /** Opens a reply thread in the rail's Replies tab. */
   onThreadOpen?: (messageId: string) => void;
 }) {
   const binding = useProjectChatBinding(projectId, projectSession);
-  // The coordinator chat only: Eva's replies as bubbles (it only talks and
-  // delegates, so there are no diffs to frame).
   return (
     <SandboxChatPanel
       binding={binding}
       {...panel}
-      assistantBubbles
+      bubbleChat="coordinator"
       replyThreads
       onThreadOpen={onThreadOpen}
     />
@@ -53,6 +48,7 @@ export function useProjectChatBinding(
   return useOwnedChatBinding({
     ownedSession: projectSession,
     ownerLabel: "project",
+    prOwner: { kind: "project", projectId },
     title: project?.title,
     common: { accounts, resolveAccountId },
   });

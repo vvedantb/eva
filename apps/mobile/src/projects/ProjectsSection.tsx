@@ -1,9 +1,7 @@
-import { api } from "@eva/backend";
+import { api, type Id } from "@eva/backend";
+import { usePerAppRows } from "@eva/shared/appFilter";
 import {
-  ARCHIVE_LIST_MODES,
-  ARCHIVE_LIST_MODE_LABELS,
   PROJECT_LIST_DEFAULTS,
-  archiveCopy,
   PROJECT_SORT_FIELDS,
   PROJECT_SORT_FIELD_LABELS,
   clearedProjectFilter,
@@ -11,7 +9,6 @@ import {
   projectFilterChips,
   searchAndSortProjects,
   toggleHiddenProjectPhase,
-  type ArchiveListMode,
   type ProjectListFilters,
 } from "@eva/shared";
 import type { ProjectStage } from "@eva/shared/projectStatus";
@@ -31,102 +28,72 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
 import { ProjectRow } from "@/projects/ProjectRow";
 import { useProjectActions } from "@/projects/useProjectActions";
-import { useProjectListStatuses } from "@/projects/useProjectStatus";
 import { CardGap, FoldFooter, FoldHeader } from "@/ui/FoldHeader";
 import { FilterChipsBar } from "@/ui/FilterChipsBar";
 import { persistedIdSet } from "@/storage/persistedStore";
-import { RepoPicker, useRepoParam } from "@/ui/RepoPicker";
-import { SegmentedTabs } from "@/ui/SegmentedTabs";
+import { AppSection, appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
-/** The list's search, sort and hidden stages (the web `ProjectsClient` filters over derived stages). */
 type StageListFilters = Omit<ProjectListFilters, "hiddenPhases"> & { hiddenPhases: ProjectStage[] };
 
 const STAGE_LIST_DEFAULTS: StageListFilters = { ...PROJECT_LIST_DEFAULTS, hiddenPhases: [] };
 
-/** The stage groups (To Do, In Progress…) folded away from their default (open with projects), kept on the device. */
 const toggledProjectPhases = persistedIdSet("projectPhasesToggled");
 
-type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
+type ProjectStatusRow = FunctionReturnType<typeof api.projects.listStatusesForRepo>[number];
+type ProjectListRow = FunctionReturnType<typeof api.projects.list>[number];
 
-/** The Projects repo (`useRepoParam`), and the new-project screen on it. */
+/** The new-project screen, on the app the filter picked (else the screen's own pick), as the web "New Project". */
 export function useProjectRepo() {
   const router = useRouter();
-  const { repos, repo, setRepo } = useRepoParam();
+  const { selected } = useAppFilter();
   return {
-    repos,
-    repo,
-    setRepo,
-    /** The new-project screen, on this repo. */
-    openNew: () => router.push(repo ? { pathname: "/project/new", params: { repoId: repo._id } } : "/project/new"),
+    openNew: () => router.push(selected ? { pathname: "/project/new", params: { repoId: selected._id } } : "/project/new"),
   };
 }
 
 /**
- * The web Projects list view at phone width, for one repo: the repo picker,
+ * The web Projects list view at phone width, for one app or all (the app
+ * filter, as the web; the per-app lists join, and on "All apps" each card
+ * names its app): the app picker,
  * the toolbar (search and the Options sheet: sort and stages, the web
  * `ProjectsClient` toolbar) and its "Filtered by" chips, then a collapsible
  * section per shown derived stage (`projectStatus`: To Do, In Progress,
  * Done; icon, label, count; `listStatusesForRepo`), each with its
  * project cards or "No projects". Sections with projects start open, as the
  * web. A long press on a card opens the web project menu as a sheet
- * (`useProjectActions`). An Active / Archived switch, as the sessions list,
- * shows the archived projects (`projects.listArchived`) instead. A `SectionList`, as a repo's projects have no cap.
+ * (`useProjectActions`). No archived view, as the web (#1637). A `SectionList`, as a repo's projects have no cap.
  * Not here from the web: the kanban and timeline views, select mode and its
  * bulk bar.
  */
 export function ProjectsSection() {
-  const { repos, repo, setRepo } = useProjectRepo();
-  if (repos === undefined) return <ProjectPlaceholders />;
-  if (!repo) {
-    return <EmptyState icon={IconLayoutKanban} title="No repos" description="Connect a repo on the web. It shows up here." />;
-  }
   return (
-    <View className="flex-1">
-      <View className="px-4">
-        <RepoPicker repos={repos} value={repo} onChange={setRepo} />
-      </View>
-      {/* Keyed on the repo: its search, filters and open sections start fresh. */}
-      <ProjectList key={repo._id} repo={repo} />
-    </View>
+    <AppSection icon={IconLayoutKanban} placeholder={<ProjectPlaceholders />}>
+      {(filter) => <ProjectList repos={filter.repos ?? []} repoIds={appIds(filter.apps)} appOf={filter.showApp ? filter.appOf : undefined} />}
+    </AppSection>
   );
 }
 
-/** The list query for each mode, as the sessions list. */
-const PROJECT_LIST_QUERIES = {
-  active: api.projects.list,
-  archived: api.projects.listArchived,
-};
-
-const MODE_OPTIONS = ARCHIVE_LIST_MODES.map((value) => ({ value, label: ARCHIVE_LIST_MODE_LABELS[value] }));
-
-function ProjectList({ repo }: { repo: Repo }) {
-  // Not persisted: the list opens on Active each time, as the sessions list.
-  const [mode, setMode] = useState<ArchiveListMode>("active");
-  return (
-    <View className="flex-1">
-      <View className="px-4 pb-2">
-        <SegmentedTabs value={mode} options={MODE_OPTIONS} onChange={setMode} />
-      </View>
-      {/* Keyed on the mode: its search, filters and open sections start fresh. */}
-      <ProjectModeList key={mode} repo={repo} mode={mode} />
-    </View>
-  );
-}
-
-function ProjectModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }) {
+function ProjectList({
+  repos,
+  repoIds,
+  appOf,
+}: {
+  repos: App[];
+  repoIds: Id<"githubRepos">[];
+  appOf?: (repoId: string) => App | undefined;
+}) {
   const { openNew } = useProjectRepo();
   const scheme = useScheme();
-  const projects = useQuery(PROJECT_LIST_QUERIES[mode], { repoId: repo._id });
-  // Each project's stage is derived from its child tasks, never stored.
-  const statuses = useProjectListStatuses(repo._id, mode === "archived");
+  const projects = usePerAppRows<ProjectListRow>(api.projects.list, "projects", repoIds);
+  const statusRows = usePerAppRows<ProjectStatusRow>(api.projects.listStatusesForRepo, "project-statuses", repoIds);
+  const statuses = statusRows === undefined ? undefined : new Map(statusRows.map((row) => [String(row.projectId), row]));
   const stageOf = (projectId: string): ProjectStage => statuses?.get(projectId)?.stage ?? "todo";
   const users = useQuery(api.users.listAll, {});
   const [filters, setFilters] = useState<StageListFilters>(STAGE_LIST_DEFAULTS);
-  // Columns the user folded or unfolded: as the web, a column starts open when it has projects.
   const [toggled, toggle] = toggledProjectPhases.useSet("all");
-  const actions = useProjectActions({ repo, users });
+  const actions = useProjectActions({ repos, users });
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
 
@@ -137,9 +104,6 @@ function ProjectModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }) 
     filters,
   );
 
-  if (projects.length === 0 && mode === "archived") {
-    return <EmptyState icon={IconLayoutKanban} title={archiveCopy("project").emptyArchived} />;
-  }
   if (projects.length === 0) {
     return (
       <EmptyState
@@ -173,7 +137,6 @@ function ProjectModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }) 
         <EmptyState
           icon={IconLayoutKanban}
           title="No matching projects"
-          description="Try clearing filters to see all projects."
           action={
             <Button
               size="sm"
@@ -216,11 +179,11 @@ function ProjectModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }) 
               project={project}
               status={statuses?.get(project._id)}
               users={users}
+              app={appOf?.(project.repoId)}
               onLongPress={() => actions.openSheet(project)}
             />
           )}
           renderSectionFooter={({ section }) => <FoldFooter open={section.open} count={section.count} empty="No projects" />}
-          // Web: the list `p-3 pt-0`.
           contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: tabBarReserve(largerText, insets.bottom) }}
         />
       )}
@@ -229,7 +192,6 @@ function ProjectModeList({ repo, mode }: { repo: Repo; mode: ArchiveListMode }) 
   );
 }
 
-/** While the projects load: cards shaped as `ProjectRow` (title over preview, then the bar), 8 apart, on the list's `px-3`. */
 function ProjectPlaceholders() {
   const card = EVA_THEME[useScheme()].card;
   return (
@@ -248,14 +210,6 @@ function ProjectPlaceholders() {
 
 type Page = "root" | "sort" | "phases";
 
-/**
- * The web Projects toolbar at phone width: the search field ("Search
- * projects...") and the Options menu as a bottom sheet with a page per web
- * submenu: Sort (field, then direction) and Phases, then "Clear all filters"
- * when a filter is on. A sort pick closes the sheet, as the web menu
- * closes; a phase toggle keeps it open, and the last shown phase stays.
- * "+ New Project" is the header's "+".
- */
 function ProjectsToolbar({
   filters,
   onChange,
@@ -338,7 +292,6 @@ function ProjectsToolbar({
           returnKeyType="search"
         />
       </View>
-      {/* The web `secondary` Options button, icon only below `sm`: 40 high, reaching 44 with its slop. */}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="View options"

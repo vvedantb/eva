@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import type { Icon } from "@tabler/icons-react";
 import { IconExternalLink, IconFileText } from "@tabler/icons-react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { DUR, EASE, cueTransition } from "../../../_components/motion";
 import { BEE, BEE_SPRING } from "./BeeIsland";
 
@@ -97,7 +97,6 @@ export function SourceChip({
   domain,
 }: {
   label: string;
-  /** The website, for its favicon. Omit for one of your notes. */
   domain?: string;
 }) {
   return (

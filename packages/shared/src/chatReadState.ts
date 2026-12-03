@@ -2,13 +2,10 @@ import { api } from "@eva/backend";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
+import { groupChatFeedback, type FeedbackSentiment } from "./chatFeedback";
+import dayjs from "./utils/dayjs";
 import { isOtherUserChatMessage, type ChatUserAttribution } from "./teammateMessages";
 
-// The open chat's read state, web and phone: it marks the chat read while it
-// is on screen, and remembers where unseen replies began for the "NEW" divider.
-// A subpath (`@eva/shared/chatReadState`), not the root: it is React.
-
-/** How often an on-screen chat reports presence; well under the 30-minute away recap. */
 const VISIT_HEARTBEAT_MS = 5 * 60 * 1000;
 
 /** A chat whose read state is kept (a session chat, task or project). */
@@ -42,12 +39,8 @@ export function useChatReadState({
   const markRead = useMutation(api.chatReads.markRead);
   const touchVisit = useMutation(api.chatReads.touchVisit);
 
-  // State, not a ref: the anchor drives render (the divider must appear once
-  // it is captured). Adjusted during render, React's "store information from
-  // previous renders" pattern, so no effect and no extra commit.
   const [captured, setCaptured] = useState<{ parentId: ChatReadParentId; anchor: number | undefined } | null>(null);
   if (!isActive) {
-    // Leaving (hidden tab, cached shell, another screen) drops the anchor, so the return gets a fresh one.
     if (captured !== null) setCaptured(null);
   } else if (read !== undefined && (captured === null || captured.parentId !== parentId)) {
     setCaptured({ parentId, anchor: read.hasUnread ? (read.lastReadAt ?? 0) : undefined });
@@ -63,12 +56,9 @@ export function useChatReadState({
   useEffect(() => {
     if (!isActive || parentId === undefined) return;
     void markRead({ parentId, opened: true });
-    // Present while on screen, and once on leaving: the next recap measures
-    // the absence from here, not from the open.
     const timer = setInterval(() => touchVisit({ parentId }).catch(() => undefined), VISIT_HEARTBEAT_MS);
     return () => {
       clearInterval(timer);
-      // Best effort: signing out or closing the app can drop it.
       touchVisit({ parentId }).catch(() => undefined);
     };
   }, [parentId, isActive, markRead, touchVisit]);
@@ -103,7 +93,6 @@ export function useThreadReadState({
   const state = useQuery(api.threads.readState, { rootId });
   const markRead = useMutation(api.threads.markRead);
 
-  // Adjusted during render, as `useChatReadState`: no effect, no extra commit.
   const [captured, setCaptured] = useState<{ rootId: string; anchor: number | undefined } | null>(null);
   if (!active) {
     if (captured !== null) setCaptured(null);
@@ -112,8 +101,6 @@ export function useThreadReadState({
   }
 
   const hasUnread = (state?.unread ?? 0) > 0;
-  // Mark only once the state has loaded: the "New" line is captured from it
-  // above, and marking first would leave nothing unread to place it at.
   const loaded = state !== undefined;
   /* eslint-disable no-effect/no-event-handler --
      The triggers are the thread coming on screen (web panel and tab, phone
@@ -166,24 +153,51 @@ export function useChatRecap({
   active: boolean;
   messages: ReadonlyArray<{ timestamp: number } & ChatUserAttribution>;
   currentUserId: string | undefined;
-}): { recap: { kind: "away" | "full"; text: string | undefined } | null; dismiss: () => void } {
+}): {
+  recap: {
+    kind: "away" | "full";
+    since: number;
+    text: string | undefined;
+    rating: { sentiment: FeedbackSentiment; comment: string | undefined } | undefined;
+  } | null;
+  dismiss: () => void;
+  rate: (sentiment: FeedbackSentiment | null, comment?: string) => Promise<null>;
+} {
   const row = useQuery(api.chatRecaps.forChat, active && parentId !== undefined ? { parentId } : "skip");
   const dismissRecap = useMutation(api.chatRecaps.dismiss);
+  const rateRecap = useMutation(api.feedback.rateRecap);
+  const feedbackRows = useQuery(api.feedback.listForChat, active && parentId !== undefined ? { parentId } : "skip");
   const answered =
     row != null &&
     messages.some(
       (message) =>
         message.role === "user" && message.timestamp > row.createdAt && !isOtherUserChatMessage(message, currentUserId),
     );
-  const recap = row == null || answered ? null : { kind: row.kind, text: row.text };
+  const mine = row ? groupChatFeedback(feedbackRows ?? [], currentUserId).mineByRecapId.get(row._id) : undefined;
+  const recap =
+    row == null || answered
+      ? null
+      : {
+          kind: row.kind,
+          since: row.since,
+          text: row.text,
+          rating: mine ? { sentiment: mine.sentiment, comment: mine.comment } : undefined,
+        };
   const dismiss = () => {
     if (row) void dismissRecap({ recapId: row._id });
   };
-  return { recap, dismiss };
+  const rate = async (sentiment: FeedbackSentiment | null, comment?: string): Promise<null> => {
+    if (row) await rateRecap({ recapId: row._id, sentiment, ...(comment !== undefined ? { comment } : {}) });
+    return null;
+  };
+  return { recap, dismiss, rate };
 }
 
-/** The recap card's title for each kind. */
-export const RECAP_TITLE: Record<"away" | "full", string> = {
-  away: "Since you've been gone",
-  full: "Recap",
-};
+/**
+ * The recap card's title. An "away" recap says when the absence began
+ * ("Since you left 3 hours ago", "Since you left a week ago"); `since` is the
+ * last time the user saw the chat.
+ */
+export function recapTitle(kind: "away" | "full", since: number): string {
+  return kind === "away" ? `Since you left ${dayjs(since).fromNow()}` : "Recap";
+}

@@ -1,18 +1,13 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
 import { IconCheck } from "@tabler/icons-react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
-import { tokenTransition } from "@vvedantb/ui";
+import { cn, tokenTransition } from "@vvedantb/ui";
 import type { LandingFeature } from "./landingContent";
 import { LANDING_PREVIEWS } from "./previews";
 
 interface ShowcaseState {
   index: number;
-  /** Cleared for good once the visitor picks a tab themselves. */
   auto: boolean;
-  /** Whether the showcase is on screen — timers should not run out of sight. */
   visible: boolean;
 }
 
@@ -47,8 +42,6 @@ export function LandingShowcase({
   const autoRunning = tab.auto && tab.visible;
   const { Demo, seconds } = LANDING_PREVIEWS[active.preview];
 
-  // Stable for the stage's sake (a new callback restarts its script), so the
-  // auto/visible check reads current state instead of closing over it.
   const advance = () => {
     setTab((current) =>
       current.auto && current.visible
@@ -59,7 +52,7 @@ export function LandingShowcase({
 
   return (
     <m.div
-      className="mt-14 rounded-surface bg-muted/50 p-2 sm:p-3"
+      className="mt-14 rounded-surface bg-surface-secondary/50 p-2 sm:p-3"
       viewport={{ amount: 0.25 }}
       onViewportEnter={() => {
         setTab((current) =>
@@ -157,11 +150,6 @@ export function LandingShowcase({
   );
 }
 
-/**
- * The active tab's underline. While the showcase is cycling it fills over the
- * demo's length; otherwise it is a plain marker. They are separate branches
- * because remounting is what restarts the fill.
- */
 function TabUnderline({
   countdownKey,
   running,
@@ -192,7 +180,6 @@ function TabUnderline({
   );
 }
 
-/** Fades new panel content in on tab change. Keyed, so it replays each swap. */
 function SwapIn({
   swapKey,
   className,

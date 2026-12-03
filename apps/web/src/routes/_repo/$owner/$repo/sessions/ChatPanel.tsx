@@ -2,7 +2,6 @@ import { api, type Doc } from "@eva/backend";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { toast } from "@vvedantb/ui";
-import { MAX_PARALLEL_CHATS } from "@eva/shared";
 import { proposedPlanForMessage } from "@eva/shared/proposedPlan";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
@@ -13,61 +12,35 @@ import { newSessionSettings } from "@/lib/components/chat/sandboxChatBinding";
 import { BackgroundProcessesChip } from "./_components/BackgroundProcessesChip";
 import { PublishRecoveryBanner } from "./_components/PublishRecoveryBanner";
 import { ProposedPlanCard } from "./_components/ProposedPlanCard";
-import {
-  SessionChatFrame,
-  type ChatTurnStatus,
-} from "./_components/SessionChatFrame";
+import { SessionChatFrame } from "./_components/SessionChatFrame";
 import { useSessionPlanImplementation } from "./_components/useSessionPlanImplementation";
 import { useSessionPlanDocument } from "./_components/useSessionPlanDocument";
 import { useSessionChatBinding } from "./_components/useSessionChatBinding";
 
 interface ChatPanelProps {
-  /** The session row; the header "…" menu reads its fields. */
   session: Doc<"sessions">;
-  /** The chat tab this panel shows; the transcript, turn and model are its own. */
   chat: Doc<"sessionChats">;
-  /** Every live chat of the session, for the tab strip. */
-  chats: Doc<"sessionChats">[];
-  /** Open turns across the session's chats (tab dots + the slot-wait caption). */
-  chatStatuses: ChatTurnStatus[];
-  onSelectChat: (chat: Doc<"sessionChats">) => void;
-  onCreateChat: () => void;
-  isCreatingChat: boolean;
   sandboxStartupActivity?: string;
   isSandboxActive: boolean;
   isSandboxToggling: boolean;
-  /** True while status is stopping / stop mutation in flight — not a start. */
   isSandboxStopping: boolean;
   onSandboxToggle: (action: "start" | "stop") => void;
-  /** Archived: hides the composer and shows the read-only banner. */
   isArchived: boolean;
-  /** Opens a file (by full sandbox path) in the File Viewer tab. */
   onOpenFile?: (path: string) => void;
-  /** Opens the Diffs tab; optional repo-relative path scrolls to that file. */
   onViewDiff?: (repoRelativePath?: string) => void;
-  /** Opens the Agents sandbox tab (used by the sub-agent CTA row in the chat). */
   onOpenAgentsTab?: () => void;
-  /**
-   * False while this session shell is cached-hidden. Skips chat-local
-   * subscriptions that would otherwise keep a background turn warm.
-   */
   isRouteActive: boolean;
 }
 
 /**
- * A session chat tab: the shared sandbox chat (`SandboxChatPanel`) on a
- * session binding, plus what only a session has — its header, chat tabs,
+ * A session's chat: the shared sandbox chat (`SandboxChatPanel`) on a
+ * session binding, plus what only a session has — its header,
  * read-only banner, proposed plans, fork, checkpoints, publish recovery and
  * background processes.
  */
 export function ChatPanel({
   session,
   chat,
-  chats,
-  chatStatuses,
-  onSelectChat,
-  onCreateChat,
-  isCreatingChat,
   sandboxStartupActivity,
   isSandboxActive,
   isSandboxToggling,
@@ -82,7 +55,7 @@ export function ChatPanel({
   const { repo, basePath } = useRepo();
   const sessionId = session._id;
   const navigate = useNavigate();
-  const createSession = useMutation(api.sessions.create);
+  const createSession = useMutation(api.chats.start);
   const simpleView = useSimpleView();
   const binding = useSessionChatBinding({ session, chat, isRouteActive });
 
@@ -96,7 +69,7 @@ export function ChatPanel({
       const { numId } = await createSession({
         repoId: repo._id,
         title: input.title,
-        message: input.prompt,
+        prompt: input.prompt,
         ...settings,
       });
       await navigate({
@@ -124,8 +97,6 @@ export function ChatPanel({
     isSavingDoc,
   } = useSessionPlanDocument(sessionId);
   const capturedPlans = proposedPlans ?? [];
-  const runningChatCount = new Set(chatStatuses.map((status) => status.chatId))
-    .size;
 
   return (
     <SandboxChatPanel
@@ -143,15 +114,9 @@ export function ChatPanel({
       turnCheckpoint={isArchived ? undefined : { sessionId, repoId: repo._id }}
       frame={(body, state) => (
         <SessionChatFrame
-          binding={binding}
           session={session}
           chatId={chat._id}
           state={state}
-          chats={chats}
-          chatStatuses={chatStatuses}
-          onSelectChat={onSelectChat}
-          onCreateChat={onCreateChat}
-          isCreatingChat={isCreatingChat}
           isSandboxActive={isSandboxActive}
           isSandboxToggling={isSandboxToggling}
           onSandboxToggle={onSandboxToggle}
@@ -177,19 +142,7 @@ export function ChatPanel({
           />
         )
       }
-      // Queued on this chat while the session's run slots are all taken: the
-      // server parked the send instead of starting it (see `startExecute`).
-      transcriptTail={(state) =>
-        !state.isExecuting &&
-        state.queuedCount > 0 &&
-        runningChatCount >= MAX_PARALLEL_CHATS
-          ? `Waiting for a free slot — ${runningChatCount} of ${MAX_PARALLEL_CHATS} chats in this session are running.`
-          : undefined
-      }
       afterMessage={(messageId, state) => {
-        // Only plans captured on a message render in the transcript, so a
-        // plan stays where it was proposed. Unanchored plan content (Edit,
-        // update_plan, a seeded implementation session) lives in the Plan tab.
         const plan = proposedPlanForMessage(capturedPlans, messageId);
         if (!plan) return null;
         const canImplement = !isArchived && plan.implementedAt === undefined;

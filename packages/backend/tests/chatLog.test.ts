@@ -11,12 +11,6 @@ import { recordTurnChange } from "../convex/chatLog";
 import { buildEditPrompt } from "../convex/_sessions/prompts";
 import { modules } from "./_helpers/convexModules";
 
-/**
- * The chat Log: append-only entries per session / quick task / project,
- * written by the agent (log_entry), the user (Add note) and Eva itself
- * (answered questions, turn commits).
- */
-
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|chat-log";
 const STRANGER_CLERK_ID = "clerk|chat-log-stranger";
@@ -348,9 +342,6 @@ describe("chat log", () => {
           sessionId: f.sessionId,
           repoId: session.repoId,
           userId: session.userId,
-          title: "Chat 2",
-          number: 2,
-          isMain: false,
         });
         const messageId = await ctx.db.insert("messages", {
           parentId: chatId,

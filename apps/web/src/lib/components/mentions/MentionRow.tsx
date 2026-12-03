@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { UserInitials } from "@eva/shared/user-initials";
 import type { AIProvider, Id } from "@eva/backend";
@@ -39,11 +37,6 @@ export function MentionKindIcon({
   }
 }
 
-/**
- * Badges that name an AI provider get its mark, so a Claude-provided skill is
- * recognisable before the word is read. Badges naming anything else (Eva,
- * Person) are text-only.
- */
 function BadgeLogo({
   provider,
 }: {
@@ -60,16 +53,12 @@ function previewOneLine(text: string, maxLength = 72): string {
 }
 
 export interface MentionRowProps {
-  /** The character that inserts this entry, shown before the label. */
   prefix: "@" | "/";
   label: string;
   description?: string;
-  /** Source badge (e.g. Eva, Claude, Person). Suppressed when an icon is shown. */
   badge?: string;
   provider?: AIProvider;
-  /** Data entity kind — renders a leading icon instead of the kind badge. */
   kind?: MentionKind;
-  /** Set for teammates, whose avatar replaces the icon. */
   personUserId?: Id<"users">;
 }
 
@@ -87,16 +76,11 @@ export function MentionRow({
   personUserId,
 }: MentionRowProps): ReactNode {
   const detail = description ? previewOneLine(description) : null;
-  // The kind icon takes the trailing slot the kind badge used to occupy, so
-  // every label starts in the same column (a leading icon would indent data
-  // rows past skill rows) and the type marker stays in one consistent place.
-  // Only a teammate's avatar leads, because it identifies the person rather
-  // than naming a type.
   const trailing =
     kind !== undefined ? (
       <MentionKindIcon kind={kind} />
     ) : badge !== undefined ? (
-      <span className="flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground">
+      <span className="flex shrink-0 items-center gap-1 rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground">
         <BadgeLogo provider={provider} />
         {badge}
       </span>

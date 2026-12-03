@@ -9,29 +9,79 @@ import {
   closeSwipeRows,
   EmptyState,
   ListDivider,
+  Pager,
+  PillTabs,
   SkeletonList,
   SkeletonRow,
 } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { SectionList, View } from "react-native";
+import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { InboxRowItem, type InboxRepo, type InboxRow } from "@/inbox/InboxRowItem";
+import { TodaySection, useMarkStandupsRead } from "@/today/TodaySection";
+import { AveButton } from "@/ave/AveButton";
+import { SettingsButton } from "@/ui/SettingsButton";
 import { TabScreen } from "@/ui/TabScreen";
+import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
+type Section = "inbox" | "today";
+
+const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
+  { id: "inbox", label: "Inbox" },
+  { id: "today", label: "Today" },
+];
+
 /**
- * The web Inbox at phone width: one list, grouped by how urgent it is
- * (`@eva/shared/inbox`): Holding up work, Waiting on you, New since you
- * looked, with sticky labels and counts. A tap opens the chat; a swipe left
- * is Done, with Undo in the toast. A `SectionList`: only rows near the view
- * are drawn.
+ * The Inbox tab: the Inbox and Today (always there, as the web rail's Today;
+ * its off state turns the Daily standup on), switched by pills under the
+ * title (`?section=`) or a sideways swipe (`Pager`), as the other tabs. The
+ * gear opens Settings.
+ * The Inbox page is the web Inbox at phone width: one list grouped by urgency
+ * (`@eva/shared/inbox`), a tap opens the chat, a swipe left is Done with Undo.
  */
 export default function InboxScreen() {
-  // History: the whole notification feed, read and Done ones too (the web `?history=true`).
+  const router = useRouter();
+  const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
+  const sections = SECTIONS;
+  const lastSection = lastTabSection.useValue("inbox");
+  const index = sectionIndex(sections, sectionParam ?? lastSection ?? undefined);
+  const showSection = (next: string | undefined) => {
+    if (next) lastTabSection.set("inbox", next);
+    router.setParams({ section: next });
+  };
+  const section = sections[index] ?? { id: "inbox", label: "Inbox" };
+  useMarkStandupsRead(section.id === "today");
+  const progress = useSharedValue(index);
+  return (
+    <TabScreen>
+      <PageHeader title={section.label} action={
+          <View className="flex-row items-center gap-2">
+            <AveButton />
+            <SettingsButton />
+          </View>
+        } />
+      <View className="px-4 pb-2">
+        <PillTabs options={sections} value={section.id} onChange={showSection} progress={progress} />
+      </View>
+      <Pager
+        index={index}
+        count={sections.length}
+        progress={progress}
+        onIndexChange={(next) => showSection(sections[next]?.id)}
+        renderPage={(page) => (sections[page]?.id === "today" ? <TodaySection /> : <InboxSection />)}
+      />
+    </TabScreen>
+  );
+}
+
+function InboxSection() {
   const [history, setHistory] = useState(false);
   const inboxRows = useQuery(api.inbox.list, history ? "skip" : {});
   const feed = useQuery(api.notifications.list, history ? { history: true } : "skip");
@@ -48,7 +98,6 @@ export default function InboxScreen() {
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
 
-  // The web `useInboxDone`: a chat leaves until something newer happens; a notification is archived.
   const done = async (row: InboxRow): Promise<void> => {
     const target = inboxDoneTarget(row);
     if (!target) return;
@@ -73,7 +122,6 @@ export default function InboxScreen() {
   };
 
   const historyToggle = (
-    // Sticky footer: under the list, above the tab bar, so it stays put on scroll.
     <View
       className="items-start px-2 pt-2"
       style={{
@@ -101,8 +149,7 @@ export default function InboxScreen() {
   );
 
   return (
-    <TabScreen>
-      <PageHeader title="Inbox" />
+    <View className="flex-1">
       {rows === undefined ? (
         <SkeletonList
           label="Loading inbox"
@@ -139,11 +186,10 @@ export default function InboxScreen() {
               onDone={done}
             />
           )}
-          // A scroll closes a row swiped open.
           onScrollBeginDrag={closeSwipeRows}
         />
       )}
       {rows === undefined ? null : historyToggle}
-    </TabScreen>
+    </View>
   );
 }

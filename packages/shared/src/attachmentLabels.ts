@@ -1,10 +1,3 @@
-/**
- * How a user-attached file is named and drawn, for every surface that shows
- * one (the web composer, chat, quick tasks and task detail, and the phone
- * chat). Stored attachments are only storage ids, so once uploaded the
- * original filename is gone and the content type is the fallback.
- */
-
 /** The file name's extension, lower case with its dot (`.md`), or "". */
 export function filenameExtension(name: string): string {
   const lower = name.toLowerCase();
@@ -32,7 +25,7 @@ export function isImageContentType(
  * and spec text files (Claude Design HTML exports, Markdown and text specs).
  */
 export const MAX_CHAT_ATTACHMENTS = 5;
-export const MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 const SESSION_TEXT_EXTENSIONS: readonly string[] = [".html", ".htm", ".md", ".txt"];
 
@@ -138,6 +131,7 @@ export function labelForAttachment(
 export type ResolvedMediaEntry = {
   url: string | null;
   contentType: string | null;
+  name?: string | null;
 };
 
 /**
@@ -161,21 +155,40 @@ export function messageAttachments(message: {
   );
 }
 
+/** An agent capture ready to draw: its URL and caption. */
+export type AgentMediaItem = { url: string; caption: string | null };
+
+/**
+ * A capture's caption from its sandbox file name: `empty-box-page.png` →
+ * "Empty box page". Null when there is no name or nothing readable remains.
+ */
+export function mediaCaption(name: string | null | undefined): string | null {
+  if (!name) return null;
+  const words = name
+    .replace(/\.[^.]+$/, "")
+    .replace(/[-_]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+  if (!words) return null;
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /**
  * An agent's captures split the one way Eva draws them: videos as players,
- * everything else as images in one gallery. Captures whose blob is gone are
+ * everything else as images in one carousel. Captures whose blob is gone are
  * left out.
  */
 export function splitAgentMedia(entries: readonly ResolvedMediaEntry[]): {
-  videos: string[];
-  images: string[];
+  videos: AgentMediaItem[];
+  images: AgentMediaItem[];
 } {
-  const videos: string[] = [];
-  const images: string[] = [];
+  const videos: AgentMediaItem[] = [];
+  const images: AgentMediaItem[] = [];
   for (const entry of entries) {
     if (!entry.url) continue;
-    if (entry.contentType?.startsWith("video/")) videos.push(entry.url);
-    else images.push(entry.url);
+    const item = { url: entry.url, caption: mediaCaption(entry.name) };
+    if (entry.contentType?.startsWith("video/")) videos.push(item);
+    else images.push(item);
   }
   return { videos, images };
 }

@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { workflow } from "./workflowManager";
-import { aiModelValidator } from "./validators";
+import { aiModelValidator, reasoningLevelValidator } from "./validators";
 import { buildPrBody } from "./prBody";
 import {
   buildAutomationPrompt,
@@ -25,13 +25,20 @@ export const automationExecutionWorkflow = workflow.define({
     description: v.string(),
     title: v.string(),
     model: aiModelValidator,
+    providerAccountId: v.optional(v.id("userProviderAccounts")),
+    reasoningLevel: v.optional(reasoningLevelValidator),
+    thinkingEnabled: v.optional(v.boolean()),
+    use1mContext: v.optional(v.boolean()),
+    fastMode: v.optional(v.boolean()),
     rootDirectory: v.string(),
     userId: v.id("users"),
     readOnly: v.optional(v.boolean()),
     actionsEnabled: v.optional(v.boolean()),
+    prBranch: v.optional(v.string()),
   },
   handler: async (step, args): Promise<void> => {
     const isReadOnly = args.readOnly === true;
+    const workBranch = args.prBranch ?? args.branchName;
     const isActionable = isReadOnly && args.actionsEnabled === true;
     const saveError = async (error: string) => {
       await step.runMutation(internal.automations.updateRunStatus, {
@@ -68,12 +75,10 @@ export const automationExecutionWorkflow = workflow.define({
           : buildAutomationPrompt(
               args.title,
               args.description,
-              args.branchName,
+              workBranch,
               args.rootDirectory,
             );
 
-      // Shared automations live on the monorepo root; Vercel credentials live
-      // on app rows, so the sandbox runs on `sandboxRepoId`.
       await runOneShotAgent(step, {
         ownerId: args.runId,
         userId: args.userId,
@@ -86,9 +91,9 @@ export const automationExecutionWorkflow = workflow.define({
         sandbox: {
           kind: "ephemeral",
           baseBranch: data.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
-          branchName: isReadOnly ? undefined : args.branchName,
+          branchName:
+            args.prBranch ?? (isReadOnly ? undefined : args.branchName),
           createRetry: { maxAttempts: 1, initialBackoffMs: 2000, base: 2 },
-          // Ephemeral agent runs only need checkout + Claude; skip repo setup daemons.
           skipStartupCommands: true,
         },
         streamingEntityId: automationRunStreamingEntityId(args.runId),
@@ -99,10 +104,14 @@ export const automationExecutionWorkflow = workflow.define({
             : "Read,Write,Edit,Bash,Glob,Grep",
           runId: String(args.runId),
           requireTaskCommit: !isReadOnly,
+          providerAccountId: args.providerAccountId,
+          reasoningLevel: args.reasoningLevel,
+          thinkingEnabled: args.thinkingEnabled,
+          use1mContext: args.use1mContext,
+          fastMode: args.fastMode,
         },
         prompt,
         onSandboxReady: async (sandboxId) => {
-          // Recorded so a cancel before launch can still delete it.
           await step.runMutation(internal.automations.updateRunStatus, {
             runId: args.runId,
             status: "running",
@@ -120,12 +129,28 @@ export const automationExecutionWorkflow = workflow.define({
                 repoOwner: data.repoOwner,
                 repoName: data.repoName,
                 repoId: data.sandboxRepoId,
-                branchName: args.branchName,
+                branchName: workBranch,
               },
             );
 
-            // No commits pushed (ahead-of-remote gate) → no diff, no PR to open.
-            if (pushResult.pushed) {
+            if (pushResult.pushed && args.prBranch !== undefined) {
+              try {
+                const pushedSha = await step.runAction(
+                  internal.sandbox.readSandboxHead,
+                  { sandboxId, repoId: data.sandboxRepoId },
+                );
+                await step.runMutation(
+                  internal._automations.triggers.recordPushedSha,
+                  { runId: args.runId, pushedSha },
+                );
+              } catch (error) {
+                console.error(
+                  `[automations] could not record pushed head runId=${args.runId}`,
+                  error,
+                );
+              }
+            }
+            if (pushResult.pushed && args.prBranch === undefined) {
               prUrl = await step.runAction(
                 internal.taskWorkflowActions.createPullRequest,
                 {

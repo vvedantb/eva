@@ -1,8 +1,6 @@
-"use client";
-
 import type { ReactNode } from "react";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { IconArrowNarrowRight, IconArrowUpRight } from "@tabler/icons-react";
 import { headerBlocker } from "@eva/shared";
 import { PrHeaderActions } from "./PrHeaderActions";
@@ -33,7 +31,6 @@ export function ReviewHeader({
   overview: PrOverview;
   refreshing: boolean;
   onRefresh: () => void;
-  /** Re-reads the overview after an action changed the pull request on GitHub. */
   onChanged: () => void;
   nav: ReactNode;
 }) {

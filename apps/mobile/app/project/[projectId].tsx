@@ -20,8 +20,9 @@ import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
 import { HeaderMoreButton } from "@/ui/HeaderRail";
 import { ArchivedBar } from "@/ui/ArchivedBar";
+import { ProjectReplies } from "@/projects/ProjectReplies";
 
-type Tab = "overview" | "coordinator" | "documents";
+type Tab = "overview" | "coordinator" | "documents" | "replies";
 
 /**
  * One project, as the web project page (`ProjectDetailClient`) on a phone:
@@ -45,8 +46,6 @@ export default function ProjectScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ projectId: string; repo?: string; tab?: string }>();
   const leave = () => goBackOrReplace(router, "/projects");
-  // Route params are strings: the repo and the project resolve through the
-  // lists that hold them, so their ids keep their table types.
   const repos = useQuery(api.githubRepos.list, {});
   const repo = repos?.find((candidate) => candidate._id === params.repo);
   const projects = useQuery(api.projects.list, repo ? { repoId: repo._id } : "skip");
@@ -58,10 +57,9 @@ export default function ProjectScreen() {
   const listed = live ?? archivedProjects?.find((candidate) => candidate._id === params.projectId);
   const project = useQuery(api.projects.get, listed ? { id: listed._id } : "skip");
   const users = useQuery(api.users.listAll, {});
-  const tab: Tab = params.tab === "overview" || params.tab === "documents" ? params.tab : "coordinator";
-  // The web page's sandbox actions, leading the "…" sheet.
+  const tab: Tab = params.tab === "overview" || params.tab === "documents" || params.tab === "replies" ? params.tab : "coordinator";
   const git = useProjectGitActions(project);
-  const actions = useProjectActions({ repo: repo ?? EMPTY_REPO, users, onArchived: leave, extraRows: git.rows });
+  const actions = useProjectActions({ repos: repo ? [repo] : [], users, onArchived: leave, extraRows: git.rows });
 
   const loading =
     repos === undefined ||
@@ -75,7 +73,6 @@ export default function ProjectScreen() {
         {loading ? (
           <CenteredSpinner label="Loading project" />
         ) : (
-          // The web `EntityNotFound` for a project.
           <EmptyState icon={IconLayoutKanban} title="Project not found" description="It does not exist, or you no longer have access." />
         )}
       </Screen>
@@ -87,7 +84,6 @@ export default function ProjectScreen() {
       title={project.title}
       onBack={leave}
       headerRight={
-        // The web header "…" (`ProjectDetailHeaderActions`).
         <HeaderMoreButton label="More" onPress={() => actions.openSheet(project)} />
       }
     >
@@ -99,6 +95,7 @@ export default function ProjectScreen() {
             { value: "overview", label: "Project" },
             { value: "coordinator", label: "Sandbox" },
             { value: "documents", label: "Documents" },
+            { value: "replies", label: "Replies" },
           ]}
           onChange={(next) => router.setParams({ tab: next })}
         />
@@ -119,7 +116,6 @@ export default function ProjectScreen() {
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 
-/** The open tab, over the project's child tasks and their derived status (`useProjectTaskStatus`). */
 function ProjectTab({
   tab,
   project,
@@ -135,6 +131,7 @@ function ProjectTab({
   if (tab === "overview") {
     return <ProjectOverview project={project} repo={repo} users={users} status={status} />;
   }
+  if (tab === "replies") return <ProjectReplies projectId={project._id} users={users} />;
   if (tab === "documents") return <ProjectDocuments projectId={project._id} repoId={repo._id} tasks={tasks} />;
   return (
     <ProjectTasks
@@ -147,10 +144,7 @@ function ProjectTab({
   );
 }
 
-/** Never shown: the menu hook needs a repo before the screen has one. */
-const EMPTY_REPO = { owner: "", name: "" };
 
-/** The stack header (back, the title, an optional end button) over the screen body. */
 function Screen({ title, onBack, headerRight, children }: { title: string; onBack: () => void; headerRight?: ReactNode; children: ReactNode }) {
   return (
     <View className="flex-1">
@@ -162,12 +156,10 @@ function Screen({ title, onBack, headerRight, children }: { title: string; onBac
 
 type Project = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 
-/** The bottom bar: "Chat" (the coordinator chat, with the unread dot while a reply waits). */
 function ProjectDock({ project }: { project: Project }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = EVA_THEME[useScheme()];
-  // The project chats in its session's Main chat; no chat yet, nothing unread.
   const owned = useQuery(api.sessions.getOwnedWithSeed, { owner: { kind: "project", projectId: project._id } });
   const chatId = owned?.session?.chatId;
   const unread = useQuery(api.chatReads.isUnread, chatId ? { parentId: chatId } : "skip")?.hasUnread === true;

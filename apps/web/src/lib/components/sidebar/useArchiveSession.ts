@@ -1,11 +1,9 @@
-"use client";
-
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
-import { toast } from "@vvedantb/ui";
 import { useState } from "react";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { undoToast } from "@/lib/utils/undoToast";
 import {
   sessionMatchesPath,
   type RepoPathParts,
@@ -13,7 +11,6 @@ import {
 
 export interface ArchiveSessionTarget {
   session: { _id: Id<"sessions"> };
-  /** Scopes the "am I on this session?" check; ids are only unique per app. */
   repo: RepoPathParts;
   pathSegment: string;
 }
@@ -38,27 +35,22 @@ export function useArchiveSession() {
     setIsArchiving(true);
     try {
       await archiveSession({ sessionId: target.session._id });
-      // Archiving stops a sandbox and closes a pull request, so it says so and
-      // offers the way back: `unarchive` reopens the PR it closed.
-      toast.success("Session archived", {
-        id: "session-archive",
-        description: "The sandbox was stopped and any open PR closed.",
-        action: {
-          label: "Undo",
-          onClick: () => {
-            void unarchiveSession({ id: target.session._id })
-              .then(() => {
-                mutationSuccess("Session restored", "session-unarchive");
-              })
-              .catch(() => {
-                mutationError("Couldn't restore session", "session-unarchive");
-              });
-          },
+      undoToast(
+        "Session archived",
+        () => {
+          void unarchiveSession({ id: target.session._id })
+            .then(() => {
+              mutationSuccess("Session restored", "session-unarchive");
+            })
+            .catch(() => {
+              mutationError("Couldn't restore session", "session-unarchive");
+            });
         },
-      });
-      // Must be the exact route, not a substring: `includes` sent the user
-      // away from session 123 whenever session 12 was archived, and matched
-      // the same id under a different app.
+        {
+          id: "session-archive",
+          description: "The sandbox was stopped and any open PR closed.",
+        },
+      );
       if (sessionMatchesPath(target.repo, target.pathSegment, pathname)) {
         void navigate({ to: "/sessions" });
       }

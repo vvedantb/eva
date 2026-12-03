@@ -1,5 +1,3 @@
-"use client";
-
 import { useNavigate } from "@tanstack/react-router";
 import { PageWrapper } from "@/lib/components/PageWrapper";
 import { Button } from "@vvedantb/ui";
@@ -16,7 +14,7 @@ export function TestingClient() {
       </p>
 
       <div className="space-y-4">
-        <section className="space-y-3 rounded-surface bg-muted/40 p-4">
+        <section className="space-y-3 rounded-surface bg-surface-secondary/40 p-4">
           <div>
             <h3 className="text-sm font-medium">Welcome setup</h3>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -44,7 +42,7 @@ export function TestingClient() {
           </Button>
         </section>
 
-        <section className="space-y-3 rounded-surface bg-muted/40 p-4">
+        <section className="space-y-3 rounded-surface bg-surface-secondary/40 p-4">
           <div>
             <h3 className="text-sm font-medium">Changelog dialog</h3>
             <p className="mt-1 text-xs text-muted-foreground">

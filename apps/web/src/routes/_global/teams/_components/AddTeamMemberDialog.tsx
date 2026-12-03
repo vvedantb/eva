@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -17,11 +15,6 @@ import {
 } from "@vvedantb/ui";
 import { IconUserPlus } from "@tabler/icons-react";
 
-/**
- * `teamMembers.add` throws this when the email belongs to nobody who has ever
- * signed in. "User not found" reads as a bug in Eva rather than as the invite
- * problem it is, so it is the one message rewritten rather than surfaced.
- */
 const NO_SUCH_USER = "User not found";
 const NO_SUCH_USER_COPY =
   "No Eva account uses that email yet. Ask them to sign in to Eva first.";
@@ -58,7 +51,7 @@ export function AddTeamMemberDialog({ teamId }: { teamId: Id<"teams"> }) {
     } catch (err) {
       const message = userFacingErrorMessage(
         err instanceof Error ? err : null,
-        "Couldn't add that member. Try again.",
+        "Couldn't add that member.",
       );
       setDialog((prev) => ({
         ...prev,

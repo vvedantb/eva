@@ -1,3 +1,4 @@
+import { LIST_LIMIT } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import type { DatabaseReader } from "../_generated/server";
@@ -18,7 +19,6 @@ const proposalValidator = v.object({
   ...sessionProposalFields,
 });
 
-/** The chat message a "Do it here" click posts back to the agent. */
 function doItHereReply(title: string): string {
   return `Do it here, in this chat: ${title}`;
 }
@@ -60,11 +60,10 @@ export const listByParent = authQuery({
     return await ctx.db
       .query("sessionProposals")
       .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
-      .collect();
+      .take(LIST_LIMIT);
   },
 });
 
-/** A proposal the caller may answer. Throws when it is gone or answered. */
 async function pendingProposal(
   db: DatabaseReader,
   proposalId: Id<"sessionProposals">,
@@ -79,7 +78,6 @@ async function pendingProposal(
   return proposal;
 }
 
-/** The session a chat belongs to, when the chat is a session's. */
 async function owningSessionId(
   db: DatabaseReader,
   parentId: Doc<"sessionProposals">["parentId"],

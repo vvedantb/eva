@@ -1,7 +1,3 @@
-// `UserInitials` / `UserProfileHoverCardBody` are deliberately NOT re-exported
-// here. This barrel is imported by `@eva/backend`'s Convex functions, and those
-// components pull in React, `@vvedantb/ui` and `convex-helpers/react` — which the
-// Convex bundler cannot resolve. Import them from `@eva/shared/user-initials`.
 export { getUserInitials } from "./components/getUserInitials";
 export { FALLBACK_GIT_BASE_BRANCH } from "./gitDefaults";
 export {
@@ -37,7 +33,6 @@ export {
 export {
   carriedAccountForProvider,
   defaultAccountForProvider,
-  projectPickerAccounts,
   toPickerAccounts,
   type PickerAccount,
 } from "./providerAccounts";
@@ -95,7 +90,6 @@ export {
   EDITOR_PORT,
   previewProxyPort,
 } from "./sandboxPorts";
-export { MAX_PARALLEL_CHATS } from "./sessionChats";
 export { terminalHistoryTail } from "./terminalHistory";
 export { isAgentBrowsingActive } from "./agentBrowsing";
 export {
@@ -158,11 +152,13 @@ export {
   threadTurnStatusText,
 } from "./replyThreads";
 export {
+  BUBBLE_CHAT_NAME,
   findBubbleGroups,
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
   otherUserIdsInChat,
+  type BubbleChat,
   type ChatUserAttribution,
 } from "./teammateMessages";
 export {
@@ -170,6 +166,8 @@ export {
   isLivePrState,
   orderPrsLiveFirst,
   prStateLabel,
+  prWatchActionLabel,
+  prWatchErrorMessage,
   prStateTone,
   pullRequestRepoLabel,
   pullRequestsMenuLabel,
@@ -180,6 +178,7 @@ export {
 export {
   canSendSessionForReview,
   sessionCountLabel,
+  sessionForkBlockedReason,
   sessionMenuActions,
   type SessionMenuAction,
 } from "./sessionMenu";
@@ -207,17 +206,26 @@ export {
   type ChatSourceLabelFields,
   type OwnerLabelKind,
 } from "./chatSourceLabel";
-export { standupEntryHeading, standupEntryTime } from "./standup";
+export {
+  standupEntryHeading,
+  standupEntryTime,
+} from "./standup";
 export {
   QUICK_TASK_FILTER_DEFAULTS,
   QUICK_TASK_LIST_DEFAULTS,
   QUICK_TASK_SORT_DEFAULTS,
+  QUICK_TASK_COUNT_CAP,
   QUICK_TASK_SORT_FIELDS,
   QUICK_TASK_SORT_FIELD_LABELS,
   QUICK_TASK_TIME_RANGES,
   QUICK_TASK_TIME_RANGE_LABELS,
   activeQuickTaskFilterKeys,
+  QUICK_TASK_SORT_DIRS,
   applyQuickTaskFilters,
+  quickTaskMatches,
+  quickTaskMatchesSearch,
+  quickTaskQueryFilters,
+  quickTaskQueryNow,
   quickTaskTodoDrafts,
   clearedQuickTaskFilter,
   clearedQuickTaskFilters,
@@ -230,6 +238,7 @@ export {
   type QuickTaskFilterChip,
   type QuickTaskFilterKey,
   type QuickTaskListFilters,
+  type QuickTaskQueryFilters,
   type QuickTaskSortDir,
   type QuickTaskSortField,
   type QuickTaskTimeRange,
@@ -343,7 +352,6 @@ export {
   SANDBOX_CHAT_COPY,
   sandboxChatEmptyState,
   sandboxComposerState,
-  waitingForSlotLabel,
 } from "./sandboxComposer";
 export {
   QUEUE_PANEL_LABEL,
@@ -432,6 +440,7 @@ export {
   messageAttachments,
   normalizeContentType,
   splitAgentMedia,
+  type AgentMediaItem,
   type AttachmentFileKind,
   type ResolvedMediaEntry,
 } from "./attachmentLabels";
@@ -457,6 +466,7 @@ export {
   taskCanCreatePr,
   taskCanResolveConflicts,
   taskCanStartSandbox,
+  taskPrUrl,
 } from "./ownedSandboxRules";
 export {
   collectQuestionSteps,

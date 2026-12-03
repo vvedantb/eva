@@ -1,13 +1,13 @@
-"use client";
-
 import type { Id } from "@eva/backend";
 import { api } from "@eva/backend";
 import { repoDisplayLabel } from "@eva/shared";
 import {
+  PROJECT_TASK_DISPLAY_STATUSES,
   PROJECT_TASK_DISPLAY_STATUS_LABELS,
   projectTaskPullRequests,
   projectTaskStatusSections,
   projectTaskSummaryLine,
+  type ProjectTaskLayout,
   type ProjectTaskNotes,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
@@ -35,26 +35,19 @@ import {
 type Task = ProjectTaskListRow;
 type ViewedTask = { row: Task; view: ProjectTaskView };
 
-/** No task open as a chat tab. */
 const NO_OPEN_TASKS: ReadonlySet<string> = new Set();
 
-/** The Pull requests group's key, beside the display statuses. */
 const PULL_REQUESTS = "pull_requests";
 
-/** What every row of the list shares. */
 interface RowContext {
   onSelectTask: (id: Id<"agentTasks">) => void;
-  /** The tasks open as chat tabs: their rows are marked. */
   openTaskIds: ReadonlySet<string>;
   failedTaskIds: ReadonlySet<string>;
-  /** Open asks and reports by task id (`useProjectTaskNotes`). */
   notesByTask: ReadonlyMap<string, ProjectTaskNotes>;
   basePath: string;
   homeRepoId: Id<"githubRepos">;
   reposById: ReadonlyMap<string, RepoAppMarkRepo>;
-  /** Task numbers by task id: names where a merged task went. */
   numIdOf: (taskId: string) => number | undefined;
-  /** An archived project: no row menu. */
   readOnly: boolean;
 }
 
@@ -88,13 +81,9 @@ function ProjectTaskRowFor({
   );
 }
 
-/**
- * A group's header on a soft band: the label, the count and a chevron that
- * turns open, all muted.
- */
 function GroupHeader({ label, count }: { label: string; count: number }) {
   return (
-    <div className="flex items-center gap-1 rounded-control bg-muted/60 pr-1">
+    <div className="flex items-center gap-1 rounded-control bg-surface-secondary/60 pr-1">
       <AccordionTrigger
         classes={{
           header: "flex min-w-0 flex-1",
@@ -116,29 +105,73 @@ function GroupHeader({ label, count }: { label: string; count: number }) {
   );
 }
 
+function BoardColumn({
+  status,
+  tasks,
+  context,
+  firstPaint,
+}: {
+  status: (typeof PROJECT_TASK_DISPLAY_STATUSES)[number];
+  tasks: ViewedTask[];
+  context: RowContext;
+  firstPaint: boolean;
+}) {
+  const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
+  return (
+    <section
+      aria-label={PROJECT_TASK_DISPLAY_STATUS_LABELS[status]}
+      className="flex w-64 shrink-0 snap-start flex-col rounded-surface bg-surface-secondary/40"
+    >
+      <h3 className="flex shrink-0 items-center gap-1.5 px-3 pt-2 pb-1 text-xs text-muted-foreground">
+        <span>{PROJECT_TASK_DISPLAY_STATUS_LABELS[status]}</span>
+        <span className="tabular-nums text-muted-foreground/60">
+          {tasks.length}
+        </span>
+      </h3>
+      <div
+        ref={(node) => {
+          setScrollParent(node);
+        }}
+        className="min-h-0 flex-1 overflow-y-auto scrollbar scroll-fade px-1 pb-1"
+      >
+        {scrollParent ? (
+          <Virtuoso
+            customScrollParent={scrollParent}
+            totalCount={tasks.length}
+            overscan={200}
+            itemContent={(index) => (
+              <ListEnter index={index} firstPaint={firstPaint}>
+                <ProjectTaskRowFor task={tasks[index]} context={context} />
+              </ListEnter>
+            )}
+          />
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 interface ProjectTaskListPanelProps {
   projectId: Id<"projects">;
+  layout: ProjectTaskLayout;
   tasks: Task[];
-  /** Tasks archived on their own: listed under Archived, with Unarchive. */
   archivedTasks: Task[];
-  /** An archived project: no row menu. */
   readOnly: boolean;
-  /** Tasks whose latest run failed (`useProjectTaskStatus`). */
   failedTaskIds: ReadonlySet<string>;
   onSelectTask: (id: Id<"agentTasks">) => void;
-  /** The tasks open as chat tabs (`?tasks=`). */
   openTaskIds?: ReadonlySet<string>;
-  /** The project's repo; a task in another repo names its repo. */
   homeRepoId: Id<"githubRepos">;
 }
 
 /**
- * The project's tasks as flat rows under muted group headers: Needs you,
- * Working, Idle, Archived (`projectTaskStatusSections`), then the
- * tasks' Pull requests. Archived starts closed.
+ * The project's tasks grouped Needs you, Working, Idle, Archived
+ * (`projectTaskStatusSections`). `list`: flat rows under muted group
+ * headers, then the tasks' Pull requests; Archived starts closed. `board`:
+ * one column per status, side by side, scrolling sideways in the rail.
  */
 export function ProjectTaskListPanel({
   projectId,
+  layout,
   tasks,
   archivedTasks,
   readOnly,
@@ -167,8 +200,6 @@ export function ProjectTaskListPanel({
   );
   const pullRequests = projectTaskPullRequests(tasks);
 
-  // Groups come and go with their tasks, so the open set is derived: each
-  // group's default, flipped where the reader toggled it.
   const groups = [
     ...sections.map((section) => ({
       key: section.status,
@@ -207,6 +238,25 @@ export function ProjectTaskListPanel({
     numIdOf: (taskId) => numIdById.get(taskId),
     readOnly,
   };
+
+  if (layout === "board") {
+    return (
+      <div className="flex h-full min-h-0 snap-x gap-2 overflow-x-auto scrollbar scroll-fade-x px-3 pb-3">
+        {PROJECT_TASK_DISPLAY_STATUSES.map((status) => (
+          <BoardColumn
+            key={status}
+            status={status}
+            tasks={
+              sections.find((section) => section.status === status)?.tasks ??
+              []
+            }
+            context={context}
+            firstPaint={firstPaint.current}
+          />
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div

@@ -6,7 +6,7 @@ import { authMutation, hasRepoAccess } from "./functions";
 import { completionCallbackArgs, turnLeaseFenceArgs } from "./validators";
 import { toWorkflowId, workflow } from "./workflowManager";
 import { settleAgentTurnCompletion } from "./_chat/turnStore";
-import { clearStreamingActivity } from "./_taskWorkflow/helpers";
+import { clearStreamingActivity } from "./streaming";
 import { resolveAutomationDoc } from "./_automations/systemAutomations";
 import {
   agentJobCompleteEvent,
@@ -19,7 +19,6 @@ import {
 } from "./_agentJobs/owner";
 import { tearDownStaleAgentJob } from "./_agentJobs/slot";
 
-/** The title a job's usage log row shows. */
 async function jobLogTitle(
   ctx: MutationCtx,
   owner: AgentJobOwner,
@@ -46,7 +45,6 @@ async function jobLogTitle(
 export const handleCompletion = authMutation({
   args: {
     entityId: agentJobOwnerIdValidator,
-    /** Automation runs launch with a run id; the callback echoes it back. */
     runId: v.optional(v.string()),
     ...completionCallbackArgs,
     ...turnLeaseFenceArgs,
@@ -90,7 +88,7 @@ export const handleCompletion = authMutation({
   },
 });
 
-/** The `RUN_TIMEOUT_MS` backstop `startAgentJob` schedules for every job. */
+/** The `TURN_BACKSTOP_MS` backstop `startAgentJob` schedules for every job. */
 export const handleStale = internalMutation({
   args: {
     ownerId: agentJobOwnerIdValidator,

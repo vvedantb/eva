@@ -1,6 +1,4 @@
-"use client";
-
-import { useState, useRef } from "react";
+import { useState, useRef, type ReactNode } from "react";
 import {
   Dialog,
   DialogContent,
@@ -37,8 +35,10 @@ import { withMutationToast } from "@/lib/utils/mutationToast";
 interface NewProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
-  /** When provided, called with the new project id and auto-navigation is skipped. */
   onCreated?: (projectId: Id<"projects">) => void;
+  appPicker?: ReactNode;
+  initialPrompt?: string;
+  onPromptChange?: (prompt: string) => void;
 }
 
 /**
@@ -52,6 +52,9 @@ export function NewProjectModal({
   isOpen,
   onClose,
   onCreated,
+  appPicker,
+  initialPrompt = "",
+  onPromptChange,
 }: NewProjectModalProps) {
   const { repo, basePath } = useRepo();
   const navigate = useNavigate();
@@ -60,7 +63,11 @@ export function NewProjectModal({
     setBaseBranch,
     repoDefaultBranch: defaultBranch,
   } = useBaseBranchState();
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPromptState] = useState(initialPrompt);
+  const setPrompt = (next: string) => {
+    setPromptState(next);
+    onPromptChange?.(next);
+  };
   const [priority, setPriority] = useState<Priority | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -106,7 +113,6 @@ export function NewProjectModal({
       if (onCreated) {
         onCreated(projectId);
       } else {
-        // The coordinator chat is on the project's sandbox surface.
         navigate({
           to: toInternalRepoHref(
             `${basePath}/projects/${projectId}/sandbox/documents`,
@@ -138,8 +144,6 @@ export function NewProjectModal({
     >
       <DialogContent
         className="max-w-2xl gap-0 p-0"
-        // Radix focuses the first focusable element (a header button); the
-        // prompt is what the person types into, so it takes focus instead.
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           editorRef.current?.focus();
@@ -158,14 +162,13 @@ export function NewProjectModal({
           />
         </div>
 
-        {/* Wider gaps below `sm` so the `hit-target` bleed on each trigger does
-            not overlap its neighbour's. */}
         <div className="flex flex-wrap items-center gap-1.5 border-t border-border px-5 py-3 max-sm:gap-3">
+          {appPicker}
           <Popover>
             <PopoverTrigger asChild>
               <button
                 type="button"
-                className="max-sm:hit-target inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted/80 hover:text-foreground transition-colors"
+                className="max-sm:hit-target inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-surface-secondary/80 hover:text-foreground transition-colors"
               >
                 <IconGitBranch size={14} />
                 <span className="text-foreground">{baseBranch}</span>
@@ -188,9 +191,6 @@ export function NewProjectModal({
         <DialogFooter className="flex-col-reverse gap-2 border-t border-border px-5 py-3 sm:flex-row sm:justify-end">
           <Tooltip>
             <TooltipTrigger asChild>
-              {/* The tooltip's span is a flex item in the phone's stacked
-                  footer, so it — and the buttons inside — have to stretch or
-                  the actions sit narrow. */}
               <span className="inline-flex gap-2 max-sm:w-full max-sm:flex-col-reverse">
                 <Button
                   variant="secondary"

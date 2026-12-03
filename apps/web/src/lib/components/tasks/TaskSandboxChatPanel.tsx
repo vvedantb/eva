@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { showsProjectTaskPrompt } from "@eva/shared/projectView";
@@ -51,13 +49,12 @@ export function useTaskChatBinding(
   return useOwnedChatBinding({
     ownedSession: taskSession,
     ownerLabel: "task",
+    prOwner: { kind: "task", taskId },
     title: task?.title,
     common: {
       accounts: accounts.options,
       resolveAccountId: accounts.resolveId,
     },
-    // A run can start before the task's chat exists; naming the task reaches
-    // it then.
     stopTarget: { taskId },
   });
 }

@@ -8,10 +8,7 @@ import {
   getTaskWithAccess,
 } from "../functions";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
-import {
-  getSessionChatWithAccess,
-  type SessionChatContext,
-} from "../_sessionChats/helpers";
+import type { SessionChatContext } from "../_sessionChats/helpers";
 import { stopTaskRun } from "../_agentTasks/taskRunTurn";
 import { cancelChatExecution } from "./execution";
 import {
@@ -21,27 +18,6 @@ import {
 import { findWorkChat } from "./ownerState";
 import { requestSessionSandboxStop } from "./sandbox";
 
-/**
- * The two Stops. Web, mobile and MCP all call these, so a Stop does the same
- * thing on every surface:
- *
- *   stopChatTurn     stops the agent in one chat: the chat's open turn, and
- *                    the task run shown in it (a quick task's or project
- *                    task's run). Queued messages then start.
- *   stopWorkSandbox  sleeps the sandbox of a session, task or project. It is
- *                    refused while the agent works on that sandbox (any chat
- *                    turn or a task run): stop the
- *                    agent first, or wait.
- *
- * Neither creates a session: no session means there is nothing to stop.
- */
-
-/**
- * Stops what holds one chat: the owner task's run that is not a live turn (a
- * queued Run, or a project task's wait for the answer to its ask, rule 7 in
- * `_projects/reports.ts`; `stopTaskRun`), and the chat's own turn, a Run
- * included. Each half is a no-op when idle. The caller checks access.
- */
 async function stopOwnerTurn(
   ctx: MutationCtx,
   task: Doc<"agentTasks"> | null,
@@ -73,40 +49,10 @@ export async function stopTask(
   );
 }
 
-/**
- * The Stop button of a chat. Name the chat, or the task when its chat may not
- * exist yet (a quick task's first run).
- */
-export const stopChatTurn = authMutation({
-  args: {
-    target: v.union(
-      v.object({ chatId: v.id("sessionChats") }),
-      v.object({ taskId: v.id("agentTasks") }),
-    ),
-  },
-  returns: v.null(),
-  handler: async (ctx, { target }) => {
-    if ("chatId" in target) {
-      await stopChat(
-        ctx,
-        await getSessionChatWithAccess(ctx.db, target.chatId, ctx.userId),
-      );
-      return null;
-    }
-    await stopTask(
-      ctx,
-      await getTaskWithAccess(ctx.db, target.taskId, ctx.userId),
-    );
-    return null;
-  },
-});
-
-/** Stopping kills the VM under any agent still working on it. */
 async function sessionIsHeld(
   db: DatabaseReader,
   session: Doc<"sessions">,
 ): Promise<boolean> {
-  // A task's run is a chat turn too.
   return await hasOpenChatTurn(db, session._id);
 }
 

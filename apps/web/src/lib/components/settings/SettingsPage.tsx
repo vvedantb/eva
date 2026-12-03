@@ -1,5 +1,3 @@
-"use client";
-
 import {
   SettingsPage as KitSettingsPage,
   type SettingsPageProps as KitSettingsPageProps,

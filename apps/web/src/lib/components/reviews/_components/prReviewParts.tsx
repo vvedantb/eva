@@ -1,11 +1,4 @@
-"use client";
-
-import { cn } from "@eva/ui";
-
-/**
- * The small pieces every review tab shares, kept in one file so the header,
- * Summary, Timeline and Code cannot each grow their own avatar or diffstat.
- */
+import { cn } from "@vvedantb/ui";
 
 /** `+n −m` in mono, green and red — the diffstat t3code puts on every row. */
 export function PrDiffStat({
@@ -16,7 +9,6 @@ export function PrDiffStat({
 }: {
   additions: number;
   deletions: number;
-  /** Drop a side that is zero, so a pure addition reads `+2`, not `+2 −0`. */
   hideZero?: boolean;
   className?: string;
 }) {
@@ -55,14 +47,14 @@ export function PrAvatar({
       <img
         src={avatarUrl}
         alt=""
-        className={cn("size-4 shrink-0 rounded-full bg-muted", className)}
+        className={cn("size-4 shrink-0 rounded-full bg-surface-secondary", className)}
       />
     );
   }
   return (
     <span
       className={cn(
-        "flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[8px] font-medium uppercase text-muted-foreground",
+        "flex size-4 shrink-0 items-center justify-center rounded-full bg-surface-secondary text-[8px] font-medium uppercase text-muted-foreground",
         className,
       )}
     >

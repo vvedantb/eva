@@ -1,5 +1,3 @@
-"use client";
-
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
@@ -29,7 +27,6 @@ export function useProjectSandbox(projectId: Id<"projects">) {
   });
 
   return {
-    /** The project's session and chat; the sandbox fields come off it. */
     projectSession,
     sandbox,
     sandboxId: sandbox.sandboxId,

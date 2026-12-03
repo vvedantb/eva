@@ -15,7 +15,6 @@ import {
 } from "@/lib/components/chat/sandboxChatBinding";
 import type { ChatTurnSendOptions } from "@/lib/components/chat/useChatSend";
 
-/** Puts the implementation prompt in the chat: a send, or a seeded draft. */
 type PlanSend = (
   content: string,
   attachmentStorageIds?: undefined,
@@ -29,7 +28,7 @@ type PlanSend = (
 export function useSessionPlanImplementation(binding: SandboxChatBinding) {
   const { repo, basePath } = useRepo();
   const navigate = useNavigate();
-  const createSession = useMutation(api.sessions.create);
+  const createSession = useMutation(api.chats.start);
   const markPlanImplemented = useMutation(api.proposedPlans.markImplemented);
   const updatePlanContent = useMutation(api.sessions.updatePlanContent);
 
@@ -47,14 +46,12 @@ export function useSessionPlanImplementation(binding: SandboxChatBinding) {
     planMarkdown: string,
     plan?: ProposedPlanRow,
   ) => {
-    // Built above the `try` so the block holds no expression-level control
-    // flow — React Compiler bails on the whole file otherwise.
     const settings = newSessionSettings(binding);
     try {
       const { sessionId: nextSessionId, numId } = await createSession({
         repoId: repo._id,
         title: buildPlanImplementationThreadTitle(planMarkdown),
-        message: buildPlanImplementationPrompt(planMarkdown),
+        prompt: buildPlanImplementationPrompt(planMarkdown),
         ...settings,
       });
       await updatePlanContent({

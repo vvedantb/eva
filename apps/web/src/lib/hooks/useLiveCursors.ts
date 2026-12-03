@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import usePresence from "@convex-dev/presence/react";
+import { z } from "zod";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
+import {
+  elementPath,
+  elementUnderPoint,
+  hoverTargetOf,
+  isIgnoredForCursor,
+  pointWithin,
+  scrollRatio,
+} from "@/lib/liveCursorAnchor";
 
 const THROTTLE_MS = 150;
-/** Ignore jitter smaller than this share of the viewport (percent). */
 const MIN_MOVE_PCT = 0.25;
-/** Hide remote cursors that have not moved recently (presence can lag behind tab close). */
 const CURSOR_ACTIVE_MS = 45_000;
 
 export function cursorMovedEnough(
@@ -21,35 +28,59 @@ export function cursorMovedEnough(
   );
 }
 
-interface CursorData {
-  x: number;
-  y: number;
-  firstName: string;
-  accentColor: string;
-  updatedAt: number;
-}
+const cursorPayloadSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  anchor: z.string().optional(),
+  ax: z.number().optional(),
+  ay: z.number().optional(),
+  hover: z.string().optional(),
+  scrollPath: z.string().optional(),
+  scrollRatio: z.number().optional(),
+  click: z.boolean().optional(),
+});
 
-function isCursorData(data: object): data is CursorData {
+type CursorPayload = z.infer<typeof cursorPayloadSchema>;
+
+const cursorDataSchema = cursorPayloadSchema.extend({
+  firstName: z.string(),
+  accentColor: z.string(),
+  updatedAt: z.number(),
+});
+
+export type RemoteCursor = z.infer<typeof cursorDataSchema> & {
+  userId: string;
+};
+
+function shouldSend(last: CursorPayload | null, next: CursorPayload): boolean {
+  if (last === null || next.click === true) return true;
   return (
-    "x" in data &&
-    "y" in data &&
-    "firstName" in data &&
-    "accentColor" in data &&
-    "updatedAt" in data &&
-    typeof data.x === "number" &&
-    typeof data.y === "number" &&
-    typeof data.firstName === "string" &&
-    typeof data.accentColor === "string" &&
-    typeof data.updatedAt === "number"
+    cursorMovedEnough(last, next) ||
+    last.anchor !== next.anchor ||
+    last.hover !== next.hover ||
+    last.scrollPath !== next.scrollPath ||
+    last.scrollRatio !== next.scrollRatio
   );
 }
 
-export interface RemoteCursor {
-  userId: string;
-  x: number;
-  y: number;
-  firstName: string;
-  accentColor: string;
+function buildPayload(
+  pointer: { clientX: number; clientY: number },
+  scroll: { scrollPath: string; scrollRatio: number } | null,
+  click: boolean,
+): CursorPayload {
+  const { clientX, clientY } = pointer;
+  const target = elementUnderPoint(clientX, clientY);
+  const hoverTarget = target === null ? null : hoverTargetOf(target);
+  return {
+    x: (clientX / window.innerWidth) * 100,
+    y: (clientY / window.innerHeight) * 100,
+    ...(target === null
+      ? {}
+      : { anchor: elementPath(target), ...pointWithin(target, clientX, clientY) }),
+    ...(hoverTarget === null ? {} : { hover: elementPath(hoverTarget) }),
+    ...scroll,
+    ...(click ? { click: true } : {}),
+  };
 }
 
 export function useLiveCursors(
@@ -58,10 +89,13 @@ export function useLiveCursors(
 ): RemoteCursor[] {
   const presenceState = usePresence(api.presence, roomId, userId);
   const updateCursor = useMutation(api.presence.updateCursor);
-  const lastSentRef = useRef(0);
-  const lastPosRef = useRef<{ x: number; y: number } | null>(null);
+  const lastSentAtRef = useRef(0);
+  const lastPayloadRef = useRef<CursorPayload | null>(null);
+  const pointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
+  const scrollRef = useRef<{ scrollPath: string; scrollRatio: number } | null>(
+    null,
+  );
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingRef = useRef<{ x: number; y: number } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const hasRemoteOnline = Boolean(
     presenceState?.some((member) => member.userId !== userId && member.online),
@@ -102,12 +136,27 @@ export function useLiveCursors(
   }, [hasRemoteOnline]);
   /* eslint-enable no-effect/no-external-store-subscription */
 
-  // `useMutation` returns a stable function, so no latest-ref is needed; the
-  // React Compiler memoises this on `roomId` and `updateCursor`.
-  const sendUpdate = (x: number, y: number) => {
-    if (!cursorMovedEnough(lastPosRef.current, { x, y })) return;
-    lastPosRef.current = { x, y };
-    updateCursor({ roomId, x, y }).catch(console.error);
+  const flush = (click: boolean) => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const pointer = pointerRef.current;
+    if (pointer === null) return;
+    lastSentAtRef.current = Date.now();
+    const payload = buildPayload(pointer, scrollRef.current, click);
+    if (!shouldSend(lastPayloadRef.current, payload)) return;
+    lastPayloadRef.current = payload;
+    updateCursor({ roomId, ...payload }).catch(console.error);
+  };
+
+  const schedule = () => {
+    if (Date.now() - lastSentAtRef.current >= THROTTLE_MS) {
+      flush(false);
+      return;
+    }
+    if (timerRef.current) return;
+    timerRef.current = setTimeout(() => flush(false), THROTTLE_MS);
   };
 
   useEffect(() => {
@@ -116,73 +165,72 @@ export function useLiveCursors(
     let attached = false;
 
     const handleMouseMove = (e: MouseEvent) => {
-      const x = (e.clientX / window.innerWidth) * 100;
-      const y = (e.clientY / window.innerHeight) * 100;
-      const now = Date.now();
-
-      if (now - lastSentRef.current >= THROTTLE_MS) {
-        lastSentRef.current = now;
-        sendUpdate(x, y);
-        pendingRef.current = null;
-        if (timerRef.current) {
-          clearTimeout(timerRef.current);
-          timerRef.current = null;
-        }
-      } else {
-        pendingRef.current = { x, y };
-        if (!timerRef.current) {
-          timerRef.current = setTimeout(() => {
-            if (pendingRef.current) {
-              lastSentRef.current = Date.now();
-              sendUpdate(pendingRef.current.x, pendingRef.current.y);
-              pendingRef.current = null;
-            }
-            timerRef.current = null;
-          }, THROTTLE_MS);
-        }
-      }
+      pointerRef.current = { clientX: e.clientX, clientY: e.clientY };
+      schedule();
     };
 
-    const syncMouseListener = () => {
-      const shouldAttach = document.visibilityState === "visible";
-      if (shouldAttach && !attached) {
+    const handlePointerDown = (e: PointerEvent) => {
+      pointerRef.current = { clientX: e.clientX, clientY: e.clientY };
+      flush(true);
+    };
+
+    const handleScroll = (e: Event) => {
+      const target =
+        e.target instanceof Element ? e.target : document.documentElement;
+      if (isIgnoredForCursor(target)) return;
+      const ratio = scrollRatio(target);
+      if (ratio === null) return;
+      scrollRef.current = {
+        scrollPath: elementPath(target),
+        scrollRatio: ratio,
+      };
+      schedule();
+    };
+
+    const listen = (on: boolean) => {
+      if (on) {
         window.addEventListener("mousemove", handleMouseMove);
-        attached = true;
-      } else if (!shouldAttach && attached) {
-        window.removeEventListener("mousemove", handleMouseMove);
-        attached = false;
+        window.addEventListener("pointerdown", handlePointerDown, true);
+        document.addEventListener("scroll", handleScroll, {
+          capture: true,
+          passive: true,
+        });
+        return;
+      }
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("pointerdown", handlePointerDown, true);
+      document.removeEventListener("scroll", handleScroll, true);
+    };
+
+    const syncListeners = () => {
+      const shouldAttach = document.visibilityState === "visible";
+      if (shouldAttach !== attached) {
+        listen(shouldAttach);
+        attached = shouldAttach;
       }
     };
 
-    syncMouseListener();
-    document.addEventListener("visibilitychange", syncMouseListener);
+    syncListeners();
+    document.addEventListener("visibilitychange", syncListeners);
     return () => {
-      document.removeEventListener("visibilitychange", syncMouseListener);
-      if (attached) {
-        window.removeEventListener("mousemove", handleMouseMove);
-      }
+      document.removeEventListener("visibilitychange", syncListeners);
+      if (attached) listen(false);
       if (timerRef.current) {
         clearTimeout(timerRef.current);
+        timerRef.current = null;
       }
     };
-  }, [hasRemoteOnline, sendUpdate]);
+  }, [hasRemoteOnline, schedule, flush]);
 
   if (!presenceState) return [];
   const cursors: RemoteCursor[] = [];
   for (const member of presenceState) {
     if (member.userId === userId) continue;
     if (!member.online) continue;
-    const d = member.data;
-    if (typeof d !== "object" || d === null) continue;
-    if (!isCursorData(d)) continue;
-    if (now - d.updatedAt > CURSOR_ACTIVE_MS) continue;
-    cursors.push({
-      userId: member.userId,
-      x: d.x,
-      y: d.y,
-      firstName: d.firstName,
-      accentColor: d.accentColor,
-    });
+    const parsed = cursorDataSchema.safeParse(member.data);
+    if (!parsed.success) continue;
+    if (now - parsed.data.updatedAt > CURSOR_ACTIVE_MS) continue;
+    cursors.push({ ...parsed.data, userId: member.userId });
   }
   return cursors;
 }

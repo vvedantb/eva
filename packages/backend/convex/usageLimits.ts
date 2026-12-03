@@ -1,7 +1,11 @@
 import { v, type Infer } from "convex/values";
-import type { GenericDatabaseReader } from "convex/server";
+import type { GenericDatabaseReader, GenericDatabaseWriter } from "convex/server";
 import { authMutation, authQuery, hasRepoAccess } from "./functions";
-import { internalQuery, type QueryCtx } from "./_generated/server";
+import {
+  internalMutation,
+  internalQuery,
+  type QueryCtx,
+} from "./_generated/server";
 import {
   agentUsageLimitFields,
   PROVIDER_PRIMARY_AUTH_KEY,
@@ -23,23 +27,6 @@ import {
   findTeamEnvVarDoc,
 } from "./_envVars/documentStore";
 
-/**
- * Agent plan usage limits. A sandbox turn captures how much of the provider's
- * plan it has used and reports it here; the UI reads it back per credential.
- *
- * Deliberately its own mutation rather than extra completion arguments: the
- * completion mutation is shared by every entity workflow, and a reading that is
- * pure telemetry has no business widening that contract.
- *
- * Auth mirrors the completion mutations — the sandbox calls in with its
- * CONVEX_TOKEN identity (the launching user), so repo access is checked exactly
- * as `sessionWorkflow:handleCompletion` checks it.
- *
- * The repo the reading arrived on authorises the call and names the team behind
- * the shared credential, and is then dropped: see `_usageLimits/rows.ts` for why
- * a row belongs to a credential.
- */
-
 type UsageWindow = NonNullable<Doc<"agentUsageLimits">["windows"]>[number];
 
 /** The stored discriminant. Derived from the row so the two cannot drift. */
@@ -47,20 +34,12 @@ export type UsageLimitCompleteness = NonNullable<
   Doc<"agentUsageLimits">["completeness"]
 >;
 
-/**
- * The reading itself, with every field that is row identity rather than reading
- * removed: which credential a reading belongs to is the caller's own question,
- * and the legacy `repoId` is nobody's. Taken apart from the schema fields rather
- * than restated, so a new reading field reaches the wire on its own.
- */
 const {
-  repoId: _legacyRepoId,
   providerAccountId: _accountIsRowIdentity,
   teamId: _teamIsRowIdentity,
   ...usageLimitReadingFields
 } = agentUsageLimitFields;
 
-/** The only provider with plan windows, so the only one with credentials here. */
 const USAGE_LIMIT_PROVIDER = usageLimitProviderValidator.value;
 
 /** New same-key windows win while unobserved stored windows remain intact. */
@@ -88,11 +67,6 @@ export function isAuthoritativeReading(
   return snapshotComplete === true;
 }
 
-/**
- * Which credential a report belongs to. An account names itself; a run on the
- * shared credential names only the repo it ran in, so the team that owns the
- * token is resolved here. Null when that repo belongs to no team.
- */
 async function resolveReportKey(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
@@ -113,10 +87,52 @@ async function resolveReportKey(
   return { provider: reported.provider, teamId };
 }
 
+type ObservedReading = Omit<Doc<"agentUsageLimits">, "_id" | "_creationTime" | "providerAccountId" | "teamId">;
+
+async function upsertReading(
+  db: GenericDatabaseWriter<DataModel>,
+  key: UsageLimitRowKey,
+  observed: ObservedReading,
+  snapshotComplete: boolean | undefined,
+): Promise<void> {
+  const existing = await findUsageLimitRow(db, key);
+  const reading = { ...observed, ...usageLimitRowIdentity(key) };
+  if (existing) {
+    if (isAuthoritativeReading(reading.completeness, snapshotComplete)) {
+      await db.replace(existing._id, reading);
+      return;
+    }
+    const carriesReading =
+      reading.windows !== undefined ||
+      reading.status !== undefined ||
+      reading.subscriptionType !== undefined ||
+      reading.completeness !== undefined;
+    if (!carriesReading) return;
+    await db.patch(existing._id, {
+      capturedAt: reading.capturedAt,
+      ...(reading.completeness === undefined
+        ? {}
+        : { completeness: reading.completeness }),
+      ...(reading.subscriptionType === undefined
+        ? {}
+        : { subscriptionType: reading.subscriptionType }),
+      ...(reading.status === undefined ? {} : { status: reading.status }),
+      ...(reading.windows === undefined
+        ? {}
+        : {
+            windows: mergeUsageLimitWindows(
+              existing.windows,
+              reading.windows,
+            ),
+          }),
+    });
+    return;
+  }
+  await db.insert("agentUsageLimits", reading);
+}
+
 /**
- * Upserts the reading for one credential. Authoritative provider snapshots
- * replace the row so vanished windows are cleared; partial stream observations
- * patch only what they actually observed.
+ * The sandbox's report of a reading (`upsertReading`).
  *
  * `repoId` stays a required argument because the sandbox callback bundle
  * (`callback-src/runtime/usageLimits.ts`) is a separate esbuild artifact that
@@ -128,14 +144,7 @@ export const report = authMutation({
   args: {
     ...usageLimitReadingFields,
     providerAccountId: agentUsageLimitFields.providerAccountId,
-    // Required on the wire even though the stored field is optional: every
-    // caller reports from a repo, and only a legacy row keeps one. `teamId` is
-    // not accepted at all — a sandbox does not get to choose whose plan its
-    // reading is filed against.
     repoId: v.id("githubRepos"),
-    /** Superseded by `completeness`. Callback bundles baked before the
-     * discriminant still send this boolean, so it is still honoured; bundles
-     * that send neither safely receive merge semantics. */
     snapshotComplete: v.optional(v.boolean()),
   },
   returns: v.null(),
@@ -155,55 +164,36 @@ export const report = authMutation({
       }
     }
     const key = await resolveReportKey(ctx.db, repoId, observed);
-    // A run on the shared credential in a repo with no team has nowhere to file
-    // its reading: the row is keyed by team. Dropping it is right — telemetry
-    // must not fail a turn, and there is no viewer who could read it back.
     if (key === null) {
       console.log(
         `[usageLimits] dropped a team-credential reading for repo ${repoId}: no team`,
       );
       return null;
     }
-    const existing = await findUsageLimitRow(ctx.db, key);
-    const reading = { ...observed, ...usageLimitRowIdentity(key) };
-    if (existing) {
-      if (isAuthoritativeReading(reading.completeness, snapshotComplete)) {
-        await ctx.db.replace(existing._id, reading);
-        return null;
-      }
-      // A partial report that observed nothing is not evidence of anything —
-      // re-stamping `capturedAt` for it would keep presenting hours-old numbers
-      // as "updated 1m ago" forever. Only a report that actually carries a
-      // reading moves the clock.
-      const carriesReading =
-        reading.windows !== undefined ||
-        reading.status !== undefined ||
-        reading.subscriptionType !== undefined ||
-        reading.completeness !== undefined;
-      if (!carriesReading) return null;
-      await ctx.db.patch(existing._id, {
-        capturedAt: reading.capturedAt,
-        // Describes this observation, so it is always overwritten — a later
-        // refusal must not keep claiming the earlier read was complete.
-        ...(reading.completeness === undefined
-          ? {}
-          : { completeness: reading.completeness }),
-        ...(reading.subscriptionType === undefined
-          ? {}
-          : { subscriptionType: reading.subscriptionType }),
-        ...(reading.status === undefined ? {} : { status: reading.status }),
-        ...(reading.windows === undefined
-          ? {}
-          : {
-              windows: mergeUsageLimitWindows(
-                existing.windows,
-                reading.windows,
-              ),
-            }),
-      });
-      return null;
-    }
-    await ctx.db.insert("agentUsageLimits", reading);
+    await upsertReading(ctx.db, key, observed, snapshotComplete);
+    return null;
+  },
+});
+
+/**
+ * Stores a reading the refresh action fetched itself, for one credential. The
+ * action already knows the credential, so it needs no repo to name it.
+ */
+export const storeRefreshedReadingInternal = internalMutation({
+  args: {
+    ...usageLimitReadingFields,
+    providerAccountId: v.optional(v.id("userProviderAccounts")),
+    teamId: v.optional(v.id("teams")),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { providerAccountId, teamId, ...observed } = args;
+    const key = parseUsageLimitRowKey({
+      provider: observed.provider,
+      ...(providerAccountId === undefined ? {} : { providerAccountId }),
+      ...(teamId === undefined ? {} : { teamId }),
+    });
+    await upsertReading(ctx.db, key, observed, undefined);
     return null;
   },
 });
@@ -241,72 +231,66 @@ export const getReadingInternal = internalQuery({
   },
 });
 
-/** The Team entry's label. Not a person, so it is not resolved from a name. */
-const TEAM_CREDENTIAL_LABEL = "Team";
-
 const usageLimitCredentialValidator = v.object({
-  /** Absent = the shared team credential, which has no account row. */
   providerAccountId: v.optional(v.id("userProviderAccounts")),
   teamId: v.optional(v.id("teams")),
+  tokenRepoId: v.optional(v.id("githubRepos")),
   accountLabel: v.string(),
 });
 
 type UsageLimitCredential = Infer<typeof usageLimitCredentialValidator>;
 
-/**
- * Whether a launch in this repo would inject the shared
- * `CLAUDE_CODE_OAUTH_TOKEN` — the same team-then-repo lookup
- * `resolveAllEnvVars` does, on `key` alone. The value is never read: presence is
- * the whole question, and a query has no business decrypting a credential.
- */
-async function hasSharedClaudeCredential(
+const MAX_USAGE_TEAMS = 50;
+const MAX_TEAM_REPOS_CHECKED = 100;
+
+async function sharedClaudeTokenSource(
   db: GenericDatabaseReader<DataModel>,
-  repoId: Id<"githubRepos">,
   teamId: Id<"teams">,
-): Promise<boolean> {
+): Promise<{ tokenRepoId?: Id<"githubRepos"> } | null> {
   const key = PROVIDER_PRIMARY_AUTH_KEY[USAGE_LIMIT_PROVIDER];
-  const [teamVars, repoVars] = await Promise.all([
-    findTeamEnvVarDoc(db, teamId),
-    findRepoEnvVarDoc(db, repoId),
-  ]);
-  return [teamVars, repoVars].some(
-    (row) => row?.vars.some((entry) => entry.key === key) === true,
-  );
+  const hasKey = (row: Doc<"teamEnvVars"> | Doc<"repoEnvVars"> | null) =>
+    row?.vars.some((entry) => entry.key === key) === true;
+  if (hasKey(await findTeamEnvVarDoc(db, teamId))) return {};
+  const repos = await db
+    .query("githubRepos")
+    .withIndex("by_team", (q) => q.eq("teamId", teamId))
+    .take(MAX_TEAM_REPOS_CHECKED);
+  for (const repo of repos) {
+    if (hasKey(await findRepoEnvVarDoc(db, repo._id))) {
+      return { tokenRepoId: repo._id };
+    }
+  }
+  return null;
 }
 
-/**
- * Every Claude credential the viewer may run on in this repo, in the order the
- * card lists them: their own accounts, then teammates' shared ones, then the
- * shared team credential last.
- *
- * Exactly the picker's set (`listSelectableAccountsFor`) narrowed to Claude,
- * because the two answer the same question: a card that listed headroom for a
- * credential the user cannot spend — or omitted one they can — would be
- * describing somebody else's plan.
- */
 async function listUsageLimitCredentials(
   ctx: QueryCtx,
   userId: Id<"users">,
-  repoId: Id<"githubRepos">,
 ): Promise<UsageLimitCredential[]> {
-  const [accounts, repo] = await Promise.all([
+  const [accounts, memberships] = await Promise.all([
     listSelectableAccountsFor(ctx, userId),
-    ctx.db.get(repoId),
+    ctx.db
+      .query("teamMembers")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .take(MAX_USAGE_TEAMS),
   ]);
-  const credentials: UsageLimitCredential[] = accounts
+  const personal: UsageLimitCredential[] = accounts
     .filter((account) => account.provider === USAGE_LIMIT_PROVIDER)
     .map((account) => ({
       providerAccountId: account._id,
       accountLabel: account.label,
     }));
-  const teamId = repo?.teamId;
-  // The team row is keyed by team, so a repo outside one has nowhere to file a
-  // reading and nothing to show for it.
-  if (teamId === undefined) return credentials;
-  if (!(await hasSharedClaudeCredential(ctx.db, repoId, teamId))) {
-    return credentials;
-  }
-  return [...credentials, { teamId, accountLabel: TEAM_CREDENTIAL_LABEL }];
+  const teams = await Promise.all(
+    memberships.map(async ({ teamId }): Promise<UsageLimitCredential[]> => {
+      const [team, source] = await Promise.all([
+        ctx.db.get(teamId),
+        sharedClaudeTokenSource(ctx.db, teamId),
+      ]);
+      if (!team || source === null) return [];
+      return [{ teamId, ...source, accountLabel: team.name }];
+    }),
+  );
+  return [...personal, ...teams.flat()];
 }
 
 /**
@@ -323,26 +307,17 @@ async function listUsageLimitCredentials(
  */
 export const getForViewer = authQuery({
   args: {
-    repoId: v.id("githubRepos"),
-    /** Quantized by the caller so expiry remains deterministic and cacheable. */
     now: v.number(),
   },
   returns: v.array(
     v.object({
-      /** Absent = the shared team credential. */
       providerAccountId: v.optional(v.id("userProviderAccounts")),
       accountLabel: v.string(),
-      /** Null when the credential has never reported, or not within 24h. */
       reading: v.union(v.null(), v.object(usageLimitReadingFields)),
     }),
   ),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const credentials = await listUsageLimitCredentials(
-      ctx,
-      ctx.userId,
-      args.repoId,
-    );
+    const credentials = await listUsageLimitCredentials(ctx, ctx.userId);
     return await Promise.all(
       credentials.map(async (credential) => {
         const row = await findUsageLimitRow(
@@ -371,12 +346,10 @@ export const getForViewer = authQuery({
  * set of credentials from the one the card displays.
  */
 export const listRefreshTargetsInternal = internalQuery({
-  args: { userId: v.id("users"), repoId: v.id("githubRepos") },
+  args: { userId: v.id("users") },
   returns: v.array(usageLimitCredentialValidator),
-  handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, args.userId))) return [];
-    return await listUsageLimitCredentials(ctx, args.userId, args.repoId);
-  },
+  handler: async (ctx, args) =>
+    await listUsageLimitCredentials(ctx, args.userId),
 });
 
 /**

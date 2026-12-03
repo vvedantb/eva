@@ -14,9 +14,8 @@ import type { ProjectStage } from "@eva/shared/projectStatus";
 import type { ProjectListStatus } from "@eva/shared/projectView";
 import { PROJECT_STAGES } from "@eva/shared/projectView";
 import { projectStageConfig } from "@/lib/components/projects/ProjectPhaseBadge";
-import { entityPathSegment } from "@/lib/numId";
 import { ProjectCard } from "@/lib/components/projects/ProjectCard";
-import { useRepo } from "@/lib/contexts/RepoContext";
+import type { ProjectPlacement } from "@/lib/components/projects/projectPlacement";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
 import type { SelectionToggleOptions } from "@/lib/components/quick-tasks/selectionRange";
 
@@ -25,8 +24,8 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 interface ProjectsListViewProps {
   projectsByPhase: Record<ProjectStage, Project[]>;
   visiblePhases: Set<ProjectStage>;
-  /** Derived status by project id (`useProjectListStatuses`). */
   statuses: ReadonlyMap<string, ProjectListStatus>;
+  placement: ProjectPlacement;
   onArchive: (id: Id<"projects">, title: string) => void;
   isSelecting?: boolean;
   selectedIds?: Set<Id<"projects">>;
@@ -40,14 +39,14 @@ export function ProjectsListView({
   projectsByPhase,
   visiblePhases,
   statuses,
+  placement,
   onArchive,
   isSelecting = false,
   selectedIds,
   onToggleSelect,
 }: ProjectsListViewProps) {
-  const { owner, name, basePath } = useRepo();
   const { scrollParent, scrollRef } = usePersistedScrollParent(
-    `${owner}/${name}/projects/list`,
+    `${placement.scrollKey}/projects/list`,
   );
   const firstPaint = useFirstPaintGate();
   const [openSections, setOpenSections] = useState<Set<ProjectStage>>(() => {
@@ -78,8 +77,6 @@ export function ProjectsListView({
         if (!visiblePhases.has(phase)) return [];
         const cfg = projectStageConfig[phase];
         const items = projectsByPhase[phase] ?? [];
-        // Shift-click spans this section only — the visible order of the group
-        // the click landed in, not the whole flattened list.
         const sectionIds = items.map((p) => p._id);
         const Icon = cfg.icon;
 
@@ -90,7 +87,7 @@ export function ProjectsListView({
             onOpenChange={() => toggleSection(phase)}
           >
             <CollapsibleTrigger asChild>
-              <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/50 sticky top-0 z-10 bg-background">
+              <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-surface-secondary/50 sticky top-0 z-10 bg-background">
                 <IconChevronRight
                   size={14}
                   className={`text-muted-foreground transition-transform duration-[var(--motion-base)] ${
@@ -128,6 +125,7 @@ export function ProjectsListView({
                           >
                             <ProjectCard
                               projectId={project._id}
+                  repoId={project.repoId}
                               userId={project.userId}
                               title={project.title}
                               description={project.description}
@@ -143,11 +141,8 @@ export function ProjectsListView({
                               hasUnread={project.hasUnread}
                               isAwaitingAnswer={project.isAwaitingAnswer}
                               archived={project.archivedAt !== undefined}
-                              href={
-                                entityPathSegment(project)
-                                  ? `${basePath}/projects/${entityPathSegment(project)}`
-                                  : `${basePath}/projects`
-                              }
+                              href={placement.hrefFor(project)}
+                              app={placement.appFor?.(project)}
                               onArchive={() =>
                                 onArchive(project._id, project.title)
                               }

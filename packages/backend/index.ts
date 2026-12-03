@@ -17,19 +17,23 @@ export {
   findUsageLimitHold,
   isHeldByUsageLimit,
   parseUsageLimitResetTime,
-} from "./convex/_taskWorkflow/usageLimitReset";
+} from "./convex/_queues/usageLimitReset";
 export { DAILY_STANDUP_KEY } from "./convex/_automations/systemAutomations";
 export {
+  canRunByHand,
   DEFAULT_ISSUE_LABEL,
   REPO_EVENT_LABELS,
+  triggerHasEvent,
   USER_REPO_EVENTS,
   type AutomationTrigger,
+  type RepoEventKind,
 } from "./convex/_automationEvents/labels";
 export {
   INCOMPLETE_PR_RECAP_MESSAGE,
   hasStoredRecap,
   isIncompleteReadyRecap,
   isViewableRecap,
+  recapRevisionCount,
 } from "./convex/_prRecapWorkflow/recapState";
 export { type RecapWalkthroughStep } from "./convex/_prRecapWorkflow/walkthrough";
 export { CONNECTOR_ENV_KEYS } from "./convex/_connectors/providers";
@@ -79,4 +83,3 @@ export {
   type ShortcutId,
 } from "./convex/validators";
 export { buildAutomationEmailHtml } from "./convex/emailTemplates";
-// Release trigger: rebuilds the APK once CI is green again (design-check fixed).

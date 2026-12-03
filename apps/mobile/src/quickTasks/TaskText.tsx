@@ -1,11 +1,11 @@
-import { getAIModelProvider, normalizeAIModel, type Doc, type Id } from "@eva/backend";
+import { getAIModelProvider, normalizeAIModel, type AIModel, type Id } from "@eva/backend";
 import { mentionTokensToEditableText } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { ReactionGroup } from "@eva/shared/taskDetail";
 import { PromptInput } from "@vvedantb/native-ui/ai";
 import { Button } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, Text, TextInput, View, type TextStyle } from "react-native";
 import { ComposerMentionChips, UserMessageText } from "@/chat/MentionChip";
 import { MentionMenu } from "@/chat/MentionMenu";
@@ -14,9 +14,6 @@ import { ReactionChips } from "@/quickTasks/TaskActivity";
 import { EmojiPickerSheet, ReactableMenu, measureHeld, type HeldRect } from "@/quickTasks/TaskDiscussion";
 import { displayTitle } from "@/ui/format";
 import { useScheme } from "@/ui/theme";
-
-// A task's title and prompt as the web edits them in place (`TaskHeader`,
-// `TaskDescription`): the quick task screen and a project task's prompt card.
 
 /** The web `TaskHeader` title: a tap edits it while editable; Return or leaving the field saves a changed, non-empty title. */
 export function TaskTitle({
@@ -50,7 +47,6 @@ export function TaskTitle({
         accessibilityLabel="Task title"
         value={editing}
         onChangeText={setEditing}
-        // Return blurs (`blurAndSubmit`), so leaving the field is the one save.
         onBlur={save}
         returnKeyType="done"
         submitBehavior="blurAndSubmit"
@@ -100,7 +96,7 @@ export function TaskDescription({
 }: {
   description: string | undefined;
   repoId: Id<"githubRepos">;
-  model: Doc<"agentTasks">["model"];
+  model: AIModel | undefined;
   editable: boolean;
   reactions: { groups: ReactionGroup[]; toggle: (emoji: string) => void };
   onSave: (description: string) => void;
@@ -111,9 +107,8 @@ export function TaskDescription({
     getAIModelProvider(normalizeAIModel(model)),
   );
   const [editing, setEditing] = useState(false);
-  // Where the held description is on screen, while its hold menu is open.
   const [menuAnchor, setMenuAnchor] = useState<HeldRect | null>(null);
-  const box = useRef<View>(null);
+  const box = useRef<ComponentRef<typeof View>>(null);
   const [pickingEmoji, setPickingEmoji] = useState(false);
   const text = description?.trim() ?? "";
   if (editing) {
@@ -190,7 +185,6 @@ export function TaskDescription({
       <ReactableMenu
         anchor={menuAnchor}
         onClose={() => setMenuAnchor(null)}
-        // The description, drawn again over the page.
         preview={<View style={{ backgroundColor: theme.background }}>{body}</View>}
         groups={reactions.groups}
         onToggleReaction={reactions.toggle}

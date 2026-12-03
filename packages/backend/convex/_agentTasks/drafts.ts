@@ -20,37 +20,32 @@ import {
   buildTaskNotificationMessage,
   runTraitFields,
 } from "./helpers";
-import { resolveNewTaskBaseBranch } from "../_taskWorkflow/resolveBaseBranch";
-import {
-  assertProviderAccountUsableBy,
-  resolveDefaultProviderAccountId,
-} from "../_userProviderAccounts/defaults";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import { resolveNewTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { createTaskRunSummary } from "./runSummary";
+import { seedNewTaskChat } from "./taskChatSeed";
 import { startTaskExecution } from "./execution";
 import { handTasksToCoordinator } from "../_projects/scheduler";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { titleFromPrompt } from "@eva/shared";
 
-/**
- * The user's drafts in a repo. A draft is never archived (`deleteDraft`
- * deletes it), so `archivedAt` is only the index prefix; `createdBy` is in the
- * range so other users' drafts are never read.
- */
 function myLiveDrafts(
   db: QueryCtx["db"],
   repoId: Id<"githubRepos">,
   userId: Id<"users">,
 ) {
-  return db
-    .query("agentTasks")
-    .withIndex("by_repo_status_archived_and_creator", (q) =>
-      q
-        .eq("repoId", repoId)
-        .eq("status", "draft")
-        .eq("archivedAt", undefined)
-        .eq("createdBy", userId),
-    )
-    .collect();
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("agentTasks")
+      .withIndex("by_repo_status_archived_and_creator", (q) =>
+        q
+          .eq("repoId", repoId)
+          .eq("status", "draft")
+          .eq("archivedAt", undefined)
+          .eq("createdBy", userId),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
 }
 
 /** Lists all draft tasks for the current user in a given repo, sorted by most recently updated. */
@@ -174,25 +169,10 @@ export const activateDraft = authMutation({
     const approved = task.projectId !== undefined && args.run === true;
     const { title } = initialTitle(undefined, args.description);
 
-    const providerAccountId =
-      args.providerAccountId === undefined
-        ? await resolveDefaultProviderAccountId(ctx.db, ctx.userId, args.model)
-        : await assertProviderAccountUsableBy(
-            ctx.db,
-            args.providerAccountId,
-            ctx.userId,
-          );
-
     await ctx.db.patch(args.id, {
       title,
       description: args.description,
       baseBranch: resolveNewTaskBaseBranch(args.baseBranch, repo),
-      model: args.model,
-      providerAccountId,
-      reasoningLevel: args.reasoningLevel,
-      thinkingEnabled: args.thinkingEnabled,
-      use1mContext: args.use1mContext,
-      fastMode: args.fastMode,
       status: "todo",
       approvedAt: approved ? Date.now() : undefined,
       updatedAt: Date.now(),
@@ -200,6 +180,17 @@ export const activateDraft = authMutation({
       assignedTo: args.assignedTo,
       attachmentStorageIds: args.attachmentStorageIds,
     });
+    if (repo) {
+      await seedNewTaskChat(ctx, args.id, repo, {
+        projectId: task.projectId,
+        model: args.model,
+        providerAccountId: args.providerAccountId,
+        reasoningLevel: args.reasoningLevel,
+        thinkingEnabled: args.thinkingEnabled,
+        use1mContext: args.use1mContext,
+        fastMode: args.fastMode,
+      });
+    }
     await scheduleGeneratedTitle(
       ctx,
       { kind: "task", taskId: args.id },
@@ -229,8 +220,6 @@ export const activateDraft = authMutation({
         ),
       });
     }
-    // A project task that runs may start: the scheduler picks it up. Else
-    // it goes to the project's coordinator at once.
     if (task.projectId && approved) {
       await ctx.scheduler.runAfter(
         0,
@@ -249,22 +238,22 @@ export const activateDraft = authMutation({
   },
 });
 
-/**
- * Deletes a draft row with the run summary and subscription `saveDraft` made.
- * A draft is unsent text: it is deleted, never archived.
- */
 async function deleteDraftRow(
   ctx: MutationCtx,
   draftId: Id<"agentTasks">,
 ): Promise<void> {
-  const runSummaries = await ctx.db
-    .query("agentTaskRunSummaries")
-    .withIndex("by_task", (q) => q.eq("taskId", draftId))
-    .collect();
-  const subscribers = await ctx.db
-    .query("taskSubscribers")
-    .withIndex("by_task", (q) => q.eq("taskId", draftId))
-    .collect();
+  const runSummaries = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("agentTaskRunSummaries")
+      .withIndex("by_task", (q) => q.eq("taskId", draftId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  const subscribers = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("taskSubscribers")
+      .withIndex("by_task", (q) => q.eq("taskId", draftId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   for (const row of [...runSummaries, ...subscribers]) {
     await ctx.db.delete(row._id);
   }

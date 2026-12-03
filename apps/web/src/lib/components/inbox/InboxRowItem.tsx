@@ -1,8 +1,5 @@
-"use client";
-
 import { useEffect, useRef } from "react";
-import { cn } from "@eva/ui";
-import { Badge, RelativeDateTime } from "@vvedantb/ui";
+import { cn, Badge, RelativeDateTime } from "@vvedantb/ui";
 import { IconMessage } from "@tabler/icons-react";
 import { inboxNewCountLabel, joinInboxLine } from "@eva/shared/inbox";
 import { RepoLogo } from "@/lib/components/RepoLogo";
@@ -32,8 +29,6 @@ export function InboxRowItem({
   onSelect: () => void;
 }) {
   const rowRef = useRef<HTMLButtonElement>(null);
-  // Arrow keys move the selection from the list's key handler, so the row has
-  // no event of its own to scroll from; nearest-block is a no-op when visible.
   /* eslint-disable no-effect/no-event-handler -- scrolls the DOM row into view */
   useEffect(() => {
     if (selected) rowRef.current?.scrollIntoView({ block: "nearest" });
@@ -49,10 +44,9 @@ export function InboxRowItem({
       aria-current={selected ? "true" : undefined}
       className={cn(
         "motion-press flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors active:scale-[0.99] focus-visible:outline-hidden",
-        selected ? "bg-muted" : "hover:bg-muted/40",
+        selected ? "bg-surface-secondary" : "hover:bg-surface-secondary/40",
       )}
     >
-      {/* Fixed-width dot slot so read and unread rows stay aligned. */}
       <span className="flex w-1.5 shrink-0 justify-center" aria-hidden>
         {row.unread ? <span className="size-1.5 rounded-full bg-primary" /> : null}
       </span>
@@ -104,7 +98,6 @@ export function InboxRowItem({
   );
 }
 
-/** The repo logo, as the old feed showed it; the type icon for a notification with no repo. */
 function InboxSourceAvatar({
   repo,
   notice,
@@ -116,7 +109,7 @@ function InboxSourceAvatar({
     return notice ? (
       <NotificationIcon notification={notice} size="sm" />
     ) : (
-      <span className="size-7 shrink-0 rounded-full bg-muted" aria-hidden />
+      <span className="size-7 shrink-0 rounded-full bg-surface-secondary" aria-hidden />
     );
   }
   return (
@@ -125,7 +118,7 @@ function InboxSourceAvatar({
         logoUrl={repo.logoUrl}
         size={28}
         fallback={
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-secondary text-xs font-semibold text-muted-foreground">
             {repoDisplayLabel(repo).charAt(0).toUpperCase()}
           </span>
         }

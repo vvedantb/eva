@@ -9,9 +9,9 @@ import { ProjectTasksPanel } from "@/lib/components/projects/ProjectTasksPanel";
 import { ProjectChatTabs } from "@/lib/components/projects/ProjectChatTabs";
 import { ProjectTaskChat } from "@/lib/components/projects/ProjectTaskChat";
 import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandboxTabs";
-import {
-  useProjectTaskTabRows,
-  type ProjectTaskTabs,
+import type {
+  ProjectTaskTabRows,
+  ProjectTaskTabs,
 } from "@/lib/components/projects/useProjectTaskTabs";
 import { entityPathSegment } from "@/lib/numId";
 import {
@@ -40,12 +40,10 @@ interface ProjectDetailSandboxContentProps {
   chatTurnOpen: boolean | undefined;
   sandboxRailWidthPx: number;
   expandRightSignal: number;
-  /** Opens a reply thread in the rail's Replies tab (and expands the rail). */
   onThreadOpen: (messageId: string) => void;
-  /** ✕ on the Replies tab: back to the tab before it. */
   onCloseThread: () => void;
-  /** The chat tabs: Eva, then the open tasks (`useProjectTaskTabs`). */
   taskTabs: ProjectTaskTabs;
+  taskTabRows: ProjectTaskTabRows;
   openFile: (path: string) => void;
   openDiffs: (repoRelativePath?: string) => void;
   openAgentsTab: () => void;
@@ -65,11 +63,11 @@ export function ProjectDetailSandboxContent({
   onThreadOpen,
   onCloseThread,
   taskTabs,
+  taskTabRows,
   openFile,
   openDiffs,
   openAgentsTab,
 }: ProjectDetailSandboxContentProps) {
-  // The coordinator can always wake: a project has no closed state.
   const {
     isSandboxActive,
     isSandboxStarting,
@@ -79,19 +77,11 @@ export function ProjectDetailSandboxContent({
     handleStartSandbox,
     handleSandboxToggle,
   } = sandbox;
-  // An archived project opens read-only: no wake, no composer.
   const isArchived = project.archivedAt !== undefined;
   const projectPathSegment = entityPathSegment({ numId: projectNumId });
-  const { rows, selectedRow, selectedLoading } = useProjectTaskTabRows(
-    projectId,
-    repoId,
-    taskTabs,
-  );
-  // Eva's tab is selected unless a task tab is (or its row still loads).
+  const { rows, selectedRow, selectedLoading } = taskTabRows;
   const onEva = selectedRow === undefined && !selectedLoading;
 
-  // Always mount the sandbox panel so tabs stay reachable while stopped —
-  // same as sessions. Panes self-gate.
   const projectSandboxPanel = (
     panes: SandboxPanesApi,
     owner: SandboxOwner,
@@ -137,8 +127,21 @@ export function ProjectDetailSandboxContent({
     />
   );
 
+  const chatTabs = sandbox.sandbox.owner ? (
+    <ProjectChatTabs
+      rows={rows}
+      selected={onEva ? null : taskTabs.selected}
+      evaRunning={chatTurnOpen === true}
+      isArchived={isArchived}
+      onSelect={taskTabs.select}
+      onClose={taskTabs.close}
+      onAskEva={taskTabs.askEva}
+    />
+  ) : undefined;
+
   const evaChat = (
     <ProjectSandboxChatPanel
+      headerLeft={chatTabs}
       projectId={projectId}
       projectSession={sandbox.projectSession}
       isSandboxActive={isSandboxActive}
@@ -159,35 +162,31 @@ export function ProjectDetailSandboxContent({
     />
   );
 
-  // Chat tabs need the panel (a task tab shows its tabs there): a project
-  // with no session yet has only Eva's chat.
   const chatColumn = () =>
     sandbox.sandbox.owner ? (
       <div className="flex h-full min-h-0 flex-col">
-        <ProjectChatTabs
-          rows={rows}
-          selected={onEva ? null : taskTabs.selected}
-          evaRunning={chatTurnOpen === true}
-          isArchived={isArchived}
-          onSelect={taskTabs.select}
-          onClose={taskTabs.close}
-          onAskEva={taskTabs.askEva}
-        />
-        {/* Eva's chat stays alive behind a task tab: back is instant. */}
+        {!onEva && selectedRow === undefined ? chatTabs : null}
         <Activity mode={onEva ? "visible" : "hidden"}>
           <div className="flex min-h-0 flex-1 flex-col">{evaChat}</div>
         </Activity>
-        {selectedRow && projectPathSegment ? (
-          <div className="flex min-h-0 flex-1 flex-col">
-            <ProjectTaskChat
-              key={selectedRow._id}
-              taskId={selectedRow._id}
-              prUrl={selectedRow.prUrl}
-              fullPageHref={`${basePath}/projects/${projectPathSegment}/${selectedRow.numId}`}
-              onShowReview={() => taskTabs.showTab("task-review")}
-            />
-          </div>
-        ) : null}
+        {projectPathSegment
+          ? rows.map(({ numId, row }) => (
+              <Activity
+                key={row._id}
+                mode={row._id === selectedRow?._id ? "visible" : "hidden"}
+              >
+                <div className="flex min-h-0 flex-1 flex-col">
+                  <ProjectTaskChat
+                    taskId={row._id}
+                    prUrl={row.prUrl}
+                    fullPageHref={`${basePath}/projects/${projectPathSegment}/${numId}`}
+                    onShowReview={() => taskTabs.showTab("task-review")}
+                    headerLeft={chatTabs}
+                  />
+                </div>
+              </Activity>
+            ))
+          : null}
       </div>
     ) : (
       evaChat
@@ -195,7 +194,6 @@ export function ProjectDetailSandboxContent({
 
   const layout = (rightPanel: (ctx: SandboxPanelContext) => ReactNode) => (
     <ResizablePanelLayout
-      // Remount per project: the open flag is read once at mount.
       key={projectId}
       storageKey="project-sandbox-panel"
       chatPane="left"
@@ -240,8 +238,6 @@ export function ProjectDetailSandboxContent({
           }
         </SandboxWorkspace>
       ) : (
-        // No session yet, so no sandbox tabs: the card holds only the Tasks
-        // list. "+" focuses Eva's composer, the only chat there.
         layout(() => (
           <div className="flex h-full min-h-0 flex-col">
             <ProjectTasksPanel

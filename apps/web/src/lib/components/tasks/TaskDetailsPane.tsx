@@ -1,10 +1,7 @@
-"use client";
-
 import { useState } from "react";
 import { IconClock } from "@tabler/icons-react";
 import { taskScheduledAt, type Doc, type Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { Badge } from "@vvedantb/ui";
+import { cn, Badge } from "@vvedantb/ui";
 import dayjs from "@eva/shared/dates";
 import { MobilePaneSwitcher } from "@/lib/components/MobilePaneSwitcher";
 import { TaskHeader } from "./_components/TaskHeader";
@@ -17,7 +14,6 @@ import { TaskReactionsProvider } from "./_components/TaskReactionsProvider";
 import { StatusFieldsSection } from "./_components/StatusFieldsSection";
 import type { useTaskDetail } from "./useTaskDetail";
 
-/** What the pane reads from `useTaskDetail`; the caller owns the queries. */
 type TaskDetailsData = Pick<
   ReturnType<typeof useTaskDetail>,
   | "status"
@@ -26,10 +22,8 @@ type TaskDetailsData = Pick<
   | "users"
   | "creatorUser"
   | "projects"
-  | "isOwner"
   | "hasActiveRun"
   | "isArchived"
-  | "hasRuns"
   | "canEditTaskText"
   | "baseBranch"
   | "deploymentStatus"
@@ -50,10 +44,8 @@ export function TaskDetailsPane({
   taskId: Id<"agentTasks">;
   task: Doc<"agentTasks">;
   detail: TaskDetailsData;
-  /** Tag suggestions (the quick task page's); none elsewhere. */
   allTags?: string[];
 }) {
-  /** Which detail pane is on screen below `@2xl`; both show at `@2xl` and up. */
   const [showMobileProperties, setShowMobileProperties] = useState(false);
   const {
     status,
@@ -62,17 +54,14 @@ export function TaskDetailsPane({
     users,
     creatorUser,
     projects,
-    isOwner,
     hasActiveRun,
     isArchived,
-    hasRuns,
     canEditTaskText: canEditText,
     baseBranch,
     deploymentStatus,
   } = detail;
   const scheduledAt = taskScheduledAt(task);
 
-  /** Title, prompt and activity. */
   const overview = (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 space-y-4 px-4 pt-4 @2xl:px-6 @2xl:pr-6 @2xl:pt-5">
@@ -130,15 +119,6 @@ export function TaskDetailsPane({
   return (
     <TaskReactionsProvider taskId={taskId}>
       <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden">
-        {/* Below `@2xl` (the pane, not the window) the two columns stack,
-            which buried Status / Priority / Labels / Project under the whole
-            (unbounded) activity timeline — on a phone the only way to change
-            a task's status was to scroll past every run and comment. One pane
-            at a time instead, same model the split primitives use, following
-            ProjectTabs' CSS-gated shape so desktop keeps rendering both
-            columns with no JS involved.
-            Local state, not a URL tab: on desktop both panes are on screen at
-            once, so there is nothing here worth linking to. */}
         <div className="shrink-0 @2xl:hidden">
           <MobilePaneSwitcher
             labels={{ left: "Overview", right: "Properties" }}
@@ -148,8 +128,6 @@ export function TaskDetailsPane({
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden scrollbar @2xl:overflow-hidden">
           <div className="flex min-h-0 flex-1 flex-col @2xl:grid @2xl:grid-cols-[14fr_6fr] @2xl:grid-rows-1 @2xl:overflow-hidden">
-            {/* Only one column is hidden at a time below `@2xl`, and the scroller
-                above stays the single scroll owner for whichever is showing. */}
             <div
               className={cn(
                 "min-h-0 min-w-0 @2xl:flex @2xl:flex-1 @2xl:flex-col @2xl:overflow-hidden",
@@ -160,8 +138,6 @@ export function TaskDetailsPane({
                 {overview}
               </div>
             </div>
-            {/* `mt-6` is gone: it separated this from the overview when the two
-                stacked, and as its own pane it starts at the top instead. */}
             <div
               className={cn(
                 "flex min-w-0 shrink-0 flex-col overflow-x-hidden px-4 pb-4 @max-2xl:pt-4 @2xl:overflow-hidden @2xl:px-0 @2xl:pb-0 @2xl:pl-8 @2xl:pr-6 @2xl:pt-5",
@@ -176,8 +152,6 @@ export function TaskDetailsPane({
                 projects={projects}
                 baseBranch={baseBranch}
                 deploymentStatus={deploymentStatus}
-                hasRuns={hasRuns}
-                isOwner={isOwner}
                 allTags={allTags ?? []}
                 readOnly={isArchived}
               />

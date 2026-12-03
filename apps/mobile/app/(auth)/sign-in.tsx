@@ -8,7 +8,6 @@ export default function SignIn() {
     <SignInScreen
       header={<EvaMark size={40} />}
       title="Sign in to Eva"
-      subtitle="Welcome back! Please sign in to continue"
       googleLabel="Continue with Google"
       signUpHref="/sign-up"
       errorDisplay="inline"

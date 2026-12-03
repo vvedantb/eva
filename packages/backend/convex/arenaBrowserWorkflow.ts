@@ -7,9 +7,9 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { workflow } from "./workflowManager";
 import { authMutation, hasRepoAccess } from "./functions";
-import { llmJson } from "./_taskWorkflow/helpers";
+import { llmJson } from "./_shared/llmJson";
 import { buildRootDirectoryInstruction } from "./prompts";
-import { buildEvaArenaUrl } from "./_taskWorkflow/urls";
+import { buildEvaArenaUrl } from "./_env/webAppUrl";
 import { evaluationStatusValidator } from "./validators";
 import {
   browserRunJsonSchema,
@@ -19,6 +19,7 @@ import {
 import { findReposByOwnerAndName } from "./_githubRepos/helpers";
 import { runOneShotAgent } from "./_agentJobs/runOneShotAgent";
 import { startAgentJob } from "./_agentJobs/slot";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 
 const scenarioSnapshotValidator = v.object({
   id: v.id("arenaScenarios"),
@@ -56,7 +57,6 @@ export const arenaBrowserWorkflow = workflow.define({
         reportId: args.reportId,
       });
     } catch (error) {
-      // A doc with no scenarios left fails the report now, not at the backstop.
       await saveFailure(errorMessage(error));
       return;
     }
@@ -73,7 +73,6 @@ export const arenaBrowserWorkflow = workflow.define({
       repo: { id: data.repoId, owner: data.repoOwner, name: data.repoName },
       sandbox: { kind: "ephemeral", baseBranch: args.branchName },
       agent: { model: "sonnet", allowedTools: "Bash,Read,Glob,Grep" },
-      // The prompt names the port the app came up on.
       prompt: async (sandboxId) => {
         const { port } = await step.runAction(
           internal.arenaActions.startAppForRun,
@@ -132,10 +131,12 @@ export const getRunData = internalQuery({
     const repo = await ctx.db.get(doc.repoId);
     if (!repo) throw new Error("Repository not found");
 
-    const scenarios = await ctx.db
-      .query("arenaScenarios")
-      .withIndex("by_doc", (q) => q.eq("docId", doc._id))
-      .collect();
+    const scenarios = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("arenaScenarios")
+        .withIndex("by_doc", (q) => q.eq("docId", doc._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     if (scenarios.length === 0) {
       throw new Error("This document has no browser scenarios");
     }
@@ -188,10 +189,12 @@ export const getCheckRunContext = internalQuery({
     const doc = await ctx.db.get(report.docId);
     const repo = await ctx.db.get(report.repoId);
     if (!doc || !repo || doc.numId === undefined) return null;
-    const scenarios = await ctx.db
-      .query("arenaScenarios")
-      .withIndex("by_doc", (q) => q.eq("docId", doc._id))
-      .collect();
+    const scenarios = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("arenaScenarios")
+        .withIndex("by_doc", (q) => q.eq("docId", doc._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
 
     return {
       installationId: repo.installationId,
@@ -307,7 +310,6 @@ type StartBrowserRunParams = {
   pr?: { number: number; headSha: string };
 };
 
-/** Inserts a browser report and starts its workflow. Shared by manual and PR runs. */
 async function startBrowserRun(
   ctx: MutationCtx,
   params: StartBrowserRunParams,
@@ -371,10 +373,12 @@ export const startManualRun = authMutation({
       throw new Error("Add a browser scenario before running a test");
     }
 
-    const reports = await ctx.db
-      .query("evaluationReports")
-      .withIndex("by_doc", (q) => q.eq("docId", args.docId))
-      .collect();
+    const reports = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("evaluationReports")
+        .withIndex("by_doc", (q) => q.eq("docId", args.docId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const active = reports.find(
       (r) =>
         r.kind === "browser" &&
@@ -406,17 +410,18 @@ export const startPrRuns = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    // Monorepos have one githubRepos row per app, each with its own docs.
     const repos = await findReposByOwnerAndName(ctx.db, args);
 
     for (const repo of repos) {
       if (repo.connected === false) continue;
-      const docs = await ctx.db
-        .query("docs")
-        .withIndex("by_repo_and_deleted", (q) =>
-          q.eq("repoId", repo._id).eq("deletedAt", undefined),
-        )
-        .collect();
+      const docs = await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("docs")
+          .withIndex("by_repo_and_deleted", (q) =>
+            q.eq("repoId", repo._id).eq("deletedAt", undefined),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
 
       for (const doc of docs) {
         const userId = doc.arenaPrRunsUserId;
@@ -424,10 +429,12 @@ export const startPrRuns = internalMutation({
         if (!(await hasRepoAccess(ctx.db, repo._id, userId))) continue;
         if (!(await hasScenarios(ctx, doc._id))) continue;
 
-        const reports = await ctx.db
-          .query("evaluationReports")
-          .withIndex("by_doc", (q) => q.eq("docId", doc._id))
-          .collect();
+        const reports = await readAllPages((cursor) =>
+          pagedReader(ctx.db)
+            .query("evaluationReports")
+            .withIndex("by_doc", (q) => q.eq("docId", doc._id))
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        );
         if (reports.some((r) => r.headSha === args.headSha)) continue;
 
         await startBrowserRun(ctx, {

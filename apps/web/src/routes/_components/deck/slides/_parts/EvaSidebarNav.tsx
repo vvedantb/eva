@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import { m } from "motion/react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   DocumentIcon,
   BoardIcon,
   ChecklistIcon,
@@ -24,7 +24,6 @@ export interface EvaNavItem {
   icon: NavIcon;
   active?: boolean;
   badge?: string;
-  /** Rows `RepoNavSections` drops when the Simple Mode flag is on. */
   simpleHidden?: boolean;
 }
 

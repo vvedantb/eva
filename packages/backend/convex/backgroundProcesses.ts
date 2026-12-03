@@ -9,6 +9,12 @@ import {
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { backgroundProcessFields } from "./validators";
 import { backgroundProcessStatusValidator } from "./_validators/enums";
+import {
+  READ_PAGE_SIZE,
+  SMALL_SET_LIMIT,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
 
 const COMMAND_MAX_CHARS = 2000;
 
@@ -23,12 +29,14 @@ export async function markAllRunningExited(
   db: GenericDatabaseWriter<DataModel>,
   sessionId: Id<"sessions">,
 ): Promise<void> {
-  const rows = await db
-    .query("backgroundProcesses")
-    .withIndex("by_session_and_status", (q) =>
-      q.eq("sessionId", sessionId).eq("status", "running"),
-    )
-    .collect();
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("backgroundProcesses")
+      .withIndex("by_session_and_status", (q) =>
+        q.eq("sessionId", sessionId).eq("status", "running"),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   const exitedAt = Date.now();
   for (const row of rows) {
     await db.patch(row._id, { status: "exited", exitedAt });
@@ -51,15 +59,10 @@ export const listRunning = authQuery({
         q.eq("sessionId", args.sessionId).eq("status", "running"),
       )
       .order("asc")
-      .collect();
+      .take(SMALL_SET_LIMIT);
   },
 });
 
-/**
- * The daemon reports under its own entity id. A chat daemon's id resolves to
- * the chat's session — background shells belong to the sandbox, which every
- * chat of the session shares.
- */
 async function resolveOwningSession(
   db: DatabaseReader,
   id: Id<"sessions"> | Id<"sessionChats">,
@@ -131,12 +134,14 @@ export const markExitedByShellId = authMutation({
     if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
       throw new Error("Not authorized");
     }
-    const rows = await ctx.db
-      .query("backgroundProcesses")
-      .withIndex("by_session_and_status", (q) =>
-        q.eq("sessionId", session._id).eq("status", "running"),
-      )
-      .collect();
+    const rows = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("backgroundProcesses")
+        .withIndex("by_session_and_status", (q) =>
+          q.eq("sessionId", session._id).eq("status", "running"),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const exitedAt = Date.now();
     for (const row of rows) {
       if (row.shellId === args.shellId) {
@@ -221,12 +226,14 @@ export const listRunningInternal = internalQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.array(backgroundProcessDocValidator),
   handler: async (ctx, args) => {
-    return await ctx.db
-      .query("backgroundProcesses")
-      .withIndex("by_session_and_status", (q) =>
-        q.eq("sessionId", args.sessionId).eq("status", "running"),
-      )
-      .order("asc")
-      .collect();
+    return await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("backgroundProcesses")
+        .withIndex("by_session_and_status", (q) =>
+          q.eq("sessionId", args.sessionId).eq("status", "running"),
+        )
+        .order("asc")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
   },
 });

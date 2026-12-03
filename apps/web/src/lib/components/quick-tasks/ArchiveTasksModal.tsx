@@ -1,5 +1,3 @@
-"use client";
-
 import type { Id } from "@eva/backend";
 import { archiveCopy } from "@eva/shared";
 import { useState } from "react";

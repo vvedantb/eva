@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { m, AnimatePresence } from "motion/react";
 import {
   Button,
@@ -59,9 +60,7 @@ import {
   type QuickTaskSortDir,
   type QuickTaskSortField,
   type QuickTaskTimeRange,
-  type ArchiveListMode,
 } from "@eva/shared";
-import { ListModeTabs } from "@/lib/components/ListModeTabs";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 
@@ -80,18 +79,16 @@ const isTimeRange = (v: string): v is QuickTaskTimeRange =>
   QUICK_TASK_TIME_RANGES.some((range) => range === v);
 
 interface QuickTasksToolbarProps {
-  /** Active or Archived tasks; the Archived list has no Select or New Task. */
-  listMode: ArchiveListMode;
-  onListModeChange: (mode: ArchiveListMode) => void;
   view: QuickTaskView;
   onViewChange: (v: QuickTaskView) => void;
   searchQuery: string;
   onSearchChange: (v: string | null) => void;
   hasQuickTasks: boolean;
   isSelecting: boolean;
-  onStartSelecting: () => void;
+  onStartSelecting?: () => void;
   onCreateTask: () => void;
-  onImport: () => void;
+  onImport?: () => void;
+  leading?: ReactNode;
   users: User[] | undefined;
   userFilter: string;
   onUserFilterChange: (v: string) => void;
@@ -99,8 +96,6 @@ interface QuickTasksToolbarProps {
 }
 
 export function QuickTasksToolbar({
-  listMode,
-  onListModeChange,
   view,
   onViewChange,
   searchQuery,
@@ -114,6 +109,7 @@ export function QuickTasksToolbar({
   userFilter,
   onUserFilterChange,
   allTags,
+  leading,
 }: QuickTasksToolbarProps) {
   const userFilterLabel =
     userFilter === "all" ? (
@@ -166,15 +162,9 @@ export function QuickTasksToolbar({
     setParams(clearedQuickTaskFilters());
   };
 
-  const isArchivedList = listMode === "archived";
-
   return (
     <div className="flex max-sm:min-w-0 max-sm:flex-wrap items-center max-sm:justify-end gap-1.5 sm:gap-2">
-      <ListModeTabs
-        mode={listMode}
-        onChange={onListModeChange}
-        className="w-40"
-      />
+      {leading}
       <ToggleSearch
         value={searchQuery}
         onChange={onSearchChange}
@@ -189,7 +179,7 @@ export function QuickTasksToolbar({
             if (isQuickTaskView(value)) onViewChange(value);
           }}
         >
-          <TabsList className="tabs-segmented h-8">
+          <TabsList variant="segmented" className="h-8">
             <Tooltip>
               <TooltipTrigger asChild>
                 <TabsTrigger
@@ -218,7 +208,7 @@ export function QuickTasksToolbar({
         </Tabs>
       )}
       <AnimatePresence initial={false} mode="popLayout">
-        {hasQuickTasks && !isSelecting && !isArchivedList ? (
+        {hasQuickTasks && !isSelecting && onStartSelecting ? (
           <m.div
             key="quick-task-select-action"
             initial={{ opacity: 0, y: -6 }}
@@ -235,8 +225,6 @@ export function QuickTasksToolbar({
                   onClick={onStartSelecting}
                 >
                   <IconCheckbox size={16} />
-                  {/* `sr-only`, not `hidden`: the tooltip below is hover-only,
-                      so on touch this span is the button's only name. */}
                   <span className="max-sm:sr-only">Select</span>
                 </Button>
               </TooltipTrigger>
@@ -258,11 +246,15 @@ export function QuickTasksToolbar({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuItem onSelect={onImport}>
-              <IconFileImport size={16} className="mr-2" />
-              Import from Linear
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
+            {onImport ? (
+              <>
+                <DropdownMenuItem onSelect={onImport}>
+                  <IconFileImport size={16} className="mr-2" />
+                  Import from Linear
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <IconSortDescending size={16} className="mr-2" />
@@ -436,16 +428,14 @@ export function QuickTasksToolbar({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {isArchivedList ? null : (
-        <Button
-          size="sm"
-          className="motion-press hover:scale-[1.01] active:scale-[0.96]"
-          onClick={onCreateTask}
-        >
-          <IconPlus size={16} />
-          <span className="max-sm:sr-only">New Task</span>
-        </Button>
-      )}
+      <Button
+        size="sm"
+        className="motion-press hover:scale-[1.01] active:scale-[0.96]"
+        onClick={onCreateTask}
+      >
+        <IconPlus size={16} />
+        <span className="max-sm:sr-only">New Task</span>
+      </Button>
     </div>
   );
 }

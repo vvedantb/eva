@@ -1,9 +1,12 @@
-"use client";
-
 import { downloadMarkdownFile } from "@/lib/utils/downloadMarkdownFile";
-import { useRef, useState } from "react";
-import { cn } from "@eva/ui";
-import { Badge, Button, tokenTransition, Markdown } from "@vvedantb/ui";
+import { Suspense, useRef, useState } from "react";
+import {
+  cn,
+  Badge,
+  Button,
+  tokenTransition,
+  Markdown,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import {
   IconCheck,
@@ -14,7 +17,7 @@ import {
   IconPencil,
   IconX,
 } from "@tabler/icons-react";
-import { MarkdownEditor } from "@/lib/components/editor/MarkdownEditor";
+import { lazyWithPreload } from "@/lib/lazyWithPreload";
 import {
   buildCollapsedProposedPlanPreviewMarkdown,
   buildProposedPlanMarkdownFilename,
@@ -22,6 +25,12 @@ import {
   proposedPlanTitle,
   stripDisplayedPlanMarkdown,
 } from "@eva/shared/proposedPlan";
+
+const MarkdownEditor = lazyWithPreload(() =>
+  import("@/lib/components/editor/MarkdownEditor").then(
+    (m) => m.MarkdownEditor,
+  ),
+);
 
 export function ProposedPlanCard({
   planMarkdown,
@@ -146,13 +155,15 @@ export function ProposedPlanCard({
         </div>
         <div className="mt-4">
           {editing ? (
-            <MarkdownEditor
-              key={editKey}
-              initialMarkdown={planMarkdown}
-              onEditorReady={(getMarkdown) => {
-                getMarkdownRef.current = getMarkdown;
-              }}
-            />
+            <Suspense fallback={null}>
+              <MarkdownEditor
+                key={editKey}
+                initialMarkdown={planMarkdown}
+                onEditorReady={(getMarkdown) => {
+                  getMarkdownRef.current = getMarkdown;
+                }}
+              />
+            </Suspense>
           ) : (
             <>
               <div
@@ -224,6 +235,8 @@ export function ProposedPlanCard({
                     size="sm"
                     variant="secondary"
                     onClick={handleStartEdit}
+                    onPointerEnter={() => void MarkdownEditor.preload()}
+                    onFocus={() => void MarkdownEditor.preload()}
                   >
                     <IconPencil className="size-3.5" />
                     Edit

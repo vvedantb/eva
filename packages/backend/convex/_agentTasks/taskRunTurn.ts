@@ -8,24 +8,30 @@ import { findWorkChat } from "../_sessions/ownerState";
 import { closeTaskReports, findOpenAsk } from "../_projects/reports";
 import { queueTaskRunMessage } from "../_sessions/execution";
 import { taskBranchName } from "../_git/branchNames";
-import { buildTaskRunPrompt } from "../_taskWorkflow/queries";
-import {
-  projectRunSettings,
-  takesProjectSettings,
-} from "../_projects/runSettings";
+import { buildTaskRunPrompt } from "../_agentTasks/workflowQueries";
+import { evaChatSettings, takesEvaSettings } from "../_projects/projectAccount";
 import { setTaskLastRunStartedAt } from "./runSummary";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { hasActiveTaskRun } from "./taskRunStatus";
 
-/**
- * A task's run is a turn in its own session's Main chat, carried by the
- * session chat workflow like any message, for quick and project tasks alike.
- * It is marked `taskRun` from the queue to the turn; that marker is what
- * moves the task card (`taskRunStatus.ts`): In Progress when the run is
- * asked for, then Review or To Do when its turn closes. A plain chat message
- * in the same chat never changes the status.
- */
-
 type TaskRunMode = Infer<typeof runModeValidator>;
+
+async function attachmentsAddedSince(
+  ctx: MutationCtx,
+  task: Doc<"agentTasks">,
+  previousRunStartedAt: number | undefined,
+): Promise<Id<"_storage">[] | undefined> {
+  const ids = task.attachmentStorageIds ?? [];
+  if (previousRunStartedAt === undefined || ids.length === 0)
+    return ids.length > 0 ? ids : undefined;
+  const blobs = await Promise.all(
+    ids.map((id) => ctx.db.system.get("_storage", id)),
+  );
+  const added = ids.filter(
+    (_id, index) => (blobs[index]?._creationTime ?? 0) > previousRunStartedAt,
+  );
+  return added.length > 0 ? added : undefined;
+}
 
 /** What started a run, as the chat's user row says it. */
 export function runChatPrompt(p: {
@@ -60,13 +66,9 @@ export async function startTaskRunTurn(
   p: {
     mode?: TaskRunMode;
     userId: Id<"users"> | undefined;
-    /** A change request to act on; else the one parked on the task. */
     commentId?: Id<"taskComments">;
-    /** Text for the agent after the task prompt: a retry note or an answer. */
     note?: string;
-    /** What the chat shows, when it is not the task (an answer). */
     displayContent?: string;
-    /** The coordinator sent it (an answer to the task's question). */
     sentViaOrchestrator?: boolean;
   },
 ): Promise<void> {
@@ -82,7 +84,6 @@ export async function startTaskRunTurn(
     .query("agentTaskRunSummaries")
     .withIndex("by_task", (q) => q.eq("taskId", task._id))
     .unique();
-  // Comments after the previous run's start are new to the agent.
   const previousRunStartedAt = summary?.lastRunStartedAt;
   const commentId = p.commentId ?? task.pendingChangeRequestCommentId;
   const comment = commentId
@@ -90,30 +91,30 @@ export async function startTaskRunTurn(
     : undefined;
   const context = await ensureWorkSession(ctx, { kind: "task", task });
   let chat = context.mainChat;
-  // A project task runs on its project's model and account (decision 20).
   const project =
     task.projectId !== undefined ? await ctx.db.get(task.projectId) : null;
-  if (project && (await takesProjectSettings(ctx.db, task))) {
-    const settings = projectRunSettings(project, task);
-    await ctx.db.patch(task._id, settings);
-    await ctx.db.patch(chat._id, {
-      lastModel: settings.model ?? chat.lastModel,
-      providerAccountId: settings.providerAccountId,
-    });
-    chat = (await ctx.db.get(chat._id)) ?? chat;
+  if (project && (await takesEvaSettings(ctx.db, task))) {
+    const eva = await evaChatSettings(ctx.db, project);
+    if (eva?.lastModel !== undefined) {
+      await ctx.db.patch(chat._id, {
+        lastModel: eva.lastModel,
+        providerAccountId: eva.providerAccountId,
+      });
+      chat = (await ctx.db.get(chat._id)) ?? chat;
+    }
   }
-  // The project block rides every turn of a project task's chat
-  // (`ownerPromptContext`), so the task prompt leaves it out.
   const { prompt } = await buildTaskRunPrompt(ctx, {
     task,
     repo,
     mode,
     branchName: context.session.branchName || taskBranchName(task),
     commentsSince: previousRunStartedAt,
-    linkedRepoRows: await ctx.db
-      .query("sessionRepos")
-      .withIndex("by_session", (q) => q.eq("sessionId", context.session._id))
-      .collect(),
+    linkedRepoRows: await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessionRepos")
+        .withIndex("by_session", (q) => q.eq("sessionId", context.session._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
   });
   const note = p.note?.trim() || undefined;
   const isFirstRun = previousRunStartedAt === undefined;
@@ -132,7 +133,11 @@ export async function startTaskRunTurn(
       p.displayContent ??
       runChatPrompt({ task, mode, isFirstRun, comment, note }),
     taskRun: { mode },
-    attachmentStorageIds: isFirstRun ? task.attachmentStorageIds : undefined,
+    attachmentStorageIds: await attachmentsAddedSince(
+      ctx,
+      task,
+      previousRunStartedAt,
+    ),
     sentViaOrchestrator: p.sentViaOrchestrator,
   });
 }
@@ -163,12 +168,14 @@ export async function stopTaskRun(
   const owned = await findWorkChat(ctx.db, { kind: "task", task });
   const queued = owned
     ? (
-        await ctx.db
-          .query("queuedMessages")
-          .withIndex("by_parent_and_order", (q) =>
-            q.eq("parentId", owned.chat._id),
-          )
-          .collect()
+        await readAllPages((cursor) =>
+          pagedReader(ctx.db)
+            .query("queuedMessages")
+            .withIndex("by_parent_and_order", (q) =>
+              q.eq("parentId", owned.chat._id),
+            )
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        )
       ).filter((row) => row.taskRun !== undefined)
     : [];
   const ask = await findOpenAsk(ctx.db, task._id);

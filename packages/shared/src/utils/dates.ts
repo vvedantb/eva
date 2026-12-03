@@ -1,8 +1,5 @@
-import dayjs from "dayjs";
-import relativeTime from "dayjs/plugin/relativeTime";
 import { formatCompactRelativeTime } from "@vvedantb/ui";
-
-dayjs.extend(relativeTime);
+import dayjs from "./dayjs";
 
 /** Full timestamp for tooltips and detail views (matches task activity UI). */
 export const EXACT_DATETIME_FORMAT = "DD/MM/YYYY HH:mm";

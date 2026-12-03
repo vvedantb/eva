@@ -6,6 +6,13 @@ import { authQuery } from "./functions";
 import { getUserPresenceRow, mergeLastSeen } from "./_users/lastSeen";
 import { collectDirectoryUserIds, isDirectoryPeer } from "./_users/directory";
 import { resolveNotificationPrefs } from "@eva/shared/notificationRouting";
+import {
+  LIST_LIMIT,
+  SMALL_SET_LIMIT,
+  pagedReader,
+  readAllPages,
+  READ_PAGE_SIZE,
+} from "./_shared/readLimits";
 
 /** Returns the Clerk ID for a user (internal use only). */
 export const getInternal = internalQuery({
@@ -75,11 +82,6 @@ export const get = authQuery({
 
 type EmailRecipient = { userId: Id<"users">; email: string; name?: string };
 
-/**
- * The user as an automation email recipient, or null without an email address
- * or with notification email turned off. (The changelog broadcast follows
- * Product updates instead: `collectProductUpdateRecipients`.)
- */
 function toEmailRecipient(user: Doc<"users"> | null): EmailRecipient | null {
   if (!user?.email) return null;
   if (!resolveNotificationPrefs(user.notificationPrefs).email) {
@@ -100,7 +102,9 @@ function toEmailRecipient(user: Doc<"users"> | null): EmailRecipient | null {
 export async function collectProductUpdateRecipients(
   db: DatabaseReader,
 ): Promise<EmailRecipient[]> {
-  const users = await db.query("users").collect();
+  const users = await readAllPages((cursor) =>
+    pagedReader(db).query("users").paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return users.flatMap((user) =>
     user.email && resolveNotificationPrefs(user.notificationPrefs).productUpdates
       ? [{ userId: user._id, email: user.email, name: user.firstName ?? user.fullName }]
@@ -125,7 +129,6 @@ export async function collectEmailRecipientsAmong(
  * govern notifications and broadcasts, not mail the user's own agent was asked to send.
  */
 export const getEmailRecipientById = internalQuery({
-  // A string, not v.id: MCP's getContext hands back the user id as a string.
   args: { userId: v.string() },
   returns: v.union(
     v.object({ email: v.string(), name: v.optional(v.string()) }),
@@ -171,7 +174,7 @@ export const listTeamWithMembers = authQuery({
     const memberships = await ctx.db
       .query("teamMembers")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
 
     if (memberships.length === 0) return null;
 
@@ -181,7 +184,7 @@ export const listTeamWithMembers = authQuery({
       ctx.db
         .query("teamMembers")
         .withIndex("by_team", (q) => q.eq("teamId", teamMembership.teamId))
-        .collect(),
+        .take(LIST_LIMIT),
     ]);
     if (!team) return null;
 
@@ -221,9 +224,6 @@ export const listTeamWithMembers = authQuery({
       )
     ).flat();
 
-    // By name: the previous online-first order changed with the clock, which is
-    // what made this query non-cacheable, and it reshuffled avatars under the
-    // pointer as people went idle.
     members.sort((a, b) =>
       (a.firstName ?? a.fullName ?? "").localeCompare(
         b.firstName ?? b.fullName ?? "",
@@ -254,14 +254,14 @@ export const listAll = authQuery({
     const memberships = await ctx.db
       .query("teamMembers")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     const memberRows = (
       await Promise.all(
         memberships.map((membership) =>
           ctx.db
             .query("teamMembers")
             .withIndex("by_team", (q) => q.eq("teamId", membership.teamId))
-            .collect(),
+            .take(LIST_LIMIT),
         ),
       )
     ).flat();
@@ -271,7 +271,6 @@ export const listAll = authQuery({
   },
 });
 
-/** Public profiles for fetched users, in order, skipping deleted ones. */
 function toPublicProfiles(users: Array<Doc<"users"> | null>) {
   return users.flatMap((user) =>
     user

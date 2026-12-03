@@ -1,31 +1,26 @@
-"use client";
-
 import { useNavigate } from "@tanstack/react-router";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { repoSectionHref } from "@/lib/utils/repoUrl";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import { useShortcutBinding } from "@/lib/hotkeys/useShortcut";
 import { SHORTCUT_DEFS, deriveSlotHotkey } from "@/lib/hotkeys/registry";
+import { isAppSettingsPath } from "@/lib/components/sidebar/sidebarPanelState";
+import { appSettingsHref, hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 
-/** Nine numbered slots jump straight to the 1st … 9th app tile in the rail. */
 const HOTKEY_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
-/**
- * One `useHotkey` registration. Rendered once per slot so the hooks stay at a
- * fixed call site (no hooks inside a loop) while the repo list changes freely.
- *
- * This is the one shortcut that cannot go through `useShortcut`: the user binds
- * a single combo and the other eight slots derive their digit from it.
- */
+const APP_FILTER_PAGES = ["/projects", "/quick-tasks", "/stats", "/today"];
+
 function RailAppHotkey({
   slot,
   repo,
-  section,
+  pathname,
+  onPick,
   onNavigate,
 }: {
   slot: (typeof HOTKEY_SLOTS)[number];
   repo: RepoWithLogo | undefined;
-  section: string | null;
+  pathname: string;
+  onPick: (appId: string) => void;
   onNavigate: () => void;
 }) {
   const navigate = useNavigate();
@@ -37,10 +32,13 @@ function RailAppHotkey({
     (e) => {
       if (!repo) return;
       e.preventDefault();
+      onPick(repo._id);
       onNavigate();
-      navigate({
-        to: repoSectionHref(repo.owner, repo.name, repo.rootDirectory, section),
-      });
+      if (isAppSettingsPath(pathname)) {
+        void navigate(hrefToNavigateOptions(appSettingsHref(repo)));
+      } else if (!APP_FILTER_PAGES.includes(pathname)) {
+        void navigate({ to: "/projects" });
+      }
     },
     { enabled: repo !== undefined && slotHotkey !== null },
   );
@@ -49,18 +47,22 @@ function RailAppHotkey({
 }
 
 /**
- * Keyboard shortcuts for the vertical rail's app tiles: the bound combo ending
- * in 1 selects the first app, 2 the second, and so on up to 9. Slots beyond the
- * app count are inert, so the browser's own tab shortcuts still work there.
+ * The "Pick app 1–9" shortcut (Alt+1–9 by default) picks an app in the shared
+ * app filter. On a page with the filter (Projects, Quick Tasks, Stats, Today)
+ * that is all; on an app's
+ * Settings it opens that app's Settings; anywhere else it opens Projects.
+ * Slots beyond the app count are inert, so the browser's own tab shortcuts
+ * still work there.
  */
 export function RailAppHotkeys({
   repos,
-  section,
+  pathname,
+  onPick,
   onNavigate,
 }: {
   repos: RepoWithLogo[];
-  /** Repo section to land on, so a jump keeps the current view. */
-  section: string | null;
+  pathname: string;
+  onPick: (appId: string) => void;
   onNavigate: () => void;
 }) {
   return (
@@ -70,7 +72,8 @@ export function RailAppHotkeys({
           key={slot}
           slot={slot}
           repo={repos[slot - 1]}
-          section={section}
+          pathname={pathname}
+          onPick={onPick}
           onNavigate={onNavigate}
         />
       ))}

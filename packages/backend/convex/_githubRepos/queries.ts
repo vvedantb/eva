@@ -1,7 +1,7 @@
 import { requiredEnv } from "@vvedantb/server";
 import { v } from "convex/values";
-import type { GenericDatabaseReader, StorageReader } from "convex/server";
-import type { DataModel, Doc, Id } from "../_generated/dataModel";
+import type { StorageReader } from "convex/server";
+import type { Doc } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
 import { authQuery, hasTeamAccess, userCanAccessRepo } from "../functions";
 import {
@@ -21,31 +21,14 @@ import { filterActiveEntities } from "../numId";
 import { isSessionArchived } from "../_sessions/archive";
 import { isStandaloneSession } from "../_sessions/owner";
 import { listTeammateUserIds } from "../_userProviderAccounts/sharing";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  SMALL_SET_LIMIT,
+  pagedReader,
+  readAllPages,
+} from "../_shared/readLimits";
 
-/** How many live sandboxes this app's quick tasks and projects hold (their sessions'). */
-async function repoActiveSandboxCount(
-  db: GenericDatabaseReader<DataModel>,
-  repoId: Id<"githubRepos">,
-): Promise<number> {
-  // Indexed read pinning repo and status; the take caps a pathological app
-  // the way `countActiveSessions` does.
-  const activeOwnedSessions = (
-    await db
-      .query("sessions")
-      .withIndex("by_repo_and_status", (q) =>
-        q.eq("repoId", repoId).eq("status", "active"),
-      )
-      .take(64)
-  ).filter(
-    (s) =>
-      !isStandaloneSession(s) &&
-      s.deletedAt === undefined &&
-      s.sandboxId !== undefined,
-  );
-  return activeOwnedSessions.length;
-}
-
-/** Attaches a resolved `logoUrl` (from `logoStorageId`) to each repo. */
 async function attachLogoUrls(
   storage: StorageReader,
   repos: Array<Doc<"githubRepos">>,
@@ -73,28 +56,6 @@ export const list = authQuery({
       args.includeHidden === true,
     );
     return await attachLogoUrls(ctx.storage, repos);
-  },
-});
-
-/**
- * How many active sandboxes (quick task or project) each app currently has.
- * Used by the left rail to badge app icons with a live count. Apps with none
- * are omitted, so the rail renders nothing for them.
- */
-export const listActiveSandboxCounts = authQuery({
-  args: {},
-  returns: v.array(
-    v.object({ repoId: v.id("githubRepos"), count: v.number() }),
-  ),
-  handler: async (ctx) => {
-    const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
-    const counts = await Promise.all(
-      repos.map(async (repo) => ({
-        repoId: repo._id,
-        count: await repoActiveSandboxCount(ctx.db, repo._id),
-      })),
-    );
-    return counts.filter((entry) => entry.count > 0);
   },
 });
 
@@ -208,14 +169,10 @@ export const getProviderAvailability = authQuery({
       keys.add(entry.key);
     }
 
-    // A provider account the viewer can run on makes that provider available
-    // even when the team has no key for it — the account's credentials are
-    // injected at launch. Their own accounts count, as do teammates' shared
-    // ones, matching exactly what the model picker offers.
     const accounts = await ctx.db
       .query("userProviderAccounts")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     for (const account of accounts) {
       keys.add(PROVIDER_PRIMARY_AUTH_KEY[account.provider]);
     }
@@ -223,7 +180,7 @@ export const getProviderAvailability = authQuery({
       const teammateAccounts = await ctx.db
         .query("userProviderAccounts")
         .withIndex("by_user", (q) => q.eq("userId", teammateId))
-        .collect();
+        .take(SMALL_SET_LIMIT);
       for (const account of teammateAccounts) {
         if (account.shared === true) {
           keys.add(PROVIDER_PRIMARY_AUTH_KEY[account.provider]);
@@ -292,7 +249,7 @@ export const listByTeam = authQuery({
     const repos = await ctx.db
       .query("githubRepos")
       .withIndex("by_team", (q) => q.eq("teamId", args.teamId))
-      .collect();
+      .take(LIST_LIMIT);
 
     return await attachLogoUrls(
       ctx.storage,
@@ -408,12 +365,14 @@ export const getInstallationAccessState = authQuery({
     v.literal("denied"),
   ),
   handler: async (ctx, args) => {
-    const repos = await ctx.db
-      .query("githubRepos")
-      .withIndex("by_installation", (q) =>
-        q.eq("installationId", args.installationId),
-      )
-      .collect();
+    const repos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .withIndex("by_installation", (q) =>
+          q.eq("installationId", args.installationId),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     if (repos.length === 0) return "unclaimed";
     if (repos.some((repo) => repo.connectedBy === ctx.userId)) return "owner";
     for (const repo of repos) {
@@ -428,19 +387,13 @@ export const listGroupedByCodebase = authQuery({
   args: {},
   returns: v.array(
     v.object({
-      /** Codebase identifier: "owner/name" */
       codebase: v.string(),
-      /** Display name for the codebase */
       displayName: v.string(),
-      /** Whether this codebase has multiple apps (monorepo) */
       isMonorepo: v.boolean(),
-      /** Apps within this codebase */
       apps: v.array(
         v.object({
           _id: v.id("githubRepos"),
-          /** App name (rootDirectory folder name) or repo name if root */
           appName: v.string(),
-          /** Full root directory path, null for root repo */
           rootDirectory: v.union(v.string(), v.null()),
         }),
       ),
@@ -449,7 +402,6 @@ export const listGroupedByCodebase = authQuery({
   handler: async (ctx) => {
     const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
 
-    // Group by owner/name
     const codebaseMap = new Map<
       string,
       {
@@ -484,14 +436,12 @@ export const listGroupedByCodebase = authQuery({
       });
     }
 
-    // Convert to array and sort
     const result = Array.from(codebaseMap.entries()).map(
       ([codebase, { name, apps }]) => ({
         codebase,
         displayName: name,
         isMonorepo: apps.length > 1,
         apps: apps.sort((a, b) => {
-          // Root repo first, then alphabetically by app name
           if (a.rootDirectory === null) return -1;
           if (b.rootDirectory === null) return 1;
           return a.appName.localeCompare(b.appName);
@@ -499,7 +449,6 @@ export const listGroupedByCodebase = authQuery({
       }),
     );
 
-    // Sort codebases alphabetically
     return result.sort((a, b) => a.displayName.localeCompare(b.displayName));
   },
 });

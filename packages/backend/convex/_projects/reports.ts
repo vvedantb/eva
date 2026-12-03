@@ -1,3 +1,4 @@
+import { LIST_LIMIT, READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import {
   internalMutation,
@@ -19,51 +20,33 @@ import { requestCoordinatorWake } from "./coordinatorWake";
 import { taskLabel } from "./scheduler";
 import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
 import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
-import { dropComposerUserRow } from "../_queues/helpers";
 import { chatMessageRoute, mentionsEva } from "@eva/shared";
 import { extractMentionedUserIds } from "../_mentions/extractMentionedUserIds";
 
-/**
- * Hub awareness between a project's coordinator and its child tasks
- * (decision 14, plan step 6.6). A child task reports up with
- * `report_to_coordinator`: a `report` is a note and the task keeps working;
- * an `ask` is a question.
- *
- * The ask rules:
- * 1. The task's turn ends (the tool tells the agent to stop). A run that
- *    ended on its ask is a normal outcome, never an error: the task stays
- *    `in_progress` (`onTaskRunTurnClosed`) and reads as waiting, not failed
- *    (`projectTaskFacts`).
- * 2. An ask wakes the coordinator at once (`requestCoordinatorWake`).
- * 3. The coordinator answers with `send_chat_message`
- *    (`answerAskAsCoordinator`): the answer is the task's next run's chat
- *    message (`resumeWithAnswer`), and the agent gets it in its prompt. If it cannot answer, the task shows "needs you"
- *    once its turn ended (`openAskHolder` in the scheduler) and a person
- *    answers. An answer is taken only when the run can start, so a refused
- *    answer leaves the ask open.
- * 4. A person can always answer in the task chat (`routePersonChatMessage`).
- *    The first answer wins: it marks the ask answered, so a late coordinator
- *    answer is refused and starts no second run.
- * 5. One open ask for each task: a second is refused.
- * 6. No timeout: an unanswered ask stays open.
- * 7. Stopping or cancelling the task closes it (`closeTaskReports`).
- * 8. Asks and reports are rows, so the card state comes from data.
- */
-
 /** Longest report or ask text kept; the rest is cut. */
 export const MAX_TASK_REPORT_CHARS = 4_000;
+
+export async function readTaskReportsInState(
+  db: DatabaseReader,
+  taskId: Id<"agentTasks">,
+  state: Doc<"projectTaskReports">["state"],
+): Promise<Doc<"projectTaskReports">[]> {
+  return await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("projectTaskReports")
+      .withIndex("by_task_and_state", (q) =>
+        q.eq("taskId", taskId).eq("state", state),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
 
 /** The task's open ask, or null. */
 export async function findOpenAsk(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
 ): Promise<Doc<"projectTaskReports"> | null> {
-  const open = await db
-    .query("projectTaskReports")
-    .withIndex("by_task_and_state", (q) =>
-      q.eq("taskId", taskId).eq("state", "open"),
-    )
-    .collect();
+  const open = await readTaskReportsInState(db, taskId, "open");
   return open.find((row) => row.kind === "ask") ?? null;
 }
 
@@ -76,10 +59,12 @@ export async function askFiledDuring(
   taskId: Id<"agentTasks">,
   since: number,
 ): Promise<boolean> {
-  const rows = await db
-    .query("projectTaskReports")
-    .withIndex("by_task_and_state", (q) => q.eq("taskId", taskId))
-    .collect();
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("projectTaskReports")
+      .withIndex("by_task_and_state", (q) => q.eq("taskId", taskId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return rows.some((row) => row.kind === "ask" && row.createdAt >= since);
 }
 
@@ -126,7 +111,6 @@ export async function fileTaskReport(
   return reportId;
 }
 
-/** Marks the task's open ask answered (rule 4); null when none is open. */
 async function answerOpenAsk(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
@@ -147,16 +131,10 @@ export async function closeTaskReports(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
 ): Promise<void> {
-  const open = await ctx.db
-    .query("projectTaskReports")
-    .withIndex("by_task_and_state", (q) =>
-      q.eq("taskId", taskId).eq("state", "open"),
-    )
-    .collect();
+  const open = await readTaskReportsInState(ctx.db, taskId, "open");
   for (const row of open) await ctx.db.patch(row._id, { state: "closed" });
 }
 
-/** The prompt note that hands an answer to the task's next run. */
 function answerNote(
   ask: Pick<Doc<"projectTaskReports">, "text">,
   from: string,
@@ -165,12 +143,6 @@ function answerNote(
   return `You asked: ${ask.text}\nThe answer from ${from}:\n${answer.trim()}\nGo on with the task.`;
 }
 
-/**
- * Whether the task's next run can be asked for now: the task is live and no
- * run is going or queued. A chat turn still replying just runs first: the
- * run waits behind it in the queue. Checked before an answer is taken, so a
- * refused answer changes nothing.
- */
 async function canResumeAskingTask(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
@@ -179,11 +151,6 @@ async function canResumeAskingTask(
   return !(await hasActiveTaskRun(ctx.db, task));
 }
 
-/**
- * Starts the task's next run with an answer: the answer is the run's chat
- * message, and the agent gets the task prompt with the answer note. A start
- * that fails is logged; the ask stays answered and a person can run the task.
- */
 async function resumeWithAnswer(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
@@ -223,7 +190,8 @@ export type PersonChatRoute = "answered" | "posted" | "continue";
  * open ask, the message is the answer: the ask closes and the task's next run
  * starts with it. In a coordinator's chat, a message for teammates only stays
  * a quiet comment (`chatMessageRoute`); any other message wakes Eva.
- * `insertUserRow`: the caller has not stored the message.
+ * `userRow`: what the chat shows for the message when it is stored here (a
+ * quiet comment).
  */
 export async function routePersonChatMessage(
   ctx: MutationCtx,
@@ -231,17 +199,19 @@ export async function routePersonChatMessage(
     context: SessionChatContext;
     userId: Id<"users">;
     message: string;
-    insertUserRow: boolean;
+    userRow: Pick<
+      Doc<"messages">,
+      "content" | "attachmentStorageIds" | "annotation"
+    >;
   },
 ): Promise<PersonChatRoute> {
   const { chat, session } = params.context;
   const owner = sessionOwner(session);
   const insertUserRow = async () => {
-    if (!params.insertUserRow) return;
     await ctx.db.insert("messages", {
       parentId: chat._id,
       role: "user",
-      content: params.message,
+      ...params.userRow,
       timestamp: Date.now(),
       userId: params.userId,
     });
@@ -267,11 +237,6 @@ export async function routePersonChatMessage(
   const ask = await findOpenAsk(ctx.db, task._id);
   if (!ask || !(await canResumeAskingTask(ctx, task))) return "continue";
   await answerOpenAsk(ctx, task._id, params.userId);
-  // The answer is the run's own chat message: the composer's stored row goes,
-  // as for any queued send, and the queue writes it back when the run starts.
-  if (!params.insertUserRow) {
-    await dropComposerUserRow(ctx, chat._id, params.message);
-  }
   await resumeWithAnswer(ctx, task, {
     userId: params.userId,
     answer: params.message,
@@ -325,12 +290,7 @@ export const answerAskAsCoordinator = internalMutation({
       return "answered";
     }
     const latestAsk = (
-      await ctx.db
-        .query("projectTaskReports")
-        .withIndex("by_task_and_state", (q) =>
-          q.eq("taskId", task._id).eq("state", "answered"),
-        )
-        .collect()
+      await readTaskReportsInState(ctx.db, task._id, "answered")
     )
       .filter((row) => row.kind === "ask")
       .sort((a, b) => (b.answeredAt ?? 0) - (a.answeredAt ?? 0))[0];
@@ -394,7 +354,7 @@ export const listTaskReports = authQuery({
       .query("projectTaskReports")
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
       .order("desc")
-      .collect();
+      .take(LIST_LIMIT);
     return rows.filter((row) => visible.has(String(row.taskId)));
   },
 });

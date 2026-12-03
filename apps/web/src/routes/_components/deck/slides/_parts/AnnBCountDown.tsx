@@ -1,5 +1,5 @@
 import { animate } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { EASE_OUT, useDeckStep } from "../../_components/DeckPrimitives";
 
 interface AnnBCountDownProps {
@@ -8,7 +8,6 @@ interface AnnBCountDownProps {
   decimals?: number;
   duration?: number;
   delay?: number;
-  /** The build step that starts the count. */
   step?: number;
   className?: string;
 }

@@ -1,7 +1,6 @@
-"use client";
-
 import { Progress, useCountUpDisplay } from "@vvedantb/ui";
 import { Widget } from "@/lib/components/Widget";
+import { sessionPrRate } from "@eva/shared/statsRange";
 
 interface SessionFunnelProps {
   totalSessions: number;
@@ -12,11 +11,10 @@ export function SessionFunnel({
   totalSessions,
   sessionsWithPr,
 }: SessionFunnelProps) {
-  const sessionPrRate =
-    totalSessions > 0 ? Math.round((sessionsWithPr / totalSessions) * 100) : 0;
+  const prRate = sessionPrRate(totalSessions, sessionsWithPr);
   const totalSessionsDisplay = useCountUpDisplay(totalSessions);
   const sessionsWithPrDisplay = useCountUpDisplay(sessionsWithPr);
-  const sessionPrRateDisplay = useCountUpDisplay(`${sessionPrRate}%`);
+  const sessionPrRateDisplay = useCountUpDisplay(`${prRate}%`);
   return (
     <Widget
       title="Session to PR"

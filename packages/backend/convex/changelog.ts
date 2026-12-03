@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import type { GenericDatabaseReader } from "convex/server";
+import type { GenericDatabaseReader, PaginationResult } from "convex/server";
 import type { DataModel, Doc } from "./_generated/dataModel";
 import { internalMutation, query } from "./_generated/server";
 import { getCurrentUserId } from "./_auth/currentUser";
@@ -12,8 +12,8 @@ import {
   tallyChangelogFeedback,
   type ChangelogFeedbackTally,
 } from "./_changelog/entry";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 
-/** Roughly a year of a weekly automation — deep enough to never need paging. */
 const ENTRY_LIMIT = 50;
 
 /**
@@ -25,10 +25,19 @@ const ENTRY_LIMIT = 50;
 export async function findChangelogAutomation(
   db: GenericDatabaseReader<DataModel>,
 ): Promise<Doc<"automations"> | null> {
-  const allAutomations = await db.query("automations").collect();
-  return (
-    allAutomations.find((a) => a.title === CHANGELOG_AUTOMATION_TITLE) ?? null
-  );
+  let cursor: string | null = null;
+  for (;;) {
+    const result: PaginationResult<Doc<"automations">> = await pagedReader(db)
+      .query("automations")
+      .withIndex("by_creation_time")
+      .paginate({ cursor, numItems: READ_PAGE_SIZE });
+    const match = result.page.find(
+      (a) => a.title === CHANGELOG_AUTOMATION_TITLE,
+    );
+    if (match) return match;
+    if (result.isDone) return null;
+    cursor = result.continueCursor;
+  }
 }
 
 /**
@@ -82,10 +91,6 @@ const feedbackTallyValidator = v.object({
   email: v.object({ love: v.number(), ok: v.number(), meh: v.number() }),
 });
 
-/**
- * Who sees email feedback results: Eva admins (`users.isAdmin`) and whoever
- * set up the changelog automation, so it works before anyone is made admin.
- */
 function canSeeChangelogFeedback(
   user: Doc<"users"> | null,
   automation: Doc<"automations">,
@@ -96,7 +101,6 @@ function canSeeChangelogFeedback(
   );
 }
 
-/** Email feedback counts for one structured run; null for legacy markdown runs. */
 async function loadFeedbackTally(
   db: GenericDatabaseReader<DataModel>,
   run: Doc<"automationRuns">,
@@ -105,10 +109,12 @@ async function loadFeedbackTally(
     ? parseChangelog(run.resultSummary)
     : null;
   if (!changelog) return null;
-  const votes = await db
-    .query("changelogVotes")
-    .withIndex("by_run_and_user_and_item", (q) => q.eq("runId", run._id))
-    .collect();
+  const votes = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("changelogVotes")
+      .withIndex("by_run_and_user_and_item", (q) => q.eq("runId", run._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return tallyChangelogFeedback(changelog, votes);
 }
 
@@ -148,8 +154,6 @@ export const listChangelog = query({
       automation,
     );
 
-    // A successful run can still finish without a summary (nothing shipped that
-    // week); those have nothing to render, so drop them rather than show blanks.
     const entries = [];
     for (const run of runs) {
       if (!run.resultSummary || !run.finishedAt) continue;

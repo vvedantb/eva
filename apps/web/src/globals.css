@@ -4,22 +4,17 @@
 @import "@vvedantb/ui/tokens/css/markdown.css";
 @import "@vvedantb/ui/tokens/css/nav-icons.css";
 @import "@vvedantb/ui/tokens/css/modal.css";
+@import "@vvedantb/ui/tokens/css/tabs-pills.css";
 @import "@vvedantb/ui/tokens/css/utilities.css";
 @import "@vvedantb/ui/tokens/css/border-beam.css";
 @import "@vvedantb/ui/tokens/css/marquee.css";
 @import "@vvedantb/ui/tokens/css/scroll-fade.css";
 @import "@vvedantb/ui/tokens/css/scrollbar.css";
 
-/* The package `--muted` is grey text, but the 300+ `bg-muted` classes in eva
- * mean a soft fill, as in shadcn. `bg-muted` and `border-muted` read
- * `--color-muted`, so it points at the fill; `text-muted` and
- * `text-muted-foreground` stay on the package's grey text. */
 @theme inline {
-  --color-muted: var(--surface-secondary);
   --color-mention: var(--mention);
   --color-mention-foreground: var(--mention-foreground);
   --color-mention-self: var(--mention-self);
-  --text-color-muted: var(--muted);
 }
 
 @config '../tailwind.config.js';
@@ -27,55 +22,6 @@
 /* eva colours the `[!IMPORTANT]` markdown alert with the code-review status hue. */
 .markdown {
   --markdown-alert-important: var(--status-code-review);
-}
-
-/* `@vvedantb/ui/tokens/css/markdown.css` (0.60.0) still reads the shadcn
- * channel variables as `rgb(var(--foreground))`, which is invalid with the
- * full-colour tokens. These rules repeat only its colour declarations, as full
- * colours. Delete this block once the package reads full colours. */
-@layer components {
-  .markdown :is(h1, h2, h3, h4, h5, h6) {
-    color: var(--foreground);
-  }
-  .markdown h6,
-  .markdown li::marker,
-  .markdown-link-icon,
-  .markdown-inline-code[data-file] svg,
-  .markdown-code-header {
-    color: var(--muted);
-  }
-  .markdown hr {
-    border-top: 1px solid var(--border);
-  }
-  .markdown .task-list-item > input[type="checkbox"] {
-    accent-color: var(--accent);
-  }
-  .markdown blockquote {
-    border-left: 2px solid var(--border);
-    color: var(--muted);
-  }
-  .markdown-alert {
-    background: color-mix(in oklab, var(--alert) 6%, transparent);
-  }
-  .markdown-alert[data-alert="important"] {
-    --alert: var(--markdown-alert-important, var(--accent));
-  }
-  .markdown-alert[data-alert="caution"] {
-    --alert: var(--danger);
-  }
-  .markdown .markdown-alert-title {
-    color: var(--alert);
-  }
-  .markdown-link {
-    color: var(--accent);
-    text-decoration-color: color-mix(in oklab, var(--accent) 30%, transparent);
-  }
-  .markdown-inline-code {
-    background: color-mix(in oklab, var(--foreground) 6%, transparent);
-  }
-  .markdown tbody tr + tr {
-    border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
-  }
 }
 
 /* Streamdown styles its tables, diagrams and controls with Tailwind classes
@@ -109,63 +55,11 @@
 }
 
 @utility ui-surface-interactive {
-  @apply ui-surface motion-base hover:bg-muted/60;
+  @apply ui-surface motion-base hover:bg-surface-secondary/60;
 }
 
 @utility ui-panel {
   @apply ui-surface p-5 md:p-6;
-}
-
-@utility t-tabs-pill {
-  /* transitions.dev — tabs sliding pill. Carries the active tab's card
-   * background (bg-card via the span) so it glides between tabs
-   * instead of the background snapping. */
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 0;
-  width: 0;
-  transform: translate(0);
-  /* Position is `translate(x, y)` so the pill can slide in a row or a column.
-   * `width`/`height` stay — the pill has to match the tab it lands on, and
-   * scaling a rounded rect instead would distort the corner radius. */
-  transition:
-    transform var(--tabs-dur) var(--tabs-ease),
-    width var(--tabs-dur) var(--tabs-ease),
-    height var(--tabs-dur) var(--tabs-ease);
-  z-index: 0;
-  pointer-events: none;
-  will-change: transform, width, height;
-}
-
-@utility t-accordion-content {
-  /* Radix measures the collapsed panel and publishes its height as a CSS var;
-   * the keyframes run between 0 and that measured height. Enter and exit are
-   * the same path reversed, so a panel closes back the way it opened.
-   * `height` is not a compositor property, but it is the one that has to
-   * change — a transform would squash or clip the content instead of
-   * revealing it. */
-  overflow: hidden;
-  &[data-state="open"] {
-    animation: t-accordion-down var(--motion-base) var(--motion-ease-out);
-  }
-  &[data-state="closed"] {
-    animation: t-accordion-up var(--motion-base) var(--motion-ease-out);
-  }
-}
-
-@utility t-collapsible-content {
-  /* Same mechanism as `t-accordion-content`, against the collapsible
-   * primitive's own measured-height var. Kept separate rather than shared
-   * because the two Radix primitives publish different var names, and a
-   * collapsible panel is not always inside an accordion. */
-  overflow: hidden;
-  &[data-state="open"] {
-    animation: t-collapsible-down var(--motion-base) var(--motion-ease-out);
-  }
-  &[data-state="closed"] {
-    animation: t-collapsible-up var(--motion-base) var(--motion-ease-out);
-  }
 }
 
 @utility t-anchor-flash {
@@ -206,41 +100,6 @@
     margin-top: -16px;
     line-height: 0;
   }
-}
-
-@utility t-slider-thumb {
-  /* Always a white raised disc, matching the mock in every theme. A dark ring
-     plus drop shadow is what keeps the circle readable when primary is
-     near-white (zinc) or the empty track is light — theme fill tokens vanish
-     on one side of the thumb. Uses Tailwind's shadow CSS variables so the
-     focus ring still composes. */
-  background-color: #fff;
-  --tw-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.16), 0 1px 2px rgb(0 0 0 / 0.18),
-    0 3px 8px rgb(0 0 0 / 0.14);
-  box-shadow:
-    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
-    var(--tw-shadow);
-}
-
-@utility t-switch-thumb {
-  /* The knob's travel is the whole feedback for a toggle, so it leaves fast and
-     decelerates hard into the far wall on the emphasized curve, rather than
-     easing symmetrically the way Tailwind's default does. No overshoot: a tap
-     carries no momentum into the gesture, so a bounce here would be decoration.
-     Colour trails on `--motion-base` and the plain out-curve — the knob should
-     arrive before it finishes changing colour, not with it.
-
-     `translate` is the property that carries the travel: the thumb moves with
-     `data-[state=checked]:translate-x-[18px]`, which Tailwind v4 compiles to
-     `translate: …`, so the curve above described a journey the knob was not
-     making — it teleported between the two walls. */
-  transition-property: transform, translate, background-color;
-  transition-duration:
-    var(--motion-fast), var(--motion-fast), var(--motion-base);
-  transition-timing-function:
-    var(--motion-ease-emphasized), var(--motion-ease-emphasized),
-    var(--motion-ease-out);
 }
 
 @utility media-outline {
@@ -476,6 +335,13 @@
   :root {
     /* Page canvas behind the shell panels. */
     --app-shell: var(--background);
+    /* Brand colours for the package Spinner and LoadingState. */
+    --spinner-track: var(--eva-brand-purple);
+    --spinner-arc: var(--eva-brand-purple);
+    --spinner-lead: var(--eva-brand-blue);
+    --loading-dot-1: var(--eva-brand-purple);
+    --loading-dot-2: color-mix(in oklab, var(--eva-brand-purple), var(--eva-brand-blue));
+    --loading-dot-3: var(--eva-brand-blue);
     /* Soft hover/selected fill (`bg-accent-soft`). The theme picker retints it
      * for a chromatic accent. The package's `--accent` is the brand colour. */
     --accent-soft: var(--surface-secondary);
@@ -537,20 +403,6 @@
     --font-mono: Menlo, monospace;
     --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
     --font-mono: Menlo, monospace;
-    --shadow-2xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
-    --shadow-xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
-    --shadow-sm:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
-    --shadow:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
-    --shadow-md:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 2px 4px -1px hsl(0 0% 0% / 0.1);
-    --shadow-lg:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 4px 6px -1px hsl(0 0% 0% / 0.1);
-    --shadow-xl:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 8px 10px -1px hsl(0 0% 0% / 0.1);
-    --shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
-    --tracking-normal: -0.006em;
 
     /* What a bare `transition-colors` / `transition-transform` resolves to.
      * Tailwind's own values are 150ms and `cubic-bezier(0.4, 0, 0.2, 1)`, so the
@@ -572,6 +424,7 @@
     --default-transition-duration: var(--motion-fast);
     --default-transition-timing-function: var(--motion-ease-out);
   }
+
 
   .dark {
     --mention: rgb(96 165 250 / 0.18);
@@ -866,6 +719,23 @@
     }
   }
 
+  /* A teammate's click under their live cursor: one ring that grows and fades. */
+  .live-cursor-click {
+    translate: -50% -50%;
+    animation: live-cursor-click 500ms ease-out forwards;
+  }
+
+  @keyframes live-cursor-click {
+    from {
+      scale: 0.3;
+      opacity: 1;
+    }
+    to {
+      scale: 1.6;
+      opacity: 0;
+    }
+  }
+
   /*
    * Experimental "Disable page animations" (`html[data-page-motion=off]`):
    * every CSS animation and transition is instant. Durations go to 0s (not
@@ -950,6 +820,18 @@
 
   ::view-transition-group(panel) {
     animation: none;
+    /* Above the page snapshot: the unpinned panel floats over the page. */
+    z-index: 1;
+  }
+
+  /*
+   * The unpinned panel floats over the page. The transition layer paints above
+   * the whole document, so without a name of its own the incoming page covers
+   * the open panel for the length of a swap. Name it for every swap while it
+   * is open; its group sits above the page and does not animate.
+   */
+  html:active-view-transition [data-sidebar-peek] .vt-panel {
+    view-transition-name: panel;
   }
 
   html:active-view-transition-type(rail-down)::view-transition-old(panel),
@@ -1112,28 +994,6 @@ html[data-blur-pid] [data-pii] {
   user-select: none;
 }
 
-/* ───────────────────────────────────────────────────────────────────
- * Segmented tabs — opt in with `tabs-segmented` on an eva Tabs.List. The
- * same trough and pill as the package rail groups, button tracks and side
- * panel tabs: `--default` trough in light, `--surface-card` in dark, and the
- * `--segment` pill. Plain eva tab lists keep the Tabs config look.
- * Unlayered, so these rules beat the list and pill bg utilities.
- * ─────────────────────────────────────────────────────────────────── */
-.tabs-segmented {
-  background-color: var(--default);
-}
-.dark .tabs-segmented {
-  background-color: var(--surface-card);
-}
-.tabs-segmented .t-tabs-pill {
-  background-color: var(--segment);
-}
-/* The package side panel's arrow to the active rail tab (`SidePanelTabs.Frame`):
- * slides with the tab pill's timing (page motion off snaps it via the global
- * rule). eva does not import the package `tabs.css`, so the rule lives here. */
-.t-side-panel-arrow {
-  transition: transform var(--tabs-dur) var(--tabs-ease);
-}
 /* A dock pop's neighbour pane slides with it (package `slideNextResize`);
  * only set for that one toggle, so a drag stays instant. eva does not import
  * the package `motion.css`, so the rule lives here. */
@@ -1200,47 +1060,6 @@ html[data-blur-pid] [data-pii] {
 }
 .shimmer-text {
   animation: shimmer-text 1.4s linear infinite;
-}
-
-/* <Shimmer/> (@vvedantb/ui, mask mode) — highlight sweep across text, on the compositor.
- * `.shimmer-overlay` clips a copy of the text in the highlight colour;
- * `.shimmer-band` masks that copy to a soft band and translates one way while
- * `.shimmer-copy` inside it translates the other by the same amount, so the
- * copy stays put over the base text and only the mask moves. Nothing
- * repaints — two transform animations and a static mask — where the old
- * `background-clip: text` sweep repainted the glyphs every frame. The band
- * centre travels −0.25w → 1.25w, the path the old 250%-wide background swept
- * from position 100% to 0%, over the same duration. */
-.shimmer-overlay {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  user-select: none;
-}
-.shimmer-band {
-  position: absolute;
-  inset: 0;
-  mask-image: linear-gradient(
-    90deg,
-    transparent calc(50% - var(--shimmer-spread)),
-    #000,
-    transparent calc(50% + var(--shimmer-spread))
-  );
-  animation: shimmer-band var(--shimmer-duration) linear infinite;
-}
-.shimmer-copy {
-  display: block;
-  color: var(--background);
-  animation: shimmer-band var(--shimmer-duration) linear infinite reverse;
-}
-@keyframes shimmer-band {
-  from {
-    translate: -75% 0;
-  }
-  to {
-    translate: 75% 0;
-  }
 }
 
 /*

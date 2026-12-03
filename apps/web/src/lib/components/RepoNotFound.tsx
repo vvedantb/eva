@@ -1,5 +1,3 @@
-"use client";
-
 import { Link } from "@tanstack/react-router";
 import { IconLockOff } from "@tabler/icons-react";
 import { Button, EmptyState } from "@vvedantb/ui";

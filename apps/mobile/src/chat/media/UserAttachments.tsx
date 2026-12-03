@@ -1,6 +1,6 @@
 import { attachmentFileKind, isImageContentType, labelForAttachment, type AttachmentFileKind } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconFile, IconFileTypeTxt, IconHtml, IconMarkdown, type IconProps } from "@tabler/icons-react-native";
+import { IconFile, IconFileTypeTxt, IconHtml, IconMarkdown, IconX, type IconProps } from "@tabler/icons-react-native";
 import { MONO_FONT } from "@vvedantb/native-ui/ai";
 import { ImageViewer, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, Text } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -9,7 +9,6 @@ import { useState, type ComponentType } from "react";
 import { Image, Pressable, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
-/** The web `iconForAttachment`. */
 const FILE_ICONS: Record<AttachmentFileKind, ComponentType<IconProps>> = {
   markdown: IconMarkdown,
   html: IconHtml,
@@ -22,9 +21,17 @@ const FILE_ICONS: Record<AttachmentFileKind, ComponentType<IconProps>> = {
  * the text in the bubble: 96 square image thumbs that open the full-screen
  * viewer at that image (images only take part), and a chip per text file
  * (its icon and name) that loads the file and shows it read-only in a sheet,
- * the web's read-only text modal.
+ * the web's read-only text modal. With `onRemove` (a task's files) each has
+ * the kit attachment chip's remove "x": in the corner of a thumb, at the end
+ * of a file chip.
  */
-export function UserAttachments({ attachments }: { attachments: Array<{ url: string; contentType: string | null }> }) {
+export function UserAttachments({
+  attachments,
+  onRemove,
+}: {
+  attachments: Array<{ url: string; contentType: string | null }>;
+  onRemove?: (url: string, label: string) => void;
+}) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
@@ -52,17 +59,30 @@ export function UserAttachments({ attachments }: { attachments: Array<{ url: str
           if (isImageContentType(item.contentType)) {
             const galleryIndex = images.findIndex((image) => image.url === item.url);
             return (
-              <Pressable
-                key={item.url}
-                accessibilityRole="imagebutton"
-                accessibilityLabel="Attached image"
-                accessibilityHint="Opens full screen"
-                onPress={() => setViewerIndex(galleryIndex)}
-                className="h-24 w-24 overflow-hidden rounded-2xl active:opacity-90"
-                style={{ backgroundColor: theme.muted, borderWidth: 1, borderColor: theme.border }}
-              >
-                <Image source={{ uri: item.url }} resizeMode="cover" style={{ width: "100%", height: "100%" }} />
-              </Pressable>
+              <View key={item.url}>
+                <Pressable
+                  accessibilityRole="imagebutton"
+                  accessibilityLabel="Attached image"
+                  accessibilityHint="Opens full screen"
+                  onPress={() => setViewerIndex(galleryIndex)}
+                  className="h-24 w-24 overflow-hidden rounded-2xl active:opacity-90"
+                  style={{ backgroundColor: theme.muted, borderWidth: 1, borderColor: theme.border }}
+                >
+                  <Image source={{ uri: item.url }} resizeMode="cover" style={{ width: "100%", height: "100%" }} />
+                </Pressable>
+                {onRemove ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Remove image"
+                    hitSlop={10}
+                    onPress={() => onRemove(item.url, "Image")}
+                    className="absolute right-1 top-1 h-6 w-6 items-center justify-center rounded-full active:opacity-70"
+                    style={{ backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border }}
+                  >
+                    <IconX size={14} color={theme.mutedForeground} />
+                  </Pressable>
+                ) : null}
+              </View>
             );
           }
           const Icon = FILE_ICONS[attachmentFileKind(undefined, item.contentType)];
@@ -74,7 +94,6 @@ export function UserAttachments({ attachments }: { attachments: Array<{ url: str
               accessibilityLabel={label}
               accessibilityHint="Shows the file"
               onPress={() => void openText(item.url, label)}
-              // 44 high for touch; the web chip is `px-2.5 py-1.5`, `max-w-56`.
               className="min-h-11 max-w-56 flex-row items-center gap-2 rounded-2xl px-2.5 active:opacity-70"
               style={{ backgroundColor: theme.muted, borderWidth: 1, borderColor: theme.border }}
             >
@@ -82,6 +101,17 @@ export function UserAttachments({ attachments }: { attachments: Array<{ url: str
               <Text numberOfLines={1} className="shrink font-instrument-sans text-sm" style={{ fontSize: 14, lineHeight: 20, color: theme.foreground }}>
                 {label}
               </Text>
+              {onRemove ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${label}`}
+                  hitSlop={{ top: 12, bottom: 12, left: 4, right: 10 }}
+                  onPress={() => onRemove(item.url, label)}
+                  className="h-6 w-6 items-center justify-center rounded-full active:opacity-70"
+                >
+                  <IconX size={14} color={theme.mutedForeground} />
+                </Pressable>
+              ) : null}
             </Pressable>
           );
         })}

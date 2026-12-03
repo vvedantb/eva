@@ -2,6 +2,7 @@ import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Id } from "../_generated/dataModel";
 import { getAIModelProvider } from "../validators";
 import { isAccountUsableBy } from "./sharing";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
 /**
  * Picks the creator's own account for `model`'s provider (most recently updated
@@ -15,10 +16,12 @@ export async function resolveDefaultProviderAccountId(
   model: string | undefined,
 ): Promise<Id<"userProviderAccounts"> | undefined> {
   const provider = getAIModelProvider(model);
-  const accounts = await db
-    .query("userProviderAccounts")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .collect();
+  const accounts = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("userProviderAccounts")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   let best: (typeof accounts)[number] | undefined;
   for (const account of accounts) {
     if (account.provider !== provider) continue;
@@ -53,11 +56,6 @@ type TurnProviderAccountBase = {
   model: string | undefined;
 };
 
-/**
- * Team (undefined) stays Team. A concrete account that no longer matches the
- * model's provider falls back to the owner's default for that provider — a
- * cross-provider model switch must not run on the wrong provider's credential.
- */
 async function reconcileUsableAccountForModel(
   db: GenericDatabaseReader<DataModel>,
   ownerUserId: Id<"users">,
@@ -96,9 +94,6 @@ export async function resolveTurnProviderAccountId(
   if (args.changePolicy === "owner-only") {
     const requested = args.requestedAccountId;
     if (requested === undefined) {
-      // The entity's stored account is server state, not a caller pick, so a
-      // stale id (owner deleted the account) degrades to the owner's default
-      // for this model rather than failing the turn.
       return await reconcileUsableAccountForModel(
         db,
         args.ownerUserId,

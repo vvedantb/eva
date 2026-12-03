@@ -1,17 +1,10 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { modules } from "./_helpers/convexModules";
-
-/**
- * PR 1b: a quick task runs on one owned session. Guards the rules that keep
- * that session a single, hidden engine: one session per task, never listed
- * as a session, chat sends queue behind the task's run, and the migration
- * moves the task's sandbox and transcript onto it (and waits on busy tasks).
- */
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|quick-task-sessions";
@@ -42,7 +35,6 @@ async function fixture() {
 }
 
 describe("quick tasks on sessions", () => {
-  // Scheduled stops and drains stay queued instead of running after a test.
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -83,11 +75,6 @@ describe("quick tasks on sessions", () => {
       expect(
         await f.asUser.query(api.sessions.countActive, { repoId: f.repoId }),
       ).toBe(0);
-      await expect(
-        f.asUser.mutation(api._sessionChats.mutations.create, {
-          sessionId: first.sessionId,
-        }),
-      ).rejects.toThrow("A task's session cannot open another chat.");
     },
     TIMEOUT_MS,
   );
@@ -135,7 +122,6 @@ describe("quick tasks on sessions", () => {
         api.sessions.ensureOwned,
         { owner: { kind: "task", taskId: f.taskId } },
       );
-      // The task's run is a task-mode turn in its chat.
       await f.t.run((ctx) =>
         openSessionChatTurn(ctx, {
           chatId,
@@ -147,9 +133,15 @@ describe("quick tasks on sessions", () => {
         }),
       );
 
-      const delivered = await f.asUser.mutation(
-        api.sessionWorkflow.startExecute,
-        { chatId, message: "follow-up", model: DEFAULT_AI_MODEL },
+      const delivered = await f.t.mutation(
+        internal._sessions.execution.sendFromMcp,
+        {
+          clerkUserId: CLERK_ID,
+          chatId,
+          message: "follow-up",
+          model: DEFAULT_AI_MODEL,
+          sentViaOrchestrator: false,
+        },
       );
       expect(delivered).toBe("queued");
       const queued = await f.t.run((ctx) =>

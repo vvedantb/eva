@@ -1,8 +1,4 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
-import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api } from "@eva/backend";
 import { IconPlus } from "@tabler/icons-react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
@@ -20,29 +16,16 @@ import { DocumentList } from "./DocumentList";
 import { NewDocumentDialog } from "./NewDocumentDialog";
 import { SourceDocumentEditor } from "./SourceDocumentEditor";
 import { useCreateDoc } from "./useCreateDoc";
+import { useSourceDocuments } from "./useSourceDocuments";
 import { CHAT_LOG_PANEL_ITEM } from "@/lib/search-params";
 import { ChatLogRow } from "./chatLog/ChatLogRow";
 import { ChatLogView } from "./chatLog/ChatLogView";
 import { useChatLog } from "./chatLog/useChatLog";
 
-/** Documents created from this session / task / project chat. */
-export function useSourceDocuments(source: ChatSourceArg) {
-  const docs = useQuery(api.docs.listForSource, { source });
-  return { docs, documentCount: docs?.length };
-}
-
-/**
- * Sandbox-pane list of documents linked to this chat. The same rows appear in
- * the repo Documents sidebar (with a source badge). Here, rows and "New" open
- * an inline editor so notes are written without leaving the chat.
- */
 /** A project's Documents tab: its summary and the child tasks it rolls up. */
 export interface ProjectDocumentsContext {
-  /** The coordinator's summary doc, pinned first; undefined before it writes one. */
   summaryDocId: string | undefined;
-  /** Live task counts, above the summary row and its body. */
   counts: ReactNode;
-  /** The child task that wrote a Log entry (`sourceTaskId`). */
   taskSource: (taskId: string) => ChatSource | undefined;
 }
 

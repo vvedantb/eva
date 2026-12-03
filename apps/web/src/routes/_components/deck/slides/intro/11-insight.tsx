@@ -1,4 +1,4 @@
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { BlurWordsTitle } from "../../_components/BlurWordsTitle";
 import { Shell } from "../../_components/DeckPrimitives";
 import { useIntroPalette } from "./_parts";

@@ -1,5 +1,3 @@
-"use client";
-
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
 import { useThemeContext } from "@/lib/contexts/useThemeContext";
 import { resolveCustomTheme } from "@/lib/contexts/themeTokens";

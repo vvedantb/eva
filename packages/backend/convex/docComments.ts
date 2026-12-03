@@ -10,6 +10,7 @@ import {
 } from "./_mentions/mentionRecipients";
 import { docCommentFields } from "./validators";
 import { findDocWithAccess } from "./_docs/access";
+import { LIST_LIMIT } from "./_shared/readLimits";
 
 const docCommentValidator = v.object({
   _id: v.id("docComments"),
@@ -34,7 +35,7 @@ export const listByDoc = authQuery({
     const comments = await ctx.db
       .query("docComments")
       .withIndex("by_doc", (q) => q.eq("docId", args.docId))
-      .collect();
+      .take(LIST_LIMIT);
     return comments.sort((a, b) => a.createdAt - b.createdAt);
   },
 });
@@ -134,7 +135,6 @@ export const create = authMutation({
         docId: args.docId,
         commentId,
         message: commentMessage,
-        // Not judged by routing: toasts, pushes and emails at once.
         urgency: "normal",
       });
       notifiedUserIds.add(mentionedUserId);

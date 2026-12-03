@@ -7,6 +7,7 @@ import type { PrState } from "./prState";
 export type SessionMenuAction =
   | "rename"
   | "regenerateTitle"
+  | "fork"
   | "copyTitle"
   | "copyLink"
   | "copyBranchName"
@@ -25,21 +26,19 @@ export type SessionMenuAction =
  * linked-session group, then Unarchive or Archive on its own). An archived
  * session drops Rename, Regenerate title and Send for Review and has Unarchive
  * in place of Archive; simple view drops the branch and PR items, as the web
- * does. Fork and the PR submenus are web-only.
+ * does. Fork follows Regenerate title on a live session. The PR submenus are web-only.
  */
 export function sessionMenuActions(session: {
   archived: boolean;
   branchName?: string;
   prUrl?: string;
   simpleView: boolean;
-  /** A row in a linked-session group (the web `inGroup`). */
   inGroup?: boolean;
   prState?: PrState;
-  /** The awake sandbox has uncommitted files or unpushed commits (the web Commit & push button shows then, simple view too). */
   hasUnpushedWork?: boolean;
 }): SessionMenuAction[][] {
   const showGit = !session.simpleView;
-  const main: SessionMenuAction[] = session.archived ? [] : ["rename", "regenerateTitle"];
+  const main: SessionMenuAction[] = session.archived ? [] : ["rename", "regenerateTitle", "fork"];
   main.push("copyTitle", "copyLink");
   if (showGit && session.branchName) main.push("copyBranchName");
   const pr: SessionMenuAction[] = [];
@@ -59,6 +58,17 @@ export function sessionMenuActions(session: {
 export function canSendSessionForReview(session: { branchName?: string; prState?: PrState }): boolean {
   if (!session.branchName) return false;
   return session.prState === undefined || session.prState === "draft";
+}
+
+/**
+ * Why Fork session cannot run yet, as the web menu shows it beside the item:
+ * it copies the sandbox, so it needs one, and not while the agent works. Null
+ * when it can run.
+ */
+export function sessionForkBlockedReason(session: { sandboxId?: string; isExecuting?: boolean }): string | null {
+  if (session.sandboxId === undefined) return "No sandbox";
+  if (session.isExecuting === true) return "Agent working";
+  return null;
 }
 
 /** "1 session", "3 sessions": the group archive's count, on the web and the phone. */

@@ -1,5 +1,3 @@
-"use client";
-
 import { formatExactDateTime } from "@eva/shared/dates";
 import { useCountUpDisplay } from "@vvedantb/ui";
 import {
@@ -13,7 +11,6 @@ import { UsageBar } from "./UsageBar";
 
 interface UsageWindowRowProps {
   usageWindow: UsageWindow;
-  /** Passed in so every row in one card measures against the same instant. */
   now: number;
 }
 

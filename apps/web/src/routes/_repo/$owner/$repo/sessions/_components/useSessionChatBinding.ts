@@ -1,5 +1,3 @@
-"use client";
-
 import { useMutation } from "convex/react";
 import {
   api,
@@ -30,7 +28,6 @@ export function useSessionChatBinding({
   isRouteActive,
 }: {
   session: Doc<"sessions">;
-  /** The chat tab shown. */
   chat: Doc<"sessionChats">;
   isRouteActive: boolean;
 }): SandboxChatBinding {
@@ -44,16 +41,14 @@ export function useSessionChatBinding({
     isRouteActive,
   );
   const { model, traits, providerAccountId } = chatModel;
-  // Every visible model, across providers: a session may move onto another
-  // provider mid-conversation, and each pick carries the account it was made
-  // under so credentials follow the new provider.
   const { options: modelOptions } = useAvailableAiModels(repo._id, model);
   const ports = useSessionTurnPorts(chatId, accounts.options);
-  const stopChatTurn = useMutation(api.sessions.stopChatTurn);
+  const stopChat = useMutation(api.chats.stop);
 
   return {
     entity: { kind: "session", sessionId, chatId },
     ownerLabel: "session",
+    prOwner: { kind: "session", sessionId },
     active: isRouteActive,
     doc: {
       title: session.title,
@@ -75,6 +70,6 @@ export function useSessionChatBinding({
     switchProviderAccount: chatModel.setProviderAccountId,
     isSwitchingAccount: chatModel.isSwitchingAccount,
     ports,
-    cancel: () => stopChatTurn({ target: { chatId } }),
+    cancel: () => stopChat({ target: chatId }),
   };
 }

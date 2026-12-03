@@ -8,15 +8,16 @@ import {
 } from "./taskMeta";
 
 /**
- * The Quick Tasks list's search, filters and sort, shared by the web list
- * (the toolbar Options menu and the active-filter chips) and the phone list.
- * Pure: the web keeps the state in the URL, the phone in the screen.
+ * The most a quick-task column counts before it shows "99+"
+ * (`countQuickTasks`). Counting means reading rows, so a column stops at
+ * the first rows past this cap instead of reading every task.
  */
+export const QUICK_TASK_COUNT_CAP = 99;
 
-/** The web toolbar order of the sort fields. */
 export const QUICK_TASK_SORT_FIELDS = ["status", "updated", "lastRun", "created", "title", "priority"] as const;
 export type QuickTaskSortField = (typeof QUICK_TASK_SORT_FIELDS)[number];
-export type QuickTaskSortDir = "asc" | "desc";
+export const QUICK_TASK_SORT_DIRS = ["asc", "desc"] as const;
+export type QuickTaskSortDir = (typeof QUICK_TASK_SORT_DIRS)[number];
 
 export const QUICK_TASK_SORT_FIELD_LABELS: Record<QuickTaskSortField, string> = {
   status: "Status",
@@ -47,7 +48,7 @@ const TIME_RANGE_MS: Record<Exclude<QuickTaskTimeRange, "all">, number> = {
 /**
  * What the list shows. `user` (the creator) is "all" or a user id; `assignee`
  * (the code reviewer) is "all", "unassigned" or a user id. Project tasks never
- * reach the list (`agentTasks.getAllTasks`), so there is no project filter.
+ * reach the list (`agentTasks.listQuickTaskPage`), so there is no project filter.
  */
 export interface QuickTaskListFilters {
   q: string;
@@ -99,41 +100,71 @@ export type FilterableQuickTask = {
   lastRunStartedAt?: number;
 };
 
+/** The filters the server applies to one status column: every list filter except the status set. */
+export type QuickTaskQueryFilters = Omit<QuickTaskListFilters, "statuses">;
+
+/** The list filters as the paged queries take them (`agentTasks.listQuickTaskPage`, `agentTasks.countQuickTasks`). */
+export function quickTaskQueryFilters(filters: QuickTaskListFilters): QuickTaskQueryFilters {
+  return {
+    q: filters.q,
+    user: filters.user,
+    assignee: filters.assignee,
+    tags: filters.tags,
+    timeRange: filters.timeRange,
+    sortField: filters.sortField,
+    sortDir: filters.sortDir,
+  };
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
 /**
- * The tasks the list shows, in its order: the search (title or description),
- * then every filter, drafts left out, then the sort. `now` anchors the time
- * range.
+ * The `now` a paged query anchors the time range to. Queries cannot read the
+ * clock, so the client passes it: rounded down to the hour, so the args (and
+ * the subscription) stay the same within the hour, and 0 when no time range
+ * applies.
+ */
+export function quickTaskQueryNow(timeRange: QuickTaskTimeRange, now = Date.now()): number {
+  return timeRange === "all" ? 0 : Math.floor(now / HOUR_MS) * HOUR_MS;
+}
+
+/** Whether the search `q` finds this task: an empty search finds every task, else the title or description contains it, case-insensitive. */
+export function quickTaskMatchesSearch(task: Pick<FilterableQuickTask, "title" | "description">, q: string): boolean {
+  const query = q.trim().toLowerCase();
+  return !query || task.title.toLowerCase().includes(query) || task.description?.toLowerCase().includes(query) === true;
+}
+
+/**
+ * Whether the list shows this task: the search (`quickTaskMatchesSearch`),
+ * then every filter; drafts never show. `now` anchors the time range.
+ */
+export function quickTaskMatches(task: FilterableQuickTask, filters: Omit<QuickTaskListFilters, "sortField" | "sortDir">, now = Date.now()): boolean {
+  if (!quickTaskMatchesSearch(task, filters.q)) return false;
+  if (filters.user !== "all" && task.createdBy !== filters.user) return false;
+  if (filters.assignee === "unassigned" ? task.assignedTo !== undefined : filters.assignee !== "all" && task.assignedTo !== filters.assignee) {
+    return false;
+  }
+  if (task.status === "draft" || !filters.statuses.some((status) => status === task.status)) return false;
+  if (filters.tags.length > 0 && !task.tags?.some((tag) => filters.tags.includes(tag))) return false;
+  return filters.timeRange === "all" || task.createdAt >= now - TIME_RANGE_MS[filters.timeRange];
+}
+
+/**
+ * The tasks the list shows (`quickTaskMatches`), in its order. `now` anchors
+ * the time range.
  */
 export function applyQuickTaskFilters<T extends FilterableQuickTask>(
   tasks: readonly T[],
   filters: QuickTaskListFilters,
   now = Date.now(),
 ): T[] {
-  const query = filters.q.trim().toLowerCase();
-  const statuses = new Set<string>(filters.statuses);
-  const tags = new Set(filters.tags);
-  const cutoff = filters.timeRange === "all" ? undefined : now - TIME_RANGE_MS[filters.timeRange];
-  const shown = tasks.filter((task) => {
-    if (query && !task.title.toLowerCase().includes(query) && !task.description?.toLowerCase().includes(query)) {
-      return false;
-    }
-    if (filters.user !== "all" && task.createdBy !== filters.user) return false;
-    if (filters.assignee === "unassigned" ? task.assignedTo !== undefined : filters.assignee !== "all" && task.assignedTo !== filters.assignee) {
-      return false;
-    }
-    if (task.status === "draft" || !statuses.has(task.status)) return false;
-    if (tags.size > 0 && !task.tags?.some((tag) => tags.has(tag))) return false;
-    return cutoff === undefined || task.createdAt >= cutoff;
-  });
-  // `filter` copied the array, so `sort` mutates nothing shared; `toSorted` is missing in some Hermes release builds.
+  const shown = tasks.filter((task) => quickTaskMatches(task, filters, now));
   return shown.sort((a, b) => {
     let cmp = 0;
     if (filters.sortField === "status") {
-      // Workflow order, not alphabetical; ties keep the newest update first in either direction.
       cmp = statusWorkflowOrder(a.status) - statusWorkflowOrder(b.status);
       if (cmp === 0) return b.updatedAt - a.updatedAt;
     } else if (filters.sortField === "lastRun") {
-      // A task that never ran sorts by when it was made, not as 0 at the bottom.
       cmp = (a.lastRunStartedAt ?? a.createdAt) - (b.lastRunStartedAt ?? b.createdAt);
     } else if (filters.sortField === "updated") {
       cmp = a.updatedAt - b.updatedAt;

@@ -1,15 +1,13 @@
-"use client";
-
 import { formatEntityNumLabel } from "@eva/shared";
 import {
   ChatTab,
   ChatTabAddButton,
   ChatTabStrip,
-} from "@/routes/_repo/$owner/$repo/sessions/_components/ChatTabsBar";
+} from "./ChatTabs";
 import type { ProjectTaskTabRow } from "./useProjectTaskTabs";
 
 /**
- * The project's chat tabs, as a session's: Eva (the coordinator) first and
+ * The project's chat tabs: Eva (the coordinator) first and
  * never closed, then the open task tabs, each with ✕ and the running mark
  * while its task works, then `+` (New task: Eva's tab with her composer
  * focused, `onAskEva`). An archived project has no `+`.
@@ -24,7 +22,6 @@ export function ProjectChatTabs({
   onAskEva,
 }: {
   rows: ReadonlyArray<ProjectTaskTabRow>;
-  /** The selected task tab's numId; null for Eva. */
   selected: number | null;
   evaRunning: boolean;
   isArchived: boolean;
@@ -34,7 +31,6 @@ export function ProjectChatTabs({
 }) {
   return (
     <>
-      {/* Eva stays pinned on the left; only the task tabs scroll. */}
       <div className="flex min-w-0 shrink-0 items-center pt-2">
         <div className="shrink-0 pb-1.5 pl-2">
           <ChatTab

@@ -1,7 +1,3 @@
-"use client";
-
-import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api } from "@eva/backend";
 import {
   SessionSourcePane,
   useSourcePanelItem,
@@ -9,12 +5,8 @@ import {
 import type { ChatSourceArg } from "@/lib/components/sandbox/chatSource";
 import { ArtifactList } from "./ArtifactList";
 import { SourceArtifactViewer } from "./SourceArtifactViewer";
+import { useSourceArtifacts } from "./useSourceArtifacts";
 
-/** Artifacts created from this session / task / project chat. */
-export function useSourceArtifacts(source: ChatSourceArg) {
-  const artifacts = useQuery(api.artifacts.listForSource, { source });
-  return { artifacts, artifactCount: artifacts?.length };
-}
 
 /**
  * Sandbox-pane list of artifacts generated in this chat. The same rows appear
@@ -37,7 +29,6 @@ export function SessionArtifactsPanel({ source }: { source: ChatSourceArg }) {
     >
       <ArtifactList
         artifacts={artifacts ?? []}
-        // A project rolls up its child tasks' rows: name the task that made each.
         showSource={source.kind === "project" ? "task" : false}
         compact
         onOpen={open}

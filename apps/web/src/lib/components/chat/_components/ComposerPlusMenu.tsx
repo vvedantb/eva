@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, type RefObject } from "react";
 import {
   PromptInputActionMenu,
@@ -43,7 +41,6 @@ function matchesQuery(
   return false;
 }
 
-/** Sticky search field for plus-menu sublists (keeps typing out of Radix key handling). */
 function SubmenuSearch({
   value,
   onChange,
@@ -95,10 +92,8 @@ interface DataMenuItem {
 
 interface ComposerPlusMenuProps {
   dataItems: DataMenuItem[];
-  /** Same `/` entries the editor's slash picker shows. */
   skillItems: SlashItem[];
   mentionRef: RefObject<MentionTextareaHandle | null>;
-  /** Circular muted plus, matching the compact ChatGPT-style composer. */
   compact?: boolean;
 }
 
@@ -129,7 +124,7 @@ export function ComposerPlusMenu({
         aria-label="Add to message"
         className={
           compact
-            ? "size-8 shrink-0 rounded-full bg-muted text-foreground hover:bg-muted/80 hover:text-foreground"
+            ? "size-8 shrink-0 rounded-full bg-surface-secondary text-foreground hover:bg-surface-secondary/80 hover:text-foreground"
             : undefined
         }
       />

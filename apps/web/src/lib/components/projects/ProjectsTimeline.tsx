@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useEffect } from "react";
 import type { MutableRefObject } from "react";
 import type { FunctionReturnType } from "convex/server";
@@ -24,8 +22,6 @@ import type { GanttFeature, GanttStatus, GanttRange } from "@vvedantb/ui";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import type { ProjectListStatus } from "@eva/shared/projectView";
 import { projectStageConfig } from "@/lib/components/projects/ProjectPhaseBadge";
-import { useRepo } from "@/lib/contexts/RepoContext";
-import { entityPathSegment } from "@/lib/numId";
 import { TimelineBar } from "./_components/TimelineBar";
 import { TimelineSidebarMeta } from "./_components/TimelineSidebarMeta";
 import { TimelineToolbar } from "./_components/TimelineToolbar";
@@ -40,26 +36,20 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 interface ProjectsTimelineProps {
   projects: Project[];
-  /** The project's derived stage (`projectStatus`). */
   stageOf: (projectId: string) => ProjectStage;
-  /** Derived status by project id (`useProjectListStatuses`). */
   statuses: ReadonlyMap<string, ProjectListStatus>;
-  basePath: string;
+  hrefFor: (project: Project) => string;
   range: GanttRange;
   zoom: number;
   onRangeChange: (range: GanttRange) => void;
   onZoomChange: (zoom: number) => void;
 }
 
-// status.color is only used by the sidebar dot fallback (we supply a stage
-// icon instead), but GanttFeature requires it, so map stages to their bar colour.
 function stageStatus(stage: ProjectStage): GanttStatus {
   const { label, barColor } = projectStageConfig[stage];
   return { id: stage, name: label, color: barColor };
 }
 
-/** Lives inside GanttProvider so it can read scrollToToday from context and
- *  hand it to the toolbar, which renders outside the provider. */
 function GanttTodayBridge({
   targetRef,
 }: {
@@ -79,28 +69,27 @@ export function ProjectsTimeline({
   projects,
   stageOf,
   statuses,
-  basePath,
+  hrefFor,
   range,
   zoom,
   onRangeChange,
   onZoomChange,
 }: ProjectsTimelineProps) {
   const navigate = useNavigate();
-  const { repo } = useRepo();
   const updateProject = useMutation(api.projects.update).withOptimisticUpdate(
     (localStore, args) => {
       const {
         id: _id,
         priority,
         projectLead,
-        model,
-        providerAccountId,
         ...safeFields
       } = args;
+      const repoId = projects.find((p) => p._id === args.id)?.repoId;
+      if (repoId === undefined) return;
       patchLoadedQuery(
         localStore,
         api.projects.list,
-        { repoId: repo._id },
+        { repoId },
         (currentList) =>
           currentList.map((p) =>
             p._id === args.id
@@ -112,10 +101,6 @@ export function ProjectsTimeline({
                     : {}),
                   ...(projectLead !== undefined
                     ? { projectLead: projectLead ?? undefined }
-                    : {}),
-                  ...(model !== undefined ? { model: model ?? undefined } : {}),
-                  ...(providerAccountId !== undefined
-                    ? { providerAccountId: providerAccountId ?? undefined }
                     : {}),
                 }
               : p,
@@ -149,9 +134,8 @@ export function ProjectsTimeline({
 
   const handleSelectItem = (id: string) => {
     const project = scheduledProjectMap.get(id);
-    const segment = project ? entityPathSegment(project) : null;
-    if (!segment) return;
-    navigate({ to: toInternalRepoHref(`${basePath}/projects/${segment}`) });
+    if (!project) return;
+    navigate({ to: toInternalRepoHref(hrefFor(project)) });
   };
 
   const handleMove = (id: string, startAt: Date, endAt: Date | null) => {
@@ -263,7 +247,7 @@ export function ProjectsTimeline({
       <UnscheduledProjectsSection
         projects={unscheduled}
         stageOf={stageOf}
-        basePath={basePath}
+        hrefFor={hrefFor}
         onSchedule={handleSchedule}
       />
     </div>

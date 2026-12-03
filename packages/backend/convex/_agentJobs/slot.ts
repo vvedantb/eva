@@ -4,11 +4,11 @@ import type { MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { cancelTrackedWorkflow, isTrackedWorkflowRunning } from "../workflowManager";
 import { closeTurn, findOpenTurn } from "../_chat/turnStore";
-import { clearStreamingActivity } from "../_taskWorkflow/helpers";
-import { RUN_TIMEOUT_MS } from "../_taskWorkflow/staleness";
+import { clearStreamingActivity } from "../streaming";
+import { TURN_BACKSTOP_MS } from "@eva/shared/agentTurnLimits";
 import { resolveSandboxRepoId } from "../_githubRepos/helpers";
 import { scheduleArenaCheckCompletion } from "../_arena/browserRun";
-import { buildStaleDocPatch } from "../_prRecapWorkflow/staleDoc";
+import { buildStaleDocPatch } from "./staleDoc";
 import {
   agentJobOwner,
   agentJobStreamingEntityIds,
@@ -16,7 +16,6 @@ import {
   type AgentJobOwnerId,
 } from "./owner";
 
-/** Refusal text when the owner's slot is taken. The doc dialogs show it. */
 function busyMessage(owner: AgentJobOwner): string {
   return owner.kind === "doc"
     ? "Another document task is still running. Wait for it to finish."
@@ -36,21 +35,18 @@ export async function startAgentJob(
   const owner = agentJobOwner(ctx.db, ownerId);
   const row = await ctx.db.get(ownerId);
   if (!owner || !row) throw new Error("Not found");
-  // The component, not the field, says whether the slot is busy: a slot left
-  // by a workflow that ended without clearing it reads as free.
   if (await isTrackedWorkflowRunning(ctx, row.activeWorkflowId)) {
     throw new Error(busyMessage(owner));
   }
   const workflowId = String(await start());
   await ctx.db.patch(ownerId, { activeWorkflowId: workflowId });
-  await ctx.scheduler.runAfter(RUN_TIMEOUT_MS, internal.agentJobs.handleStale, {
+  await ctx.scheduler.runAfter(TURN_BACKSTOP_MS, internal.agentJobs.handleStale, {
     ownerId,
     workflowId,
   });
   return workflowId;
 }
 
-/** The job's turn: the one its workflow opened, else the owner's open turn. */
 async function findJobTurn(
   ctx: MutationCtx,
   owner: AgentJobOwner,
@@ -63,12 +59,6 @@ async function findJobTurn(
     .first();
 }
 
-/**
- * The sandbox a stopped job leaves running. Every job but the doc interview
- * runs on an ephemeral sandbox; the interview keeps the doc's sandbox for the
- * next question. An automation records its sandbox before launch, so a run
- * stopped before its turn opened still finds it.
- */
 async function ephemeralJobSandbox(
   ctx: MutationCtx,
   owner: AgentJobOwner,
@@ -134,7 +124,7 @@ export async function stopAgentJob(
 
 /**
  * Tears down a job that ran too long or stalled, when it still holds the
- * owner's slot, and marks the owner failed. Shared by the `RUN_TIMEOUT_MS`
+ * owner's slot, and marks the owner failed. Shared by the `TURN_BACKSTOP_MS`
  * backstop (`agentJobs.handleStale`) and the turn lease reconciler.
  */
 export async function tearDownStaleAgentJob(

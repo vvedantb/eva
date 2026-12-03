@@ -1,11 +1,8 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
-import { cn } from "@eva/ui";
 import type { ProjectStatus } from "@eva/shared/projectStatus";
-import { Markdown } from "@vvedantb/ui";
+import { cn, Markdown } from "@vvedantb/ui";
 import { IconArrowUpRight } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
 import { sessionSourceViewAllClass } from "@/lib/components/sandbox/SessionSourcePane";
@@ -25,7 +22,6 @@ export function ProjectSummarySection({
 }: {
   projectId: Id<"projects">;
   status: ProjectStatus | undefined;
-  /** The project's Documents tab (pre-internal path), or undefined without a numId. */
   documentsHref: string | undefined;
 }) {
   const summaryDoc = useQuery(api.projects.getSummaryDoc, { projectId });
@@ -69,7 +65,6 @@ export function ProjectSummaryDocLink({
   children,
 }: {
   docId: Id<"docs">;
-  /** The project's Documents tab (pre-internal path). */
   documentsHref: string;
   className?: string;
   children: ReactNode;

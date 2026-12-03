@@ -3,7 +3,7 @@ import type { QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { authQuery, hasRepoAccess, isTaskVisibleTo } from "../functions";
 import { archivedProjectIds, entityVisible, filterLiveTasks } from "../numId";
-import { standaloneOnly } from "../_sessions/owner";
+import { listRepoSessionsByArchive } from "../_sessions/archive";
 import { findRepoByPath } from "../_githubRepos/helpers";
 import { OPEN_TASK_STATUSES } from "../validators";
 import { getUserDisplayName } from "@eva/shared/taskDetail";
@@ -26,10 +26,8 @@ const dataMentionItemValidator = v.object({
   label: v.string(),
   badge: v.string(),
   description: v.optional(v.string()),
-  /** Full doc body — only set for document entities in getEntity. */
   content: v.optional(v.string()),
   numId: v.optional(v.number()),
-  /** Hover card only (getEntity): last change and who created it. */
   updatedAt: v.optional(v.number()),
   authorName: v.optional(v.string()),
 });
@@ -46,7 +44,6 @@ type DataMentionItem = {
   authorName?: string;
 };
 
-/** Name and last change for the hover card, shared by every non-doc kind. */
 async function cardMeta(
   db: QueryCtx["db"],
   row: { _creationTime: number; updatedAt?: number },
@@ -100,8 +97,6 @@ export const listData = authQuery({
       .order("desc")
       .take(MENTION_LIST_CAP);
     for (const doc of docs) {
-      // Prefer stored description — avoid pulling the whole body into the
-      // picker payload even though the document read already paid for it.
       const description = doc.description?.trim()
         ? previewOneLine(doc.description)
         : undefined;
@@ -115,16 +110,12 @@ export const listData = authQuery({
       });
     }
 
-    // Include archived sessions — soft-deleted only are excluded below. A
-    // task's session is not mentionable: mention the task.
-    const sessions = await ctx.db
-      .query("sessions")
-      .withIndex("by_repo_and_deleted", (q) =>
-        q.eq("repoId", args.repoId).eq("deletedAt", undefined),
-      )
-      .filter(standaloneOnly)
-      .order("desc")
-      .take(MENTION_LIST_CAP);
+    const sessions = await listRepoSessionsByArchive(
+      ctx.db,
+      args.repoId,
+      false,
+      MENTION_LIST_CAP,
+    );
     for (const session of sessions) {
       items.push({
         kind: "session",
@@ -154,7 +145,6 @@ export const listData = authQuery({
       });
     }
 
-    // Open work only — done tasks rarely need @-mention and dominate large repos.
     const [archivedProjects, ...taskArrays] = await Promise.all([
       archivedProjectIds(ctx.db, args.repoId),
       ...OPEN_TASK_STATUSES.map((status) =>
@@ -237,7 +227,6 @@ export const getEntity = authQuery({
 
     const projectId = ctx.db.normalizeId("projects", args.id);
     if (projectId) {
-      // An archived project still resolves: its chip opens it read-only.
       const visible = await ctx.db.get(projectId);
       if (visible && visible.repoId === args.repoId) {
         const description = visible.description?.trim();
@@ -256,7 +245,6 @@ export const getEntity = authQuery({
 
     const taskId = ctx.db.normalizeId("agentTasks", args.id);
     if (taskId) {
-      // An archived task still resolves: its chip opens it read-only.
       const visible = await ctx.db.get(taskId);
       if (
         visible &&
@@ -283,7 +271,6 @@ export const getEntity = authQuery({
 
 type EntitySection = "sessions" | "quick-tasks" | "projects" | "docs";
 
-/** The row a section's `<numId>` names inside one repo. */
 function findByNumId(
   db: QueryCtx["db"],
   section: EntitySection,

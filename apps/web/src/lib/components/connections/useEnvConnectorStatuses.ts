@@ -1,6 +1,6 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, CONNECTOR_ENV_KEYS } from "@eva/backend";
-import type { ConnectorStatus } from "./connectorStatus";
+import type { ConnectorStatus } from "@eva/shared/connectorStatus";
 
 function envHit(
   vars: ReadonlyArray<{ key: string }> | undefined,

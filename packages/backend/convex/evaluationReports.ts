@@ -9,6 +9,7 @@ import {
   evaluationReportFields,
 } from "./validators";
 import { allocateNumId } from "./numId";
+import { LIST_LIMIT } from "./_shared/readLimits";
 import { ensureSubscribed } from "./taskSubscribers";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { createTaskRunSummary } from "./_agentTasks/runSummary";
@@ -17,7 +18,6 @@ const reportValidator = v.object({
   _id: v.id("evaluationReports"),
   _creationTime: v.number(),
   ...evaluationReportFields,
-  // Browser runs: storage ids resolved to URLs for the screenshot thumbnails.
   scenarioResults: v.optional(
     v.array(
       v.object({
@@ -39,7 +39,8 @@ export const listByDoc = authQuery({
     const reports = await ctx.db
       .query("evaluationReports")
       .withIndex("by_doc", (q) => q.eq("docId", args.docId))
-      .collect();
+      .order("desc")
+      .take(LIST_LIMIT);
     const withUrls = await Promise.all(
       reports.map(async (report) => ({
         ...report,
@@ -107,7 +108,6 @@ export const createTasksFromIssues = authMutation({
         updatedAt: now,
         createdBy: ctx.userId,
         baseBranch: repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
-        model: repo.defaultModel,
         numId: await allocateNumId(ctx.db, report.repoId, "agentTasks"),
       });
       await createTaskRunSummary(ctx, taskId, report.repoId);

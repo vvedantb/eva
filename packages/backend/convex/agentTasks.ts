@@ -4,17 +4,21 @@ export {
   getByNumId,
   countSandboxTasks,
   getAllTasks,
+  listQuickTaskNav,
   listArchived,
   getStatusesByIds,
   listAttachments,
   listOpenTaskTitles,
 } from "./_agentTasks/queries";
 
+export { listQuickTaskPage, countQuickTasks } from "./_agentTasks/listPage";
+
 export {
   update,
   updateStatus,
   archive,
   unarchive,
+  addAttachments,
   removeAttachment,
   createQuickTask,
   createQuickTasksBatch,

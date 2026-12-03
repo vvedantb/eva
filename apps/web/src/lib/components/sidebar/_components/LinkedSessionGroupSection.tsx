@@ -1,10 +1,9 @@
-"use client";
-
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import {
+  cn,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -20,7 +19,6 @@ import {
   IconPencil,
 } from "@tabler/icons-react";
 import { AnimatePresence } from "motion/react";
-import { cn } from "@eva/ui";
 import { SharedLayoutNav } from "@/lib/components/sidebar/SharedLayoutNav";
 import { SESSIONS_ROW_X } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 import { SessionGroupArchiveDialog } from "@/lib/components/sidebar/_components/SessionGroupArchiveDialog";
@@ -76,7 +74,6 @@ export function LinkedSessionGroupSection({
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [isListExpanded, setIsListExpanded] = useState(false);
-  // `members` stays oldest first: the oldest names the group and owns rename.
   const [first] = group.members;
   const sortedSessions = sortSessionsForSidebar(
     group.members.map(({ session }) => session),
@@ -101,8 +98,6 @@ export function LinkedSessionGroupSection({
   return (
     <Collapsible open={open} onOpenChange={onOpenChange}>
       <ContextMenu>
-        {/* The menu trigger wraps the collapsible trigger: both set
-            `data-state`, and the chevron must read the collapsible's. */}
         <ContextMenuTrigger asChild>
           <div>
             <CollapsibleTrigger asChild>
@@ -114,7 +109,7 @@ export function LinkedSessionGroupSection({
                   SESSIONS_ROW_X,
                 )}
               >
-                <span className="flex size-[18px] shrink-0 items-center justify-center rounded-sm bg-muted text-muted-foreground">
+                <span className="flex size-[18px] shrink-0 items-center justify-center rounded-sm bg-surface-secondary text-muted-foreground">
                   <IconLink size={12} />
                 </span>
                 <span className="flex min-w-0 items-center gap-1.5">
@@ -202,7 +197,6 @@ export function LinkedSessionGroupSection({
             sessionId={first.session._id}
             label={group.label}
             onArchived={() => {
-              // The open session was in the group, so it is gone now.
               if (selectedSessionId) void navigate({ to: "/sessions" });
               onNavigate?.();
             }}

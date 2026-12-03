@@ -1,4 +1,5 @@
 import { api, type Doc } from "@eva/backend";
+import { envVarRequestDestination } from "@eva/shared/envVars";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconArrowUpRight, IconCheck, IconCornerDownRight, IconMinus, IconShieldCheck } from "@tabler/icons-react-native";
 import { Button, Input } from "@vvedantb/native-ui/primitives";
@@ -18,7 +19,6 @@ export function CardSurface({ children, testID }: { children: ReactNode; testID?
   );
 }
 
-/** An answered card's one muted line: an icon and what happened. */
 function AnsweredRow({ icon: Icon, children, onPress }: { icon: typeof IconCheck; children: ReactNode; onPress?: () => void }) {
   const muted = EVA_THEME[useScheme()].mutedForeground;
   const row = (
@@ -37,7 +37,6 @@ function AnsweredRow({ icon: Icon, children, onPress }: { icon: typeof IconCheck
   );
 }
 
-/** The error a save or a choice threw, as the web cards show it. */
 function errorText(cause: unknown, fallback: string): string {
   return cause instanceof Error ? cause.message : fallback;
 }
@@ -53,7 +52,7 @@ export function EnvVarRequestCard({
   request,
   onReply,
 }: {
-  request: Pick<Doc<"envVarRequests">, "_id" | "key" | "reason" | "scope" | "status">;
+  request: Pick<Doc<"envVarRequests">, "_id" | "key" | "reason" | "scope" | "status" | "otherRepo">;
   onReply?: (message: string) => void;
 }) {
   const theme = EVA_THEME[useScheme()];
@@ -67,7 +66,7 @@ export function EnvVarRequestCard({
     return (
       <AnsweredRow icon={saved ? IconCheck : IconMinus}>
         <Text style={{ fontFamily: "monospace" }}>{request.key}</Text>
-        {saved ? ` · saved to ${request.scope} env vars` : " · declined"}
+        {saved ? ` · saved to ${envVarRequestDestination(request)}` : " · declined"}
       </AnsweredRow>
     );
   }
@@ -78,7 +77,6 @@ export function EnvVarRequestCard({
     setError(null);
     try {
       const { reply } = await answer();
-      // The card turns into its answered row once the query updates.
       setValue("");
       onReply(reply);
     } catch (cause) {
@@ -102,7 +100,6 @@ export function EnvVarRequestCard({
         value={value}
         onChangeText={setValue}
         editable={!disabled}
-        // Masked, and kept out of autofill, keyboards' learning and the clipboard suggestions.
         secureTextEntry
         autoComplete="off"
         autoCorrect={false}
@@ -122,7 +119,7 @@ export function EnvVarRequestCard({
       <View className="flex-row items-center gap-1.5">
         <IconShieldCheck size={14} color={theme.mutedForeground} />
         <Text className="font-instrument-sans min-w-0 flex-1 text-xs" style={{ color: theme.mutedForeground }}>
-          Saved encrypted to {request.scope} env vars, never to this chat.
+          Saved encrypted to {envVarRequestDestination(request)}, never to this chat.
         </Text>
       </View>
       <View className="flex-row gap-2">
@@ -177,7 +174,6 @@ export function SessionProposalCard({
     setSubmitting(true);
     setError(null);
     try {
-      // The card turns into its answered row once the query updates.
       await choose();
     } catch (cause) {
       setError(errorText(cause, "Could not save your choice."));

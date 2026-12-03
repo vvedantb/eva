@@ -15,30 +15,11 @@ import {
   type PrState,
 } from "../_pullRequests/store";
 import { syncProjectSessionBranch } from "../_sessions/ownedSession";
-
-/**
- * Projects made before the coordinator kept their old project branch and
- * single project PR on the coordinator's session, and their tasks sat in
- * review with no PR of their own (their work went into the project PR). The
- * coordinator is read-only, so nobody could finish that work. Per live
- * project with an old PR:
- *
- * - PR open or draft: one new thread, "Earlier work (PR #n)", takes over the
- *   old branch (`agentTasks.branchName`) and the PR row (owner moves from the
- *   project to the task), so it can keep working and finishes when the PR
- *   merges. The old review tasks it absorbs are cancelled and listed in its
- *   description.
- * - PR merged: the old review tasks are done. PR closed: they are cancelled.
- * - Every case: the coordinator moves to a fresh project branch, off the old
- *   one (`branchVersion` + 1, `syncProjectSessionBranch` drops its VM).
- *
- * Draft and todo tasks stay as they are. Idempotent: a converted
- * project holds no project PR on its current branch, so a second run changes
- * nothing.
- *
- *   npx convex run --prod migrations:convertLegacyProjectThreads '{"dryRun": true}'
- *   npx convex run --prod migrations:convertLegacyProjectThreads
- */
+import {
+  pagedReader,
+  READ_PAGE_SIZE,
+  readAllPages,
+} from "../_shared/readLimits";
 
 const REVIEW_STATUSES = new Set(["code_review", "business_review"]);
 
@@ -69,9 +50,13 @@ export const convertLegacyProjectThreads = internalMutation({
   returns: v.array(resultValidator),
   handler: async (ctx, args) => {
     const dryRun = args.dryRun === true;
-    const projects = (await ctx.db.query("projects").collect()).filter(
-      (project) => !isEntityArchived(project),
-    );
+    const projects = (
+      await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("projects")
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      )
+    ).filter((project) => !isEntityArchived(project));
     const results: ProjectResult[] = [];
     for (const project of projects) {
       const result = await convertProject(ctx, project, dryRun);
@@ -84,7 +69,6 @@ export const convertLegacyProjectThreads = internalMutation({
   },
 });
 
-/** The old PR a project still holds on its current branch, if any. */
 async function legacyProjectPr(
   ctx: MutationCtx,
   project: Doc<"projects">,
@@ -99,7 +83,6 @@ async function legacyProjectPr(
   });
   const row = rows.find((r) => r.primary) ?? rows[0];
   if (row) return { prUrl: row.prUrl, state: row.state, row };
-  // A project whose PR predates the `pullRequests` table: only its summary.
   if (project.prUrl === undefined) return null;
   return {
     prUrl: project.prUrl,
@@ -118,16 +101,17 @@ async function convertProject(
   const oldBranch =
     pr.row?.headBranch ?? resolveProjectBranchName(project._id, project);
   const tasks = (
-    await ctx.db
-      .query("agentTasks")
-      .withIndex("by_project", (q) => q.eq("projectId", project._id))
-      .collect()
+    await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("agentTasks")
+        .withIndex("by_project", (q) => q.eq("projectId", project._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    )
   ).filter((task) => !isEntityArchived(task));
   const reviewTasks = tasks.filter(
     (task) => REVIEW_STATUSES.has(task.status) && task.prUrl === undefined,
   );
   const live = isLivePrState(pr.state);
-  // The coordinator still sits on the old branch: move it to a fresh one.
   const moveCoordinator =
     resolveProjectBranchName(project._id, project) === oldBranch;
   const result: ProjectResult = {
@@ -168,10 +152,6 @@ async function convertProject(
   return result;
 }
 
-/**
- * The thread that owns the old branch and PR from now on: approved, in review,
- * on the old branch, with the PR row moved from the project to it.
- */
 async function createEarlierWorkThread(
   ctx: MutationCtx,
   params: {
@@ -184,7 +164,6 @@ async function createEarlierWorkThread(
   },
 ): Promise<Id<"agentTasks">> {
   const { project, tasks, reviewTasks, pr, oldBranch, now } = params;
-  const repo = await ctx.db.get(project.repoId);
   const prNumber = extractPrNumber(pr.prUrl);
   const folded = reviewTasks
     .map(
@@ -206,7 +185,6 @@ async function createEarlierWorkThread(
     updatedAt: now,
     createdBy: project.userId,
     baseBranch: project.baseBranch,
-    model: project.model ?? repo?.defaultModel,
     projectId: project._id,
     taskNumber: maxTaskNumberOf(tasks) + 1,
     approvedAt: now,
@@ -217,7 +195,6 @@ async function createEarlierWorkThread(
   await ensureSubscribed(ctx, taskId, project.userId);
 
   if (pr.row) {
-    // Webhooks now update the task: a merge marks it done.
     await ctx.db.patch(pr.row._id, {
       owner: { kind: "task", taskId },
       primary: true,
@@ -237,7 +214,6 @@ async function createEarlierWorkThread(
       title: project.title,
     });
   }
-  // The project holds no PR of its own any more.
   await ctx.db.patch(project._id, {
     prUrl: undefined,
     prState: undefined,

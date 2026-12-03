@@ -1,8 +1,6 @@
-"use client";
-
 import { Link } from "@tanstack/react-router";
-import { cn } from "@eva/ui";
 import {
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -15,7 +13,6 @@ import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 import { repoTileColor } from "@/lib/utils/repoTileColor";
 
 interface SessionTabsNewMenuProps {
-  /** Apps in strip order, so the menu reads in the same order as the tabs. */
   repos: RepoWithLogo[];
 }
 

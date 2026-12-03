@@ -6,7 +6,7 @@ import { TURN_BACKSTOP_ERROR } from "@eva/shared/agentTurnLimits";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import type { TurnLane, TurnState } from "../validators";
+import type { TurnState } from "../validators";
 import {
   canTransitionTurn,
   isTerminalTurnState,
@@ -55,38 +55,21 @@ export type TurnEntityId = Doc<"turns">["entityId"];
 /** Chat entities that own durable turns. */
 export type ChatTurnEntityId = Id<"sessionChats"> | Id<"sessions">;
 
-/** Open turns across every chat of a session (the parallel-chat cap reads this). */
-export async function listOpenSessionTurns(
-  ctx: QueryCtx,
-  sessionId: Id<"sessions">,
-): Promise<Doc<"turns">[]> {
-  return await ctx.db
-    .query("turns")
-    .withIndex("by_session_open", (q) =>
-      q.eq("sessionId", sessionId).eq("open", true),
-    )
-    .collect();
-}
-
-/**
- * The entity's open turn in one lane. Every turn opened now has no lane; a
- * legacy row may still carry one (the retired summary and interview turns).
- */
+/** The entity's open turn. */
 export async function findOpenTurn(
   ctx: QueryCtx,
   entityId: TurnEntityId,
-  lane?: TurnLane,
 ): Promise<Doc<"turns"> | null> {
   return await ctx.db
     .query("turns")
     .withIndex("by_entity_open", (q) =>
-      q.eq("entityId", entityId).eq("lane", lane).eq("open", true),
+      q.eq("entityId", entityId).eq("open", true),
     )
     .first();
 }
 
 /**
- * The entity's latest no-lane turn: the open one, else the last closed one.
+ * The entity's latest turn: the open one, else the last closed one.
  * Follow-up rows (alerts, retries, continuations) read it to find their thread.
  */
 export async function findLatestTurn(
@@ -98,7 +81,7 @@ export async function findLatestTurn(
     (await ctx.db
       .query("turns")
       .withIndex("by_entity_open", (q) =>
-        q.eq("entityId", entityId).eq("lane", undefined).eq("open", false),
+        q.eq("entityId", entityId).eq("open", false),
       )
       .order("desc")
       .first())
@@ -114,13 +97,9 @@ export async function findOpenSessionTurn(
 
 type OpenTurnFields = {
   streamingEntityId: string;
-  /** Chat turns only: runs and one-shot agents have no placeholder message. */
   placeholderMessageId?: Id<"messages">;
-  /** Chat turns only: the thread root this turn answers in. */
   replyTo?: Id<"messages">;
-  /** Thread turns only: who asked; Eva's answer notifies them. */
   askedBy?: Id<"users">;
-  /** Chat turns only: this turn runs its task (`taskRunTurn.ts`). */
   taskRun?: Doc<"turns">["taskRun"];
   prompt?: string;
   attachmentStorageIds?: Id<"_storage">[];
@@ -134,10 +113,6 @@ export async function openTurn(
   ctx: MutationCtx,
   params: OpenTurnFields & {
     entityId: TurnEntityId;
-    /**
-     * The session the turn holds: a chat's session, or the session whose
-     * sandbox a one-shot agent works on.
-     */
     sessionId?: Id<"sessions">;
   },
 ): Promise<Id<"turns">> {
@@ -187,7 +162,6 @@ export async function openSessionChatTurn(
 ): Promise<Id<"turns">> {
   const { chatId, sessionId, ...turn } = params;
   const turnId = await openTurn(ctx, { ...turn, entityId: chatId, sessionId });
-  // A quick task's run moves its card when its turn starts, as when it ends.
   if (turn.taskRun !== undefined) await onTaskRunTurnOpened(ctx, sessionId);
   return turnId;
 }
@@ -306,10 +280,6 @@ export async function renewTurnLease(
   if (turn.leaseGeneration !== params.leaseGeneration) {
     return { status: "terminal", reason: "superseded" };
   }
-  const current = await findOpenTurn(ctx, turn.entityId, turn.lane);
-  if (!current || current._id !== turn._id) {
-    return { status: "terminal", reason: "superseded" };
-  }
   const now = Date.now();
   if (turnExceededAbsoluteLimit(turn.turnStartedAt, now)) {
     await closeTurn(ctx, turn, "error", {
@@ -319,9 +289,6 @@ export async function renewTurnLease(
   }
   const state = turn.state === "finalizing" ? "finalizing" : "running";
   const durationMs = turnLeaseDurationMs(state);
-  // A turn the reconciler marked silent must always write, even when the
-  // renewal-throttle would skip it: the write is what clears `silentSince`,
-  // and without it a recovered daemon stays on the grace clock.
   if (
     turn.silentSince === undefined &&
     !shouldWriteTurnLeaseRenewal({
@@ -348,10 +315,6 @@ export async function renewTurnLease(
     leaseExpiresAt,
     silentSince: undefined,
   });
-  // A live turn keeps the sandbox's hard runtime cap ahead of it, or the
-  // provider kills it mid-work with no snapshot. Only on a written renewal
-  // (the throttle above), so at most once per half lease; two lease lengths
-  // keep the deadline ahead through a delayed renewal.
   if (turn.sandboxId !== undefined) {
     await ctx.scheduler.runAfter(0, internal.sandbox.extendSandboxDeadline, {
       sandboxId: turn.sandboxId,
@@ -448,8 +411,6 @@ export async function closeTurn(
   state: TerminalTurnState,
   patch: { error?: string } = {},
 ): Promise<void> {
-  // Re-read: a caller's copy can be stale when an earlier step in the same
-  // mutation already closed the turn.
   const current = await ctx.db.get(turn._id);
   if (!current?.open || !canTransitionTurn(current.state, state)) return;
   const finishedAt = Date.now();
@@ -459,24 +420,16 @@ export async function closeTurn(
     finishedAt,
     ...(patch.error !== undefined ? { error: patch.error } : {}),
   });
-  // A quick task's run moves its card when its turn ends, however it ends.
   if (current.taskRun !== undefined) {
     await onTaskRunTurnClosed(ctx, current, state);
   }
-  // The unread clock read by `chatReads.ts`: chat turns, a task's runs
-  // included. A legacy lane turn (summary, interview) is not a reply.
-  // `stampChatActivity` stamps the chat, its session and the session's task
-  // or project, and skips a chat that lease sweeps found hard-deleted.
   const chatParentId =
-    turn.lane === undefined ? chatParentIdOf(ctx.db, turn.entityId) : null;
+    chatParentIdOf(ctx.db, turn.entityId);
   if (chatParentId) {
     await stampChatActivity(ctx, chatParentId, {
       lastTurnFinishedAt: finishedAt,
     });
   }
-  // Every durable turn ends here, so this is the one place the idle-pause
-  // sweep learns "the agent finished": any turn counts for the session that
-  // holds the sandbox.
   const activityRef = activityRefForParentId(
     ctx.db,
     turn.sessionId ?? turn.entityId,
@@ -523,7 +476,6 @@ export async function settleAgentTurnCompletion(
     error: string | null;
   },
 ): Promise<Doc<"turns"> | null> {
-  // Every one-shot agent launches under a turn and always sends its lease.
   const resolution = await resolveCompletionTurn(ctx, params);
   if (resolution.status !== "current") return null;
   await closeTurn(

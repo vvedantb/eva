@@ -1,13 +1,9 @@
-"use client";
-
 import type { ReactNode } from "react";
-import { cn } from "@eva/ui";
-import { tokenTransition, ListEnter } from "@vvedantb/ui";
+import { cn, tokenTransition, ListEnter } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { typingLabelParts, type TypingUser } from "@eva/shared/typingPresence";
 
 function typingLabel(users: TypingUser[]): ReactNode {
-  // Parts never repeat in one label ("Ada and Bo are typing"), so each keys by its content.
   return typingLabelParts(users).map((part) =>
     "name" in part ? (
       <span key={`name:${part.name}`} data-pii>
@@ -42,14 +38,14 @@ export function TypingDots() {
   );
 }
 
-/** The coordinator's live turn in its bubble: "Eva is typing" and the dots. */
-export function EvaTypingLine() {
+/** A bubble chat's live turn: "Eva is typing" (or "Ave") and the dots. */
+export function BotTypingLine({ name }: { name: string }) {
   return (
     <span
       aria-live="polite"
       className="flex items-center gap-2 text-xs text-muted-foreground"
     >
-      Eva is typing
+      {name} is typing
       <TypingDots />
     </span>
   );

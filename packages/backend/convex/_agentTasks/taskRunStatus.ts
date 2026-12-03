@@ -2,45 +2,29 @@ import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { findWorkSession } from "../_sessions/owner";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { findMainChat } from "../_sessionChats/helpers";
-
-/**
- * The status side of a task's task-mode turns (`taskRunTurn.ts`), for quick
- * and project tasks alike: what the card, the inbox, the scheduler and the
- * Run button read, and the status change when a turn opens or ends. Reads,
- * plus those patches and scheduler calls, so `closeTurn` can call it.
- */
 
 /** How a task's latest run (its newest closed task-mode turn) ended. */
 export type TaskRunOutcome = {
-  /** Stable id for wake-up keys: the turn's. */
   id: string;
   state: "done" | "error" | "cancelled";
   startedAt: number;
   finishedAt: number;
   error?: string;
-  /** A usage limit stopped it (the reply's or run's `errorType`). */
   usageLimited: boolean;
   limitResetAt?: number;
 };
 
-/** The task's own session's closed reply turns (no side lanes), newest first. */
-async function* closedReplyTurns(
-  db: DatabaseReader,
-  sessionId: Id<"sessions">,
-): AsyncGenerator<Doc<"turns">> {
-  const turns = db
+function closedReplyTurns(db: DatabaseReader, sessionId: Id<"sessions">) {
+  return db
     .query("turns")
     .withIndex("by_session_open", (q) =>
       q.eq("sessionId", sessionId).eq("open", false),
     )
     .order("desc");
-  for await (const turn of turns) {
-    if (turn.lane === undefined) yield turn;
-  }
 }
 
-/** Whether the session has an open reply turn (summary and interview lanes are side jobs). */
 async function hasOpenReplyTurn(
   db: DatabaseReader,
   sessionId: Id<"sessions">,
@@ -50,11 +34,10 @@ async function hasOpenReplyTurn(
     .withIndex("by_session_open", (q) =>
       q.eq("sessionId", sessionId).eq("open", true),
     )
-    .collect();
-  return open.some((turn) => turn.lane === undefined);
+    .first();
+  return open !== null;
 }
 
-/** A closed task-mode turn as an outcome; its reply carries the usage limit. */
 async function turnOutcome(
   db: DatabaseReader,
   turn: Doc<"turns">,
@@ -150,23 +133,26 @@ export async function hasActiveTaskRun(
 ): Promise<boolean> {
   const session = await findWorkSession(db, { kind: "task", task });
   if (!session) return false;
-  const openTurns = await db
-    .query("turns")
-    .withIndex("by_session_open", (q) =>
-      q.eq("sessionId", session._id).eq("open", true),
-    )
-    .collect();
+  const openTurns = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("turns")
+      .withIndex("by_session_open", (q) =>
+        q.eq("sessionId", session._id).eq("open", true),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   if (openTurns.some((turn) => turn.taskRun !== undefined)) return true;
   const chat = await findMainChat(db, session._id);
   if (!chat) return false;
-  const queued = await db
-    .query("queuedMessages")
-    .withIndex("by_parent_and_order", (q) => q.eq("parentId", chat._id))
-    .collect();
+  const queued = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("queuedMessages")
+      .withIndex("by_parent_and_order", (q) => q.eq("parentId", chat._id))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return queued.some((row) => row.taskRun !== undefined);
 }
 
-/** The task a session serves, or null for any other session. */
 async function sessionTask(
   db: DatabaseReader,
   sessionId: Id<"sessions"> | undefined,
@@ -177,18 +163,19 @@ async function sessionTask(
   return await db.get(owner.taskId);
 }
 
-/** The task's open question to its coordinator, filed at or after `since`. */
 async function askFiledSince(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
   since: number,
 ): Promise<Doc<"projectTaskReports"> | null> {
-  const open = await db
-    .query("projectTaskReports")
-    .withIndex("by_task_and_state", (q) =>
-      q.eq("taskId", taskId).eq("state", "open"),
-    )
-    .collect();
+  const open = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("projectTaskReports")
+      .withIndex("by_task_and_state", (q) =>
+        q.eq("taskId", taskId).eq("state", "open"),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return (
     open.find((row) => row.kind === "ask" && row.createdAt >= since) ?? null
   );
@@ -240,15 +227,16 @@ export async function onTaskRunTurnClosed(
   const projectId = task.projectId;
   if (projectId === undefined) return;
   if (state === "cancelled") {
-    const open = await ctx.db
-      .query("projectTaskReports")
-      .withIndex("by_task_and_state", (q) =>
-        q.eq("taskId", task._id).eq("state", "open"),
-      )
-      .collect();
+    const open = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("projectTaskReports")
+        .withIndex("by_task_and_state", (q) =>
+          q.eq("taskId", task._id).eq("state", "open"),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const row of open) await ctx.db.patch(row._id, { state: "closed" });
   }
-  // The reply lands before the turn closes, so a usage limit is on it now.
   const reply =
     turn.placeholderMessageId !== undefined
       ? await ctx.db.get(turn.placeholderMessageId)

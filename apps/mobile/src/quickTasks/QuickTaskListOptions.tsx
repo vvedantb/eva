@@ -16,6 +16,7 @@ import {
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   IconClock,
+  IconFileImport,
   IconFilter,
   IconSettings,
   IconSortDescending,
@@ -55,11 +56,13 @@ export function QuickTaskToolbar({
   onChange,
   users,
   allTags,
+  onImport,
 }: {
   filters: QuickTaskListFilters;
   onChange: (patch: Partial<QuickTaskListFilters>) => void;
   users: User[] | undefined;
   allTags: string[];
+  onImport?: () => void;
 }) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
@@ -100,6 +103,19 @@ export function QuickTaskToolbar({
       case "root":
         return (
           <>
+            {onImport ? (
+              <>
+                <SheetRow
+                  icon={IconFileImport}
+                  title="Import from Linear"
+                  onPress={() => {
+                    setPage(null);
+                    onImport();
+                  }}
+                />
+                <MenuDivider />
+              </>
+            ) : null}
             <SubmenuRow icon={IconSortDescending} title={sortLabel} onPress={() => setPage("sort")} />
             <MenuDivider />
             <SubmenuRow icon={IconUser} title={userFilterLabel} onPress={() => setPage("user")} />
@@ -224,7 +240,6 @@ export function QuickTaskToolbar({
           returnKeyType="search"
         />
       </View>
-      {/* The web `secondary` Options button, icon only below `sm`: a pill (a circle here), 40 high, reaching 44 with its slop. */}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Options"

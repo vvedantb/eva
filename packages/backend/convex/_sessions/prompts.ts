@@ -23,21 +23,16 @@ import { getAIModelProvider } from "../_validators/aiModels";
  * so the agent does not have to rediscover (or guess) them each turn.
  */
 export interface ChatRuntimeFacts {
-  /** Sandbox owner key: `session-<id>`, `task-<id>` or `project-<id>`. */
   ownerKey: string;
   prUrl?: string;
   devCommand?: string;
   startupCommands?: readonly string[];
   backgroundCommands?: readonly string[];
-  /** Repo opted in to `.eva/memory/` (Agent Memory Repo spec). */
   agentMemoryEnabled?: boolean;
-  /** Owner opted in to Experimental → Ask teammates (`ask_teammate` MCP tool). */
   askTeammatesEnabled?: boolean;
-  /** Owner opted in to Experimental → PR watch (`watch_pull_request` MCP tool). */
-  prWatchEnabled?: boolean;
 }
 
-const PR_WATCH_INSTRUCTION = ` \`watch_pull_request\` after a PR is opened or pushed, so Eva wakes this chat when its checks fail or pass, a reviewer comments, or it conflicts (\`unwatch_pull_request\` stops it);`;
+const PR_WATCH_INSTRUCTION = ` Eva watches each PR linked to this chat from the moment it opens and wakes this chat when its checks fail or pass, a reviewer or review bot comments, or it conflicts; \`watch_pull_request\` restarts an ended watch and \`unwatch_pull_request\` stops it;`;
 
 const ASK_TEAMMATES_INSTRUCTION = `
 - Design / product / role questions: call \`list_work_profiles\` then \`ask_teammate\` with \`context\` (what we are building, why this call matters, constraints). Do not dump those only in this chat. The tool is non-blocking — finish the turn after asking.`;
@@ -47,7 +42,6 @@ function commandList(commands: readonly string[] | undefined): string {
   return commands.map((command) => `\`${command}\``).join(", ");
 }
 
-/** The "this chat" block: PR, dev server wiring, and the Eva MCP controls. */
 function buildChatRuntimeSection(
   runtime: ChatRuntimeFacts,
   branchName: string,
@@ -63,7 +57,7 @@ function buildChatRuntimeSection(
 ${prLine} Never run \`gh pr create\` for this branch — Eva opens its PR. A chat can hold several PRs: to open another one yourself, push a side branch named \`${branchName}-<short-slug>\` and open the PR from it, and Eva links it to this chat. A PR from any other branch name is not linked.
 - Dev server: \`${runtime.devCommand ?? "auto-detected from package.json"}\` on port ${devPortText}. Startup commands: ${commandList(runtime.startupCommands)}. Background commands: ${commandList(runtime.backgroundCommands)}.
 - Dev server logs: \`tmux capture-pane -p -S -200 -t ${consoleSession}\` (the Preview Console). Read them before concluding the app is broken. To restart it, call eva MCP \`restart_dev_server\` — never kill it or launch your own. A dead daemon (e.g. \`convex dev\`) comes back with \`restart_background_commands\`; \`rerun_startup_commands\` reseeds and may reset local data, so ask first.
-- Eva controls (eva MCP): \`get_chat_context\` (this chat's PR, branch, linked repos, dev config, tabs); \`list_env_vars\` (names only) and \`request_env_var\` to ask the user for a missing secret — never ask them to paste one in chat; \`set_preview_path\` to point the user's Preview tab at a route you built; \`notify_user\` for an in-app notification when you finish or are blocked; \`propose_session\` when the user asks for work unrelated to this chat, or a follow-up is a task of its own — it shows a "New session / Do it here" card, so do not start that work or call \`create_session\` for it yourself;${runtime.prWatchEnabled === true ? PR_WATCH_INSTRUCTION : ""} queued follow-ups via \`list_queued_messages\`, \`edit_queued_message\`, \`reorder_queued_messages\`; repo-wide custom tabs via the \`*_app_tab\` tools (ask before adding or removing one).
+- Eva controls (eva MCP): \`get_chat_context\` (this chat's PR, branch, linked repos, dev config, tabs); \`list_env_vars\` (names only) and \`request_env_var\` to ask the user for a missing secret — never ask them to paste one in chat; \`set_preview_path\` to point the user's Preview tab at a route you built; \`notify_user\` for an in-app notification when you finish or are blocked; \`propose_session\` when the user asks for work unrelated to this chat, or a follow-up is a task of its own — it shows a "New session / Do it here" card, so do not start that work or call \`create_session\` for it yourself;${PR_WATCH_INSTRUCTION} queued follow-ups via \`list_queued_messages\`, \`edit_queued_message\`, \`reorder_queued_messages\`; repo-wide custom tabs via the \`*_app_tab\` tools (ask before adding or removing one).
 - Deleting anything through eva MCP (tasks, automations, artifacts, docs) needs the user's explicit yes in chat first. Ask, wait for the answer, then pass \`confirmed: true\`.`;
 }
 
@@ -106,7 +100,6 @@ export function buildTitleDigest(
     used = entries[pinnedIndex].line.length;
   }
 
-  // Newest first: the tail of the conversation says what the work became.
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     if (kept.has(index)) continue;
     const cost = entries[index].line.length + (kept.size > 0 ? 2 : 0);
@@ -121,11 +114,6 @@ export function buildTitleDigest(
     .join("\n\n");
 }
 
-/**
- * Eva's chat rules that never change between chats or turns. Claude gets them
- * as its system prompt (`chatSystemPrompt`); other providers have no system
- * prompt hook, so they ride the first turn's message.
- */
 const CHAT_STATIC_INSTRUCTIONS = `
 
 ## Shared Browser (user-visible):
@@ -138,7 +126,7 @@ If \`browser_start\` fails or is unavailable, fall back to plain headless agent-
 
 ## Recordings / screenshots in chat (required):
 When the user asks for a recording, walkthrough video, or screenshot:
-1. Write the file under \`/tmp/repo/recordings/\` (video: \`agent-browser record start /tmp/repo/recordings/<name>.webm\` … \`record stop\`) or \`/tmp/repo/screenshots/\` (stills). ALWAYS pass absolute paths — relative paths resolve against the agent-browser daemon's cwd, not your shell's. A few seconds after \`record start\`, verify the .webm exists and is growing (\`ls -la /tmp/repo/recordings/\`); a missing/0-byte file means recording is broken (usually no ffmpeg) — do not retry-loop, capture screenshots instead and tell the user.
+1. Write the file under \`/tmp/repo/recordings/\` (video: \`agent-browser record start /tmp/repo/recordings/<name>.webm\` … \`record stop\`) or \`/tmp/repo/screenshots/\` (stills). Chat captions each file with its name, so name it for what it shows (e.g. \`empty-box-page.png\`). ALWAYS pass absolute paths — relative paths resolve against the agent-browser daemon's cwd, not your shell's. A few seconds after \`record start\`, verify the .webm exists and is growing (\`ls -la /tmp/repo/recordings/\`); a missing/0-byte file means recording is broken (usually no ffmpeg) — do not retry-loop, capture screenshots instead and tell the user.
 2. Those two folders are DELIVERABLE-ONLY: every file still in them when the turn ends is uploaded and posted into the chat. Save working captures — page-state checks, login verification, "did my change render" screenshots — to \`/tmp/checks/\` instead, never to the deliverable folders. When you finish, the deliverable folders must contain exactly what the user asked for and nothing else.
 3. Leave the deliverable files on disk when you finish the turn. Eva uploads them to Convex storage and renders them in chat with the video player (speed controls). Do not paste a URL instead. After posting, Eva moves each file into \`.posted/\` inside the same folder (e.g. \`/tmp/repo/screenshots/.posted/\`) — reuse those copies in later turns instead of recapturing. Never delete \`.posted/\`; copying a file from it back into the deliverable folder posts it to chat again.
 4. Never use \`create_artifact\` (or any /artifacts/… link) for these captures — artifacts are for HTML docs, not session walkthrough media.
@@ -184,25 +172,15 @@ export function buildEditPrompt({
   planContent?: string;
   readableRepos?: ReadonlyArray<{ owner: string; name: string }>;
   linkedRepos?: LinkedRepoPromptRow[];
-  /**
-   * The provider session already holds this chat's full instructions from an
-   * earlier turn. Send only the guard rails, so each message stays small.
-   */
   followUp?: boolean;
-  /** The agent got `CHAT_STATIC_INSTRUCTIONS` as its system prompt. */
   staticInSystemPrompt?: boolean;
   runtime?: ChatRuntimeFacts;
 }): string {
   const commitMessage = message.slice(0, 50).replace(/"/g, '\\"');
   const baseBranch = repo.baseBranch ?? FALLBACK_GIT_BASE_BRANCH;
-  // Task/project chat reuse this helper and pass spec/description as planContent.
-  // Sessions pass "" — leftover plan.md must not become an "Approved plan" block.
   const planContext = planContent ? `\n\nContext:\n${planContent}` : "";
   const devPortText =
     devPort !== undefined ? String(devPort) : "its configured dev port";
-  // Agents kept concluding "no dev server is running" seconds after a sandbox
-  // start (a cold Next compile takes 1-2 minutes) and launching their own —
-  // duplicate dev servers are what pushed 16GB VMs into OOM kills.
   const devServerSection = `
 
 ## App dev server (managed by Eva):
@@ -213,9 +191,6 @@ That dev server is reachable from outside the sandbox. When the user asks for "t
   const guardRails = `Eva session (${repo.owner}/${repo.name}, branch "${branchName}"):
 - Do all work on "${branchName}". Do not commit or push to "${baseBranch}" or main unless the user asks for that explicitly. Fetching/merging/rebasing/pulling from "${baseBranch}" into this branch is allowed when the user asks.
 - If you change code: \`git add -A -- ':!*.png' ... ':!recordings/' ':!plan.md' && git diff --cached --quiet || git commit -m "task: ${commitMessage}"\``;
-  // User- and repo-owned instructions ride every turn; Eva's reference
-  // sections were sent on the first turn and stay in the resumed session.
-  // Readable repos are reference only, so they ride the first turn.
   const ownedInstructions = (readableReposBlock: string) =>
     `${buildLinkedReposSection({ owner: repo.owner, name: repo.name, branchName }, linkedRepos, commitMessage)}${customInstructionsBlock}${buildSystemPromptBlock(systemPrompt)}${readableReposBlock}${buildRootDirectoryInstruction(rootDirectory)}`;
   if (followUp) {

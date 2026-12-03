@@ -1,8 +1,7 @@
-"use client";
-
 import {
   isLivePrState,
   orderPrsLiveFirst,
+  prWatchActionLabel,
   pullRequestsMenuLabel,
   type PrState,
 } from "@eva/shared";
@@ -24,6 +23,8 @@ import {
 import type { Id } from "@eva/backend";
 import {
   IconExternalLink,
+  IconEye,
+  IconEyeOff,
   IconGitPullRequest,
   IconGitPullRequestClosed,
   IconLink,
@@ -31,21 +32,23 @@ import {
 } from "@tabler/icons-react";
 import { PrRow } from "./PrRow";
 import { requestPrClose } from "./prCloseRequest";
+import { preloadPrCloseDialog } from "./PrCloseDialogHost";
 import { useClosePullRequest } from "./useClosePullRequest";
+import { useSetPrWatch } from "./useSetPrWatch";
 import { useStackNewSession } from "./useStackNewSession";
 
 /** The fields of a `pullRequests.listForOwner` row these menus need. */
 export interface PrMenuPullRequest {
-  _id: string;
+  _id: Id<"pullRequests">;
   prUrl: string;
   prNumber: number;
   state: PrState;
   headBranch?: string;
   title?: string;
   repoId: Id<"githubRepos">;
+  watching: boolean;
 }
 
-/** Up to this many PRs sit in the menu itself; more fold into one submenu. */
 const INLINE_PR_LIMIT = 2;
 
 /**
@@ -73,7 +76,6 @@ export function PrActionsSubmenus({
   const rows = orderPrsLiveFirst(prs).map((pr) => (
     <Sub key={pr._id}>
       <SubTrigger className="max-w-56 items-start">
-        {/* No branch line: a chat's PRs mostly share one session branch. */}
         <PrRow
           status={pr.state === "draft" ? "open" : pr.state}
           draft={pr.state === "draft"}
@@ -116,6 +118,7 @@ function PrActionItems({
   const { request: requestConfirm } = useRequestConfirm();
   const { close } = useClosePullRequest();
   const { canStack, stack } = useStackNewSession();
+  const setPrWatch = useSetPrWatch();
   const live = isLivePrState(pr.state);
   const headRef = pr.headBranch;
   const target = { repoId: pr.repoId, prNumber: pr.prNumber };
@@ -139,6 +142,16 @@ function PrActionItems({
         <IconLink size={iconSize} aria-hidden />
         Copy link
       </Item>
+      {live || pr.watching ? (
+        <Item onSelect={() => setPrWatch(pr._id, !pr.watching)}>
+          {pr.watching ? (
+            <IconEyeOff size={iconSize} aria-hidden />
+          ) : (
+            <IconEye size={iconSize} aria-hidden />
+          )}
+          {prWatchActionLabel(pr.watching)}
+        </Item>
+      ) : null}
       {live && headRef !== undefined && canStack(pr.repoId) ? (
         <Item
           onSelect={() =>
@@ -152,10 +165,10 @@ function PrActionItems({
       {live ? (
         <>
           <Separator />
-          {/* Closing notifies every reviewer and stops CI, so it asks first;
-              Alt-held skips the dialog, as on the review header. */}
           <Item
             className="text-destructive"
+            onPointerEnter={preloadPrCloseDialog}
+            onFocus={preloadPrCloseDialog}
             onSelect={() =>
               requestConfirm(
                 () => requestPrClose(target),
