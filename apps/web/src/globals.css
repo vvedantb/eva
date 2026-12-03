@@ -1674,6 +1674,66 @@ html[data-page-hidden] .ave-face *,
   }
 }
 
+/* App windows inside a deck slide. The package declares its `--color-*` theme
+   variables on `:root`, so utilities such as `bg-card` resolve against the
+   viewer's theme, not the `.dark` or `data-theme` scope around the window.
+   Declaring them again here makes the window follow its own scope. Keep this
+   list in step with `@theme` in `@vvedantb/ui/tokens`. */
+.dark,
+.deck-app-light {
+  --color-border: var(--border);
+  --color-backdrop: var(--backdrop);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-danger-ring: var(--danger-ring);
+  --color-danger-border: var(--danger-border);
+  --color-default: var(--default);
+  --color-default-foreground: var(--default-foreground);
+  --color-field-background: var(--field-background);
+  --color-field-border: var(--field-border);
+  --color-field-foreground: var(--field-foreground);
+  --color-field-placeholder: var(--field-placeholder);
+  --color-focus: var(--focus);
+  --color-focus-ring: var(--focus-ring);
+  --color-focus-border: var(--focus-border);
+  --color-muted: var(--muted);
+  --color-overlay: var(--overlay);
+  --color-overlay-foreground: var(--overlay-foreground);
+  --color-scrollbar: var(--scrollbar);
+  --color-segment: var(--segment);
+  --color-segment-foreground: var(--segment-foreground);
+  --color-separator: var(--separator);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+  --color-surface-secondary: var(--surface-secondary);
+  --color-surface-secondary-foreground: var(--surface-secondary-foreground);
+  --color-surface-tertiary: var(--surface-tertiary);
+  --color-surface-tertiary-foreground: var(--surface-tertiary-foreground);
+  --color-surface-card: var(--surface-card);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-foreground);
+  --color-muted-foreground: var(--muted);
+  --color-secondary: var(--default);
+  --color-secondary-foreground: var(--default-foreground);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--danger-foreground);
+  --color-card: var(--surface-card);
+  --color-card-foreground: var(--surface-foreground);
+  --color-popover: var(--overlay);
+  --color-popover-foreground: var(--overlay-foreground);
+  --color-input: var(--border);
+  --color-ring: var(--focus);
+}
+
 /* Presentation decks: on a light slide, Tailwind's white becomes dark ink, so
    slides written for a dark stage (`text-white/70`, `bg-white/[0.05]`) read on
    a light one. App windows inside a slide keep `.dark` and real white. See

@@ -1,7 +1,7 @@
 import type { Icon } from "@tabler/icons-react";
 import {
   IconGitMerge,
-  IconHierarchy2,
+  IconRadar,
   IconShieldLock,
   IconSparkles,
 } from "@tabler/icons-react";
@@ -31,7 +31,7 @@ const STRANDS: Strand[] = [
   { icon: IconGitMerge, heading: "Automate the release" },
   { icon: IconShieldLock, heading: "Guard the irreversible" },
   { icon: IconSparkles, heading: "Software that fits us" },
-  { icon: IconHierarchy2, heading: "Many agents, one coordinator" },
+  { icon: IconRadar, heading: "Mission control, running 24/7" },
 ];
 
 const CARD_WIDTH = 254;

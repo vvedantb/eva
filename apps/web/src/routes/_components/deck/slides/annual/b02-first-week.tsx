@@ -31,7 +31,13 @@ export function AnnualFirstWeek() {
 
       <p className="mt-12 text-3xl leading-snug text-balance text-white/85">
         <MaskedText step={2} delay={0.7}>
-          The product still rests on <Accent>these two ideas</Accent>
+          Eva still rests on <Accent>these two ideas</Accent>
+        </MaskedText>
+      </p>
+      <p className="mt-4 text-2xl leading-snug text-white/70">
+        <MaskedText step={3} delay={0.1}>
+          And from the start, on every surface: data questions and a Chrome
+          extension for bug reports
         </MaskedText>
       </p>
     </Shell>

@@ -65,7 +65,13 @@ function SectionOpener({
 }
 
 export function SectionEva() {
-  return <SectionOpener mark={<EvaDiscMark size={104} />} name="Eva" />;
+  return (
+    <SectionOpener
+      mark={<EvaDiscMark size={104} />}
+      name="Eva"
+      caption="2026: no more localhost"
+    />
+  );
 }
 
 export function SectionCarePulse() {

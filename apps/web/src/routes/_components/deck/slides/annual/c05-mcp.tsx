@@ -2,6 +2,7 @@ import { m } from "motion/react";
 import { Camera } from "../../_components/DeckCamera";
 import type { CameraShot } from "../../_components/DeckCamera";
 import {
+  Accent,
   BRAND,
   Reveal,
   Shell,
@@ -12,6 +13,7 @@ import {
   Connector,
   DUR,
   EASE,
+  MaskedText,
   Pulse,
   cueTransition,
 } from "../../_components/motion";
@@ -97,7 +99,7 @@ export function AnnualMcp() {
       </Reveal>
 
       <Camera shots={SHOTS} className="mt-4">
-        <div className="relative h-[500px]">
+        <div className="relative h-[460px]">
           {RINGS.map((radius, index) => (
             <MoA2OrbitRing
               key={radius}
@@ -137,6 +139,12 @@ export function AnnualMcp() {
           </div>
         </div>
       </Camera>
+
+      <p className="mt-2 text-3xl text-white/85">
+        <MaskedText step={4} delay={0.1}>
+          A model is only as good as its <Accent>environment</Accent>
+        </MaskedText>
+      </p>
     </Shell>
   );
 }

@@ -8,6 +8,18 @@ interface DeckState {
   direction: number;
 }
 
+const FIRST_STEP_AFTER_ENTRANCE_MS = 1100;
+const GAP_BETWEEN_STEPS_MS = 1500;
+
+/**
+ * How long to wait before auto-playing the build step after `step`. The stage
+ * and the presenter preview both run this clock, so they stay in time even when
+ * the other window's timers are throttled (a hidden or covered window).
+ */
+export function autoStepDelay(entry: DeckSlide, step: number): number {
+  return entry.autoMs?.[step] ?? (step === 0 ? FIRST_STEP_AFTER_ENTRANCE_MS : GAP_BETWEEN_STEPS_MS);
+}
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }

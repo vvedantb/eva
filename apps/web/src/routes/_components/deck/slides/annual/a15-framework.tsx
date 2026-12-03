@@ -21,6 +21,7 @@ const SECTIONS: readonly {
         name: "Owns technical design",
         proof: [
           "Sandbox move planned in six phases",
+          "7 sandbox providers compared first",
           "4 providers, 21 models, one picker",
         ],
       },
@@ -29,13 +30,14 @@ const SECTIONS: readonly {
         proof: [
           "Workspace start: 40 s to under 1 s",
           "7 dropped plans kept in writing",
+          "Paid for reliability, not the cheapest",
         ],
       },
       {
         name: "Debugs without flailing",
         proof: [
-          "Write clashes: 6.7 a second to 1 a minute",
           "Patched Vercel Sandbox and Convex",
+          "Evals, not vibe checks: vmem recall, Jev 59 of 59",
         ],
       },
       {
@@ -55,8 +57,9 @@ const SECTIONS: readonly {
       {
         name: "Breaks down large problems",
         proof: [
-          "Sandbox move: spike to switch in 3 weeks",
+          "Sandbox move: old provider gone in 3 weeks",
           "Stuck turns fixed once, at the cause",
+          "One chat engine instead of three",
         ],
       },
       {
@@ -65,8 +68,8 @@ const SECTIONS: readonly {
           "Eva: many agents in parallel, no conflicts",
           "vmem: a company brain",
           "Redline and flowtape experiments",
-          "Work to make CI quicker",
-          "A Mantine linter",
+          "Type checks 3x faster, tests 63 s to 6 s",
+          "Knip gate and CarePulse lint rules",
           { text: "Jev score on every message", credit: "Zuza's idea" },
         ],
       },
@@ -98,6 +101,7 @@ const SECTIONS: readonly {
             text: "Plans logged in Eva, specs saved in the codebase",
             credit: "Zuza's idea",
           },
+          "The Log and PR recaps keep the why",
         ],
       },
       {
@@ -109,6 +113,7 @@ const SECTIONS: readonly {
         proof: [
           "Set everyone up on Eva",
           "Answered quick task, session and MCP questions",
+          "Shared research with the team, designers too",
         ],
       },
     ],
