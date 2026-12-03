@@ -37,7 +37,6 @@ const envVarNames = z.array(
   }),
 );
 
-/** The repo an env var tool reads or saves to; `other` when it is not the chat's own. */
 interface EnvVarRepo {
   repoId: Id<"githubRepos">;
   owner: string;
@@ -140,12 +139,6 @@ export function chatSelfTools(
     return { target, details };
   }
 
-  /**
-   * The chat plus the repo whose env vars to use. A chat named by id, prUrl or
-   * numId uses its own repo. With no chat named, repoId/repoName picks the
-   * repo and the chat defaults to the caller's own, so a session in one repo
-   * can check or ask for another repo's secret.
-   */
   async function resolveEnvVarTarget(
     ref: EntityRef,
   ): Promise<
@@ -477,7 +470,6 @@ Use it when list_env_vars shows a secret is missing. Never ask the user to paste
             repoId: repo.repoId,
             ...(repo.other ? { otherRepo: `${repo.owner}/${repo.name}` } : {}),
             ...(scope === "team" ? { teamId: repo.teamId } : {}),
-            // Another repo's secret stays out of this chat's sandbox.
             ...(target.sandboxId !== undefined && !repo.other
               ? { sandboxId: target.sandboxId }
               : {}),
