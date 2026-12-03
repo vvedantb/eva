@@ -1517,6 +1517,8 @@ export const envVarRequestFields = {
   reason: v.string(),
   scope: envVarRequestScopeValidator,
   repoId: v.id("githubRepos"),
+  /** "owner/name" of `repoId`, set only when it is not the chat's own repo. */
+  otherRepo: v.optional(v.string()),
   teamId: v.optional(v.id("teams")),
   sandboxId: v.optional(v.string()),
   status: v.union(

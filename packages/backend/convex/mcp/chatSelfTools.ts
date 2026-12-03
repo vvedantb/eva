@@ -1,6 +1,7 @@
 import { toolErrorResult, toolJsonResult } from "@vvedantb/server";
 import { z } from "zod";
 import type { ActionCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { repoBasePath } from "../_githubRepos/helpers";
 import { getEvaBaseUrl } from "../_env/webAppUrl";
@@ -36,15 +37,24 @@ const envVarNames = z.array(
   }),
 );
 
+/** The repo an env var tool reads or saves to; `other` when it is not the chat's own. */
+interface EnvVarRepo {
+  repoId: Id<"githubRepos">;
+  owner: string;
+  name: string;
+  rootDirectory?: string;
+  teamId?: Id<"teams">;
+  other: boolean;
+}
+
+const ENV_VAR_REPO_NOTE =
+  "Pass repoId or repoName (with app in a monorepo) and no chat to use another repo's env vars; the chat stays your own.";
+
 function envSettingsLink(
-  target: EntityTarget,
+  repo: EnvVarRepo,
   scope: EnvVarScope,
 ): { path: string; url?: string } {
-  const path = `${repoBasePath({
-    owner: target.repoOwner,
-    name: target.repoName,
-    rootDirectory: target.repoRootDirectory,
-  })}/settings/env-variables/${scope}`;
+  const path = `${repoBasePath(repo)}/settings/env-variables/${scope}`;
   try {
     return { path, url: `${getEvaBaseUrl()}${path}` };
   } catch {
@@ -75,7 +85,12 @@ export function chatSelfTools(
 ): EvaTool[] {
   const tools: EvaTool[] = [];
   const { clerkUserId } = credentials;
-  const { resolveEntityTarget, resolveChat } = entityAccess(ctx, credentials);
+  const {
+    resolveEntityTarget,
+    resolveChat,
+    resolveRepoRef,
+    assertUserRepoAccess,
+  } = entityAccess(ctx, credentials);
 
   async function runningSandboxId(
     target: EntityTarget,
@@ -123,6 +138,48 @@ export function chatSelfTools(
       return toolErrorResult("That chat or its repo no longer exists.");
     }
     return { target, details };
+  }
+
+  /**
+   * The chat plus the repo whose env vars to use. A chat named by id, prUrl or
+   * numId uses its own repo. With no chat named, repoId/repoName picks the
+   * repo and the chat defaults to the caller's own, so a session in one repo
+   * can check or ask for another repo's secret.
+   */
+  async function resolveEnvVarTarget(
+    ref: EntityRef,
+  ): Promise<
+    | { target: EntityTarget; repo: EnvVarRepo }
+    | ReturnType<typeof toolErrorResult>
+  > {
+    const chat = await resolveChatDetails(ref);
+    if ("content" in chat) return chat;
+    const { target, details } = chat;
+    const own: EnvVarRepo = {
+      repoId: target.repoId,
+      owner: target.repoOwner,
+      name: target.repoName,
+      rootDirectory: target.repoRootDirectory,
+      teamId: details.repoTeamId,
+      other: false,
+    };
+    const namesChat =
+      ref.id !== undefined || ref.prUrl !== undefined || ref.numId !== undefined;
+    if (namesChat || (ref.repoId === undefined && ref.repoName === undefined)) {
+      return { target, repo: own };
+    }
+
+    const { userId } = await mcpGetContext(ctx, clerkUserId);
+    const named = await resolveRepoRef(ref, userId);
+    if ("content" in named) return named;
+    if (named.repoId === target.repoId) return { target, repo: own };
+    await assertUserRepoAccess(named.repoId, userId);
+    const repo = await ctx.runQuery(
+      internal.mcp.chatSelfQueries.getEnvVarRepo,
+      { repoId: named.repoId },
+    );
+    if (!repo) return toolErrorResult("That repo no longer exists.");
+    return { target, repo: { ...repo, other: true } };
   }
 
   tools.push(
@@ -307,15 +364,15 @@ Name no chat and it restarts your own. Refused while the sandbox is starting, st
   tools.push(
     defineTool({
       name: "list_env_vars",
-      description: `The names of the environment variables configured for the chat's repo and its team — names only, never values. Each row says its scope ("repo" or "team") and whether it is excluded from the sandbox (an excluded var exists in Eva but is not in your environment).
+      description: `The names of the environment variables configured for a repo and its team — names only, never values. Each row says its scope ("repo" or "team") and whether it is excluded from the sandbox (an excluded var exists in Eva but is not in your environment). "envVarRepo" names the repo they belong to.
 
-Name no chat and it lists for your own. Use it to check whether a secret you need exists before asking for it; if it is missing, use request_env_var. The reply includes the Eva settings page where the user manages them.`,
+Name no chat and it lists for your own chat's repo. ${ENV_VAR_REPO_NOTE} Use it to check whether a secret you need exists before asking for it; if it is missing, use request_env_var. The reply includes the Eva settings page where the user manages them.`,
       mutating: false,
       input: entityRefArgs,
       handler: async (ref) => {
-        const chat = await resolveChatDetails(ref);
-        if ("content" in chat) return chat;
-        const { target, details } = chat;
+        const resolved = await resolveEnvVarTarget(ref);
+        if ("content" in resolved) return resolved;
+        const { target, repo } = resolved;
 
         const repoVars = await mcpCallAsUser(
           ctx,
@@ -323,12 +380,12 @@ Name no chat and it lists for your own. Use it to check whether a secret you nee
           {
             type: "query",
             path: "repoEnvVars:list",
-            args: { repoId: target.repoId },
+            args: { repoId: repo.repoId },
           },
           envVarNames,
         );
         const teamVars =
-          details.repoTeamId === undefined
+          repo.teamId === undefined
             ? []
             : await mcpCallAsUser(
                 ctx,
@@ -336,7 +393,7 @@ Name no chat and it lists for your own. Use it to check whether a secret you nee
                 {
                   type: "query",
                   path: "teamEnvVars:list",
-                  args: { teamId: details.repoTeamId },
+                  args: { teamId: repo.teamId },
                 },
                 envVarNames,
               );
@@ -353,13 +410,14 @@ Name no chat and it lists for your own. Use it to check whether a secret you nee
 
         return toolJsonResult({
           ...entitySummary(target),
+          envVarRepo: `${repo.owner}/${repo.name}`,
           envVars,
           count: envVars.length,
           settings: {
-            repo: envSettingsLink(target, "repo"),
-            ...(details.repoTeamId === undefined
+            repo: envSettingsLink(repo, "repo"),
+            ...(repo.teamId === undefined
               ? {}
-              : { team: envSettingsLink(target, "team") }),
+              : { team: envSettingsLink(repo, "team") }),
           },
         });
       },
@@ -371,7 +429,7 @@ Name no chat and it lists for your own. Use it to check whether a secret you nee
       name: "request_env_var",
       description: `Ask the user for a secret through a private card in the chat. The card names the key and why you need it, and has a masked field: the value the user types is saved encrypted to Eva's env vars and written into the running sandbox's env file. You never see the value in chat. When the user saves or declines, a chat message tells you; saved vars are in new shells, and \`. /vercel/sandbox/.eva-env.sh\` loads them into an open one.
 
-Use it when list_env_vars shows a secret is missing. Never ask the user to paste a secret into chat, and never put a value here: this tool takes the name only. Name no chat and it posts into your own.`,
+Use it when list_env_vars shows a secret is missing. Never ask the user to paste a secret into chat, and never put a value here: this tool takes the name only. Name no chat and it posts into your own and saves to its repo. ${ENV_VAR_REPO_NOTE} The card then names that repo, and the value is not written into your sandbox.`,
       mutating: true,
       input: {
         ...entityRefArgs,
@@ -392,14 +450,14 @@ Use it when list_env_vars shows a secret is missing. Never ask the user to paste
         scope: envVarScope
           .default("repo")
           .describe(
-            'Where it should live: "repo" (this repo only, the default) or "team" (every repo on the team).',
+            'Where it should live: "repo" (that repo only, the default) or "team" (every repo on that repo\'s team).',
           ),
       },
       handler: async ({ key, reason, scope, ...ref }) => {
-        const chat = await resolveChatDetails(ref);
-        if ("content" in chat) return chat;
-        const { target, details } = chat;
-        if (scope === "team" && details.repoTeamId === undefined) {
+        const resolved = await resolveEnvVarTarget(ref);
+        if ("content" in resolved) return resolved;
+        const { target, repo } = resolved;
+        if (scope === "team" && repo.teamId === undefined) {
           return toolErrorResult(
             'This repo has no team, so a "team" var has nowhere to live. Use scope "repo".',
           );
@@ -416,9 +474,11 @@ Use it when list_env_vars shows a secret is missing. Never ask the user to paste
             key,
             reason,
             scope,
-            repoId: target.repoId,
-            ...(scope === "team" ? { teamId: details.repoTeamId } : {}),
-            ...(target.sandboxId !== undefined
+            repoId: repo.repoId,
+            ...(repo.other ? { otherRepo: `${repo.owner}/${repo.name}` } : {}),
+            ...(scope === "team" ? { teamId: repo.teamId } : {}),
+            // Another repo's secret stays out of this chat's sandbox.
+            ...(target.sandboxId !== undefined && !repo.other
               ? { sandboxId: target.sandboxId }
               : {}),
           },
@@ -432,7 +492,8 @@ Use it when list_env_vars shows a secret is missing. Never ask the user to paste
           status: "requested",
           key,
           scope,
-          settings: envSettingsLink(target, scope),
+          envVarRepo: `${repo.owner}/${repo.name}`,
+          settings: envSettingsLink(repo, scope),
           note: "The user has been asked. End your turn or continue with other work; their answer arrives as a chat message.",
         });
       },
