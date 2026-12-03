@@ -510,8 +510,11 @@ async function listQuickTasksByArchive(
       readAllPages((cursor) =>
         pagedReader(ctx.db)
           .query("agentTasks")
-          .withIndex("by_repo_status_and_archived", (q) => {
-            const inStatus = q.eq("repoId", repoId).eq("status", status);
+          .withIndex("by_repo_project_status_archived_and_updatedAt", (q) => {
+            const inStatus = q
+              .eq("repoId", repoId)
+              .eq("projectId", undefined)
+              .eq("status", status);
             return archived
               ? inStatus.gte("archivedAt", 0)
               : inStatus.eq("archivedAt", undefined);
@@ -520,7 +523,7 @@ async function listQuickTasksByArchive(
       ),
     ),
   );
-  return taskArrays.flat().filter((task) => task.projectId === undefined);
+  return taskArrays.flat();
 }
 
 /**
