@@ -75,6 +75,8 @@ export const save = action({
     await ctx.runMutation(internal.envVarRequests.markSaved, {
       requestId: request._id,
     });
-    return { reply: savedReply(request.key, request.scope, live) };
+    return {
+      reply: savedReply(request.key, request.scope, live, request.otherRepo),
+    };
   },
 });

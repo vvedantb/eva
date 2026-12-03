@@ -195,3 +195,33 @@ export const getChatDetails = internalQuery({
     };
   },
 });
+
+/**
+ * The repo an env var tool names with repoId/repoName, for `list_env_vars` and
+ * `request_env_var` when it is not the chat's own. Callers check access first.
+ */
+export const getEnvVarRepo = internalQuery({
+  args: { repoId: v.string() },
+  returns: v.union(
+    v.object({
+      repoId: v.id("githubRepos"),
+      owner: v.string(),
+      name: v.string(),
+      rootDirectory: v.optional(v.string()),
+      teamId: v.optional(v.id("teams")),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const repoId = ctx.db.normalizeId("githubRepos", args.repoId);
+    const repo = repoId === null ? null : await ctx.db.get(repoId);
+    if (!repo) return null;
+    return {
+      repoId: repo._id,
+      owner: repo.owner,
+      name: repo.name,
+      rootDirectory: repo.rootDirectory,
+      teamId: repo.teamId,
+    };
+  },
+});
