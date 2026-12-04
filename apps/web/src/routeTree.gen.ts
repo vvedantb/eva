@@ -34,11 +34,6 @@ import { Route as DevFeaturePreviewsRouteImport } from './routes/dev/feature-pre
 import { Route as DevLandingDemosRouteImport } from './routes/dev/landing-demos'
 import { Route as DevPreviewParityRouteImport } from './routes/dev/preview-parity'
 import { Route as DevUiGalleryRouteImport } from './routes/dev/ui-gallery'
-import { Route as SlidesIndexRouteImport } from './routes/slides/index'
-import { Route as SlidesAnnualCdmRouteImport } from './routes/slides/annual-cdm'
-import { Route as SlidesBeeRouteImport } from './routes/slides/bee'
-import { Route as SlidesFridaySessionRouteImport } from './routes/slides/friday-session'
-import { Route as SlidesIntroToEvaRouteImport } from './routes/slides/intro-to-eva'
 import { Route as GlobalArtifactsIndexRouteImport } from './routes/_global/artifacts/index'
 import { Route as GlobalArtifactsArtifactIdRouteImport } from './routes/_global/artifacts/$artifactId'
 import { Route as GlobalSettingsIndexRouteImport } from './routes/_global/settings/index'
@@ -280,31 +275,6 @@ const DevPreviewParityRoute = DevPreviewParityRouteImport.update({
 const DevUiGalleryRoute = DevUiGalleryRouteImport.update({
   id: '/dev/ui-gallery',
   path: '/dev/ui-gallery',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SlidesIndexRoute = SlidesIndexRouteImport.update({
-  id: '/slides/',
-  path: '/slides/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SlidesAnnualCdmRoute = SlidesAnnualCdmRouteImport.update({
-  id: '/slides/annual-cdm',
-  path: '/slides/annual-cdm',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SlidesBeeRoute = SlidesBeeRouteImport.update({
-  id: '/slides/bee',
-  path: '/slides/bee',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SlidesFridaySessionRoute = SlidesFridaySessionRouteImport.update({
-  id: '/slides/friday-session',
-  path: '/slides/friday-session',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SlidesIntroToEvaRoute = SlidesIntroToEvaRouteImport.update({
-  id: '/slides/intro-to-eva',
-  path: '/slides/intro-to-eva',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GlobalArtifactsIndexRoute = GlobalArtifactsIndexRouteImport.update({
@@ -1032,11 +1002,6 @@ export interface FileRoutesByFullPath {
   '/dev/landing-demos': typeof DevLandingDemosRoute
   '/dev/preview-parity': typeof DevPreviewParityRoute
   '/dev/ui-gallery': typeof DevUiGalleryRoute
-  '/slides/annual-cdm': typeof SlidesAnnualCdmRoute
-  '/slides/bee': typeof SlidesBeeRoute
-  '/slides/friday-session': typeof SlidesFridaySessionRoute
-  '/slides/intro-to-eva': typeof SlidesIntroToEvaRoute
-  '/slides/': typeof SlidesIndexRoute
   '/teams/$teamId': typeof GlobalTeamsTeamIdRouteRouteWithChildren
   '/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
   '/settings/accounts': typeof GlobalSettingsAccountsRoute
@@ -1180,11 +1145,6 @@ export interface FileRoutesByTo {
   '/dev/landing-demos': typeof DevLandingDemosRoute
   '/dev/preview-parity': typeof DevPreviewParityRoute
   '/dev/ui-gallery': typeof DevUiGalleryRoute
-  '/slides/annual-cdm': typeof SlidesAnnualCdmRoute
-  '/slides/bee': typeof SlidesBeeRoute
-  '/slides/friday-session': typeof SlidesFridaySessionRoute
-  '/slides/intro-to-eva': typeof SlidesIntroToEvaRoute
-  '/slides': typeof SlidesIndexRoute
   '/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
   '/settings/accounts': typeof GlobalSettingsAccountsRoute
   '/settings/connections': typeof GlobalSettingsConnectionsRoute
@@ -1308,11 +1268,6 @@ export interface FileRoutesById {
   '/dev/landing-demos': typeof DevLandingDemosRoute
   '/dev/preview-parity': typeof DevPreviewParityRoute
   '/dev/ui-gallery': typeof DevUiGalleryRoute
-  '/slides/annual-cdm': typeof SlidesAnnualCdmRoute
-  '/slides/bee': typeof SlidesBeeRoute
-  '/slides/friday-session': typeof SlidesFridaySessionRoute
-  '/slides/intro-to-eva': typeof SlidesIntroToEvaRoute
-  '/slides/': typeof SlidesIndexRoute
   '/_global/teams/$teamId': typeof GlobalTeamsTeamIdRouteRouteWithChildren
   '/_global/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
   '/_global/settings/accounts': typeof GlobalSettingsAccountsRoute
@@ -1459,11 +1414,6 @@ export interface FileRouteTypes {
     | '/dev/landing-demos'
     | '/dev/preview-parity'
     | '/dev/ui-gallery'
-    | '/slides/annual-cdm'
-    | '/slides/bee'
-    | '/slides/friday-session'
-    | '/slides/intro-to-eva'
-    | '/slides/'
     | '/teams/$teamId'
     | '/artifacts/$artifactId'
     | '/settings/accounts'
@@ -1607,11 +1557,6 @@ export interface FileRouteTypes {
     | '/dev/landing-demos'
     | '/dev/preview-parity'
     | '/dev/ui-gallery'
-    | '/slides/annual-cdm'
-    | '/slides/bee'
-    | '/slides/friday-session'
-    | '/slides/intro-to-eva'
-    | '/slides'
     | '/artifacts/$artifactId'
     | '/settings/accounts'
     | '/settings/connections'
@@ -1734,11 +1679,6 @@ export interface FileRouteTypes {
     | '/dev/landing-demos'
     | '/dev/preview-parity'
     | '/dev/ui-gallery'
-    | '/slides/annual-cdm'
-    | '/slides/bee'
-    | '/slides/friday-session'
-    | '/slides/intro-to-eva'
-    | '/slides/'
     | '/_global/teams/$teamId'
     | '/_global/artifacts/$artifactId'
     | '/_global/settings/accounts'
@@ -1869,11 +1809,6 @@ export interface RootRouteChildren {
   DevLandingDemosRoute: typeof DevLandingDemosRoute
   DevPreviewParityRoute: typeof DevPreviewParityRoute
   DevUiGalleryRoute: typeof DevUiGalleryRoute
-  SlidesAnnualCdmRoute: typeof SlidesAnnualCdmRoute
-  SlidesBeeRoute: typeof SlidesBeeRoute
-  SlidesFridaySessionRoute: typeof SlidesFridaySessionRoute
-  SlidesIntroToEvaRoute: typeof SlidesIntroToEvaRoute
-  SlidesIndexRoute: typeof SlidesIndexRoute
   PKindIdRoute: typeof PKindIdRoute
 }
 
@@ -2052,41 +1987,6 @@ declare module '@tanstack/react-router' {
       path: '/dev/ui-gallery'
       fullPath: '/dev/ui-gallery'
       preLoaderRoute: typeof DevUiGalleryRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/slides/': {
-      id: '/slides/'
-      path: '/slides'
-      fullPath: '/slides/'
-      preLoaderRoute: typeof SlidesIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/slides/annual-cdm': {
-      id: '/slides/annual-cdm'
-      path: '/slides/annual-cdm'
-      fullPath: '/slides/annual-cdm'
-      preLoaderRoute: typeof SlidesAnnualCdmRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/slides/bee': {
-      id: '/slides/bee'
-      path: '/slides/bee'
-      fullPath: '/slides/bee'
-      preLoaderRoute: typeof SlidesBeeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/slides/friday-session': {
-      id: '/slides/friday-session'
-      path: '/slides/friday-session'
-      fullPath: '/slides/friday-session'
-      preLoaderRoute: typeof SlidesFridaySessionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/slides/intro-to-eva': {
-      id: '/slides/intro-to-eva'
-      path: '/slides/intro-to-eva'
-      fullPath: '/slides/intro-to-eva'
-      preLoaderRoute: typeof SlidesIntroToEvaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_global/artifacts/': {
@@ -3601,11 +3501,6 @@ const rootRouteChildren: RootRouteChildren = {
   DevLandingDemosRoute: DevLandingDemosRoute,
   DevPreviewParityRoute: DevPreviewParityRoute,
   DevUiGalleryRoute: DevUiGalleryRoute,
-  SlidesAnnualCdmRoute: SlidesAnnualCdmRoute,
-  SlidesBeeRoute: SlidesBeeRoute,
-  SlidesFridaySessionRoute: SlidesFridaySessionRoute,
-  SlidesIntroToEvaRoute: SlidesIntroToEvaRoute,
-  SlidesIndexRoute: SlidesIndexRoute,
   PKindIdRoute: PKindIdRoute,
 }
 export const routeTree = rootRouteImport
