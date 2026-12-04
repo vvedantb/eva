@@ -18,7 +18,7 @@ test("edd995529: a bound Supabase call always targets one of the repo's own proj
       (projects, requested) => {
         const result = bindSupabaseProject(requested === undefined ? { query: "select 1" } : { query: "select 1", project_id: requested }, projects);
         if (!result.ok) return;
-        expect(projects.map((project) => project.ref)).toContain(result.args.project_id);
+        expect(projects.some((project) => project.ref === result.args.project_id)).toBe(true);
         expect(result.args.query).toBe("select 1");
       },
     ),
