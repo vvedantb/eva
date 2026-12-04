@@ -1,4 +1,4 @@
-import { formatCompactRelativeTime } from "@vvedantb/ui";
+import { formatCompactRelativeTime } from "@vvedantb/ui/time";
 import dayjs from "./dayjs";
 
 /** Full timestamp for tooltips and detail views (matches task activity UI). */
