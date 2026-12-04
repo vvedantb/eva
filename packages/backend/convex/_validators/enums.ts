@@ -446,11 +446,6 @@ export const notificationPrefsValidator = v.object({
   productUpdates: v.optional(v.boolean()),
 });
 
-export const presentationStatusValidator = v.union(
-  v.literal("live"),
-  v.literal("ended"),
-);
-
 /**
  * Artifact state scope (`window.cowork.state`). "user" is private to the
  * viewer; "shared" is one copy for the artifact's bound team.
