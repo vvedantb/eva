@@ -7,7 +7,7 @@ name: Release Android APK
 #
 # This file is manual dispatch only. Push releases on main now run from ci.yml:
 # the CI run gates on the same paths alone (no commit-message gate),
-# then calls the shared workflow as its own release job, so a merge no longer
+# then calls _release-android-apk.yml as its own release job, so a merge no longer
 # starts a separate empty run here.
 on:
   workflow_dispatch:
@@ -32,7 +32,7 @@ concurrency:
 
 jobs:
   release:
-    uses: vvedantb/workflows/.github/workflows/release-android-apk.yml@main
+    uses: ./.github/workflows/_release-android-apk.yml
     with:
       app_name: eva
       release_title: Eva
@@ -43,7 +43,7 @@ jobs:
       mark_as_latest: false
       version: ${{ inputs.version }}
       dry_run: ${{ inputs.dry_run == true }}
-      # A boat.dev runner. It has no Android SDK: the shared workflow installs
+      # A boat.dev runner. It has no Android SDK: _release-android-apk.yml installs
       # the command line tools and sdk_packages when it finds none.
       runs_on: boat-large
       upload_dry_run_artifact: true # artifact eva-android-dry-run

@@ -3,8 +3,8 @@
 # since the source-text tests (regex over source files) were deleted: those
 # broke on every refactor and were the reason tests were once excluded.
 #
-# The job now runs through the shared reusable workflow (vvedantb/packages). Its
-# status check is named "CI / check / Check" (it was "CI / typecheck / lint /
+# The job runs through the local reusable workflow .github/workflows/_ci-app.yml. Its
+# status check is still named "CI / check / Check" (it was "CI / typecheck / lint /
 # compiler / design / schema"). Make that the required status check in branch
 # protection so the automerge bot cannot bypass it.
 
@@ -33,7 +33,7 @@ permissions:
 
 jobs:
   check:
-    uses: vvedantb/workflows/.github/workflows/ci-app.yml@main
+    uses: ./.github/workflows/_ci-app.yml
     with:
       runs_on: ubuntu-latest
       node_version: "24"
@@ -94,7 +94,7 @@ jobs:
         node scripts/check-schema-narrowing.mjs
 
   # Push releases. The release build starts at once, in parallel with check, so the APK
-  # is ready when check ends. It does not need check: the shared workflow waits for the
+  # is ready when check ends. It does not need check: _release-android-apk.yml waits for the
   # check job before publish (wait_for_check_job), so a failed check publishes nothing.
   # Its pathspecs input is the path gate: a push that changes none of them skips the
   # release cleanly. A pull request never runs this job.
@@ -106,7 +106,7 @@ jobs:
     concurrency:
       group: release-android
       cancel-in-progress: false
-    uses: vvedantb/workflows/.github/workflows/release-android-apk.yml@main
+    uses: ./.github/workflows/_release-android-apk.yml
     with:
       app_name: eva
       release_title: Eva
@@ -140,7 +140,7 @@ jobs:
         :(glob)patches/**
         :(glob)scripts/build-android-release.sh
         :(glob)scripts/check-clerk-native-api.sh
-      # A boat.dev runner. It has no Android SDK: the shared workflow installs
+      # A boat.dev runner. It has no Android SDK: _release-android-apk.yml installs
       # the command line tools and sdk_packages when it finds none.
       runs_on: boat-large
       upload_dry_run_artifact: true # artifact eva-android-dry-run
