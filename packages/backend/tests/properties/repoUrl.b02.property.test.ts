@@ -1,28 +1,29 @@
 import { expect, test } from "bun:test";
 import fc from "fast-check";
 import {
+  KNOWN_REPO_SUB_PAGES,
   repoHref,
   toDisplayRepoHref,
   toInternalRepoHref,
 } from "../../../../apps/web/src/lib/utils/repoUrl";
 
 const slug = fc.stringMatching(/^[a-z0-9][a-z0-9_.]{0,11}(-[a-z0-9_.]{1,6}){0,2}$/);
-const owner = slug;
+const owner = fc.tuple(slug, fc.nat({ max: 999 })).map(([base, n]) => `${base}${n}`);
 const name = slug;
-const appName = fc.oneof(
-  slug,
-  fc.constantFrom("web", "docs", "api", "admin", "mobile", "settings", "stats", "inbox", "projects"),
-);
-const rootDirectory = fc.tuple(fc.constantFrom("apps", "packages", "services/x"), appName);
+const appName = fc
+  .oneof(slug, fc.constantFrom("web", "api", "admin", "mobile", "dashboard"))
+  .filter((app) => !KNOWN_REPO_SUB_PAGES.has(app));
+const parentDir = fc.constantFrom("apps", "packages", "services/x");
 const tail = fc.array(slug, { maxLength: 3 }).map((parts) => parts.map((part) => `/${part}`).join(""));
 const suffix = fc.constantFrom("", "?tab=preview", "#top", "?a=1&b=2#c");
 
-test("a0eb1befc: a monorepo app's public href is slash form and never shows repo--app", () => {
+test("a0eb1befc: a monorepo app's public href is slash form and maps back to the router's repo--app form", () => {
   fc.assert(
-    fc.property(owner, name, rootDirectory, ([dir, app], ownerName, repoName) => {
+    fc.property(owner, name, parentDir, appName, (ownerName, repoName, dir, app) => {
       const href = repoHref(ownerName, repoName, `${dir}/${app}`);
       expect(href).toBe(`/${ownerName}/${repoName}/${app}`);
       expect(href.includes("--")).toBe(false);
+      expect(toInternalRepoHref(href)).toBe(`/${ownerName}/${repoName}--${app}`);
     }),
   );
 });
@@ -38,13 +39,21 @@ test("8770e85a9: an internal repo--app href survives display and back unchanged"
   );
 });
 
-test("8770e85a9: converting to the internal href is idempotent", () => {
+test("8770e85a9: converting between internal and display hrefs is idempotent", () => {
   fc.assert(
-    fc.property(owner, name, fc.option(appName, { nil: undefined }), tail, suffix, (ownerName, repoName, app, rest, query) => {
-      const href = `/${ownerName}/${repoName}${app === undefined ? "" : `/${app}`}${rest}${query}`;
-      const once = toInternalRepoHref(href);
-      expect(toInternalRepoHref(once)).toBe(once);
-      expect(toDisplayRepoHref(toDisplayRepoHref(href))).toBe(toDisplayRepoHref(href));
-    }),
+    fc.property(
+      fc.oneof(owner, slug),
+      name,
+      fc.option(fc.oneof(appName, slug), { nil: undefined }),
+      tail,
+      suffix,
+      (ownerName, repoName, app, rest, query) => {
+        const href = `/${ownerName}/${repoName}${app === undefined ? "" : `/${app}`}${rest}${query}`;
+        const internal = toInternalRepoHref(href);
+        expect(toInternalRepoHref(internal)).toBe(internal);
+        const display = toDisplayRepoHref(href);
+        expect(toDisplayRepoHref(display)).toBe(display);
+      },
+    ),
   );
 });

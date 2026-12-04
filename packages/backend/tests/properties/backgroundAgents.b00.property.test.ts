@@ -21,6 +21,7 @@ const entryArb: fc.Arbitrary<BackgroundAgentEntry> = fc.record(
 const entriesArb = fc.uniqueArray(entryArb, {
   selector: (entry) => entry.toolUseId,
   maxLength: 3 * MAX_SETTLED_BACKGROUND_AGENTS,
+  size: "max",
 });
 
 function settledCount(entries: BackgroundAgentEntry[]): number {
@@ -29,7 +30,7 @@ function settledCount(entries: BackgroundAgentEntry[]): number {
 
 test("e4e0d2237: merging background agents keeps at most the settled cap", () => {
   fc.assert(
-    fc.property(entriesArb, fc.array(entryArb, { maxLength: 2 * MAX_SETTLED_BACKGROUND_AGENTS }), (existing, patches) => {
+    fc.property(entriesArb, fc.array(entryArb, { maxLength: 2 * MAX_SETTLED_BACKGROUND_AGENTS, size: "max" }), (existing, patches) => {
       expect(settledCount(mergeBackgroundAgents(existing, patches))).toBeLessThanOrEqual(MAX_SETTLED_BACKGROUND_AGENTS);
     }),
     { numRuns: 200 },
