@@ -20,7 +20,7 @@ name: App CI (reusable)
 #     can reach; pushes to main and any non-source change run everything.
 #
 # Call it with:
-#   uses: ./.github/workflows/_ci-app.yml
+#   uses: ./.github/workflows/ci-app.yml
 # See ci.yml for a caller example.
 
 on:
