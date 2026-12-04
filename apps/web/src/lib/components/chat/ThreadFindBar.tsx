@@ -6,6 +6,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import {
+  chatFindScopeOf,
   FIND_QUERY_MAX_LENGTH,
   findThreadMatches,
   isWithinChatFindScope,
@@ -25,7 +26,7 @@ import {
 
 function findScope(node: Element | null): ParentNode | null {
   return (
-    node?.closest("[data-thread-find-scope], [data-chat-pane]") ??
+    chatFindScopeOf(node) ??
     document.querySelector("[data-thread-find-scope], [data-chat-pane]")
   );
 }
@@ -81,7 +82,13 @@ export function ThreadFindBar({
       if (!(event.metaKey || event.ctrlKey)) return;
       if (event.key.toLowerCase() !== "f") return;
       if (event.shiftKey || event.altKey) return;
-      if (!shouldCaptureChatFindShortcutFromTarget(event.target)) return;
+      if (
+        !shouldCaptureChatFindShortcutFromTarget(
+          event.target,
+          chatFindScopeOf(node),
+        )
+      )
+        return;
       event.preventDefault();
       event.stopPropagation();
       if (open) {
