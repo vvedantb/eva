@@ -31,6 +31,7 @@ import {
 } from "./entityRef";
 
 import {
+  APP_PARAM_DESCRIPTION,
   chatSourceArg,
   guarded,
   matchRepoByName,
@@ -119,7 +120,7 @@ export function buildTools(
       input: {},
       handler: async () => {
         const { userId } = await getContext();
-        const repos = await getUserRepos(userId);
+        const repos = (await getUserRepos(userId)).filter((r) => !r.hidden);
 
         const [replicaRepoIdList, savedGroups] = await Promise.all([
           ctx.runQuery(internal.mcp.queries.reposWithPostgresReplica, {
@@ -613,9 +614,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     app: z
       .string()
       .optional()
-      .describe(
-        'App name within a monorepo (e.g. "web", "mcp", "chrome-extension"). Matches against rootDirectory. Required when a repo has multiple apps.',
-      ),
+      .describe(APP_PARAM_DESCRIPTION),
     projectId: z
       .string()
       .optional()
@@ -895,9 +894,7 @@ In a project coordinator chat the batch joins this project (do not pass projectT
         app: z
           .string()
           .optional()
-          .describe(
-            'App name within a monorepo (e.g. "web", "mcp"). Required when a repo has multiple apps.',
-          ),
+          .describe(APP_PARAM_DESCRIPTION),
       },
       handler: async (input) => {
         const { userId } = await getContext();
@@ -1106,9 +1103,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
         app: z
           .string()
           .optional()
-          .describe(
-            'App name within a monorepo (e.g. "web"). Required when a repo has multiple apps.',
-          ),
+          .describe(APP_PARAM_DESCRIPTION),
       },
       handler: async ({ repoName, title, content, app }) => {
         const { userId } = await getContext();
@@ -1191,9 +1186,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
         app: z
           .string()
           .optional()
-          .describe(
-            "App name within a monorepo. Required when a repo has multiple apps.",
-          ),
+          .describe(APP_PARAM_DESCRIPTION),
         kind: z
           .enum(["document", "pr-recap"])
           .optional()
@@ -1757,9 +1750,7 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
         app: z
           .string()
           .optional()
-          .describe(
-            'App name within a monorepo (e.g. "web"). Matches against rootDirectory. Used with repoName when a repo has multiple apps.',
-          ),
+          .describe(APP_PARAM_DESCRIPTION),
       },
       handler: async ({ name, repoName, app }) => {
         const { userId } = await getContext();
