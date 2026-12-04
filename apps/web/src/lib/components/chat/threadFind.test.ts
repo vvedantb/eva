@@ -68,6 +68,7 @@ describe("in-thread find", () => {
       shouldCaptureChatFindShortcut({
         inChatPane: true,
         inFindBar: false,
+        inComposer: false,
         inEditable: false,
         isDocumentRoot: false,
       }),
@@ -76,6 +77,7 @@ describe("in-thread find", () => {
       shouldCaptureChatFindShortcut({
         inChatPane: false,
         inFindBar: false,
+        inComposer: false,
         inEditable: true,
         isDocumentRoot: false,
       }),
@@ -84,6 +86,7 @@ describe("in-thread find", () => {
       shouldCaptureChatFindShortcut({
         inChatPane: false,
         inFindBar: false,
+        inComposer: false,
         inEditable: false,
         isDocumentRoot: true,
       }),
@@ -92,6 +95,7 @@ describe("in-thread find", () => {
       shouldCaptureChatFindShortcut({
         inChatPane: true,
         inFindBar: false,
+        inComposer: false,
         inEditable: true,
         isDocumentRoot: false,
       }),
@@ -100,9 +104,28 @@ describe("in-thread find", () => {
       shouldCaptureChatFindShortcut({
         inChatPane: true,
         inFindBar: true,
+        inComposer: false,
         inEditable: true,
         isDocumentRoot: false,
       }),
     ).toBe(true);
+    expect(
+      shouldCaptureChatFindShortcut({
+        inChatPane: true,
+        inFindBar: false,
+        inComposer: true,
+        inEditable: true,
+        isDocumentRoot: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldCaptureChatFindShortcut({
+        inChatPane: false,
+        inFindBar: false,
+        inComposer: true,
+        inEditable: true,
+        isDocumentRoot: false,
+      }),
+    ).toBe(false);
   });
 });

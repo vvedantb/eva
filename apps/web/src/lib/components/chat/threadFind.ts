@@ -12,33 +12,54 @@ export {
   type ThreadFindRange,
 } from "@eva/shared/threadFind";
 
-/** Cmd/Ctrl+F searches this transcript, not the whole page — unless focus is elsewhere. */
+const CHAT_FIND_SCOPE = "[data-thread-find-scope], [data-chat-pane]";
+
+/**
+ * Cmd/Ctrl+F searches this transcript, not the whole page — unless focus is
+ * elsewhere. The chat's own composer counts as the transcript: focus sits there
+ * after every send, and Cmd/Ctrl+F means nothing to the editor.
+ */
 export function shouldCaptureChatFindShortcut(input: {
   readonly inChatPane: boolean;
   readonly inFindBar: boolean;
+  readonly inComposer: boolean;
   readonly inEditable: boolean;
   readonly isDocumentRoot: boolean;
 }): boolean {
   if (input.inFindBar) return true;
+  if (input.inChatPane && input.inComposer) return true;
   if (input.inEditable) return false;
   if (input.inChatPane) return true;
   return input.isDocumentRoot;
 }
 
+/**
+ * `ownScope` is the pane of the find bar asking. Several chats can be mounted
+ * at once (kept-alive sessions, Manager Ave's popover), so a key pressed in
+ * one pane must not open every other pane's bar too.
+ */
 export function shouldCaptureChatFindShortcutFromTarget(
   target: EventTarget | null,
+  ownScope: Element | null,
 ): boolean {
   if (typeof Element === "undefined") return false;
   if (!(target instanceof Element)) return true;
+  const targetScope = target.closest(CHAT_FIND_SCOPE);
+  if (targetScope !== null && targetScope !== ownScope) return false;
   return shouldCaptureChatFindShortcut({
     inChatPane: target.closest("[data-chat-pane]") !== null,
     inFindBar: target.closest("[data-thread-find-bar]") !== null,
+    inComposer: target.closest("[data-chat-composer]") !== null,
     inEditable:
       target.closest("input, textarea, select, [contenteditable='true']") !==
       null,
     isDocumentRoot:
       target === document.body || target === document.documentElement,
   });
+}
+
+export function chatFindScopeOf(node: Element | null): Element | null {
+  return node?.closest(CHAT_FIND_SCOPE) ?? null;
 }
 
 /**

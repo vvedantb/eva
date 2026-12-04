@@ -209,7 +209,7 @@ export function ComposerInputChrome({
 
   return (
     <LayoutGroup id={layoutScope}>
-      <div ref={chromeRef} className="min-w-0 w-full">
+      <div ref={chromeRef} className="min-w-0 w-full" data-chat-composer="">
         <BorderBeam
           active={isExecuting}
           colorVariant="colorful"
