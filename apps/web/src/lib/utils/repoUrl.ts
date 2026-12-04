@@ -1,20 +1,4 @@
-import { repoBasePath } from "@eva/shared";
-
-/** Path segments that are repo sections, not monorepo app names. */
-export const KNOWN_REPO_SUB_PAGES = new Set([
-  "projects",
-  "docs",
-  "reviews",
-  "sessions",
-  "quick-tasks",
-  "settings",
-  "testing-arena",
-  "stats",
-  "today",
-  "automations",
-  "inbox",
-  "drafts",
-]);
+import { REPO_SECTIONS, repoBasePath } from "@eva/shared";
 
 const NON_REPO_PATH_PREFIXES = new Set([
   "home",
@@ -112,7 +96,7 @@ export function toInternalRepoHref(href: string): string {
   if (
     segments.length >= 3 &&
     !NON_REPO_PATH_PREFIXES.has(segments[0]) &&
-    !KNOWN_REPO_SUB_PAGES.has(segments[2]) &&
+    !REPO_SECTIONS.has(segments[2]) &&
     !segments[1].includes("--")
   ) {
     const [owner, repo, app, ...rest] = segments;
@@ -125,13 +109,14 @@ export function toInternalRepoHref(href: string): string {
 /**
  * Router internal `--` URL → browser slash URL.
  * `/owner/repo--app/…` → `/owner/repo/app/…`
+ * An app named like a repo section stays `--`, as in {@link repoHref}.
  */
 export function toDisplayRepoHref(href: string): string {
   const { pathname, suffix } = splitHref(href);
   const segments = pathname.split("/").filter(Boolean);
   if (segments.length >= 2 && segments[1].includes("--")) {
     const [name, appName] = segments[1].split("--", 2);
-    if (appName) {
+    if (appName && !REPO_SECTIONS.has(appName)) {
       const rest = segments.length > 2 ? `/${segments.slice(2).join("/")}` : "";
       return `/${segments[0]}/${name}/${appName}${rest}${suffix}`;
     }
