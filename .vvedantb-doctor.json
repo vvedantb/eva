@@ -1,6 +1,8 @@
 {
   "waivers": {
-    "no-eslint": "eslint-plugin-react-you-might-not-need-an-effect is an ESLint-format plugin that oxlint loads through jsPlugins in .oxlintrc.json; ESLint is not installed and never runs."
+    "no-eslint": "eslint-plugin-react-you-might-not-need-an-effect is an ESLint-format plugin that oxlint loads through jsPlugins in .oxlintrc.json; ESLint is not installed and never runs.",
+    "ci-reusable-workflow": "Eva inlines the reusable app CI as .github/workflows/ci-app.yml. Doctor 0.20/0.21 only treats the old remote shared ci-app path as a call, so this check cannot see the local caller.",
+    "ci-commands": "Doctor only reads commands from callers that still name the old remote shared ci-app path. Eva's local .github/workflows/ci-app.yml caller is invisible to that scan, so the reasons in ciCommands stay as documentation until doctor accepts local uses paths."
   },
   "ciCommands": {
     "pnpm build": "Builds the web app with Vite, which catches import, asset and bundler errors that typecheck and the tests do not load.",
