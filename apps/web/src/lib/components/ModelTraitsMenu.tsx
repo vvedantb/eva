@@ -5,7 +5,7 @@ import {
   type AIModel,
   type StoredModelTraits,
 } from "@eva/backend";
-import { TraitsPanel, type ModelPickerTraits } from "@vvedantb/ui";
+import type { ModelPickerTraits } from "@vvedantb/ui";
 
 /**
  * Eva's stored traits as the UI package's trait controls for one model:
@@ -35,30 +35,4 @@ export function modelPickerTraits(
     onUse1mContextChange: (use1mContext) => onChange({ use1mContext }),
     onFastModeChange: (fastMode) => onChange({ fastMode }),
   };
-}
-
-/**
- * The trait controls on their own, for menus that embed `ModelPickerContent`
- * rather than the `ModelPicker` button.
- */
-export function ModelTraitsMenu({
-  model,
-  traits,
-  onChange,
-  disabled,
-  className,
-}: {
-  model: AIModel;
-  traits: StoredModelTraits;
-  onChange: (partial: StoredModelTraits) => void;
-  disabled?: boolean;
-  className?: string;
-}) {
-  return (
-    <TraitsPanel
-      {...modelPickerTraits(model, traits, onChange)}
-      disabled={disabled}
-      className={className}
-    />
-  );
 }

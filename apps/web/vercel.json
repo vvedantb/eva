@@ -5,6 +5,18 @@
     }
   },
   "installCommand": "cd ../.. && HUSKY=0 pnpm install --frozen-lockfile --filter @eva/web...",
+  "redirects": [
+    {
+      "source": "/slides",
+      "destination": "https://home.vedantb.com/slides",
+      "permanent": true
+    },
+    {
+      "source": "/slides/:path*",
+      "destination": "https://home.vedantb.com/slides/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/preview-auth",
