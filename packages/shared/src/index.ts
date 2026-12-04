@@ -248,6 +248,7 @@ export {
   entityHref,
   parseEvaEntityLink,
   repoBasePath,
+  REPO_SECTIONS,
   type EvaEntityLink,
   type EvaLinkSection,
 } from "./repoPath";

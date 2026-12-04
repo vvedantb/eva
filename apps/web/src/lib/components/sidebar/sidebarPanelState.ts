@@ -1,13 +1,12 @@
 import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { decodeRepoParam, KNOWN_REPO_SUB_PAGES } from "@/lib/utils/repoUrl";
+import { REPO_SECTIONS } from "@eva/shared";
+import { decodeRepoParam } from "@/lib/utils/repoUrl";
 import { railSectionLabel } from "@/lib/components/sidebar/railSections";
 import {
   isGlobalSettingsPath,
   isHomePath,
 } from "@/lib/components/sidebar/homePaths";
-
-const KNOWN_SUB_PAGES = KNOWN_REPO_SUB_PAGES;
 
 export type RailSection = "docs" | "reviews" | "testing-arena";
 
@@ -92,7 +91,7 @@ export function parseSidebarRepoRoute(pathname: string): SidebarRepoRoute {
   if (NON_REPO_ROUTES.has(o)) {
     return { ...NON_REPO_ROUTE };
   }
-  if (segments.length >= 3 && !KNOWN_SUB_PAGES.has(segments[2])) {
+  if (segments.length >= 3 && !REPO_SECTIONS.has(segments[2])) {
     return {
       repoBasePath: `/${o}/${n}/${segments[2]}`,
       owner: o,
