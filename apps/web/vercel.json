@@ -8,12 +8,12 @@
   "redirects": [
     {
       "source": "/slides",
-      "destination": "https://home.vedantb.com/slides",
+      "destination": "https://vedantb.com/slides",
       "permanent": true
     },
     {
       "source": "/slides/:path*",
-      "destination": "https://home.vedantb.com/slides/:path*",
+      "destination": "https://vedantb.com/slides/:path*",
       "permanent": true
     }
   ],
