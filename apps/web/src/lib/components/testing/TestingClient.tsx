@@ -8,7 +8,7 @@ export function TestingClient() {
   const search = Route.useSearch();
 
   return (
-    <PageWrapper title="Testing" comfortable>
+    <PageWrapper title="Testing">
       <p className="mb-6 text-sm text-muted-foreground">
         Dev-only tools for previewing onboarding and changelog flows.
       </p>

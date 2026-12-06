@@ -79,7 +79,7 @@ export function TodayClient() {
   return (
     <PageWrapper
       title="Today"
-      comfortable
+      layout="wide"
       headerRight={
         <AppFilter
           value={appFilter.value}

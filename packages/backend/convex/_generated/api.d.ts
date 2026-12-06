@@ -525,7 +525,6 @@ import type * as pendingQuestions from "../pendingQuestions.js";
 import type * as prBody from "../prBody.js";
 import type * as prRecapWorkflow from "../prRecapWorkflow.js";
 import type * as presence from "../presence.js";
-import type * as presentations from "../presentations.js";
 import type * as previewComments from "../previewComments.js";
 import type * as previewCommentsHttp from "../previewCommentsHttp.js";
 import type * as previewCommentsNode from "../previewCommentsNode.js";
@@ -1130,7 +1129,6 @@ declare const fullApi: ApiFromModules<{
   prBody: typeof prBody;
   prRecapWorkflow: typeof prRecapWorkflow;
   presence: typeof presence;
-  presentations: typeof presentations;
   previewComments: typeof previewComments;
   previewCommentsHttp: typeof previewCommentsHttp;
   previewCommentsNode: typeof previewCommentsNode;

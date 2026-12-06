@@ -45,7 +45,6 @@ export {
   PROJECT_PHASES,
   COMMENT_ANCHOR_PARAM,
   withCommentAnchor,
-  AI_MODEL_OPTIONS,
   DEFAULT_AI_MODEL,
   ARTIFACT_STATE_SCOPES,
   CLAUDE_AUTH_ENV_KEYS,
@@ -82,4 +81,3 @@ export {
   type ShortcutDef,
   type ShortcutId,
 } from "./convex/validators";
-export { buildAutomationEmailHtml } from "./convex/emailTemplates";

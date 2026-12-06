@@ -80,24 +80,32 @@ describe("quick tasks on sessions", () => {
   );
 
   test(
-    "moving a quick task to another repo retires its session; the next use creates a fresh one there",
+    "moving a quick task to another repo gives it that repo's next numId and retires its session",
     async () => {
       const f = await fixture();
       const first = await f.asUser.mutation(api.sessions.ensureOwned, {
         owner: { kind: "task", taskId: f.taskId },
       });
-      const otherRepoId = await f.t.run((ctx) =>
-        ctx.db.insert("githubRepos", {
+      const otherRepoId = await f.t.run(async (ctx) => {
+        const repoId = await ctx.db.insert("githubRepos", {
           owner: "vvedantb",
           name: "other",
           installationId: 1,
           connectedBy: f.userId,
-        }),
-      );
+        });
+        await ctx.db.insert("repoEntityCounters", {
+          repoId,
+          entityType: "agentTasks",
+          nextNumId: 7,
+        });
+        return repoId;
+      });
       await f.asUser.mutation(api.agentTasks.update, {
         id: f.taskId,
         repoId: otherRepoId,
       });
+      const moved = await f.t.run((ctx) => ctx.db.get(f.taskId));
+      expect(moved?.numId).toBe(7);
       const old = await f.t.run((ctx) => ctx.db.get(first.sessionId));
       expect(old?.deletedAt).toBeDefined();
       expect(old?.archive).toBeDefined();

@@ -26,6 +26,13 @@ test("catches URL-escaped GitHub tokens", () => {
   );
 });
 
+test("catches URL-escaped non-GitHub tokens", () => {
+  expect(redactSecrets("x%3Ask-aaaaaaaaaaaaaaaaaaaa end")).toBe("x%3A*** end");
+  expect(redactSecrets("x%3Agithub_pat_11ABCDEFGxyz")).toBe("x%3A***");
+  expect(redactSecrets("x%3AAKIAIOSFODNN7EXAMPLE end")).toBe("x%3A*** end");
+  expect(redactSecrets("x%3AeyJhbGciOiJIUzI1NiJ9.e30.ok")).toBe("x%3A***");
+});
+
 test("leaves ordinary text alone", () => {
   const text =
     "git push origin eva/branch failed: https://github.com/a/b (the bearer of bad news)";

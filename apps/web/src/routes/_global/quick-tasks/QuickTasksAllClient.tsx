@@ -180,7 +180,7 @@ export function QuickTasksAllClient() {
       <PageWrapper
         title="Quick Tasks"
         fillHeight
-        childPadding={false}
+        layout="flush"
         headerRight={
           <QuickTasksToolbar
             leading={
@@ -308,7 +308,7 @@ export function QuickTasksAllClient() {
         </div>
       </PageWrapper>
       {(isCreating || initialDraft !== undefined) && newTaskApp ? (
-        <AppScope app={newTaskApp}>
+        <AppRepoScope app={newTaskApp}>
           <QuickTaskModal
             key={initialDraft?._id ?? "new"}
             isOpen
@@ -331,7 +331,7 @@ export function QuickTasksAllClient() {
               ) : undefined
             }
           />
-        </AppScope>
+        </AppRepoScope>
       ) : null}
       {isImporting && appFilter.selected ? (
         <AppScope app={appFilter.selected}>

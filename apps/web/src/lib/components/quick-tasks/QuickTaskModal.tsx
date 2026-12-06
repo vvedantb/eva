@@ -579,6 +579,12 @@ export function QuickTaskModal({
   const [priority, setPriority] = useState<Priority | undefined>(undefined);
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+  const [formRepoId, setFormRepoId] = useState(repo._id);
+  if (repo._id !== formRepoId) {
+    setFormRepoId(repo._id);
+    setSelectedProjectId(undefined);
+    setActiveDraftId(null);
+  }
 
   const editorRef = useRef<DescriptionMentionEditorHandle>(null);
   const flags = useQuery(api.auth.getExperimentalFlags);

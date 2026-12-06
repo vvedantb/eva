@@ -80,8 +80,12 @@ export const update = authMutation({
     if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
       throw new Error("Task not found");
     await assertTaskNotArchived(ctx.db, task);
-    if (args.repoId !== undefined && args.repoId !== task.repoId) {
-      await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
+    const targetRepoId =
+      args.repoId !== undefined && args.repoId !== task.repoId
+        ? args.repoId
+        : undefined;
+    if (targetRepoId) {
+      await getRepoWithAccess(ctx.db, targetRepoId, ctx.userId);
     }
     if (args.projectId && args.projectId !== task.projectId) {
       assertProjectNotArchived(
@@ -89,6 +93,9 @@ export const update = authMutation({
       );
     }
     const updates = await buildTaskUpdates(ctx, task, args);
+    if (targetRepoId) {
+      updates.numId = await allocateNumId(ctx.db, targetRepoId, "agentTasks");
+    }
     if (taskMoveDetachesSession(task, args)) {
       await detachOwnedSession(ctx, task._id);
     }
@@ -97,8 +104,8 @@ export const update = authMutation({
       kind: "task",
       task: { ...task, ...updates },
     });
-    if (args.repoId !== undefined && args.repoId !== task.repoId) {
-      await moveTaskRunSummary(ctx, args.id, args.repoId);
+    if (targetRepoId) {
+      await moveTaskRunSummary(ctx, args.id, targetRepoId);
     }
     if (args.projectId && args.projectId !== task.projectId) {
       await handTasksToCoordinator(ctx, args.projectId, [task._id]);
