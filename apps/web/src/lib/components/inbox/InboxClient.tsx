@@ -121,7 +121,7 @@ export function InboxClient({
         mobilePaneLabels={{ left: "Inbox", right: "Chat" }}
         leftPanel={() => (
           <div className="flex h-full min-h-0 flex-col overflow-hidden">
-            <PageHeader title="Inbox" />
+            <PageHeader title="Inbox" layout="wide" />
             <InboxList
               rows={rows}
               history={history}

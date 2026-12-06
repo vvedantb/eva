@@ -75,8 +75,6 @@ export function AutomationClient({
 
   return (
     <PageWrapper
-      comfortable
-      insetHeader
       title={
         <div className="flex items-center gap-2 sm:gap-3">
           <MarqueeOnHover className="min-w-0">

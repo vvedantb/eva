@@ -65,8 +65,6 @@ function AutomationsHubPage() {
 
   return (
     <PageWrapper
-      comfortable
-      insetHeader
       title="Automations Hub"
       headerRight={<NewAutomationButton />}
     >

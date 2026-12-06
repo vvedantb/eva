@@ -23,7 +23,7 @@ export function QuickTaskFullPage({ numIdParam }: { numIdParam: string }) {
 
   if (taskResolve.status === "loading") {
     return (
-      <PageWrapper title="Quick Tasks" fillHeight childPadding={false}>
+      <PageWrapper title="Quick Tasks" fillHeight layout="flush">
         <CenteredSpinner label="Loading task" />
       </PageWrapper>
     );
@@ -31,7 +31,7 @@ export function QuickTaskFullPage({ numIdParam }: { numIdParam: string }) {
 
   if (taskResolve.convexId === null || routeState === null) {
     return (
-      <PageWrapper title="Quick Tasks" fillHeight childPadding={false}>
+      <PageWrapper title="Quick Tasks" fillHeight layout="flush">
         <EntityNotFound
           entityLabel="task"
           backTo={`${basePath}/quick-tasks`}

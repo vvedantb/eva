@@ -5,7 +5,6 @@ import { usePageTitleSync } from "@/lib/contexts/PageTitleContext";
 interface PageWrapperProps extends PageHeaderProps {
   fillHeight?: boolean;
   children: React.ReactNode;
-  childPadding?: boolean;
 }
 
 /**

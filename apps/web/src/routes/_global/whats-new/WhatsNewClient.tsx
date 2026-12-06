@@ -22,7 +22,7 @@ export function WhatsNewClient() {
   const entries = useQuery(api.changelog.listChangelog);
 
   return (
-    <PageWrapper title="What's New" comfortable>
+    <PageWrapper title="What's New">
       {entries === undefined ? (
         <CenteredSpinner label="Loading updates" />
       ) : entries.length === 0 ? (

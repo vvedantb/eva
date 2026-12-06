@@ -114,7 +114,6 @@ export function TeamDetailClient({
           <span className="truncate">{displayName}</span>
         </span>
       }
-      comfortable
       headerRight={
         <div className="flex items-center gap-1">
           <Button

@@ -61,7 +61,7 @@ export function QuickTaskDetailShell({
           />
         }
         fillHeight
-        childPadding={false}
+        layout="flush"
       >
         <div
           className={

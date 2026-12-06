@@ -180,7 +180,7 @@ export function QuickTasksAllClient() {
       <PageWrapper
         title="Quick Tasks"
         fillHeight
-        childPadding={false}
+        layout="flush"
         headerRight={
           <QuickTasksToolbar
             leading={

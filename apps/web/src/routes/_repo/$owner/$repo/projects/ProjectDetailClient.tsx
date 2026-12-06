@@ -197,7 +197,7 @@ export function ProjectDetailClient({
         ) : null
       }
       fillHeight
-      childPadding={false}
+      layout="flush"
       headerRight={
         <ProjectDetailHeaderActions
           projectId={projectId}

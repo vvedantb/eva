@@ -95,8 +95,7 @@ export function StatsClient() {
   return (
     <PageWrapper
       title="Stats"
-      comfortable
-      insetHeader
+      layout="wide"
       headerRight={
         <div className="flex items-center gap-2">
           <AppFilter
