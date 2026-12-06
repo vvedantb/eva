@@ -137,6 +137,37 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 | 7 | Admin read access | Admins open private sessions read-only; nothing posted, no log. |
 | 8 | Group and "Add to project" | Grouping sessions creates a project; agents create one for sessions they start in other repos; grouped sessions move under their project; existing session groups become projects. |
 
+### Two tracks: ship now vs. needs a data migration
+
+Agreed 6 December 2026: split the phases so that work with no data migration reaches main and goes live quickly, and work that changes stored data gets its own careful rollout.
+
+**Track A: no data migration (additive or screen-only; each can go live on its own).**
+
+| # | Item | Why no migration | From phase |
+|---|---|---|---|
+| A1 | Jev check | Research only; a written result | 1 |
+| A2 | Sessions rail List \| Board switch. Board shows the app's existing quick tasks (Columns and Rows, reusing the Quick Tasks list and kanban and #1734 layouts); switch choices in local storage. The Quick Tasks page stays for now | Reads today's quick task data | 3 |
+| A3 | One "+ New" composer (page and form shapes) with chips for status, reviewer, priority, labels, schedule. From the Board it makes a quick task; from the rail, a session | Writes today's records | 4 |
+| A4 | Properties menu in the session header for quick tasks (status, reviewer, priority, labels, schedule, model), replacing the Properties panel | Same fields, new place | 4 |
+| A5 | Mention = "Waiting for you" until the person replies (Inbox rule) | Worked out from messages | 5 |
+| A6 | 3-day reminders for waiting reviews and mentions | A scheduled job | 5 |
+| A7 | Review actions on quick tasks: Request review (one reviewer), Approve, Request changes, Cancel, Reassign, using today's statuses | Uses today's statuses and reviewer field | 5 |
+| A8 | Auto-archive Done and Cancelled after some days | A scheduled job (note: its first run archives old Done items) | 5 |
+| A9 | "Add to project" for one session (switch its owner to a new task in the project; move its PR rows; the webhook follows session → owner) | One item at a time, by the user | 8 |
+
+**Track B: needs a data migration (plan each PR; deploy, run the migration, then remove old fields).**
+
+| # | Item | Migration | From phase |
+|---|---|---|---|
+| B1 | A task record for every session; one numbering scheme (quick tasks renumbered after sessions, redirects); remove the Quick Tasks page; ship with the phone release | Create task records, renumber, redirects | 2, 3 |
+| B2 | Statuses become To do, In progress, In review, Done, Cancelled (plus Approved on In review) | Code review and Business review → In review | 2, 5 |
+| B3 | Private by default; shared on mention or review request; the Board shows your own private sessions | New fields; backfill (quick tasks shared, sessions private unless someone else posted) | 2 |
+| B4 | Admin read access to private sessions | Needs B3 | 7 |
+| B5 | Grouping creates a project; agents create one for cross-repo sessions; grouped sessions leave the List | Existing session groups → projects; remove the groups table | 8 |
+| B6 | Jev intent with Undo (if A1 says go) | None itself, but it acts on B2/B3, so it goes after them | 6 |
+
+**Suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6. A2, A3, A4 and A7 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
+
 ## Part 3. Multi-repo, the rest
 
 Project tasks can already target any repo the user can access, and one task can open PRs in several repos (#1519). Left:
