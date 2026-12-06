@@ -1,0 +1,113 @@
+# Sessions first: one record for sessions and quick tasks, a team Board, and a review flow
+
+**Date:** 6 December 2026
+**Status:** Planning. Decisions below were agreed with the user between 27 November and 6 December 2026; open points are listed at the end. Do not build until they are closed.
+**Mocks (this folder):**
+- `sessions-first-mock.html`: the agreed screens (this plan).
+- `sessions-review-flow-mock.html`: the review flow in steps (its "Request review from Priya?" bar is superseded by mentions, see Review).
+- `sessions-merge-mock-a-rail-board.html`, `sessions-merge-mock-b-app-board.html`: earlier options, kept for the record.
+
+## Why
+
+Since #1557–#1561 a quick task's run is a turn in its session's chat, and since #1582 a session has one chat. A quick task is now a session plus status fields, so the two pages, two lists, two numbers and two kinds of PR owner are duplication. Features have been built twice all along (Inbox rows, models, chat tabs).
+
+## Users and flows (must not get worse)
+
+- **Business team:** creates a task, runs it, iterates in the chat, then hands it to a developer for review. Today: the Quick Tasks page, which opens in its List view (team-wide rows grouped by status, sort, filters, bulk select), with a Kanban option.
+- **Developers:** create a session, iterate, mark ready, merge. Also testing environments (a session with a live preview) for others. Today: the Sessions sidebar across all repos.
+
+## Decisions
+
+### One record
+- Every piece of work is a **session**. Every session has a task record (`agentTasks`, one to one) that holds status, prompt, reviewer, priority, labels, schedule and drafts. The session keeps the runtime: sandbox, branch, PR, the one chat.
+- The Quick Tasks page goes. `/quick-tasks/N` redirects to the session.
+- One numbering scheme for sessions (today sessions and quick tasks count separately). #1740 already renumbers tasks moved between apps; reuse that.
+- Project tasks are the same record with `projectId` set. "Add to project" from any session replaces the v3 items "group quick tasks into a project" and "promote a session".
+
+### Sessions rail: List | Board
+- A segmented switch at the top of the Sessions rail (the `@vvedantb/ui` segmented control). The last view is remembered per person.
+- **List:** today's sidebar. Sessions you created or were brought into (mentioned, reviewer), across all repos, grouped by repo. Each row shows its title and a status pill; nothing else.
+- **Board:** the team view for one app.
+  - An app filter at the top, remembered per person; "All apps" is an option.
+  - Two layouts, **Columns** (kanban) and **Rows** (today's Quick Tasks list: rows grouped by status, sort, filters, bulk select). Reuse the List/Board layout code from #1734 (`PROJECT_TASK_LAYOUTS`, the board columns in `ProjectTaskListPanel`).
+  - Filters as today: creator, reviewer, status, labels, time; plus "Waiting for me".
+  - Keep the query and caching work from #1736 and #1738 so the Board loads as fast as Quick Tasks does now.
+- **Phone:** the Sessions tab gets the same List | Board switch. Board shows one status at a time (swipe between them) or Rows.
+
+### Statuses
+- **To do, In progress, In review, Done.** (Cancelled: see open points.)
+- Code review and Business review become **In review**, keeping their reviewer.
+- A merged PR moves a session to **Done**. A session with no PR goes to Done when its review is approved.
+
+### Private by default
+- Every new session is **private** to its maker, including sessions business creates. A private session shows only in its maker's List.
+- A session becomes **shared** (visible to the team, and on the Board if it has a status) when its maker mentions someone or requests a review. It never goes back to private.
+- Solo developer work stays private: Private → PR merged → Done.
+- **Admins** can open a private session read-only, through search or a link. Nothing is posted in the chat. (Server-side access log: see open points.)
+
+### "Waiting for you"
+- Not a status and not a column. It is how a session shows to the one person it waits on: their Inbox "Waiting on you" group, a "Waiting for you" badge on the card (only to them), and the "Waiting for me" filter.
+- **A mention** puts the session in the mentioned person's "Waiting for you" until they reply in it. It does not change the status.
+- **A review request** sets In review and puts it in the reviewer's "Waiting for you".
+- **Reminder:** a review waiting 3 days comes back to the top of the reviewer's Inbox as unread, with a push and email per their settings; then every 3 days.
+
+### Review
+- **One reviewer.** A session cannot be In review without a named reviewer.
+- **Request review:** a header button with a person picker. "Mark ready" is the same action.
+- **Reviewer actions:** Approve, or Request changes (with a short note).
+  - Request changes: back to In progress, marked "Changes requested", in the author's "Waiting for you". The reviewer sees "Waiting for <author>" on the card; not in their Inbox until review is requested again.
+  - Approve: stays In review, marked "Approved · waiting for merge", in the author's "Waiting for you" until the PR merges; then Done.
+- **Jev reads intent from messages**, so people can write naturally:
+  - "@Priya can you review this?" → review request.
+  - "@Priya does the rating look right?" → question (mention only).
+  - "Never mind, I'll fix it first" → cancel the review.
+  - "@Sam can you take this review?" (by the reviewer) → reassign.
+  - What Jev did shows under the message with one-tap **Undo** ("Sent to Priya for review · Undo").
+  - The header keeps the manual actions: Request review, Cancel review, Reassign.
+  - Jev runs only on messages with an @mention, or in sessions already in review.
+  - Cancel: back to In progress. Reassign: the new reviewer gets "Waiting for you", the old one loses it.
+
+### Session page
+- The chat and right panel as today.
+- **Header:** status chip, reviewer, and a **Properties** menu with status, reviewer, priority, labels, schedule and model. This replaces the quick task page's Properties panel; it is the one place to edit these on any session. Private sessions show "Private" in place of the status chip until shared.
+
+### Priority and labels
+- On the task record, so every session can have them.
+- **Board (Columns and Rows):** priority icon and labels (muted) on each card or row; sort by priority; filter by labels.
+- **Session header:** in the Properties menu.
+- **"+ New":** optional chips.
+- **Sessions List:** not shown (title and status pill only).
+
+### "+ New"
+- One composer component, two shapes:
+  - **Page** (from the Sessions rail): today's new-session page. The footer adds chips for status, reviewer, priority, labels and schedule. Send = Save and Run; "Save" keeps a draft.
+  - **Form** (from the Board): today's New Task form, with the same chips; Save or Save and Run.
+- Both write the same fields: app, branch, model, status, reviewer, priority, labels, schedule, prompt.
+- The form stays open when the app changes (#1740).
+- Drafts, scheduling and bulk run work as on Quick Tasks today.
+
+### Kept as today
+- Fork session, testing sessions, the session menu (Rename, Fork, Archive), "Add to project".
+
+## Build order (outline; detail per PR when each starts)
+
+1. **Jev check:** API, speed, cost per message, and where the message text goes (sessions become private). Test it on a few dozen real messages. Decide go or no-go before step 6.
+2. **Data:** every session gets a task record; one numbering scheme; status values (To do, In progress, In review, Done); privacy and "shared" fields; migration and redirects.
+3. **Sessions rail List | Board** (web and phone), reusing #1734 layouts and #1736/#1738 performance work. Remove the Quick Tasks page.
+4. **Session header and Properties menu;** the shared "+ New" composer.
+5. **Review flow:** Request review, Approve, Request changes, Cancel, Reassign, "Waiting for you", reminders, Inbox wiring.
+6. **Jev intent** with Undo (if step 1 says go).
+7. **Admin read access** to private sessions.
+8. **"Add to project"** (replaces the two v3 items).
+
+## Open points
+
+1. **Board-created sessions and privacy.** A session created with "+ New" on the Board is private, so it would not appear on the Board. Proposal: the Board shows your own private sessions too, marked Private and only to you, so business sees their own work there while teammates do not.
+2. **Session groups:** keep them, or make "group" create a project? If projects: does an agent that starts sessions in other repos create a project automatically; does a grouped session keep its List row; do existing groups become projects or just lose the link?
+3. **Admin access log:** keep a server-side record of admin views (who, which session, when), visible in admin settings only? Proposal: yes.
+4. **Cancelled:** keep a Cancelled status, or use Archive for work that will not be done?
+5. **Archiving rule:** sessions auto-archive after inactivity; quick tasks follow their status. Proposal: Done and Cancelled archive after some days; private sessions keep today's inactivity rule.
+6. **Migration and privacy:** existing quick tasks are visible to the team today, so they stay shared. Existing sessions: private, unless someone else has posted in them? Which number does each keep?
+7. **Repo navigation:** after Quick Tasks goes, add a "Board" shortcut that opens Sessions → Board filtered to that app?
+8. **Who appears in List:** only sessions you created, or also those you were mentioned in or review? Proposal: both.
+9. **Phone release:** removing Quick Tasks breaks old phone builds; ship web and phone together.
