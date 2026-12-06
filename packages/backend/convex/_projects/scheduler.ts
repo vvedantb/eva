@@ -1,3 +1,4 @@
+import { errorMessage } from "@vvedantb/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   MAX_COORDINATOR_RETRIES,
@@ -143,7 +144,7 @@ export async function startProjectTask(
     return true;
   } catch (error) {
     console.error(
-      `[project-scheduler] task=${task._id} did not start: ${error instanceof Error ? error.message : String(error)}`,
+      `[project-scheduler] task=${task._id} did not start: ${errorMessage(error)}`,
     );
     return false;
   }

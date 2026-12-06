@@ -37,7 +37,7 @@ import { SessionListOptionsButton, useSessionListSettings } from "@/sessions/Ses
 import { SESSION_ACTION_ITEMS, useSessionActions } from "@/sessions/useSessionActions";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { SettingsButton } from "@/ui/SettingsButton";
-import { TabScreen } from "@/ui/TabScreen";
+import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { LIST_WINDOW } from "@/ui/listWindow";

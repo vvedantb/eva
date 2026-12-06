@@ -7,6 +7,7 @@ import { jwtVerify } from "jose";
 import { z } from "zod";
 import { internal } from "../_generated/api";
 import {
+  errorMessage,
   consoleClerkVerifyLogger,
   formatConvexQueryError,
   getClerkClient,
@@ -477,7 +478,7 @@ export const runTestQuery = internalAction({
       const result = await runTestQueryRemote(convexUrl, deployKey, source);
       return { ok: true, value: result.value, logLines: result.logLines };
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       return { ok: false, error: formatConvexQueryError(message) };
     }
   },

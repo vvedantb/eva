@@ -4,9 +4,12 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useQueries } from "convex/react";
 import { api } from "@eva/backend";
+import { IconSearch } from "@tabler/icons-react";
 import {
   cn,
   AutomationIcon,
+  ClerkSidebarAccountMenu,
+  DropdownMenuItem,
   IconEva,
   InboxArrowIcon,
   SearchIcon,
@@ -24,10 +27,10 @@ import {
 import { RailAppHotkeys } from "@/lib/components/sidebar/RailAppHotkeys";
 import { RailMentionsHoverCard } from "@/lib/components/sidebar/RailMentionsHoverCard";
 import { RailSettingsMenu } from "@/lib/components/sidebar/RailSettingsMenu";
-import { SidebarUserMenu } from "@/lib/components/sidebar/SidebarUserMenu";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useSearch } from "@/lib/contexts/SearchContext";
+import { useThemeMode } from "@/lib/hooks/useThemeMode";
 import { UsageLimitsIndicator } from "@/lib/components/usage-limits";
 import { isHomePath } from "@/lib/components/sidebar/homePaths";
 import {
@@ -53,7 +56,6 @@ interface RepoRailProps {
   currentAppName: string | undefined;
   pathname: string;
   onNavigate: () => void;
-  userName: string;
   showSearch?: boolean;
 }
 
@@ -152,13 +154,13 @@ function RepoRailView({
   currentAppName,
   pathname,
   onNavigate,
-  userName,
   showSearch,
   activeSessionCount,
 }: RepoRailViewProps) {
   const { setSessionsNavMode } = useSidebar();
   const sessionsUseTabs = useChromeSessionTabsActive("/sessions");
   const { openSearch } = useSearch();
+  const { theme, appearance, setTheme } = useThemeMode();
   const simpleView = useSimpleView();
   const homeActive =
     pathname === "/" || pathname.startsWith("/setup") || isHomePath(pathname);
@@ -349,7 +351,19 @@ function RepoRailView({
               {simpleView ? null : <ShortcutKbd id="openSearch" />}
             </TooltipContent>
           </Tooltip>
-          <SidebarUserMenu name={userName} showSearch={showSearch} />
+          <ClerkSidebarAccountMenu
+            theme={theme === "system" ? appearance : theme}
+            onThemeChange={setTheme}
+            signOutDescription="You'll need to sign back in to continue."
+            itemIconSize={16}
+          >
+            {showSearch ? (
+              <DropdownMenuItem onSelect={() => openSearch()}>
+                <IconSearch size={16} />
+                Search
+              </DropdownMenuItem>
+            ) : null}
+          </ClerkSidebarAccountMenu>
           <RailSettingsMenu
             href={
               simpleView || settingsApp === undefined

@@ -26,7 +26,7 @@ import { InboxRowItem, type InboxRepo, type InboxRow } from "@/inbox/InboxRowIte
 import { TodaySection, useMarkStandupsRead } from "@/today/TodaySection";
 import { AveButton } from "@/ave/AveButton";
 import { SettingsButton } from "@/ui/SettingsButton";
-import { TabScreen } from "@/ui/TabScreen";
+import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";

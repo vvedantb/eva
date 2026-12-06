@@ -1,4 +1,5 @@
 import type { HttpRouter } from "convex/server";
+import { extractBearerToken } from "@vvedantb/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 
@@ -23,8 +24,7 @@ export function registerPreviewCommentRoutes(http: HttpRouter): void {
       path,
       method: "POST",
       handler: httpAction(async (ctx, request) => {
-        const auth = request.headers.get("authorization") ?? "";
-        const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+        const token = extractBearerToken(request.headers.get("authorization"));
         if (!token) {
           return new Response(JSON.stringify({ error: "Missing token" }), {
             status: 401,
