@@ -1,7 +1,7 @@
 # Sessions first: one record for sessions and quick tasks, a team Board, and a review flow
 
 **Date:** 6 December 2026
-**Status:** Planning. Decisions below were agreed with the user between 27 November and 6 December 2026; open points are listed at the end. Do not build until they are closed.
+**Status:** Planning, agreed 6 December 2026. One open point left (numbering, at the end). Do not build until the user says to start.
 **Mocks (this folder):**
 - `sessions-first-mock.html`: the agreed screens (this plan).
 - `sessions-review-flow-mock.html`: the review flow in steps (its "Request review from Priya?" bar is superseded by mentions, see Review).
@@ -25,17 +25,17 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 - Project tasks are the same record with `projectId` set. "Add to project" from any session replaces the v3 items "group quick tasks into a project" and "promote a session".
 
 ### Sessions rail: List | Board
-- A segmented switch at the top of the Sessions rail (the `@vvedantb/ui` segmented control). The last view is remembered per person.
-- **List:** today's sidebar. Sessions you created or were brought into (mentioned, reviewer), across all repos, grouped by repo. Each row shows its title and a status pill; nothing else.
+- A segmented switch at the top of the Sessions rail (the `@vvedantb/ui` segmented control). The switch choices (List or Board, the app filter, Columns or Rows) are saved in local storage on each device. No shortcut in the repo navigation.
+- **List:** today's sidebar. Sessions you created, and sessions you were mentioned in or review, across all repos, grouped by repo. Each row shows its title and a status pill; nothing else. A session in a project does not show here; it shows under its project.
 - **Board:** the team view for one app.
-  - An app filter at the top, remembered per person; "All apps" is an option.
+  - An app filter at the top, saved with the switch; "All apps" is an option.
   - Two layouts, **Columns** (kanban) and **Rows** (today's Quick Tasks list: rows grouped by status, sort, filters, bulk select). Reuse the List/Board layout code from #1734 (`PROJECT_TASK_LAYOUTS`, the board columns in `ProjectTaskListPanel`).
   - Filters as today: creator, reviewer, status, labels, time; plus "Waiting for me".
   - Keep the query and caching work from #1736 and #1738 so the Board loads as fast as Quick Tasks does now.
 - **Phone:** the Sessions tab gets the same List | Board switch. Board shows one status at a time (swipe between them) or Rows.
 
 ### Statuses
-- **To do, In progress, In review, Done.** (Cancelled: see open points.)
+- **To do, In progress, In review, Done, Cancelled.**
 - Code review and Business review become **In review**, keeping their reviewer.
 - A merged PR moves a session to **Done**. A session with no PR goes to Done when its review is approved.
 
@@ -43,7 +43,7 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 - Every new session is **private** to its maker, including sessions business creates. A private session shows only in its maker's List.
 - A session becomes **shared** (visible to the team, and on the Board if it has a status) when its maker mentions someone or requests a review. It never goes back to private.
 - Solo developer work stays private: Private → PR merged → Done.
-- **Admins** can open a private session read-only, through search or a link. Nothing is posted in the chat. (Server-side access log: see open points.)
+- **Admins** can open a private session read-only, through search or a link. Nothing is posted in the chat, and no access log is kept.
 
 ### "Waiting for you"
 - Not a status and not a column. It is how a session shows to the one person it waits on: their Inbox "Waiting on you" group, a "Waiting for you" badge on the card (only to them), and the "Waiting for me" filter.
@@ -86,28 +86,38 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 - The form stays open when the app changes (#1740).
 - Drafts, scheduling and bulk run work as on Quick Tasks today.
 
+### Board and your private sessions
+- The Board also shows **your own** private sessions, marked Private and visible only to you. So a session created with "+ New" on the Board appears there for its maker; teammates see it once it is shared.
+
+### Grouping makes a project
+- Session groups go. "Group" on several sessions creates a project; each session becomes a task of it, keeping its chat, branch and PR.
+- An agent that starts sessions in other repos creates a project for them automatically.
+- A grouped session leaves the List; it shows under its project.
+- Existing session groups are migrated into projects.
+
+### Archiving
+- Done and Cancelled sessions archive after some days (number to set in the PR). Private sessions keep today's inactivity rule.
+
 ### Kept as today
 - Fork session, testing sessions, the session menu (Rename, Fork, Archive), "Add to project".
 
 ## Build order (outline; detail per PR when each starts)
 
 1. **Jev check:** API, speed, cost per message, and where the message text goes (sessions become private). Test it on a few dozen real messages. Decide go or no-go before step 6.
-2. **Data:** every session gets a task record; one numbering scheme; status values (To do, In progress, In review, Done); privacy and "shared" fields; migration and redirects.
+2. **Data:** every session gets a task record; one numbering scheme; status values (To do, In progress, In review, Done, Cancelled); privacy and "shared" fields; migration (including session groups into projects) and redirects.
 3. **Sessions rail List | Board** (web and phone), reusing #1734 layouts and #1736/#1738 performance work. Remove the Quick Tasks page.
 4. **Session header and Properties menu;** the shared "+ New" composer.
 5. **Review flow:** Request review, Approve, Request changes, Cancel, Reassign, "Waiting for you", reminders, Inbox wiring.
 6. **Jev intent** with Undo (if step 1 says go).
 7. **Admin read access** to private sessions.
-8. **"Add to project"** (replaces the two v3 items).
+8. **"Add to project" and "Group" → project** (replaces session groups and the two v3 items), including agents creating a project for sessions they start in other repos.
+
+## Migration
+- Existing quick tasks stay **shared** (they are visible to the team today).
+- Existing sessions become **private**, unless someone other than the maker has posted in them; those are shared.
+- Existing session groups become projects.
+- Old phone builds break when Quick Tasks goes: web and phone ship together.
 
 ## Open points
 
-1. **Board-created sessions and privacy.** A session created with "+ New" on the Board is private, so it would not appear on the Board. Proposal: the Board shows your own private sessions too, marked Private and only to you, so business sees their own work there while teammates do not.
-2. **Session groups:** keep them, or make "group" create a project? If projects: does an agent that starts sessions in other repos create a project automatically; does a grouped session keep its List row; do existing groups become projects or just lose the link?
-3. **Admin access log:** keep a server-side record of admin views (who, which session, when), visible in admin settings only? Proposal: yes.
-4. **Cancelled:** keep a Cancelled status, or use Archive for work that will not be done?
-5. **Archiving rule:** sessions auto-archive after inactivity; quick tasks follow their status. Proposal: Done and Cancelled archive after some days; private sessions keep today's inactivity rule.
-6. **Migration and privacy:** existing quick tasks are visible to the team today, so they stay shared. Existing sessions: private, unless someone else has posted in them? Which number does each keep?
-7. **Repo navigation:** after Quick Tasks goes, add a "Board" shortcut that opens Sessions → Board filtered to that app?
-8. **Who appears in List:** only sessions you created, or also those you were mentioned in or review? Proposal: both.
-9. **Phone release:** removing Quick Tasks breaks old phone builds; ship web and phone together.
+1. **Numbering:** sessions and quick tasks count separately today, so numbers clash when they merge. Which number does each keep, and what do old links point to? (#1740 already renumbers tasks moved between apps.)
