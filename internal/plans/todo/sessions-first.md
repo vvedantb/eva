@@ -1,7 +1,7 @@
 # Sessions first: one record for sessions and quick tasks, a team Board, and a review flow
 
 **Date:** 6 December 2026
-**Status:** Planning, agreed 6 December 2026. One open point left (numbering, at the end). Do not build until the user says to start.
+**Status:** Planning, agreed 6 December 2026. No open points. Do not build until the user says to start.
 **Mocks (this folder):**
 - `sessions-first-mock.html`: the agreed screens (this plan).
 - `sessions-review-flow-mock.html`: the review flow in steps (its "Request review from Priya?" bar is superseded by mentions, see Review).
@@ -21,7 +21,7 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 ### One record
 - Every piece of work is a **session**. Every session has a task record (`agentTasks`, one to one) that holds status, prompt, reviewer, priority, labels, schedule and drafts. The session keeps the runtime: sandbox, branch, PR, the one chat.
 - The Quick Tasks page goes. `/quick-tasks/N` redirects to the session.
-- One numbering scheme for sessions (today sessions and quick tasks count separately). #1740 already renumbers tasks moved between apps; reuse that.
+- One numbering scheme: sessions keep their numbers; each quick task gets a new number after the highest session number in its repo or app, and `/quick-tasks/N` redirects to it. #1740 already renumbers tasks moved between apps; reuse that.
 - Project tasks are the same record with `projectId` set. "Add to project" from any session replaces the v3 items "group quick tasks into a project" and "promote a session".
 
 ### Sessions rail: List | Board
@@ -120,4 +120,4 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 
 ## Open points
 
-1. **Numbering:** sessions and quick tasks count separately today, so numbers clash when they merge. Which number does each keep, and what do old links point to? (#1740 already renumbers tasks moved between apps.)
+None (numbering decided 6 December 2026: sessions keep their numbers, quick tasks are renumbered after them).
