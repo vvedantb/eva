@@ -112,16 +112,22 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 - A grouped session leaves the List; it shows under its project.
 - Existing session groups are migrated into projects.
 
-#### Archiving
-- Done and Cancelled sessions archive after some days (number to set in the PR). Private sessions keep today's inactivity rule.
+#### No Archived: finished means Done or Cancelled
+- Sessions, tasks and **projects** have no Active / Archived state any more (`archivedAt` goes). Finished means **Done** or **Cancelled**; projects get both too (set by hand: a project has no single PR).
+- What archives a session today becomes a status: all its PRs merged or closed → Done if any PR merged, else Cancelled; archiving by hand → Cancel. Junk or test sessions are Cancelled.
+- **Sandbox:** when a session goes Done or Cancelled, its sandbox stops at once and is deleted after today's 48-hour grace period (`SANDBOX_DELETE_GRACE_MS`). The status never changes because of this. `disableAutoArchive` becomes "keep the sandbox after Done".
+- **Reopen on the first message:** a finished session shows a thin bar above the composer ("Done · sending a message reopens it"); sending moves it back to In progress and wakes the sandbox (resumed within 48 hours, a fresh one from the branch after). No read-only state, no Reopen button.
+- **List:** no Active / Archived tabs. Open sessions load in full, as today; a collapsed **Finished** group (Done, Cancelled) is its own paginated query, newest first, loading more as you scroll. (`sessions.list` reads every non-archived session today, so without this it would grow without limit.)
+- **Board:** keeps its per-column infinite scroll; the Done and Cancelled columns show newest first. No time window.
 
 #### Kept as today
-- Fork session, testing sessions, the session menu (Rename, Fork, Archive), "Add to project".
+- Fork session, testing sessions, the session menu (Rename, Fork, Cancel), "Add to project".
 
 ### Migration
 - Existing quick tasks stay **shared** (they are visible to the team today).
 - Existing sessions become **private**, unless someone other than the maker has posted in them; those are shared.
 - Existing session groups become projects.
+- Archived sessions and tasks get a status: **Done** if a PR merged, otherwise **Cancelled**. Archived projects become **Done**. Then `archivedAt` is removed.
 - Old phone builds break when Quick Tasks goes: web and phone ship together.
 
 ### Phases
@@ -132,7 +138,7 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 | 2 | Data and migration | A task record for every session; numbering (sessions keep theirs, quick tasks renumbered after them, `/quick-tasks/N` redirects); statuses To do, In progress, In review, Done, Cancelled; private and shared; the migration above. Mark v3 "Adopt a session into a project" as replaced. |
 | 3 | Sessions rail List and Board (web and phone) | List (today's sidebar, minus sessions in a project); Board for one app with Columns and Rows, plus your own private sessions; switch choices in local storage. Reuse #1734 layouts and #1736/#1738 speed work. Remove the Quick Tasks page. |
 | 4 | Session header and "+ New" | Status, reviewer, Properties menu (status, reviewer, priority, labels, schedule, model); one composer in page and form shapes. |
-| 5 | Review flow | Request review / Mark ready, Approve, Request changes, Cancel, Reassign; "Waiting for you" (Inbox, badge, filter); 3-day reminder; Done on merge, or on approval without a PR; archiving rules. |
+| 5 | Review flow | Request review / Mark ready, Approve, Request changes, Cancel, Reassign; "Waiting for you" (Inbox, badge, filter); 3-day reminder; Done on merge, or on approval without a PR. |
 | 6 | Jev intent (if phase 1 says go) | Mentions, review requests, cancels and reassigns understood from plain messages, with Undo. |
 | 7 | Admin read access | Admins open private sessions read-only; nothing posted, no log. |
 | 8 | Group and "Add to project" | Grouping sessions creates a project; agents create one for sessions they start in other repos; grouped sessions move under their project; existing session groups become projects. |
@@ -152,7 +158,7 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | A5 | Mention = "Waiting for you" until the person replies (Inbox rule) | Worked out from messages | 5 |
 | A6 | 3-day reminders for waiting reviews and mentions | A scheduled job | 5 |
 | A7 | Review actions on quick tasks: Request review (one reviewer), Approve, Request changes, Cancel, Reassign, using today's statuses | Uses today's statuses and reviewer field | 5 |
-| A8 | Auto-archive Done and Cancelled after some days | A scheduled job (note: its first run archives old Done items) | 5 |
+| A8 | Sandbox cleanup on Done or Cancelled: the sandbox stops at once and is deleted after the 48-hour grace period; the status and Board place stay | Uses today's sandbox stop and grace-delete; changes no stored status | 5 |
 | A9 | "Add to project" for one session (switch its owner to a new task in the project; move its PR rows; the webhook follows session → owner) | One item at a time, by the user | 8 |
 
 **Track B: needs a data migration (plan each PR; deploy, run the migration, then remove old fields).**
@@ -165,8 +171,9 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | B4 | Admin read access to private sessions | Needs B3 | 7 |
 | B5 | Grouping creates a project; agents create one for cross-repo sessions; grouped sessions leave the List | Existing session groups → projects; remove the groups table | 8 |
 | B6 | Jev intent with Undo (if A1 says go) | None itself, but it acts on B2/B3, so it goes after them | 6 |
+| B7 | Remove Active / Archived for sessions, tasks and projects; projects get Done and Cancelled; reopen on the first message; the List's Finished group as a paginated query | Archived items → Done (PR merged; projects always) or Cancelled; then remove `archivedAt` | 2, 3 |
 
-**Suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6. A2, A3, A4 and A7 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
+**Suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses). A2, A3, A4 and A7 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
 
 ## Part 3. Multi-repo, the rest
 
