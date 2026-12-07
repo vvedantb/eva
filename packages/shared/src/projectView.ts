@@ -607,3 +607,17 @@ export function projectTaskStatusSections<
     return [{ status, tasks, defaultOpen: status !== "archived" }];
   });
 }
+
+/**
+ * A project row's pill in the Projects List (web sidebar, phone List): how
+ * many tasks need you (the "Needs you" task group's count), else the stage.
+ */
+export function projectListPill(status: ProjectListStatus): {
+  needsYou: boolean;
+  label: string;
+} {
+  const count = status.counts.blocked;
+  return count > 0
+    ? { needsYou: true, label: `${count} ${count === 1 ? "needs" : "need"} you` }
+    : { needsYou: false, label: PROJECT_STAGE_LABELS[status.stage] };
+}

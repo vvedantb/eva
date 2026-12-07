@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
-import type { ProjectStage } from "@eva/shared/projectStatus";
+import { projectListPill } from "@eva/shared/projectView";
 import {
   CenteredSpinner,
   ListEnter,
@@ -222,10 +222,7 @@ function RepoProjects({
               }
               pill={
                 status === undefined ? null : (
-                  <ProjectRowPill
-                    stage={status.stage}
-                    needsYouCount={status.counts.blocked}
-                  />
+                  <ProjectRowPill status={status} />
                 )
               }
             />
@@ -348,21 +345,11 @@ function SidebarProjectRow({
   );
 }
 
-function ProjectRowPill({
-  stage,
-  needsYouCount,
-}: {
-  stage: ProjectStage;
-  needsYouCount: number;
-}) {
-  const style =
-    needsYouCount > 0
-      ? projectTaskDisplayStatusConfig.blocked
-      : projectStageConfig[stage];
-  const label =
-    needsYouCount > 0
-      ? `${needsYouCount} ${needsYouCount === 1 ? "needs" : "need"} you`
-      : style.label;
+function ProjectRowPill({ status }: { status: ProjectStatusRow }) {
+  const pill = projectListPill(status);
+  const style = pill.needsYou
+    ? projectTaskDisplayStatusConfig.blocked
+    : projectStageConfig[status.stage];
   return (
     <span
       className={cn(
@@ -371,7 +358,7 @@ function ProjectRowPill({
         style.text,
       )}
     >
-      {label}
+      {pill.label}
     </span>
   );
 }

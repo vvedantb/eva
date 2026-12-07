@@ -27,7 +27,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { QuickTasksSection, useQuickTaskRepo } from "@/quickTasks/QuickTasksSection";
 import {
   SessionGroupFooter,
-  SessionGroupHeader,
   SessionListRow,
   sessionActionTarget,
   useSessionGroups,
@@ -36,6 +35,7 @@ import {
 } from "@/sessions/SessionGroup";
 import { SessionListOptionsButton, useSessionListSettings } from "@/sessions/SessionListOptions";
 import { SESSION_ACTION_ITEMS, useSessionActions } from "@/sessions/useSessionActions";
+import { AppGroupHeader } from "@/ui/AppGroupHeader";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { SettingsButton } from "@/ui/SettingsButton";
 import { TabScreen } from "@vvedantb/native-ui/expo-router";
@@ -206,10 +206,13 @@ function SessionsSection() {
           renderSectionHeader={({ section }) => {
             const { entry } = section;
             return (
-              <SessionGroupHeader
-                section={section}
+              <AppGroupHeader
+                repo={entry.repo}
+                label={section.label}
+                open={section.open}
                 live={tab === "active" ? section.rows.filter((row) => row.session.status === "active").length : 0}
                 onToggle={() => toggleOpen(section.key)}
+                newLabel={`New session in ${section.label}`}
                 onNew={
                   tab === "active"
                     ? () => router.push({ pathname: "/session/new", params: { repo: entry.repo._id } })

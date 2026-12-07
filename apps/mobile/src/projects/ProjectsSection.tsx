@@ -13,6 +13,8 @@ import {
 } from "@eva/shared";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import { PROJECT_STAGES, PROJECT_STAGE_LABELS } from "@eva/shared/projectView";
+import { RAIL_VIEWS, RAIL_VIEW_LABELS, type RailView } from "@eva/shared/railView";
+import { z } from "zod";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconFilter, IconLayoutKanban, IconPlus, IconSettings, IconSortDescending, IconX } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
@@ -30,7 +32,9 @@ import { ProjectRow } from "@/projects/ProjectRow";
 import { useProjectActions } from "@/projects/useProjectActions";
 import { CardGap, FoldFooter, FoldHeader } from "@/ui/FoldHeader";
 import { FilterChipsBar } from "@/ui/FilterChipsBar";
-import { persistedIdSet } from "@/storage/persistedStore";
+import { jsonParser, persistedIdSet, persistedStore } from "@/storage/persistedStore";
+import { ProjectsAppList } from "@/projects/ProjectsAppList";
+import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { AppSection, appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
@@ -40,6 +44,8 @@ type StageListFilters = Omit<ProjectListFilters, "hiddenPhases"> & { hiddenPhase
 const STAGE_LIST_DEFAULTS: StageListFilters = { ...PROJECT_LIST_DEFAULTS, hiddenPhases: [] };
 
 const toggledProjectPhases = persistedIdSet("projectPhasesToggled");
+
+const projectsRailView = persistedStore<RailView>("railView", "list", jsonParser(z.enum(RAIL_VIEWS)));
 
 type ProjectStatusRow = FunctionReturnType<typeof api.projects.listStatusesForRepo>[number];
 type ProjectListRow = FunctionReturnType<typeof api.projects.list>[number];
@@ -54,28 +60,38 @@ export function useProjectRepo() {
 }
 
 /**
- * The web Projects list view at phone width, for one app or all (the app
- * filter, as the web; the per-app lists join, and on "All apps" each card
- * names its app): the app picker,
- * the toolbar (search and the Options sheet: sort and stages, the web
- * `ProjectsClient` toolbar) and its "Filtered by" chips, then a collapsible
- * section per shown derived stage (`projectStatus`: To Do, In Progress,
- * Done; icon, label, count; `listStatusesForRepo`), each with its
- * project cards or "No projects". Sections with projects start open, as the
- * web. A long press on a card opens the web project menu as a sheet
- * (`useProjectActions`). No archived view, as the web (#1637). A `SectionList`, as a repo's projects have no cap.
- * Not here from the web: the kanban and timeline views, select mode and its
- * bulk bar.
+ * The phone Projects section, as the web Projects rail: a List | Board
+ * switch under the app picker, saved on the device. List is the web sidebar
+ * list (`ProjectsAppList`). Board is the web Projects list view at phone
+ * width: search and the Options sheet (sort, stages) with "Filtered by"
+ * chips, then a folding section per derived stage with project cards; a
+ * long press on a card opens the project menu (`useProjectActions`).
  */
 export function ProjectsSection() {
+  const view = projectsRailView.useValue("projects");
   return (
     <AppSection icon={IconLayoutKanban} placeholder={<ProjectPlaceholders />}>
-      {(filter) => <ProjectList repos={filter.repos ?? []} repoIds={appIds(filter.apps)} appOf={filter.showApp ? filter.appOf : undefined} />}
+      {(filter) => (
+        <View className="flex-1">
+          <View className="px-4 pb-2">
+            <SegmentedTabs
+              value={view}
+              options={RAIL_VIEWS.map((value) => ({ value, label: RAIL_VIEW_LABELS[value] }))}
+              onChange={(next) => projectsRailView.set("projects", next)}
+            />
+          </View>
+          {view === "list" ? (
+            <ProjectsAppList apps={filter.apps} placeholder={<ProjectPlaceholders />} />
+          ) : (
+            <ProjectBoard repos={filter.repos ?? []} repoIds={appIds(filter.apps)} appOf={filter.showApp ? filter.appOf : undefined} />
+          )}
+        </View>
+      )}
     </AppSection>
   );
 }
 
-function ProjectList({
+function ProjectBoard({
   repos,
   repoIds,
   appOf,
