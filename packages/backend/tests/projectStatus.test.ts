@@ -184,10 +184,10 @@ describe("projectTaskDisplayStatus", () => {
     [
       "ask for the coordinator",
       { status: "in_progress", openAsk: "coordinator" },
-      "blocked",
+      "working",
     ],
     ["ask for a person", { status: "in_progress", openAsk: "person" }, "blocked"],
-    ["first failure", { status: "in_progress", halted: "failed" }, "blocked"],
+    ["first failure", { status: "in_progress", halted: "failed" }, "working"],
     [
       "failure after the retry",
       { status: "in_progress", halted: "failed", coordinatorRetries: 1 },

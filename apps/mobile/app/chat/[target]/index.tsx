@@ -651,8 +651,9 @@ function ChatDock({
     pick: modelPick.pick,
     switchAccount: modelPick.switchAccount,
   });
+  const usageLimitHold = findUsageLimitHold(messagesNewestFirst, now);
   const usageLimitHeld = isHeldByUsageLimit(
-    findUsageLimitHold(messagesNewestFirst, now),
+    usageLimitHold,
     normalizeAIModel(chat.model),
     chat.providerAccountId ?? null,
   );
@@ -731,6 +732,7 @@ function ChatDock({
           accounts={modelPick.pick.account.accounts}
           switchAccount={modelPick.switchAccount}
           working={working}
+          resumeAt={usageLimitHeld ? usageLimitHold?.resumeAt : undefined}
         />
       ) : null}
       {panels}

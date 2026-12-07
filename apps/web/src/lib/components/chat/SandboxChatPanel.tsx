@@ -215,6 +215,7 @@ export function SandboxChatPanel({
     doc,
     canSwitchAccount: !isArchived && binding.providerAccountId !== undefined,
     messages,
+    queuedMessages,
     accounts: binding.accounts,
     resolveAccountId: binding.resolveAccountId,
     switchProviderAccount: binding.switchProviderAccount,
