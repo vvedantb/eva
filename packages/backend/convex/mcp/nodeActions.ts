@@ -5,6 +5,7 @@ import { internalAction } from "../_generated/server";
 import { createClerkClient } from "@clerk/backend";
 import { jwtVerify } from "jose";
 import { z } from "zod";
+import { agentTranscriptTail } from "@eva/shared";
 import { internal } from "../_generated/api";
 import {
   errorMessage,
@@ -711,6 +712,7 @@ const transcriptMessageSchema = z.object({
   role: z.string(),
   content: z.string(),
   timestamp: z.number().optional(),
+  isSystemAlert: z.boolean().optional(),
 });
 
 const createdSessionSchema = z.object({
@@ -898,8 +900,7 @@ export const orchestratorGetAgentState = internalAction({
     const streaming = streamingStateSchema.parse(rawStreaming);
     const queuedMessageCount = queued.length;
     const messages = z.array(transcriptMessageSchema).parse(rawMessages);
-    const tail = transcriptTail > 0 ? messages.slice(-transcriptTail) : [];
-    const transcript = tail.map((message) => ({
+    const transcript = agentTranscriptTail(messages, transcriptTail).map((message) => ({
       role: message.role,
       content: message.content.slice(0, TRANSCRIPT_CHAR_LIMIT),
       timestamp: message.timestamp ?? message._creationTime,

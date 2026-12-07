@@ -13,6 +13,20 @@ export function isSandboxLifecycleAlert(message: { isSystemAlert?: boolean; cont
 }
 
 /**
+ * A real user or assistant message, as an agent reads a chat: not a system
+ * alert (sandbox start, pause, reconnect, startup warning, error banner).
+ */
+export function isAgentTranscriptMessage(message: { isSystemAlert?: boolean }): boolean {
+  return message.isSystemAlert !== true;
+}
+
+/** The last `count` real messages (`isAgentTranscriptMessage`), oldest first. */
+export function agentTranscriptTail<M extends { isSystemAlert?: boolean }>(messages: readonly M[], count: number): M[] {
+  if (count <= 0) return [];
+  return messages.filter(isAgentTranscriptMessage).slice(-count);
+}
+
+/**
  * The rows a transcript draws. Simple view omits every system alert; sandbox
  * start, stop and reconnect rows are always hidden. The rows stay in Convex:
  * this only affects rendering, the empty state and last-message targeting.

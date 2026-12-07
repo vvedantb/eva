@@ -1,5 +1,6 @@
 import { readTaskReportsInState } from "./reports";
 import type { Infer } from "convex/values";
+import { isAgentTranscriptMessage } from "@eva/shared";
 import {
   projectStatus,
   projectTaskNeedsYou,
@@ -11,6 +12,7 @@ import {
 import type { DatabaseReader } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { hasTaskAccess } from "../functions";
+import { findWorkChat } from "../_sessions/ownerState";
 import {
   projectTaskFactsValidator,
   projectTaskRowValidator,
@@ -68,24 +70,64 @@ function clip(text: string): string {
   return text.length > ROW_TEXT_MAX ? `${text.slice(0, ROW_TEXT_MAX)}…` : text;
 }
 
+/** Assistant rows read to find the latest real reply; alerts fill the rest. */
+const LATEST_REPLY_SCAN = 20;
+
+/**
+ * The task's last non-empty assistant reply that is not a system alert. A
+ * task added from an existing session, or one that never called
+ * `report_to_coordinator`, has its findings only here.
+ */
+async function latestTaskReply(
+  db: DatabaseReader,
+  task: Doc<"agentTasks">,
+): Promise<string | undefined> {
+  const work = await findWorkChat(db, { kind: "task", task });
+  if (!work) return undefined;
+  const recent = await db
+    .query("messages")
+    .withIndex("by_parent_and_role", (q) =>
+      q.eq("parentId", work.chat._id).eq("role", "assistant"),
+    )
+    .order("desc")
+    .take(LATEST_REPLY_SCAN);
+  return recent
+    .find((row) => isAgentTranscriptMessage(row) && row.content.trim() !== "")
+    ?.content.trim();
+}
+
 async function taskRow(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
   facts: ProjectTaskFacts,
   coordinatorLastTurnAt: number,
 ): Promise<ProjectTaskRow> {
+  const stage = projectTaskStage(facts);
   const [reports, repo] = await Promise.all([
     readTaskReportsInState(db, task._id, "open"),
     task.repoId ? db.get(task.repoId) : null,
   ]);
   const ask = reports.find((row) => row.kind === "ask");
+  const newReports = reports
+    .filter(
+      (row) => row.kind === "report" && row.createdAt > coordinatorLastTurnAt,
+    )
+    .map((row) => clip(row.text));
+  const showLatestReply =
+    !ask &&
+    newReports.length === 0 &&
+    stage !== "launched" &&
+    stage !== "cancelled";
+  const latestReply = showLatestReply
+    ? await latestTaskReply(db, task)
+    : undefined;
   return {
     locked: false,
     taskId: task._id,
     taskNumber: task.taskNumber,
     title: task.title,
     status: task.status,
-    stage: projectTaskStage(facts),
+    stage,
     withCoordinator: facts.withCoordinator === true,
     phaseLabel: task.phaseLabel,
     repoId: task.repoId,
@@ -95,11 +137,8 @@ async function taskRow(
     needsYou: projectTaskNeedsYou(facts),
     waitingForCoordinator: projectTaskWaitsForCoordinator(facts),
     openAsk: ask ? clip(ask.text) : undefined,
-    newReports: reports
-      .filter(
-        (row) => row.kind === "report" && row.createdAt > coordinatorLastTurnAt,
-      )
-      .map((row) => clip(row.text)),
+    newReports,
+    latestReply: latestReply === undefined ? undefined : clip(latestReply),
     coordinatorRetries: task.coordinatorRetries ?? 0,
   };
 }
@@ -155,6 +194,7 @@ function formatRow(row: ProjectTaskRow): string {
   const notes = [
     row.openAsk ? `asks: ${row.openAsk}` : "",
     ...row.newReports.map((text) => `report: ${text}`),
+    row.latestReply ? `latest reply: ${row.latestReply}` : "",
   ]
     .filter((text) => text !== "")
     .join(" / ")
@@ -165,7 +205,8 @@ function formatRow(row: ProjectTaskRow): string {
 
 /**
  * The coordinator's task table: number, title and id, state, phase, repo, PR
- * state, and open asks or new reports. At most
+ * state, and open asks or new reports; an open task with neither shows its
+ * latest real reply (`latestTaskReply`). At most
  * `PROJECT_TASK_TABLE_PROMPT_LIMIT` rows; tasks still open come first when
  * the table is cut. Empty when the project has no tasks.
  */

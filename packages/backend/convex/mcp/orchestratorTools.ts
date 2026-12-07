@@ -168,7 +168,9 @@ export function fleetTools(
           .min(0)
           .max(50)
           .default(10)
-          .describe("How many of the most recent messages to return."),
+          .describe(
+            "How many of the most recent user and assistant messages to return. Sandbox and status alerts are left out.",
+          ),
       },
       handler: async ({ kind, id, transcriptTail }) => {
         await mcpGetContext(ctx, clerkUserId);
