@@ -73,7 +73,6 @@ describe("3-day reminders", () => {
     expect(rows.reviewNotice).toHaveLength(1);
     expect(rows.reviewNotice[0]?.chatTarget).toBe(ids.review);
 
-    // The same day again: nothing is due.
     expect(await t.mutation(internal._notifications.reminders.remindWaiting, {})).toEqual({
       mentions: 0,
       reviews: 0,

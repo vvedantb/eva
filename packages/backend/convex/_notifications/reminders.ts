@@ -78,26 +78,22 @@ async function remindReviews(ctx: MutationCtx, now: number): Promise<number> {
       ),
     ),
   );
-  // Quick tasks only: a project task's review is Eva's to chase. "Not
-  // touched" is no update for 3 days (a comment or status change moves it).
-  const stale = perRepo
+  const untouched = perRepo
     .flat()
-    .filter(
-      (task) =>
-        task.projectId === undefined &&
-        task.assignedTo !== undefined &&
-        reminderDue({ createdAt: task.updatedAt }, now),
-    );
+    .filter((task) => isUntouchedQuickTaskReview(task, now));
   const reminded = await Promise.all(
-    stale.map((task) => remindReviewer(ctx, task, now)),
+    untouched.map((task) => remindReviewer(ctx, task, now)),
   );
   return reminded.filter(Boolean).length;
 }
 
-/**
- * The reviewer's own item about the task: the latest "assigned" notification,
- * raised again when due; one is created when there is none.
- */
+function isUntouchedQuickTaskReview(task: Doc<"agentTasks">, now: number): boolean {
+  const isQuickTask = task.projectId === undefined;
+  const hasReviewer = task.assignedTo !== undefined;
+  const noUpdateSinceReminderGap = reminderDue({ createdAt: task.updatedAt }, now);
+  return isQuickTask && hasReviewer && noUpdateSinceReminderGap;
+}
+
 async function remindReviewer(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
@@ -107,7 +103,6 @@ async function remindReviewer(
   if (reviewer === undefined) return false;
   const existing = await latestAssignedNotice(ctx, reviewer, task._id);
   if (existing) {
-    // The task's age sets the horizon; the notice only spaces reminders 3 days apart.
     const lastRaised = existing.remindedAt ?? existing.createdAt;
     if (now - lastRaised < REMIND_AFTER_MS) return false;
     await remindNotification(ctx, existing, now);
