@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { Id } from "@eva/backend";
 import { api } from "@eva/backend";
 import { isTitleRegenerating, sessionForkBlockedReason } from "@eva/shared";
@@ -39,7 +40,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
@@ -111,14 +111,14 @@ export function SessionMenuItems({
   const iconSize = variant === "context" ? 16 : 14;
   const regenerateTitle = useAction(api.textGen.regenerateSessionTitle);
   const forkSession = useAction(api.sandbox.forkSession);
-  const simpleView = useSimpleView();
-  const branchName = simpleView ? undefined : session.branchName;
-  const prUrl = simpleView ? undefined : session.prUrl;
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  const branchName = hideGitDetails ? undefined : session.branchName;
+  const prUrl = hideGitDetails ? undefined : session.prUrl;
   const prs = useOwnerPullRequests({ kind: "session", sessionId: session._id });
   const forkBlockedReason = sessionForkBlockedReason(session);
 
   const showOpenPr = prs.length === 0 && prUrl !== undefined;
-  const showSendForReview = onSendForReview !== undefined && !simpleView;
+  const showSendForReview = onSendForReview !== undefined && !hideGitDetails;
   const hasPrGroup = prs.length > 0 || showOpenPr || showSendForReview;
 
   return (

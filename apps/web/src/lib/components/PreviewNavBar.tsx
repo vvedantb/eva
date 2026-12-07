@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   useState,
   useEffect,
@@ -26,7 +27,6 @@ import {
 import { stripPreviewGrant, carryPreviewGrant } from "@/lib/utils/previewGrant";
 import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { PreviewPathInput } from "./PreviewPathInput";
 import {
   setPreviewDocumentLoading,
@@ -136,7 +136,7 @@ export function PreviewNavBar({
   function currentIframe(): HTMLIFrameElement | null {
     return iframeElement !== undefined ? iframeElement : iframeRef.current;
   }
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const documentLoading = usePreviewDocumentLoading(iframeElement ?? null);
   const [portInput, setPortInput] = useState(String(port));
   const [pathDraft, setPathDraft] = useState<string | null>(null);
@@ -315,7 +315,7 @@ export function PreviewNavBar({
         onValueChange={setPathDraft}
         onCommit={commitPath}
       />
-      {simpleView ? null : (
+      {simpleSandboxTabs ? null : (
         <>
           <Input
             className="h-8 w-14 max-sm:shrink-0 text-base text-center px-1 sm:w-16 sm:text-xs"

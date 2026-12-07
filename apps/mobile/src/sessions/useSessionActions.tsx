@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id } from "@eva/backend";
 import { sessionForkBlockedReason, sessionMenuActions, type PrState, type SessionMenuAction } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
@@ -37,7 +38,6 @@ import { useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { Fragment, useRef, useState, type ComponentType, type ComponentRef } from "react";
 import { Text, type TextInput } from "react-native";
-import { useSimpleView } from "@/chat/ComposerFooter";
 import { WEB_URL } from "@/config";
 import { prRowLabel, useOpenPr, useOwnerPullRequests, usePullRequestsSheet } from "@/reviews/PullRequestsSheet";
 import { useScheme } from "@/ui/theme";
@@ -98,7 +98,7 @@ export function useSessionActions({
   const forkSession = useAction(api.sandbox.forkSession);
   const convex = useConvex();
   const router = useRouter();
-  const simpleView = useSimpleView();
+  const hideGitDetails = useSimpleViewPart("gitDetails");
   const scheme = useScheme();
   const [sheetTarget, setSheetTarget] = useState<SessionActionTarget | null>(null);
   const [renameTarget, setRenameTarget] = useState<SessionActionTarget | null>(null);
@@ -124,13 +124,13 @@ export function useSessionActions({
   const renameInput = useRef<ComponentRef<typeof TextInput>>(null);
 
   const itemFor = (action: SessionMenuAction) => {
-    if (action === "commitPush" && simpleView) return { ...SESSION_ACTION_ITEMS.commitPush, label: "Save to GitHub" };
+    if (action === "commitPush" && hideGitDetails) return { ...SESSION_ACTION_ITEMS.commitPush, label: "Save to GitHub" };
     if (action === "openPr") return { ...SESSION_ACTION_ITEMS.openPr, label: prRowLabel(ownerPrs, SESSION_ACTION_ITEMS.openPr.label) };
     return SESSION_ACTION_ITEMS[action];
   };
 
   const actionsFor = (target: SessionActionTarget) =>
-    sessionMenuActions({ ...target, prUrl: target.prUrl ?? prsOf(target)[0]?.prUrl, simpleView });
+    sessionMenuActions({ ...target, prUrl: target.prUrl ?? prsOf(target)[0]?.prUrl, hideGit: hideGitDetails });
 
   const unarchive = (sessionId: Id<"sessions">) => {
     unarchiveSession({ id: sessionId }).then(
@@ -193,7 +193,7 @@ export function useSessionActions({
         return;
       case "commitPush":
         commitAndPush({ target: { kind: "session", sessionId: target.sessionId } }).then(
-          () => toast.success(simpleView ? "Saved to GitHub" : "Pushed to GitHub", { id: "session-commit-push" }),
+          () => toast.success(hideGitDetails ? "Saved to GitHub" : "Pushed to GitHub", { id: "session-commit-push" }),
           () => toast.error("Couldn't push the branch", { id: "session-commit-push" }),
         );
         return;

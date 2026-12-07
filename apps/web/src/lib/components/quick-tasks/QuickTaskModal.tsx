@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useState, useRef, type ReactNode } from "react";
 import {
   Dialog,
@@ -46,7 +47,6 @@ import {
 } from "@/lib/utils/defaultProviderAccount";
 import { BranchSelect } from "@/lib/components/BranchSelect";
 import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   IconFileText,
   IconTrash,
@@ -552,7 +552,7 @@ export function QuickTaskModal({
   appPicker,
 }: QuickTaskModalProps) {
   const { repo } = useRepo();
-  const simpleView = useSimpleView();
+  const simpleModelPicker = useSimpleViewPart("modelPicker");
   const {
     baseBranch,
     setBaseBranch,
@@ -901,7 +901,7 @@ export function QuickTaskModal({
               setAssignedTo={setAssignedTo}
             />
 
-            {simpleView ? null : (
+            {simpleModelPicker ? null : (
               <ModelSelectWithTraits
                 value={model}
                 options={modelOptions}

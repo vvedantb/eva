@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useRef } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
@@ -26,7 +27,6 @@ import { TeamReposTab } from "./_components/TeamReposTab";
 import { TeamEnvVarsTab } from "./_components/TeamEnvVarsTab";
 import { TeamArtifactsTab } from "./_components/TeamArtifactsTab";
 import { useNavigate } from "@tanstack/react-router";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 export function TeamDetailClient({
   teamId,
@@ -36,23 +36,23 @@ export function TeamDetailClient({
   tab: TeamDetailTab;
 }) {
   const navigate = useNavigate();
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   const team = useQuery(api.teams.get, { id: teamId });
   const members =
     useQuery(api.teamMembers.list, team ? { teamId: team._id } : "skip") ?? [];
   const repos =
     useQuery(
       api.githubRepos.listByTeam,
-      team && !simpleView ? { teamId: team._id } : "skip",
+      team && !simpleNavigation ? { teamId: team._id } : "skip",
     ) ?? [];
   const allRepos =
     useQuery(
       api.githubRepos.list,
-      simpleView ? "skip" : { includeHidden: true },
+      simpleNavigation ? "skip" : { includeHidden: true },
     ) ?? [];
   const teamEnvVars = useQuery(
     api.teamEnvVars.list,
-    team && !simpleView ? { teamId: team._id } : "skip",
+    team && !simpleNavigation ? { teamId: team._id } : "skip",
   );
   const {
     uploadLogo,
@@ -163,7 +163,7 @@ export function TeamDetailClient({
           <TabsList>
             <TabsTrigger value="activity">Activity</TabsTrigger>
             <TabsTrigger value="members">Members</TabsTrigger>
-            {simpleView ? null : (
+            {simpleNavigation ? null : (
               <>
                 <TabsTrigger value="codebases">Codebases</TabsTrigger>
                 <TabsTrigger value="env">Env Variables</TabsTrigger>
@@ -240,7 +240,7 @@ export function TeamDetailClient({
             isOwner={isOwner}
           />
         ) : null}
-        {simpleView ? null : tab === "codebases" ? (
+        {simpleNavigation ? null : tab === "codebases" ? (
           <TeamReposTab
             teamId={team._id}
             repos={repos}
@@ -248,7 +248,7 @@ export function TeamDetailClient({
             isOwner={isOwner}
           />
         ) : null}
-        {simpleView ? null : tab === "env" ? (
+        {simpleNavigation ? null : tab === "env" ? (
           <TeamEnvVarsTab teamId={team._id} teamEnvVars={teamEnvVars} />
         ) : null}
         {tab === "artifacts" ? <TeamArtifactsTab teamId={team._id} /> : null}

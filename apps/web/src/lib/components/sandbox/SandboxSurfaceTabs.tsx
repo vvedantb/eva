@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   LoadingState,
   Tabs,
@@ -5,7 +6,6 @@ import {
   TabsTrigger,
   UnreadDot,
 } from "@vvedantb/ui";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   SANDBOX_STATUS_STYLES,
   showsSandboxStatusDot,
@@ -47,7 +47,7 @@ export function SandboxSurfaceTabs({
   hasUnread?: boolean;
   onSurfaceChange: (surface: SandboxSurface) => void;
 }) {
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const liveStatus = isSandboxStopping
     ? "stopping"
     : isSandboxStarting && !isSandboxActive
@@ -56,7 +56,7 @@ export function SandboxSurfaceTabs({
         ? "active"
         : null;
   const status =
-    liveStatus && showsSandboxStatusDot(liveStatus, simpleView)
+    liveStatus && showsSandboxStatusDot(liveStatus, simpleSandboxControls)
       ? liveStatus
       : null;
 

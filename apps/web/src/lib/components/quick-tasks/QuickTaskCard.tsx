@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { AppTag } from "@/lib/components/AppLogo";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
@@ -23,7 +24,6 @@ import {
   showsSandboxStatusDot,
   type SandboxStatus,
 } from "@/lib/components/sandbox/sandboxStatusStyles";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   IconClock,
   IconDots,
@@ -111,7 +111,7 @@ export function QuickTaskCard({
   const accentClass = showError ? "bg-destructive" : statusMeta.bar;
   const isInProgress = !hasError && status === "in_progress";
   const showAgentPulse = !hasError && !isInProgress && isAgentActive;
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const [armed, setArmed] = useState(false);
 
   const draftMarks = useQuery(
@@ -221,7 +221,7 @@ export function QuickTaskCard({
             <LoadingState label="Working" variant="Drive" size="sm" iconOnly />
           </span>
         </CardHint>
-      ) : sandboxStatus && showsSandboxStatusDot(sandboxStatus, simpleView) ? (
+      ) : sandboxStatus && showsSandboxStatusDot(sandboxStatus, simpleSandboxControls) ? (
         <CardHint armed={armed} hint={SANDBOX_STATUS_STYLES[sandboxStatus].label}>
           <span
             className={cn(

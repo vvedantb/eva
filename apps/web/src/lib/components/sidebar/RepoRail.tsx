@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
 import { railViewHref } from "@/lib/components/sidebar/railViewPaths";
 import { useRailView } from "@/lib/components/sidebar/useRailView";
@@ -46,7 +47,6 @@ import {
   repoSectionSegment,
 } from "@/lib/components/sidebar/sidebarPanelState";
 
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { appSettingsHref } from "@/lib/utils/repoUrl";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
 import { appMatchesLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
@@ -151,7 +151,7 @@ function RepoRailLiveData(props: RepoRailProps) {
  * function cannot swap the whole shell. Simple view shows no awake counts.
  */
 export function RepoRail(props: RepoRailProps) {
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   const withoutCounts = (
     <RepoRailView
       {...props}
@@ -159,7 +159,7 @@ export function RepoRail(props: RepoRailProps) {
       activeProjectCount={undefined}
     />
   );
-  if (simpleView) return withoutCounts;
+  if (simpleNavigation) return withoutCounts;
   return (
     <ErrorBoundary fallback={withoutCounts}>
       <RepoRailLiveData {...props} />
@@ -189,7 +189,7 @@ function RepoRailView({
   const [projectsRailView] = useRailView("projects");
   const { openSearch } = useSearch();
   const { theme, appearance, setTheme } = useThemeMode();
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   const homeActive =
     pathname === "/" || pathname.startsWith("/setup") || isHomePath(pathname);
   const inboxActive = pathname === "/inbox" || pathname.startsWith("/inbox/");
@@ -223,7 +223,7 @@ function RepoRailView({
   const projectsLabel = countLabel(activeProjectCount);
 
   const visibleTiles = RAIL_SECTION_TILES.filter(
-    (tile) => tile.inSimpleView || !simpleView,
+    (tile) => tile.inSimpleView || !simpleNavigation,
   );
   const renderTile = (tile: (typeof RAIL_SECTION_TILES)[number]) => {
     const active = isTileActive(tile.section);
@@ -258,7 +258,7 @@ function RepoRailView({
             <ErrorBoundary>
               <TodayUnreadBadge />
             </ErrorBoundary>
-          ) : tile.section === "quick-tasks" && !simpleView ? (
+          ) : tile.section === "quick-tasks" && !simpleNavigation ? (
             <ErrorBoundary>
               <QuickTasksLiveBadge />
             </ErrorBoundary>
@@ -364,7 +364,7 @@ function RepoRailView({
       </Sidebar.RailBody>
       <Sidebar.RailFooter>
         <Sidebar.RailGroup>
-          {simpleView ? null : (
+          {simpleNavigation ? null : (
             <Sidebar.RailItem
               asChild
               label="Automations"
@@ -398,7 +398,7 @@ function RepoRailView({
             </TooltipTrigger>
             <TooltipContent side="right" className="flex items-center gap-2">
               Search
-              {simpleView ? null : <ShortcutKbd id="openSearch" />}
+              {simpleNavigation ? null : <ShortcutKbd id="openSearch" />}
             </TooltipContent>
           </Tooltip>
           <ClerkSidebarAccountMenu
@@ -416,7 +416,7 @@ function RepoRailView({
           </ClerkSidebarAccountMenu>
           <RailSettingsMenu
             href={
-              simpleView || settingsApp === undefined
+              simpleNavigation || settingsApp === undefined
                 ? undefined
                 : appSettingsHref(settingsApp)
             }

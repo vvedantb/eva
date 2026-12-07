@@ -44,7 +44,7 @@ interface BuildSandboxPaletteCommandsArgs {
   onTabChange: (tab: string) => void;
   onNewPreview?: () => void;
   newPreviewDisabled: boolean;
-  simpleView?: boolean;
+  simpleSandboxTabs?: boolean;
   showRailLabels: boolean;
   onToggleRailLabels: () => void;
 }
@@ -67,7 +67,7 @@ export function buildSandboxPaletteCommands({
   onTabChange,
   onNewPreview,
   newPreviewDisabled,
-  simpleView = false,
+  simpleSandboxTabs = false,
   showRailLabels,
   onToggleRailLabels,
 }: BuildSandboxPaletteCommandsArgs): SandboxPaletteCommand[] {
@@ -169,7 +169,7 @@ export function buildSandboxPaletteCommands({
     run: onToggleRailLabels,
   });
 
-  if (!simpleView && onNewPreview) {
+  if (!simpleSandboxTabs && onNewPreview) {
     commands.push({
       id: "new-preview",
       label: "New Preview",
@@ -194,7 +194,7 @@ export function buildSandboxPaletteCommands({
     });
   }
 
-  if (!simpleView) {
+  if (!simpleSandboxTabs) {
     commands.push(
       {
         id: "toggle-terminal-panel",

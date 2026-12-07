@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { api } from "@eva/backend";
 import { projectSandboxDisplayStatus, repoDisplayLabel, showsSandboxStatusDot } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
@@ -24,7 +25,6 @@ import { FoldBandHeader, FoldFooter, FoldHeader } from "@/ui/FoldHeader";
 import { displayTitle } from "@/ui/format";
 import { LIST_WINDOW } from "@/ui/listWindow";
 import { RepoLogo } from "@/ui/RepoLogo";
-import { useSimpleView } from "@/chat/ComposerFooter";
 import { RowStatus } from "@/ui/RowStatus";
 import { useScheme } from "@/ui/theme";
 
@@ -67,7 +67,7 @@ export function ProjectsAppList({
 }) {
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const [closed, toggleClosed] = closedProjectGroups.useSet("all");
   const [finishedOpen, setFinishedOpen] = useState(false);
   const appById = new Map<string, App>(apps.map((app) => [app._id, app]));
@@ -123,7 +123,7 @@ export function ProjectsAppList({
             leading={
               section.kind !== "app" && mark === undefined ? (
                 <RepoLogo logoUrl={item.repo.logoUrl} size={14} />
-              ) : mark === undefined && !showsSandboxStatusDot(sandbox, simpleView) ? null : (
+              ) : mark === undefined && !showsSandboxStatusDot(sandbox, simpleSandboxControls) ? null : (
                 <RowStatus awaitingAnswer={mark === "awaiting_answer"} working={mark === "running"} tone={sandbox === "active" ? "active" : "cancelled"} />
               )
             }

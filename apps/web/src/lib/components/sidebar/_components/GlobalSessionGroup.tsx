@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { api } from "@eva/backend";
@@ -23,7 +24,6 @@ import {
   type SessionListMode,
   type SessionSortOrder,
 } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 import { isSessionSidebarActive } from "@/routes/_repo/$owner/$repo/sessions/_utils/sessionReadOnly";
 
@@ -88,13 +88,13 @@ export function GlobalSessionGroup({
     selectedId: selectedSessionId,
     limit: sessionPreviewCount,
   });
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   const runningCount =
     sourceSessions?.filter(
       (s) => s.status === "active" && isSessionSidebarActive(s),
     ).length ?? 0;
   const runningLabel =
-    listMode === "active" && !simpleView ? countLabel(runningCount) : null;
+    listMode === "active" && !simpleNavigation ? countLabel(runningCount) : null;
   const hasNoResults = !isLoading && sortedSessions.length === 0;
 
   return (

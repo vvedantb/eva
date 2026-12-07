@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { Id } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { useNavigate, useParams } from "@tanstack/react-router";
@@ -11,8 +12,7 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandboxTabRedirect";
 import {
   useIsHiddenSandboxTab,
-  useSimpleView,
-} from "@/lib/hooks/useSimpleView";
+} from "@/lib/hooks/simpleViewHidden";
 
 /**
  * Where a quick task's surfaces live. A quick task opens at its session's
@@ -73,7 +73,7 @@ export function QuickTaskTaskPageContent({
 }: QuickTaskTaskPageContentProps) {
   const navigate = useNavigate();
   const { basePath } = useRepo();
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const isHiddenTab = useIsHiddenSandboxTab();
   const params = useParams({ strict: false });
   const pathSegment =
@@ -113,7 +113,7 @@ export function QuickTaskTaskPageContent({
             });
           },
           onViewDiff: (repoRelativePath?: string) => {
-            if (simpleView) return;
+            if (simpleSandboxTabs) return;
             void navigate({
               to: toInternalRepoHref(paths.sandbox("review")),
               search: (prev) => ({

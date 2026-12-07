@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useState, useEffect } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useChatTurnOpen } from "@/lib/components/chat/useChatTurnOpen";
@@ -20,7 +21,6 @@ import {
 import { useProjectSandbox } from "@/lib/components/projects/useProjectSandbox";
 import { useAgentBrowsingAutoSwitch } from "@/lib/components/sandbox/useSandboxLifecycle";
 import { useSandboxRailWidthPx } from "@/lib/components/sandbox/useSandboxRailLabels";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { ProjectBreadcrumb } from "./_components/ProjectBreadcrumb";
 import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
 import type { EntityResolveStatus } from "@/lib/numId";
@@ -53,7 +53,7 @@ export function ProjectDetailClient({
 }) {
   const navigate = useNavigate();
   const { basePath, repo } = useRepo();
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const sandboxRailWidthPx = useSandboxRailWidthPx();
 
   const project = useQuery(api.projects.get, { id: projectId });
@@ -127,7 +127,7 @@ export function ProjectDetailClient({
         : { kind: "eva" };
 
   const openFile = (path: string) => {
-    if (simpleView) return;
+    if (simpleSandboxTabs) return;
     if (!projectPathSegment) return;
     void navigate({
       to: toInternalRepoHref(
@@ -138,7 +138,7 @@ export function ProjectDetailClient({
   };
 
   const openDiffs = (repoRelativePath?: string) => {
-    if (simpleView) return;
+    if (simpleSandboxTabs) return;
     if (!projectPathSegment) return;
     void navigate({
       to: toInternalRepoHref(

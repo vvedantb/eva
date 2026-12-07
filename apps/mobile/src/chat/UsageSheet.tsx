@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
@@ -29,7 +30,7 @@ import { useAction, useQuery } from "convex/react";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
-import { FooterSheet, useSimpleView } from "@/chat/ComposerFooter";
+import { FooterSheet } from "@/chat/ComposerFooter";
 import type { Chat } from "@/chat/useChatModelPick";
 import { useNow } from "@/ui/clock";
 import { useScheme } from "@/ui/theme";
@@ -93,15 +94,15 @@ function useRefreshPlanUsage() {
  */
 export function UsageButton({ chat }: { chat: Chat }) {
   const theme = EVA_THEME[useScheme()];
-  const simpleView = useSimpleView();
-  const usage = useChatUsage(chat, simpleView);
+  const hideUsageDetails = useSimpleViewPart("usageDetails");
+  const usage = useChatUsage(chat, hideUsageDetails);
   const [open, setOpen] = useState(false);
   const { refreshing, refresh } = useRefreshPlanUsage();
   const openSheet = async () => {
     setOpen(true);
     await refresh();
   };
-  if (simpleView) return null;
+  if (hideUsageDetails) return null;
   const ratio = usage ? contextUsedRatio(usage.usedTokens, usage.maxTokens) : 0;
   const color = ratio > CONTEXT_OVERLOAD_RATIO ? theme.destructive : theme.mutedForeground;
   const label = usage && usage.maxTokens !== null ? percent(ratio) : "—";
@@ -191,13 +192,13 @@ function UsageSheet({
  */
 export function PlanUsageRow() {
   const theme = EVA_THEME[useScheme()];
-  const simpleView = useSimpleView();
+  const hideUsageDetails = useSimpleViewPart("usageDetails");
   const toneColor = useToneColor();
   const now = useNow(60_000);
-  const entries = useQuery(api.usageLimits.getForViewer, simpleView ? "skip" : { now });
+  const entries = useQuery(api.usageLimits.getForViewer, hideUsageDetails ? "skip" : { now });
   const [open, setOpen] = useState(false);
   const { refreshing, refresh } = useRefreshPlanUsage();
-  if (simpleView || entries === undefined || entries.length === 0) return null;
+  if (hideUsageDetails || entries === undefined || entries.length === 0) return null;
   const summary = chipSummary(snapshotsOf(entries), now) ?? { label: "—", utilization: 0, tone: "neutral" };
   const colors = toneColor(summary.tone);
   return (

@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   api,
   getAIModelProvider,
@@ -24,7 +25,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { FunctionReturnType } from "convex/server";
 import { AttachButton } from "@/chat/AttachButton";
 import { BaseBranchChip } from "@/chat/BranchChips";
-import { useSimpleView } from "@/chat/ComposerFooter";
 import { useAttachments } from "@/chat/useAttachments";
 import { ModelChip } from "@/chat/ModelChip";
 import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
@@ -103,7 +103,7 @@ function NewQuickTaskForm({
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
   const insets = useSafeAreaInsets();
-  const simpleView = useSimpleView();
+  const simpleModelPicker = useSimpleViewPart("modelPicker");
   const [picked, setPicked] = useState<Id<"githubRepos">>(initialRepo._id);
   const repo = repos.find((candidate) => candidate._id === picked) ?? initialRepo;
   const repoArgs = { repoId: repo._id };
@@ -253,7 +253,7 @@ function NewQuickTaskForm({
             <AttachButton attachments={attachments} />
             <PriorityChip value={priority} onChange={setPriority} />
             <ReviewerChip users={users} value={assignedTo} onChange={setAssignedTo} />
-            {simpleView ? null : (
+            {simpleModelPicker ? null : (
               <OptionPillFrame>
                 <ModelChip
                   repoId={repo._id}

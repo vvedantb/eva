@@ -1,4 +1,5 @@
 import { api, type Id } from "@eva/backend";
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { tokenizedToDisplayText } from "@eva/shared/mentionText";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconBookmark, IconBookmarkPlus, IconFileText, IconX } from "@tabler/icons-react-native";
@@ -99,14 +100,14 @@ export function ComposerFooter({
   model?: ReactNode;
 }) {
   const theme = EVA_THEME[useScheme()];
-  const simpleView = useSimpleView();
+  const simpleModelPicker = useSimpleViewPart("modelPicker");
   const entries = useQuery(api.promptStash.listForRepo, repoId ? { repoId } : "skip") ?? [];
   const hasDraft = composer.text.trim() !== "" || attachments.items.length > 0;
   const stash =
     repoId && (entries.length > 0 || hasDraft) ? (
       <StashChip repoId={repoId} entries={entries} composer={composer} attachments={attachments} />
     ) : null;
-  const modelChip = simpleView ? null : model;
+  const modelChip = simpleModelPicker ? null : model;
   if (!leading && !status && !stash && !modelChip) return null;
   return (
     <View
@@ -127,10 +128,6 @@ export function ComposerFooter({
 
 const LEADING_MIN_WIDTH =
   2 * PROMPT_INPUT_CHIP.paddingX + PROMPT_INPUT_CHIP.iconSize + 2 * PROMPT_INPUT_CHIP.gap + PROMPT_INPUT_CHIP.chevronSize;
-
-export function useSimpleView(): boolean {
-  return useQuery(api.auth.getExperimentalFlags, {})?.simpleView === true;
-}
 
 /**
  * A footer chip's bottom sheet: the title, then `children` in a scroll view

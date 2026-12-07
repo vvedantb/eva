@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { IconGitBranch } from "@tabler/icons-react";
 import {
   cn,
@@ -6,7 +7,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@vvedantb/ui";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 interface SandboxBranchChipProps {
   branch: string | undefined;
@@ -24,8 +24,8 @@ export function SandboxBranchChip({
   isSandboxActive,
   intendedBranch,
 }: SandboxBranchChipProps) {
-  const simpleView = useSimpleView();
-  if (simpleView || !isSandboxActive || !branch) return null;
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
+  if (simpleSandboxControls || !isSandboxActive || !branch) return null;
 
   const isMismatched =
     intendedBranch !== undefined && intendedBranch !== branch;
