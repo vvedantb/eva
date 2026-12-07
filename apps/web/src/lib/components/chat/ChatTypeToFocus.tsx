@@ -16,7 +16,7 @@ interface ChatTypeToFocusProps {
  * "hello" from a cold view yields "hello" in the input rather than losing the
  * leading characters. Mirrors the type-to-search behaviour in Slack / Linear.
  *
- * Rendered as a child of `PromptInputProvider` (alongside ChatTypingLayer /
+ * Rendered as a child of `PromptInputProvider` (alongside PromptInputTypingBridge /
  * ChatDraftSync) so it can drive the shared text-input controller. It only
  * mounts when the composer itself is rendered, which naturally excludes the
  * archived / pending-question / draft-loading states.

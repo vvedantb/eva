@@ -46,7 +46,6 @@ import {
 import { SystemAlertMessage } from "@/lib/components/SystemAlertMessage";
 import { UserMessageAttachments } from "@/lib/components/chat/imageAttachments";
 import { EvaIcon } from "@/lib/components/EvaIcon";
-import { BotTypingLine } from "@/lib/components/chat/TypingIndicator";
 import {
   IconGitFork,
   IconMessages,
@@ -62,7 +61,6 @@ import type {
   ChatRepo,
 } from "@/lib/components/chat/chatBodyUtils";
 import {
-  BUBBLE_CHAT_NAME,
   collectQuestionSteps,
   getAssistantTurnState,
   stripErrorPrefix,
@@ -735,10 +733,7 @@ function AssistantTurnContent({
       }
     >
       {isStreamingPlaceholder && bubble ? (
-        <>
-          <BotTypingLine name={BUBBLE_CHAT_NAME[bubble]} />
-          <AssistantQuestionCards steps={streamingQuestionSteps} />
-        </>
+        <AssistantQuestionCards steps={streamingQuestionSteps} />
       ) : isStreamingPlaceholder ? (
         <>
           <StreamingActivityDisplay
