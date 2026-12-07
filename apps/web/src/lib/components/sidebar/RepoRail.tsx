@@ -1,4 +1,6 @@
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
+import { sessionsRailHref } from "@/lib/components/sidebar/sessionsBoardPath";
+import { useSessionsRailView } from "@/lib/components/sidebar/useSessionsRailView";
 import { Fragment } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -159,6 +161,7 @@ function RepoRailView({
 }: RepoRailViewProps) {
   const { setSessionsNavMode } = useSidebar();
   const sessionsUseTabs = useChromeSessionTabsActive("/sessions");
+  const [sessionsRailView] = useSessionsRailView();
   const { openSearch } = useSearch();
   const { theme, appearance, setTheme } = useThemeMode();
   const simpleView = useSimpleView();
@@ -230,7 +233,7 @@ function RepoRailView({
       peek={!sessionsUseTabs}
     >
       <Link
-        to="/sessions"
+        to={sessionsRailHref(sessionsRailView)}
         onClick={() => {
           setSessionsNavMode("global");
           onNavigate();

@@ -46,6 +46,7 @@ import {
 import { QuickTasksBulkModals } from "@/routes/_repo/$owner/$repo/quick-tasks/_components/QuickTasksBulkModals";
 import {
   QUICK_TASK_VIEWS,
+  type QuickTaskView,
   useQuickTaskColumns,
   useQuickTaskFilters,
   useQuickTaskTodoDrafts,
@@ -72,7 +73,20 @@ function AppScope({ app, children }: { app: RepoWithLogo; children: ReactNode })
  * Task pages stay at `/owner/repo/quick-tasks/<n>`. Bulk actions and Linear
  * import act on one app, so they show once an app is picked.
  */
-export function QuickTasksAllClient() {
+interface QuickTasksAllClientProps {
+  /** The page title: "Quick Tasks", or "Board" under Sessions. */
+  title?: string;
+  /** Kanban or list, owned by the caller (the Board saves it per device); else the `view` URL param. */
+  layout?: {
+    view: QuickTaskView;
+    onViewChange: (view: QuickTaskView) => void;
+  };
+}
+
+export function QuickTasksAllClient({
+  title = "Quick Tasks",
+  layout,
+}: QuickTasksAllClientProps = {}) {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);
   const repoIds = appFilter.apps?.map((app) => app._id);
@@ -108,7 +122,8 @@ export function QuickTasksAllClient() {
     repos?.[0];
   const selection = useListSelection((tasks ?? []).map((task) => task._id));
   const [filters, setParams] = useQuickTaskFilters();
-  const { q, view, user } = filters;
+  const { q, user } = filters;
+  const view = layout?.view ?? filters.view;
 
   const allTags = [
     ...new Set<string>([
@@ -178,7 +193,7 @@ export function QuickTasksAllClient() {
   return (
     <>
       <PageWrapper
-        title="Quick Tasks"
+        title={title}
         fillHeight
         layout="flush"
         headerRight={
@@ -191,7 +206,9 @@ export function QuickTasksAllClient() {
               />
             }
             view={view}
-            onViewChange={(v: "kanban" | "list") => setParams({ view: v })}
+            onViewChange={(v: QuickTaskView) =>
+              layout ? layout.onViewChange(v) : setParams({ view: v })
+            }
             searchQuery={q}
             onSearchChange={(v) => setParams({ q: v ?? "" })}
             hasQuickTasks={hasAnyTasks}

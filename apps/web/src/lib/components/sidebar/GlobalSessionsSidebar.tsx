@@ -7,6 +7,7 @@ import { CenteredSpinner, useRequestConfirm, TabsTransition } from "@vvedantb/ui
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
 import { LinkedSessionGroupSection } from "@/lib/components/sidebar/_components/LinkedSessionGroupSection";
 import { ListModeTabs } from "@/lib/components/ListModeTabs";
+import { SessionsRailViewTabs } from "@/lib/components/sidebar/_components/SessionsRailViewTabs";
 import type { SessionListMode } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
 import {
   filterSessionsStartedBy,
@@ -125,7 +126,8 @@ export function GlobalSessionsSidebar({
   return (
     <>
       <div className="flex-1 px-0 pb-1">
-        <div className="flex w-full items-center pb-2 pt-1">
+        <div className="flex w-full flex-col gap-2 pb-2 pt-1">
+          <SessionsRailViewTabs pathname={pathname} onNavigate={onNavigate} />
           <ListModeTabs mode={listMode} onChange={setListMode} />
         </div>
         <div>
