@@ -30,8 +30,6 @@ import {
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
-  IconArchive,
-  IconArchiveOff,
   IconClipboard,
   IconCopy,
   IconExternalLink,
@@ -39,6 +37,7 @@ import {
   IconLink,
   IconPencil,
   IconSparkles,
+  IconTrash,
   IconUserPlus,
 } from "@tabler/icons-react";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
@@ -72,7 +71,6 @@ export interface ProjectCardMenuItemsProps {
   onRenameRequest?: () => void;
   archived?: boolean;
   onArchive: () => void;
-  onUnarchive: () => void;
 }
 
 export function ProjectCardMenuItems({
@@ -92,7 +90,6 @@ export function ProjectCardMenuItems({
   onRenameRequest,
   archived = false,
   onArchive,
-  onUnarchive,
 }: ProjectCardMenuItemsProps) {
   const prs = useOwnerPullRequests({ kind: "project", projectId });
   const regenerateTitle = useAction(api.textGen.regenerateProjectTitle);
@@ -256,13 +253,6 @@ export function ProjectCardMenuItems({
             </Sub>
           </Fragment>
         );
-      case "unarchive":
-        return (
-          <Item key={action} onSelect={onUnarchive}>
-            <IconArchiveOff size={iconSize} />
-            {labels.unarchive}
-          </Item>
-        );
       case "archive":
         return (
           <Item
@@ -270,7 +260,7 @@ export function ProjectCardMenuItems({
             onSelect={onArchive}
             title={skipConfirmTitle(labels.archive)}
           >
-            <IconArchive size={iconSize} />
+            <IconTrash size={iconSize} />
             {labels.archive}
             <ConfirmSkipHint />
           </Item>

@@ -84,7 +84,6 @@ export function GlobalProjectsSidebar({
     sectionSegment: "/projects",
     repos,
   });
-  const [finishedOpen, setFinishedOpen] = useState(false);
   const [grouping] = useProjectsGrouping();
 
   return (
@@ -122,18 +121,6 @@ export function GlobalProjectsSidebar({
               setGroupOpen={setGroupOpen}
             />
           )}
-          <RepoSectionGroup
-            repos={[]}
-            label="Finished"
-            open={finishedOpen}
-            onOpenChange={setFinishedOpen}
-          >
-            <FinishedProjects
-              repos={repos}
-              pathname={pathname}
-              onNavigate={onNavigate}
-            />
-          </RepoSectionGroup>
         </div>
       )}
     </div>
@@ -367,54 +354,6 @@ function ProjectsStageGroups({
       </RepoSectionGroup>
     );
   });
-}
-
-function FinishedProjects({
-  repos,
-  pathname,
-  onNavigate,
-}: SidebarNavProps & { repos: RepoWithLogo[] }) {
-  const archived = usePerAppRows<ProjectRow>(
-    api.projects.listArchived,
-    "archived-projects",
-    repos.map((repo) => repo._id),
-  );
-  if (archived === undefined) {
-    return (
-      <div className="flex items-center justify-center py-3">
-        <Spinner size="sm" />
-      </div>
-    );
-  }
-  const repoById = new Map(repos.map((repo) => [repo._id, repo]));
-  const rows = archived
-    .flatMap((project) => {
-      const repo = repoById.get(project.repoId);
-      return repo ? [{ project, repo }] : [];
-    })
-    .sort((a, b) => (b.project.archivedAt ?? 0) - (a.project.archivedAt ?? 0));
-  if (rows.length === 0) {
-    return (
-      <p className="px-2.5 py-3 text-center text-xs font-medium text-foreground">
-        No finished projects
-      </p>
-    );
-  }
-  return (
-    <SharedLayoutNav layoutId="projects-nav-finished" className="space-y-1">
-      {rows.map(({ project, repo }, index) => (
-        <ListEnter key={project._id} index={index} fast>
-          <SidebarProjectRow
-            project={project}
-            repo={repo}
-            pathname={pathname}
-            onNavigate={onNavigate}
-            leading={<AppLeading repo={repo} />}
-          />
-        </ListEnter>
-      ))}
-    </SharedLayoutNav>
-  );
 }
 
 function projectHref(repo: RepoWithLogo, project: ProjectRow): string | null {
