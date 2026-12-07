@@ -3,6 +3,8 @@ export type ChatUserAttribution<TUserId extends string = string> = {
   role: string;
   userId?: TUserId;
   isSystemAlert?: boolean;
+  /** Set on coordinator ↔ task messages: Eva sent them, not the stored user. */
+  coordinatorLink?: { direction: string };
 };
 
 /** Teammate user turn (not yours). Missing ids → treat as own to avoid layout flash. */
@@ -12,6 +14,7 @@ export function isOtherUserChatMessage(
 ): boolean {
   return (
     !message.isSystemAlert &&
+    message.coordinatorLink === undefined &&
     message.role === "user" &&
     message.userId !== undefined &&
     currentUserId !== undefined &&

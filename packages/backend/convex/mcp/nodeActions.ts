@@ -39,6 +39,7 @@ import {
 } from "./orchestratorDelivery";
 import {
   chatEntityKindValidator,
+  coordinatorTaskArgValidator,
   prStateValidator,
   type ChatEntityKind,
 } from "../validators";
@@ -1070,6 +1071,7 @@ export const orchestratorSendMessage = internalAction({
     excludeChatId: v.optional(v.string()),
     aveThreadId: v.optional(v.string()),
     sentViaOrchestrator: v.boolean(),
+    coordinatorTask: v.optional(coordinatorTaskArgValidator),
     account: v.optional(v.string()),
   },
   returns: v.object({
@@ -1091,6 +1093,7 @@ export const orchestratorSendMessage = internalAction({
       excludeChatId,
       aveThreadId,
       sentViaOrchestrator,
+      coordinatorTask,
       account,
     },
   ): Promise<{
@@ -1133,6 +1136,7 @@ export const orchestratorSendMessage = internalAction({
         model: sendModel,
         providerAccountId: resolvedAccount.providerAccountId ?? undefined,
         sentViaOrchestrator,
+        coordinatorTask,
       },
     );
 

@@ -73,6 +73,7 @@ import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import { MessageToolbar } from "@/lib/components/chat/_components/MessageToolbar";
+import { CoordinatorMessageLine } from "@/lib/components/chat/CoordinatorMessageLine";
 
 const EVA_ICON = <EvaIcon />;
 
@@ -318,6 +319,9 @@ export const ChatMessage = memo(function ChatMessage({
               />
             )}
           </AIMessage>
+          {message.role === "user" && message.coordinatorLink ? (
+            <CoordinatorMessageLine link={message.coordinatorLink} />
+          ) : null}
           {underLine ? (
             <div
               className={cn(
@@ -413,7 +417,7 @@ function UserTurn({
   const sentViaMcp = message.sentViaOrchestrator === true;
   const orchestratorTag = isOrchestratorNotification
     ? "agent update"
-    : sentViaMcp
+    : sentViaMcp && message.coordinatorLink === undefined
       ? "via MCP"
       : undefined;
 
