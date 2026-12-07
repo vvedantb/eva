@@ -44,6 +44,8 @@ export async function listProjectTasks(
 export interface ProjectFactsContext {
   project: Doc<"projects">;
   now: number;
+  /** The coordinator chat has a turn open (or its sandbox starts or stops). */
+  coordinatorBusy: boolean;
   coordinatorIdleSince?: number;
 }
 
@@ -61,6 +63,7 @@ export async function loadProjectFactsContext(
   return {
     project,
     now,
+    coordinatorBusy: busy,
     coordinatorIdleSince: busy ? undefined : session?.lastTurnFinishedAt,
   };
 }

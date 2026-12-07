@@ -195,13 +195,27 @@ export function projectTaskNotesByTask(
 
 /**
  * What the projects list reads for each project (`listStatusesForRepo`):
- * the derived stage and task counts by display status, and how many tasks
- * need a person.
+ * the derived stage and task counts by display status, how many tasks need a
+ * person, and whether an agent runs now (`projectRunning`).
  */
 export interface ProjectListStatus {
   stage: ProjectStage;
   counts: ProjectStatus["counts"];
   needsYouCount: number;
+  running: boolean;
+}
+
+/**
+ * A project row's leading mark in the Projects List (web sidebar, phone
+ * List): the awaiting-answer mark, else the running glyph only while an agent
+ * runs (not while a task merely sits In Progress), else none.
+ */
+export function projectListLeadingMark(
+  project: { isAwaitingAnswer: boolean },
+  status: Pick<ProjectListStatus, "running"> | undefined,
+): "awaiting_answer" | "running" | undefined {
+  if (project.isAwaitingAnswer) return "awaiting_answer";
+  return status?.running === true ? "running" : undefined;
 }
 
 /**
