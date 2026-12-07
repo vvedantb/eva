@@ -2,6 +2,7 @@ import { m } from "motion/react";
 import { IconX } from "@tabler/icons-react";
 import { cn, Button, tokenTransition } from "@vvedantb/ui";
 import { AutomationsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/AutomationsSidebarOptionsMenu";
+import { ProjectsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/ProjectsSidebarOptionsMenu";
 import { SidebarPinButton } from "@/lib/components/sidebar/_components/SidebarPinButton";
 import { SessionsSidebarOptionsMenu } from "@/lib/components/sidebar/_components/SessionsSidebarOptionsMenu";
 import {
@@ -55,6 +56,7 @@ function FlatPanelHeaderContent({
       </span>
       <div className="flex shrink-0 items-center gap-0.5">
         {flags.showGlobalSessionsPanel ? <SessionsSidebarOptionsMenu /> : null}
+        {flags.showGlobalProjectsPanel ? <ProjectsSidebarOptionsMenu /> : null}
         {flags.showGlobalAutomationsPanel ? (
           <AutomationsSidebarOptionsMenu />
         ) : null}
