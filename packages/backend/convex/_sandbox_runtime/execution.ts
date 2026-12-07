@@ -125,7 +125,7 @@ import {
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
 import { createHash, createHmac } from "node:crypto";
 import { chatSystemPrompt } from "../_sessions/prompts";
-import { chatDaemonPrewarmArgsFields } from "../_sessions/daemonTurn";
+import { chatDaemonPrewarmArgsFields } from "../_sessions/daemonPrewarmArgs";
 import { previewActivityHmacMessage } from "./callbackAuth";
 import { resolvePublicConvexSiteUrl } from "../_env/publicConvexUrls";
 import { tryGetEvaBaseUrl } from "../_env/webAppUrl";

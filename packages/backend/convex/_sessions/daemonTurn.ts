@@ -1,29 +1,10 @@
-import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { AIModel, ModelTraitsExecutionArgs } from "../validators";
-import { modelTraitsExecutionFields } from "../_validators/aiModels";
-import {
-  sessionChatPersistenceId,
-  sessionChatPersistenceIdValidator,
-} from "../_sessionChats/helpers";
+import { sessionChatPersistenceId } from "../_sessionChats/helpers";
 import { SESSION_TOOLS } from "./sessionPrompt";
 import { sessionAccountHolder } from "../_projects/projectAccount";
-
-/** Arguments of `prewarmSessionDaemon`. */
-export const chatDaemonPrewarmArgsFields = {
-  sandboxId: v.string(),
-  chatId: v.id("sessionChats"),
-  repoId: v.id("githubRepos"),
-  userId: v.id("users"),
-  model: v.optional(v.string()),
-  ...modelTraitsExecutionFields,
-  allowedTools: v.optional(v.string()),
-  providerAccountId: v.optional(v.id("userProviderAccounts")),
-  credentialOwnerUserId: v.optional(v.id("users")),
-  sessionPersistenceId: v.optional(sessionChatPersistenceIdValidator),
-};
 
 /** The `pendingTurn` a chat's warm daemon claims through claimPendingTurn. */
 export function buildDaemonPendingTurn(turn: {
