@@ -172,6 +172,58 @@ jobs:
         bash scripts/check-clerk-native-api.sh
     secrets: inherit
 
+  # Push deploys of prod Convex. A push that changes no backend path skips the
+  # deploy, and the skip happens in convex-changes so a skipped run never takes
+  # the convex-prod slot. Both apps share this backend: an old APK may lose a
+  # deleted function as soon as this runs (see check-apk-compat above).
+  convex-changes:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: |
+          if git diff --quiet ${{ github.event.before }} ${{ github.sha }} -- \
+            ':(glob)packages/backend/convex/**' \
+            ':(exclude,glob)packages/backend/convex/**/*.test.ts' \
+            ':(glob)packages/backend/callback-src/**' \
+            ':(glob)packages/backend/convex.json' \
+            ':(glob)packages/backend/package.json' \
+            ':(glob)packages/shared/**' \
+            ':(exclude,glob)packages/shared/**/*.test.ts' \
+            ':(exclude,glob)**/*.md'; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Runs after check passes. One deploy at a time; a newer pending run replaces
+  # an older pending one, which is safe because it deploys a later main.
+  deploy-convex:
+    needs: [check, convex-changes]
+    if: needs.convex-changes.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: convex-prod
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @eva/backend...
+      - name: Deploy prod Convex
+        working-directory: packages/backend
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: pnpm exec convex deploy -y
+
   # Wake the Grok automerge bot. This used to be a separate workflow
   # (grok-automerge-ready.yml) that started its own run on every pull_request
   # synchronize / ready_for_review. It lives here now so no second run starts.
