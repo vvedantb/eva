@@ -2,6 +2,7 @@ import { api, findUsageLimitHold, getAIModelProvider, isHeldByUsageLimit, normal
 import { groupChatFeedback } from "@eva/shared/chatFeedback";
 import { findNewMessageIds, useChatReadState, useChatRecap } from "@eva/shared/chatReadState";
 import { findDayBoundaryIds } from "@eva/shared/dayLabel";
+import { findSystemLineGroups, type SystemLineGroup } from "@eva/shared/coordinatorExchange";
 import { sendsInstantly } from "@eva/shared/instantSend";
 import {
   buildPrecedingUserTurns,
@@ -28,7 +29,6 @@ import {
   visibleChatMessages,
   findBubbleGroups,
   isSystemSentMessage,
-  systemMessageLabel,
   BUBBLE_CHAT_NAME,
   EVA_MENTION_ITEM,
   archiveCopy,
@@ -77,8 +77,7 @@ import { formatDuration } from "@eva/shared/duration";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
-import { CoordinatorMessageLine } from "@/chat/CoordinatorMessageLine";
-import { SentMessageLine } from "@/chat/SystemMessageLine";
+import { SystemLineGroupLine, SystemSentLine } from "@/chat/SystemLineGroupLine";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { EvaReply, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
@@ -242,12 +241,15 @@ export default function ChatScreen() {
   const streamingEntityId = parentId && !threadTurn ? chatStreamingEntityId(parentId) : undefined;
   const dayStarts = findDayBoundaryIds(visible);
   const newBoundaryId = findNewMessageIds(visible, newSinceAt, me ?? undefined)[0];
+  const dividerIds = newBoundaryId === undefined ? dayStarts : new Set([...dayStarts, newBoundaryId]);
   const bubbleGroups = findBubbleGroups(visible, {
     currentUserId: me ?? undefined,
     assistantBubbles: chat.project !== undefined,
-    breaksBefore: newBoundaryId === undefined ? dayStarts : new Set([...dayStarts, newBoundaryId]),
+    breaksBefore: dividerIds,
   });
+  const systemLines = findSystemLineGroups(visible, { breaksBefore: dividerIds });
   const newestFirst = [...visible].reverse();
+  const listRows = newestFirst.filter((message) => !systemLines.hidden.has(message._id));
   const precedingUserTurns = buildPrecedingUserTurns(messages ?? []);
   const questions = pending ? parsePendingQuestion(pending.payload) : null;
   const savedRaw = visible[visible.length - 1]?.pendingQuestion;
@@ -435,12 +437,12 @@ export default function ChatScreen() {
           open={previewCommentsOpen}
           onOpenChange={setPreviewCommentsOpen}
           comments={previewComments}
-          rowIndex={(messageId) => newestFirst.findIndex((message) => message._id === messageId)}
+          rowIndex={(messageId) => listRows.findIndex((message) => message._id === messageId)}
         />
         {findOpen ? (
           <ThreadFindBar
             documents={findDocuments}
-            rowIndex={(messageId) => newestFirst.findIndex((message) => message._id === messageId)}
+            rowIndex={(messageId) => listRows.findIndex((message) => message._id === messageId)}
             onActiveChange={(activeId) => setFind({ target, activeId })}
             onClose={() => {
               transcript.reachSearch("");
@@ -453,7 +455,7 @@ export default function ChatScreen() {
         <ConversationList
           inverted
           onViewableItemsChanged={seenRows.onViewableItemsChanged}
-          data={newestFirst}
+          data={listRows}
           keyExtractor={(message) => message._id}
           contentContainerClassName="px-0"
           ItemSeparatorComponent={MessageGap}
@@ -509,11 +511,14 @@ export default function ChatScreen() {
           }
           renderItem={({ item: message }) => {
             const fromTeammate = isOtherUserChatMessage(message, me ?? undefined);
+            const systemLineGroup = systemLines.byLastId.get(message._id);
+            const dividerId = systemLineGroup?.messages[0]?._id ?? message._id;
             return (
               <ChatMessageRow
                 message={message}
-                dayStart={dayStarts.has(message._id)}
-                newStart={message._id === newBoundaryId}
+                systemLines={systemLineGroup}
+                dayStart={dayStarts.has(dividerId)}
+                newStart={dividerId === newBoundaryId}
                 findActive={message._id === findActiveId}
                 fromTeammate={fromTeammate}
                 evaBubble={chat.project !== undefined}
@@ -833,6 +838,7 @@ type ChatMessage = FunctionReturnType<typeof api.messages.listByParent>[number] 
 
 function ChatMessageRow({
   message,
+  systemLines,
   dayStart,
   newStart,
   findActive,
@@ -855,6 +861,7 @@ function ChatMessageRow({
   changes,
 }: {
   message: ChatMessage;
+  systemLines: SystemLineGroup<ChatMessage> | undefined;
   dayStart: boolean;
   newStart: boolean;
   findActive: boolean;
@@ -888,16 +895,12 @@ function ChatMessageRow({
     );
   }
   if (isSystemSentMessage(message)) {
-    const link = message.coordinatorLink;
+    const firstRow = systemLines?.messages[0] ?? message;
     return (
       <View className={`gap-3 ${THREAD_INSET}`} style={findBand}>
-        {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
+        {dayStart ? <DayDivider timestamp={firstRow.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
-        {link ? (
-          <CoordinatorMessageLine link={link} />
-        ) : (
-          <SentMessageLine label={systemMessageLabel(message)} content={message.content} />
-        )}
+        {systemLines ? <SystemLineGroupLine group={systemLines} /> : <SystemSentLine message={message} />}
         {after}
       </View>
     );

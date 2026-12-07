@@ -3,6 +3,7 @@ export type SystemSender =
   | { kind: "ave" }
   | { kind: "agent"; name: string }
   | { kind: "prCheck" }
+  | { kind: "projectUpdate" }
   | { kind: "automation"; name: string };
 
 /** The fields of a chat message that say who sent it. */
@@ -38,6 +39,7 @@ export function systemMessageLabel(
   if (sender?.kind === "ave") return `Message from ${BUBBLE_CHAT_NAME.ave}`;
   if (sender?.kind === "agent") return `Message from ${sender.name}`;
   if (sender?.kind === "prCheck") return "PR check update";
+  if (sender?.kind === "projectUpdate") return PROJECT_UPDATE_LABEL;
   if (sender?.kind === "automation") return `Automation: ${sender.name}`;
   return message.orchestratorNotification === true
     ? "Agent update"
@@ -45,6 +47,9 @@ export function systemMessageLabel(
 }
 
 export const VIEW_MESSAGE_LABEL = "View message";
+
+/** The coordinator's automatic wake-up turn ("[project-update] …"). */
+export const PROJECT_UPDATE_LABEL = "Project update";
 
 /** Teammate user turn (not yours). Missing ids → treat as own to avoid layout flash. */
 export function isOtherUserChatMessage(

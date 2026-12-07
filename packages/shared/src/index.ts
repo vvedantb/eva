@@ -159,6 +159,7 @@ export {
   isOtherUserChatMessage,
   isSystemSentMessage,
   otherUserIdsInChat,
+  PROJECT_UPDATE_LABEL,
   systemMessageLabel,
   VIEW_MESSAGE_LABEL,
   type BubbleChat,

@@ -853,6 +853,7 @@ export async function queueSystemChatMessage(
     displayContent?: string;
     settings: TurnSettings;
     sentViaOrchestrator?: boolean;
+    systemSender?: SystemSender;
   },
 ): Promise<void> {
   await enqueueChatMessage(ctx, {

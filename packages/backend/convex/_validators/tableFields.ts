@@ -318,11 +318,22 @@ export const coordinatorLinkValidator = v.object({
   direction: v.union(v.literal("to_task"), v.literal("to_coordinator")),
 });
 
+/**
+ * The copy, in the coordinator's own chat, of a message it sent to one task
+ * (`send_chat_message`). It shows on the "Messaged" line; the task gets the
+ * message itself as a `coordinatorLink` row.
+ */
+export const sentToTaskValidator = v.object({
+  projectId: v.id("projects"),
+  taskId: v.id("agentTasks"),
+});
+
 /** Who sent a message no person typed; the chat names it on the system line. */
 export const systemSenderValidator = v.union(
   v.object({ kind: v.literal("ave") }),
   v.object({ kind: v.literal("agent"), name: v.string() }),
   v.object({ kind: v.literal("prCheck") }),
+  v.object({ kind: v.literal("projectUpdate") }),
   v.object({ kind: v.literal("automation"), name: v.string() }),
 );
 export type SystemSender = Infer<typeof systemSenderValidator>;
@@ -1027,6 +1038,7 @@ export const messageFields = {
   sentViaOrchestrator: v.optional(v.boolean()),
   systemSender: v.optional(systemSenderValidator),
   coordinatorLink: v.optional(coordinatorLinkValidator),
+  sentToTask: v.optional(sentToTaskValidator),
   orchestratorNotification: v.optional(v.boolean()),
   beforeSha: v.optional(v.string()),
   afterSha: v.optional(v.string()),
