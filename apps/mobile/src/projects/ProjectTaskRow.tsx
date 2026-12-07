@@ -11,7 +11,8 @@ import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
-import { Linking, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { taskDisplayStatusAppearance } from "@/projects/phaseAppearance";
 import type { ProjectTaskListRow } from "@/projects/useProjectStatus";
 import { META_TEXT } from "@/quickTasks/QuickTaskRow";
@@ -126,7 +127,7 @@ export function ProjectTaskPrRow({ pr }: { pr: ProjectPullRequest }) {
       title={title}
       line={projectPullRequestLine(pr)}
       accessibilityLabel={`Open the PR ${title}`}
-      onPress={() => void Linking.openURL(pr.prUrl)}
+      onPress={() => void openExternalUrl(pr.prUrl)}
     />
   );
 }

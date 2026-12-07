@@ -25,7 +25,7 @@ import type { FunctionReturnType } from "convex/server";
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Linking } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { PrCloseDialog, type PrCloseTarget } from "@/reviews/PrCloseDialog";
 import { prStatusAppearance } from "@/reviews/prAppearance";
 import { useScheme } from "@/ui/theme";
@@ -52,7 +52,7 @@ export function useOpenPr() {
     if (prNumber !== undefined && repoId) {
       router.push({ pathname: "/review/[repoId]/[prNumber]", params: { repoId, prNumber: String(prNumber) } });
     } else {
-      void Linking.openURL(prUrl);
+      void openExternalUrl(prUrl);
     }
   };
 }
@@ -207,7 +207,7 @@ function PrActions({
         title="View on GitHub"
         onPress={() => {
           onDone();
-          void Linking.openURL(pr.prUrl);
+          void openExternalUrl(pr.prUrl);
         }}
       />
       <SheetRow

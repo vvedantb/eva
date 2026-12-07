@@ -71,7 +71,8 @@ import type { FunctionReturnType } from "convex/server";
 import * as Clipboard from "expo-clipboard";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AttachButton } from "@/chat/AttachButton";
 import { formatDuration } from "@eva/shared/duration";
@@ -320,7 +321,7 @@ export default function ChatScreen() {
     const turn = turnFor(message);
     return turn ? <TurnChangesChip turn={turn} /> : null;
   };
-  const openWebChat = () => void Linking.openURL(webUrl(chat.webPath));
+  const openWebChat = () => void openExternalUrl(webUrl(chat.webPath));
   const retryFor = (messageId: string) => {
     const prompt = precedingUserTurns.get(messageId);
     if (!canReply || !prompt) return undefined;
