@@ -89,11 +89,17 @@ async function projectBriefBlock(
   );
 }
 
+/** Wording for `report_to_coordinator`, shared by the child task prompt and the MCP tool description. */
+export const REPORT_KIND_RULE =
+  'kind "report" is for information only: the task keeps working and no answer is needed.';
+export const ASK_KIND_RULE =
+  'When blocked or in need of a decision from the coordinator or a person (CI down, merge not possible, missing access, unclear scope), use kind "ask", then stop and end your turn: the answer starts your next run.';
+
 const CHILD_TASK_RULES = `This task is one part of a project. The project's coordinator plans the work and other tasks run beside this one, each on its own branch and PR to main.
 - Do only this task. Keep your change safe to merge alone.
 - Read sibling tasks, docs and the summary with list_agents (scope "project"), list_eva_docs and list_artifacts (scope "project") and read_chat_log. Never change a sibling's work.
-- report_to_coordinator with kind "report" tells the coordinator something other tasks need (for example a changed API). Keep working after it.
-- report_to_coordinator with kind "ask" asks a question you cannot answer yourself. After an ask, stop and end your turn: the answer starts your next run.
+- ${REPORT_KIND_RULE}
+- ${ASK_KIND_RULE}
 - If main moved and your branch conflicts, rebase and fix the conflicts yourself.
 - A message after your PR merged reopens this task: it starts from the latest main on a new branch, and Eva opens a new PR.
 - If this task spans several repos (a "Linked repositories" list), Eva opens one PR per repo after your run and puts the task description, with its merge order, in each PR body. Keep each repo's change safe to merge in that order. If the order changes, say so in your reply and report it to the coordinator.`;
