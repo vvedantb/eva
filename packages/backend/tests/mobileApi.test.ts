@@ -182,13 +182,13 @@ describe("mobile api", () => {
       await t.run(async (ctx) => {
         await ctx.db.patch(ids.sessionId, { prUrl: "https://github.com/vvedantb/eva/pull/1", prState: "merged" });
       });
-      expect(await asUser.query(api.mobile.listChats, {})).toEqual([
+      expect(await asUser.query(api.mobile.listChats, {})).toContainEqual(
         expect.objectContaining({
           sessionId: ids.sessionId,
           prUrl: "https://github.com/vvedantb/eva/pull/1",
           prState: "merged",
         }),
-      ]);
+      );
     },
     TIMEOUT_MS,
   );
@@ -733,12 +733,14 @@ describe("mobile api", () => {
       });
 
       await asUser.mutation(api.sessions.update, { id: ids.sessionId, title: "Fix the sign-in bug" });
-      expect((await asUser.query(api.mobile.listChats, {})).map((r) => r.title)).toEqual(["Fix the sign-in bug"]);
+      expect((await asUser.query(api.mobile.listChats, {})).find((r) => r.sessionId === ids.sessionId)?.title).toBe(
+        "Fix the sign-in bug",
+      );
 
       await asUser.mutation(api.chats.archive, { sessionId: ids.sessionId });
       const archived = await t.run((ctx) => ctx.db.get(ids.sessionId));
       expect(archived).toMatchObject({ archive: { archivedAt: expect.any(Number) }, status: "closed" });
-      expect(await asUser.query(api.mobile.listChats, {})).toEqual([]);
+      expect((await asUser.query(api.mobile.listChats, {})).map((r) => r.sessionId)).not.toContain(ids.sessionId);
       expect((await asUser.query(api.mobile.listChats, { archived: true })).map((r) => r.sessionId)).toContain(
         ids.sessionId,
       );
@@ -748,7 +750,7 @@ describe("mobile api", () => {
       });
 
       await asUser.mutation(api.sessions.unarchive, { id: ids.sessionId });
-      expect((await asUser.query(api.mobile.listChats, {})).map((r) => r.sessionId)).toEqual([ids.sessionId]);
+      expect((await asUser.query(api.mobile.listChats, {})).map((r) => r.sessionId)).toContain(ids.sessionId);
     },
     TIMEOUT_MS,
   );

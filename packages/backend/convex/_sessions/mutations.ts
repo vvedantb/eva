@@ -41,6 +41,7 @@ import {
   getRepoGroupForSession,
 } from "../repoGroups";
 import { insertSessionRepos } from "./repos";
+import { ensureSessionTask, syncSessionTaskTitle } from "./sessionTask";
 import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
@@ -178,6 +179,7 @@ export async function createSession(
   await ctx.db.patch(sessionId, { branchName });
   const created = await ctx.db.get(sessionId);
   if (!created) throw new Error("Session was not created");
+  await ensureSessionTask(ctx, created, "in_progress");
   const mainChat = await ensureMainChat(ctx, created, {
     providerAccountId,
     provider: getAIModelProvider(model),
@@ -322,6 +324,9 @@ export const update = authMutation({
     if (args.title !== undefined) updates.title = args.title;
     if (args.branchName !== undefined) updates.branchName = args.branchName;
     await ctx.db.patch(args.id, updates);
+    if (args.title !== undefined) {
+      await syncSessionTaskTitle(ctx, session, args.title);
+    }
 
     if (args.title !== undefined && args.title !== session.title) {
       const primaryPr = await findPrimaryPullRequest(ctx.db, {

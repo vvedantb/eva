@@ -51,7 +51,7 @@ export function SessionsSidebarOptionsMenu() {
     setSessionSortOrder,
     setSessionPreviewCount,
     setLayout,
-    setOnlyMine,
+    setShowAll,
     setGrouping,
   } = useSessionsSidebarSettings();
 
@@ -144,11 +144,11 @@ export function SessionsSidebarOptionsMenu() {
         </DropdownMenuSub>
 
         <DropdownMenuCheckboxItem
-          checked={settings.onlyMine}
-          onCheckedChange={(checked) => setOnlyMine(checked === true)}
+          checked={settings.showAll}
+          onCheckedChange={(checked) => setShowAll(checked === true)}
           onSelect={(e) => e.preventDefault()}
         >
-          Only my sessions
+          Show all sessions
         </DropdownMenuCheckboxItem>
 
         <DropdownMenuSeparator />

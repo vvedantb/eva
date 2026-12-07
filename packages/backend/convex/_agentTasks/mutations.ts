@@ -37,6 +37,7 @@ import { seedNewTaskChat } from "./taskChatSeed";
 import { cancelTaskRunSchedule } from "./runState";
 import {
   detachOwnedSession,
+  ensureNewTaskSession,
   mirrorOwnerIntoSession,
   retireOwnedSession,
   reviveOwnedSession,
@@ -44,6 +45,7 @@ import {
   taskMoveDetachesSession,
 } from "../_sessions/ownedSession";
 import { isTerminalTaskStatus } from "../_sessions/finishedTaskSession";
+import { moveSessionIntoProject } from "../_sessions/addToProject";
 import { findOwnedSession } from "../_sessions/owner";
 import {
   applyPrLifecycleTransition,
@@ -566,6 +568,7 @@ export const createQuickTasksBatch = authMutation({
         numId,
       });
       await createTaskRunSummary(ctx, taskId, args.repoId);
+      await ensureNewTaskSession(ctx, taskId);
       await ensureSubscribed(ctx, taskId, ctx.userId);
       taskIds.push(taskId);
     }
@@ -581,9 +584,12 @@ export const assignToProject = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    assertProjectNotArchived(
-      await getProjectWithAccess(ctx.db, args.projectId, ctx.userId),
+    const project = await getProjectWithAccess(
+      ctx.db,
+      args.projectId,
+      ctx.userId,
     );
+    assertProjectNotArchived(project);
     if (args.taskIds.length === 0) {
       throw new Error("At least one task is required");
     }
@@ -608,6 +614,15 @@ export const assignToProject = authMutation({
       if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
         throw new Error(`Task ${taskId} not found`);
       await assertTaskNotArchived(ctx.db, task);
+      const session = await findOwnedSession(ctx.db, { kind: "task", taskId });
+      if (session?.owner.kind === "standalone") {
+        await moveSessionIntoProject(ctx, {
+          session,
+          project,
+          creator: session.createdBy ?? session.userId,
+        });
+        continue;
+      }
       moved.push(taskId);
       await ctx.db.patch(taskId, {
         projectId: args.projectId,

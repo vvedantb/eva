@@ -80,12 +80,12 @@ export function GlobalSessionsSidebar({
       (repos ?? []).map((repo) => repo._id),
     ),
   );
-  const currentUserId = useQuery(api.auth.me, settings.onlyMine ? {} : "skip");
+  const currentUserId = useQuery(api.auth.me, settings.showAll ? "skip" : {});
   const visibleSessions = (repoId: RepoRow["_id"]) => {
     const rows = listedSessions(sessionsByRepoId[repoId]);
-    return settings.onlyMine
-      ? filterSessionsStartedBy(rows, currentUserId)
-      : rows;
+    return settings.showAll
+      ? rows
+      : filterSessionsStartedBy(rows, currentUserId);
   };
 
   const orderedEntries =
