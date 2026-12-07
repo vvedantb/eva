@@ -1,9 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Doc, type Id } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { IconUserShare, IconX } from "@tabler/icons-react";
 import {
   Badge,
   Button,
@@ -11,9 +10,6 @@ import {
   PopoverContent,
   PopoverTrigger,
   Textarea,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
 } from "@vvedantb/ui";
 import { getUserDisplayName } from "@eva/shared/taskDetail";
 import { taskReviewActions, taskReviewMark } from "@eva/shared/taskReview";
@@ -57,7 +53,12 @@ export function TaskReviewActions({
   );
 
   return (
-    <div className="flex shrink-0 items-center gap-2">
+    <div className={CHAT_HEADER_ACTIONS_CLASS}>
+      {mark !== undefined ? (
+        <Badge variant="secondary" className="px-2 text-xs font-normal">
+          {mark}
+        </Badge>
+      ) : null}
       {actions.requestReview ? (
         <PersonPicker
           label="Request review"
@@ -86,84 +87,70 @@ export function TaskReviewActions({
           Approve
         </Button>
       ) : null}
-      <div className={CHAT_HEADER_ACTIONS_CLASS}>
-        {mark !== undefined ? (
-          <Badge variant="secondary" className="px-2 text-xs font-normal">
-            {mark}
-          </Badge>
-        ) : null}
-        {actions.requestChanges ? (
-          <Popover open={changesOpen} onOpenChange={setChangesOpen}>
-            <PopoverTrigger asChild>
-              <Button size="sm" variant="ghost">
-                Request changes
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-80 space-y-2">
-              <Textarea
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                placeholder="What should change?"
-                rows={3}
-                autoFocus
-              />
-              <div className="flex justify-end">
-                <Button
-                  size="sm"
-                  disabled={note.trim().length === 0}
-                  onClick={() => {
-                    const sent = note;
-                    setChangesOpen(false);
-                    setNote("");
-                    void catchMutationError(
-                      requestChanges({ id: task._id, note: sent }),
-                      "Couldn't request changes",
-                      "task-request-changes",
-                    );
-                  }}
-                >
-                  Send
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
-        ) : null}
-        {actions.reassign ? (
-          <PersonPicker
-            label="Reassign"
-            icon={<IconUserShare size={16} />}
-            people={candidates}
-            onPick={(reviewerId) =>
-              void catchMutationError(
-                reassignReview({ id: task._id, reviewerId }),
-                "Couldn't reassign the review",
-                "task-reassign-review",
-              )
-            }
-          />
-        ) : null}
-        {actions.cancel ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
+      {actions.requestChanges ? (
+        <Popover open={changesOpen} onOpenChange={setChangesOpen}>
+          <PopoverTrigger asChild>
+            <Button size="sm" variant="ghost">
+              Request changes
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-80 space-y-2">
+            <Textarea
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="What should change?"
+              rows={3}
+              autoFocus
+            />
+            <div className="flex justify-end">
               <Button
                 size="sm"
-                variant="ghost"
-                aria-label="Cancel review"
-                onClick={() =>
+                disabled={note.trim().length === 0}
+                onClick={() => {
+                  const sent = note;
+                  setChangesOpen(false);
+                  setNote("");
                   void catchMutationError(
-                    cancelReview({ id: task._id }),
-                    "Couldn't cancel the review",
-                    "task-cancel-review",
-                  )
-                }
+                    requestChanges({ id: task._id, note: sent }),
+                    "Couldn't request changes",
+                    "task-request-changes",
+                  );
+                }}
               >
-                <IconX size={16} />
+                Send
               </Button>
-            </TooltipTrigger>
-            <TooltipContent>Cancel review</TooltipContent>
-          </Tooltip>
-        ) : null}
-      </div>
+            </div>
+          </PopoverContent>
+        </Popover>
+      ) : null}
+      {actions.reassign ? (
+        <PersonPicker
+          label="Reassign"
+          people={candidates}
+          onPick={(reviewerId) =>
+            void catchMutationError(
+              reassignReview({ id: task._id, reviewerId }),
+              "Couldn't reassign the review",
+              "task-reassign-review",
+            )
+          }
+        />
+      ) : null}
+      {actions.cancel ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() =>
+            void catchMutationError(
+              cancelReview({ id: task._id }),
+              "Couldn't cancel the review",
+              "task-cancel-review",
+            )
+          }
+        >
+          Cancel review
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -171,37 +158,22 @@ export function TaskReviewActions({
 function PersonPicker({
   label,
   primary = false,
-  icon,
   people,
   onPick,
 }: {
   label: string;
   primary?: boolean;
-  icon?: ReactNode;
   people: NonNullable<Users>;
   onPick: (userId: Id<"users">) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      {icon === undefined ? (
-        <PopoverTrigger asChild>
-          <Button size="sm" variant={primary ? "default" : "ghost"}>
-            {label}
-          </Button>
-        </PopoverTrigger>
-      ) : (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <PopoverTrigger asChild>
-              <Button size="sm" variant="ghost" aria-label={label}>
-                {icon}
-              </Button>
-            </PopoverTrigger>
-          </TooltipTrigger>
-          <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-      )}
+      <PopoverTrigger asChild>
+        <Button size="sm" variant={primary ? "default" : "ghost"}>
+          {label}
+        </Button>
+      </PopoverTrigger>
       <PopoverContent
         align="end"
         className="max-h-72 w-60 overflow-y-auto p-1 scrollbar"
