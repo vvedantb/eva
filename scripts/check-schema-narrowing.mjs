@@ -244,6 +244,29 @@ export function historicMigrationExports(names) {
     .join("\n");
 }
 
+/**
+ * Whether the stored schema files or any migration source differ from
+ * `mergeBase`. Nothing else feeds the analysis, so an unchanged set gives the
+ * same result the base branch already passed.
+ */
+function schemaOrMigrationsChanged(mergeBase) {
+  try {
+    git([
+      "diff",
+      "--quiet",
+      mergeBase,
+      "HEAD",
+      "--",
+      ...WATCHED_FILES,
+      ...MIGRATION_SOURCES,
+      MIGRATIONS_DIR,
+    ]);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 function main() {
   const base = resolveBase();
   let mergeBase;
@@ -253,6 +276,13 @@ function main() {
     console.warn(
       `check-schema-narrowing: cannot resolve base "${base}" — skipping.\n` +
         "In CI, check out with fetch-depth: 0 so the base branch is available.",
+    );
+    return 0;
+  }
+
+  if (!schemaOrMigrationsChanged(mergeBase)) {
+    console.log(
+      `check-schema-narrowing: no schema or migration change against ${base}; skipped.`,
     );
     return 0;
   }

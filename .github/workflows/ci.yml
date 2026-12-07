@@ -49,6 +49,9 @@ jobs:
       # take seconds, so typecheck and build are now the long lines.
       parallel: true
       max_parallel: 2
+      # Hard cap for pull requests: the job fails when setup plus Checks takes
+      # over 120 s. Pushes to main run the full test suite and have no cap.
+      budget_seconds: ${{ github.event_name == 'pull_request' && 120 || 0 }}
       # Pull requests run only the tests the diff can reach; pushes to main run
       # everything. The workflow exports VV_TEST_SCOPE and VV_TEST_CHANGED to
       # every command; scripts/test-affected.sh reads VV_TEST_CHANGED. Bun's
@@ -60,6 +63,12 @@ jobs:
         BASE_REF=origin/${{ github.base_ref || 'main' }}
         SCHEMA_NARROWING_BASE=${{ github.event_name == 'push' && github.event.before || '' }}
       commands: |
+        # Installed APKs keep their code: warns (never fails) when this backend
+        # change would break the newest published APK, so the merge can say
+        # what old phones lose. Skips when the backend did not change.
+        # First line on purpose: when it runs it installs a second worktree
+        # (about 20 s), so it starts at once.
+        ./scripts/check-apk-compat.sh
         # tsrs only. `convex codegen` must never run in automation because
         # it uploads to the linked deployment. convex/_generated is checked in,
         # so the convex project resolves without it.
@@ -81,10 +90,6 @@ jobs:
         # One backend for both apps: fails when the phone calls a Convex
         # function the web never calls, unless it is allowed with a reason.
         node scripts/check-shared-backend.mjs
-        # Installed APKs keep their code: warns (never fails) when this backend
-        # change would break the newest published APK, so the merge can say
-        # what old phones lose. Skips when the backend did not change.
-        ./scripts/check-apk-compat.sh
         # Fails on a new React Compiler bailout that is not in the baseline.
         node scripts/compiler-check.mjs
         # Fails on new Tailwind/JSX design-system drift that is not in the baseline.
