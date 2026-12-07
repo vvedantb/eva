@@ -129,7 +129,7 @@ function SessionsSection() {
   const runSwipe = (row: SessionRow) => sessionActions.run(swipeKind, sessionActionTarget(row));
   const repos = useQuery(api.githubRepos.list, {});
   const [settings] = useSessionListSettings();
-  const me = useQuery(api.auth.me, settings.onlyMine ? {} : "skip");
+  const me = useQuery(api.auth.me, settings.showAll ? "skip" : {});
   const results = useQueries(
     sessionListQueries(
       SESSION_LIST_QUERIES[tab],
@@ -146,9 +146,9 @@ function SessionsSection() {
   );
   const draftSessionIds = new Set<string>(Object.values(draftMarks).flatMap(markedSessionIds));
   const visibleSessions = (rows: SessionListItem[] | undefined) =>
-    settings.onlyMine ? filterSessionsStartedBy(rows, me ?? undefined) : rows;
+    settings.showAll ? rows : filterSessionsStartedBy(rows, me ?? undefined);
   const entries =
-    repos === undefined || repos.some((repo) => results[repo._id] === undefined) || (settings.onlyMine && me === undefined)
+    repos === undefined || repos.some((repo) => results[repo._id] === undefined) || (!settings.showAll && me === undefined)
       ? undefined
       : sessionListEntries(
           repos.map((repo) => ({ repo, sessions: visibleSessions(listedSessions(results[repo._id])) })),

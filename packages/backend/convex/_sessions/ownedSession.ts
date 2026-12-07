@@ -102,6 +102,18 @@ export async function ensureWorkSession(
 }
 
 /**
+ * Gives a new quick task its session at once, so it has a session number and
+ * page (`/sessions/N`) before it first runs.
+ */
+export async function ensureNewTaskSession(
+  ctx: MutationCtx,
+  taskId: Id<"agentTasks">,
+): Promise<void> {
+  const task = await ctx.db.get(taskId);
+  if (task) await ensureWorkSession(ctx, { kind: "task", task });
+}
+
+/**
  * A coordinator (project-owned) session that an old phase-based close
  * archived comes back live on use: a project has no closed state (decision
  * 19). `ensureWorkSession` and every chat send call it, until the
@@ -495,7 +507,7 @@ export async function retireOwnedSession(
  * chat are bound to the old repo) retires and stops belonging to the task
  * (soft delete), so the next use creates a fresh session in the new repo.
  * The one place a task move touches its session; called by every move
- * mutation.
+ * mutation. A developer session's record cannot move: its session is the work.
  */
 export async function detachOwnedSession(
   ctx: MutationCtx,
@@ -504,6 +516,9 @@ export async function detachOwnedSession(
   const owner: OwnedSessionOwner = { kind: "task", taskId };
   const session = await findOwnedSession(ctx.db, owner);
   if (!session) return;
+  if (session.owner.kind === "standalone") {
+    throw new Error("A session cannot move to another app.");
+  }
   await retireOwnedSession(ctx, owner);
   await ctx.db.patch(session._id, { deletedAt: Date.now() });
 }

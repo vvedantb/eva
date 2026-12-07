@@ -27,7 +27,7 @@ import { useScheme } from "@/ui/theme";
 export type SessionListSettings = {
   appSortOrder: AppSortOrder;
   sessionSortOrder: SessionSortOrder;
-  onlyMine: boolean;
+  showAll: boolean;
   sessionPreviewCount: number;
   grouping: SessionListGrouping;
 };
@@ -35,7 +35,7 @@ export type SessionListSettings = {
 const DEFAULTS: SessionListSettings = {
   appSortOrder: "updated_at",
   sessionSortOrder: "updated_at",
-  onlyMine: false,
+  showAll: false,
   sessionPreviewCount: DEFAULT_SESSION_PREVIEW_COUNT,
   grouping: "app",
 };
@@ -43,7 +43,7 @@ const DEFAULTS: SessionListSettings = {
 const settingsSchema = z.object({
   appSortOrder: z.enum(APP_SORT_ORDERS).catch(DEFAULTS.appSortOrder),
   sessionSortOrder: z.enum(SESSION_SORT_ORDERS).catch(DEFAULTS.sessionSortOrder),
-  onlyMine: z.boolean().catch(DEFAULTS.onlyMine),
+  showAll: z.boolean().catch(DEFAULTS.showAll),
   sessionPreviewCount: z.number().transform(clampSessionPreviewCount).catch(DEFAULTS.sessionPreviewCount),
   grouping: z.enum(SESSION_LIST_GROUPINGS).catch(DEFAULTS.grouping),
 });
@@ -170,10 +170,10 @@ export function SessionListOptionsButton({ onViewChange }: { onViewChange: (view
             />
             <SheetRow
               icon={IconUser}
-              title="Only my sessions"
+              title="Show all sessions"
               multiple
-              active={settings.onlyMine}
-              onPress={() => update({ onlyMine: !settings.onlyMine })}
+              active={settings.showAll}
+              onPress={() => update({ showAll: !settings.showAll })}
             />
             <MenuDivider />
             <View className="min-h-14 flex-row items-center gap-3 px-4">

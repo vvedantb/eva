@@ -14,14 +14,62 @@ import {
   useSimpleView,
 } from "@/lib/hooks/useSimpleView";
 
+/**
+ * Where a quick task's surfaces live. A quick task opens at its session's
+ * address (Task at `/sessions/N/task`, sandbox tabs at `/sessions/N/<tab>`);
+ * the Quick Tasks list's side pane keeps `/quick-tasks/N` until that page goes.
+ */
+export interface QuickTaskPaths {
+  detail: string;
+  sandbox: (tab: TaskRouteSandboxTab) => string;
+  close: string;
+  hiddenTabRoute?: "/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab";
+}
+
+/** `QuickTaskPaths` for the Quick Tasks list's side pane. */
+export function quickTaskListPaths(
+  basePath: string,
+  segment: string,
+): QuickTaskPaths {
+  const detail = `${basePath}/quick-tasks/${segment}`;
+  return {
+    detail,
+    sandbox: (tab) =>
+      tab === "review"
+        ? `${detail}/sandbox/review/diffs/unified`
+        : `${detail}/sandbox/${tab}`,
+    close: `${basePath}/quick-tasks`,
+    hiddenTabRoute: "/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab",
+  };
+}
+
+/** The `/sessions/N/<segment>` that shows a quick task's Task surface. */
+export const QUICK_TASK_SESSION_DETAIL_SEGMENT = "task";
+
+/** `QuickTaskPaths` for a quick task opened at its session's address. */
+export function quickTaskSessionPaths(
+  basePath: string,
+  sessionNumId: number,
+): QuickTaskPaths {
+  const session = `${basePath}/sessions/${sessionNumId}`;
+  return {
+    detail: `${session}/${QUICK_TASK_SESSION_DETAIL_SEGMENT}`,
+    sandbox: (tab) =>
+      tab === "review" ? `${session}/review/diffs/unified` : `${session}/${tab}`,
+    close: `${basePath}/sessions`,
+  };
+}
+
 interface QuickTaskTaskPageContentProps {
   taskId: Id<"agentTasks">;
   routeState: QuickTaskRouteState;
+  paths?: QuickTaskPaths;
 }
 
 export function QuickTaskTaskPageContent({
   taskId,
   routeState,
+  paths: pathsProp,
 }: QuickTaskTaskPageContentProps) {
   const navigate = useNavigate();
   const { basePath } = useRepo();
@@ -32,9 +80,12 @@ export function QuickTaskTaskPageContent({
     typeof params.numId === "string" ? params.numId : undefined;
 
   const { allTags } = useQuickTaskNav();
+  const paths =
+    pathsProp ??
+    (pathSegment ? quickTaskListPaths(basePath, pathSegment) : undefined);
 
   const routing = (() => {
-    if (!pathSegment) return undefined;
+    if (!paths) return undefined;
 
     if (routeState.surface === "sandbox") {
       const sandboxTab = routeState.sandboxTab;
@@ -43,43 +94,28 @@ export function QuickTaskTaskPageContent({
         quick: {
           sandboxTab,
           onSandboxTabChange: (tab: TaskRouteSandboxTab) => {
-            if (tab === "review") {
-              void navigate({
-                to: toInternalRepoHref(
-                  `${basePath}/quick-tasks/${pathSegment}/sandbox/review/diffs/unified`,
-                ),
-                search: true,
-              });
-              return;
-            }
             void navigate({
-              to: toInternalRepoHref(
-                `${basePath}/quick-tasks/${pathSegment}/sandbox/${tab}`,
-              ),
+              to: toInternalRepoHref(paths.sandbox(tab)),
               search: true,
             });
           },
           onExitSandboxView: () => {
             navigate({
-              to: toInternalRepoHref(`${basePath}/quick-tasks/${pathSegment}`),
+              to: toInternalRepoHref(paths.detail),
               search: (prev) => prev,
             });
           },
           onOpenFile: (path: string) => {
             if (isHiddenTab("files")) return;
             navigate({
-              to: toInternalRepoHref(
-                `${basePath}/quick-tasks/${pathSegment}/sandbox/files`,
-              ),
+              to: toInternalRepoHref(paths.sandbox("files")),
               search: (prev) => ({ ...prev, file: path }),
             });
           },
           onViewDiff: (repoRelativePath?: string) => {
             if (simpleView) return;
             void navigate({
-              to: toInternalRepoHref(
-                `${basePath}/quick-tasks/${pathSegment}/sandbox/review/diffs/unified`,
-              ),
+              to: toInternalRepoHref(paths.sandbox("review")),
               search: (prev) => ({
                 ...prev,
                 ...(repoRelativePath ? { diffFile: repoRelativePath } : {}),
@@ -97,24 +133,13 @@ export function QuickTaskTaskPageContent({
         detailTab,
         onDetailTabChange: (_tab: TaskDetailTab) => {
           navigate({
-            to: toInternalRepoHref(`${basePath}/quick-tasks/${pathSegment}`),
+            to: toInternalRepoHref(paths.detail),
             search: (prev) => prev,
           });
         },
         onOpenSandboxView: (sandboxTab: TaskRouteSandboxTab) => {
-          if (sandboxTab === "review") {
-            void navigate({
-              to: toInternalRepoHref(
-                `${basePath}/quick-tasks/${pathSegment}/sandbox/review/diffs/unified`,
-              ),
-              search: (prev) => prev,
-            });
-            return;
-          }
           void navigate({
-            to: toInternalRepoHref(
-              `${basePath}/quick-tasks/${pathSegment}/sandbox/${sandboxTab}`,
-            ),
+            to: toInternalRepoHref(paths.sandbox(sandboxTab)),
             search: (prev) => prev,
           });
         },
@@ -122,7 +147,7 @@ export function QuickTaskTaskPageContent({
     };
   })();
 
-  if (!pathSegment || !routing) {
+  if (!paths || !routing) {
     return (
       <EntityNotFound
         entityLabel="task"
@@ -140,12 +165,13 @@ export function QuickTaskTaskPageContent({
   return (
     <>
       {pathSegment &&
+      paths.hiddenTabRoute !== undefined &&
       sandboxTab !== undefined &&
       typeof ownerParam === "string" &&
       typeof repoParam === "string" ? (
         <HiddenSandboxTabRedirect
           activeTab={sandboxTab}
-          to="/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab"
+          to={paths.hiddenTabRoute}
           params={{
             owner: ownerParam,
             repo: repoParam,
@@ -156,7 +182,7 @@ export function QuickTaskTaskPageContent({
       <TaskDetailInline
         onClose={() =>
           navigate({
-            to: toInternalRepoHref(`${basePath}/quick-tasks`),
+            to: toInternalRepoHref(paths.close),
             search: (prev) => prev,
           })
         }

@@ -1,4 +1,5 @@
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import { syncSessionTaskTitle } from "./sessionTask";
 import { v, type Infer } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { DEFAULT_SESSION_TITLE, sessionValidator } from "./helpers";
@@ -183,6 +184,7 @@ export const applyGeneratedTitle = internalMutation({
       title: args.title,
       updatedAt: Date.now(),
     });
+    await syncSessionTaskTitle(ctx, session, args.title);
     return null;
   },
 });
@@ -270,6 +272,7 @@ export const applyRegeneratedTitle = internalMutation({
       titleRegeneration: undefined,
       ...(shouldApply ? { title, updatedAt: Date.now() } : {}),
     });
+    if (shouldApply) await syncSessionTaskTitle(ctx, session, title);
     const primaryPr = shouldApply
       ? await findPrimaryPullRequest(ctx.db, {
           kind: "session",
