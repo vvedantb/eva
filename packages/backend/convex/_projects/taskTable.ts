@@ -70,15 +70,9 @@ function clip(text: string): string {
   return text.length > ROW_TEXT_MAX ? `${text.slice(0, ROW_TEXT_MAX)}…` : text;
 }
 
-/** Assistant rows read to find the latest real reply; alerts fill the rest. */
-const LATEST_REPLY_SCAN = 20;
+const ASSISTANT_ROWS_SCANNED_FOR_LATEST_REPLY = 20;
 
-/**
- * The task's last non-empty assistant reply that is not a system alert. A
- * task added from an existing session, or one that never called
- * `report_to_coordinator`, has its findings only here.
- */
-async function latestTaskReply(
+async function latestRealAssistantReply(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
 ): Promise<string | undefined> {
@@ -90,7 +84,7 @@ async function latestTaskReply(
       q.eq("parentId", work.chat._id).eq("role", "assistant"),
     )
     .order("desc")
-    .take(LATEST_REPLY_SCAN);
+    .take(ASSISTANT_ROWS_SCANNED_FOR_LATEST_REPLY);
   return recent
     .find((row) => isAgentTranscriptMessage(row) && row.content.trim() !== "")
     ?.content.trim();
@@ -119,7 +113,7 @@ async function taskRow(
     stage !== "launched" &&
     stage !== "cancelled";
   const latestReply = showLatestReply
-    ? await latestTaskReply(db, task)
+    ? await latestRealAssistantReply(db, task)
     : undefined;
   return {
     locked: false,
@@ -206,7 +200,7 @@ function formatRow(row: ProjectTaskRow): string {
 /**
  * The coordinator's task table: number, title and id, state, phase, repo, PR
  * state, and open asks or new reports; an open task with neither shows its
- * latest real reply (`latestTaskReply`). At most
+ * latest real assistant reply. At most
  * `PROJECT_TASK_TABLE_PROMPT_LIMIT` rows; tasks still open come first when
  * the table is cut. Empty when the project has no tasks.
  */
