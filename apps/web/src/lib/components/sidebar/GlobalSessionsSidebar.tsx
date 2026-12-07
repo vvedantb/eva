@@ -6,7 +6,7 @@ import { useState } from "react";
 import { CenteredSpinner, useRequestConfirm, TabsTransition } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
 import { ListModeTabs } from "@/lib/components/ListModeTabs";
-import { SessionsRailViewTabs } from "@/lib/components/sidebar/_components/SessionsRailViewTabs";
+import { RailViewTabs } from "@/lib/components/sidebar/_components/RailViewTabs";
 import type { SessionListMode } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
 import {
   filterSessionsStartedBy,
@@ -118,7 +118,11 @@ export function GlobalSessionsSidebar({
     <>
       <div className="flex-1 px-0 pb-1">
         <div className="flex w-full flex-col gap-2 pb-2 pt-1">
-          <SessionsRailViewTabs pathname={pathname} onNavigate={onNavigate} />
+          <RailViewTabs
+            section="sessions"
+            pathname={pathname}
+            onNavigate={onNavigate}
+          />
           <ListModeTabs mode={listMode} onChange={setListMode} />
         </div>
         <div>

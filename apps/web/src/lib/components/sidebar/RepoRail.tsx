@@ -1,6 +1,6 @@
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
-import { sessionsRailHref } from "@/lib/components/sidebar/sessionsBoardPath";
-import { useSessionsRailView } from "@/lib/components/sidebar/useSessionsRailView";
+import { railViewHref } from "@/lib/components/sidebar/railViewPaths";
+import { useRailView } from "@/lib/components/sidebar/useRailView";
 import { Fragment } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -161,7 +161,8 @@ function RepoRailView({
 }: RepoRailViewProps) {
   const { setSessionsNavMode } = useSidebar();
   const sessionsUseTabs = useChromeSessionTabsActive("/sessions");
-  const [sessionsRailView] = useSessionsRailView();
+  const [sessionsRailView] = useRailView("sessions");
+  const [projectsRailView] = useRailView("projects");
   const { openSearch } = useSearch();
   const { theme, appearance, setTheme } = useThemeMode();
   const simpleView = useSimpleView();
@@ -184,7 +185,8 @@ function RepoRailView({
   const isTileActive = (section: string) =>
     railSection === section ||
     appSection === section ||
-    pathname === `/${section}`;
+    pathname === `/${section}` ||
+    pathname.startsWith(`/${section}/`);
   const onSettings = isSettingsPath(pathname);
   const appFilter = useAppFilter(repos);
   const settingsApp =
@@ -206,8 +208,16 @@ function RepoRailView({
         asChild
         label={tile.label}
         active={active}
+        peek={tile.section === "projects"}
       >
-        <Link to={`/${tile.section}`} onClick={onNavigate}>
+        <Link
+          to={
+            tile.section === "projects"
+              ? railViewHref("projects", projectsRailView)
+              : `/${tile.section}`
+          }
+          onClick={onNavigate}
+        >
           <tile.icon size={22} className="shrink-0" />
           {tile.section === "today" ? (
             <ErrorBoundary>
@@ -233,7 +243,7 @@ function RepoRailView({
       peek={!sessionsUseTabs}
     >
       <Link
-        to={sessionsRailHref(sessionsRailView)}
+        to={railViewHref("sessions", sessionsRailView)}
         onClick={() => {
           setSessionsNavMode("global");
           onNavigate();
