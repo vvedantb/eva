@@ -136,7 +136,7 @@ export async function notifyChatMentions(
   if (args.threadRoot === undefined) {
     await answerOwnChatMentions(ctx, args.authorUserId, args.surface);
   } else {
-    await markThreadRead(ctx, args.authorUserId, args.threadRoot);
+    await markThreadRead(ctx, args.authorUserId, args.threadRoot, true);
   }
   const recipients = await teamMentionRecipients(
     ctx,

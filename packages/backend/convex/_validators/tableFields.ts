@@ -1654,24 +1654,13 @@ export const projectTaskReportFields = {
 
 /**
  * Tasks the coordinator created in one tool call; the scheduler wakes it when
- * the batch finishes. `messageId` was the task card anchor: no longer
- * written, cleared by `dataMigrations:clearTaskBatchMessageIds`, then dropped.
+ * the batch finishes. The task card anchor `messageId` left
+ * (schema-narrowing-ok: clearTaskBatchMessageIds), and so did the
+ * `projectChatTaskLinks` table (schema-narrowing-ok: drainProjectChatTaskLinks).
  */
 export const projectTaskBatchFields = {
   projectId: v.id("projects"),
-  messageId: v.optional(v.id("messages")),
   taskIds: v.array(v.id("agentTasks")),
-  createdAt: v.number(),
-};
-
-/**
- * The old coordinator chat task card anchors. No longer written or read;
- * drained by `dataMigrations:drainProjectChatTaskLinks`, then dropped.
- */
-export const projectChatTaskLinkFields = {
-  projectId: v.id("projects"),
-  messageId: v.id("messages"),
-  taskId: v.id("agentTasks"),
   createdAt: v.number(),
 };
 
@@ -1709,6 +1698,8 @@ export const notificationFields = {
   urgency: v.optional(notificationUrgencyValidator),
   chatTarget: v.optional(v.string()),
   threadRootId: v.optional(v.id("messages")),
+  /** Last 3-day reminder (`_notifications/reminders.ts`); the Inbox sorts it as new from then. */
+  remindedAt: v.optional(v.number()),
 };
 
 export const repoEnvVarFields = {
