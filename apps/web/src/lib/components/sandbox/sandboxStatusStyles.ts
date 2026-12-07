@@ -1,7 +1,9 @@
 import type { SandboxDisplayStatus } from "@eva/shared";
 
 export {
+  projectSandboxDisplayStatus,
   sandboxDisplayStatus,
+  showsSandboxStatusDot,
   type SandboxDisplayStatus,
   type SandboxStatus,
 } from "@eva/shared";
@@ -31,15 +33,4 @@ export const SANDBOX_STATUS_STYLES: Record<
     label: "Couldn't wake up",
   },
 };
-
-/**
- * Simple view wakes the sandbox from the Preview tab, so the dot only shows
- * when the user must act: a failed wake. Full view always shows it.
- */
-export function showsSandboxStatusDot(
-  status: SandboxDisplayStatus,
-  simpleView: boolean,
-): boolean {
-  return !simpleView || status === "error";
-}
 

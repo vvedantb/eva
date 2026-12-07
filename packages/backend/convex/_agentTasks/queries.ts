@@ -7,13 +7,8 @@ import { internalQuery } from "../_generated/server";
 import {
   NON_DRAFT_TASK_STATUSES,
   OPEN_TASK_STATUSES,
-  prStateValidator,
   taskStatusValidator,
 } from "../validators";
-import {
-  taskRepoPullRequests,
-  type TaskRepoPullRequest,
-} from "../_pullRequests/store";
 import {
   authQuery,
   hasRepoAccess,
@@ -69,15 +64,6 @@ export const agentTaskWithLastRunValidator = v.object({
   isAwaitingAnswer: v.boolean(),
   locked: v.optional(v.boolean()),
   facts: v.optional(projectTaskFactsValidator),
-  repoPrs: v.optional(
-    v.array(
-      v.object({
-        prUrl: v.string(),
-        prState: prStateValidator,
-        repoName: v.string(),
-      }),
-    ),
-  ),
 });
 
 function lockedTaskRow(
@@ -308,29 +294,11 @@ export const listByProject = authQuery({
       rows.filter((row) => row.canAccess).map((row) => row.task),
     );
     const enrichedById = new Map(enriched.map((row) => [String(row._id), row]));
-    const repoPrsByTask = new Map<string, TaskRepoPullRequest[]>(
-      await Promise.all(
-        rows
-          .filter(
-            ({ task, canAccess }) =>
-              canAccess && (task.linkedRepoIds?.length ?? 0) > 0,
-          )
-          .map(
-            async ({ task }): Promise<[string, TaskRepoPullRequest[]]> => [
-              String(task._id),
-              await taskRepoPullRequests(ctx.db, task._id),
-            ],
-          ),
-      ),
-    );
     return rows.flatMap<Infer<typeof agentTaskWithLastRunValidator>>(
       ({ task, canAccess }) => {
         if (!canAccess) return [withFacts(lockedTaskRow(task))];
         const row = enrichedById.get(String(task._id));
-        const repoPrs = repoPrsByTask.get(String(task._id));
-        return row
-          ? [withFacts(repoPrs !== undefined ? { ...row, repoPrs } : row)]
-          : [];
+        return row ? [withFacts(row)] : [];
       },
     );
   },

@@ -2,11 +2,25 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/vercelSnapshotOptions";
+import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 
 type ArchiveFields = Pick<Doc<"sessions">, "archive">;
 
 export function isSessionArchived(session: ArchiveFields): boolean {
   return session.archive !== undefined;
+}
+
+/**
+ * The session's owner turned off automatic archiving: a merged PR or a
+ * finished task then leaves the session and its sandbox alone. A manual
+ * archive still applies.
+ */
+export async function ownerDisabledAutoArchive(
+  db: DatabaseReader,
+  session: Pick<Doc<"sessions">, "createdBy" | "userId">,
+): Promise<boolean> {
+  const owner = await db.get(session.createdBy ?? session.userId);
+  return resolveExperimentalFlags(owner).disableAutoArchive;
 }
 
 /** Earliest time the archived session's sandbox may be deleted. */

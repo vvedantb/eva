@@ -75,7 +75,8 @@ export const MAX_COORDINATOR_RETRIES = 1;
  * Why the task waits for a person, or undefined when it does not. A first
  * failure is the coordinator's to handle (it may retry once); only a failure
  * after that retry needs a person. An open ask needs a person only once the
- * coordinator passed on it.
+ * coordinator passed on it. An open PR needs review only once the task's
+ * agent stopped (`runPending` false): while it runs it may still fix or merge.
  */
 export function projectTaskNeedsYou(
   task: ProjectTaskFacts,
@@ -91,7 +92,9 @@ export function projectTaskNeedsYou(
   if (task.halted === "cancelled") return "stopped";
   if (task.prState === "closed") return "pr_closed";
   if (task.status === "todo" || task.status === "draft") return undefined;
-  return projectTaskStage(task) === "in_review" && task.prState === "open"
+  return projectTaskStage(task) === "in_review" &&
+    task.prState === "open" &&
+    !task.runPending
     ? "review"
     : undefined;
 }
@@ -120,20 +123,22 @@ export type ProjectTaskDisplayStatus =
 
 /**
  * A child task's display status. Archived: launched or cancelled. Blocked
- * (shown as "Needs you"): waits for a person (`projectTaskNeedsYou`) or is
- * in review. Working: in progress, including a task that waits for its
- * coordinator (an open ask to Eva, or a first failure Eva may retry), as
- * that is Eva's work, not yours. Idle: a todo task nothing holds back, or
- * one handed to the coordinator that it has not placed yet.
+ * (shown as "Needs you"): exactly when `projectTaskNeedsYou` gives a reason,
+ * so the group and the row's line always agree. Working: in progress, or in
+ * review with its agent running, including a task that waits for its
+ * coordinator (an open ask to Eva, or a first failure Eva may retry), as that
+ * is Eva's work, not yours. Idle: a todo task nothing holds back, one handed
+ * to the coordinator that it has not placed yet, or one in review with its
+ * agent stopped and no open PR (a draft, a merged PR, or none): Eva acts
+ * next, not a person.
  */
 export function projectTaskDisplayStatus(
   task: ProjectTaskFacts,
 ): ProjectTaskDisplayStatus {
   const stage = projectTaskStage(task);
   if (stage === "launched" || stage === "cancelled") return "archived";
-  if (stage === "in_review" || projectTaskNeedsYou(task) !== undefined) {
-    return "blocked";
-  }
+  if (projectTaskNeedsYou(task) !== undefined) return "blocked";
+  if (stage === "in_review") return task.runPending ? "working" : "idle";
   return stage === "in_progress" ? "working" : "idle";
 }
 

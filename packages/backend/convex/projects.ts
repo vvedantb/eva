@@ -8,6 +8,7 @@ export {
   listTaskProgress,
   getProjectPrCreationData,
   listStatusesForRepo,
+  countSandboxProjects,
 } from "./_projects/queries";
 
 export { create, update, archive, unarchive } from "./_projects/mutations";
@@ -27,7 +28,6 @@ export {
   coordinatorExchangeTask,
 } from "./_projects/exchange";
 
-export { listChatTaskCards } from "./_projects/chatTaskCards";
 
 export { progressChart } from "./_projects/progress";
 

@@ -103,8 +103,8 @@ describe("project status", () => {
     expect(reviewing.stage).toBe("in_progress");
     expect(reviewing.counts).toEqual({
       working: 0,
-      blocked: 1,
-      idle: 1,
+      blocked: 0,
+      idle: 2,
       archived: 0,
     });
   });
@@ -133,6 +133,11 @@ describe("project status", () => {
     ).toBe("review");
     expect(
       projectTaskNeedsYou(task("a", 1, { status: "code_review" })),
+    ).toBeUndefined();
+    expect(
+      projectTaskNeedsYou(
+        task("a", 1, { status: "code_review", prState: "open", runPending: true }),
+      ),
     ).toBeUndefined();
   });
 
@@ -179,8 +184,16 @@ describe("projectTaskDisplayStatus", () => {
     ["unapproved draft", { status: "draft", approved: false }, "idle"],
     ["handed to the coordinator", { withCoordinator: true }, "idle"],
     ["PR open", { status: "done", prState: "open" }, "blocked"],
-    ["code review", { status: "code_review" }, "blocked"],
-    ["business review", { status: "business_review" }, "blocked"],
+    [
+      "PR open, agent still running",
+      { status: "code_review", prState: "open", runPending: true },
+      "working",
+    ],
+    ["code review, no PR", { status: "code_review" }, "idle"],
+    ["business review, no PR", { status: "business_review" }, "idle"],
+    ["review, draft PR", { status: "business_review", prState: "draft" }, "idle"],
+    ["review, PR merged", { status: "business_review", prState: "merged" }, "idle"],
+    ["review, PR open", { status: "business_review", prState: "open" }, "blocked"],
     [
       "ask for the coordinator",
       { status: "in_progress", openAsk: "coordinator" },

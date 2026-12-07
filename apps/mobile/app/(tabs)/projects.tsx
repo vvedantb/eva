@@ -10,7 +10,6 @@ import { useSharedValue } from "react-native-reanimated";
 import { DocsSection } from "@/docs/DocsSection";
 import { AutomationsSection } from "@/automations/AutomationsSection";
 import { ProjectsSection, useProjectRepo } from "@/projects/ProjectsSection";
-import { SettingsButton } from "@/ui/SettingsButton";
 import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
@@ -34,8 +33,7 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
  * or a sideways swipe on the content (`Pager`), as the Sessions tab. All
  * of them share the repo (`?repo=`). Today moved to the Inbox tab. The
  * title follows the section; Projects, Documents and Automations have a "+"
- * (the web "New Project", "New document" and the Automations Hub's "New");
- * the gear opens Settings.
+ * (the web "New Project", "New document" and the Automations Hub's "New").
  */
 export default function ProjectsScreen() {
   const router = useRouter();
@@ -79,7 +77,6 @@ export default function ProjectsScreen() {
                 <IconPlus size={18} color={foreground} />
               </HeaderIconButton>
             ) : null}
-            <SettingsButton />
           </View>
         }
       />

@@ -144,7 +144,7 @@ async function notificationRows(
         chatKey: chatTarget,
         notificationId: row._id,
         repoId,
-        at: row.createdAt,
+        at: row.remindedAt ?? row.createdAt,
       };
     }),
   );

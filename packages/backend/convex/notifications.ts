@@ -14,6 +14,7 @@ import {
   withCommentAnchor,
 } from "./validators";
 import { authQuery, authMutation } from "./functions";
+import { notificationFields } from "./_validators/tableFields";
 import { schedulePush } from "./push";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 import {
@@ -21,6 +22,7 @@ import {
   notificationEmailFor,
   notificationPushes,
   resolveNotificationPrefs,
+  waitsForReply,
   type RoutableNotification,
 } from "@eva/shared/notificationRouting";
 
@@ -206,6 +208,35 @@ async function pushNotification(
 }
 
 /**
+ * Sends an existing notification again as a reminder: it goes unread, sorts
+ * as new from now (`remindedAt`), and pushes and emails by its route and the
+ * person's settings, as when it was created.
+ */
+export async function remindNotification(
+  ctx: MutationCtx,
+  notification: Doc<"notifications">,
+  now: number,
+): Promise<void> {
+  await ctx.db.patch(notification._id, {
+    read: false,
+    remindedAt: now,
+    emailedAt: undefined,
+  });
+  const routable: RoutableNotification = {
+    type: notification.type,
+    urgency: notification.urgency,
+    commentId: notification.commentId,
+    chatTarget: notification.chatTarget,
+  };
+  if (notificationPushes(routable)) {
+    await pushNotification(ctx, notification._id);
+  }
+  if (notificationEmail(routable) === "instant") {
+    await scheduleInstantEmail(ctx, notification.userId, EMAIL_SEND_DELAY_MS);
+  }
+}
+
+/**
  * Fans one notification out to `userIds`, skipping the actor and anyone in
  * `alreadyNotified` (e.g. reached by a higher-signal mention). Returns the
  * running set of notified ids so callers can chain their own dedup set.
@@ -236,21 +267,7 @@ export function truncateNotificationText(content: string): string | null {
 const notificationValidator = v.object({
   _id: v.id("notifications"),
   _creationTime: v.number(),
-  userId: v.id("users"),
-  type: notificationTypeValidator,
-  title: v.string(),
-  message: v.optional(v.string()),
-  read: v.boolean(),
-  href: v.optional(v.string()),
-  repoId: v.optional(v.id("githubRepos")),
-  createdAt: v.number(),
-  contextLabel: v.optional(v.string()),
-  emailedAt: v.optional(v.number()),
-  commentId: v.optional(v.union(v.id("taskComments"), v.id("docComments"))),
-  archivedAt: v.optional(v.number()),
-  chatTarget: v.optional(v.string()),
-  threadRootId: v.optional(v.id("messages")),
-  urgency: v.optional(notificationUrgencyValidator),
+  ...notificationFields,
 });
 
 /**
@@ -376,7 +393,11 @@ export const countUnread = authQuery({
   },
 });
 
-/** Marks a single notification as read. */
+/**
+ * Marks a single notification as read (its toast was opened). A mention stays
+ * unread: it waits until the person posts where they were mentioned, or
+ * presses Done (`waitsForReply`).
+ */
 export const markAsRead = authMutation({
   args: { id: v.id("notifications") },
   returns: v.null(),
@@ -384,7 +405,7 @@ export const markAsRead = authMutation({
     const notification = await ctx.db.get(args.id);
     if (!notification || notification.userId !== ctx.userId)
       throw new Error("Not found");
-    if (!notification.read) {
+    if (!notification.read && !waitsForReply(notification)) {
       await ctx.db.patch(args.id, { read: true });
     }
     return null;

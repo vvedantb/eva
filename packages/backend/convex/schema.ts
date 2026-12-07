@@ -71,7 +71,6 @@ import {
   workProfileFields,
   projectTaskReportFields,
   projectTaskBatchFields,
-  projectChatTaskLinkFields,
   projectCoordinatorWakeFields,
   notificationFields,
   repoEnvVarFields,
@@ -203,10 +202,6 @@ const schema = defineSchema({
   projectTaskBatches: defineTable(projectTaskBatchFields).index("by_project", [
     "projectId",
   ]),
-  projectChatTaskLinks: defineTable(projectChatTaskLinkFields).index(
-    "by_project_and_message",
-    ["projectId", "messageId"],
-  ),
   projectCoordinatorWakes: defineTable(projectCoordinatorWakeFields)
     .index("by_project_and_key", ["projectId", "key"])
     .index("by_project_and_sent", ["projectId", "sentAt"]),
@@ -392,7 +387,9 @@ const schema = defineSchema({
       "threadRootId",
       "read",
     ])
-    .index("by_repo", ["repoId"]),
+    .index("by_repo", ["repoId"])
+    // The 3-day reminder sweep: unread mentions of one age window.
+    .index("by_type_and_read_and_createdAt", ["type", "read", "createdAt"]),
   pushTokens: defineTable({
     userId: v.id("users"),
     token: v.string(),

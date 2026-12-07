@@ -141,10 +141,6 @@ export function projectTools(
             internal.buildWorkflow.retryFailedTaskAsCoordinator,
             { projectId: caller.projectId, taskId, note, model },
           );
-          await ctx.runMutation(internal._projects.chatTaskCards.linkTaskToTurn, {
-            projectId: caller.projectId,
-            taskId: taskId,
-          });
           return toolJsonResult({ taskId, status: "retry_started" });
         }),
     }),
@@ -170,10 +166,6 @@ export function projectTools(
             projectId: caller.projectId,
             taskId,
             model,
-          });
-          await ctx.runMutation(internal._projects.chatTaskCards.linkTaskToTurn, {
-            projectId: caller.projectId,
-            taskId: taskId,
           });
           return toolJsonResult({ taskId, status: "started" });
         }),
@@ -221,10 +213,6 @@ export function projectTools(
             internal.buildWorkflow.mergeTaskIntoAsCoordinator,
             { projectId: caller.projectId, taskId, intoTaskId: into },
           );
-          await ctx.runMutation(internal._projects.chatTaskCards.linkTaskToTurn, {
-            projectId: caller.projectId,
-            taskId: into,
-          });
           return toolJsonResult({
             taskId,
             intoTaskId: into,

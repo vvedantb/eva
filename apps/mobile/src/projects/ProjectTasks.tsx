@@ -8,7 +8,7 @@ import {
   PROJECT_TASK_LAYOUT_LABELS,
   projectStatusCountsLine,
   projectStatusFromRows,
-  projectTaskPullRequests,
+  projectPullRequestsNewestFirst,
   projectTaskStatusSections,
   projectTaskSummaryLine,
   type ProjectTaskLayout,
@@ -16,16 +16,16 @@ import {
 } from "@eva/shared/projectView";
 import { IconLayoutList } from "@tabler/icons-react-native";
 import { EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
-import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { FlatList, ScrollView, SectionList, Text, useWindowDimensions, View } from "react-native";
+import { FlatList, SectionList, Text, View } from "react-native";
 import { z } from "zod";
 import { ProjectProgress } from "@/projects/ProjectProgress";
 import { ProjectTaskPrRow, ProjectTaskRow } from "@/projects/ProjectTaskRow";
 import { useProjectTaskNotes, type ProjectTaskListRow } from "@/projects/useProjectStatus";
 import { jsonParser, persistedIdSet, persistedStore } from "@/storage/persistedStore";
 import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
+import { BoardColumn, BoardScroller } from "@/ui/BoardColumns";
 import { FoldBandHeader, FoldFooter } from "@/ui/FoldHeader";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
@@ -33,12 +33,12 @@ import { LIST_WINDOW } from "@/ui/listWindow";
 
 const toggledProjectTaskStatuses = persistedIdSet("projectTaskDisplayStatusesToggled");
 const projectTaskLayout = persistedStore<ProjectTaskLayout>("projectTaskLayout", "list", jsonParser(z.enum(PROJECT_TASK_LAYOUTS)));
-const BOARD_GAP = 8;
 
 type Project = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 type User = FunctionReturnType<typeof api.users.listAll>[number];
-type Item = { kind: "task"; row: ProjectTaskListRow; view: ProjectTaskView } | { kind: "pr"; row: ProjectTaskListRow & { prUrl: string; repoName?: string } };
+type ProjectPr = FunctionReturnType<typeof api.pullRequests.listForProject>[number];
+type Item = { kind: "task"; row: ProjectTaskListRow; view: ProjectTaskView } | { kind: "pr"; pr: ProjectPr };
 
 const PULL_REQUESTS = "pull_requests";
 
@@ -48,7 +48,7 @@ const PULL_REQUESTS = "pull_requests";
  * that has tasks, Needs you, Working, Idle, Archived
  * (`projectTaskStatusSections`; Archived starts folded, and holds the tasks
  * archived on their own, whose menu offers Unarchive), and the tasks'
- * Pull requests. Rows are flat (`ProjectTaskRow`, `ProjectTaskPrRow`).
+ * Pull requests: every task's PRs, one row each, newest first. Rows are flat (`ProjectTaskRow`, `ProjectTaskPrRow`).
  * A List / Board switch (kept on the device, as the web `?taskView=`) shows
  * the same groups as board columns instead: one per display status, paged
  * sideways, each scrolling on its own; the board has no Pull requests.
@@ -74,10 +74,10 @@ export function ProjectTasks({
   const repos = useQuery(api.githubRepos.list, {});
   const notesByTask = useProjectTaskNotes(project._id);
   const archivedTasks = useQuery(api.agentTasks.listByProject, { projectId: project._id, archived: true });
+  const projectPrs = useQuery(api.pullRequests.listForProject, { projectId: project._id });
   const actions = useQuickTaskActions({ repos: [repo], users, projects });
   const [toggled, toggle] = toggledProjectTaskStatuses.useSet("all");
   const layout = projectTaskLayout.useValue("all");
-  const { width } = useWindowDimensions();
   const sections = tasks === undefined ? [] : projectTaskStatusSections(tasks, failedTaskIds, archivedTasks ?? []);
 
   if (tasks === undefined) {
@@ -93,7 +93,7 @@ export function ProjectTasks({
   const live = project.archivedAt === undefined;
   const reposById = new Map((repos ?? []).map((entry) => [String(entry._id), entry]));
   const numIdById = new Map([...tasks, ...(archivedTasks ?? [])].map((task) => [String(task._id), task.numId]));
-  const pullRequests = projectTaskPullRequests(tasks);
+  const pullRequests = projectPullRequestsNewestFirst(projectPrs ?? []);
   const status = projectStatusFromRows(tasks, failedTaskIds);
   const groups = [
     ...sections.map((section) => ({
@@ -104,7 +104,7 @@ export function ProjectTasks({
       items: section.tasks.map(({ row, view }): Item => ({ kind: "task", row, view })),
     })),
     ...(pullRequests.length > 0
-      ? [{ key: PULL_REQUESTS, label: "Pull requests", noun: "PR", defaultOpen: true, items: pullRequests.map((row): Item => ({ kind: "pr", row })) }]
+      ? [{ key: PULL_REQUESTS, label: "Pull requests", noun: "PR", defaultOpen: true, items: pullRequests.map((pr): Item => ({ kind: "pr", pr })) }]
       : []),
   ];
   const summary =
@@ -139,36 +139,21 @@ export function ProjectTasks({
   );
 
   if (layout === "board" && sections.length > 0) {
-    const columnWidth = Math.round(width * 0.82);
     return (
       <>
         <View className="flex-1">
           <View className="px-3">{summary}</View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            snapToInterval={columnWidth + BOARD_GAP}
-            decelerationRate="fast"
-            contentContainerStyle={{ gap: BOARD_GAP, paddingHorizontal: 12, paddingBottom: 24 }}
-            className="flex-1"
-          >
+          <BoardScroller>
             {PROJECT_TASK_DISPLAY_STATUSES.map((columnStatus) => {
               const items = sections.find((section) => section.status === columnStatus)?.tasks ?? [];
+              const label = PROJECT_TASK_DISPLAY_STATUS_LABELS[columnStatus];
               return (
-                <View
+                <BoardColumn
                   key={columnStatus}
-                  accessibilityLabel={`${PROJECT_TASK_DISPLAY_STATUS_LABELS[columnStatus]}, ${items.length} ${items.length === 1 ? "task" : "tasks"}`}
-                  className="rounded-xl"
-                  style={{ width: columnWidth, backgroundColor: withAlpha(EVA_THEME[scheme].muted, 0.4) }}
+                  label={label}
+                  count={String(items.length)}
+                  accessibilityLabel={`${label}, ${items.length} ${items.length === 1 ? "task" : "tasks"}`}
                 >
-                  <View className="min-h-11 flex-row items-center gap-1.5 pl-3">
-                    <Text className="font-instrument-sans text-xs" style={{ color: muted }}>
-                      {PROJECT_TASK_DISPLAY_STATUS_LABELS[columnStatus]}
-                    </Text>
-                    <Text className="flex-1 font-instrument-sans text-xs" style={{ color: withAlpha(muted, 0.6), fontVariant: ["tabular-nums"] }}>
-                      {items.length}
-                    </Text>
-                  </View>
                   <FlatList
                     {...LIST_WINDOW}
                     nestedScrollEnabled
@@ -177,10 +162,10 @@ export function ProjectTasks({
                     renderItem={({ item }) => renderTask(item.row, item.view)}
                     contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: 8 }}
                   />
-                </View>
+                </BoardColumn>
               );
             })}
-          </ScrollView>
+          </BoardScroller>
         </View>
         {actions.dialogs}
       </>
@@ -195,7 +180,7 @@ export function ProjectTasks({
           const open = group.defaultOpen !== toggled.has(group.key);
           return { ...group, count: group.items.length, open, data: open ? group.items : [] };
         })}
-        keyExtractor={(item) => (item.kind === "pr" ? `pr:${item.row._id}:${item.row.prUrl}` : `task:${item.row._id}`)}
+        keyExtractor={(item) => (item.kind === "pr" ? `pr:${item.pr._id}` : `task:${item.row._id}`)}
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={summary}
         renderSectionHeader={({ section }) => {
@@ -210,7 +195,7 @@ export function ProjectTasks({
           );
         }}
         renderItem={({ item }) =>
-          item.kind === "pr" ? <ProjectTaskPrRow task={item.row} /> : renderTask(item.row, item.view)
+          item.kind === "pr" ? <ProjectTaskPrRow pr={item.pr} /> : renderTask(item.row, item.view)
         }
         ListEmptyComponent={<EmptyState icon={IconLayoutList} title="No tasks" />}
         renderSectionFooter={({ section }) => <FoldFooter open={section.open} count={section.count} empty="No tasks" />}

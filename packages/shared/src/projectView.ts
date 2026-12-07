@@ -4,6 +4,12 @@ import { repoDisplayLabel } from "./repoTile";
 import { prNumberFromGithubUrl } from "./prReview";
 import { ARCHIVE_LIST_MODE_LABELS } from "./archive";
 import {
+  APP_SORT_ORDERS,
+  sessionActivityAt,
+  sortAppsForSidebar,
+  type AppSortOrder,
+} from "./sessionList";
+import {
   projectStatus,
   projectTaskDisplayStatus,
   projectTaskNeedsYou,
@@ -282,17 +288,13 @@ export function projectTaskPromptAction(
 /** What `projectTaskSummaryLine` reads of an `agentTasks.listByProject` row. */
 export interface SummarizableProjectTaskRow {
   numId?: number;
+  taskNumber?: number;
   status: Doc<"agentTasks">["status"];
   phaseLabel?: string;
   prUrl?: string;
   prState?: Doc<"agentTasks">["prState"];
   mergedIntoTaskId?: string;
   archivedAt?: number;
-  repoPrs?: ReadonlyArray<{
-    prUrl: string;
-    prState: NonNullable<Doc<"agentTasks">["prState"]>;
-    repoName: string;
-  }>;
 }
 
 /** "#9003" from a GitHub PR URL, else the URL's last path part. */
@@ -319,6 +321,11 @@ function projectTaskReason(
         ? "Run failed, Eva will retry"
         : PROJECT_TASK_DISPLAY_STATUS_LABELS.working;
     case "idle":
+      if (view.stage === "in_review") {
+        if (row.prState === "draft") return "Draft PR";
+        if (row.prState === "merged") return "PR merged";
+        return WITH_COORDINATOR_LABEL;
+      }
       return view.withCoordinator === true
         ? WITH_COORDINATOR_LABEL
         : "Waiting for a free slot";
@@ -337,14 +344,15 @@ function projectTaskReason(
   if (view.needsYou === "review" && row.prUrl !== undefined) {
     return `${NEEDS_YOU_LABELS.review} PR ${prShortLabel(row.prUrl)}`;
   }
-  if (view.needsYou !== undefined) return NEEDS_YOU_LABELS[view.needsYou];
-  return facts.failed ? "Run failed" : WAITING_FOR_COORDINATOR_LABEL;
+  return view.needsYou !== undefined
+    ? NEEDS_YOU_LABELS[view.needsYou]
+    : PROJECT_TASK_DISPLAY_STATUS_LABELS.blocked;
 }
 
 /**
  * A project task row's second line, one plain sentence for web and phone:
- * "#904 · Needs you: review PR #9003 · api · Phase 2 · 1 report". The task
- * number, the one reason for its display status (a Needs you task's reason
+ * "#12 · #904 · Needs you: review PR #9003 · api · Phase 2 · 1 report". The
+ * project task number, the task's own number, the one reason for its display status (a Needs you task's reason
  * or open question, Idle's wait or "With Eva", Archived's end), the repo when it is not the project's (`otherRepoLabel`), the phase,
  * and the open report count.
  */
@@ -361,6 +369,7 @@ export function projectTaskSummaryLine(
 ): string {
   const reports = extra.notes?.reports.length ?? 0;
   return [
+    row.taskNumber !== undefined ? `#${row.taskNumber}` : undefined,
     row.numId !== undefined ? `#${row.numId}` : undefined,
     extra.open === true ? "Open" : undefined,
     projectTaskReason(row, view, {
@@ -380,25 +389,30 @@ export function projectTaskSummaryLine(
 }
 
 /**
- * The tasks that have a PR: the task list's Pull requests group, in list
- * order. A multi-repo task is one entry per repo's PR, labelled with its
- * repo (`repoName`); a single-repo task is one entry, as before.
+ * One PR of a project's task (`pullRequests.listForProject`): the task list's
+ * Pull requests group shows one row per PR, so a reused task's PRs each get
+ * their own row.
  */
-export function projectTaskPullRequests<
-  Row extends SummarizableProjectTaskRow & { locked?: boolean },
->(rows: readonly Row[]): Array<Row & { prUrl: string; repoName?: string }> {
-  return rows.flatMap((row) => {
-    if (row.locked === true) return [];
-    if (row.repoPrs !== undefined && row.repoPrs.length > 0) {
-      return row.repoPrs.map((pr) => ({
-        ...row,
-        prUrl: pr.prUrl,
-        prState: pr.prState,
-        repoName: pr.repoName,
-      }));
-    }
-    return row.prUrl !== undefined ? [{ ...row, prUrl: row.prUrl }] : [];
-  });
+export interface ProjectPullRequest {
+  prUrl: string;
+  title?: string;
+  state: PrState;
+  repoName?: string;
+  taskTitle: string;
+  taskNumId?: number;
+  createdAt: number;
+}
+
+/** The Pull requests group's rows: every task's PRs, newest first. */
+export function projectPullRequestsNewestFirst<Row extends ProjectPullRequest>(
+  rows: readonly Row[],
+): Row[] {
+  return [...rows].sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** A Pull requests row's title: the PR's own title, else its task's. */
+export function projectPullRequestTitle(pr: ProjectPullRequest): string {
+  return pr.title || pr.taskTitle;
 }
 
 /**
@@ -422,28 +436,20 @@ export function projectTaskStageLabel(stage: ProjectTaskStage): string {
 }
 
 /**
- * One task card under Eva's reply (`projects.listChatTaskCards`), for web and
- * phone: the task's number, title, view and its own stage in words, from the
- * project's task list (`agentTasks.listByProject`) so it stays live. Null for
- * a task not in the list (archived), locked to the reader, or with no number
- * to open it by.
+ * A project task's live status for its link hover card: its view (status
+ * icon) and its own stage in words, from the project's task list
+ * (`agentTasks.listByProject`). Null for a task not in the list (archived) or
+ * locked to the reader.
  */
-export function projectChatTaskCard<
-  Row extends ProjectTaskRow & { numId?: number; title: string },
->(
+export function projectTaskLinkStatus<Row extends ProjectTaskRow>(
   rows: readonly Row[],
   taskId: string,
   failedTaskIds: ReadonlySet<string>,
-): { numId: number; title: string; view: ProjectTaskView; stageLabel: string } | null {
+): { view: ProjectTaskView; stageLabel: string } | null {
   const row = rows.find((entry) => entry._id === taskId);
-  if (!row || row.locked === true || row.numId === undefined) return null;
+  if (!row || row.locked === true) return null;
   const view = projectTaskView(row, failedTaskIds.has(row._id));
-  return {
-    numId: row.numId,
-    title: row.title,
-    view,
-    stageLabel: projectTaskStageLabel(view.stage),
-  };
+  return { view, stageLabel: projectTaskStageLabel(view.stage) };
 }
 
 /** What `projectTaskFacts` reads of a project task (its `agentTasks` row). */
@@ -522,16 +528,14 @@ export function projectTaskFacts<
 
 /**
  * A Pull requests row's second line: "#9003 · Open · via #904", with the
- * repo for a multi-repo task's PR ("#12 · Open · api · via #904").
+ * repo for a PR outside the project's repo ("#12 · Open · api · via #904").
  */
-export function projectTaskPrLine(
-  row: SummarizableProjectTaskRow & { prUrl: string; repoName?: string },
-): string {
+export function projectPullRequestLine(pr: ProjectPullRequest): string {
   return [
-    prShortLabel(row.prUrl),
-    prStateLabel(row.prState),
-    row.repoName || undefined,
-    row.numId !== undefined ? `via #${row.numId}` : undefined,
+    prShortLabel(pr.prUrl),
+    prStateLabel(pr.state),
+    pr.repoName || undefined,
+    pr.taskNumId !== undefined ? `via #${pr.taskNumId}` : undefined,
   ]
     .filter((part) => part !== undefined)
     .join(" · ");
@@ -630,26 +634,6 @@ export function projectTaskStatusSections<
 }
 
 /**
- * A project row's pill in the Projects List (web sidebar, phone): how many
- * tasks need you (the "Needs you" task group's count), else the stage when
- * grouped by app. Grouped by stage, the group names the stage, so no pill.
- */
-export function projectListPill(
-  status: ProjectListStatus,
-  grouping: ProjectListGrouping,
-): { needsYou: boolean; label: string } | undefined {
-  const count = status.counts.blocked;
-  if (count > 0)
-    return {
-      needsYou: true,
-      label: `${count} ${count === 1 ? "needs" : "need"} you`,
-    };
-  return grouping === "app"
-    ? { needsYou: false, label: PROJECT_STAGE_LABELS[status.stage] }
-    : undefined;
-}
-
-/**
  * How the Projects list (web sidebar, phone) groups its rows: by app (each
  * app a group) or by derived stage. The choice is saved per device.
  */
@@ -666,4 +650,92 @@ export function isProjectListGrouping(
   value: string,
 ): value is ProjectListGrouping {
   return PROJECT_LIST_GROUPINGS.some((grouping) => grouping === value);
+}
+
+/**
+ * How the Projects list (web sidebar, phone) orders its rows inside a group.
+ * The choice is saved per device.
+ */
+export const PROJECT_LIST_SORT_ORDERS = [
+  "updated_at",
+  "created_at",
+  "title",
+] as const;
+export type ProjectListSortOrder = (typeof PROJECT_LIST_SORT_ORDERS)[number];
+
+export const PROJECT_LIST_SORT_LABELS: Record<ProjectListSortOrder, string> = {
+  updated_at: "Recently updated",
+  created_at: "Recently created",
+  title: "Name",
+};
+
+/** "Sort apps" in the Projects list: the Sessions orders in project words. */
+export const PROJECT_APP_SORT_LABELS: Record<AppSortOrder, string> = {
+  updated_at: "Recently updated",
+  created_at: "Recently created",
+  manual: "App order",
+};
+
+export interface ProjectListSort {
+  appSortOrder: AppSortOrder;
+  projectSortOrder: ProjectListSortOrder;
+}
+
+/** Apps keep the rail's order; projects show the latest change first. */
+export const DEFAULT_PROJECT_LIST_SORT: ProjectListSort = {
+  appSortOrder: "manual",
+  projectSortOrder: "updated_at",
+};
+
+/** The saved sort, with any unknown value back at its default. */
+export function parseProjectListSort(raw: {
+  appSortOrder?: string;
+  projectSortOrder?: string;
+}): ProjectListSort {
+  return {
+    appSortOrder:
+      APP_SORT_ORDERS.find((order) => order === raw.appSortOrder) ??
+      DEFAULT_PROJECT_LIST_SORT.appSortOrder,
+    projectSortOrder:
+      PROJECT_LIST_SORT_ORDERS.find((order) => order === raw.projectSortOrder) ??
+      DEFAULT_PROJECT_LIST_SORT.projectSortOrder,
+  };
+}
+
+interface SortableProject {
+  title: string;
+  updatedAt?: number;
+  _creationTime: number;
+}
+
+export function sortProjectsForList<T extends SortableProject>(
+  projects: readonly T[],
+  order: ProjectListSortOrder,
+): T[] {
+  return [...projects].sort((a, b) =>
+    order === "title"
+      ? a.title.localeCompare(b.title)
+      : order === "updated_at"
+        ? sessionActivityAt(b) - sessionActivityAt(a)
+        : b._creationTime - a._creationTime,
+  );
+}
+
+/** The apps in `order`; "Recently updated" ranks each app by its latest project change. */
+export function sortProjectAppsForList<
+  A extends { _id: string; _creationTime: number },
+>(
+  apps: A[],
+  projects: ReadonlyArray<{ repoId: string; updatedAt?: number; _creationTime: number }>,
+  order: AppSortOrder,
+): A[] {
+  const latestByAppId = new Map<string, number>();
+  for (const project of projects) {
+    const at = sessionActivityAt(project);
+    latestByAppId.set(
+      project.repoId,
+      Math.max(latestByAppId.get(project.repoId) ?? 0, at),
+    );
+  }
+  return sortAppsForSidebar(apps, order, latestByAppId);
 }

@@ -14,7 +14,8 @@ import {
   type SessionSortOrder,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconAdjustmentsHorizontal, IconCategory, IconList, IconMinus, IconPlus, IconSortDescending, IconUser } from "@tabler/icons-react-native";
+import { RAIL_SECTION_VIEWS, RAIL_VIEW_LABELS, type RailView } from "@eva/shared/railView";
+import { IconAdjustmentsHorizontal, IconCategory, IconLayoutList, IconList, IconMinus, IconPlus, IconSortDescending, IconUser } from "@tabler/icons-react-native";
 import { HeaderIconButton, SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -54,35 +55,72 @@ export function useSessionListSettings(): [SessionListSettings, (patch: Partial<
   return [settingsStore.useValue("all"), (patch) => settingsStore.set("all", { ...settingsStore.get("all"), ...patch })];
 }
 
-type Page = "root" | "group" | "projects" | "threads";
+type Page = "root" | "view" | "group" | "projects" | "threads";
+
+/** The Sessions tab's one options and filters button, in both views, as the web `SidebarOptionsTrigger`. */
+export function SessionsOptionsTrigger({ onPress }: { onPress: () => void }) {
+  const foreground = EVA_THEME[useScheme()].foreground;
+  return (
+    <HeaderIconButton label="Sessions options" onPress={onPress}>
+      <IconAdjustmentsHorizontal size={18} color={foreground} />
+    </HeaderIconButton>
+  );
+}
+
+/** The options sheet's "View" row, first in both views, as the web View submenu. */
+export function SessionViewRow({ view, onPress }: { view: RailView; onPress: () => void }) {
+  return <SubmenuRow icon={IconLayoutList} title="View" detail={RAIL_VIEW_LABELS[view]} onPress={onPress} />;
+}
+
+/** The "View" page: List or Board (`RAIL_SECTION_VIEWS.sessions`). */
+export function SessionViewChoices({ view, onPick }: { view: RailView; onPick: (view: RailView) => void }) {
+  return RAIL_SECTION_VIEWS.sessions.map((option) => (
+    <SheetRow key={option} title={RAIL_VIEW_LABELS[option]} active={view === option} onPress={() => onPick(option)} />
+  ));
+}
 
 /**
- * The web Sessions sidebar's options menu (`SessionsSidebarOptionsMenu`) as a
- * header button and a sheet: Group by (App or Status; Status groups the
- * Active list only), Sort projects and Sort threads (each a page of choices), Only my sessions, and Visible threads (2 to 10 rows per section
- * before "Show more"), in the web's words. A choice applies at once.
+ * The web Sessions sidebar's options menu (`SessionsSidebarOptionsMenu`) for
+ * the List view, as a header button and a sheet: View, Group by (App or
+ * Status; Status groups the Active list only), Sort projects and Sort
+ * threads (each a page of choices), Only my sessions, and Visible threads
+ * (2 to 10 rows per section before "Show more"), in the web's words. A
+ * choice applies at once.
  */
-export function SessionListOptionsButton() {
+export function SessionListOptionsButton({ onViewChange }: { onViewChange: (view: RailView) => void }) {
   const theme = EVA_THEME[useScheme()];
   const [settings, update] = useSessionListSettings();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<Page>("root");
   const title =
-    page === "group" ? "Group by" : page === "projects" ? "Sort projects" : page === "threads" ? "Sort threads" : "Sessions options";
+    page === "view"
+      ? "View"
+      : page === "group"
+        ? "Group by"
+        : page === "projects"
+          ? "Sort projects"
+          : page === "threads"
+            ? "Sort threads"
+            : "Sessions options";
 
   return (
     <>
-      <HeaderIconButton
-        label="Sessions options"
+      <SessionsOptionsTrigger
         onPress={() => {
           setPage("root");
           setOpen(true);
         }}
-      >
-        <IconAdjustmentsHorizontal size={18} color={theme.foreground} />
-      </HeaderIconButton>
+      />
       <MenuSheet open={open} onOpenChange={setOpen} title={title} onBack={page === "root" ? undefined : () => setPage("root")}>
-        {page === "group" ? (
+        {page === "view" ? (
+          <SessionViewChoices
+            view="list"
+            onPick={(view) => {
+              setOpen(false);
+              onViewChange(view);
+            }}
+          />
+        ) : page === "group" ? (
           SESSION_LIST_GROUPINGS.map((grouping) => (
             <SheetRow
               key={grouping}
@@ -111,6 +149,7 @@ export function SessionListOptionsButton() {
           ))
         ) : (
           <>
+            <SessionViewRow view="list" onPress={() => setPage("view")} />
             <SubmenuRow
               icon={IconCategory}
               title="Group by"

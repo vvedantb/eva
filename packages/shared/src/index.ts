@@ -379,6 +379,7 @@ export {
   clearedProjectFilter,
   clearedProjectFilters,
   searchAndSortProjects,
+  searchProjects,
   newProjectSubmitBlocker,
   projectFilterChips,
   projectProgressSegments,
@@ -461,7 +462,9 @@ export {
 } from "./chatDraftPull";
 export {
   MID_TURN_SLEEP_HINT,
+  projectSandboxDisplayStatus,
   sandboxDisplayStatus,
+  showsSandboxStatusDot,
   SLEEP_EVA_LABEL,
   WAKE_EVA_LABEL,
   WAKE_EVA_RETRY_LABEL,

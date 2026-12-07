@@ -26,7 +26,12 @@ import {
 } from "../_sessionChats/helpers";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import { insertSessionRepos } from "./repos";
-import { archiveSession, isSessionArchived, unarchiveSession } from "./archive";
+import {
+  archiveSession,
+  isSessionArchived,
+  ownerDisabledAutoArchive,
+  unarchiveSession,
+} from "./archive";
 import {
   findOwnedSession,
   findWorkSession,
@@ -38,6 +43,7 @@ import {
   type OwnerEntity,
 } from "./owner";
 import { requestSessionSandboxStop } from "./sandbox";
+import { isTerminalTaskStatus } from "./finishedTaskSession";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { markAllRunningExited } from "../backgroundProcesses";
 import { nextSandboxStartAttempt } from "../_sandbox/transitions";
@@ -523,10 +529,6 @@ export async function reviveOwnedSession(
   await unarchiveSession(ctx, session._id, { touch: false });
 }
 
-/** Task statuses that retire the task's session. */
-export function isTerminalTaskStatus(status: Doc<"agentTasks">["status"]) {
-  return status === "done" || status === "cancelled";
-}
 
 async function syncOwnedSessionWithTerminal(
   ctx: MutationCtx,
@@ -538,19 +540,26 @@ async function syncOwnedSessionWithTerminal(
   if (wasTerminal && !isTerminal) await reviveOwnedSession(ctx, owner);
 }
 
-/** Task status change → its session (`syncOwnedSessionWithTerminal`). */
+/**
+ * Task status change → its session (`syncOwnedSessionWithTerminal`). Done or
+ * Cancelled stops the sandbox and starts the 48h delete grace; the task's
+ * status and place on the board stay. An owner who turned off automatic
+ * archiving keeps the sandbox, as for a session whose PRs all closed.
+ */
 export async function syncOwnedSessionWithTaskStatus(
   ctx: MutationCtx,
   task: Pick<Doc<"agentTasks">, "_id">,
   previous: Doc<"agentTasks">["status"],
   next: Doc<"agentTasks">["status"],
 ): Promise<void> {
-  await syncOwnedSessionWithTerminal(
-    ctx,
-    { kind: "task", taskId: task._id },
-    isTerminalTaskStatus(previous),
-    isTerminalTaskStatus(next),
-  );
+  const owner: OwnedSessionOwner = { kind: "task", taskId: task._id };
+  const wasTerminal = isTerminalTaskStatus(previous);
+  const isTerminal = isTerminalTaskStatus(next);
+  if (isTerminal && !wasTerminal) {
+    const session = await findOwnedSession(ctx.db, owner);
+    if (session && (await ownerDisabledAutoArchive(ctx.db, session))) return;
+  }
+  await syncOwnedSessionWithTerminal(ctx, owner, wasTerminal, isTerminal);
 }
 
 /**

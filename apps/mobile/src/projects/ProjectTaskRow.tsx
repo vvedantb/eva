@@ -1,5 +1,10 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { projectTaskPrLine, type ProjectTaskView } from "@eva/shared/projectView";
+import {
+  projectPullRequestLine,
+  projectPullRequestTitle,
+  type ProjectPullRequest,
+  type ProjectTaskView,
+} from "@eva/shared/projectView";
 import { IconLock } from "@tabler/icons-react-native";
 import { SurfaceRow } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
@@ -112,15 +117,16 @@ export function ProjectTaskRow({
 }
 
 /** A Pull requests row, as the web `ProjectTaskPrRow`: a tap opens the PR. */
-export function ProjectTaskPrRow({ task }: { task: ProjectTaskListRow & { prUrl: string; repoName?: string } }) {
+export function ProjectTaskPrRow({ pr }: { pr: ProjectPullRequest }) {
   const scheme = useScheme();
+  const title = displayTitle(projectPullRequestTitle(pr));
   return (
     <FlatRow
-      icon={<PrIcon state={task.prState} scheme={scheme} />}
-      title={displayTitle(task.title)}
-      line={projectTaskPrLine(task)}
-      accessibilityLabel={`Open the PR for ${displayTitle(task.title)}`}
-      onPress={() => void Linking.openURL(task.prUrl)}
+      icon={<PrIcon state={pr.state} scheme={scheme} />}
+      title={title}
+      line={projectPullRequestLine(pr)}
+      accessibilityLabel={`Open the PR ${title}`}
+      onPress={() => void Linking.openURL(pr.prUrl)}
     />
   );
 }

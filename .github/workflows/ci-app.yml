@@ -7,7 +7,7 @@ name: App CI (reusable)
 #
 # It runs as one job on one runner: splitting it would mean another runner
 # pickup and another setup. Speed comes from inside the job instead -- optional
-# parallel commands, a node_modules cache and a blobless checkout -- all opt-in,
+# parallel commands and a node_modules cache -- all opt-in,
 # so callers keep today's behaviour until they turn them on.
 #
 # Two more opt-ins, both off by default:
@@ -51,7 +51,7 @@ on:
         type: string
         default: "."
       fetch_depth:
-        description: "actions/checkout fetch-depth. Use 0 when a step diffs against the merge base; the checkout is then blobless (filter: blob:none), which fetches blobs on demand."
+        description: "actions/checkout fetch-depth. Use 0 when a step diffs against the merge base or reads history. The checkout always includes blobs: a blobless clone fetched each old blob on demand, and a `git log -p` over history took 8 to 13 minutes that way."
         type: number
         default: 1
       install_command:
@@ -142,12 +142,11 @@ jobs:
 
       - uses: actions/checkout@v6
         with:
+          # No blob:none filter. Lazy blob fetches are one network round trip
+          # per object: check-schema-narrowing's `git log -p` over the backend
+          # history took 500-800 s that way, and 1 s with the blobs local. The
+          # full clone (about 110 MB) adds seconds to the checkout.
           fetch-depth: ${{ inputs.fetch_depth }}
-          # A full-history checkout (fetch-depth: 0, for a merge-base diff) is
-          # blobless: it skips blob download and fetches blobs on demand, so a
-          # git diff against the merge base still works. Shallow checkouts keep
-          # no filter.
-          filter: ${{ inputs.fetch_depth == 0 && 'blob:none' || '' }}
 
       - name: Set the environment
         if: ${{ inputs.env != '' }}
@@ -304,7 +303,7 @@ jobs:
           # Make sure origin/<base> exists locally (checkout of a PR ref does not
           # always create it), then find the merge-base.
           if ! git rev-parse --verify --quiet "refs/remotes/origin/$BASE" >/dev/null; then
-            git fetch --no-tags --filter=blob:none origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+            git fetch --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
           fi
           if ! MB="$(git merge-base "refs/remotes/origin/$BASE" HEAD)"; then
             echo "::error::Could not find a merge-base between HEAD and origin/$BASE. Set fetch_depth: 0 on the caller."

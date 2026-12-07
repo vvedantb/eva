@@ -3,6 +3,7 @@ import workflow from "@convex-dev/workflow/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import type { MutationCtx } from "../convex/_generated/server";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { requestCoordinatorWake } from "../convex/_projects/coordinatorWake";
@@ -510,6 +511,8 @@ describe("a message to a launched task", () => {
       await f.t.run(async (ctx) => {
         await ctx.db.patch(f.a, { status: "done", prState: "merged" });
         await ctx.db.patch(f.b, { status: "cancelled", prState: "merged" });
+        await insertMergedPr(ctx, f, f.a, 1);
+        await insertMergedPr(ctx, f, f.b, 2);
       });
       const send = (taskId: Id<"agentTasks">) =>
         f.t.mutation(internal._projects.reports.answerAskAsCoordinator, {
@@ -537,4 +540,65 @@ describe("a message to a launched task", () => {
     },
     TIMEOUT_MS,
   );
+
+  test(
+    "a task whose PRs all merged settles to done only once no turn is queued",
+    async () => {
+      const f = await fixture();
+      const chatId = await f.t.run(async (ctx) => {
+        await ctx.db.patch(f.a, { status: "business_review" });
+        await insertMergedPr(ctx, f, f.a, 3);
+        const task = await ctx.db.get(f.a);
+        if (!task) throw new Error("task missing");
+        const { chat: mainChat } = await ensureTaskChat(ctx, task);
+        await ctx.db.insert("queuedMessages", {
+          parentId: mainChat._id,
+          userId: f.userId,
+          content: "One more thing",
+          order: 1,
+          createdAt: 1,
+        });
+        return mainChat._id;
+      });
+      const settle = () =>
+        f.t.mutation(internal._agentTasks.settle.settleTaskAfterTurn, {
+          taskId: f.a,
+        });
+      await settle();
+      expect((await f.t.run((ctx) => ctx.db.get(f.a)))?.status).toBe(
+        "business_review",
+      );
+      await f.t.run(async (ctx) => {
+        for (const row of await ctx.db
+          .query("queuedMessages")
+          .withIndex("by_parent_and_order", (q) => q.eq("parentId", chatId))
+          .collect()) {
+          await ctx.db.delete(row._id);
+        }
+      });
+      await settle();
+      expect((await f.t.run((ctx) => ctx.db.get(f.a)))?.status).toBe("done");
+    },
+    TIMEOUT_MS,
+  );
 });
+
+async function insertMergedPr(
+  ctx: MutationCtx,
+  f: Fixture,
+  taskId: Id<"agentTasks">,
+  prNumber: number,
+): Promise<void> {
+  await ctx.db.insert("pullRequests", {
+    repoId: f.repoId,
+    prUrl: `https://github.com/vvedantb/eva/pull/${prNumber}`,
+    prNumber,
+    headBranch: `eva/task-${taskId}`,
+    state: "merged",
+    primary: true,
+    origin: "eva",
+    owner: { kind: "task", taskId },
+    createdAt: 1,
+    updatedAt: 1,
+  });
+}

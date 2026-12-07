@@ -1,17 +1,16 @@
 import type { api } from "@eva/backend";
-import { repoDisplayLabel } from "@eva/shared";
+import { projectSandboxDisplayStatus, repoDisplayLabel, showsSandboxStatusDot } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import {
   PROJECT_STAGE_LABELS,
   PROJECT_STAGES,
   projectListLeadingMark,
-  projectListPill,
   type ProjectListGrouping,
 } from "@eva/shared/projectView";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { ListDivider } from "@vvedantb/native-ui/primitives";
-import { useLargerText, withAlpha } from "@vvedantb/native-ui/theme";
+import { useLargerText } from "@vvedantb/native-ui/theme";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
@@ -25,7 +24,8 @@ import { FoldBandHeader, FoldFooter, FoldHeader } from "@/ui/FoldHeader";
 import { displayTitle } from "@/ui/format";
 import { LIST_WINDOW } from "@/ui/listWindow";
 import { RepoLogo } from "@/ui/RepoLogo";
-import { AwaitingAnswerMark, WorkingMark } from "@/ui/RowStatus";
+import { useSimpleView } from "@/chat/ComposerFooter";
+import { RowStatus } from "@/ui/RowStatus";
 import { useScheme } from "@/ui/theme";
 
 /** A `projects.list` row. */
@@ -44,9 +44,9 @@ const closedProjectGroups = persistedIdSet("projectGroupsClosed");
  * The web Projects sidebar list at phone width: the projects as folding
  * groups of flat rows, one per app or one per stage (`grouping`), then
  * Finished (archived projects across the apps, newest first, folded until
- * opened; its count shows while folded). Grouped by stage, a row starts with
- * its app logo and its pill shows only "N need you". A tap opens the
- * project; a long press calls `onLongPress`.
+ * opened; its count shows while folded). A row starts with its sandbox dot
+ * (its app logo when grouped by stage), as a session row does. A tap opens
+ * the project; a long press calls `onLongPress`.
  */
 export function ProjectsAppList({
   apps,
@@ -67,6 +67,7 @@ export function ProjectsAppList({
 }) {
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
+  const simpleView = useSimpleView();
   const [closed, toggleClosed] = closedProjectGroups.useSet("all");
   const [finishedOpen, setFinishedOpen] = useState(false);
   const appById = new Map<string, App>(apps.map((app) => [app._id, app]));
@@ -115,20 +116,17 @@ export function ProjectsAppList({
       renderItem={({ item, section }) => {
         const status = section.kind === "finished" ? undefined : statuses.get(item.project._id);
         const mark = section.kind === "finished" ? undefined : projectListLeadingMark(item.project, status);
+        const sandbox = projectSandboxDisplayStatus(item.project);
         return (
           <ProjectListItem
             row={item}
             leading={
-              mark === "awaiting_answer" ? (
-                <AwaitingAnswerMark />
-              ) : mark === "running" ? (
-                <WorkingMark />
-              ) : section.kind === "app" ? null : (
+              section.kind !== "app" && mark === undefined ? (
                 <RepoLogo logoUrl={item.repo.logoUrl} size={14} />
+              ) : mark === undefined && !showsSandboxStatusDot(sandbox, simpleView) ? null : (
+                <RowStatus awaitingAnswer={mark === "awaiting_answer"} working={mark === "running"} tone={sandbox === "active" ? "active" : "cancelled"} />
               )
             }
-            status={status}
-            grouping={grouping}
             onLongPress={() => onLongPress(item.project)}
           />
         );
@@ -186,30 +184,18 @@ function ProjectSectionHeader({
 function ProjectListItem({
   row: { project },
   leading,
-  status,
-  grouping,
   onLongPress,
 }: {
   row: Row;
   leading: ReactNode;
-  status: ProjectStatusRow | undefined;
-  grouping: ProjectListGrouping;
   onLongPress: () => void;
 }) {
   const router = useRouter();
-  const scheme = useScheme();
-  const theme = EVA_THEME[scheme];
-  const pill = status === undefined ? undefined : projectListPill(status, grouping);
-  const pillColor =
-    pill === undefined || status === undefined
-      ? theme.mutedForeground
-      : pill.needsYou
-        ? theme.warning
-        : projectStageAppearance(status.stage, scheme).text;
+  const theme = EVA_THEME[useScheme()];
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[displayTitle(project.title), pill?.label, project.hasUnread ? "Unread" : undefined].filter(Boolean).join(", ")}
+      accessibilityLabel={[displayTitle(project.title), project.hasUnread ? "Unread" : undefined].filter(Boolean).join(", ")}
       onPress={() => router.push({ pathname: "/project/[projectId]", params: { projectId: project._id, repo: project.repoId } })}
       onLongPress={onLongPress}
       className="min-h-11 flex-row items-center gap-2 px-4 active:opacity-70"
@@ -219,16 +205,6 @@ function ProjectListItem({
         {displayTitle(project.title)}
       </Text>
       {project.hasUnread ? <View className="size-1.5 rounded-full" style={{ backgroundColor: theme.primary }} /> : null}
-      {pill ? (
-        <View className="rounded-md px-1.5 py-0.5" style={{ backgroundColor: withAlpha(pillColor, 0.15) }}>
-          <Text
-            className="font-instrument-sans-medium"
-            style={{ fontSize: 11, lineHeight: 16, color: pillColor, fontWeight: "500", fontVariant: ["tabular-nums"] }}
-          >
-            {pill.label}
-          </Text>
-        </View>
-      ) : null}
     </Pressable>
   );
 }

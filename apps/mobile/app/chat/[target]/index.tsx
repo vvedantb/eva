@@ -44,7 +44,7 @@ import { showsProjectTaskPrompt } from "@eva/shared/projectView";
 import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
 import { formatQuestionAnswers, type ParsedQuestion, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
-import { IconChevronDown, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld, IconMessages } from "@tabler/icons-react-native";
+import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld, IconMessages } from "@tabler/icons-react-native";
 import * as WebBrowser from "expo-web-browser";
 import {
   ChoiceQuestion,
@@ -78,7 +78,7 @@ import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage"
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
 import { CoordinatorMessageLine } from "@/chat/CoordinatorMessageLine";
-import { SystemMessageLabel, SystemMessageLine } from "@/chat/SystemMessageLine";
+import { SentMessageLine } from "@/chat/SystemMessageLine";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { EvaReply, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
@@ -195,8 +195,7 @@ export default function ChatScreen() {
         message._id === liveReplyId,
   );
   const { mineByMessageId: mine, agentReports } = groupChatFeedback(feedbackRows ?? [], me ?? undefined);
-  const chatProject = chat?.project ? { projectId: chat.project.id, repoId: chat.repoId } : undefined;
-  const { cards, outputs } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chatProject, chat?.repoId);
+  const { cards, outputs } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chat?.repoId);
   const planAfter = useProposedPlans(chat, sessionRow?.planContent);
   const [seenRows] = useState(createSeenRows);
   const restore = useTurnRestore();
@@ -279,6 +278,7 @@ export default function ChatScreen() {
   const handleStop = () => {
     stop({ target: chat.target }).catch(() => toast.error("Couldn't stop Eva"));
   };
+  const stopTurn = working && !sendsInstantly(chat.kind) ? handleStop : undefined;
 
   const forkPrefix = (messageId: string) =>
     transcript.hasOlder && parentId
@@ -329,10 +329,6 @@ export default function ChatScreen() {
     chat.project !== undefined && message.isSystemAlert !== true && message.content.trim() !== "";
   const openThread = (rootId: string) =>
     router.push({ pathname: "/chat/[target]/thread/[rootId]", params: { target, rootId } });
-  const openExchange = (taskId: string) =>
-    router.push({ pathname: "/chat/[target]/exchange/[taskId]", params: { target, taskId } });
-  const openSystemMessage = (messageId: string) =>
-    router.push({ pathname: "/chat/[target]/message/[messageId]", params: { target, messageId } });
   const menuFor = (messageId: string) => {
     const message = visible.find((entry) => entry._id === messageId);
     if (!message) return { actions: [] };
@@ -357,6 +353,15 @@ export default function ChatScreen() {
     visible.map((message) => ({ id: message._id, text: tokenizedToDisplayText(message.content), skip: message.isSystemAlert === true })),
   );
   const leadingMenu: MenuEntry[] = [{ label: "Find in chat", icon: IconSearch, onSelect: () => setFind({ target, activeId: null }) }];
+  const tasksProjectId = chat.project?.id ?? projectTask?.projectId;
+  if (tasksProjectId) {
+    leadingMenu.push({
+      label: "Tasks",
+      icon: IconLayoutList,
+      onSelect: () =>
+        router.push({ pathname: "/project/[projectId]", params: { projectId: tasksProjectId, repo: chat.repoId, tab: "coordinator" } }),
+    });
+  }
   const previewOwner: { kind: PreviewWakeKind; id: string } | null = chat.session
     ? { kind: "session", id: chat.session.id }
     : chat.task
@@ -406,7 +411,7 @@ export default function ChatScreen() {
         onBack={() => goBackOrReplace(router)}
         onOpenWeb={openWebChat}
         onCopyLink={() => void Clipboard.setStringAsync(webUrl(chat.webPath))}
-        onStop={working ? handleStop : undefined}
+        onStop={stopTurn}
         leadingItems={leadingMenu}
         usage={<UsageButton chat={chat} />}
         sandbox={<SandboxControl sandbox={sandbox} working={working} />}
@@ -531,8 +536,6 @@ export default function ChatScreen() {
                 onRetryTurn={message.errorType !== undefined ? retryFor(message._id) : undefined}
                 onOpenWebChat={openWebChat}
                 onOpenThread={chat.project !== undefined ? openThread : undefined}
-                onOpenExchange={openExchange}
-                onOpenSystemMessage={openSystemMessage}
               />
             );
           }}
@@ -554,7 +557,7 @@ export default function ChatScreen() {
             messagesNewestFirst={newestFirst}
             canReply={canReply}
             closedReason={closedReason}
-            onStop={handleStop}
+            onStop={stopTurn}
             banners={
               <>
                 <GoalBanner chatId={chat.session?.chatId ?? chat.task?.sessionChatId ?? chat.project?.sessionChatId} target={chat.target} />
@@ -617,7 +620,7 @@ function ChatDock({
   messagesNewestFirst: ChatMessage[];
   canReply: boolean;
   closedReason: string | undefined;
-  onStop: () => void;
+  onStop: (() => void) | undefined;
   banners: ReactNode;
   panels: ReactNode;
   usageLimitFailure: string | undefined;
@@ -787,7 +790,7 @@ function ChatDock({
             />
           ) : null,
         )}
-        toolbar={working && !sendsInstantly(chat.kind) ? <PromptInputButton variant="destructive" icon={IconPlayerStop} label="Stop generating" onPress={onStop} /> : null}
+        toolbar={onStop ? <PromptInputButton variant="destructive" icon={IconPlayerStop} label="Stop generating" onPress={onStop} /> : null}
         footer={
           <ComposerFooter
             repoId={chat.repoId}
@@ -848,8 +851,6 @@ function ChatMessageRow({
   onRetryTurn,
   onOpenWebChat,
   onOpenThread,
-  onOpenExchange,
-  onOpenSystemMessage,
   after,
   changes,
 }: {
@@ -872,8 +873,6 @@ function ChatMessageRow({
   onPanelReply: ((message: string) => void) | undefined;
   onOpenWebChat: () => void;
   onOpenThread?: (rootId: string) => void;
-  onOpenExchange: (taskId: string) => void;
-  onOpenSystemMessage: (messageId: string) => void;
   after?: ReactNode;
   changes?: ReactNode;
 }) {
@@ -895,11 +894,9 @@ function ChatMessageRow({
         {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
         {link ? (
-          <CoordinatorMessageLine link={link} onPress={() => onOpenExchange(link.taskId)} />
+          <CoordinatorMessageLine link={link} />
         ) : (
-          <SystemMessageLine onView={() => onOpenSystemMessage(message._id)}>
-            <SystemMessageLabel>{systemMessageLabel(message)}</SystemMessageLabel>
-          </SystemMessageLine>
+          <SentMessageLine label={systemMessageLabel(message)} content={message.content} />
         )}
         {after}
       </View>

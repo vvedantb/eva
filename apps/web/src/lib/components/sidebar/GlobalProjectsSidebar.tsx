@@ -8,27 +8,26 @@ import {
   PROJECT_STAGE_LABELS,
   PROJECT_STAGES,
   projectListLeadingMark,
-  projectListPill,
-  type ProjectListGrouping,
+  sortProjectAppsForList,
+  sortProjectsForList,
 } from "@eva/shared/projectView";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import { useLocalStorage } from "usehooks-ts";
 import {
   CenteredSpinner,
   ListEnter,
-  LoadingState,
   Spinner,
   UnreadDot,
-  cn,
 } from "@vvedantb/ui";
 import { IconPlus } from "@tabler/icons-react";
 import { AppLogo } from "@/lib/components/AppLogo";
-import { AwaitingAnswerMark } from "@/lib/components/ui/AwaitingAnswerMark";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import {
-  projectStageConfig,
-  projectTaskDisplayStatusConfig,
-} from "@/lib/components/projects/ProjectPhaseBadge";
+  SANDBOX_STATUS_STYLES,
+  projectSandboxDisplayStatus,
+  showsSandboxStatusDot,
+} from "@/lib/components/sandbox/sandboxStatusStyles";
+import { SessionStatusLeading } from "@/lib/components/sidebar/SidebarSessionItem";
 import { RailViewTabs } from "@/lib/components/sidebar/_components/RailViewTabs";
 import {
   RepoSectionGroup,
@@ -43,8 +42,10 @@ import {
   sidebarNavLinkClass,
 } from "@/lib/components/sidebar/SharedLayoutNav";
 import { useProjectsGrouping } from "@/lib/components/sidebar/useProjectsGrouping";
+import { useProjectsSidebarSort } from "@/lib/components/sidebar/useProjectsSidebarSort";
 import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
 import { AppRepoScope } from "@/lib/contexts/RepoContext";
+import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { entityPathSegment } from "@/lib/numId";
 import { repoHref } from "@/lib/utils/repoUrl";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
@@ -62,7 +63,8 @@ interface SidebarNavProps {
 /**
  * Cross-app Projects list for the rail: List | Board, then the projects as
  * collapsible groups of flat rows, one per app or one per stage (the options
- * menu's Group by), then the Finished group.
+ * menu's Group by, sorted by its Sort apps and Sort projects), then the
+ * Finished group.
  */
 export function GlobalProjectsSidebar({
   pathname,
@@ -104,16 +106,13 @@ export function GlobalProjectsSidebar({
               onNavigate={onNavigate}
             />
           ) : (
-            repos.map((repo) => (
-              <ProjectsRepoGroup
-                key={repo._id}
-                repo={repo}
-                pathname={pathname}
-                onNavigate={onNavigate}
-                open={isGroupOpen(repo)}
-                onOpenChange={(open) => setGroupOpen(repo._id, open)}
-              />
-            ))
+            <ProjectsAppGroups
+              repos={repos}
+              pathname={pathname}
+              onNavigate={onNavigate}
+              isGroupOpen={isGroupOpen}
+              setGroupOpen={setGroupOpen}
+            />
           )}
           <RepoSectionGroup
             repos={[]}
@@ -133,14 +132,68 @@ export function GlobalProjectsSidebar({
   );
 }
 
+function useSidebarProjectRows(repos: RepoWithLogo[]) {
+  const ids = repos.map((repo) => repo._id);
+  const projects = usePerAppRows<ProjectRow>(api.projects.list, "projects", ids);
+  const statusRows = usePerAppRows<ProjectStatusRow>(
+    api.projects.listStatusesForRepo,
+    "project-statuses",
+    ids,
+  );
+  const [sort] = useProjectsSidebarSort();
+  const statusById = new Map<string, ProjectStatusRow>(
+    (statusRows ?? []).map((row) => [row.projectId, row]),
+  );
+  return {
+    projects:
+      projects === undefined
+        ? undefined
+        : sortProjectsForList(projects, sort.projectSortOrder),
+    statusById,
+    sort,
+  };
+}
+
+function ProjectsAppGroups({
+  repos,
+  pathname,
+  onNavigate,
+  isGroupOpen,
+  setGroupOpen,
+}: SidebarNavProps & {
+  repos: RepoWithLogo[];
+  isGroupOpen: (repo: RepoWithLogo) => boolean;
+  setGroupOpen: (repoId: string, open: boolean) => void;
+}) {
+  const { projects, statusById, sort } = useSidebarProjectRows(repos);
+  return sortProjectAppsForList(repos, projects ?? [], sort.appSortOrder).map(
+    (repo) => (
+      <ProjectsRepoGroup
+        key={repo._id}
+        repo={repo}
+        projects={projects?.filter((project) => project.repoId === repo._id)}
+        statusById={statusById}
+        pathname={pathname}
+        onNavigate={onNavigate}
+        open={isGroupOpen(repo)}
+        onOpenChange={(open) => setGroupOpen(repo._id, open)}
+      />
+    ),
+  );
+}
+
 function ProjectsRepoGroup({
   repo,
+  projects,
+  statusById,
   pathname,
   onNavigate,
   open,
   onOpenChange,
 }: SidebarNavProps & {
   repo: RepoWithLogo;
+  projects: ProjectRow[] | undefined;
+  statusById: ReadonlyMap<string, ProjectStatusRow>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -167,23 +220,28 @@ function ProjectsRepoGroup({
         ) : null
       }
     >
-      <RepoProjects repo={repo} pathname={pathname} onNavigate={onNavigate} />
+      <RepoProjects
+        repo={repo}
+        projects={projects}
+        statusById={statusById}
+        pathname={pathname}
+        onNavigate={onNavigate}
+      />
     </RepoSectionGroup>
   );
 }
 
 function RepoProjects({
   repo,
+  projects,
+  statusById,
   pathname,
   onNavigate,
-}: SidebarNavProps & { repo: RepoWithLogo }) {
-  const projects = useQuery(api.projects.list, { repoId: repo._id });
-  const statuses = useQuery(api.projects.listStatusesForRepo, {
-    repoId: repo._id,
-  });
-  const statusById = new Map<string, ProjectStatusRow>(
-    (statuses ?? []).map((row) => [row.projectId, row]),
-  );
+}: SidebarNavProps & {
+  repo: RepoWithLogo;
+  projects: ProjectRow[] | undefined;
+  statusById: ReadonlyMap<string, ProjectStatusRow>;
+}) {
   const rows = projects ?? [];
   const selectedId =
     rows.find((project) => isProjectSelected(repo, project, pathname))?._id ??
@@ -218,13 +276,7 @@ function RepoProjects({
               repo={repo}
               pathname={pathname}
               onNavigate={onNavigate}
-              leading={
-                <ProjectLeading
-                  mark={projectListLeadingMark(project, status)}
-                  fallback={null}
-                />
-              }
-              pill={<ProjectRowPill status={status} grouping="app" />}
+              leading={<ProjectStatusLeading project={project} status={status} />}
             />
           </ListEnter>
         );
@@ -239,13 +291,7 @@ function ProjectsStageGroups({
   pathname,
   onNavigate,
 }: SidebarNavProps & { repos: RepoWithLogo[] }) {
-  const ids = repos.map((repo) => repo._id);
-  const projects = usePerAppRows<ProjectRow>(api.projects.list, "projects", ids);
-  const statusRows = usePerAppRows<ProjectStatusRow>(
-    api.projects.listStatusesForRepo,
-    "project-statuses",
-    ids,
-  );
+  const { projects, statusById } = useSidebarProjectRows(repos);
   const [closed, setClosed] = useLocalStorage<ProjectStage[]>(
     "eva:projects-stage-groups-closed:v1",
     [],
@@ -257,20 +303,11 @@ function ProjectsStageGroups({
       </div>
     );
   }
-  const statusById = new Map<string, ProjectStatusRow>(
-    (statusRows ?? []).map((row) => [row.projectId, row]),
-  );
   const repoById = new Map(repos.map((repo) => [repo._id, repo]));
-  const rows = projects
-    .flatMap((project) => {
-      const repo = repoById.get(project.repoId);
-      return repo ? [{ project, repo }] : [];
-    })
-    .sort(
-      (a, b) =>
-        (b.project.updatedAt ?? b.project._creationTime) -
-        (a.project.updatedAt ?? a.project._creationTime),
-    );
+  const rows = projects.flatMap((project) => {
+    const repo = repoById.get(project.repoId);
+    return repo ? [{ project, repo }] : [];
+  });
   return PROJECT_STAGES.map((stage) => {
     const stageRows = rows.filter(
       ({ project }) =>
@@ -307,12 +344,12 @@ function ProjectsStageGroups({
                     pathname={pathname}
                     onNavigate={onNavigate}
                     leading={
-                      <ProjectLeading
-                        mark={projectListLeadingMark(project, status)}
-                        fallback={<AppLeading repo={repo} />}
+                      <ProjectStatusLeading
+                        project={project}
+                        status={status}
+                        app={repo}
                       />
                     }
-                    pill={<ProjectRowPill status={status} grouping="stage" />}
                   />
                 </ListEnter>
               );
@@ -365,7 +402,6 @@ function FinishedProjects({
             pathname={pathname}
             onNavigate={onNavigate}
             leading={<AppLeading repo={repo} />}
-            pill={null}
           />
         </ListEnter>
       ))}
@@ -398,12 +434,10 @@ function SidebarProjectRow({
   pathname,
   onNavigate,
   leading,
-  pill,
 }: SidebarNavProps & {
   project: ProjectRow;
   repo: RepoWithLogo;
   leading: ReactNode;
-  pill: ReactNode;
 }) {
   const href = projectHref(repo, project);
   if (href === null) return null;
@@ -422,60 +456,36 @@ function SidebarProjectRow({
         {leading}
         <span className="min-w-0 flex-1 truncate">{project.title}</span>
         <UnreadDot show={project.hasUnread} />
-        {pill}
       </Link>
     </SharedLayoutNavSurface>
   );
 }
 
-function ProjectRowPill({
+function ProjectStatusLeading({
+  project,
   status,
-  grouping,
+  app,
 }: {
+  project: ProjectRow;
   status: ProjectStatusRow | undefined;
-  grouping: ProjectListGrouping;
+  app?: RepoWithLogo;
 }) {
-  const pill =
-    status === undefined ? undefined : projectListPill(status, grouping);
-  if (status === undefined || pill === undefined) return null;
-  const style = pill.needsYou
-    ? projectTaskDisplayStatusConfig.blocked
-    : projectStageConfig[status.stage];
+  const simpleView = useSimpleView();
+  const mark = projectListLeadingMark(project, status);
+  if (mark === undefined && app !== undefined) return <AppLeading repo={app} />;
+  const display = projectSandboxDisplayStatus(project);
+  if (mark === undefined && !showsSandboxStatusDot(display, simpleView)) {
+    return null;
+  }
+  const style = SANDBOX_STATUS_STYLES[display];
   return (
-    <span
-      className={cn(
-        "shrink-0 rounded-full px-1.5 py-0.5 text-2xs font-medium tabular-nums",
-        style.bg,
-        style.text,
-      )}
-    >
-      {pill.label}
-    </span>
+    <SessionStatusLeading
+      label={style.label}
+      dotClassName={style.dot}
+      isExecuting={mark === "running"}
+      isAwaitingAnswer={mark === "awaiting_answer"}
+    />
   );
-}
-
-function ProjectLeading({
-  mark,
-  fallback,
-}: {
-  mark: ReturnType<typeof projectListLeadingMark>;
-  fallback: ReactNode;
-}) {
-  if (mark === "awaiting_answer") {
-    return (
-      <span className={SESSIONS_LEADING_SLOT} title="Waiting for your answer">
-        <AwaitingAnswerMark />
-      </span>
-    );
-  }
-  if (mark === "running") {
-    return (
-      <span className={SESSIONS_LEADING_SLOT} title="Working">
-        <LoadingState label="Working" variant="Drive" size="sm" iconOnly />
-      </span>
-    );
-  }
-  return fallback ?? <span className={SESSIONS_LEADING_SLOT} />;
 }
 
 function AppLeading({ repo }: { repo: RepoWithLogo }) {
