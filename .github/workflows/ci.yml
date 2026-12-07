@@ -63,12 +63,6 @@ jobs:
         BASE_REF=origin/${{ github.base_ref || 'main' }}
         SCHEMA_NARROWING_BASE=${{ github.event_name == 'push' && github.event.before || '' }}
       commands: |
-        # Installed APKs keep their code: warns (never fails) when this backend
-        # change would break the newest published APK, so the merge can say
-        # what old phones lose. Skips when the backend did not change.
-        # First line on purpose: when it runs it installs a second worktree
-        # (about 20 s), so it starts at once.
-        ./scripts/check-apk-compat.sh
         # tsrs only. `convex codegen` must never run in automation because
         # it uploads to the linked deployment. convex/_generated is checked in,
         # so the convex project resolves without it.
@@ -97,6 +91,40 @@ jobs:
         # Blocks a Convex schema field/table/union member being removed while
         # live rows may still hold it. See docs/eva-convex.md > Migrations.
         node scripts/check-schema-narrowing.mjs
+
+  # Installed APKs keep their code: warns (never fails) when this backend change
+  # would break the newest published APK, so the merge can say what old phones
+  # lose. Skips when the backend did not change. It runs beside check, not in it,
+  # so its second install (about 40 s on a backend change) stays out of the
+  # 120 s Check budget. It is a plain job, not ci-app.yml: a second "<job> / Check"
+  # would also match release's wait_for_check_job. The script installs its own
+  # worktree, so this job restores the pnpm store and skips the root install.
+  apk-compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HUSKY: "0"
+      BASE_REF: origin/${{ github.base_ref || 'main' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      # Restore only, on the key ci-app.yml saves, so the two jobs never race to
+      # save the same store.
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-store-${{ runner.os }}-${{ runner.arch }}-
+      - name: APK compatibility
+        run: ./scripts/check-apk-compat.sh
 
   # Push releases. The release build starts at once, in parallel with check, so the APK
   # is ready when check ends. It does not need check: release-android-apk.yml waits for the
@@ -181,7 +209,7 @@ jobs:
   # convex-changes diffs that tag against this push, so backend changes from a
   # push whose Check failed still deploy with the next green push. A skipped run
   # never takes the convex-prod slot. Both apps share this backend: an old APK
-  # may lose a deleted function as soon as this runs (see check-apk-compat above).
+  # may lose a deleted function as soon as this runs (see the apk-compat job above).
   convex-changes:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
