@@ -10,6 +10,14 @@ import { joinThread } from "./_messages/threadParticipants";
 import { teamMentionRecipients } from "./_mentions/mentionRecipients";
 import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
 import { backfilledCloseTimes } from "./_agentTasks/closeTimes";
+import { isLivePrState } from "@eva/shared";
+import { branchMerged } from "./_agentTasks/reopen";
+import { settleTaskPrs, taskRunPending } from "./_agentTasks/settle";
+import {
+  listOwnerPullRequests,
+  schedulePullRequestAction,
+  syncOwnerPrSummary,
+} from "./_pullRequests/store";
 
 /**
  * Convex Migrations component — batched online migrations with progress,
@@ -226,5 +234,41 @@ export const dropPrWatchPassed = dataMigrations.define({
     if (pr.watch?.passed === undefined) return;
     const { passed: _passed, ...watch } = pr.watch;
     return { watch };
+  },
+});
+
+/**
+ * Closes the duplicate PRs Eva opened on a task branch after that branch's
+ * PR merged (the turn that merged it pushed once more). Each kept its done
+ * task "In review"; with the duplicate closed the task settles back to
+ * launched. Skips a task with a turn open or queued: run it again later.
+ *
+ *   npx convex run dataMigrations:closeSpentBranchPrs '{dryRun: true}' --prod
+ *   npx convex run dataMigrations:closeSpentBranchPrs --prod
+ */
+export const closeSpentBranchPrs = dataMigrations.define({
+  table: "pullRequests",
+  migrateOne: async (ctx, pr) => {
+    if (pr.owner.kind !== "task" || pr.headBranch === undefined) return;
+    if (!isLivePrState(pr.state)) return;
+    const taskId = pr.owner.taskId;
+    if (!(await branchMerged(ctx.db, taskId, pr.headBranch))) return;
+    if (await taskRunPending(ctx.db, taskId)) return;
+    await schedulePullRequestAction(ctx, pr, { kind: "close" });
+    const now = Date.now();
+    await ctx.db.patch(pr._id, {
+      state: "closed",
+      primary: false,
+      watch: undefined,
+      updatedAt: now,
+    });
+    if (pr.primary) {
+      const [merged] = await listOwnerPullRequests(ctx.db, pr.owner).then(
+        (rows) => rows.filter((row) => row.state === "merged"),
+      );
+      if (merged) await ctx.db.patch(merged._id, { primary: true, updatedAt: now });
+    }
+    await syncOwnerPrSummary(ctx, { kind: "task", taskId });
+    await settleTaskPrs(ctx, taskId);
   },
 });

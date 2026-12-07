@@ -30,6 +30,7 @@ import type * as _agentTasks_runFacts from "../_agentTasks/runFacts.js";
 import type * as _agentTasks_runState from "../_agentTasks/runState.js";
 import type * as _agentTasks_runSummary from "../_agentTasks/runSummary.js";
 import type * as _agentTasks_scheduling from "../_agentTasks/scheduling.js";
+import type * as _agentTasks_settle from "../_agentTasks/settle.js";
 import type * as _agentTasks_taskChatSeed from "../_agentTasks/taskChatSeed.js";
 import type * as _agentTasks_taskPr from "../_agentTasks/taskPr.js";
 import type * as _agentTasks_taskRunStatus from "../_agentTasks/taskRunStatus.js";
@@ -640,6 +641,7 @@ declare const fullApi: ApiFromModules<{
   "_agentTasks/runState": typeof _agentTasks_runState;
   "_agentTasks/runSummary": typeof _agentTasks_runSummary;
   "_agentTasks/scheduling": typeof _agentTasks_scheduling;
+  "_agentTasks/settle": typeof _agentTasks_settle;
   "_agentTasks/taskChatSeed": typeof _agentTasks_taskChatSeed;
   "_agentTasks/taskPr": typeof _agentTasks_taskPr;
   "_agentTasks/taskRunStatus": typeof _agentTasks_taskRunStatus;

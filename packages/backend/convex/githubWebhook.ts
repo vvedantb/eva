@@ -1,13 +1,9 @@
 import { FALLBACK_GIT_BASE_BRANCH, isLivePrState } from "@eva/shared";
-import { reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
+import { settleTaskPrs } from "./_agentTasks/settle";
 import { v } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
-import { notifySubscribers } from "./taskSubscribers";
-import { logTaskActivity } from "./taskActivity";
-import { cancelTaskRunSchedule } from "./_agentTasks/runState";
-import { syncOwnedSessionWithTaskStatus } from "./_sessions/ownedSession";
+import type { Doc } from "./_generated/dataModel";
 import { onProjectTasksChanged } from "./functions";
 import { reconcileSessionArchiveState } from "./_sessions/prArchive";
 import {
@@ -19,7 +15,6 @@ import {
   recordPullRequest,
   resolvePrOwnerFromBranch,
   setPullRequestState,
-  taskPrSummary,
   type PrState,
 } from "./_pullRequests/store";
 import { findReposByOwnerAndName } from "./_githubRepos/helpers";
@@ -104,7 +99,7 @@ export const handlePullRequestEvent = internalMutation({
     let finished = false;
     const taskId = owner.kind === "task" ? owner.taskId : linkedTaskId;
     if (taskId !== undefined && terminal) {
-      finished = await applyTaskPrClosed(ctx, taskId, row);
+      finished = await settleTaskPrs(ctx, taskId);
       const task = await ctx.db.get(taskId);
       if (nextState === "merged" && task?.projectId !== undefined) {
         await onProjectTasksChanged(ctx, task.projectId);
@@ -169,51 +164,6 @@ async function attachUntrackedPullRequest(
     baseBranch: args.baseBranch,
     title: args.title,
   });
-}
-
-async function applyTaskPrClosed(
-  ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
-  row: Doc<"pullRequests">,
-): Promise<boolean> {
-  const task = await ctx.db.get(taskId);
-  if (!task) return false;
-  if (task.status === "done" || task.status === "cancelled") return false;
-  const { prState } = await taskPrSummary(ctx.db, taskId);
-  if (prState !== "merged" && prState !== "closed") return false;
-  const merged = prState === "merged";
-  if (!merged && task.projectId !== undefined) return false;
-
-  const now = Date.now();
-  const newStatus = merged ? "done" : "cancelled";
-  await ctx.db.patch(task._id, { status: newStatus, updatedAt: now });
-
-  await cancelTaskRunSchedule(ctx, task._id);
-
-  await notifySubscribers(ctx, {
-    taskId: task._id,
-    type: merged ? "task_complete" : "system",
-    title: merged
-      ? `PR merged — "${task.title}" moved to done`
-      : `PR closed — "${task.title}" moved to cancelled`,
-    message: merged
-      ? `GitHub merged ${row.prUrl}. Task moved to done.`
-      : `GitHub closed ${row.prUrl} without merge. Task moved to cancelled.`,
-    repoId: task.repoId,
-  });
-
-  await logTaskActivity(
-    ctx,
-    task._id,
-    undefined,
-    "pr",
-    undefined,
-    merged ? "merged" : "closed",
-  );
-
-  await syncOwnedSessionWithTaskStatus(ctx, task, task.status, newStatus);
-  await reconcileTaskCloseTimes(ctx, task._id);
-  return true;
 }
 
 /**
