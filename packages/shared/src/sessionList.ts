@@ -146,3 +146,62 @@ export function perRepoQueryCache<Q, RepoId extends string>() {
     return queries;
   };
 }
+
+/**
+ * How the Sessions list (web sidebar, phone) groups its active rows: by app
+ * (each app a group) or by `SessionListStatus`. Saved per device.
+ */
+export const SESSION_LIST_GROUPINGS = ["app", "status"] as const;
+export type SessionListGrouping = (typeof SESSION_LIST_GROUPINGS)[number];
+
+export const SESSION_LIST_GROUPING_LABELS: Record<SessionListGrouping, string> =
+  {
+    app: "App",
+    status: "Status",
+  };
+
+export function isSessionListGrouping(
+  value: string,
+): value is SessionListGrouping {
+  return SESSION_LIST_GROUPINGS.some((grouping) => grouping === value);
+}
+
+/**
+ * A session's group when the list groups by status, in list order. Derived
+ * from what a session has today; B2's task statuses replace it.
+ */
+export const SESSION_LIST_STATUSES = [
+  "needs_you",
+  "working",
+  "in_review",
+  "idle",
+  "finished",
+] as const;
+export type SessionListStatus = (typeof SESSION_LIST_STATUSES)[number];
+
+export const SESSION_LIST_STATUS_LABELS: Record<SessionListStatus, string> = {
+  needs_you: "Needs you",
+  working: "Working",
+  in_review: "In review",
+  idle: "Idle",
+  finished: "Finished",
+};
+
+/**
+ * Needs you while Eva waits for an answer, Working while a turn runs, In
+ * review while its PR is open, Finished once the PR is merged or closed,
+ * else Idle (no PR, or a draft one).
+ */
+export function sessionListStatus(session: {
+  isAwaitingAnswer?: boolean;
+  isExecuting?: boolean;
+  prState?: string;
+}): SessionListStatus {
+  if (session.isAwaitingAnswer === true) return "needs_you";
+  if (session.isExecuting === true) return "working";
+  if (session.prState === "open") return "in_review";
+  if (session.prState === "merged" || session.prState === "closed") {
+    return "finished";
+  }
+  return "idle";
+}

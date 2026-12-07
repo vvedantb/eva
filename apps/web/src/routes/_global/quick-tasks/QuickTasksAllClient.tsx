@@ -67,15 +67,12 @@ function AppScope({ app, children }: { app: RepoWithLogo; children: ReactNode })
 
 interface QuickTasksAllClientProps {
   title?: string;
-  layout?: {
-    view: QuickTaskView;
-    onViewChange: (view: QuickTaskView) => void;
-  };
+  kanbanOnly?: boolean;
 }
 
 export function QuickTasksAllClient({
   title = "Quick Tasks",
-  layout,
+  kanbanOnly = false,
 }: QuickTasksAllClientProps = {}) {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);
@@ -113,7 +110,7 @@ export function QuickTasksAllClient({
   const selection = useListSelection((tasks ?? []).map((task) => task._id));
   const [filters, setParams] = useQuickTaskFilters();
   const { q, user } = filters;
-  const view = layout?.view ?? filters.view;
+  const view = kanbanOnly ? "kanban" : filters.view;
 
   const allTags = [
     ...new Set<string>([
@@ -195,9 +192,11 @@ export function QuickTasksAllClient({
                 repos={repos ?? []}
               />
             }
-            view={view}
-            onViewChange={(v: QuickTaskView) =>
-              layout ? layout.onViewChange(v) : setParams({ view: v })
+            view={kanbanOnly ? undefined : view}
+            onViewChange={
+              kanbanOnly
+                ? undefined
+                : (v: QuickTaskView) => setParams({ view: v })
             }
             searchQuery={q}
             onSearchChange={(v) => setParams({ q: v ?? "" })}

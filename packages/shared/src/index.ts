@@ -409,6 +409,14 @@ export {
   type AppSortOrder,
   type SessionListEntry,
   type SessionSortOrder,
+  isSessionListGrouping,
+  SESSION_LIST_GROUPING_LABELS,
+  SESSION_LIST_GROUPINGS,
+  SESSION_LIST_STATUS_LABELS,
+  SESSION_LIST_STATUSES,
+  sessionListStatus,
+  type SessionListGrouping,
+  type SessionListStatus,
 } from "./sessionList";
 export {
   OLDER_TRANSCRIPT_FIRST_PAGE,
