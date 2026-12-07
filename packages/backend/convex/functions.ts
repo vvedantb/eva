@@ -296,7 +296,7 @@ export async function onProjectTasksChanged(
  */
 export function assertProjectNotArchived(project: { archivedAt?: number }): void {
   if (isEntityArchived(project)) {
-    throw new ConvexError(archiveCopy("project").unarchiveFirst);
+    throw new ConvexError(archiveCopy("project").readOnly);
   }
 }
 
@@ -309,7 +309,7 @@ export async function assertTaskNotArchived(
   task: Pick<Doc<"agentTasks">, "archivedAt" | "projectId">,
 ): Promise<void> {
   if (isEntityArchived(task)) {
-    throw new ConvexError(archiveCopy("task").unarchiveFirst);
+    throw new ConvexError(archiveCopy("task").readOnly);
   }
   const project = task.projectId ? await db.get(task.projectId) : null;
   if (project) assertProjectNotArchived(project);

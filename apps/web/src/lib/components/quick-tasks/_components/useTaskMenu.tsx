@@ -10,7 +10,7 @@ import type {
 
 type TaskMenuArgs = Omit<
   TaskCardMenuItemsProps,
-  "variant" | "onArchive" | "onUnarchive" | "onMove"
+  "variant" | "onArchive" | "onMove"
 > & {
   onRemoved?: () => void;
 };
@@ -44,7 +44,7 @@ export function useTaskMenu({ onRemoved, ...args }: TaskMenuArgs) {
   const [moveTarget, setMoveTarget] = useState<Id<"githubRepos"> | null>(null);
   const [dialogsUsed, setDialogsUsed] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
-  const { archive, unarchive } = useTaskArchive();
+  const { archive } = useTaskArchive();
   const moveTask = useMoveAgentTask();
 
   const menuProps = {
@@ -61,9 +61,6 @@ export function useTaskMenu({ onRemoved, ...args }: TaskMenuArgs) {
           });
         },
       ),
-    onUnarchive: () => {
-      void unarchive([id]);
-    },
     onMove: (targetId: Id<"githubRepos">) =>
       requestConfirm(
         () => {

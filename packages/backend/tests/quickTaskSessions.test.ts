@@ -167,4 +167,24 @@ describe("quick tasks on sessions", () => {
     },
     TIMEOUT_MS,
   );
+
+  test(
+    "archiving a quick task's session finishes the task, keeps it on the Board and restores it",
+    async () => {
+      const f = await fixture();
+      const { sessionId } = await f.asUser.mutation(api.sessions.ensureOwned, {
+        owner: { kind: "task", taskId: f.taskId },
+      });
+      await f.t.run((ctx) => ctx.db.patch(f.taskId, { status: "in_progress" }));
+
+      await f.asUser.mutation(api.sessions.archive, { id: sessionId });
+      const finished = await f.t.run((ctx) => ctx.db.get(f.taskId));
+      expect(finished?.status).toBe("cancelled");
+      expect(finished?.archivedAt).toBeUndefined();
+
+      await f.asUser.mutation(api.sessions.unarchive, { id: sessionId });
+      expect((await f.t.run((ctx) => ctx.db.get(f.taskId)))?.status).toBe("in_progress");
+    },
+    TIMEOUT_MS,
+  );
 });

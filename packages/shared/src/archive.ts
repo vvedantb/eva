@@ -20,25 +20,33 @@ function countedNoun(kind: ArchivableKind, count: number): string {
   return count === 1 ? kind : `${count} ${kind}s`;
 }
 
-function subject(kind: ArchivableKind, count: number): string {
-  const noun = countedNoun(kind, count);
-  return noun.charAt(0).toUpperCase() + noun.slice(1);
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+const VERBS = {
+  task: { act: "delete", done: "deleted", undo: "restore", undone: "restored" },
+  project: { act: "archive", done: "archived", undo: "unarchive", undone: "unarchived" },
+} as const satisfies Record<ArchivableKind, Record<string, string>>;
+
 /**
- * Confirm, toast and empty-list copy for archiving `count` tasks or projects,
- * in the session archive toast's wording ("Session archived", Undo).
+ * Menu, confirm, toast and page-state copy for archiving `count` tasks or
+ * projects. For a task, archive is delete: it hides the task, and Undo brings
+ * it back. A project keeps Archive. A session's archive means finished; its
+ * words live with the session actions.
  */
 export function archiveCopy(kind: ArchivableKind, count = 1) {
   const plural = count === 1 ? kind : `${kind}s`;
+  const verb = VERBS[kind];
+  const subject = capitalise(countedNoun(kind, count));
   return {
-    confirmTitle: `Archive ${countedNoun(kind, count)}?`,
-    archived: `${subject(kind, count)} archived`,
-    unarchived: `${subject(kind, count)} unarchived`,
-    archiveFailed: `Couldn't archive ${plural}`,
-    unarchiveFailed: `Couldn't unarchive ${plural}`,
-    emptyArchived: `No archived ${kind}s`,
-    unarchiveFirst: `Unarchive the ${kind} first`,
-    readOnly: `This ${kind} is archived and read-only`,
+    label: capitalise(verb.act),
+    state: capitalise(verb.done),
+    confirmTitle: `${capitalise(verb.act)} ${countedNoun(kind, count)}?`,
+    archived: `${subject} ${verb.done}`,
+    unarchived: `${subject} ${verb.undone}`,
+    archiveFailed: `Couldn't ${verb.act} ${plural}`,
+    unarchiveFailed: `Couldn't ${verb.undo} ${plural}`,
+    readOnly: `This ${kind} is ${verb.done} and read-only`,
   };
 }
