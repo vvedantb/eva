@@ -162,7 +162,7 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 
 | # | Item | Migration | From phase |
 |---|---|---|---|
-| B1 | Shipped in #1825 (migration run 7 December 2026); follow-ups in #1832 (direct links, record status on the hover card, PRs on records, required `taskId`): a task record for every session (`owner.taskId`); quick tasks open at `/sessions/N` in their own layout, developer sessions keep the session page; `/quick-tasks/N` redirects; the Quick Tasks list stays | `dataMigrations:b1SessionRecords` | 2, 3 |
+| B1 | Shipped in #1825 (migration run 7 December 2026); follow-ups shipped in #1832 (direct links, record status on the hover card, PRs on records, required `taskId`): a task record for every session (`owner.taskId`); quick tasks open at `/sessions/N` in their own layout, developer sessions keep the session page; `/quick-tasks/N` redirects; the Quick Tasks list stays | `dataMigrations:b1SessionRecords` | 2, 3 |
 | B2 | Statuses become To do, In progress, In review, Done, Cancelled | Code review and Business review → In review | 2, 5 |
 | B3 | Moved to a separate plan (7 December 2026). Private by default; shared on mention or review request; the Board shows your own private sessions | New fields; backfill (quick tasks shared, sessions private unless someone else posted) | 2 |
 | B4 | Moved to a separate plan with B3. Admin read access to private sessions | Needs B3 | 7 |
