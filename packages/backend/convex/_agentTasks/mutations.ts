@@ -21,6 +21,7 @@ import {
   archiveAgentTask,
   normalizeIdOrThrow,
   onProjectTasksChanged,
+  reopenProject,
 } from "../functions";
 import { allocateNumId } from "../numId";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
@@ -431,6 +432,7 @@ export async function createTodoTask(
       args.projectId !== undefined && options.start ? now : undefined,
     numId,
   });
+  if (args.projectId !== undefined) await reopenProject(ctx, args.projectId);
   await createTaskRunSummary(ctx, taskId, args.repoId);
   await seedNewTaskChat(ctx, taskId, repo, args);
   await ensureSubscribed(ctx, taskId, ctx.userId);
@@ -637,6 +639,7 @@ export const assignToProject = authMutation({
         updatedAt: Date.now(),
       });
     }
+    if (moved.length > 0) await reopenProject(ctx, args.projectId);
     await handTasksToCoordinator(ctx, args.projectId, moved);
     return null;
   },

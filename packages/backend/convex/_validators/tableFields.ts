@@ -843,6 +843,7 @@ export const teamFields = {
 export const projectFields = {
   ...entityNumIdFields,
   archivedAt: v.optional(v.number()),
+  completedAt: v.optional(v.number()),
   repoId: v.id("githubRepos"),
   summaryDocId: v.optional(v.id("docs")),
   phaseLabels: v.optional(v.array(v.string())),

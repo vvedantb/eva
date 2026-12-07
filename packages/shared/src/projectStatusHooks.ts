@@ -37,11 +37,16 @@ export function projectStatusHooks(useQuery: typeof convexUseQuery) {
     repoId: Id<"githubRepos">,
   ) {
     const tasks = useQuery(api.agentTasks.listByProject, { projectId });
+    const project = useQuery(api.projects.get, { id: projectId });
     const failedTaskIds = useFailedTaskIds(repoId, tasks);
     const status: ProjectStatus | undefined =
-      tasks === undefined
+      tasks === undefined || project === undefined
         ? undefined
-        : projectStatusFromRows(tasks, failedTaskIds ?? new Set());
+        : projectStatusFromRows(
+            tasks,
+            failedTaskIds ?? new Set(),
+            project?.completedAt,
+          );
     return { tasks, failedTaskIds: failedTaskIds ?? new Set<string>(), status };
   }
 

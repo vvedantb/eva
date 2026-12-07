@@ -10,6 +10,7 @@ import {
   hasRepoAccess,
   getSessionWithAccess,
   onProjectTasksChanged,
+  reopenProject,
 } from "../functions";
 import { allocateNumId, isEntityArchived, isEntityDeleted } from "../numId";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
@@ -177,6 +178,7 @@ export async function moveSessionIntoProject(
     }));
   if (recordId !== undefined) await ctx.db.patch(recordId, { ...fields, origin: undefined });
   else await createTaskRunSummary(ctx, taskId, session.repoId);
+  await reopenProject(ctx, project._id);
   await ensureSubscribed(ctx, taskId, creator);
   await ctx.db.patch(session._id, {
     owner: { kind: "task", taskId },

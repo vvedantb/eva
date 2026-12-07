@@ -676,7 +676,7 @@ export const listEntitiesForUser = internalQuery({
 });
 
 /**
- * A project's derived stage (`projectStatus`), for `get_agent_state`. The
+ * A project's stage (`projectStage`), for `get_agent_state`. The
  * caller has already proven access by reading the project as the user.
  */
 export const projectStage = internalQuery({

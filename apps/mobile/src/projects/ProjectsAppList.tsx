@@ -7,6 +7,7 @@ import {
   PROJECT_STAGE_LABELS,
   PROJECT_STAGES,
   projectListLeadingMark,
+  projectListStage,
   type ProjectListGrouping,
 } from "@eva/shared/projectView";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
@@ -70,7 +71,7 @@ export function ProjectsAppList({
       const repo = appById.get(project.repoId);
       return repo ? [{ project, repo }] : [];
     });
-  const stageOf = (row: Row): ProjectStage => statuses.get(row.project._id)?.stage ?? "todo";
+  const stageOf = (row: Row): ProjectStage => projectListStage(row.project, statuses.get(row.project._id));
   const rows = rowsOf(projects);
 
   const groups: Section[] =

@@ -187,6 +187,7 @@ export {
 } from "./sessionMenu";
 export {
   PROJECT_MENU_LABELS,
+  projectCompletedCopy,
   projectCopyActions,
   projectMenuActions,
   type ProjectCopyAction,
@@ -384,6 +385,7 @@ export {
   searchProjects,
   newProjectSubmitBlocker,
   projectFilterChips,
+  sameHiddenPhases,
   projectProgressSegments,
   projectTaskSections,
   toggleHiddenProjectPhase,

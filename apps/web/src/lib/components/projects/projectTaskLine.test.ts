@@ -188,7 +188,7 @@ describe("projectTaskFacts", () => {
     expect(facts.prs.map((row) => row.label)).toEqual(["web #12", "api #7"]);
   });
 
-  it("reads To do for a todo task and Archived once archived", () => {
+  it("reads To do for a todo task and Deleted once deleted", () => {
     expect(
       projectTaskFacts({ _id: "t1", status: "todo" }, repos, []).text,
     ).toBe("To do");
@@ -198,7 +198,7 @@ describe("projectTaskFacts", () => {
         repos,
         [],
       ).text,
-    ).toBe("Archived");
+    ).toBe("Deleted");
   });
 });
 

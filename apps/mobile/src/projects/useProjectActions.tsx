@@ -3,6 +3,7 @@ import {
   PROJECT_MENU_LABELS,
   archiveCopy,
   entityHref,
+  projectCompletedCopy,
   projectCopyActions,
   projectMenuActions,
   readableServerError,
@@ -11,6 +12,8 @@ import {
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
+  IconArrowBackUp,
+  IconCheck,
   IconClipboard,
   IconCopy,
   IconGitBranch,
@@ -55,6 +58,7 @@ export interface ProjectMenuTarget {
   projectLead?: Id<"users">;
   branchName?: string;
   archivedAt?: number;
+  completedAt?: number;
 }
 
 type Page = "root" | "lead" | "copy";
@@ -64,7 +68,7 @@ type Page = "root" | "lead" | "copy";
  * on a row, or the project header "…", opens it as a bottom sheet
  * (`openSheet`). The rows are the shared `projectMenuActions`, with a page per
  * web submenu: Rename (the web Rename dialog), Regenerate title, Project Lead,
- * then Copy (Title, Link, Branch name), then Delete. Delete asks first, with
+ * Mark as Done or Reopen, then Copy (Title, Link, Branch name), then Delete. Delete asks first, with
  * the web `ProjectArchiveDialog`, then offers Undo in its toast; `onArchived`
  * runs after. A refusal (a child task runs) toasts its reason. A deleted
  * project offers only Copy.
@@ -91,6 +95,7 @@ export function useProjectActions({
   const updateProject = useMutation(api.projects.update);
   const archiveProject = useMutation(api.projects.archive);
   const unarchiveProject = useMutation(api.projects.unarchive);
+  const setCompleted = useMutation(api.projects.setCompleted);
   const regenerateTitle = useAction(api.textGen.regenerateProjectTitle);
   const [renameTarget, setRenameTarget] = useState<ProjectMenuTarget | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -129,6 +134,15 @@ export function useProjectActions({
         onArchived?.();
       },
       (error: Error) => toast.error(readableServerError(error, archiveText.archiveFailed), { id: "project-archive" }),
+    );
+  };
+
+  const setDone = (projectId: Id<"projects">, completed: boolean) => {
+    close();
+    const copy = projectCompletedCopy(completed);
+    setCompleted({ id: projectId, completed }).then(
+      () => toast.success(copy.success, { id: "project-completed" }),
+      (error: Error) => toast.error(readableServerError(error, copy.failure), { id: "project-completed" }),
     );
   };
 
@@ -183,6 +197,10 @@ export function useProjectActions({
         );
       case "projectLead":
         return <SubmenuRow key={action} icon={IconUserPlus} title={labels.projectLead} onPress={() => setPage("lead")} />;
+      case "markDone":
+        return <SheetRow key={action} icon={IconCheck} title={labels.markDone} onPress={() => setDone(project._id, true)} />;
+      case "reopen":
+        return <SheetRow key={action} icon={IconArrowBackUp} title={labels.reopen} onPress={() => setDone(project._id, false)} />;
       case "copy":
         return <SubmenuRow key={action} icon={IconCopy} title={labels.copy} onPress={() => setPage("copy")} />;
       case "archive":
@@ -234,7 +252,10 @@ export function useProjectActions({
         return (
           <>
             {project.archivedAt === undefined ? extraRows?.(close) : null}
-            {projectMenuActions({ archived: project.archivedAt !== undefined }).map((group, index) => (
+            {projectMenuActions({
+              archived: project.archivedAt !== undefined,
+              completed: project.completedAt !== undefined,
+            }).map((group, index) => (
               <Fragment key={group.join()}>
                 {index > 0 ? <MenuDivider /> : null}
                 {group.map((action) => rootRow(action, project))}
