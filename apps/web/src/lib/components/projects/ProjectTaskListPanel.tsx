@@ -4,7 +4,7 @@ import { repoDisplayLabel } from "@eva/shared";
 import {
   PROJECT_TASK_DISPLAY_STATUSES,
   PROJECT_TASK_DISPLAY_STATUS_LABELS,
-  projectTaskPullRequests,
+  projectPullRequestsNewestFirst,
   projectTaskStatusSections,
   projectTaskSummaryLine,
   type ProjectTaskLayout,
@@ -166,7 +166,8 @@ interface ProjectTaskListPanelProps {
 /**
  * The project's tasks grouped Needs you, Working, Idle, Archived
  * (`projectTaskStatusSections`). `list`: flat rows under muted group
- * headers, then the tasks' Pull requests; Archived starts closed. `board`:
+ * headers, then every task's PRs (one row each, newest first); Archived
+ * starts closed. `board`:
  * one column per status, side by side, scrolling sideways in the rail.
  */
 export function ProjectTaskListPanel({
@@ -198,7 +199,9 @@ export function ProjectTaskListPanel({
     failedTaskIds,
     archivedTasks,
   );
-  const pullRequests = projectTaskPullRequests(tasks);
+  const pullRequests = projectPullRequestsNewestFirst(
+    useQuery(api.pullRequests.listForProject, { projectId }) ?? [],
+  );
 
   const groups = [
     ...sections.map((section) => ({
@@ -300,11 +303,8 @@ export function ProjectTaskListPanel({
           <AccordionItem value={PULL_REQUESTS} className="not-first:mt-2">
             <GroupHeader label="Pull requests" count={pullRequests.length} />
             <AccordionContent className="pt-1 pb-0">
-              {pullRequests.map((task) => (
-                <ProjectTaskPrRow
-                  key={`${task._id}:${task.prUrl}`}
-                  task={task}
-                />
+              {pullRequests.map((pr) => (
+                <ProjectTaskPrRow key={pr._id} pr={pr} />
               ))}
             </AccordionContent>
           </AccordionItem>
