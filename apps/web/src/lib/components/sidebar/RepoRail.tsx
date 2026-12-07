@@ -5,9 +5,7 @@ import { Fragment } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useQueries } from "convex/react";
-import type { FunctionReference } from "convex/server";
 import { api } from "@eva/backend";
-import type { Id } from "@eva/backend";
 import { IconSearch } from "@tabler/icons-react";
 import {
   cn,
@@ -95,14 +93,12 @@ function TodayUnreadBadge() {
   return <UnreadCornerBadge count={unreadApps} />;
 }
 
-type RepoSandboxCountQuery = FunctionReference<
-  "query",
-  "public",
-  { repoId: Id<"githubRepos"> },
-  number
->;
+const QUICK_TASKS_SANDBOX_COUNT = api.agentTasks.countSandboxTasks;
+const PROJECTS_SANDBOX_COUNT = api.projects.countSandboxProjects;
 
-function useAwakeSandboxTotalAcrossRepos(query: RepoSandboxCountQuery): number {
+function useAwakeSandboxTotalAcrossRepos(
+  query: typeof QUICK_TASKS_SANDBOX_COUNT | typeof PROJECTS_SANDBOX_COUNT,
+): number {
   const repos = useQuery(api.githubRepos.list, {});
   const counts: Record<string, number | Error | undefined> = useQueries(
     Object.fromEntries(
@@ -119,7 +115,7 @@ function useAwakeSandboxTotalAcrossRepos(query: RepoSandboxCountQuery): number {
 }
 
 function QuickTasksLiveBadge() {
-  const total = useAwakeSandboxTotalAcrossRepos(api.agentTasks.countSandboxTasks);
+  const total = useAwakeSandboxTotalAcrossRepos(QUICK_TASKS_SANDBOX_COUNT);
   return (
     <CountPop label={countLabel(total)} className={RAIL_BADGE_LIVE_CLASS} />
   );
@@ -132,7 +128,7 @@ function AutomationsUnreadBadge() {
 function RepoRailLiveData(props: RepoRailProps) {
   const activeSessionCount = useQuery(api.githubRepos.countActiveSessions);
   const activeProjectCount = useAwakeSandboxTotalAcrossRepos(
-    api.projects.countSandboxProjects,
+    PROJECTS_SANDBOX_COUNT,
   );
   return (
     <RepoRailView
