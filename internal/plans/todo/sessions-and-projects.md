@@ -162,7 +162,7 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 
 | # | Item | Migration | From phase |
 |---|---|---|---|
-| B1 | A task record for every session; one page and one number (`/quick-tasks/N` redirects to the task's session); the Quick Tasks list stays and shows what the Sessions Board shows (removed after the business team walkthrough); ship with the phone release | Create task records, renumber, redirects | 2, 3 |
+| B1 | Built in #1825 (not merged): a task record for every session (`owner.taskId`); quick tasks open at `/sessions/N` in their own layout, developer sessions keep the session page; `/quick-tasks/N` redirects; the Quick Tasks list stays | `dataMigrations:b1SessionRecords` | 2, 3 |
 | B2 | Statuses become To do, In progress, In review, Done, Cancelled | Code review and Business review → In review | 2, 5 |
 | B3 | Moved to a separate plan (7 December 2026). Private by default; shared on mention or review request; the Board shows your own private sessions | New fields; backfill (quick tasks shared, sessions private unless someone else posted) | 2 |
 | B4 | Moved to a separate plan with B3. Admin read access to private sessions | Needs B3 | 7 |
@@ -197,7 +197,9 @@ Agreed 7 December 2026: B1 ships whole, now. Private sessions (B3, B4) move to a
    - `/quick-tasks/N` redirects on web and phone; the Quick Tasks list stays and its rows open `/sessions/N`.
 5. **Sessions list shows your own by default.** Today's "Only my sessions" option (off by default) becomes "Show all sessions" (off by default), web and phone. A new setting name, so everyone starts on their own sessions, including people who saved the old option.
 
-**Detail page.** Every session opens in the quick task layout (Task | Sandbox switch and Properties panel), decided 7 December 2026. It is a screen choice only, so it can change later with no migration.
+**Detail page.** Both layouts stay (decided 7 December 2026): a quick task opens at `/sessions/N` in the quick task layout (Task at `/sessions/N/task`); a developer session keeps the session page. The quick task layout's Sandbox tab lacks parts of the session page (linked repos, forks, review routes), so merging the two layouts is a later step.
+
+**Built differently from the steps above (#1825).** Developer sessions keep the `standalone` owner with a `taskId`; their PR rows stay on the session. `taskId` stays optional for now: making it required rewrites 61 test fixtures.
 
 **What users see.**
 - Quick task links land on `/sessions/N`: a new number for the same task.
