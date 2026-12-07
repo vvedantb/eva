@@ -195,13 +195,27 @@ export function projectTaskNotesByTask(
 
 /**
  * What the projects list reads for each project (`listStatusesForRepo`):
- * the derived stage and task counts by display status, and how many tasks
- * need a person.
+ * the derived stage and task counts by display status, how many tasks need a
+ * person, and whether an agent runs now (`projectRunning`).
  */
 export interface ProjectListStatus {
   stage: ProjectStage;
   counts: ProjectStatus["counts"];
   needsYouCount: number;
+  running: boolean;
+}
+
+/**
+ * A project row's leading mark in the Projects List (web sidebar, phone
+ * List): the awaiting-answer mark, else the running glyph only while an agent
+ * runs (not while a task merely sits In Progress), else none.
+ */
+export function projectListLeadingMark(
+  project: { isAwaitingAnswer: boolean },
+  status: Pick<ProjectListStatus, "running"> | undefined,
+): "awaiting_answer" | "running" | undefined {
+  if (project.isAwaitingAnswer) return "awaiting_answer";
+  return status?.running === true ? "running" : undefined;
 }
 
 /**
@@ -609,15 +623,40 @@ export function projectTaskStatusSections<
 }
 
 /**
- * A project row's pill in the Projects List (web sidebar, phone List): how
- * many tasks need you (the "Needs you" task group's count), else the stage.
+ * A project row's pill in the Projects List (web sidebar, phone): how many
+ * tasks need you (the "Needs you" task group's count), else the stage when
+ * grouped by app. Grouped by stage, the group names the stage, so no pill.
  */
-export function projectListPill(status: ProjectListStatus): {
-  needsYou: boolean;
-  label: string;
-} {
+export function projectListPill(
+  status: ProjectListStatus,
+  grouping: ProjectListGrouping,
+): { needsYou: boolean; label: string } | undefined {
   const count = status.counts.blocked;
-  return count > 0
-    ? { needsYou: true, label: `${count} ${count === 1 ? "needs" : "need"} you` }
-    : { needsYou: false, label: PROJECT_STAGE_LABELS[status.stage] };
+  if (count > 0)
+    return {
+      needsYou: true,
+      label: `${count} ${count === 1 ? "needs" : "need"} you`,
+    };
+  return grouping === "app"
+    ? { needsYou: false, label: PROJECT_STAGE_LABELS[status.stage] }
+    : undefined;
+}
+
+/**
+ * How the Projects list (web sidebar, phone) groups its rows: by app (each
+ * app a group) or by derived stage. The choice is saved per device.
+ */
+export const PROJECT_LIST_GROUPINGS = ["app", "stage"] as const;
+export type ProjectListGrouping = (typeof PROJECT_LIST_GROUPINGS)[number];
+
+export const PROJECT_LIST_GROUPING_LABELS: Record<ProjectListGrouping, string> =
+  {
+    app: "App",
+    stage: "Stage",
+  };
+
+export function isProjectListGrouping(
+  value: string,
+): value is ProjectListGrouping {
+  return PROJECT_LIST_GROUPINGS.some((grouping) => grouping === value);
 }

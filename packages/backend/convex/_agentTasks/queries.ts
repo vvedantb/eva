@@ -284,7 +284,7 @@ export const listByProject = authQuery({
     const project = await ctx.db.get(args.projectId);
     if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
       return [];
-    const [listed, factsById] = await Promise.all([
+    const [listed, { byId: factsById }] = await Promise.all([
       listProjectTasksForUser(
         ctx.db,
         args.projectId,

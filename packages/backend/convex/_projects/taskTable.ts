@@ -23,13 +23,16 @@ import {
 } from "./scheduler";
 
 /**
- * Every child task's facts for the project, in no set order. The one loader
- * the list queries share.
+ * Every child task's facts for the project (by task id, in no set order) and
+ * whether its coordinator has a turn open. The one loader the list queries share.
  */
 export async function loadProjectTaskFacts(
   db: DatabaseReader,
   project: Doc<"projects">,
-): Promise<Map<string, ProjectTaskFacts>> {
+): Promise<{
+  byId: Map<string, ProjectTaskFacts>;
+  coordinatorBusy: boolean;
+}> {
   const [tasks, context] = await Promise.all([
     listProjectTasks(db, project._id),
     loadProjectFactsContext(db, project, Date.now()),
@@ -37,7 +40,10 @@ export async function loadProjectTaskFacts(
   const facts = await Promise.all(
     tasks.map((task) => projectTaskFacts(db, context, task)),
   );
-  return new Map(facts.map((fact) => [fact.id, fact]));
+  return {
+    byId: new Map(facts.map((fact) => [fact.id, fact])),
+    coordinatorBusy: context.coordinatorBusy,
+  };
 }
 
 /** The project's derived stage (`projectStatus`): what lists and MCP report as its status. */
@@ -45,8 +51,8 @@ export async function derivedProjectStage(
   db: DatabaseReader,
   project: Doc<"projects">,
 ): Promise<ProjectStage> {
-  return projectStatus([...(await loadProjectTaskFacts(db, project)).values()])
-    .stage;
+  const { byId } = await loadProjectTaskFacts(db, project);
+  return projectStatus([...byId.values()]).stage;
 }
 
 /** At most this many tasks go into the coordinator's prompt table. */

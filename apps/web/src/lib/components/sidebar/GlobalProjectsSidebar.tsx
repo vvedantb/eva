@@ -4,7 +4,15 @@ import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
-import { projectListPill } from "@eva/shared/projectView";
+import {
+  PROJECT_STAGE_LABELS,
+  PROJECT_STAGES,
+  projectListLeadingMark,
+  projectListPill,
+  type ProjectListGrouping,
+} from "@eva/shared/projectView";
+import type { ProjectStage } from "@eva/shared/projectStatus";
+import { useLocalStorage } from "usehooks-ts";
 import {
   CenteredSpinner,
   ListEnter,
@@ -34,6 +42,7 @@ import {
   SharedLayoutNavSurface,
   sidebarNavLinkClass,
 } from "@/lib/components/sidebar/SharedLayoutNav";
+import { useProjectsGrouping } from "@/lib/components/sidebar/useProjectsGrouping";
 import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
 import { AppRepoScope } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
@@ -51,8 +60,9 @@ interface SidebarNavProps {
 }
 
 /**
- * Cross-app Projects list for the rail: List | Board, then every app as a
- * collapsible group of flat project rows, then the Finished group.
+ * Cross-app Projects list for the rail: List | Board, then the projects as
+ * collapsible groups of flat rows, one per app or one per stage (the options
+ * menu's Group by), then the Finished group.
  */
 export function GlobalProjectsSidebar({
   pathname,
@@ -65,6 +75,7 @@ export function GlobalProjectsSidebar({
     repos,
   });
   const [finishedOpen, setFinishedOpen] = useState(false);
+  const [grouping] = useProjectsGrouping();
 
   return (
     <div className="flex-1 px-0 pb-1">
@@ -86,16 +97,24 @@ export function GlobalProjectsSidebar({
         </div>
       ) : (
         <div className="space-y-2">
-          {repos.map((repo) => (
-            <ProjectsRepoGroup
-              key={repo._id}
-              repo={repo}
+          {grouping === "stage" ? (
+            <ProjectsStageGroups
+              repos={repos}
               pathname={pathname}
               onNavigate={onNavigate}
-              open={isGroupOpen(repo)}
-              onOpenChange={(open) => setGroupOpen(repo._id, open)}
             />
-          ))}
+          ) : (
+            repos.map((repo) => (
+              <ProjectsRepoGroup
+                key={repo._id}
+                repo={repo}
+                pathname={pathname}
+                onNavigate={onNavigate}
+                open={isGroupOpen(repo)}
+                onOpenChange={(open) => setGroupOpen(repo._id, open)}
+              />
+            ))
+          )}
           <RepoSectionGroup
             repos={[]}
             label="Finished"
@@ -200,31 +219,12 @@ function RepoProjects({
               pathname={pathname}
               onNavigate={onNavigate}
               leading={
-                project.isAwaitingAnswer ? (
-                  <span
-                    className={SESSIONS_LEADING_SLOT}
-                    title="Waiting for your answer"
-                  >
-                    <AwaitingAnswerMark />
-                  </span>
-                ) : (status?.counts.working ?? 0) > 0 ? (
-                  <span className={SESSIONS_LEADING_SLOT} title="Working">
-                    <LoadingState
-                      label="Working"
-                      variant="Drive"
-                      size="sm"
-                      iconOnly
-                    />
-                  </span>
-                ) : (
-                  <span className={SESSIONS_LEADING_SLOT} />
-                )
+                <ProjectLeading
+                  mark={projectListLeadingMark(project, status)}
+                  fallback={null}
+                />
               }
-              pill={
-                status === undefined ? null : (
-                  <ProjectRowPill status={status} />
-                )
-              }
+              pill={<ProjectRowPill status={status} grouping="app" />}
             />
           </ListEnter>
         );
@@ -232,6 +232,96 @@ function RepoProjects({
       {showMore}
     </SharedLayoutNav>
   );
+}
+
+function ProjectsStageGroups({
+  repos,
+  pathname,
+  onNavigate,
+}: SidebarNavProps & { repos: RepoWithLogo[] }) {
+  const ids = repos.map((repo) => repo._id);
+  const projects = usePerAppRows<ProjectRow>(api.projects.list, "projects", ids);
+  const statusRows = usePerAppRows<ProjectStatusRow>(
+    api.projects.listStatusesForRepo,
+    "project-statuses",
+    ids,
+  );
+  const [closed, setClosed] = useLocalStorage<ProjectStage[]>(
+    "eva:projects-stage-groups-closed:v1",
+    [],
+  );
+  if (projects === undefined) {
+    return (
+      <div className="flex items-center justify-center py-3">
+        <Spinner size="sm" />
+      </div>
+    );
+  }
+  const statusById = new Map<string, ProjectStatusRow>(
+    (statusRows ?? []).map((row) => [row.projectId, row]),
+  );
+  const repoById = new Map(repos.map((repo) => [repo._id, repo]));
+  const rows = projects
+    .flatMap((project) => {
+      const repo = repoById.get(project.repoId);
+      return repo ? [{ project, repo }] : [];
+    })
+    .sort(
+      (a, b) =>
+        (b.project.updatedAt ?? b.project._creationTime) -
+        (a.project.updatedAt ?? a.project._creationTime),
+    );
+  return PROJECT_STAGES.map((stage) => {
+    const stageRows = rows.filter(
+      ({ project }) =>
+        (statusById.get(project._id)?.stage ?? "todo") === stage,
+    );
+    return (
+      <RepoSectionGroup
+        key={stage}
+        repos={[]}
+        label={PROJECT_STAGE_LABELS[stage]}
+        open={!closed.includes(stage)}
+        onOpenChange={(open) =>
+          setClosed((prev) =>
+            open ? prev.filter((s) => s !== stage) : [...prev, stage],
+          )
+        }
+      >
+        {stageRows.length === 0 ? (
+          <p className="px-2.5 py-3 text-center text-xs font-medium text-foreground">
+            No projects
+          </p>
+        ) : (
+          <SharedLayoutNav
+            layoutId={`projects-nav-${stage}`}
+            className="space-y-1"
+          >
+            {stageRows.map(({ project, repo }, index) => {
+              const status = statusById.get(project._id);
+              return (
+                <ListEnter key={project._id} index={index} fast>
+                  <SidebarProjectRow
+                    project={project}
+                    repo={repo}
+                    pathname={pathname}
+                    onNavigate={onNavigate}
+                    leading={
+                      <ProjectLeading
+                        mark={projectListLeadingMark(project, status)}
+                        fallback={<AppLeading repo={repo} />}
+                      />
+                    }
+                    pill={<ProjectRowPill status={status} grouping="stage" />}
+                  />
+                </ListEnter>
+              );
+            })}
+          </SharedLayoutNav>
+        )}
+      </RepoSectionGroup>
+    );
+  });
 }
 
 function FinishedProjects({
@@ -274,14 +364,7 @@ function FinishedProjects({
             repo={repo}
             pathname={pathname}
             onNavigate={onNavigate}
-            leading={
-              <span
-                className={SESSIONS_LEADING_SLOT}
-                title={repoDisplayLabel(repo)}
-              >
-                <AppLogo repo={repo} size={14} />
-              </span>
-            }
+            leading={<AppLeading repo={repo} />}
             pill={null}
           />
         </ListEnter>
@@ -345,8 +428,16 @@ function SidebarProjectRow({
   );
 }
 
-function ProjectRowPill({ status }: { status: ProjectStatusRow }) {
-  const pill = projectListPill(status);
+function ProjectRowPill({
+  status,
+  grouping,
+}: {
+  status: ProjectStatusRow | undefined;
+  grouping: ProjectListGrouping;
+}) {
+  const pill =
+    status === undefined ? undefined : projectListPill(status, grouping);
+  if (status === undefined || pill === undefined) return null;
   const style = pill.needsYou
     ? projectTaskDisplayStatusConfig.blocked
     : projectStageConfig[status.stage];
@@ -359,6 +450,38 @@ function ProjectRowPill({ status }: { status: ProjectStatusRow }) {
       )}
     >
       {pill.label}
+    </span>
+  );
+}
+
+function ProjectLeading({
+  mark,
+  fallback,
+}: {
+  mark: ReturnType<typeof projectListLeadingMark>;
+  fallback: ReactNode;
+}) {
+  if (mark === "awaiting_answer") {
+    return (
+      <span className={SESSIONS_LEADING_SLOT} title="Waiting for your answer">
+        <AwaitingAnswerMark />
+      </span>
+    );
+  }
+  if (mark === "running") {
+    return (
+      <span className={SESSIONS_LEADING_SLOT} title="Working">
+        <LoadingState label="Working" variant="Drive" size="sm" iconOnly />
+      </span>
+    );
+  }
+  return fallback ?? <span className={SESSIONS_LEADING_SLOT} />;
+}
+
+function AppLeading({ repo }: { repo: RepoWithLogo }) {
+  return (
+    <span className={SESSIONS_LEADING_SLOT} title={repoDisplayLabel(repo)}>
+      <AppLogo repo={repo} size={14} />
     </span>
   );
 }

@@ -41,7 +41,6 @@ import {
   IconPlus,
   IconFilter,
   IconTimeline,
-  IconList,
   IconSettings,
   IconSortDescending,
   IconX,
@@ -63,7 +62,6 @@ import {
   type ProjectListStatus,
 } from "@eva/shared/projectView";
 import { ProjectsTimeline } from "@/lib/components/projects/ProjectsTimeline";
-import { ProjectsListView } from "@/lib/components/projects/ProjectsListView";
 import { ProjectsKanbanView } from "./_components/ProjectsKanbanView";
 import { ProjectArchiveDialog } from "./_components/ProjectArchiveDialog";
 import { ProjectsSelectButton } from "./_components/ProjectsSelectButton";
@@ -80,7 +78,6 @@ const VIEW_OPTIONS: {
 }[] = [
   { key: "kanban", icon: IconLayoutKanban, label: "Kanban view" },
   { key: "timeline", icon: IconTimeline, label: "Timeline view" },
-  { key: "list", icon: IconList, label: "List view" },
 ];
 
 const PROJECT_VIEW_ORDER = VIEW_OPTIONS.map((opt) => opt.key);
@@ -88,7 +85,6 @@ const PROJECT_VIEW_ORDER = VIEW_OPTIONS.map((opt) => opt.key);
 const PROJECT_VIEW_PANEL_CLASS: Record<ProjectView, string> = {
   kanban: "flex min-h-0 min-w-0 flex-1 flex-col",
   timeline: "flex flex-1 min-h-0 min-w-0",
-  list: "flex flex-1 min-h-0",
 };
 
 function isProjectView(value: string): value is ProjectView {
@@ -447,7 +443,7 @@ export function ProjectsClient() {
                     onToggleSelect={selection.toggle}
                   />
                 </div>
-              ) : view === "timeline" ? (
+              ) : (
                 <ProjectsTimeline
                   projects={filteredSorted}
                   stageOf={stageOf}
@@ -457,17 +453,6 @@ export function ProjectsClient() {
                   zoom={timelineZoom}
                   onRangeChange={(r) => setParams({ timelineRange: r })}
                   onZoomChange={(z) => setParams({ timelineZoom: z })}
-                />
-              ) : (
-                <ProjectsListView
-                  projectsByPhase={projectsByPhase}
-                  visiblePhases={visiblePhases}
-                  statuses={statuses}
-                  placement={placement}
-                  onArchive={projectArchive.requestSingle}
-                  isSelecting={selection.isSelecting}
-                  selectedIds={selection.selectedIds}
-                  onToggleSelect={selection.toggle}
                 />
               )}
             </TabsTransition>
