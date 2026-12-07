@@ -124,15 +124,6 @@ export function ProjectSandboxPanel({
   const { basePath } = useRepo();
   const projectPathSegment = entityPathSegment({ numId: projectNumId });
   const chatBinding = useProjectChatBinding(projectId, projectSession);
-  const rail = useSandboxRail({
-    owner,
-    sandboxId,
-    isActive,
-    repoId,
-    devPort,
-    devCommand,
-    binding: chatBinding,
-  });
   const chatKeys = sandboxChatKeys(chatBinding.entity);
 
   const projectDocuments = useProjectDocuments(projectId, repoId);
@@ -151,6 +142,17 @@ export function ProjectSandboxPanel({
     : COORDINATOR_HIDDEN_TABS.has(sandboxTab) || isProjectTaskTab(sandboxTab)
       ? "tasks"
       : sandboxTab;
+  const rail = useSandboxRail({
+    owner,
+    sandboxId,
+    isActive,
+    repoId,
+    devPort,
+    devCommand,
+    binding: chatBinding,
+    activeTab,
+    collapsed,
+  });
   const needsYouCount = taskStatus?.counts.blocked ?? 0;
   const tasksTab: SandboxTabDescriptor = {
     value: "tasks",
