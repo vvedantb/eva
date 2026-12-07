@@ -78,6 +78,8 @@ import { ProjectPicker } from "./_components/ProjectPicker";
 import { TaskFilesSection } from "./_components/TaskFilesSection";
 import { useTaskAttachments } from "./useTaskAttachments";
 import { QUICK_TASK_OPTION_BADGE_CLASS } from "./_utils/optionBadge";
+import { ScheduleChip } from "./_components/ScheduleChip";
+import { newTaskSubmitLabels } from "@eva/shared/newWork";
 import {
   draftCountAfterRemove,
   draftPrompt,
@@ -602,6 +604,9 @@ export function QuickTaskModal({
   const createQuickTask = useMutation(api.agentTasks.createQuickTask);
   const saveDraft = useMutation(api.agentTasks.saveDraft);
   const activateDraft = useMutation(api.agentTasks.activateDraft);
+  const scheduleExecution = useMutation(api.agentTasks.scheduleExecution);
+  const [scheduledAt, setScheduledAt] = useState<number | null>(null);
+  const submitLabels = newTaskSubmitLabels(scheduledAt);
   const { removeDraft, drafts } = useQuickTaskDrafts(repo._id);
 
   const attachments = useTaskAttachments();
@@ -650,6 +655,7 @@ export function QuickTaskModal({
     setSelectedTags([]);
     setTagSearch("");
     setPriority(undefined);
+    setScheduledAt(null);
     setHydratedDraftId(null);
     attachments.reset();
     readiness.reset();
@@ -685,6 +691,7 @@ export function QuickTaskModal({
     try {
       const attachmentStorageIds = await attachments.upload();
       const taskAttachmentIds = undefinedIfEmpty(attachmentStorageIds);
+      let taskId = activeDraftId;
       if (activeDraftId) {
         await catchMutationError(
           activateDraft({
@@ -703,7 +710,7 @@ export function QuickTaskModal({
           "task-create",
         );
       } else {
-        await catchMutationError(
+        taskId = await catchMutationError(
           createQuickTask({
             repoId: repo._id,
             description: taskDescription,
@@ -720,6 +727,13 @@ export function QuickTaskModal({
           }),
           "Couldn't create task",
           "task-create",
+        );
+      }
+      if (taskId && scheduledAt !== null && !run) {
+        await catchMutationError(
+          scheduleExecution({ id: taskId, scheduledAt }),
+          "Task saved, but couldn't schedule it",
+          "task-schedule",
         );
       }
       resetForm();
@@ -932,6 +946,7 @@ export function QuickTaskModal({
               setOpen={setProjectPickerOpen}
               onCreateProject={() => setIsCreatingProject(true)}
             />
+            <ScheduleChip value={scheduledAt} onChange={setScheduledAt} />
           </div>
 
           <DialogFooter className="flex-col-reverse gap-2 px-5 py-3 sm:flex-row sm:justify-between">
@@ -946,19 +961,21 @@ export function QuickTaskModal({
               />
             </div>
             <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                onClick={() => void handleSubmit(true)}
-                disabled={!canSubmit}
-              >
-                Save and Run
-              </Button>
+              {submitLabels.showRun ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => void handleSubmit(true)}
+                  disabled={!canSubmit}
+                >
+                  Save and Run
+                </Button>
+              ) : null}
               <Button
                 onClick={() => void handleSubmit(false)}
                 disabled={!canSubmit}
               >
                 {isLoading && <Spinner size="sm" />}
-                Save
+                {submitLabels.save}
                 <ShortcutKbd
                   id="submitComposerForm"
                   className="ml-1.5 border-0 bg-transparent p-0 text-current opacity-60"
