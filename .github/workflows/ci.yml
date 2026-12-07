@@ -49,6 +49,9 @@ jobs:
       # take seconds, so typecheck and build are now the long lines.
       parallel: true
       max_parallel: 2
+      # Hard cap for pull requests: the job fails when setup plus Checks takes
+      # over 120 s. Pushes to main run the full test suite and have no cap.
+      budget_seconds: ${{ github.event_name == 'pull_request' && 120 || 0 }}
       # Pull requests run only the tests the diff can reach; pushes to main run
       # everything. The workflow exports VV_TEST_SCOPE and VV_TEST_CHANGED to
       # every command; scripts/test-affected.sh reads VV_TEST_CHANGED. Bun's
