@@ -1088,6 +1088,8 @@ export const queuedMessageFields = {
   sentViaOrchestrator: v.optional(v.boolean()),
   coordinatorLink: v.optional(coordinatorLinkValidator),
   steer: v.optional(v.union(v.literal("requested"), v.literal("delivering"))),
+  /** Already in the transcript as a sent bubble (instant send): dequeue adds no user row. */
+  shownAsSent: v.optional(v.boolean()),
   replyTo: v.optional(v.id("messages")),
   taskRun: v.optional(taskRunMarkerValidator),
 };
