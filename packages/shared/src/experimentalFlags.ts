@@ -55,6 +55,11 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
         description: "Show a button in the preview toolbar that floats the preview in a mini player.",
       },
       {
+        key: "hideChatJumpRail",
+        title: "Hide message jump rail",
+        description: "Remove the message ticks at the side of every chat on the web.",
+      },
+      {
         key: "simpleView",
         title: "Simple view",
         description:

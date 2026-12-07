@@ -11,6 +11,7 @@ import {
   resolveAveThreadId,
   MCP_CLAUDE_MODELS,
   mcpAccountArg,
+  mcpCallerSender,
   type McpCredentials,
   type RepoInfo,
 } from "./toolShared";
@@ -469,6 +470,7 @@ The message is marked as sent via MCP. When Manager Ave sends it, the agent is r
             model,
             aveThreadId,
             sentViaOrchestrator: true,
+            systemSender: await mcpCallerSender(ctx, credentials),
           },
         );
         return toolJsonResult({ kind, id, ...result });

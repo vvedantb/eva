@@ -232,6 +232,7 @@ export const flush = internalAction({
         id: context.chat.id,
         message: routed.message,
         sentViaOrchestrator: true,
+        systemSender: { kind: "automation", name: context.title },
       });
       const chatLabel =
         context.chat.numId === undefined
