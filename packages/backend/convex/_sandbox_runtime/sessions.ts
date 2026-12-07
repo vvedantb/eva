@@ -1044,6 +1044,12 @@ async function prepareSessionSandboxInternal(
       status: "complete",
     });
 
+    if (!args.hasLinkedRepos) {
+      await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
+        sessionId: args.sessionId,
+      });
+    }
+
     if (prepared.usedSnapshot && profile.runsServices) {
       await emitSessionProgress(
         ctx,
@@ -1084,12 +1090,6 @@ async function prepareSessionSandboxInternal(
         type: "tool",
         label: "Updating dependencies...",
         status: "complete",
-      });
-    }
-
-    if (!args.hasLinkedRepos) {
-      await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
-        sessionId: args.sessionId,
       });
     }
 
