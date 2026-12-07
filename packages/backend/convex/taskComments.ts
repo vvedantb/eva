@@ -107,102 +107,86 @@ export const create = authMutation({
       throw new Error("Task not found");
     }
     await assertTaskNotArchived(ctx.db, task);
-    return await createTaskComment(ctx, task, args);
-  },
-});
 
-/**
- * Inserts a comment (a change request when `requestsChanges`) and notifies the
- * parent's author, the people it mentions and the task's subscribers. The
- * caller checks access and that the task is not archived.
- */
-export async function createTaskComment(
-  ctx: MutationCtx & { userId: Id<"users"> },
-  task: Doc<"agentTasks">,
-  args: {
-    content: string;
-    parentId?: Id<"taskComments">;
-    requestsChanges?: boolean;
-  },
-): Promise<Id<"taskComments">> {
-  const parent = args.parentId ? await ctx.db.get(args.parentId) : null;
-  if (args.parentId && (!parent || parent.taskId !== task._id)) {
-    throw new Error("Parent comment not found");
-  }
+    const parent = args.parentId ? await ctx.db.get(args.parentId) : null;
+    if (args.parentId && (!parent || parent.taskId !== args.taskId)) {
+      throw new Error("Parent comment not found");
+    }
 
-  const commentId = await ctx.db.insert("taskComments", {
-    taskId: task._id,
-    content: args.content,
-    authorId: ctx.userId,
-    parentId: args.parentId,
-    createdAt: Date.now(),
-  });
-
-  if (args.requestsChanges) {
-    await ctx.db.patch(task._id, {
-      pendingChangeRequestCommentId: commentId,
+    const commentId = await ctx.db.insert("taskComments", {
+      taskId: args.taskId,
+      content: args.content,
+      authorId: ctx.userId,
+      parentId: args.parentId,
+      createdAt: Date.now(),
     });
-  }
 
-  await deleteDraftForTarget(ctx.db, ctx.userId, task._id, args.parentId);
+    if (args.requestsChanges) {
+      await ctx.db.patch(args.taskId, {
+        pendingChangeRequestCommentId: commentId,
+      });
+    }
 
-  const notifiedUserIds = new Set<string>([ctx.userId]);
-  const authorName = await authorDisplayName(ctx, ctx.userId);
-  const commentMessage = commentNotificationMessage(
-    false,
-    task.projectId,
-    args.content,
-  );
+    await deleteDraftForTarget(ctx.db, ctx.userId, args.taskId, args.parentId);
 
-  await ensureSubscribed(ctx, task._id, ctx.userId);
-
-  if (
-    parent?.authorId &&
-    parent.authorId !== ctx.userId &&
-    !notifiedUserIds.has(parent.authorId)
-  ) {
-    await createNotification(ctx, {
-      userId: parent.authorId,
-      type: "comment_reply",
-      title: `${authorName} replied to your comment`,
-      repoId: task.repoId,
-      projectId: task.projectId,
-      taskId: task._id,
-      commentId,
-      message: commentMessage,
-    });
-    notifiedUserIds.add(parent.authorId);
-    await ensureSubscribed(ctx, task._id, parent.authorId);
-  }
-
-  await notifyCommentMentions(ctx, {
-    task,
-    commentId,
-    content: args.content,
-    authorName,
-    skip: notifiedUserIds,
-  });
-
-  await notifySubscribers(ctx, {
-    taskId: task._id,
-    type: args.requestsChanges ? "changes_requested" : "comment_added",
-    title: args.requestsChanges
-      ? `${authorName} requested changes on "${task.title}"`
-      : `New comment on "${task.title}"`,
-    message: commentNotificationMessage(
-      args.requestsChanges,
+    const notifiedUserIds = new Set<string>([ctx.userId]);
+    const authorName = await authorDisplayName(ctx, ctx.userId);
+    const commentMessage = commentNotificationMessage(
+      false,
       task.projectId,
       args.content,
-    ),
-    repoId: task.repoId,
-    projectId: task.projectId,
-    commentId,
-    actorId: ctx.userId,
-    alreadyNotified: notifiedUserIds,
-  });
+    );
 
-  return commentId;
-}
+    await ensureSubscribed(ctx, args.taskId, ctx.userId);
+
+    if (
+      parent?.authorId &&
+      parent.authorId !== ctx.userId &&
+      !notifiedUserIds.has(parent.authorId)
+    ) {
+      await createNotification(ctx, {
+        userId: parent.authorId,
+        type: "comment_reply",
+        title: `${authorName} replied to your comment`,
+        repoId: task.repoId,
+        projectId: task.projectId,
+        taskId: args.taskId,
+        commentId,
+        message: commentMessage,
+      });
+      notifiedUserIds.add(parent.authorId);
+      await ensureSubscribed(ctx, args.taskId, parent.authorId);
+    }
+
+    await notifyCommentMentions(ctx, {
+      task,
+      commentId,
+      content: args.content,
+      authorName,
+      skip: notifiedUserIds,
+    });
+
+    await notifySubscribers(ctx, {
+      taskId: args.taskId,
+      type: args.requestsChanges ? "changes_requested" : "comment_added",
+      title: args.requestsChanges
+        ? `${authorName} requested changes on "${task.title}"`
+        : `New comment on "${task.title}"`,
+      message: commentNotificationMessage(
+        args.requestsChanges,
+        task.projectId,
+        args.content,
+      ),
+      repoId: task.repoId,
+      projectId: task.projectId,
+      commentId,
+      actorId: ctx.userId,
+      alreadyNotified: notifiedUserIds,
+    });
+
+    return commentId;
+  },
+});
 
 /**
  * Updates a task comment. Only the original author may edit. People the edit

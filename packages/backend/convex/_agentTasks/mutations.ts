@@ -1,6 +1,6 @@
 import { ConvexError, v, type ObjectType } from "convex/values";
 import { reconcileTaskCloseTimes } from "./closeTimes";
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import {
@@ -128,128 +128,114 @@ export const updateStatus = authMutation({
     if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
       throw new Error("Task not found");
     await assertTaskNotArchived(ctx.db, task);
-    await applyTaskStatus(ctx, task, args.status);
+    if (args.status !== "todo") await cancelTaskRunSchedule(ctx, args.id);
+    const previousStatus = task.status;
+    await ctx.db.patch(args.id, {
+      status: args.status,
+      updatedAt: Date.now(),
+    });
+    if (task.projectId !== undefined && args.status === "todo") {
+      await handTasksToCoordinator(ctx, task.projectId, [task._id]);
+    }
+
+    if (previousStatus !== args.status) {
+      await logTaskActivity(
+        ctx,
+        args.id,
+        ctx.userId,
+        "status",
+        previousStatus,
+        args.status,
+      );
+    }
+    await syncOwnedSessionWithTaskStatus(
+      ctx,
+      task,
+      previousStatus,
+      args.status,
+    );
+    await reconcileTaskCloseTimes(ctx, args.id);
+
+    const enteringCodeReview =
+      args.status === "code_review" && previousStatus !== "code_review";
+    const enteringCancelled =
+      args.status === "cancelled" && previousStatus !== "cancelled";
+    if (enteringCancelled) await closeTaskReports(ctx, task._id);
+    const leavingCancelled =
+      previousStatus === "cancelled" &&
+      args.status !== "cancelled" &&
+      args.status !== "done";
+    const leavingCodeReview =
+      previousStatus === "code_review" &&
+      args.status !== "code_review" &&
+      args.status !== "done" &&
+      args.status !== "cancelled";
+    if (
+      task.repoId &&
+      (enteringCodeReview ||
+        leavingCodeReview ||
+        enteringCancelled ||
+        leavingCancelled)
+    ) {
+      const owner = { kind: "task" as const, taskId: args.id };
+      const primaryPr = await findPrimaryPullRequest(ctx.db, owner);
+      const prUrl = primaryPr?.prUrl;
+      const repo = await ctx.db.get(task.repoId);
+      const transition = selectPrLifecycleTransition({
+        enteringCancelled,
+        leavingCancelled,
+        enteringCodeReview,
+        leavingCodeReview,
+        asReadyOnReopen: args.status === "code_review",
+      });
+      if (transition) {
+        await applyPrLifecycleTransition(ctx, owner, transition);
+      }
+
+      const session = await findOwnedSession(ctx.db, {
+        kind: "task",
+        taskId: task._id,
+      });
+      const sandboxId = session?.sandboxId;
+      const sandboxActive = session?.status === "active";
+      if (enteringCodeReview && prUrl && repo && sandboxId) {
+        await ctx.scheduler.runAfter(0, internal.github.generatePrDescription, {
+          installationId: repo.installationId,
+          repoOwner: repo.owner,
+          repoName: repo.name,
+          prUrl,
+          sandboxId,
+          repoId: task.repoId,
+          restoreStoppedSandbox: !sandboxActive,
+        });
+      }
+    }
+
+    if (
+      previousStatus !== args.status &&
+      STATUS_CHANGE_NOTIFY.has(args.status)
+    ) {
+      const isDone = args.status === "done";
+      await notifySubscribers(ctx, {
+        taskId: args.id,
+        type: isDone ? "task_complete" : "status_changed",
+        title: isDone
+          ? `Completed: "${task.title}"`
+          : `"${task.title}" moved to ${args.status.replace(/_/g, " ")}`,
+        message: isDone
+          ? buildTaskNotificationMessage(task, "done")
+          : `Status changed to ${args.status.replace(/_/g, " ")}.`,
+        repoId: task.repoId,
+        projectId: task.projectId,
+        actorId: ctx.userId,
+      });
+    }
+    if (task.projectId) {
+      await onProjectTasksChanged(ctx, task.projectId);
+    }
     return null;
   },
 });
-
-/**
- * Moves a task to `status` with every side effect a status change has: run
- * schedule, activity log, the owned session, close times, PR lifecycle, PR
- * description, notifications and the project's scheduler. The caller checks
- * access.
- */
-export async function applyTaskStatus(
-  ctx: MutationCtx & { userId: Id<"users"> },
-  task: Doc<"agentTasks">,
-  status: Doc<"agentTasks">["status"],
-): Promise<void> {
-  if (status !== "todo") await cancelTaskRunSchedule(ctx, task._id);
-  const previousStatus = task.status;
-  await ctx.db.patch(task._id, {
-    status,
-    updatedAt: Date.now(),
-  });
-  if (task.projectId !== undefined && status === "todo") {
-    await handTasksToCoordinator(ctx, task.projectId, [task._id]);
-  }
-
-  if (previousStatus !== status) {
-    await logTaskActivity(
-      ctx,
-      task._id,
-      ctx.userId,
-      "status",
-      previousStatus,
-      status,
-    );
-  }
-  await syncOwnedSessionWithTaskStatus(
-    ctx,
-    task,
-    previousStatus,
-    status,
-  );
-  await reconcileTaskCloseTimes(ctx, task._id);
-
-  const enteringCodeReview =
-    status === "code_review" && previousStatus !== "code_review";
-  const enteringCancelled =
-    status === "cancelled" && previousStatus !== "cancelled";
-  if (enteringCancelled) await closeTaskReports(ctx, task._id);
-  const leavingCancelled =
-    previousStatus === "cancelled" &&
-    status !== "cancelled" &&
-    status !== "done";
-  const leavingCodeReview =
-    previousStatus === "code_review" &&
-    status !== "code_review" &&
-    status !== "done" &&
-    status !== "cancelled";
-  if (
-    task.repoId &&
-    (enteringCodeReview ||
-      leavingCodeReview ||
-      enteringCancelled ||
-      leavingCancelled)
-  ) {
-    const owner = { kind: "task" as const, taskId: task._id };
-    const primaryPr = await findPrimaryPullRequest(ctx.db, owner);
-    const prUrl = primaryPr?.prUrl;
-    const repo = await ctx.db.get(task.repoId);
-    const transition = selectPrLifecycleTransition({
-      enteringCancelled,
-      leavingCancelled,
-      enteringCodeReview,
-      leavingCodeReview,
-      asReadyOnReopen: status === "code_review",
-    });
-    if (transition) {
-      await applyPrLifecycleTransition(ctx, owner, transition);
-    }
-
-    const session = await findOwnedSession(ctx.db, {
-      kind: "task",
-      taskId: task._id,
-    });
-    const sandboxId = session?.sandboxId;
-    const sandboxActive = session?.status === "active";
-    if (enteringCodeReview && prUrl && repo && sandboxId) {
-      await ctx.scheduler.runAfter(0, internal.github.generatePrDescription, {
-        installationId: repo.installationId,
-        repoOwner: repo.owner,
-        repoName: repo.name,
-        prUrl,
-        sandboxId,
-        repoId: task.repoId,
-        restoreStoppedSandbox: !sandboxActive,
-      });
-    }
-  }
-
-  if (
-    previousStatus !== status &&
-    STATUS_CHANGE_NOTIFY.has(status)
-  ) {
-    const isDone = status === "done";
-    await notifySubscribers(ctx, {
-      taskId: task._id,
-      type: isDone ? "task_complete" : "status_changed",
-      title: isDone
-        ? `Completed: "${task.title}"`
-        : `"${task.title}" moved to ${status.replace(/_/g, " ")}`,
-      message: isDone
-        ? buildTaskNotificationMessage(task, "done")
-        : `Status changed to ${status.replace(/_/g, " ")}.`,
-      repoId: task.repoId,
-      projectId: task.projectId,
-      actorId: ctx.userId,
-    });
-  }
-  if (task.projectId) {
-    await onProjectTasksChanged(ctx, task.projectId);
-  }
-}
 
 /**
  * Attaches files the user uploaded to an existing task, after the ones it has.

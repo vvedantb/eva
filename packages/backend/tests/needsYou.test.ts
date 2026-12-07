@@ -6,7 +6,6 @@ import {
   groupNeedsYou,
   needsYouGroupForProjectTask,
   needsYouGroupForQuickTask,
-  needsYouGroupForQuickTaskReviewer,
   needsYouGroupForSession,
   needsYouSourceLabel,
 } from "@eva/shared/needsYou";
@@ -38,27 +37,6 @@ describe("Needs you rules", () => {
     expect(needsYouGroupForQuickTask({ ...base, status: "todo" })).toBeUndefined();
     expect(needsYouGroupForSession({ prState: "open" })).toBe("review");
     expect(needsYouGroupForSession({ prState: "merged" })).toBeUndefined();
-  });
-
-  test("a reviewed quick task waits on its reviewer, then on its maker", () => {
-    const asked = {
-      status: "code_review",
-      prState: "open",
-      lastRunFailed: false,
-      review: { state: "requested" as const },
-    };
-    expect(needsYouGroupForQuickTask(asked)).toBeUndefined();
-    expect(needsYouGroupForQuickTaskReviewer(asked)).toBe("review");
-    const sentBack = {
-      ...asked,
-      status: "in_progress",
-      review: { state: "changes_requested" as const },
-    };
-    expect(needsYouGroupForQuickTask(sentBack)).toBe("review");
-    expect(needsYouGroupForQuickTaskReviewer(sentBack)).toBeUndefined();
-    const approved = { ...asked, review: { state: "approved" as const } };
-    expect(needsYouGroupForQuickTask(approved)).toBe("review");
-    expect(needsYouGroupForQuickTaskReviewer(approved)).toBeUndefined();
   });
 
   test("groups keep their order, newest first, and drop empty groups", () => {

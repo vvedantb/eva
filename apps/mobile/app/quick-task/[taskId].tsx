@@ -81,7 +81,6 @@ import {
 import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { useTaskGitActions } from "@/sandbox/OwnedSandboxActions";
 import { FieldGroup, FieldRow } from "@/ui/FieldRows";
-import { TaskReviewBar } from "@/quickTasks/TaskReviewBar";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 import { HeaderMoreButton } from "@/ui/HeaderRail";
@@ -387,7 +386,6 @@ function TaskProperties({
     task.status === "draft" ? undefined : statusAppearance(task.status, scheme);
   return (
     <>
-      <TaskReviewBar task={task} users={users} readOnly={readOnly} />
       <FieldGroup title="Properties">
         {status ? (
           <FieldRow

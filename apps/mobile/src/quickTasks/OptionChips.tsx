@@ -122,9 +122,7 @@ export function PriorityChip({ value, onChange }: { value: Priority | undefined;
 
 /**
  * The web `AssigneeSelector` ("Code Reviewer"): searchable, "Unassigned",
- * then the teammates with the dev role. A pick closes the sheet. With
- * `anyRole` (a review request) it lists every teammate, without "Unassigned",
- * under `title`.
+ * then the teammates with the dev role. A pick closes the sheet.
  */
 export function ReviewerSheet({
   open,
@@ -132,20 +130,11 @@ export function ReviewerSheet({
   users,
   value,
   onChange,
-  title = "Code Reviewer",
-  anyRole = false,
-}: SheetProps<Id<"users"> | undefined> & {
-  users: User[] | undefined;
-  title?: string;
-  anyRole?: boolean;
-}) {
+}: SheetProps<Id<"users"> | undefined> & { users: User[] | undefined }) {
   const scheme = useScheme();
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
-  const reviewers = (users ?? []).filter(
-    (user) => (anyRole || user.role === "dev") && getUserDisplayName(user).toLowerCase().includes(query),
-  );
-  const showUnassigned = !anyRole && "unassigned".includes(query);
+  const reviewers = (users ?? []).filter((user) => user.role === "dev" && getUserDisplayName(user).toLowerCase().includes(query));
   const close = (next: boolean) => {
     onOpenChange(next);
     if (!next) setSearch("");
@@ -158,18 +147,18 @@ export function ReviewerSheet({
     <FooterSheet
       open={open}
       onOpenChange={close}
-      title={title}
+      title="Code Reviewer"
       header={
         <View className="px-2">
           <SearchInput size="md" value={search} onChange={setSearch} label="Search users" placeholder="Search users..." />
         </View>
       }
     >
-      {showUnassigned ? <SheetRow icon={IconUserPlus} title="Unassigned" active={value === undefined} onPress={() => pick(undefined)} /> : null}
+      {"unassigned".includes(query) ? <SheetRow icon={IconUserPlus} title="Unassigned" active={value === undefined} onPress={() => pick(undefined)} /> : null}
       {reviewers.map((user) => (
         <SheetRow key={user._id} leading={<InitialsAvatar user={user} size={20} />} title={getUserDisplayName(user)} active={user._id === value} onPress={() => pick(user._id)} />
       ))}
-      {reviewers.length === 0 && !showUnassigned ? (
+      {reviewers.length === 0 && !"unassigned".includes(query) ? (
         <Text variant="muted" className="py-6 text-center" style={textColor(scheme, "muted")}>
           No users found
         </Text>

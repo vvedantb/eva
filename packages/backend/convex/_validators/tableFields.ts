@@ -6,7 +6,6 @@ import {
   reasoningLevelValidator,
 } from "./aiModels";
 import {
-  taskReviewValidator,
   backgroundProcessStatusValidator,
   deploymentStatusValidator,
   docKindValidator,
@@ -535,7 +534,6 @@ export const agentTaskFields = {
   updatedAt: v.number(),
   createdBy: v.id("users"),
   assignedTo: v.optional(v.id("users")),
-  review: v.optional(taskReviewValidator),
   baseBranch: v.optional(v.string()),
   branchName: v.optional(v.string()),
   run: v.optional(taskRunValidator),
