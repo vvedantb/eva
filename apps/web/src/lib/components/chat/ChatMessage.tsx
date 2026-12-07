@@ -389,11 +389,6 @@ function buildLinkAction(
   };
 }
 
-/**
- * A user-role row no person typed: the centered system line in place of a
- * user bubble. Coordinator ↔ task messages name their sender; the rest say
- * how they came in.
- */
 function SystemSentTurn({
   message,
   belowContent,

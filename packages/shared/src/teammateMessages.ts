@@ -11,10 +11,8 @@ export type ChatUserAttribution<TUserId extends string = string> = {
   userId?: TUserId;
   isSystemAlert?: boolean;
   coordinatorLink?: { direction: string };
-  /** Sent by an agent or Eva through MCP, not typed into this chat. */
   sentViaOrchestrator?: boolean;
   systemSender?: SystemSender;
-  /** Manager Ave's wake-up about a child agent. */
   orchestratorNotification?: boolean;
 };
 
