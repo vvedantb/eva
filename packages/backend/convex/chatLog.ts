@@ -304,6 +304,16 @@ export const markdownForSource = authQuery({
   },
 });
 
+/** The chat's Log as budgeted markdown, or "" when it has no entries. */
+export async function chatLogDigestMarkdown(
+  ctx: QueryCtx,
+  source: ChatSourceArg,
+): Promise<string> {
+  const rows = await loadRows(ctx, source);
+  if (rows.length === 0) return "";
+  return renderChatLogMarkdown(rows, { budget: CHAT_LOG_DIGEST_BUDGET });
+}
+
 /**
  * Catch-up block for an agent whose own session has not seen this chat (a
  * provider handoff). Empty when the chat has no Log yet.
@@ -312,11 +322,11 @@ export async function chatLogDigestBlock(
   ctx: QueryCtx,
   source: ChatSourceArg,
 ): Promise<string> {
-  const rows = await loadRows(ctx, source);
-  if (rows.length === 0) return "";
-  const markdown = renderChatLogMarkdown(rows, {
-    budget: CHAT_LOG_DIGEST_BUDGET,
-  }).replaceAll("<", "\\u003c");
+  const markdown = (await chatLogDigestMarkdown(ctx, source)).replaceAll(
+    "<",
+    "\\u003c",
+  );
+  if (markdown.length === 0) return "";
   return `<chat_log>\nThis chat's Log (Documents tab): what was decided, changed and found so far. Current decisions still apply unless the user changes them. Call read_chat_log for the full Log.\n${markdown}\n</chat_log>`;
 }
 
