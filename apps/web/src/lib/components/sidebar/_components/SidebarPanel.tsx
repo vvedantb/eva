@@ -1,8 +1,6 @@
 import { Sidebar } from "@vvedantb/ui";
 import { type RefCallback } from "react";
-import { ListModeTabs } from "@/lib/components/ListModeTabs";
 import { OnlineTeamAvatars } from "@/lib/components/sidebar/TeamMembers";
-import { useSessionsListMode } from "@/lib/components/sidebar/useSessionsListMode";
 import { SidebarPanelBody } from "@/lib/components/sidebar/_components/SidebarPanelBody";
 import { SidebarPanelHeader } from "@/lib/components/sidebar/_components/SidebarPanelHeader";
 import { type SidebarPanelFlags } from "@/lib/components/sidebar/sidebarPanelState";
@@ -51,21 +49,11 @@ export function SidebarPanel({
         </div>
       </nav>
 
-      {showGlobalSessionsPanel ? <SessionsListModeFooter /> : null}
       {isGroupedPanel ? (
         <div className="px-6 py-3">
           <OnlineTeamAvatars collapsed={false} />
         </div>
       ) : null}
     </Sidebar.Panel>
-  );
-}
-
-function SessionsListModeFooter() {
-  const [mode, setMode] = useSessionsListMode();
-  return (
-    <div className="px-2 pt-2">
-      <ListModeTabs mode={mode} onChange={setMode} />
-    </div>
   );
 }

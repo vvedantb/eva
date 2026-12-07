@@ -150,3 +150,24 @@ export async function listRepoSessionsByArchive(
   if (newest === undefined) return listed;
   return listed.sort(newestFirst(archived)).slice(0, newest);
 }
+
+/**
+ * The listed sessions whose work has started: a task record in To do (a quick
+ * task not run yet) shows on the Board only.
+ */
+export async function filterStartedSessions(
+  db: DatabaseReader,
+  sessions: Doc<"sessions">[],
+): Promise<Doc<"sessions">[]> {
+  const records = await Promise.all(
+    sessions.map((session) =>
+      session.owner.kind === "project" || session.owner.taskId === undefined
+        ? null
+        : db.get(session.owner.taskId),
+    ),
+  );
+  return sessions.filter((_, index) => {
+    const status = records[index]?.status;
+    return status !== "todo" && status !== "draft";
+  });
+}

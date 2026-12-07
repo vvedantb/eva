@@ -6,6 +6,10 @@ import {
   hasRepoAccess,
 } from "./functions";
 import { assertStandaloneSession } from "./_sessions/owner";
+import {
+  archiveQuickTask,
+  quickTaskOfSession,
+} from "./_sessions/quickTaskSession";
 import { stopChat, stopTask } from "./_sessions/stop";
 import { ensureOwnerChat } from "./_sessions/ownedSession";
 import { mobileChatValidator, resolveMobileChat } from "./_mobile/chatTarget";
@@ -262,6 +266,11 @@ export const archive = authMutation({
       args.sessionId,
       ctx.userId,
     );
+    const quickTask = await quickTaskOfSession(ctx, session);
+    if (quickTask) {
+      await archiveQuickTask(ctx, quickTask);
+      return null;
+    }
     assertStandaloneSession(session, "be archived on its own");
     await stopAndArchiveSession(ctx, session);
     return null;
