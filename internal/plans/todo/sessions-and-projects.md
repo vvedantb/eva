@@ -37,7 +37,7 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 
 #### One record
 - Every piece of work is a **session**. Every session has a task record (`agentTasks`, one to one) that holds status, prompt, reviewer, priority, labels, schedule and drafts. The session keeps the runtime: sandbox, branch, PR, the one chat.
-- The Quick Tasks page goes. `/quick-tasks/N` redirects to the session.
+- The Quick Tasks page stays until the business team is walked through the change (agreed 7 December 2026); it shows the same items as the Sessions Board. It goes in a later PR, and then `/quick-tasks/N` redirects to the session.
 - One numbering scheme: sessions keep their numbers; each quick task gets a new number after the highest session number in its repo or app, and `/quick-tasks/N` redirects to it. #1740 already renumbers tasks moved between apps; reuse that.
 - Project tasks are the same record with `projectId` set. "Add to project" from any session replaces the v3 items "group quick tasks into a project" and "promote a session".
 
@@ -162,7 +162,7 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 
 | # | Item | Migration | From phase |
 |---|---|---|---|
-| B1 | A task record for every session; one numbering scheme (quick tasks renumbered after sessions, redirects); remove the Quick Tasks page; ship with the phone release | Create task records, renumber, redirects | 2, 3 |
+| B1 | A task record for every session; one numbering scheme (quick tasks renumbered after sessions, redirects); the Quick Tasks page stays and shows what the Sessions Board shows (removed later, after the business team walkthrough); ship with the phone release | Create task records, renumber, redirects | 2, 3 |
 | B2 | Statuses become To do, In progress, In review, Done, Cancelled | Code review and Business review → In review | 2, 5 |
 | B3 | Private by default; shared on mention or review request; the Board shows your own private sessions | New fields; backfill (quick tasks shared, sessions private unless someone else posted) | 2 |
 | B4 | Admin read access to private sessions | Needs B3 | 7 |
