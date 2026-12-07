@@ -184,6 +184,8 @@ export interface ChatBodyProps {
     toolUseId: string,
     answers: Record<string, string>,
   ) => Promise<void>;
+  pinnedQuestion?: { payload: string; askedAt: number };
+  onClosePinnedQuestion?: (askedAt: number) => Promise<void>;
   isExecuting: boolean;
   isInputDisabled: boolean;
   isArchived?: boolean;
@@ -257,6 +259,8 @@ function ChatBodyInner({
   streamingPendingQuestion,
   blockingQuestion,
   onAnswerBlockingQuestion,
+  pinnedQuestion,
+  onClosePinnedQuestion,
   isExecuting,
   isInputDisabled,
   isArchived,
@@ -427,6 +431,23 @@ function ChatBodyInner({
     ? parsePendingQuestion(blockingQuestion.payload)
     : null;
   const dockedQuestions = blockingQuestions ?? activePendingQuestion;
+  const pinnedQuestions = pinnedQuestion
+    ? parsePendingQuestion(pinnedQuestion.payload)
+    : null;
+
+  const handlePinnedAnswer = async (answer: string) => {
+    if (!pinnedQuestion) return;
+    const { askedAt } = pinnedQuestion;
+    setIsAnsweringQuestion(true);
+    try {
+      await onSend(answer);
+      if (onClosePinnedQuestion) await onClosePinnedQuestion(askedAt);
+    } catch (error) {
+      setIsAnsweringQuestion(false);
+      throw error;
+    }
+    setIsAnsweringQuestion(false);
+  };
 
   const handleQuestionAnswer = async (answer: string) => {
     if (pendingQuestionRaw) {
@@ -1072,6 +1093,14 @@ function ChatBodyInner({
               exit={{ opacity: 0, y: 8 }}
               transition={tokenTransition.base}
             >
+              {pinnedQuestions ? (
+                <ChatQuestionDock
+                  questions={pinnedQuestions}
+                  onAnswer={handlePinnedAnswer}
+                  isLoading={isAnsweringQuestion}
+                  pinned
+                />
+              ) : null}
               <ChatComposer
                 repo={repo}
                 mentionEva={bubbleChat === "coordinator"}

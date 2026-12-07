@@ -34,12 +34,20 @@ function readClaimedAnswer(result: JsonValue): string | null {
   return typeof answer === "string" ? answer : null;
 }
 
-async function postQuestion(toolUseId: string, payload: string): Promise<void> {
-  await callConvexWithRetry("mutation", "pendingQuestions:post", {
+/** Tells the model its question is pinned and it must end the turn. */
+export const QUESTION_PINNED_MESSAGE =
+  "Eva pinned this question in the chat. The person's answer arrives later as a new user message. End your turn now with one short line, and keep other work moving: do not ask again and do not wait.";
+
+async function postQuestionBlocks(
+  toolUseId: string,
+  payload: string,
+): Promise<boolean> {
+  const result = await callConvexWithRetry("mutation", "pendingQuestions:post", {
     entityId: ENTITY_ID ?? "",
     toolUseId,
     payload,
   });
+  return unwrapConvexMutationPayload(result)?.blocks !== false;
 }
 
 type PollOutcome =
@@ -89,7 +97,8 @@ function parseAnswers(answerJson: string): Record<string, JsonLike> {
  * Convex and blocks up to `QUESTION_WAIT_MS` until the user answers — then
  * returns the answer as the tool's input so the model continues the SAME turn
  * with a real tool_result. Past the wait it denies the tool and the turn ends
- * with the question saved on its message (see `QUESTION_WAIT_MS`).
+ * with the question saved on its message (see `QUESTION_WAIT_MS`). A coordinator
+ * chat never waits: the backend pins the question and the tool is denied.
  */
 export function buildCanUseTool(): SdkCanUseTool {
   return async (toolName, input, options) => {
@@ -114,7 +123,9 @@ export function buildCanUseTool(): SdkCanUseTool {
     log("canUseTool: AskUserQuestion — posting question, awaiting user answer");
     try {
       const payload = JSON.stringify(input);
-      await postQuestion(toolUseId, payload);
+      if (!(await postQuestionBlocks(toolUseId, payload))) {
+        return { behavior: "deny", message: QUESTION_PINNED_MESSAGE };
+      }
       const outcome = await pollForAnswer(toolUseId, options.signal);
       if (outcome.kind === "cancelled") {
         return { behavior: "deny", message: "The question was cancelled." };
