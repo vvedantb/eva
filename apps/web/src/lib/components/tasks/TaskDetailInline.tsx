@@ -10,6 +10,7 @@ import { useTaskDetail } from "./useTaskDetail";
 import { TaskDetailsPane } from "./TaskDetailsPane";
 import { ProjectTaskPageRedirect } from "./ProjectTaskPageRedirect";
 import { TaskFooter } from "./_components/TaskFooter";
+import { TaskPropertiesMenu } from "./_components/TaskPropertiesMenu";
 import { ResolveConfirmDialog } from "@/lib/components/tasks/_components/TaskConfirmDialogs";
 import { TaskSandboxPanel } from "./TaskSandboxPanel";
 import { TaskSandboxChatPanel } from "./TaskSandboxChatPanel";
@@ -206,12 +207,7 @@ export function TaskDetailInline({
     routing?.mode === "quick-sandbox" ? routeSandboxTab : embeddedSandboxTab;
 
   const detailsPane = (
-    <TaskDetailsPane
-      taskId={taskId}
-      task={task}
-      detail={detail}
-      allTags={allTags}
-    />
+    <TaskDetailsPane taskId={taskId} task={task} detail={detail} />
   );
   const isProjectTaskPage = routing?.mode === "project-task";
 
@@ -369,6 +365,17 @@ export function TaskDetailInline({
   const quickTaskHeaderActions =
     isQuickTask && actionsSlotElement ? (
       <>
+        <TaskPropertiesMenu
+          taskId={taskId}
+          task={task}
+          status={status}
+          users={detail.users}
+          projects={detail.projects}
+          baseBranch={detail.baseBranch}
+          deploymentStatus={deploymentStatus}
+          allTags={allTags}
+          readOnly={detail.isArchived}
+        />
         <TaskFooter
           variant="header"
           taskId={taskId}

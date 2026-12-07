@@ -23,6 +23,7 @@ import {
   taskTextLockReason,
 } from "@eva/shared/taskDetail";
 import {
+  IconAdjustmentsHorizontal,
   IconChecklist,
   IconCalendarClock,
   IconClock,
@@ -95,9 +96,10 @@ type Field = "status" | "priority" | "reviewer" | "tags" | "project";
 
 /**
  * One quick task, as the web task page (`TaskDetailInline`) on a phone, in one
- * column: the number and title, the description, the attachments, the web
- * Properties pane (Status, Priority, Code Reviewer, Labels, Project, each a
- * sheet that writes at once), then Activity (subscribers, the timeline, and
+ * column: the number and title, status and reviewer chips with "Properties"
+ * (as the web header menu: Status, Priority, Code Reviewer, Labels, Project,
+ * each a sheet that writes at once, shown on demand), the description, the
+ * attachments, then Activity (subscribers, the timeline, and
  * each comment's menu: reactions, Reply, Edit, Copy text, Delete) and the
  * comment box, which also replies and edits. The header
  * "…" is the row's long-press menu. The bottom bar opens the task chat (with
@@ -270,6 +272,14 @@ function TaskOverview({
           </Pressable>
         ) : null}
 
+        <TaskProperties
+          task={task}
+          users={users}
+          projects={projects}
+          allTags={allTags}
+          update={update}
+          readOnly={readOnly}
+        />
         <View className="mt-4 gap-2">
           <TaskDescription
             description={task.description}
@@ -284,14 +294,6 @@ function TaskOverview({
         </View>
         <TaskFiles taskId={task._id} readOnly={readOnly} />
 
-        <TaskProperties
-          task={task}
-          users={users}
-          projects={projects}
-          allTags={allTags}
-          update={update}
-          readOnly={readOnly}
-        />
 
         <FieldGroup title="Activity">
           <TaskSubscribers taskId={task._id} users={users} />
@@ -384,8 +386,55 @@ function TaskProperties({
     : undefined;
   const status =
     task.status === "draft" ? undefined : statusAppearance(task.status, scheme);
+  const [expanded, setExpanded] = useState(false);
+  const chip = "flex-row items-center gap-1.5 rounded-full px-2.5 py-1 active:opacity-70";
   return (
     <>
+      <View className="mt-3 flex-row flex-wrap items-center gap-2">
+        {status ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Status: ${TASK_STATUS_LABELS[task.status]}`}
+            disabled={readOnly}
+            onPress={openField("status")}
+            className={chip}
+            style={{ backgroundColor: withAlpha(status.text, 0.12) }}
+          >
+            <status.icon size={12} color={status.text} />
+            <Text className="font-instrument-sans-medium text-xs" style={{ color: status.text }}>
+              {TASK_STATUS_LABELS[task.status]}
+            </Text>
+          </Pressable>
+        ) : null}
+        {reviewer ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Reviewer: ${getUserDisplayName(reviewer)}`}
+            disabled={readOnly}
+            onPress={openField("reviewer")}
+            className={chip}
+            style={{ backgroundColor: withAlpha(muted, 0.15) }}
+          >
+            <InitialsAvatar user={reviewer} size={16} />
+            <Text className="font-instrument-sans-medium text-xs" style={{ color: EVA_THEME[scheme].foreground }}>
+              {getUserDisplayName(reviewer)}
+            </Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          onPress={() => setExpanded(!expanded)}
+          className={chip}
+          style={{ backgroundColor: withAlpha(muted, 0.15) }}
+        >
+          <IconAdjustmentsHorizontal size={12} color={muted} />
+          <Text className="font-instrument-sans-medium text-xs" style={{ color: muted }}>
+            Properties
+          </Text>
+        </Pressable>
+      </View>
+      {expanded ? (
       <FieldGroup title="Properties">
         {status ? (
           <FieldRow
@@ -434,6 +483,7 @@ function TaskProperties({
           onPress={openField("project")}
         />
       </FieldGroup>
+      ) : null}
       <FooterSheet
         open={field === "status"}
         onOpenChange={(open) => setField(open ? "status" : null)}

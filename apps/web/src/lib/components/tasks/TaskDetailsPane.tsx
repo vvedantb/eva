@@ -1,9 +1,7 @@
-import { useState } from "react";
 import { IconClock } from "@tabler/icons-react";
 import { taskScheduledAt, type Doc, type Id } from "@eva/backend";
-import { cn, Badge } from "@vvedantb/ui";
+import { Badge } from "@vvedantb/ui";
 import dayjs from "@eva/shared/dates";
-import { MobilePaneSwitcher } from "@/lib/components/MobilePaneSwitcher";
 import { TaskHeader } from "./_components/TaskHeader";
 import { TaskRepoBadges } from "./_components/TaskRepoBadges";
 import { TaskDescription } from "./_components/TaskDescription";
@@ -11,7 +9,6 @@ import { TaskAttachments } from "./_components/TaskAttachments";
 import { ActivityTimeline } from "./_components/ActivityTimeline";
 import { TaskSubscribers } from "./_components/TaskSubscribers";
 import { TaskReactionsProvider } from "./_components/TaskReactionsProvider";
-import { StatusFieldsSection } from "./_components/StatusFieldsSection";
 import type { useTaskDetail } from "./useTaskDetail";
 
 type TaskDetailsData = Pick<
@@ -21,44 +18,35 @@ type TaskDetailsData = Pick<
   | "taskActivity"
   | "users"
   | "creatorUser"
-  | "projects"
   | "hasActiveRun"
   | "isArchived"
   | "canEditTaskText"
-  | "baseBranch"
-  | "deploymentStatus"
 >;
 
 /**
  * A quick task's overview: title, prompt, attachments and activity with
- * comments, and its status and properties beside it; below `@2xl` one column
- * shows at a time (Overview / Properties). An archived task is read-only. A
- * project task has none of this: it is its chat.
+ * comments, at full width. Status and the other properties live in the page
+ * header (`TaskPropertiesMenu`). An archived task is read-only. A project task
+ * has none of this: it is its chat.
  */
 export function TaskDetailsPane({
   taskId,
   task,
   detail,
-  allTags,
 }: {
   taskId: Id<"agentTasks">;
   task: Doc<"agentTasks">;
   detail: TaskDetailsData;
-  allTags?: string[];
 }) {
-  const [showMobileProperties, setShowMobileProperties] = useState(false);
   const {
     status,
     comments,
     taskActivity,
     users,
     creatorUser,
-    projects,
     hasActiveRun,
     isArchived,
     canEditTaskText: canEditText,
-    baseBranch,
-    deploymentStatus,
   } = detail;
   const scheduledAt = taskScheduledAt(task);
 
@@ -118,45 +106,9 @@ export function TaskDetailsPane({
 
   return (
     <TaskReactionsProvider taskId={taskId}>
-      <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div className="shrink-0 @2xl:hidden">
-          <MobilePaneSwitcher
-            labels={{ left: "Overview", right: "Properties" }}
-            showingRight={showMobileProperties}
-            onSelect={(pane) => setShowMobileProperties(pane === "right")}
-          />
-        </div>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden scrollbar @2xl:overflow-hidden">
-          <div className="flex min-h-0 flex-1 flex-col @2xl:grid @2xl:grid-cols-[14fr_6fr] @2xl:grid-rows-1 @2xl:overflow-hidden">
-            <div
-              className={cn(
-                "min-h-0 min-w-0 @2xl:flex @2xl:flex-1 @2xl:flex-col @2xl:overflow-hidden",
-                showMobileProperties && "@max-2xl:hidden",
-              )}
-            >
-              <div className="flex min-h-0 min-w-0 flex-col overflow-x-hidden @2xl:flex-1 @2xl:overflow-y-auto @2xl:scrollbar">
-                {overview}
-              </div>
-            </div>
-            <div
-              className={cn(
-                "flex min-w-0 shrink-0 flex-col overflow-x-hidden px-4 pb-4 @max-2xl:pt-4 @2xl:overflow-hidden @2xl:px-0 @2xl:pb-0 @2xl:pl-8 @2xl:pr-6 @2xl:pt-5",
-                !showMobileProperties && "@max-2xl:hidden",
-              )}
-            >
-              <StatusFieldsSection
-                taskId={taskId}
-                task={task}
-                status={status}
-                users={users}
-                projects={projects}
-                baseBranch={baseBranch}
-                deploymentStatus={deploymentStatus}
-                allTags={allTags ?? []}
-                readOnly={isArchived}
-              />
-            </div>
-          </div>
+      <div className="@container flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden scrollbar">
+        <div className="mx-auto flex w-full max-w-4xl min-h-0 flex-1 flex-col">
+          {overview}
         </div>
       </div>
     </TaskReactionsProvider>
