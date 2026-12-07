@@ -122,7 +122,7 @@ export function ProjectDetailSandboxContent({
       selectedTask={selectedRow}
       selectedTaskLoading={selectedLoading}
       openTaskIds={new Set(rows.map(({ row }) => row._id))}
-      onOpenTask={taskTabs.open}
+      onOpenTask={taskTabs.openKeepingPanelTab}
     />
   );
 
