@@ -841,6 +841,20 @@ export async function getUserCheckedOutBranch(
   return currentBranch;
 }
 
+/** Whether the sandbox already has `branchName` as a local branch. */
+export async function hasLocalBranch(
+  sandbox: SandboxHandle,
+  branchName: string,
+): Promise<boolean> {
+  const quotedRef = quote([`refs/heads/${branchName}`]);
+  const out = await execGitCommand(
+    sandbox,
+    `cd ${workspaceDirShell()} && ( (git show-ref --verify --quiet ${quotedRef} && echo exists) || echo missing )`,
+    10,
+  );
+  return out.trim() === "exists";
+}
+
 /** Checks out a session branch, creating it from a remote or base ref if needed. */
 export async function checkoutSessionBranch(
   sandbox: SandboxHandle,

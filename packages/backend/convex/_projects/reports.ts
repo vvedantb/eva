@@ -26,6 +26,7 @@ import {
 import { taskLabel } from "./scheduler";
 import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
 import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
+import { reopenMergedTask } from "../_agentTasks/reopen";
 import { chatMessageRoute, mentionsEva } from "@eva/shared";
 import { extractMentionedUserIds } from "../_mentions/extractMentionedUserIds";
 
@@ -189,18 +190,18 @@ async function resumeWithAnswer(
 
 /**
  * What happened to a person's chat message (`routePersonChatMessage`).
- * - `answered`: it answered a project task's open ask; that task's next run
- *   starts with it.
+ * - `started`: a project task's run starts with it: it answered the task's
+ *   open ask, or it reopened the launched task (`reopenMergedTask`).
  * - `posted`: a quiet comment in a coordinator chat (it `@`-mentions only
  *   teammates): stored, no Eva turn.
  * - `continue`: neither; the caller runs or queues the turn as usual.
  */
-export type PersonChatRoute = "answered" | "posted" | "continue";
+export type PersonChatRoute = "started" | "posted" | "continue";
 
 /**
  * A person sent `message` in a session chat. In a child task's chat with an
  * open ask, the message is the answer: the ask closes and the task's next run
- * starts with it. In a coordinator's chat, a message for teammates only stays
+ * starts with it. In a launched child task's chat, it reopens the task. In a coordinator's chat, a message for teammates only stays
  * a quiet comment (`chatMessageRoute`); any other message wakes Eva.
  * `userRow`: what the chat shows for the message when it is stored here (a
  * quiet comment).
@@ -246,6 +247,14 @@ export async function routePersonChatMessage(
   if (owner.kind !== "task") return "continue";
   const task = await ctx.db.get(owner.taskId);
   if (!task?.projectId) return "continue";
+  if (
+    await reopenMergedTask(ctx, task, {
+      userId: params.userId,
+      message: params.message,
+    })
+  ) {
+    return "started";
+  }
   const ask = await findOpenAsk(ctx.db, task._id);
   if (!ask || !(await canResumeAskingTask(ctx, task))) return "continue";
   await answerOpenAsk(ctx, task._id, params.userId);
@@ -254,13 +263,15 @@ export async function routePersonChatMessage(
     answer: params.message,
     note: answerNote(ask, "a person", params.message),
   });
-  return "answered";
+  return "started";
 }
 
 /**
  * The coordinator's `send_chat_message` to one of its tasks.
  * - `answered`: the task had an open ask; this message answered it and the
  *   task's next run started (or will, on its next event).
+ * - `reopened`: the task's PR had merged; this message reopened it on a new
+ *   branch and its next run started (`reopenMergedTask`).
  * - `answered_by_person`: a person answered the task's question after the
  *   coordinator's last finished turn. The message is not sent, so it starts
  *   no second run (rule 4).
@@ -275,6 +286,7 @@ export const answerAskAsCoordinator = internalMutation({
   },
   returns: v.union(
     v.literal("answered"),
+    v.literal("reopened"),
     v.literal("answered_by_person"),
     v.literal("none"),
   ),
@@ -302,6 +314,15 @@ export const answerAskAsCoordinator = internalMutation({
         coordinatorLink,
       });
       return "answered";
+    }
+    if (
+      await reopenMergedTask(ctx, task, {
+        userId,
+        message: args.message,
+        coordinatorLink,
+      })
+    ) {
+      return "reopened";
     }
     const latestAsk = (
       await readTaskReportsInState(ctx.db, task._id, "answered")

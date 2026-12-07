@@ -457,7 +457,8 @@ export interface FactsProjectTaskRow extends ProjectTaskRow {
 /**
  * A project task's status and PR line under its title in its header, for
  * web and phone: the plain text
- * "Working · Phase 2 · docs", then its PR links. The text is the task's own
+ * "Working · Phase 2 · docs", then its PR links, newest first (a reopened
+ * task's new PR before its merged one). The text is the task's own
  * stage (`projectTaskStageLabel`: "In review", not the list's "Needs you"
  * group), the phase, and on a multi-repo task
  * each repo without a PR. A PR link names its repo on a multi-repo task, so
@@ -465,7 +466,13 @@ export interface FactsProjectTaskRow extends ProjectTaskRow {
  * bare task row reads as never failed.
  */
 export function projectTaskFacts<
-  Pr extends { prUrl: string; state: PrState; repoId: string; repoName: string },
+  Pr extends {
+    prUrl: string;
+    state: PrState;
+    repoId: string;
+    repoName: string;
+    createdAt: number;
+  },
 >(
   row: FactsProjectTaskRow,
   repos: ReadonlyArray<{
@@ -501,7 +508,7 @@ export function projectTaskFacts<
     ]
       .filter((part) => part !== undefined && part !== "")
       .join(" · "),
-    prs: prs.map((pr) => ({
+    prs: [...prs].sort((a, b) => b.createdAt - a.createdAt).map((pr) => ({
       ...pr,
       label: [
         multiRepo ? (repoLabel(pr.repoId) ?? pr.repoName) : undefined,
