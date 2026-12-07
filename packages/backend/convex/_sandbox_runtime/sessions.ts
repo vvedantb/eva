@@ -49,7 +49,10 @@ import {
   launchDevServerInVercelConsole,
   launchLinkedRepoDevServerInVercelConsole,
 } from "../_pty/launchDevServerInVercelConsole";
-import { runStartupCommandsDirect } from "./execution";
+import {
+  prewarmSessionChatDaemon,
+  runStartupCommandsDirect,
+} from "./execution";
 import { resolveVercelConsoleDevCommand } from "./vercelAppPorts";
 import type { GenericActionCtx } from "convex/server";
 import { startDesktopWithChrome } from "./desktop";
@@ -621,6 +624,40 @@ function completeSessionProgress(
   );
 }
 
+const STAGED_TURN_WAIT_MS = 3_000;
+const STAGED_TURN_POLL_MS = 100;
+
+async function launchStagedChatDaemons(
+  ctx: GenericActionCtx<DataModel>,
+  sessionId: Id<"sessions">,
+): Promise<void> {
+  const startedAt = Date.now();
+  try {
+    while (Date.now() - startedAt < STAGED_TURN_WAIT_MS) {
+      const staged = await ctx.runQuery(
+        internal.sessions.stagedChatDaemonPrewarms,
+        { sessionId },
+      );
+      if (staged.length > 0) {
+        await Promise.all(
+          staged.map((prewarmArgs) =>
+            prewarmSessionChatDaemon(ctx, prewarmArgs),
+          ),
+        );
+        logSession(
+          `launchStagedChatDaemons sessionId=${sessionId} chats=${staged.length} elapsed=${Date.now() - startedAt}ms`,
+        );
+        return;
+      }
+      await sleep(STAGED_TURN_POLL_MS);
+    }
+  } catch (error) {
+    logSession(
+      `launchStagedChatDaemons failed sessionId=${sessionId}: ${errorMessage(error, "launch failed")}`,
+    );
+  }
+}
+
 async function prepareSessionSandboxInternal(
   ctx: GenericActionCtx<DataModel>,
   args: SessionSandboxPreparationArgs,
@@ -674,6 +711,7 @@ async function prepareSessionSandboxInternal(
     "Checking existing sandbox...",
   );
   let reusedResult: PreparedSessionSandbox | null = null;
+  let stagedDaemonLaunch: Promise<void> = Promise.resolve();
   const reusedHandle = await runLoggedSessionStep(
     "tryReuseSessionSandbox",
     actionDetails,
@@ -710,6 +748,10 @@ async function prepareSessionSandboxInternal(
                     usedSnapshot: false,
                     markServicesPending: true,
                   });
+                  stagedDaemonLaunch = launchStagedChatDaemons(
+                    ctx,
+                    args.sessionId,
+                  );
                 },
                 shouldAbort: () =>
                   sessionStopRequested(ctx, args.sessionId, args.startAttempt),
@@ -828,7 +870,7 @@ async function prepareSessionSandboxInternal(
         },
         { fallbackOnPrepareError: false },
       ),
-  );
+  ).finally(() => stagedDaemonLaunch);
   if (reusedHandle && reusedResult) {
     await completeSessionProgress(ctx, args.sessionId);
     logSession(

@@ -1,10 +1,29 @@
+import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { AIModel, ModelTraitsExecutionArgs } from "../validators";
-import { sessionChatPersistenceId } from "../_sessionChats/helpers";
+import { modelTraitsExecutionFields } from "../_validators/aiModels";
+import {
+  sessionChatPersistenceId,
+  sessionChatPersistenceIdValidator,
+} from "../_sessionChats/helpers";
 import { SESSION_TOOLS } from "./sessionPrompt";
 import { sessionAccountHolder } from "../_projects/projectAccount";
+
+/** Arguments of `prewarmSessionDaemon`. */
+export const chatDaemonPrewarmArgsFields = {
+  sandboxId: v.string(),
+  chatId: v.id("sessionChats"),
+  repoId: v.id("githubRepos"),
+  userId: v.id("users"),
+  model: v.optional(v.string()),
+  ...modelTraitsExecutionFields,
+  allowedTools: v.optional(v.string()),
+  providerAccountId: v.optional(v.id("userProviderAccounts")),
+  credentialOwnerUserId: v.optional(v.id("users")),
+  sessionPersistenceId: v.optional(sessionChatPersistenceIdValidator),
+};
 
 /** The `pendingTurn` a chat's warm daemon claims through claimPendingTurn. */
 export function buildDaemonPendingTurn(turn: {
@@ -42,21 +61,55 @@ export async function scheduleChatDaemonPrewarm(
   },
 ): Promise<void> {
   const { session, chat } = params;
-  if (!session.sandboxId) return;
-  await ctx.scheduler.runAfter(0, internal.sandbox.prewarmSessionDaemon, {
-    sandboxId: session.sandboxId,
-    chatId: chat._id,
-    repoId: session.repoId,
+  const daemonLaunch = {
     userId: params.userId,
-    model: params.model,
     ...params.launchTraits,
-    allowedTools: SESSION_TOOLS,
     providerAccountId: params.providerAccountId,
     credentialOwnerUserId: await sessionAccountHolder(
       ctx.db,
       session,
       params.providerAccountId,
     ),
+  };
+  const staged = await ctx.db.get(chat._id);
+  if (staged?.pendingTurn) {
+    await ctx.db.patch(chat._id, {
+      pendingTurn: { ...staged.pendingTurn, daemonLaunch },
+    });
+  }
+  if (!session.sandboxId) return;
+  await ctx.scheduler.runAfter(
+    0,
+    internal.sandbox.prewarmSessionDaemon,
+    chatDaemonPrewarmArgs(
+      session.sandboxId,
+      session,
+      chat,
+      params.model,
+      daemonLaunch,
+    ),
+  );
+}
+
+type DaemonLaunch = NonNullable<
+  NonNullable<Doc<"sessionChats">["pendingTurn"]>["daemonLaunch"]
+>;
+
+/** Arguments for `prewarmSessionDaemon`, shared by the scheduled and in-process launches. */
+export function chatDaemonPrewarmArgs(
+  sandboxId: string,
+  session: Doc<"sessions">,
+  chat: Doc<"sessionChats">,
+  model: AIModel,
+  daemonLaunch: DaemonLaunch,
+) {
+  return {
+    sandboxId,
+    chatId: chat._id,
+    repoId: session.repoId,
+    model,
+    ...daemonLaunch,
+    allowedTools: SESSION_TOOLS,
     sessionPersistenceId: sessionChatPersistenceId(chat),
-  });
+  };
 }

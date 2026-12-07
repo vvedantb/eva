@@ -337,6 +337,14 @@ export const pendingTurnFields = {
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   model: v.optional(aiModelValidator),
   interactionMode: v.optional(interactionModeValidator),
+  daemonLaunch: v.optional(
+    v.object({
+      userId: v.id("users"),
+      ...modelTraitsExecutionFields,
+      providerAccountId: v.optional(v.id("userProviderAccounts")),
+      credentialOwnerUserId: v.optional(v.id("users")),
+    }),
+  ),
 };
 
 export const pendingTurnValidator = v.optional(v.object(pendingTurnFields));
