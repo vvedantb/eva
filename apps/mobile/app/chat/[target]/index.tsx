@@ -44,7 +44,7 @@ import { showsProjectTaskPrompt } from "@eva/shared/projectView";
 import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
 import { formatQuestionAnswers, type ParsedQuestion, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
-import { IconChevronDown, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld, IconMessages } from "@tabler/icons-react-native";
+import { IconChevronDown, IconLayoutList, IconMessageCircle, IconPlayerStop, IconSearch, IconSparkles, IconWorld, IconMessages } from "@tabler/icons-react-native";
 import * as WebBrowser from "expo-web-browser";
 import {
   ChoiceQuestion,
@@ -279,6 +279,7 @@ export default function ChatScreen() {
   const handleStop = () => {
     stop({ target: chat.target }).catch(() => toast.error("Couldn't stop Eva"));
   };
+  const stopTurn = working && !sendsInstantly(chat.kind) ? handleStop : undefined;
 
   const forkPrefix = (messageId: string) =>
     transcript.hasOlder && parentId
@@ -353,6 +354,15 @@ export default function ChatScreen() {
     visible.map((message) => ({ id: message._id, text: tokenizedToDisplayText(message.content), skip: message.isSystemAlert === true })),
   );
   const leadingMenu: MenuEntry[] = [{ label: "Find in chat", icon: IconSearch, onSelect: () => setFind({ target, activeId: null }) }];
+  const tasksProjectId = chat.project?.id ?? projectTask?.projectId;
+  if (tasksProjectId) {
+    leadingMenu.push({
+      label: "Tasks",
+      icon: IconLayoutList,
+      onSelect: () =>
+        router.push({ pathname: "/project/[projectId]", params: { projectId: tasksProjectId, repo: chat.repoId, tab: "coordinator" } }),
+    });
+  }
   const previewOwner: { kind: PreviewWakeKind; id: string } | null = chat.session
     ? { kind: "session", id: chat.session.id }
     : chat.task
@@ -402,7 +412,7 @@ export default function ChatScreen() {
         onBack={() => goBackOrReplace(router)}
         onOpenWeb={openWebChat}
         onCopyLink={() => void Clipboard.setStringAsync(webUrl(chat.webPath))}
-        onStop={working ? handleStop : undefined}
+        onStop={stopTurn}
         leadingItems={leadingMenu}
         usage={<UsageButton chat={chat} />}
         sandbox={<SandboxControl sandbox={sandbox} working={working} />}
@@ -548,7 +558,7 @@ export default function ChatScreen() {
             messagesNewestFirst={newestFirst}
             canReply={canReply}
             closedReason={closedReason}
-            onStop={handleStop}
+            onStop={stopTurn}
             banners={
               <>
                 <GoalBanner chatId={chat.session?.chatId ?? chat.task?.sessionChatId ?? chat.project?.sessionChatId} target={chat.target} />
@@ -611,7 +621,7 @@ function ChatDock({
   messagesNewestFirst: ChatMessage[];
   canReply: boolean;
   closedReason: string | undefined;
-  onStop: () => void;
+  onStop: (() => void) | undefined;
   banners: ReactNode;
   panels: ReactNode;
   usageLimitFailure: string | undefined;
@@ -781,7 +791,7 @@ function ChatDock({
             />
           ) : null,
         )}
-        toolbar={working && !sendsInstantly(chat.kind) ? <PromptInputButton variant="destructive" icon={IconPlayerStop} label="Stop generating" onPress={onStop} /> : null}
+        toolbar={onStop ? <PromptInputButton variant="destructive" icon={IconPlayerStop} label="Stop generating" onPress={onStop} /> : null}
         footer={
           <ComposerFooter
             repoId={chat.repoId}
