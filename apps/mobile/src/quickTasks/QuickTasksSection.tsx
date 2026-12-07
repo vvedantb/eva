@@ -48,7 +48,6 @@ import { LIST_WINDOW } from "@/ui/listWindow";
 
 const closedQuickTaskStatuses = persistedIdSet("quickTaskStatusesClosed");
 
-/** Board layout on this device: every status as rows, or one status (a column) at a time. */
 const BOARD_LAYOUTS = [
   { value: "rows", label: "Rows" },
   { value: "columns", label: "Columns" },

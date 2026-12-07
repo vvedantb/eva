@@ -65,18 +65,8 @@ function AppScope({ app, children }: { app: RepoWithLogo; children: ReactNode })
   );
 }
 
-/**
- * Quick tasks for one app or every app, opened from the rail. Each app's
- * tasks, drafts and projects load with the per-app queries and join, so the
- * board and list work across apps; on "All apps" each card shows its app.
- * Cards render inside their own app's context so their menus keep working.
- * Task pages stay at `/owner/repo/quick-tasks/<n>`. Bulk actions and Linear
- * import act on one app, so they show once an app is picked.
- */
 interface QuickTasksAllClientProps {
-  /** The page title: "Quick Tasks", or "Board" under Sessions. */
   title?: string;
-  /** Kanban or list, owned by the caller (the Board saves it per device); else the `view` URL param. */
   layout?: {
     view: QuickTaskView;
     onViewChange: (view: QuickTaskView) => void;
