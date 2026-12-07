@@ -4,6 +4,7 @@ import { cn, OpenSubagentContext } from "@vvedantb/ui";
 import {
   coordinatorExchangeParser,
   subagentParser,
+  viewSystemMessageParser,
 } from "@/lib/search-params";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
@@ -18,7 +19,9 @@ import {
   type SubagentSource,
 } from "./_components/SubagentThreadView";
 import { CoordinatorExchangeView } from "./_components/CoordinatorExchangeView";
+import { SystemMessageView } from "./_components/SystemMessageView";
 import { OpenCoordinatorExchangeContext } from "./CoordinatorMessageLine";
+import { ViewSystemMessageContext } from "./SystemMessageLine";
 
 /**
  * Wraps a sandbox chat (session, quick task, project) so any of its subagents
@@ -26,7 +29,9 @@ import { OpenCoordinatorExchangeContext } from "./CoordinatorMessageLine";
  * the timeline and the background agents chip open it through
  * `OpenSubagentContext`. A "Message from" line opens the read-only coordinator
  * ↔ task thread the same way (`?exchange=<taskId>`,
- * `OpenCoordinatorExchangeContext`).
+ * `OpenCoordinatorExchangeContext`). "View message" on a system line opens
+ * that message read-only (`?viewMessage=<messageId>`,
+ * `ViewSystemMessageContext`).
  *
  * The chat stays mounted underneath — hidden and inert — so its scroll place,
  * draft and subscriptions survive the round trip. An id this chat does not
@@ -53,6 +58,10 @@ export function SubagentThreadLayer({
   const [exchangeTaskId, setExchangeTaskId] = useQueryState(
     "exchange",
     coordinatorExchangeParser,
+  );
+  const [viewMessageId, setViewMessageId] = useQueryState(
+    "viewMessage",
+    viewSystemMessageParser,
   );
   const simpleView = useSimpleView();
   const { requestStop, stopDialog } = useStopBackgroundAgent(surface.entity);
@@ -86,7 +95,8 @@ export function SubagentThreadLayer({
         sandboxRunning,
       }).find((candidate) => candidate.toolUseId === subagentId)
     : undefined;
-  const isOpen = agent !== undefined || exchangeTaskId !== null;
+  const isOpen =
+    agent !== undefined || exchangeTaskId !== null || viewMessageId !== null;
 
   const openSubagent = simpleView
     ? undefined
@@ -97,40 +107,52 @@ export function SubagentThreadLayer({
       <OpenCoordinatorExchangeContext
         value={(taskId) => void setExchangeTaskId(taskId)}
       >
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <div
-            inert={isOpen}
-            aria-hidden={isOpen || undefined}
-            className={cn("flex min-h-0 flex-1 flex-col", isOpen && "invisible")}
-          >
-            {children}
+        <ViewSystemMessageContext
+          value={(messageId) => void setViewMessageId(messageId)}
+        >
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <div
+              inert={isOpen}
+              aria-hidden={isOpen || undefined}
+              className={cn("flex min-h-0 flex-1 flex-col", isOpen && "invisible")}
+            >
+              {children}
+            </div>
+            {agent ? (
+              <SubagentThreadView
+                agent={agent}
+                parentTitle={parentTitle}
+                sources={sources}
+                liveActivity={liveActivity}
+                canStop={
+                  subagentTone(agent.status) === "active" &&
+                  agent.backgrounded &&
+                  !surface.isReadOnly
+                }
+                onRequestStop={requestStop}
+                onClose={() => void setSubagentId(null, { history: "replace" })}
+                onOpenFile={onOpenFile}
+              />
+            ) : exchangeTaskId !== null ? (
+              <CoordinatorExchangeView
+                taskId={exchangeTaskId}
+                parentTitle={parentTitle}
+                onClose={() =>
+                  void setExchangeTaskId(null, { history: "replace" })
+                }
+              />
+            ) : viewMessageId !== null ? (
+              <SystemMessageView
+                messageId={viewMessageId}
+                parentTitle={parentTitle}
+                onClose={() =>
+                  void setViewMessageId(null, { history: "replace" })
+                }
+              />
+            ) : null}
+            {stopDialog}
           </div>
-          {agent ? (
-            <SubagentThreadView
-              agent={agent}
-              parentTitle={parentTitle}
-              sources={sources}
-              liveActivity={liveActivity}
-              canStop={
-                subagentTone(agent.status) === "active" &&
-                agent.backgrounded &&
-                !surface.isReadOnly
-              }
-              onRequestStop={requestStop}
-              onClose={() => void setSubagentId(null, { history: "replace" })}
-              onOpenFile={onOpenFile}
-            />
-          ) : exchangeTaskId !== null ? (
-            <CoordinatorExchangeView
-              taskId={exchangeTaskId}
-              parentTitle={parentTitle}
-              onClose={() =>
-                void setExchangeTaskId(null, { history: "replace" })
-              }
-            />
-          ) : null}
-          {stopDialog}
-        </div>
+        </ViewSystemMessageContext>
       </OpenCoordinatorExchangeContext>
     </OpenSubagentContext>
   );

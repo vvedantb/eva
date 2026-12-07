@@ -5,7 +5,36 @@ export type ChatUserAttribution<TUserId extends string = string> = {
   isSystemAlert?: boolean;
   /** Set on coordinator ↔ task messages: Eva sent them, not the stored user. */
   coordinatorLink?: { direction: string };
+  /** Sent by an agent or Eva through MCP, not typed into this chat. */
+  sentViaOrchestrator?: boolean;
+  /** Manager Ave's wake-up about a child agent. */
+  orchestratorNotification?: boolean;
 };
+
+/**
+ * A user-role row no person typed: MCP sends, automations, PR-watch wake-ups,
+ * coordinator ↔ task messages. It shows as a centered system line, not a
+ * user bubble.
+ */
+export function isSystemSentMessage(message: ChatUserAttribution): boolean {
+  return (
+    message.role === "user" &&
+    (message.sentViaOrchestrator === true ||
+      message.orchestratorNotification === true ||
+      message.coordinatorLink !== undefined)
+  );
+}
+
+/** The line a system-sent message shows when no coordinator link names it. */
+export function systemMessageLabel(
+  message: Pick<ChatUserAttribution, "orchestratorNotification">,
+): string {
+  return message.orchestratorNotification === true
+    ? "Agent update"
+    : "Message via MCP";
+}
+
+export const VIEW_MESSAGE_LABEL = "View message";
 
 /** Teammate user turn (not yours). Missing ids → treat as own to avoid layout flash. */
 export function isOtherUserChatMessage(
@@ -14,7 +43,7 @@ export function isOtherUserChatMessage(
 ): boolean {
   return (
     !message.isSystemAlert &&
-    message.coordinatorLink === undefined &&
+    !isSystemSentMessage(message) &&
     message.role === "user" &&
     message.userId !== undefined &&
     currentUserId !== undefined &&
@@ -77,7 +106,7 @@ function bubbleSender(
   currentUserId: string | undefined,
   assistantBubbles: boolean,
 ): string | undefined {
-  if (message.isSystemAlert) return undefined;
+  if (message.isSystemAlert || isSystemSentMessage(message)) return undefined;
   if (message.role === "assistant") return assistantBubbles ? "eva" : undefined;
   return isOtherUserChatMessage(message, currentUserId)
     ? `user:${message.userId}`
