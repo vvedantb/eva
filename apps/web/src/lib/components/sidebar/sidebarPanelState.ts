@@ -3,7 +3,7 @@ import type { FunctionReturnType } from "convex/server";
 import { REPO_SECTIONS } from "@eva/shared";
 import { decodeRepoParam } from "@/lib/utils/repoUrl";
 import { railSectionLabel } from "@/lib/components/sidebar/railSections";
-import { isSessionsBoardPath } from "@/lib/components/sidebar/sessionsBoardPath";
+import { isRailBoardPath } from "@/lib/components/sidebar/railViewPaths";
 import {
   isGlobalSettingsPath,
   isHomePath,
@@ -75,6 +75,7 @@ const NON_REPO_ROUTES = new Set([
   "inbox",
   "artifacts",
   "sessions",
+  "projects",
   "automations",
   "api",
   "settings",
@@ -123,6 +124,7 @@ export interface SidebarPanelFlags {
   isGlobalSessionsLanding: boolean;
   isRepoSessionsPath: boolean;
   showGlobalSessionsPanel: boolean;
+  showGlobalProjectsPanel: boolean;
   showGlobalAutomationsPanel: boolean;
   showHomePanel: boolean;
   showSettingsPanel: boolean;
@@ -153,9 +155,13 @@ function getGlobalPanelFlags({
   const isRepoSessionsPath = isRepoRoute && pathParts.includes("sessions");
   const isSessionsPath =
     isGlobalSessionsLanding ||
-    isSessionsBoardPath(pathname) ||
+    isRailBoardPath("sessions", pathname) ||
     isRepoSessionsPath;
   const showGlobalSessionsPanel = isSessionsPath && !useChromeSessionTabs;
+  const showGlobalProjectsPanel =
+    isLandingPath(pathname, "/projects") ||
+    isRailBoardPath("projects", pathname) ||
+    (isRepoRoute && repoSectionSegment(pathname) === "projects");
   const isRepoAutomationsPath =
     isRepoRoute && pathParts.includes("automations");
   const showGlobalAutomationsPanel =
@@ -169,6 +175,7 @@ function getGlobalPanelFlags({
     isGlobalSessionsLanding,
     isRepoSessionsPath,
     showGlobalSessionsPanel,
+    showGlobalProjectsPanel,
     showGlobalAutomationsPanel,
     showHomePanel: isHomePath(pathname),
     showSettingsPanel:
@@ -184,6 +191,7 @@ export function getSidebarPanelFlags(
   const {
     railSection,
     showGlobalSessionsPanel,
+    showGlobalProjectsPanel,
     showGlobalAutomationsPanel,
     showHomePanel,
     showSettingsPanel,
@@ -191,6 +199,7 @@ export function getSidebarPanelFlags(
   const isFlatPanel =
     railSection !== null ||
     showGlobalSessionsPanel ||
+    showGlobalProjectsPanel ||
     showGlobalAutomationsPanel ||
     showHomePanel ||
     showSettingsPanel;
@@ -206,7 +215,9 @@ export function getFlatPanelTitle(flags: SidebarPanelFlags): string {
   if (flags.railSection !== null) return railSectionLabel(flags.railSection);
   return flags.showGlobalSessionsPanel
     ? "Sessions"
-    : flags.showGlobalAutomationsPanel
+    : flags.showGlobalProjectsPanel
+      ? "Projects"
+      : flags.showGlobalAutomationsPanel
       ? "Automations"
       : flags.showSettingsPanel
         ? "Settings"
@@ -218,7 +229,9 @@ export function getSidebarPanelKey(flags: SidebarPanelFlags): string {
   if (flags.railSection !== null) return `rail-${flags.railSection}`;
   return flags.showGlobalSessionsPanel
     ? "global-sessions"
-    : flags.showGlobalAutomationsPanel
+    : flags.showGlobalProjectsPanel
+      ? "global-projects"
+      : flags.showGlobalAutomationsPanel
       ? "global-automations"
       : flags.showSettingsPanel
         ? "settings"
