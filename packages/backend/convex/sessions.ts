@@ -36,6 +36,7 @@ export {
   patchSessionDevServer,
   sandboxReady,
   clearSandboxSetupPending,
+  stagedChatDaemonPrewarms,
   clearSandboxServicesPending,
   sandboxError,
   sandboxStartupWarning,
