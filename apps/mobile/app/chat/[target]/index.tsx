@@ -635,6 +635,9 @@ function ChatDock({
   const insets = useSafeAreaInsets();
   const send = useMutation(api.chats.send);
   const answer = useMutation(api.pendingQuestions.answer);
+  const pinned = useQuery(api.pendingQuestions.getPinned, chat.parentId ? { entityId: chat.parentId } : "skip");
+  const closePinned = useMutation(api.pendingQuestions.closePinned);
+  const pinnedQuestions = pinned ? parsePendingQuestion(pinned.payload) : null;
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const attachments = useAttachments();
   const draft = useDraftSync(
@@ -755,6 +758,24 @@ function ChatDock({
         />
       ) : null}
       {panels}
+      {pinned && pinnedQuestions ? (
+        <View className="px-3 pb-2">
+          <ChoiceQuestion
+            key={pinned.askedAt}
+            questions={pinnedQuestions}
+            buttonWeight="semibold"
+            onSubmit={async (answers) => {
+              if (!chat.parentId) return;
+              try {
+                await send({ target: chat.target, message: formatQuestionAnswers(pinnedQuestions, answers), attachmentStorageIds: [] });
+                await closePinned({ entityId: chat.parentId, askedAt: pinned.askedAt });
+              } catch {
+                toast.error("Couldn't send your answer");
+              }
+            }}
+          />
+        </View>
+      ) : null}
       <View className="pl-3">
         <TypingBubble typers={typing.typingUsers} />
       </View>

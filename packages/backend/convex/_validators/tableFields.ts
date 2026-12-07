@@ -507,6 +507,17 @@ const prSummaryFields = {
  * open turn and the model settings (`sessionClaudeUuid` keys its provider
  * transcript).
  */
+/**
+ * A coordinator's AskUserQuestion, pinned on its chat (`pendingQuestions.post`).
+ * The turn ends at once, so the question outlives it; the answer is the next
+ * user message. `askedAt` keys the close, so an old answer cannot clear a newer
+ * question.
+ */
+export const pinnedQuestionValidator = v.object({
+  payload: v.string(),
+  askedAt: v.number(),
+});
+
 export const sessionChatFields = {
   sessionId: v.id("sessions"),
   repoId: v.id("githubRepos"),
@@ -525,6 +536,7 @@ export const sessionChatFields = {
   claudePersistenceSeed: v.optional(
     v.union(v.id("sessions"), v.id("agentTasks"), v.id("projects")),
   ),
+  pinnedQuestion: v.optional(pinnedQuestionValidator),
   ...chatDaemonEntityFields,
 };
 
