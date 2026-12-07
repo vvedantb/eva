@@ -18,6 +18,11 @@ import { isEntityArchived } from "../numId";
 import { sessionOwner, findOwnedSession } from "../_sessions/owner";
 import type { SessionChatContext } from "../_sessionChats/helpers";
 import { requestCoordinatorWake } from "./coordinatorWake";
+import {
+  coordinatorLinkToTask,
+  postTaskReportInCoordinatorChat,
+  type CoordinatorLink,
+} from "./exchange";
 import { taskLabel } from "./scheduler";
 import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
 import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
@@ -101,6 +106,11 @@ export async function fileTaskReport(
     state: "open",
     createdAt: Date.now(),
   });
+  await postTaskReportInCoordinatorChat(ctx, {
+    task,
+    projectId: task.projectId,
+    text,
+  });
   if (kind === "ask") {
     await requestCoordinatorWake(ctx, {
       projectId: task.projectId,
@@ -159,7 +169,7 @@ async function resumeWithAnswer(
     userId: Id<"users">;
     answer: string;
     note: string;
-    sentViaOrchestrator?: boolean;
+    coordinatorLink?: CoordinatorLink;
   },
 ): Promise<void> {
   try {
@@ -167,7 +177,8 @@ async function resumeWithAnswer(
       userId: p.userId,
       note: p.note,
       displayContent: p.answer,
-      sentViaOrchestrator: p.sentViaOrchestrator,
+      sentViaOrchestrator: p.coordinatorLink !== undefined,
+      coordinatorLink: p.coordinatorLink,
     });
   } catch (error) {
     console.error(
@@ -270,10 +281,12 @@ export const answerAskAsCoordinator = internalMutation({
   handler: async (ctx, args) => {
     const taskId = normalizeIdOrThrow(ctx.db, "agentTasks", args.taskId, "Task");
     const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
+    const coordinatorLink = await coordinatorLinkToTask(ctx.db, {
+      projectId: args.projectId,
+      taskId: args.taskId,
+    });
     const task = await ctx.db.get(taskId);
-    if (!task || String(task.projectId) !== args.projectId) {
-      throw new Error("That task is not part of this project.");
-    }
+    if (!task) throw new Error("That task is not part of this project.");
     const open = await findOpenAsk(ctx.db, task._id);
     if (open && !(await canResumeAskingTask(ctx, task))) {
       throw new Error(
@@ -286,7 +299,7 @@ export const answerAskAsCoordinator = internalMutation({
         userId,
         answer: args.message,
         note: answerNote(ask, "the project coordinator", args.message),
-        sentViaOrchestrator: true,
+        coordinatorLink,
       });
       return "answered";
     }

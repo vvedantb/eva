@@ -474,6 +474,7 @@ const sessionChatQueueConfig: ChatQueueConfig<
       model: prepared.model,
       reasoningLevel: next.reasoningLevel,
       sentViaOrchestrator: next.sentViaOrchestrator,
+      coordinatorLink: next.coordinatorLink,
       taskRun: next.taskRun,
     });
   },

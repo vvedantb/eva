@@ -74,6 +74,7 @@ import { formatDuration } from "@eva/shared/duration";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
+import { CoordinatorMessageLine } from "@/chat/CoordinatorMessageLine";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { EvaReply, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
@@ -324,6 +325,8 @@ export default function ChatScreen() {
     chat.project !== undefined && message.isSystemAlert !== true && message.content.trim() !== "";
   const openThread = (rootId: string) =>
     router.push({ pathname: "/chat/[target]/thread/[rootId]", params: { target, rootId } });
+  const openExchange = (taskId: string) =>
+    router.push({ pathname: "/chat/[target]/exchange/[taskId]", params: { target, taskId } });
   const menuFor = (messageId: string) => {
     const message = visible.find((entry) => entry._id === messageId);
     if (!message) return { actions: [] };
@@ -522,6 +525,7 @@ export default function ChatScreen() {
                 onRetryTurn={message.errorType !== undefined ? retryFor(message._id) : undefined}
                 onOpenWebChat={openWebChat}
                 onOpenThread={chat.project !== undefined ? openThread : undefined}
+                onOpenExchange={openExchange}
               />
             );
           }}
@@ -837,6 +841,7 @@ function ChatMessageRow({
   onRetryTurn,
   onOpenWebChat,
   onOpenThread,
+  onOpenExchange,
   after,
   changes,
 }: {
@@ -859,6 +864,7 @@ function ChatMessageRow({
   onPanelReply: ((message: string) => void) | undefined;
   onOpenWebChat: () => void;
   onOpenThread?: (rootId: string) => void;
+  onOpenExchange: (taskId: string) => void;
   after?: ReactNode;
   changes?: ReactNode;
 }) {
@@ -950,6 +956,14 @@ function ChatMessageRow({
                     <View className={fromTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : "self-end"}>{threadControl}</View>
                   ) : null}
                 </Message>
+                {isUser && message.coordinatorLink ? (
+                  <CoordinatorMessageLine
+                    link={message.coordinatorLink}
+                    onPress={() => {
+                      if (message.coordinatorLink) onOpenExchange(message.coordinatorLink.taskId);
+                    }}
+                  />
+                ) : null}
                 {after}
               </View>
   );

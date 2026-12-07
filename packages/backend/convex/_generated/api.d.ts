@@ -233,6 +233,7 @@ import type * as _projects_conflicts from "../_projects/conflicts.js";
 import type * as _projects_coordinatorWake from "../_projects/coordinatorWake.js";
 import type * as _projects_coordinatorWakeDelivery from "../_projects/coordinatorWakeDelivery.js";
 import type * as _projects_development from "../_projects/development.js";
+import type * as _projects_exchange from "../_projects/exchange.js";
 import type * as _projects_helpers from "../_projects/helpers.js";
 import type * as _projects_internal from "../_projects/internal.js";
 import type * as _projects_mutations from "../_projects/mutations.js";
@@ -840,6 +841,7 @@ declare const fullApi: ApiFromModules<{
   "_projects/coordinatorWake": typeof _projects_coordinatorWake;
   "_projects/coordinatorWakeDelivery": typeof _projects_coordinatorWakeDelivery;
   "_projects/development": typeof _projects_development;
+  "_projects/exchange": typeof _projects_exchange;
   "_projects/helpers": typeof _projects_helpers;
   "_projects/internal": typeof _projects_internal;
   "_projects/mutations": typeof _projects_mutations;
