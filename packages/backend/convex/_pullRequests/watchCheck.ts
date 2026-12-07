@@ -141,8 +141,6 @@ function toCheck(
   node: z.infer<typeof checkNodeSchema>,
 ): WatchedCheck | null {
   if ("name" in node) {
-    // A cancelled run is usually replaced by a newer one (CI concurrency), so
-    // wait for that run instead of waking the agent.
     const done =
       node.status === "COMPLETED" && node.conclusion !== "CANCELLED";
     const failed = done && FAILED_CONCLUSIONS.has(node.conclusion ?? "");

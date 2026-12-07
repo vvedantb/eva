@@ -52,8 +52,8 @@ const OPENCODE_FALLBACK_INSTALL_DIR = "/tmp/opencode-cli";
 const OPENCODE_FALLBACK_BIN_PATH = `${OPENCODE_FALLBACK_INSTALL_DIR}/bin/opencode`;
 const OPENCODE_FALLBACK_VERSION = "1.18.16";
 const EVA_TOOLING_PREP_TIMEOUT_SECONDS = 30;
-const CALLBACK_READY_POLL_ATTEMPTS = 60;
-const CALLBACK_READY_POLL_INTERVAL_MS = 1000;
+const CALLBACK_READY_POLL_ATTEMPTS = 240;
+const CALLBACK_READY_POLL_INTERVAL_MS = 250;
 
 const RUNNER_LOG_TAIL_MAX_CHARS = 2_000;
 
@@ -379,7 +379,11 @@ export async function launchScript(
     ),
     ensureEvaToolingAvailable(sandbox),
     ensureSharedPnpmStore(sandbox),
-  ]);
+  ]).then(() => {
+    console.log(
+      `[sandbox][launchScript] provider prep done in ${Date.now() - launchStartedAt}ms entityId=${entityId}`,
+    );
+  });
   function uploadWithTiming(
     path: string,
     content: string,
