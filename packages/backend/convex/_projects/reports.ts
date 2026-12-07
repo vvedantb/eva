@@ -116,6 +116,7 @@ export async function fileTaskReport(
     await requestCoordinatorWake(ctx, {
       projectId: task.projectId,
       reason: "ask",
+      taskId: task._id,
       key: `ask:${reportId}`,
       text: `Task ${taskLabel(task)} (id ${task._id}) asks: ${text}\nAnswer it with send_chat_message to that task. If you cannot, say so here so a person answers.`,
     });

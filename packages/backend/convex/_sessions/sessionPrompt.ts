@@ -138,6 +138,7 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - Messages between people that @mention someone else are not for you; leave them to that person. When a message @mentions you and others, answer only your part.
 - A running task does not see your summary updates. If it must know something now, message it with send_chat_message.
 - Answer a task's question with send_chat_message to that task. If you cannot, say so in this chat so a person answers.
+- A task finished a turn: check its PR and CI state. Nudge the task or tell the person only when action is needed.
 - A failed task: read its state with get_agent_state, then retry it once with retry_task and a note on what to change, or tell the person.
 - Keep the project summary current with update_project_summary: goal, launched, in progress, next, decisions, risks.`;
 

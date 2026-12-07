@@ -316,6 +316,7 @@ describe("the coordinator's retry and wake-ups", () => {
         ctx.db.query("projectCoordinatorWakes").collect(),
       );
       expect(wakes.map((wake) => [wake.reason, wake.key])).toEqual([
+        ["turn_end", `turn_end:${runId}`],
         ["failed", `failed:${runId}`],
       ]);
 
@@ -334,7 +335,7 @@ describe("the coordinator's retry and wake-ups", () => {
       const after = await f.t.run((ctx) =>
         ctx.db.query("projectCoordinatorWakes").collect(),
       );
-      expect(after).toHaveLength(1);
+      expect(after.filter((wake) => wake.reason === "failed")).toHaveLength(1);
       await expect(
         f.t.mutation(internal.buildWorkflow.retryFailedTaskAsCoordinator, {
           projectId: f.projectId,
