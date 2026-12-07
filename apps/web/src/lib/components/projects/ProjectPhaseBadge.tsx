@@ -1,140 +1,122 @@
-"use client";
-
-import { AnimatePresence, m } from "motion/react";
-import { Badge, tokenTransition } from "@vvedantb/ui";
-import type { Doc } from "@eva/backend";
+import { Badge } from "@vvedantb/ui";
 import {
-  IconNotes,
-  IconCheck,
+  PROJECT_STAGE_TONE,
+  PROJECT_TASK_DISPLAY_STATUS_TONE,
+  type ProjectStage,
+  type ProjectTaskDisplayStatus,
+  type ProjectTone,
+} from "@eva/shared/projectStatus";
+import {
+  PROJECT_STAGE_LABELS,
+  PROJECT_TASK_DISPLAY_STATUS_LABELS,
+} from "@eva/shared/projectView";
+import {
+  IconAlertTriangle,
+  IconCircle,
   IconClock,
-  IconClipboardCheck,
-  IconEye,
   IconCircleCheck,
   IconCircleX,
 } from "@tabler/icons-react";
 
-/** Single source of truth: matches Convex `projects.phase`. */
-export type ProjectPhase = Doc<"projects">["phase"];
+export interface PhaseStyle {
+  bg: string;
+  cardBg: string;
+  bar: string;
+  barColor: string;
+  text: string;
+  label: string;
+  icon: typeof IconCircle;
+}
 
-export const PROJECT_PHASES: ProjectPhase[] = [
-  "draft",
-  "finalized",
-  "in_progress",
-  "business_review",
-  "code_review",
-  "completed",
-  "cancelled",
-];
-
-/** Phases a user can manually switch to via the status dropdown.
- *  Excludes draft/finalized — those are driven by the planning/interview flow. */
-export const ACTIVE_PROJECT_PHASES: ProjectPhase[] = [
-  "in_progress",
-  "business_review",
-  "code_review",
-  "completed",
-  "cancelled",
-];
-
-/** Phases where the autonomous "Build Project" workflow can be started. */
-export const BUILDABLE_PROJECT_PHASES: ProjectPhase[] = [
-  "in_progress",
-  "business_review",
-  "code_review",
-];
-
-export const phaseConfig: Record<
-  ProjectPhase,
-  {
-    bg: string;
-    cardBg: string;
-    bar: string;
-    text: string;
-    label: string;
-    icon: typeof IconNotes;
-  }
-> = {
-  draft: {
+const TONE_STYLE: Record<ProjectTone, Omit<PhaseStyle, "label">> = {
+  todo: {
     bg: "bg-secondary",
     cardBg: "bg-secondary/40",
-    bar: "bg-muted-foreground/50",
+    bar: "bg-foreground/50",
+    barColor: "color-mix(in oklab, var(--foreground) 50%, transparent)",
     text: "text-muted-foreground",
-    label: "Draft",
-    icon: IconNotes,
-  },
-  finalized: {
-    bg: "bg-blue-500/10",
-    cardBg: "bg-blue-500/5",
-    bar: "bg-blue-500",
-    text: "text-blue-600 dark:text-blue-400",
-    label: "Finalized",
-    icon: IconCheck,
+    icon: IconCircle,
   },
   in_progress: {
     bg: "bg-status-progress-bg",
     cardBg: "bg-status-progress-subtle/40",
     bar: "bg-status-progress-bar",
+    barColor: "var(--status-progress-bar)",
     text: "text-status-progress",
-    label: "In Progress",
     icon: IconClock,
   },
-  business_review: {
-    bg: "bg-status-business-review-bg",
-    cardBg: "bg-status-business-review-subtle/40",
-    bar: "bg-status-business-review-bar",
-    text: "text-status-business-review",
-    label: "Business Review",
-    icon: IconClipboardCheck,
-  },
-  code_review: {
-    bg: "bg-status-code-review-bg",
-    cardBg: "bg-status-code-review-subtle/40",
-    bar: "bg-status-code-review-bar",
-    text: "text-status-code-review",
-    label: "Code Review",
-    icon: IconEye,
-  },
-  completed: {
+  done: {
     bg: "bg-status-done-bg",
     cardBg: "bg-status-done-subtle/40",
     bar: "bg-status-done-bar",
+    barColor: "var(--status-done-bar)",
     text: "text-status-done",
-    label: "Merged",
     icon: IconCircleCheck,
   },
   cancelled: {
     bg: "bg-status-cancelled-bg",
     cardBg: "bg-status-cancelled-subtle/40",
     bar: "bg-status-cancelled-bar",
+    barColor: "var(--status-cancelled-bar)",
     text: "text-status-cancelled",
-    label: "Cancelled",
     icon: IconCircleX,
+  },
+  warning: {
+    bg: "bg-warning-bg",
+    cardBg: "bg-warning/5",
+    bar: "bg-warning",
+    barColor: "var(--warning)",
+    text: "text-warning",
+    icon: IconAlertTriangle,
   },
 };
 
-interface ProjectPhaseBadgeProps {
-  phase: ProjectPhase;
+function displayStatusStyle(status: ProjectTaskDisplayStatus): PhaseStyle {
+  return {
+    ...TONE_STYLE[PROJECT_TASK_DISPLAY_STATUS_TONE[status]],
+    label: PROJECT_TASK_DISPLAY_STATUS_LABELS[status],
+  };
 }
 
-export function ProjectPhaseBadge({ phase }: ProjectPhaseBadgeProps) {
-  const config = phaseConfig[phase];
-  const Icon = config.icon;
+function stageStyle(stage: ProjectStage): PhaseStyle {
+  return {
+    ...TONE_STYLE[PROJECT_STAGE_TONE[stage]],
+    label: PROJECT_STAGE_LABELS[stage],
+  };
+}
 
+/**
+ * A child task's display status (`projectTaskDisplayStatus`): the task list
+ * groups and rows, and a project's task counts and progress bar.
+ */
+export const projectTaskDisplayStatusConfig: Record<
+  ProjectTaskDisplayStatus,
+  PhaseStyle
+> = {
+  working: displayStatusStyle("working"),
+  blocked: displayStatusStyle("blocked"),
+  idle: displayStatusStyle("idle"),
+  archived: displayStatusStyle("archived"),
+};
+
+/**
+ * A project's derived stage (`projectStatus`): kanban columns, list
+ * sections, badges.
+ */
+export const projectStageConfig: Record<ProjectStage, PhaseStyle> = {
+  todo: stageStyle("todo"),
+  in_progress: stageStyle("in_progress"),
+  done: stageStyle("done"),
+};
+
+/** The project's derived stage, in the phase badge's look. */
+export function ProjectStageBadge({ stage }: { stage: ProjectStage }) {
+  const config = projectStageConfig[stage];
+  const Icon = config.icon;
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <m.span
-        key={phase}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={tokenTransition.fast}
-        className="inline-flex"
-      >
-        <Badge className={`${config.text} ${config.bg} border-transparent`}>
-          <Icon size={14} className={`mr-1 ${config.text}`} />
-          {config.label}
-        </Badge>
-      </m.span>
-    </AnimatePresence>
+    <Badge className={`${config.text} ${config.bg} border-transparent`}>
+      <Icon size={14} className={`mr-1 ${config.text}`} />
+      {config.label}
+    </Badge>
   );
 }

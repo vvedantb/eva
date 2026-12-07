@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import type { Id } from "@eva/backend";
 import {
@@ -14,14 +14,6 @@ import {
   openPreviewMiniPlayer,
   type PreviewMiniPlayerTarget,
 } from "./previewMiniPlayerStore";
-
-/**
- * Preview iframes outlive the router so route changes do not reload the app
- * under development, and each sandbox:port keeps resolution meta so a
- * remounting panel can skip the loading overlay. That cache has to die with
- * its sandbox: kept too long it seeds a dead URL, and dropped too eagerly it
- * takes another sandbox's live preview down with it.
- */
 
 function meta(url: string) {
   return {
@@ -78,11 +70,6 @@ describe("preview meta cache", () => {
   });
 });
 
-/**
- * The floating mini-player shows one of the hosted iframes, so dropping a
- * sandbox's iframes must take the window (and any pending float) with them —
- * a mini-player over a dead document would be a frozen screenshot.
- */
 describe("dropping a sandbox and the mini-player", () => {
   function miniPlayer(sandboxId: string): PreviewMiniPlayerTarget {
     return {
@@ -90,7 +77,10 @@ describe("dropping a sandbox and the mini-player", () => {
       group: `${sandboxId}:3000`,
       src: `https://${sandboxId}-3000.vercel.run/`,
       epoch: 1,
-      sessionId: z.custom<Id<"sessions">>().parse("sess_1"),
+      owner: {
+        kind: "session",
+        sessionId: z.custom<Id<"sessions">>().parse("sess_1"),
+      },
       sandboxId,
       returnTo: "/acme/app/sessions/12/preview",
       title: "Fix the header",

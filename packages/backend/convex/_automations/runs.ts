@@ -1,57 +1,27 @@
 import { v } from "convex/values";
-import {
-  closeTurn,
-  findOpenTurn,
-  settleAgentTurnCompletion,
-} from "../_chat/turnStore";
 import type { GenericDatabaseReader } from "convex/server";
-import {
-  internalMutation,
-  internalQuery,
-  type MutationCtx,
-} from "../_generated/server";
+import { internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
 import {
   automationRunFields,
   automationFindingValidator,
   findingTriageValidator,
   runStatusValidator,
-  turnCheckpointArgs,
-  turnLeaseFenceArgs,
 } from "../validators";
 import { authQuery, authMutation, hasRepoAccess } from "../functions";
-import { cancelTrackedWorkflow } from "../workflowManager";
 import { isTerminalRunStatus } from "./runStatus";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import {
   gatherAccessibleRepos,
   resolveSandboxRepoId,
 } from "../_githubRepos/helpers";
-import { automationAction, resolveAutomationDoc } from "./systemAutomations";
-
-/** Loads a run and its automation, throwing unless the user can access the repo. */
-async function loadRunWithAccess(
-  db: GenericDatabaseReader<DataModel>,
-  userId: Id<"users">,
-  runId: Id<"automationRuns">,
-): Promise<{ run: Doc<"automationRuns">; automation: Doc<"automations"> }> {
-  const run = await db.get(runId);
-  if (!run) throw new Error("Run not found");
-  const automation = await db.get(run.automationId);
-  if (!automation) throw new Error("Automation not found");
-  if (!(await hasRepoAccess(db, automation.repoId, userId))) {
-    throw new Error("Not authorized");
-  }
-  return { run, automation };
-}
-import { taskCompleteEvent } from "../_taskWorkflow/events";
-import {
-  clearStreamingActivity,
-  recordCompletionLog,
-  sendCompletionEvent,
-} from "../_taskWorkflow/helpers";
-import { listAutomationsForRepo } from "./helpers";
-import { automationRunStreamingEntityId } from "../_chat/agentStreamIds";
+import { automationAction } from "./systemAutomations";
+import { queueRunEmail } from "./email";
+import { automationsVisibleInRepo, loadRunWithAccess } from "./helpers";
+import { stopAgentJob } from "../_agentJobs/slot";
+import { syncCheckRunLater } from "./checkRun";
+import { postRunCommentLater } from "./prComment";
 
 /** Lists the most recent 50 runs for a given automation, newest first. */
 export const listRuns = authQuery({
@@ -90,7 +60,6 @@ export const acknowledgeRun = authMutation({
   },
 });
 
-/** Counts automations whose latest run is unacknowledged and completed. */
 async function countUnreadForAutomations(
   db: GenericDatabaseReader<DataModel>,
   automationIds: Array<Id<"automations">>,
@@ -124,11 +93,35 @@ export const countUnreadAll = authQuery({
   returns: v.number(),
   handler: async (ctx) => {
     const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
+    const loadedRepoIds = new Set(repos.map((repo) => repo._id));
+    const rowsByRepo = new Map<
+      Id<"githubRepos">,
+      Promise<Array<Doc<"automations">>>
+    >();
+    const loadRepoRows = (repoId: Id<"githubRepos">) => {
+      const cached = rowsByRepo.get(repoId);
+      if (cached) return cached;
+      const rows = readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("automations")
+          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
+      rowsByRepo.set(repoId, rows);
+      return rows;
+    };
     const perRepo = await Promise.all(
-      repos.map((repo) => listAutomationsForRepo(ctx.db, repo._id)),
+      repos.map(async (repo) => {
+        const parentId = repo.parentRepoId;
+        const canonicalId =
+          parentId === undefined
+            ? repo._id
+            : loadedRepoIds.has(parentId) || (await ctx.db.get(parentId))
+              ? parentId
+              : repo._id;
+        return automationsVisibleInRepo(repo._id, canonicalId, loadRepoRows);
+      }),
     );
-    // Shared monorepo automations surface into every child app, so dedupe
-    // before counting or one unread run is counted once per app.
     const automationIds = new Set<Id<"automations">>();
     for (const automations of perRepo) {
       for (const automation of automations) automationIds.add(automation._id);
@@ -146,7 +139,6 @@ export const getAutomationData = internalQuery({
       repoName: v.string(),
       rootDirectory: v.string(),
       defaultBaseBranch: v.optional(v.string()),
-      /** App row used for sandbox credentials (VERCEL_PROJECT_ID lives here). */
       sandboxRepoId: v.id("githubRepos"),
     }),
     v.null(),
@@ -160,44 +152,6 @@ export const getAutomationData = internalQuery({
       rootDirectory: repo.rootDirectory ?? "",
       defaultBaseBranch: repo.defaultBaseBranch,
       sandboxRepoId: await resolveSandboxRepoId(ctx.db, args.repoId),
-    };
-  },
-});
-
-/**
- * Returns a successful run's summary for emailing: its markdown content, finish
- * time, edition number (this automation's count of successful runs, this one
- * included), and the automation title used for the subject and heading. Returns
- * null if the run is not a completed success. Internal use only.
- */
-export const getRunForEmail = internalQuery({
-  args: { runId: v.id("automationRuns") },
-  returns: v.union(
-    v.object({
-      content: v.string(),
-      publishedAt: v.number(),
-      runNumber: v.number(),
-      automationTitle: v.string(),
-    }),
-    v.null(),
-  ),
-  handler: async (ctx, args) => {
-    const run = await ctx.db.get(args.runId);
-    if (!run || run.status !== "success") return null;
-    if (!run.resultSummary || !run.finishedAt) return null;
-    const automation = await ctx.db.get(run.automationId);
-    if (!automation) return null;
-    const successfulRuns = await ctx.db
-      .query("automationRuns")
-      .withIndex("by_automation_and_status", (q) =>
-        q.eq("automationId", automation._id).eq("status", "success"),
-      )
-      .collect();
-    return {
-      content: run.resultSummary,
-      publishedAt: run.finishedAt,
-      runNumber: successfulRuns.length,
-      automationTitle: resolveAutomationDoc(automation).title,
     };
   },
 });
@@ -218,8 +172,6 @@ export const updateRunStatus = internalMutation({
   handler: async (ctx, args) => {
     const current = await ctx.db.get(args.runId);
     if (!current) return null;
-    // Terminal is final. A workflow finishing after the user cancelled must
-    // not flip the run to success (and send its email) or error.
     if (isTerminalRunStatus(current.status)) {
       console.log(
         `[automations] updateRunStatus ignored runId=${args.runId} ${current.status} -> ${args.status}`,
@@ -238,9 +190,9 @@ export const updateRunStatus = internalMutation({
       patch.finishedAt = Date.now();
     }
     await ctx.db.patch(args.runId, patch);
+    await syncCheckRunLater(ctx, current);
+    if (args.status === "success") await postRunCommentLater(ctx, current);
 
-    // Findings land unranked and possibly duplicating open work. Triage runs
-    // out of band so the run finishes at the same speed either way.
     if (args.findings !== undefined && args.findings.length > 0) {
       await ctx.scheduler.runAfter(
         0,
@@ -249,22 +201,15 @@ export const updateRunStatus = internalMutation({
       );
     }
 
-    // When a run succeeds and the automation opts into email, broadcast its
-    // result summary to all users with email notifications enabled.
     if (args.status === "success") {
       const run = await ctx.db.get(args.runId);
       const automation = run ? await ctx.db.get(run.automationId) : null;
-      // Event presets settle through `settleEventRun` and never email; this
-      // guards a preset row reaching here by any other path.
       if (
+        run &&
         automation?.sendEmail === true &&
         automationAction(automation) === "run"
       ) {
-        await ctx.scheduler.runAfter(
-          0,
-          internal.automationEmail.sendAutomationEmail,
-          { runId: args.runId },
-        );
+        await queueRunEmail(ctx, run, automation);
       }
     }
     return null;
@@ -328,7 +273,7 @@ export const clearRunWorkflow = internalMutation({
   },
 });
 
-/** Cancels an active automation run, stopping the workflow and cleaning up streaming state. */
+/** Cancels an active automation run: stops its job and marks it cancelled. */
 export const cancelRun = authMutation({
   args: { runId: v.id("automationRuns") },
   returns: v.null(),
@@ -336,115 +281,18 @@ export const cancelRun = authMutation({
     const { run } = await loadRunWithAccess(ctx.db, ctx.userId, args.runId);
     if (isTerminalRunStatus(run.status)) return null;
 
-    await cancelTrackedWorkflow(ctx, run.activeWorkflowId);
-
+    await stopAgentJob(
+      ctx,
+      { kind: "automation", id: args.runId },
+      run.activeWorkflowId,
+      { state: "cancelled" },
+    );
     await ctx.db.patch(args.runId, {
       status: "cancelled",
       finishedAt: Date.now(),
       activeWorkflowId: undefined,
     });
-
-    // Cancelling skips the workflow's `finally`, which is what deletes the
-    // ephemeral sandbox, so delete it and close the agent turn here instead.
-    const turn = await findOpenTurn(ctx, args.runId);
-    if (turn) await closeTurn(ctx, turn, "cancelled");
-    const sandboxId = turn?.sandboxId ?? run.sandboxId;
-    if (sandboxId !== undefined) {
-      await ctx.scheduler.runAfter(0, internal.sandbox.deleteSandbox, {
-        sandboxId,
-        repoId: turn?.repoId ?? (await resolveSandboxRepoId(ctx.db, run.repoId)),
-      });
-    }
-
-    const streamingEntityId = automationRunStreamingEntityId(args.runId);
-    const streaming = await ctx.db
-      .query("streamingActivity")
-      .withIndex("by_entity", (q) => q.eq("entityId", streamingEntityId))
-      .first();
-    if (streaming) await ctx.db.delete(streaming._id);
-
+    await syncCheckRunLater(ctx, run);
     return null;
   },
 });
-
-/** Receives sandbox completion callback and forwards the event to the active automation workflow. */
-export const handleCompletion = authMutation({
-  args: {
-    automationRunId: v.id("automationRuns"),
-    runId: v.optional(v.string()),
-    success: v.boolean(),
-    result: v.union(v.string(), v.null()),
-    error: v.union(v.string(), v.null()),
-    activityLog: v.union(v.string(), v.null()),
-    rawResultEvent: v.optional(v.string()),
-    ...turnCheckpointArgs,
-    ...turnLeaseFenceArgs,
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const run = await ctx.db.get(args.automationRunId);
-    if (!run || !run.activeWorkflowId) return null;
-    if (
-      !(await settleAgentTurnCompletion(ctx, {
-        entityId: args.automationRunId,
-        turnId: args.turnId,
-        leaseGeneration: args.leaseGeneration,
-        success: args.success,
-        error: args.error,
-      }))
-    ) {
-      return null;
-    }
-
-    await sendCompletionEvent(ctx, taskCompleteEvent, run.activeWorkflowId, {
-      success: args.success,
-      result: args.result,
-      error: args.error,
-      activityLog: args.activityLog,
-    });
-
-    const automation = await ctx.db.get(run.automationId);
-    if (automation) {
-      await recordCompletionLog(ctx, {
-        entityType: "automation",
-        entityId: String(args.automationRunId),
-        entityTitle: resolveAutomationDoc(automation).title,
-        repoId: run.repoId,
-        rawResultEvent: args.rawResultEvent,
-      });
-    }
-
-    return null;
-  },
-});
-
-/**
- * Tears down an automation run whose agent stalled (the lease reconciler gave
- * up on it). Cancelling the workflow skips its `finally`, so the ephemeral
- * sandbox is deleted here too.
- */
-export async function tearDownStaleAutomationRun(
-  ctx: MutationCtx,
-  runId: Id<"automationRuns">,
-  workflowId: string,
-  sandbox: { sandboxId: string | undefined; repoId: Id<"githubRepos"> },
-  error: string,
-): Promise<void> {
-  const run = await ctx.db.get(runId);
-  if (!run || run.activeWorkflowId !== workflowId) return;
-
-  await cancelTrackedWorkflow(ctx, workflowId);
-  await ctx.db.patch(runId, {
-    status: "error",
-    error,
-    finishedAt: Date.now(),
-    activeWorkflowId: undefined,
-  });
-  await clearStreamingActivity(ctx, automationRunStreamingEntityId(runId));
-  if (sandbox.sandboxId !== undefined) {
-    await ctx.scheduler.runAfter(0, internal.sandbox.deleteSandbox, {
-      sandboxId: sandbox.sandboxId,
-      repoId: sandbox.repoId,
-    });
-  }
-}

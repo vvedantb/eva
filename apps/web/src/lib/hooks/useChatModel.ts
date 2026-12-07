@@ -1,18 +1,21 @@
-"use client";
-
 import {
   api,
   normalizeAIModel,
   type AIModel,
+  type Doc,
   type Id,
   type StoredModelTraits,
 } from "@eva/backend";
 import { patchLoadedQuery } from "@vvedantb/server";
-import { composerTraitFields, storedComposerTraits } from "@eva/shared";
+import { composerTraitFields, storedComposerTraits, toRunTraitArgs } from "@eva/shared";
 import { useAction, useMutation } from "convex/react";
+import type { FunctionArgs } from "convex/server";
+import {
+  withSessionChat,
+  type SessionChatSource,
+} from "@/lib/components/chat/sandboxChatTurn";
 import { useProviderAccountHandoff } from "@/lib/hooks/useProviderAccountHandoff";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
-import { toRunTraitArgs } from "@/lib/utils/runTraits";
 
 /**
  * Chat composer prefs backed by Convex (`sessionChats.lastModel` / trait
@@ -22,24 +25,23 @@ import { toRunTraitArgs } from "@/lib/utils/runTraits";
  * its own picks, which is what lets two chats run on different providers.
  *
  * Changes go through sticky setters with optimistic patches. While the chat
- * query is still loading the picker shows `defaultModel`, model-default
- * traits, and Team account. Cached-hidden shells pass `active: false` so this
- * does not keep a second `sessionChats.get` live after SessionDetailClient
- * skips it.
+ * query is still loading (or the chat does not exist yet: a quick task's
+ * session before its first need) the picker shows `defaultModel`,
+ * model-default traits, and Team account. Cached-hidden shells pass
+ * `active: false` so this does not keep a second `sessionChats.get` live
+ * after SessionDetailClient skips it.
  */
 export function useChatModel(
-  chatId: Id<"sessionChats">,
+  chatSource: SessionChatSource,
   defaultModel: AIModel,
   active = true,
 ): {
+  chat: Doc<"sessionChats"> | null | undefined;
   model: AIModel;
   setModel: (model: AIModel) => void;
-  /** Sticky traits from Convex; undefined fields use model defaults. */
   traits: StoredModelTraits;
   setTraits: (partial: Partial<StoredModelTraits>) => void;
-  /** undefined while the chat is loading — treat as Team until the query lands. */
   providerAccountId: Id<"userProviderAccounts"> | null | undefined;
-  /** Resolves once the replacement daemon is warm. */
   setProviderAccountId: (
     providerAccountId: Id<"userProviderAccounts"> | null,
   ) => Promise<void>;
@@ -47,19 +49,31 @@ export function useChatModel(
 } {
   const chat = useHeldQuery(
     api.sessionChats.get,
-    active ? { chatId } : "skip",
+    active && typeof chatSource === "string"
+      ? { chatId: chatSource }
+      : "skip",
   );
   const prewarmDaemonNow = useAction(api.sessionWorkflow.prewarmDaemonNow);
-  const setModelMutation = useMutation(
-    api.sessionChats.setModel,
-  ).withOptimisticUpdate((localStore, args) => {
-    patchLoadedQuery(
-      localStore,
-      api.sessionChats.get,
-      { chatId: args.chatId },
-      (cur) => cur && { ...cur, lastModel: args.model },
-    );
-  });
+  const setChatModel = useMutation(api.chats.setModel);
+  const pick = (
+    chatId: Id<"sessionChats">,
+    pickArgs: Omit<FunctionArgs<typeof api.chats.setModel>, "target">,
+  ) =>
+    setChatModel.withOptimisticUpdate((localStore) => {
+      patchLoadedQuery(
+        localStore,
+        api.sessionChats.get,
+        { chatId },
+        (cur) =>
+          cur && {
+            ...cur,
+            ...(pickArgs.model === undefined
+              ? {}
+              : { lastModel: pickArgs.model }),
+            ...composerTraitFields(pickArgs),
+          },
+      );
+    })({ target: chatId, ...pickArgs });
   const setProviderAccountIdMutation = useMutation(
     api.sessionChats.setProviderAccountId,
   ).withOptimisticUpdate((localStore, args) => {
@@ -75,34 +89,35 @@ export function useChatModel(
         },
     );
   });
+  const persistProviderAccountId = (
+    providerAccountId: Id<"userProviderAccounts"> | null,
+  ) =>
+    withSessionChat(chatSource, (chatId) =>
+      setProviderAccountIdMutation({ chatId, providerAccountId }),
+    );
+  const prewarm = () =>
+    withSessionChat(chatSource, (chatId) => prewarmDaemonNow({ chatId }));
   const { isSwitchingAccount, switchProviderAccount } =
     useProviderAccountHandoff({
-      persist: (providerAccountId) =>
-        setProviderAccountIdMutation({ chatId, providerAccountId }),
-      prewarm: () => prewarmDaemonNow({ chatId }),
+      persist: persistProviderAccountId,
+      prewarm,
     });
-  const setTraitsMutation = useMutation(
-    api.sessionChats.setTraits,
-  ).withOptimisticUpdate((localStore, args) => {
-    patchLoadedQuery(
-      localStore,
-      api.sessionChats.get,
-      { chatId: args.chatId },
-      (cur) => cur && { ...cur, ...composerTraitFields(args) },
-    );
-  });
-
   const model = normalizeAIModel(chat?.lastModel ?? defaultModel);
 
   const setModel = (nextModel: AIModel) => {
-    void setModelMutation({ chatId, model: normalizeAIModel(nextModel) });
+    void withSessionChat(chatSource, (chatId) =>
+      pick(chatId, { model: normalizeAIModel(nextModel) }),
+    );
   };
 
   const setTraits = (partial: Partial<StoredModelTraits>) => {
-    void setTraitsMutation({ chatId, ...toRunTraitArgs(partial) });
+    void withSessionChat(chatSource, (chatId) =>
+      pick(chatId, toRunTraitArgs(partial)),
+    );
   };
 
   return {
+    chat,
     model,
     setModel,
     traits: storedComposerTraits(chat),

@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useLocalStorage } from "usehooks-ts";
 import {
@@ -13,10 +11,13 @@ import { IconArrowsSort, IconChevronRight } from "@tabler/icons-react";
 import { PrCommentCard } from "./PrCommentCard";
 import { NOTICE_CLASS, type PrOverview } from "./prOverviewMeta";
 import { PrAvatar } from "./prReviewParts";
-import { buildSummaryComments, type SummaryComment } from "./prSummaryComments";
+import {
+  buildSummaryComments,
+  splitSummaryComments,
+  type SummaryComment,
+} from "@eva/shared";
 import { SummarySection } from "./SummarySection";
 
-/** What a first render carries; the recent remarks are the ones worth arriving for. */
 const COMMENT_PAGE = 10;
 
 /**
@@ -31,9 +32,7 @@ export function SummaryComments({ overview }: { overview: PrOverview }) {
   );
   const [shown, setShown] = useState(COMMENT_PAGE);
   const all = buildSummaryComments(overview);
-  const ordered = order === "newest" ? [...all].reverse() : all;
-  const people = ordered.filter((comment) => !comment.isBot);
-  const bots = ordered.filter((comment) => comment.isBot);
+  const { people, bots } = splitSummaryComments(all, order);
   const visible = people.slice(0, shown);
   const hidden = people.length - visible.length;
 
@@ -117,8 +116,6 @@ function CommentEntry({ comment }: { comment: SummaryComment }) {
     />
   );
 }
-
-/** Bot remarks, folded behind one row naming who wrote them and when. */
 function BotGroup({ comments }: { comments: readonly SummaryComment[] }) {
   const authors = [
     ...new Map(
@@ -128,7 +125,7 @@ function BotGroup({ comments }: { comments: readonly SummaryComment[] }) {
   const latest = comments[0]?.at ?? null;
   return (
     <Collapsible className="overflow-hidden rounded-lg bg-card">
-      <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/40">
+      <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-secondary/40">
         <span className="flex shrink-0 -space-x-1.5">
           {authors.slice(0, 3).map((author) => (
             <span

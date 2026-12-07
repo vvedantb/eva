@@ -1,6 +1,12 @@
 import { v } from "convex/values";
-import { authQuery, hasRepoAccess } from "../functions";
-import { entityVisible } from "../numId";
+import type { QueryCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+import { authQuery, hasRepoAccess, isTaskVisibleTo } from "../functions";
+import { archivedProjectIds, entityVisible, filterLiveTasks } from "../numId";
+import { listRepoSessionsByArchive } from "../_sessions/archive";
+import { findRepoByPath } from "../_githubRepos/helpers";
+import { OPEN_TASK_STATUSES } from "../validators";
+import { getUserDisplayName } from "@eva/shared/taskDetail";
 import {
   DATA_MENTION_BADGE,
   DATA_MENTION_KINDS,
@@ -20,9 +26,12 @@ const dataMentionItemValidator = v.object({
   label: v.string(),
   badge: v.string(),
   description: v.optional(v.string()),
-  /** Full doc body — only set for document entities in getEntity. */
   content: v.optional(v.string()),
   numId: v.optional(v.number()),
+  updatedAt: v.optional(v.number()),
+  authorName: v.optional(v.string()),
+  projectId: v.optional(v.id("projects")),
+  prUrl: v.optional(v.string()),
 });
 
 type DataMentionItem = {
@@ -33,7 +42,23 @@ type DataMentionItem = {
   description?: string;
   content?: string;
   numId?: number;
+  updatedAt?: number;
+  authorName?: string;
+  projectId?: Id<"projects">;
+  prUrl?: string;
 };
+
+async function cardMeta(
+  db: QueryCtx["db"],
+  row: { _creationTime: number; updatedAt?: number },
+  authorId: Id<"users"> | undefined,
+): Promise<{ updatedAt: number; authorName?: string }> {
+  const author = authorId === undefined ? null : await db.get(authorId);
+  return {
+    updatedAt: row.updatedAt ?? row._creationTime,
+    ...(author !== null ? { authorName: getUserDisplayName(author) } : {}),
+  };
+}
 
 function previewOneLine(text: string, maxLength = 72): string {
   const singleLine = text.replace(/\s+/g, " ").trim();
@@ -76,8 +101,6 @@ export const listData = authQuery({
       .order("desc")
       .take(MENTION_LIST_CAP);
     for (const doc of docs) {
-      // Prefer stored description — avoid pulling the whole body into the
-      // picker payload even though the document read already paid for it.
       const description = doc.description?.trim()
         ? previewOneLine(doc.description)
         : undefined;
@@ -91,14 +114,12 @@ export const listData = authQuery({
       });
     }
 
-    // Include archived sessions — soft-deleted only are excluded below.
-    const sessions = await ctx.db
-      .query("sessions")
-      .withIndex("by_repo_and_deleted", (q) =>
-        q.eq("repoId", args.repoId).eq("deletedAt", undefined),
-      )
-      .order("desc")
-      .take(MENTION_LIST_CAP);
+    const sessions = await listRepoSessionsByArchive(
+      ctx.db,
+      args.repoId,
+      false,
+      MENTION_LIST_CAP,
+    );
     for (const session of sessions) {
       items.push({
         kind: "session",
@@ -111,8 +132,8 @@ export const listData = authQuery({
 
     const projects = await ctx.db
       .query("projects")
-      .withIndex("by_repo_and_deleted", (q) =>
-        q.eq("repoId", args.repoId).eq("deletedAt", undefined),
+      .withIndex("by_repo_and_archived", (q) =>
+        q.eq("repoId", args.repoId).eq("archivedAt", undefined),
       )
       .order("desc")
       .take(MENTION_LIST_CAP);
@@ -128,24 +149,21 @@ export const listData = authQuery({
       });
     }
 
-    // Open work only — done tasks rarely need @-mention and dominate large repos.
-    const taskStatuses: Array<
-      "todo" | "in_progress" | "code_review" | "business_review"
-    > = ["todo", "in_progress", "code_review", "business_review"];
-    const taskArrays = await Promise.all(
-      taskStatuses.map((status) =>
+    const [archivedProjects, ...taskArrays] = await Promise.all([
+      archivedProjectIds(ctx.db, args.repoId),
+      ...OPEN_TASK_STATUSES.map((status) =>
         ctx.db
           .query("agentTasks")
-          .withIndex("by_repo_status_and_deleted", (q) =>
+          .withIndex("by_repo_status_and_archived", (q) =>
             q
               .eq("repoId", args.repoId)
               .eq("status", status)
-              .eq("deletedAt", undefined),
+              .eq("archivedAt", undefined),
           )
           .take(MENTION_LIST_CAP),
       ),
-    );
-    for (const task of taskArrays.flat()) {
+    ]);
+    for (const task of filterLiveTasks(taskArrays.flat(), archivedProjects)) {
       const description = task.description?.trim();
       items.push({
         kind: "quickTask",
@@ -201,6 +219,11 @@ export const getEntity = authQuery({
           label: visible.title,
           badge: DATA_MENTION_BADGE.session,
           ...(visible.numId !== undefined ? { numId: visible.numId } : {}),
+          ...(await cardMeta(
+            ctx.db,
+            visible,
+            visible.createdBy ?? visible.userId,
+          )),
         };
         return item;
       }
@@ -208,8 +231,7 @@ export const getEntity = authQuery({
 
     const projectId = ctx.db.normalizeId("projects", args.id);
     if (projectId) {
-      const project = await ctx.db.get(projectId);
-      const visible = entityVisible(project);
+      const visible = await ctx.db.get(projectId);
       if (visible && visible.repoId === args.repoId) {
         const description = visible.description?.trim();
         const item: DataMentionItem = {
@@ -219,6 +241,7 @@ export const getEntity = authQuery({
           badge: DATA_MENTION_BADGE.project,
           ...(description ? { description: previewOneLine(description) } : {}),
           ...(visible.numId !== undefined ? { numId: visible.numId } : {}),
+          ...(await cardMeta(ctx.db, visible, visible.userId)),
         };
         return item;
       }
@@ -226,9 +249,12 @@ export const getEntity = authQuery({
 
     const taskId = ctx.db.normalizeId("agentTasks", args.id);
     if (taskId) {
-      const task = await ctx.db.get(taskId);
-      const visible = entityVisible(task);
-      if (visible && visible.repoId === args.repoId) {
+      const visible = await ctx.db.get(taskId);
+      if (
+        visible &&
+        visible.repoId === args.repoId &&
+        isTaskVisibleTo(visible, ctx.userId)
+      ) {
         const description = visible.description?.trim();
         const item: DataMentionItem = {
           kind: "quickTask",
@@ -237,12 +263,88 @@ export const getEntity = authQuery({
           badge: DATA_MENTION_BADGE.quickTask,
           ...(description ? { description: previewOneLine(description) } : {}),
           ...(visible.numId !== undefined ? { numId: visible.numId } : {}),
+          ...(visible.projectId !== undefined ? { projectId: visible.projectId } : {}),
+          ...(visible.prUrl !== undefined ? { prUrl: visible.prUrl } : {}),
+          ...(await cardMeta(ctx.db, visible, visible.createdBy)),
         };
         return item;
       }
     }
 
     return null;
+  },
+});
+
+type EntitySection = "sessions" | "quick-tasks" | "projects" | "docs";
+
+function findByNumId(
+  db: QueryCtx["db"],
+  section: EntitySection,
+  repoId: Id<"githubRepos">,
+  numId: number,
+) {
+  switch (section) {
+    case "sessions":
+      return db
+        .query("sessions")
+        .withIndex("by_repo_and_numId", (q) =>
+          q.eq("repoId", repoId).eq("numId", numId),
+        )
+        .first();
+    case "quick-tasks":
+      return db
+        .query("agentTasks")
+        .withIndex("by_repo_and_numId", (q) =>
+          q.eq("repoId", repoId).eq("numId", numId),
+        )
+        .first();
+    case "projects":
+      return db
+        .query("projects")
+        .withIndex("by_repo_and_numId", (q) =>
+          q.eq("repoId", repoId).eq("numId", numId),
+        )
+        .first();
+    case "docs":
+      return db
+        .query("docs")
+        .withIndex("by_repo_and_numId", (q) =>
+          q.eq("repoId", repoId).eq("numId", numId),
+        )
+        .first();
+  }
+}
+
+/**
+ * Resolves an Eva link (`/owner/name[/app]/<section>/<numId>`) to the repo and
+ * entity id the mention hover card reads. Null when the repo or entity does not
+ * exist or the caller cannot read the repo; `getEntity` applies the per-entity
+ * visibility rules after this.
+ */
+export const getEntityByPath = authQuery({
+  args: {
+    owner: v.string(),
+    name: v.string(),
+    appName: v.optional(v.string()),
+    section: v.union(
+      v.literal("sessions"),
+      v.literal("quick-tasks"),
+      v.literal("projects"),
+      v.literal("docs"),
+    ),
+    numId: v.number(),
+  },
+  returns: v.union(
+    v.object({ repoId: v.id("githubRepos"), entityId: v.string() }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const repo = await findRepoByPath(ctx.db, args);
+    if (!repo || !(await hasRepoAccess(ctx.db, repo._id, ctx.userId))) {
+      return null;
+    }
+    const row = await findByNumId(ctx.db, args.section, repo._id, args.numId);
+    return row ? { repoId: repo._id, entityId: row._id } : null;
   },
 });
 

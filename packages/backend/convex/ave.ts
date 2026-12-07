@@ -1,21 +1,20 @@
 import { v } from "convex/values";
 import { authMutation, authQuery } from "./functions";
-import { aveMessageFields } from "./_validators/tableFields";
-import { clearStreamingActivity } from "./_taskWorkflow/helpers";
+import {
+  aveMessageFields,
+  avePageContextArgValidator,
+} from "./_validators/tableFields";
+import { resolvePageEntity } from "./_ave/pageEntity";
+import { clearStreamingActivity } from "./streaming";
 import {
   findLiveThread,
   getOrCreateLiveThread,
   requestRun,
 } from "./_ave/threads";
 
-/**
- * Manager Ave's public API: one live thread per user, no repo, no sandbox, no
- * model choice. The run itself is `mcp/aveRun.ts`; everything here only reads
- * the thread or asks for a run through `requestRun`.
- */
-
 const MAX_MESSAGE_CHARS = 20_000;
-/** The chat shows the recent conversation; older rows stay in the table. */
+const MAX_PAGE_FIELD_CHARS = 500;
+const MAX_SELECTION_CHARS = 4_000;
 const LIST_LIMIT = 200;
 
 export const getThread = authQuery({
@@ -24,12 +23,27 @@ export const getThread = authQuery({
     v.object({
       _id: v.id("aveThreads"),
       status: v.union(v.literal("idle"), v.literal("running")),
+      readAt: v.optional(v.number()),
     }),
     v.null(),
   ),
   handler: async (ctx) => {
     const thread = await findLiveThread(ctx.db, ctx.userId);
-    return thread ? { _id: thread._id, status: thread.status } : null;
+    return thread
+      ? { _id: thread._id, status: thread.status, readAt: thread.readAt }
+      : null;
+  },
+});
+
+/** The chat is on screen: clears the launcher's unread dot. */
+export const markRead = authMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const thread = await findLiveThread(ctx.db, ctx.userId);
+    if (!thread) return null;
+    await ctx.db.patch(thread._id, { readAt: Date.now() });
+    return null;
   },
 });
 
@@ -50,7 +64,6 @@ export const listMessages = authQuery({
       .withIndex("by_thread", (q) => q.eq("threadId", thread._id))
       .order("desc")
       .take(LIST_LIMIT);
-    // Replay payloads are model context, not chat content — never ship them.
     return recent
       .reverse()
       .map((row) => ({ ...row, modelMessages: undefined }));
@@ -82,7 +95,11 @@ export const getStreaming = authQuery({
 });
 
 export const send = authMutation({
-  args: { content: v.string(), clientId: v.string() },
+  args: {
+    content: v.string(),
+    clientId: v.string(),
+    pageContext: avePageContextArgValidator,
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const content = args.content.trim();
@@ -90,6 +107,10 @@ export const send = authMutation({
     if (content.length > MAX_MESSAGE_CHARS) {
       throw new Error("Message is too long for Manager Ave");
     }
+    const page = args.pageContext;
+    const path = page.path.slice(0, MAX_PAGE_FIELD_CHARS);
+    const selection = page.selection?.trim().slice(0, MAX_SELECTION_CHARS);
+    const entity = await resolvePageEntity(ctx.db, ctx.userId, path);
     const thread = await getOrCreateLiveThread(ctx, ctx.userId);
     await ctx.db.insert("aveMessages", {
       threadId: thread._id,
@@ -98,6 +119,13 @@ export const send = authMutation({
       timestamp: Date.now(),
       userId: ctx.userId,
       clientId: args.clientId,
+      pageContext: {
+        path,
+        title: page.title.slice(0, MAX_PAGE_FIELD_CHARS),
+        timeZone: page.timeZone.slice(0, MAX_PAGE_FIELD_CHARS),
+        ...(selection ? { selection } : {}),
+        ...(entity ? { entity } : {}),
+      },
     });
     await requestRun(ctx, thread);
     return null;

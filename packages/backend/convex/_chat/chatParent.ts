@@ -1,22 +1,11 @@
-import { v } from "convex/values";
 import type { DatabaseReader } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { findMainChat } from "../_sessionChats/helpers";
+import type { ChatEntityKind } from "../_validators/enums";
+import { findOwnedSession } from "../_sessions/owner";
+import { findWorkChat } from "../_sessions/ownerState";
 
-/** The chat surface a sandbox MCP token names. */
-export const chatEntityKindValidator = v.union(
-  v.literal("session"),
-  v.literal("task"),
-  v.literal("project"),
-);
-
-type ChatEntityKind = typeof chatEntityKindValidator.type;
-
-type ChatParentId =
-  | Id<"sessionChats">
-  | Id<"sessions">
-  | Id<"agentTasks">
-  | Id<"projects">;
+type ChatParentId = Id<"sessionChats"> | Id<"sessions">;
 
 /**
  * Narrows a bare turn owner id to a chat entity. Null for runs, docs,
@@ -28,9 +17,7 @@ export function chatParentIdOf(
 ): ChatParentId | null {
   return (
     db.normalizeId("sessionChats", entityId) ??
-    db.normalizeId("sessions", entityId) ??
-    db.normalizeId("agentTasks", entityId) ??
-    db.normalizeId("projects", entityId)
+    db.normalizeId("sessions", entityId)
   );
 }
 
@@ -52,8 +39,17 @@ export async function resolveChatParent(
     const mainChat = await findMainChat(db, sessionId);
     return mainChat?._id ?? null;
   }
-  if (entityKind === "task") return db.normalizeId("agentTasks", entityId);
-  return db.normalizeId("projects", entityId);
+  if (entityKind === "task") {
+    const taskId = db.normalizeId("agentTasks", entityId);
+    const task = taskId ? await db.get(taskId) : null;
+    if (!task) return null;
+    const taskChat = await findWorkChat(db, { kind: "task", task });
+    return taskChat?.chat._id ?? null;
+  }
+  const projectId = db.normalizeId("projects", entityId);
+  if (!projectId) return null;
+  const session = await findOwnedSession(db, { kind: "project", projectId });
+  return session ? ((await findMainChat(db, session._id))?._id ?? null) : null;
 }
 
 /**
@@ -71,4 +67,19 @@ export async function latestChatMessageId(
     .order("desc")
     .first();
   return latest?._id;
+}
+
+/**
+ * Where a row the agent just made (an artifact, a doc) shows as an inline card:
+ * the chat the token names and its newest turn. Null outside a live chat.
+ */
+export async function chatTurnAnchor(
+  db: DatabaseReader,
+  entityKind: ChatEntityKind,
+  entityId: string,
+): Promise<{ chatParentId: ChatParentId; messageId?: Id<"messages"> } | null> {
+  const chatParentId = await resolveChatParent(db, entityKind, entityId);
+  if (!chatParentId) return null;
+  const messageId = await latestChatMessageId(db, chatParentId);
+  return { chatParentId, ...(messageId ? { messageId } : {}) };
 }

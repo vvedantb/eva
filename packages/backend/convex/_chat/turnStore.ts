@@ -1,7 +1,12 @@
+import {
+  onTaskRunTurnClosed,
+  onTaskRunTurnOpened,
+} from "../_agentTasks/taskRunStatus";
+import { TURN_BACKSTOP_ERROR } from "@eva/shared/agentTurnLimits";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import type { TurnLane, TurnState } from "../validators";
+import type { TurnState } from "../validators";
 import {
   canTransitionTurn,
   isTerminalTurnState,
@@ -16,6 +21,12 @@ import {
   touchAgentFinished,
 } from "../_sandbox/activity";
 import { chatParentIdOf } from "./chatParent";
+import { requestTurnEndWake } from "../_projects/turnEndWake";
+import {
+  holdFinishedTaskSession,
+  releaseFinishedTaskSession,
+} from "../_sessions/finishedTaskSession";
+import { stampChatActivity } from "../chatReads";
 
 export type TurnLeaseIdentity = {
   turnId: Id<"turns">;
@@ -47,40 +58,39 @@ export type CompletionTurnResolution =
 export type TurnEntityId = Doc<"turns">["entityId"];
 
 /** Chat entities that own durable turns. */
-export type ChatTurnEntityId =
-  | Id<"sessionChats">
-  | Id<"sessions">
-  | Id<"agentTasks">
-  | Id<"projects">;
+export type ChatTurnEntityId = Id<"sessionChats"> | Id<"sessions">;
 
-/** Open turns across every chat of a session (the parallel-chat cap reads this). */
-export async function listOpenSessionTurns(
-  ctx: QueryCtx,
-  sessionId: Id<"sessions">,
-): Promise<Doc<"turns">[]> {
-  return await ctx.db
-    .query("turns")
-    .withIndex("by_session_open", (q) =>
-      q.eq("sessionId", sessionId).eq("open", true),
-    )
-    .collect();
-}
-
-/**
- * The entity's open turn in one lane. Chat turns, runs and most one-shot
- * agents have no lane; a summary or interview turn on a chat row has one.
- */
+/** The entity's open turn. */
 export async function findOpenTurn(
   ctx: QueryCtx,
   entityId: TurnEntityId,
-  lane?: TurnLane,
 ): Promise<Doc<"turns"> | null> {
   return await ctx.db
     .query("turns")
     .withIndex("by_entity_open", (q) =>
-      q.eq("entityId", entityId).eq("lane", lane).eq("open", true),
+      q.eq("entityId", entityId).eq("open", true),
     )
     .first();
+}
+
+/**
+ * The entity's latest turn: the open one, else the last closed one.
+ * Follow-up rows (alerts, retries, continuations) read it to find their thread.
+ */
+export async function findLatestTurn(
+  ctx: QueryCtx,
+  entityId: TurnEntityId,
+): Promise<Doc<"turns"> | null> {
+  return (
+    (await findOpenTurn(ctx, entityId)) ??
+    (await ctx.db
+      .query("turns")
+      .withIndex("by_entity_open", (q) =>
+        q.eq("entityId", entityId).eq("open", false),
+      )
+      .order("desc")
+      .first())
+  );
 }
 
 export async function findOpenSessionTurn(
@@ -92,8 +102,10 @@ export async function findOpenSessionTurn(
 
 type OpenTurnFields = {
   streamingEntityId: string;
-  /** Chat turns only: runs and one-shot agents have no placeholder message. */
   placeholderMessageId?: Id<"messages">;
+  replyTo?: Id<"messages">;
+  askedBy?: Id<"users">;
+  taskRun?: Doc<"turns">["taskRun"];
   prompt?: string;
   attachmentStorageIds?: Id<"_storage">[];
   model: Doc<"turns">["model"];
@@ -101,18 +113,16 @@ type OpenTurnFields = {
   repoId: Id<"githubRepos">;
 };
 
-/** Opens a durable turn and supersedes any turn the entity still has open in that lane. */
+/** Opens a durable turn and supersedes any turn the entity still has open. */
 export async function openTurn(
   ctx: MutationCtx,
   params: OpenTurnFields & {
     entityId: TurnEntityId;
-    lane?: TurnLane;
-    /** Session chat turns: the session the chat belongs to. */
     sessionId?: Id<"sessions">;
   },
 ): Promise<Id<"turns">> {
   const now = Date.now();
-  const previous = await findOpenTurn(ctx, params.entityId, params.lane);
+  const previous = await findOpenTurn(ctx, params.entityId);
   if (previous) {
     await closeTurn(ctx, previous, "cancelled", {
       error: "Superseded by a newer turn",
@@ -120,7 +130,6 @@ export async function openTurn(
   }
   return await ctx.db.insert("turns", {
     entityId: params.entityId,
-    lane: params.lane,
     sessionId: params.sessionId,
     streamingEntityId: params.streamingEntityId,
     state: "staged",
@@ -133,11 +142,14 @@ export async function openTurn(
     }),
     leaseGeneration: 0,
     placeholderMessageId: params.placeholderMessageId,
+    replyTo: params.replyTo,
+    askedBy: params.replyTo === undefined ? undefined : params.askedBy,
     prompt: params.prompt,
     attachmentStorageIds: params.attachmentStorageIds,
     model: params.model,
     sandboxId: params.sandboxId,
     repoId: params.repoId,
+    taskRun: params.taskRun,
   });
 }
 
@@ -155,22 +167,8 @@ export async function openSessionChatTurn(
 ): Promise<Id<"turns">> {
   const { chatId, sessionId, ...turn } = params;
   const turnId = await openTurn(ctx, { ...turn, entityId: chatId, sessionId });
-  // Marks the session as a durable-turn user so the legacy "activeWorkflowId
-  // means executing" bridge never becomes authoritative for it again.
-  await ctx.db.patch(sessionId, { turnLifecycleVersion: 2 });
-  return turnId;
-}
-
-/**
- * Opens a task-chat or project-chat turn and marks the entity as a durable-turn
- * user (`chatTurnLifecycleVersion`), as `openSessionTurn` does for sessions.
- */
-export async function openChatTurn(
-  ctx: MutationCtx,
-  params: OpenTurnFields & { entityId: Id<"agentTasks"> | Id<"projects"> },
-): Promise<Id<"turns">> {
-  const turnId = await openTurn(ctx, params);
-  await ctx.db.patch(params.entityId, { chatTurnLifecycleVersion: 2 });
+  if (turn.taskRun !== undefined) await onTaskRunTurnOpened(ctx, sessionId);
+  await holdFinishedTaskSession(ctx, sessionId);
   return turnId;
 }
 
@@ -288,22 +286,15 @@ export async function renewTurnLease(
   if (turn.leaseGeneration !== params.leaseGeneration) {
     return { status: "terminal", reason: "superseded" };
   }
-  const current = await findOpenTurn(ctx, turn.entityId, turn.lane);
-  if (!current || current._id !== turn._id) {
-    return { status: "terminal", reason: "superseded" };
-  }
   const now = Date.now();
   if (turnExceededAbsoluteLimit(turn.turnStartedAt, now)) {
     await closeTurn(ctx, turn, "error", {
-      error: "Turn exceeded the 2-hour limit",
+      error: TURN_BACKSTOP_ERROR,
     });
     return { status: "terminal", reason: "timeout" };
   }
   const state = turn.state === "finalizing" ? "finalizing" : "running";
   const durationMs = turnLeaseDurationMs(state);
-  // A turn the reconciler marked silent must always write, even when the
-  // renewal-throttle would skip it: the write is what clears `silentSince`,
-  // and without it a recovered daemon stays on the grace clock.
   if (
     turn.silentSince === undefined &&
     !shouldWriteTurnLeaseRenewal({
@@ -330,10 +321,6 @@ export async function renewTurnLease(
     leaseExpiresAt,
     silentSince: undefined,
   });
-  // A live turn keeps the sandbox's hard runtime cap ahead of it, or the
-  // provider kills it mid-work with no snapshot. Only on a written renewal
-  // (the throttle above), so at most once per half lease; two lease lengths
-  // keep the deadline ahead through a delayed renewal.
   if (turn.sandboxId !== undefined) {
     await ctx.scheduler.runAfter(0, internal.sandbox.extendSandboxDeadline, {
       sandboxId: turn.sandboxId,
@@ -348,7 +335,7 @@ export async function renewTurnLease(
  * Extends an expired lease for a turn whose sandbox process the watchdog can
  * still see running. Stamps `silentSince` on the first grace cycle so the
  * reconciler can bound how long it keeps waiting; later cycles keep the
- * original stamp. The absolute 2-hour limit is enforced exactly as
+ * original stamp. The absolute `TURN_BACKSTOP_MS` limit is enforced exactly as
  * `renewTurnLease` does.
  */
 export async function graceExpiredTurnLease(
@@ -359,7 +346,7 @@ export async function graceExpiredTurnLease(
   if (!turn.open || isTerminalTurnState(turn.state)) return;
   if (turnExceededAbsoluteLimit(turn.turnStartedAt, now)) {
     await closeTurn(ctx, turn, "error", {
-      error: "Turn exceeded the 2-hour limit",
+      error: TURN_BACKSTOP_ERROR,
     });
     return;
   }
@@ -377,13 +364,12 @@ export async function resolveCompletionTurn(
   ctx: MutationCtx,
   params: {
     entityId: TurnEntityId;
-    lane?: TurnLane;
     turnId?: string;
     leaseGeneration?: number;
     placeholderMessageId?: Id<"messages">;
   },
 ): Promise<CompletionTurnResolution> {
-  const current = await findOpenTurn(ctx, params.entityId, params.lane);
+  const current = await findOpenTurn(ctx, params.entityId);
   if (params.turnId === undefined || params.leaseGeneration === undefined) {
     return current ? { status: "stale" } : { status: "legacy" };
   }
@@ -405,14 +391,32 @@ export async function resolveCompletionTurn(
   return { status: "current", turn };
 }
 
+/**
+ * True when a chat result arrives for a turn that was already closed (cancel,
+ * lease sweep) while a newer workflow holds the chat's slot. Saving it would
+ * write into the newer turn's reply and clear its slot, so the queue starts a
+ * third turn on top of the live one. Every chat surface binds the turn's
+ * workflow id before it fills the slot, so a mismatch means "not mine".
+ * Session chats pass their open turn's workflow (`openTurnWorkflowId`).
+ */
+export function isSupersededChatResult(
+  turn: Doc<"turns"> | null,
+  activeWorkflowId: string | undefined,
+): boolean {
+  return (
+    turn !== null &&
+    !turn.open &&
+    activeWorkflowId !== undefined &&
+    activeWorkflowId !== turn.workflowId
+  );
+}
+
 export async function closeTurn(
   ctx: MutationCtx,
   turn: Doc<"turns">,
   state: TerminalTurnState,
   patch: { error?: string } = {},
 ): Promise<void> {
-  // Re-read: a caller's copy can be stale when an earlier step in the same
-  // mutation already closed the turn.
   const current = await ctx.db.get(turn._id);
   if (!current?.open || !canTransitionTurn(current.state, state)) return;
   const finishedAt = Date.now();
@@ -422,27 +426,23 @@ export async function closeTurn(
     finishedAt,
     ...(patch.error !== undefined ? { error: patch.error } : {}),
   });
-  // The unread watermark read by `chatReads.ts`: chat turns only. Runs and
-  // one-shot lanes (summary, interview) are not replies, and their owner rows
-  // have no such field. Lease sweeps can close a turn after its chat was
-  // hard-deleted, and `patch` throws then. A session chat's turn stamps both
-  // the chat and its session, since the sidebar reads unread per session.
+  if (current.taskRun !== undefined) {
+    await onTaskRunTurnClosed(ctx, current, state);
+  }
+  if (current.sessionId !== undefined) {
+    await releaseFinishedTaskSession(ctx, current.sessionId);
+    await requestTurnEndWake(ctx, current, state);
+  }
   const chatParentId =
-    turn.lane === undefined ? chatParentIdOf(ctx.db, turn.entityId) : null;
-  if (chatParentId && (await ctx.db.get(chatParentId))) {
-    await ctx.db.patch(chatParentId, { lastTurnFinishedAt: finishedAt });
+    chatParentIdOf(ctx.db, turn.entityId);
+  if (chatParentId) {
+    await stampChatActivity(ctx, chatParentId, {
+      lastTurnFinishedAt: finishedAt,
+    });
   }
-  if (turn.sessionId !== undefined && (await ctx.db.get(turn.sessionId))) {
-    await ctx.db.patch(turn.sessionId, { lastTurnFinishedAt: finishedAt });
-  }
-  // Every durable turn ends here, so this is the one place the idle-pause
-  // sweep learns "the agent finished". The id's table names the surface; a
-  // run counts for its task, a session chat for its session.
-  const runId = ctx.db.normalizeId("agentRuns", turn.entityId);
-  const run = runId ? await ctx.db.get(runId) : null;
   const activityRef = activityRefForParentId(
     ctx.db,
-    run ? run.taskId : (turn.sessionId ?? turn.entityId),
+    turn.sessionId ?? turn.entityId,
   );
   if (activityRef) await touchAgentFinished(ctx, activityRef, finishedAt);
 }
@@ -451,9 +451,9 @@ export async function closeOpenTurn(
   ctx: MutationCtx,
   entityId: TurnEntityId,
   state: TerminalTurnState,
-  patch: { error?: string; lane?: TurnLane } = {},
+  patch: { error?: string } = {},
 ): Promise<void> {
-  const turn = await findOpenTurn(ctx, entityId, patch.lane);
+  const turn = await findOpenTurn(ctx, entityId);
   if (turn) await closeTurn(ctx, turn, state, patch);
 }
 
@@ -470,31 +470,29 @@ export async function closeTurnForWorkflow(
 }
 
 /**
- * The fence check every one-shot agent completion runs first. False: the
- * completion holds no current lease, so the caller drops it. True: the caller
- * handles it; the turn is closed here, since
- * the agent's work is over once it reports (the workflow's own steps after
- * that are covered by the 2-hour backstop, as before).
+ * The fence check every one-shot agent completion runs first. Null: the
+ * completion holds no current lease, so the caller drops it. A turn: the
+ * caller handles it; the turn is closed here, since the agent's work is over
+ * once it reports (the workflow's own steps after that are covered by the
+ * `TURN_BACKSTOP_MS` backstop).
  */
 export async function settleAgentTurnCompletion(
   ctx: MutationCtx,
   params: {
     entityId: TurnEntityId;
-    lane?: TurnLane;
     turnId?: string;
     leaseGeneration?: number;
     success: boolean;
     error: string | null;
   },
-): Promise<boolean> {
-  // Every one-shot agent launches under a turn and always sends its lease.
+): Promise<Doc<"turns"> | null> {
   const resolution = await resolveCompletionTurn(ctx, params);
-  if (resolution.status !== "current") return false;
+  if (resolution.status !== "current") return null;
   await closeTurn(
     ctx,
     resolution.turn,
     params.success ? "done" : "error",
     params.success ? {} : { error: params.error ?? "Agent failed" },
   );
-  return true;
+  return resolution.turn;
 }

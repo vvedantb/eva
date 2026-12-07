@@ -1,9 +1,7 @@
-"use client";
-
 import { useQueryState } from "nuqs";
 import { docModeParser, type DocMode } from "@/lib/search-params";
-import { cn } from "@eva/ui";
 import {
+  cn,
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
@@ -65,7 +63,7 @@ export function DocModeSwitcher() {
             <DropdownMenuItem
               key={docMode}
               onClick={() => setMode(docMode)}
-              className={docMode === mode ? "bg-accent" : undefined}
+              className={docMode === mode ? "bg-accent-soft" : undefined}
             >
               <ModeIcon size={16} />
               {config.label}

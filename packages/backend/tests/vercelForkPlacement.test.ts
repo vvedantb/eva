@@ -1,20 +1,12 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { SANDBOX_REGION } from "../convex/_sandbox/vercelRegion";
-
-/**
- * Forking a session whose sandbox predates the move to cdg1 failed: "The
- * snapshot is available in `iad1`, but this sandbox runs in `cdg1`" (#995).
- * `create` skipped the region lookup for forks, so a fork always went to
- * SANDBOX_REGION. A fork restores from the source's current snapshot and must
- * follow that snapshot's region.
- */
 
 interface ForkOpts {
   region?: string;
   mounts?: object;
 }
 
-const sdk = vi.hoisted(() => {
+const sdk = (() => {
   const state: {
     sourceSnapshotId: string | undefined;
     sourceLookupFails: boolean;
@@ -27,9 +19,9 @@ const sdk = vi.hoisted(() => {
     forkOpts: [],
   };
   return state;
-});
+})();
 
-vi.mock("@vercel/sandbox", () => ({
+mock.module("@vercel/sandbox", () => ({
   Sandbox: {
     get: async () => {
       if (sdk.sourceLookupFails) throw new Error("404");
@@ -37,7 +29,6 @@ vi.mock("@vercel/sandbox", () => ({
     },
     fork: async (opts: ForkOpts) => {
       sdk.forkOpts.push(opts);
-      // Stop here: the test only needs the placement fork was called with.
       throw new Error("fork stubbed");
     },
   },
@@ -61,7 +52,10 @@ const { createVercelClient } = await import(
 );
 
 const forkOnce = async () => {
-  const client = createVercelClient({ token: "t", teamId: "team", projectId: "prj" });
+  const client = createVercelClient(
+    { token: "t", teamId: "team", projectId: "prj" },
+    8,
+  );
   await expect(
     client.create({
       forkFrom: "source-sbx",
@@ -81,11 +75,11 @@ beforeEach(() => {
 });
 
 describe("VercelSandboxClient.create with forkFrom", () => {
-  test("a fork of an old iad1 sandbox runs in iad1, without cdg1 Drives", async () => {
+  test("a fork of an old cdg1 sandbox runs in cdg1, without iad1 Drives", async () => {
     sdk.sourceSnapshotId = "snap-old";
-    sdk.snapshotRegions.set("snap-old", ["iad1"]);
+    sdk.snapshotRegions.set("snap-old", ["cdg1"]);
     const opts = await forkOnce();
-    expect(opts?.region).toBe("iad1");
+    expect(opts?.region).toBe("cdg1");
     expect(opts?.mounts).toBeUndefined();
   });
 

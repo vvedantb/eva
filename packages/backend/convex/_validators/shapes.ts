@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import {
   accentColorValidator,
   auditSeverityValidator,
@@ -29,12 +29,6 @@ export const repoShaValidator = v.object({
 export const turnCheckpointArgs = {
   beforeSha: v.optional(v.string()),
   afterSha: v.optional(v.string()),
-  /**
-   * Multi-repo turn checkpoints (see `messageFields.beforeShas`): one entry
-   * per checked-out repo. Every completion receiver accepts these so the
-   * sandbox callback's argument shape stays uniform across surfaces; the three
-   * chat surfaces persist them.
-   */
   beforeShas: v.optional(v.array(repoShaValidator)),
   afterShas: v.optional(v.array(repoShaValidator)),
 };
@@ -49,14 +43,22 @@ export const turnLeaseFenceArgs = {
   leaseGeneration: v.optional(v.number()),
 };
 
-/** Fields every daemon claim returns, whether or not it hands over a prompt. */
+/** Args every sandbox completion callback posts to a `handleCompletion` receiver. */
+export const completionCallbackArgs = {
+  success: v.boolean(),
+  result: v.union(v.string(), v.null()),
+  error: v.union(v.string(), v.null()),
+  activityLog: v.union(v.string(), v.null()),
+  rawResultEvent: v.optional(v.string()),
+  ...turnCheckpointArgs,
+};
+
 const daemonClaimDrainFields = {
   attachmentUrls: v.array(v.string()),
   stopTaskToolUseIds: v.array(v.string()),
   cancelRequested: v.boolean(),
   usageRefreshRequested: v.boolean(),
   interactionMode: v.optional(interactionModeValidator),
-  /** Queued messages the daemon injects into its live turn (`_chat/steer.ts`). */
   steers: v.optional(v.array(v.object({ id: v.string(), text: v.string() }))),
 };
 
@@ -153,14 +155,20 @@ export const terminalPaneValidator = v.object({
   createdAt: v.number(),
 });
 
+/**
+ * Sticky Preview path of one extra (non-main) preview pane. The main pane
+ * keeps the owner's `previewPath`, which the agent's set_preview_path writes.
+ */
+export const previewPanePathValidator = v.object({
+  paneId: v.string(),
+  path: v.string(),
+});
+
 export const conversationMessageValidator = v.object({
   role: roleValidator,
   content: v.string(),
   activityLog: v.optional(v.string()),
   userId: v.optional(v.id("users")),
-  // Set when the assistant placeholder is inserted; cleared at completion.
-  // Used by the project interview UI to show a live timer on the activity
-  // accordion (matching tasks/sessions chat behaviour).
   startedAt: v.optional(v.number()),
   finishedAt: v.optional(v.number()),
 });
@@ -200,22 +208,15 @@ export const changeKindValidator = v.union(
  * header alone.
  */
 export const scopeCheckHunkValidator = v.object({
-  /** Repo-relative path of the file the hunk touches. */
   file: v.string(),
-  /** The hunk's `@@ -a,b +c,d @@ context` line, for locating it in a diff. */
   header: v.string(),
-  /** P(the prompt asked for this change), 0..1. */
   requested: v.number(),
-  /** P(the change is required to make a requested change work), 0..1. */
   necessary: v.number(),
-  /** What a user sees change, for grouping and for the visible/invisible split. */
   kind: v.optional(changeKindValidator),
-  /** Plain-English headline, e.g. `Icon changed (IconAward → IconTrophy)`. */
   summary: v.optional(v.string()),
-  /** Plain-English screen name, e.g. `Awarded panel`. */
   surface: v.optional(v.string()),
-  /** P(the assistant's reply told the user about this change), 0..1. */
   mentioned: v.optional(v.number()),
+  visible: v.optional(v.number()),
 });
 
 /**
@@ -225,17 +226,18 @@ export const scopeCheckHunkValidator = v.object({
  * the turn changed no code, the diff never became fetchable, or Jev failed.
  */
 export const scopeCheckValidator = v.object({
-  /** P(this turn contains changes the prompt did not ask for), whole-diff question. */
   unrequestedProbability: v.number(),
-  /** Hunks in the turn diff after dropping lockfiles and binaries. */
   totalHunks: v.number(),
-  /** Hunks actually judged — capped, so may be below `totalHunks`. */
   judgedHunks: v.number(),
-  /** Judged hunks under the requested/necessary threshold, worst first, capped. */
   flagged: v.array(scopeCheckHunkValidator),
-  /** True when the diff was clipped or hunks past the cap were skipped. */
   partial: v.boolean(),
   evaluatedAt: v.number(),
+  screenshots: v.optional(
+    v.object({
+      checked: v.number(),
+      showsRequest: v.optional(v.number()),
+    }),
+  ),
 });
 
 export const automationFindingValidator = v.object({
@@ -249,9 +251,6 @@ export const automationFindingValidator = v.object({
   triage: v.optional(findingTriageValidator),
 });
 
-// Task-count breakdown for a project, used by both the single-project
-// (getTaskProgress) and batched (listTaskProgress) queries. Defined once so the
-// two return shapes never drift apart.
 export const taskProgressFields = {
   total: v.number(),
   todo: v.number(),
@@ -271,7 +270,14 @@ export const experimentalFlagKeyValidator = v.union(
   v.literal("voiceDictation"),
   v.literal("composerAutocomplete"),
   v.literal("composerPredictions"),
-  v.literal("simpleView"),
+  v.literal("simpleViewSandboxControls"),
+  v.literal("simpleViewSandboxTabs"),
+  v.literal("simpleViewModelPicker"),
+  v.literal("simpleViewUsageDetails"),
+  v.literal("simpleViewGitDetails"),
+  v.literal("simpleViewChatActivity"),
+  v.literal("simpleViewBackgroundChips"),
+  v.literal("simpleViewNavigation"),
   v.literal("replyChime"),
   v.literal("notificationBell"),
   v.literal("disablePageMotion"),
@@ -282,7 +288,12 @@ export const experimentalFlagKeyValidator = v.union(
   v.literal("openPrsOnGithub"),
   v.literal("scopeCheck"),
   v.literal("manualSideBranchPublish"),
-  v.literal("prWatch"),
+  v.literal("draftReadiness"),
+  v.literal("skillSuggestions"),
+  v.literal("workspaceTabs"),
+  v.literal("viewPrsChip"),
+  v.literal("popOutPreview"),
+  v.literal("hideChatJumpRail"),
 );
 
 /**
@@ -296,7 +307,11 @@ export const sandboxGitSyncValidator = v.object({
   unpushedCommits: v.number(),
 });
 
-/** Stored shape on `users.experimentalFlags` — missing key means off. */
+/**
+ * Stored shape on `users.experimentalFlags` — missing key means off.
+ * `simpleView` is retired: `dataMigrations:splitSimpleViewFlag` moves it to
+ * the `simpleView*` parts. Drop it once that has run in prod.
+ */
 export const experimentalFlagsFields = {
   sessionTabs: v.optional(v.boolean()),
   blurPid: v.optional(v.boolean()),
@@ -304,6 +319,14 @@ export const experimentalFlagsFields = {
   composerAutocomplete: v.optional(v.boolean()),
   composerPredictions: v.optional(v.boolean()),
   simpleView: v.optional(v.boolean()),
+  simpleViewSandboxControls: v.optional(v.boolean()),
+  simpleViewSandboxTabs: v.optional(v.boolean()),
+  simpleViewModelPicker: v.optional(v.boolean()),
+  simpleViewUsageDetails: v.optional(v.boolean()),
+  simpleViewGitDetails: v.optional(v.boolean()),
+  simpleViewChatActivity: v.optional(v.boolean()),
+  simpleViewBackgroundChips: v.optional(v.boolean()),
+  simpleViewNavigation: v.optional(v.boolean()),
   replyChime: v.optional(v.boolean()),
   notificationBell: v.optional(v.boolean()),
   disablePageMotion: v.optional(v.boolean()),
@@ -315,6 +338,13 @@ export const experimentalFlagsFields = {
   scopeCheck: v.optional(v.boolean()),
   manualSideBranchPublish: v.optional(v.boolean()),
   prWatch: v.optional(v.boolean()),
+  draftReadiness: v.optional(v.boolean()),
+  skillSuggestions: v.optional(v.boolean()),
+  workspaceTabs: v.optional(v.boolean()),
+  viewPrsChip: v.optional(v.boolean()),
+  popOutPreview: v.optional(v.boolean()),
+  sidebarHoverPin: v.optional(v.boolean()),
+  hideChatJumpRail: v.optional(v.boolean()),
 };
 
 export const experimentalFlagsValidator = v.object(experimentalFlagsFields);
@@ -326,7 +356,14 @@ export const resolvedExperimentalFlagsValidator = v.object({
   voiceDictation: v.boolean(),
   composerAutocomplete: v.boolean(),
   composerPredictions: v.boolean(),
-  simpleView: v.boolean(),
+  simpleViewSandboxControls: v.boolean(),
+  simpleViewSandboxTabs: v.boolean(),
+  simpleViewModelPicker: v.boolean(),
+  simpleViewUsageDetails: v.boolean(),
+  simpleViewGitDetails: v.boolean(),
+  simpleViewChatActivity: v.boolean(),
+  simpleViewBackgroundChips: v.boolean(),
+  simpleViewNavigation: v.boolean(),
   replyChime: v.boolean(),
   notificationBell: v.boolean(),
   disablePageMotion: v.boolean(),
@@ -337,7 +374,12 @@ export const resolvedExperimentalFlagsValidator = v.object({
   openPrsOnGithub: v.boolean(),
   scopeCheck: v.boolean(),
   manualSideBranchPublish: v.boolean(),
-  prWatch: v.boolean(),
+  draftReadiness: v.boolean(),
+  skillSuggestions: v.boolean(),
+  workspaceTabs: v.boolean(),
+  viewPrsChip: v.boolean(),
+  popOutPreview: v.boolean(),
+  hideChatJumpRail: v.boolean(),
 });
 
 /**
@@ -352,3 +394,27 @@ export const usageLimitWindowValidator = v.object({
   utilization: v.optional(v.number()),
   resetsAt: v.optional(v.number()),
 });
+
+/** One stored env var on a repo or team env var document. */
+export const envVarEntryValidator = v.object({
+  key: v.string(),
+  value: v.string(),
+  sandboxExclude: v.optional(v.boolean()),
+  seedOnly: v.optional(v.boolean()),
+});
+
+/** An env var entry as listed to the client: value masked, flag resolved. */
+export const maskedEnvVarEntryValidator = v.object({
+  key: v.string(),
+  value: v.string(),
+  sandboxExclude: v.boolean(),
+  seedOnly: v.boolean(),
+});
+
+/** One chat surface, keyed by its kind and the id of its owning row. */
+export const chatRefValidator = v.union(
+  v.object({ kind: v.literal("session"), sessionId: v.id("sessions") }),
+  v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
+  v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
+);
+export type ChatRef = Infer<typeof chatRefValidator>;

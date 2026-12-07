@@ -1,5 +1,3 @@
-"use client";
-
 import { IconCamera } from "@tabler/icons-react";
 import {
   PendingContextChip,

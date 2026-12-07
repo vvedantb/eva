@@ -1,24 +1,16 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
+import { modules } from "./_helpers/convexModules";
 
-/**
- * Since sessions hold several chats, a session's messages hang off its
- * `sessionChats` rows, not the session id. Restore, title regeneration, the
- * sidebar preview, the seeded-restore alert and the scope check must all read
- * and write through the chat.
- */
-
-const modules = import.meta.glob("../convex/**/*.ts");
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|session-chat-reads";
 
 async function fixture() {
   const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
-    // The scope check is opt-in per asker (a1f8918ed), so this user opts in.
     const userId = await ctx.db.insert("users", {
       clerkId: CLERK_ID,
       experimentalFlags: { scopeCheck: true },
@@ -30,6 +22,7 @@ async function fixture() {
       connectedBy: userId,
     });
     const sessionId = await ctx.db.insert("sessions", {
+      owner: { kind: "standalone" },
       repoId,
       userId,
       title: "Seed invoices",
@@ -42,17 +35,11 @@ async function fixture() {
       sessionId,
       repoId,
       userId,
-      title: "Main",
-      number: 1,
-      isMain: true,
     });
     const sideChatId = await ctx.db.insert("sessionChats", {
       sessionId,
       repoId,
       userId,
-      title: "Chat 2",
-      number: 2,
-      isMain: false,
     });
     await ctx.db.insert("messages", {
       parentId: mainChatId,
@@ -144,6 +131,7 @@ describe("session reads go through its chats", () => {
       const f = await fixture();
       const otherSessionId = await f.t.run(async (ctx) =>
         ctx.db.insert("sessions", {
+          owner: { kind: "standalone" },
           repoId: f.repoId,
           userId: f.userId,
           title: "Other",

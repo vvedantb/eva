@@ -11,7 +11,7 @@ export interface ComposerElement {
 /**
  * Whether a composer is the one the user is actually looking at.
  *
- * Several composers stay mounted at once: the sessions layout keeps up to five
+ * Several composers stay mounted at once: the sessions layout keeps up to three
  * session shells alive under `display: none` / `aria-hidden`, and Manager Ave's
  * panel never unmounts. Anything listening on `document` (type-to-focus, the
  * chat shortcuts) therefore fires once per mounted composer unless it asks
@@ -27,8 +27,6 @@ export function isComposerVisible(
   element: ComposerElement | null | undefined,
 ): boolean {
   if (!element) return false;
-  // A backgrounded tab has no visible composer at all, so no mounted one may
-  // claim a keystroke the user aimed at another window.
   if (typeof document !== "undefined" && document.visibilityState !== "visible")
     return false;
   if (!element.isConnected) return false;

@@ -7,10 +7,12 @@ import { internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { sendEmail } from "../email";
 import { buildAgentEmailHtml } from "../emailTemplates";
+import { tryGetEvaBaseUrl } from "../_env/webAppUrl";
 import {
   sendEmailInputShape,
   type SendEmailOutcome,
 } from "../_mcp/sendEmailTool";
+import { errorMessage } from "@vvedantb/server";
 
 const sendEmailInput = z.object(sendEmailInputShape);
 
@@ -63,7 +65,7 @@ export const runSendEmail = internalAction({
       };
     }
 
-    const appUrl = process.env.WEB_APP_URL;
+    const appUrl = tryGetEvaBaseUrl();
     if (!appUrl) {
       return {
         ok: false,
@@ -82,12 +84,9 @@ export const runSendEmail = internalAction({
 
     try {
       await sendEmail({ to: recipient.email, subject, html });
-      // Outside production sendEmail redirects to the test inbox; `to` is still
-      // the user's own address, which is what the agent asked for.
       return { ok: true, to: recipient.email };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      // Never log the body — it is the user's content.
+      const message = errorMessage(error);
       console.error("[mcp.sendEmail]", message);
       return { ok: false, errorCode: "provider_error", error: message };
     }

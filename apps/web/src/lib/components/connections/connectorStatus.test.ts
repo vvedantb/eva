@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { statusDetail, type ConnectorStatus } from "./connectorStatus";
+import { describe, expect, it } from "bun:test";
+import { statusDetail, type ConnectorStatus } from "@eva/shared/connectorStatus";
 
 const base: ConnectorStatus = {
   provider: "linear",

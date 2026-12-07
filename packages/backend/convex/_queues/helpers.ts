@@ -1,4 +1,9 @@
+import { bumpThreadRoot } from "../_messages/replies";
 import { v } from "convex/values";
+import {
+  queueRuntimeContinue,
+  type StickyComposerTraits,
+} from "../_chat/runtimeContinue";
 import { internalMutation } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -7,7 +12,6 @@ import { internal } from "../_generated/api";
 import { workflow } from "../workflowManager";
 import {
   DEFAULT_AI_MODEL,
-  getAIModelProvider,
   launchTraitsFromStored,
   normalizeAIModel,
   usesChatDaemon,
@@ -20,17 +24,13 @@ import {
   runningBackgroundAgents,
 } from "../_sessions/backgroundAgents";
 import type { BackgroundAgentEntry } from "../_validators/tableFields";
-import {
-  PROJECT_CHAT_STREAM_PREFIX,
-  TASK_CHAT_STREAM_PREFIX,
-  trackAgentTaskChatWorkflow,
-  trackProjectChatWorkflow,
-  trackSessionChatWorkflow,
-} from "../_chat/surfaceAdapters";
+import { trackSessionChatWorkflow } from "../_chat/surfaceAdapters";
 import { resolveMessageCredential } from "../_userProviderAccounts/credentialSource";
+import { sessionAccountHolder } from "../_projects/projectAccount";
 import { resolveTurnProviderAccountId } from "../_userProviderAccounts/defaults";
 import { maybeInsertModelHandoffAlert } from "../_shared/modelHandoff";
-import { clearStreamingActivity } from "../_taskWorkflow/helpers";
+import { clearStreamingActivity } from "../streaming";
+import { hasOpenChatTurn } from "../_chat/turnProjection";
 import {
   activityRefForParentId,
   touchUserActivity,
@@ -40,119 +40,67 @@ import {
   findUsageLimitHold,
   isHeldByUsageLimit,
   type UsageLimitHold,
-} from "../_taskWorkflow/usageLimitReset";
+} from "../_queues/usageLimitReset";
+import { findOpenChatQuestion } from "../pendingQuestions";
 import { requestSessionSandboxStart } from "../_sessions/sandbox";
 import { buildSessionPrompt } from "../_sessions/sessionPrompt";
+import { sessionOwner } from "../_sessions/owner";
 import {
   buildDaemonPendingTurn,
   scheduleChatDaemonPrewarm,
 } from "../_sessions/daemonTurn";
-import { wakeTaskSandboxForQueue } from "../_agentTasks/sandbox";
-import { wakeProjectSandboxForQueue } from "../_projects/sandbox";
 import {
   bindTurnWorkflow,
   closeTurn,
   findOpenTurn,
-  openChatTurn,
   openSessionChatTurn,
   type ChatTurnEntityId,
 } from "../_chat/turnStore";
 import {
-  listLiveSessionChats,
+  findMainChat,
   loadSessionChat,
-  sessionChatHasFreeSlot,
   sessionChatStreamingEntityId,
   type SessionChatContext,
 } from "../_sessionChats/helpers";
 
-const QUEUE_RUN_TIMEOUT_MS = 2 * 60 * 60 * 1000;
-
-/**
- * Grace period between the last subagent settling and the retry drain. The
- * daemon reacts to that same settle by opening a synthetic turn to process the
- * subagent's report (`ensureSyntheticTurn` in callback-src), so draining the
- * instant the settle lands would start the queued turn on top of it. The retry
- * re-checks `isSurfaceBusy`, so if that synthetic turn did open, this no-ops and
- * the turn's own completion drains the queue instead.
- */
 const BACKGROUND_AGENT_DRAIN_DELAY_MS = 15 * 1000;
 
-/** Where a chat's sandbox is, as the queue sees it. */
 type QueueSandboxState = "awake" | "asleep" | "transitioning";
 
-/**
- * One mapping for all three surfaces' sandbox status. Unset (a task or project
- * that never previewed) is asleep. Stopping counts as transitioning: a start
- * now would race the stop, so the message waits for the next wake.
- */
 function sandboxStateFromStatus(
-  status: "active" | "starting" | "stopping" | "closed" | undefined,
+  status: Doc<"sessions">["status"] | undefined,
 ): QueueSandboxState {
   if (status === "active") return "awake";
   if (status === "starting" || status === "stopping") return "transitioning";
   return "asleep";
 }
 
-/** Outcome of a queue config's pre-start guard: `ok: false` aborts before anything is cleared or inserted. */
 type ChatQueueGuardResult<TPrepared> =
   | { ok: true; data: TPrepared }
   | { ok: false; error: string };
 
-/**
- * Everything `startNextQueuedChatMessage` needs to dequeue and start the next
- * queued turn for one chat surface. Every function that writes to the
- * entity's own table is a closure defined at the concrete adapter (so `TId`
- * is a single branded id there, never the generic union) — the shared core
- * below never calls `ctx.db.patch`/`ctx.db.insert` on the entity table
- * itself.
- */
-/** Chat surfaces the queue serves; a session queues per chat tab. */
-type ChatQueueId = Id<"sessionChats"> | Id<"agentTasks"> | Id<"projects">;
+type ChatQueueId = Id<"sessionChats">;
 
 type ChatQueueConfig<TId extends ChatQueueId, TEntity, TPrepared> = {
   getEntity: (ctx: MutationCtx, id: TId) => Promise<TEntity | null>;
-  hasActiveWorkflow: (entity: TEntity) => boolean;
-  /**
-   * Whether the surface may start a turn right now even though it is idle.
-   * Session chats share a per-session cap on concurrently running chats
-   * (`MAX_PARALLEL_CHATS`); task and project chats have no such limit.
-   */
-  hasCapacity: (ctx: MutationCtx, entity: TEntity) => Promise<boolean>;
-  /** The sandbox owner's id for the idle-pause activity clock (a chat's session). */
+  hasActiveWorkflow: (
+    entity: TEntity,
+    ctx: MutationCtx,
+  ) => boolean | Promise<boolean>;
   activityParentId: (entity: TEntity, id: TId) => string;
-  /**
-   * Where the chat's sandbox is. Only quiet drains read it: a message queued
-   * while Eva sleeps wakes her, and the sandbox-ready drain sends it.
-   */
   sandboxState: (entity: TEntity) => QueueSandboxState;
-  /** Starts the sleeping sandbox (`sandboxState` returned "asleep"). */
   wakeSandbox: (ctx: MutationCtx, entity: TEntity) => Promise<void>;
-  /** Backgrounded Agent/Task subagents, which outlive the turn that spawned them. */
   backgroundAgents: (entity: TEntity) => BackgroundAgentEntry[] | undefined;
-  /** The daemon-minted continuation turn, if one is open. */
   syntheticTurnMessageId: (entity: TEntity) => Id<"messages"> | undefined;
+  queueHeldAt: (entity: TEntity) => number | undefined;
   streamingEntityId: (id: TId) => string;
-  /**
-   * Provider the entity was created on, the legacy fallback for handoff
-   * detection when the previous turn carries no model stamp.
-   */
   fallbackProvider: (entity: TEntity) => AIProvider | undefined;
-  /**
-   * The account `next` runs on (undefined = Team), re-resolved at dequeue
-   * rather than trusted from enqueue time. Resolved before the usage-limit
-   * hold, which only holds the credential that ran out.
-   */
+  stickyTraits: (entity: TEntity) => StickyComposerTraits;
   turnAccountId: (
     ctx: MutationCtx,
     entity: TEntity,
     next: Doc<"queuedMessages">,
   ) => Promise<Id<"userProviderAccounts"> | undefined>;
-  /**
-   * Validates the entity/message can start a workflow, returning any extra
-   * data (e.g. session's repo + narrowed mode/model) the insert/start steps
-   * need. Runs BEFORE the streaming row is cleared, matching current
-   * behavior — a guard failure leaves nothing to clear.
-   */
   prepareGuard: (
     ctx: MutationCtx,
     entity: TEntity,
@@ -174,49 +122,32 @@ type ChatQueueConfig<TId extends ChatQueueId, TEntity, TPrepared> = {
     next: Doc<"queuedMessages">,
     prepared: TPrepared,
   ) => Promise<WorkflowId>;
-  /** Patches `updatedAt` and records the started workflow as this entity's active one. */
   onStarted: (
     ctx: MutationCtx,
     id: TId,
     workflowId: WorkflowId,
     now: number,
   ) => Promise<void>;
-  /** Inserts an assistant error bubble and touches `updatedAt`. */
-  recordError: (ctx: MutationCtx, id: TId, content: string) => Promise<void>;
-  /**
-   * The wake-up payload for the master session watching this entity, or
-   * `undefined` when it is unwatched (or when the surface cannot be watched at
-   * all). Read off the already-loaded entity, so the shared core below pays no
-   * extra read and never has to guess a field name per surface.
-   */
+  recordError: (
+    ctx: MutationCtx,
+    id: TId,
+    content: string,
+    replyTo: Id<"messages"> | undefined,
+  ) => Promise<void>;
   orchestratorNotifyChild: (
+    ctx: MutationCtx,
     entity: TEntity,
     id: TId,
-  ) => OrchestratorNotifyChild | undefined;
+  ) => Promise<OrchestratorNotifyChild | undefined>;
   defaultStartErrorMessage: string;
 };
 
-/**
- * True while the surface is still working on the previous turn. `activeWorkflowId`
- * alone is not enough: a backgrounded Agent/Task subagent keeps running after
- * the turn that spawned it completes, and the daemon opens a synthetic turn to
- * process whatever that subagent reports back. Dequeuing in either window
- * starts the queued message on top of work the user is still waiting on — the
- * "queued message ran while a subagent was working" bug.
- *
- * Subagents only count on an awake sandbox: they die with their VM, and a stop
- * never settles them. Counting them on a sleeping sandbox held the message
- * without waking Eva, so it sat in "Queued" until the 2-hour cap.
- */
 async function isSurfaceBusy<TId extends ChatQueueId, TEntity, TPrepared>(
   ctx: MutationCtx,
   entity: TEntity,
   config: ChatQueueConfig<TId, TEntity, TPrepared>,
 ): Promise<boolean> {
-  if (config.hasActiveWorkflow(entity)) {
-    return true;
-  }
-  if (!(await config.hasCapacity(ctx, entity))) {
+  if (await config.hasActiveWorkflow(entity, ctx)) {
     return true;
   }
   if (
@@ -230,21 +161,10 @@ async function isSurfaceBusy<TId extends ChatQueueId, TEntity, TPrepared>(
   if (syntheticTurnMessageId === undefined) {
     return false;
   }
-  // Check the message rather than trusting the id: a crashed daemon can leave
-  // the id set on a turn that cleanup already finalized, which would wedge the
-  // queue with nothing left to drain it.
   const syntheticTurn = await ctx.db.get(syntheticTurnMessageId);
   return syntheticTurn !== null && syntheticTurn.finishedAt === undefined;
 }
 
-/**
- * A drain blocked only by still-running subagents has no later signal if those
- * subagents never settle (dead daemon): `runningBackgroundAgents` drops them
- * after the cap, but nothing drains at that moment. Book the retry for then.
- * Skipped when a workflow or synthetic turn is what blocks — their completion
- * drains — and when nothing is queued. Repeated blocked drains may book
- * duplicates; `drainQueueAfterBackgroundAgents` re-checks and no-ops.
- */
 async function scheduleDrainAtBackgroundAgentExpiry<
   TId extends ChatQueueId,
   TEntity,
@@ -255,7 +175,7 @@ async function scheduleDrainAtBackgroundAgentExpiry<
   entity: TEntity,
   config: ChatQueueConfig<TId, TEntity, TPrepared>,
 ): Promise<void> {
-  if (config.hasActiveWorkflow(entity)) return;
+  if (await config.hasActiveWorkflow(entity, ctx)) return;
   if (config.sandboxState(entity) !== "awake") return;
   const now = Date.now();
   const expiresAt = backgroundAgentsExpireAt(
@@ -274,37 +194,6 @@ async function scheduleDrainAtBackgroundAgentExpiry<
     internal._queues.helpers.drainQueueAfterBackgroundAgents,
     { parentId: id },
   );
-}
-
-/**
- * Drops the user row the composer stored (`addMessage`) for a send that
- * `startExecute` queued instead of starting: the dequeue inserts its own row,
- * so keeping it would show the prompt twice. The composer picks send or queue
- * from its own subscription, so a burst of sends can all reach `startExecute`
- * before it sees the first turn. Their rows interleave with that turn's
- * placeholder, so this takes the newest matching user row since the last
- * finished reply, not just the newest row. Returns the row's attachments.
- */
-export async function dropComposerUserRow(
-  ctx: MutationCtx,
-  parentId: ChatQueueId,
-  content: string,
-): Promise<Id<"_storage">[] | undefined> {
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", parentId))
-    .order("desc")
-    .take(20);
-  for (const message of recent) {
-    if (message.role === "assistant" && message.finishedAt !== undefined) {
-      return undefined;
-    }
-    if (message.role === "user" && message.content === content) {
-      await ctx.db.delete(message._id);
-      return message.attachmentStorageIds;
-    }
-  }
-  return undefined;
 }
 
 /**
@@ -334,23 +223,26 @@ export async function usageLimitHoldFor(
     : null;
 }
 
-/**
- * Dequeues and starts the next pending message for one chat surface. Single
- * implementation shared by sessions, project chat, and task chat — the three
- * exported `startNextQueuedX` functions below are thin `config` bindings so a
- * fix here reaches all three surfaces by construction.
- *
- * `trigger: "quiet"` is for the drains that are NOT a turn ending (sandbox
- * ready, enqueue, a usage-limit resume, a provider switch):
- * - they never wake a watching orchestrator. An empty queue there means
- *   "nothing was waiting", not "the child just went idle"; notifying, merely
- *   starting a watched chat's sandbox woke its master with a spurious
- *   "finished: completed" carrying the tail of an older reply.
- * - they only start a turn on an awake sandbox. A sleeping one is woken
- *   instead, and its sandbox-ready drain sends the message. A turn-ended drain
- *   skips this: the turn just ran there, and the task chat workflow starts its
- *   own sandbox when a follow-up outlives the first run.
- */
+async function nextRunnableQueuedMessage(
+  ctx: MutationCtx,
+  id: ChatQueueId,
+  queueHeldAt: number | undefined,
+): Promise<Doc<"queuedMessages"> | null> {
+  const queue = ctx.db
+    .query("queuedMessages")
+    .withIndex("by_parent_and_order", (q) => q.eq("parentId", id))
+    .order("asc");
+  const askedAt = (await findOpenChatQuestion(ctx.db, id))?.finishedAt;
+  const heldBefore = Math.max(askedAt ?? 0, queueHeldAt ?? 0);
+  if (heldBefore === 0) return await queue.first();
+  for await (const message of queue) {
+    if (message.createdAt > heldBefore) return message;
+    const stopHoldOnly = askedAt === undefined || message.createdAt > askedAt;
+    if (message.shownAsSent === true && stopHoldOnly) return message;
+  }
+  return null;
+}
+
 async function startNextQueuedChatMessage<
   TId extends ChatQueueId,
   TEntity,
@@ -363,22 +255,17 @@ async function startNextQueuedChatMessage<
 ): Promise<boolean> {
   const entity = await config.getEntity(ctx, id);
   if (!entity) return false;
+  if (trigger === "turn-ended") {
+    await queueRuntimeContinue(ctx, id, config.stickyTraits(entity));
+  }
   if (await isSurfaceBusy(ctx, entity, config)) {
     await scheduleDrainAtBackgroundAgentExpiry(ctx, id, entity, config);
     return false;
   }
 
-  /**
-   * Wakes the master session watching this entity. Every turn-finished path
-   * (workflow completion, synthetic turn, cancel, stall teardown) ends by
-   * draining the queue here, and we only reach this function once the entity
-   * has no active workflow — so "the drain started nothing" is exactly "the
-   * child went idle". Hooking that single fact keeps mid-queue turns silent
-   * without every completion mutation remembering to check.
-   */
   const watchedChild =
     trigger === "turn-ended"
-      ? config.orchestratorNotifyChild(entity, id)
+      ? await config.orchestratorNotifyChild(ctx, entity, id)
       : undefined;
   async function notifyWatchingOrchestrator(status: string): Promise<void> {
     if (!watchedChild) return;
@@ -389,38 +276,29 @@ async function startNextQueuedChatMessage<
     );
   }
 
-  const nextMessage = await ctx.db
-    .query("queuedMessages")
-    .withIndex("by_parent_and_order", (q) => q.eq("parentId", id))
-    .order("asc")
-    .first();
+  const nextMessage = await nextRunnableQueuedMessage(
+    ctx,
+    id,
+    config.queueHeldAt(entity),
+  );
   if (!nextMessage) {
     await notifyWatchingOrchestrator("completed");
     return false;
   }
 
-  // An account deleted or unshared since the enqueue makes this throw. A throw
-  // here rolls back the caller — often the turn's own completion — and the next
-  // drain throws again, so the message would sit at the front forever. Consume
-  // it with an error bubble instead, like a guard failure.
   let providerAccountId: Id<"userProviderAccounts"> | undefined;
   try {
     providerAccountId = await config.turnAccountId(ctx, entity, nextMessage);
   } catch (error) {
     await ctx.db.delete(nextMessage._id);
-    // No user message will own the uploads: reclaim them with the row.
     await reclaimQueuedAttachments(ctx, nextMessage);
     const reason =
       error instanceof Error ? error.message : config.defaultStartErrorMessage;
-    await config.recordError(ctx, id, `Error: ${reason}`);
+    await config.recordError(ctx, id, `Error: ${reason}`, nextMessage.replyTo);
     await notifyWatchingOrchestrator("error");
     return false;
   }
 
-  // The last turn ran out of usage: sending now would only fail again, so the
-  // queue waits for the reset. Every drain that lands here books the resume —
-  // duplicates are harmless, since the first to run starts the turn and makes
-  // the rest find the surface busy.
   const hold = await usageLimitHoldFor(ctx, id, nextMessage, providerAccountId);
   if (hold !== null) {
     await ctx.scheduler.runAt(
@@ -428,7 +306,6 @@ async function startNextQueuedChatMessage<
       internal._queues.helpers.drainQueueQuietly,
       { parentId: id },
     );
-    // The turn that hit the limit failed and nothing runs until the reset.
     await notifyWatchingOrchestrator("error");
     return false;
   }
@@ -448,26 +325,16 @@ async function startNextQueuedChatMessage<
     providerAccountId,
   );
   if (!guard.ok) {
-    // The row is gone and no user message was inserted to take the uploads.
     await reclaimQueuedAttachments(ctx, nextMessage);
-    await config.recordError(ctx, id, guard.error);
-    // The queued turn is consumed and cannot run, so the child is idle again —
-    // without this the master would wait forever on a turn that never starts.
+    await config.recordError(ctx, id, guard.error, nextMessage.replyTo);
     await notifyWatchingOrchestrator("error");
     return false;
   }
 
-  // Wipe any stale streaming row before the new turn's placeholder appears —
-  // a leftover row (old warm daemon, one-shot provider, crashed turn) would
-  // render the finished turn's reply/activity under the new placeholder (see
-  // startExecute in _sessions/execution.ts). Every dequeue does this, because
-  // not every caller clears first: _sessions/sandbox.ts drains queued turns
-  // straight after a resume, with no clear of its own.
   await clearStreamingActivity(ctx, config.streamingEntityId(id));
 
   const now = Date.now();
   await config.insertUserMessage(ctx, id, entity, nextMessage, guard.data, now);
-  // A dequeued follow-up is the user's message landing: restart the idle clock.
   const activityRef = activityRefForParentId(
     ctx.db,
     config.activityParentId(entity, id),
@@ -480,12 +347,12 @@ async function startNextQueuedChatMessage<
       now,
     );
   }
-  // After the user row exists, so detection sees the turn it is deciding about.
   await maybeInsertModelHandoffAlert(
     ctx,
     id,
     nextMessage.model ?? DEFAULT_AI_MODEL,
     config.fallbackProvider(entity),
+    nextMessage.replyTo,
   );
 
   try {
@@ -501,10 +368,53 @@ async function startNextQueuedChatMessage<
   } catch (error) {
     const errorMessage =
       error instanceof Error ? error.message : config.defaultStartErrorMessage;
-    await config.recordError(ctx, id, `Error: ${errorMessage}`);
+    await config.recordError(
+      ctx,
+      id,
+      `Error: ${errorMessage}`,
+      nextMessage.replyTo,
+    );
     await notifyWatchingOrchestrator("error");
     return false;
   }
+}
+
+/**
+ * The user bubble of a queued message: at dequeue, or at send for an instant
+ * send (`_chat/instantSend.ts`), which then marks the row `shownAsSent`.
+ */
+export async function insertQueuedUserMessage(
+  ctx: MutationCtx,
+  params: {
+    chatId: Id<"sessionChats">;
+    session: Doc<"sessions">;
+    next: Doc<"queuedMessages">;
+    model: NonNullable<Doc<"queuedMessages">["model"]>;
+    providerAccountId: Id<"userProviderAccounts"> | undefined;
+    now: number;
+  },
+): Promise<void> {
+  const { next, session, providerAccountId } = params;
+  await ctx.db.insert("messages", {
+    parentId: params.chatId,
+    role: "user",
+    content: next.displayContent ?? next.content,
+    timestamp: params.now,
+    userId: next.userId,
+    annotation: next.annotation,
+    attachmentStorageIds: next.attachmentStorageIds,
+    ...(await resolveMessageCredential(
+      ctx.db,
+      providerAccountId,
+      await sessionAccountHolder(ctx.db, session, providerAccountId),
+    )),
+    model: params.model,
+    reasoningLevel: next.reasoningLevel,
+    sentViaOrchestrator: next.sentViaOrchestrator,
+    systemSender: next.systemSender,
+    coordinatorLink: next.coordinatorLink,
+    taskRun: next.taskRun,
+  });
 }
 
 type SessionQueuePrepared = {
@@ -537,7 +447,6 @@ export async function rollbackQueuedChatStart(
   }
 }
 
-/** Binds the entity's open turn to the workflow the queue just started. */
 async function bindOpenTurnWorkflow(
   ctx: MutationCtx,
   entityId: ChatTurnEntityId,
@@ -547,82 +456,36 @@ async function bindOpenTurnWorkflow(
   if (turn) await bindTurnWorkflow(ctx, turn._id, String(workflowId));
 }
 
-/**
- * Opens the placeholder and durable turn for a queued task or project chat
- * message, then starts its workflow with the turn id. The workflow restages
- * `pendingTurn` with this turn id and prewarms the daemon itself.
- */
-async function startQueuedEntityChatTurn(
-  ctx: MutationCtx,
-  params: {
-    entityId: Id<"agentTasks"> | Id<"projects">;
-    streamingEntityId: string;
-    next: Doc<"queuedMessages">;
-    sandboxId: string | undefined;
-    repoId: Id<"githubRepos">;
-  },
-  start: (turnId: Id<"turns">) => Promise<WorkflowId>,
-): Promise<WorkflowId> {
-  const placeholderMessageId = await ctx.db.insert("messages", {
-    parentId: params.entityId,
-    role: "assistant",
-    content: "",
-    timestamp: Date.now(),
-    activityLog: "",
-  });
-  const turnId = await openChatTurn(ctx, {
-    entityId: params.entityId,
-    streamingEntityId: params.streamingEntityId,
-    placeholderMessageId,
-    prompt: params.next.content,
-    attachmentStorageIds: params.next.attachmentStorageIds,
-    model: normalizeAIModel(params.next.model ?? DEFAULT_AI_MODEL),
-    sandboxId: params.sandboxId,
-    repoId: params.repoId,
-  });
-  try {
-    return await start(turnId);
-  } catch (error) {
-    await rollbackQueuedChatStart(ctx, {
-      entityId: params.entityId,
-      turnId,
-      placeholderMessageId,
-    });
-    throw error;
-  }
-}
-
 const sessionChatQueueConfig: ChatQueueConfig<
   Id<"sessionChats">,
   SessionChatContext,
   SessionQueuePrepared
 > = {
   getEntity: (ctx, id) => loadSessionChat(ctx.db, id),
-  hasActiveWorkflow: ({ chat }) => chat.activeWorkflowId !== undefined,
-  // One slot check for both the send path and the dequeue, so the cap cannot
-  // drift between them.
-  hasCapacity: (ctx, context) => sessionChatHasFreeSlot(ctx.db, context),
+  hasActiveWorkflow: ({ chat }, ctx) => hasOpenChatTurn(ctx.db, chat._id),
   activityParentId: ({ session }) => String(session._id),
   sandboxState: ({ session }) => sandboxStateFromStatus(session.status),
   wakeSandbox: (ctx, { session }) => requestSessionSandboxStart(ctx, session),
   backgroundAgents: ({ chat }) => chat.backgroundAgents,
   syntheticTurnMessageId: ({ chat }) => chat.syntheticTurnMessageId,
+  queueHeldAt: ({ chat }) => chat.queueHeldAt,
   streamingEntityId: (id) => sessionChatStreamingEntityId(id),
   fallbackProvider: ({ chat }) => chat.provider,
-  // The queued model may belong to another provider than the stored pick.
-  turnAccountId: (ctx, { session }, next) =>
-    resolveTurnProviderAccountId(ctx.db, {
+  stickyTraits: ({ chat }) => chat,
+  turnAccountId: async (ctx, { session }, next) =>
+    await resolveTurnProviderAccountId(ctx.db, {
       requestedAccountId: next.providerAccountId,
-      ownerUserId: session.createdBy ?? session.userId,
+      ownerUserId: await sessionAccountHolder(
+        ctx.db,
+        session,
+        next.providerAccountId,
+      ),
       model: next.model,
       changePolicy: "owner-pool",
     }),
-  prepareGuard: async (ctx, { session, chat }, next, providerAccountId) => {
+  prepareGuard: async (ctx, { session }, next, providerAccountId) => {
     if (!next.model) {
       return { ok: false, error: "Error: Failed to start queued message." };
-    }
-    if (chat.archived === true) {
-      return { ok: false, error: "Error: This chat is closed." };
     }
     const repo = await ctx.db.get(session.repoId);
     if (!repo) {
@@ -634,22 +497,14 @@ const sessionChatQueueConfig: ChatQueueConfig<
     return { ok: true, data: { repo, model: next.model, providerAccountId } };
   },
   insertUserMessage: async (ctx, id, { session }, next, prepared, now) => {
-    await ctx.db.insert("messages", {
-      parentId: id,
-      role: "user",
-      content: next.displayContent ?? next.content,
-      timestamp: now,
-      userId: next.userId,
-      attachmentStorageIds: next.attachmentStorageIds,
-      ...(await resolveMessageCredential(
-        ctx.db,
-        prepared.providerAccountId,
-        session.createdBy ?? session.userId,
-      )),
+    if (next.replyTo !== undefined || next.shownAsSent === true) return;
+    await insertQueuedUserMessage(ctx, {
+      chatId: id,
+      session,
+      next,
       model: prepared.model,
-      reasoningLevel: next.reasoningLevel,
-      orchestratorNotification: next.orchestratorNotification,
-      sentViaOrchestrator: next.sentViaOrchestrator,
+      providerAccountId: prepared.providerAccountId,
+      now,
     });
   },
   startWorkflow: async (ctx, id, { session, chat }, next, prepared) => {
@@ -659,7 +514,11 @@ const sessionChatQueueConfig: ChatQueueConfig<
       content: "",
       timestamp: Date.now(),
       activityLog: "",
+      replyTo: next.replyTo,
     });
+    if (next.replyTo !== undefined) {
+      await bumpThreadRoot(ctx, next.replyTo, undefined);
+    }
     const turnId = await openSessionChatTurn(ctx, {
       chatId: id,
       sessionId: session._id,
@@ -670,11 +529,10 @@ const sessionChatQueueConfig: ChatQueueConfig<
       model: prepared.model,
       sandboxId: session.sandboxId,
       repoId: session.repoId,
+      replyTo: next.replyTo,
+      askedBy: next.userId,
+      taskRun: next.taskRun,
     });
-    // Normalised, not forwarded raw: the composer enqueues model defaults
-    // explicitly (e.g. reasoning "high"), and the workflow feeds these
-    // straight into prewarmSessionDaemon — a raw default yields a
-    // different opts sig from the page-open prewarm and kills its daemon.
     const model = normalizeAIModel(prepared.model);
     const launchTraits = launchTraitsFromStored(model, {
       reasoningLevel: next.reasoningLevel,
@@ -682,9 +540,6 @@ const sessionChatQueueConfig: ChatQueueConfig<
       use1mContext: next.use1mContext,
       fastMode: next.fastMode,
     });
-    // Same daemon-pull staging as a direct send (stageAndStartChatTurn). A new
-    // session's first message lands here once its sandbox exists; leaving the
-    // staging to the workflow held the turn ~7s behind its validate step.
     if (usesChatDaemon(model)) {
       const { prompt } = await buildSessionPrompt(ctx, {
         session,
@@ -721,7 +576,11 @@ const sessionChatQueueConfig: ChatQueueConfig<
           model: prepared.model,
           ...launchTraits,
           providerAccountId: prepared.providerAccountId,
-          credentialOwnerUserId: session.createdBy ?? session.userId,
+          credentialOwnerUserId: await sessionAccountHolder(
+            ctx.db,
+            session,
+            prepared.providerAccountId,
+          ),
           userId: next.userId,
           installationId: prepared.repo.installationId,
           turnId,
@@ -739,259 +598,44 @@ const sessionChatQueueConfig: ChatQueueConfig<
   onStarted: async (ctx, id, workflowId, now) => {
     await bindOpenTurnWorkflow(ctx, id, workflowId);
     await ctx.db.patch(id, { updatedAt: now });
-    await trackSessionChatWorkflow(ctx, id, workflowId, QUEUE_RUN_TIMEOUT_MS);
+    await trackSessionChatWorkflow(ctx, id, workflowId);
   },
-  recordError: async (ctx, id, content) => {
+  recordError: async (ctx, id, content, replyTo) => {
     await ctx.db.insert("messages", {
       parentId: id,
       role: "assistant",
       content,
       timestamp: Date.now(),
+      replyTo,
     });
+    if (replyTo !== undefined) await bumpThreadRoot(ctx, replyTo, undefined);
     await ctx.db.patch(id, { updatedAt: Date.now() });
   },
-  orchestratorNotifyChild: ({ session }, id) =>
-    session.watchedByAve === undefined
+  orchestratorNotifyChild: async (ctx, { session }, id) => {
+    const owner = sessionOwner(session);
+    if (owner.kind === "task") {
+      const task = await ctx.db.get(owner.taskId);
+      return task?.watchedByAve === undefined
+        ? undefined
+        : { kind: "task", taskId: owner.taskId };
+    }
+    if (owner.kind === "project") {
+      const project = await ctx.db.get(owner.projectId);
+      return project?.watchedByAve === undefined
+        ? undefined
+        : { kind: "project", projectId: owner.projectId };
+    }
+    return session.watchedByAve === undefined
       ? undefined
-      : { kind: "session", sessionId: session._id, chatId: id },
+      : { kind: "session", sessionId: session._id, chatId: id };
+  },
   defaultStartErrorMessage: "Failed to start queued message.",
 };
 
-type ChatQueuePrepared = {
-  providerAccountId: Id<"userProviderAccounts"> | undefined;
-};
-
-const projectChatQueueConfig: ChatQueueConfig<
-  Id<"projects">,
-  Doc<"projects">,
-  ChatQueuePrepared
-> = {
-  getEntity: (ctx, id) => ctx.db.get(id),
-  hasActiveWorkflow: (project) => project.activeChatWorkflowId !== undefined,
-  hasCapacity: async () => true,
-  activityParentId: (_project, id) => String(id),
-  sandboxState: (project) =>
-    sandboxStateFromStatus(project.reviewProjectSandboxStatus),
-  wakeSandbox: wakeProjectSandboxForQueue,
-  backgroundAgents: (project) => project.backgroundAgents,
-  syntheticTurnMessageId: (project) => project.syntheticTurnMessageId,
-  streamingEntityId: (id) => `${PROJECT_CHAT_STREAM_PREFIX}${String(id)}`,
-  fallbackProvider: (project) => getAIModelProvider(project.model),
-  // Owner-only, and a collaborator's stored override is dropped rather than
-  // resolved: raising here would strand the whole queue on one bad row.
-  turnAccountId: (ctx, project, next) =>
-    resolveTurnProviderAccountId(ctx.db, {
-      requestedAccountId:
-        next.userId === project.userId ? next.providerAccountId : undefined,
-      ownerUserId: project.userId,
-      currentAccountId: project.providerAccountId,
-      model: next.model,
-      senderUserId: next.userId,
-      changePolicy: "owner-only",
-      ownerNoun: "project owner",
-    }),
-  prepareGuard: async (_ctx, _project, _next, providerAccountId) => ({
-    ok: true,
-    data: { providerAccountId },
-  }),
-  insertUserMessage: async (ctx, id, project, next, prepared, now) => {
-    await ctx.db.insert("messages", {
-      parentId: id,
-      role: "user",
-      content: next.content,
-      timestamp: now,
-      userId: next.userId,
-      attachmentStorageIds: next.attachmentStorageIds,
-      ...(await resolveMessageCredential(
-        ctx.db,
-        prepared.providerAccountId,
-        project.userId,
-      )),
-      model: next.model,
-      reasoningLevel: next.reasoningLevel,
-    });
-  },
-  startWorkflow: async (ctx, id, project, next, prepared) => {
-    return await startQueuedEntityChatTurn(
-      ctx,
-      {
-        entityId: id,
-        streamingEntityId: `${PROJECT_CHAT_STREAM_PREFIX}${String(id)}`,
-        next,
-        sandboxId: project.sandboxId,
-        repoId: project.repoId,
-      },
-      (turnId) =>
-        workflow.start(
-          ctx,
-          internal.projectChatWorkflow.projectChatExecuteWorkflow,
-          {
-            projectId: id,
-            message: next.content,
-            model: next.model ?? DEFAULT_AI_MODEL,
-            // Normalised, not forwarded raw: the composer enqueues model defaults
-            // explicitly (e.g. reasoning "high"), and the workflow feeds these
-            // straight into prewarmEntityDaemon — a raw default yields a different
-            // opts sig from the page-open prewarm and kills its daemon.
-            ...launchTraitsFromStored(
-              normalizeAIModel(next.model ?? DEFAULT_AI_MODEL),
-              {
-                reasoningLevel: next.reasoningLevel,
-                thinkingEnabled: next.thinkingEnabled,
-                use1mContext: next.use1mContext,
-                fastMode: next.fastMode,
-              },
-            ),
-            providerAccountId: prepared.providerAccountId,
-            credentialOwnerUserId: project.userId,
-            userId: next.userId,
-            turnId,
-          },
-        ),
-    );
-  },
-  onStarted: async (ctx, id, workflowId, now) => {
-    await bindOpenTurnWorkflow(ctx, id, workflowId);
-    await ctx.db.patch(id, { updatedAt: now });
-    await trackProjectChatWorkflow(ctx, id, workflowId, QUEUE_RUN_TIMEOUT_MS);
-  },
-  recordError: async (ctx, id, content) => {
-    await ctx.db.insert("messages", {
-      parentId: id,
-      role: "assistant",
-      content,
-      timestamp: Date.now(),
-    });
-    await ctx.db.patch(id, { updatedAt: Date.now() });
-  },
-  orchestratorNotifyChild: (project, id) =>
-    project.watchedByAve === undefined
-      ? undefined
-      : { kind: "project", projectId: id },
-  defaultStartErrorMessage: "Failed to start queued chat message.",
-};
-
-const taskChatQueueConfig: ChatQueueConfig<
-  Id<"agentTasks">,
-  Doc<"agentTasks">,
-  ChatQueuePrepared
-> = {
-  getEntity: (ctx, id) => ctx.db.get(id),
-  // `activeWorkflowId` counts too: the task's own run owns the sandbox, and a
-  // follow-up may now be queued while that first run is still going. Starting
-  // a chat turn on top of it would have two agents in one sandbox.
-  hasActiveWorkflow: (task) =>
-    task.activeChatWorkflowId !== undefined ||
-    task.activeWorkflowId !== undefined,
-  hasCapacity: async () => true,
-  activityParentId: (_task, id) => String(id),
-  sandboxState: (task) => sandboxStateFromStatus(task.reviewTaskSandboxStatus),
-  wakeSandbox: wakeTaskSandboxForQueue,
-  backgroundAgents: (task) => task.backgroundAgents,
-  syntheticTurnMessageId: (task) => task.syntheticTurnMessageId,
-  streamingEntityId: (id) => `${TASK_CHAT_STREAM_PREFIX}${String(id)}`,
-  fallbackProvider: (task) => getAIModelProvider(task.model),
-  // Owner-only, and a collaborator's stored override is dropped rather than
-  // resolved: raising here would strand the whole queue on one bad row.
-  turnAccountId: (ctx, task, next) =>
-    resolveTurnProviderAccountId(ctx.db, {
-      requestedAccountId:
-        next.userId === task.createdBy ? next.providerAccountId : undefined,
-      ownerUserId: task.createdBy,
-      currentAccountId: task.providerAccountId,
-      model: next.model,
-      senderUserId: next.userId,
-      changePolicy: "owner-only",
-      ownerNoun: "task owner",
-    }),
-  prepareGuard: async (_ctx, _task, _next, providerAccountId) => ({
-    ok: true,
-    data: { providerAccountId },
-  }),
-  insertUserMessage: async (ctx, id, task, next, prepared, now) => {
-    await ctx.db.insert("messages", {
-      parentId: id,
-      role: "user",
-      content: next.content,
-      timestamp: now,
-      userId: next.userId,
-      attachmentStorageIds: next.attachmentStorageIds,
-      ...(await resolveMessageCredential(
-        ctx.db,
-        prepared.providerAccountId,
-        task.createdBy,
-      )),
-      model: next.model,
-      reasoningLevel: next.reasoningLevel,
-      sentViaOrchestrator: next.sentViaOrchestrator,
-    });
-  },
-  startWorkflow: async (ctx, id, task, next, prepared) => {
-    const repoId = task.repoId;
-    if (!repoId) throw new Error("Task is not associated with a repo");
-    return await startQueuedEntityChatTurn(
-      ctx,
-      {
-        entityId: id,
-        streamingEntityId: `${TASK_CHAT_STREAM_PREFIX}${String(id)}`,
-        next,
-        sandboxId: task.sandboxId,
-        repoId,
-      },
-      (turnId) =>
-        workflow.start(
-          ctx,
-          internal.agentTaskChatWorkflow.agentTaskChatExecuteWorkflow,
-          {
-            taskId: id,
-            message: next.content,
-            model: next.model ?? DEFAULT_AI_MODEL,
-            // Normalised, not forwarded raw: the composer enqueues model defaults
-            // explicitly (e.g. reasoning "high"), and the workflow feeds these
-            // straight into prewarmEntityDaemon — a raw default yields a different
-            // opts sig from the page-open prewarm and kills its daemon.
-            ...launchTraitsFromStored(
-              normalizeAIModel(next.model ?? DEFAULT_AI_MODEL),
-              {
-                reasoningLevel: next.reasoningLevel,
-                thinkingEnabled: next.thinkingEnabled,
-                use1mContext: next.use1mContext,
-                fastMode: next.fastMode,
-              },
-            ),
-            providerAccountId: prepared.providerAccountId,
-            credentialOwnerUserId: task.createdBy,
-            userId: next.userId,
-            turnId,
-          },
-        ),
-    );
-  },
-  onStarted: async (ctx, id, workflowId, now) => {
-    await bindOpenTurnWorkflow(ctx, id, workflowId);
-    await ctx.db.patch(id, { updatedAt: now });
-    await trackAgentTaskChatWorkflow(ctx, id, workflowId, QUEUE_RUN_TIMEOUT_MS);
-  },
-  recordError: async (ctx, id, content) => {
-    await ctx.db.insert("messages", {
-      parentId: id,
-      role: "assistant",
-      content,
-      timestamp: Date.now(),
-    });
-    await ctx.db.patch(id, { updatedAt: Date.now() });
-  },
-  orchestratorNotifyChild: (task, id) =>
-    task.watchedByAve === undefined ? undefined : { kind: "task", taskId: id },
-  defaultStartErrorMessage: "Failed to start queued chat message.",
-};
-
 /**
- * The drain every session-chat turn ending calls. Drains the chat that just
- * finished first (its own queue has priority on the slot it just freed), then
- * offers the remaining slots to sibling chats with queued messages — the only
- * place a message parked by the parallel-chat cap is released. Returns whether
- * the finished chat started a turn.
+ * The drain every session-chat turn ending calls: the chat that just finished
+ * (its trigger as given), or the session's chat when no chat finished (a
+ * quiet drain, e.g. the sandbox came up). Returns whether a turn started.
  */
 export async function drainSessionChatQueues(
   ctx: MutationCtx,
@@ -999,53 +643,21 @@ export async function drainSessionChatQueues(
   finishedChatId?: Id<"sessionChats">,
   trigger: "turn-ended" | "quiet" = "turn-ended",
 ): Promise<boolean> {
-  let started = false;
   if (finishedChatId !== undefined) {
-    started = await startNextQueuedChatMessage(
+    return await startNextQueuedChatMessage(
       ctx,
       finishedChatId,
       sessionChatQueueConfig,
       trigger,
     );
   }
-  const siblings = await listLiveSessionChats(ctx.db, sessionId);
-  for (const chat of siblings) {
-    if (chat._id === finishedChatId) continue;
-    // Siblings are never "the turn that ended": a quiet drain cannot wake a
-    // watching master with a spurious completion.
-    await startNextQueuedChatMessage(
-      ctx,
-      chat._id,
-      sessionChatQueueConfig,
-      "quiet",
-    );
-  }
-  return started;
-}
-
-/** Dequeues and starts the next pending chat message for a project. */
-export function startNextQueuedProjectChatMessage(
-  ctx: MutationCtx,
-  projectId: Id<"projects">,
-): Promise<boolean> {
-  return startNextQueuedChatMessage(
+  const chat = await findMainChat(ctx.db, sessionId);
+  if (!chat) return false;
+  return await startNextQueuedChatMessage(
     ctx,
-    projectId,
-    projectChatQueueConfig,
-    "turn-ended",
-  );
-}
-
-/** Dequeues and starts the next pending chat message for an agent task. */
-export function startNextQueuedTaskChatMessage(
-  ctx: MutationCtx,
-  taskId: Id<"agentTasks">,
-): Promise<boolean> {
-  return startNextQueuedChatMessage(
-    ctx,
-    taskId,
-    taskChatQueueConfig,
-    "turn-ended",
+    chat._id,
+    sessionChatQueueConfig,
+    "quiet",
   );
 }
 
@@ -1057,12 +669,10 @@ export function startNextQueuedTaskChatMessage(
  */
 export async function drainChatQueueQuietly(
   ctx: MutationCtx,
-  parentId: Id<"sessions"> | ChatQueueId,
+  parentId: string,
 ): Promise<boolean> {
   const sessionId = ctx.db.normalizeId("sessions", parentId);
   if (sessionId) {
-    // A session's quiet drain offers every chat its message: sandbox-ready
-    // and enqueue both land here.
     await drainSessionChatQueues(ctx, sessionId, undefined, "quiet");
     return false;
   }
@@ -1072,24 +682,6 @@ export async function drainChatQueueQuietly(
       ctx,
       chatId,
       sessionChatQueueConfig,
-      "quiet",
-    );
-  }
-  const taskId = ctx.db.normalizeId("agentTasks", parentId);
-  if (taskId) {
-    return startNextQueuedChatMessage(
-      ctx,
-      taskId,
-      taskChatQueueConfig,
-      "quiet",
-    );
-  }
-  const projectId = ctx.db.normalizeId("projects", parentId);
-  if (projectId) {
-    return startNextQueuedChatMessage(
-      ctx,
-      projectId,
-      projectChatQueueConfig,
       "quiet",
     );
   }
@@ -1111,13 +703,14 @@ export const drainQueueQuietly = internalMutation({
 });
 
 /**
- * Retry drain for the releases the surfaces cannot signal themselves: the last
- * backgrounded subagent settling (`scheduleQueueDrainAfterBackgroundAgents`),
- * and a subagent that never settles ageing past the block cap
- * (`scheduleDrainAtBackgroundAgentExpiry`). Every other unblock (turn
- * completion, synthetic-turn completion, cancel, watchdog release) already ends
- * in a drain call. Dispatches on the id's table so all three surfaces share one
- * scheduled function instead of three copies.
+ * Scheduled turn-ended drain. Used for the releases the surfaces cannot signal
+ * themselves: the last backgrounded subagent settling
+ * (`scheduleQueueDrainAfterBackgroundAgents`), and a subagent that never
+ * settles ageing past the block cap (`scheduleDrainAtBackgroundAgentExpiry`).
+ * The stall watchdog uses it too (`scheduleTurnEndedDrain`), so a failing
+ * drain can never roll back the closing of a dead turn. The name predates
+ * the watchdog use; it stays, because functions already scheduled under it
+ * must still resolve after a deploy.
  */
 export const drainQueueAfterBackgroundAgents = internalMutation({
   args: { parentId: queuedMessageFields.parentId },
@@ -1127,16 +720,6 @@ export const drainQueueAfterBackgroundAgents = internalMutation({
     if (chatId) {
       const chat = await ctx.db.get(chatId);
       if (chat) await drainSessionChatQueues(ctx, chat.sessionId, chatId);
-      return null;
-    }
-    const taskId = ctx.db.normalizeId("agentTasks", args.parentId);
-    if (taskId) {
-      await startNextQueuedTaskChatMessage(ctx, taskId);
-      return null;
-    }
-    const projectId = ctx.db.normalizeId("projects", args.parentId);
-    if (projectId) {
-      await startNextQueuedProjectChatMessage(ctx, projectId);
     }
     return null;
   },

@@ -1,8 +1,7 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { UserInitials } from "@eva/shared/user-initials";
 import type { AIProvider, Id } from "@eva/backend";
+import type { MentionKind } from "@eva/shared";
 import {
   BoardIcon,
   ChecklistIcon,
@@ -11,35 +10,33 @@ import {
   TerminalIcon,
 } from "@vvedantb/ui";
 
-/**
- * What a Data `@` entry points at. Mirrors the backend `DataMentionKind` union
- * — a new kind there fails to assign here until it is given an icon below.
- */
-export type MentionKind = "document" | "session" | "project" | "quickTask";
+/** A new `MentionKind` fails the exhaustive switch below until it has an icon. */
+export type { MentionKind };
 
 const KIND_ICON_CLASS = "shrink-0 text-muted-foreground";
 
 /** Reuses the sidebar nav glyphs so a session in the picker reads like the
  *  Sessions nav item. Their hover animations are gated on `.group:hover`, so
  *  they stay still here. */
-function MentionKindIcon({ kind }: { kind: MentionKind }) {
+export function MentionKindIcon({
+  kind,
+  size = 16,
+}: {
+  kind: MentionKind;
+  size?: number;
+}) {
   switch (kind) {
     case "document":
-      return <DocumentIcon size={16} className={KIND_ICON_CLASS} />;
+      return <DocumentIcon size={size} className={KIND_ICON_CLASS} />;
     case "session":
-      return <TerminalIcon size={16} className={KIND_ICON_CLASS} />;
+      return <TerminalIcon size={size} className={KIND_ICON_CLASS} />;
     case "project":
-      return <BoardIcon size={16} className={KIND_ICON_CLASS} />;
+      return <BoardIcon size={size} className={KIND_ICON_CLASS} />;
     case "quickTask":
-      return <ChecklistIcon size={16} className={KIND_ICON_CLASS} />;
+      return <ChecklistIcon size={size} className={KIND_ICON_CLASS} />;
   }
 }
 
-/**
- * Badges that name an AI provider get its mark, so a Claude-provided skill is
- * recognisable before the word is read. Badges naming anything else (Eva,
- * Person) are text-only.
- */
 function BadgeLogo({
   provider,
 }: {
@@ -56,16 +53,12 @@ function previewOneLine(text: string, maxLength = 72): string {
 }
 
 export interface MentionRowProps {
-  /** The character that inserts this entry, shown before the label. */
   prefix: "@" | "/";
   label: string;
   description?: string;
-  /** Source badge (e.g. Eva, Claude, Person). Suppressed when an icon is shown. */
   badge?: string;
   provider?: AIProvider;
-  /** Data entity kind — renders a leading icon instead of the kind badge. */
   kind?: MentionKind;
-  /** Set for teammates, whose avatar replaces the icon. */
   personUserId?: Id<"users">;
 }
 
@@ -83,16 +76,11 @@ export function MentionRow({
   personUserId,
 }: MentionRowProps): ReactNode {
   const detail = description ? previewOneLine(description) : null;
-  // The kind icon takes the trailing slot the kind badge used to occupy, so
-  // every label starts in the same column (a leading icon would indent data
-  // rows past skill rows) and the type marker stays in one consistent place.
-  // Only a teammate's avatar leads, because it identifies the person rather
-  // than naming a type.
   const trailing =
     kind !== undefined ? (
       <MentionKindIcon kind={kind} />
     ) : badge !== undefined ? (
-      <span className="flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground">
+      <span className="flex shrink-0 items-center gap-1 rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground">
         <BadgeLogo provider={provider} />
         {badge}
       </span>

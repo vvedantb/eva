@@ -1,21 +1,19 @@
 import { z } from "zod";
+import { FINDING_SEVERITIES, type FindingSeverity } from "../_validators/enums";
 
 export interface ParsedFinding {
   id: string;
   title: string;
   description: string;
-  severity: "low" | "medium" | "high" | "critical";
+  severity: FindingSeverity;
   filePaths?: string[];
   suggestedFix?: string;
 }
 
-// Boundary schema for one finding in the LLM's FINDINGS_JSON block. Any item
-// that fails validation (missing fields, bad severity) becomes null via
-// `.catch(null)` and is skipped, preserving the original per-item behaviour.
 const findingItemSchema = z.object({
   title: z.string(),
   description: z.string(),
-  severity: z.enum(["low", "medium", "high", "critical"]),
+  severity: z.enum(FINDING_SEVERITIES),
   filePaths: z.array(z.string()).optional().catch(undefined),
   suggestedFix: z.string().optional().catch(undefined),
 });
@@ -39,8 +37,6 @@ export function parseFindingsFromResult(
     );
     if (!parsed.success) return null;
 
-    // Map before filtering so the `finding-${i}` id keeps the original array
-    // index even when earlier items were skipped.
     const findings: ParsedFinding[] = parsed.data
       .map((item, i): ParsedFinding | null => {
         if (!item) return null;

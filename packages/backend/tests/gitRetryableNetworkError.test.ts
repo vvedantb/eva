@@ -1,12 +1,10 @@
-import { describe, expect, test } from "vitest";
-import { isRetryableGitNetworkError } from "../convex/_sandbox_runtime/git";
+import { describe, expect, test } from "bun:test";
+import {
+  isRetryableGitNetworkError,
+  isRetryableSessionStepError,
+  isTransientTransportError,
+} from "../convex/_sandbox_runtime/git";
 
-/**
- * Session 300 (7 Oct 2026): GitHub answered a push with a 500 and the whole
- * publish failed on the first try (fix #918). The push and fetch retry loops
- * only retry what this classifier matches, so it must catch GitHub's real 5xx
- * shapes — and must NOT widen to refusals a retry can never fix.
- */
 describe("retryable git network errors", () => {
   test.each([
     [
@@ -34,5 +32,19 @@ describe("retryable git network errors", () => {
     ["missing remote ref", "fatal: couldn't find remote ref eva/x"],
   ])("does not retry %s", (_label, message) => {
     expect(isRetryableGitNetworkError(message)).toBe(false);
+  });
+
+  test("session checkout and install also retry a bare network failure", () => {
+    const message =
+      "fatal: unable to access 'https://github.com/evalucom/eva.git/': Failed to connect to github.com port 443: Network is unreachable";
+    expect(isRetryableSessionStepError(message)).toBe(true);
+    expect(isRetryableGitNetworkError(message)).toBe(false);
+  });
+
+  test("sandbox setup never recreates the VM for a permanent auth failure", () => {
+    const message =
+      "fatal: Authentication failed for 'https://github.com/evalucom/eva.git/'";
+    expect(isRetryableGitNetworkError(message)).toBe(true);
+    expect(isTransientTransportError(message)).toBe(false);
   });
 });

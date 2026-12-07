@@ -1,17 +1,19 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import { createNotification } from "../notifications";
 import {
-  cancelSessionSandboxGraceDelete,
-  scheduleSessionSandboxGraceDelete,
-} from "../sandboxCleanup";
+  archiveSession,
+  isSessionArchived,
+  ownerDisabledAutoArchive,
+  unarchiveSession,
+} from "./archive";
 import {
   clearArchivedPrStates,
   listOwnerPullRequests,
   type PrState,
 } from "../_pullRequests/store";
 import { requestSessionSandboxStop } from "./sandbox";
+import { isStandaloneSession } from "./owner";
 
 /**
  * A session auto-archives only once every PR it holds is terminal (merged or
@@ -67,7 +69,6 @@ export function sessionPrArchiveNotificationCopy(args: {
   };
 }
 
-/** Inbox-only notice to the session owner. Never emails (see DIGEST_EXCLUDED_TYPES). */
 async function notifySessionOwnerOfPrArchive(
   ctx: MutationCtx,
   session: Doc<"sessions">,
@@ -89,18 +90,6 @@ async function notifySessionOwnerOfPrArchive(
 }
 
 /**
- * The session creator's experimental "Disable auto-archive" opt-out. It only
- * blocks the PR-driven archive; a reopened PR still unarchives as before.
- */
-async function ownerDisabledAutoArchive(
-  ctx: MutationCtx,
-  session: Doc<"sessions">,
-): Promise<boolean> {
-  const owner = await ctx.db.get(session.createdBy ?? session.userId);
-  return resolveExperimentalFlags(owner).disableAutoArchive;
-}
-
-/**
  * Applies the archive/unarchive side effects (sandbox stop, grace-delete,
  * owner notification) once every PR row the session holds is up to date. The
  * one place a PR state change moves a session in or out of the archive, so a
@@ -111,28 +100,20 @@ export async function reconcileSessionArchiveState(
   sessionId: Id<"sessions">,
 ): Promise<void> {
   const session = await ctx.db.get(sessionId);
-  if (!session) return;
+  if (!session || !isStandaloneSession(session)) return;
   const rows = await listOwnerPullRequests(ctx.db, {
     kind: "session",
     sessionId,
   });
   const archive = shouldArchiveSession(rows.map((row) => row.state));
+  const archived = isSessionArchived(session);
   const needsArchive =
-    archive &&
-    session.archived !== true &&
-    !(await ownerDisabledAutoArchive(ctx, session));
-  const needsUnarchive = !archive && session.archived === true;
+    archive && !archived && !(await ownerDisabledAutoArchive(ctx.db, session));
+  const needsUnarchive = !archive && archived;
   if (!needsArchive && !needsUnarchive) return;
 
-  await ctx.db.patch(session._id, {
-    archived: needsArchive,
-    updatedAt: Date.now(),
-  });
-
   if (needsArchive) {
-    const archivedSession: Doc<"sessions"> = { ...session, archived: true };
-    // Merged/closed sessions are read-only — stop any live sandbox so VMs
-    // aren't left running forever after the last PR the session opened lands.
+    await archiveSession(ctx, session);
     if (
       session.status === "active" ||
       session.status === "starting" ||
@@ -141,8 +122,6 @@ export async function reconcileSessionArchiveState(
     ) {
       await requestSessionSandboxStop(ctx, session._id);
     }
-    await scheduleSessionSandboxGraceDelete(ctx, archivedSession);
-    // Primary first, then in the order the PRs were opened.
     const ordered = [...rows].sort(
       (a, b) => Number(b.primary) - Number(a.primary) || a.createdAt - b.createdAt,
     );
@@ -156,7 +135,7 @@ export async function reconcileSessionArchiveState(
       })),
     );
   } else {
+    await unarchiveSession(ctx, session._id, { touch: true });
     await clearArchivedPrStates(ctx, { kind: "session", sessionId });
-    await cancelSessionSandboxGraceDelete(ctx, session._id);
   }
 }

@@ -5,14 +5,13 @@ import { ActivityTasks, Button, WebPreview } from "@vvedantb/ui";
 import type { ActivityStep } from "@vvedantb/ui";
 import { IconFileText, IconGitFork } from "@tabler/icons-react";
 import { AssistantCiteToolbar } from "@/lib/components/chat/AssistantCiteToolbar";
-import { DEMO_ASSISTANT_CITATION } from "@/lib/components/chat/assistantCitation";
+import { DEMO_ASSISTANT_CITATION } from "@eva/shared/assistantCitation";
 import { PendingCitationChips } from "@/lib/components/chat/PendingCitationChips";
 import { PendingSnapshotChips } from "@/lib/components/chat/PendingSnapshotChips";
 import { PendingWebMcpChips } from "@/lib/components/chat/PendingWebMcpChips";
-import { toSandboxFilePath } from "@/lib/components/chat/ChangedFilesCard";
+import { toSandboxFilePath, type DiffSize } from "@eva/shared";
 import { ContextUsageDisplay } from "@/lib/components/context-usage";
 import { DiffsToolbar } from "@/lib/components/sandbox/DiffsToolbar";
-import type { DiffSize } from "@/lib/components/sandbox/diffFiles";
 import { PreviewSnapshotButton } from "@/lib/components/sandbox/PreviewSnapshotButton";
 import { PreviewWebMcpButton } from "@/lib/components/sandbox/PreviewWebMcpButton";
 import { DEMO_PREVIEW_SNAPSHOT } from "@/lib/components/sandbox/previewSnapshot";
@@ -26,7 +25,9 @@ import {
   DEMO_THREAD_FIND_MESSAGES,
   DEMO_THREAD_FIND_QUERY,
 } from "@/lib/components/chat/threadFind";
-import { RepoGate, RepoProvider } from "@/lib/contexts/RepoContext";
+import { ChatRecapCard } from "@/lib/components/chat/_components/ChatRecapCard";
+import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
+import { RepoGate, RepoProvider, useRepo } from "@/lib/contexts/RepoContext";
 import { PreviewPanelNavBar } from "@/routes/_repo/$owner/$repo/sessions/_components/PreviewPanelNavBar";
 import { FILL_PREVIEW_VIEWPORT } from "@/routes/_repo/$owner/$repo/sessions/_utils/previewViewport";
 import { MessageForkDialog } from "@/lib/components/chat/MessageForkDialog";
@@ -48,10 +49,9 @@ const FEATURES = [
   "message-fork",
   "preview-tools",
   "activity-trace",
+  "recap",
 ] as const;
 
-// `.catch` keeps an unknown ?feature= on the default preview instead of
-// throwing, which is what the two type assertions used to buy.
 const searchSchema = z.object({
   feature: z.enum(FEATURES).catch("cite"),
 });
@@ -78,6 +78,7 @@ function FeaturePreviewsPage() {
   if (feature === "message-fork") return <MessageForkPreview />;
   if (feature === "preview-tools") return <PreviewToolsPreview />;
   if (feature === "activity-trace") return <ActivityTracePreview />;
+  if (feature === "recap") return <RecapPreview />;
   return <CitePreview />;
 }
 
@@ -271,7 +272,7 @@ function DiffsFilesPreview() {
       </p>
       <h1 className="mt-1 text-xl font-semibold">Open this change in Files</h1>
       <div className="mt-8 max-w-2xl overflow-hidden rounded-lg border border-border bg-card">
-        <div className="flex items-center gap-2 border-b border-border bg-muted/95 px-3 py-2">
+        <div className="flex items-center gap-2 border-b border-border bg-surface-secondary/95 px-3 py-2">
           <span className="min-w-0 flex-1 truncate font-mono text-xs">
             <span className="text-muted-foreground">apps/web/src/billing/</span>
             <span className="font-medium">InvoiceList.tsx</span>
@@ -307,7 +308,6 @@ function DiffsFilesPreview() {
   );
 }
 
-/** A "+2,000" pull request that is about 300 lines of code. */
 const DEMO_DIFF_SIZE: DiffSize = {
   total: { files: 14, additions: 2034, deletions: 61 },
   byKind: {
@@ -601,9 +601,7 @@ function PreviewToolsPreview() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [path, setPath] = useState("/billing");
   const [contain, setContain] = useState(false);
-  const [annotationMode, setAnnotationMode] = useState(false);
   const [poppedOut, setPoppedOut] = useState(false);
-  // The path input reads repo history, so borrow a real repo's context.
   return (
     <RepoProvider owner="vvedantb" repoParam="eva--web" passive>
       <RepoGate>
@@ -633,9 +631,6 @@ function PreviewToolsPreview() {
                 onToggleDevice={() => {}}
                 contain={contain}
                 onToggleContain={() => setContain(!contain)}
-                annotationMode={annotationMode}
-                onAnnotationModeChange={setAnnotationMode}
-                showAnnotationToggle
                 popOut={{
                   active: poppedOut,
                   onToggle: () => setPoppedOut(!poppedOut),
@@ -643,6 +638,75 @@ function PreviewToolsPreview() {
               />
             </WebPreview>
           </div>
+        </div>
+      </RepoGate>
+    </RepoProvider>
+  );
+}
+
+const DEMO_RECAP_TEXT =
+  "The agent found every place `pr_opened` is used and added a `pr_updated` trigger. Checks pass. One question waits for you: should a push to a draft PR fire it?";
+
+function RecapCards() {
+  const { repoId, basePath } = useRepo();
+  const repo = { id: repoId, basePath };
+  const [rating, setRating] = useState<{
+    sentiment: FeedbackSentiment;
+    comment: string | undefined;
+  }>();
+  const onRate = (sentiment: FeedbackSentiment | null, comment?: string) => {
+    setRating(
+      sentiment === null
+        ? undefined
+        : { sentiment, comment: comment ?? rating?.comment },
+    );
+    return Promise.resolve(null);
+  };
+  return (
+    <div className="mt-8 flex max-w-xl flex-col gap-4">
+      <ChatRecapCard
+        kind="away"
+        since={Date.now() - 3 * 60 * 60 * 1000}
+        text={DEMO_RECAP_TEXT}
+        rating={rating}
+        onRate={onRate}
+        repo={repo}
+        onDismiss={() => {}}
+      />
+      <ChatRecapCard
+        kind="away"
+        since={Date.now() - 7 * 24 * 60 * 60 * 1000}
+        text={DEMO_RECAP_TEXT}
+        rating={{ sentiment: "positive", comment: undefined }}
+        onRate={onRate}
+        repo={repo}
+        onDismiss={() => {}}
+      />
+      <ChatRecapCard
+        kind="full"
+        since={0}
+        text={undefined}
+        rating={undefined}
+        onRate={onRate}
+        repo={repo}
+        onDismiss={() => {}}
+      />
+    </div>
+  );
+}
+
+function RecapPreview() {
+  return (
+    <RepoProvider owner="vvedantb" repoParam="eva--web" passive>
+      <RepoGate>
+        <div className="min-h-dvh bg-background px-10 py-12 text-foreground">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Chat recap
+          </p>
+          <h1 className="mt-1 text-xl font-semibold">
+            Since when, and was it helpful
+          </h1>
+          <RecapCards />
         </div>
       </RepoGate>
     </RepoProvider>

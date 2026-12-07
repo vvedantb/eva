@@ -68,7 +68,7 @@ export function PopoverSection() {
       <GalleryItem label="PopoverAnchor + side=right">
         <Popover open onOpenChange={noop}>
           <PopoverAnchor asChild>
-            <span className="inline-flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
+            <span className="inline-flex items-center gap-2 rounded-lg bg-surface-secondary px-3 py-2 text-sm">
               <IconCalendar className="size-4" /> Anchor
             </span>
           </PopoverAnchor>

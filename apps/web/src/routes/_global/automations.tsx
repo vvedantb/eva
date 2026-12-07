@@ -1,18 +1,17 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { EmptyState } from "@vvedantb/ui";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { IconPlayerPlay } from "@tabler/icons-react";
 import { OpenNavigationButton } from "@/lib/components/sidebar/OpenNavigationButton";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 export const Route = createFileRoute("/_global/automations")({
   staticData: { title: "Automations" },
   component: AutomationsGlobalPage,
 });
 
-/** Landing for the rail Automations entry — pick an automation from the sidebar. */
 function AutomationsGlobalPage() {
-  const simpleView = useSimpleView();
-  if (simpleView) {
+  const simpleNavigation = useSimpleViewPart("navigation");
+  if (simpleNavigation) {
     return <Navigate to="/home" replace />;
   }
 

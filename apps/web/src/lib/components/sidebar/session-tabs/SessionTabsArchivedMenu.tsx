@@ -1,10 +1,9 @@
-﻿"use client";
-
+import { prStateLabel, type PrState } from "@eva/shared";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -29,10 +28,9 @@ interface ArchivedMenuSession {
   numId?: number;
   title: string;
   archived?: boolean;
-  prState?: "draft" | "open" | "merged" | "closed";
+  prState?: PrState;
   updatedAt?: number;
   _creationTime: number;
-  /** Linked-in row: the session's primary repo owns its URL. */
   linkedFrom?: RepoPathParts;
 }
 
@@ -89,7 +87,7 @@ export function SessionTabsArchivedMenu({
                     logoUrl={group.repo.logoUrl}
                     size={16}
                     fallback={
-                      <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[9px] font-semibold text-muted-foreground">
+                      <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-surface-secondary text-[9px] font-semibold text-muted-foreground">
                         {label.charAt(0).toUpperCase()}
                       </span>
                     }
@@ -109,11 +107,10 @@ export function SessionTabsArchivedMenu({
                     );
                     const canUnarchive = session.archived === true;
                     const subtitle =
-                      session.prState === "merged"
-                        ? "Merged"
-                        : session.prState === "closed"
-                          ? "Closed"
-                          : "Archived";
+                      session.prState === "merged" ||
+                      session.prState === "closed"
+                        ? prStateLabel(session.prState)
+                        : "Archived";
                     return (
                       <div
                         key={session._id}
@@ -124,7 +121,7 @@ export function SessionTabsArchivedMenu({
                             to={href}
                             className={cn(
                               "cursor-pointer",
-                              isSelected && "bg-accent",
+                              isSelected && "bg-accent-soft",
                             )}
                           >
                             <span className="min-w-0 flex-1 truncate">
@@ -140,7 +137,7 @@ export function SessionTabsArchivedMenu({
                             type="button"
                             title="Unarchive"
                             aria-label={`Unarchive ${session.title}`}
-                            className="flex size-7 max-sm:size-10 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+                            className="flex size-7 max-sm:size-10 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-surface-secondary hover:text-foreground"
                             onClick={() => {
                               void (async () => {
                                 try {

@@ -1,25 +1,17 @@
-"use client";
-
 import type { ReactNode } from "react";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { IconArrowNarrowRight, IconArrowUpRight } from "@tabler/icons-react";
-import { headerBlocker } from "./prMergeState";
+import { headerBlocker } from "@eva/shared";
 import { PrHeaderActions } from "./PrHeaderActions";
 import { PrRemedyButton } from "./PrRemedyButton";
+import { PrStackPopover } from "./PrStackPopover";
 import {
+  TONE_TEXT_CLASS,
   ToneIcon,
   statusMeta,
   type PrOverview,
-  type StatusTone,
 } from "./prOverviewMeta";
-
-const BLOCKER_TONE_CLASS: Record<StatusTone, string> = {
-  failure: "text-destructive",
-  pending: "text-muted-foreground",
-  neutral: "text-muted-foreground",
-  success: "text-emerald-700 dark:text-emerald-300",
-};
 
 /**
  * The chrome above every review tab, as simple as Cursor's: one line with the
@@ -39,7 +31,6 @@ export function ReviewHeader({
   overview: PrOverview;
   refreshing: boolean;
   onRefresh: () => void;
-  /** Re-reads the overview after an action changed the pull request on GitHub. */
   onChanged: () => void;
   nav: ReactNode;
 }) {
@@ -48,7 +39,7 @@ export function ReviewHeader({
   const blocker = headerBlocker(overview);
 
   return (
-    <div className="shrink-0 border-b border-border">
+    <div className="shrink-0">
       <div className="space-y-2 px-4 pt-3">
         <div className="flex min-w-0 items-center gap-3">
           <span
@@ -71,6 +62,9 @@ export function ReviewHeader({
             />
             <span className="shrink-0">{overview.baseRef}</span>
           </span>
+          {overview.stack === null ? null : (
+            <PrStackPopover stack={overview.stack} />
+          )}
           <PrHeaderActions
             repoId={repoId}
             overview={overview}
@@ -99,7 +93,7 @@ export function ReviewHeader({
             <span
               className={cn(
                 "flex min-w-0 items-center gap-1.5 text-xs font-medium",
-                BLOCKER_TONE_CLASS[blocker.tone],
+                TONE_TEXT_CLASS[blocker.tone],
               )}
             >
               <ToneIcon tone={blocker.tone} size={13} />

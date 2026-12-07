@@ -1,5 +1,4 @@
-"use client";
-
+import { SPOTLIGHT_PLACEHOLDER } from "@eva/shared/spotlight";
 import { useDeferredValue, useState } from "react";
 import {
   Command,
@@ -30,8 +29,8 @@ import {
   iconForRecent,
 } from "@/lib/components/_components/spotlightGroups";
 import { SpotlightItem } from "@/lib/components/_components/SpotlightItem";
+import { isInternalAppHref } from "@eva/shared/safeUrl";
 
-/** What a selected row records in Recents — the shape both hits and recents share. */
 interface SelectableHit {
   type: string;
   title: string;
@@ -47,7 +46,6 @@ export function SpotlightSearch() {
   const { collapsed, setCollapsed } = useSidebar();
   const { setTheme } = useThemeMode();
   const { recents, record } = useRecentSpotlightItems();
-  // Quick tasks belong to an app, so the action needs the repo in the URL.
   const { owner, repo } = useParams({ strict: false });
 
   const results = useQuery(
@@ -61,6 +59,7 @@ export function SpotlightSearch() {
   };
 
   const handleSelect = (hit: SelectableHit) => {
+    if (!isInternalAppHref(hit.href)) return;
     record({
       type: hit.type,
       title: hit.title,
@@ -107,7 +106,7 @@ export function SpotlightSearch() {
         >
           <CommandInput
             autoFocus
-            placeholder="Search across your teams and repos…"
+            placeholder={SPOTLIGHT_PLACEHOLDER}
             value={search}
             onValueChange={setSearch}
           />
@@ -115,7 +114,6 @@ export function SpotlightSearch() {
             <CommandEmpty className="flex h-full min-h-48 items-center justify-center py-0">
               {results === undefined ? "Searching…" : "No results found"}
             </CommandEmpty>
-            {/* Where you were, then what you can do, then what was found. */}
             {showRecents ? (
               <CommandGroup heading="Recent">
                 {recents.map((item, index) => (

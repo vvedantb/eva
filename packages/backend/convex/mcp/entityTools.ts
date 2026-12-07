@@ -21,21 +21,10 @@ import {
   type McpCredentials,
 } from "./toolShared";
 import { defineTool, type EvaTool } from "./registry";
-import { getEvaBaseUrl } from "../_taskWorkflow/urls";
+import { getEvaBaseUrl } from "../_env/webAppUrl";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
-import { previewWakePath } from "@eva/shared";
+import { DEFAULT_PREVIEW_PORT, previewWakePath } from "@eva/shared";
 
-/** Port the Preview pane falls back to when nothing recorded a dev port. */
-const DEFAULT_PREVIEW_PORT = 3000;
-
-/**
- * Turns a live preview URL into one that is safe to hand a person: the grant
- * param is a five-minute bearer token, so it must never be persisted or shared
- * (same rule the web app's "open in new tab" follows). Without it the proxy
- * bounces the opener through Eva sign-in and back.
- *
- * `path` replaces the route while keeping any query the proxy put there.
- */
 function shareablePreviewUrl(rawUrl: string, path?: string): string {
   const url = new URL(rawUrl);
   url.searchParams.delete(PREVIEW_GRANT_PARAM);
@@ -54,12 +43,6 @@ function shareablePreviewUrl(rawUrl: string, path?: string): string {
   return url.toString();
 }
 
-/**
- * The permanent Eva page for a chat's Preview tab, for a caller who would
- * rather open it in Eva than hit the sandbox directly. Omitted rather than
- * thrown when the chat has no number yet or the deployment has no web app
- * configured — a missing second link must not cost the caller the first one.
- */
 function evaPreviewUrl(location: EntityLocation): { evaUrl?: string } {
   const previewPath = entityPreviewPath(location);
   if (previewPath === undefined) return {};
@@ -70,12 +53,6 @@ function evaPreviewUrl(location: EntityLocation): { evaUrl?: string } {
   }
 }
 
-/**
- * The stable wake link (`/p/<kind>/<id>`), only while idle pause is fully on:
- * it wakes a paused sandbox on open, so it is the right thing to hand a person
- * once sandboxes can pause underneath them. Undefined otherwise, so the tool's
- * output is unchanged when the setting is off.
- */
 function wakePreviewUrl(
   target: EntityTarget,
   mode: string,
@@ -109,14 +86,8 @@ export function entityTools(
 ): EvaTool[] {
   const tools: EvaTool[] = [];
   const { clerkUserId } = credentials;
-  // Chat tools use the per-user check only: every chat the user can open in
-  // Eva is reachable, whichever repo minted the token (see entityAccess).
   const { assertUserRepoAccess, resolveRepoRef, resolveEntityTarget } =
     entityAccess(ctx, credentials);
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // list_entities
-  // ───────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -138,7 +109,7 @@ Only entities you could already open in Eva are returned. The page is capped; "t
           .string()
           .optional()
           .describe(
-            'Exact lifecycle value to filter on: a session\'s sandbox status ("active", "starting", "stopping", "closed"), a task\'s status ("draft", "todo", "in_progress", "code_review", "business_review", "done", "cancelled"), or a project\'s phase ("draft", "finalized", "in_progress", "business_review", "code_review", "completed", "cancelled"). A value that belongs to another surface simply matches nothing there.',
+            'Exact lifecycle value to filter on: a session\'s sandbox status ("active", "starting", "stopping", "closed"), a task\'s status ("draft", "todo", "in_progress", "code_review", "business_review", "done", "cancelled"), or a project\'s stage ("todo", "in_progress", "done"). A value that belongs to another surface simply matches nothing there.',
           ),
         limit: z
           .number()
@@ -151,8 +122,6 @@ Only entities you could already open in Eva are returned. The page is capped; "t
       handler: async ({ kind, status, limit, repoId, repoName, app }) => {
         const { userId } = await mcpGetContext(ctx, clerkUserId);
 
-        // Naming a repo narrows the scan; naming none lists across every repo
-        // the caller can reach, which is the same set either way.
         let repos = await mcpListUserRepos(ctx, userId);
         if (repoId !== undefined || repoName !== undefined) {
           const ref = await resolveRepoRef({ repoId, repoName, app }, userId);
@@ -182,13 +151,11 @@ Only entities you could already open in Eva are returned. The page is capped; "t
           isExecuting: entity.isExecuting,
           archived: entity.archived,
           prUrl: entity.prUrl,
-          // Only when the entity holds more than one PR.
           ...(entity.prUrls ? { prUrls: entity.prUrls } : {}),
           branch: entity.branchName,
           updatedAt: entity.updatedAt,
           repo: `${entity.repoOwner}/${entity.repoName}`,
           path: entityPath(entity),
-          // Only sessions carry this, and only when they have linked repos.
           ...(entity.linkedRepoCount
             ? { linkedRepoCount: entity.linkedRepoCount }
             : {}),
@@ -202,10 +169,6 @@ Only entities you could already open in Eva are returned. The page is capped; "t
       },
     }),
   );
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // start_sandbox / stop_sandbox
-  // ───────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -240,7 +203,7 @@ Already-active sandboxes are left alone. Each surface has its own gate: a quick 
       name: "stop_sandbox",
       description: `Tear down the preview sandbox for a session, quick task or project — the same Stop button the Eva UI has. Call this when you are finished with a chat you woke up, so the VM does not keep running after send_chat_message.
 
-If a turn is in flight this is REJECTED rather than killing that turn: wait for it to finish and stop again, or cancel it deliberately with stop_agent first. An already-stopped sandbox is a no-op. The reply reports the settled state, which is "stopping" if teardown is still finishing.`,
+If an agent is working in the sandbox (a turn in flight or a task run) this is REJECTED rather than killing that work: wait for it to finish and stop again, or cancel it deliberately first (stop_agent). An already-stopped sandbox is a no-op. The reply reports the settled state, which is "stopping" if teardown is still finishing.`,
       mutating: true,
       input: entityRefArgs,
       handler: async (ref) => {
@@ -262,10 +225,6 @@ If a turn is in flight this is REJECTED rather than killing that turn: wait for 
       },
     }),
   );
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // get_preview_url
-  // ───────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -291,7 +250,7 @@ The returned "previewUrl" opens the app and requires an Eva login — it is for 
           ctx.runQuery(internal.sandboxIdlePause.getSettingsInternal, {}),
         ]);
         const chatRef = withSelfDefault(ref, credentials);
-        const resolved = await resolveEntityTarget(chatRef, userId);
+        const resolved = await resolveEntityTarget(chatRef, userId, "read");
         if ("content" in resolved) return resolved;
         const { target } = resolved;
         const wakeUrl = wakePreviewUrl(target, idlePause.mode, path);
@@ -328,7 +287,6 @@ The returned "previewUrl" opens the app and requires an Eva login — it is for 
           },
         );
 
-        // An unreachable dev server comes back as an empty url, not an error.
         if (preview.url.length === 0) {
           return toolJsonResult({
             ...summary,
@@ -356,10 +314,6 @@ The returned "previewUrl" opens the app and requires an Eva login — it is for 
       },
     }),
   );
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // cancel_queued_message
-  // ───────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({

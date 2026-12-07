@@ -1,8 +1,13 @@
 import { useRef, useState } from "react";
-import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { Spinner, Button, WebPreview, useMediaQuery } from "@vvedantb/ui";
+import {
+  cn,
+  Spinner,
+  Button,
+  WebPreview,
+  useMediaQuery,
+} from "@vvedantb/ui";
 import { useSessionStorage } from "usehooks-ts";
+import { usePopOutPreview } from "@/lib/hooks/usePopOutPreview";
 import { SandboxAsleepState } from "@/lib/components/sandbox/SandboxAsleepState";
 import { IconRefresh, IconWorld } from "@tabler/icons-react";
 import {
@@ -24,16 +29,31 @@ import {
   closePreviewMiniPlayer,
   openPreviewMiniPlayer,
   usePreviewMiniPlayer,
+  type PreviewMiniPlayerSource,
 } from "@/lib/components/sandbox/previewMiniPlayerStore";
+import type { PreviewAnnotationTarget } from "@/lib/components/sandbox/annotationSend";
+import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useQueryState } from "nuqs";
+import { api, type Id } from "@eva/backend";
+import { messageLinkParser } from "@/lib/search-params";
+import { MESSAGE_LINK_PARAM } from "@eva/shared/messageLink";
+import { usePreviewScreenshot } from "./_components/usePreviewScreenshot";
+import { usePreviewToolbarBridge } from "./_components/usePreviewToolbarBridge";
 import { PreviewAnnotationLayer } from "./_components/PreviewAnnotationLayer";
+import {
+  PreviewCommentsDrawer,
+  isResolved,
+} from "./_components/PreviewCommentsDrawer";
 import { PreviewSketchLayer } from "./_components/PreviewSketchLayer";
 import { usePendingPreviewSnapshots } from "@/lib/contexts/PendingPreviewSnapshotsContext";
+import { usePublishPreviewViewport } from "@/lib/contexts/PreviewViewportContext";
 import { PreviewDeviceToolbar } from "./_components/PreviewDeviceToolbar";
 import { PreviewFloatingPlaceholder } from "./_components/PreviewFloatingPlaceholder";
 import { PreviewPanelNavBar } from "./_components/PreviewPanelNavBar";
 import { PreviewViewportFrame } from "./_components/PreviewViewportFrame";
 import {
   FILL_PREVIEW_VIEWPORT,
+  findPreviewViewportPreset,
   framedPreviewViewport,
   parsePreviewContainSize,
   parsePreviewViewport,
@@ -61,35 +81,15 @@ interface WebPreviewPanelProps {
   onRefresh: () => void;
   port: number;
   onPortChange: (port: number) => void;
-  /** Multi-repo sessions: one dev-server port per checked-out repo. */
   portOptions?: readonly PreviewPortOption[];
   pathStorageKey: string;
-  /** The chat that owns this sandbox: agent page-tool calls are queued on it. */
   toolCallParentId: PreviewToolCallParentId;
-  /**
-   * When set (sessions), Preview path is sticky on Convex. `undefined` while
-   * the session query loads — falls back to sessionStorage until then.
-   */
-  stickyPath?: string;
-  onStickyPathChange?: (path: string) => void;
-  /** When set (sessions), Preview empty state shows a Wake up Eva button. */
+  path: string | undefined;
+  onPathChange: (path: string) => void;
   onStartSandbox?: () => void;
   isSandboxStarting?: boolean;
-  /**
-   * Session-only: submit compact display + rich agent prompt for a preview
-   * annotation. When absent, the select-element toggle is hidden.
-   */
-  onAnnotationSubmit?: (display: string, full: string) => Promise<void>;
-  /**
-   * Session-only, set while this pane is the visible preview: lets it float
-   * into the mini-player when the user leaves the sessions area or pops it out.
-   */
-  miniPlayer?: {
-    sessionId: Id<"sessions">;
-    returnTo: string;
-    title: string;
-  };
-  /** Idle pause on: Eva wake link for "Open in new tab" (see PreviewNavBar). */
+  annotation?: PreviewAnnotationTarget;
+  miniPlayer?: Omit<PreviewMiniPlayerSource, "sandboxId">;
   externalHrefForPath?: (path: string) => string;
 }
 
@@ -106,41 +106,66 @@ export function WebPreviewPanel({
   portOptions,
   pathStorageKey,
   toolCallParentId,
-  stickyPath,
-  onStickyPathChange,
+  path,
+  onPathChange,
   onStartSandbox,
   isSandboxStarting = false,
-  onAnnotationSubmit,
+  annotation,
   miniPlayer,
   externalHrefForPath,
 }: WebPreviewPanelProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [annotationMode, setAnnotationMode] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const comments =
+    useQuery(
+      api.previewComments.list,
+      isActive && annotation?.chatId ? { chatId: annotation.chatId } : "skip",
+    ) ?? [];
+  const [linkedMessageId, setLinkedMessageId] = useQueryState(
+    MESSAGE_LINK_PARAM,
+    messageLinkParser,
+  );
   const [sketchMode, setSketchMode] = useState(false);
-  // Sketch hands its image to a composer through this context; without one
-  // there is nowhere for it to go.
   const canSketch = usePendingPreviewSnapshots() !== undefined;
-  // The mini-player is a desktop affordance: on a phone there is no "beside".
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const floating = usePreviewMiniPlayer();
   const isFloating = floating?.entryKey === pathStorageKey;
+  const popOutEnabled = usePopOutPreview();
   const miniPlayerSource =
-    miniPlayer !== undefined && isDesktop && sandboxId !== undefined
+    popOutEnabled &&
+    miniPlayer !== undefined &&
+    isDesktop &&
+    sandboxId !== undefined
       ? { ...miniPlayer, sandboxId }
       : undefined;
-  // The live iframe lives in the global PreviewIframeHost (fixed overlay),
-  // so it survives route changes. Nav bar / annotation consumers get the
-  // element via this subscription instead of an in-tree ref.
   const iframeElement = usePreviewIframeElement(pathStorageKey);
+  const screenshot = usePreviewScreenshot(iframeElement);
+  usePreviewToolbarBridge({
+    iframeElement,
+    state: {
+      selectEnabled: annotation !== undefined,
+      commentsEnabled: annotation !== undefined,
+      commentsActive: commentsOpen,
+      commentCount: comments.filter((comment) => !isResolved(comment)).length,
+      sketchEnabled: canSketch,
+      sketchActive: sketchMode,
+    },
+    actions: {
+      select: () => setAnnotationMode(!annotationMode),
+      comments: () => setCommentsOpen(!commentsOpen),
+      sketch: () => {
+        setSketchMode(!sketchMode);
+        setAnnotationMode(false);
+      },
+      screenshot: screenshot.capture,
+    },
+  });
   const fullscreenElement = useFullscreenElement();
   const [fullscreenRequested, setFullscreenRequested] = useState(false);
-  // Esc exits fullscreen without going through our toggle — resync in render.
   if (fullscreenRequested && fullscreenElement === null) {
     setFullscreenRequested(false);
   }
-  // `containerRef.requestFullscreen` would blank the preview: fixed-position
-  // elements outside the fullscreen element (the host overlay) are not
-  // rendered. Fullscreen the document instead and fake-expand this panel.
   const isFullscreen =
     fullscreenRequested && fullscreenElement === document.documentElement;
   const toggleFullscreen = () => {
@@ -152,10 +177,6 @@ export function WebPreviewPanel({
     void document.documentElement.requestFullscreen();
     setFullscreenRequested(true);
   };
-  const [localPath, setLocalPath] = useSessionStorage(pathStorageKey, "/", {
-    serializer: (value) => value,
-    deserializer: (value) => normalizePreviewPath(value),
-  });
   const viewportStorageKey = `${pathStorageKey}:viewport`;
   const [viewport, setViewport] = useSessionStorage<PreviewViewport>(
     viewportStorageKey,
@@ -190,35 +211,47 @@ export function WebPreviewPanel({
     contain,
     containSize,
   );
-  const previewPath = normalizePreviewPath(stickyPath ?? localPath);
+  usePublishPreviewViewport(
+    isActive && framedViewport.mode !== "fill"
+      ? {
+          width: framedViewport.width,
+          height: framedViewport.height,
+          label:
+            framedViewport.mode === "preset"
+              ? findPreviewViewportPreset(framedViewport.id)?.label
+              : undefined,
+        }
+      : null,
+  );
+  const pathLoaded = path !== undefined;
+  const previewPath = normalizePreviewPath(path ?? "/");
 
-  // iframeSrc is recomputed only at remount points (previewInfo change,
-  // storage-key change, or iframeKey bump from a refresh). previewPath is
-  // intentionally NOT part of the key so the src stays stable while the user
-  // navigates inside the iframe — otherwise we'd fight the iframe with
-  // declarative src updates. Render-phase state adjustment, not useMemo.
-  const srcKey = `${previewInfo?.url ?? ""}|${pathStorageKey}|${iframeKey}`;
+  const srcKey = `${previewInfo?.url ?? ""}|${pathStorageKey}|${iframeKey}|${pathLoaded}`;
+  const buildSrc = () =>
+    previewInfo && pathLoaded
+      ? buildUrlWithPath(previewInfo.url, previewPath)
+      : undefined;
   const [srcState, setSrcState] = useState<{
     key: string;
     src: string | undefined;
-  }>(() => ({
-    key: srcKey,
-    src: previewInfo
-      ? buildUrlWithPath(previewInfo.url, previewPath)
-      : undefined,
-  }));
+  }>(() => ({ key: srcKey, src: buildSrc() }));
   let iframeSrc = srcState.src;
   if (srcState.key !== srcKey) {
-    iframeSrc = previewInfo
-      ? buildUrlWithPath(previewInfo.url, previewPath)
-      : undefined;
+    iframeSrc = buildSrc();
     setSrcState({ key: srcKey, src: iframeSrc });
   }
 
-  function handlePathChange(path: string) {
-    const next = normalizePreviewPath(path);
-    setLocalPath(next);
-    onStickyPathChange?.(next);
+  function handlePathChange(next: string) {
+    onPathChange(normalizePreviewPath(next));
+  }
+
+  function viewInChat(messageId: Id<"messages">) {
+    if (isFullscreen) toggleFullscreen();
+    if (linkedMessageId === messageId) {
+      void setLinkedMessageId(null).then(() => setLinkedMessageId(messageId));
+      return;
+    }
+    void setLinkedMessageId(messageId);
   }
 
   if (!isActive || !sandboxId) {
@@ -256,8 +289,6 @@ export function WebPreviewPanel({
     applyFraming(togglePreviewContain({ viewport, contain, containSize }));
   }
 
-  // Manual pop-out: the pane hands its anchor to the mini-player and shows a
-  // placeholder until the preview comes back (one anchor per hosted iframe).
   const popOut =
     miniPlayerSource !== undefined && iframeSrc !== undefined
       ? {
@@ -318,24 +349,6 @@ export function WebPreviewPanel({
         onToggleDevice={handleToggleDevice}
         contain={contain}
         onToggleContain={handleToggleContain}
-        annotationMode={annotationMode}
-        onAnnotationModeChange={(active) => {
-          setAnnotationMode(active);
-          if (active) setSketchMode(false);
-        }}
-        showAnnotationToggle={Boolean(onAnnotationSubmit)}
-        sketch={
-          canSketch
-            ? {
-                active: sketchMode,
-                onToggle: () => {
-                  setSketchMode(!sketchMode);
-                  // One tool at a time: both read pointer input on the page.
-                  setAnnotationMode(false);
-                },
-              }
-            : undefined
-        }
         popOut={popOut}
       />
       <PreviewToolCallExecutor
@@ -412,11 +425,20 @@ export function WebPreviewPanel({
               onClose={() => setSketchMode(false)}
             />
           ) : null}
-          {onAnnotationSubmit ? (
+          {annotation ? (
             <PreviewAnnotationLayer
               mode={annotationMode}
               onModeChange={setAnnotationMode}
-              onSubmit={onAnnotationSubmit}
+              onSubmit={annotation.submit}
+            />
+          ) : null}
+          {annotation && commentsOpen && !sketchMode && !isFloating ? (
+            <PreviewCommentsDrawer
+              iframeElement={iframeElement}
+              comments={comments}
+              previewPath={previewPath}
+              onViewInChat={viewInChat}
+              onClose={() => setCommentsOpen(false)}
             />
           ) : null}
         </div>

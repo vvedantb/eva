@@ -3,9 +3,11 @@ import type { JsonObject, JsonValue } from "../types.js";
 import {
   beginTurnOwnership,
   endTurnOwnership,
+  getCurrentTurnLease,
   getTurnOwnership,
   type TurnLeaseIdentity,
 } from "../runtime/turnLease.js";
+import { log } from "../utils.js";
 import { readTurnLeaseIdentity } from "./claimPendingTurnParse.js";
 import {
   beginTurnCheckpoint,
@@ -74,7 +76,7 @@ export function finishClaimedTurn(): void {
   resetTurnCheckpoint();
 }
 
-/** Test-only lifecycle view; carries no provider or prompt data. */
+/** Whether a claim (not a synthetic or boot turn) holds the ownership slot. */
 export function claimedTurnLifecycleStatus(): "idle" | "active" {
   const ownership = getTurnOwnership();
   return ownership.status === "owned" && ownership.owner === "claim"
@@ -82,30 +84,47 @@ export function claimedTurnLifecycleStatus(): "idle" | "active" {
     : "idle";
 }
 
-/**
- * Whether a just-claimed prompt should be parked for the run loop instead of
- * discarded. New daemons pass acceptTurn=false until idle, so claimPendingTurn
- * leaves pendingTurn intact and this park path should not see a follow-up.
- * Old sandboxes still acquire the 2-minute running lease on every claim, so
- * discard is only safe for a same-turn restage of the prompt already in flight.
- *
- * A follow-up send during post-completion bookkeeping is a different turn:
- * finishClaimedTurn has already dropped the old lease, the supervisor is still
- * "finalizing", and discarding leaves the new lease with nobody heartbeating
- * it. That is the session-65 stall (exactly 2 minutes, generation 1, no
- * result log).
- */
-export function shouldParkClaimedTurn(input: {
+function shouldParkClaimedTurn(input: {
   hasActiveRealTurn: boolean;
   isCancellationInFlight: boolean;
-  isFinalizing: boolean;
   currentLeaseTurnId: string | null;
   claimedLeaseTurnId: string | null;
 }): boolean {
   if (!input.hasActiveRealTurn || input.isCancellationInFlight) return true;
-  if (input.isFinalizing) return true;
   return (
     input.claimedLeaseTurnId !== null &&
     input.claimedLeaseTurnId !== input.currentLeaseTurnId
   );
+}
+
+/**
+ * Routes a just-claimed turn for every persistent daemon. claimPendingTurn
+ * already cleared the staged prompt server-side, so any branch that neither
+ * parks nor starts the claim loses that prompt. A cancel response can carry
+ * the next queued prompt, and a follow-up send is a different turn: both park.
+ * Only a same-turn restage of the prompt already running is discarded, because
+ * parking it replays the same prompt twice once the turn ends.
+ */
+export function routeClaimedTurn(input: {
+  turn: ClaimedTurn;
+  hasActiveRealTurn: boolean;
+  isCancellationInFlight: boolean;
+  park: () => boolean;
+  logPrefix: string;
+}): "parked" | "duplicate" | "discarded" {
+  const shouldPark = shouldParkClaimedTurn({
+    hasActiveRealTurn: input.hasActiveRealTurn,
+    isCancellationInFlight: input.isCancellationInFlight,
+    currentLeaseTurnId: getCurrentTurnLease()?.turnId ?? null,
+    claimedLeaseTurnId: input.turn.turnLease.turnId,
+  });
+  if (!shouldPark) {
+    log(
+      `${input.logPrefix}: claim discarded while real turn active (prompt lost; pendingTurn was already cleared)`,
+    );
+    return "discarded";
+  }
+  if (input.park()) return "parked";
+  log(`${input.logPrefix}: duplicate claimed turn ignored`);
+  return "duplicate";
 }

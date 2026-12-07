@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "bun:test";
 import { opencodeParseLine } from "../providers/opencode.js";
 import {
   createPartEmitState,
@@ -13,6 +13,7 @@ import type {
   OpencodeAssistantMessage,
   OpencodeClientLike,
   OpencodeEvent,
+  OpencodeMcpLocalConfig,
   OpencodeMcpRemoteConfig,
   OpencodePart,
 } from "../providers/opencodeSdkTypes.js";
@@ -47,8 +48,6 @@ test("splitOpencodeModel splits provider from model id", () => {
     providerID: "openai",
     modelID: "gpt-5.4",
   });
-  // Model ids may contain further dashes but never a second slash in practice;
-  // split on the first so the remainder stays intact.
   expect(splitOpencodeModel("openai/gpt-5.3-codex")).toEqual({
     providerID: "openai",
     modelID: "gpt-5.3-codex",
@@ -83,7 +82,6 @@ test("text parts forward only the delta of a cumulative update", () => {
     opencodePartToCliLine(textPart("p1", "Hello world"), state),
   );
   expect(second.part).toMatchObject({ text: "lo world" });
-  // A repeat with no new characters produces nothing.
   expect(
     opencodePartToCliLine(textPart("p1", "Hello world"), state),
   ).toBeNull();
@@ -124,7 +122,6 @@ test("tool parts emit once per status transition", () => {
   expect(
     opencodePartToCliLine(toolPart("t1", "pending"), state),
   ).not.toBeNull();
-  // Same status re-sent on every mutation of the part — must not duplicate.
   expect(opencodePartToCliLine(toolPart("t1", "pending"), state)).toBeNull();
   const running = parseLine(
     opencodePartToCliLine(toolPart("t1", "running"), state),
@@ -170,8 +167,6 @@ test("translated tool lines drive the existing canonical parser", () => {
     parseLine(opencodePartToCliLine(completed, state)),
   );
   expect(done).toHaveLength(1);
-  // The push and its completion share a tracking id, so the UI step resolves
-  // rather than stranding an active row.
   expect(done[0]).toMatchObject({ kind: "complete_tool", trackingId: "t9" });
   expect(pushed[0]).toMatchObject({ trackingId: "t9" });
 });
@@ -280,14 +275,26 @@ test("opencodeErrorMessage prefers the server message, then the error name", () 
 
 function mcpClientStub(known: Record<string, { status: string } | undefined>): {
   client: Pick<OpencodeClientLike, "mcp">;
-  added: Array<{ name: string; config: OpencodeMcpRemoteConfig }>;
+  added: Array<{
+    name: string;
+    config: OpencodeMcpRemoteConfig | OpencodeMcpLocalConfig;
+  }>;
+  calls: { status: number };
 } {
-  const added: Array<{ name: string; config: OpencodeMcpRemoteConfig }> = [];
+  const added: Array<{
+    name: string;
+    config: OpencodeMcpRemoteConfig | OpencodeMcpLocalConfig;
+  }> = [];
+  const calls = { status: 0 };
   return {
     added,
+    calls,
     client: {
       mcp: {
-        status: () => Promise.resolve({ data: known }),
+        status: () => {
+          calls.status += 1;
+          return Promise.resolve({ data: known });
+        },
         add: (options) => {
           added.push(options.body);
           return Promise.resolve({
@@ -323,6 +330,51 @@ test("ensureEvaMcpServers registers the eva server on the live opencode server",
   ]);
 });
 
+test("ensureEvaMcpServers registers a repo stdio server as a local command", async () => {
+  const { client, added } = mcpClientStub({});
+
+  await ensureEvaMcpServers(client, {
+    "figma-dev": {
+      type: "stdio",
+      command: "npx",
+      args: ["-y", "figma-developer-mcp"],
+      env: { FIGMA_API_KEY: "f-1" },
+    },
+  });
+
+  expect(added).toEqual([
+    {
+      name: "figma-dev",
+      config: {
+        type: "local",
+        command: ["npx", "-y", "figma-developer-mcp"],
+        environment: { FIGMA_API_KEY: "f-1" },
+        enabled: true,
+      },
+    },
+  ]);
+});
+
+test("ensureEvaMcpServers registers a repo SSE server as remote", async () => {
+  const { client, added } = mcpClientStub({});
+
+  await ensureEvaMcpServers(client, {
+    events: { type: "sse", url: "https://example.com/sse", headers: {} },
+  });
+
+  expect(added).toEqual([
+    {
+      name: "events",
+      config: {
+        type: "remote",
+        url: "https://example.com/sse",
+        headers: {},
+        enabled: true,
+      },
+    },
+  ]);
+});
+
 test("ensureEvaMcpServers skips servers the opencode server already knows", async () => {
   const registered = mcpClientStub({ eva: { status: "connected" } });
   await ensureEvaMcpServers(registered.client, {
@@ -334,8 +386,8 @@ test("ensureEvaMcpServers skips servers the opencode server already knows", asyn
   });
   expect(registered.added).toEqual([]);
 
-  // No MCP token in the environment means no status probe and no registration.
   const unconfigured = mcpClientStub({});
   await ensureEvaMcpServers(unconfigured.client, {});
+  expect(unconfigured.calls.status).toBe(0);
   expect(unconfigured.added).toEqual([]);
 });

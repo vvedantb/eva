@@ -1,6 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { AutomationTrigger } from "../_automationEvents/events";
 import {
+  ALERT_TO_TASK_PROMPT,
   CI_AUTOFIX_PROMPT,
   ISSUE_TO_TASK_PROMPT,
   REVIEW_RESPONDER_PROMPT,
@@ -20,31 +21,14 @@ import { THERMO_NUCLEAR_CODE_REVIEW_PROMPT } from "./prompts/thermoNuclearCodeRe
  * the user's to change, like any other automation.
  */
 export interface SystemAutomationDefinition {
-  /** Stable identifier stored on the install row as `systemKey`. */
   key: string;
   title: string;
-  /**
-   * One line for the Hub card, which line-clamps to two. Separate from the
-   * prompt so prompts can open with instructions rather than a description.
-   */
   blurb: string;
-  /** Prompt the agent runs each time. */
   description: string;
-  /**
-   * Standard 5-field cron expression in UTC, seeded onto new installs. Empty
-   * for event-triggered entries.
-   */
   defaultCronSchedule: string;
-  /** Cron or repo event. For an event, `label` is the only install-owned part. */
   trigger: AutomationTrigger;
-  /**
-   * What firing does: start an agent run, post the event into the chat that
-   * owns the PR, or create a quick task (see `_automationEvents/flush.ts`).
-   */
   action: AutomationAction;
-  /** Report-only runs never push a branch or open a PR. */
   readOnly: boolean;
-  /** Whether the run parses actionable findings that can become tasks. */
   actionsEnabled: boolean;
 }
 
@@ -144,7 +128,7 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     defaultCronSchedule: "",
     readOnly: false,
     actionsEnabled: false,
-    trigger: { kind: "event", event: "ci_failed" },
+    trigger: { kind: "event", events: ["ci_failed"] },
     action: "route_to_pr_chat",
   },
   {
@@ -156,7 +140,7 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     defaultCronSchedule: "",
     readOnly: false,
     actionsEnabled: false,
-    trigger: { kind: "event", event: "pr_feedback" },
+    trigger: { kind: "event", events: ["pr_feedback"] },
     action: "route_to_pr_chat",
   },
   {
@@ -168,7 +152,19 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     defaultCronSchedule: "",
     readOnly: false,
     actionsEnabled: false,
-    trigger: { kind: "event", event: "issue_labeled" },
+    trigger: { kind: "event", events: ["issue_labeled"] },
+    action: "create_task",
+  },
+  {
+    key: "axiom-alert-to-task",
+    title: "Axiom alerts to tasks",
+    blurb:
+      "When an Axiom monitor alerts, creates a quick task to find and fix the cause. One task per monitor per hour.",
+    description: ALERT_TO_TASK_PROMPT,
+    defaultCronSchedule: "",
+    readOnly: false,
+    actionsEnabled: false,
+    trigger: { kind: "event", events: ["production_alert"] },
     action: "create_task",
   },
   {

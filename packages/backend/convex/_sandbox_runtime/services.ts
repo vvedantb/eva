@@ -8,14 +8,20 @@ import type { DataModel, Id } from "../_generated/dataModel";
 import type { SandboxHandle } from "../_sandbox/provider";
 import { desktopStreamerValidator } from "../_sandbox/desktopStreamer";
 import { internal } from "../_generated/api";
-import { execHandle, getSandboxHandle, workspaceDirShell } from "./helpers";
+import {
+  execHandle,
+  getSandboxHandle,
+  LEGACY_WORKSPACE_DIR,
+  WORKSPACE_DIR,
+  workspaceDirShell,
+} from "./helpers";
 import { WORKSPACE_ROOT } from "./workspaceLayout";
 import { launchChrome, startDesktopWithChrome } from "./desktop";
 import { VERCEL_EDITOR_INTERNAL_PORT } from "./previewProxy";
 import { assertActionSandboxAccess } from "../functions";
 import { buildHttpReadyProbeCommand } from "./httpReadyProbe";
-// Aliased: this module's public action is also called writeSandboxFile.
 import { writeSandboxFile as writeFileToSandbox } from "./sandboxFiles";
+import { errorMessage } from "@vvedantb/server";
 
 /** Starts or stops a code-server instance inside a sandbox. */
 export const toggleCodeServer = action({
@@ -42,9 +48,7 @@ export const toggleCodeServer = action({
     console.log(
       `[code-server] ${args.action} requested for sandbox ${args.sandboxId}`,
     );
-    // getSandboxHandle also validates the repo's Vercel credentials.
     const handle = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
-    // Listen internally so the auth proxy can own the exposed port.
     const listenPort = VERCEL_EDITOR_INTERNAL_PORT;
     const bindAddr = "127.0.0.1";
 
@@ -62,16 +66,12 @@ export const toggleCodeServer = action({
           };
         }
       } catch {
-        // Not running, proceed to start
       }
 
       console.log(
         `[code-server] Starting code-server on port ${listenPort}...`,
       );
       try {
-        // Multi-repo sessions create `/tmp/workspace` (linked clones plus a
-        // symlink to the primary); open that so every repo is in the editor
-        // tree. Single-repo sandboxes never have it and keep opening the repo.
         const hasWorkspaceRoot =
           (
             await execHandle(
@@ -81,7 +81,6 @@ export const toggleCodeServer = action({
             )
           ).trim() === "yes";
         const openDir = hasWorkspaceRoot ? WORKSPACE_ROOT : workspaceDirShell();
-        // Native detached exec — `… &` inside sync runCommand zombies on Vercel.
         await handle.execDetached(
           `code-server --port ${listenPort} --auth none --bind-addr ${bindAddr} ${openDir} > /tmp/code-server.log 2>&1`,
         );
@@ -116,7 +115,7 @@ export const toggleCodeServer = action({
         console.error(`[code-server] Failed to start. Logs:\n${logs}`);
         return { success: false, message: "Failed to start", logs };
       } catch (error) {
-        const errorMsg = error instanceof Error ? error.message : String(error);
+        const errorMsg = errorMessage(error);
         console.error(`[code-server] Error starting: ${errorMsg}`);
         let logs = "";
         try {
@@ -137,7 +136,7 @@ export const toggleCodeServer = action({
         console.log(`[code-server] Stopped`);
         return { success: true, message: "Stopped" };
       } catch (error) {
-        const errorMsg = error instanceof Error ? error.message : String(error);
+        const errorMsg = errorMessage(error);
         console.error(`[code-server] Error stopping: ${errorMsg}`);
         return { success: false, message: errorMsg };
       }
@@ -152,8 +151,6 @@ export const toggleDesktopServer = action({
     repoId: v.id("githubRepos"),
     action: v.union(v.literal("start"), v.literal("stop")),
   },
-  // `start` resolves to the streamer serving the desktop, so the panel loads
-  // the matching viewer; `stop` resolves to null.
   returns: v.union(desktopStreamerValidator, v.null()),
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
@@ -171,8 +168,6 @@ export const toggleDesktopServer = action({
     }
 
     if (args.action === "start") {
-      // Resolution comes from the VNC_RESOLUTION env var set at sandbox creation
-      // (see createSandbox in git.ts) — Xvfb starts at 1920x1080 natively.
       return await handle.desktop.start();
     }
     await handle.desktop.stop();
@@ -206,12 +201,7 @@ export const launchChromeInDesktop = action({
  */
 export const startDesktopForBrowserEntity = internalAction({
   args: {
-    entityKind: v.union(
-      v.literal("session"),
-      v.literal("task"),
-      v.literal("project"),
-    ),
-    entityId: v.string(),
+    sessionId: v.string(),
     clerkUserId: v.string(),
   },
   returns: v.object({
@@ -219,25 +209,17 @@ export const startDesktopForBrowserEntity = internalAction({
     message: v.string(),
   }),
   handler: async (ctx, args) => {
-    const entity =
-      args.entityKind === "session"
-        ? await ctx.runQuery(internal.sessions.getInternal, {
-            id: args.entityId,
-          })
-        : args.entityKind === "task"
-          ? await ctx.runQuery(internal.agentTasks.getInternalByStringId, {
-              id: args.entityId,
-            })
-          : await ctx.runQuery(internal.projects.getInternalByStringId, {
-              id: args.entityId,
-            });
+    const entity = await ctx.runQuery(internal.sessions.getForEntityInternal, {
+      entityKind: "session",
+      entityId: args.sessionId,
+    });
     if (!entity) {
-      return { ok: false, message: `${args.entityKind} not found.` };
+      return { ok: false, message: "session not found." };
     }
     if (!entity.repoId) {
       return {
         ok: false,
-        message: `No repo on this ${args.entityKind}.`,
+        message: "No repo on this session.",
       };
     }
 
@@ -255,7 +237,7 @@ export const startDesktopForBrowserEntity = internalAction({
     if (!hasAccess) {
       return {
         ok: false,
-        message: `Access denied for this ${args.entityKind}'s repo.`,
+        message: "Access denied for this session's repo.",
       };
     }
 
@@ -263,7 +245,8 @@ export const startDesktopForBrowserEntity = internalAction({
     if (!sandboxId) {
       return {
         ok: false,
-        message: `No sandbox on this ${args.entityKind}. Start the sandbox before using the shared browser.`,
+        message:
+          "No sandbox on this session. Start the sandbox before using the shared browser.",
       };
     }
 
@@ -287,14 +270,7 @@ export const startDesktopForBrowserEntity = internalAction({
   },
 });
 
-/** Cap on how many bytes the File Viewer will read from a single file. */
 const MAX_FILE_VIEWER_BYTES = 512 * 1024;
-/**
- * Cap on media bytes the File Viewer will base64 out of a sandbox. Base64
- * inflates by ~4/3, so 4 MB of file is ~5.5 MB of string over the exec
- * transport — inside Convex's function return limit, and cheap enough for the
- * browser to hold as a data URL.
- */
 const MAX_MEDIA_VIEWER_BYTES = 4 * 1024 * 1024;
 const NOT_FOUND_MARKER = "__EVA_NOT_FOUND__";
 const TOO_LARGE_MARKER = "__EVA_TOO_LARGE__";
@@ -319,7 +295,6 @@ export async function authorizedRunningHandle(
   if (!identity) throw new Error("Not authenticated");
 
   await assertActionSandboxAccess(ctx, repoId, sandboxId);
-  // File browsing/editing is a human interaction for the idle-pause sweep.
   await ctx.runMutation(internal._sandbox.activity.touchBySandbox, {
     sandboxId,
     source: "files",
@@ -352,6 +327,9 @@ export const readSandboxFile = action({
     v.object({ status: v.literal("binary") }),
   ),
   handler: async (ctx, args) => {
+    if (!isValidSandboxViewerPath(args.path)) {
+      return { status: "not_found" as const };
+    }
     const handle = await authorizedRunningHandle(
       ctx,
       args.repoId,
@@ -361,15 +339,10 @@ export const readSandboxFile = action({
       return { status: "not_running" as const };
     }
 
-    // `p` is single-quoted by shell-quote, so an arbitrary path cannot inject.
-    // Output: first line is the byte count (or the not-found marker), and the
-    // file bytes follow the first newline. The script always exits 0 so
-    // execHandle does not throw for a missing file.
-    const p = quote([args.path]);
     const script =
-      `p=${p}; ` +
-      `if [ ! -f "$p" ]; then echo ${NOT_FOUND_MARKER}; ` +
-      `else wc -c < "$p" | tr -d ' '; head -c ${MAX_FILE_VIEWER_BYTES} "$p"; fi`;
+      resolveViewerPathScript(args.path) +
+      `if [ ! -f "$c" ]; then echo ${NOT_FOUND_MARKER}; ` +
+      `else wc -c < "$c" | tr -d ' '; head -c ${MAX_FILE_VIEWER_BYTES} "$c"; fi`;
     const out = await execHandle(handle, script, 30);
 
     const newlineIndex = out.indexOf("\n");
@@ -401,8 +374,37 @@ export function isValidSandboxWritePath(path: string): boolean {
   if (!path.startsWith("/")) return false;
   if (path.includes(String.fromCharCode(0))) return false;
   if (path.endsWith("/")) return false;
-  // Catches `/../`, a leading `/..`, and a trailing `/..` in one pass.
   return !path.split("/").includes("..");
+}
+
+const VIEWER_ROOTS = [WORKSPACE_DIR, LEGACY_WORKSPACE_DIR, WORKSPACE_ROOT];
+
+const VIEWER_DENIED_NAMES = [".git", ".eva-env.sh", "git-credentials.env"];
+
+/**
+ * Whether the File Viewer may read or write `path`: a clean absolute path
+ * under a viewer root with no denied segment. A pre-check only — symlinks are
+ * resolved and re-checked in the sandbox by `resolveViewerPathScript`.
+ */
+export function isValidSandboxViewerPath(path: string): boolean {
+  if (!isValidSandboxWritePath(path)) return false;
+  if (path.split("/").some((part) => VIEWER_DENIED_NAMES.includes(part))) {
+    return false;
+  }
+  return VIEWER_ROOTS.some((root) => path.startsWith(`${root}/`));
+}
+
+function resolveViewerPathScript(path: string): string {
+  const roots = VIEWER_ROOTS.map((root) => `${root}/*`).join("|");
+  const denied = VIEWER_DENIED_NAMES.flatMap((name) => [
+    `*/${name}`,
+    `*/${name}/*`,
+  ]).join("|");
+  return (
+    `p=${quote([path])}; c=$(readlink -f -- "$p" 2>/dev/null); ` +
+    `case "$c" in ${roots}) ;; *) c= ;; esac; ` +
+    `case "$c" in ${denied}) c= ;; esac; `
+  );
 }
 
 /**
@@ -429,14 +431,10 @@ export const writeSandboxFile = action({
     v.object({ status: v.literal("too_large"), size: v.number() }),
   ),
   handler: async (ctx, args) => {
-    if (!isValidSandboxWritePath(args.path)) {
+    if (!isValidSandboxViewerPath(args.path)) {
       throw new Error("Invalid file path");
     }
 
-    // The viewer reads at most MAX_FILE_VIEWER_BYTES, so a truncated read must
-    // never be saved back over the whole file. Capping writes at the same size
-    // makes that impossible even when the client forgets to check `truncated`.
-    // Checked before touching the sandbox so an oversized body costs nothing.
     const size = new TextEncoder().encode(args.content).byteLength;
     if (size > MAX_FILE_VIEWER_BYTES) {
       return { status: "too_large" as const, size };
@@ -451,10 +449,13 @@ export const writeSandboxFile = action({
       return { status: "not_running" as const };
     }
 
-    // Goes through the provider's writeFile, never a shell command — see
-    // MAX_INLINE_EXEC_CONTENT_BYTES in sandboxFiles.ts for why content must
-    // never be interpolated into an exec argument.
-    await writeFileToSandbox(handle, args.path, args.content);
+    const probe = `${resolveViewerPathScript(args.path)}printf %s "$c"`;
+    const target = (await execHandle(handle, probe, 10)).trim();
+    if (!isValidSandboxViewerPath(target)) {
+      throw new Error("Invalid file path");
+    }
+
+    await writeFileToSandbox(handle, target, args.content);
     return { status: "ok" as const, size };
   },
 });
@@ -484,6 +485,9 @@ export const readSandboxMediaFile = action({
     v.object({ status: v.literal("too_large"), size: v.number() }),
   ),
   handler: async (ctx, args) => {
+    if (!isValidSandboxViewerPath(args.path)) {
+      return { status: "not_found" as const };
+    }
     const handle = await authorizedRunningHandle(
       ctx,
       args.repoId,
@@ -493,17 +497,12 @@ export const readSandboxMediaFile = action({
       return { status: "not_running" as const };
     }
 
-    // Same output contract as readSandboxFile: a marker or the byte count on
-    // the first line, payload after the first newline. `base64 | tr -d '\n'`
-    // rather than `base64 -w0` so this does not depend on GNU coreutils flags.
-    // The script always exits 0 so execHandle does not throw for a missing file.
-    const p = quote([args.path]);
     const script =
-      `p=${p}; ` +
-      `if [ ! -f "$p" ]; then echo ${NOT_FOUND_MARKER}; ` +
-      `else sz=$(wc -c < "$p" | tr -d ' '); ` +
+      resolveViewerPathScript(args.path) +
+      `if [ ! -f "$c" ]; then echo ${NOT_FOUND_MARKER}; ` +
+      `else sz=$(wc -c < "$c" | tr -d ' '); ` +
       `if [ "$sz" -gt ${MAX_MEDIA_VIEWER_BYTES} ]; then echo ${TOO_LARGE_MARKER}; echo "$sz"; ` +
-      `else echo "$sz"; base64 "$p" | tr -d '\\n'; fi; fi`;
+      `else echo "$sz"; base64 "$c" | tr -d '\\n'; fi; fi`;
     const out = await execHandle(handle, script, 30);
 
     const newlineIndex = out.indexOf("\n");
@@ -533,7 +532,6 @@ export const readSandboxMediaFile = action({
   },
 });
 
-/** Cap on entries returned to the Files tab tree. */
 const MAX_FILE_LIST_ENTRIES = 20_000;
 
 /**
@@ -549,12 +547,6 @@ export const listSandboxFiles = action({
   args: {
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),
-    /**
-     * Lists a linked repo's checkout instead of the primary (multi-repo
-     * sessions) — an absolute sandbox path, e.g. `/tmp/workspace/<name>`.
-     * Omitted (or the primary's own path) keeps the existing
-     * `workspaceDirShell()` resolution, including the legacy-sandbox fallback.
-     */
     rootPath: v.optional(v.string()),
   },
   returns: v.union(
@@ -576,8 +568,6 @@ export const listSandboxFiles = action({
       return { status: "not_running" as const };
     }
 
-    // Echo the resolved workspace root first so legacy `/workspace/repo`
-    // sandboxes build correct absolute `?file=` paths. Keep default exec cwd.
     const dir = args.rootPath ? quote([args.rootPath]) : workspaceDirShell();
     const script =
       `d=${dir}; ` +

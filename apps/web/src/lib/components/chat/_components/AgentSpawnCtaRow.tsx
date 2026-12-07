@@ -1,5 +1,4 @@
-import { cn } from "@eva/ui";
-import { CrossfadeIcon, tokenTransition } from "@vvedantb/ui";
+import { cn, CrossfadeIcon, tokenTransition } from "@vvedantb/ui";
 import { IconCheck, IconChevronRight, IconRobot } from "@tabler/icons-react";
 import { AnimatePresence, m } from "motion/react";
 import type { BackgroundAgentEntry } from "@eva/backend";
@@ -21,7 +20,6 @@ export interface AgentSpawnSummary {
   live: boolean;
 }
 
-/** Counts a roster into the flat shape the row renders. */
 function summariseSubagents(
   roster: ReadonlyArray<SubagentView>,
 ): AgentSpawnSummary {
@@ -89,7 +87,6 @@ export function AgentSpawnCtaRow({
   const lead = live
     ? `Kicked off ${count} subagent${plural}`
     : `Ran ${count} subagent${plural}`;
-  // One steady in-flight presentation: only settled states differentiate.
   const status = live
     ? working > 0
       ? `${working} working`
@@ -97,7 +94,6 @@ export function AgentSpawnCtaRow({
     : failed > 0
       ? `${failed} failed`
       : "completed";
-  // Eva has no `info` colour token, so a live batch borrows `primary`.
   const dotClass = live
     ? "bg-primary"
     : failed > 0
@@ -114,7 +110,7 @@ export function AgentSpawnCtaRow({
         <button
           type="button"
           onClick={onOpen}
-          className="motion-press mt-2 flex w-full items-center gap-2 rounded-surface border border-border bg-muted/30 px-2.5 py-1.5 text-left text-2sm hover:bg-accent/50 active:scale-[0.99]"
+          className="motion-press mt-2 flex w-full items-center gap-2 rounded-surface border border-border bg-surface-secondary/30 px-2.5 py-1.5 text-left text-2sm hover:bg-accent-soft/50 active:scale-[0.99]"
         >
           <span
             aria-hidden

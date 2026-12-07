@@ -1,17 +1,13 @@
-"use client";
-
 import { MultipleChoiceQuestion } from "@/lib/components/plan/MultipleChoiceQuestion";
-import type { ParsedQuestion } from "@/lib/components/chat/chatBodyUtils";
+import type { ParsedQuestion } from "@eva/shared/pendingQuestion";
+import { cn } from "@vvedantb/ui";
 
 interface ChatQuestionDockProps {
   questions: ParsedQuestion[];
   onAnswer: (answer: string) => Promise<void>;
-  /**
-   * Set for a blocking AskUserQuestion: the answer resumes the paused turn as a
-   * tool_result instead of being sent as a new chat message.
-   */
   onAnswerStructured?: (answers: Record<string, string>) => Promise<void>;
   isLoading: boolean;
+  pinned?: boolean;
 }
 
 /**
@@ -21,18 +17,32 @@ interface ChatQuestionDockProps {
  * with the conversation. Padding matches ChatComposer's outer wrapper so the
  * swap does not shift the pane; long option lists scroll inside the card rather
  * than pushing the conversation out of view.
+ *
+ * `pinned`: a coordinator's question (`pendingQuestions.getPinned`). Its turn
+ * already ended, so the composer stays open below the card and work goes on.
  */
 export function ChatQuestionDock({
   questions,
   onAnswer,
   onAnswerStructured,
   isLoading,
+  pinned = false,
 }: ChatQuestionDockProps) {
   return (
-    <div className="p-3 md:p-4 max-w-3xl mx-auto w-full">
-      <div className="max-h-[min(60dvh,34rem)] overflow-y-auto rounded-surface bg-card p-3">
+    <div
+      className={cn(
+        "p-3 md:p-4 max-w-3xl mx-auto w-full",
+        pinned && "pb-0 md:pb-0",
+      )}
+      data-chat-question-dock
+    >
+      <div
+        className={cn(
+          "overflow-y-auto rounded-surface bg-card p-3",
+          pinned ? "max-h-[min(40dvh,24rem)]" : "max-h-[min(60dvh,34rem)]",
+        )}
+      >
         <MultipleChoiceQuestion
-          // Reset selections when the agent moves on to a different question set.
           key={questions.map((question) => question.question).join("\u0000")}
           questions={questions}
           onAnswer={onAnswer}

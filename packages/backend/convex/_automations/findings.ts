@@ -1,19 +1,21 @@
+import { autoStartTaskRun } from "../_agentTasks/taskRunTurn";
 import { v } from "convex/values";
-import { startTaskRunWorkflow } from "../_taskWorkflow/startRun";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
-import { authMutation, hasRepoAccess } from "../functions";
+import { authMutation } from "../functions";
+import { loadRunWithAccess } from "./helpers";
 import { allocateNumId } from "../numId";
 import { ensureSubscribed } from "../taskSubscribers";
 import type { Doc, Id } from "../_generated/dataModel";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
-import { resolveTaskWorkflowBaseBranchForTask } from "../_taskWorkflow/resolveBaseBranch";
-import { resolveCredentialSourceLabel } from "../_userProviderAccounts/credentialSource";
-import { normalizeAIModel } from "../validators";
+import { createTaskRunSummary } from "../_agentTasks/runSummary";
 import {
-  createTaskRunSummary,
-  setTaskLastRunStartedAt,
-} from "../_agentTasks/runSummary";
+  chatSeedFields,
+  ensureNewTaskSession,
+  ensureWorkSession,
+} from "../_sessions/ownedSession";
+import { normalizeAIModel } from "../validators";
+import { storedComposerTraits } from "../_shared/composerTraits";
 
 /**
  * Inserts a `todo` quick task on the automation's repo, as the automation's
@@ -41,10 +43,22 @@ export async function insertAutomationTask(
     updatedAt: now,
     createdBy: userId,
     baseBranch: repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH,
-    model: automation.model ?? repo.defaultModel,
     numId,
   });
   await createTaskRunSummary(ctx, taskId, automation.repoId);
+  const task = automation.model !== undefined ? await ctx.db.get(taskId) : null;
+  if (task && automation.model !== undefined) {
+    await ensureWorkSession(
+      ctx,
+      { kind: "task", task },
+      chatSeedFields({
+        model: normalizeAIModel(automation.model),
+        traits: storedComposerTraits(null),
+      }),
+    );
+  } else {
+    await ensureNewTaskSession(ctx, taskId);
+  }
   await ensureSubscribed(ctx, taskId, userId);
   await ctx.scheduler.runAfter(0, internal.textGen.generateTaskTags, {
     taskId,
@@ -64,15 +78,12 @@ export const createTasksFromFindings = authMutation({
   },
   returns: v.array(v.id("agentTasks")),
   handler: async (ctx, args) => {
-    const run = await ctx.db.get(args.runId);
-    if (!run) throw new Error("Run not found");
+    const { run, automation } = await loadRunWithAccess(
+      ctx.db,
+      ctx.userId,
+      args.runId,
+    );
     if (!run.findings) throw new Error("Run has no findings");
-
-    const automation = await ctx.db.get(run.automationId);
-    if (!automation) throw new Error("Automation not found");
-    if (!(await hasRepoAccess(ctx.db, automation.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
 
     const repo = await ctx.db.get(automation.repoId);
     if (!repo) throw new Error("Repo not found");
@@ -120,7 +131,7 @@ export const createTasksFromFindings = authMutation({
   },
 });
 
-/** Creates a run and starts the task execution workflow for an auto-run automation finding. */
+/** Runs the task an auto-run automation finding created, unless it is running already. */
 export const autoStartTask = internalMutation({
   args: {
     taskId: v.id("agentTasks"),
@@ -128,76 +139,7 @@ export const autoStartTask = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.taskId);
-    if (!task) throw new Error("Task not found");
-    if (!task.repoId) throw new Error("Task has no repository");
-
-    const repo = await ctx.db.get(task.repoId);
-    if (!repo) throw new Error("Repository not found");
-
-    const existingRuns = await ctx.db
-      .query("agentRuns")
-      .withIndex("by_task", (q) => q.eq("taskId", args.taskId))
-      .collect();
-    if (
-      existingRuns.some((r) => r.status === "queued" || r.status === "running")
-    ) {
-      return null;
-    }
-
-    const startedAt = Date.now();
-    const runId = await ctx.db.insert("agentRuns", {
-      taskId: args.taskId,
-      status: "queued",
-      logs: [],
-      startedAt,
-      credentialSourceLabel: await resolveCredentialSourceLabel(
-        ctx.db,
-        task.providerAccountId,
-        task.createdBy,
-      ),
-      model: normalizeAIModel(task.model),
-    });
-    await setTaskLastRunStartedAt(ctx, args.taskId, task.repoId, startedAt);
-
-    await ctx.db.patch(args.taskId, {
-      status: "in_progress",
-      updatedAt: Date.now(),
-    });
-
-    try {
-      await startTaskRunWorkflow(ctx, {
-        runId,
-        taskId: args.taskId,
-        repoId: task.repoId,
-        installationId: repo.installationId,
-        baseBranch: await resolveTaskWorkflowBaseBranchForTask(
-          ctx.db,
-          task,
-          repo,
-        ),
-        isFirstTaskOnBranch: true,
-        model: task.model ?? repo.defaultModel,
-        providerAccountId: task.providerAccountId,
-        credentialOwnerUserId: task.createdBy,
-        userId: args.userId,
-      });
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Failed to start workflow";
-      await ctx.db.patch(runId, {
-        status: "error",
-        error: message,
-        finishedAt: Date.now(),
-        exitReason: "workflow_start_failed",
-      });
-      await ctx.db.patch(args.taskId, {
-        status: "todo",
-        activeWorkflowId: undefined,
-        updatedAt: Date.now(),
-      });
-    }
-
+    await autoStartTaskRun(ctx, args.taskId, args.userId);
     return null;
   },
 });

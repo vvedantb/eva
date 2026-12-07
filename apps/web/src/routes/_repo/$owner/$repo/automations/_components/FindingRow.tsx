@@ -1,17 +1,15 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Checkbox,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
   CrossfadeIcon,
-  MarqueeOnHover,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import {
   IconChevronDown,
   IconChevronRight,
@@ -65,7 +63,7 @@ export function FindingRow({
     <Collapsible
       open={expanded}
       onOpenChange={setExpanded}
-      className={cn("rounded-surface bg-muted/40 overflow-hidden")}
+      className={cn("rounded-surface bg-surface-secondary/40 overflow-hidden")}
     >
       <div className="group flex items-center gap-3 px-3 py-2.5">
         <Checkbox
@@ -114,7 +112,6 @@ export function FindingRow({
           </a>
         )}
       </div>
-      {/* Outside the trigger: an anchor inside a button is invalid markup. */}
       {duplicateNumId !== undefined && (
         <p className="pb-2 pl-10 pr-3 text-xs text-muted-foreground">
           Looks like task{" "}
@@ -139,7 +136,7 @@ export function FindingRow({
               {finding.filePaths.map((fp) => (
                 <span
                   key={fp}
-                  className="inline-block max-sm:max-w-full max-sm:break-all rounded bg-muted px-1.5 py-0.5 text-xs font-mono"
+                  className="inline-block max-sm:max-w-full max-sm:break-all rounded bg-surface-secondary px-1.5 py-0.5 text-xs font-mono"
                 >
                   {fp}
                 </span>

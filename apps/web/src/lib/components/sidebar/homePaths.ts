@@ -1,11 +1,3 @@
-/**
- * Global routes that render the home sidebar (Codebases / Teams / Artifacts /
- * What's New / Feedback). `/changelog` is the old What's New path, kept so its redirect
- * keeps the same chrome instead of flashing the bare layout.
- *
- * Shared by `Sidebar` (which renders the panel) and the `/_global` layout
- * (which reserves the matching left padding), so the two cannot drift.
- */
 const HOME_ROOTS = [
   "/home",
   "/teams",

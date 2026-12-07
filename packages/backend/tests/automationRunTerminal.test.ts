@@ -1,17 +1,10 @@
 import { convexTest } from "convex-test";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import type { Doc } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
+import { modules } from "./_helpers/convexModules";
 
-/**
- * An automation run's success / error / cancelled is final. A workflow that
- * finishes after the user pressed Cancel used to flip the run to success and
- * send the success email; Cancel also left the ephemeral sandbox running
- * because a cancelled workflow never reaches its `finally`.
- */
-
-const modules = import.meta.glob("../convex/**/*.ts");
 const TIMEOUT_MS = 30_000;
 const OWNER = "clerk|automation-owner";
 
@@ -78,7 +71,9 @@ describe("automation run terminal states", () => {
         status: "success",
         resultSummary: "done",
       });
-      expect((await f.read())?.status).toBe("cancelled");
+      const run = await f.read();
+      expect(run?.status).toBe("cancelled");
+      expect(run?.email).toBeUndefined();
       expect(await f.scheduled()).not.toContain(
         "automationEmail:sendAutomationEmail",
       );
@@ -98,6 +93,44 @@ describe("automation run terminal states", () => {
   );
 
   test(
+    "a late event settle keeps the cancel but advances the cursor",
+    async () => {
+      const f = await runWithStatus("cancelled");
+      await f.t.mutation(internal._automationEvents.dispatch.settleEventRun, {
+        runId: f.runId,
+        status: "success",
+        message: "Fixed CI",
+        eventCursor: 42,
+      });
+      const run = await f.read();
+      expect(run?.status).toBe("cancelled");
+      expect(run?.resultSummary).toBeUndefined();
+      expect(run?.finishedAt).toBeUndefined();
+      expect(run?.eventCursor).toBe(42);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "an event settle on a running run records the outcome",
+    async () => {
+      const f = await runWithStatus("running");
+      await f.t.mutation(internal._automationEvents.dispatch.settleEventRun, {
+        runId: f.runId,
+        status: "error",
+        message: "CI still red",
+        eventCursor: 7,
+      });
+      const run = await f.read();
+      expect(run?.status).toBe("error");
+      expect(run?.error).toBe("CI still red");
+      expect(run?.finishedAt).toBeDefined();
+      expect(run?.eventCursor).toBe(7);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "cancel on a finished run changes nothing",
     async () => {
       const f = await runWithStatus("success");
@@ -105,6 +138,43 @@ describe("automation run terminal states", () => {
       const run = await f.read();
       expect(run?.status).toBe("success");
       expect(run?.finishedAt).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a late event-run settle keeps the cancel but still advances the cursor",
+    async () => {
+      const f = await runWithStatus("cancelled");
+      await f.t.mutation(internal._automationEvents.dispatch.settleEventRun, {
+        runId: f.runId,
+        status: "success",
+        message: "Sent 2 review comments",
+        eventCursor: 42,
+      });
+      const run = await f.read();
+      expect(run?.status).toBe("cancelled");
+      expect(run?.resultSummary).toBeUndefined();
+      expect(run?.eventCursor).toBe(42);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a live event run settles with its status, message and cursor",
+    async () => {
+      const f = await runWithStatus("running");
+      await f.t.mutation(internal._automationEvents.dispatch.settleEventRun, {
+        runId: f.runId,
+        status: "error",
+        message: "PR is closed",
+        eventCursor: 7,
+      });
+      const run = await f.read();
+      expect(run?.status).toBe("error");
+      expect(run?.error).toBe("PR is closed");
+      expect(run?.eventCursor).toBe(7);
+      expect(run?.finishedAt).toBeTypeOf("number");
     },
     TIMEOUT_MS,
   );

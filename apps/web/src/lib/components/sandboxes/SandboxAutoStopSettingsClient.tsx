@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import {
@@ -24,7 +22,6 @@ const IDLE_PAUSE_MODES: ReadonlyArray<{
   label: string;
 }> = [
   { value: "off", label: "Off" },
-  { value: "dry-run", label: "Dry run" },
   { value: "on", label: "On" },
 ];
 
@@ -38,8 +35,7 @@ function isIdlePauseMode(value: string): value is SandboxIdlePauseMode {
  * - Daily auto-stop: the entered time is interpreted in the browser's timezone
  *   (captured on save) and a backend cron stops every running sandbox then.
  * - Idle pause: a 5-minute cron pauses any sandbox whose agent has finished and
- *   that nobody has touched for the configured grace. "Dry run" only logs what
- *   it would pause, so the rule can be watched before it acts.
+ *   that nobody has touched for the configured grace.
  *
  * Both bind directly to their Convex query with an optimistic update — no
  * local form state.
@@ -100,7 +96,6 @@ export function SandboxAutoStopSettingsClient() {
       "sandbox-idle-pause",
     );
 
-  /** Minutes inputs save on change; an empty or sub-1 value is left alone. */
   const minutesFromInput = (value: string): number | null => {
     const parsed = Number.parseInt(value, 10);
     return Number.isFinite(parsed) && parsed >= 1 ? parsed : null;
@@ -110,12 +105,10 @@ export function SandboxAutoStopSettingsClient() {
     <SettingsPage title="Sandboxes">
       <SettingsSection
         title="Idle pause"
-        description="Pause sandboxes nobody is using. Opening a sandbox tab, sending a message or visiting a preview link wakes them again."
         bodyVariant="list"
       >
         <SettingsToggleRow
           title="Mode"
-          description="Dry run only logs which sandboxes would pause."
           action={
             <Tabs
               value={idlePause.mode}
@@ -146,7 +139,6 @@ export function SandboxAutoStopSettingsClient() {
             >
               <SettingsField
                 label="Pause after the agent finishes"
-                description="Minutes a sandbox stays up once the last agent turn ends."
               >
                 <Input
                   type="number"
@@ -165,7 +157,6 @@ export function SandboxAutoStopSettingsClient() {
               </SettingsField>
               <SettingsField
                 label="Pause after the last interaction"
-                description="Minutes since someone last sent a message, opened a sandbox tab or loaded the preview. Whichever grace ends later wins."
               >
                 <Input
                   type="number"
@@ -188,12 +179,10 @@ export function SandboxAutoStopSettingsClient() {
       </SettingsSection>
       <SettingsSection
         title="Daily auto-stop"
-        description="Stop running sandboxes every day."
         bodyVariant="list"
       >
         <SettingsToggleRow
           title="Enabled"
-          description="Applies to all sandboxes across the app."
           action={
             <Switch
               checked={settings.enabled}
@@ -220,7 +209,7 @@ export function SandboxAutoStopSettingsClient() {
             >
               <SettingsField
                 label="Stop time"
-                description={`Uses ${settings.timeZone}. The sweep runs within 15 minutes of this time.`}
+                description={settings.timeZone}
               >
                 <Input
                   type="time"

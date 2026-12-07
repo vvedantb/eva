@@ -1,11 +1,9 @@
-"use client";
-
+import type { ReactNode } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { CenteredSpinner } from "@vvedantb/ui";
+import { cn, CenteredSpinner } from "@vvedantb/ui";
 import { mutationError } from "@/lib/utils/mutationToast";
 import {
   SessionSourceDetail,
@@ -21,9 +19,11 @@ import { baseDocEditorExtensions, useDocSync } from "./_utils/useDocSync";
 export function SourceDocumentEditor({
   doc,
   onBack,
+  header,
 }: {
   doc: { _id: Id<"docs">; title: string };
   onBack: () => void;
+  header?: ReactNode;
 }) {
   return (
     <SessionSourceDetail
@@ -31,12 +31,12 @@ export function SourceDocumentEditor({
       onBack={onBack}
       title={<DocTitleInput key={doc._id} id={doc._id} title={doc.title} />}
     >
+      {header ? <div className="shrink-0 px-4 pt-3">{header}</div> : null}
       <DocBody docId={doc._id} />
     </SessionSourceDetail>
   );
 }
 
-/** Uncontrolled so typing never fights the live query; saves on blur. */
 function DocTitleInput({ id, title }: { id: Id<"docs">; title: string }) {
   const updateDoc = useMutation(api.docs.update);
 
@@ -54,7 +54,7 @@ function DocTitleInput({ id, title }: { id: Id<"docs">; title: string }) {
       aria-label="Document title"
       className={cn(
         sessionSourceDetailTitleClass,
-        "rounded-md bg-transparent outline-hidden hover:bg-muted focus:bg-muted",
+        "rounded-md bg-transparent outline-hidden hover:bg-surface-secondary focus:bg-surface-secondary",
       )}
       onBlur={(event) => save(event.target.value)}
       onKeyDown={(event) => {

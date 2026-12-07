@@ -4,10 +4,10 @@ import type { MutationCtx } from "./_generated/server";
 import { authQuery, authMutation, hasRepoAccess } from "./functions";
 import { internalMutation } from "./_generated/server";
 import { docVersionSourceValidator } from "./validators";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 
 const VERSION_CAP = 100;
 
-/** True when the latest saved version already holds this exact pmContent. */
 async function isSameAsLatestVersion(
   ctx: MutationCtx,
   docId: Id<"docs">,
@@ -21,16 +21,17 @@ async function isSameAsLatestVersion(
   return latest !== null && latest.pmContent === pmContent;
 }
 
-/** Prunes oldest versions when a doc exceeds the cap. */
 async function pruneOldVersions(
   ctx: MutationCtx,
   docId: Id<"docs">,
 ): Promise<void> {
-  const allVersions = await ctx.db
-    .query("docVersions")
-    .withIndex("by_doc", (q) => q.eq("docId", docId))
-    .order("asc")
-    .collect();
+  const allVersions = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("docVersions")
+      .withIndex("by_doc", (q) => q.eq("docId", docId))
+      .order("asc")
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   if (allVersions.length > VERSION_CAP) {
     const toDelete = allVersions.slice(0, allVersions.length - VERSION_CAP);
     for (const ver of toDelete) {
@@ -178,7 +179,7 @@ export const list = authQuery({
       .query("docVersions")
       .withIndex("by_doc", (q) => q.eq("docId", args.docId))
       .order("desc")
-      .collect();
+      .take(VERSION_CAP);
     return versions.map((ver) => ({
       _id: ver._id,
       title: ver.title,

@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import type { Id } from "@eva/backend";
 import {
@@ -10,13 +8,16 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
+  TabsTransition,
 } from "@vvedantb/ui";
 import { IconMessage, IconTrash, IconX } from "@tabler/icons-react";
 import { usePendingReviewComments } from "@/lib/contexts/PendingReviewCommentsContext";
 import { PrCommentForm } from "./PrCommentForm";
-import { PrReviewForm, type ReviewEvent } from "./PrReviewForm";
+import type { ReviewEvent } from "@eva/shared";
+import { PrReviewForm } from "./PrReviewForm";
 
 type ComposerMode = "comment" | "review";
+const PR_COMPOSER_MODES: ReadonlyArray<ComposerMode> = ["comment", "review"];
 
 /**
  * The single floating control over a pull request, as t3code has it: commenting
@@ -36,7 +37,6 @@ export function PrComposer({
 }: {
   repoId: Id<"githubRepos">;
   prNumber: number;
-  /** A closed or merged pull request still takes comments, but no verdict. */
   isOpen: boolean;
   onPosted: () => void;
 }) {
@@ -95,7 +95,7 @@ export function PrComposer({
                 if (value === "comment" || value === "review") setMode(value);
               }}
             >
-              <TabsList size="sm" className="tabs-segmented h-8">
+              <TabsList size="sm" variant="segmented" className="h-8">
                 <TabsTrigger value="comment">Comment</TabsTrigger>
                 <TabsTrigger value="review">
                   {pending > 0 ? `Review (${pending})` : "Review"}
@@ -127,33 +127,35 @@ export function PrComposer({
             </Button>
           </div>
         </div>
-        {activeMode === "comment" ? (
-          <PrCommentForm
-            repoId={repoId}
-            prNumber={prNumber}
-            body={commentBody}
-            onBodyChange={setCommentBody}
-            onPosted={() => {
-              setCommentBody("");
-              setOpen(false);
-              onPosted();
-            }}
-          />
-        ) : (
-          <PrReviewForm
-            repoId={repoId}
-            prNumber={prNumber}
-            body={reviewBody}
-            onBodyChange={setReviewBody}
-            event={reviewEvent}
-            onEventChange={setReviewEvent}
-            onSubmitted={() => {
-              setReviewBody("");
-              setOpen(false);
-              onPosted();
-            }}
-          />
-        )}
+        <TabsTransition value={activeMode} order={PR_COMPOSER_MODES}>
+          {activeMode === "comment" ? (
+            <PrCommentForm
+              repoId={repoId}
+              prNumber={prNumber}
+              body={commentBody}
+              onBodyChange={setCommentBody}
+              onPosted={() => {
+                setCommentBody("");
+                setOpen(false);
+                onPosted();
+              }}
+            />
+          ) : (
+            <PrReviewForm
+              repoId={repoId}
+              prNumber={prNumber}
+              body={reviewBody}
+              onBodyChange={setReviewBody}
+              event={reviewEvent}
+              onEventChange={setReviewEvent}
+              onSubmitted={() => {
+                setReviewBody("");
+                setOpen(false);
+                onPosted();
+              }}
+            />
+          )}
+        </TabsTransition>
       </PopoverContent>
     </Popover>
   );

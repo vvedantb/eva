@@ -2,27 +2,31 @@ export {
   listByProject,
   get,
   getByNumId,
-  getActiveTasks,
+  sessionPage,
+  countSandboxTasks,
   getAllTasks,
-  getDependentTasks,
+  listQuickTaskNav,
+  listArchived,
   getStatusesByIds,
   listAttachments,
   listOpenTaskTitles,
 } from "./_agentTasks/queries";
 
+export { listQuickTaskPage, countQuickTasks } from "./_agentTasks/listPage";
+
 export {
   update,
   updateStatus,
-  remove,
-  restore,
+  archive,
+  unarchive,
+  addAttachments,
   removeAttachment,
   createQuickTask,
   createQuickTasksBatch,
   assignToProject,
-  reorderProjectTasks,
-  deleteCascade,
-  setTraits,
 } from "./_agentTasks/mutations";
+
+export { getRunFacts, getTaskIdsWithFailedRun } from "./_agentTasks/runFacts";
 
 export {
   startExecution,
@@ -36,21 +40,10 @@ export {
   countDrafts,
   saveDraft,
   activateDraft,
+  deleteDraft,
 } from "./_agentTasks/drafts";
 
 export {
-  startTaskSandbox,
-  stopTaskSandbox,
-  retryStartupCommands,
-  runDevServer,
-  runBackgroundCommands,
-  taskSandboxReady,
-  taskSandboxError,
-} from "./_agentTasks/sandbox";
-
-export {
   getInternal,
-  getInternalByStringId,
-  getBySandboxInternal,
   applyGeneratedTags,
 } from "./_agentTasks/internal";

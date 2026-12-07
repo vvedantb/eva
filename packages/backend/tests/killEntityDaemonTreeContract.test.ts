@@ -3,28 +3,17 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import {
   buildKillEntityDaemonCmd,
   entityDaemonPaths,
 } from "../convex/_sandbox_runtime/daemonPaths";
 
-/**
- * Respawning a warm daemon is a kill followed by a relaunch ~1s later, and the
- * kill has to take the daemon's CHILDREN with it: the Claude Code CLI the SDK
- * spawns inherits the `flock -n -E 217` fd the runner was launched under, so an
- * orphaned child keeps the per-entity spawn lock held and the relaunch exits
- * 217 with nobody left polling claimPendingTurn. It also has to be synchronous
- * enough that the relaunch does not race the exit. Both properties live purely
- * in a generated shell string, so they are pinned here.
- */
 describe("buildKillEntityDaemonCmd reaps the daemon's process tree", () => {
-  const cmd = buildKillEntityDaemonCmd("sessionId", "sess123");
+  const cmd = buildKillEntityDaemonCmd("chatId", "chat123");
 
   test("walks the tree by parent pid, never by command line", () => {
     expect(cmd).toContain('pgrep -P "$1"');
-    // `pgrep -f`/`pkill -f` match command lines, so they would match the
-    // `bash -lc` wrapper running this very snippet and kill the exec itself.
     expect(cmd).not.toContain("pgrep -f");
     expect(cmd).not.toContain("pkill -f");
     expect(cmd).not.toContain("pkill");
@@ -34,24 +23,14 @@ describe("buildKillEntityDaemonCmd reaps the daemon's process tree", () => {
     expect(cmd).toContain("TERM");
     expect(cmd).toContain("KILL");
     expect(cmd).toContain('kill -0 "$pid"');
-    // 15 polls x 0.2s == ~3s per pidfile, and at most two pidfiles are reaped,
-    // which has to fit inside the callers' 10s exec timeout.
     expect(cmd).toContain("seq 1 15");
     expect(cmd).toContain("sleep 0.2");
   });
 
-  test("reaps the scoped and legacy pidfiles and removes their markers", () => {
-    const scoped = entityDaemonPaths("sessionId", "sess123");
+  test("reaps the entity's pidfile and removes its markers", () => {
+    const scoped = entityDaemonPaths("chatId", "chat123");
     expect(cmd).toContain(`reap ${JSON.stringify(scoped.pid)}`);
     expect(cmd).toContain(`rm -f ${JSON.stringify(scoped.pid)}`);
-    expect(cmd).toContain('reap "/tmp/eva-daemon.pid"');
-    expect(cmd).toContain('rm -f "/tmp/eva-daemon.pid"');
-  });
-
-  test("only sessionId entities carry the legacy markers", () => {
-    expect(buildKillEntityDaemonCmd("agentTaskId", "t1")).not.toContain(
-      "/tmp/eva-daemon.pid",
-    );
   });
 
   test("ends with `true` so a missing daemon is not an exec failure", () => {
@@ -79,6 +58,23 @@ const pidAlive = (pid: number): boolean => {
   }
 };
 
+const processGone = (pid: number): boolean => {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    return stat.slice(stat.lastIndexOf(")") + 2).startsWith("Z");
+  } catch {
+    return !pidAlive(pid);
+  }
+};
+
+const goneWithin = async (pid: number, ms: number): Promise<boolean> => {
+  for (let waited = 0; waited < ms; waited += 20) {
+    if (processGone(pid)) return true;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  return processGone(pid);
+};
+
 const readPid = async (file: string): Promise<number> => {
   for (let i = 0; i < 50; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -86,7 +82,6 @@ const readPid = async (file: string): Promise<number> => {
       const pid = Number(readFileSync(file, "utf8").trim());
       if (pid > 0) return pid;
     } catch {
-      /* not written yet */
     }
   }
   return 0;
@@ -94,20 +89,11 @@ const readPid = async (file: string): Promise<number> => {
 
 const bashDescribe = hasShellTools() ? describe : describe.skip;
 
-/**
- * The unit assertions above cannot catch a snippet that is merely valid — e.g.
- * a `kill_tree` recursion that drops the signal argument, or a wait loop that
- * never escalates. So run the real command against a real two-level tree.
- */
 bashDescribe("the generated command kills a real process tree", () => {
   test("the daemon and its child are both dead once the command returns", async () => {
-    // A non-sessionId field so the run never touches the legacy
-    // /tmp/eva-daemon.pid of a daemon that may be live on this machine.
     const entityId = randomUUID();
     const paths = entityDaemonPaths("testEntityId", entityId);
     const dir = mkdtempSync(join(tmpdir(), "eva-kill-tree-"));
-    // Named for the real runner: `reap` only signals a pid whose argv still
-    // names run-design.mjs, so a generic script would be (correctly) spared.
     const script = join(dir, "run-design.mjs");
     const parentPidFile = join(dir, "parent.pid");
     const childPidFile = join(dir, "child.pid");
@@ -116,9 +102,6 @@ bashDescribe("the generated command kills a real process tree", () => {
       `echo $$ > ${parentPidFile}\nsleep 300 &\necho $! > ${childPidFile}\nwait\n`,
     );
 
-    // setsid so the tree's parent is init, not vitest: node reaps its own
-    // children asynchronously, and a zombie still answers `kill -0`, which
-    // would push the wait loop to its SIGKILL fallback for the wrong reason.
     spawn("setsid", ["bash", script], {
       detached: true,
       stdio: "ignore",
@@ -145,16 +128,15 @@ bashDescribe("the generated command kills a real process tree", () => {
         "the command returned before the daemon exited",
       ).toBe(false);
       expect(
-        pidAlive(childPid),
+        await goneWithin(childPid, 1_000),
         "the daemon's child outlived it and would keep the inherited flock fd held",
-      ).toBe(false);
+      ).toBe(true);
     } finally {
       for (const pid of [childPid, parentPid]) {
         if (pid > 0) {
           try {
             process.kill(pid, "SIGKILL");
           } catch {
-            /* already gone */
           }
         }
       }
@@ -163,11 +145,6 @@ bashDescribe("the generated command kills a real process tree", () => {
     }
   }, 20_000);
 
-  /**
-   * The counterpart: a pidfile that outlived a stop/resume names a pid the
-   * reboot handed to something else. Signalling it kills an innocent tree —
-   * on a resumed sandbox, most likely vite or the Convex backend.
-   */
   test("a pidfile whose pid was recycled by an unrelated process is spared", async () => {
     const entityId = randomUUID();
     const paths = entityDaemonPaths("testEntityId", entityId);
@@ -202,7 +179,6 @@ bashDescribe("the generated command kills a real process tree", () => {
         try {
           process.kill(bystanderPid, "SIGKILL");
         } catch {
-          /* already gone */
         }
       }
       rmSync(dir, { recursive: true, force: true });

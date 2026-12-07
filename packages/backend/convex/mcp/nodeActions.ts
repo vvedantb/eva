@@ -3,10 +3,11 @@
 import { v, type Infer } from "convex/values";
 import { internalAction } from "../_generated/server";
 import { createClerkClient } from "@clerk/backend";
-import { jwtVerify, SignJWT, importJWK } from "jose";
+import { jwtVerify } from "jose";
 import { z } from "zod";
 import { internal } from "../_generated/api";
 import {
+  errorMessage,
   consoleClerkVerifyLogger,
   formatConvexQueryError,
   getClerkClient,
@@ -19,37 +20,40 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import {
   ASK_TEAMMATE_TOOL_NAMES,
   buildTools,
-  PR_WATCH_TOOL_NAMES,
 } from "./tools";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
-import { supabaseTools } from "./supabase";
+import {
+  supabaseProjects,
+  supabaseTools,
+  type SupabaseProject,
+} from "./supabase";
 import { mountFlat, type EvaTool } from "./registry";
 import { codeModeTools } from "../_mcp/codeModeTools";
 import { jsonValue, type JsonValue } from "../_jev/jsonValue";
 import {
   awaitSandboxActive,
-  buildChatMessageCalls,
-  resolveAgentDelivery,
+  resolveAgentModel,
   SANDBOX_STOP_SETTLE_TIMEOUT_MS,
-  SANDBOX_SURFACES,
   TASK_PREVIEW_SANDBOX_READY_POLL_MS,
-  type AgentDelivery,
   type ChatTargetKind,
 } from "./orchestratorDelivery";
 import {
-  PROJECT_CHAT_STREAM_PREFIX,
-  TASK_CHAT_STREAM_PREFIX,
-} from "../_chat/surfaceAdapters";
-import { prStateValidator } from "../validators";
+  chatEntityKindValidator,
+  coordinatorTaskArgValidator,
+  systemSenderValidator,
+  prStateValidator,
+  type ChatEntityKind,
+} from "../validators";
 import { mcpPullRequestValidator, type McpLinkedRepo } from "./queries";
-import { repoRefLabel } from "./toolShared";
-import { resolvePublicConvexCloudUrl } from "../_env/publicConvexUrls";
-import { getEvaBaseUrl } from "../_taskWorkflow/urls";
+import { chatSourceArg, type McpCredentials } from "./toolShared";
+import {
+  customerConvexOrigin,
+  resolvePublicConvexCloudUrl,
+} from "../_env/publicConvexUrls";
+import { getEvaBaseUrl } from "../_env/webAppUrl";
+import { signSandboxUserJwt } from "../sandboxJwt";
 import { evaMcpServerInfo } from "./serverInfo";
-
-// ─────────────────────────────────────────────────────────────────────────────
-// JWT Claim Schemas (boundary parsing for verified payloads)
-// ─────────────────────────────────────────────────────────────────────────────
+import { sleep } from "../_shared/async";
 
 const internalTokenClaims = z.object({
   sub: z.string(),
@@ -57,24 +61,10 @@ const internalTokenClaims = z.object({
   aud: z.literal("mcp-internal"),
   repoId: z.string(),
   entityId: z.string().optional(),
-  entityKind: z.enum(["session", "task", "project"]).optional(),
+  entityKind: z.literal("session").optional(),
   chatId: z.string().optional(),
 });
 
-const mcpEntityKindValidator = v.union(
-  v.literal("session"),
-  v.literal("task"),
-  v.literal("project"),
-);
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Internal Actions
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Sandbox tokens: HS256, `aud: "mcp-internal"`, signed with
- * `MCP_INTERNAL_SECRET`. Carry the repo, entity and chat scope.
- */
 async function verifyInternalToken(token: string) {
   const internalSecret = process.env.MCP_INTERNAL_SECRET;
   if (!internalSecret) return null;
@@ -100,7 +90,6 @@ async function verifyInternalToken(token: string) {
         : {}),
     };
   } catch {
-    // Not a valid sandbox token. The caller tries Clerk next.
     return null;
   }
 }
@@ -112,7 +101,7 @@ export const verifyAccessToken = internalAction({
       clerkUserId: v.string(),
       scopedRepoId: v.optional(v.string()),
       entityId: v.optional(v.string()),
-      entityKind: v.optional(mcpEntityKindValidator),
+      entityKind: v.optional(v.literal("session")),
       chatId: v.optional(v.string()),
     }),
     v.null(),
@@ -121,10 +110,6 @@ export const verifyAccessToken = internalAction({
     const sandbox = await verifyInternalToken(token);
     if (sandbox) return sandbox;
 
-    // Clerk OAuth access token (or session token). `getClerkClient` reads
-    // CLERK_SECRET_KEY and CLERK_PUBLISHABLE_KEY. `authenticateRequest` needs
-    // both. A missing key throws inside `verifyClerkAccessToken`, which logs it
-    // and returns null.
     const verified = await verifyClerkAccessToken(
       () => getClerkClient(createClerkClient),
       token,
@@ -136,10 +121,6 @@ export const verifyAccessToken = internalAction({
     return verified ? { clerkUserId: verified.userId } : null;
   },
 });
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Convex API Helpers (for calling target Convex deployments)
-// ─────────────────────────────────────────────────────────────────────────────
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -183,26 +164,12 @@ function wrapQueryHandler(handlerBody: string): string {
   ].join("\n");
 }
 
-// In-memory caches (reset on action cold starts)
-let cachedDeployKey: { value: string; expiresAt: number } | null = null;
-const userIdCache = new Map<string, { userId: string; expiresAt: number }>();
 const repoCredentialsCache = new Map<
   string,
   { convexUrl: string; deployKey: string; expiresAt: number }
 >();
 const userJwtCache = new Map<string, { jwt: string; expiresAt: number }>();
 
-/**
- * Eva's own Convex API URL, used for the `runQueryAsUser`/`runMutationAsUser`
- * calls below.
- *
- * Prefer `CONVEX_CLOUD_URL`, which every deployment sets and which is correct
- * by construction. The `.convex.site` → `.convex.cloud` rewrite only works on
- * hosted URLs: on a local or self-hosted backend the site URL is a plain
- * `host:site-proxy-port` with no substring to replace, so the rewrite silently
- * returned the site-proxy URL and every call 404'd ("No matching routes
- * found") — the whole MCP tool layer was unusable against such deployments.
- */
 function getEvaConvexCloudUrl(): string {
   const configured = resolvePublicConvexCloudUrl(process.env);
   if (configured) return configured;
@@ -212,76 +179,22 @@ function getEvaConvexCloudUrl(): string {
   );
 }
 
-/** Deployed web app origin, used to build hosted artifact view links. */
-async function getDeployKey(): Promise<string> {
-  if (cachedDeployKey && cachedDeployKey.expiresAt > Date.now()) {
-    return cachedDeployKey.value;
-  }
-  const response = await fetch(
-    `${requiredEnv("CONVEX_SITE_URL")}/api/mcp/bootstrap`,
-    {
-      headers: {
-        Authorization: `MCPBootstrap ${requiredEnv("MCP_BOOTSTRAP_SECRET")}`,
-      },
-    },
-  );
-  if (!response.ok) {
-    throw new Error(`Failed to bootstrap deploy key: HTTP ${response.status}`);
-  }
-  const body = z.object({ deployKey: z.string() }).parse(await response.json());
-  cachedDeployKey = {
-    value: body.deployKey,
-    expiresAt: Date.now() + CACHE_TTL_MS,
-  };
-  return body.deployKey;
-}
-
 async function runTestQueryRemote(
   convexUrl: string,
   deployKey: string,
   source: string,
 ): Promise<{ value: JsonValue; logLines: string[] }> {
-  const response = await fetch(`${convexUrl}/api/run_test_function`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+  const result = await postConvex(
+    `${convexUrl}/api/run_test_function`,
+    { "Content-Type": "application/json" },
+    {
       adminKey: deployKey,
       args: {},
       bundle: { path: "testQuery.js", source },
       format: "convex_encoded_json",
-    }),
-  });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}: ${await response.text()}`);
-  }
-  const json = await response.json();
-  const result = parseConvexResponse(jsonValue.parse(json));
-  return { value: result.value, logLines: result.logLines ?? [] };
-}
-
-async function resolveUserByClerkId(
-  deployKey: string,
-  clerkUserId: string,
-): Promise<string | null> {
-  const cached = userIdCache.get(clerkUserId);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.userId;
-  }
-
-  const convexUrl = getEvaConvexCloudUrl();
-  const source = wrapQueryHandler(
-    `const user = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", ${JSON.stringify(clerkUserId)})).first();
-    return user ? user._id : null;`,
+    },
   );
-  const result = await runTestQueryRemote(convexUrl, deployKey, source);
-  if (typeof result.value === "string") {
-    userIdCache.set(clerkUserId, {
-      userId: result.value,
-      expiresAt: Date.now() + CACHE_TTL_MS,
-    });
-    return result.value;
-  }
-  return null;
+  return { value: result.value, logLines: result.logLines ?? [] };
 }
 
 async function signUserJwt(clerkUserId: string): Promise<string> {
@@ -290,21 +203,7 @@ async function signUserJwt(clerkUserId: string): Promise<string> {
     return cached.jwt;
   }
 
-  const privateKeyJson = process.env.SANDBOX_JWT_PRIVATE_KEY;
-  if (!privateKeyJson) throw new Error("Missing SANDBOX_JWT_PRIVATE_KEY");
-
-  const issuer = requiredEnv("CONVEX_SITE_URL");
-  const privateKeyJwk: Record<string, string> = JSON.parse(privateKeyJson);
-  const kid = privateKeyJwk.kid ?? "sandbox-1";
-  const key = await importJWK(privateKeyJwk, "ES256");
-
-  const jwt = await new SignJWT({ sub: clerkUserId })
-    .setProtectedHeader({ alg: "ES256", kid })
-    .setIssuer(issuer)
-    .setAudience("convex")
-    .setExpirationTime("1h")
-    .setIssuedAt()
-    .sign(key);
+  const jwt = await signSandboxUserJwt(clerkUserId, "mcp");
 
   userJwtCache.set(clerkUserId, {
     jwt,
@@ -314,86 +213,36 @@ async function signUserJwt(clerkUserId: string): Promise<string> {
   return jwt;
 }
 
-async function runMutationAsUser(
-  convexUrl: string,
-  clerkUserId: string,
-  functionPath: string,
-  args: Record<string, JsonValue>,
-): Promise<JsonValue> {
-  const jwt = await signUserJwt(clerkUserId);
-  const response = await fetch(`${convexUrl}/api/mutation`, {
+async function postConvex(
+  url: string,
+  headers: Record<string, string>,
+  body: Record<string, JsonValue>,
+) {
+  const response = await fetch(url, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${jwt}`,
-    },
-    body: JSON.stringify({ path: functionPath, args, format: "json" }),
+    headers,
+    body: JSON.stringify(body),
   });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}: ${await response.text()}`);
   }
-  const json = await response.json();
-  const result = parseConvexResponse(jsonValue.parse(json));
-  return result.value;
+  return parseConvexResponse(jsonValue.parse(await response.json()));
 }
 
-/**
- * Call a Convex query as the given user (mirrors runMutationAsUser but hits
- * /api/query). Reuses the signed user JWT so the query's authQuery wrapper and
- * access checks (hasRepoAccess/hasTeamAccess) apply automatically.
- */
-async function runQueryAsUser(
-  convexUrl: string,
+async function runAsUser(
+  type: "query" | "mutation" | "action",
   clerkUserId: string,
-  functionPath: string,
+  path: string,
   args: Record<string, JsonValue>,
 ): Promise<JsonValue> {
   const jwt = await signUserJwt(clerkUserId);
-  const response = await fetch(`${convexUrl}/api/query`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${jwt}`,
-    },
-    body: JSON.stringify({ path: functionPath, args, format: "json" }),
-  });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}: ${await response.text()}`);
-  }
-  const json = await response.json();
-  const result = parseConvexResponse(jsonValue.parse(json));
+  const result = await postConvex(
+    `${getEvaConvexCloudUrl()}/api/${type}`,
+    { "Content-Type": "application/json", Authorization: `Bearer ${jwt}` },
+    { path, args, format: "json" },
+  );
   return result.value;
 }
-
-/** Call a Convex action as the given user (mirrors runMutationAsUser via /api/action). */
-async function runActionAsUser(
-  convexUrl: string,
-  clerkUserId: string,
-  functionPath: string,
-  args: Record<string, JsonValue>,
-): Promise<JsonValue> {
-  const jwt = await signUserJwt(clerkUserId);
-  const response = await fetch(`${convexUrl}/api/action`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${jwt}`,
-    },
-    body: JSON.stringify({ path: functionPath, args, format: "json" }),
-  });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}: ${await response.text()}`);
-  }
-  const json = await response.json();
-  const result = parseConvexResponse(jsonValue.parse(json));
-  return result.value;
-}
-
-const AS_USER_RUNNERS = {
-  query: runQueryAsUser,
-  mutation: runMutationAsUser,
-  action: runActionAsUser,
-};
 
 /**
  * Runs one public Eva function as the MCP caller, so the tool inherits the
@@ -415,22 +264,14 @@ export const callAsUser = internalAction({
   returns: v.string(),
   handler: async (_ctx, { clerkUserId, type, path, argsJson }) => {
     const args = z.record(z.string(), jsonValue).parse(JSON.parse(argsJson));
-    const value = await AS_USER_RUNNERS[type](
-      getEvaConvexCloudUrl(),
-      clerkUserId,
-      path,
-      args,
-    );
+    const value = await runAsUser(type, clerkUserId, path, args);
     return JSON.stringify(value ?? null);
   },
 });
 
-async function ensureUserExists(
-  convexUrl: string,
-  clerkUserId: string,
-): Promise<string> {
-  const result = await runMutationAsUser(
-    convexUrl,
+async function ensureUserExists(clerkUserId: string): Promise<string> {
+  const result = await runAsUser(
+    "mutation",
     clerkUserId,
     "auth:ensureUserExists",
     {},
@@ -441,64 +282,15 @@ async function ensureUserExists(
   return parsed.userId;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Internal Actions for MCP Tools
-// ─────────────────────────────────────────────────────────────────────────────
-
 export const getContext = internalAction({
   args: { clerkUserId: v.string() },
-  returns: v.object({ deployKey: v.string(), userId: v.string() }),
-  handler: async (_ctx, { clerkUserId }) => {
-    const deployKey = await getDeployKey();
-    let userId = await resolveUserByClerkId(deployKey, clerkUserId);
-    if (!userId) {
-      const convexUrl = getEvaConvexCloudUrl();
-      userId = await ensureUserExists(convexUrl, clerkUserId);
-    }
-    return { deployKey, userId };
-  },
-});
-
-const repoSchema = z.object({
-  id: z.string(),
-  owner: z.string(),
-  name: z.string(),
-  rootDirectory: z.string().nullable(),
-  mcpRootPrompt: z.string().nullable(),
-});
-
-export const listUserRepos = internalAction({
-  args: { userId: v.string() },
-  returns: v.array(
-    v.object({
-      id: v.string(),
-      owner: v.string(),
-      name: v.string(),
-      rootDirectory: v.union(v.string(), v.null()),
-      mcpRootPrompt: v.union(v.string(), v.null()),
-    }),
-  ),
-  handler: async (_ctx, { userId }) => {
-    const deployKey = await getDeployKey();
-    const convexUrl = getEvaConvexCloudUrl();
-
-    const source = wrapQueryHandler(
-      `const userId = ${JSON.stringify(userId)};
-      const toEntry = (r) => ({ id: r._id, owner: r.owner, name: r.name, rootDirectory: r.rootDirectory ?? null, mcpRootPrompt: r.mcpRootPrompt ?? null });
-      const memberships = await ctx.db.query("teamMembers").withIndex("by_user", q => q.eq("userId", userId)).collect();
-      const teamRepoResults = await Promise.all(memberships.map(m => ctx.db.query("githubRepos").withIndex("by_team", q => q.eq("teamId", m.teamId)).collect()));
-      const connectedRepos = await ctx.db.query("githubRepos").withIndex("by_connected_by", q => q.eq("connectedBy", userId)).collect();
-      const seen = new Set();
-      const result = [];
-      for (const repo of [...connectedRepos, ...teamRepoResults.flat()]) {
-        if (seen.has(String(repo._id))) continue;
-        seen.add(String(repo._id));
-        result.push(toEntry(repo));
-      }
-      return result;`,
-    );
-    const result = await runTestQueryRemote(convexUrl, deployKey, source);
-    return z.array(repoSchema).parse(result.value);
+  returns: v.object({ userId: v.string() }),
+  handler: async (ctx, { clerkUserId }): Promise<{ userId: string }> => {
+    const user = await ctx.runQuery(internal.auth.getUserByClerkId, {
+      clerkId: clerkUserId,
+    });
+    const userId = user?._id ?? (await ensureUserExists(clerkUserId));
+    return { userId };
   },
 });
 
@@ -507,13 +299,6 @@ interface EnvVar {
   value: string;
 }
 
-/**
- * Lookup keys for Convex credentials, per environment.
- *
- * Staging keys are the canonical/legacy keys (also consumed by the sandbox and
- * the deployed app). Prod keys are MCP-only and should be stored with
- * `sandboxExclude: true` so they never reach the sandbox.
- */
 const CONVEX_CRED_KEYS = {
   staging: {
     url: ["NEXT_PUBLIC_CONVEX_URL", "VITE_CONVEX_URL", "CONVEX_URL"],
@@ -562,7 +347,7 @@ export const getRepoConvexCredentials = internalAction({
     if (!urlEntry || !keyEntry) return null;
 
     const creds: { convexUrl: string; deployKey: string; expiresAt: number } = {
-      convexUrl: urlEntry.value.replace(/\/$/, ""),
+      convexUrl: customerConvexOrigin(urlEntry.value.trim()),
       deployKey: keyEntry.value,
       expiresAt: Date.now() + CACHE_TTL_MS,
     };
@@ -583,7 +368,6 @@ export const listTables = internalAction({
   args: { convexUrl: v.string(), deployKey: v.string() },
   returns: v.array(v.any()),
   handler: async (_ctx, { convexUrl, deployKey }) => {
-    // Fetch shapes
     const shapesResponse = await fetch(`${convexUrl}/api/shapes2`, {
       headers: authHeaders(deployKey),
     });
@@ -596,23 +380,11 @@ export const listTables = internalAction({
       .record(z.string(), jsonValue)
       .parse(await shapesResponse.json());
 
-    // Fetch declared schema
-    const schemaResponse = await fetch(`${convexUrl}/api/query`, {
-      method: "POST",
-      headers: authHeaders(deployKey),
-      body: JSON.stringify({
-        path: "_system/frontend/getSchemas",
-        args: {},
-        format: "json",
-      }),
-    });
-    if (!schemaResponse.ok) {
-      throw new Error(
-        `HTTP ${schemaResponse.status}: ${await schemaResponse.text()}`,
-      );
-    }
-    const schemaJson = await schemaResponse.json();
-    const schemaResult = parseConvexResponse(jsonValue.parse(schemaJson));
+    const schemaResult = await postConvex(
+      `${convexUrl}/api/query`,
+      authHeaders(deployKey),
+      { path: "_system/frontend/getSchemas", args: {}, format: "json" },
+    );
     const schemaValue = z
       .object({ active: z.string().nullable() })
       .parse(schemaResult.value);
@@ -668,20 +440,15 @@ export const queryTable = internalAction({
     _ctx,
     { convexUrl, deployKey, table, order, numItems, cursor },
   ) => {
-    const response = await fetch(`${convexUrl}/api/query`, {
-      method: "POST",
-      headers: authHeaders(deployKey),
-      body: JSON.stringify({
+    const result = await postConvex(
+      `${convexUrl}/api/query`,
+      authHeaders(deployKey),
+      {
         path: "_system/cli/tableData",
         args: { table, order, paginationOpts: { numItems, cursor } },
         format: "json",
-      }),
-    });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${await response.text()}`);
-    }
-    const json = await response.json();
-    const result = parseConvexResponse(jsonValue.parse(json));
+      },
+    );
     return paginationResultSchema.parse(result.value);
   },
 });
@@ -709,234 +476,9 @@ export const runTestQuery = internalAction({
       const result = await runTestQueryRemote(convexUrl, deployKey, source);
       return { ok: true, value: result.value, logLines: result.logLines };
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       return { ok: false, error: formatConvexQueryError(message) };
     }
-  },
-});
-
-// Task and session creation deliberately take no model: the mutations behind
-// them fall back to `repo.defaultModel`, and that per-repo choice (provider,
-// cost, plan limits) is the one the MCP surface must not override. Per-turn
-// sends (orchestratorSendMessage) keep their model override.
-export const createTask = internalAction({
-  args: {
-    clerkUserId: v.string(),
-    repoId: v.string(),
-    title: v.string(),
-    description: v.string(),
-    baseBranch: v.optional(v.string()),
-    projectId: v.optional(v.string()),
-  },
-  returns: v.string(),
-  handler: async (
-    _ctx,
-    { clerkUserId, repoId, title, description, baseBranch, projectId },
-  ) => {
-    const convexUrl = getEvaConvexCloudUrl();
-    const mutationArgs: Record<string, JsonValue> = {
-      repoId,
-      title,
-      description,
-    };
-    if (baseBranch) mutationArgs.baseBranch = baseBranch;
-    if (projectId) mutationArgs.projectId = projectId;
-
-    const taskId = await runMutationAsUser(
-      convexUrl,
-      clerkUserId,
-      "_agentTasks/mutations:createQuickTask",
-      mutationArgs,
-    );
-
-    if (typeof taskId !== "string") {
-      throw new Error("Unexpected response from createQuickTask");
-    }
-    return taskId;
-  },
-});
-
-export const startTaskExecution = internalAction({
-  args: { clerkUserId: v.string(), taskId: v.string() },
-  returns: v.null(),
-  handler: async (_ctx, { clerkUserId, taskId }) => {
-    const convexUrl = getEvaConvexCloudUrl();
-    await runMutationAsUser(
-      convexUrl,
-      clerkUserId,
-      "_agentTasks/execution:startExecution",
-      { id: taskId },
-    );
-    return null;
-  },
-});
-
-export const createTasksBatch = internalAction({
-  args: {
-    clerkUserId: v.string(),
-    repoId: v.string(),
-    tasks: v.array(
-      v.object({
-        title: v.string(),
-        description: v.optional(v.string()),
-        dependsOn: v.optional(v.array(v.number())),
-      }),
-    ),
-    projectTitle: v.optional(v.string()),
-    baseBranch: v.optional(v.string()),
-  },
-  returns: v.any(),
-  handler: async (
-    _ctx,
-    { clerkUserId, repoId, tasks, projectTitle, baseBranch },
-  ) => {
-    const convexUrl = getEvaConvexCloudUrl();
-    const mutationArgs: Record<string, JsonValue> = {
-      repoId,
-      tasks: tasks.map((t) => ({
-        title: t.title,
-        ...(t.description ? { description: t.description } : {}),
-        ...(t.dependsOn ? { dependsOn: t.dependsOn } : {}),
-      })),
-    };
-    if (projectTitle) mutationArgs.projectTitle = projectTitle;
-    if (baseBranch) mutationArgs.baseBranch = baseBranch;
-
-    const result = await runMutationAsUser(
-      convexUrl,
-      clerkUserId,
-      "_agentTasks/mutations:createBatchWithDependencies",
-      mutationArgs,
-    );
-    return result;
-  },
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Eva document (docs table) actions
-//
-// These operate on Eva's OWN docs (design docs/PRDs), not a connected repo's
-// database. Reads use runQueryAsUser and writes use runMutationAsUser, so the
-// docs.ts authQuery/authMutation access checks (hasRepoAccess) apply.
-// ─────────────────────────────────────────────────────────────────────────────
-
-export const createEvaDoc = internalAction({
-  args: {
-    clerkUserId: v.string(),
-    repoId: v.string(),
-    title: v.string(),
-    content: v.string(),
-    sourceKind: v.optional(
-      v.union(v.literal("session"), v.literal("task"), v.literal("project")),
-    ),
-    sourceId: v.optional(v.string()),
-  },
-  returns: v.string(),
-  handler: async (
-    _ctx,
-    { clerkUserId, repoId, title, content, sourceKind, sourceId },
-  ) => {
-    const createArgs: Record<string, JsonValue> = { repoId, title, content };
-    if (sourceKind !== undefined && sourceId !== undefined) {
-      createArgs.source =
-        sourceKind === "session"
-          ? { kind: "session", sessionId: sourceId }
-          : sourceKind === "task"
-            ? { kind: "task", taskId: sourceId }
-            : { kind: "project", projectId: sourceId };
-    }
-    const docId = await runMutationAsUser(
-      getEvaConvexCloudUrl(),
-      clerkUserId,
-      "docs:create",
-      createArgs,
-    );
-    if (typeof docId !== "string") {
-      throw new Error("Unexpected response from docs:create");
-    }
-    return docId;
-  },
-});
-
-export const getEvaDoc = internalAction({
-  args: { clerkUserId: v.string(), docId: v.string() },
-  returns: v.any(),
-  handler: async (_ctx, { clerkUserId, docId }) => {
-    return runQueryAsUser(getEvaConvexCloudUrl(), clerkUserId, "docs:get", {
-      id: docId,
-    });
-  },
-});
-
-export const listEvaDocs = internalAction({
-  args: {
-    clerkUserId: v.string(),
-    repoId: v.string(),
-    kind: v.optional(v.union(v.literal("document"), v.literal("pr-recap"))),
-  },
-  returns: v.any(),
-  handler: async (_ctx, { clerkUserId, repoId, kind }) => {
-    const args: Record<string, string> = { repoId };
-    if (kind !== undefined) args.kind = kind;
-    return runQueryAsUser(
-      getEvaConvexCloudUrl(),
-      clerkUserId,
-      "docs:list",
-      args,
-    );
-  },
-});
-
-export const updateEvaDoc = internalAction({
-  args: {
-    clerkUserId: v.string(),
-    docId: v.string(),
-    title: v.optional(v.string()),
-    content: v.optional(v.string()),
-    description: v.optional(v.string()),
-  },
-  returns: v.null(),
-  handler: async (
-    _ctx,
-    { clerkUserId, docId, title, content, description },
-  ) => {
-    const mutationArgs: Record<string, JsonValue> = { id: docId };
-    if (title !== undefined) mutationArgs.title = title;
-    if (content !== undefined) mutationArgs.content = content;
-    if (description !== undefined) mutationArgs.description = description;
-    await runMutationAsUser(
-      getEvaConvexCloudUrl(),
-      clerkUserId,
-      "docs:update",
-      mutationArgs,
-    );
-    return null;
-  },
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Team + artifact actions
-// ─────────────────────────────────────────────────────────────────────────────
-
-const teamSchema = z.object({ id: z.string(), name: z.string() });
-
-export const listUserTeams = internalAction({
-  args: { userId: v.string() },
-  returns: v.array(v.object({ id: v.string(), name: v.string() })),
-  handler: async (_ctx, { userId }) => {
-    const deployKey = await getDeployKey();
-    const source = wrapQueryHandler(
-      `const userId = ${JSON.stringify(userId)};
-      const memberships = await ctx.db.query("teamMembers").withIndex("by_user", q => q.eq("userId", userId)).collect();
-      const teams = await Promise.all(memberships.map(m => ctx.db.get(m.teamId)));
-      return teams.filter(Boolean).map(t => ({ id: t._id, name: t.name }));`,
-    );
-    const result = await runTestQueryRemote(
-      getEvaConvexCloudUrl(),
-      deployKey,
-      source,
-    );
-    return z.array(teamSchema).parse(result.value);
   },
 });
 
@@ -948,9 +490,7 @@ export const createArtifact = internalAction({
     description: v.optional(v.string()),
     boundTeamId: v.string(),
     declaredTools: v.array(v.string()),
-    sourceKind: v.optional(
-      v.union(v.literal("session"), v.literal("task"), v.literal("project")),
-    ),
+    sourceKind: v.optional(chatEntityKindValidator),
     sourceId: v.optional(v.string()),
   },
   returns: v.object({ artifactId: v.string(), viewUrl: v.string() }),
@@ -967,11 +507,8 @@ export const createArtifact = internalAction({
       sourceId,
     },
   ) => {
-    const convexUrl = getEvaConvexCloudUrl();
-
-    // 1. Get a short-lived storage upload URL (as the user).
-    const uploadUrl = await runMutationAsUser(
-      convexUrl,
+    const uploadUrl = await runAsUser(
+      "mutation",
       clerkUserId,
       "artifacts:generateUploadUrl",
       {},
@@ -980,7 +517,6 @@ export const createArtifact = internalAction({
       throw new Error("Unexpected response from artifacts:generateUploadUrl");
     }
 
-    // 2. Upload the HTML bytes to Convex storage.
     const uploadResponse = await fetch(uploadUrl, {
       method: "POST",
       headers: { "Content-Type": "text/html" },
@@ -993,7 +529,6 @@ export const createArtifact = internalAction({
       .object({ storageId: z.string() })
       .parse(await uploadResponse.json());
 
-    // 3. Create the artifact record (as the user; enforces team membership).
     const createArgs: Record<string, JsonValue> = {
       name,
       boundTeamId,
@@ -1002,15 +537,10 @@ export const createArtifact = internalAction({
     };
     if (description) createArgs.description = description;
     if (sourceKind !== undefined && sourceId !== undefined) {
-      createArgs.source =
-        sourceKind === "session"
-          ? { kind: "session", sessionId: sourceId }
-          : sourceKind === "task"
-            ? { kind: "task", taskId: sourceId }
-            : { kind: "project", projectId: sourceId };
+      createArgs.source = chatSourceArg(sourceKind, sourceId);
     }
-    const artifactId = await runMutationAsUser(
-      convexUrl,
+    const artifactId = await runAsUser(
+      "mutation",
       clerkUserId,
       "artifacts:create",
       createArgs,
@@ -1030,12 +560,9 @@ export const getArtifact = internalAction({
   args: { clerkUserId: v.string(), artifactId: v.string() },
   returns: v.any(),
   handler: async (_ctx, { clerkUserId, artifactId }) => {
-    const artifact = await runQueryAsUser(
-      getEvaConvexCloudUrl(),
-      clerkUserId,
-      "artifacts:get",
-      { id: artifactId },
-    );
+    const artifact = await runAsUser("query", clerkUserId, "artifacts:get", {
+      id: artifactId,
+    });
     if (artifact === null) return null;
     return {
       artifact,
@@ -1048,8 +575,8 @@ export const listArtifacts = internalAction({
   args: { clerkUserId: v.string() },
   returns: v.any(),
   handler: async (_ctx, { clerkUserId }) => {
-    const artifacts = await runQueryAsUser(
-      getEvaConvexCloudUrl(),
+    const artifacts = await runAsUser(
+      "query",
       clerkUserId,
       "artifacts:listAll",
       {},
@@ -1071,35 +598,6 @@ export const listArtifacts = internalAction({
   },
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Orchestrator actions (master session fleet control)
-//
-// Every call below goes through runQueryAsUser / runMutationAsUser, i.e. a
-// signed user JWT hitting authQuery/authMutation. Their hasRepoAccess checks
-// are the ONLY authorisation for orchestrator tools — unlike the repo-scoped
-// tools these deliberately skip the sandbox token's single-repo pin, so the
-// master can reach every agent the user can reach and nothing more.
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * State, stop and watch reach all three chat surfaces, including a project's
- * sandbox chat. Listing still only enumerates sessions and tasks.
- */
-const agentKindValidator = v.union(
-  v.literal("session"),
-  v.literal("task"),
-  v.literal("project"),
-);
-type AgentKind = "session" | "task" | "project";
-
-/** Every surface a chat message can be sent into. */
-const chatKindValidator = v.union(
-  v.literal("session"),
-  v.literal("task"),
-  v.literal("project"),
-);
-
-/** The user-authorised read that proves the caller may reach each surface. */
 const CHAT_DOC_QUERY: Record<ChatTargetKind, string> = {
   session: "_sessions/queries:get",
   task: "_agentTasks/queries:get",
@@ -1107,7 +605,7 @@ const CHAT_DOC_QUERY: Record<ChatTargetKind, string> = {
 };
 
 const orchestratorAgentValidator = v.object({
-  kind: agentKindValidator,
+  kind: chatEntityKindValidator,
   id: v.string(),
   numId: v.optional(v.number()),
   repo: v.string(),
@@ -1119,7 +617,7 @@ const orchestratorAgentValidator = v.object({
 });
 
 interface OrchestratorAgent {
-  kind: AgentKind;
+  kind: ChatEntityKind;
   id: string;
   numId?: number;
   repo: string;
@@ -1130,7 +628,6 @@ interface OrchestratorAgent {
   updatedAt: number;
 }
 
-/** Slim projection of `_sessions/queries:list` rows. */
 const sessionListItemSchema = z.object({
   _id: z.string(),
   _creationTime: z.number(),
@@ -1139,11 +636,9 @@ const sessionListItemSchema = z.object({
   title: z.string(),
   status: z.string(),
   updatedAt: z.number().optional(),
-  lastModel: z.string().optional(),
   isExecuting: z.boolean(),
 });
 
-/** Slim projection of an `agentTasks` document. */
 const agentTaskSchema = z.object({
   _id: z.string(),
   _creationTime: z.number(),
@@ -1152,12 +647,9 @@ const agentTaskSchema = z.object({
   title: z.string(),
   status: z.string(),
   updatedAt: z.number(),
-  model: z.string().optional(),
-  lastChatModel: z.string().optional(),
-  reviewTaskSandboxStatus: z.string().optional(),
+  projectId: z.string().optional(),
 });
 
-/** One row of `getActiveTasksSlim`: the busy state is computed server-side. */
 const agentTaskListItemSchema = z.object({
   _id: z.string(),
   numId: z.number().optional(),
@@ -1165,66 +657,34 @@ const agentTaskListItemSchema = z.object({
   title: z.string(),
   status: z.string(),
   updatedAt: z.number(),
-  model: z.string().optional(),
-  lastChatModel: z.string().optional(),
   isExecuting: z.boolean(),
 });
 
-/** Slim projection of a `projects` document (its chat mirrors a task's). */
 const projectDocSchema = z.object({
   _id: z.string(),
   _creationTime: z.number(),
   numId: z.number().optional(),
   title: z.string(),
-  phase: z.string(),
   updatedAt: z.number().optional(),
-  activeWorkflowId: z.string().optional(),
-  activeBuildWorkflowId: z.string().optional(),
-  activeChatWorkflowId: z.string().optional(),
-  reviewProjectSandboxStatus: z.string().optional(),
-  model: z.string().optional(),
-  lastChatModel: z.string().optional(),
 });
 
-/** `sessionChats:resolveDeliveryChat` — the chat a session message lands in. */
 const deliveryChatSchema = z.object({
   chatId: z.string(),
-  title: z.string(),
-  number: z.number(),
-  activeWorkflowId: z.string().optional(),
   lastModel: z.string().optional(),
 });
 
-/** One row of `sessionChats:listForSession`, as much as the fleet tools read. */
-const sessionChatRowSchema = z.object({
-  _id: z.string(),
-  title: z.string(),
-  number: z.number(),
-  isMain: z.boolean(),
-  archived: z.boolean().optional(),
-  lastModel: z.string().optional(),
-});
+const sessionChatRowSchema = z
+  .object({ _id: z.string(), lastModel: z.string().optional() })
+  .nullable();
 
-/** A session's open chats; its transcript is the Main chat's. */
-async function loadSessionChatsAsUser(
-  convexUrl: string,
-  clerkUserId: string,
-  sessionId: string,
-) {
-  const rows = z.array(sessionChatRowSchema).parse(
-    await runQueryAsUser(
-      convexUrl,
-      clerkUserId,
-      "sessionChats:listForSession",
-      {
-        sessionId,
-      },
-    ),
+async function loadSessionChatAsUser(clerkUserId: string, sessionId: string) {
+  return sessionChatRowSchema.parse(
+    await runAsUser("query", clerkUserId, "sessionChats:resolveForSession", {
+      sessionId,
+    }),
   );
-  return rows.filter((row) => row.archived !== true);
 }
 
-/** Slim projection of a `sessions` document. */
 const sessionDocSchema = z.object({
   _id: z.string(),
   _creationTime: z.number(),
@@ -1233,8 +693,6 @@ const sessionDocSchema = z.object({
   title: z.string(),
   status: z.string(),
   updatedAt: z.number().optional(),
-  lastModel: z.string().optional(),
-  activeWorkflowId: z.string().optional(),
   deploymentUrl: z.string().optional(),
   deploymentStatus: z.string().optional(),
   linkedRepoCount: z.number().optional(),
@@ -1260,44 +718,29 @@ const createdSessionSchema = z.object({
   numId: z.number(),
 });
 
-/** Longest message body kept per transcript entry in `get_agent_state`. */
 const TRANSCRIPT_CHAR_LIMIT = 2000;
 
-/**
- * Points a child session/task/project at a Manager Ave thread so a later completion
- * can wake it, or clears the pointer when `aveThreadId` is omitted. Only
- * `unwatch_agent` wants the clearing behaviour — implicit registration must go
- * through `registerWatchIfAve`.
- */
 async function setWatchedByAve(
   clerkUserId: string,
-  kind: AgentKind,
+  kind: ChatEntityKind,
   id: string,
   aveThreadId: string | undefined,
 ): Promise<void> {
   const { fn, idArg } = WATCH_MUTATION[kind];
   const args: Record<string, JsonValue> = { [idArg]: id };
   if (aveThreadId !== undefined) args.aveThreadId = aveThreadId;
-  await runMutationAsUser(getEvaConvexCloudUrl(), clerkUserId, fn, args);
+  await runAsUser("mutation", clerkUserId, fn, args);
 }
 
-/** The watch-pointer mutation per surface, and the id argument it takes. */
-const WATCH_MUTATION: Record<AgentKind, { fn: string; idArg: string }> = {
+const WATCH_MUTATION: Record<ChatEntityKind, { fn: string; idArg: string }> = {
   session: { fn: "orchestratorWatch:setSessionWatchedBy", idArg: "sessionId" },
   task: { fn: "orchestratorWatch:setTaskWatchedBy", idArg: "taskId" },
   project: { fn: "orchestratorWatch:setProjectWatchedBy", idArg: "projectId" },
 };
 
-/**
- * Implicit watch registration for create/send: only Ave's own run, which passes
- * its thread. Other senders (sandbox agents, OAuth connectors, PR-watch and
- * automation-event deliveries) must not fall back to the user's live thread —
- * that made Ave watch every chat they touched, so each turn end woke it.
- * Explicit `watch_agent` keeps that fallback. Never clears an existing watch.
- */
 async function registerWatchIfAve(
   clerkUserId: string,
-  kind: AgentKind,
+  kind: ChatEntityKind,
   id: string,
   aveThreadId: string | undefined,
 ): Promise<void> {
@@ -1317,22 +760,18 @@ export const orchestratorListAgents = internalAction({
     _ctx,
     { clerkUserId, repos, includeIdle, excludeEntityId },
   ): Promise<OrchestratorAgent[]> => {
-    const convexUrl = getEvaConvexCloudUrl();
     const repoNameById = new Map(repos.map((r) => [r.id, r.fullName]));
 
-    const [sessionGroups, rawTasks] = await Promise.all([
+    const [sessionLists, rawTasks] = await Promise.all([
       Promise.all(
         repos.map((repo) =>
-          runQueryAsUser(convexUrl, clerkUserId, "_sessions/queries:list", {
+          runAsUser("query", clerkUserId, "_sessions/queries:list", {
             repoId: repo.id,
           }),
         ),
       ),
-      // Already user-wide, so one call covers every repo. The slim projection
-      // keeps the fleet list cheap: full task docs measured up to 38KB each
-      // (backgroundAgents, description), all of it discarded below.
-      runQueryAsUser(
-        convexUrl,
+      runAsUser(
+        "query",
         clerkUserId,
         "_agentTasks/queries:getActiveTasksSlim",
         {},
@@ -1340,8 +779,8 @@ export const orchestratorListAgents = internalAction({
     ]);
 
     const agents: OrchestratorAgent[] = [];
-    for (const group of sessionGroups) {
-      for (const item of z.array(sessionListItemSchema).parse(group)) {
+    for (const list of sessionLists) {
+      for (const item of z.array(sessionListItemSchema).parse(list)) {
         agents.push({
           kind: "session",
           id: item._id,
@@ -1350,13 +789,11 @@ export const orchestratorListAgents = internalAction({
           title: item.title,
           status: item.status,
           isExecuting: item.isExecuting,
-          model: item.lastModel,
           updatedAt: item.updatedAt ?? item._creationTime,
         });
       }
     }
     for (const task of z.array(agentTaskListItemSchema).parse(rawTasks)) {
-      // Keep tasks inside the requested repo scope (all repos, or one).
       if (task.repoId === undefined) continue;
       const repoName = repoNameById.get(task.repoId);
       if (repoName === undefined) continue;
@@ -1368,7 +805,6 @@ export const orchestratorListAgents = internalAction({
         title: task.title,
         status: task.status,
         isExecuting: task.isExecuting,
-        model: task.lastChatModel ?? task.model,
         updatedAt: task.updatedAt,
       });
     }
@@ -1380,76 +816,8 @@ export const orchestratorListAgents = internalAction({
   },
 });
 
-/**
- * `get_agent_state`'s result. Named (rather than inline) so the handler can be
- * annotated with its own shape: an action's registered type comes from the
- * handler's *inferred* return type, so a handler that reads back through
- * `internal` — as the session branch does for its linked repos — would
- * otherwise make `internal` depend on itself.
- */
-/** A linked-session group as MCP callers see it: name and members across repos. */
-const mcpSessionGroupValidator = v.object({
-  id: v.string(),
-  name: v.optional(v.string()),
-  members: v.array(
-    v.object({
-      id: v.string(),
-      numId: v.optional(v.number()),
-      title: v.string(),
-      repo: v.string(),
-      archived: v.boolean(),
-    }),
-  ),
-});
-
-/** `sessions:listGroup` as read over HTTP; null when the session is in no group. */
-const sessionGroupSchema = z
-  .object({
-    _id: z.string(),
-    name: z.string().optional(),
-    members: z.array(
-      z.object({
-        _id: z.string(),
-        numId: z.number().optional(),
-        title: z.string(),
-        archived: z.boolean(),
-        repo: z.object({
-          owner: z.string(),
-          name: z.string(),
-          rootDirectory: z.string().optional(),
-        }),
-      }),
-    ),
-  })
-  .nullable();
-
-/** The session's linked-session group, read as the calling user. */
-async function readSessionGroup(
-  convexUrl: string,
-  clerkUserId: string,
-  sessionId: string,
-): Promise<Infer<typeof mcpSessionGroupValidator> | undefined> {
-  const group = sessionGroupSchema.parse(
-    await runQueryAsUser(convexUrl, clerkUserId, "sessions:listGroup", {
-      id: sessionId,
-    }),
-  );
-  if (!group) return undefined;
-  return {
-    id: group._id,
-    name: group.name,
-    members: group.members.map((member) => ({
-      id: member._id,
-      numId: member.numId,
-      title: member.title,
-      repo: repoRefLabel(member.repo),
-      archived: member.archived,
-    })),
-  };
-}
-
 const orchestratorAgentStateValidator = v.object({
-  kind: agentKindValidator,
+  kind: chatEntityKindValidator,
   id: v.string(),
   numId: v.optional(v.number()),
   title: v.string(),
@@ -1463,8 +831,6 @@ const orchestratorAgentStateValidator = v.object({
   currentContent: v.optional(v.string()),
   pendingQuestion: v.optional(v.string()),
   queuedMessageCount: v.number(),
-  /** Projects only: a build runs apart from the chat and stop_agent leaves it. */
-  buildRunning: v.optional(v.boolean()),
   transcript: v.array(
     v.object({
       role: v.string(),
@@ -1473,9 +839,7 @@ const orchestratorAgentStateValidator = v.object({
       truncated: v.boolean(),
     }),
   ),
-  /** Every PR the chat holds, primary first, then newest first. */
   pullRequests: v.array(mcpPullRequestValidator),
-  /** Sessions only, and only when it has linked repos beside its primary. */
   linkedRepos: v.optional(
     v.array(
       v.object({
@@ -1487,14 +851,12 @@ const orchestratorAgentStateValidator = v.object({
       }),
     ),
   ),
-  /** Sessions only, and only when it is in a linked-session group. */
-  sessionGroup: v.optional(mcpSessionGroupValidator),
 });
 
 export const orchestratorGetAgentState = internalAction({
   args: {
     clerkUserId: v.string(),
-    kind: agentKindValidator,
+    kind: chatEntityKindValidator,
     id: v.string(),
     transcriptTail: v.number(),
   },
@@ -1503,54 +865,38 @@ export const orchestratorGetAgentState = internalAction({
     ctx,
     { clerkUserId, kind, id, transcriptTail },
   ): Promise<Infer<typeof orchestratorAgentStateValidator>> => {
-    const convexUrl = getEvaConvexCloudUrl();
-    // The access check runs first, on its own. `messages:listByParent` *throws*
-    // "Not authorized" while the entity read merely returns null, so in a
-    // Promise.all the raw throw won the race and the agent saw a stack instead
-    // of the sentence below.
-    const rawDoc = await runQueryAsUser(
-      convexUrl,
-      clerkUserId,
-      CHAT_DOC_QUERY[kind],
-      { id },
-    );
-    if (rawDoc === null) {
-      throw new Error(`No ${kind} ${id} found, or you do not have access.`);
-    }
+    const rawDoc = await readChatDocAsUser(clerkUserId, kind, id);
 
-    // A session's transcript is its Main chat's (parallel chats keep their
-    // own); the streaming row is that chat's too.
-    // Same rule as list_agents / stop_sandbox: a daemon `/loop` continuation
-    // never sets `activeWorkflowId`, so that field alone is not "is executing".
-    const [sessionChats, isExecuting, pullRequests] = await Promise.all([
+    const ownedRead =
+      kind === "session" ? null : await readOwnedChatAsUser(clerkUserId, kind, id);
+    const owned = ownedRead?.session;
+    const [ownChat, isExecuting, pullRequests] = await Promise.all([
       kind === "session"
-        ? loadSessionChatsAsUser(convexUrl, clerkUserId, id)
-        : [],
+        ? loadSessionChatAsUser(clerkUserId, id)
+        : owned
+          ? loadSessionChatAsUser(clerkUserId, owned.sessionId)
+          : null,
       ctx.runQuery(internal.mcp.queries.entityIsExecuting, { kind, id }),
       ctx.runQuery(internal.mcp.queries.chatPullRequests, { kind, id }),
     ]);
-    const mainChat =
-      sessionChats.find((chat) => chat.isMain) ?? sessionChats[0];
-    const transcriptParentId = kind === "session" ? (mainChat?._id ?? id) : id;
-    const streamingEntityId =
-      kind === "session"
-        ? transcriptParentId
-        : `${kind === "task" ? TASK_CHAT_STREAM_PREFIX : PROJECT_CHAT_STREAM_PREFIX}${id}`;
+    const transcriptParentId =
+      kind === "session" ? (ownChat?._id ?? id) : owned?.chatId;
 
-    const [rawStreaming, rawMessages, rawQueued] = await Promise.all([
-      runQueryAsUser(convexUrl, clerkUserId, "streaming:get", {
-        entityId: streamingEntityId,
-      }),
-      runQueryAsUser(convexUrl, clerkUserId, "messages:listByParent", {
-        parentId: transcriptParentId,
-      }),
-      runQueryAsUser(convexUrl, clerkUserId, "queuedMessages:listByParent", {
-        parentId: transcriptParentId,
-      }),
-    ]);
+    const [rawStreaming, rawMessages, queued] =
+      transcriptParentId === undefined
+        ? [null, [], []]
+        : await Promise.all([
+            runAsUser("query", clerkUserId, "streaming:get", {
+              entityId: transcriptParentId,
+            }),
+            runAsUser("query", clerkUserId, "messages:listByParent", {
+              parentId: transcriptParentId,
+            }),
+            listQueuedAsUser(clerkUserId, transcriptParentId),
+          ]);
 
     const streaming = streamingStateSchema.parse(rawStreaming);
-    const queuedMessageCount = z.array(z.unknown()).parse(rawQueued).length;
+    const queuedMessageCount = queued.length;
     const messages = z.array(transcriptMessageSchema).parse(rawMessages);
     const tail = transcriptTail > 0 ? messages.slice(-transcriptTail) : [];
     const transcript = tail.map((message) => ({
@@ -1574,40 +920,39 @@ export const orchestratorGetAgentState = internalAction({
 
     if (kind === "session") {
       const session = sessionDocSchema.parse(rawDoc);
-      const [linkedRepos, sessionGroup] = await Promise.all([
+      const linkedRepos =
         session.linkedRepoCount !== undefined && session.linkedRepoCount > 0
-          ? ctx.runQuery(internal.mcp.queries.sessionLinkedRepos, {
+          ? await ctx.runQuery(internal.mcp.queries.sessionLinkedRepos, {
               sessionId: id,
             })
-          : undefined,
-        readSessionGroup(convexUrl, clerkUserId, id),
-      ]);
+          : undefined;
       return {
         ...common,
         numId: session.numId,
         title: session.title,
         status: session.status,
-        model: mainChat?.lastModel ?? session.lastModel,
+        model: ownChat?.lastModel,
         updatedAt: session.updatedAt ?? session._creationTime,
         deploymentUrl: session.deploymentUrl,
         deploymentStatus: session.deploymentStatus,
         linkedRepos,
-        sessionGroup,
       };
     }
 
     if (kind === "project") {
       const project = projectDocSchema.parse(rawDoc);
+      const stage = await ctx.runQuery(internal.mcp.queries.projectStage, {
+        projectId: id,
+      });
       return {
         ...common,
         numId: project.numId,
         title: project.title,
-        status: project.phase,
-        model: project.lastChatModel ?? project.model,
+        status: stage ?? "todo",
+        model: ownChat?.lastModel ?? ownedRead?.chatSeed.model,
         updatedAt: project.updatedAt ?? project._creationTime,
         deploymentUrl: undefined,
         deploymentStatus: undefined,
-        buildRunning: project.activeBuildWorkflowId !== undefined,
       };
     }
 
@@ -1617,7 +962,7 @@ export const orchestratorGetAgentState = internalAction({
       numId: task.numId,
       title: task.title,
       status: task.status,
-      model: task.lastChatModel ?? task.model,
+      model: ownChat?.lastModel ?? ownedRead?.chatSeed.model,
       updatedAt: task.updatedAt,
       deploymentUrl: undefined,
       deploymentStatus: undefined,
@@ -1625,174 +970,119 @@ export const orchestratorGetAgentState = internalAction({
   },
 });
 
-/**
- * Joins, renames or leaves a session's linked-session group as the calling
- * user, through the same mutations the sidebar and header chip use. Returns
- * the group as it stands afterwards (undefined once the session is out of it).
- */
-export const orchestratorUpdateSessionGroup = internalAction({
-  args: {
-    clerkUserId: v.string(),
-    sessionId: v.string(),
-    change: v.union(
-      v.object({ kind: v.literal("add"), groupSessionId: v.string() }),
-      v.object({ kind: v.literal("rename"), name: v.string() }),
-      v.object({ kind: v.literal("remove") }),
-    ),
-  },
-  returns: v.object({ sessionGroup: v.optional(mcpSessionGroupValidator) }),
-  handler: async (_ctx, { clerkUserId, sessionId, change }) => {
-    const convexUrl = getEvaConvexCloudUrl();
-    if (change.kind === "add") {
-      await runMutationAsUser(convexUrl, clerkUserId, "sessions:addToGroup", {
-        sessionId,
-        groupSessionId: change.groupSessionId,
-      });
-    } else if (change.kind === "rename") {
-      await runMutationAsUser(convexUrl, clerkUserId, "sessions:renameGroup", {
-        sessionId,
-        name: change.name,
-      });
-    } else {
-      await runMutationAsUser(
-        convexUrl,
-        clerkUserId,
-        "sessions:removeFromGroup",
-        { sessionId },
-      );
-    }
-    return {
-      sessionGroup: await readSessionGroup(convexUrl, clerkUserId, sessionId),
-    };
-  },
-});
-
-async function delay(ms: number): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/**
- * Reads one entity's preview sandbox state as the calling user, so the read
- * doubles as the access check. Each surface parks that state somewhere
- * different: a session in `status`, a task and a project in their own
- * `review*SandboxStatus` field.
- *
- * Deliberately not "is a turn running" — that answer needs the `turns` table,
- * which no per-entity read exposes (see `mcp.queries.entityIsExecuting`).
- */
-async function readEntitySandboxStatus(
-  convexUrl: string,
+async function readChatDocAsUser(
   clerkUserId: string,
   kind: ChatTargetKind,
   id: string,
-): Promise<string> {
-  const raw = await runQueryAsUser(
-    convexUrl,
-    clerkUserId,
-    CHAT_DOC_QUERY[kind],
-    { id },
-  );
+): Promise<JsonValue> {
+  const raw = await runAsUser("query", clerkUserId, CHAT_DOC_QUERY[kind], {
+    id,
+  });
   if (raw === null) {
     throw new Error(`No ${kind} ${id} found, or you do not have access.`);
   }
-  if (kind === "session") return sessionDocSchema.parse(raw).status;
-  if (kind === "task") {
-    return agentTaskSchema.parse(raw).reviewTaskSandboxStatus ?? "closed";
-  }
-  return projectDocSchema.parse(raw).reviewProjectSandboxStatus ?? "closed";
+  return raw;
 }
 
-/**
- * Brings one entity's preview sandbox up and waits until it is actually
- * `active`. A completed entity tears its sandbox down, and resuming the closed
- * id in-place hangs on "Resuming sandbox…", so this drives the same
- * Start-button mutation the Eva UI does and then polls.
- *
- * Returns whether it had to issue a start; throws — rather than returning a
- * half-started sandbox — when the VM never comes up.
- */
-async function ensureEntitySandboxActive(
-  convexUrl: string,
+async function readSessionSandboxStatus(
+  clerkUserId: string,
+  sessionId: string,
+): Promise<string> {
+  const raw = await readChatDocAsUser(clerkUserId, "session", sessionId);
+  return sessionDocSchema.parse(raw).status;
+}
+
+async function ensureSessionSandboxActive(
+  clerkUserId: string,
+  sessionId: string,
+): Promise<{ startRequested: boolean }> {
+  return await awaitSandboxActive({
+    kind: "session",
+    readStatus: () => readSessionSandboxStatus(clerkUserId, sessionId),
+    start: async () => {
+      await runAsUser("mutation", clerkUserId, "sessions:startSandbox", {
+        sessionId,
+      });
+    },
+    sleep,
+  });
+}
+
+const ownedSessionRefSchema = z.object({
+  sessionId: z.string(),
+  chatId: z.string(),
+});
+
+const ownedSessionReadSchema = z.object({
+  session: z
+    .object({ sessionId: z.string(), chatId: z.string().optional() })
+    .nullable(),
+  chatSeed: z.object({ model: z.string() }),
+});
+
+function ownerArg(
+  kind: "task" | "project",
+  id: string,
+): Record<string, string> {
+  return kind === "task"
+    ? { kind: "task", taskId: id }
+    : { kind: "project", projectId: id };
+}
+
+async function ensureOwnedChatAsUser(
+  clerkUserId: string,
+  kind: "task" | "project",
+  id: string,
+): Promise<z.infer<typeof ownedSessionRefSchema>> {
+  return ownedSessionRefSchema.parse(
+    await runAsUser("mutation", clerkUserId, "sessions:ensureOwned", {
+      owner: ownerArg(kind, id),
+    }),
+  );
+}
+
+async function readOwnedChatAsUser(
+  clerkUserId: string,
+  kind: "task" | "project",
+  id: string,
+): Promise<z.infer<typeof ownedSessionReadSchema> | null> {
+  return ownedSessionReadSchema.nullable().parse(
+    await runAsUser("query", clerkUserId, "sessions:getOwnedWithSeed", {
+      owner: ownerArg(kind, id),
+    }),
+  );
+}
+
+async function resolveSessionTarget(
   clerkUserId: string,
   kind: ChatTargetKind,
   id: string,
-): Promise<{ startRequested: boolean }> {
-  const surface = SANDBOX_SURFACES[kind];
-  return await awaitSandboxActive({
-    kind,
-    readStatus: () => readEntitySandboxStatus(convexUrl, clerkUserId, kind, id),
-    start: async () => {
-      await runMutationAsUser(convexUrl, clerkUserId, surface.start, {
-        [surface.idArg]: id,
-      });
-    },
-    sleep: delay,
-  });
-}
-
-/**
- * Decides whether a message starts a turn or joins the queue, and which model
- * the turn falls back to. `isExecuting` is `entityIsExecuting`: the open
- * durable turn (synthetic turns included), plus a task's main run or a
- * project's build. A busy answer is always safe — the queue drain starts the
- * message at once when the chat itself is free.
- */
-function chatDelivery(
-  kind: ChatTargetKind,
-  rawDoc: unknown,
-  queuedAhead: number,
-  requestedModel: string | undefined,
-  isExecuting: boolean,
-): AgentDelivery {
-  const isBusy = isExecuting || queuedAhead > 0;
-  if (kind === "session") {
-    const chat = deliveryChatSchema.parse(rawDoc);
-    return resolveAgentDelivery({
-      isBusy,
-      requestedModel,
-      storedModel: chat.lastModel,
-    });
-  }
-  if (kind === "task") {
-    const task = agentTaskSchema.parse(rawDoc);
-    return resolveAgentDelivery({
-      isBusy,
-      requestedModel,
-      storedModel: task.lastChatModel ?? task.model,
-    });
-  }
-  const project = projectDocSchema.parse(rawDoc);
-  return resolveAgentDelivery({
-    isBusy,
-    requestedModel,
-    storedModel: project.lastChatModel ?? project.model,
-  });
+): Promise<{ sessionId: string; chatId?: string }> {
+  if (kind === "session") return { sessionId: id };
+  return await ensureOwnedChatAsUser(clerkUserId, kind, id);
 }
 
 export const orchestratorSendMessage = internalAction({
   args: {
     clerkUserId: v.string(),
-    kind: chatKindValidator,
+    kind: chatEntityKindValidator,
     id: v.string(),
     message: v.string(),
     model: v.optional(v.string()),
-    /** Session only: which chat (number or exact title). Absent = Main. */
-    chat: v.optional(v.string()),
-    /** The caller's own chat: a daemon must not message the chat it runs in. */
     excludeChatId: v.optional(v.string()),
     aveThreadId: v.optional(v.string()),
-    /**
-     * Stamps the "via MCP" chat badge. True for every MCP send — master
-     * sandbox and user OAuth connector alike — so the row is not mistaken
-     * for a composer-typed turn.
-     */
     sentViaOrchestrator: v.boolean(),
+    systemSender: v.optional(systemSenderValidator),
+    coordinatorTask: v.optional(coordinatorTaskArgValidator),
+    account: v.optional(v.string()),
   },
   returns: v.object({
-    delivered: v.union(v.literal("started"), v.literal("queued")),
+    delivered: v.union(
+      v.literal("started"),
+      v.literal("queued"),
+      v.literal("posted"),
+    ),
     model: v.string(),
-    /** Session only: the chat the message landed in. */
-    chat: v.optional(v.object({ title: v.string(), number: v.number() })),
   }),
   handler: async (
     ctx,
@@ -1802,179 +1092,89 @@ export const orchestratorSendMessage = internalAction({
       id,
       message,
       model,
-      chat,
       excludeChatId,
       aveThreadId,
       sentViaOrchestrator,
+      systemSender,
+      coordinatorTask,
+      account,
     },
-  ) => {
-    const convexUrl = getEvaConvexCloudUrl();
-    // A session message lands in one of its chats: the named one, else Main.
-    // From here on `targetId` is that chat; the session id is only kept for
-    // the sandbox wake and the Ave watch pointer.
-    let targetId = id;
-    let deliveryChat: z.infer<typeof deliveryChatSchema> | undefined;
-    let rawDoc: unknown;
-    if (kind === "session") {
-      rawDoc = await runQueryAsUser(
-        convexUrl,
-        clerkUserId,
-        "sessionChats:resolveDeliveryChat",
-        { sessionId: id, ...(chat !== undefined ? { chat } : {}) },
-      );
-      if (rawDoc === null) {
-        throw new Error(
-          chat === undefined
-            ? `No session ${id} found, or you do not have access.`
-            : `Session ${id} has no open chat named "${chat}".`,
-        );
-      }
-      deliveryChat = deliveryChatSchema.parse(rawDoc);
-      if (deliveryChat.chatId === excludeChatId) {
-        throw new Error(
-          "That is this sandbox's own chat. Reply in your own turn instead of messaging yourself.",
-        );
-      }
-      targetId = deliveryChat.chatId;
-    } else {
-      rawDoc = await runQueryAsUser(
-        convexUrl,
-        clerkUserId,
-        CHAT_DOC_QUERY[kind],
-        { id },
-      );
-      if (rawDoc === null) {
-        throw new Error(`No ${kind} ${id} found, or you do not have access.`);
-      }
-    }
-
-    if (kind === "task") {
-      await ensureEntitySandboxActive(convexUrl, clerkUserId, kind, id);
-    }
-
-    // A child with anything already queued is NOT idle, even with no workflow
-    // in flight: a brand-new session parks its first turn in the queue until
-    // its sandbox reports ready. Starting a turn then would run this message
-    // ahead of the one the child was created with (observed live: "probe
-    // second message" answered while "probe first message" sat queued).
-    const queuedAhead = z
-      .array(z.unknown())
-      .parse(
-        await runQueryAsUser(
-          convexUrl,
-          clerkUserId,
-          "queuedMessages:listByParent",
-          { parentId: targetId },
-        ),
-      ).length;
-
-    // For a session this is the named chat's own turn, not any sibling's:
-    // parallel chats run side by side, so a busy sibling must not queue it.
-    const isExecuting: boolean = await ctx.runQuery(
-      internal.mcp.queries.entityIsExecuting,
-      { kind, id: targetId },
+  ): Promise<{
+    delivered: "started" | "queued" | "posted";
+    model: string;
+  }> => {
+    const delivery = await resolveSessionTarget(clerkUserId, kind, id);
+    const rawDoc = await runAsUser(
+      "query",
+      clerkUserId,
+      "sessionChats:resolveDeliveryChat",
+      { sessionId: delivery.sessionId },
     );
-    const delivery = chatDelivery(
-      kind,
-      rawDoc,
-      queuedAhead,
-      model,
-      isExecuting,
-    );
-    for (const call of buildChatMessageCalls({
-      kind,
-      id: targetId,
-      message,
-      delivery,
-      sentViaOrchestrator,
-    })) {
-      await runMutationAsUser(convexUrl, clerkUserId, call.fn, call.args);
+    if (rawDoc === null) {
+      throw new Error(`No session ${id} found, or you do not have access.`);
     }
+    const deliveryChat = deliveryChatSchema.parse(rawDoc);
+    if (deliveryChat.chatId === excludeChatId) {
+      throw new Error(
+        "That is this sandbox's own chat. Reply in your own turn instead of messaging yourself.",
+      );
+    }
+    const targetId = deliveryChat.chatId;
+
+    const sendModel = resolveAgentModel(model, deliveryChat.lastModel);
+    const resolvedAccount = await ctx.runQuery(
+      internal.mcp.queries.resolveMcpProviderAccount,
+      {
+        account,
+        scope: { kind: "chat", chatId: targetId, model: sendModel },
+      },
+    );
+    if (!resolvedAccount.ok) throw new Error(resolvedAccount.error);
+    const delivered: "started" | "queued" | "posted" = await ctx.runMutation(
+      internal._sessions.execution.sendFromMcp,
+      {
+        clerkUserId,
+        chatId: targetId,
+        message,
+        model: sendModel,
+        providerAccountId: resolvedAccount.providerAccountId ?? undefined,
+        sentViaOrchestrator,
+        systemSender,
+        coordinatorTask,
+      },
+    );
 
     await registerWatchIfAve(clerkUserId, kind, id, aveThreadId);
-    const delivered: "queued" | "started" =
-      delivery.action === "queue" ? "queued" : "started";
-    return {
-      delivered,
-      model: delivery.model,
-      ...(deliveryChat !== undefined
-        ? { chat: { title: deliveryChat.title, number: deliveryChat.number } }
-        : {}),
-    };
+    return { delivered, model: sendModel };
   },
 });
 
 export const orchestratorStopAgent = internalAction({
   args: {
     clerkUserId: v.string(),
-    kind: agentKindValidator,
+    kind: chatEntityKindValidator,
     id: v.string(),
   },
-  returns: v.object({ buildRunning: v.boolean() }),
+  returns: v.null(),
   handler: async (_ctx, { clerkUserId, kind, id }) => {
-    const convexUrl = getEvaConvexCloudUrl();
     if (kind === "session") {
-      // Every chat of the session: a stop means the whole agent goes quiet.
-      await runMutationAsUser(
-        convexUrl,
+      await runAsUser(
+        "mutation",
         clerkUserId,
         "_sessions/execution:cancelSessionExecution",
         { sessionId: id },
       );
-      return { buildRunning: false };
+      return null;
     }
-    if (kind === "project") {
-      // Only the sandbox chat. A running build is its own workflow and is
-      // reported back rather than cancelled (cancel_project_build owns that).
-      const rawDoc = await runQueryAsUser(
-        convexUrl,
-        clerkUserId,
-        CHAT_DOC_QUERY.project,
-        { id },
-      );
-      if (rawDoc === null) {
-        throw new Error(`No project ${id} found, or you do not have access.`);
-      }
-      const project = projectDocSchema.parse(rawDoc);
-      await runMutationAsUser(
-        convexUrl,
-        clerkUserId,
-        "projectChatWorkflow:cancelExecution",
-        { projectId: id },
-      );
-      return { buildRunning: project.activeBuildWorkflowId !== undefined };
-    }
-    // A task has two independent workflow slots: its main run and its sandbox
-    // chat. Cancelling only the chat one reported success while a run kept
-    // going, so stop both — each cancel is a no-op when that slot is idle.
-    await runMutationAsUser(
-      convexUrl,
-      clerkUserId,
-      "agentTaskChatWorkflow:cancelExecution",
-      { taskId: id },
-    );
-    await runMutationAsUser(
-      convexUrl,
-      clerkUserId,
-      "_taskWorkflow/publicMutations:cancelExecution",
-      { taskId: id },
-    );
-    return { buildRunning: false };
+    await runAsUser("mutation", clerkUserId, "chats:stop", { target: id });
+    return null;
   },
 });
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Preview sandbox start/stop and queued-message cancellation.
-//
-// Every write here is one the user can already make in the Eva UI, run through
-// the same public mutation as that button. None of them touch status or review
-// state — a person still owns where a task sits in the workflow.
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const mcpStartEntitySandbox = internalAction({
   args: {
     clerkUserId: v.string(),
-    kind: chatKindValidator,
+    kind: chatEntityKindValidator,
     id: v.string(),
   },
   returns: v.object({
@@ -1982,14 +1182,11 @@ export const mcpStartEntitySandbox = internalAction({
     startRequested: v.boolean(),
   }),
   handler: async (_ctx, { clerkUserId, kind, id }) => {
-    const { startRequested } = await ensureEntitySandboxActive(
-      getEvaConvexCloudUrl(),
+    const target = await resolveSessionTarget(clerkUserId, kind, id);
+    const { startRequested } = await ensureSessionSandboxActive(
       clerkUserId,
-      kind,
-      id,
+      target.sessionId,
     );
-    // ensureEntitySandboxActive only returns once the VM is up, so there is no
-    // "resuming" limbo to report back.
     return { sandboxStatus: "active", startRequested };
   },
 });
@@ -1997,56 +1194,37 @@ export const mcpStartEntitySandbox = internalAction({
 export const mcpStopEntitySandbox = internalAction({
   args: {
     clerkUserId: v.string(),
-    kind: chatKindValidator,
+    kind: chatEntityKindValidator,
     id: v.string(),
   },
   returns: v.object({
     sandboxStatus: v.string(),
     stopRequested: v.boolean(),
   }),
-  handler: async (ctx, { clerkUserId, kind, id }) => {
-    const convexUrl = getEvaConvexCloudUrl();
-    // Reading the entity as the user is the access check, so it comes first —
-    // the turn lookup below runs on an id the caller has already proven.
-    const sandboxStatus = await readEntitySandboxStatus(
-      convexUrl,
-      clerkUserId,
-      kind,
-      id,
-    );
-
-    // Tearing the VM down mid-turn kills the turn. Stopping and cancelling are
-    // separate decisions, so this refuses rather than deciding for the caller.
-    const isExecuting = await ctx.runQuery(
-      internal.mcp.queries.entityIsExecuting,
-      { kind, id },
-    );
-    if (isExecuting) {
-      throw new Error(
-        `This ${kind} has a turn in flight. Wait for it to finish and stop again, or cancel it first with stop_agent.`,
-      );
+  handler: async (_ctx, { clerkUserId, kind, id: entityId }) => {
+    let id = entityId;
+    if (kind !== "session") {
+      await readChatDocAsUser(clerkUserId, kind, entityId);
+      const owned = (await readOwnedChatAsUser(clerkUserId, kind, entityId))
+        ?.session;
+      if (!owned) return { sandboxStatus: "closed", stopRequested: false };
+      id = owned.sessionId;
     }
-
-    if (sandboxStatus === "closed") {
+    if ((await readSessionSandboxStatus(clerkUserId, id)) === "closed") {
       return { sandboxStatus: "closed", stopRequested: false };
     }
 
-    const surface = SANDBOX_SURFACES[kind];
-    await runMutationAsUser(convexUrl, clerkUserId, surface.stop, {
-      [surface.idArg]: id,
+    await runAsUser("mutation", clerkUserId, "sessions:stopWorkSandbox", {
+      target: { sessionId: id },
     });
 
-    // Teardown finalizes in a scheduled action, so poll for the settled state
-    // rather than reporting "stopped" the instant the mutation returns.
     const deadline = Date.now() + SANDBOX_STOP_SETTLE_TIMEOUT_MS;
     let settled = "stopping";
     while (Date.now() < deadline) {
-      await delay(TASK_PREVIEW_SANDBOX_READY_POLL_MS);
-      settled = await readEntitySandboxStatus(convexUrl, clerkUserId, kind, id);
+      await sleep(TASK_PREVIEW_SANDBOX_READY_POLL_MS);
+      settled = await readSessionSandboxStatus(clerkUserId, id);
       if (settled !== "stopping") break;
     }
-    // A still-`stopping` status is reported as-is: the stop was accepted and
-    // will finalize, and claiming "closed" here would be a guess.
     return { sandboxStatus: settled, stopRequested: true };
   },
 });
@@ -2058,11 +1236,18 @@ const queuedMessageSchema = z.object({
   order: z.number().optional(),
 });
 
+async function listQueuedAsUser(clerkUserId: string, parentId: string) {
+  return z.array(queuedMessageSchema).parse(
+    await runAsUser("query", clerkUserId, "queuedMessages:listByParent", {
+      parentId,
+    }),
+  );
+}
+
 export const mcpCancelQueuedMessages = internalAction({
   args: {
     clerkUserId: v.string(),
     id: v.string(),
-    /** One queued message to drop. Omitted with `all`, which drops every one. */
     queuedMessageId: v.optional(v.string()),
     all: v.boolean(),
   },
@@ -2071,20 +1256,7 @@ export const mcpCancelQueuedMessages = internalAction({
     remaining: v.number(),
   }),
   handler: async (_ctx, { clerkUserId, id, queuedMessageId, all }) => {
-    const convexUrl = getEvaConvexCloudUrl();
-    const listQueue = async () =>
-      z
-        .array(queuedMessageSchema)
-        .parse(
-          await runQueryAsUser(
-            convexUrl,
-            clerkUserId,
-            "queuedMessages:listByParent",
-            { parentId: id },
-          ),
-        );
-
-    const queued = await listQueue();
+    const queued = await listQueuedAsUser(clerkUserId, id);
     let doomed = queued;
     if (!all) {
       const match = queued.find((message) => message._id === queuedMessageId);
@@ -2100,16 +1272,12 @@ export const mcpCancelQueuedMessages = internalAction({
     }
 
     for (const message of doomed) {
-      await runMutationAsUser(convexUrl, clerkUserId, "queuedMessages:remove", {
+      await runAsUser("mutation", clerkUserId, "queuedMessages:remove", {
         id: message._id,
       });
     }
 
-    // Re-read rather than subtracting: the chat may have drained a message of
-    // its own while this action was deleting others. A drained message is also
-    // gone from the queue, which is why the tool tells the caller that a
-    // same-instant dequeue cannot be taken back.
-    const remaining = await listQueue();
+    const remaining = await listQueuedAsUser(clerkUserId, id);
     const stillQueued = new Set(remaining.map((message) => message._id));
     return {
       cancelled: doomed
@@ -2128,13 +1296,11 @@ export const orchestratorCreateSession = internalAction({
     message: v.string(),
     baseBranch: v.optional(v.string()),
     aveThreadId: v.optional(v.string()),
-    /** Extra repos to clone beside `repoId`. Mutually exclusive with `repoGroupId`. */
     linkedRepoIds: v.optional(v.array(v.string())),
-    /** Saved codebase group whose members prefill the selection. */
     repoGroupId: v.optional(v.string()),
     installDependencies: v.optional(v.boolean()),
-    /** Calling session; the new session joins its linked-session group. */
     fromSessionId: v.optional(v.string()),
+    providerAccountId: v.optional(v.union(v.string(), v.null())),
   },
   returns: v.object({
     sessionId: v.string(),
@@ -2154,14 +1320,12 @@ export const orchestratorCreateSession = internalAction({
       repoGroupId,
       installDependencies,
       fromSessionId,
+      providerAccountId,
     },
   ) => {
-    // No model: `_sessions/mutations:create` resolves `repo.defaultModel`.
-    // Passing normalizeAIModel(undefined) here used to force claude:sonnet on
-    // every MCP-created session regardless of the repo's configured default.
     const createArgs: Record<string, JsonValue> = {
       repoId,
-      message,
+      prompt: message,
       sentViaOrchestrator: true,
     };
     if (title) createArgs.title = title;
@@ -2174,12 +1338,15 @@ export const orchestratorCreateSession = internalAction({
       createArgs.installDependencies = installDependencies;
     }
     if (fromSessionId) createArgs.fromSessionId = fromSessionId;
+    if (providerAccountId !== undefined) {
+      createArgs.providerAccountId = providerAccountId;
+    }
 
     const created = createdSessionSchema.parse(
-      await runMutationAsUser(
-        getEvaConvexCloudUrl(),
+      await runAsUser(
+        "mutation",
         clerkUserId,
-        "_sessions/mutations:create",
+        "chats:start",
         createArgs,
       ),
     );
@@ -2206,7 +1373,7 @@ export const orchestratorCreateSession = internalAction({
 export const orchestratorSetWatch = internalAction({
   args: {
     clerkUserId: v.string(),
-    kind: agentKindValidator,
+    kind: chatEntityKindValidator,
     id: v.string(),
     aveThreadId: v.optional(v.string()),
   },
@@ -2217,83 +1384,62 @@ export const orchestratorSetWatch = internalAction({
   },
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Supabase Proxy Helpers
-// ─────────────────────────────────────────────────────────────────────────────
-
-const supabaseTokenCache = new Map<
+const supabaseCredentialsCache = new Map<
   string,
-  { token: string; expiresAt: number }
+  { token: string; projects: SupabaseProject[]; expiresAt: number }
 >();
 
-export const resolveSupabaseToken = internalAction({
-  args: { clerkUserId: v.string() },
-  returns: v.union(v.string(), v.null()),
-  handler: async (ctx, { clerkUserId }): Promise<string | null> => {
-    const cached = supabaseTokenCache.get(clerkUserId);
+/**
+ * The repo's own Supabase access token and allowed projects. A Supabase token
+ * reaches every project in its account, so tools only run against the
+ * projects the repo names, never a token borrowed from another of the user's
+ * repos.
+ */
+export const resolveSupabaseCredentials = internalAction({
+  args: { repoId: v.string() },
+  returns: v.union(
+    v.object({
+      token: v.string(),
+      projects: v.array(
+        v.object({ ref: v.string(), label: v.union(v.string(), v.null()) }),
+      ),
+    }),
+    v.null(),
+  ),
+  handler: async (
+    ctx,
+    { repoId },
+  ): Promise<{ token: string; projects: SupabaseProject[] } | null> => {
+    const cached = supabaseCredentialsCache.get(repoId);
     if (cached && cached.expiresAt > Date.now()) {
-      return cached.token;
+      return { token: cached.token, projects: cached.projects };
     }
 
-    const deployKey = await getDeployKey();
-    const userId = await resolveUserByClerkId(deployKey, clerkUserId);
-    if (!userId) return null;
-
-    // Get repos and search for SUPABASE_ACCESS_TOKEN
-    const convexUrl = getEvaConvexCloudUrl();
-    const source = wrapQueryHandler(
-      `const userId = ${JSON.stringify(userId)};
-      const memberships = await ctx.db.query("teamMembers").withIndex("by_user", q => q.eq("userId", userId)).collect();
-      const teamRepoResults = await Promise.all(memberships.map(m => ctx.db.query("githubRepos").withIndex("by_team", q => q.eq("teamId", m.teamId)).collect()));
-      const connectedRepos = await ctx.db.query("githubRepos").withIndex("by_connected_by", q => q.eq("connectedBy", userId)).collect();
-      const seen = new Set();
-      const result = [];
-      for (const repo of [...connectedRepos, ...teamRepoResults.flat()]) {
-        if (seen.has(String(repo._id))) continue;
-        seen.add(String(repo._id));
-        result.push(repo._id);
-      }
-      return result;`,
+    const vars: EnvVar[] = await ctx.runAction(
+      internal.mcp.routes.getDecryptedRepoEnvVars,
+      { repoId },
     );
-    const result = await runTestQueryRemote(convexUrl, deployKey, source);
-    const repoIds = z.array(z.string()).parse(result.value);
+    const token = vars
+      .find((entry) => entry.key === "SUPABASE_ACCESS_TOKEN")
+      ?.value.trim();
+    const projects = supabaseProjects(vars);
+    if (!token || projects.length === 0) return null;
 
-    // Search for Supabase token in each repo's env vars
-    for (const repoId of repoIds) {
-      try {
-        const vars: EnvVar[] = await ctx.runAction(
-          internal.mcp.routes.getDecryptedRepoEnvVars,
-          { repoId },
-        );
-        const match: EnvVar | undefined = vars.find(
-          (entry) => entry.key === "SUPABASE_ACCESS_TOKEN",
-        );
-        if (match) {
-          supabaseTokenCache.set(clerkUserId, {
-            token: match.value,
-            expiresAt: Date.now() + CACHE_TTL_MS,
-          });
-          return match.value;
-        }
-      } catch {
-        // Skip failed repos
-      }
-    }
-
-    return null;
+    supabaseCredentialsCache.set(repoId, {
+      token,
+      projects,
+      expiresAt: Date.now() + CACHE_TTL_MS,
+    });
+    return { token, projects };
   },
 });
-
-// ─────────────────────────────────────────────────────────────────────────────
-// MCP Request Handler
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const handleMcpRequest = internalAction({
   args: {
     clerkUserId: v.string(),
     scopedRepoId: v.optional(v.string()),
     entityId: v.optional(v.string()),
-    entityKind: v.optional(mcpEntityKindValidator),
+    entityKind: v.optional(v.literal("session")),
     chatId: v.optional(v.string()),
     body: v.string(),
   },
@@ -2310,14 +1456,20 @@ export const handleMcpRequest = internalAction({
       Transport: WebStandardStreamableHTTPServerTransport,
       createServer: async () => {
         const server = new McpServer(evaMcpServerInfo(process.env.WEB_APP_URL));
-        // Register tools with credentials (including optional scoped repo /
-        // session entity for browser tools).
-        const credentials = {
+        const owner =
+          entityId !== undefined || chatId !== undefined
+            ? await ctx.runQuery(
+                internal.mcp.projectQueries.resolveCallerOwner,
+                { entityId, chatId },
+              )
+            : null;
+        const credentials: McpCredentials = {
           clerkUserId,
           scopedRepoId,
           entityId,
           entityKind,
           chatId,
+          ...(owner !== null ? { owner } : {}),
         };
         const user = await ctx.runQuery(internal.auth.getUserByClerkId, {
           clerkId: clerkUserId,
@@ -2325,8 +1477,7 @@ export const handleMcpRequest = internalAction({
         const flags = resolveExperimentalFlags(user);
         const tools = buildTools(credentials, ctx).filter(
           (tool) =>
-            (flags.askTeammates || !ASK_TEAMMATE_TOOL_NAMES.has(tool.name)) &&
-            (flags.prWatch || !PR_WATCH_TOOL_NAMES.has(tool.name)),
+            flags.askTeammates || !ASK_TEAMMATE_TOOL_NAMES.has(tool.name),
         );
         let supabase: EvaTool[] = [];
         try {
@@ -2338,8 +1489,6 @@ export const handleMcpRequest = internalAction({
           );
         }
         const allTools = [...tools, ...supabase];
-        // Code mode is additive: `execute` and `search_tools` sit beside the
-        // flat tools and dispatch to the same definitions.
         mountFlat(server, [...allTools, ...codeModeTools(allTools)]);
         return server;
       },

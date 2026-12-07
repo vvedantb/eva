@@ -1,7 +1,11 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "bun:test";
+import { stubEnv, unstubAllEnvs } from "../../tests/_helpers/env";
+import { freshModules } from "./freshModules";
 import {
   DAEMON_CLAIM_POLL_TIMING,
   buildEntityMutationArgs,
@@ -12,15 +16,9 @@ import {
   pidAlive,
   readPidFromFile,
   selectClaimPollIntervalMs,
-  sleep,
+  startDaemonDepositionFence,
   writeOomScoreAdj,
 } from "../runtime/daemonProcess.js";
-
-test("sleep resolves after the requested delay", async () => {
-  const started = Date.now();
-  await sleep(20);
-  expect(Date.now() - started).toBeGreaterThanOrEqual(15);
-});
 
 test("pidAlive reports this process as live and a fake pid as dead", () => {
   expect(pidAlive(process.pid)).toBe(true);
@@ -70,7 +68,38 @@ test("buildEntityMutationArgs prefixes the entity field", () => {
   ).toEqual({ taskId: "t1", model: "claude:sonnet" });
 });
 
-test("claimDaemonPidfileBoot leaves a live rival untouched", () => {
+test("entityMutationArgs prefixes the entity this daemon owns", async () => {
+  stubEnv("ENTITY_ID_FIELD", "taskId");
+  stubEnv("ENTITY_ID", "t1");
+  freshModules();
+  try {
+    const fresh = await import("../runtime/daemonProcess.js");
+    expect(fresh.entityMutationArgs({ model: "claude:sonnet" })).toEqual({
+      taskId: "t1",
+      model: "claude:sonnet",
+    });
+  } finally {
+    unstubAllEnvs();
+    freshModules();
+  }
+});
+
+let rival: ChildProcess | null = null;
+
+afterEach(() => {
+  rival?.kill();
+  rival = null;
+});
+
+test("claimDaemonPidfileBoot leaves a live rival untouched", async () => {
+  rival = spawn(process.execPath, [
+    "-e",
+    "setTimeout(() => {}, 5000)",
+    "run-design.mjs",
+  ]);
+  await once(rival, "spawn");
+  const rivalPid = rival.pid;
+  if (rivalPid === undefined) throw new Error("rival did not spawn");
   const dir = join(tmpdir(), `eva-daemon-claim-${process.pid}`);
   mkdirSync(dir, { recursive: true });
   const paths = {
@@ -78,51 +107,48 @@ test("claimDaemonPidfileBoot leaves a live rival untouched", () => {
     entity: join(dir, "d.entity"),
     opts: join(dir, "d.opts"),
   };
-  writeFileSync(paths.pid, String(process.pid));
+  writeFileSync(paths.pid, String(rivalPid));
   const claim = claimDaemonPidfileBoot({
     paths,
     entityId: "e",
     optsSig: "sig",
-    currentPid: process.pid + 1,
-    isRival: () => true,
   });
-  expect(claim).toEqual({ status: "rival_alive", rivalPid: process.pid });
-  expect(readPidFromFile(paths.pid)).toBe(process.pid);
+  expect(claim).toEqual({ status: "rival_alive", rivalPid });
+  expect(readPidFromFile(paths.pid)).toBe(rivalPid);
   rmSync(dir, { recursive: true, force: true });
 });
 
-/**
- * A pidfile that outlived a Vercel stop/resume names a pid the reboot re-issued
- * to one of the services the resume spawned. Deferring to it leaves the entity
- * with no daemon at all, which is how session 238 lost three turns.
- */
-test("claimDaemonPidfileBoot claims over a recycled pid", () => {
-  const dir = join(tmpdir(), `eva-daemon-recycled-${process.pid}`);
-  mkdirSync(dir, { recursive: true });
-  const paths = {
-    pid: join(dir, "d.pid"),
-    entity: join(dir, "d.entity"),
-    opts: join(dir, "d.opts"),
-  };
-  writeFileSync(paths.pid, String(process.pid));
-  const claim = claimDaemonPidfileBoot({
-    paths,
-    entityId: "e",
-    optsSig: "sig",
-    currentPid: process.pid + 1,
-    // Live, but its argv is not the callback runner.
-    isRival: () => false,
-  });
-  expect(claim).toEqual({ status: "claimed" });
-  expect(readPidFromFile(paths.pid)).toBe(process.pid + 1);
-  rmSync(dir, { recursive: true, force: true });
-});
+test.skipIf(process.platform !== "linux")(
+  "claimDaemonPidfileBoot claims over a recycled pid",
+  () => {
+    const dir = join(tmpdir(), `eva-daemon-recycled-${process.pid}`);
+    mkdirSync(dir, { recursive: true });
+    const paths = {
+      pid: join(dir, "d.pid"),
+      entity: join(dir, "d.entity"),
+      opts: join(dir, "d.opts"),
+    };
+    writeFileSync(paths.pid, String(process.pid));
+    const claim = claimDaemonPidfileBoot({
+      paths,
+      entityId: "e",
+      optsSig: "sig",
+      currentPid: process.pid + 1,
+    });
+    expect(claim).toEqual({ status: "claimed" });
+    expect(readPidFromFile(paths.pid)).toBe(process.pid + 1);
+    rmSync(dir, { recursive: true, force: true });
+  },
+);
 
-test("isCallbackRunnerPid rejects a live process that is not the runner", () => {
-  expect(pidAlive(process.pid)).toBe(true);
-  expect(isCallbackRunnerPid(process.pid)).toBe(false);
-  expect(isCallbackRunnerPid(2 ** 30)).toBe(false);
-});
+test.skipIf(process.platform !== "linux")(
+  "isCallbackRunnerPid rejects a live process that is not the runner",
+  () => {
+    expect(pidAlive(process.pid)).toBe(true);
+    expect(isCallbackRunnerPid(process.pid)).toBe(false);
+    expect(isCallbackRunnerPid(2 ** 30)).toBe(false);
+  },
+);
 
 test("cleanOwnedDaemonMarkers only unlinks when this pid owns the file", () => {
   const dir = join(tmpdir(), `eva-daemon-clean-${process.pid}`);
@@ -135,18 +161,34 @@ test("cleanOwnedDaemonMarkers only unlinks when this pid owns the file", () => {
   writeFileSync(paths.pid, "1");
   writeFileSync(paths.entity, "e");
   writeFileSync(paths.opts, "sig");
-  cleanOwnedDaemonMarkers({
-    paths,
-    currentPid: process.pid,
-    includeLegacySessionPaths: false,
-  });
+  cleanOwnedDaemonMarkers({ paths, currentPid: process.pid });
   expect(existsSync(paths.pid)).toBe(true);
   writeFileSync(paths.pid, String(process.pid));
-  cleanOwnedDaemonMarkers({
-    paths,
-    currentPid: process.pid,
-    includeLegacySessionPaths: false,
-  });
+  cleanOwnedDaemonMarkers({ paths, currentPid: process.pid });
   expect(existsSync(paths.pid)).toBe(false);
   rmSync(dir, { recursive: true, force: true });
+});
+
+test("a deposed daemon exits only once its active work ends", () => {
+  vi.useFakeTimers();
+  let busy = true;
+  const onDeposedIdle = vi.fn();
+  const fence = startDaemonDepositionFence({
+    readOwnerPid: () => process.pid + 1,
+    hasActiveWork: () => busy,
+    pollIntervalMs: 1000,
+    log: () => {},
+    logPrefix: "test daemon",
+    onDeposedIdle,
+  });
+  try {
+    vi.advanceTimersByTime(5000);
+    expect(onDeposedIdle).not.toHaveBeenCalled();
+    busy = false;
+    vi.advanceTimersByTime(1000);
+    expect(onDeposedIdle).toHaveBeenCalledTimes(1);
+  } finally {
+    fence.stop();
+    vi.useRealTimers();
+  }
 });

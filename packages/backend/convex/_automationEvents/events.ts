@@ -3,22 +3,33 @@ import { z } from "zod";
 import {
   DEFAULT_ISSUE_LABEL,
   type AutomationTrigger,
-  type RepoEventKind,
 } from "./labels";
 
 export {
   DEFAULT_ISSUE_LABEL,
   REPO_EVENT_LABELS,
+  triggerHasEvent,
   type AutomationTrigger,
   type RepoEventKind,
 } from "./labels";
 
-/**
- * GitHub webhooks normalised into the few repo events automations react to.
- * Pure: `http.ts` verifies the signature, then hands the raw body here.
- */
-
 const repoRef = { owner: v.string(), name: v.string() };
+
+const alertFields = {
+  kind: v.literal("production_alert"),
+  source: v.literal("axiom"),
+  monitorId: v.string(),
+  title: v.string(),
+  description: v.string(),
+  body: v.string(),
+  value: v.optional(v.number()),
+  matchedEvent: v.optional(v.string()),
+  group: v.optional(v.string()),
+  queryStartTime: v.optional(v.string()),
+  queryEndTime: v.optional(v.string()),
+};
+
+export const alertValidator = v.object(alertFields);
 
 export const repoEventValidator = v.union(
   v.object({
@@ -44,15 +55,23 @@ export const repoEventValidator = v.union(
     body: v.string(),
   }),
   v.object({
-    kind: v.union(v.literal("pr_opened"), v.literal("pr_merged")),
+    kind: v.union(
+      v.literal("pr_opened"),
+      v.literal("pr_merged"),
+      v.literal("pr_updated"),
+    ),
     ...repoRef,
     prUrl: v.string(),
     prNumber: v.number(),
     title: v.string(),
+    headSha: v.string(),
+    headBranch: v.optional(v.string()),
   }),
+  v.object({ ...alertFields, ...repoRef }),
 );
 
 export type RepoEvent = Infer<typeof repoEventValidator>;
+export type AlertEvent = Infer<typeof alertValidator>;
 
 /**
  * A check suite passed on a PR. Not an automation trigger: it only resets the
@@ -68,15 +87,21 @@ export const ciPassedValidator = v.object({
 export type CiPassed = Infer<typeof ciPassedValidator>;
 
 /** Delay before a queued event runs, so a burst of webhooks lands as one run. */
-export const EVENT_DEBOUNCE_MS: Record<RepoEventKind, number> = {
-  // Each check suite (Actions, Vercel, …) completes separately.
+export const EVENT_DEBOUNCE_MS: Record<RepoEvent["kind"], number> = {
   ci_failed: 90_000,
-  // One review arrives as a review event plus one event per inline comment.
   pr_feedback: 60_000,
   issue_labeled: 0,
   pr_opened: 0,
   pr_merged: 0,
+  pr_updated: 60_000,
+  production_alert: 30_000,
 };
+
+/**
+ * Repeat alerts from one monitor inside this window fold into the task the
+ * first one made, so a noisy error opens one task, not fifty.
+ */
+export const ALERT_DEDUPE_WINDOW_MS = 60 * 60_000;
 
 /** A preset run that has not finished by now is marked timed out. */
 export const STALE_EVENT_RUN_MS = 15 * 60_000;
@@ -100,12 +125,23 @@ export function repoEventKey(event: RepoEvent): string {
     case "pr_feedback":
     case "pr_opened":
     case "pr_merged":
+    case "pr_updated":
       return event.prUrl;
+    case "production_alert":
+      return `${event.source}:${event.monitorId}`;
   }
 }
 
-export function repoEventTargetUrl(event: RepoEvent): string {
-  return event.kind === "issue_labeled" ? event.issueUrl : event.prUrl;
+/** The PR or issue an event is about; alerts have none. */
+export function repoEventTargetUrl(event: RepoEvent): string | undefined {
+  switch (event.kind) {
+    case "issue_labeled":
+      return event.issueUrl;
+    case "production_alert":
+      return undefined;
+    default:
+      return event.prUrl;
+  }
 }
 
 export function triggerMatchesEvent(
@@ -113,10 +149,51 @@ export function triggerMatchesEvent(
   event: RepoEvent,
 ): boolean {
   if (trigger === undefined || trigger.kind !== "event") return false;
-  if (trigger.event !== event.kind) return false;
+  if (!trigger.events.includes(event.kind)) return false;
   if (event.kind !== "issue_labeled") return true;
   const wanted = (trigger.label ?? DEFAULT_ISSUE_LABEL).trim().toLowerCase();
   return wanted === event.label.trim().toLowerCase();
+}
+
+type PrEvent = Extract<
+  RepoEvent,
+  { kind: "pr_opened" | "pr_merged" | "pr_updated" }
+>;
+
+function isPrEvent(event: RepoEvent): event is PrEvent {
+  return (
+    event.kind === "pr_opened" ||
+    event.kind === "pr_merged" ||
+    event.kind === "pr_updated"
+  );
+}
+
+/**
+ * The commit an Eva check run goes on. Only PR open, push and merge events
+ * have one; CI and review events belong to the presets, which post no check.
+ */
+export function prEventHeadSha(event: RepoEvent): string | undefined {
+  return isPrEvent(event) ? event.headSha : undefined;
+}
+
+/** The open PR branch a run works on and pushes to, or none (see `headBranch`). */
+export function prEventHeadBranch(event: RepoEvent): string | undefined {
+  return isPrEvent(event) && event.kind !== "pr_merged"
+    ? event.headBranch
+    : undefined;
+}
+
+/**
+ * The event with the newest head a queued run absorbed, so a burst of pushes
+ * describes the last commit, not the first.
+ */
+export function withLatestHead(
+  event: RepoEvent,
+  headSha: string | undefined,
+): RepoEvent {
+  return isPrEvent(event) && headSha !== undefined
+    ? { ...event, headSha }
+    : event;
 }
 
 /** Plain-text event block appended to a `run` automation's prompt. */
@@ -130,13 +207,44 @@ export function describeRepoEvent(event: RepoEvent): string {
     case "issue_labeled":
       return `Issue ${event.issueUrl} was labelled "${event.label}".\nTitle: ${event.title}\n\n${event.body}`;
     case "pr_opened":
-      return `PR opened: ${event.prUrl} — ${event.title}`;
+      return `PR opened: ${event.prUrl} — ${event.title}\nHead commit: ${event.headSha}`;
     case "pr_merged":
-      return `PR merged: ${event.prUrl} — ${event.title}`;
+      return `PR merged: ${event.prUrl} — ${event.title}\nHead commit: ${event.headSha}`;
+    case "pr_updated":
+      return `PR updated: ${event.prUrl} — ${event.title}\nHead commit: ${event.headSha}`;
+    case "production_alert":
+      return describeAlert(event);
   }
 }
 
-// ── Webhook boundary ────────────────────────────────────────────────────────
+/**
+ * The alert as the agent reads it. Every field comes from outside Eva, so it
+ * sits in a fenced block the prompt tells the agent to treat as data. Fences
+ * inside the payload are broken up so it cannot close the block early.
+ */
+export function describeAlert(
+  event: Extract<RepoEvent, { kind: "production_alert" }>,
+): string {
+  const lines = [
+    `Monitor: ${event.title} (${event.monitorId})`,
+    event.description.trim() === "" ? null : `Description: ${event.description}`,
+    `Alert: ${event.body}`,
+    event.value === undefined ? null : `Value: ${event.value}`,
+    event.group === undefined ? null : `Group: ${event.group}`,
+    event.queryStartTime === undefined || event.queryEndTime === undefined
+      ? null
+      : `Window: ${event.queryStartTime} to ${event.queryEndTime}`,
+    event.matchedEvent === undefined
+      ? null
+      : `Matched event:\n${event.matchedEvent}`,
+  ].filter((line) => line !== null);
+  return [
+    `An Axiom monitor alerted for ${event.owner}/${event.name}.`,
+    "```text",
+    lines.join("\n").replaceAll("```", "` ` `"),
+    "```",
+  ].join("\n");
+}
 
 const repositorySchema = z.object({
   name: z.string(),
@@ -219,6 +327,11 @@ const pullRequestSchema = z.object({
     html_url: z.string(),
     title: z.string(),
     merged: z.boolean().nullable().catch(null),
+    head: z.object({
+      sha: z.string(),
+      ref: z.string(),
+      repo: z.object({ full_name: z.string() }).nullable().catch(null),
+    }),
   }),
   repository: repositorySchema,
   sender: senderSchema,
@@ -288,7 +401,6 @@ export function parseCiCompleted(
         kind: "status",
         owner: repository.owner.login,
         name: repository.name,
-        // Branches whose head is this commit; a PR's head branch is one.
         branches: branches
           .filter((branch) => branch.commit.sha === sha)
           .map((branch) => branch.name),
@@ -309,6 +421,47 @@ function pullUrl(owner: string, name: string, prNumber: number): string {
 }
 
 /**
+ * The PR a new comment or review landed on, for the agent's PR watch. Unlike
+ * `parseRepoEvents`, bots count here: the watch reads the PR and decides which
+ * remarks to report (`collectFeedback` with `bots`). Untrusted people do not.
+ */
+export function parsePrCommentActivity(
+  githubEvent: string,
+  body: string,
+): string | null {
+  try {
+    const counts = (
+      sender: z.infer<typeof senderSchema>,
+      association: string,
+    ) => isBot(sender) || TRUSTED_ASSOCIATIONS.has(association);
+    if (githubEvent === "issue_comment") {
+      const parsed = issueCommentSchema.safeParse(JSON.parse(body));
+      if (!parsed.success || parsed.data.action !== "created") return null;
+      const { issue, comment, sender } = parsed.data;
+      return issue.pull_request !== null &&
+        counts(sender, comment.author_association)
+        ? issue.pull_request.html_url
+        : null;
+    }
+    if (githubEvent === "pull_request_review") {
+      const parsed = reviewSchema.safeParse(JSON.parse(body));
+      if (!parsed.success || parsed.data.action !== "submitted") return null;
+      const { review, pull_request: pr, sender } = parsed.data;
+      return counts(sender, review.author_association) ? pr.html_url : null;
+    }
+    if (githubEvent === "pull_request_review_comment") {
+      const parsed = reviewCommentSchema.safeParse(JSON.parse(body));
+      if (!parsed.success || parsed.data.action !== "created") return null;
+      const { comment, pull_request: pr, sender } = parsed.data;
+      return counts(sender, comment.author_association) ? pr.html_url : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Maps one GitHub webhook to zero or more repo events. Unknown events, bad
  * payloads, bot senders and untrusted commenters all map to `[]`.
  */
@@ -319,7 +472,6 @@ export function parseRepoEvents(
   try {
     return parseRepoEventsOrThrow(githubEvent, body);
   } catch {
-    // Malformed JSON: GitHub still gets its 200, nothing is dispatched.
     return [];
   }
 }
@@ -352,7 +504,6 @@ function parseRepoEventsOrThrow(
       if (!parsed.success) return [];
       const { action, label, issue, repository, sender } = parsed.data;
       if (action !== "labeled" || label === null || isBot(sender)) return [];
-      // GitHub delivers PRs through `issues` too; only real issues count.
       if (issue.pull_request != null) return [];
       return [
         {
@@ -395,7 +546,6 @@ function parseRepoEventsOrThrow(
         sender,
       } = parsed.data;
       if (action !== "submitted" || isBot(sender)) return [];
-      // An approval with no request attached gives the agent nothing to do.
       if (review.state.toLowerCase() === "approved") return [];
       if (!TRUSTED_ASSOCIATIONS.has(review.author_association)) return [];
       return [
@@ -440,8 +590,15 @@ function parseRepoEventsOrThrow(
         prUrl: pr.html_url,
         prNumber: pr.number,
         title: pr.title,
+        headSha: pr.head.sha,
+        headBranch:
+          pr.head.repo?.full_name.toLowerCase() ===
+          `${repository.owner.login}/${repository.name}`.toLowerCase()
+            ? pr.head.ref
+            : undefined,
       };
       if (action === "opened") return [{ kind: "pr_opened", ...base }];
+      if (action === "synchronize") return [{ kind: "pr_updated", ...base }];
       if (action === "closed" && pr.merged === true) {
         return [{ kind: "pr_merged", ...base }];
       }

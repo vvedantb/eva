@@ -1,5 +1,4 @@
-"use client";
-
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { ModelAccount } from "@vvedantb/ui";
 import {
@@ -9,7 +8,7 @@ import {
   normalizeAIModel,
   type Id,
 } from "@eva/backend";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
+import { toPickerAccounts } from "@eva/shared";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 
 export function useAvailableAiModels(
@@ -20,13 +19,11 @@ export function useAvailableAiModels(
     api.githubRepos.getProviderAvailability,
     repoId ? { repoId } : "skip",
   );
-  const simpleView = useSimpleView();
+  const simpleModelPicker = useSimpleViewPart("modelPicker");
 
   const normalizedModel = normalizeAIModel(currentModel);
   const visible = getVisibleAIModelOptions(availability, normalizedModel);
-  // Simple view narrows the same list rather than a separate source, so the
-  // provider/availability rules above still hold.
-  const options = simpleView
+  const options = simpleModelPicker
     ? getSimpleViewModelOptions(visible, normalizedModel)
     : visible;
 
@@ -37,39 +34,14 @@ export function useAvailableAiModels(
   };
 }
 
-/**
- * The current user's provider accounts for the model picker.
- *
- * `options` are the picker's account groups (empty while loading or when none
- * exist, so the picker falls back to team-only). `resolveId` maps a stored
- * string id (the picker carries plain strings) back to the branded
- * `Id<"userProviderAccounts">` from the live docs, so callers pass a properly
- * typed id to mutations without a cast. Unknown ids (e.g. a deleted account)
- * resolve to undefined — the run falls back to the team credential.
- */
 function toModelAccounts(
-  accounts:
-    | ReadonlyArray<{
-        _id: Id<"userProviderAccounts">;
-        provider: ModelAccount["provider"];
-        label: string;
-        isOwn: boolean;
-        updatedAt: number;
-      }>
-    | undefined,
+  accounts: Parameters<typeof toPickerAccounts>[0] | undefined,
 ): {
   options: ReadonlyArray<ModelAccount>;
   resolveId: (id: string | null) => Id<"userProviderAccounts"> | undefined;
   ready: boolean;
 } {
-  // Most recently updated first so create-time defaults prefer the latest.
-  const sorted = (accounts ?? []).toSorted((a, b) => b.updatedAt - a.updatedAt);
-  const options: ReadonlyArray<ModelAccount> = sorted.map((account) => ({
-    id: account._id,
-    provider: account.provider,
-    label: account.label,
-    isOwn: account.isOwn,
-  }));
+  const options: ReadonlyArray<ModelAccount> = toPickerAccounts(accounts ?? []);
   const resolveId = (
     id: string | null,
   ): Id<"userProviderAccounts"> | undefined =>
@@ -105,6 +77,38 @@ export function useTaskOwnerProviderAccounts(
     api.userProviderAccounts.listForTaskOwner,
     taskId ? { taskId } : "skip",
   );
+  return toModelAccounts(accounts);
+}
+
+/**
+ * Accounts an automation's creator can run on, teammates' shared ones
+ * included (same shape as `useProviderAccounts`). Runs bill to the creator's
+ * pick whoever edits, so everyone sees the creator's accounts.
+ */
+export function useAutomationOwnerProviderAccounts(
+  automationId: Id<"automations">,
+): {
+  options: ReadonlyArray<ModelAccount>;
+  resolveId: (id: string | null) => Id<"userProviderAccounts"> | undefined;
+  ready: boolean;
+} {
+  const accounts = useQuery(api.userProviderAccounts.listForAutomationOwner, {
+    automationId,
+  });
+  return toModelAccounts(accounts);
+}
+
+/** Accounts the project owner can run on (same shape as `useProviderAccounts`). */
+export function useProjectOwnerProviderAccounts(
+  projectId: Id<"projects">,
+): {
+  options: ReadonlyArray<ModelAccount>;
+  resolveId: (id: string | null) => Id<"userProviderAccounts"> | undefined;
+  ready: boolean;
+} {
+  const accounts = useQuery(api.userProviderAccounts.listForProjectOwner, {
+    projectId,
+  });
   return toModelAccounts(accounts);
 }
 

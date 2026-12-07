@@ -1,9 +1,9 @@
-"use client";
-
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { Button, ErrorBoundary } from "@vvedantb/ui";
 import { ChatBody } from "@/lib/components/chat/ChatBody";
 import { useAveChat } from "@/lib/components/ave/useAveChat";
+import { AVE_SURFACE_ATTR } from "@/lib/components/ave/pageSelection";
+import { useMarkAveRead } from "@/lib/components/ave/aveUnread";
 import {
   RoutedQuestionDock,
   type RoutedQuestionDockSize,
@@ -14,16 +14,19 @@ import {
  *
  * Ave runs on the server on a fixed model with no codebase of its own, so the
  * chat has no repo (no skills, stash or repo mentions), no model picker, no
- * render_ui panels. A message sent mid-run is folded into the next run by
+ * render_ui panels. Like the project coordinator, it shows no reasoning trace:
+ * a typing line while Ave works, then the reply in Ave's filled bubble.
+ * A message sent mid-run is folded into the next run by
  * the server; until then it sits read-only in the queue panel, as in sessions.
  * Questions Eva routed to the user dock above the composer
  * (`RoutedQuestionDock`).
  */
 export function AveChat({
   size = "popover",
+  visible = true,
 }: {
-  /** The full-screen `/ave` page has room for a taller question dock. */
   size?: RoutedQuestionDockSize;
+  visible?: boolean;
 }) {
   return (
     <ErrorBoundary
@@ -37,16 +40,23 @@ export function AveChat({
         </div>
       )}
     >
-      <AveChatBody size={size} />
+      <AveChatBody size={size} visible={visible} />
     </ErrorBoundary>
   );
 }
 
-function AveChatBody({ size }: { size: RoutedQuestionDockSize }) {
+function AveChatBody({
+  size,
+  visible,
+}: {
+  size: RoutedQuestionDockSize;
+  visible: boolean;
+}) {
   const chat = useAveChat();
+  useMarkAveRead(visible);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div {...AVE_SURFACE_ATTR} className="flex min-h-0 flex-1 flex-col">
       <ChatBody
         conversationId={chat.conversationId}
         messages={chat.messages}
@@ -69,6 +79,7 @@ function AveChatBody({ size }: { size: RoutedQuestionDockSize }) {
           </ErrorBoundary>
         }
         hideJumpRail
+        bubbleChat="ave"
       />
     </div>
   );

@@ -1,12 +1,4 @@
-/**
- * Pure mapping between Jev's answer shapes and a finding's triage verdict.
- *
- * Kept free of Convex imports so the node action stays a thin caller and every
- * edge — a score off the end of the scale, a choice naming a task that has
- * since gone — is testable without a deployment. The task id is a type
- * parameter for the same reason: nothing here inspects it, so a test can pass
- * a plain string where the call site passes an `Id<"agentTasks">`.
- */
+import { FINDING_SEVERITIES, type FindingSeverity } from "../_validators/enums";
 
 /**
  * Score levels handed to Jev, lowest first. Their order defines the mapping
@@ -18,15 +10,6 @@ export const SEVERITY_LEVELS = [
   "high: bug, data or security issue users will hit",
   "critical: data loss, security breach, outage or release blocker",
 ] as const;
-
-export const FINDING_SEVERITIES = [
-  "low",
-  "medium",
-  "high",
-  "critical",
-] as const;
-
-export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
 
 /** Jev can answer between levels (2.4) or, on a bad day, outside them. */
 export function severityFromScore(score: number): FindingSeverity {

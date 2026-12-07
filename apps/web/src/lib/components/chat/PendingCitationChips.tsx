@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import {
   Button,
@@ -12,7 +10,7 @@ import {
   TooltipTrigger,
 } from "@vvedantb/ui";
 import { IconPencil, IconQuote, IconX } from "@tabler/icons-react";
-import { citationPreview } from "@/lib/components/chat/assistantCitation";
+import { citationPreview } from "@eva/shared/assistantCitation";
 import { usePendingCitations } from "@/lib/contexts/PendingCitationsContext";
 
 export function PendingCitationChips() {
@@ -65,7 +63,7 @@ export function PendingCitationChips() {
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  className="hit-target inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-muted"
+                  className="hit-target inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-surface-secondary"
                   aria-label={
                     citation.comment
                       ? "Edit citation comment"
@@ -111,7 +109,7 @@ export function PendingCitationChips() {
             </Popover>
             <button
               type="button"
-              className="hit-target inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-muted"
+              className="hit-target inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-surface-secondary"
               aria-label={`Remove citation: ${label}`}
               onClick={() => citations.remove(citation.id)}
             >

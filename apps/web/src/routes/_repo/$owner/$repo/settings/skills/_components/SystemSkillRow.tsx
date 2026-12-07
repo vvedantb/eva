@@ -1,5 +1,3 @@
-"use client";
-
 import type { api, Id } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
@@ -26,10 +24,7 @@ export function SystemSkillRow({
 
   return (
     <>
-      {/* A row inside the skills list section, so the section owns the border. */}
-      <div className="px-4 py-3 transition-colors hover:bg-muted/40">
-        {/* Stacks below `sm`: "View contents" + Install is ~200px, which leaves
-            no room for the skill name on a phone. */}
+      <div className="px-4 py-3 transition-colors hover:bg-surface-secondary/40">
         <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
           <div className="min-w-0 max-sm:max-w-full">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -38,7 +33,7 @@ export function SystemSkillRow({
               </p>
               {skill.installed ? (
                 <Badge variant="secondary" className="text-xs">
-                  Installed
+                  {skill.alwaysInstalled ? "Always installed" : "Installed"}
                 </Badge>
               ) : null}
             </div>
@@ -53,18 +48,20 @@ export function SystemSkillRow({
               <IconFileText size={14} />
               View contents
             </Button>
-            <Button
-              type="button"
-              variant={skill.installed ? "outline" : "default"}
-              size="sm"
-              onClick={() =>
-                skill.installed
-                  ? onUninstall(skill.name)
-                  : onInstall(skill.name)
-              }
-            >
-              {skill.installed ? "Uninstall" : "Install"}
-            </Button>
+            {!skill.alwaysInstalled ? (
+              <Button
+                type="button"
+                variant={skill.installed ? "outline" : "default"}
+                size="sm"
+                onClick={() =>
+                  skill.installed
+                    ? onUninstall(skill.name)
+                    : onInstall(skill.name)
+                }
+              >
+                {skill.installed ? "Uninstall" : "Install"}
+              </Button>
+            ) : null}
           </div>
         </div>
         <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-muted-foreground">

@@ -1,5 +1,7 @@
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Id } from "../_generated/dataModel";
+import { hasTeamAccess } from "../functions";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
 /**
  * Teammates of `userId`: every other member of every team they belong to.
@@ -9,16 +11,20 @@ export async function listTeammateUserIds(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
 ): Promise<Array<Id<"users">>> {
-  const memberships = await db
-    .query("teamMembers")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .collect();
+  const memberships = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("teamMembers")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   const teams = await Promise.all(
     memberships.map((membership) =>
-      db
-        .query("teamMembers")
-        .withIndex("by_team", (q) => q.eq("teamId", membership.teamId))
-        .collect(),
+      readAllPages((cursor) =>
+        pagedReader(db)
+          .query("teamMembers")
+          .withIndex("by_team", (q) => q.eq("teamId", membership.teamId))
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      ),
     ),
   );
   const teammates = new Set<Id<"users">>();
@@ -37,18 +43,14 @@ export async function usersShareTeam(
   b: Id<"users">,
 ): Promise<boolean> {
   if (a === b) return true;
-  const memberships = await db
-    .query("teamMembers")
-    .withIndex("by_user", (q) => q.eq("userId", a))
-    .collect();
-  for (const membership of memberships) {
-    const other = await db
+  const memberships = await readAllPages((cursor) =>
+    pagedReader(db)
       .query("teamMembers")
-      .withIndex("by_team_and_user", (q) =>
-        q.eq("teamId", membership.teamId).eq("userId", b),
-      )
-      .first();
-    if (other) return true;
+      .withIndex("by_user", (q) => q.eq("userId", a))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  for (const membership of memberships) {
+    if (await hasTeamAccess(db, membership.teamId, b)) return true;
   }
   return false;
 }

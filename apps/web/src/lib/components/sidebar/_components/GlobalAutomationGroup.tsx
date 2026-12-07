@@ -1,21 +1,18 @@
-"use client";
-
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
   Spinner,
-  tokenTransition,
   CountPop,
   countLabel,
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconChevronDown, IconLayoutGrid, IconPlus } from "@tabler/icons-react";
+import { IconChevronDown, IconPlus } from "@tabler/icons-react";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import { SessionListShowMore } from "@/lib/components/sidebar/_components/SessionListShowMore";
 import {
@@ -32,6 +29,7 @@ import { sortSessionsForSidebar } from "@/lib/components/sidebar/_utils/sessions
 import type { AutomationSortOrder } from "@/lib/components/sidebar/_utils/automationsSidebarSettings";
 import { entityPathSegment } from "@/lib/numId";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
+import { sidebarRowPresence } from "@/lib/components/sidebar/_utils/sidebarRowPresence";
 
 type AutomationListItem = FunctionReturnType<
   typeof api.automations.list
@@ -39,7 +37,6 @@ type AutomationListItem = FunctionReturnType<
 
 interface GlobalAutomationGroupProps {
   repo: RepoWithLogo;
-  /** Deduped to this app by the parent panel. */
   automations: AutomationListItem[];
   isLoading: boolean;
   pathname: string;
@@ -48,12 +45,11 @@ interface GlobalAutomationGroupProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onNavigate?: () => void;
-  onCreateRequest: () => void;
 }
 
 /**
  * One collapsible app group in the global Automations sidebar: logo + title,
- * `+` → new automation in that app, then that app's automations (capped with
+ * `+` → that app's Automations Hub (install or create), then that app's automations (capped with
  * Show more). Each row's dot shows whether the automation is enabled.
  */
 export function GlobalAutomationGroup({
@@ -66,7 +62,6 @@ export function GlobalAutomationGroup({
   open,
   onOpenChange,
   onNavigate,
-  onCreateRequest,
 }: GlobalAutomationGroupProps) {
   const [isListExpanded, setIsListExpanded] = useState(false);
   const label = repoDisplayLabel(repo);
@@ -100,7 +95,7 @@ export function GlobalAutomationGroup({
               logoUrl={repo.logoUrl}
               size={18}
               fallback={
-                <span className="flex size-[18px] items-center justify-center rounded-sm bg-muted text-3xs font-semibold text-muted-foreground">
+                <span className="flex size-[18px] items-center justify-center rounded-sm bg-surface-secondary text-3xs font-semibold text-muted-foreground">
                   {label.charAt(0).toUpperCase()}
                 </span>
               }
@@ -125,26 +120,13 @@ export function GlobalAutomationGroup({
         </CollapsibleTrigger>
         <Link
           to={baseUrl}
-          aria-label={`Automations hub for ${label}`}
-          title={`Automations hub for ${label}`}
+          aria-label={`Add an automation in ${label}`}
+          title={`Add an automation in ${label}`}
           className="flex size-7 max-sm:size-10 shrink-0 items-center justify-center rounded-menu-item text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
           onClick={onNavigate}
         >
-          <IconLayoutGrid size={14} />
-        </Link>
-        <button
-          type="button"
-          aria-label={`New automation in ${label}`}
-          title={`New automation in ${label}`}
-          className="flex size-7 max-sm:size-10 shrink-0 items-center justify-center rounded-menu-item text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onCreateRequest();
-          }}
-        >
           <IconPlus size={14} />
-        </button>
+        </Link>
       </div>
       <CollapsibleContent>
         <div className="pb-1">
@@ -175,16 +157,11 @@ export function GlobalAutomationGroup({
                     segment,
                     pathname,
                   );
-                  // Plain `string`, not a template-literal type: `<Link to>` is a
-                  // union of known route paths and rejects the narrowed form.
                   const href: string = `${baseUrl}/${segment}`;
                   return (
                     <m.div
                       key={automation._id}
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 8 }}
-                      transition={tokenTransition.fast}
+                      {...sidebarRowPresence}
                     >
                       <SharedLayoutNavSurface
                         itemId={automation._id}
@@ -214,7 +191,7 @@ export function GlobalAutomationGroup({
                               {automation.title}
                             </span>
                             {automation.systemKey !== undefined && (
-                              <span className="shrink-0 rounded-full bg-muted px-1.5 text-3xs text-muted-foreground">
+                              <span className="shrink-0 rounded-full bg-surface-secondary px-1.5 text-3xs text-muted-foreground">
                                 System
                               </span>
                             )}

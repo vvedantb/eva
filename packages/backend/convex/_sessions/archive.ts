@@ -1,0 +1,173 @@
+import { internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/vercelSnapshotOptions";
+import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
+import { syncSessionTaskArchive } from "./sessionTask";
+
+type ArchiveFields = Pick<Doc<"sessions">, "archive">;
+
+export function isSessionArchived(session: ArchiveFields): boolean {
+  return session.archive !== undefined;
+}
+
+/**
+ * The session's owner turned off automatic archiving: a merged PR or a
+ * finished task then leaves the session and its sandbox alone. A manual
+ * archive still applies.
+ */
+export async function ownerDisabledAutoArchive(
+  db: DatabaseReader,
+  session: Pick<Doc<"sessions">, "createdBy" | "userId">,
+): Promise<boolean> {
+  const owner = await db.get(session.createdBy ?? session.userId);
+  return resolveExperimentalFlags(owner).disableAutoArchive;
+}
+
+/** Earliest time the archived session's sandbox may be deleted. */
+export function sessionDeleteAfter(session: ArchiveFields): number | undefined {
+  return session.archive?.sandboxDeleteAfter;
+}
+
+/**
+ * Archives the session and, when it holds a sandbox, schedules that sandbox's
+ * delete after the 48h grace. Re-archiving keeps the first `archivedAt` and
+ * restarts the grace. Duplicate schedules are harmless: the delete re-checks
+ * at fire time. Stopping the sandbox is the caller's job.
+ */
+export async function archiveSession(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+): Promise<void> {
+  const now = Date.now();
+  const sandboxDeleteAfter = session.sandboxId
+    ? now + SANDBOX_DELETE_GRACE_MS
+    : undefined;
+  const archivedAt = session.archive?.archivedAt ?? now;
+  await ctx.db.patch(session._id, {
+    archive: { archivedAt, sandboxDeleteAfter },
+    updatedAt: now,
+  });
+  await syncSessionTaskArchive(ctx, session, archivedAt);
+  if (sandboxDeleteAfter === undefined) return;
+  await ctx.scheduler.runAfter(
+    SANDBOX_DELETE_GRACE_MS,
+    internal.sandboxCleanup.maybeDeleteSessionSandbox,
+    { sessionId: session._id },
+  );
+}
+
+/**
+ * Returns the session to the live list. Clearing the archive also cancels a
+ * pending sandbox delete: `maybeDeleteSessionSandbox` skips live sessions.
+ * `touch` moves it to the top of the list (PR reopened); a manual unarchive
+ * keeps its place.
+ */
+export async function unarchiveSession(
+  ctx: MutationCtx,
+  sessionId: Id<"sessions">,
+  options: { touch: boolean },
+): Promise<void> {
+  await ctx.db.patch(sessionId, {
+    archive: undefined,
+    ...(options.touch ? { updatedAt: Date.now() } : {}),
+  });
+  const session = await ctx.db.get(sessionId);
+  if (session) await syncSessionTaskArchive(ctx, session, undefined);
+}
+
+/**
+ * Records that the archived session's sandbox was deleted: the sandbox id and
+ * the pending delete time go together. The session stays archived.
+ */
+export async function clearDeletedSessionSandbox(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+): Promise<void> {
+  const { archive } = session;
+  await ctx.db.patch(session._id, {
+    sandboxId: undefined,
+    archive: archive && { archivedAt: archive.archivedAt },
+  });
+}
+
+function listByOwnerKind(
+  db: DatabaseReader,
+  repoId: Id<"githubRepos">,
+  kind: "standalone" | "task",
+  archived: boolean,
+  newest: number | undefined,
+): Promise<Doc<"sessions">[]> {
+  const query = db
+    .query("sessions")
+    .withIndex("by_repo_owner_deleted_and_archived_at", (q) => {
+      const notDeleted = q
+        .eq("repoId", repoId)
+        .eq("owner.kind", kind)
+        .eq("deletedAt", undefined);
+      return archived
+        ? notDeleted.gte("archive.archivedAt", 0)
+        : notDeleted.eq("archive.archivedAt", undefined);
+    });
+  return newest === undefined
+    ? query.collect()
+    : query.order("desc").take(newest);
+}
+
+function newestFirst(archived: boolean) {
+  return (a: Doc<"sessions">, b: Doc<"sessions">) =>
+    archived
+      ? (b.archive?.archivedAt ?? 0) - (a.archive?.archivedAt ?? 0)
+      : b._creationTime - a._creationTime;
+}
+
+/**
+ * A repo's non-deleted listed sessions, live or archived: the standalone ones
+ * and every quick task's session (a task with no project). A project's
+ * sessions list under the project instead. `newest` reads only that many,
+ * newest first (archived: most recently archived).
+ */
+export async function listRepoSessionsByArchive(
+  db: DatabaseReader,
+  repoId: Id<"githubRepos">,
+  archived: boolean,
+  newest?: number,
+): Promise<Doc<"sessions">[]> {
+  const [standalone, taskOwned] = await Promise.all([
+    listByOwnerKind(db, repoId, "standalone", archived, newest),
+    listByOwnerKind(db, repoId, "task", archived, undefined),
+  ]);
+  const tasks = await Promise.all(
+    taskOwned.map((session) =>
+      session.owner.kind === "task" ? db.get(session.owner.taskId) : null,
+    ),
+  );
+  const quickTaskSessions = taskOwned.filter((_, index) => {
+    const task = tasks[index];
+    return task !== null && task.projectId === undefined;
+  });
+  const listed = [...standalone, ...quickTaskSessions];
+  if (newest === undefined) return listed;
+  return listed.sort(newestFirst(archived)).slice(0, newest);
+}
+
+/**
+ * The listed sessions whose work has started: a task record in To do (a quick
+ * task not run yet) shows on the Board only.
+ */
+export async function filterStartedSessions(
+  db: DatabaseReader,
+  sessions: Doc<"sessions">[],
+): Promise<Doc<"sessions">[]> {
+  const records = await Promise.all(
+    sessions.map((session) =>
+      session.owner.kind === "project" || session.owner.taskId === undefined
+        ? null
+        : db.get(session.owner.taskId),
+    ),
+  );
+  return sessions.filter((_, index) => {
+    const status = records[index]?.status;
+    return status !== "todo" && status !== "draft";
+  });
+}

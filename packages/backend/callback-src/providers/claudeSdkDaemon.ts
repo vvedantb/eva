@@ -1,17 +1,15 @@
+import { TURN_MAX_RUNTIME_ERROR } from "@eva/shared/agentTurnLimits";
 import { readdirSync } from "fs";
 import { homedir } from "os";
 import {
   CLAIM_MUTATION,
   COMPLETE_SYNTHETIC_TURN_MUTATION,
   COMPLETION_MUTATION,
-  CALLBACK_SCRIPT_FP,
-  DAEMON_OPTS_SIG,
   ENTITY_ID,
-  ENTITY_ID_FIELD,
   HARNESS_CATALOG_TOKEN,
   MAX_TOTAL_RUNTIME_MS,
   MODEL,
-  NO_OUTPUT_TIMEOUT_MS,
+  NO_MESSAGE_TIMEOUT_MS,
   OPEN_SYNTHETIC_TURN_MUTATION,
   UPDATE_BACKGROUND_AGENTS_MUTATION,
   WORK_DIR,
@@ -30,10 +28,10 @@ import {
   extractResultEvent,
   postClaimedTurnFailureCompletion,
   reconcileStreamingAndPersist,
+  sendTurnCompletion,
   uploadAndAttachSandboxMedia,
 } from "../runtime/completion.js";
 import {
-  runPreflightHeartbeat,
   startStreamingLoops,
   stopStreamingLoops,
 } from "../runtime/heartbeats.js";
@@ -68,30 +66,23 @@ import {
   steerClaimArgs,
 } from "../runtime/steering.js";
 import { persistTurnWork } from "../runtime/turnPersist.js";
+import { beginTurnCheckpoint } from "../runtime/turnCheckpoint.js";
 import {
-  appendTurnCheckpoint,
-  beginTurnCheckpoint,
-} from "../runtime/turnCheckpoint.js";
-import {
+  appendCurrentTurnLease,
   beginTurnOwnership,
   endTurnOwnership,
-  getCurrentTurnLease,
-  releaseTurnLeaseForCompletion,
 } from "../runtime/turnLease.js";
-import { log } from "../utils.js";
+import { isJsonObject, log, trimmedString } from "../utils.js";
 import {
   DAEMON_CLAIM_POLL_TIMING,
-  buildEntityMutationArgs,
-  callbackBundleWentStale,
-  claimDaemonPidfileBoot,
-  cleanOwnedDaemonMarkers,
-  readPidFromFile,
+  bootWarmDaemon,
+  callbackScriptWentStale,
+  cleanOwnedMarkers,
+  entityMutationArgs,
   sleep,
   selectClaimPollIntervalMs,
-  startDaemonDepositionFence,
 } from "../runtime/daemonProcess.js";
-import { refreshDaemonGithubTokenFromEnv } from "./githubToken.js";
-import type { JsonObject, JsonValue } from "../types.js";
+import type { JsonValue } from "../types.js";
 import { DaemonSupervisor } from "../runtime/daemonSupervisor.js";
 import {
   readCancelRequested,
@@ -103,61 +94,19 @@ import {
   appendClaimedTurnCompletion,
   finishClaimedTurn,
   readClaimedTurn,
-  shouldParkClaimedTurn,
+  routeClaimedTurn,
   startClaimedTurn,
   type ClaimedTurn,
 } from "./claimedTurnLifecycle.js";
 import { isZeroWorkTaskNotificationResult } from "./claudeResult.js";
 import { trackClaudeGoalFrame } from "./claudeGoalSync.js";
 
-/** Reads the entity daemon pidfile; NaN when missing or unreadable. */
-function readDaemonPidFile(): number {
-  return readPidFromFile(DAEMON_PID_FILE);
-}
-
-// Entity-scoped daemon marker paths (see daemonPaths.ts). Legacy session paths
-// are cleaned up on exit when this daemon is session-scoped.
 const daemonPaths = resolveDaemonPaths();
-const DAEMON_PID_FILE = daemonPaths.pid;
 
-// Exit if no new turn arrives for this long, so the sandbox can be reclaimed.
-// Kept generous so a normal work session never pays a mid-session respawn (the
-// respawn — re-upload + boot — is the ~20s "slow hi" users feel). Matches the
-// keep-warm window of comparable agents (t3code reaps at 30min).
 const IDLE_EXIT_MS = DAEMON_CLAIM_POLL_TIMING.idleExitMs;
-// How often a daemon re-checks that it still owns the entity pidfile. Concurrent
-// launches race the multi-second gap between the launcher's alive-check and the
-// pidfile write below, so several daemons can boot for one entity (observed in
-// prod: 5 daemons flip-flopping one streaming row). Deposed daemons exit here.
-const FENCE_POLL_INTERVAL_MS = DAEMON_CLAIM_POLL_TIMING.fencePollIntervalMs;
-// Poll interval for the claim mutation. Low enough to keep handoff→turn-start
-// latency to ~one poll; the turn itself dominates so this only trims the tail.
 const PROMPT_POLL_INTERVAL_MS = DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs;
-// Idle backoff for that poll. At 50ms an idle daemon burns ~20 Convex mutation
-// calls/s (~54k per 45-min idle window) purely to notice a turn that is not
-// coming, and those silent executions flood `convex logs`. Once no turn is in
-// flight and nothing has happened for the fast window, `selectClaimPollIntervalMs`
-// polls at the idle interval instead — worst case adds ~1s before an idle daemon
-// claims a fresh send, invisible next to model time-to-first-token. An in-flight
-// turn polls at the busy interval (250ms) so cancel/stop-task drains (which ride
-// the same mutation) stay prompt even through long-silent tool runs.
-
-// Per-turn watchdog. Without this a turn whose SDK query stalls or ends without
-// emitting a result would never send a completion event, so the workflow's
-// awaitEvent hangs until the 2h stale-session timeout (empty "Working…" bubble).
-// Mirrors the one-shot path (claudeSdk.ts): fail the turn if it produces no SDK
-// message for a while, or exceeds the hard runtime cap. Silence while a tool is
-// in flight (S.inFlightToolUses > 0) is exempt — the SDK emits nothing during a
-// tool run, so a long bash call would otherwise be killed as a hang (seen in
-// prod). On a fire we send a failure completion (resolving awaitEvent) and exit
-// so the next turn respawns a clean daemon rather than reusing a wedged query.
-const NO_MESSAGE_TIMEOUT_MS = NO_OUTPUT_TIMEOUT_MS * 5;
 const WATCHDOG_TICK_MS = 5000;
 
-// Safety net for a cancel whose interrupted `result` never arrives (SDK
-// interrupt() hung, or silently dropped it). The normal per-turn watchdog
-// above is disarmed at cancel time (endWatchedTurn already ran), so without
-// this a lost interrupt would wedge the supervisor in `cancelling` forever.
 const CANCEL_SETTLE_TIMEOUT_MS = 30_000;
 
 let turnActive = false;
@@ -166,24 +115,18 @@ let lastMessageAtMs = 0;
 
 type DaemonMessage = Record<string, JsonValue>;
 
-/** The SDK's live query handle — inferred so no SDK type is named here. */
 type AgentQuery = ReturnType<SdkModule["query"]>;
 
 type DaemonTurn = { kind: "real" } | { kind: "synthetic"; messageId: string };
 
 type WarmRunner = {
-  /** `priority: "next"` injects a steer into the live turn at its next boundary. */
   push: (text: string, priority?: "next") => void;
   waitMessage: () => Promise<DaemonMessage | null>;
   drainPending: () => DaemonMessage[];
   hasPending: () => boolean;
   stopTask: (taskId: string) => Promise<void>;
-  /** Interrupts the in-flight turn (cancel). Logs and no-ops when the SDK
-   * query handle does not support it. */
   interrupt: () => Promise<void>;
-  /** Reads the SDK's experimental plan-usage data; null when unavailable. */
   readUsage: () => Promise<ClaudeUsageResponseLike | null>;
-  /** Claude-native plan mode. No-ops when the SDK handle lacks the method. */
   setPermissionMode: (mode: "plan" | "default") => Promise<void>;
 };
 
@@ -204,14 +147,6 @@ let agentTurnOutput = "";
 let agentTurnStartedAt = 0;
 let sawFirstMessageThisTurn = { value: false };
 let sawAssistantThisTurn = { value: false };
-// Cancel state machine: set when a claim response drains a user cancel for
-// the in-flight turn (see handleCancelRequested); cleared once that turn's
-// result settles in runDaemonMessagePump, or force-exited by the safety net
-// in startTurnWatchdog if it never does. While true: the per-turn watchdog is
-// already disarmed (endWatchedTurn ran at cancel time), the claim watcher
-// parks — rather than discards — any turn the same claim also carried, and
-// the message pump drops the interrupted turn's tail instead of streaming or
-// finalizing it.
 let turnCancelRequestedAtMs = 0;
 
 const recognisedSubagentToolUseIds = new Set<string>();
@@ -220,22 +155,7 @@ const unsettledBackgroundAgents = new Map<string, BackgroundAgentEntry>();
 const pendingAgentStops = new Set<string>();
 let currentAgentRunner: WarmRunner | null = null;
 let usageRefreshInFlight = false;
-/** Resolves the message pump's idle wait; set only while it sleeps. */
 let wakeIdlePump: (() => void) | null = null;
-
-function entityMutationArgs(
-  fields: Record<string, JsonValue>,
-): Record<string, JsonValue> {
-  return buildEntityMutationArgs(ENTITY_ID_FIELD, ENTITY_ID, fields);
-}
-
-/** Removes marker files only while this process still owns the pidfile. */
-function cleanOwnedMarkers(): void {
-  cleanOwnedDaemonMarkers({
-    paths: daemonPaths,
-    includeLegacySessionPaths: ENTITY_ID_FIELD === "sessionId",
-  });
-}
 
 function beginWatchedTurn(): void {
   turnActive = true;
@@ -247,34 +167,12 @@ function noteWatchedMessage(): void {
   lastMessageAtMs = Date.now();
 }
 
-// Called as soon as a turn's result is in hand (before finalize) and between
-// turns, so the watchdog only guards a turn that is genuinely in flight.
 function endWatchedTurn(): void {
   turnActive = false;
 }
 
-/**
- * Sends a failure completion for the current turn (resolving the workflow's
- * awaitEvent so the UI stops spinning) and exits the process. Exiting abandons a
- * potentially wedged SDK query; the next turn's prewarm boots a fresh daemon.
- */
 async function failTurnAndExit(error: string): Promise<never> {
   log("daemon: failing turn — " + error);
-  // Durability BEFORE completion, exactly as finalizeTurn does it: success and
-  // durability are orthogonal. A turn that committed work (or left it dirty) and
-  // then failed still produced the user's work, and this process is about to
-  // exit — nothing else will publish it, so a VM death erases it. The server's
-  // own push stays gated on success: only this process knows the worktree state
-  // at its death, and a post-failure server push would race the next turn's
-  // daemon. Outside the try: persistTurnWork logs its own failures and never
-  // throws, and the completion below must post regardless.
-  //
-  // This also runs on the watchdog's wedged-SDK path, so it delays the failure
-  // completion. Every git step is a spawnSync with a timeout (20s, 60s for
-  // fetch/merge/push), giving a hard worst case around 12 minutes on a hung
-  // network and milliseconds in the normal already-published case. Past ~5
-  // minutes the server's stall watchdog finalizes the turn instead — the same
-  // outcome for the user, with the work published either way.
   persistTurnWork();
   try {
     await postClaimedTurnFailureCompletion({
@@ -282,67 +180,36 @@ async function failTurnAndExit(error: string): Promise<never> {
       activityLog: serializeSteps(S.accumulatedSteps),
     });
   } catch {
-    /* best-effort: exit regardless so the daemon does not wedge */
   }
-  // Only unlink markers this daemon still owns — a deposed daemon that
-  // deferred its fence exit through this failing turn would otherwise delete
-  // the rival's pidfile and take the healthy daemon down with it.
-  cleanOwnedMarkers();
+  cleanOwnedMarkers(daemonPaths);
   await stopStreamingLoops();
   process.exit(1);
 }
 
-/**
- * Cleans up like failTurnAndExit (pid file + streaming loops) but WITHOUT
- * posting a completion mutation, then returns so the caller can let the
- * daemon shut down through runSdkDaemon's ordinary finally block instead of a
- * forced process.exit. Only used when the server already finalized the
- * user-facing turn itself (a drained cancel) — posting a completion here
- * could resolve the NEXT turn's workflow event instead of this
- * already-settled one.
- */
 async function exitWithoutCompletion(reason: string): Promise<void> {
   log("daemon: exiting without completion — " + reason);
-  // A cancelled turn can still have committed work, and this daemon is leaving
-  // for good. persistTurnWork only touches git — it posts no mutation — so it is
-  // safe on a turn the server has already finalized.
   persistTurnWork();
-  // Same ownership gate as failTurnAndExit: never delete a rival's pidfile.
-  cleanOwnedMarkers();
+  cleanOwnedMarkers(daemonPaths);
   await stopStreamingLoops();
 }
 
-/** Arms the per-turn watchdog interval for the daemon's lifetime. */
 function startTurnWatchdog(): void {
   const timer = setInterval(() => {
     const now = Date.now();
     if (supervisor.isCancellationInFlight) {
       if (now - turnCancelRequestedAtMs > CANCEL_SETTLE_TIMEOUT_MS) {
-        // The server already finalized this turn when it drained the
-        // cancel, so — like exitWithoutCompletion — do not post a completion
-        // here; it could resolve the NEXT turn's workflow event instead.
-        // Force-exit so prewarm respawns a clean daemon for whatever is next.
         log("daemon: cancelled turn did not settle in time — exiting");
-        // Same reasoning as exitWithoutCompletion: publish the cancelled turn's
-        // work (git only, no mutation) before this process disappears.
         persistTurnWork();
         process.exit(1);
       }
       return;
     }
     if (!turnActive) return;
-    // A turn paused on a blocking question emits no SDK messages by design —
-    // keep both timers fresh so the wait is never mistaken for a stalled turn.
     if (S.awaitingQuestionAnswer) {
       turnStartedAtMs = now;
       lastMessageAtMs = now;
       return;
     }
-    // The SDK emits nothing between a tool_use and its tool_result, so a
-    // long-running tool (Bash allows 10min; subagent Task calls longer) is
-    // indistinguishable from a hang by message silence alone: while a tool is
-    // in flight only the hard runtime cap
-    // applies, and the silence clock restarts once the tool result lands.
     if (S.inFlightToolUses > 0) {
       lastMessageAtMs = now;
     }
@@ -350,11 +217,11 @@ function startTurnWatchdog(): void {
       turnActive = false;
       if (supervisor.currentTurn?.kind === "synthetic") {
         void failSyntheticTurn(
-          "The assistant exceeded the maximum turn runtime.",
+          TURN_MAX_RUNTIME_ERROR,
         );
       } else {
         void failTurnAndExit(
-          "The assistant exceeded the maximum turn runtime.",
+          TURN_MAX_RUNTIME_ERROR,
         );
       }
     } else if (now - lastMessageAtMs > NO_MESSAGE_TIMEOUT_MS) {
@@ -373,12 +240,6 @@ function startTurnWatchdog(): void {
   timer.unref?.();
 }
 
-/**
- * A queue-backed async iterable of user messages that BLOCKS when empty and
- * never returns. Feeding this as `query({ prompt })` keeps the underlying
- * `claude` subprocess + MCP + API connection warm across turns — each pushed
- * message starts a new turn (ended by a `result` message).
- */
 function createPromptStream(): {
   push: (text: string, priority?: "next") => void;
   iterable: AsyncIterable<SdkUserMessage>;
@@ -418,30 +279,15 @@ function createPromptStream(): {
   return { push, iterable };
 }
 
-/** Sessions may push git commits; refresh the installation token like the one-shot path. */
-async function refreshGithubToken(): Promise<void> {
-  await refreshDaemonGithubTokenFromEnv();
-}
-
-/** Clears the per-turn accumulators so the next turn starts clean on the same query. */
 function resetTurnState(): void {
   resetDaemonTurnStreamingState();
   S.awaitingQuestionAnswer = false;
 }
 
-/** Reports one finished turn to the session workflow (mirrors the one-shot completion). */
 async function finalizeTurn(
   output: string,
   readUsage: () => Promise<ClaudeUsageResponseLike | null>,
 ): Promise<void> {
-  // Drain the buffered turn output into S.accumulatedSteps before building the
-  // completion payload — exactly like the one-shot path (index.ts) flushes after
-  // its attempt loop. processRealtimeStdoutChunk only runs the streaming
-  // side-effects (onStreamLine); it does NOT parse tool_use blocks into
-  // accumulatedSteps. Only flushStreaming -> parseStreamEvent -> claudeParseLine
-  // does that, and it runs on a 150ms interval, so without this synchronous
-  // drain the activityLog is read (and then resetTurnState-cleared) before the
-  // loop has parsed this turn's tool steps — yielding an empty "[]" activityLog.
   await drainStreamingAndCompleteSteps();
   const resultEvent = extractResultEvent(output);
   const activityLog = serializeFinalSteps(
@@ -457,18 +303,7 @@ async function finalizeTurn(
     resultEvent,
   });
   appendClaimedTurnCompletion(completionArgs);
-  // Final streaming reconcile BEFORE completion. The completion mutation
-  // finalizes the assistant message, after which the server clears the
-  // streaming row and may immediately dequeue the next queued turn — so this
-  // daemon must not write streaming state past that point. When this ran
-  // post-completion it landed after that clear and resurrected this turn's
-  // full reply text into the row, which the NEXT turn's placeholder rendered
-  // as its response until the real reply arrived (stale-reply bug).
-  // setFinalizingState (not plain flushStreaming, which would early-return on
-  // the already-drained buffer) pushes the now-complete steps and final text.
   if (await reconcileStreamingAndPersist()) return;
-  // Completion first, then media: attachMedia patches the assistant message
-  // that was just written.
   const completionSentAt = Date.now();
   await deliverCompletionWithMedia(completionArgs);
   finishClaimedTurn();
@@ -481,16 +316,8 @@ async function finalizeTurn(
       (Date.now() - completionSentAt) +
       "ms)",
   );
-  // Persist the Claude transcript to the volume for restart recovery. Runs
-  // AFTER completion so the ~5s synchronous transcript copy never delays the
-  // reply the user is waiting on. The sandbox stays warm between turns, so
-  // this only guards against a sandbox restart. accumulatedSteps is still
-  // populated (resetTurnState runs after this returns).
   const bookkeepingAt = Date.now();
   syncClaudeStateToPersist("daemon-turn");
-  // Detached after completion and transcript persistence: a degraded SDK
-  // control channel must not stall the next queued message or risk losing the
-  // persisted transcript. Capture still precedes report inside the helper.
   void captureAndReportClaudeUsage({
     readUsage,
     error: resultEvent?.isError ? resultEvent.result : undefined,
@@ -507,28 +334,12 @@ function readSyntheticTurnMessageId(result: JsonValue): string | null {
   return typeof messageId === "string" ? messageId : null;
 }
 
-function readParentToolUseId(message: DaemonMessage): string | null {
-  const parentField = message.parent_tool_use_id;
-  if (typeof parentField === "string" && parentField.trim()) {
-    return parentField.trim();
-  }
-  return null;
-}
-
-function readStringField(
-  message: DaemonMessage,
-  field: string,
-): string | undefined {
-  const value = message[field];
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
-}
-
 function recogniseSubagentToolUses(message: DaemonMessage): void {
   if (message.type !== "assistant") {
     return;
   }
   const nested = message.message;
-  if (typeof nested !== "object" || nested === null || Array.isArray(nested)) {
+  if (!isJsonObject(nested)) {
     return;
   }
   const content = nested.content;
@@ -536,7 +347,7 @@ function recogniseSubagentToolUses(message: DaemonMessage): void {
     return;
   }
   for (const block of content) {
-    if (typeof block !== "object" || block === null || Array.isArray(block)) {
+    if (!isJsonObject(block)) {
       continue;
     }
     if (block.type !== "tool_use") {
@@ -554,25 +365,18 @@ function recogniseSubagentToolUses(message: DaemonMessage): void {
 }
 
 function shouldDropSubagentMessage(message: DaemonMessage): boolean {
-  const parentId = readParentToolUseId(message);
+  const parentId = trimmedString(message.parent_tool_use_id) ?? null;
   if (parentId === null) {
     return false;
   }
   return settledSubagentToolUseIds.has(parentId);
 }
 
-/**
- * Synara-compatible mint gate: only open a synthetic turn for main-context
- * assistant/stream traffic, or messages routed under a recognised Agent/Task
- * tool_use id. Between-turn system/task/telemetry noise must not mint — a
- * background Bash exit would otherwise open an empty bubble that the watchdog
- * fails as "The assistant stopped responding".
- */
 function shouldMintSyntheticTurn(message: DaemonMessage): boolean {
   if (message.type === "assistant" || message.type === "stream_event") {
     return true;
   }
-  const parentId = readParentToolUseId(message);
+  const parentId = trimmedString(message.parent_tool_use_id) ?? null;
   if (parentId === null) {
     return false;
   }
@@ -641,24 +445,16 @@ async function syncBackgroundAgentsToConvex(
       }),
     );
   } catch {
-    /* best-effort */
   }
 }
 
 let harnessCatalogReportStarted = false;
 
-/** Server-side caps on `/api/harness-skills/report`; exceeding any rejects the whole report. */
 const CATALOG_MAX_COMMANDS = 100;
 const CATALOG_MAX_NAME_LENGTH = 100;
 const CATALOG_MAX_DESCRIPTION_LENGTH = 2000;
 const CATALOG_MAX_ARGUMENT_HINT_LENGTH = 400;
 
-/**
- * Command names the SDK picked up from this checkout or the sandbox user's
- * settings (`.claude/skills` directories and `.claude/commands` markdown
- * files) rather than from the CLI build. The catalog row is global across
- * repos, so these must never be reported as built-ins.
- */
 function collectLocalCommandNames(): Set<string> {
   const names = new Set<string>();
   for (const root of [WORK_DIR, homedir()]) {
@@ -669,7 +465,6 @@ function collectLocalCommandNames(): Set<string> {
         if (entry.isDirectory()) names.add(entry.name);
       }
     } catch {
-      /* no skills dir */
     }
     try {
       for (const entry of readdirSync(root + "/.claude/commands", {
@@ -680,13 +475,11 @@ function collectLocalCommandNames(): Set<string> {
         }
       }
     } catch {
-      /* no commands dir */
     }
   }
   return names;
 }
 
-/** First non-empty line of a command description, within the server's length cap. */
 function catalogDescription(description: string): string {
   const firstLine = description
     .split("\n")
@@ -695,17 +488,6 @@ function catalogDescription(description: string): string {
   return (firstLine ?? "").slice(0, CATALOG_MAX_DESCRIPTION_LENGTH);
 }
 
-/**
- * Reports the built-in slash commands this sandbox's Claude CLI ships with, so
- * the composer's `/` picker tracks the installed build instead of a hardcoded
- * list. Goes to the HMAC-verified `/api/harness-skills/report` route: the row
- * is global, so only a sandbox Eva launched may write it — and commands the
- * SDK loaded from this repo's or the user's `.claude` directory are excluded
- * so one repo's skills never leak into every other repo's picker. Once per
- * daemon; the server drops the report when nothing changed. Best-effort — a
- * failure here must never touch the session, and an unsigned daemon just does
- * not report.
- */
 async function reportHarnessSkillCatalog(
   cliVersion: string,
   query: AgentQuery,
@@ -757,18 +539,13 @@ async function reportHarnessSkillCatalog(
   }
 }
 
-/**
- * The init system message is the only place the CLI version appears; the
- * command descriptions only come from `initializationResult()`. Fires once,
- * detached, as soon as the first init message lands on the warm query.
- */
 function noteHarnessInitMessage(
   message: DaemonMessage,
   query: AgentQuery,
 ): void {
   if (harnessCatalogReportStarted) return;
   if (message.type !== "system" || message.subtype !== "init") return;
-  const cliVersion = readStringField(message, "claude_code_version");
+  const cliVersion = trimmedString(message.claude_code_version);
   if (!cliVersion) return;
   harnessCatalogReportStarted = true;
   void reportHarnessSkillCatalog(cliVersion, query);
@@ -836,7 +613,7 @@ function handleBackgroundTasksChanged(message: DaemonMessage): void {
   }
   const taskIds: string[] = [];
   for (const task of tasksField) {
-    if (typeof task !== "object" || task === null || Array.isArray(task)) {
+    if (!isJsonObject(task)) {
       continue;
     }
     const taskIdField = task.task_id;
@@ -848,11 +625,6 @@ function handleBackgroundTasksChanged(message: DaemonMessage): void {
       taskIds.push(taskId);
     }
   }
-  // Mark backgrounded idempotently from the full roster (markAgentsBackgrounded
-  // skips already-marked entries). Do NOT consume diffNewBackgroundTaskIds here:
-  // the parse layer owns that dedup set and diffs it to push the "Agent moved to
-  // background" notice step — consuming it first leaves that diff empty and
-  // the notice never renders.
   markAgentsBackgrounded(taskIds);
 }
 
@@ -864,19 +636,15 @@ function handleSystemTaskMessage(message: DaemonMessage): void {
   if (typeof subtype !== "string") {
     return;
   }
-  const toolUseId = readStringField(message, "tool_use_id");
+  const toolUseId = trimmedString(message.tool_use_id);
   if (subtype === "task_started" && toolUseId) {
-    // Shell commands also arrive as tasks. They are not subagents: background
-    // shells have their own registry (`backgroundShells`), and a dev server
-    // run in the background never ends, so as an entry it held the chat queue
-    // for the full 2-hour cap.
-    if (readStringField(message, "task_type") === "local_bash") {
+    if (trimmedString(message.task_type) === "local_bash") {
       return;
     }
     const entry: BackgroundAgentEntry = {
       toolUseId,
-      taskId: readStringField(message, "task_id"),
-      description: readStringField(message, "description"),
+      taskId: trimmedString(message.task_id),
+      description: trimmedString(message.description),
       status: "running",
       startedAt: Date.now(),
     };
@@ -891,7 +659,7 @@ function handleSystemTaskMessage(message: DaemonMessage): void {
     (subtype === "task_updated" || subtype === "task_notification") &&
     toolUseId
   ) {
-    const status = readStringField(message, "status");
+    const status = trimmedString(message.status);
     const terminal =
       status === "completed" ||
       status === "failed" ||
@@ -911,30 +679,22 @@ async function failSyntheticTurn(error: string): Promise<void> {
   }
   log("daemon: failing synthetic turn — " + error);
   const messageId = turn.messageId;
-  // Durability BEFORE completion, exactly as finalizeSyntheticTurn does it: a
-  // failed synthetic turn's committed work is still the user's work, and a
-  // synthetic turn has no workflow, so this is the only push it will ever get.
   persistTurnWork();
   try {
     await drainStreamingAndCompleteSteps();
-    const turnLease = getCurrentTurnLease();
     const completionArgs = entityMutationArgs({
       messageId,
       success: false,
       result: null,
       error,
       activityLog: serializeSteps(S.accumulatedSteps),
-      ...turnLease,
     });
-    appendTurnCheckpoint(completionArgs);
-    releaseTurnLeaseForCompletion();
-    await callConvexWithRetry(
-      "mutation",
+    appendCurrentTurnLease(completionArgs);
+    await sendTurnCompletion(
       COMPLETE_SYNTHETIC_TURN_MUTATION ?? "",
       completionArgs,
     );
   } catch {
-    /* best-effort */
   }
   endWatchedTurn();
   resetTurnState();
@@ -949,9 +709,6 @@ async function ensureSyntheticTurn(): Promise<void> {
     const result = await callConvexWithRetry(
       "mutation",
       OPEN_SYNTHETIC_TURN_MUTATION ?? "",
-      // This daemon's own model, so the server stamps the synthetic reply's
-      // provider checkpoint from what actually ran the turn — the sticky
-      // composer pick can move to another provider while this turn is open.
       entityMutationArgs({ model: MODEL }),
     );
     const messageId = readSyntheticTurnMessageId(result);
@@ -961,7 +718,6 @@ async function ensureSyntheticTurn(): Promise<void> {
       return;
     }
     resetTurnState();
-    // A synthetic turn owns the heartbeat without occupying the claim slot.
     beginTurnOwnership("provider", syntheticLease);
     beginTurnCheckpoint();
     if (!supervisor.startTurn({ kind: "synthetic", messageId })) {
@@ -1004,33 +760,12 @@ async function finalizeSyntheticTurn(output: string): Promise<void> {
   if (S.pendingQuestionData) {
     completionArgs.pendingQuestion = S.pendingQuestionData;
   }
-  const turnLease = getCurrentTurnLease();
-  if (turnLease) {
-    completionArgs.turnId = turnLease.turnId;
-    completionArgs.leaseGeneration = turnLease.leaseGeneration;
-  }
-  // Durability BEFORE completion, exactly as finalizeTurn does it: a synthetic
-  // turn has no workflow, so the server-side pushSandboxBranch step never runs
-  // for it and this is the ONLY push. Work committed here sat local for hours
-  // until the next real turn happened to push it. Ordering matters too — the
-  // completion may immediately dequeue the next message, and a VM death after
-  // that point erases anything not on origin (see turnPersist.ts).
+  appendCurrentTurnLease(completionArgs);
   persistTurnWork();
-  appendTurnCheckpoint(completionArgs);
-  // completeSyntheticTurn closes this turn server-side. Any heartbeat still
-  // emitted under its lease after this point is answered `closed`; the daemon
-  // used to read that as a takeover and exit 400ms after minting the next
-  // synthetic turn, which then stalled with nobody heartbeating it (session
-  // 225, 21 Sep 2026). Release first so the reply is judged stale instead.
-  releaseTurnLeaseForCompletion();
-  await callConvexWithRetry(
-    "mutation",
+  await sendTurnCompletion(
     COMPLETE_SYNTHETIC_TURN_MUTATION ?? "",
     completionArgs,
   );
-  // Synthetic completion has an exact placeholder id. Target it explicitly:
-  // completeSyntheticTurn may dequeue another message before media finishes,
-  // so attaching to the latest message could put these captures on that turn.
   await uploadAndAttachSandboxMedia({ messageId });
   syncClaudeStateToPersist("daemon-synthetic-turn");
   endWatchedTurn();
@@ -1045,9 +780,6 @@ async function startRealAgentTurn(
   turn: ClaimedTurn,
   agentRunner: WarmRunner,
 ): Promise<void> {
-  // Do not drain the agent pump here: buffered post-result / background-agent
-  // messages must stay queued so the main loop can open a synthetic turn (or
-  // attribute them into this real turn once it is live).
   resetTurnState();
   if (!supervisor.startTurn({ kind: "real" })) {
     log("daemon: claimed turn could not enter running state");
@@ -1065,14 +797,6 @@ async function startRealAgentTurn(
   log("daemon: real turn started");
 }
 
-/**
- * Handles a drained `cancelRequested` flag from a claim response: disarms the
- * per-turn watchdog and asks the SDK query to interrupt the in-flight turn.
- * Idempotent — a stale flag with no active turn, or one arriving while a
- * cancel is already in flight, is ignored (logged once). The turn itself is
- * not torn down here; runDaemonMessagePump settles it once the interrupted
- * turn's result arrives (or the watchdog's cancel-settle timeout fires).
- */
 function handleCancelRequested(agentRunner: WarmRunner): void {
   if (supervisor.currentTurn === null) {
     log("daemon: cancelRequested with no active turn — ignored");
@@ -1088,17 +812,18 @@ function handleCancelRequested(agentRunner: WarmRunner): void {
   });
 }
 
-/** A real turn is live, so a pushed message joins it instead of starting one. */
 function canTakeSteer(): boolean {
   return (
-    supervisor.phase === "running" && supervisor.currentTurn?.kind === "real"
+    supervisor.phase === "running" &&
+    supervisor.currentTurn?.kind === "real" &&
+    !S.awaitingQuestionAnswer
   );
 }
 
 function startClaimWatcher(agentRunner: WarmRunner): void {
   void (async () => {
     while (!supervisor.isStopping) {
-      if (callbackScriptWentStaleOnDisk()) {
+      if (callbackScriptWentStale()) {
         supervisor.noticeRefresh();
       }
       const refreshDecision = supervisor.decideRefresh({
@@ -1141,8 +866,6 @@ function startClaimWatcher(agentRunner: WarmRunner): void {
         if (readCancelRequested(claimed)) {
           handleCancelRequested(agentRunner);
         }
-        // After the cancel: a steer that races a Stop is rejected and runs
-        // as the next queued turn instead.
         await deliverSteers(readSteers(claimed), async (text) => {
           if (!canTakeSteer()) return false;
           agentRunner.push(text, "next");
@@ -1163,34 +886,16 @@ function startClaimWatcher(agentRunner: WarmRunner): void {
         if (turn !== null) {
           await materializeTurnAttachments(turn);
           lastIdleActivityAtMs = Date.now();
-          // claimPendingTurn already cleared session.pendingTurn atomically, so
-          // any branch that does not park/start the claim loses that prompt.
-          // Same-turn restages (workflow re-staging the prompt already running)
-          // must still be discarded — parking those replays the prompt twice.
-          const currentTurn = supervisor.currentTurn;
-          const currentLease = getCurrentTurnLease();
-          if (
-            shouldParkClaimedTurn({
-              hasActiveRealTurn: currentTurn?.kind === "real",
-              isCancellationInFlight: supervisor.isCancellationInFlight,
-              isFinalizing: false,
-              currentLeaseTurnId: currentLease?.turnId ?? null,
-              claimedLeaseTurnId: turn.turnLease?.turnId ?? null,
-            })
-          ) {
-            if (supervisor.parkClaim(turn)) {
-              wakeIdlePump?.();
-            } else {
-              log("daemon: duplicate claimed turn ignored");
-            }
-          } else {
-            log(
-              "daemon: claim discarded while real turn active (prompt lost; pendingTurn was already cleared)",
-            );
-          }
+          const routed = routeClaimedTurn({
+            turn,
+            hasActiveRealTurn: supervisor.currentTurn?.kind === "real",
+            isCancellationInFlight: supervisor.isCancellationInFlight,
+            park: () => supervisor.parkClaim(turn),
+            logPrefix: "daemon",
+          });
+          if (routed === "parked") wakeIdlePump?.();
         }
       } catch {
-        /* retry on next poll */
       }
       const turnInFlight = supervisor.hasWork;
       await sleep(
@@ -1222,8 +927,6 @@ async function runDaemonMessagePump(agentRunner: WarmRunner): Promise<void> {
     }
 
     if (supervisor.currentTurn === null && !agentRunner.hasPending()) {
-      // The claim watcher wakes this early when it parks a turn, so a claimed
-      // prompt no longer waits out the rest of the 50ms tick (~25ms average).
       await new Promise<void>((resolve) => {
         wakeIdlePump = resolve;
         setTimeout(resolve, PROMPT_POLL_INTERVAL_MS);
@@ -1235,12 +938,6 @@ async function runDaemonMessagePump(agentRunner: WarmRunner): Promise<void> {
     const message = await agentRunner.waitMessage();
     if (message === null) {
       if (supervisor.isCancellationInFlight) {
-        // The SDK query's async iterable ended while we were waiting out an
-        // interrupted turn's tail. The server already finalized the
-        // user-facing turn when it drained the cancel, so exit like
-        // failTurnAndExit but WITHOUT posting a completion — one here could
-        // resolve the NEXT turn's workflow event instead of this
-        // already-settled one.
         await exitWithoutCompletion("pump ended while a cancel was settling");
         return;
       }
@@ -1273,16 +970,8 @@ async function runDaemonMessagePump(agentRunner: WarmRunner): Promise<void> {
 
     if (supervisor.isCancellationInFlight) {
       if (message.type !== "result") {
-        // Drop the interrupted turn's tail from user-visible streaming (no
-        // processRealtimeStdoutChunk) — the server already finalized the
-        // user-facing message for this turn. Background-agent bookkeeping
-        // above still ran unconditionally.
         continue;
       }
-      // The cancelled turn's result has arrived. Do not finalize or post a
-      // completion — the server already finalized this turn when it drained
-      // the cancel. Reset per-turn state and let the pump either pick up a
-      // parked turn (next loop iteration) or go idle.
       resetTurnState();
       finishClaimedTurn();
       supervisor.settleTurn();
@@ -1296,10 +985,6 @@ async function runDaemonMessagePump(agentRunner: WarmRunner): Promise<void> {
     }
 
     if (isZeroWorkTaskNotificationResult(message)) {
-      // A background task notification can finish immediately before the SDK
-      // starts processing the user prompt already pushed to this warm query.
-      // Keep the current turn and its placeholder alive; the subsequent
-      // assistant/result events belong to that prompt.
       log(
         "daemon: zero-work task notification result ignored; active turn preserved",
       );
@@ -1355,9 +1040,6 @@ async function runDaemonMessagePump(agentRunner: WarmRunner): Promise<void> {
       );
       supervisor.settleTurn();
     }
-    // Leave any already-queued SDK messages in the pump. The next loop
-    // iteration will ensureSyntheticTurn() / handle them — draining here
-    // orphaned background-agent "report back" continuations (session 43).
 
     if (supervisor.pendingClaim !== null && supervisor.currentTurn === null) {
       const parked = supervisor.takeClaim();
@@ -1367,7 +1049,6 @@ async function runDaemonMessagePump(agentRunner: WarmRunner): Promise<void> {
   }
 }
 
-/** Processes one SDK message through the streaming pipeline. */
 function handleDaemonMessage(
   message: DaemonMessage,
   output: string,
@@ -1402,11 +1083,6 @@ function handleDaemonMessage(
   return { output: nextOutput, isResult };
 }
 
-/**
- * Session-lifetime agent query pump. Turn boundaries are state changes (see
- * supervisor's running turn), not loop exits — the same query() serves every turn for the
- * life of the daemon.
- */
 function createWarmAgentRunner(
   sdk: Awaited<ReturnType<typeof loadSdk>>,
   options: ReturnType<typeof buildSdkOptions>,
@@ -1510,20 +1186,6 @@ function createWarmAgentRunner(
 }
 
 /**
- * Returns true when a newer callback bundle was uploaded while this daemon is
- * running — exit cleanly so the next prewarm can spawn with fresh code.
- */
-function callbackScriptWentStaleOnDisk(): boolean {
-  return callbackBundleWentStale(CALLBACK_SCRIPT_FP);
-}
-
-/**
- * Polls the claimPendingTurn mutation until a turn is staged for this session
- * (daemon-pull), then returns it. Returns null on idle timeout so the
- * daemon can exit and free the sandbox. The claim is atomic server-side, so a
- * prompt is handed to exactly one poll and never re-executed.
- */
-/**
  * Persistent warm-session daemon. Creates one `query()` and feeds it prompts
  * across turns so only the first turn pays the CLI/MCP/API boot; later turns
  * cost model time only. Session-only (entity/streaming/completion are stable
@@ -1542,58 +1204,18 @@ export async function runSdkDaemon(): Promise<void> {
     process.exit(1);
   }
 
-  // Single-daemon fence, part 1 (boot claim): if a live rival already owns the
-  // pidfile, exit without touching its marker files. First writer wins. A dead
-  // pid in the file (e.g. after KILL_PRIOR_AGENT_PROCESSES_CMD) is overwritten.
-  const bootClaim = claimDaemonPidfileBoot({
+  await bootWarmDaemon({
     paths: daemonPaths,
-    entityId: ENTITY_ID ?? "",
-    optsSig: DAEMON_OPTS_SIG,
-  });
-  if (bootClaim.status === "rival_alive") {
-    log(
-      `daemon: rival daemon pid=${bootClaim.rivalPid} already owns ${DAEMON_PID_FILE} — exiting`,
-    );
-    process.exit(0);
-  }
-
-  // Single-daemon fence, part 2: a launch racing past the boot claim (or an
-  // optsmismatch respawn) overwrites the pidfile; the deposed daemon must exit
-  // or it lives forever, double-claiming turns and flip-flopping the shared
-  // streaming row. Deferred while a real turn is active so work is never
-  // killed mid-flight — the rival idles on claim polling meanwhile. A missing
-  // pidfile also means deposed (a kill+respawn removed it; the successor will
-  // claim it).
-  startDaemonDepositionFence({
-    readOwnerPid: readDaemonPidFile,
-    hasActiveWork: () => supervisor.hasWork,
-    pollIntervalMs: FENCE_POLL_INTERVAL_MS,
-    log,
     logPrefix: "daemon",
+    hasActiveWork: () => supervisor.hasWork,
     onDeposedIdle: () => {
       process.exit(0);
     },
   });
-
-  const preflightOk = await runPreflightHeartbeat();
-  if (!preflightOk) {
-    log("daemon: preflight failed");
-    process.exit(1);
-  }
   startStreamingLoops();
 
-  // The GitHub token round trip (~0.3–0.45s) and the SDK import (~0.2s, CPU)
-  // are independent, so overlap them. The fetch must reach the wire first:
-  // the import blocks the event loop and, started in the same tick, held the
-  // request back until it finished (measured: no overlap at all). One
-  // setImmediate lets fetch send; then the overlap saved ~0.16s. The token
-  // still lands before buildSdkOptions copies process.env, since the CLI's
-  // tool shells inherit `GH_TOKEN` from it. refreshGithubToken never rejects.
-  const tokenRefreshed = refreshGithubToken();
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  // Session mode establishes/continues the Claude session id used for resume.
   const sessionMode = prepareClaudeSessionState();
-  const [sdk] = await Promise.all([loadSdk(), tokenRefreshed]);
+  const sdk = await loadSdk();
   const options = buildSdkOptions(sessionMode);
   const agentRunner = createWarmAgentRunner(sdk, options);
   currentAgentRunner = agentRunner;
@@ -1606,9 +1228,6 @@ export async function runSdkDaemon(): Promise<void> {
       ")",
   );
 
-  // Daemon-pull: the claim watcher polls claimPendingTurn every 50ms while the
-  // agent pump consumes the session-lifetime SDK stream (including synthetic
-  // continuations between real turns).
   log("daemon: warm query() live, claim watcher started");
   startTurnWatchdog();
   startClaimWatcher(agentRunner);
@@ -1618,34 +1237,20 @@ export async function runSdkDaemon(): Promise<void> {
   } catch (error) {
     const messageText = error instanceof Error ? error.message : String(error);
     log("daemon: query failed — " + messageText);
-    // Durability BEFORE completion, as failTurnAndExit does it: the SDK stream
-    // died under a turn that may have committed work, and this daemon is
-    // shutting down through the finally block below.
     persistTurnWork();
     try {
-      const completionArgs: JsonObject = {
-        [ENTITY_ID_FIELD ?? "sessionId"]: ENTITY_ID ?? "",
+      const completionArgs = entityMutationArgs({
         success: false,
         result: null,
         error: "Agent SDK daemon failed: " + messageText,
         activityLog: serializeSteps(S.accumulatedSteps),
-        ...getCurrentTurnLease(),
-      };
-      appendTurnCheckpoint(completionArgs);
-      releaseTurnLeaseForCompletion();
-      await callConvexWithRetry(
-        "mutation",
-        COMPLETION_MUTATION ?? "",
-        completionArgs,
-      );
+      });
+      appendCurrentTurnLease(completionArgs);
+      await sendTurnCompletion(COMPLETION_MUTATION ?? "", completionArgs);
     } catch {
-      /* ignore */
     }
   } finally {
-    // Only tear down markers this daemon still owns — after a fence
-    // deposition a rival owns them (fence exits bypass this via
-    // process.exit, but an SDK failure can reach here deposed).
-    cleanOwnedMarkers();
+    cleanOwnedMarkers(daemonPaths);
     await stopStreamingLoops();
   }
   process.exit(0);

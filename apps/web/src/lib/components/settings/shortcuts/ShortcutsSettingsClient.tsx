@@ -1,5 +1,3 @@
-"use client";
-
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@eva/backend";
 import { patchLoadedQuery } from "@vvedantb/server";
@@ -27,11 +25,6 @@ import {
   withMutationToast,
 } from "@/lib/utils/mutationToast";
 
-/**
- * The other shortcuts bound to the same combo, keyed by id. A warning only:
- * two shortcuts can legitimately share a combo when their scopes never overlap,
- * and blocking duplicates would make a straight swap impossible.
- */
 function findConflicts(
   overrides: Record<string, string>,
 ): Record<string, ShortcutId[]> {
@@ -100,11 +93,6 @@ export function ShortcutsSettingsClient() {
         <SettingsSection
           key={section.group}
           title={section.group}
-          description={
-            index === 0
-              ? "Click a combo, then press the keys you want."
-              : undefined
-          }
           bodyVariant="list"
           action={
             index === 0 ? (
@@ -144,14 +132,11 @@ export function ShortcutsSettingsClient() {
 
       <SettingsSection
         title="Editing keys"
-        description="Handled by whatever is focused, so they cannot be rebound."
         bodyVariant="list"
       >
         {EDITING_KEYS.map((entry) => (
           <SettingsToggleRow
             key={entry.keys.join("+")}
-            // Multi-key combos are wide; wrap them under the description on a
-            // phone rather than squeezing the description to one word a line.
             className="max-sm:flex-wrap"
             title={entry.description}
             action={

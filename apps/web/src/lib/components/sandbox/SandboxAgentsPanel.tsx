@@ -1,5 +1,3 @@
-"use client";
-
 import { AgentsPanel } from "@/lib/components/sandbox/AgentsPanel";
 import type { SubagentView } from "@/lib/components/sandbox/agentActivity";
 import { useStopBackgroundAgent } from "@/lib/components/chat/useStopBackgroundAgent";
@@ -11,17 +9,20 @@ export function SandboxAgentsPanel({
   agents,
   isReadOnly,
 }: {
-  entity: ChatEntityRef;
+  entity: ChatEntityRef | undefined;
   agents: SubagentView[];
   isReadOnly?: boolean;
 }) {
-  const requestStop = useStopBackgroundAgent(entity);
+  const { requestStop, stopDialog } = useStopBackgroundAgent(entity);
 
   return (
-    <AgentsPanel
-      agents={agents}
-      isReadOnly={isReadOnly}
-      onRequestStop={requestStop}
-    />
+    <>
+      <AgentsPanel
+        agents={agents}
+        isReadOnly={isReadOnly}
+        onRequestStop={requestStop}
+      />
+      {stopDialog}
+    </>
   );
 }

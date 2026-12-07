@@ -1,5 +1,3 @@
-"use client";
-
 import type { MouseEvent, ReactNode } from "react";
 import { Children } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -8,7 +6,6 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import {
   Markdown,
-  MarkdownLink,
   ScreenshotPreview,
   VideoPreview,
 } from "@vvedantb/ui";
@@ -17,40 +14,26 @@ import {
   DataMentionChip,
   SkillMentionChip,
   UserMentionChip,
-  LinkChip,
   isSkillTokenId,
   isHarnessSkillTokenId,
-  isChipLinkUrl,
   MENTION_CHIP_CLASS,
   SKILL_CHIP_CLASS,
 } from "@/lib/components/mentions";
 import { useDataMentionNavigate } from "@/lib/useDataMentionNavigate";
-import { remarkMentionChips, MENTION_HREF_REGEX } from "./remarkMentionChips";
+import { EVA_MENTION_ID, parseMentionChipHref } from "@eva/shared";
+import { remarkMentionChips } from "./remarkMentionChips";
+import { ChatMarkdownLink } from "./ChatMarkdownLink";
 
 interface MarkdownMentionTextProps {
   text: string;
-  /** Repo route prefix, e.g. `/owner/repo` or `/owner/repo--app`. */
   repoBasePath: string;
   repoId: Id<"githubRepos">;
   className?: string;
-  /**
-   * What an `@` mention can refer to in this context. `"user"` (comments) mixes
-   * People mentions with Data mentions, so each token's kind must be resolved
-   * before choosing a chip. `"doc"` (descriptions/chat) only ever contains Data
-   * mentions (docs/sessions/projects/quick tasks) — kept as the historical name
-   * to avoid a wider rename. `/` is always a skill. Defaults to `"doc"`.
-   */
   atKind?: "doc" | "user";
 }
 
-/** Caps embedded media so markdown screenshots/videos don't dominate the pane. */
 const MARKDOWN_MEDIA_CLASS = "max-h-80 w-auto max-w-full object-contain";
 
-/**
- * Extends the shared renderer's plugins: authors type single newlines
- * expecting a line break, not markdown's paragraph-continuation behaviour, and
- * `@`/`/` tokens become chips.
- */
 const REMARK_PLUGINS = [remarkBreaks, remarkMentionChips];
 const PLAIN_REMARK_PLUGINS = [remarkBreaks];
 
@@ -72,12 +55,10 @@ export function PlainMarkdownText({
   );
 }
 
-/** Stop parent click-to-edit handlers when interacting with media. */
 function stopParentClick(e: MouseEvent) {
   e.stopPropagation();
 }
 
-/** Flatten a markdown link's React children back to its plain label text. */
 function childrenToText(children: ReactNode): string {
   let out = "";
   Children.forEach(children, (child) => {
@@ -106,11 +87,13 @@ export function AtMentionChip({
   repoId: Id<"githubRepos">;
   onNavigateToData: (e: MouseEvent<HTMLButtonElement>) => void;
 }) {
-  const entity = useQuery(api.mentions.getEntity, { id, repoId });
+  const isEva = id === EVA_MENTION_ID;
+  const entity = useQuery(
+    api.mentions.getEntity,
+    isEva ? "skip" : { id, repoId },
+  );
 
-  if (entity === undefined) {
-    // Kind not resolved yet — render a neutral, non-interactive placeholder
-    // rather than guessing (a click during this window must not misfire).
+  if (isEva || entity === undefined) {
     return <span className={MENTION_CHIP_CLASS}>@{label}</span>;
   }
   if (entity === null) {
@@ -143,13 +126,10 @@ export function MarkdownMentionText({
 
   return (
     <Markdown
-      // Sent messages are complete text; see `turnProse` in ChatMessage.
       mode="static"
       className={className}
       remarkPlugins={REMARK_PLUGINS}
       components={{
-        // Replace Streamdown's inline-block image wrapper (download-only hover)
-        // with the shared click-to-fullscreen preview used elsewhere.
         img: ({ src, alt }) => {
           if (typeof src !== "string" || src.length === 0) return null;
           const label =
@@ -180,20 +160,16 @@ export function MarkdownMentionText({
         },
         a: ({ href, children }) => {
           const match =
-            typeof href === "string" ? href.match(MENTION_HREF_REGEX) : null;
+            typeof href === "string" ? parseMentionChipHref(href) : null;
 
           if (!match) {
-            if (typeof href === "string" && isChipLinkUrl(href)) {
-              return <LinkChip url={href} />;
-            }
-            return <MarkdownLink href={href}>{children}</MarkdownLink>;
+            return <ChatMarkdownLink href={href}>{children}</ChatMarkdownLink>;
           }
 
-          const prefix = match[1];
-          const id = match[2];
+          const prefix = match.kind;
+          const id = match.id;
           const label = childrenToText(children);
 
-          // `/` → skill
           if (prefix === "slash") {
             const navigateToSkills = (e: MouseEvent<HTMLButtonElement>) => {
               e.preventDefault();
@@ -223,7 +199,6 @@ export function MarkdownMentionText({
             );
           }
 
-          // `@` → data mention, or (comments only) a mix of data + user mentions
           const onNavigateToData = (e: MouseEvent<HTMLButtonElement>) => {
             e.preventDefault();
             e.stopPropagation();

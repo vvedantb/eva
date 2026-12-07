@@ -6,6 +6,7 @@ import { internal } from "./_generated/api";
 import { decryptCredentialMap } from "./_envVars/encryptedEntries";
 import { getAIModelProvider } from "./validators";
 import type { SandboxCredentials } from "./_sandbox/provider";
+import { sandboxVcpus } from "@eva/shared";
 import {
   presentEnv,
   selectVercelCredentials,
@@ -21,7 +22,6 @@ export async function resolveAllEnvVars(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<Record<string, string>> {
-  // Repo vars do not depend on the team lookup: fetch both chains together.
   const [teamVars, repoVars] = await Promise.all([
     ctx
       .runQuery(internal.githubRepos.getTeamIdForRepo, { repoId })
@@ -41,7 +41,6 @@ export async function resolveEnvVars(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<Record<string, string>> {
-  // Repo vars do not depend on the team lookup: fetch both chains together.
   const [teamVars, repoVars] = await Promise.all([
     ctx
       .runQuery(internal.githubRepos.getTeamIdForRepo, { repoId })
@@ -56,18 +55,35 @@ export async function resolveEnvVars(
   };
 }
 
-/** All repos in the same codebase (owner/name), requested repo first. */
+/**
+ * Decrypted seed-only env vars (team + repo, repo wins). Only the snapshot
+ * seed run receives these; session sandboxes never do.
+ */
+export async function resolveSeedOnlyEnvVars(
+  ctx: GenericActionCtx<DataModel>,
+  repoId: Id<"githubRepos">,
+): Promise<Record<string, string>> {
+  const teamId = await ctx.runQuery(internal.githubRepos.getTeamIdForRepo, {
+    repoId,
+  });
+  const teamVars = teamId
+    ? decryptCredentialMap(
+        await ctx.runQuery(internal.teamEnvVars.getForSeed, { teamId }),
+      )
+    : {};
+  const repoVars = decryptCredentialMap(
+    await ctx.runQuery(internal.repoEnvVars.getForSeed, { repoId }),
+  );
+  return { ...teamVars, ...repoVars };
+}
+
 async function listMonorepoRepoIds(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<Array<Id<"githubRepos">>> {
-  const repo = await ctx.runQuery(internal.githubRepos.getInternal, {
-    id: repoId,
-  });
-  if (!repo) return [repoId];
   const siblingIds = await ctx.runQuery(
-    internal.githubRepos.listRepoIdsByOwnerAndName,
-    { owner: repo.owner, name: repo.name },
+    internal.githubRepos.listSiblingRepoIds,
+    { repoId },
   );
   if (siblingIds.length === 0) return [repoId];
   return [repoId, ...siblingIds.filter((id) => id !== repoId)];
@@ -84,13 +100,6 @@ async function loadSiblingRepoFields(
   return docs.filter((doc) => doc !== null);
 }
 
-/**
- * Collects Vercel token/team from the target repo and monorepo siblings, but
- * VERCEL_PROJECT_ID only from the target (or the root's picked app). Sibling
- * apps often share token + team via team env vars, while each app has its own
- * Vercel project — borrowing a sibling app's project id creates sandboxes
- * under the wrong app.
- */
 async function selectVercelCredentialsForRepo(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
@@ -138,11 +147,24 @@ async function selectVercelCredentialsForRepo(
   };
 }
 
+async function resolveSandboxVcpus(
+  ctx: GenericActionCtx<DataModel>,
+  repoId: Id<"githubRepos">,
+): Promise<number> {
+  const repo = await ctx.runQuery(internal.githubRepos.getInternal, {
+    id: repoId,
+  });
+  return sandboxVcpus(repo?.sandboxSize);
+}
+
 async function resolveVercelCredentialsForRepo(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<Extract<SandboxCredentials, { kind: "vercel" }>> {
-  const { selected } = await selectVercelCredentialsForRepo(ctx, repoId);
+  const [{ selected }, vcpus] = await Promise.all([
+    selectVercelCredentialsForRepo(ctx, repoId),
+    resolveSandboxVcpus(ctx, repoId),
+  ]);
   if (!selected.ok) {
     throw new Error(selected.message);
   }
@@ -151,6 +173,7 @@ async function resolveVercelCredentialsForRepo(
     token: selected.token,
     teamId: selected.teamId,
     projectId: selected.projectId,
+    vcpus,
   };
 }
 
@@ -169,10 +192,10 @@ export async function tryResolveSandboxCredentials(
     }
   | { ok: false; error: string }
 > {
-  const { credentialRepoId, selected } = await selectVercelCredentialsForRepo(
-    ctx,
-    repoId,
-  );
+  const [{ credentialRepoId, selected }, vcpus] = await Promise.all([
+    selectVercelCredentialsForRepo(ctx, repoId),
+    resolveSandboxVcpus(ctx, repoId),
+  ]);
   if (!selected.ok) {
     return { ok: false, error: selected.message };
   }
@@ -184,6 +207,7 @@ export async function tryResolveSandboxCredentials(
       token: selected.token,
       teamId: selected.teamId,
       projectId: selected.projectId,
+      vcpus,
     },
     sandboxEnvVars,
   };
@@ -250,7 +274,6 @@ export async function resolveProviderAccountCredentials(
   if (account.provider !== modelProvider) {
     throw new Error("Selected provider account does not support this model");
   }
-  // Bookkeeping only — never let it break a launch that has its credentials.
   try {
     await ctx.runMutation(internal.userProviderAccounts.recordUsageInternal, {
       accountId,

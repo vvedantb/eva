@@ -16,9 +16,6 @@ const store = createSessionStore({
   persistStateFile: CURSOR_PERSIST_STATE_FILE,
   resumeField: "resumeSessionId",
   getActiveId: () => S.activeCursorSessionId,
-  setActiveId: (id) => {
-    S.activeCursorSessionId = id;
-  },
 });
 
 const readCursorSessionState = store.readSessionState;
@@ -28,8 +25,6 @@ export function syncCursorStateToPersist(): void {
 }
 
 function hydratePersistedCursorState(): void {
-  // MCP configuration is supplied directly to the Cursor SDK; no workspace
-  // file participates in session hydration.
   store.hydratePersistedState("hydratePersistedCursorState");
 }
 

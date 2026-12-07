@@ -1,166 +1,65 @@
-export interface ThreadFindDocument {
-  readonly messageId: string;
-  readonly text: string;
-}
+export {
+  collectCaseInsensitiveSubstringRanges,
+  collectThreadFindDocuments,
+  FIND_QUERY_MAX_LENGTH,
+  findThreadMatches,
+  normalizeFindQuery,
+  resolveThreadFindJump,
+  stepThreadFindIndex,
+  threadFindCountLabel,
+  type ThreadFindDocument,
+  type ThreadFindMatch,
+  type ThreadFindRange,
+} from "@eva/shared/threadFind";
 
-export interface ThreadFindRange {
-  readonly startOffset: number;
-  readonly endOffset: number;
-}
-
-export interface ThreadFindMatch extends ThreadFindRange {
-  readonly messageId: string;
-}
-
-export const FIND_QUERY_MAX_LENGTH = 200;
-
-export function normalizeFindQuery(query: string): string {
-  return query.trim().slice(0, FIND_QUERY_MAX_LENGTH);
-}
+const CHAT_FIND_SCOPE = "[data-thread-find-scope], [data-chat-pane]";
 
 /**
- * Non-overlapping case-insensitive substring ranges. Fast path uses lowercased
- * indexOf when case-folding preserves UTF-16 length.
+ * Cmd/Ctrl+F searches this transcript, not the whole page — unless focus is
+ * elsewhere. The chat's own composer counts as the transcript: focus sits there
+ * after every send, and Cmd/Ctrl+F means nothing to the editor.
  */
-export function collectCaseInsensitiveSubstringRanges(
-  text: string,
-  query: string,
-): ThreadFindRange[] {
-  const needle = normalizeFindQuery(query);
-  if (needle.length === 0 || text.length === 0) return [];
-
-  const needleLower = needle.toLowerCase();
-  const haystackLower = text.toLowerCase();
-  if (
-    haystackLower.length === text.length &&
-    needleLower.length === needle.length
-  ) {
-    const ranges: ThreadFindRange[] = [];
-    let from = 0;
-    while (from <= haystackLower.length - needleLower.length) {
-      const index = haystackLower.indexOf(needleLower, from);
-      if (index < 0) break;
-      ranges.push({ startOffset: index, endOffset: index + needle.length });
-      from = index + needle.length;
-    }
-    return ranges;
-  }
-
-  const ranges: ThreadFindRange[] = [];
-  const lastStart = text.length - needle.length;
-  let from = 0;
-  while (from <= lastStart) {
-    if (text.slice(from, from + needle.length).toLowerCase() === needleLower) {
-      ranges.push({ startOffset: from, endOffset: from + needle.length });
-      from += needle.length;
-      continue;
-    }
-    from += 1;
-  }
-  return ranges;
-}
-
-export function collectThreadFindDocuments(
-  messages: ReadonlyArray<{
-    readonly id: string;
-    readonly text: string;
-    readonly skip?: boolean;
-  }>,
-): ThreadFindDocument[] {
-  const documents: ThreadFindDocument[] = [];
-  for (const message of messages) {
-    if (message.skip) continue;
-    if (message.text.length === 0) continue;
-    documents.push({ messageId: message.id, text: message.text });
-  }
-  return documents;
-}
-
-export function findThreadMatches(
-  documents: readonly ThreadFindDocument[],
-  query: string,
-): ThreadFindMatch[] {
-  const needle = normalizeFindQuery(query);
-  if (needle.length === 0) return [];
-  const matches: ThreadFindMatch[] = [];
-  for (const document of documents) {
-    for (const range of collectCaseInsensitiveSubstringRanges(
-      document.text,
-      needle,
-    )) {
-      matches.push({
-        messageId: document.messageId,
-        startOffset: range.startOffset,
-        endOffset: range.endOffset,
-      });
-    }
-  }
-  return matches;
-}
-
-export function stepThreadFindIndex(
-  matchCount: number,
-  currentIndex: number,
-  direction: "next" | "previous",
-): number {
-  if (matchCount <= 0) return -1;
-  if (currentIndex < 0 || currentIndex >= matchCount) {
-    return direction === "next" ? 0 : matchCount - 1;
-  }
-  if (direction === "next") return (currentIndex + 1) % matchCount;
-  return (currentIndex - 1 + matchCount) % matchCount;
-}
-
-export function resolveThreadFindJump(
-  matches: readonly ThreadFindMatch[],
-  index: number,
-): ThreadFindMatch | null {
-  if (index < 0 || index >= matches.length) return null;
-  return matches[index] ?? null;
-}
-
-export function threadFindCountLabel(
-  query: string,
-  matchCount: number,
-  activeIndex: number,
-): string {
-  if (normalizeFindQuery(query).length === 0) return "";
-  if (matchCount === 0) return "No results";
-  const safe = Math.min(Math.max(activeIndex, 0), matchCount - 1);
-  return `${safe + 1} / ${matchCount}`;
-}
-
-/** Cmd/Ctrl+F searches this transcript, not the whole page — unless focus is elsewhere. */
 export function shouldCaptureChatFindShortcut(input: {
   readonly inChatPane: boolean;
   readonly inFindBar: boolean;
+  readonly inComposer: boolean;
   readonly inEditable: boolean;
   readonly isDocumentRoot: boolean;
 }): boolean {
-  // The find bar's own input is editable, so it has to be answered first.
   if (input.inFindBar) return true;
-  // The composer sits inside [data-chat-pane], so `inChatPane` is true while
-  // the user types a prompt. Editable focus wins: mid-prompt Cmd+F belongs to
-  // the browser's native find, not to us.
+  if (input.inChatPane && input.inComposer) return true;
   if (input.inEditable) return false;
   if (input.inChatPane) return true;
   return input.isDocumentRoot;
 }
 
+/**
+ * `ownScope` is the pane of the find bar asking. Several chats can be mounted
+ * at once (kept-alive sessions, Manager Ave's popover), so a key pressed in
+ * one pane must not open every other pane's bar too.
+ */
 export function shouldCaptureChatFindShortcutFromTarget(
   target: EventTarget | null,
+  ownScope: Element | null,
 ): boolean {
   if (typeof Element === "undefined") return false;
   if (!(target instanceof Element)) return true;
+  const targetScope = target.closest(CHAT_FIND_SCOPE);
+  if (targetScope !== null && targetScope !== ownScope) return false;
   return shouldCaptureChatFindShortcut({
     inChatPane: target.closest("[data-chat-pane]") !== null,
     inFindBar: target.closest("[data-thread-find-bar]") !== null,
+    inComposer: target.closest("[data-chat-composer]") !== null,
     inEditable:
       target.closest("input, textarea, select, [contenteditable='true']") !==
       null,
     isDocumentRoot:
       target === document.body || target === document.documentElement,
   });
+}
+
+export function chatFindScopeOf(node: Element | null): Element | null {
+  return node?.closest(CHAT_FIND_SCOPE) ?? null;
 }
 
 /**

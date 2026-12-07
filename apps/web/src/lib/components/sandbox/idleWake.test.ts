@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "bun:test";
 import {
   AUTO_WAKE_COOLDOWN_MS,
   resetAutoWakeHistory,
@@ -12,11 +12,6 @@ import {
   sandboxPausedAlertText,
 } from "@eva/shared";
 
-/**
- * Auto-wake fires when a visible sandbox tab of a paused sandbox mounts. A
- * failed start lands back on `closed` and remounts it, so the cooldown is what
- * stops a start that keeps failing from looping.
- */
 describe("shouldFireAutoWake", () => {
   beforeEach(() => {
     resetAutoWakeHistory();
@@ -83,10 +78,6 @@ describe("isSandboxLifecycleAlert", () => {
   });
 });
 
-/**
- * Session 98 stayed awake overnight: a tab left visible on an unattended screen
- * held presence. Engagement needs a visible tab AND input inside the window.
- */
 describe("isSandboxUserEngaged", () => {
   const now = 1_000_000_000;
 

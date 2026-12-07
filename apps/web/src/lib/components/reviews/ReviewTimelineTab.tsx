@@ -1,5 +1,3 @@
-"use client";
-
 import type { Id } from "@eva/backend";
 import { Button, Spinner } from "@vvedantb/ui";
 import { IconGitPullRequest } from "@tabler/icons-react";
@@ -11,10 +9,7 @@ import {
   TimelineLifecycle,
   TimelineVerdict,
 } from "./_components/TimelineRows";
-import {
-  buildPrTimeline,
-  groupTimelineRows,
-} from "./_components/prTimelineItems";
+import { buildPrTimeline, groupTimelineRows } from "@eva/shared";
 
 /**
  * The Timeline tab, as t3code draws it: one rail down the left, every event a
@@ -33,12 +28,9 @@ export function ReviewTimelineTab({
   overview: PrOverview;
   onOpenCommit: (sha: string) => void;
 }) {
-  // The overview carries GitHub's first page of commits, which is the oldest —
-  // so a long branch hides its most recent work until Load more fetches it.
   const allCommits = usePrCommits(repoId, overview.number);
   const commits = allCommits.commits ?? overview.commits;
   const events = buildPrTimeline({ ...overview, commits });
-  // Newest first: what happened last is what a returning reader came for.
   const rows = groupTimelineRows([...events].reverse());
   const hiddenCommits = Math.max(0, overview.commitCount - commits.length);
   const canLoadCommits = allCommits.commits === undefined && hiddenCommits > 0;

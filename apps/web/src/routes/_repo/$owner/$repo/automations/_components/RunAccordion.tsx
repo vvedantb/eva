@@ -29,6 +29,7 @@ import { formatDuration } from "@eva/shared/duration";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 import { FindingsList } from "./FindingsList";
+import { RunEmailPanel } from "./RunEmailPanel";
 
 export function LatestRun({
   run,
@@ -179,8 +180,6 @@ function RunAccordion({
   const completedSteps = run.activityLog
     ? parseActivitySteps(run.activityLog)
     : null;
-  // When findings render below instead of resultSummary, the activity's
-  // trailing response text isn't shown as adjacent final text.
   const showsFindings = Boolean(
     actionsEnabled && run.findings && run.findings.length > 0,
   );
@@ -197,7 +196,7 @@ function RunAccordion({
             onAcknowledge();
           }
         }}
-        className="flex w-full flex-wrap items-center gap-2 px-3 py-3 text-left transition-colors hover:bg-muted/50 sm:flex-nowrap sm:gap-3 sm:px-4"
+        className="flex w-full flex-wrap items-center gap-2 px-3 py-3 text-left transition-colors hover:bg-surface-secondary/50 sm:flex-nowrap sm:gap-3 sm:px-4"
       >
         {expanded ? (
           <IconChevronDown
@@ -211,6 +210,9 @@ function RunAccordion({
           />
         )}
         <Badge variant={badgeVariant}>{run.status}</Badge>
+        {run.email?.status === "draft" ? (
+          <Badge variant="secondary">email draft</Badge>
+        ) : null}
         <span className="text-xs text-muted-foreground sm:text-sm">
           {dayjs(run.startedAt).format("DD/MM HH:mm")}
         </span>
@@ -339,6 +341,7 @@ function RunAccordion({
                 )}
               </>
             )}
+            {run.email && <RunEmailPanel runId={run._id} email={run.email} />}
             {run.error && (
               <div>
                 <p className="text-xs font-medium text-destructive mb-1">

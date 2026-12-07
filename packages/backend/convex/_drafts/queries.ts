@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { authQuery, hasRepoAccess } from "../functions";
 import { draftFields, draftTarget } from "../validators";
 import { resolveTarget } from "./helpers";
+import { LIST_LIMIT } from "../_shared/readLimits";
 import type { Id, Doc } from "../_generated/dataModel";
 
 /** Returns the stored draft content for a given surface target, or null if none. */
@@ -42,34 +43,21 @@ export const listForRepo = authQuery({
       .withIndex("by_user_and_repo", (q) =>
         q.eq("userId", ctx.userId).eq("repoId", args.repoId),
       )
-      .collect();
+      .take(LIST_LIMIT);
 
     type DraftListItem = Doc<"drafts"> & {
       contextTitle: string;
       taskProjectId: Id<"projects"> | undefined;
     };
-    // Surfaces are independent reads; a gone surface yields null (skipped).
     const items = await Promise.all(
       rows.map(async (draft): Promise<DraftListItem | null> => {
-        if (
-          (draft.kind === "taskComment" || draft.kind === "taskChat") &&
-          draft.taskId
-        ) {
+        if (draft.kind === "taskComment" && draft.taskId) {
           const task = await ctx.db.get(draft.taskId);
           if (!task) return null;
           return {
             ...draft,
             contextTitle: task.title || "Untitled",
             taskProjectId: task.projectId,
-          };
-        }
-        if (draft.kind === "projectChat" && draft.projectId) {
-          const project = await ctx.db.get(draft.projectId);
-          if (!project) return null;
-          return {
-            ...draft,
-            contextTitle: project.title || "Untitled",
-            taskProjectId: undefined,
           };
         }
         if (draft.kind === "sessionChat" && draft.sessionId) {
@@ -88,7 +76,36 @@ export const listForRepo = authQuery({
       (item): item is DraftListItem => item !== null,
     );
 
-    // Sort newest draft first.
     return results.sort((a, b) => b.updatedAt - a.updatedAt);
+  },
+});
+
+/**
+ * Where the current user has an unsent draft in a repo: the sessions with a
+ * chat draft and the tasks with a comment draft. Rows show a draft mark from
+ * this; it reads only the user's draft index, no surface docs.
+ */
+export const listMarks = authQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.object({
+    sessionIds: v.array(v.id("sessions")),
+    taskIds: v.array(v.id("agentTasks")),
+  }),
+  handler: async (ctx, args) => {
+    const empty = { sessionIds: [], taskIds: [] };
+    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return empty;
+    const rows = await ctx.db
+      .query("drafts")
+      .withIndex("by_user_and_repo", (q) =>
+        q.eq("userId", ctx.userId).eq("repoId", args.repoId),
+      )
+      .take(LIST_LIMIT);
+    const sessionIds = new Set<Id<"sessions">>();
+    const taskIds = new Set<Id<"agentTasks">>();
+    for (const row of rows) {
+      if (row.kind === "sessionChat" && row.sessionId) sessionIds.add(row.sessionId);
+      if (row.kind === "taskComment" && row.taskId) taskIds.add(row.taskId);
+    }
+    return { sessionIds: [...sessionIds], taskIds: [...taskIds] };
   },
 });

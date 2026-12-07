@@ -5,12 +5,22 @@ import {
   repoBasePath,
   repoDisplayLabel,
 } from "./_githubRepos/helpers";
-import { filterActiveEntities, isEntityDeleted } from "./numId";
+import {
+  archivedProjectIds,
+  filterActiveEntities,
+  filterLiveTasks,
+  filterUnarchived,
+  isEntityDeleted,
+} from "./numId";
+import { isSessionArchived } from "./_sessions/archive";
+import { takeStandaloneSessions } from "./_sessions/standaloneScan";
+import { pagedReader, SMALL_SET_LIMIT } from "./_shared/readLimits";
+import { entityHref } from "@eva/shared";
+import { isSimpleViewPartOn } from "@eva/shared/simpleView";
 import type { Doc } from "./_generated/dataModel";
 import { resolveExperimentalFlags } from "./_auth/experimentalFlags";
 
 const DEFAULT_LIMIT = 40;
-/** Bound per-repo reads so cross-repo search stays within Convex budgets. */
 const PER_REPO_TAKE = 200;
 
 const spotlightTypeValidator = v.union(
@@ -50,7 +60,6 @@ type SpotlightHit = {
   title: string;
   subtitle: string;
   href: string;
-  /** Lower is better; used only while building the response. */
   rank: number;
 };
 
@@ -111,11 +120,6 @@ function rankMatch(title: string, query: string): number {
   return 100;
 }
 
-/**
- * The PR number a GitHub pull request URL ends with, or null when the stored
- * value is not one (a stale link, or a URL shape we do not route to). Callers
- * skip the row rather than build a `/reviews/NaN` href.
- */
 function prNumberFromUrl(prUrl: string): number | null {
   const match = /\/pull\/(\d+)\/?$/.exec(prUrl);
   const digits = match?.[1];
@@ -129,11 +133,6 @@ function pushHit(hits: SpotlightHit[], hit: SpotlightHit, limit: number) {
   hits.push(hit);
 }
 
-/**
- * A session's or task's pull request as its own hit: `#123 Title`, opening the
- * in-app review rather than the entity it came from. Ranked below the entity
- * itself so typing a title still lands on the session or task first.
- */
 function pushPrHit(
   hits: SpotlightHit[],
   row: { title: string; prUrl?: string },
@@ -183,10 +182,13 @@ export const search = authQuery({
       ctx.db
         .query("teamMembers")
         .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-        .collect(),
+        .take(SMALL_SET_LIMIT),
       gatherAccessibleRepos(ctx.db, ctx.userId, false),
     ]);
-    const simpleView = resolveExperimentalFlags(user).simpleView;
+    const simpleNavigation = isSimpleViewPartOn(
+      resolveExperimentalFlags(user),
+      "navigation",
+    );
 
     for (const page of GLOBAL_PAGES) {
       const haystack = `${page.title} ${page.keywords}`;
@@ -243,13 +245,12 @@ export const search = authQuery({
         );
       }
 
-      // Per-repo nav pages: only when typing (avoids N×pages noise when empty).
       if (query.length > 0 && repoPagesAdded < 8) {
         for (const page of REPO_PAGES) {
-          if (simpleView && page.path === "/reviews") continue;
-          if (simpleView && page.path === "/automations") continue;
+          if (simpleNavigation && page.path === "/reviews") continue;
+          if (simpleNavigation && page.path === "/automations") continue;
           const pagePath =
-            simpleView && page.path === "/settings/config"
+            simpleNavigation && page.path === "/settings/config"
               ? "/settings/skills"
               : page.path;
           if (repoPagesAdded >= 8) break;
@@ -270,7 +271,6 @@ export const search = authQuery({
       }
     }
 
-    // Artifacts are team-scoped (not per-repo).
     if (query.length > 0) {
       const teamNameById = new Map(
         teams.map((team) => [String(team._id), team.name]),
@@ -310,16 +310,20 @@ export const search = authQuery({
           const label = repoDisplayLabel(repo);
           const base = repoBasePath(repo);
 
-          const [projects, sessions, tasks, docs, automations] =
+          const [projects, sessions, tasks, docs, automations, archived] =
             await Promise.all([
               ctx.db
                 .query("projects")
                 .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
                 .take(PER_REPO_TAKE),
-              ctx.db
-                .query("sessions")
-                .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
-                .take(PER_REPO_TAKE),
+              takeStandaloneSessions(
+                (cursor, numItems) =>
+                  pagedReader(ctx.db)
+                    .query("sessions")
+                    .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
+                    .paginate({ cursor, numItems }),
+                PER_REPO_TAKE,
+              ),
               ctx.db
                 .query("agentTasks")
                 .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
@@ -332,9 +336,10 @@ export const search = authQuery({
                 .query("automations")
                 .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
                 .take(PER_REPO_TAKE),
+              archivedProjectIds(ctx.db, repo._id),
             ]);
 
-          for (const project of filterActiveEntities(projects)) {
+          for (const project of filterUnarchived(projects)) {
             if (project.numId === undefined) continue;
             if (!matchesQuery(project.title, query)) continue;
             pushHit(
@@ -343,7 +348,7 @@ export const search = authQuery({
                 type: "project",
                 title: project.title,
                 subtitle: label,
-                href: `${base}/projects/${project.numId}`,
+                href: entityHref("project", repo, project.numId),
                 rank: rankMatch(project.title, query) + 20,
               },
               limit,
@@ -351,7 +356,7 @@ export const search = authQuery({
           }
 
           for (const session of filterActiveEntities(sessions)) {
-            if (session.archived === true) continue;
+            if (isSessionArchived(session)) continue;
             pushPrHit(hits, session, { base, label, query, limit });
             if (session.numId === undefined) continue;
             if (!matchesQuery(session.title, query)) continue;
@@ -361,17 +366,14 @@ export const search = authQuery({
                 type: "session",
                 title: session.title,
                 subtitle: label,
-                href: `${base}/sessions/${session.numId}`,
+                href: entityHref("session", repo, session.numId),
                 rank: rankMatch(session.title, query) + 20,
               },
               limit,
             );
           }
 
-          for (const task of filterActiveEntities(tasks)) {
-            // A draft has no task page of its own yet, so it opens the repo's
-            // Drafts list. The card there deep-links through a search param,
-            // which a plain href string cannot carry.
+          for (const task of filterLiveTasks(tasks, archived)) {
             if (task.status === "draft") {
               const draftTitle = task.title || "Untitled draft";
               if (!matchesQuery(draftTitle, query)) continue;
@@ -397,7 +399,7 @@ export const search = authQuery({
                 type: "task",
                 title: task.title,
                 subtitle: label,
-                href: `${base}/quick-tasks/${task.numId}`,
+                href: entityHref("task", repo, task.numId),
                 rank: rankMatch(task.title, query) + 20,
               },
               limit,
@@ -421,7 +423,7 @@ export const search = authQuery({
             );
           }
 
-          if (!simpleView) {
+          if (!simpleNavigation) {
             for (const automation of filterActiveEntities(automations)) {
               if (automation.numId === undefined) continue;
               if (!matchesQuery(automation.title, query)) continue;

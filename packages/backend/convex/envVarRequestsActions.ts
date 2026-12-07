@@ -8,17 +8,10 @@ import type { Doc } from "./_generated/dataModel";
 import { encryptValue } from "./encryption";
 import { assertActionTeamAccess, getActionRepoWithAccess } from "./functions";
 import { getSandboxHandle } from "./_sandbox_runtime/helpers";
+import { writeSandboxFile } from "./_sandbox_runtime/sandboxFiles";
 import { EVA_ENV_FILE, renderEvaEnvFile } from "./_sandbox/vercelEnvFile";
 import { savedReply } from "./_envVarRequests/replies";
 
-/**
- * Appends the var to the running sandbox's env file, so the agent's next shell
- * has it without a restart. The value goes in through `writeFile`, never on an
- * exec command line, and the temp file is removed in the same exec. A later
- * `export` wins when the file is sourced, so appending also replaces. False
- * when the VM is not running: `getSandboxHandle` never wakes it, and the next
- * start writes the file from the stored vars anyway.
- */
 async function writeLive(
   ctx: ActionCtx,
   request: Doc<"envVarRequests">,
@@ -28,7 +21,7 @@ async function writeLive(
   const handle = await getSandboxHandle(ctx, request.repoId, request.sandboxId);
   if (handle.state !== "running") return false;
   const tmp = `/tmp/eva-env-${randomUUID()}.sh`;
-  await handle.writeFile(tmp, renderEvaEnvFile({ [request.key]: value }));
+  await writeSandboxFile(handle, tmp, renderEvaEnvFile({ [request.key]: value }));
   const result = await handle.exec(
     `cat ${tmp} >> ${EVA_ENV_FILE}; status=$?; rm -f ${tmp}; exit $status`,
     { cwd: "/", timeoutSeconds: 15 },
@@ -78,11 +71,12 @@ export const save = action({
       });
     }
 
-    // Stored is what matters; a failed live write only delays it to the next start.
     const live = await writeLive(ctx, request, value).catch(() => false);
     await ctx.runMutation(internal.envVarRequests.markSaved, {
       requestId: request._id,
     });
-    return { reply: savedReply(request.key, request.scope, live) };
+    return {
+      reply: savedReply(request.key, request.scope, live, request.otherRepo),
+    };
   },
 });

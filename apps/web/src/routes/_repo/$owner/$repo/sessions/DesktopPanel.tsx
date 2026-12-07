@@ -2,32 +2,28 @@ import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { DesktopStreamer, Id } from "@eva/backend";
 import { IconDeviceDesktop } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { BorderBeam, Button, tokenTransition } from "@vvedantb/ui";
+import {
+  cn,
+  BorderBeam,
+  Button,
+  tokenTransition,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
+import { DESKTOP_PORT, isAgentBrowsingActive } from "@eva/shared";
 import {
   SandboxIframeService,
   type StartResult,
 } from "@/lib/components/sandbox/SandboxIframeService";
 import type { SandboxWake } from "@/lib/components/sandbox/SandboxAsleepState";
 
-const AGENT_BROWSING_LOCK_TTL_MS = 30 * 60 * 1000;
-
 interface DesktopPanelProps {
   cacheKey: string;
   sandboxId: string | undefined;
   isActive: boolean;
   repoId: Id<"githubRepos">;
-  /** Browser tab vs Computer tab — same surface, different idle copy. */
   surface?: "browser" | "desktop";
-  /** When fresh, shows the takeover overlay (session/task/project sandboxes). */
   agentBrowsingAt?: number;
-  /**
-   * Clears the agent-browsing soft lock (session/task/project-specific
-   * mutation, provided by the caller). Takeover overlay only renders when set.
-   */
   onReleaseLock?: () => void;
-  /** Idle pause on: the Eva wake link replaces the raw sandbox URL. */
   externalHref?: string;
   wake?: SandboxWake;
 }
@@ -53,34 +49,20 @@ const SURFACE_COPY = {
   },
 } as const;
 
-/**
- * noVNC: vnc_lite.html. Forwards `__eva_grant` onto websockify's `path` so the
- * auth proxy can authorize the WebSocket upgrade even when the Partitioned
- * session cookie is missing in a cross-site iframe (Eva app → *.vercel.run).
- */
 function appendNoVncParams(baseUrl: string): string {
   const url = new URL(baseUrl);
   url.pathname = url.pathname.replace(/\/?$/, "/vnc_lite.html");
   url.searchParams.set("autoconnect", "true");
-  // vnc_lite.html reads `scale` (→ rfb.scaleViewport), not the full client's
-  // `resize=scale`. Without this the 1920×1080 desktop renders 1:1 and looks
-  // zoomed/cropped inside the panel; with it, aspect ratio is preserved.
   url.searchParams.set("scale", "true");
   url.searchParams.set("quality", "6");
   url.searchParams.set("compression", "2");
   const grant = url.searchParams.get("__eva_grant");
   if (grant) {
-    // searchParams.set encodes once; do not pre-encode the grant.
     url.searchParams.set("path", "websockify?__eva_grant=" + grant);
   }
   return url.toString();
 }
 
-/**
- * voxl serves its client at `/` and copies the page's query string (with
- * `__eva_grant`) onto its WebSocket and worker URLs, so the preview URL is
- * already the viewer URL. It scales the desktop to fit by itself.
- */
 function voxlViewerUrl(baseUrl: string): string {
   return baseUrl;
 }
@@ -89,11 +71,6 @@ const VIEWER_URL: Record<DesktopStreamer, (url: string) => string> = {
   novnc: appendNoVncParams,
   voxl: voxlViewerUrl,
 };
-
-function isAgentBrowsingActive(agentBrowsingAt: number | undefined): boolean {
-  if (agentBrowsingAt === undefined) return false;
-  return Date.now() - agentBrowsingAt < AGENT_BROWSING_LOCK_TTL_MS;
-}
 
 /**
  * Remote-desktop panel. Thin wrapper around `SandboxIframeService` — port
@@ -143,9 +120,6 @@ export function DesktopPanel({
 
   const isAgentBrowsing = isAgentBrowsingActive(agentBrowsingAt);
 
-  // The agent only takes the browsing lock after `browser_start`, so Chrome is
-  // already up — auto-start (start + readiness poll) instead of asking the user
-  // to press Start for something they can see is running.
   const autoStartKey = isAgentBrowsing ? agentBrowsingAt : undefined;
 
   const showLockOverlay = onReleaseLock !== undefined && isAgentBrowsing;
@@ -163,7 +137,7 @@ export function DesktopPanel({
         sandboxId={sandboxId}
         isActive={isActive}
         repoId={repoId}
-        port={6080}
+        port={DESKTOP_PORT}
         startAction={startAction}
         stopAction={stopAction}
         onReady={handleReady}
@@ -184,9 +158,6 @@ export function DesktopPanel({
       />
       {showLockOverlay ? (
         <>
-          {/* Browser pane: the colorful beam circles the "Agent is browsing"
-              pill (below) instead of the iframe. Computer keeps a static
-              ring — same Chrome, different tab. The click layer swallows taps. */}
           <div
             className={cn(
               "absolute inset-0 z-10 cursor-not-allowed",

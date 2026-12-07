@@ -39,7 +39,7 @@ Work runs remotely and in parallel. Start several changes at once, review when t
 
 - **Automations** — scheduled agent runs per cron. Report-only or auto-fix modes.
 - **Snapshots** — prebuilt sandbox images with OS, tooling, agent CLIs, dependencies, seeded database.
-- **Skills** — agent skills synced from `.agents/skills` on push and every 6 hours.
+- **Skills** — agent skills synced from `.agents/skills` on push and every 6 hours. The `commit`, `push` and `ship` skills are vendored in-repo under `.agents/skills/` and edited here, not fetched from an external skills repo.
 - **Stats** — PRs shipped, session funnel, activity heatmap, contributor leaderboard.
 - **Inbox** — in-app notifications plus optional daily digest and weekly changelog email.
 - **Teams** — workspaces with members, roles, environment variables, branding.
@@ -169,7 +169,6 @@ npx convex env set VAR value
 - `SENDGRID_API_KEY` — email
 - `EMAIL_ENV` — email routing
 - `EXTENSION_ADMIN_KEY`, `EXTENSION_ID` — Chrome extension updates
-- `SANDBOX_VERCEL_VCPUS` — vCPU count for sandboxes
 - `TASK_PROOF_CAPTURE_ENABLED` — screenshot/video capture
 
 **8. Add sandbox credentials** (Team Settings → Environment Variables)
@@ -229,7 +228,7 @@ Build is split into phases (Convex 10-min action ceiling). Normally finishes in 
 - Desktop: TigerVNC, noVNC, websockify, Google Chrome
 - Docker Engine (nested containers like `supabase start`)
 - Agent CLIs: Claude Code, Codex, opencode, Cursor
-- Other: agent-browser, Convex CLI, Supabase CLI 2.90.0, agentation-mcp, Claude Agent SDK, code-server
+- Other: agent-browser, Convex CLI, Supabase CLI 2.90.0, Claude Agent SDK, code-server
 
 Edit `launchSeedRun` in `packages/backend/convex/snapshotActions.ts` to change base tooling. Prefer **Build Commands** for project-specific needs.
 

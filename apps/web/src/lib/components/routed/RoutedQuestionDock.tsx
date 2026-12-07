@@ -1,12 +1,10 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { cn } from "@eva/ui";
 import {
+  cn,
   CenteredSpinner,
   Collapsible,
   CollapsibleContent,
@@ -35,14 +33,13 @@ type RoutedThread = FunctionReturnType<
 /** Where the dock is mounted; the full-screen page has room for a taller one. */
 export type RoutedQuestionDockSize = "popover" | "page";
 
-/** Caps the question and its replies; the header and reply box stay in view. */
 const BODY_MAX_HEIGHT: Record<RoutedQuestionDockSize, string> = {
   popover: "max-h-[min(30dvh,15rem)]",
   page: "max-h-[min(50dvh,32rem)]",
 };
 
 const PAGER_BUTTON_CLASS =
-  "flex size-6 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
+  "flex size-6 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
 
 /**
  * Questions Eva routed to the caller, docked above Manager Ave's composer.
@@ -66,11 +63,6 @@ export function RoutedQuestionDock({
   return <QuestionPager threads={threads} size={size} />;
 }
 
-/**
- * One question at a time. A list of expandable rows made the popover a stack
- * of half-visible cards; paging keeps the open question whole and the reply
- * box always in the same place.
- */
 function QuestionPager({
   threads,
   size,
@@ -79,8 +71,6 @@ function QuestionPager({
   size: RoutedQuestionDockSize;
 }) {
   const [currentId, setCurrentId] = useState<string>(threads[0]._id);
-  // An answered question leaves the list; land on the one that took its slot
-  // rather than jumping back to the first.
   const [lastIndex, setLastIndex] = useState(0);
   const foundIndex = threads.findIndex((thread) => thread._id === currentId);
   const index =
@@ -123,13 +113,11 @@ function QuestionPager({
           </div>
         ) : null}
       </div>
-      {/* Keyed so the draft and the open "why" panel belong to one question. */}
       <QuestionCard key={thread._id} thread={thread} size={size} />
     </div>
   );
 }
 
-/** Teammate chips: "Priya replied" in the success tone, "Waiting on Sam" muted. */
 function TeammateChips({
   teammates,
 }: {
@@ -141,13 +129,13 @@ function TeammateChips({
   return (
     <div className="flex flex-wrap gap-1.5">
       {replied.length > 0 ? (
-        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-2xs text-success">
+        <span className="inline-flex items-center gap-1 rounded-full bg-surface-secondary px-2 py-0.5 text-2xs text-success">
           <IconCheck size={12} />
           {participantNames(replied)} replied
         </span>
       ) : null}
       {pending.length > 0 ? (
-        <span className="rounded-full bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
+        <span className="rounded-full bg-surface-secondary px-2 py-0.5 text-2xs text-muted-foreground">
           {replied.length > 0 ? "Waiting on" : "Also asked"}{" "}
           {participantNames(pending)}
         </span>
@@ -171,15 +159,12 @@ function QuestionCard({
   const resolve = useMutation(api.routedThreads.resolve);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
-  // As in `MentionTextarea`: a phone's Return key inserts a newline, while a
-  // physical Enter key sends.
   const isCoarsePointer = useMediaQuery("(pointer: coarse)");
 
   const teammates =
     me === undefined
       ? []
       : thread.participants.filter((participant) => participant.userId !== me);
-  // The first Eva message carries the briefing; its body is the title.
   const briefing = messages?.find((message) => message.authorKind === "eva");
   const replies = messages?.filter((message) => message !== briefing) ?? [];
 
@@ -196,10 +181,7 @@ function QuestionCard({
       );
       setDraft("");
     } catch {
-      // Toast already shown.
     }
-    // No `finally`: the catch swallows, so this always runs (and `finally`
-    // bails the React Compiler out of the whole file).
     setSending(false);
   };
 
@@ -227,7 +209,7 @@ function QuestionCard({
               />
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <p className="mt-1.5 whitespace-pre-wrap rounded-lg bg-muted px-2.5 py-2 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-1.5 whitespace-pre-wrap rounded-lg bg-surface-secondary px-2.5 py-2 text-xs leading-relaxed text-muted-foreground">
                 {briefing.context}
               </p>
             </CollapsibleContent>
@@ -266,8 +248,6 @@ function QuestionCard({
           aria-label="Your answer"
           placeholder="Your answer…"
           className="max-h-32 min-h-7 flex-1 resize-none bg-transparent py-1 text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground"
-          // Same keys as the chat composer: Enter sends, Shift+Enter breaks
-          // the line. An IME confirming a word also fires Enter; leave it be.
           onKeyDown={(event) => {
             if (
               !isCoarsePointer &&

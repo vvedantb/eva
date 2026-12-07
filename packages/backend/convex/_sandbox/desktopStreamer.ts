@@ -1,17 +1,14 @@
 import { v } from "convex/values";
 import { z } from "zod";
 
-/**
- * Which server streams the sandbox desktop (Xvnc :1) to the Computer tab.
- *
- * - `novnc`: websockify + noVNC (RFB, JPEG tiles). Default.
- * - `voxl`: github.com/tembo/voxl (H.264 over WebSocket, WebCodecs decode).
- *   Ubuntu images only; the desktop falls back to noVNC where it cannot run.
- *
- * Chosen per deployment by the `DESKTOP_STREAMER` Convex env var, so trying or
- * dropping voxl needs no schema change or migration.
- */
 const desktopStreamerSchema = z.enum(["novnc", "voxl"]);
+
+/**
+ * Which server streams the sandbox desktop to the Computer tab: websockify +
+ * noVNC (default), or voxl (H.264 over WebSocket). The `DESKTOP_STREAMER`
+ * Convex env var picks it per deployment, so it doubles as a kill switch with
+ * no schema change.
+ */
 export type DesktopStreamer = z.infer<typeof desktopStreamerSchema>;
 
 export const desktopStreamerValidator = v.union(

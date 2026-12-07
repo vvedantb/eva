@@ -1,18 +1,10 @@
-/**
- * The `render_ui` request contract: the content blocks an agent hands Eva and
- * the caps that keep one panel a panel.
- *
- * Runtime-free (zod only) so the MCP tool in the V8 isolate and the
- * `"use node"` composition client share one definition, mirroring
- * `_jev/schema.ts`.
- *
- * The split matters: the agent owns every string a panel displays, and Jev
- * only decides how those strings are arranged. Nothing here lets a model
- * invent copy.
- */
-
 import { z } from "zod";
-import { CHAT_UI_TONES } from "@eva/shared/generativeUi";
+import {
+  GENERATIVE_UI_BUTTON_VARIANTS,
+  GENERATIVE_UI_TEXT_STYLES,
+  GENERATIVE_UI_TONES,
+} from "@vvedantb/server/generative-ui";
+import { isHttpUrl } from "@eva/shared/safeUrl";
 
 export const MAX_BLOCKS = 24;
 export const MAX_PROMPT_CHARS = 600;
@@ -24,19 +16,14 @@ export const MAX_LIST_ITEMS = 12;
 /** Element budget for one panel: the blocks plus the layout around them. */
 export const MAX_PANEL_ELEMENTS = 32;
 
-const tone = z.enum(CHAT_UI_TONES);
+const tone = z.enum(GENERATIVE_UI_TONES);
 const shortText = z.string().min(1).max(200);
 const bodyText = z.string().min(1).max(MAX_TEXT_CHARS);
 
-/**
- * A link the chat will open or load. `.url()` alone accepts `javascript:` and
- * `data:`, which a button in the user's own session must never carry, so the
- * scheme is checked as well.
- */
 const httpUrl = z
   .string()
   .url()
-  .refine((value) => /^https?:$/.test(new URL(value).protocol), {
+  .refine(isHttpUrl, {
     message: "URL must be http or https",
   });
 
@@ -48,7 +35,7 @@ const headingBlock = z.object({
 const textBlock = z.object({
   kind: z.literal("text"),
   text: bodyText,
-  emphasis: z.enum(["body", "lead", "muted"]).default("body"),
+  emphasis: z.enum(GENERATIVE_UI_TEXT_STYLES).default("body"),
 });
 
 const metricBlock = z.object({
@@ -115,11 +102,9 @@ const imageBlock = z.object({
 const buttonBlock = z.object({
   kind: z.literal("button"),
   label: shortText,
-  /** Text posted back into the chat when pressed. */
   reply: z.string().min(1).max(MAX_TEXT_CHARS).optional(),
-  /** Opened in a new tab when pressed. Ignored when `reply` is set. */
   url: httpUrl.optional(),
-  variant: z.enum(["primary", "secondary", "ghost"]).default("secondary"),
+  variant: z.enum(GENERATIVE_UI_BUTTON_VARIANTS).default("secondary"),
 });
 
 export const chatUiBlock = z.discriminatedUnion("kind", [
@@ -170,12 +155,10 @@ export type RenderUiInputRaw = z.input<typeof renderUiInput>;
 export type ComposeOutcome =
   | {
       ok: true;
-      /** The composed spec, serialised for storage. */
       spec: string;
       elementCount: number;
       elapsedMs: number;
       inputTokens: number | null;
-      /** "limit" means the element budget stopped the composer early. */
       stopReason: "finish" | "limit" | "unavailable";
     }
   | {

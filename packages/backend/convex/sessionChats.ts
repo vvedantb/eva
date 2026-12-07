@@ -1,6 +1,4 @@
 export {
-  listForSession,
-  listExtraForRepo,
   get,
   resolveForSession,
   getInternal,
@@ -9,10 +7,5 @@ export {
 
 export {
   ensureMain,
-  create,
-  rename,
-  archive,
-  setModel,
   setProviderAccountId,
-  setTraits,
 } from "./_sessionChats/mutations";

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import {
   goalAfterTurn,
   isCleanTurnEnd,
@@ -9,7 +9,6 @@ import {
 } from "../parse/claudeGoal.js";
 import type { JsonObject } from "../types.js";
 
-/** Root `<synthetic>` assistant frame, the shape `/goal` output arrives in. */
 function commandOutput(text: string): JsonObject {
   return {
     type: "assistant",
@@ -193,11 +192,30 @@ describe("turn helpers", () => {
         message: { model: "claude-opus-5", content: [] },
       }),
     ).toBe(true);
+    expect(
+      isGoalWorkFrame({
+        type: "assistant",
+        parent_tool_use_id: "toolu_agent",
+        message: { model: "claude-opus-5", content: [] },
+      }),
+    ).toBe(false);
+    expect(
+      isGoalWorkFrame({
+        type: "user",
+        parent_tool_use_id: null,
+        message: { model: "claude-opus-5", content: [] },
+      }),
+    ).toBe(false);
   });
 
   test("sameGoal compares every stored field", () => {
     expect(sameGoal(active, { ...active })).toBe(true);
     expect(sameGoal(active, { ...active, checks: 1 })).toBe(false);
+    expect(sameGoal(active, { ...active, objective: "ship it" })).toBe(false);
+    expect(sameGoal(active, { ...active, status: "complete" })).toBe(false);
+    expect(sameGoal(active, { ...active, lastCheck: "tests fail" })).toBe(
+      false,
+    );
     expect(sameGoal(null, null)).toBe(true);
     expect(sameGoal(active, null)).toBe(false);
   });

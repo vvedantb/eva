@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Popover, PopoverTrigger, PopoverContent, Button } from "@vvedantb/ui";
 import { useMutation } from "convex/react";
@@ -12,6 +10,7 @@ import {
   ScheduleDateTimeActions,
   useScheduleDateTime,
 } from "@/lib/components/ScheduleDateTimePicker";
+import { preloadCalendar } from "@/lib/components/LazyCalendar";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 
 interface SchedulePopoverProps {
@@ -57,7 +56,6 @@ export function SchedulePopover({
       }
       setOpen(false);
     } catch {
-      // error toast already shown
     }
   }
 
@@ -71,7 +69,6 @@ export function SchedulePopover({
       );
       setOpen(false);
     } catch {
-      // error toast already shown
     }
   }
 
@@ -84,7 +81,12 @@ export function SchedulePopover({
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger asChild disabled={disabled}>
+      <PopoverTrigger
+        asChild
+        disabled={disabled}
+        onPointerEnter={preloadCalendar}
+        onFocus={preloadCalendar}
+      >
         {trigger ?? (
           <Button
             variant="secondary"

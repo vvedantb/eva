@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import {
   Button,
@@ -25,6 +23,7 @@ import {
   ListEnter,
 } from "@vvedantb/ui";
 import {
+  IconCamera,
   IconCheck,
   IconClipboard,
   IconCopy,
@@ -38,6 +37,7 @@ import {
   IconTrash,
   IconX,
 } from "@tabler/icons-react";
+import { groupEnvVars, nextSandboxScope } from "@eva/shared/envVars";
 import { EnvVarProviderSlots } from "@/lib/components/EnvVarProviderSlots";
 import { parseEnvVars } from "./_utils/parseEnvVars";
 import {
@@ -58,7 +58,9 @@ export interface EnvVar {
   key: string;
   value: string;
   sandboxExclude: boolean;
+  seedOnly?: boolean;
 }
+
 
 interface EnvVarsTableProps {
   vars: EnvVar[] | undefined;
@@ -66,15 +68,16 @@ interface EnvVarsTableProps {
     key: string,
     value: string,
     sandboxExclude: boolean,
+    seedOnly?: boolean,
   ) => Promise<void>;
   onReveal?: (key: string) => Promise<string | null>;
   onRemove?: (key: string) => Promise<void>;
   onToggleSandboxExclude?: (
     key: string,
     sandboxExclude: boolean,
+    seedOnly: boolean,
   ) => Promise<void>;
   description: string;
-  /** Repo tab shows VERCEL_PROJECT_ID; team tab omits repo-only infra slots. */
   scope?: EnvVarScope;
   readOnly?: boolean;
 }
@@ -89,7 +92,8 @@ export function EnvVarsTable({
   scope = "repo",
   readOnly = false,
 }: EnvVarsTableProps) {
-  const [adding, setAdding] = useState(false);
+  const [addingTo, setAddingTo] = useState<"sandbox" | "seed" | null>(null);
+  const adding = addingTo !== null;
   const [keyInput, setKeyInput] = useState("");
   const [valueInput, setValueInput] = useState("");
   const [saving, setSaving] = useState(false);
@@ -110,33 +114,33 @@ export function EnvVarsTable({
   const [bulkText, setBulkText] = useState("");
   const [bulkSaving, setBulkSaving] = useState(false);
 
-  const startAdd = () => {
-    setAdding(true);
+  const startAdd = (target: "sandbox" | "seed") => {
+    setAddingTo(target);
     setKeyInput("");
     setValueInput("");
   };
 
   const cancelAdd = () => {
-    setAdding(false);
+    setAddingTo(null);
     setKeyInput("");
     setValueInput("");
   };
 
   const handleAdd = async () => {
     if (!keyInput.trim() || !valueInput.trim() || !onUpsert) return;
+    const seedOnly = addingTo === "seed";
     setSaving(true);
     try {
       await withMutationToast(
-        onUpsert(keyInput.trim(), valueInput, false),
+        onUpsert(keyInput.trim(), valueInput, seedOnly, seedOnly),
         "Variable added",
         "Couldn't add variable",
         "env-var-add",
       );
-      setAdding(false);
+      setAddingTo(null);
       setKeyInput("");
       setValueInput("");
     } catch {
-      // Toast already shown.
     }
     setSaving(false);
   };
@@ -154,8 +158,6 @@ export function EnvVarsTable({
   const saveEdit = async () => {
     if (!editingKey || !editValue.trim() || !onUpsert) return;
     const existing = vars?.find((v) => v.key === editingKey);
-    // Read out here: optional chaining and `??` inside the `try` bail the React
-    // Compiler out of this whole file. See CLAUDE.md.
     const sandboxExclude = existing?.sandboxExclude ?? false;
     setSaving(true);
     try {
@@ -173,7 +175,6 @@ export function EnvVarsTable({
         return next;
       });
     } catch {
-      // Toast already shown.
     }
     setSaving(false);
   };
@@ -194,7 +195,6 @@ export function EnvVarsTable({
       });
       setDeleteKey(null);
     } catch {
-      // Toast already shown.
     }
   };
 
@@ -244,8 +244,6 @@ export function EnvVarsTable({
     const parsed = parseEnvVars(bulkText);
     if (parsed.length === 0) return;
     setBulkSaving(true);
-    // Built out here: a ternary inside the `try` bails the React Compiler out
-    // of this whole file. See CLAUDE.md.
     const successMessage = `Imported ${parsed.length} variable${parsed.length !== 1 ? "s" : ""}`;
     try {
       await withMutationToast(
@@ -259,7 +257,6 @@ export function EnvVarsTable({
       setShowBulkPaste(false);
       setBulkText("");
     } catch {
-      // Toast already shown.
     }
     setBulkSaving(false);
   };
@@ -269,15 +266,14 @@ export function EnvVarsTable({
   const connectorSlots = filterSlotsForScope(CONNECTOR_ENV_VARS, scope);
   const infraSlots = filterSlotsForScope(INFRA_ENV_VARS, scope);
   const convexSlots = filterSlotsForScope(CONVEX_ENV_VARS, scope);
-  // Known slot keys are surfaced above — keep them out of the free-form table.
   const freeformVars = vars?.filter((v) => !SLOT_ENV_VAR_KEYS.has(v.key));
-  const sandboxVars = (
-    freeformVars?.filter((v) => !v.sandboxExclude) ?? []
-  ).sort((a, b) => a.key.localeCompare(b.key));
-  const excludedVars = (
-    freeformVars?.filter((v) => v.sandboxExclude) ?? []
-  ).sort((a, b) => a.key.localeCompare(b.key));
-  const showTable = (freeformVars && freeformVars.length > 0) || adding;
+  const {
+    sandbox: sandboxVars,
+    seed: seedOnlyVars,
+    excluded: excludedVars,
+  } = groupEnvVars(freeformVars ?? []);
+  const showTable =
+    (freeformVars && freeformVars.length > 0) || addingTo === "sandbox";
 
   const renderRow = (v: EnvVar, index: number) => (
     <ListEnter
@@ -285,7 +281,7 @@ export function EnvVarsTable({
       as="tr"
       index={index}
       fast
-      className="border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted"
+      className="border-b transition-colors hover:bg-surface-secondary/50 data-[state=selected]:bg-surface-secondary"
     >
       <TableCell className="px-2.5 py-2.5 font-mono text-xs sm:px-4">
         {v.key}
@@ -383,20 +379,29 @@ export function EnvVarsTable({
                     size="icon-sm"
                     variant="ghost"
                     className="max-sm:hit-target"
-                    onClick={() =>
+                    onClick={() => {
+                      const next = nextSandboxScope(v);
                       void catchMutationError(
-                        onToggleSandboxExclude(v.key, !v.sandboxExclude),
+                        onToggleSandboxExclude(
+                          v.key,
+                          next.sandboxExclude,
+                          next.seedOnly,
+                        ),
                         "Couldn't update sandbox setting",
                         "env-var-sandbox-exclude",
-                      )
-                    }
+                      );
+                    }}
                     title={
-                      v.sandboxExclude
-                        ? "Excluded from sandbox (click to include)"
-                        : "Included in sandbox (click to exclude)"
+                      v.seedOnly
+                        ? "Snapshot builds only (click to exclude)"
+                        : v.sandboxExclude
+                          ? "Excluded from sandbox (click to include)"
+                          : "Included in sandbox (click for snapshot builds only)"
                     }
                   >
-                    {v.sandboxExclude ? (
+                    {v.seedOnly ? (
+                      <IconCamera size={14} className="text-warning" />
+                    ) : v.sandboxExclude ? (
                       <IconLock size={14} className="text-warning" />
                     ) : (
                       <IconLockOpen size={14} />
@@ -504,7 +509,9 @@ export function EnvVarsTable({
     </TableRow>
   ) : null;
 
-  /** Add and bulk-paste both create free-form vars, so they sit on that card. */
+  const canAddSeedVars =
+    !readOnly && onUpsert !== undefined && onToggleSandboxExclude !== undefined;
+
   const freeformActions = readOnly ? undefined : (
     <div className="flex shrink-0 items-center gap-2">
       <Button
@@ -515,7 +522,7 @@ export function EnvVarsTable({
         <IconClipboard size={14} />
         Paste
       </Button>
-      <Button size="sm" onClick={startAdd} disabled={adding}>
+      <Button size="sm" onClick={() => startAdd("sandbox")} disabled={adding}>
         <IconPlus size={14} />
         Add Variable
       </Button>
@@ -541,7 +548,6 @@ export function EnvVarsTable({
           </SettingsSection>
           <SettingsSection
             title="Connections"
-            description="Shared API keys used when nobody has signed in via Settings → Connections."
           >
             <EnvVarProviderSlots
               entries={connectorSlots}
@@ -584,10 +590,8 @@ export function EnvVarsTable({
         </div>
       ) : (
         <>
-          {/* The table owns the card's full width, so the body carries no padding. */}
           <SettingsSection
-            title="Other variables"
-            description="Anything not covered by a known slot above."
+            title="Sandbox variables"
             action={freeformActions}
             bodyVariant="list"
           >
@@ -596,9 +600,9 @@ export function EnvVarsTable({
                 <Table className="min-w-[360px]">
                   {tableHeader}
                   <TableBody>
-                    {addingRow}
+                    {addingTo === "sandbox" && addingRow}
                     {sandboxVars.map(renderRow)}
-                    {sandboxVars.length === 0 && !adding && (
+                    {sandboxVars.length === 0 && addingTo !== "sandbox" && (
                       <TableRow className="hover:bg-transparent">
                         <TableCell
                           colSpan={3}
@@ -614,11 +618,52 @@ export function EnvVarsTable({
             ) : (
               <SettingsEmptyState
                 icon={IconKey}
-                title="No other variables"
-                description="Add one to inject it into every sandbox for this scope."
+                title="No sandbox variables"
               />
             )}
           </SettingsSection>
+
+          {(seedOnlyVars.length > 0 || canAddSeedVars) && (
+            <SettingsSection
+              title={
+                <span className="flex items-center gap-1.5">
+                  <IconCamera size={14} className="text-warning" />
+                  Snapshot builds only
+                </span>
+              }
+              description="Given to snapshot seed runs only — never injected into a session sandbox. Reference them in seed commands as $NAME."
+              action={
+                canAddSeedVars ? (
+                  <Button
+                    size="sm"
+                    onClick={() => startAdd("seed")}
+                    disabled={adding}
+                  >
+                    <IconPlus size={14} />
+                    Add Seed Variable
+                  </Button>
+                ) : undefined
+              }
+              bodyVariant="list"
+            >
+              {seedOnlyVars.length > 0 || addingTo === "seed" ? (
+                <div className="overflow-x-auto">
+                  <Table className="min-w-[360px]">
+                    {tableHeader}
+                    <TableBody>
+                      {addingTo === "seed" && addingRow}
+                      {seedOnlyVars.map(renderRow)}
+                    </TableBody>
+                  </Table>
+                </div>
+              ) : (
+                <SettingsEmptyState
+                  icon={IconCamera}
+                  title="No seed variables"
+                />
+              )}
+            </SettingsSection>
+          )}
 
           {excludedVars.length > 0 && (
             <SettingsSection

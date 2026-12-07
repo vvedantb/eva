@@ -1,7 +1,7 @@
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import { userCanAccessRepo } from "../functions";
-import { gatherAccessibleRepos } from "./helpers";
+import { findReposByOwnerAndName, gatherAccessibleRepos } from "./helpers";
 
 /**
  * A GitHub repository a sandbox may mint a sibling (contents read/write) token
@@ -16,7 +16,6 @@ export type ReadableSiblingRepo = {
   githubId: number | undefined;
 };
 
-/** Case-insensitive owner/name key: GitHub treats `Org/Repo` and `org/repo` as one repository. */
 function repoKey(repo: { owner: string; name: string }): string {
   return `${repo.owner.toLowerCase()}/${repo.name.toLowerCase()}`;
 }
@@ -29,11 +28,6 @@ export function isSameGitHubRepo(
   return repoKey(a) === repoKey(b);
 }
 
-/**
- * Every `githubRepos` row for the same owner/name as the given rows, including
- * rows the user cannot access. The opt-out flag is shared across sibling app
- * rows, so the exclusion check must see the whole group to stay fail-closed.
- */
 async function collectGroupRows(
   db: GenericDatabaseReader<DataModel>,
   rows: Array<Doc<"githubRepos">>,
@@ -45,14 +39,7 @@ async function collectGroupRows(
     pairs.set(`${row.owner}/${row.name}`, { owner: row.owner, name: row.name });
   }
   const siblingGroups = await Promise.all(
-    [...pairs.values()].map(({ owner, name }) =>
-      db
-        .query("githubRepos")
-        .withIndex("by_owner_and_name", (q) =>
-          q.eq("owner", owner).eq("name", name),
-        )
-        .collect(),
-    ),
+    [...pairs.values()].map((pair) => findReposByOwnerAndName(db, pair)),
   );
   for (const sibling of siblingGroups.flat()) {
     byId.set(String(sibling._id), sibling);

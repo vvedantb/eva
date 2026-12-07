@@ -1,19 +1,26 @@
 import { convexTest } from "convex-test";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, jest, test, vi } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { recordPullRequest } from "../convex/_pullRequests/store";
 import type { Id } from "../convex/_generated/dataModel";
-import type { RepoEvent } from "../convex/_automationEvents/events";
-import { EVENT_RUN_MAX_WAIT_MS } from "../convex/_automationEvents/events";
+import { sha256Hex } from "@vvedantb/server";
+import type {
+  AlertEvent,
+  RepoEvent,
+} from "../convex/_automationEvents/events";
+import {
+  ALERT_DEDUPE_WINDOW_MS,
+  EVENT_RUN_MAX_WAIT_MS,
+} from "../convex/_automationEvents/events";
 import { collectFeedback } from "../convex/_automationEvents/messages";
+import { AUTOMATION_COMMENT_MARKER } from "../convex/_github/prComments";
 import { pickOnePerPreset } from "../convex/_automationEvents/select";
+import { modules } from "./_helpers/convexModules";
 
-const modules = import.meta.glob("../convex/**/*.ts");
 const TIMEOUT_MS = 30_000;
 const PR_URL = "https://github.com/acme/eva/pull/7";
 
-// Fake timers keep scheduled flushes (GitHub calls) from ever running.
 beforeEach(() => {
   vi.useFakeTimers();
 });
@@ -27,6 +34,16 @@ const ciFailed = (headSha: string, prNumber = 7): RepoEvent => ({
   name: "eva",
   prUrl: `https://github.com/acme/eva/pull/${prNumber}`,
   prNumber,
+  headSha,
+});
+
+const pushed = (headSha: string): RepoEvent => ({
+  kind: "pr_updated",
+  owner: "acme",
+  name: "eva",
+  prUrl: PR_URL,
+  prNumber: 7,
+  title: "Add retry",
   headSha,
 });
 
@@ -49,7 +66,6 @@ const labelled: RepoEvent = {
   body: "",
 };
 
-/** A monorepo (root + web app) with an Eva session owning PR #7 on the app. */
 async function fixture() {
   const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
@@ -67,6 +83,7 @@ async function fixture() {
       parentRepoId: rootRepoId,
     });
     const sessionId = await ctx.db.insert("sessions", {
+      owner: { kind: "standalone" },
       repoId: appRepoId,
       userId,
       title: "PR owner",
@@ -86,7 +103,7 @@ async function fixture() {
   const install = (
     repoId: Id<"githubRepos">,
     systemKey: string | undefined,
-    trigger: { kind: "event"; event: RepoEvent["kind"] },
+    trigger: { kind: "event"; events: Array<RepoEvent["kind"]> },
   ) =>
     t.run((ctx) =>
       ctx.db.insert("automations", {
@@ -119,16 +136,32 @@ async function fixture() {
 
 describe("event dispatch", () => {
   test(
+    "pushes during the debounce fold into one run on the newest commit",
+    async () => {
+      const { install, ids, runsOf, dispatch } = await fixture();
+      const automationId = await install(ids.rootRepoId, undefined, {
+        kind: "event",
+        events: ["pr_updated"],
+      });
+      await dispatch(pushed("first"));
+      await dispatch(pushed("second"));
+      const runs = await runsOf(automationId);
+      expect(runs.map((run) => run.headSha)).toEqual(["second"]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "a preset installed on several apps fires once, on the PR's own app",
     async () => {
       const { ids, install, runsOf, dispatch } = await fixture();
       const onRoot = await install(ids.rootRepoId, "ci-autofix", {
         kind: "event",
-        event: "ci_failed",
+        events: ["ci_failed"],
       });
       const onApp = await install(ids.appRepoId, "ci-autofix", {
         kind: "event",
-        event: "ci_failed",
+        events: ["ci_failed"],
       });
 
       await dispatch(ciFailed("sha1"));
@@ -145,11 +178,11 @@ describe("event dispatch", () => {
       const { ids, install, runsOf, dispatch } = await fixture();
       const a = await install(ids.rootRepoId, undefined, {
         kind: "event",
-        event: "issue_labeled",
+        events: ["issue_labeled"],
       });
       const b = await install(ids.appRepoId, undefined, {
         kind: "event",
-        event: "issue_labeled",
+        events: ["issue_labeled"],
       });
       await dispatch(labelled);
       expect(await runsOf(a)).toHaveLength(1);
@@ -164,7 +197,7 @@ describe("event dispatch", () => {
       const { t, ids, install, runsOf, dispatch } = await fixture();
       const responder = await install(ids.appRepoId, "review-responder", {
         kind: "event",
-        event: "pr_feedback",
+        events: ["pr_feedback"],
       });
 
       await dispatch(feedback);
@@ -189,7 +222,7 @@ describe("event dispatch", () => {
       const { t, ids, install, runsOf, dispatch } = await fixture();
       const toTask = await install(ids.rootRepoId, "issue-to-task", {
         kind: "event",
-        event: "issue_labeled",
+        events: ["issue_labeled"],
       });
       await dispatch(labelled);
       const [run] = await runsOf(toTask);
@@ -216,9 +249,8 @@ describe("event dispatch", () => {
       const { t, ids, install, runsOf, dispatch } = await fixture();
       const fixer = await install(ids.appRepoId, "ci-autofix", {
         kind: "event",
-        event: "ci_failed",
+        events: ["ci_failed"],
       });
-      // Three fixes and the "stopping here" note, all delivered.
       await t.run(async (ctx) => {
         for (const sha of ["a", "b", "c", "d"]) {
           await ctx.db.insert("automationRuns", {
@@ -253,7 +285,7 @@ describe("event dispatch", () => {
       const { ids, install, runsOf, dispatch } = await fixture();
       const fixer = await install(ids.appRepoId, "ci-autofix", {
         kind: "event",
-        event: "ci_failed",
+        events: ["ci_failed"],
       });
       await dispatch(ciFailed("x", 99));
       expect(await runsOf(fixer)).toHaveLength(0);
@@ -269,7 +301,7 @@ describe("event run lifecycle", () => {
       const { t, ids, install } = await fixture();
       const automationId = await install(ids.rootRepoId, undefined, {
         kind: "event",
-        event: "pr_merged",
+        events: ["pr_merged"],
       });
       const [stuck, withWorkflow] = await t.run(async (ctx) => [
         await ctx.db.insert("automationRuns", {
@@ -304,12 +336,86 @@ describe("event run lifecycle", () => {
   );
 
   test(
+    "the push an automation made to a PR does not start another run",
+    async () => {
+      const { t, ids, install, runsOf } = await fixture();
+      const automationId = await install(ids.rootRepoId, undefined, {
+        kind: "event",
+        events: ["pr_updated"],
+      });
+      const queued = await t.run(async (ctx) => {
+        await ctx.db.insert("automationRuns", {
+          automationId,
+          repoId: ids.rootRepoId,
+          status: "success",
+          startedAt: 0,
+          acknowledged: false,
+          pushedSha: "evas-push",
+        });
+        return await ctx.db.insert("automationRuns", {
+          automationId,
+          repoId: ids.rootRepoId,
+          status: "queued",
+          startedAt: Date.now(),
+          acknowledged: false,
+          eventKind: "pr_updated",
+          headSha: "evas-push",
+          headShas: ["evas-push"],
+        });
+      });
+      await t.mutation(internal.automations.startEventRun, {
+        runId: queued,
+        event: pushed("evas-push"),
+      });
+      const runs = await runsOf(automationId);
+      expect(runs.map((run) => run._id)).not.toContain(queued);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a person's push stays queued even when an automation pushes on top",
+    async () => {
+      const { t, ids, install, runsOf, dispatch } = await fixture();
+      const automationId = await install(ids.rootRepoId, undefined, {
+        kind: "event",
+        events: ["pr_updated"],
+      });
+      await t.run(async (ctx) => {
+        await ctx.db.insert("automationRuns", {
+          automationId,
+          repoId: ids.rootRepoId,
+          status: "running",
+          startedAt: Date.now(),
+          acknowledged: false,
+          activeWorkflowId: "busy",
+          pushedSha: "evas-push",
+        });
+      });
+      await dispatch(pushed("persons-push"));
+      await dispatch(pushed("evas-push"));
+      const queued = (await runsOf(automationId)).find(
+        (run) => run.status === "queued",
+      );
+      if (queued === undefined) throw new Error("no queued run");
+      expect(queued.headShas).toEqual(["persons-push", "evas-push"]);
+      await t.mutation(internal.automations.startEventRun, {
+        runId: queued._id,
+        event: pushed("persons-push"),
+      });
+      const after = await t.run((ctx) => ctx.db.get(queued._id));
+      expect(after?.status).toBe("queued");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "a busy automation keeps the event waiting, then gives up after a day",
     async () => {
       const { t, ids, install } = await fixture();
       const automationId = await install(ids.rootRepoId, undefined, {
         kind: "event",
-        event: "pr_merged",
+        events: ["pr_merged"],
       });
       const [fresh, stale] = await t.run(async (ctx) => {
         await ctx.db.insert("automationRuns", {
@@ -337,7 +443,7 @@ describe("event run lifecycle", () => {
       for (const runId of [fresh, stale]) {
         await t.mutation(internal.automations.startEventRun, {
           runId,
-          context: "PR merged",
+          event: pushed("abc"),
         });
       }
       const [waiting, gaveUp] = await t.run(async (ctx) => [
@@ -346,6 +452,147 @@ describe("event run lifecycle", () => {
       ]);
       expect(waiting?.status).toBe("queued");
       expect(gaveUp?.status).toBe("error");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("alert webhook", () => {
+  const alert: AlertEvent = {
+    kind: "production_alert",
+    source: "axiom",
+    monitorId: "mon_1",
+    title: "5xx spike",
+    description: "",
+    body: "Current value of 12 is above the threshold of 5",
+    value: 12,
+  };
+
+  async function alertFixture() {
+    const fx = await fixture();
+    const automationId = await fx.install(
+      fx.ids.rootRepoId,
+      "axiom-alert-to-task",
+      { kind: "event", events: ["production_alert"] },
+    );
+    const secretHash = await sha256Hex("s3cret");
+    await fx.t.run((ctx) =>
+      ctx.db.patch(automationId, { alertSecretHash: secretHash }),
+    );
+    const receive = (hash: string | null, body: AlertEvent | null = alert) =>
+      fx.t.mutation(internal._automationEvents.dispatch.receiveAlert, {
+        automationId: String(automationId),
+        secretHash: hash,
+        alert: body,
+      });
+    return { ...fx, automationId, secretHash, receive };
+  }
+
+  test(
+    "only the right secret queues a run",
+    async () => {
+      const { automationId, secretHash, receive, runsOf } =
+        await alertFixture();
+      expect(await receive(null)).toBe("unauthorized");
+      expect(await receive(await sha256Hex("wrong"))).toBe("unauthorized");
+      expect(await runsOf(automationId)).toHaveLength(0);
+
+      expect(await receive(secretHash)).toBe("queued");
+      const [run] = await runsOf(automationId);
+      expect(run.eventKind).toBe("production_alert");
+      expect(run.eventKey).toBe("axiom:mon_1");
+      expect(run.targetUrl).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "an unknown id or a non-alert automation is not found",
+    async () => {
+      const { t, ids, install, secretHash, receive } = await alertFixture();
+      const other = await install(ids.rootRepoId, "issue-to-task", {
+        kind: "event",
+        events: ["issue_labeled"],
+      });
+      expect(
+        await t.mutation(internal._automationEvents.dispatch.receiveAlert, {
+          automationId: String(other),
+          secretHash,
+          alert,
+        }),
+      ).toBe("not_found");
+      expect(
+        await t.mutation(internal._automationEvents.dispatch.receiveAlert, {
+          automationId: "not-an-id",
+          secretHash,
+          alert,
+        }),
+      ).toBe("not_found");
+      expect(await receive(secretHash)).toBe("queued");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "one monitor makes one run per hour, finished or not",
+    async () => {
+      const { t, automationId, secretHash, receive, runsOf } =
+        await alertFixture();
+      expect(await receive(secretHash)).toBe("queued");
+      const [first] = await runsOf(automationId);
+      await t.run((ctx) =>
+        ctx.db.patch(first._id, { status: "success", finishedAt: Date.now() }),
+      );
+
+      expect(await receive(secretHash)).toBe("deduped");
+      expect(await receive(secretHash, { ...alert, monitorId: "mon_2" })).toBe(
+        "queued",
+      );
+
+      jest.setSystemTime(Date.now() + ALERT_DEDUPE_WINDOW_MS + 1);
+      expect(await receive(secretHash)).toBe("queued");
+      expect(await runsOf(automationId)).toHaveLength(3);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a resolve, or a switched-off automation, is accepted and ignored",
+    async () => {
+      const { t, automationId, secretHash, receive, runsOf } =
+        await alertFixture();
+      expect(await receive(secretHash, null)).toBe("ignored");
+      await t.run((ctx) => ctx.db.patch(automationId, { enabled: false }));
+      expect(await receive(secretHash)).toBe("ignored");
+      expect(await runsOf(automationId)).toHaveLength(0);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "with auto-start off, the task is created but not started",
+    async () => {
+      const { t, automationId, secretHash, receive, runsOf } =
+        await alertFixture();
+      await t.run((ctx) =>
+        ctx.db.patch(automationId, { autoStartTasks: false }),
+      );
+      await receive(secretHash);
+      const [run] = await runsOf(automationId);
+      await t.mutation(internal._automationEvents.dispatch.claimEventRun, {
+        runId: run._id,
+      });
+      const created = await t.mutation(
+        internal._automationEvents.dispatch.createTaskForEvent,
+        { runId: run._id, title: "Axiom alert: 5xx spike", description: "x" },
+      );
+      expect(created).not.toBeNull();
+      const scheduled = await t.run((ctx) =>
+        ctx.db.system.query("_scheduled_functions").collect(),
+      );
+      expect(
+        scheduled.some((job) => job.name.includes("autoStartTask")),
+      ).toBe(false);
     },
     TIMEOUT_MS,
   );
@@ -409,13 +656,46 @@ describe("pure helpers", () => {
     expect(newestAt).toBe(at("2026-10-02T10:00:08Z"));
   });
 
+  test("with bots, other apps and Eva automation comments count, the agent's own do not", () => {
+    const eva = { login: "eva-app[bot]", type: "Bot" };
+    const comment = (
+      user: { login: string; type: string },
+      body: string,
+      html_url: string,
+    ) => ({
+      user,
+      author_association: "NONE",
+      body,
+      html_url,
+      created_at: "2026-10-02T10:00:05Z",
+    });
+    const raw = {
+      reviews: [],
+      inline: [],
+      comments: [
+        comment(eva, "Pushed a fix.", "agent"),
+        comment(eva, `${AUTOMATION_COMMENT_MARKER}\n**Eva: Review**`, "auto"),
+        comment({ login: "codex[bot]", type: "Bot" }, "P1: null deref", "codex"),
+      ],
+    };
+    const after = at("2026-10-02T10:00:00Z");
+    expect(collectFeedback(raw, after).items).toEqual([]);
+    const { items } = collectFeedback(raw, after, {
+      selfLogin: "Eva-App[bot]",
+    });
+    expect(items.map((item) => [item.url, item.body, item.bot])).toEqual([
+      ["auto", "**Eva: Review**", true],
+      ["codex", "P1: null deref", true],
+    ]);
+  });
+
   test(
     "presets collapse across apps; user automations never do",
     async () => {
       const { ids, install } = await fixture();
-      const trigger = { kind: "event", event: "ci_failed" } satisfies {
-        kind: "event";
-        event: RepoEvent["kind"];
+      const trigger: { kind: "event"; events: Array<RepoEvent["kind"]> } = {
+        kind: "event",
+        events: ["ci_failed"],
       };
       const p1 = await install(ids.rootRepoId, "ci-autofix", trigger);
       const p2 = await install(ids.appRepoId, "ci-autofix", trigger);

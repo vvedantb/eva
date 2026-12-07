@@ -1,15 +1,31 @@
 import { Migrations } from "@convex-dev/migrations";
 import { components, internal } from "./_generated/api";
-import type { DataModel } from "./_generated/dataModel";
+import type { DataModel, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { deriveLogUsage } from "./_logs/usage";
-import { archiveSessionDoc } from "./_sessions/mutations";
-import type { MutationCtx } from "./_generated/server";
-import { buildProjectBranchName } from "./_git/branchNames";
-import { recordPullRequest } from "./_pullRequests/store";
-import { recordRunPullRequest } from "./_taskWorkflow/helpers";
 import { pruneSettledBackgroundAgents } from "./_sessions/backgroundAgents";
 import type { BackgroundAgentEntry } from "./_validators/tableFields";
+import { MAX_THREAD_REPLIES } from "./_messages/replies";
+import { joinThread } from "./_messages/threadParticipants";
+import { teamMentionRecipients } from "./_mentions/mentionRecipients";
+import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
+import { backfilledCloseTimes } from "./_agentTasks/closeTimes";
+import { isLivePrState } from "@eva/shared";
+import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
+import { branchMerged } from "./_agentTasks/reopen";
+import { settleTaskPrs, taskRunPending } from "./_agentTasks/settle";
+import {
+  archivedSessionTaskStatus,
+  ensureSessionTask,
+} from "./_sessions/sessionTask";
+import { archiveSession } from "./_sessions/archive";
+import { ensureWorkSession } from "./_sessions/ownedSession";
+import { findWorkSession } from "./_sessions/owner";
+import {
+  listOwnerPullRequests,
+  schedulePullRequestAction,
+  syncOwnerPrSummary,
+} from "./_pullRequests/store";
 
 /**
  * Convex Migrations component — batched online migrations with progress,
@@ -37,44 +53,16 @@ import type { BackgroundAgentEntry } from "./_validators/tableFields";
  *   npx convex run --component migrations lib:getStatus --watch
  *   npx convex run --component migrations lib:cancel '{name: "dataMigrations:setDefault"}'
  */
-// The second type argument is not optional here: `Migrations` defaults it to
-// `void`, and `customRange` resolves its index field types through it.
 export const dataMigrations = new Migrations<DataModel, typeof schema>(
   components.migrations,
   {
     migrationsLocationPrefix: "dataMigrations:",
-    // Required by any `define` that sets `customRange` — the paginator needs
-    // the schema to resolve the index it ranges over.
     schema,
   },
 );
 
 /** Generic runner: `npx convex run dataMigrations:run '{fn:"dataMigrations:…"}'`. */
 export const run = dataMigrations.runner();
-
-/** Backfills compact task latest-run rows so list queries stop reading run logs. */
-export const backfillAgentTaskRunSummaries = dataMigrations.define({
-  table: "agentTasks",
-  migrateOne: async (ctx, task) => {
-    if (!task.repoId) return;
-    const existing = await ctx.db
-      .query("agentTaskRunSummaries")
-      .withIndex("by_task", (q) => q.eq("taskId", task._id))
-      .unique();
-    if (existing) return;
-
-    const latestRun = await ctx.db
-      .query("agentRuns")
-      .withIndex("by_task", (q) => q.eq("taskId", task._id))
-      .order("desc")
-      .first();
-    await ctx.db.insert("agentTaskRunSummaries", {
-      taskId: task._id,
-      repoId: task.repoId,
-      lastRunStartedAt: latestRun?.startedAt,
-    });
-  },
-});
 
 /** Moves large SKILL.md bodies out of rows read by repoSkills.listByRepo. */
 export const splitRepoSkillContent = dataMigrations.define({
@@ -110,218 +98,6 @@ export const backfillLogUsageFields = dataMigrations.define({
   },
 });
 
-/*
- * Manager Ave rebuild (Ave now lives in `aveThreads`). Run in order, then drop
- * the deprecated fields and delete these five:
- *   users.orchestratorSessionId, sessions.isOrchestrator,
- *   sessions/agentTasks/projects.watchedByOrchestrator,
- *   queuedMessages.orchestratorNotification
- */
-
-/** Archives each pre-rebuild Ave session (stops its sandbox) and drops the pointer. */
-export const retireOrchestratorSessions = dataMigrations.define({
-  table: "users",
-  migrateOne: async (ctx, user) => {
-    if (user.orchestratorSessionId === undefined) return;
-    const session = await ctx.db.get(user.orchestratorSessionId);
-    if (session) {
-      if (session.archived !== true) await archiveSessionDoc(ctx, session);
-      // A wake-up queued behind a busy old master would otherwise drain into
-      // the archived chat and restart its sandbox.
-      const queued = await ctx.db
-        .query("queuedMessages")
-        .withIndex("by_parent_and_created", (q) =>
-          q.eq("parentId", session._id),
-        )
-        .collect();
-      for (const row of queued) await ctx.db.delete(row._id);
-    }
-    return { orchestratorSessionId: undefined };
-  },
-});
-
-export const clearSessionOrchestratorFields = dataMigrations.define({
-  table: "sessions",
-  migrateOne: async (_ctx, session) => {
-    if (
-      session.isOrchestrator === undefined &&
-      session.watchedByOrchestrator === undefined
-    ) {
-      return;
-    }
-    return { isOrchestrator: undefined, watchedByOrchestrator: undefined };
-  },
-});
-
-export const clearTaskOrchestratorWatch = dataMigrations.define({
-  table: "agentTasks",
-  migrateOne: async (_ctx, task) => {
-    if (task.watchedByOrchestrator === undefined) return;
-    return { watchedByOrchestrator: undefined };
-  },
-});
-
-export const clearProjectOrchestratorWatch = dataMigrations.define({
-  table: "projects",
-  migrateOne: async (_ctx, project) => {
-    if (project.watchedByOrchestrator === undefined) return;
-    return { watchedByOrchestrator: undefined };
-  },
-});
-
-export const clearQueuedOrchestratorNotification = dataMigrations.define({
-  table: "queuedMessages",
-  migrateOne: async (_ctx, row) => {
-    if (row.orchestratorNotification === undefined) return;
-    return { orchestratorNotification: undefined };
-  },
-});
-
-/**
- * `backfillPullRequests`: moves every PR link into the `pullRequests` table.
- * Run once per deployment, straight after the deploy that adds the table:
- *
- *   npx convex run dataMigrations:backfillPullRequests
- *
- * Until it runs, owners keep showing the PR their old summary fields hold, but
- * nothing else (Pull requests tab, linked-repo PRs, MCP PR lookups) sees it.
- * Each step is idempotent by PR URL. Old runs never recorded a PR's state, so
- * rows start from an inferred state and a scheduled `refreshFromGitHub` reads
- * the real one. The deprecated source fields are cleared as each row moves;
- * dropping them from the schema is a follow-up once this has run everywhere.
- */
-export const backfillPullRequests = dataMigrations.runner([
-  internal.dataMigrations.backfillSessionPullRequests,
-  internal.dataMigrations.backfillSessionRepoPullRequests,
-  internal.dataMigrations.backfillProjectPullRequests,
-  internal.dataMigrations.backfillRunPullRequests,
-]);
-
-async function scheduleGitHubRefresh(
-  ctx: MutationCtx,
-  prUrl: string,
-): Promise<void> {
-  await ctx.scheduler.runAfter(
-    0,
-    internal._pullRequests.refresh.refreshFromGitHub,
-    { prUrl },
-  );
-}
-
-export const backfillSessionPullRequests = dataMigrations.define({
-  table: "sessions",
-  migrateOne: async (ctx, session) => {
-    if (session.prUrl !== undefined) {
-      const row = await recordPullRequest(ctx, {
-        owner: { kind: "session", sessionId: session._id },
-        repoId: session.repoId,
-        prUrl: session.prUrl,
-        state: session.prState ?? "open",
-        primary: true,
-        origin: "eva",
-        headBranch: session.branchName ?? `eva/session-${session._id}`,
-        baseBranch: session.baseBranch,
-        title: session.title,
-      });
-      if (row && session.prStateOnArchive !== undefined) {
-        await ctx.db.patch(row._id, { stateOnArchive: session.prStateOnArchive });
-      }
-      if (row) await scheduleGitHubRefresh(ctx, row.prUrl);
-    }
-    if (session.prStateOnArchive !== undefined) {
-      await ctx.db.patch(session._id, { prStateOnArchive: undefined });
-    }
-  },
-});
-
-export const backfillSessionRepoPullRequests = dataMigrations.define({
-  table: "sessionRepos",
-  migrateOne: async (ctx, link) => {
-    if (link.prUrl === undefined && link.prState === undefined) return;
-    if (link.prUrl !== undefined) {
-      const row = await recordPullRequest(ctx, {
-        owner: {
-          kind: "session",
-          sessionId: link.sessionId,
-          sessionRepoId: link._id,
-        },
-        repoId: link.repoId,
-        prUrl: link.prUrl,
-        state: link.prState ?? "open",
-        primary: false,
-        origin: "eva",
-        headBranch: link.branchName,
-        baseBranch: link.baseBranch,
-      });
-      if (row) await scheduleGitHubRefresh(ctx, row.prUrl);
-    }
-    return { prUrl: undefined, prState: undefined };
-  },
-});
-
-export const backfillProjectPullRequests = dataMigrations.define({
-  table: "projects",
-  migrateOne: async (ctx, project) => {
-    if (project.prUrl === undefined || project.prCount !== undefined) return;
-    const state =
-      project.phase === "completed"
-        ? "merged"
-        : project.phase === "cancelled"
-          ? "closed"
-          : project.phase === "business_review"
-            ? "draft"
-            : "open";
-    const row = await recordPullRequest(ctx, {
-      owner: { kind: "project", projectId: project._id },
-      repoId: project.repoId,
-      prUrl: project.prUrl,
-      state,
-      primary: true,
-      origin: "eva",
-      headBranch:
-        project.branchName ??
-        buildProjectBranchName(project._id, project.branchVersion),
-      baseBranch: project.baseBranch,
-      title: project.title,
-    });
-    if (row) await scheduleGitHubRefresh(ctx, row.prUrl);
-  },
-});
-
-/** Runs are visited oldest first, so a task's newest PR ends up primary. */
-export const backfillRunPullRequests = dataMigrations.define({
-  table: "agentRuns",
-  migrateOne: async (ctx, run) => {
-    if (run.prUrl === undefined) return;
-    const task = await ctx.db.get(run.taskId);
-    if (task) {
-      // The state is a guess the GitHub refresh replaces: the task's status
-      // for its PR, terminal for the PRs earlier runs left behind.
-      const state =
-        task.status === "done"
-          ? "merged"
-          : task.status === "cancelled"
-            ? "closed"
-            : task.status === "code_review"
-              ? "open"
-              : "draft";
-      await recordRunPullRequest(ctx, {
-        runId: run._id,
-        taskId: task._id,
-        prUrl: run.prUrl,
-        state,
-      });
-      await scheduleGitHubRefresh(ctx, run.prUrl);
-    }
-    return { prUrl: undefined };
-  },
-});
-
-/**
- * Caps every stored `backgroundAgents` array at the settled-entry limit that
- * `mergeBackgroundAgents` now enforces on write. Small batches: an unpruned
- * row can hold several hundred KB, and a batch reads all of its rows at once.
- */
 function pruneBackgroundAgentsPatch(doc: {
   backgroundAgents?: BackgroundAgentEntry[];
 }): { backgroundAgents: BackgroundAgentEntry[] } | undefined {
@@ -345,22 +121,211 @@ export const pruneSessionBackgroundAgents = dataMigrations.define({
   migrateOne: (_ctx, doc) => pruneBackgroundAgentsPatch(doc),
 });
 
-export const pruneAgentTaskBackgroundAgents = dataMigrations.define({
-  table: "agentTasks",
-  batchSize: PRUNE_BACKGROUND_AGENTS_BATCH,
-  migrateOne: (_ctx, doc) => pruneBackgroundAgentsPatch(doc),
-});
-
-export const pruneProjectBackgroundAgents = dataMigrations.define({
-  table: "projects",
-  batchSize: PRUNE_BACKGROUND_AGENTS_BATCH,
-  migrateOne: (_ctx, doc) => pruneBackgroundAgentsPatch(doc),
-});
-
 /** `npx convex run --prod dataMigrations:pruneBackgroundAgents` */
 export const pruneBackgroundAgents = dataMigrations.runner([
   internal.dataMigrations.pruneSessionChatBackgroundAgents,
   internal.dataMigrations.pruneSessionBackgroundAgents,
-  internal.dataMigrations.pruneAgentTaskBackgroundAgents,
-  internal.dataMigrations.pruneProjectBackgroundAgents,
 ]);
+
+const THREAD_PARTICIPANTS_BATCH = 5;
+
+/**
+ * Reply threads from before `threadParticipants` (notifications v2.5, part
+ * A): each thread's root author, repliers and the people either mentions
+ * become following participants, read up to now so no old thread shows
+ * "N new". Idempotent: an existing row keeps its follow choice.
+ *
+ * `npx convex run --prod dataMigrations:backfillThreadParticipants`
+ */
+export const backfillThreadParticipants = dataMigrations.define({
+  table: "sessionChats",
+  batchSize: THREAD_PARTICIPANTS_BATCH,
+  migrateOne: async (ctx, chat) => {
+    const roots = await ctx.db
+      .query("messages")
+      .withIndex("by_parent_and_last_reply_at", (q) =>
+        q.eq("parentId", chat._id).gt("lastReplyAt", 0),
+      )
+      .take(MAX_THREAD_REPLIES);
+    const now = Date.now();
+    for (const root of roots) {
+      const replies = await ctx.db
+        .query("messages")
+        .withIndex("by_reply_to", (q) => q.eq("replyTo", root._id))
+        .take(MAX_THREAD_REPLIES);
+      const people = new Set<Id<"users">>();
+      for (const message of [root, ...replies]) {
+        if (message.role === "user" && message.userId !== undefined) {
+          people.add(message.userId);
+        }
+        for (const userId of await teamMentionRecipients(
+          ctx,
+          message.content,
+          chat.repoId,
+          new Set(),
+        )) {
+          people.add(userId);
+        }
+      }
+      for (const userId of people) {
+        await joinThread(ctx, root._id, userId, now);
+      }
+    }
+  },
+});
+
+/**
+ * Projects have no Triage any more: every project task still waiting there
+ * goes to the project's coordinator (Eva), which groups or starts it. One
+ * wake per project; safe to re-run. Run once after the deploy:
+ *
+ *   npx convex run dataMigrations:handTriageToEva --prod
+ */
+export const handTriageToEva = dataMigrations.define({
+  table: "projects",
+  migrateOne: async (ctx, project) => {
+    await handProjectTriageToEva(ctx, project);
+  },
+});
+
+/**
+ * Stamps `shippedAt` / `closedAt` on project tasks closed before the progress
+ * chart existed (`backfilledCloseTimes`). Open or already stamped tasks are
+ * left alone, so it is safe to re-run. Run once after the deploy:
+ *
+ *   npx convex run dataMigrations:backfillTaskCloseTimes --prod
+ */
+export const backfillTaskCloseTimes = dataMigrations.define({
+  table: "agentTasks",
+  migrateOne: async (ctx, task) => {
+    if (task.projectId === undefined) return;
+    return (await backfilledCloseTimes(ctx, task)) ?? undefined;
+  },
+});
+
+/**
+ * Drops `watch.passed` from PR watches: passing checks no longer wake the
+ * agent. Safe to re-run. Run once after the deploy, then remove the field:
+ *
+ *   npx convex run dataMigrations:dropPrWatchPassed --prod
+ */
+export const dropPrWatchPassed = dataMigrations.define({
+  table: "pullRequests",
+  migrateOne: async (_ctx, pr) => {
+    if (pr.watch?.passed === undefined) return;
+    const { passed: _passed, ...watch } = pr.watch;
+    return { watch };
+  },
+});
+
+/**
+ * Clears the duplicate PRs Eva opened on a task branch after that branch's
+ * PR merged (the turn that merged it pushed once more). A live duplicate
+ * kept its done task "In review": it closes. A duplicate that is the task's
+ * main PR (closed by hand) hands that role back to the newest merged PR, so
+ * the task links to its merged work. Then the task settles. Skips a task
+ * with a turn open or queued: run it again later.
+ *
+ *   npx convex run dataMigrations:closeSpentBranchPrs '{dryRun: true}' --prod
+ *   npx convex run dataMigrations:closeSpentBranchPrs --prod
+ */
+export const closeSpentBranchPrs = dataMigrations.define({
+  table: "pullRequests",
+  migrateOne: async (ctx, pr) => {
+    if (pr.owner.kind !== "task" || pr.headBranch === undefined) return;
+    const live = isLivePrState(pr.state);
+    if (!live && !(pr.primary && pr.state === "closed")) return;
+    const taskId = pr.owner.taskId;
+    if (!(await branchMerged(ctx.db, taskId, pr.headBranch))) return;
+    if (await taskRunPending(ctx.db, taskId)) return;
+    const now = Date.now();
+    if (live) await schedulePullRequestAction(ctx, pr, { kind: "close" });
+    await ctx.db.patch(pr._id, {
+      state: "closed",
+      primary: false,
+      watch: undefined,
+      updatedAt: now,
+    });
+    if (pr.primary) {
+      const [merged] = await listOwnerPullRequests(ctx.db, pr.owner).then(
+        (rows) => rows.filter((row) => row.state === "merged"),
+      );
+      if (merged) await ctx.db.patch(merged._id, { primary: true, updatedAt: now });
+    }
+    await syncOwnerPrSummary(ctx, { kind: "task", taskId });
+    await settleTaskPrs(ctx, taskId);
+  },
+});
+
+/**
+ * B1, part 1: every standalone session gets its task record (status, the
+ * Board card). A live session is Code review; an archived one is Done when a
+ * PR merged, else Cancelled. Skips deleted sessions and ones that have a
+ * record. Safe to re-run.
+ */
+export const sessionTaskRecords = dataMigrations.define({
+  table: "sessions",
+  migrateOne: async (ctx, session) => {
+    if (session.owner.kind !== "standalone" || session.owner.taskId) return;
+    if (session.deletedAt !== undefined) return;
+    await ensureSessionTask(
+      ctx,
+      session,
+      session.archive === undefined
+        ? "code_review"
+        : archivedSessionTaskStatus(session.prState),
+    );
+  },
+});
+
+/**
+ * B1, part 2: every quick task (no project, not a draft) gets its session, so
+ * `/quick-tasks/N` can redirect to `/sessions/<its number>`. The session of an
+ * archived, done or cancelled task starts archived. A task that has a
+ * session is left alone. Safe to re-run.
+ */
+export const quickTaskSessions = dataMigrations.define({
+  table: "agentTasks",
+  migrateOne: async (ctx, task) => {
+    if (task.projectId !== undefined || task.status === "draft") return;
+    if (await findWorkSession(ctx.db, task)) return;
+    const { session } = await ensureWorkSession(ctx, { kind: "task", task });
+    const finished =
+      task.archivedAt !== undefined ||
+      task.status === "done" ||
+      task.status === "cancelled";
+    if (finished) await archiveSession(ctx, session);
+  },
+});
+
+/**
+ * Runs both B1 backfills in order, once after the B1 deploy:
+ *
+ *   npx convex run dataMigrations:b1SessionRecords '{dryRun: true}' --prod
+ *   npx convex run dataMigrations:b1SessionRecords --prod
+ */
+export const b1SessionRecords = dataMigrations.runner([
+  internal.dataMigrations.sessionTaskRecords,
+  internal.dataMigrations.quickTaskSessions,
+]);
+
+/**
+ * Moves the retired `simpleView` flag to its eight parts: `true` turns every
+ * part on, then the old key goes. A user with no `simpleView` key is skipped,
+ * so a second run changes nothing.
+ *
+ *   npx convex run dataMigrations:run '{fn: "dataMigrations:splitSimpleViewFlag"}'
+ */
+export const splitSimpleViewFlag = dataMigrations.define({
+  table: "users",
+  migrateOne: async (_ctx, user) => {
+    const flags = user.experimentalFlags;
+    if (flags?.simpleView === undefined) return;
+    const { simpleView, ...rest } = flags;
+    return {
+      experimentalFlags: simpleView
+        ? { ...rest, ...simpleViewFlagsPatch(true) }
+        : rest,
+    };
+  },
+});

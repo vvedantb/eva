@@ -4,6 +4,12 @@ import { internalMutation, internalQuery } from "./_generated/server";
 import { authQuery, hasRepoAccess } from "./functions";
 import { resolveCanonicalRepoId } from "./_githubRepos/helpers";
 import { upsertRepoSkillContent } from "./_repoSkills/content";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
 
 export { syncFromGithub } from "./_repoSkills/sync";
 
@@ -47,7 +53,7 @@ export const listByRepo = authQuery({
     const skills = await ctx.db
       .query("repoSkills")
       .withIndex("by_repo", (q) => q.eq("repoId", canonicalId))
-      .collect();
+      .take(LIST_LIMIT);
 
     return skills
       .map((skill) => ({
@@ -158,7 +164,11 @@ export const listCanonicalReposForSkillSync = internalQuery({
   args: {},
   returns: v.array(v.id("githubRepos")),
   handler: async (ctx) => {
-    const repos = await ctx.db.query("githubRepos").collect();
+    const repos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const byCodebase = new Map<string, (typeof repos)[number]>();
 
     for (const repo of repos) {
@@ -201,10 +211,12 @@ export const applyGithubSync = internalMutation({
     stale: v.number(),
   }),
   handler: async (ctx, args) => {
-    const existing = await ctx.db
-      .query("repoSkills")
-      .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
-      .collect();
+    const existing = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("repoSkills")
+        .withIndex("by_repo", (q) => q.eq("repoId", args.repoId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
 
     const existingBySourcePath = new Map(
       existing

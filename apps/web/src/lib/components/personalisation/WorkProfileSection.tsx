@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import {
@@ -52,9 +50,6 @@ export function WorkProfileSection() {
   const [seenSaved, setSeenSaved] = useState(saved);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Adopt a new saved value during render rather than in an effect, and only
-  // when the draft is untouched, so a save from another tab does not wipe
-  // whatever the user is typing.
   if (!sameProfile(saved, seenSaved)) {
     setSeenSaved(saved);
     if (sameProfile(draft, seenSaved)) {
@@ -75,17 +70,13 @@ export function WorkProfileSection() {
         "work-profile",
       );
     } catch {
-      // Toast already shown.
     }
-    // No `finally`: the catch swallows, so this always runs (and `finally`
-    // bails the React Compiler out of the whole file).
     setIsSaving(false);
   };
 
   return (
     <SettingsSection
       title="Work profile"
-      description="Eva uses this to route design and product questions to you."
       footer={
         <>
           {isDirty ? (

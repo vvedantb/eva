@@ -2,9 +2,9 @@
 
 import type { JWK } from "jose";
 import {
-  SANDBOX_ENGAGED_WINDOW_MS,
   SANDBOX_ENGAGEMENT_INPUT_EVENTS,
 } from "@eva/shared";
+import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import type { SandboxHandle } from "../_sandbox/provider";
 import { execHandle } from "./helpers";
 import { writeSandboxFile } from "./sandboxFiles";
@@ -21,7 +21,6 @@ import { VERCEL_PREVIEW_PROXY_PORT } from "./vercelAppPorts";
 
 export { VERCEL_PREVIEW_PROXY_PORT };
 
-// Internal port range the injected navigation proxy listens on.
 const PROXY_PORT_MIN = 9000;
 const PROXY_PORT_MAX = 9999;
 const PROXY_PORT_COUNT = PROXY_PORT_MAX - PROXY_PORT_MIN + 1;
@@ -37,36 +36,18 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-// Bump when the generated proxy script changes so already-running proxies from
-// an older deploy are detected as stale (via the health response) and relaunched.
-const SCRIPT_VERSION = "stream-v30";
+const SCRIPT_VERSION = "stream-v44";
 
-/** Minimum gap between two traffic heartbeats posted by one proxy process. */
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
-/** Values injected into the generated proxy script to drive the auth gate. */
 interface PreviewProxyAuthParams {
-  /** Public half of the preview-grant keypair, or null to disable gating. */
   publicKeyJwk: JWK | null;
   sandboxId: string;
   repoId: string;
-  /** Eva origin to redirect cold loads to for sign-in (e.g. WEB_APP_URL). */
   webAppUrl: string;
-  /** Whether to inject the navigation-sync script into HTML responses. */
   inject: boolean;
-  /**
-   * Port advertised in preview-auth redirects / grant claims. Defaults to the
-   * upstream targetPort. On Vercel, desktop/editor listen internally
-   * (16080/18080) while the browser hits the exposed proxy port (6080/8080) —
-   * pass the exposed port here so grants and /preview-auth stay aligned.
-   */
   authPort?: number;
-  /**
-   * Activity heartbeat for the idle-pause sweep: the proxy POSTs
-   * `sandboxId` + `hmac` (+ the session's Clerk `subject`) to `activityUrl`
-   * at most once a minute while a preview page is on screen or a non-browser
-   * client calls it. Either value empty disables it.
-   */
+  sessionSecret: string;
   activityUrl?: string;
   activityHmac?: string;
 }
@@ -169,6 +150,10 @@ const targetPort = Number(process.env.EVA_PREVIEW_TARGET_PORT || "0");
 const proxyPort = Number(process.env.EVA_PREVIEW_PROXY_PORT || "0");
 const healthPath = "/__eva_preview_proxy/health";
 const html2canvasPath = "/__eva_preview_proxy/html2canvas.js";
+// The preview-comments token of a direct link: the grant carries it, the proxy
+// keeps it in an HttpOnly cookie, and the in-page toolbar reads it from here.
+const commentsPath = "/__eva_preview_proxy/eva-comments";
+const COMMENTS_COOKIE = "__eva_preview_comments";
 // The on-screen ping (idle pause) is served from here and posts to the next
 // path; see visibilityPingScript. A same-origin file passes any 'self' CSP
 // (code-server's webviews, apps with a <meta> CSP) where an inline one may not.
@@ -273,11 +258,11 @@ if (GATE_ENABLED) {
     console.error("Eva preview proxy: invalid grant public key", e);
   }
 }
-// Random per-process secret for the proxy's own session cookie. The proxy only
-// holds the grant's public key (cannot mint long-lived grants), so it exchanges
-// a validated short-lived grant for an HMAC session cookie it can verify itself.
-// A proxy restart invalidates sessions, which just forces a fast re-auth.
-const SESSION_SECRET = crypto.randomBytes(32);
+// Secret for the proxy's own session cookie. The proxy only holds the grant's
+// public key (cannot mint long-lived grants), so it exchanges a validated
+// short-lived grant for an HMAC session cookie it can verify itself. Convex
+// derives the secret per sandbox port, so a proxy restart keeps cookies valid.
+const SESSION_SECRET = Buffer.from(${JSON.stringify(params.sessionSecret)}, "hex");
 
 function b64urlToBuf(s) {
   let v = String(s).replace(/-/g, "+").replace(/_/g, "/");
@@ -328,6 +313,8 @@ function verifyGrant(token) {
     const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
     if (aud.indexOf(EXPECTED_AUD) === -1) return null;
     if (payload.sandboxId !== SANDBOX_ID) return null;
+    // A grant opens only the port it was minted for.
+    if (payload.port !== AUTH_PORT) return null;
     return payload;
   } catch {
     return null;
@@ -478,10 +465,25 @@ function authorize(clientReq, clientRes) {
           sub: typeof claims.sub === "string" ? claims.sub : "",
           exp: now + SESSION_TTL_SECONDS,
         });
-        headers["set-cookie"] =
-          SESSION_COOKIE + "=" + token +
+        const cookieAttrs =
           "; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=" +
           String(SESSION_TTL_SECONDS);
+        const setCookies = [SESSION_COOKIE + "=" + token + cookieAttrs];
+        // Only a verified grant reaches here, so these claims came from Eva.
+        if (typeof claims.ct === "string" && typeof claims.site === "string") {
+          setCookies.push(
+            COMMENTS_COOKIE + "=" +
+              bufToB64url(
+                Buffer.from(JSON.stringify({
+                  token: claims.ct,
+                  site: claims.site,
+                  view: typeof claims.view === "string" ? claims.view : "",
+                })),
+              ) +
+              cookieAttrs,
+          );
+        }
+        headers["set-cookie"] = setCookies;
       }
       clientRes.writeHead(302, headers);
       clientRes.end();
@@ -512,19 +514,13 @@ function authorize(clientReq, clientRes) {
 // forwards those requests to the local Convex backend. /__convex-site maps to
 // the Convex HTTP-actions port the same way.
 //
-// The agentation annotation widget has the same problem: it runs in the browser
-// but its server listens on sandbox-localhost:4747, which the user's machine
-// cannot reach. /__agentation forwards to it on the authenticated preview origin.
-//
 // /__tab/<port> generalises that to any in-sandbox port, so user-defined custom
 // tabs (Supabase Studio on 54323, say) share this one exposed proxy port with
 // the Preview tab rather than fighting over it.
 const CONVEX_PORT = 3210;
 const CONVEX_SITE_PORT = 3211;
-const AGENTATION_PORT = 4747;
 const CONVEX_PREFIX = "/__convex";
 const CONVEX_SITE_PREFIX = "/__convex-site";
-const AGENTATION_PREFIX = "/__agentation";
 const TAB_PREFIX = ${JSON.stringify(PREVIEW_TAB_PREFIX)};
 
 // Returns the path with the prefix stripped (always leading-slashed), or null
@@ -560,7 +556,7 @@ function matchTabPrefix(url) {
 }
 
 // Maps an incoming request URL to an upstream port + stripped path. Anything
-// outside the Convex / agentation / tab prefixes goes to the dev server and
+// outside the Convex / tab prefixes goes to the dev server and
 // gets HTML injection.
 function resolveRoute(url) {
   const u = url || "/";
@@ -578,15 +574,6 @@ function resolveRoute(url) {
     return {
       port: CONVEX_PORT,
       path: convexMatch,
-      injects: false,
-      tabPrefix: null,
-    };
-  }
-  const agentationMatch = matchPrefix(u, AGENTATION_PREFIX);
-  if (agentationMatch !== null) {
-    return {
-      port: AGENTATION_PORT,
-      path: agentationMatch,
       injects: false,
       tabPrefix: null,
     };
@@ -691,7 +678,7 @@ const injectedScript = "(" + function () {
     const href = window.location.href;
     if (href === lastHref) return;
     lastHref = href;
-    window.parent.postMessage({ type: "navigation", url: href }, parentOrigin);
+    window.parent.postMessage({ type: ${JSON.stringify(PREVIEW_FRAME_MESSAGE.navigation)}, url: href }, parentOrigin);
   }
 
   function scheduleLocationSend() {
@@ -720,7 +707,7 @@ const injectedScript = "(" + function () {
   // iframe's next load, like a browser tab. beforeunload fires at the start
   // (an SSR route compiling server-side is the slow part); pagehide is late.
   window.addEventListener("beforeunload", function () {
-    window.parent.postMessage({ type: "eva-preview-unload" }, parentOrigin);
+    window.parent.postMessage({ type: ${JSON.stringify(PREVIEW_FRAME_MESSAGE.unload)} }, parentOrigin);
   });
   document.addEventListener("click", function () {
     window.setTimeout(sendLocation, 0);
@@ -729,10 +716,10 @@ const injectedScript = "(" + function () {
   window.addEventListener("message", function (event) {
     const data = event.data;
     if (!data || typeof data !== "object") return;
-    if (data.type === "eva-preview-history-back") {
+    if (data.type === ${JSON.stringify(PREVIEW_FRAME_MESSAGE.historyBack)}) {
       window.history.back();
     }
-    if (data.type === "eva-preview-history-forward") {
+    if (data.type === ${JSON.stringify(PREVIEW_FRAME_MESSAGE.historyForward)}) {
       window.history.forward();
     }
   });
@@ -920,10 +907,13 @@ const PARENT_ORIGIN_SCRIPT =
   JSON.stringify(annotationParentOrigin()) +
   ";";
 
-// On-screen ping (idle pause): while the page is visible AND had input in the
-// engaged window, POST to the proxy at most once per heartbeat interval. A
-// hidden tab, or a visible one nobody touches, sends nothing, so it no longer
-// keeps the sandbox awake. Loopback pages are the agent's own browser.
+// On-screen ping (idle pause): while the page is visible, POST to the proxy at
+// most once per heartbeat interval, and only when there was input since the
+// last ping. Each ping therefore reports real input no older than one interval,
+// so the idle-pause grace is the only timer between the last input and the
+// pause. (The ping used to continue for 10 minutes after the last input, which
+// put that window in front of the grace.) A hidden tab, or a visible one nobody
+// touches, sends nothing. Loopback pages are the agent's own browser.
 const visibilityPingScript = "(" + function () {
   const flag = "__evaPreviewVisibilityPing";
   if (window[flag]) return;
@@ -933,23 +923,24 @@ const visibilityPingScript = "(" + function () {
 
   let lastSentAt = 0;
   // Page load counts as input: someone just opened or navigated the page.
-  let lastInputAt = Date.now();
+  let inputSinceLastPing = true;
   function ping() {
+    if (!inputSinceLastPing) return;
     if (document.visibilityState !== "visible") return;
     const now = Date.now();
-    if (now - lastInputAt >= ${SANDBOX_ENGAGED_WINDOW_MS}) return;
     if (now - lastSentAt < ${ACTIVITY_HEARTBEAT_INTERVAL_MS}) return;
     lastSentAt = now;
+    inputSinceLastPing = false;
     fetch("/__eva_preview_proxy/active", {
       method: "POST",
       credentials: "include",
       keepalive: true,
     }).catch(function () {});
   }
+  // Sends at once after a quiet interval; otherwise the interval tick sends it.
   function onInput() {
-    const wasIdle = Date.now() - lastInputAt >= ${SANDBOX_ENGAGED_WINDOW_MS};
-    lastInputAt = Date.now();
-    if (wasIdle) ping();
+    inputSinceLastPing = true;
+    ping();
   }
   ${JSON.stringify(SANDBOX_ENGAGEMENT_INPUT_EVENTS)}.forEach(function (type) {
     window.addEventListener(type, onInput, { capture: true, passive: true });
@@ -1044,7 +1035,7 @@ function rewriteNovncModuleImports(html) {
 // moved under the tab's own prefix. Prefixes the proxy owns are left alone, as
 // are protocol-relative ("//cdn/x") and absolute URLs.
 const TAB_SKIP_PREFIX_RE =
-  /^\/(?:__tab\/|__convex|__agentation|__eva_preview_proxy)/;
+  /^\/(?:__tab\/|__convex|__eva_preview_proxy)/;
 
 function prefixTabPath(value, tabPrefix) {
   if (value.length === 0 || value[0] !== "/" || value[1] === "/") return null;
@@ -1089,8 +1080,7 @@ function rewriteHtml(html, injects, tabPrefix, pings) {
   return out;
 }
 
-// Vercel exposes each sandbox port on its OWN "*.vercel.run" subdomain (unlike
-// Daytona's single host + port-prefix scheme). The proxy has no way to learn
+// Vercel exposes each sandbox port on its OWN "*.vercel.run" subdomain. The proxy has no way to learn
 // its own external hostname (Vercel's edge terminates TLS before this
 // process), so it cannot rewrite a redirect to "the current host, new path" —
 // it can only strip the host entirely and rely on the browser resolving a
@@ -1218,6 +1208,21 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
   }
 
   if (!authorize(clientReq, clientRes)) return;
+  if (path.split("?")[0] === commentsPath) {
+    // The page cannot read the HttpOnly cookie, so the proxy hands it over.
+    const stored = parseCookies(clientReq.headers["cookie"])[COMMENTS_COOKIE];
+    if (!stored) {
+      clientRes.writeHead(404, { "cache-control": "no-store" });
+      clientRes.end();
+      return;
+    }
+    clientRes.writeHead(200, {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+    });
+    clientRes.end(b64urlToBuf(stored).toString("utf8"));
+    return;
+  }
   if (path.split("?")[0] === activityScriptPath) {
     clientRes.writeHead(200, {
       "content-type": "application/javascript; charset=utf-8",
@@ -1470,11 +1475,28 @@ server.listen(proxyPort, "0.0.0.0", function handleListen() {
 `.trim();
 }
 
+async function publicProxyHealth(
+  sandbox: SandboxHandle,
+  proxyPort: number,
+): Promise<string | null> {
+  try {
+    const { url } = await sandbox.previewUrl(proxyPort);
+    const res = await fetch(new URL(HEALTH_PATH, url), {
+      signal: AbortSignal.timeout(2_000),
+    });
+    return res.ok ? (await res.text()).trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 async function proxyAlreadyRunning(
   sandbox: SandboxHandle,
   targetPort: number,
   proxyPort: number,
 ): Promise<boolean> {
+  const expected = `target=${targetPort};${SCRIPT_VERSION}`;
+  if ((await publicProxyHealth(sandbox, proxyPort)) === expected) return true;
   try {
     const health = await execHandle(
       sandbox,
@@ -1482,8 +1504,7 @@ async function proxyAlreadyRunning(
       5,
       "/tmp",
     );
-    // Version suffix forces a relaunch when the script changes across deploys.
-    return health.trim() === `target=${targetPort};${SCRIPT_VERSION}`;
+    return health.trim() === expected;
   } catch {
     return false;
   }
@@ -1499,12 +1520,6 @@ async function launchProxy(
   const pidPath = `/tmp/eva-preview-proxy-${targetPort}.pid`;
   const logPath = `/tmp/eva-preview-proxy-${targetPort}.log`;
   const script = buildPreviewProxyScript(authParams);
-  // The script is written with the file API, not a heredoc inside the exec
-  // command. It embeds the vendored html2canvas bundle (~200 KB), which pushes
-  // the single `bash -lc` argument past Linux's 128 KB per-argument cap
-  // (MAX_ARG_STRLEN), so every launch died with "failed to start process:
-  // fork/exec /usr/bin/bash: argument list too long". writeFile has no such
-  // limit (the ~330 KB callback runner ships the same way).
   await writeSandboxFile(sandbox, scriptPath, script);
   const command = [
     `if [ -f '${pidPath}' ] && kill -0 "$(cat '${pidPath}')" 2>/dev/null; then kill "$(cat '${pidPath}')" 2>/dev/null || true; fi`,
@@ -1514,7 +1529,6 @@ async function launchProxy(
   ].join("\n");
 
   await execHandle(sandbox, command, 15, "/tmp");
-  // Detach the proxy process so it survives on Vercel (nohup … & zombies there).
   await sandbox.execDetached(
     `EVA_PREVIEW_TARGET_PORT=${targetPort} EVA_PREVIEW_PROXY_PORT=${proxyPort} node '${scriptPath}' > '${logPath}' 2>&1`,
   );

@@ -1,19 +1,15 @@
-"use client";
-
-import { useState } from "react";
 import {
   IconChevronDown,
   IconPlayerStop,
   IconRobot,
 } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   ActivityTasks,
   Button,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-  Spinner,
   formatActivityElapsed,
   useActivityElapsedSeconds,
   ListEnter,
@@ -24,6 +20,7 @@ import {
   type SubagentTone,
   type SubagentView,
 } from "./agentActivity";
+import type { RequestAgentStop } from "@/lib/components/chat/useStopBackgroundAgent";
 
 const DOT_CLASS: Record<SubagentTone, string> = {
   active: "bg-primary animate-pulse ring-2 ring-primary/30",
@@ -44,43 +41,31 @@ function AgentDuration({ agent }: { agent: SubagentView }) {
   return <RollingNumber value={formatActivityElapsed(seconds)} />;
 }
 
+/**
+ * Stop for one background agent. It only asks: the confirm dialog from
+ * `useStopBackgroundAgent` runs the stop and shows its progress.
+ */
 export function AgentStopButton({
   toolUseId,
+  title,
   onRequestStop,
 }: {
   toolUseId: string;
-  onRequestStop: (toolUseId: string) => Promise<void>;
+  title?: string;
+  onRequestStop: RequestAgentStop;
 }) {
-  const [isStopping, setIsStopping] = useState(false);
-  const handleStop = async () => {
-    setIsStopping(true);
-    // Cleanup duplicated into the catch instead of `finally`: React Compiler
-    // bails on the whole file when it meets a `finally` clause.
-    try {
-      await onRequestStop(toolUseId);
-    } catch (error) {
-      setIsStopping(false);
-      throw error;
-    }
-    setIsStopping(false);
-  };
   return (
     <Button
       type="button"
       variant="outline"
       size="sm"
       className="shrink-0"
-      disabled={isStopping}
       onClick={(event) => {
         event.stopPropagation();
-        void handleStop();
+        onRequestStop(toolUseId, title);
       }}
     >
-      {isStopping ? (
-        <Spinner variant="circle" size="sm" className="size-3.5" />
-      ) : (
-        <IconPlayerStop className="size-3.5" />
-      )}
+      <IconPlayerStop className="size-3.5" />
       Stop
     </Button>
   );
@@ -93,19 +78,18 @@ function AgentRow({
 }: {
   agent: SubagentView;
   isReadOnly: boolean;
-  onRequestStop?: (toolUseId: string) => Promise<void>;
+  onRequestStop?: RequestAgentStop;
 }) {
   const tone = subagentTone(agent.status);
   const running = tone === "active";
   const canStop =
     running && agent.backgrounded && !isReadOnly && onRequestStop !== undefined;
-  // `response` steps are the agent's own messages, not steps it ran.
   const stepCount = agent.steps.filter(
     (step) => step.type !== "response",
   ).length;
 
   return (
-    <Collapsible defaultOpen={running} className="group rounded-xl bg-muted/50">
+    <Collapsible defaultOpen={running} className="group rounded-xl bg-surface-secondary/50">
       <div className="flex items-center gap-2 px-3 py-2.5">
         <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
           <span
@@ -134,6 +118,7 @@ function AgentRow({
         {canStop ? (
           <AgentStopButton
             toolUseId={agent.toolUseId}
+            title={agent.title}
             onRequestStop={onRequestStop}
           />
         ) : null}
@@ -173,7 +158,7 @@ export function AgentsPanel({
 }: {
   agents: SubagentView[];
   isReadOnly?: boolean;
-  onRequestStop?: (toolUseId: string) => Promise<void>;
+  onRequestStop?: RequestAgentStop;
 }) {
   if (agents.length === 0) {
     return (
@@ -181,10 +166,6 @@ export function AgentsPanel({
         <IconRobot className="h-10 w-10 text-muted-foreground/60" />
         <div className="max-w-md space-y-1">
           <p className="text-sm font-medium">No agents yet</p>
-          <p className="text-sm text-muted-foreground">
-            Sub-agents Eva spawns while working will appear here with their
-            activity and transcripts.
-          </p>
         </div>
       </div>
     );

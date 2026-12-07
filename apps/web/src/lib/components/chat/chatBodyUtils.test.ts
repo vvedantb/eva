@@ -1,27 +1,29 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
+import { findNewMessageIds } from "@eva/shared/chatReadState";
+import { z } from "zod";
+import type { api, Id } from "@eva/backend";
+import type { FunctionReturnType } from "convex/server";
 import type { ActivityStep } from "@vvedantb/ui";
 import {
   buildPrecedingUserTurns,
   collectQuestionSteps,
   findTurnWindowStart,
-  findDayBoundaryIds,
   findHandoffBoundaryIds,
-  findNewMessageIds,
   findStreamingTargetMessage,
   isChatTurnExecuting,
   visibleChatMessages,
   chatNeedsOtherUserDirectory,
-  otherUserIdsInChat,
   readableSendError,
-  sandboxComposerState,
-  SANDBOX_CHAT_COPY,
   stripErrorPrefix,
   turnErrorTitle,
   type ChatBodyMessage,
 } from "./chatBodyUtils";
+import { findDayBoundaryIds } from "@eva/shared/dayLabel";
+import { sandboxComposerState, SANDBOX_CHAT_COPY } from "@eva/shared";
+
+type OpenChatTurn = NonNullable<
+  FunctionReturnType<typeof api.turns.getChatStatus>
+>;
 
 type TestMessage = {
   role: "user" | "assistant";
@@ -70,7 +72,6 @@ describe("buildPrecedingUserTurns", () => {
       ]),
     );
     expect(turns.get("a1")?.label).toBe("u1");
-    // A second reply in one turn has no user turn directly before it.
     expect(turns.has("a2")).toBe(false);
     expect(turns.get("a3")?.label).toBe("u2");
     expect(turns.has("handoff")).toBe(false);
@@ -98,7 +99,6 @@ describe("findTurnWindowStart", () => {
   });
 
   test("covers the whole transcript when it has fewer turns", () => {
-    // Index 0, not the first user row: the rows before it must stay visible.
     expect(findTurnWindowStart(transcript, 3)).toBe(0);
     expect(findTurnWindowStart(transcript, 25)).toBe(0);
   });
@@ -117,8 +117,6 @@ describe("findStreamingTargetMessage", () => {
   });
 
   test("a queued turn's newer placeholder does not steal a still-streaming older turn", () => {
-    // The session-62 incident: a synthetic loop-continuation bubble was still
-    // streaming when a queued user message inserted its own placeholder.
     const messages = [
       user("u1"),
       finished("loop-turn"),
@@ -201,7 +199,6 @@ describe("visibleChatMessages", () => {
 });
 
 describe("findHandoffBoundaryIds", () => {
-  // Typing `model` as the doc's union keeps these fixtures pinned to real ids.
   const sent = (_id: string, model?: ChatBodyMessage["model"]) => ({
     _id,
     role: "user" as const,
@@ -280,7 +277,6 @@ describe("findNewMessageIds", () => {
   });
 
   test("counts a reply by its finish time", () => {
-    // Started before the anchor, finished after it: still new.
     expect(findNewMessageIds([timedReply("a", 3, 9)], 5, me)).toEqual(["a"]);
   });
 
@@ -367,27 +363,6 @@ describe("chatNeedsOtherUserDirectory", () => {
   });
 });
 
-describe("otherUserIdsInChat", () => {
-  test("returns sorted unique teammate ids", () => {
-    expect(
-      otherUserIdsInChat(
-        [
-          { role: "user", userId: "me" },
-          { role: "user", userId: "zoe" },
-          { role: "assistant" },
-          { role: "user", userId: "ann" },
-          { role: "user", userId: "zoe" },
-        ],
-        "me",
-      ),
-    ).toEqual(["ann", "zoe"]);
-  });
-});
-
-/**
- * The failed-turn notice states the error itself, so the stamp the harness
- * writes in front of the text would be said twice.
- */
 describe("stripErrorPrefix", () => {
   test("drops the harness stamp", () => {
     expect(
@@ -408,13 +383,6 @@ describe("stripErrorPrefix", () => {
   });
 });
 
-/**
- * Reported bug: "Usage limit reached wrong provider name" (fix 64e95e7e). The
- * notice was hard-coded to "Claude usage limit reached", so a chat running on
- * Cursor or Codex blamed a provider it never used — and the recovery it
- * suggests (switch account, wait for the reset) is per provider, so the user
- * was sent to the wrong account list.
- */
 describe("turnErrorTitle", () => {
   const rateLimited = (turnModel?: string, messageModel?: string) =>
     turnErrorTitle({
@@ -433,15 +401,12 @@ describe("turnErrorTitle", () => {
   });
 
   test("falls back to the assistant row's own stamp", () => {
-    // Retry paths render a failure with no user turn above it to read.
     expect(rateLimited(undefined, "cursor:composer-2.5")).toBe(
       "Cursor usage limit reached",
     );
   });
 
   test("the turn's stamp wins over the row's", () => {
-    // The row is stamped when the reply lands; the turn's stamp is what the
-    // run was actually sent on, so it is the one that ran out.
     expect(rateLimited("cursor:composer-2.5", "claude:opus")).toBe(
       "Cursor usage limit reached",
     );
@@ -452,8 +417,6 @@ describe("turnErrorTitle", () => {
   });
 
   test("every other failure is still framed as one", () => {
-    // Only "rate_limit" used to get a notice, so any other failed turn
-    // rendered as markdown and read like Eva answering "Error: …".
     expect(
       turnErrorTitle({
         errorType: "generic",
@@ -474,12 +437,6 @@ describe("turnErrorTitle", () => {
   });
 });
 
-/**
- * A send that throws no longer writes an `Error:` turn into the transcript; it
- * raises a toast with "Restore draft" instead, and this is the toast's body.
- * The three send paths (session, task, project) all read it, so a Convex
- * envelope leaking through would be shown to the user in all three.
- */
 describe("readableSendError", () => {
   test("keeps only the thrown message from a Convex server error", () => {
     expect(
@@ -500,11 +457,6 @@ describe("readableSendError", () => {
   });
 });
 
-/**
- * The transcript card is a record of an answered question. A question still on
- * screen in the composer dock must not also render as a card, and a legacy
- * step written before the options were persisted has nothing to show.
- */
 describe("collectQuestionSteps", () => {
   const questions: ActivityStep["questions"] = [
     {
@@ -556,21 +508,6 @@ describe("collectQuestionSteps", () => {
   });
 });
 
-test("ChatBody looks up other senders, not the whole user table", () => {
-  const chatBody = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), "ChatBody.tsx"),
-    "utf8",
-  );
-  expect(chatBody).toContain("api.users.getMany");
-  expect(chatBody).not.toContain("api.users.listAll");
-});
-
-/**
- * The bug this covers: quick task chat locked its composer whenever the
- * sandbox was not marked active, and a quick task's first run only marks it
- * active once the run winds down. Now nothing but an account swap locks it:
- * a sleeping sandbox or a usage limit queues the message instead.
- */
 describe("sandboxComposerState", () => {
   const base = {
     isSandboxActive: true,
@@ -626,63 +563,63 @@ describe("sandboxComposerState", () => {
   });
 });
 
-/**
- * The composer, the subagent thread, the Agents roster and the design panel
- * used to each derive "is a turn running" from different inputs, so one chat
- * could read as working in one place and idle in another. They share this.
- */
 describe("isChatTurnExecuting", () => {
-  const working = [user("u1"), placeholder("a1")];
-  const settled = [user("u1"), finished("a1")];
+  const working = withIds([user("u1"), placeholder("a1")]);
+  const settled = withIds([user("u1"), finished("a1")]);
+  const turnFor = (placeholderId: string): OpenChatTurn => ({
+    source: "durable",
+    turnId: z.custom<Id<"turns">>().parse("turn_1"),
+    state: "running",
+    startedAt: 1,
+    leaseExpiresAt: 2,
+    placeholderMessageId: z.custom<Id<"messages">>().parse(placeholderId),
+  });
 
   test("the durable turn wins over a stale empty bubble", () => {
-    expect(isChatTurnExecuting({ turnOpen: false, messages: working })).toBe(
+    expect(isChatTurnExecuting({ status: null, messages: working })).toBe(
       false,
     );
   });
 
-  test("an open turn runs even when the last bubble has settled", () => {
-    // A synthetic continuation opens a turn before its bubble lands.
-    expect(isChatTurnExecuting({ turnOpen: true, messages: settled })).toBe(
-      true,
-    );
+  test("an open turn runs while its own bubble is unfinished", () => {
+    expect(
+      isChatTurnExecuting({ status: turnFor("a1"), messages: working }),
+    ).toBe(true);
+  });
+
+  test("an open turn runs before its bubble lands", () => {
+    expect(
+      isChatTurnExecuting({ status: turnFor("a2"), messages: settled }),
+    ).toBe(true);
+    expect(
+      isChatTurnExecuting({ status: { source: "legacy" }, messages: settled }),
+    ).toBe(true);
+  });
+
+  test("a stale open status ends once its bubble has finished", () => {
+    expect(
+      isChatTurnExecuting({ status: turnFor("a1"), messages: settled }),
+    ).toBe(false);
   });
 
   test("message shape covers the render while the status loads", () => {
     expect(
-      isChatTurnExecuting({ turnOpen: undefined, messages: working }),
+      isChatTurnExecuting({ status: undefined, messages: working }),
     ).toBe(true);
     expect(
-      isChatTurnExecuting({ turnOpen: undefined, messages: settled }),
+      isChatTurnExecuting({ status: undefined, messages: settled }),
     ).toBe(false);
     expect(
-      isChatTurnExecuting({ turnOpen: undefined, messages: undefined }),
+      isChatTurnExecuting({ status: undefined, messages: undefined }),
     ).toBe(false);
   });
 
   test("a system alert after the bubble does not end the turn", () => {
     expect(
       isChatTurnExecuting({
-        turnOpen: undefined,
-        messages: [...working, alert("x1")],
+        status: undefined,
+        messages: [...working, ...withIds([alert("x1")])],
       }),
     ).toBe(true);
-  });
-
-  test("a running first run counts whatever the chat turn says", () => {
-    expect(
-      isChatTurnExecuting({
-        turnOpen: false,
-        messages: settled,
-        isFirstRunInProgress: true,
-      }),
-    ).toBe(true);
-    expect(
-      isChatTurnExecuting({
-        turnOpen: false,
-        messages: settled,
-        isFirstRunInProgress: false,
-      }),
-    ).toBe(false);
   });
 });

@@ -6,11 +6,14 @@ import {
   CollapsibleTrigger,
 } from "@vvedantb/ui";
 import { IconChevronRight } from "@tabler/icons-react";
-import { isChunkLoadError } from "@/lib/utils/isChunkLoadError";
 import {
   claimStaleDeployReload,
+  isChunkLoadError,
   reloadForStaleDeploy,
-} from "@/lib/utils/staleDeployReload";
+} from "@vvedantb/ui/client";
+import { isMaintenanceError } from "@eva/shared";
+import { MaintenanceScreen } from "./MaintenanceScreen";
+import { STALE_DEPLOY_RELOAD_PARAM } from "@/lib/utils/staleDeployReloadParam";
 
 /**
  * TanStack Router error fallback that silently reloads on stale deployment errors
@@ -26,12 +29,16 @@ export function DeploymentErrorFallback({ error }: { error: Error }) {
 
   useEffect(() => {
     if (shouldReload) {
-      reloadForStaleDeploy();
+      reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM });
     }
   }, [shouldReload]);
 
   if (shouldReload) {
     return <div className="min-h-dvh w-full bg-background" />;
+  }
+
+  if (isMaintenanceError(error)) {
+    return <MaintenanceScreen />;
   }
 
   return (
@@ -45,11 +52,14 @@ export function DeploymentErrorFallback({ error }: { error: Error }) {
         </p>
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-          <Button size="sm" onClick={() => reloadForStaleDeploy()}>
+          <Button
+            size="sm"
+            onClick={() =>
+              reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM })
+            }
+          >
             Refresh
           </Button>
-          {/* Not `<Link>`: the router is a plausible cause of whatever threw,
-              so this deliberately leaves the SPA and boots a fresh one. */}
           <Button asChild size="sm" variant="secondary">
             <a href="/home">Go home</a>
           </Button>
@@ -77,7 +87,7 @@ function ErrorDetails({ error }: { error: Error }) {
         Details
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-muted p-3 text-left text-xs leading-relaxed text-muted-foreground wrap-anywhere whitespace-pre-wrap">
+        <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-surface-secondary p-3 text-left text-xs leading-relaxed text-muted-foreground wrap-anywhere whitespace-pre-wrap">
           {error.message}
         </pre>
         <Button

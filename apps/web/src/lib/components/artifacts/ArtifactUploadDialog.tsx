@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
@@ -24,6 +22,7 @@ import {
   SelectValue,
 } from "@vvedantb/ui";
 import { IconUpload } from "@tabler/icons-react";
+import { artifactNameFromFile, bareArtifactTools } from "@eva/shared/artifactMeta";
 import { parseArtifactMeta, parseStorageId } from "./_meta";
 
 /**
@@ -65,7 +64,7 @@ export function ArtifactUploadDialog({
     const file = e.target.files?.[0];
     if (!file) return;
     const text = await file.text();
-    const meta = parseArtifactMeta(text, file.name.replace(/\.html?$/i, ""));
+    const meta = parseArtifactMeta(text, artifactNameFromFile(file.name));
     setFileName(file.name);
     setHtml(text);
     setName(meta.name);
@@ -92,9 +91,6 @@ export function ArtifactUploadDialog({
     }
 
     setUploading(true);
-    // Built before the try, and the compound guard below split into two: React
-    // Compiler bails on the whole file when a conditional or logical expression
-    // sits inside a try/catch.
     const artifactDescription = description.trim() || undefined;
     try {
       const uploadUrl = await generateUploadUrl({});
@@ -132,9 +128,7 @@ export function ArtifactUploadDialog({
     setUploading(false);
   };
 
-  const bareTools = declaredTools
-    .map((t) => t.split("__").pop() ?? t)
-    .join(", ");
+  const bareTools = bareArtifactTools(declaredTools);
 
   return (
     <Dialog
@@ -155,9 +149,6 @@ export function ArtifactUploadDialog({
           <DialogTitle>Upload artifact</DialogTitle>
         </DialogHeader>
 
-        {/* DialogBody, not a plain div: the dialog caps its own height, so the
-            form has to scroll internally rather than being clipped on a short
-            (or landscape) phone. */}
         <DialogBody className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="artifact-file">Artifact HTML</Label>
@@ -166,7 +157,7 @@ export function ArtifactUploadDialog({
               type="file"
               accept=".html,text/html"
               onChange={onFileChange}
-              className="text-sm file:mr-3 file:rounded-surface file:border file:border-border file:bg-muted file:px-3 file:py-1.5 file:text-sm"
+              className="text-sm file:mr-3 file:rounded-surface file:border file:border-border file:bg-surface-secondary file:px-3 file:py-1.5 file:text-sm"
             />
             {fileName ? (
               <span className="max-sm:break-all text-xs text-muted-foreground">

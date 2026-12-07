@@ -1,5 +1,6 @@
 import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
+import { errorMessage } from "@vvedantb/server";
 import {
   internalAction,
   internalMutation,
@@ -7,25 +8,23 @@ import {
 } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { finalizeStaleChatTurn } from "./_chat/stallWatchdog";
 import {
-  stalledAlert,
+  finalizeStaleChatTurn,
+  scheduleTurnEndedDrain,
+} from "./_chat/stallWatchdog";
+import {
   turnAdapterForEntity,
   type AgentTurnOwner,
   type ChatEntityId,
   type ChatSurfaceAdapter,
   type ChatAlert,
 } from "./_chat/surfaceAdapters";
+import { tearDownStaleAgentJob } from "./_agentJobs/slot";
 import {
-  tearDownStaleDocWorkflow,
-  tearDownStaleEvaluationWorkflow,
-  tearDownStaleProjectWorkflow,
-  tearDownStaleSessionWorkflow,
-} from "./workflowWatchdog";
-import { tearDownStaleAutomationRun } from "./_automations/runs";
-import { finalizeStalledRun, stalledRunStop } from "./_taskWorkflow/recovery";
-import { clearStreamingActivity } from "./_taskWorkflow/helpers";
-import { touchStreamingEntity, upsertStreamingActivity } from "./streaming";
+  clearStreamingActivity,
+  touchStreamingEntity,
+  upsertStreamingActivity,
+} from "./streaming";
 import {
   authMutation,
   authQuery,
@@ -39,7 +38,6 @@ import {
   closeTurn,
   findOpenTurn,
   graceExpiredTurnLease,
-  listOpenSessionTurns,
   openTurn,
   renewTurnLease,
   type ChatTurnEntityId,
@@ -52,14 +50,9 @@ import {
 import {
   chatTurnEntityIdValidator,
   turnEntityIdValidator,
-  turnLaneValidator,
   turnStateValidator,
 } from "./_validators/tableFields";
 import { normalizeAIModel } from "./_validators/aiModels";
-import {
-  isLegacyChatExecuting,
-  isLegacySessionExecuting,
-} from "./_chat/turnProjection";
 
 const chatTurnStatusValidator = v.union(
   v.object({
@@ -74,12 +67,6 @@ const chatTurnStatusValidator = v.union(
 );
 type ChatTurnStatus = Infer<typeof chatTurnStatusValidator>;
 
-/**
- * Whether one chat has a turn open, for a reader who may see it. The open
- * durable turn is canonical, synthetic turns included. Entities that never
- * opened one fall back to their workflow fields until the lifecycle marker
- * (`turnLifecycleVersion` / `chatTurnLifecycleVersion`) says otherwise.
- */
 async function readChatStatus(
   ctx: QueryCtx,
   userId: Id<"users">,
@@ -99,13 +86,11 @@ async function readChatStatus(
   };
 }
 
-/** The legacy bridge for one entity; null when the reader may not see it. */
 async function readLegacyExecuting(
   ctx: QueryCtx,
   userId: Id<"users">,
   entityId: ChatTurnEntityId,
 ): Promise<boolean | null> {
-  // Session chats are born on the durable turn model: no legacy fields.
   const chatId = ctx.db.normalizeId("sessionChats", entityId);
   if (chatId) {
     const chat = await ctx.db.get(chatId);
@@ -120,13 +105,13 @@ async function readLegacyExecuting(
     if (!session || !(await hasRepoAccess(ctx.db, session.repoId, userId))) {
       return null;
     }
-    return isLegacySessionExecuting(session);
+    return false;
   }
   const taskId = ctx.db.normalizeId("agentTasks", entityId);
   if (taskId) {
     const task = await ctx.db.get(taskId);
     if (!task || !(await hasTaskAccess(ctx.db, task, userId))) return null;
-    return isLegacyChatExecuting(task);
+    return false;
   }
   const projectId = ctx.db.normalizeId("projects", entityId);
   if (!projectId) return null;
@@ -134,7 +119,7 @@ async function readLegacyExecuting(
   if (!project || !(await hasRepoAccess(ctx.db, project.repoId, userId))) {
     return null;
   }
-  return isLegacyChatExecuting(project);
+  return false;
 }
 
 /** Canonical UI projection for whether one chat (session, task or project) has a turn open. */
@@ -151,62 +136,6 @@ export const getSessionStatus = authQuery({
   returns: v.union(chatTurnStatusValidator, v.null()),
   handler: async (ctx, args): Promise<ChatTurnStatus | null> =>
     await readChatStatus(ctx, ctx.userId, args.sessionId),
-});
-
-/**
- * Open chat turns across one session, for the tab strip's running dots and
- * the "waiting for a free slot" caption. One indexed read per session, not
- * one status subscription per tab.
- */
-export const listSessionChatStatuses = authQuery({
-  args: { sessionId: v.id("sessions") },
-  returns: v.array(
-    v.object({
-      chatId: v.id("sessionChats"),
-      turnId: v.id("turns"),
-      state: turnStateValidator,
-    }),
-  ),
-  handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session) return [];
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return [];
-    const turns = await listOpenSessionTurns(ctx, args.sessionId);
-    const statuses = [];
-    for (const turn of turns) {
-      if (turn.lane !== undefined) continue;
-      const chatId = ctx.db.normalizeId("sessionChats", turn.entityId);
-      if (!chatId) continue;
-      statuses.push({ chatId, turnId: turn._id, state: turn.state });
-    }
-    return statuses;
-  },
-});
-
-/**
- * Every session chat in a repo with a turn open, for the sidebar's indented
- * chat rows. One indexed read per repo group, like the session rows' own
- * executing projection.
- */
-export const listRunningChatIdsForRepo = authQuery({
-  args: { repoId: v.id("githubRepos") },
-  returns: v.array(v.id("sessionChats")),
-  handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const turns = await ctx.db
-      .query("turns")
-      .withIndex("by_repo_open", (q) =>
-        q.eq("repoId", args.repoId).eq("open", true),
-      )
-      .collect();
-    const chatIds = [];
-    for (const turn of turns) {
-      if (turn.lane !== undefined) continue;
-      const chatId = ctx.db.normalizeId("sessionChats", turn.entityId);
-      if (chatId) chatIds.push(chatId);
-    }
-    return chatIds;
-  },
 });
 
 const leaseIdentityValidator = v.object({
@@ -315,7 +244,7 @@ export const markLaunching = internalMutation({
 export const openAgentTurnLease = internalMutation({
   args: {
     entityId: turnEntityIdValidator,
-    lane: v.optional(turnLaneValidator),
+    sessionId: v.optional(v.id("sessions")),
     streamingEntityId: v.string(),
     model: v.optional(v.string()),
     sandboxId: v.string(),
@@ -326,7 +255,7 @@ export const openAgentTurnLease = internalMutation({
   handler: async (ctx, args) => {
     const turnId = await openTurn(ctx, {
       entityId: args.entityId,
-      lane: args.lane,
+      sessionId: args.sessionId,
       streamingEntityId: args.streamingEntityId,
       model: normalizeAIModel(args.model),
       sandboxId: args.sandboxId,
@@ -369,11 +298,6 @@ export const acquireOneShotLease = internalMutation({
   },
 });
 
-/**
- * Appends why the reconciler gave up to the shared stall alert. The shared
- * wording assumes a dead process; a turn finalised after grace expired needs
- * to say the process was alive but mute, or the user reads a wrong cause.
- */
 function withCauseDetail(
   alert: ChatAlert,
   cause: ExpiredTurnLeaseCause,
@@ -429,11 +353,6 @@ export const graceExpired = internalMutation({
   },
 });
 
-/**
- * Finalises one expired turn for any chat surface. A turn with a workflow
- * gets the full stale-turn teardown; a turn without one (a synthetic turn)
- * only closes its placeholder and frees the entity's synthetic slot.
- */
 async function finalizeExpiredChatTurn<TId extends ChatEntityId, TEntity>(
   ctx: MutationCtx,
   adapter: ChatSurfaceAdapter<TId, TEntity>,
@@ -457,9 +376,6 @@ async function finalizeExpiredChatTurn<TId extends ChatEntityId, TEntity>(
         cause,
         turn.silentSince ?? lastLeaseWriteAt,
       );
-  // Closed before either branch drains: an open turn still holds one of the
-  // session's parallel-chat slots, so a sibling parked on the cap would miss
-  // the slot this turn frees, with no later drain to release it.
   await closeTurn(ctx, turn, "error", { error: alert.text });
   if (entity && turn.workflowId !== undefined) {
     await finalizeStaleChatTurn(
@@ -481,18 +397,13 @@ async function finalizeExpiredChatTurn<TId extends ChatEntityId, TEntity>(
     }
     await clearStreamingActivity(ctx, turn.streamingEntityId);
     await adapter.finalizeOrphanTurn(ctx, id);
-    await adapter.drainQueue(ctx, id);
+    await scheduleTurnEndedDrain(ctx, id);
   }
   if (!sandboxStopped) {
     await adapter.afterStallFinalize(ctx, id, turn._id);
   }
 }
 
-/**
- * Finalises one expired agent turn (a quick-task run or a one-shot agent)
- * through that agent's own stall teardown: the run's `cleanUpStaleRun`, or the
- * teardown the 2-hour backstop uses for the others.
- */
 async function finalizeExpiredAgentTurn(
   ctx: MutationCtx,
   owner: AgentTurnOwner,
@@ -508,58 +419,8 @@ async function finalizeExpiredAgentTurn(
   console.log(
     `[watchdog][lease-reconcile] agent=${owner.kind} id=${owner.id} turnId=${turn._id} cause=${cause}`,
   );
-  const workflowId = turn.workflowId;
-  switch (owner.kind) {
-    case "run":
-      await finalizeStalledRun(ctx, owner.id, {
-        ...stalledRunStop({
-          state: turn.state,
-          hasSandbox: turn.sandboxId !== undefined,
-          staleSeconds,
-        }),
-        sandboxId: turn.sandboxId,
-      });
-      break;
-    case "automation":
-      if (workflowId !== undefined) {
-        await tearDownStaleAutomationRun(
-          ctx,
-          owner.id,
-          workflowId,
-          { sandboxId: turn.sandboxId, repoId: turn.repoId },
-          error,
-        );
-      }
-      break;
-    case "doc":
-      if (workflowId !== undefined) {
-        await tearDownStaleDocWorkflow(ctx, owner.id, workflowId);
-      }
-      break;
-    case "evaluation":
-      if (workflowId !== undefined) {
-        await tearDownStaleEvaluationWorkflow(ctx, owner.id, workflowId);
-      }
-      break;
-    case "summary":
-      if (workflowId !== undefined) {
-        await tearDownStaleSessionWorkflow(
-          ctx,
-          owner.id,
-          workflowId,
-          stalledAlert(
-            staleSeconds,
-            turn.state,
-            Math.round(leaseDurationMs / 1000),
-          ),
-        );
-      }
-      break;
-    case "interview":
-      if (workflowId !== undefined) {
-        await tearDownStaleProjectWorkflow(ctx, owner.id, workflowId);
-      }
-      break;
+  if (turn.workflowId !== undefined) {
+    await tearDownStaleAgentJob(ctx, owner, turn.workflowId, error);
   }
   await clearStreamingActivity(ctx, turn.streamingEntityId);
   await closeTurn(ctx, turn, "error", { error });
@@ -588,8 +449,6 @@ export const finalizeExpired = internalMutation({
       await finalize;
       return null;
     }
-    // No surface owns the id (e.g. a pre-sessionChats turn keyed by a session
-    // id). Close it anyway, or it stays open forever and starves `listExpired`.
     await clearStreamingActivity(ctx, turn.streamingEntityId);
     await closeTurn(ctx, turn, "error", {
       error: `Turn owner not recognised (${args.cause})`,
@@ -640,8 +499,6 @@ export const reconcile = internalAction({
         });
         continue;
       }
-      // Evidence must be read while the VM is still up, but never at the cost
-      // of leaving the turn open — a failed capture is only logged.
       if (decision.cause !== "sandbox_stopped" && turn.sandboxId) {
         try {
           const diagnostics = await ctx.runAction(
@@ -653,13 +510,10 @@ export const reconcile = internalAction({
           );
         } catch (error) {
           console.log(
-            `[watchdog][lease-diagnostics] turnId=${turn.turnId} capture failed: ${error instanceof Error ? error.message : String(error)}`,
+            `[watchdog][lease-diagnostics] turnId=${turn.turnId} capture failed: ${errorMessage(error)}`,
           );
         }
       }
-      // One turn that cannot finalise must not starve the rest: the batch is
-      // ordered by lease expiry, so a throw here would block every later turn
-      // on every cycle.
       try {
         await ctx.runMutation(internal.turns.finalizeExpired, {
           turnId: turn.turnId,
@@ -667,7 +521,7 @@ export const reconcile = internalAction({
         });
       } catch (error) {
         console.error(
-          `[watchdog][lease-finalize-failed] turnId=${turn.turnId}: ${error instanceof Error ? error.message : String(error)}`,
+          `[watchdog][lease-finalize-failed] turnId=${turn.turnId}: ${errorMessage(error)}`,
         );
       }
     }

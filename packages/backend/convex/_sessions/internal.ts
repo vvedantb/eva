@@ -1,3 +1,5 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import { syncSessionTaskTitle } from "./sessionTask";
 import { v, type Infer } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { DEFAULT_SESSION_TITLE, sessionValidator } from "./helpers";
@@ -17,6 +19,11 @@ import { reconcileSessionArchiveState } from "./prArchive";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
+import {
+  findEntitySession,
+  isStandaloneSession,
+  sessionOwnerTaskId,
+} from "./owner";
 
 /** Retrieves a session by ID for internal use (no auth check). */
 export const getInternal = internalQuery({
@@ -27,6 +34,21 @@ export const getInternal = internalQuery({
     if (!id) return null;
     return await ctx.db.get(id);
   },
+});
+
+/** The session holding an MCP entity's sandbox (`findEntitySession`). */
+export const getForEntityInternal = internalQuery({
+  args: {
+    entityKind: v.union(
+      v.literal("session"),
+      v.literal("task"),
+      v.literal("project"),
+    ),
+    entityId: v.string(),
+  },
+  returns: v.union(sessionValidator, v.null()),
+  handler: async (ctx, args) =>
+    await findEntitySession(ctx.db, args.entityKind, args.entityId),
 });
 
 /** Session owning a sandbox — preview recovery relaunches services through it. */
@@ -79,18 +101,22 @@ export const recordSessionPr = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.sessionId);
+    const ownerTaskId = session ? sessionOwnerTaskId(session) : undefined;
     await recordPullRequest(ctx, {
-      owner: {
-        kind: "session",
-        sessionId: args.sessionId,
-        ...(args.sessionRepoId !== undefined
-          ? { sessionRepoId: args.sessionRepoId }
-          : {}),
-      },
+      owner:
+        ownerTaskId !== undefined && args.sessionRepoId === undefined
+          ? { kind: "task", taskId: ownerTaskId }
+          : {
+              kind: "session",
+              sessionId: args.sessionId,
+              ...(args.sessionRepoId !== undefined
+                ? { sessionRepoId: args.sessionRepoId }
+                : {}),
+            },
       repoId: args.repoId,
       prUrl: args.prUrl,
       state: args.prState,
-      // Only the primary repo's own PR drives the session's chrome.
       primary: args.sessionRepoId === undefined,
       origin: "eva",
       headBranch: args.headBranch,
@@ -140,10 +166,6 @@ export const detachForeignMergedPr = internalMutation({
   },
 });
 
-// Soft UX lock for agent-driven browsing moved to
-// `internal.mcp.browserLock.setAgentBrowsingAt` (generalized to
-// sessions/tasks/projects); MCP browser_lock / browser_unlock call that now.
-
 /**
  * Applies an LLM-generated session title only while the placeholder remains.
  * Manual renames (anything other than DEFAULT_SESSION_TITLE) are never overwritten.
@@ -156,17 +178,17 @@ export const applyGeneratedTitle = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session) return null;
+    if (!session || !isStandaloneSession(session)) return null;
     if (session.title !== DEFAULT_SESSION_TITLE) return null;
     await ctx.db.patch(args.sessionId, {
       title: args.title,
       updatedAt: Date.now(),
     });
+    await syncSessionTaskTitle(ctx, session, args.title);
     return null;
   },
 });
 
-/** Newest messages considered when re-titling; the digest trims further by characters. */
 const TITLE_CONTEXT_MESSAGE_LIMIT = 200;
 
 /**
@@ -194,8 +216,7 @@ export const getTitleContext = internalQuery({
   ),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session) return null;
-    // The title follows the session's own conversation: the Main chat.
+    if (!session || !isStandaloneSession(session)) return null;
     const mainChat = await findMainChat(ctx.db, args.sessionId);
     const newestFirst = mainChat
       ? await ctx.db
@@ -251,6 +272,7 @@ export const applyRegeneratedTitle = internalMutation({
       titleRegeneration: undefined,
       ...(shouldApply ? { title, updatedAt: Date.now() } : {}),
     });
+    if (shouldApply) await syncSessionTaskTitle(ctx, session, title);
     const primaryPr = shouldApply
       ? await findPrimaryPullRequest(ctx.db, {
           kind: "session",
@@ -268,12 +290,6 @@ export const applyRegeneratedTitle = internalMutation({
   },
 });
 
-/**
- * Everything `sandbox.revertSessionToTurn` needs before it touches the VM.
- * Refuses up front when the session has no running sandbox, a turn is still
- * open (the daemon owns the worktree until it finishes), or the message never
- * recorded a checkpoint. Auth happens in the action, against `repoId`.
- */
 const revertContextValidator = v.union(
   v.object({
     status: v.literal("ok"),
@@ -281,11 +297,8 @@ const revertContextValidator = v.union(
     sandboxId: v.string(),
     branchName: v.string(),
     beforeSha: v.string(),
-    /** Multi-repo checkpoint, when the turn recorded one (see messageFields.beforeShas). */
     beforeShas: v.optional(v.array(repoShaValidator)),
-    /** 1-based position of this reply among its chat's real assistant turns. */
     turnNumber: v.number(),
-    /** The chat the turn ran in; the restore alert lands there. */
     chatId: v.id("sessionChats"),
   }),
   v.object({ status: v.literal("not_running"), repoId: v.id("githubRepos") }),
@@ -296,8 +309,6 @@ const revertContextValidator = v.union(
 type RevertContext = Infer<typeof revertContextValidator>;
 
 export const getRevertContext = internalQuery({
-  // `messageId` is a plain string: the chat tree widens message ids so it can
-  // hold client-built synthetic turns, which never carry checkpoints anyway.
   args: { sessionId: v.id("sessions"), messageId: v.string() },
   returns: revertContextValidator,
   handler: async (ctx, args): Promise<RevertContext> => {
@@ -305,7 +316,6 @@ export const getRevertContext = internalQuery({
     if (!session) throw new Error("Session not found");
     const messageId = ctx.db.normalizeId("messages", args.messageId);
     const message = messageId === null ? null : await ctx.db.get(messageId);
-    // Session messages hang off one of the session's chats.
     const chatId =
       message === null ? null : ctx.db.normalizeId("sessionChats", message.parentId);
     const chat = chatId === null ? null : await ctx.db.get(chatId);
@@ -323,14 +333,17 @@ export const getRevertContext = internalQuery({
     ) {
       return { status: "not_running", repoId };
     }
-    // Any chat's open turn blocks: all chats share the session's worktree.
     if (await hasOpenChatTurn(ctx.db, args.sessionId)) {
       return { status: "turn_open", repoId };
     }
-    const messages = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", chat._id))
-      .collect();
+    const messages = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("messages")
+        .withIndex("by_parent_and_role", (q) =>
+          q.eq("parentId", chat._id).eq("role", "assistant"),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const turnNumber = messages.filter(
       (row) =>
         row.role === "assistant" &&

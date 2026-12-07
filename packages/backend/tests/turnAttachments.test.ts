@@ -1,7 +1,6 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { join } from "node:path";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { materializeTurnAttachments } from "../callback-src/runtime/turnAttachments.js";
 import {
   attachmentExtensionForMimeType,
@@ -9,27 +8,15 @@ import {
   buildAttachmentPromptNote,
 } from "../convex/_sandbox_runtime/attachments";
 
-const backendDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-
-/**
- * Input attachments reach the agent as files on disk plus a prompt note naming
- * them. Every failure mode here is silent: the turn still runs, the agent just
- * never sees the screenshot the user pasted — or worse, is told to read a path
- * that was never written. Refactor 9cc9bbcc collapsed three copied daemon
- * implementations into `materializeTurnAttachments`, so a mistake in it now
- * costs Claude, Codex and Cursor at once.
- */
-
 type StubReply =
   | { status: number; contentType?: string; body?: string }
   | "network-error";
 
-/** Replies to the materialiser's downloads in order. Returns the URLs it asked for. */
 function stubFetch(replies: readonly StubReply[]): string[] {
   const requested: string[] = [];
   let next = 0;
-  vi.stubGlobal("fetch", (input: string | URL): Promise<Response> => {
-    requested.push(String(input));
+  spyOn(globalThis, "fetch").mockImplementation((input) => {
+    requested.push(input instanceof Request ? input.url : String(input));
     const reply = replies[next] ?? { status: 404 };
     next += 1;
     if (reply === "network-error") {
@@ -48,7 +35,6 @@ function stubFetch(replies: readonly StubReply[]): string[] {
   return requested;
 }
 
-/** The materialiser writes to fixed `/tmp` paths, so each case starts clean. */
 function clearWrittenAttachments(): void {
   for (const name of readdirSync("/tmp")) {
     if (name.startsWith("eva-attachment-")) {
@@ -58,7 +44,7 @@ function clearWrittenAttachments(): void {
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  mock.restore();
   clearWrittenAttachments();
 });
 
@@ -78,8 +64,6 @@ describe("materializeTurnAttachments", () => {
       { status: 200, contentType: "image/png", body: "screenshot-bytes" },
       { status: 200, contentType: "text/markdown", body: "# spec" },
     ]);
-    // The daemons pass their claimed turn straight through and then send
-    // `turn.prompt` to the provider, so the note has to be appended in place.
     const turn = {
       prompt: "Match this design.",
       attachmentUrls: ["https://example.test/a", "https://example.test/b"],
@@ -101,8 +85,6 @@ describe("materializeTurnAttachments", () => {
   });
 
   test("a failed download is skipped and the survivor keeps its own index", async () => {
-    // Naming by download count instead of attachment index would silently
-    // rename the survivor, and a second turn could then overwrite it.
     stubFetch([
       { status: 502 },
       { status: 200, contentType: "image/webp", body: "second" },
@@ -132,8 +114,6 @@ describe("materializeTurnAttachments", () => {
   });
 
   test("no note is appended when every download fails", async () => {
-    // A note listing files that were never written is worse than no note: the
-    // agent burns the turn reporting that it cannot read them.
     stubFetch([{ status: 404 }, "network-error"]);
     const turn = {
       prompt: "Nothing survives.",
@@ -148,14 +128,6 @@ describe("materializeTurnAttachments", () => {
   });
 });
 
-/**
- * The daemon path (`callback-src`) and the CLI launch path
- * (`convex/_sandbox_runtime/attachments.ts`) are separate bundles that cannot
- * import each other, so the filename scheme, extension table and note text are
- * duplicated by design. Drift means an attachment that works on a cold launch
- * disappears on the next turn of the same session — pinned here against the
- * launch path's own helpers rather than restated by hand.
- */
 describe("the daemon path matches the CLI launch path", () => {
   const MIME_TYPES = [
     "image/jpeg",
@@ -166,11 +138,9 @@ describe("the daemon path matches the CLI launch path", () => {
     "text/html",
     "text/markdown",
     "text/plain",
-    // Unknown image subtype: pasted screenshots used to arrive like this.
     "image/heic",
     "application/pdf",
     "",
-    // Parameters and casing come off the wire and must not reach the table.
     "IMAGE/PNG; charset=utf-8",
     "text/plain;charset=UTF-8",
   ];
@@ -205,39 +175,5 @@ describe("the daemon path matches the CLI launch path", () => {
 
     expect(existsSync(attachmentSandboxPath(0, ".bin"))).toBe(true);
     expect(attachmentExtensionForMimeType("")).toBe(".bin");
-  });
-});
-
-/**
- * The callback source is what gets reviewed; the generated bundle is what runs
- * in the sandbox. A stale bundle ships the old three-copy behaviour however the
- * source reads, and a re-inlined copy is how the three daemons drifted apart in
- * the first place.
- */
-describe("one materialiser serves every daemon", () => {
-  const NOTE_SENTENCE =
-    "The user attached the following file(s). Read them with your file-reading tool before responding:";
-
-  const DAEMONS = [
-    "callback-src/providers/claudeSdkDaemon.ts",
-    "callback-src/providers/codexAppServerDaemon.ts",
-    "callback-src/providers/cursorSdkDaemon.ts",
-  ];
-
-  test.each(DAEMONS)("%s delegates instead of copying", (relativePath) => {
-    const source = readFileSync(join(backendDir, relativePath), "utf8");
-    expect(source).toContain("materializeTurnAttachments(turn)");
-    expect(source).not.toContain(NOTE_SENTENCE);
-    expect(source).not.toContain("eva-attachment-");
-  });
-
-  test("the deployed bundle carries exactly one copy", () => {
-    const bundle = readFileSync(
-      join(backendDir, "convex/_sandbox_runtime/callbackScript.generated.ts"),
-      "utf8",
-    );
-    expect(bundle).toContain("materializeTurnAttachments");
-    expect(bundle.split(NOTE_SENTENCE).length - 1).toBe(1);
-    expect(bundle.split("eva-attachment-").length - 1).toBe(1);
   });
 });

@@ -1,11 +1,15 @@
 import { v } from "convex/values";
 import { aiModelValidator } from "../validators";
 import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
   authQuery,
   authMutation,
+  getProjectWithAccess,
   hasRepoAccess,
-  recomputeProjectPhase,
+  hasTaskAccess,
+  onProjectTasksChanged,
 } from "../functions";
 import { allocateNumId } from "../numId";
 import { createNotification } from "../notifications";
@@ -16,12 +20,33 @@ import {
   buildTaskNotificationMessage,
   runTraitFields,
 } from "./helpers";
-import { resolveNewTaskBaseBranch } from "../_taskWorkflow/resolveBaseBranch";
-import {
-  assertProviderAccountUsableBy,
-  resolveDefaultProviderAccountId,
-} from "../_userProviderAccounts/defaults";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import { resolveNewTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { createTaskRunSummary } from "./runSummary";
+import { seedNewTaskChat } from "./taskChatSeed";
+import { startTaskExecution } from "./execution";
+import { handTasksToCoordinator } from "../_projects/scheduler";
+import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
+import { titleFromPrompt } from "@eva/shared";
+
+function myLiveDrafts(
+  db: QueryCtx["db"],
+  repoId: Id<"githubRepos">,
+  userId: Id<"users">,
+) {
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("agentTasks")
+      .withIndex("by_repo_status_archived_and_creator", (q) =>
+        q
+          .eq("repoId", repoId)
+          .eq("status", "draft")
+          .eq("archivedAt", undefined)
+          .eq("createdBy", userId),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
 
 /** Lists all draft tasks for the current user in a given repo, sorted by most recently updated. */
 export const listDrafts = authQuery({
@@ -29,20 +54,8 @@ export const listDrafts = authQuery({
   returns: v.array(agentTaskValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    // Index by status + deletedAt so a soft-deleted draft does not linger in
-    // the quick-task modal (or the Drafts page) after Remove.
-    const drafts = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_repo_status_and_deleted", (q) =>
-        q
-          .eq("repoId", args.repoId)
-          .eq("status", "draft")
-          .eq("deletedAt", undefined),
-      )
-      .collect();
-    return drafts
-      .filter((t) => t.createdBy === ctx.userId)
-      .sort((a, b) => b.updatedAt - a.updatedAt);
+    const drafts = await myLiveDrafts(ctx.db, args.repoId, ctx.userId);
+    return drafts.sort((a, b) => b.updatedAt - a.updatedAt);
   },
 });
 
@@ -52,25 +65,19 @@ export const countDrafts = authQuery({
   returns: v.number(),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return 0;
-    const drafts = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_repo_status_and_deleted", (q) =>
-        q
-          .eq("repoId", args.repoId)
-          .eq("status", "draft")
-          .eq("deletedAt", undefined),
-      )
-      .collect();
-    return drafts.filter((t) => t.createdBy === ctx.userId).length;
+    return (await myLiveDrafts(ctx.db, args.repoId, ctx.userId)).length;
   },
 });
 
-/** Creates or updates a draft task. Returns the task ID. */
+/**
+ * Creates or updates a draft task from the form's prompt (`description`).
+ * Returns the task ID. Its title is the prompt's first line, which the
+ * Drafts lists show.
+ */
 export const saveDraft = authMutation({
   args: {
     id: v.optional(v.id("agentTasks")),
     repoId: v.id("githubRepos"),
-    title: v.optional(v.string()),
     description: v.optional(v.string()),
     baseBranch: v.optional(v.string()),
     projectId: v.optional(v.id("projects")),
@@ -83,7 +90,9 @@ export const saveDraft = authMutation({
 
     const repo = await ctx.db.get(args.repoId);
     if (!repo) throw new Error("Repo not found");
-    const project = args.projectId ? await ctx.db.get(args.projectId) : null;
+    if (args.projectId) {
+      await getProjectWithAccess(ctx.db, args.projectId, ctx.userId);
+    }
 
     const now = Date.now();
 
@@ -96,7 +105,7 @@ export const saveDraft = authMutation({
       )
         throw new Error("Draft not found");
       await ctx.db.patch(args.id, {
-        title: args.title ?? "",
+        title: titleFromPrompt(args.description ?? ""),
         description: args.description,
         baseBranch: args.baseBranch,
         attachmentStorageIds: args.attachmentStorageIds,
@@ -106,7 +115,7 @@ export const saveDraft = authMutation({
     }
 
     const draftId = await ctx.db.insert("agentTasks", {
-      title: args.title ?? "",
+      title: titleFromPrompt(args.description ?? ""),
       description: args.description,
       attachmentStorageIds: args.attachmentStorageIds,
       repoId: args.repoId,
@@ -114,7 +123,7 @@ export const saveDraft = authMutation({
       createdAt: now,
       updatedAt: now,
       createdBy: ctx.userId,
-      baseBranch: resolveNewTaskBaseBranch(args.baseBranch, repo, project),
+      baseBranch: resolveNewTaskBaseBranch(args.baseBranch, repo),
       projectId: args.projectId,
       numId: await allocateNumId(ctx.db, args.repoId, "agentTasks"),
     });
@@ -124,12 +133,16 @@ export const saveDraft = authMutation({
   },
 });
 
-/** Promotes a draft task to "todo" status so it can be executed. */
+/**
+ * Promotes a draft task to "todo" from the form's prompt, as
+ * `createQuickTask`: the title comes from the prompt, and `run` ("Save and
+ * Run") approves a project task or starts any other task now. A saved
+ * project task goes to the project's coordinator.
+ */
 export const activateDraft = authMutation({
   args: {
     id: v.id("agentTasks"),
-    title: v.string(),
-    description: v.optional(v.string()),
+    description: v.string(),
     baseBranch: v.optional(v.string()),
     model: v.optional(aiModelValidator),
     providerAccountId: v.optional(
@@ -139,44 +152,54 @@ export const activateDraft = authMutation({
     tags: v.optional(v.array(v.string())),
     assignedTo: v.optional(v.id("users")),
     attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
+    run: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const task = await ctx.db.get(args.id);
-    if (!task || task.createdBy !== ctx.userId || task.status !== "draft")
+    if (
+      !task ||
+      task.createdBy !== ctx.userId ||
+      task.status !== "draft" ||
+      !(await hasTaskAccess(ctx.db, task, ctx.userId))
+    )
       throw new Error("Draft not found");
 
     const repo = task.repoId ? await ctx.db.get(task.repoId) : null;
-    const project = task.projectId ? await ctx.db.get(task.projectId) : null;
-
-    const providerAccountId =
-      args.providerAccountId === undefined
-        ? await resolveDefaultProviderAccountId(ctx.db, ctx.userId, args.model)
-        : await assertProviderAccountUsableBy(
-            ctx.db,
-            args.providerAccountId,
-            ctx.userId,
-          );
+    const approved = task.projectId !== undefined && args.run === true;
+    const { title } = initialTitle(undefined, args.description);
 
     await ctx.db.patch(args.id, {
-      title: args.title,
+      title,
       description: args.description,
-      baseBranch: resolveNewTaskBaseBranch(args.baseBranch, repo, project),
-      model: args.model,
-      providerAccountId,
-      reasoningLevel: args.reasoningLevel,
-      thinkingEnabled: args.thinkingEnabled,
-      use1mContext: args.use1mContext,
-      fastMode: args.fastMode,
+      baseBranch: resolveNewTaskBaseBranch(args.baseBranch, repo),
       status: "todo",
+      approvedAt: approved ? Date.now() : undefined,
       updatedAt: Date.now(),
       tags: normalizeTaskTags(args.tags),
       assignedTo: args.assignedTo,
       attachmentStorageIds: args.attachmentStorageIds,
     });
+    if (repo) {
+      await seedNewTaskChat(ctx, args.id, repo, {
+        projectId: task.projectId,
+        model: args.model,
+        providerAccountId: args.providerAccountId,
+        reasoningLevel: args.reasoningLevel,
+        thinkingEnabled: args.thinkingEnabled,
+        use1mContext: args.use1mContext,
+        fastMode: args.fastMode,
+      });
+    }
+    await scheduleGeneratedTitle(
+      ctx,
+      { kind: "task", taskId: args.id },
+      args.description,
+      title,
+    );
     await ctx.scheduler.runAfter(0, internal.textGen.generateTaskTags, {
       taskId: args.id,
-      title: args.title,
+      title,
       description: args.description,
       existingTags: normalizeTaskTags(args.tags) ?? [],
     });
@@ -187,7 +210,7 @@ export const activateDraft = authMutation({
       await createNotification(ctx, {
         userId: args.assignedTo,
         type: "task_assigned",
-        title: `Assigned: "${args.title}"`,
+        title: `Assigned: "${title}"`,
         repoId: task.repoId,
         projectId: task.projectId,
         taskId: args.id,
@@ -197,9 +220,59 @@ export const activateDraft = authMutation({
         ),
       });
     }
-    if (task.projectId) {
-      await recomputeProjectPhase(ctx, task.projectId);
+    if (task.projectId && approved) {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.buildWorkflow.scheduleReadyTasks,
+        { projectId: task.projectId },
+      );
+    } else if (task.projectId) {
+      await handTasksToCoordinator(ctx, task.projectId, [task._id]);
     }
+    if (task.projectId) {
+      await onProjectTasksChanged(ctx, task.projectId);
+    } else if (args.run) {
+      await startTaskExecution(ctx, args.id);
+    }
+    return null;
+  },
+});
+
+async function deleteDraftRow(
+  ctx: MutationCtx,
+  draftId: Id<"agentTasks">,
+): Promise<void> {
+  const runSummaries = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("agentTaskRunSummaries")
+      .withIndex("by_task", (q) => q.eq("taskId", draftId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  const subscribers = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("taskSubscribers")
+      .withIndex("by_task", (q) => q.eq("taskId", draftId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  for (const row of [...runSummaries, ...subscribers]) {
+    await ctx.db.delete(row._id);
+  }
+  await ctx.db.delete(draftId);
+}
+
+/** Deletes one of the user's drafts. */
+export const deleteDraft = authMutation({
+  args: { id: v.id("agentTasks") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const draft = await ctx.db.get(args.id);
+    if (
+      !draft ||
+      draft.createdBy !== ctx.userId ||
+      draft.status !== "draft"
+    )
+      throw new Error("Draft not found");
+    await deleteDraftRow(ctx, args.id);
     return null;
   },
 });

@@ -1,16 +1,10 @@
+import type { ProjectAccount } from "../_projects/projectAccount";
 import type { QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { resolveUserDisplayFirstName } from "./defaults";
 import { listTeammateUserIds } from "./sharing";
+import { SMALL_SET_LIMIT } from "../_shared/readLimits";
 
-/**
- * Building the list of accounts a user may run on. Lives here rather than in
- * `userProviderAccounts.ts` because the plan-usage query needs exactly the same
- * list — a popover that listed a different set of credentials from the picker
- * would be showing headroom for accounts the user cannot spend.
- */
-
-/** The masked stand-in for a credential value. Never the real one. */
 const MASKED_CREDENTIAL_VALUE = "••••••";
 
 /**
@@ -30,10 +24,9 @@ export async function listAccountsFor(
     ctx.db
       .query("userProviderAccounts")
       .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect(),
+      .take(SMALL_SET_LIMIT),
   ]);
   const displayName = ownName ?? "Personal";
-  // Teammates repeat across rows, so resolve each name once.
   const usedByIds = [
     ...new Set(
       rows.flatMap((row) =>
@@ -92,4 +85,28 @@ export async function listSelectableAccountsFor(
   ]);
   const shared = teammateRows.flat().filter((row) => row.shared);
   return [...own, ...shared];
+}
+
+type AccountListItem = Awaited<ReturnType<typeof listAccountsFor>>[number];
+
+/**
+ * A project's account is the one Eva's chat runs on, held by the project's
+ * owner (`_projects/projectAccount.ts`), so a picker in its chats lists it
+ * first, even when the pool owner (a child task's creator) could not pick
+ * it. Unchanged without a project account.
+ */
+export async function withProjectAccountFirst(
+  ctx: QueryCtx,
+  rows: AccountListItem[],
+  project: ProjectAccount | null,
+): Promise<AccountListItem[]> {
+  const accountId = project?.providerAccountId;
+  if (!project || accountId === undefined) return rows;
+  const row =
+    rows.find((item) => item._id === accountId) ??
+    (await listAccountsFor(ctx, project.userId, false)).find(
+      (item) => item._id === accountId,
+    );
+  if (!row) return rows;
+  return [row, ...rows.filter((item) => item._id !== accountId)];
 }

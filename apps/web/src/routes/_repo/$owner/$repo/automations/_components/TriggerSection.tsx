@@ -1,29 +1,29 @@
 import { useId } from "react";
 import {
   DEFAULT_ISSUE_LABEL,
-  REPO_EVENT_LABELS,
   USER_REPO_EVENTS,
   type AutomationTrigger,
+  type RepoEventKind,
 } from "@eva/backend";
-import { CRON_TRIGGER, capitalise } from "./trigger";
+import {
+  repoEventTitle,
+  triggerForKind,
+  withTriggerEvent,
+} from "@eva/shared/automations";
 import {
   Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Switch,
   Tabs,
   TabsList,
   TabsTrigger,
   SettingsField,
   SettingsSection,
+  SettingsToggleRow,
+  TabsTransition,
 } from "@vvedantb/ui";
 
-/**
- * Trigger picker for a user automation: its cron schedule (rendered by the
- * caller as `schedule`) or a repo event. Saves on change, like the switches.
- */
+const TRIGGER_KINDS = ["cron", "event"] as const;
+
 export function TriggerSection({
   trigger,
   onChange,
@@ -33,8 +33,6 @@ export function TriggerSection({
   onChange: (next: AutomationTrigger) => void;
   schedule: React.ReactNode;
 }) {
-  const eventFieldId = useId();
-
   return (
     <>
       <SettingsSection
@@ -42,7 +40,7 @@ export function TriggerSection({
         description={
           trigger.kind === "cron"
             ? "Runs on a schedule."
-            : "Runs each time the event happens in this repo."
+            : "Runs each time one of these events happens in this repo."
         }
         bodyVariant="compact"
         bodyClassName="grid gap-5"
@@ -51,11 +49,7 @@ export function TriggerSection({
           value={trigger.kind}
           onValueChange={(value) => {
             if (value === trigger.kind) return;
-            onChange(
-              value === "event"
-                ? { kind: "event", event: "pr_merged" }
-                : CRON_TRIGGER,
-            );
+            onChange(triggerForKind(value === "event" ? "event" : "cron"));
           }}
         >
           <TabsList>
@@ -63,36 +57,52 @@ export function TriggerSection({
             <TabsTrigger value="event">Event</TabsTrigger>
           </TabsList>
         </Tabs>
-        {trigger.kind === "event" ? (
-          <>
-            <SettingsField label="When" htmlFor={eventFieldId}>
-              <Select
-                value={trigger.event}
-                onValueChange={(value) => {
-                  const event = USER_REPO_EVENTS.find((e) => e === value);
-                  if (event !== undefined) onChange({ kind: "event", event });
-                }}
-              >
-                <SelectTrigger id={eventFieldId}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {USER_REPO_EVENTS.map((event) => (
-                    <SelectItem key={event} value={event}>
-                      {capitalise(REPO_EVENT_LABELS[event])}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </SettingsField>
-            {trigger.event === "issue_labeled" ? (
-              <IssueLabelField trigger={trigger} onChange={onChange} />
-            ) : null}
-          </>
+        {trigger.kind === "event" &&
+        trigger.events.includes("issue_labeled") ? (
+          <IssueLabelField trigger={trigger} onChange={onChange} />
         ) : null}
       </SettingsSection>
-      {trigger.kind === "cron" ? schedule : null}
+      <TabsTransition value={trigger.kind} order={TRIGGER_KINDS}>
+        {trigger.kind === "event" ? (
+          <EventSwitches trigger={trigger} onChange={onChange} />
+        ) : (
+          schedule
+        )}
+      </TabsTransition>
     </>
+  );
+}
+
+function EventSwitches({
+  trigger,
+  onChange,
+}: {
+  trigger: Extract<AutomationTrigger, { kind: "event" }>;
+  onChange: (next: AutomationTrigger) => void;
+}) {
+  const toggle = (event: RepoEventKind, on: boolean) =>
+    onChange(withTriggerEvent(trigger, event, on));
+  return (
+    <SettingsSection title="Runs when" bodyVariant="list">
+      {USER_REPO_EVENTS.map((event) => {
+        const on = trigger.events.includes(event);
+        const title = repoEventTitle(event);
+        return (
+          <SettingsToggleRow
+            key={event}
+            title={title}
+            action={
+              <Switch
+                checked={on}
+                disabled={on && trigger.events.length === 1}
+                onCheckedChange={(next) => toggle(event, next)}
+                aria-label={title}
+              />
+            }
+          />
+        );
+      })}
+    </SettingsSection>
   );
 }
 

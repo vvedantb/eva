@@ -1,63 +1,64 @@
 import { v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import type { MutationCtx } from "../_generated/server";
 import {
   authMutation,
+  getRepoWithAccess,
   getSessionWithAccess,
   hasRepoAccess,
 } from "../functions";
+import { findWorkChat } from "./ownerState";
 import { allocateNumId } from "../numId";
 import {
   aiModelValidator,
   getAIModelProvider,
   reasoningLevelValidator,
-  roleValidator,
 } from "../validators";
 import { workflow } from "../workflowManager";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import { scheduleStuckStartExpiry } from "../_sandbox/transitions";
-import { resolveMessageCredential } from "../_userProviderAccounts/credentialSource";
 import {
   assertProviderAccountUsableBy,
   resolveDefaultProviderAccountId,
 } from "../_userProviderAccounts/defaults";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { DEFAULT_SESSION_TITLE } from "./helpers";
-import { ensureSessionGroup } from "./groups";
+import { groupSpawnedSession } from "./groupIntoProject";
 import { notifyChatMentions } from "../_mentions/notifyChatMentions";
-import {
-  cancelSessionSandboxGraceDelete,
-  scheduleSessionSandboxGraceDelete,
-} from "../sandboxCleanup";
+import { recordPersonChatPost } from "../chatReads";
+import { archiveSession, unarchiveSession } from "./archive";
+import { requestSessionSandboxStop } from "./sandbox";
 import {
   closeLivePullRequests,
   findPrimaryPullRequest,
   reopenArchivedPullRequests,
 } from "../_pullRequests/store";
 import { composerTraitFields } from "../_shared/composerTraits";
+import { buildSessionBranchName } from "../_git/branchNames";
 import {
   assertValidRepoGroupMembers,
   getRepoGroupForSession,
 } from "../repoGroups";
-import { linkedRepoDir } from "../_sandbox_runtime/workspaceLayout";
-import { touchUserActivity } from "../_sandbox/activity";
+import { insertSessionRepos } from "./repos";
+import { ensureSessionTask, syncSessionTaskTitle } from "./sessionTask";
+import {
+  archiveQuickTask,
+  quickTaskOfSession,
+  renameQuickTask,
+  restoreQuickTask,
+} from "./quickTaskSession";
+import {
+  assertStandaloneSession,
+  ownedSessionOwnerValidator,
+  STANDALONE_SESSION_OWNER,
+} from "./owner";
+import { ensureOwnerChat } from "./ownedSession";
+import { loadOwnerEntityWithAccess, ownerChatRefValidator } from "./queries";
 import {
   ensureMainChat,
-  getSessionChatOrThrow,
+  getSessionChatWithAccess,
 } from "../_sessionChats/helpers";
-
-/** Loads a session by id, throwing if it does not exist. */
-async function getSessionOrThrow(
-  db: DatabaseReader,
-  id: Id<"sessions">,
-): Promise<Doc<"sessions">> {
-  const session = await db.get(id);
-  if (!session) {
-    throw new Error("Session not found");
-  }
-  return session;
-}
 
 const createSessionArgs = v.object({
   repoId: v.id("githubRepos"),
@@ -72,22 +73,12 @@ const createSessionArgs = v.object({
     v.union(v.id("userProviderAccounts"), v.null()),
   ),
   baseBranch: v.optional(v.string()),
+  stackOnPrNumber: v.optional(v.number()),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
-  /** Set when the orchestrator's `create_session` tool opened this session. */
   sentViaOrchestrator: v.optional(v.boolean()),
-  /**
-   * Extra repos to clone into the same sandbox beside `repoId`. Each becomes a
-   * `sessionRepos` row. Overrides the group's membership when both are given.
-   */
   linkedRepoIds: v.optional(v.array(v.id("githubRepos"))),
-  /** Saved codebase group whose members prefilled the selection. */
   repoGroupId: v.optional(v.id("repoGroups")),
-  /** Whether linked repos install dependencies on clone. Defaults to true. */
   installDependencies: v.optional(v.boolean()),
-  /**
-   * Session whose agent spun this one up (MCP `create_session`). The new
-   * session joins that session's linked-session group.
-   */
   fromSessionId: v.optional(v.id("sessions")),
 });
 
@@ -97,47 +88,39 @@ type CreateSessionArgs = Infer<typeof createSessionArgs>;
 export interface CreateSessionFork {
   sourceSessionId: Id<"sessions">;
   sourceSandboxId: string;
-  /** Start the source again after this fork's first sandbox is taken. */
   restartSource: boolean;
 }
 
 /** Mutation context after `authMutation` injects the caller's user id. */
 export type AuthMutationCtx = MutationCtx & { userId: Id<"users"> };
 
-/** The linked-session group a new session spun up from `sourceId` joins. */
-async function joinSessionGroup(
+async function spawnSource(
   ctx: AuthMutationCtx,
   sourceId: Id<"sessions">,
-): Promise<Id<"sessionGroups">> {
+): Promise<Doc<"sessions">> {
   const source = await ctx.db.get(sourceId);
   if (!source || !(await hasRepoAccess(ctx.db, source.repoId, ctx.userId))) {
     throw new Error("Source session not found");
   }
-  return await ensureSessionGroup(ctx.db, source, ctx.userId);
+  return source;
 }
 
 /**
  * Shared session creation path: insert, branch, sandbox startup workflow, and
- * (optionally) the first queued message. Used by the `create` mutation and by
- * the MCP `create_session` tool.
+ * (optionally) the first queued message. Used by `chats.start` (the apps and
+ * MCP `create_session`), forks and accepted session proposals.
  */
 export async function createSession(
   ctx: AuthMutationCtx,
   args: CreateSessionArgs,
   fork?: CreateSessionFork,
 ): Promise<{ sessionId: Id<"sessions">; numId: number }> {
-  if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) {
-    throw new Error("Not authorized");
-  }
-  const repo = await ctx.db.get(args.repoId);
-  if (!repo) throw new Error("Repository not found");
+  const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
   const title = args.title?.trim() || DEFAULT_SESSION_TITLE;
   const baseBranch = resolveSessionBaseBranch(
     { baseBranch: args.baseBranch },
     repo,
   );
-  // Linked repos are resolved and validated before anything is inserted, so a
-  // rejected selection never leaves a half-built session behind.
   const group =
     args.repoGroupId === undefined
       ? null
@@ -150,22 +133,17 @@ export async function createSession(
   const linkedRepoIds = args.linkedRepoIds ?? group?.linkedRepoIds ?? [];
   const linkedRepos: Array<Doc<"githubRepos">> = [];
   for (const linkedRepoId of linkedRepoIds) {
-    if (!(await hasRepoAccess(ctx.db, linkedRepoId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
-    const linkedRepo = await ctx.db.get(linkedRepoId);
-    if (!linkedRepo) throw new Error("Repository not found");
-    linkedRepos.push(linkedRepo);
+    linkedRepos.push(await getRepoWithAccess(ctx.db, linkedRepoId, ctx.userId));
   }
   if (linkedRepos.length > 0) {
     assertValidRepoGroupMembers(repo, linkedRepos);
   }
   const installDependencies =
     args.installDependencies ?? group?.installDependencies ?? true;
-  const sessionGroupId =
+  const spawnedFrom =
     args.fromSessionId === undefined
-      ? undefined
-      : await joinSessionGroup(ctx, args.fromSessionId);
+      ? null
+      : await spawnSource(ctx, args.fromSessionId);
 
   const numId = await allocateNumId(ctx.db, args.repoId, "sessions");
   const model = args.model ?? repo.defaultModel;
@@ -185,26 +163,16 @@ export async function createSession(
     repoId: args.repoId,
     userId: ctx.userId,
     title,
+    owner: STANDALONE_SESSION_OWNER,
     status: "starting",
-    // The first boot is a start request like any other; see
-    // `_sandbox/transitions.ts`.
     sandboxStartAttempt: 1,
     createdBy: ctx.userId,
     updatedAt: Date.now(),
     numId,
     baseBranch,
-    providerAccountId,
-    // The provider the session started on. Informational only — the composer
-    // may move the session onto another provider later.
-    provider: getAIModelProvider(model),
-    lastModel: model,
-    ...composerTraitFields({
-      reasoningLevel,
-      thinkingEnabled,
-      use1mContext,
-      fastMode,
-    }),
-    ...(sessionGroupId ? { sessionGroupId } : {}),
+    ...(args.stackOnPrNumber !== undefined
+      ? { stackOnPrNumber: args.stackOnPrNumber }
+      : {}),
     ...(fork
       ? {
           forkedFromSessionId: fork.sourceSessionId,
@@ -213,46 +181,31 @@ export async function createSession(
         }
       : {}),
   });
-  const branchName = `eva/session-${sessionId}`;
+  const branchName = buildSessionBranchName(sessionId);
   await ctx.db.patch(sessionId, { branchName });
   const created = await ctx.db.get(sessionId);
   if (!created) throw new Error("Session was not created");
-  // The Main chat is the session's own transcript; the first message queues
-  // on it, and `ensureMainChat` carries the session's composer picks over.
-  const mainChat = await ensureMainChat(ctx, created);
+  await ensureSessionTask(ctx, created, "in_progress");
+  const mainChat = await ensureMainChat(ctx, created, {
+    providerAccountId,
+    provider: getAIModelProvider(model),
+    lastModel: model,
+    ...composerTraitFields({
+      reasoningLevel,
+      thinkingEnabled,
+      use1mContext,
+      fastMode,
+    }),
+  });
 
-  // Every linked repo is checked out on the SAME branch name as the primary,
-  // off its own default base. The rows are the sandbox's clone list, so they
-  // must exist before the startup workflow runs.
-  for (const linkedRepo of linkedRepos) {
-    await ctx.db.insert("sessionRepos", {
-      sessionId,
-      repoId: linkedRepo._id,
-      owner: linkedRepo.owner,
-      name: linkedRepo.name,
-      installationId: linkedRepo.installationId,
-      path: linkedRepoDir(linkedRepo.name),
-      branchName,
-      baseBranch: resolveSessionBaseBranch(
-        { baseBranch: undefined },
-        linkedRepo,
-      ),
-      installDependencies,
-      ...(linkedRepo.devPort !== undefined
-        ? { devPort: linkedRepo.devPort }
-        : {}),
-      ...(linkedRepo.devCommand !== undefined
-        ? { devCommand: linkedRepo.devCommand }
-        : {}),
-    });
-  }
-  if (linkedRepos.length > 0) {
-    await ctx.db.patch(sessionId, {
-      linkedRepoCount: linkedRepos.length,
-      ...(args.repoGroupId !== undefined
-        ? { repoGroupId: args.repoGroupId }
-        : {}),
-    });
+  await insertSessionRepos(
+    ctx,
+    { sessionId, branchName },
+    linkedRepos,
+    installDependencies,
+  );
+  if (linkedRepos.length > 0 && args.repoGroupId !== undefined) {
+    await ctx.db.patch(sessionId, { repoGroupId: args.repoGroupId });
   }
 
   await workflow.start(
@@ -270,13 +223,10 @@ export async function createSession(
       startAttempt: 1,
     },
   );
-  await scheduleStuckStartExpiry(ctx, { kind: "session", id: sessionId }, 1);
+  await scheduleStuckStartExpiry(ctx, sessionId, 1);
 
   const content = args.message?.trim() ?? "";
   if (content) {
-    // MCP `create_session` (and any caller that omits `model`) relies on
-    // `repo.defaultModel` resolved above. Checking `args.model` here threw
-    // after the session row was built and rolled the mutation back.
     if (!model) {
       throw new Error("model is required when queuing a message");
     }
@@ -293,18 +243,19 @@ export async function createSession(
       fastMode,
       providerAccountId,
       attachmentStorageIds: args.attachmentStorageIds,
-      // A session the orchestrator created: its first message is master-sent
-      // too, so it carries the same badge as anything sent later.
       sentViaOrchestrator: args.sentViaOrchestrator,
     });
-    // The first message queues directly rather than going through
-    // startExecute, so its mentions are notified here instead.
     const session = await ctx.db.get(sessionId);
     if (session) {
-      await notifyChatMentions(ctx, {
+      const mentionedIds = await notifyChatMentions(ctx, {
         content,
         authorUserId: ctx.userId,
         surface: { kind: "session", session },
+      });
+      await recordPersonChatPost(ctx, {
+        parentId: mainChat._id,
+        authorId: ctx.userId,
+        mentionedIds,
       });
     }
     if (title === DEFAULT_SESSION_TITLE) {
@@ -315,76 +266,48 @@ export async function createSession(
     }
   }
 
+  if (spawnedFrom) {
+    await groupSpawnedSession(ctx, {
+      source: spawnedFrom,
+      spawnedId: sessionId,
+      userId: ctx.userId,
+    });
+  }
+
   return { sessionId, numId };
 }
 
-/** Creates a new session with a sandbox startup workflow. */
-export const create = authMutation({
-  args: createSessionArgs.fields,
-  returns: v.object({
-    sessionId: v.id("sessions"),
-    numId: v.number(),
-  }),
-  handler: async (ctx, args) => await createSession(ctx, args),
-});
-
-/** Adds a message to one chat of a session. */
-export const addMessage = authMutation({
+/**
+ * Posts the web's send-failure bubble (`annotationSend.ts`) into a chat: an
+ * assistant row whose text starts with `Error: `. Every other message goes
+ * through `chats.send`. Any other text is refused, so a repo member cannot
+ * forge an agent reply in a teammate's chat.
+ */
+export const postSendError = authMutation({
   args: {
     chatId: v.id("sessionChats"),
-    role: roleValidator,
     content: v.string(),
-    activityLog: v.optional(v.string()),
-    clientId: v.optional(v.string()),
-    attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
-    providerAccountId: v.optional(v.id("userProviderAccounts")),
-    model: v.optional(aiModelValidator),
-    reasoningLevel: v.optional(reasoningLevelValidator),
-    /** Set by MCP send_chat_message / send_agent_message. */
-    sentViaOrchestrator: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { chat, session } = await getSessionChatOrThrow(ctx.db, args.chatId);
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
+    if (!args.content.startsWith("Error: ")) {
+      throw new Error("Only user messages can be posted to this chat");
     }
-    const credential =
-      args.role === "user"
-        ? await resolveMessageCredential(
-            ctx.db,
-            args.providerAccountId ?? chat.providerAccountId,
-            session.createdBy ?? session.userId,
-          )
-        : undefined;
+    const { chat, session } = await getSessionChatWithAccess(
+      ctx.db,
+      args.chatId,
+      ctx.userId,
+    );
     await ctx.db.insert("messages", {
       parentId: chat._id,
-      role: args.role,
+      role: "assistant",
       content: args.content,
       timestamp: Date.now(),
-      activityLog: args.activityLog,
-      clientId: args.clientId,
       userId: ctx.userId,
-      attachmentStorageIds: args.attachmentStorageIds,
-      ...credential,
-      ...(args.role === "user"
-        ? {
-            model: args.model,
-            reasoningLevel: args.reasoningLevel,
-            sentViaOrchestrator: args.sentViaOrchestrator,
-          }
-        : {}),
     });
     const now = Date.now();
     await ctx.db.patch(chat._id, { updatedAt: now });
     await ctx.db.patch(session._id, { updatedAt: now });
-    if (args.role === "user") {
-      await touchUserActivity(
-        ctx,
-        { kind: "session", entityId: String(session._id) },
-        { source: "chat", userId: ctx.userId },
-      );
-    }
     return null;
   },
 });
@@ -399,6 +322,12 @@ export const update = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
+    const quickTask = await quickTaskOfSession(ctx, session);
+    if (quickTask) {
+      if (args.title !== undefined) await renameQuickTask(ctx, quickTask, args.title);
+      return null;
+    }
+    assertStandaloneSession(session, "be renamed");
     const updates: {
       title?: string;
       branchName?: string;
@@ -406,6 +335,9 @@ export const update = authMutation({
     if (args.title !== undefined) updates.title = args.title;
     if (args.branchName !== undefined) updates.branchName = args.branchName;
     await ctx.db.patch(args.id, updates);
+    if (args.title !== undefined) {
+      await syncSessionTaskTitle(ctx, session, args.title);
+    }
 
     if (args.title !== undefined && args.title !== session.title) {
       const primaryPr = await findPrimaryPullRequest(ctx.db, {
@@ -424,20 +356,6 @@ export const update = authMutation({
   },
 });
 
-/** Updates the summary bullet points on a session. */
-export const updateSummary = authMutation({
-  args: {
-    id: v.id("sessions"),
-    summary: v.array(v.string()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await getSessionWithAccess(ctx.db, args.id, ctx.userId);
-    await ctx.db.patch(args.id, { summary: args.summary });
-    return null;
-  },
-});
-
 /**
  * Archives a session: sandbox to cold storage, every open/draft PR it holds
  * closed (merged PRs are left alone), row flagged so the active list drops it.
@@ -450,7 +368,6 @@ export async function archiveSessionDoc(
   ctx: MutationCtx,
   session: Doc<"sessions">,
 ): Promise<void> {
-  // Archive the sandbox (stops it first, then moves to cold storage)
   if (session.sandboxId) {
     await ctx.scheduler.runAfter(0, internal.sandbox.archiveSandbox, {
       sandboxId: session.sandboxId,
@@ -459,16 +376,22 @@ export async function archiveSessionDoc(
   }
 
   await closeLivePullRequests(ctx, { kind: "session", sessionId: session._id });
-  await ctx.db.patch(session._id, {
-    archived: true,
-    status: "closed",
-    updatedAt: Date.now(),
-  });
-  await scheduleSessionSandboxGraceDelete(ctx, {
-    ...session,
-    archived: true,
-    status: "closed",
-  });
+  await ctx.db.patch(session._id, { status: "closed" });
+  await archiveSession(ctx, session);
+}
+
+/**
+ * The user-facing archive (`chats.archive`): stops the
+ * sandbox when one is up, then `archiveSessionDoc`. The caller has already
+ * checked access and that the session is standalone.
+ */
+export async function stopAndArchiveSession(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+): Promise<void> {
+  if (session.sandboxId) await requestSessionSandboxStop(ctx, session._id);
+  const fresh = await ctx.db.get(session._id);
+  if (fresh) await archiveSessionDoc(ctx, fresh);
 }
 
 /** Archives a session so it no longer appears in the active list.
@@ -478,12 +401,40 @@ export const archive = authMutation({
   args: { id: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const session = await getSessionOrThrow(ctx.db, args.id);
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
+    const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
+    const quickTask = await quickTaskOfSession(ctx, session);
+    if (quickTask) {
+      await archiveQuickTask(ctx, quickTask);
+      return null;
     }
+    assertStandaloneSession(session, "be archived on its own");
     await archiveSessionDoc(ctx, session);
     return null;
+  },
+});
+
+/**
+ * A task's or project's session and the chat it talks in (`getOwnedWithSeed`),
+ * created on first use. The owner's chat and sandbox panels call this before
+ * their first send or Start when `getOwnedWithSeed` is still null. Anyone
+ * with access to the owner may create it.
+ */
+export const ensureOwned = authMutation({
+  args: { owner: ownedSessionOwnerValidator },
+  returns: ownerChatRefValidator,
+  handler: async (ctx, args) => {
+    const entity = await loadOwnerEntityWithAccess(
+      ctx.db,
+      args.owner,
+      ctx.userId,
+    );
+    if (!entity) throw new Error(`${args.owner.kind} not found`);
+    const existing = await findWorkChat(ctx.db, entity);
+    if (existing) {
+      return { sessionId: existing.session._id, chatId: existing.chat._id };
+    }
+    const { session, chat } = await ensureOwnerChat(ctx, entity);
+    return { sessionId: session._id, chatId: chat._id };
   },
 });
 
@@ -493,17 +444,19 @@ export const unarchive = authMutation({
   args: { id: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const session = await getSessionOrThrow(ctx.db, args.id);
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
+    const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
+    const quickTask = await quickTaskOfSession(ctx, session);
+    if (quickTask) {
+      await restoreQuickTask(ctx, quickTask);
+      return null;
     }
+    assertStandaloneSession(session, "be unarchived on its own");
 
     await reopenArchivedPullRequests(ctx, {
       kind: "session",
       sessionId: args.id,
     });
-    await ctx.db.patch(args.id, { archived: false });
-    await cancelSessionSandboxGraceDelete(ctx, args.id);
+    await unarchiveSession(ctx, args.id, { touch: false });
     return null;
   },
 });
@@ -516,42 +469,11 @@ export const updatePlanContent = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const session = await getSessionOrThrow(ctx.db, args.id);
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
+    await getSessionWithAccess(ctx.db, args.id, ctx.userId);
     await ctx.db.patch(args.id, {
       planContent: args.planContent,
       updatedAt: Date.now(),
     });
-    return null;
-  },
-});
-
-/** Updates the content or activity log of the most recent message in a chat. */
-export const updateLastMessage = authMutation({
-  args: {
-    chatId: v.id("sessionChats"),
-    content: v.optional(v.string()),
-    activityLog: v.optional(v.string()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const { chat, session } = await getSessionChatOrThrow(ctx.db, args.chatId);
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
-    const last = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", chat._id))
-      .order("desc")
-      .first();
-    if (!last) return null;
-    const patch: { content?: string; activityLog?: string } = {};
-    if (args.content !== undefined) patch.content = args.content;
-    if (args.activityLog !== undefined) patch.activityLog = args.activityLog;
-    await ctx.db.patch(last._id, patch);
-    await ctx.db.patch(chat._id, { updatedAt: Date.now() });
     return null;
   },
 });

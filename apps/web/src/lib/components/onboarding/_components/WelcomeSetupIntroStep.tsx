@@ -12,7 +12,7 @@ export function WelcomeSetupIntroStep() {
         {PLATFORM_SECTIONS.map((section) => (
           <div
             key={section.label}
-            className="flex flex-col gap-2 rounded-surface bg-muted/40 p-3"
+            className="flex flex-col gap-2 rounded-surface bg-surface-secondary/40 p-3"
           >
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10">

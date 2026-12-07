@@ -1,10 +1,9 @@
-/**
- * Which message a finished turn's result belongs on, and which leftover bubbles
- * to drop.
- *
- * Generic over the message type so Convex docs pass straight in and tests can
- * use plain objects; only the fields the decision reads are named.
- */
+import { errorMessage } from "@vvedantb/server";
+import {
+  isDiskFullErrorText,
+  SANDBOX_DISK_FULL_ADVICE,
+} from "../_sandbox_runtime/sandboxFiles";
+
 type AssistantReply = {
   role: string;
   content: string;
@@ -12,6 +11,7 @@ type AssistantReply = {
   isSyntheticTurn?: boolean;
   finishedAt?: number;
   errorType?: string;
+  runId?: string;
 };
 
 export const PUBLISH_FAILURE_MARKER =
@@ -36,7 +36,7 @@ export function formatDelayedPublishFailureError(
   scope: PublishFailureScope,
   cause: unknown,
 ): string {
-  const detail = cause instanceof Error ? cause.message : String(cause);
+  const detail = errorMessage(cause);
   return `${PUBLISH_FAILURE_LEAD[scope]}, ${PUBLISH_FAILURE_MARKER}. The sandbox was preserved for recovery. ${detail}`;
 }
 
@@ -123,16 +123,18 @@ export function assistantReplyContent(args: {
   result: string | null;
   error: string | null;
 }): string {
-  return args.success
-    ? args.result || "I couldn't process your message."
-    : `Error: ${args.error || "Unknown error during execution."}`;
+  if (args.success) return args.result || "I couldn't process your message.";
+  const error = args.error || "Unknown error during execution.";
+  return isDiskFullErrorText(error)
+    ? `Error: Sandbox disk is full. ${SANDBOX_DISK_FULL_ADVICE}\n\n${error}`
+    : `Error: ${error}`;
 }
 
-/** An assistant bubble this turn owns — not an alert, not a synthetic turn. */
 function isOwnReply(message: AssistantReply): boolean {
   return (
     message.role === "assistant" &&
     message.isSystemAlert !== true &&
-    message.isSyntheticTurn !== true
+    message.isSyntheticTurn !== true &&
+    message.runId === undefined
   );
 }

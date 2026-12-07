@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { isViewableRecap, type api, type Id } from "@eva/backend";
@@ -9,7 +7,7 @@ import { PrRecapPanel } from "@/lib/components/sandbox/PrRecapPanel";
 import { usePrEdit } from "./usePrEdit";
 import { PrCheckRow } from "./_components/PrCheckRow";
 import { PrDescriptionEditor } from "./_components/PrDescriptionEditor";
-import { checksHeadline, countChecks } from "./_components/prMergeState";
+import { checksHeadline, countChecks } from "@eva/shared";
 import {
   MARKDOWN_CLASS,
   NOTICE_CLASS,
@@ -53,10 +51,6 @@ export function ReviewSummaryTab({
           overview={overview}
           onChanged={onChanged}
         />
-
-        {/* Open when there is a walkthrough to read, folded to its Generate
-            control when there is not. Keyed on that, so the default re-applies
-            once the recap query settles. */}
         <SummarySection
           key={`recap:${hasRecap}`}
           title="Recap"
@@ -100,12 +94,6 @@ export function ReviewSummaryTab({
     </div>
   );
 }
-
-/**
- * The description, rendered, with a pencil beside it. One piece of state holds
- * both halves of the editor: a string is the draft being written, `null` means
- * it is being read.
- */
 function SummaryDescription({
   repoId,
   overview,

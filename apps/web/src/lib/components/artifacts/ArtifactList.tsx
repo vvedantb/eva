@@ -1,5 +1,3 @@
-"use client";
-
 import type { FunctionReturnType } from "convex/server";
 import { type api } from "@eva/backend";
 import { IconLayoutDashboard } from "@tabler/icons-react";
@@ -19,10 +17,8 @@ export function ArtifactList({
 }: {
   artifacts: ArtifactRow[];
   emptyDescription: string;
-  showSource?: boolean;
-  /** Single column — the sandbox Artifacts pane is too narrow for the grid. */
+  showSource?: boolean | "task";
   compact?: boolean;
-  /** Open a row in place instead of navigating to the viewer. */
   onOpen?: (artifactId: string) => void;
 }) {
   if (artifacts.length === 0) {

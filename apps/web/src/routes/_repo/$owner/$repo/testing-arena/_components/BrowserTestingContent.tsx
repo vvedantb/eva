@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "@eva/backend";
+import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import {
   ActivityTasks,
@@ -30,7 +30,6 @@ type EvaluationReport = FunctionReturnType<
 type Scenario = FunctionReturnType<typeof api.arenaScenarios.listByDoc>[number];
 type ArenaDoc = NonNullable<FunctionReturnType<typeof api.docs.getByNumId>>;
 
-/** Selection key for the scenario editor; any other key is a report id. */
 const SCENARIOS_KEY = "scenarios";
 
 function runLabel(report: EvaluationReport) {
@@ -100,7 +99,7 @@ function BrowserReportCard({
       <div className="space-y-2">
         {results.map((result, index) => (
           <ListEnter key={result.scenarioId} index={index} fast>
-            <div className="rounded-surface bg-muted/40 px-3 py-2.5">
+            <div className="rounded-surface bg-surface-secondary/40 px-3 py-2.5">
               <div className="flex items-start gap-2">
                 {result.passed ? (
                   <IconCheck
@@ -203,7 +202,6 @@ export function BrowserTestingContent({
 }) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
-  // With no explicit pick: follow a live run, else open the scenario editor.
   const activeKey =
     selectedKey ??
     reports?.find((r) => r.status === "running")?._id ??

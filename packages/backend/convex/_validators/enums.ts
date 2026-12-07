@@ -1,23 +1,52 @@
 import { v, type Infer } from "convex/values";
 
-export const taskStatusValidator = v.union(
-  v.literal("draft"),
-  v.literal("todo"),
-  v.literal("in_progress"),
-  v.literal("code_review"),
-  v.literal("business_review"),
-  v.literal("done"),
-  v.literal("cancelled"),
-);
+/**
+ * A Convex union of string literals built from one tuple, so a runtime list
+ * (nuqs parsers, Zod enums, pickers) and its validator cannot drift.
+ */
+export function literalUnion<const Values extends readonly [string, ...string[]]>(
+  values: Values,
+) {
+  return v.union(...values.map((value) => v.literal<Values[number]>(value)));
+}
 
+/** Every task status, in the validator's order (draft first). */
+export const ALL_TASK_STATUSES = [
+  "draft",
+  "todo",
+  "in_progress",
+  "code_review",
+  "business_review",
+  "done",
+  "cancelled",
+] as const;
+export const taskStatusValidator = literalUnion(ALL_TASK_STATUSES);
+type TaskStatus = Infer<typeof taskStatusValidator>;
+
+/** Task statuses still in flight (not done, cancelled, or draft). */
+export const OPEN_TASK_STATUSES = [
+  "todo",
+  "in_progress",
+  "code_review",
+  "business_review",
+] as const satisfies readonly TaskStatus[];
+
+/** Every task status but draft: what task lists and pickers show. */
+export const NON_DRAFT_TASK_STATUSES = [
+  ...OPEN_TASK_STATUSES,
+  "done",
+  "cancelled",
+] as const satisfies readonly TaskStatus[];
+
+export const RUN_STATUSES = [
+  "queued",
+  "running",
+  "success",
+  "error",
+  "cancelled",
+] as const;
 export const runStatusValidator = v.union(
-  v.literal("queued"),
-  v.literal("running"),
-  v.literal("success"),
-  v.literal("error"),
-  // User-initiated cancellation. Distinct from "error" so cancelled runs are
-  // not flagged as failures (no red card border, neutral timeline badge).
-  v.literal("cancelled"),
+  ...RUN_STATUSES.map((status) => v.literal(status)),
 );
 
 export const logLevelValidator = v.union(
@@ -28,9 +57,6 @@ export const logLevelValidator = v.union(
 
 export const roleValidator = v.union(v.literal("user"), v.literal("assistant"));
 
-// What a reaction is attached to within a task. `comment` targets a
-// `taskComments` doc (targetId = commentId); `description` targets the task's
-// own description field (targetId = taskId).
 export const reactionTargetValidator = v.union(
   v.literal("comment"),
   v.literal("description"),
@@ -44,22 +70,26 @@ export const interactionModeValidator = v.union(
   v.literal("plan"),
 );
 
-export const sessionStatusValidator = v.union(
-  v.literal("active"),
-  v.literal("starting"),
-  v.literal("stopping"),
-  v.literal("closed"),
-);
+/** A chat's sandbox lifecycle: sessions, tasks and projects share it. */
+export const SANDBOX_STATUSES = [
+  "active",
+  "starting",
+  "stopping",
+  "closed",
+] as const;
+export const sessionStatusValidator = literalUnion(SANDBOX_STATUSES);
 
-export const phaseValidator = v.union(
-  v.literal("draft"),
-  v.literal("finalized"),
-  v.literal("in_progress"),
-  v.literal("business_review"),
-  v.literal("code_review"),
-  v.literal("completed"),
-  v.literal("cancelled"),
-);
+/** A project's phase, in workflow order. */
+export const PROJECT_PHASES = [
+  "draft",
+  "finalized",
+  "in_progress",
+  "business_review",
+  "code_review",
+  "completed",
+  "cancelled",
+] as const;
+export const phaseValidator = literalUnion(PROJECT_PHASES);
 
 export const indexingStatusValidator = v.union(
   v.literal("pending"),
@@ -74,26 +104,23 @@ export const prRecapStatusValidator = v.union(
   v.literal("error"),
 );
 
-export const chatLogEntryKindValidator = v.union(
-  v.literal("decision"),
-  v.literal("change"),
-  v.literal("research"),
-  v.literal("question"),
-  v.literal("note"),
-);
+export const CHAT_LOG_ENTRY_KINDS = [
+  "decision",
+  "change",
+  "research",
+  "question",
+  "note",
+] as const;
+export const chatLogEntryKindValidator = literalUnion(CHAT_LOG_ENTRY_KINDS);
 export type ChatLogEntryKind = Infer<typeof chatLogEntryKindValidator>;
 
-export const feedbackSentimentValidator = v.union(
-  v.literal("positive"),
-  v.literal("negative"),
-);
+export const FEEDBACK_SENTIMENTS = ["positive", "negative"] as const;
+export const feedbackSentimentValidator = literalUnion(FEEDBACK_SENTIMENTS);
 export type FeedbackSentiment = Infer<typeof feedbackSentimentValidator>;
 
 /** "user": thumbs on a turn. "agent": `submit_feedback` from the sandbox. */
-export const feedbackAuthorValidator = v.union(
-  v.literal("user"),
-  v.literal("agent"),
-);
+export const FEEDBACK_AUTHORS = ["user", "agent"] as const;
+export const feedbackAuthorValidator = literalUnion(FEEDBACK_AUTHORS);
 
 export const chatLogAuthorValidator = v.union(
   v.literal("agent"),
@@ -162,8 +189,6 @@ export const priorityValidator = v.union(
 );
 
 export const notificationTypeValidator = v.union(
-  v.literal("routine_complete"),
-  v.literal("export_ready"),
   v.literal("task_complete"),
   v.literal("task_assigned"),
   v.literal("status_changed"),
@@ -171,21 +196,23 @@ export const notificationTypeValidator = v.union(
   v.literal("changes_requested"),
   v.literal("comment_reply"),
   v.literal("mention"),
-  v.literal("run_completed"),
-  v.literal("run_failed"),
-  v.literal("rate_limit"),
   v.literal("system"),
-  // Inbox-only: session auto-archived because its GitHub PR closed or merged.
   v.literal("session_archived"),
-  // Eva routed a clarification to a teammate (answered in Manager Ave).
   v.literal("routed_question"),
+  v.literal("thread_reply"),
+  v.literal("thread_answer"),
 );
 
-export const routedSourceKindValidator = v.union(
-  v.literal("session"),
-  v.literal("task"),
-  v.literal("project"),
+/** The chat surfaces: a session, a quick task or a project. */
+export const CHAT_ENTITY_KINDS = ["session", "task", "project"] as const;
+/** The chat surface a sandbox MCP token or activity row names. */
+export const chatEntityKindValidator = v.union(
+  ...CHAT_ENTITY_KINDS.map((kind) => v.literal(kind)),
 );
+export type ChatEntityKind = Infer<typeof chatEntityKindValidator>;
+
+/** The chat a routed question came from. */
+export const routedSourceKindValidator = chatEntityKindValidator;
 
 export const routedThreadStatusValidator = v.union(
   v.literal("open"),
@@ -217,6 +244,14 @@ export const roleUserValidator = v.union(
   v.literal("dev"),
   v.literal("designer"),
 );
+export type RoleUser = Infer<typeof roleUserValidator>;
+
+/**
+ * Where a task came from, when that changes how it shows or runs. Absent: a
+ * person or an agent made it. `feedback`: stored on project tasks filed with
+ * the old Feedback form; nothing writes it now. Add new origins to this union.
+ */
+export const taskOriginValidator = v.union(v.literal("feedback"));
 
 export const snapshotScheduleValidator = v.string();
 
@@ -231,15 +266,10 @@ export const snapshotBuildTriggerValidator = v.union(
   v.literal("manual"),
 );
 
-// "base" = base Image only (app has no Stop Commands). "seeded" = app boots and
-// seeds its DB before capture (app has Stop Commands). A forceImageRebuild that
-// also seeds is still "seeded" — the base rebuild is an implementation detail.
 export const snapshotBuildKindValidator = v.union(
   v.literal("base"),
   v.literal("seeded"),
 );
-
-export const sandboxProviderKindValidator = v.literal("vercel");
 
 export const teamMemberRoleValidator = v.union(
   v.literal("owner"),
@@ -251,7 +281,6 @@ export const runModeValidator = v.union(
   v.literal("resolve_conflicts"),
 );
 
-export const activityLogTypeValidator = v.literal("run");
 
 export const webhookEventStatusValidator = v.union(
   v.literal("pending"),
@@ -288,6 +317,11 @@ export const accentColorValidator = v.union(
   v.literal("olive"),
 );
 
+/** The monochrome accent a user has before picking one. */
+export const DEFAULT_ACCENT_COLOR = "zinc" satisfies Infer<
+  typeof accentColorValidator
+>;
+
 export const radiusValidator = v.union(
   v.literal("none"),
   v.literal("sm"),
@@ -321,27 +355,17 @@ export const letterSpacingValidator = v.union(
   v.literal("wider"),
 );
 
-export const taskSandboxStatusValidator = v.union(
-  v.literal("starting"),
-  v.literal("active"),
-  v.literal("stopping"),
-  v.literal("closed"),
-);
 
+export const FINDING_SEVERITIES = [
+  "low",
+  "medium",
+  "high",
+  "critical",
+] as const;
 export const findingSeverityValidator = v.union(
-  v.literal("low"),
-  v.literal("medium"),
-  v.literal("high"),
-  v.literal("critical"),
+  ...FINDING_SEVERITIES.map((severity) => v.literal(severity)),
 );
-
-export const taskSandboxEventValidator = v.union(
-  v.literal("started"),
-  v.literal("reconnected"),
-  v.literal("stopped"),
-  v.literal("stop_failed"),
-  v.literal("failed"),
-);
+export type FindingSeverity = Infer<typeof findingSeverityValidator>;
 
 export const taskActivityFieldValidator = v.union(
   v.literal("status"),
@@ -353,8 +377,6 @@ export const taskActivityFieldValidator = v.union(
   v.literal("tags"),
   v.literal("model"),
   v.literal("baseBranch"),
-  // GitHub PR merged/closed event. newValue is "merged" or "closed"; the
-  // resulting task status (done/cancelled) is implied and rendered client-side.
   v.literal("pr"),
 );
 
@@ -416,3 +438,20 @@ export const notificationUrgencyValidator = v.union(
   v.literal("normal"),
   v.literal("high"),
 );
+
+/** A person's notification channels. Sparse: a missing key is the default. */
+export const notificationPrefsValidator = v.object({
+  email: v.optional(v.boolean()),
+  push: v.optional(v.boolean()),
+  productUpdates: v.optional(v.boolean()),
+});
+
+/**
+ * Artifact state scope (`window.cowork.state`). "user" is private to the
+ * viewer; "shared" is one copy for the artifact's bound team.
+ */
+export const ARTIFACT_STATE_SCOPES = ["user", "shared"] as const;
+export const artifactStateScopeValidator = v.union(
+  ...ARTIFACT_STATE_SCOPES.map((scope) => v.literal(scope)),
+);
+export type ArtifactStateScope = Infer<typeof artifactStateScopeValidator>;

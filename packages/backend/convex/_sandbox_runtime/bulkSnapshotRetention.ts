@@ -12,6 +12,7 @@ import {
   KEEP_LAST_SNAPSHOTS,
   SNAPSHOT_TTL_MS,
 } from "../_sandbox/vercelSnapshotOptions";
+import { errorMessage } from "@vvedantb/server";
 
 function snapshotStillExpiring(expiresAt: number | null | undefined): boolean {
   if (expiresAt === null || expiresAt === undefined) return false;
@@ -57,7 +58,6 @@ export const inspectSnapshotRetention = internalAction({
   args: {
     limit: v.optional(v.number()),
     applyUpdate: v.optional(v.boolean()),
-    /** Also Snapshot.get each deleted tombstone and log sizeBytes (billing signal). */
     probeTombstones: v.optional(v.boolean()),
   },
   returns: v.object({
@@ -126,11 +126,10 @@ export const inspectSnapshotRetention = internalAction({
     }> = [];
 
     let cursor: string | undefined;
-    let phase: "sessions" | "projects" | "agentTasks" | undefined;
     while (samples.length < limit) {
       const page = await ctx.runQuery(
         internal.sandboxCleanup.listLiveSandboxCandidates,
-        { cursor, phase },
+        { cursor },
       );
       for (const candidate of page.candidates) {
         if (samples.length >= limit) break;
@@ -226,7 +225,7 @@ export const inspectSnapshotRetention = internalAction({
               } catch (err) {
                 tombstoneGets.push({
                   id: snap.id,
-                  status: `get-failed:${err instanceof Error ? err.message : String(err)}`,
+                  status: `get-failed:${errorMessage(err)}`,
                   sizeBytes: -1,
                   expiresAt: null,
                 });
@@ -277,23 +276,19 @@ export const inspectSnapshotRetention = internalAction({
             snapshots: [],
             tombstoneGets: [],
             anyStillExpiring: false,
-            error: err instanceof Error ? err.message : String(err),
+            error: errorMessage(err),
           });
         }
       }
-      if (page.isDone || page.nextPhase === null) break;
-      cursor =
-        page.nextPhase === page.phase
-          ? (page.continueCursor ?? undefined)
-          : undefined;
-      phase = page.nextPhase;
+      if (page.isDone || page.continueCursor === null) break;
+      cursor = page.continueCursor;
     }
     return { samples };
   },
 });
 
 type Candidate = {
-  kind: "session" | "project" | "agentTask";
+  kind: "session";
   entityId: string;
   sandboxId: string;
   repoId: Id<"githubRepos">;
@@ -320,13 +315,6 @@ type CandidateResult =
 export const bulkUpdateSnapshotRetention = internalAction({
   args: {
     cursor: v.optional(v.string()),
-    phase: v.optional(
-      v.union(
-        v.literal("sessions"),
-        v.literal("projects"),
-        v.literal("agentTasks"),
-      ),
-    ),
     cycleIfNeeded: v.optional(v.boolean()),
     cleared: v.optional(v.number()),
     stillExpiring: v.optional(v.number()),
@@ -349,10 +337,7 @@ export const bulkUpdateSnapshotRetention = internalAction({
 
     const page = await ctx.runQuery(
       internal.sandboxCleanup.listLiveSandboxCandidates,
-      {
-        cursor: args.cursor,
-        phase: args.phase,
-      },
+      { cursor: args.cursor },
     );
 
     const processOne = async (
@@ -372,7 +357,7 @@ export const bulkUpdateSnapshotRetention = internalAction({
           await handle.refresh();
         } catch (refreshErr) {
           console.log(
-            `[bulkUpdateSnapshotRetention] skip gone ${candidate.kind}=${candidate.entityId} sandbox=${candidate.sandboxId}: ${refreshErr instanceof Error ? refreshErr.message : String(refreshErr)}`,
+            `[bulkUpdateSnapshotRetention] skip gone ${candidate.kind}=${candidate.entityId} sandbox=${candidate.sandboxId}: ${errorMessage(refreshErr)}`,
           );
           return { outcome: "skipped" };
         }
@@ -397,8 +382,6 @@ export const bulkUpdateSnapshotRetention = internalAction({
           name: vercel.name,
         });
         for await (const meta of listed) {
-          // keep-last soft-deletes leave tombstones in list() with the old
-          // expiresAt — only live snaps matter for retention.
           if (String(meta.status) !== "created") continue;
           const expiresAt =
             "expiresAt" in meta && typeof meta.expiresAt === "number"
@@ -424,8 +407,6 @@ export const bulkUpdateSnapshotRetention = internalAction({
           return { outcome: "stillExpiring", cycled: false };
         }
 
-        // Mint a fresh snapshot under the new policy; keep-last-1 evicts old.
-        // No Docker / exec probe — we only need a successful start+stop.
         await ensureSandboxRunning(handle, {
           timeoutSeconds: 120,
           resumeAfterStop: true,
@@ -439,7 +420,7 @@ export const bulkUpdateSnapshotRetention = internalAction({
         return { outcome: "stillExpiring", cycled: true };
       } catch (err) {
         console.warn(
-          `[bulkUpdateSnapshotRetention] failed ${candidate.kind}=${candidate.entityId} sandbox=${candidate.sandboxId}: ${err instanceof Error ? err.message : String(err)}`,
+          `[bulkUpdateSnapshotRetention] failed ${candidate.kind}=${candidate.entityId} sandbox=${candidate.sandboxId}: ${errorMessage(err)}`,
         );
         return { outcome: "skipped" };
       }
@@ -457,16 +438,12 @@ export const bulkUpdateSnapshotRetention = internalAction({
       }
     }
 
-    if (!page.isDone && page.nextPhase !== null) {
+    if (!page.isDone && page.continueCursor !== null) {
       await ctx.scheduler.runAfter(
         0,
         internal.sandbox.bulkUpdateSnapshotRetention,
         {
-          cursor:
-            page.nextPhase === page.phase
-              ? (page.continueCursor ?? undefined)
-              : undefined,
-          phase: page.nextPhase,
+          cursor: page.continueCursor,
           cycleIfNeeded,
           cleared,
           stillExpiring,
@@ -563,7 +540,7 @@ export const purgeDeletedSnapshotTombstones = internalAction({
             } catch (err) {
               console.warn(
                 `[purgeDeletedSnapshotTombstones] failed snapshotId=${snapshotId}: ${
-                  err instanceof Error ? err.message : String(err)
+                  errorMessage(err)
                 }`,
               );
               return "failed" as const;
@@ -581,7 +558,7 @@ export const purgeDeletedSnapshotTombstones = internalAction({
     } catch (err) {
       console.warn(
         `[purgeDeletedSnapshotTombstones] skip repo=${repoId}: ${
-          err instanceof Error ? err.message : String(err)
+          errorMessage(err)
         }`,
       );
     }
@@ -626,9 +603,6 @@ export const inspectSnapshotsByIds = internalAction({
   handler: async (ctx, args) => {
     const tryDelete = args.tryDelete === true;
     const now = Date.now();
-    // Group seeded snapshots (repoGroups.seededSnapshotName) are not any live
-    // sandbox's currentSnapshotId, so the `protectedBy` check below would
-    // otherwise wave a manual tryDelete straight through one.
     const groupSnapshotIds = new Set(
       await ctx.runQuery(internal.repoGroups.listAllGroupSnapshotNames, {}),
     );
@@ -664,7 +638,7 @@ export const inspectSnapshotsByIds = internalAction({
       } catch (err) {
         console.warn(
           `[inspectSnapshotsByIds] skip repo=${repoId}: ${
-            err instanceof Error ? err.message : String(err)
+            errorMessage(err)
           }`,
         );
         continue;
@@ -689,7 +663,7 @@ export const inspectSnapshotsByIds = internalAction({
       } catch (err) {
         console.warn(
           `[inspectSnapshotsByIds] Sandbox.list failed project=${credentials.projectId}: ${
-            err instanceof Error ? err.message : String(err)
+            errorMessage(err)
           }`,
         );
       }
@@ -733,7 +707,7 @@ export const inspectSnapshotsByIds = internalAction({
                 row.deleted = true;
               } catch (delErr) {
                 row.error =
-                  delErr instanceof Error ? delErr.message : String(delErr);
+                  errorMessage(delErr);
               }
             }
           } else if (tryDelete && String(snap.status) !== "created") {
@@ -743,7 +717,6 @@ export const inspectSnapshotsByIds = internalAction({
           remaining.delete(snapshotId);
           console.log(`[inspectSnapshotsByIds] ${JSON.stringify(row)}`);
         } catch {
-          // wrong project — keep searching
         }
       }
     }

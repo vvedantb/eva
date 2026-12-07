@@ -1,0 +1,241 @@
+import type { Doc } from "@eva/backend";
+
+type TaskStatus = Doc<"agentTasks">["status"];
+type PrState = NonNullable<Doc<"agentTasks">["prState"]>;
+
+/** What the stage rule reads of a task. */
+export interface TaskStageFacts {
+  status: TaskStatus;
+  prState?: PrState;
+}
+
+/** One child task, as the status and scheduling rules read it. */
+export interface ProjectTaskFacts extends TaskStageFacts {
+  id: string;
+  taskNumber?: number;
+  approved: boolean;
+  withCoordinator?: boolean;
+  halted?: "failed" | "cancelled";
+  usageLimited: boolean;
+  runPending: boolean;
+  coordinatorRetries?: number;
+  openAsk?: "coordinator" | "person";
+}
+
+/** Where a task stands for the people who read the project. */
+export type ProjectTaskStage =
+  | "launched"
+  | "in_review"
+  | "in_progress"
+  | "todo"
+  | "cancelled";
+
+/** Where the project as a whole stands. */
+export type ProjectStage = "done" | "in_progress" | "todo";
+
+/** Why a task waits for a person. */
+export type NeedsYouReason =
+  | "usage_limit"
+  | "failed"
+  | "stopped"
+  | "pr_closed"
+  | "review"
+  | "question";
+
+/**
+ * A task's stage. `done` is launched only once its PR merged (or when it has
+ * no PR); a done task with a PR still open or closed is in review.
+ */
+export function projectTaskStage(task: TaskStageFacts): ProjectTaskStage {
+  switch (task.status) {
+    case "done":
+      return task.prState === undefined || task.prState === "merged"
+        ? "launched"
+        : "in_review";
+    case "code_review":
+    case "business_review":
+      return "in_review";
+    case "in_progress":
+      return "in_progress";
+    case "cancelled":
+      return "cancelled";
+    case "todo":
+    case "draft":
+      return "todo";
+  }
+}
+
+/**
+ * The coordinator may restart a failed task this many times (decision 17).
+ * After that a failure waits for a person.
+ */
+export const MAX_COORDINATOR_RETRIES = 1;
+
+/**
+ * Why the task waits for a person, or undefined when it does not. A first
+ * failure is the coordinator's to handle (it may retry once); only a failure
+ * after that retry needs a person. An open ask needs a person only once the
+ * coordinator passed on it. An open PR needs review only once the task's
+ * agent stopped (`runPending` false): while it runs it may still fix or merge.
+ */
+export function projectTaskNeedsYou(
+  task: ProjectTaskFacts,
+): NeedsYouReason | undefined {
+  if (task.status === "cancelled") return undefined;
+  if (task.usageLimited) return "usage_limit";
+  if (task.openAsk === "person") return "question";
+  if (task.halted === "failed") {
+    return (task.coordinatorRetries ?? 0) >= MAX_COORDINATOR_RETRIES
+      ? "failed"
+      : undefined;
+  }
+  if (task.halted === "cancelled") return "stopped";
+  if (task.prState === "closed") return "pr_closed";
+  if (task.status === "todo" || task.status === "draft") return undefined;
+  return projectTaskStage(task) === "in_review" &&
+    task.prState === "open" &&
+    !task.runPending
+    ? "review"
+    : undefined;
+}
+
+/**
+ * True while the task waits for its coordinator: it asked a question and
+ * stopped its turn. It stays `in_progress` and keeps its parallel slot.
+ */
+export function projectTaskWaitsForCoordinator(task: ProjectTaskFacts): boolean {
+  return task.status !== "cancelled" && task.openAsk === "coordinator";
+}
+
+/**
+ * How a project's child task shows in its task list, by who must act: the
+ * agent or the coordinator (`working`), a person (`blocked`, shown as "Needs
+ * you"), nobody yet (`idle`: waiting for a free slot or with the
+ * coordinator), or no one any more (`archived`).
+ * The project itself keeps its stages (`projectStatus`), and counts its
+ * tasks by these statuses.
+ */
+export type ProjectTaskDisplayStatus =
+  | "working"
+  | "blocked"
+  | "idle"
+  | "archived";
+
+/**
+ * A child task's display status. Archived: launched or cancelled. Blocked
+ * (shown as "Needs you"): exactly when `projectTaskNeedsYou` gives a reason,
+ * so the group and the row's line always agree. Working: in progress, or in
+ * review with its agent running, including a task that waits for its
+ * coordinator (an open ask to Eva, or a first failure Eva may retry), as that
+ * is Eva's work, not yours. Idle: a todo task nothing holds back, one handed
+ * to the coordinator that it has not placed yet, or one in review with its
+ * agent stopped and no open PR (a draft, a merged PR, or none): Eva acts
+ * next, not a person.
+ */
+export function projectTaskDisplayStatus(
+  task: ProjectTaskFacts,
+): ProjectTaskDisplayStatus {
+  const stage = projectTaskStage(task);
+  if (stage === "launched" || stage === "cancelled") return "archived";
+  if (projectTaskNeedsYou(task) !== undefined) return "blocked";
+  if (stage === "in_review") return task.runPending ? "working" : "idle";
+  return stage === "in_progress" ? "working" : "idle";
+}
+
+/**
+ * The look a project stage or a child task's display status takes, on the web
+ * and the phone. Data only, as `notificationAppearance`: each app maps a tone
+ * to its own icon and colours. Todo, in_progress, done and cancelled are the
+ * quick-task status looks; warning is "Needs you".
+ */
+export type ProjectTone = "todo" | "in_progress" | "done" | "cancelled" | "warning";
+
+/** A stage's tone: each stage looks as the quick-task status of its name. */
+export const PROJECT_STAGE_TONE: Record<ProjectStage, ProjectTone> = {
+  todo: "todo",
+  in_progress: "in_progress",
+  done: "done",
+};
+
+/** Working looks as In Progress, Needs you as the warning, Idle as To Do, Archived as Cancelled. */
+export const PROJECT_TASK_DISPLAY_STATUS_TONE: Record<ProjectTaskDisplayStatus, ProjectTone> = {
+  working: "in_progress",
+  blocked: "warning",
+  idle: "todo",
+  archived: "cancelled",
+};
+
+export interface ProjectStatus {
+  stage: ProjectStage;
+  counts: Record<ProjectTaskDisplayStatus, number>;
+  needsYou: Array<{ id: string; reason: NeedsYouReason }>;
+}
+
+/**
+ * Whether an agent works on the project now: a child task's run is open or
+ * queued (`runPending`), or the coordinator chat has a turn open. A task can
+ * sit in In Progress with nothing running, so this is not the working count.
+ */
+export function projectRunning(
+  tasks: readonly Pick<ProjectTaskFacts, "runPending">[],
+  coordinatorBusy: boolean,
+): boolean {
+  return coordinatorBusy || tasks.some((task) => task.runPending);
+}
+
+/**
+ * The project's stage, its task counts by display status, and the tasks that
+ * wait for a person. Done: at least one task, and every task is launched or
+ * cancelled. To Do: no task has started (every task is still todo, or there
+ * are none). In Progress: anything else.
+ */
+export function projectStatus(
+  tasks: readonly ProjectTaskFacts[],
+): ProjectStatus {
+  const counts: Record<ProjectTaskDisplayStatus, number> = {
+    working: 0,
+    blocked: 0,
+    idle: 0,
+    archived: 0,
+  };
+  const needsYou: ProjectStatus["needsYou"] = [];
+  let finished = 0;
+  let notStarted = 0;
+  for (const task of tasks) {
+    counts[projectTaskDisplayStatus(task)] += 1;
+    const stage = projectTaskStage(task);
+    if (stage === "launched" || stage === "cancelled") finished += 1;
+    if (stage === "todo") notStarted += 1;
+    const reason = projectTaskNeedsYou(task);
+    if (reason !== undefined) needsYou.push({ id: task.id, reason });
+  }
+  const stage: ProjectStage =
+    notStarted === tasks.length
+      ? "todo"
+      : finished === tasks.length
+        ? "done"
+        : "in_progress";
+  return { stage, counts, needsYou };
+}
+
+/**
+ * The tasks the scheduler starts now, in `taskNumber` order: every approved
+ * `todo` task with no run pending and not halted, except the ones handed to
+ * the coordinator (it starts those itself). No cap on how many run at
+ * once (add one only when usage shows a need). Nothing starts while the
+ * project's account is at its usage limit.
+ */
+export function tasksToStart(tasks: readonly ProjectTaskFacts[]): string[] {
+  if (tasks.some((task) => task.usageLimited)) return [];
+  return tasks
+    .filter(
+      (task) =>
+        task.status === "todo" &&
+        task.approved &&
+        task.withCoordinator !== true &&
+        task.halted === undefined &&
+        !task.runPending,
+    )
+    .sort((a, b) => (a.taskNumber ?? 0) - (b.taskNumber ?? 0))
+    .map((task) => task.id);
+}

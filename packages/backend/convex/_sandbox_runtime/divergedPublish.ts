@@ -1,3 +1,5 @@
+import { EVA_BRANCH_PREFIX } from "../_git/branchNames";
+
 /**
  * When local and origin/<branch> have both moved, Eva merges the remote tip
  * rather than rebasing (rebasing a merged-in base replays hundreds of
@@ -29,7 +31,7 @@ export function parseGitNameOnlyList(output: string): string[] {
  * rule guards the user-confirmed session force-push (`_sessions/sandbox.ts`).
  */
 export function isEvaOwnedBranch(branchName: string): boolean {
-  return branchName.startsWith("eva/");
+  return branchName.startsWith(EVA_BRANCH_PREFIX);
 }
 
 /**
@@ -69,11 +71,6 @@ export function rewrittenBranchIsOwnHistory(
   return tip.length > 0 && localBranchReflogShas.includes(tip);
 }
 
-/**
- * The message and its detector live together: the web app offers a one-click
- * force-push recovery for exactly this refusal, so the wording and the
- * `publishErrorNeedsForcePush` check must never drift apart.
- */
 const REWRITTEN_BRANCH_MARKER = "into a rewritten local branch";
 
 /**

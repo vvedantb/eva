@@ -1,21 +1,21 @@
 import { createContext, useContext } from "react";
+import type { Doc } from "@eva/backend";
+import type { ThemeAppearance } from "@eva/shared";
+
+export type { ThemeAppearance };
 
 /** User preference. Every mode, System included, is persisted to Convex. */
-export type ThemeMode = "light" | "neutral" | "dark" | "system";
-
-/** Resolved appearance applied to the DOM (`dark neutral` for Neutral). */
-export type ThemeAppearance = "light" | "neutral" | "dark";
+export type ThemeMode = NonNullable<Doc<"users">["theme"]>;
 
 /** Third-party APIs (Sonner, diffs) only know light/dark — Neutral maps to dark. */
 export type ResolvedTheme = "light" | "dark";
 
 export interface ThemeModeContextValue {
   theme: ThemeMode;
-  /** DOM appearance after resolving System. */
   appearance: ThemeAppearance;
-  /** light/dark for libraries; Neutral → dark. */
   resolvedTheme: ResolvedTheme;
   setTheme: (theme: ThemeMode) => void;
+  setPreviewTheme: (theme: ThemeMode | null) => void;
 }
 
 export const ThemeModeContext = createContext<ThemeModeContextValue>({
@@ -23,6 +23,7 @@ export const ThemeModeContext = createContext<ThemeModeContextValue>({
   appearance: "light",
   resolvedTheme: "light",
   setTheme: () => {},
+  setPreviewTheme: () => {},
 });
 
 export function useThemeMode(): ThemeModeContextValue {

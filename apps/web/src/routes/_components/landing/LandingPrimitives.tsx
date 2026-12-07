@@ -1,10 +1,6 @@
-﻿"use client";
-
 import type { ReactNode } from "react";
 import { m, type Variants } from "motion/react";
-import { cn } from "@eva/ui";
-import { LANDING_HERO } from "./landingContent";
-import { motionEase } from "@vvedantb/ui";
+import { cn, motionEase } from "@vvedantb/ui";
 
 /**
  * Tone-only card used by every grid on the page. Hierarchy comes from the
@@ -121,52 +117,5 @@ export function LandingSectionHeading({
         {intro}
       </p>
     </div>
-  );
-}
-
-/**
- * The hero headline, shared by both landing pages. The second half fades from
- * the foreground towards the muted tone, so the line reads as one statement
- * with a stressed ending rather than two flat lines.
- */
-export function LandingHeadline({ className }: { className?: string }) {
-  return (
-    <h1
-      className={cn(
-        "landing-display text-balance text-5xl font-semibold leading-[0.98] text-foreground sm:text-6xl lg:text-7xl",
-        className,
-      )}
-    >
-      {LANDING_HERO.headlineLead}{" "}
-      <span className="landing-headline-tail">{LANDING_HERO.headlineTail}</span>
-    </h1>
-  );
-}
-
-/**
- * Capabilities as one quiet mono line rather than a row of pills. Every item
- * carries its own dot, so a wrapped line never starts with a stray separator.
- */
-export function LandingCapabilityLine({
-  items,
-  className,
-}: {
-  items: readonly string[];
-  className?: string;
-}) {
-  return (
-    <ul
-      className={cn(
-        "flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-xs text-muted-foreground",
-        className,
-      )}
-    >
-      {items.map((item) => (
-        <li key={item} className="flex items-center gap-2">
-          <span aria-hidden className="size-1 rounded-full bg-primary/50" />
-          {item}
-        </li>
-      ))}
-    </ul>
   );
 }

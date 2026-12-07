@@ -6,10 +6,22 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
-import { authQuery, authMutation } from "./functions";
+import {
+  authQuery,
+  authMutation,
+  getTeamMembership,
+  hasTeamAccess,
+  requireTeamOwner,
+} from "./functions";
 import { teamFields } from "./_validators/tableFields";
+import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
+import {
+  LIST_LIMIT,
+  pagedReader,
+  readAllPages,
+  READ_PAGE_SIZE,
+} from "./_shared/readLimits";
 
-/** Team doc fields plus resolved media URLs and membership role for list/get. */
 const teamWithLogoValidator = v.object({
   _id: v.id("teams"),
   _creationTime: v.number(),
@@ -20,7 +32,6 @@ const teamWithLogoValidator = v.object({
   userRole: v.union(v.literal("owner"), v.literal("member")),
 });
 
-/** Computes a team's display name, deriving personal-team labels from the current user or owner. */
 async function resolveDisplayName(
   ctx: QueryCtx,
   team: Doc<"teams">,
@@ -33,7 +44,6 @@ async function resolveDisplayName(
   return `${ownerName}'s Team`;
 }
 
-/** Resolves logo/background storage ids to public URLs for UI rendering. */
 async function attachTeamMediaUrls(
   ctx: QueryCtx | MutationCtx,
   team: Doc<"teams">,
@@ -47,19 +57,14 @@ async function attachTeamMediaUrls(
   return { logoUrl, backgroundUrl };
 }
 
-/** Throws unless the user is a member of the team (any role). */
 async function assertTeamMember(
   db: GenericDatabaseReader<DataModel>,
   teamId: Id<"teams">,
   userId: Id<"users">,
 ): Promise<void> {
-  const membership = await db
-    .query("teamMembers")
-    .withIndex("by_team_and_user", (q) =>
-      q.eq("teamId", teamId).eq("userId", userId),
-    )
-    .first();
-  if (!membership) throw new Error("Not authorized");
+  if (!(await hasTeamAccess(db, teamId, userId))) {
+    throw new Error("Not authorized");
+  }
 }
 
 /** Gets the user's personal team, creating one (with owner membership) if it doesn't exist. */
@@ -67,10 +72,12 @@ export const getOrCreatePersonal = internalMutation({
   args: { userId: v.id("users") },
   returns: v.id("teams"),
   handler: async (ctx, args) => {
-    const teams = await ctx.db
-      .query("teams")
-      .withIndex("by_created_by", (q) => q.eq("createdBy", args.userId))
-      .collect();
+    const teams = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("teams")
+        .withIndex("by_created_by", (q) => q.eq("createdBy", args.userId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
 
     const personalTeam = teams.find((t) => t.isPersonal === true);
     if (personalTeam) {
@@ -131,7 +138,7 @@ export const list = authQuery({
     const memberships = await ctx.db
       .query("teamMembers")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .collect();
+      .take(LIST_LIMIT);
 
     const teams = await Promise.all(
       memberships.map(async (membership) => {
@@ -151,8 +158,6 @@ export const list = authQuery({
 
 /** Fetches a single team by ID, returning null if not found or user isn't a member. */
 export const get = authQuery({
-  // Accepts a raw string so client route params need no `as Id` cast;
-  // normalizeId returns null for anything that is not a valid teams id.
   args: { id: v.string() },
   returns: v.union(teamWithLogoValidator, v.null()),
   handler: async (ctx, args) => {
@@ -161,12 +166,7 @@ export const get = authQuery({
 
     const [team, membership] = await Promise.all([
       ctx.db.get(teamId),
-      ctx.db
-        .query("teamMembers")
-        .withIndex("by_team_and_user", (q) =>
-          q.eq("teamId", teamId).eq("userId", ctx.userId),
-        )
-        .first(),
+      getTeamMembership(ctx.db, teamId, ctx.userId),
     ]);
     if (!team || !membership) return null;
 
@@ -186,16 +186,12 @@ export const update = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const membership = await ctx.db
-      .query("teamMembers")
-      .withIndex("by_team_and_user", (q) =>
-        q.eq("teamId", args.id).eq("userId", ctx.userId),
-      )
-      .first();
-
-    if (!membership || membership.role !== "owner") {
-      throw new Error("Only team owners can update team settings");
-    }
+    await requireTeamOwner(
+      ctx.db,
+      args.id,
+      ctx.userId,
+      "Only team owners can update team settings",
+    );
 
     const updates: { name?: string } = {};
     if (args.name !== undefined) updates.name = args.name;
@@ -288,6 +284,7 @@ export const remove = authMutation({
   args: { id: v.id("teams") },
   returns: v.null(),
   handler: async (ctx, args) => {
+    await rejectSandboxCaller(ctx);
     const team = await ctx.db.get(args.id);
     if (!team) throw new Error("Team not found");
 
@@ -295,29 +292,29 @@ export const remove = authMutation({
       throw new Error("Cannot delete Personal team");
     }
 
-    const membership = await ctx.db
-      .query("teamMembers")
-      .withIndex("by_team_and_user", (q) =>
-        q.eq("teamId", args.id).eq("userId", ctx.userId),
-      )
-      .first();
+    await requireTeamOwner(
+      ctx.db,
+      args.id,
+      ctx.userId,
+      "Only team owners can delete the team",
+    );
 
-    if (!membership || membership.role !== "owner") {
-      throw new Error("Only team owners can delete the team");
-    }
-
-    const allMembers = await ctx.db
-      .query("teamMembers")
-      .withIndex("by_team", (q) => q.eq("teamId", args.id))
-      .collect();
+    const allMembers = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("teamMembers")
+        .withIndex("by_team", (q) => q.eq("teamId", args.id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const member of allMembers) {
       await ctx.db.delete(member._id);
     }
 
-    const teamRepos = await ctx.db
-      .query("githubRepos")
-      .withIndex("by_team", (q) => q.eq("teamId", args.id))
-      .collect();
+    const teamRepos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .withIndex("by_team", (q) => q.eq("teamId", args.id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const repo of teamRepos) {
       await ctx.db.patch(repo._id, { teamId: undefined });
     }

@@ -1,8 +1,10 @@
-"use client";
-
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@vvedantb/ui";
+import {
+  cn,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@vvedantb/ui";
 import {
   IconRocket,
   IconTag,
@@ -12,6 +14,7 @@ import {
 import { usePrMetaEdit } from "../usePrMetaEdit";
 import { PrMetaEditor, type PrMetaOption } from "./PrMetaEditor";
 import { PrPreviewList } from "./PrPreviewList";
+import { prReviewers } from "@eva/shared";
 import {
   reviewStateMeta,
   type PrLabel,
@@ -20,10 +23,6 @@ import {
 import { PrAvatar } from "./prReviewParts";
 import { SummaryMetaRow } from "./SummarySection";
 
-/**
- * A verdict rides the face that earned it rather than a row of its own: the
- * ring replaces the separator between overlapping avatars, so it costs no size.
- */
 const VERDICT_RING: Record<string, string> = {
   APPROVED: "ring-emerald-500",
   CHANGES_REQUESTED: "ring-destructive",
@@ -58,18 +57,7 @@ export function SummaryMetaRows({
       adornment: <LabelDot color={label.color} />,
     }),
   );
-  const reviewers = [
-    ...overview.reviews.map((review) => ({
-      login: review.authorLogin,
-      avatarUrl: review.authorAvatarUrl,
-      state: review.state,
-    })),
-    ...overview.requestedReviewers.map((reviewer) => ({
-      login: reviewer.login,
-      avatarUrl: reviewer.avatarUrl,
-      state: "REQUESTED",
-    })),
-  ];
+  const reviewers = prReviewers(overview);
 
   return (
     <section className="space-y-1 px-4 pt-3 pb-1">
@@ -110,7 +98,6 @@ export function SummaryMetaRows({
           )}
           <PrMetaEditor
             title="Reviewers"
-            // Only *requested* reviewers can be un-asked; GitHub rejects the rest.
             selected={overview.requestedReviewers.map((r) => r.login)}
             options={userOptions}
             loading={edit.loading}
@@ -174,8 +161,6 @@ export function SummaryMetaRows({
           />
         </span>
       </SummaryMetaRow>
-
-      {/* Only where something deploys: most repositories have no preview. */}
       {overview.previews.length === 0 ? null : (
         <SummaryMetaRow
           icon={<IconRocket size={13} aria-hidden />}
@@ -190,17 +175,13 @@ export function SummaryMetaRows({
 
 function LabelChip({ label }: { label: PrLabel }) {
   return (
-    <span className="inline-flex max-w-48 items-center gap-1.5 rounded-full bg-muted/60 px-2 py-0.5 text-xs">
+    <span className="inline-flex max-w-48 items-center gap-1.5 rounded-full bg-surface-secondary/60 px-2 py-0.5 text-xs">
       <LabelDot color={label.color} />
       <span className="truncate">{label.name}</span>
     </span>
   );
 }
 
-/**
- * Label colours come from GitHub as data, so they cannot be theme tokens; keeping
- * them to a dot is what keeps contrast safe in both themes.
- */
 function LabelDot({ color }: { color: string }) {
   return (
     <span

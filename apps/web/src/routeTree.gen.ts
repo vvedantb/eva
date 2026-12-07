@@ -13,23 +13,32 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as GlobalRouteImport } from './routes/_global'
 import { Route as RepoRouteImport } from './routes/_repo'
 import { Route as AgentCallbackRouteImport } from './routes/agent-callback'
-import { Route as PreviewAuthRouteImport } from './routes/preview-auth'
-import { Route as SlidesRouteImport } from './routes/slides'
 import { Route as GlobalAutomationsRouteImport } from './routes/_global/automations'
 import { Route as GlobalAveRouteImport } from './routes/_global/ave'
 import { Route as GlobalChangelogRouteImport } from './routes/_global/changelog'
+import { Route as GlobalDocsRouteImport } from './routes/_global/docs'
 import { Route as GlobalFeedbackRouteImport } from './routes/_global/feedback'
 import { Route as GlobalHomeRouteImport } from './routes/_global/home'
 import { Route as GlobalInboxRouteImport } from './routes/_global/inbox'
+import { Route as GlobalProjectsRouteImport } from './routes/_global/projects'
+import { Route as GlobalQuickTasksRouteImport } from './routes/_global/quick-tasks'
+import { Route as GlobalReviewsRouteImport } from './routes/_global/reviews'
 import { Route as GlobalSessionsRouteImport } from './routes/_global/sessions'
 import { Route as GlobalSettingsRouteRouteImport } from './routes/_global/settings/route'
+import { Route as GlobalStatsRouteImport } from './routes/_global/stats'
 import { Route as GlobalTestingRouteImport } from './routes/_global/testing'
+import { Route as GlobalTestingArenaRouteImport } from './routes/_global/testing-arena'
+import { Route as GlobalTodayRouteImport } from './routes/_global/today'
 import { Route as GlobalWhatsNewRouteImport } from './routes/_global/whats-new'
 import { Route as DevFeaturePreviewsRouteImport } from './routes/dev/feature-previews'
 import { Route as DevLandingDemosRouteImport } from './routes/dev/landing-demos'
+import { Route as DevPreviewParityRouteImport } from './routes/dev/preview-parity'
 import { Route as DevUiGalleryRouteImport } from './routes/dev/ui-gallery'
 import { Route as GlobalArtifactsIndexRouteImport } from './routes/_global/artifacts/index'
 import { Route as GlobalArtifactsArtifactIdRouteImport } from './routes/_global/artifacts/$artifactId'
+import { Route as GlobalProjectsBoardRouteImport } from './routes/_global/projects_.board'
+import { Route as GlobalProjectsTimelineRouteImport } from './routes/_global/projects_.timeline'
+import { Route as GlobalSessionsBoardRouteImport } from './routes/_global/sessions_.board'
 import { Route as GlobalSettingsIndexRouteImport } from './routes/_global/settings/index'
 import { Route as GlobalSettingsAccountsRouteImport } from './routes/_global/settings/accounts'
 import { Route as GlobalSettingsConnectionsRouteImport } from './routes/_global/settings/connections'
@@ -40,7 +49,6 @@ import { Route as GlobalSettingsPersonalisationRouteImport } from './routes/_glo
 import { Route as GlobalSettingsSandboxStatusRouteImport } from './routes/_global/settings/sandbox-status'
 import { Route as GlobalSettingsSandboxesRouteImport } from './routes/_global/settings/sandboxes'
 import { Route as GlobalSettingsShortcutsRouteImport } from './routes/_global/settings/shortcuts'
-import { Route as GlobalSettingsSyncRouteImport } from './routes/_global/settings/sync'
 import { Route as GlobalSettingsThemeRouteImport } from './routes/_global/settings/theme'
 import { Route as GlobalSetupIdRouteImport } from './routes/_global/setup/$id'
 import { Route as GlobalTeamsIndexRouteImport } from './routes/_global/teams/index'
@@ -62,7 +70,6 @@ import { Route as RepoOwnerRepoAutomationsIndexRouteImport } from './routes/_rep
 import { Route as RepoOwnerRepoAutomationsNumIdRouteRouteImport } from './routes/_repo/$owner/$repo/automations/$numId/route'
 import { Route as RepoOwnerRepoDocsIndexRouteImport } from './routes/_repo/$owner/$repo/docs/index'
 import { Route as RepoOwnerRepoDocsNumIdRouteRouteImport } from './routes/_repo/$owner/$repo/docs/$numId/route'
-import { Route as RepoOwnerRepoDraftsIndexRouteImport } from './routes/_repo/$owner/$repo/drafts/index'
 import { Route as RepoOwnerRepoProjectsIndexRouteImport } from './routes/_repo/$owner/$repo/projects/index'
 import { Route as RepoOwnerRepoProjectsNumIdRouteRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/route'
 import { Route as RepoOwnerRepoQuickTasksIndexRouteImport } from './routes/_repo/$owner/$repo/quick-tasks/index'
@@ -76,7 +83,6 @@ import { Route as RepoOwnerRepoSettingsAppRouteImport } from './routes/_repo/$ow
 import { Route as RepoOwnerRepoSettingsConfigRouteImport } from './routes/_repo/$owner/$repo/settings/config'
 import { Route as RepoOwnerRepoSettingsLogsRouteImport } from './routes/_repo/$owner/$repo/settings/logs'
 import { Route as RepoOwnerRepoSettingsMcpConfigRouteImport } from './routes/_repo/$owner/$repo/settings/mcp-config'
-import { Route as RepoOwnerRepoSettingsMonorepoRouteImport } from './routes/_repo/$owner/$repo/settings/monorepo'
 import { Route as RepoOwnerRepoSettingsPersonalisationRouteImport } from './routes/_repo/$owner/$repo/settings/personalisation'
 import { Route as RepoOwnerRepoSettingsSkillsRouteImport } from './routes/_repo/$owner/$repo/settings/skills'
 import { Route as RepoOwnerRepoSettingsSnapshotsRouteRouteImport } from './routes/_repo/$owner/$repo/settings/snapshots/route'
@@ -169,16 +175,6 @@ const AgentCallbackRoute = AgentCallbackRouteImport.update({
   path: '/agent-callback',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PreviewAuthRoute = PreviewAuthRouteImport.update({
-  id: '/preview-auth',
-  path: '/preview-auth',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SlidesRoute = SlidesRouteImport.update({
-  id: '/slides',
-  path: '/slides',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const GlobalAutomationsRoute = GlobalAutomationsRouteImport.update({
   id: '/automations',
   path: '/automations',
@@ -192,6 +188,11 @@ const GlobalAveRoute = GlobalAveRouteImport.update({
 const GlobalChangelogRoute = GlobalChangelogRouteImport.update({
   id: '/changelog',
   path: '/changelog',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalDocsRoute = GlobalDocsRouteImport.update({
+  id: '/docs',
+  path: '/docs',
   getParentRoute: () => GlobalRoute,
 } as any)
 const GlobalFeedbackRoute = GlobalFeedbackRouteImport.update({
@@ -209,6 +210,21 @@ const GlobalInboxRoute = GlobalInboxRouteImport.update({
   path: '/inbox',
   getParentRoute: () => GlobalRoute,
 } as any)
+const GlobalProjectsRoute = GlobalProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalQuickTasksRoute = GlobalQuickTasksRouteImport.update({
+  id: '/quick-tasks',
+  path: '/quick-tasks',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalReviewsRoute = GlobalReviewsRouteImport.update({
+  id: '/reviews',
+  path: '/reviews',
+  getParentRoute: () => GlobalRoute,
+} as any)
 const GlobalSessionsRoute = GlobalSessionsRouteImport.update({
   id: '/sessions',
   path: '/sessions',
@@ -219,9 +235,24 @@ const GlobalSettingsRouteRoute = GlobalSettingsRouteRouteImport.update({
   path: '/settings',
   getParentRoute: () => GlobalRoute,
 } as any)
+const GlobalStatsRoute = GlobalStatsRouteImport.update({
+  id: '/stats',
+  path: '/stats',
+  getParentRoute: () => GlobalRoute,
+} as any)
 const GlobalTestingRoute = GlobalTestingRouteImport.update({
   id: '/testing',
   path: '/testing',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalTestingArenaRoute = GlobalTestingArenaRouteImport.update({
+  id: '/testing-arena',
+  path: '/testing-arena',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalTodayRoute = GlobalTodayRouteImport.update({
+  id: '/today',
+  path: '/today',
   getParentRoute: () => GlobalRoute,
 } as any)
 const GlobalWhatsNewRoute = GlobalWhatsNewRouteImport.update({
@@ -237,6 +268,11 @@ const DevFeaturePreviewsRoute = DevFeaturePreviewsRouteImport.update({
 const DevLandingDemosRoute = DevLandingDemosRouteImport.update({
   id: '/dev/landing-demos',
   path: '/dev/landing-demos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevPreviewParityRoute = DevPreviewParityRouteImport.update({
+  id: '/dev/preview-parity',
+  path: '/dev/preview-parity',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevUiGalleryRoute = DevUiGalleryRouteImport.update({
@@ -255,6 +291,21 @@ const GlobalArtifactsArtifactIdRoute =
     path: '/artifacts/$artifactId',
     getParentRoute: () => GlobalRoute,
   } as any)
+const GlobalProjectsBoardRoute = GlobalProjectsBoardRouteImport.update({
+  id: '/projects_/board',
+  path: '/projects/board',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalProjectsTimelineRoute = GlobalProjectsTimelineRouteImport.update({
+  id: '/projects_/timeline',
+  path: '/projects/timeline',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalSessionsBoardRoute = GlobalSessionsBoardRouteImport.update({
+  id: '/sessions_/board',
+  path: '/sessions/board',
+  getParentRoute: () => GlobalRoute,
+} as any)
 const GlobalSettingsIndexRoute = GlobalSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -308,11 +359,6 @@ const GlobalSettingsSandboxesRoute = GlobalSettingsSandboxesRouteImport.update({
 const GlobalSettingsShortcutsRoute = GlobalSettingsShortcutsRouteImport.update({
   id: '/shortcuts',
   path: '/shortcuts',
-  getParentRoute: () => GlobalSettingsRouteRoute,
-} as any)
-const GlobalSettingsSyncRoute = GlobalSettingsSyncRouteImport.update({
-  id: '/sync',
-  path: '/sync',
   getParentRoute: () => GlobalSettingsRouteRoute,
 } as any)
 const GlobalSettingsThemeRoute = GlobalSettingsThemeRouteImport.update({
@@ -429,12 +475,6 @@ const RepoOwnerRepoDocsNumIdRouteRoute =
     path: '/docs/$numId',
     getParentRoute: () => RepoOwnerRepoRoute,
   } as any)
-const RepoOwnerRepoDraftsIndexRoute =
-  RepoOwnerRepoDraftsIndexRouteImport.update({
-    id: '/drafts/',
-    path: '/drafts/',
-    getParentRoute: () => RepoOwnerRepoRoute,
-  } as any)
 const RepoOwnerRepoProjectsIndexRoute =
   RepoOwnerRepoProjectsIndexRouteImport.update({
     id: '/projects/',
@@ -511,12 +551,6 @@ const RepoOwnerRepoSettingsMcpConfigRoute =
   RepoOwnerRepoSettingsMcpConfigRouteImport.update({
     id: '/mcp-config',
     path: '/mcp-config',
-    getParentRoute: () => RepoOwnerRepoSettingsRouteRoute,
-  } as any)
-const RepoOwnerRepoSettingsMonorepoRoute =
-  RepoOwnerRepoSettingsMonorepoRouteImport.update({
-    id: '/monorepo',
-    path: '/monorepo',
     getParentRoute: () => RepoOwnerRepoSettingsRouteRoute,
   } as any)
 const RepoOwnerRepoSettingsPersonalisationRoute =
@@ -965,23 +999,32 @@ const RepoOwnerRepoQuickTasksNumIdSandboxReviewDiffsDiffViewRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agent-callback': typeof AgentCallbackRoute
-  '/preview-auth': typeof PreviewAuthRoute
-  '/slides': typeof SlidesRoute
   '/settings': typeof GlobalSettingsRouteRouteWithChildren
   '/automations': typeof GlobalAutomationsRoute
   '/ave': typeof GlobalAveRoute
   '/changelog': typeof GlobalChangelogRoute
+  '/docs': typeof GlobalDocsRoute
   '/feedback': typeof GlobalFeedbackRoute
   '/home': typeof GlobalHomeRoute
   '/inbox': typeof GlobalInboxRoute
+  '/projects': typeof GlobalProjectsRoute
+  '/quick-tasks': typeof GlobalQuickTasksRoute
+  '/reviews': typeof GlobalReviewsRoute
   '/sessions': typeof GlobalSessionsRoute
+  '/stats': typeof GlobalStatsRoute
   '/testing': typeof GlobalTestingRoute
+  '/testing-arena': typeof GlobalTestingArenaRoute
+  '/today': typeof GlobalTodayRoute
   '/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
+  '/dev/preview-parity': typeof DevPreviewParityRoute
   '/dev/ui-gallery': typeof DevUiGalleryRoute
   '/teams/$teamId': typeof GlobalTeamsTeamIdRouteRouteWithChildren
   '/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
+  '/projects/board': typeof GlobalProjectsBoardRoute
+  '/projects/timeline': typeof GlobalProjectsTimelineRoute
+  '/sessions/board': typeof GlobalSessionsBoardRoute
   '/settings/accounts': typeof GlobalSettingsAccountsRoute
   '/settings/connections': typeof GlobalSettingsConnectionsRoute
   '/settings/experimental': typeof GlobalSettingsExperimentalRoute
@@ -991,7 +1034,6 @@ export interface FileRoutesByFullPath {
   '/settings/sandbox-status': typeof GlobalSettingsSandboxStatusRoute
   '/settings/sandboxes': typeof GlobalSettingsSandboxesRoute
   '/settings/shortcuts': typeof GlobalSettingsShortcutsRoute
-  '/settings/sync': typeof GlobalSettingsSyncRoute
   '/settings/theme': typeof GlobalSettingsThemeRoute
   '/setup/$id': typeof GlobalSetupIdRoute
   '/$owner/$repo': typeof RepoOwnerRepoRouteWithChildren
@@ -1022,14 +1064,12 @@ export interface FileRoutesByFullPath {
   '/$owner/$repo/settings/config': typeof RepoOwnerRepoSettingsConfigRoute
   '/$owner/$repo/settings/logs': typeof RepoOwnerRepoSettingsLogsRoute
   '/$owner/$repo/settings/mcp-config': typeof RepoOwnerRepoSettingsMcpConfigRoute
-  '/$owner/$repo/settings/monorepo': typeof RepoOwnerRepoSettingsMonorepoRoute
   '/$owner/$repo/settings/personalisation': typeof RepoOwnerRepoSettingsPersonalisationRoute
   '/$owner/$repo/settings/skills': typeof RepoOwnerRepoSettingsSkillsRoute
   '/$owner/$repo/settings/tabs': typeof RepoOwnerRepoSettingsTabsRoute
   '/$owner/$repo/settings/theme': typeof RepoOwnerRepoSettingsThemeRoute
   '/$owner/$repo/automations/': typeof RepoOwnerRepoAutomationsIndexRoute
   '/$owner/$repo/docs/': typeof RepoOwnerRepoDocsIndexRoute
-  '/$owner/$repo/drafts/': typeof RepoOwnerRepoDraftsIndexRoute
   '/$owner/$repo/projects/': typeof RepoOwnerRepoProjectsIndexRoute
   '/$owner/$repo/quick-tasks/': typeof RepoOwnerRepoQuickTasksIndexRoute
   '/$owner/$repo/reviews/': typeof RepoOwnerRepoReviewsIndexRoute
@@ -1106,21 +1146,30 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/agent-callback': typeof AgentCallbackRoute
-  '/preview-auth': typeof PreviewAuthRoute
-  '/slides': typeof SlidesRoute
   '/automations': typeof GlobalAutomationsRoute
   '/ave': typeof GlobalAveRoute
   '/changelog': typeof GlobalChangelogRoute
+  '/docs': typeof GlobalDocsRoute
   '/feedback': typeof GlobalFeedbackRoute
   '/home': typeof GlobalHomeRoute
   '/inbox': typeof GlobalInboxRoute
+  '/projects': typeof GlobalProjectsRoute
+  '/quick-tasks': typeof GlobalQuickTasksRoute
+  '/reviews': typeof GlobalReviewsRoute
   '/sessions': typeof GlobalSessionsRoute
+  '/stats': typeof GlobalStatsRoute
   '/testing': typeof GlobalTestingRoute
+  '/testing-arena': typeof GlobalTestingArenaRoute
+  '/today': typeof GlobalTodayRoute
   '/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
+  '/dev/preview-parity': typeof DevPreviewParityRoute
   '/dev/ui-gallery': typeof DevUiGalleryRoute
   '/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
+  '/projects/board': typeof GlobalProjectsBoardRoute
+  '/projects/timeline': typeof GlobalProjectsTimelineRoute
+  '/sessions/board': typeof GlobalSessionsBoardRoute
   '/settings/accounts': typeof GlobalSettingsAccountsRoute
   '/settings/connections': typeof GlobalSettingsConnectionsRoute
   '/settings/experimental': typeof GlobalSettingsExperimentalRoute
@@ -1130,7 +1179,6 @@ export interface FileRoutesByTo {
   '/settings/sandbox-status': typeof GlobalSettingsSandboxStatusRoute
   '/settings/sandboxes': typeof GlobalSettingsSandboxesRoute
   '/settings/shortcuts': typeof GlobalSettingsShortcutsRoute
-  '/settings/sync': typeof GlobalSettingsSyncRoute
   '/settings/theme': typeof GlobalSettingsThemeRoute
   '/setup/$id': typeof GlobalSetupIdRoute
   '/p/$kind/$id': typeof PKindIdRoute
@@ -1147,14 +1195,12 @@ export interface FileRoutesByTo {
   '/$owner/$repo/settings/config': typeof RepoOwnerRepoSettingsConfigRoute
   '/$owner/$repo/settings/logs': typeof RepoOwnerRepoSettingsLogsRoute
   '/$owner/$repo/settings/mcp-config': typeof RepoOwnerRepoSettingsMcpConfigRoute
-  '/$owner/$repo/settings/monorepo': typeof RepoOwnerRepoSettingsMonorepoRoute
   '/$owner/$repo/settings/personalisation': typeof RepoOwnerRepoSettingsPersonalisationRoute
   '/$owner/$repo/settings/skills': typeof RepoOwnerRepoSettingsSkillsRoute
   '/$owner/$repo/settings/tabs': typeof RepoOwnerRepoSettingsTabsRoute
   '/$owner/$repo/settings/theme': typeof RepoOwnerRepoSettingsThemeRoute
   '/$owner/$repo/automations': typeof RepoOwnerRepoAutomationsIndexRoute
   '/$owner/$repo/docs': typeof RepoOwnerRepoDocsIndexRoute
-  '/$owner/$repo/drafts': typeof RepoOwnerRepoDraftsIndexRoute
   '/$owner/$repo/projects': typeof RepoOwnerRepoProjectsIndexRoute
   '/$owner/$repo/quick-tasks': typeof RepoOwnerRepoQuickTasksIndexRoute
   '/$owner/$repo/reviews': typeof RepoOwnerRepoReviewsIndexRoute
@@ -1225,23 +1271,32 @@ export interface FileRoutesById {
   '/_global': typeof GlobalRouteWithChildren
   '/_repo': typeof RepoRouteWithChildren
   '/agent-callback': typeof AgentCallbackRoute
-  '/preview-auth': typeof PreviewAuthRoute
-  '/slides': typeof SlidesRoute
   '/_global/settings': typeof GlobalSettingsRouteRouteWithChildren
   '/_global/automations': typeof GlobalAutomationsRoute
   '/_global/ave': typeof GlobalAveRoute
   '/_global/changelog': typeof GlobalChangelogRoute
+  '/_global/docs': typeof GlobalDocsRoute
   '/_global/feedback': typeof GlobalFeedbackRoute
   '/_global/home': typeof GlobalHomeRoute
   '/_global/inbox': typeof GlobalInboxRoute
+  '/_global/projects': typeof GlobalProjectsRoute
+  '/_global/quick-tasks': typeof GlobalQuickTasksRoute
+  '/_global/reviews': typeof GlobalReviewsRoute
   '/_global/sessions': typeof GlobalSessionsRoute
+  '/_global/stats': typeof GlobalStatsRoute
   '/_global/testing': typeof GlobalTestingRoute
+  '/_global/testing-arena': typeof GlobalTestingArenaRoute
+  '/_global/today': typeof GlobalTodayRoute
   '/_global/whats-new': typeof GlobalWhatsNewRoute
   '/dev/feature-previews': typeof DevFeaturePreviewsRoute
   '/dev/landing-demos': typeof DevLandingDemosRoute
+  '/dev/preview-parity': typeof DevPreviewParityRoute
   '/dev/ui-gallery': typeof DevUiGalleryRoute
   '/_global/teams/$teamId': typeof GlobalTeamsTeamIdRouteRouteWithChildren
   '/_global/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
+  '/_global/projects_/board': typeof GlobalProjectsBoardRoute
+  '/_global/projects_/timeline': typeof GlobalProjectsTimelineRoute
+  '/_global/sessions_/board': typeof GlobalSessionsBoardRoute
   '/_global/settings/accounts': typeof GlobalSettingsAccountsRoute
   '/_global/settings/connections': typeof GlobalSettingsConnectionsRoute
   '/_global/settings/experimental': typeof GlobalSettingsExperimentalRoute
@@ -1251,7 +1306,6 @@ export interface FileRoutesById {
   '/_global/settings/sandbox-status': typeof GlobalSettingsSandboxStatusRoute
   '/_global/settings/sandboxes': typeof GlobalSettingsSandboxesRoute
   '/_global/settings/shortcuts': typeof GlobalSettingsShortcutsRoute
-  '/_global/settings/sync': typeof GlobalSettingsSyncRoute
   '/_global/settings/theme': typeof GlobalSettingsThemeRoute
   '/_global/setup/$id': typeof GlobalSetupIdRoute
   '/_repo/$owner/$repo': typeof RepoOwnerRepoRouteWithChildren
@@ -1282,14 +1336,12 @@ export interface FileRoutesById {
   '/_repo/$owner/$repo/settings/config': typeof RepoOwnerRepoSettingsConfigRoute
   '/_repo/$owner/$repo/settings/logs': typeof RepoOwnerRepoSettingsLogsRoute
   '/_repo/$owner/$repo/settings/mcp-config': typeof RepoOwnerRepoSettingsMcpConfigRoute
-  '/_repo/$owner/$repo/settings/monorepo': typeof RepoOwnerRepoSettingsMonorepoRoute
   '/_repo/$owner/$repo/settings/personalisation': typeof RepoOwnerRepoSettingsPersonalisationRoute
   '/_repo/$owner/$repo/settings/skills': typeof RepoOwnerRepoSettingsSkillsRoute
   '/_repo/$owner/$repo/settings/tabs': typeof RepoOwnerRepoSettingsTabsRoute
   '/_repo/$owner/$repo/settings/theme': typeof RepoOwnerRepoSettingsThemeRoute
   '/_repo/$owner/$repo/automations/': typeof RepoOwnerRepoAutomationsIndexRoute
   '/_repo/$owner/$repo/docs/': typeof RepoOwnerRepoDocsIndexRoute
-  '/_repo/$owner/$repo/drafts/': typeof RepoOwnerRepoDraftsIndexRoute
   '/_repo/$owner/$repo/projects/': typeof RepoOwnerRepoProjectsIndexRoute
   '/_repo/$owner/$repo/quick-tasks/': typeof RepoOwnerRepoQuickTasksIndexRoute
   '/_repo/$owner/$repo/reviews/': typeof RepoOwnerRepoReviewsIndexRoute
@@ -1368,23 +1420,32 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/agent-callback'
-    | '/preview-auth'
-    | '/slides'
     | '/settings'
     | '/automations'
     | '/ave'
     | '/changelog'
+    | '/docs'
     | '/feedback'
     | '/home'
     | '/inbox'
+    | '/projects'
+    | '/quick-tasks'
+    | '/reviews'
     | '/sessions'
+    | '/stats'
     | '/testing'
+    | '/testing-arena'
+    | '/today'
     | '/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
+    | '/dev/preview-parity'
     | '/dev/ui-gallery'
     | '/teams/$teamId'
     | '/artifacts/$artifactId'
+    | '/projects/board'
+    | '/projects/timeline'
+    | '/sessions/board'
     | '/settings/accounts'
     | '/settings/connections'
     | '/settings/experimental'
@@ -1394,7 +1455,6 @@ export interface FileRouteTypes {
     | '/settings/sandbox-status'
     | '/settings/sandboxes'
     | '/settings/shortcuts'
-    | '/settings/sync'
     | '/settings/theme'
     | '/setup/$id'
     | '/$owner/$repo'
@@ -1425,14 +1485,12 @@ export interface FileRouteTypes {
     | '/$owner/$repo/settings/config'
     | '/$owner/$repo/settings/logs'
     | '/$owner/$repo/settings/mcp-config'
-    | '/$owner/$repo/settings/monorepo'
     | '/$owner/$repo/settings/personalisation'
     | '/$owner/$repo/settings/skills'
     | '/$owner/$repo/settings/tabs'
     | '/$owner/$repo/settings/theme'
     | '/$owner/$repo/automations/'
     | '/$owner/$repo/docs/'
-    | '/$owner/$repo/drafts/'
     | '/$owner/$repo/projects/'
     | '/$owner/$repo/quick-tasks/'
     | '/$owner/$repo/reviews/'
@@ -1509,21 +1567,30 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/agent-callback'
-    | '/preview-auth'
-    | '/slides'
     | '/automations'
     | '/ave'
     | '/changelog'
+    | '/docs'
     | '/feedback'
     | '/home'
     | '/inbox'
+    | '/projects'
+    | '/quick-tasks'
+    | '/reviews'
     | '/sessions'
+    | '/stats'
     | '/testing'
+    | '/testing-arena'
+    | '/today'
     | '/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
+    | '/dev/preview-parity'
     | '/dev/ui-gallery'
     | '/artifacts/$artifactId'
+    | '/projects/board'
+    | '/projects/timeline'
+    | '/sessions/board'
     | '/settings/accounts'
     | '/settings/connections'
     | '/settings/experimental'
@@ -1533,7 +1600,6 @@ export interface FileRouteTypes {
     | '/settings/sandbox-status'
     | '/settings/sandboxes'
     | '/settings/shortcuts'
-    | '/settings/sync'
     | '/settings/theme'
     | '/setup/$id'
     | '/p/$kind/$id'
@@ -1550,14 +1616,12 @@ export interface FileRouteTypes {
     | '/$owner/$repo/settings/config'
     | '/$owner/$repo/settings/logs'
     | '/$owner/$repo/settings/mcp-config'
-    | '/$owner/$repo/settings/monorepo'
     | '/$owner/$repo/settings/personalisation'
     | '/$owner/$repo/settings/skills'
     | '/$owner/$repo/settings/tabs'
     | '/$owner/$repo/settings/theme'
     | '/$owner/$repo/automations'
     | '/$owner/$repo/docs'
-    | '/$owner/$repo/drafts'
     | '/$owner/$repo/projects'
     | '/$owner/$repo/quick-tasks'
     | '/$owner/$repo/reviews'
@@ -1627,23 +1691,32 @@ export interface FileRouteTypes {
     | '/_global'
     | '/_repo'
     | '/agent-callback'
-    | '/preview-auth'
-    | '/slides'
     | '/_global/settings'
     | '/_global/automations'
     | '/_global/ave'
     | '/_global/changelog'
+    | '/_global/docs'
     | '/_global/feedback'
     | '/_global/home'
     | '/_global/inbox'
+    | '/_global/projects'
+    | '/_global/quick-tasks'
+    | '/_global/reviews'
     | '/_global/sessions'
+    | '/_global/stats'
     | '/_global/testing'
+    | '/_global/testing-arena'
+    | '/_global/today'
     | '/_global/whats-new'
     | '/dev/feature-previews'
     | '/dev/landing-demos'
+    | '/dev/preview-parity'
     | '/dev/ui-gallery'
     | '/_global/teams/$teamId'
     | '/_global/artifacts/$artifactId'
+    | '/_global/projects_/board'
+    | '/_global/projects_/timeline'
+    | '/_global/sessions_/board'
     | '/_global/settings/accounts'
     | '/_global/settings/connections'
     | '/_global/settings/experimental'
@@ -1653,7 +1726,6 @@ export interface FileRouteTypes {
     | '/_global/settings/sandbox-status'
     | '/_global/settings/sandboxes'
     | '/_global/settings/shortcuts'
-    | '/_global/settings/sync'
     | '/_global/settings/theme'
     | '/_global/setup/$id'
     | '/_repo/$owner/$repo'
@@ -1684,14 +1756,12 @@ export interface FileRouteTypes {
     | '/_repo/$owner/$repo/settings/config'
     | '/_repo/$owner/$repo/settings/logs'
     | '/_repo/$owner/$repo/settings/mcp-config'
-    | '/_repo/$owner/$repo/settings/monorepo'
     | '/_repo/$owner/$repo/settings/personalisation'
     | '/_repo/$owner/$repo/settings/skills'
     | '/_repo/$owner/$repo/settings/tabs'
     | '/_repo/$owner/$repo/settings/theme'
     | '/_repo/$owner/$repo/automations/'
     | '/_repo/$owner/$repo/docs/'
-    | '/_repo/$owner/$repo/drafts/'
     | '/_repo/$owner/$repo/projects/'
     | '/_repo/$owner/$repo/quick-tasks/'
     | '/_repo/$owner/$repo/reviews/'
@@ -1771,10 +1841,9 @@ export interface RootRouteChildren {
   GlobalRoute: typeof GlobalRouteWithChildren
   RepoRoute: typeof RepoRouteWithChildren
   AgentCallbackRoute: typeof AgentCallbackRoute
-  PreviewAuthRoute: typeof PreviewAuthRoute
-  SlidesRoute: typeof SlidesRoute
   DevFeaturePreviewsRoute: typeof DevFeaturePreviewsRoute
   DevLandingDemosRoute: typeof DevLandingDemosRoute
+  DevPreviewParityRoute: typeof DevPreviewParityRoute
   DevUiGalleryRoute: typeof DevUiGalleryRoute
   PKindIdRoute: typeof PKindIdRoute
 }
@@ -1809,20 +1878,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AgentCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/preview-auth': {
-      id: '/preview-auth'
-      path: '/preview-auth'
-      fullPath: '/preview-auth'
-      preLoaderRoute: typeof PreviewAuthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/slides': {
-      id: '/slides'
-      path: '/slides'
-      fullPath: '/slides'
-      preLoaderRoute: typeof SlidesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_global/automations': {
       id: '/_global/automations'
       path: '/automations'
@@ -1842,6 +1897,13 @@ declare module '@tanstack/react-router' {
       path: '/changelog'
       fullPath: '/changelog'
       preLoaderRoute: typeof GlobalChangelogRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/docs': {
+      id: '/_global/docs'
+      path: '/docs'
+      fullPath: '/docs'
+      preLoaderRoute: typeof GlobalDocsRouteImport
       parentRoute: typeof GlobalRoute
     }
     '/_global/feedback': {
@@ -1865,6 +1927,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GlobalInboxRouteImport
       parentRoute: typeof GlobalRoute
     }
+    '/_global/projects': {
+      id: '/_global/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof GlobalProjectsRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/quick-tasks': {
+      id: '/_global/quick-tasks'
+      path: '/quick-tasks'
+      fullPath: '/quick-tasks'
+      preLoaderRoute: typeof GlobalQuickTasksRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/reviews': {
+      id: '/_global/reviews'
+      path: '/reviews'
+      fullPath: '/reviews'
+      preLoaderRoute: typeof GlobalReviewsRouteImport
+      parentRoute: typeof GlobalRoute
+    }
     '/_global/sessions': {
       id: '/_global/sessions'
       path: '/sessions'
@@ -1879,11 +1962,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GlobalSettingsRouteRouteImport
       parentRoute: typeof GlobalRoute
     }
+    '/_global/stats': {
+      id: '/_global/stats'
+      path: '/stats'
+      fullPath: '/stats'
+      preLoaderRoute: typeof GlobalStatsRouteImport
+      parentRoute: typeof GlobalRoute
+    }
     '/_global/testing': {
       id: '/_global/testing'
       path: '/testing'
       fullPath: '/testing'
       preLoaderRoute: typeof GlobalTestingRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/testing-arena': {
+      id: '/_global/testing-arena'
+      path: '/testing-arena'
+      fullPath: '/testing-arena'
+      preLoaderRoute: typeof GlobalTestingArenaRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/today': {
+      id: '/_global/today'
+      path: '/today'
+      fullPath: '/today'
+      preLoaderRoute: typeof GlobalTodayRouteImport
       parentRoute: typeof GlobalRoute
     }
     '/_global/whats-new': {
@@ -1907,6 +2011,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevLandingDemosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dev/preview-parity': {
+      id: '/dev/preview-parity'
+      path: '/dev/preview-parity'
+      fullPath: '/dev/preview-parity'
+      preLoaderRoute: typeof DevPreviewParityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dev/ui-gallery': {
       id: '/dev/ui-gallery'
       path: '/dev/ui-gallery'
@@ -1926,6 +2037,27 @@ declare module '@tanstack/react-router' {
       path: '/artifacts/$artifactId'
       fullPath: '/artifacts/$artifactId'
       preLoaderRoute: typeof GlobalArtifactsArtifactIdRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/projects_/board': {
+      id: '/_global/projects_/board'
+      path: '/projects/board'
+      fullPath: '/projects/board'
+      preLoaderRoute: typeof GlobalProjectsBoardRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/projects_/timeline': {
+      id: '/_global/projects_/timeline'
+      path: '/projects/timeline'
+      fullPath: '/projects/timeline'
+      preLoaderRoute: typeof GlobalProjectsTimelineRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/sessions_/board': {
+      id: '/_global/sessions_/board'
+      path: '/sessions/board'
+      fullPath: '/sessions/board'
+      preLoaderRoute: typeof GlobalSessionsBoardRouteImport
       parentRoute: typeof GlobalRoute
     }
     '/_global/settings/': {
@@ -1996,13 +2128,6 @@ declare module '@tanstack/react-router' {
       path: '/shortcuts'
       fullPath: '/settings/shortcuts'
       preLoaderRoute: typeof GlobalSettingsShortcutsRouteImport
-      parentRoute: typeof GlobalSettingsRouteRoute
-    }
-    '/_global/settings/sync': {
-      id: '/_global/settings/sync'
-      path: '/sync'
-      fullPath: '/settings/sync'
-      preLoaderRoute: typeof GlobalSettingsSyncRouteImport
       parentRoute: typeof GlobalSettingsRouteRoute
     }
     '/_global/settings/theme': {
@@ -2152,13 +2277,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RepoOwnerRepoDocsNumIdRouteRouteImport
       parentRoute: typeof RepoOwnerRepoRoute
     }
-    '/_repo/$owner/$repo/drafts/': {
-      id: '/_repo/$owner/$repo/drafts/'
-      path: '/drafts'
-      fullPath: '/$owner/$repo/drafts/'
-      preLoaderRoute: typeof RepoOwnerRepoDraftsIndexRouteImport
-      parentRoute: typeof RepoOwnerRepoRoute
-    }
     '/_repo/$owner/$repo/projects/': {
       id: '/_repo/$owner/$repo/projects/'
       path: '/projects'
@@ -2248,13 +2366,6 @@ declare module '@tanstack/react-router' {
       path: '/mcp-config'
       fullPath: '/$owner/$repo/settings/mcp-config'
       preLoaderRoute: typeof RepoOwnerRepoSettingsMcpConfigRouteImport
-      parentRoute: typeof RepoOwnerRepoSettingsRouteRoute
-    }
-    '/_repo/$owner/$repo/settings/monorepo': {
-      id: '/_repo/$owner/$repo/settings/monorepo'
-      path: '/monorepo'
-      fullPath: '/$owner/$repo/settings/monorepo'
-      preLoaderRoute: typeof RepoOwnerRepoSettingsMonorepoRouteImport
       parentRoute: typeof RepoOwnerRepoSettingsRouteRoute
     }
     '/_repo/$owner/$repo/settings/personalisation': {
@@ -2781,7 +2892,6 @@ interface GlobalSettingsRouteRouteChildren {
   GlobalSettingsSandboxStatusRoute: typeof GlobalSettingsSandboxStatusRoute
   GlobalSettingsSandboxesRoute: typeof GlobalSettingsSandboxesRoute
   GlobalSettingsShortcutsRoute: typeof GlobalSettingsShortcutsRoute
-  GlobalSettingsSyncRoute: typeof GlobalSettingsSyncRoute
   GlobalSettingsThemeRoute: typeof GlobalSettingsThemeRoute
   GlobalSettingsIndexRoute: typeof GlobalSettingsIndexRoute
 }
@@ -2796,7 +2906,6 @@ const GlobalSettingsRouteRouteChildren: GlobalSettingsRouteRouteChildren = {
   GlobalSettingsSandboxStatusRoute: GlobalSettingsSandboxStatusRoute,
   GlobalSettingsSandboxesRoute: GlobalSettingsSandboxesRoute,
   GlobalSettingsShortcutsRoute: GlobalSettingsShortcutsRoute,
-  GlobalSettingsSyncRoute: GlobalSettingsSyncRoute,
   GlobalSettingsThemeRoute: GlobalSettingsThemeRoute,
   GlobalSettingsIndexRoute: GlobalSettingsIndexRoute,
 }
@@ -2825,14 +2934,24 @@ interface GlobalRouteChildren {
   GlobalAutomationsRoute: typeof GlobalAutomationsRoute
   GlobalAveRoute: typeof GlobalAveRoute
   GlobalChangelogRoute: typeof GlobalChangelogRoute
+  GlobalDocsRoute: typeof GlobalDocsRoute
   GlobalFeedbackRoute: typeof GlobalFeedbackRoute
   GlobalHomeRoute: typeof GlobalHomeRoute
   GlobalInboxRoute: typeof GlobalInboxRoute
+  GlobalProjectsRoute: typeof GlobalProjectsRoute
+  GlobalQuickTasksRoute: typeof GlobalQuickTasksRoute
+  GlobalReviewsRoute: typeof GlobalReviewsRoute
   GlobalSessionsRoute: typeof GlobalSessionsRoute
+  GlobalStatsRoute: typeof GlobalStatsRoute
   GlobalTestingRoute: typeof GlobalTestingRoute
+  GlobalTestingArenaRoute: typeof GlobalTestingArenaRoute
+  GlobalTodayRoute: typeof GlobalTodayRoute
   GlobalWhatsNewRoute: typeof GlobalWhatsNewRoute
   GlobalTeamsTeamIdRouteRoute: typeof GlobalTeamsTeamIdRouteRouteWithChildren
   GlobalArtifactsArtifactIdRoute: typeof GlobalArtifactsArtifactIdRoute
+  GlobalProjectsBoardRoute: typeof GlobalProjectsBoardRoute
+  GlobalProjectsTimelineRoute: typeof GlobalProjectsTimelineRoute
+  GlobalSessionsBoardRoute: typeof GlobalSessionsBoardRoute
   GlobalSetupIdRoute: typeof GlobalSetupIdRoute
   GlobalArtifactsIndexRoute: typeof GlobalArtifactsIndexRoute
   GlobalTeamsIndexRoute: typeof GlobalTeamsIndexRoute
@@ -2843,14 +2962,24 @@ const GlobalRouteChildren: GlobalRouteChildren = {
   GlobalAutomationsRoute: GlobalAutomationsRoute,
   GlobalAveRoute: GlobalAveRoute,
   GlobalChangelogRoute: GlobalChangelogRoute,
+  GlobalDocsRoute: GlobalDocsRoute,
   GlobalFeedbackRoute: GlobalFeedbackRoute,
   GlobalHomeRoute: GlobalHomeRoute,
   GlobalInboxRoute: GlobalInboxRoute,
+  GlobalProjectsRoute: GlobalProjectsRoute,
+  GlobalQuickTasksRoute: GlobalQuickTasksRoute,
+  GlobalReviewsRoute: GlobalReviewsRoute,
   GlobalSessionsRoute: GlobalSessionsRoute,
+  GlobalStatsRoute: GlobalStatsRoute,
   GlobalTestingRoute: GlobalTestingRoute,
+  GlobalTestingArenaRoute: GlobalTestingArenaRoute,
+  GlobalTodayRoute: GlobalTodayRoute,
   GlobalWhatsNewRoute: GlobalWhatsNewRoute,
   GlobalTeamsTeamIdRouteRoute: GlobalTeamsTeamIdRouteRouteWithChildren,
   GlobalArtifactsArtifactIdRoute: GlobalArtifactsArtifactIdRoute,
+  GlobalProjectsBoardRoute: GlobalProjectsBoardRoute,
+  GlobalProjectsTimelineRoute: GlobalProjectsTimelineRoute,
+  GlobalSessionsBoardRoute: GlobalSessionsBoardRoute,
   GlobalSetupIdRoute: GlobalSetupIdRoute,
   GlobalArtifactsIndexRoute: GlobalArtifactsIndexRoute,
   GlobalTeamsIndexRoute: GlobalTeamsIndexRoute,
@@ -3187,7 +3316,6 @@ interface RepoOwnerRepoSettingsRouteRouteChildren {
   RepoOwnerRepoSettingsConfigRoute: typeof RepoOwnerRepoSettingsConfigRoute
   RepoOwnerRepoSettingsLogsRoute: typeof RepoOwnerRepoSettingsLogsRoute
   RepoOwnerRepoSettingsMcpConfigRoute: typeof RepoOwnerRepoSettingsMcpConfigRoute
-  RepoOwnerRepoSettingsMonorepoRoute: typeof RepoOwnerRepoSettingsMonorepoRoute
   RepoOwnerRepoSettingsPersonalisationRoute: typeof RepoOwnerRepoSettingsPersonalisationRoute
   RepoOwnerRepoSettingsSkillsRoute: typeof RepoOwnerRepoSettingsSkillsRoute
   RepoOwnerRepoSettingsTabsRoute: typeof RepoOwnerRepoSettingsTabsRoute
@@ -3205,7 +3333,6 @@ const RepoOwnerRepoSettingsRouteRouteChildren: RepoOwnerRepoSettingsRouteRouteCh
     RepoOwnerRepoSettingsConfigRoute: RepoOwnerRepoSettingsConfigRoute,
     RepoOwnerRepoSettingsLogsRoute: RepoOwnerRepoSettingsLogsRoute,
     RepoOwnerRepoSettingsMcpConfigRoute: RepoOwnerRepoSettingsMcpConfigRoute,
-    RepoOwnerRepoSettingsMonorepoRoute: RepoOwnerRepoSettingsMonorepoRoute,
     RepoOwnerRepoSettingsPersonalisationRoute:
       RepoOwnerRepoSettingsPersonalisationRoute,
     RepoOwnerRepoSettingsSkillsRoute: RepoOwnerRepoSettingsSkillsRoute,
@@ -3387,7 +3514,6 @@ interface RepoOwnerRepoRouteChildren {
   RepoOwnerRepoProjectsNumIdRouteRoute: typeof RepoOwnerRepoProjectsNumIdRouteRouteWithChildren
   RepoOwnerRepoTestingArenaNumIdRouteRoute: typeof RepoOwnerRepoTestingArenaNumIdRouteRouteWithChildren
   RepoOwnerRepoDocsIndexRoute: typeof RepoOwnerRepoDocsIndexRoute
-  RepoOwnerRepoDraftsIndexRoute: typeof RepoOwnerRepoDraftsIndexRoute
   RepoOwnerRepoProjectsIndexRoute: typeof RepoOwnerRepoProjectsIndexRoute
   RepoOwnerRepoTestingArenaIndexRoute: typeof RepoOwnerRepoTestingArenaIndexRoute
 }
@@ -3411,7 +3537,6 @@ const RepoOwnerRepoRouteChildren: RepoOwnerRepoRouteChildren = {
   RepoOwnerRepoTestingArenaNumIdRouteRoute:
     RepoOwnerRepoTestingArenaNumIdRouteRouteWithChildren,
   RepoOwnerRepoDocsIndexRoute: RepoOwnerRepoDocsIndexRoute,
-  RepoOwnerRepoDraftsIndexRoute: RepoOwnerRepoDraftsIndexRoute,
   RepoOwnerRepoProjectsIndexRoute: RepoOwnerRepoProjectsIndexRoute,
   RepoOwnerRepoTestingArenaIndexRoute: RepoOwnerRepoTestingArenaIndexRoute,
 }
@@ -3435,10 +3560,9 @@ const rootRouteChildren: RootRouteChildren = {
   GlobalRoute: GlobalRouteWithChildren,
   RepoRoute: RepoRouteWithChildren,
   AgentCallbackRoute: AgentCallbackRoute,
-  PreviewAuthRoute: PreviewAuthRoute,
-  SlidesRoute: SlidesRoute,
   DevFeaturePreviewsRoute: DevFeaturePreviewsRoute,
   DevLandingDemosRoute: DevLandingDemosRoute,
+  DevPreviewParityRoute: DevPreviewParityRoute,
   DevUiGalleryRoute: DevUiGalleryRoute,
   PKindIdRoute: PKindIdRoute,
 }

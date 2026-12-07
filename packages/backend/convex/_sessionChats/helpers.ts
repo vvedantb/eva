@@ -1,20 +1,11 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { getConvexSize, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import { hasRepoAccess } from "../functions";
 import { getAIModelProvider } from "../validators";
 import { sessionChatFields } from "../_validators/tableFields";
-
-/**
- * How many chats of one session may execute a turn at the same time. Each
- * running chat is its own agent process on the shared sandbox; the VM holds
- * three comfortably alongside the dev server. A fourth send queues on its
- * chat until a sibling finishes (`drainSessionChatQueues`).
- */
-export const MAX_PARALLEL_CHATS = 3;
-
-/** Title of the chat every session starts with. */
-export const MAIN_CHAT_TITLE = "Main";
 
 /** Convex validator for a full session chat document including system fields. */
 export const sessionChatValidator = v.object({
@@ -53,24 +44,30 @@ export async function getSessionChatOrThrow(
   return context;
 }
 
-/** Every chat of a session, archived ones included, in creation order. */
+/** Loads a chat and its session for a write (send, stop, rename, model pick); verifies repo access. */
+export async function getSessionChatWithAccess(
+  db: DatabaseReader,
+  chatId: Id<"sessionChats">,
+  userId: Id<"users">,
+): Promise<SessionChatContext> {
+  const context = await getSessionChatOrThrow(db, chatId);
+  if (!(await hasRepoAccess(db, context.session.repoId, userId))) {
+    throw new Error("Not authorized");
+  }
+  return context;
+}
+
+/** Every chat row of a session (one, Main); for deletes. */
 export async function listSessionChats(
   db: DatabaseReader,
   sessionId: Id<"sessions">,
 ): Promise<Doc<"sessionChats">[]> {
-  return await db
-    .query("sessionChats")
-    .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-    .collect();
-}
-
-/** The chats a user can still type into (Main plus open parallel chats). */
-export async function listLiveSessionChats(
-  db: DatabaseReader,
-  sessionId: Id<"sessions">,
-): Promise<Doc<"sessionChats">[]> {
-  const chats = await listSessionChats(db, sessionId);
-  return chats.filter((chat) => chat.archived !== true);
+  return await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("sessionChats")
+      .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
 }
 
 export async function findMainChat(
@@ -79,9 +76,7 @@ export async function findMainChat(
 ): Promise<Doc<"sessionChats"> | null> {
   return await db
     .query("sessionChats")
-    .withIndex("by_session_and_number", (q) =>
-      q.eq("sessionId", sessionId).eq("number", 1),
-    )
+    .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
     .first();
 }
 
@@ -111,50 +106,23 @@ export async function resolveDaemonChatId(
   return mainChat?._id ?? null;
 }
 
-/** The chat a session-level link (`?chat=N`) resolves to. */
-export async function findChatByNumber(
-  db: DatabaseReader,
-  sessionId: Id<"sessions">,
-  number: number,
-): Promise<Doc<"sessionChats"> | null> {
-  return await db
-    .query("sessionChats")
-    .withIndex("by_session_and_number", (q) =>
-      q.eq("sessionId", sessionId).eq("number", number),
-    )
-    .first();
-}
-
-/**
- * Whether this chat may take one of the session's `MAX_PARALLEL_CHATS` run
- * slots. One indexed read over the session's open turns. The chat's own open
- * turn never counts: at send time the new turn supersedes it, and at dequeue
- * time the chat is idle so any open turn of its own is a leftover.
- */
-export async function sessionChatHasFreeSlot(
-  db: DatabaseReader,
-  context: SessionChatContext,
-): Promise<boolean> {
-  const openTurns = await db
-    .query("turns")
-    .withIndex("by_session_open", (q) =>
-      q.eq("sessionId", context.session._id).eq("open", true),
-    )
-    .collect();
-  const siblingsRunning = openTurns.filter(
-    (turn) => turn.entityId !== String(context.chat._id),
-  ).length;
-  return siblingsRunning < MAX_PARALLEL_CHATS;
-}
+/** What `sessionChatPersistenceId` returns, for return validators. */
+export const sessionChatPersistenceIdValidator = v.union(
+  v.id("sessions"),
+  v.id("sessionChats"),
+  v.id("agentTasks"),
+  v.id("projects"),
+);
 
 /**
  * The id Claude's transcript is derived from (`sessionClaudeUuid`). A
- * backfilled Main chat keeps the session's seed so it resumes the
- * conversation Claude already holds; every other chat is its own transcript.
+ * backfilled Main chat keeps the session's seed, and a migrated quick task's
+ * or project's chat its old owner's, so it resumes the conversation Claude
+ * already holds; a newer chat is its own transcript.
  */
 export function sessionChatPersistenceId(
   chat: Doc<"sessionChats">,
-): Id<"sessions"> | Id<"sessionChats"> {
+): Id<"sessions"> | Id<"sessionChats"> | Id<"agentTasks"> | Id<"projects"> {
   return chat.claudePersistenceSeed ?? chat._id;
 }
 
@@ -165,7 +133,7 @@ export function sessionChatStreamingEntityId(
   return String(chatId);
 }
 
-type ChatSettingsSource = Pick<
+export type ChatSettingsSource = Pick<
   Doc<"sessionChats">,
   | "providerAccountId"
   | "provider"
@@ -188,27 +156,10 @@ function copyChatSettings(source: ChatSettingsSource): ChatSettingsSource {
   };
 }
 
-/**
- * Bytes and rows one `moveLegacyTranscriptPage` call may read. Heavy sessions
- * hold transcripts far over the 16 MiB per-function read limit, so the move
- * runs in bounded pages across mutations instead of one `collect()`.
- */
 const LEGACY_TRANSCRIPT_PAGE_BYTES = 2 * 1024 * 1024;
 const LEGACY_TRANSCRIPT_PAGE_ROWS = 500;
 
-/**
- * Reads the next bounded page of an index range. `full` means the page hit
- * the budget, so more rows may remain.
- */
-async function takeBoundedPage<
-  T extends Doc<
-    | "messages"
-    | "queuedMessages"
-    | "chatUiPanels"
-    | "chatHtmlRenders"
-    | "envVarRequests"
-  >,
->(
+async function takeBoundedPage<T extends Doc<LegacyChatRowTable>>(
   rows: AsyncIterable<T>,
   maxBytes: number,
 ): Promise<{ page: T[]; bytes: number; full: boolean }> {
@@ -224,88 +175,90 @@ async function takeBoundedPage<
   return { page, bytes, full: false };
 }
 
-/** Moves one bounded page of legacy rows onto the chat. */
-async function repointPage<
-  T extends Doc<
-    | "messages"
-    | "queuedMessages"
-    | "chatUiPanels"
-    | "chatHtmlRenders"
-    | "envVarRequests"
-  >,
->(
-  ctx: MutationCtx,
+async function repointPage<T extends Doc<LegacyChatRowTable>>(
   rows: AsyncIterable<T>,
-  chatId: Id<"sessionChats">,
   maxBytes: number,
+  move: (row: T) => Promise<void>,
 ): Promise<{ bytes: number; full: boolean }> {
   const { page, bytes, full } = await takeBoundedPage(rows, maxBytes);
-  for (const row of page) {
-    await ctx.db.patch(row._id, { parentId: chatId });
-  }
+  for (const row of page) await move(row);
   return { bytes, full };
 }
 
+type LegacyChatRowTable =
+  | "messages"
+  | "queuedMessages"
+  | "chatUiPanels"
+  | "chatHtmlRenders"
+  | "envVarRequests"
+  | "sessionProposals";
+
 /**
- * Repoints one bounded page of a session's legacy chat rows onto its Main
- * chat: the transcript, the queue and the inline cards (UI panels, HTML
- * renders, env var requests). Once those are empty it links the chat owner's
- * pre-chat composer draft. Returns true once no legacy row is left. Moved rows
- * leave the `parentId = sessionId` range, so every call starts from the front
- * and a rerun after a failure resumes where the last commit stopped.
+ * Repoints one bounded page of a session's pre-chat rows onto a chat: the
+ * transcript, the queue and the inline cards (UI panels, HTML renders, env
+ * var requests, session proposals). Once those are empty it links the chat owner's pre-chat
+ * composer draft. Returns true once no legacy row is left. Moved rows leave
+ * the `parentId = from` range, so every call starts from the front and a
+ * rerun after a failure resumes where the last commit stopped. A session's
  * `chatReads` stay on the session id: the sidebar unread dot reads them there.
  */
 export async function moveLegacyTranscriptPage(
   ctx: MutationCtx,
-  sessionId: Id<"sessions">,
+  from: Id<"sessions">,
   chatId: Id<"sessionChats">,
 ): Promise<boolean> {
-  // Each table reads into what is left of the one byte budget.
+  const moveParent = async (row: { _id: Id<LegacyChatRowTable> }) => {
+    await ctx.db.patch(row._id, { parentId: chatId });
+  };
+  const chat = await ctx.db.get(chatId);
   const tables = [
     (left: number) =>
       repointPage(
-        ctx,
         ctx.db
           .query("messages")
-          .withIndex("by_parent", (q) => q.eq("parentId", sessionId)),
-        chatId,
+          .withIndex("by_parent", (q) => q.eq("parentId", from)),
         left,
+        moveParent,
       ),
     (left: number) =>
       repointPage(
-        ctx,
         ctx.db
           .query("queuedMessages")
-          .withIndex("by_parent_and_order", (q) => q.eq("parentId", sessionId)),
-        chatId,
+          .withIndex("by_parent_and_order", (q) => q.eq("parentId", from)),
         left,
+        moveParent,
       ),
     (left: number) =>
       repointPage(
-        ctx,
         ctx.db
           .query("chatUiPanels")
-          .withIndex("by_parent", (q) => q.eq("parentId", sessionId)),
-        chatId,
+          .withIndex("by_parent", (q) => q.eq("parentId", from)),
         left,
+        moveParent,
       ),
     (left: number) =>
       repointPage(
-        ctx,
         ctx.db
           .query("chatHtmlRenders")
-          .withIndex("by_parent", (q) => q.eq("parentId", sessionId)),
-        chatId,
+          .withIndex("by_parent", (q) => q.eq("parentId", from)),
         left,
+        moveParent,
       ),
     (left: number) =>
       repointPage(
-        ctx,
         ctx.db
           .query("envVarRequests")
-          .withIndex("by_parent", (q) => q.eq("parentId", sessionId)),
-        chatId,
+          .withIndex("by_parent", (q) => q.eq("parentId", from)),
         left,
+        moveParent,
+      ),
+    (left: number) =>
+      repointPage(
+        ctx.db
+          .query("sessionProposals")
+          .withIndex("by_parent", (q) => q.eq("parentId", from)),
+        left,
+        moveParent,
       ),
   ];
   let budget = LEGACY_TRANSCRIPT_PAGE_BYTES;
@@ -315,16 +268,16 @@ export async function moveLegacyTranscriptPage(
     budget -= page.bytes;
   }
 
-  // `drafts` is indexed by user first; other users' pre-chat drafts are moved
-  // by `_migrations/moveLegacyChatRows:moveLegacySessionDrafts`.
-  const chat = await ctx.db.get(chatId);
+  const sessionId = from;
   if (!chat) return true;
-  const drafts = await ctx.db
-    .query("drafts")
-    .withIndex("by_user_and_session", (q) =>
-      q.eq("userId", chat.userId).eq("sessionId", sessionId),
-    )
-    .collect();
+  const drafts = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("drafts")
+      .withIndex("by_user_and_session", (q) =>
+        q.eq("userId", chat.userId).eq("sessionId", sessionId),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   for (const draft of drafts) {
     if (draft.kind === "sessionChat" && draft.chatId === undefined) {
       await ctx.db.patch(draft._id, { chatId });
@@ -334,26 +287,25 @@ export async function moveLegacyTranscriptPage(
 }
 
 /**
- * Inserts the Main chat row for a session, carrying the session's composer
- * settings over. Does not touch the transcript; see `ensureMainChat`.
+ * Inserts the Main chat row for a session, starting on `settings` (the
+ * composer picks the session was made with). Does not touch the transcript;
+ * see `ensureMainChat`.
  */
 export async function insertMainChat(
   ctx: MutationCtx,
   session: Doc<"sessions">,
+  settings: ChatSettingsSource,
 ): Promise<Doc<"sessionChats">> {
   const chatId = await ctx.db.insert("sessionChats", {
     sessionId: session._id,
     repoId: session.repoId,
     userId: session.userId,
-    title: MAIN_CHAT_TITLE,
-    number: 1,
-    isMain: true,
     createdBy: session.createdBy ?? session.userId,
     updatedAt: session.updatedAt ?? Date.now(),
     claudePersistenceSeed: session._id,
-    ...copyChatSettings(session),
-    ...(session.lastModel !== undefined && session.provider === undefined
-      ? { provider: getAIModelProvider(session.lastModel) }
+    ...copyChatSettings(settings),
+    ...(settings.lastModel !== undefined && settings.provider === undefined
+      ? { provider: getAIModelProvider(settings.lastModel) }
       : {}),
     backgroundAgents: session.backgroundAgents,
   });
@@ -375,61 +327,19 @@ export async function insertMainChat(
 export async function ensureMainChat(
   ctx: MutationCtx,
   session: Doc<"sessions">,
+  settings: ChatSettingsSource = {},
 ): Promise<Doc<"sessionChats">> {
   const existing = await findMainChat(ctx.db, session._id);
   if (existing) return existing;
 
-  const chat = await insertMainChat(ctx, session);
+  const chat = await insertMainChat(ctx, session, settings);
   const moved = await moveLegacyTranscriptPage(ctx, session._id, chat._id);
   if (!moved) {
     await ctx.scheduler.runAfter(
       0,
       internal._sessionChats.mutations.moveLegacyTranscript,
-      { sessionId: session._id, chatId: chat._id },
+      { from: session._id, chatId: chat._id },
     );
   }
-  return chat;
-}
-
-/**
- * Opens another chat in a session. Settings are inherited from `inheritFrom`
- * (the chat the user pressed `+` on) so the new tab starts on the model and
- * account they were already using; the session's own settings are the
- * fallback for server callers with no active chat.
- */
-export async function createSessionChat(
-  ctx: MutationCtx,
-  params: {
-    session: Doc<"sessions">;
-    createdBy: Id<"users">;
-    title?: string;
-    inheritFrom?: Doc<"sessionChats">;
-  },
-): Promise<Doc<"sessionChats">> {
-  const { session } = params;
-  const chats = await listSessionChats(ctx.db, session._id);
-  // `number` stays unique for `?chat=N` links; the default title reuses the
-  // lowest label no open tab holds, so open/close/open reads "Chat 2" again.
-  const number = chats.reduce((max, chat) => Math.max(max, chat.number), 0) + 1;
-  const source: ChatSettingsSource = params.inheritFrom ?? session;
-  const openTitles = new Set(
-    chats.filter((chat) => chat.archived !== true).map((chat) => chat.title),
-  );
-  let label = 2;
-  while (openTitles.has(`Chat ${label}`)) label += 1;
-  const title = params.title?.trim() || `Chat ${label}`;
-  const chatId = await ctx.db.insert("sessionChats", {
-    sessionId: session._id,
-    repoId: session.repoId,
-    userId: session.userId,
-    title,
-    number,
-    isMain: false,
-    createdBy: params.createdBy,
-    updatedAt: Date.now(),
-    ...copyChatSettings(source),
-  });
-  const chat = await ctx.db.get(chatId);
-  if (!chat) throw new Error("Chat was not created");
   return chat;
 }

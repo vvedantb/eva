@@ -1,19 +1,12 @@
 import { convexTest } from "convex-test";
 import presenceTest from "@convex-dev/presence/test";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { sandboxPausedAlertText } from "@eva/shared";
+import { modules } from "./_helpers/convexModules";
 
-/**
- * The idle-pause sweep must be a strict no-op while the setting is off (every
- * existing deployment), log-only in dry-run, and when on must only ever stop a
- * sandbox that is active, idle past both graces, not busy and not being looked
- * at. Each guard is pinned here with real Convex rows.
- */
-
-const modules = import.meta.glob("../convex/**/*.ts");
 const TIMEOUT_MS = 30_000;
 const HOUR = 60 * 60 * 1000;
 
@@ -30,25 +23,32 @@ async function fixture() {
     });
     const now = Date.now();
     const sessionId = await ctx.db.insert("sessions", {
+      owner: { kind: "standalone" },
       repoId,
       userId,
       title: "Idle session",
       status: "active",
       sandboxId: "sbx-session",
-      // Pre-feature session: no activity row, old updatedAt is the fallback.
       updatedAt: now - 3 * HOUR,
     });
     const taskId = await ctx.db.insert("agentTasks", {
       repoId,
       title: "Idle task",
       status: "code_review",
-      sandboxId: "sbx-task",
-      reviewTaskSandboxStatus: "active",
       createdAt: now - 3 * HOUR,
       updatedAt: now - 3 * HOUR,
       createdBy: userId,
     });
-    return { userId, repoId, sessionId, taskId };
+    const taskSessionId = await ctx.db.insert("sessions", {
+      owner: { kind: "task", taskId },
+      repoId,
+      userId,
+      title: "Idle task",
+      status: "active",
+      sandboxId: "sbx-task",
+      updatedAt: now - 3 * HOUR,
+    });
+    return { userId, repoId, sessionId, taskId, taskSessionId };
   });
   return { t, ...ids };
 }
@@ -57,7 +57,7 @@ type Fixture = Awaited<ReturnType<typeof fixture>>;
 
 async function setMode(
   t: Fixture["t"],
-  mode: "off" | "dry-run" | "on",
+  mode: "off" | "on",
 ): Promise<void> {
   await t.run(async (ctx) => {
     await ctx.db.insert("appSettings", {
@@ -75,13 +75,7 @@ function sessionStatus(t: Fixture["t"], id: Id<"sessions">) {
   return t.run(async (ctx) => (await ctx.db.get(id))?.status);
 }
 
-function taskStatus(t: Fixture["t"], id: Id<"agentTasks">) {
-  return t.run(async (ctx) => (await ctx.db.get(id))?.reviewTaskSandboxStatus);
-}
-
 describe("idle pause sweep", () => {
-  // The stop helpers schedule zero-delay provider actions (finalize + stuck
-  // recovery). Faking setTimeout keeps them from firing after a test ends.
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout"] });
   });
@@ -92,7 +86,7 @@ describe("idle pause sweep", () => {
   test(
     "no settings row means on at 60 min: hours-idle sandboxes pause, a fresh one does not",
     async () => {
-      const { t, sessionId, taskId } = await fixture();
+      const { t, sessionId, taskSessionId } = await fixture();
       const settings = await t.query(
         internal.sandboxIdlePause.getSettingsInternal,
         {},
@@ -103,43 +97,13 @@ describe("idle pause sweep", () => {
         afterInteractionMs: 60 * 60_000,
       });
       await t.mutation(internal._sandbox.activity.touchUser, {
-        kind: "task",
-        entityId: String(taskId),
+        kind: "session",
+        entityId: String(taskSessionId),
         source: "chat",
       });
       await t.action(internal.sandboxIdlePause.run, {});
       expect(await sessionStatus(t, sessionId)).toBe("stopping");
-      expect(await taskStatus(t, taskId)).toBe("active");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "the earlier idle-stop toggle still switches the sweep off",
-    async () => {
-      const { t, sessionId } = await fixture();
-      await t.run(async (ctx) => {
-        await ctx.db.insert("appSettings", {
-          sandboxAutoStopEnabled: false,
-          sandboxAutoStopTime: "22:00",
-          sandboxAutoStopTimeZone: "UTC",
-          sandboxIdleStopEnabled: false,
-        });
-      });
-      await t.action(internal.sandboxIdlePause.run, {});
-      expect(await sessionStatus(t, sessionId)).toBe("active");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "dry-run decides but never stops",
-    async () => {
-      const { t, sessionId, taskId } = await fixture();
-      await setMode(t, "dry-run");
-      await t.action(internal.sandboxIdlePause.run, {});
-      expect(await sessionStatus(t, sessionId)).toBe("active");
-      expect(await taskStatus(t, taskId)).toBe("active");
+      expect(await sessionStatus(t, taskSessionId)).toBe("active");
     },
     TIMEOUT_MS,
   );
@@ -147,13 +111,13 @@ describe("idle pause sweep", () => {
   test(
     "on: an hours-idle session and task are moved to stopping with their sandbox ids kept",
     async () => {
-      const { t, sessionId, taskId } = await fixture();
+      const { t, sessionId, taskSessionId } = await fixture();
       await setMode(t, "on");
       await t.action(internal.sandboxIdlePause.run, {});
       expect(await sessionStatus(t, sessionId)).toBe("stopping");
-      expect(await taskStatus(t, taskId)).toBe("stopping");
-      const task = await t.run((ctx) => ctx.db.get(taskId));
-      expect(task?.sandboxId).toBe("sbx-task");
+      expect(await sessionStatus(t, taskSessionId)).toBe("stopping");
+      const taskSession = await t.run((ctx) => ctx.db.get(taskSessionId));
+      expect(taskSession?.sandboxId).toBe("sbx-task");
     },
     TIMEOUT_MS,
   );
@@ -226,24 +190,6 @@ describe("idle pause sweep", () => {
   );
 
   test(
-    "a queued run makes a task busy",
-    async () => {
-      const { t, taskId } = await fixture();
-      await setMode(t, "on");
-      await t.run(async (ctx) => {
-        await ctx.db.insert("agentRuns", {
-          taskId,
-          status: "queued",
-          logs: [],
-        });
-      });
-      await t.action(internal.sandboxIdlePause.run, {});
-      expect(await taskStatus(t, taskId)).toBe("active");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
     "the pause mutation re-checks busy state and refuses when a turn appeared",
     async () => {
       const { t, sessionId, repoId } = await fixture();
@@ -275,19 +221,19 @@ describe("idle pause sweep", () => {
   test(
     "a paused stop settles with the idle divider, not the generic one",
     async () => {
-      const { t, taskId } = await fixture();
+      const { t, taskSessionId } = await fixture();
       await setMode(t, "on");
       const paused = await t.mutation(internal.sandboxIdlePause.pause, {
-        kind: "task",
-        entityId: String(taskId),
+        kind: "session",
+        entityId: String(taskSessionId),
         idleMinutes: 42,
       });
       expect(paused).toBe(true);
-      await t.mutation(internal._agentTasks.sandbox.markTaskSandboxClosed, {
-        taskId,
+      await t.mutation(internal._sessions.sandbox.markSandboxClosed, {
+        sessionId: taskSessionId,
         stopReason: { kind: "idle", idleMinutes: 42 },
       });
-      expect(await taskStatus(t, taskId)).toBe("closed");
+      expect(await sessionStatus(t, taskSessionId)).toBe("closed");
       const alerts = await t.run(async (ctx) =>
         (await ctx.db.query("messages").collect()).map((m) => m.content),
       );
@@ -299,12 +245,12 @@ describe("idle pause sweep", () => {
   test(
     "a manual stop still settles with the plain divider",
     async () => {
-      const { t, taskId } = await fixture();
+      const { t, taskSessionId } = await fixture();
       await t.run(async (ctx) => {
-        await ctx.db.patch(taskId, { reviewTaskSandboxStatus: "stopping" });
+        await ctx.db.patch(taskSessionId, { status: "stopping" });
       });
-      await t.mutation(internal._agentTasks.sandbox.markTaskSandboxClosed, {
-        taskId,
+      await t.mutation(internal._sessions.sandbox.markSandboxClosed, {
+        sessionId: taskSessionId,
       });
       const alerts = await t.run(async (ctx) =>
         (await ctx.db.query("messages").collect()).map((m) => m.content),
@@ -315,16 +261,11 @@ describe("idle pause sweep", () => {
   );
 });
 
-/**
- * A background exec after Stop resumes the VM (Vercel SDK `withResume`) while
- * the owner row stays `closed`. The leak sweep must flag exactly those VMs and
- * never one Eva still wants or does not own.
- */
 describe("sandbox owner state (leak sweep)", () => {
   test(
     "closed and idle is a leak; active, stopping, busy and unowned are not",
     async () => {
-      const { t, sessionId, taskId, repoId } = await fixture();
+      const { t, sessionId, taskSessionId, repoId } = await fixture();
       const state = (sandboxId: string) =>
         t.query(internal.sandboxIdlePause.getSandboxOwnerState, { sandboxId });
 
@@ -333,10 +274,19 @@ describe("sandbox owner state (leak sweep)", () => {
 
       await t.run(async (ctx) => {
         await ctx.db.patch(sessionId, { status: "stopping" });
-        // A quick-task run uses its sandbox while the review status is closed.
-        await ctx.db.patch(taskId, {
-          reviewTaskSandboxStatus: "closed",
-          activeWorkflowId: "wf-running",
+        await ctx.db.patch(taskSessionId, { status: "closed" });
+        await ctx.db.insert("turns", {
+          entityId: taskSessionId,
+          sessionId: taskSessionId,
+          streamingEntityId: String(taskSessionId),
+          taskRun: { mode: "implementation" },
+          state: "running",
+          open: true,
+          turnStartedAt: Date.now(),
+          leaseExpiresAt: Date.now() + 60_000,
+          leaseGeneration: 1,
+          model: "claude:sonnet",
+          repoId,
         });
       });
       expect(await state("sbx-session")).toBe("stopping");
@@ -344,7 +294,9 @@ describe("sandbox owner state (leak sweep)", () => {
 
       await t.run(async (ctx) => {
         await ctx.db.patch(sessionId, { status: "closed" });
-        await ctx.db.patch(taskId, { activeWorkflowId: undefined });
+        for (const turn of await ctx.db.query("turns").collect()) {
+          await ctx.db.patch(turn._id, { open: false, state: "done" });
+        }
       });
       const leaked = await t.query(
         internal.sandboxIdlePause.listLeakedSandboxes,
@@ -359,19 +311,69 @@ describe("sandbox owner state (leak sweep)", () => {
   );
 
   test(
+    "a doc interview VM is wanted only through its agent grace",
+    async () => {
+      const { t, repoId } = await fixture();
+      await setMode(t, "on");
+      const now = Date.now();
+      const docId = await t.run(async (ctx) => {
+        const docId = await ctx.db.insert("docs", {
+          repoId,
+          title: "Spec",
+          content: "",
+          sandboxId: "sbx-doc",
+          createdAt: now - 3 * HOUR,
+          updatedAt: now - 3 * HOUR,
+        });
+        await ctx.db.insert("turns", {
+          entityId: docId,
+          streamingEntityId: String(docId),
+          state: "done",
+          open: false,
+          turnStartedAt: now - 2 * 60_000,
+          finishedAt: now - 60_000,
+          leaseExpiresAt: now,
+          leaseGeneration: 1,
+          model: "claude:sonnet",
+          repoId,
+        });
+        return docId;
+      });
+      const state = () =>
+        t.query(internal.sandboxIdlePause.getSandboxOwnerState, {
+          sandboxId: "sbx-doc",
+        });
+
+      expect(await state()).toBe("wanted");
+
+      await t.run(async (ctx) => {
+        for (const turn of await ctx.db.query("turns").collect()) {
+          await ctx.db.patch(turn._id, { finishedAt: now - HOUR });
+        }
+        await ctx.db.patch(docId, { activeWorkflowId: "stale-workflow" });
+      });
+      expect(await state()).toBe("closed");
+      expect(
+        await t.query(internal.sandboxIdlePause.listLeakedSandboxes, {
+          sandboxIds: ["sbx-doc"],
+        }),
+      ).toEqual([{ sandboxId: "sbx-doc", repoId }]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "a shared VM is a leak only once every owner is closed",
     async () => {
-      const { t, sessionId, taskId } = await fixture();
+      const { t, sessionId, taskSessionId } = await fixture();
       const leaked = () =>
         t.query(internal.sandboxIdlePause.listLeakedSandboxes, {
           sandboxIds: ["sbx-session"],
         });
 
-      // A closed session and an active quick task share one VM: the sweep
-      // must not stop the VM the task still uses.
       await t.run(async (ctx) => {
         await ctx.db.patch(sessionId, { status: "closed" });
-        await ctx.db.patch(taskId, { sandboxId: "sbx-session" });
+        await ctx.db.patch(taskSessionId, { sandboxId: "sbx-session" });
       });
       expect(
         await t.query(internal.sandboxIdlePause.getSandboxOwnerState, {
@@ -381,7 +383,7 @@ describe("sandbox owner state (leak sweep)", () => {
       expect(await leaked()).toEqual([]);
 
       await t.run(async (ctx) => {
-        await ctx.db.patch(taskId, { reviewTaskSandboxStatus: "closed" });
+        await ctx.db.patch(taskSessionId, { status: "closed" });
       });
       expect((await leaked()).map((row) => row.sandboxId)).toEqual([
         "sbx-session",

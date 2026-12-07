@@ -1,12 +1,3 @@
-/**
- * The questions Jev is asked about a turn's diff, and the pure reduction from
- * its answers to the verdict stored on the assistant message.
- *
- * Runtime-free (the validator it derives its return type from is a type-only
- * import) so the thresholds, caps and sort order are testable without a
- * deployment.
- */
-
 import type { z } from "zod";
 import type { booleanQuestion } from "../_jev/schema";
 import type { scopeCheckValidator } from "../_validators/shapes";
@@ -25,12 +16,17 @@ export const FLAG_THRESHOLD = 0.5;
 /** Below this, the reply did not tell the user about the change. */
 export const MENTION_THRESHOLD = 0.5;
 /**
- * Whole-diff state budget. Well under Jev's 200k-character schema cap: the
- * gateway answered a 41k-character state (16.7k input tokens) but returned 503
- * on a 77k one, repeatably, so the schema limit is not the real ceiling. A
- * headline question that 503s costs the chip its own number.
+ * Largest whole diff Jev takes at its default context. The gateway answered a
+ * 41k-character state (16.7k input tokens) but failed a 77k one, repeatably:
+ * Jev's default limit is about 32k tokens.
  */
-export const MAX_OVERALL_DIFF_CHARS = 30_000;
+export const STANDARD_DIFF_CHARS = 30_000;
+/**
+ * Whole-diff budget with `longContext` on (262k tokens). Kept well under that
+ * ceiling because TypeSafe reports long contexts make answers less reliable;
+ * this still covers every turn that is not a mass rename or a vendored bundle.
+ */
+export const MAX_OVERALL_DIFF_CHARS = 180_000;
 /** Jev needs the ask, not the essay; long prompts are asks plus context. */
 export const MAX_PROMPT_CHARS = 8_000;
 
@@ -80,15 +76,10 @@ type ScopeCheck = Infer<typeof scopeCheckValidator>;
 export interface JudgedHunk {
   file: string;
   header: string;
-  /** P(the prompt asked for this change). */
   requested: number;
-  /** P(the change is required to make a requested change work). */
   necessary: number;
-  /** What a user sees change, when Jev returned a kind it recognises. */
   kind?: ChangeKind;
-  /** Plain-English headline, e.g. `Icon changed (IconAward → IconTrophy)`. */
   summary?: string;
-  /** Plain-English screen name, e.g. `Awarded panel`. */
   surface?: string;
 }
 
@@ -132,6 +123,7 @@ export function clipPrompt(prompt: string): string {
 export function buildOverallDiff(hunks: readonly DiffHunk[]): {
   text: string;
   clipped: boolean;
+  longContext: boolean;
 } {
   const lines: string[] = [];
   let currentFile: string | null = null;
@@ -142,7 +134,11 @@ export function buildOverallDiff(hunks: readonly DiffHunk[]): {
     }
     lines.push(hunk.header, hunk.body);
   }
-  return clipToLineBoundary(lines.join("\n"), MAX_OVERALL_DIFF_CHARS);
+  const clipped = clipToLineBoundary(lines.join("\n"), MAX_OVERALL_DIFF_CHARS);
+  return {
+    ...clipped,
+    longContext: clipped.text.length > STANDARD_DIFF_CHARS,
+  };
 }
 
 /**
@@ -158,10 +154,12 @@ export function summariseScopeCheck(args: {
   totalHunks: number;
   diffTruncated: boolean;
   evaluatedAt: number;
-  /** P(the reply mentioned it) per {@link hunkKey}; absent when that call failed. */
   mentioned?: ReadonlyMap<string, number>;
+  visible?: ReadonlyMap<string, number>;
+  screenshots?: ScopeCheck["screenshots"];
 }): ScopeCheck {
   const mentioned = args.mentioned ?? new Map<string, number>();
+  const visible = args.visible ?? new Map<string, number>();
   const flagged = selectFlagged(args.judged).map((hunk) => {
     const row: ScopeCheck["flagged"][number] = {
       file: hunk.file,
@@ -172,10 +170,10 @@ export function summariseScopeCheck(args: {
     if (hunk.kind !== undefined) row.kind = hunk.kind;
     if (hunk.summary !== undefined) row.summary = hunk.summary;
     if (hunk.surface !== undefined) row.surface = hunk.surface;
-    // Left off rather than defaulted: "Jev could not tell us" and "the reply
-    // said nothing" would otherwise read identically on the chip.
     const mention = mentioned.get(hunkKey(hunk));
     if (mention !== undefined) row.mentioned = mention;
+    const seen = visible.get(hunkKey(hunk));
+    if (seen !== undefined) row.visible = seen;
     return row;
   });
 
@@ -191,5 +189,8 @@ export function summariseScopeCheck(args: {
     flagged,
     partial: args.diffTruncated || args.totalHunks > args.judged.length,
     evaluatedAt: args.evaluatedAt,
+    ...(args.screenshots === undefined
+      ? {}
+      : { screenshots: args.screenshots }),
   };
 }

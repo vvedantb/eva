@@ -1,6 +1,6 @@
 import {
+  IconArchive,
   IconFolders,
-  IconTrash,
   IconTags,
   IconUser,
   IconUserCheck,
@@ -17,7 +17,7 @@ import {
 export type BulkAction =
   | "actions"
   | "group"
-  | "delete"
+  | "archive"
   | "addLabels"
   | "assign"
   | "assignMe"
@@ -34,23 +34,19 @@ interface QuickTasksBulkBarProps {
   onClearSelection: () => void;
   activeBulkAction: BulkAction | null;
   onSetBulkAction: (action: BulkAction | null) => void;
-  /** Alt-click skips the confirm dialog for these actions. */
   onSkipConfirm?: Partial<
-    Pick<Record<BulkAction, () => void>, "delete" | "run">
+    Pick<Record<BulkAction, () => void>, "archive" | "run">
   >;
 }
 
 interface ActionDef {
   key: BulkAction;
-  /** Full label used in the More menu and for accessibility. */
   label: string;
-  /** Shorter label shown inline in the bar (defaults to `label`). */
   shortLabel?: string;
   icon: React.ComponentType<{ size: number; className?: string }>;
   destructive?: boolean;
 }
 
-/** Actions shown directly in the bar with responsive labels. */
 const primaryActions: ActionDef[] = [
   {
     key: "changeStatus",
@@ -67,7 +63,6 @@ const primaryActions: ActionDef[] = [
   { key: "run", label: "Run Tasks", shortLabel: "Run", icon: IconPlayerPlay },
 ];
 
-/** Secondary actions tucked into the "More" dropdown to keep the bar compact. */
 const moreActions: ActionDef[] = [
   { key: "assignMe", label: "Assign to Me", icon: IconUserCheck },
   { key: "addLabels", label: "Add Labels", icon: IconTags },
@@ -75,12 +70,11 @@ const moreActions: ActionDef[] = [
   { key: "schedule", label: "Schedule Run", icon: IconCalendarClock },
 ];
 
-const deleteAction: ActionDef = {
-  key: "delete",
-  label: "Delete All",
-  shortLabel: "Delete",
-  icon: IconTrash,
-  destructive: true,
+const archiveAction: ActionDef = {
+  key: "archive",
+  label: "Archive All",
+  shortLabel: "Archive",
+  icon: IconArchive,
 };
 
 export function QuickTasksBulkBar({
@@ -98,7 +92,7 @@ export function QuickTasksBulkBar({
 
   const activate = (action: BulkAction) => {
     const skip =
-      action === "delete" || action === "run"
+      action === "archive" || action === "run"
         ? onSkipConfirm?.[action]
         : undefined;
     if (skip) {
@@ -108,10 +102,9 @@ export function QuickTasksBulkBar({
     onSetBulkAction(action);
   };
 
-  /** Only `run` and `delete` have an Alt-to-skip path to advertise. */
   const toBarAction = (action: ActionDef): BulkBarAction => ({
     ...action,
-    showSkipHint: action.key === "run" || action.key === "delete",
+    showSkipHint: action.key === "run" || action.key === "archive",
     onClick: () => activate(action.key),
   });
 
@@ -129,7 +122,7 @@ export function QuickTasksBulkBar({
         ...action,
         onClick: () => onSetBulkAction(action.key),
       }))}
-      destructiveAction={toBarAction(deleteAction)}
+      destructiveAction={toBarAction(archiveAction)}
     />
   );
 }

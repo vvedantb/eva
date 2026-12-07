@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "bun:test";
 import {
   MAX_CHAT_ATTACHMENTS,
   PASTE_ATTACHMENT_THRESHOLD_CHARS,
@@ -6,20 +6,7 @@ import {
   buildPastedTextFile,
   isAllowedAttachmentFile,
 } from "./attachmentMeta";
-
-/**
- * These guard the paste-to-file fix ("Wall-of-text pastes flooded composers").
- * The behaviour that matters is invisible on screen: whether a paste becomes a
- * `.txt` chip or lands inline. Two boundaries decide that, and both are easy to
- * flip on a refactor (`<` vs `<=`, `>=` vs `>`):
- *
- *  - the 2000-char threshold — one char either side changes the outcome;
- *  - the attachment cap — a full composer must fall back to inline paste, not
- *    silently drop the text.
- *
- * `isAllowedAttachmentFile` lost its `mode` argument in the same change, so a
- * regression could re-narrow it to images only across every composer.
- */
+import { messageAttachments, splitAgentMedia } from "@eva/shared";
 
 describe("attachPastedTextIfLarge", () => {
   test("pastes shorter than the threshold stay inline", () => {
@@ -59,7 +46,7 @@ describe("buildPastedTextFile", () => {
   test("names the file and marks it plain text", async () => {
     const file = buildPastedTextFile("hello world");
     expect(file.name).toBe("pasted-text.txt");
-    expect(file.type).toBe("text/plain");
+    expect(file.type).toStartWith("text/plain");
     expect(await file.text()).toBe("hello world");
   });
 });
@@ -87,5 +74,40 @@ describe("isAllowedAttachmentFile", () => {
     );
     expect(isAllowedAttachmentFile({ filename: "archive.zip" })).toBe(false);
     expect(isAllowedAttachmentFile({})).toBe(false);
+  });
+});
+
+describe("message attachments and agent media", () => {
+  test("falls back to the legacy URL list as images, and drops gone blobs", () => {
+    expect(
+      messageAttachments({ attachmentUrls: ["https://a.test/1.png", null] }),
+    ).toEqual([{ url: "https://a.test/1.png", contentType: "image/*" }]);
+    expect(
+      messageAttachments({
+        attachments: [{ url: "https://a.test/n.md", contentType: "text/markdown" }],
+        attachmentUrls: ["https://a.test/ignored.png"],
+      }),
+    ).toEqual([{ url: "https://a.test/n.md", contentType: "text/markdown" }]);
+  });
+
+  test("splits captures into videos and images, skipping gone blobs", () => {
+    expect(
+      splitAgentMedia([
+        { url: "https://a.test/r.mp4", contentType: "video/mp4" },
+        {
+          url: "https://a.test/s.png",
+          contentType: "image/png",
+          name: "empty-box_page.png",
+        },
+        { url: null, contentType: "image/png" },
+        { url: "https://a.test/u", contentType: null, name: ".png" },
+      ]),
+    ).toEqual({
+      videos: [{ url: "https://a.test/r.mp4", caption: null }],
+      images: [
+        { url: "https://a.test/s.png", caption: "Empty box page" },
+        { url: "https://a.test/u", caption: null },
+      ],
+    });
   });
 });

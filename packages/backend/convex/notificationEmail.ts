@@ -1,13 +1,12 @@
 "use node";
 
-import { requiredEnv } from "@vvedantb/server";
+import { getEvaBaseUrl } from "./_env/webAppUrl";
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { sendEmail } from "./email";
 import { buildNotificationDigestHtml } from "./emailTemplates";
 
-/** Reads a required environment variable, throwing a clear error when it is missing. */
 /**
  * Sends the instant notification email for a user, debounced via the scheduler
  * delay in createNotification. It re-reads the user's unread, not-yet-emailed,
@@ -26,12 +25,10 @@ export const sendUnreadForUser = internalAction({
     );
     if (!data) return null;
 
-    const appUrl = requiredEnv("WEB_APP_URL");
+    const appUrl = getEvaBaseUrl();
     const count = data.notifications.length;
     const [first] = data.notifications;
 
-    // A single item leads with its own title for immediacy; a burst is summarised
-    // by count. The `if` narrows `first` to defined for the single-item branch.
     let subject: string;
     let heading: string | undefined;
     if (count === 1 && first !== undefined) {

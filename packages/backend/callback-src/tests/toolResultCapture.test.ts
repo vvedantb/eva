@@ -1,8 +1,15 @@
 import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { expect, test } from "vitest";
+import { expect, test } from "bun:test";
 import { applyCanonicalEvents, parseToCanonical } from "../parse/canonical.js";
+import {
+  extractClaudeEdits,
+  extractFilePaths,
+  probeOpencodeStateResult,
+  probeToolCompleteResult,
+} from "../parse/toolResultCapture.js";
+import { toolCallToStep } from "../parse/toolSteps.js";
 import { callbackState as S, resetStateForTests } from "../runtime/state.js";
 import type { JsonObject } from "../types.js";
 import { tryParseJson } from "../utils.js";
@@ -56,6 +63,7 @@ test("codex sets toolUseId, file_change files, and failed isError", () => {
   expect(shell?.toolUseId).toBe("item_shell1");
   expect(shell?.output?.text).toContain("PASS");
   expect(shell?.output?.exitCode).toBe(0);
+  expect(shell?.status).toBe("complete");
 
   const files = S.accumulatedSteps.find((s) => s.toolUseId === "item_fc1");
   expect(files?.type).toBe("edit");
@@ -68,10 +76,6 @@ test("codex sets toolUseId, file_change files, and failed isError", () => {
 
 test("cursor pairs call_id, unwraps result envelopes, and dedups transitions", () => {
   applyFixture("cursor-sdk-events.jsonl", "cursor");
-  // 3 tools despite duplicate running/completed events and a
-  // terminal-without-running error (pushed then completed). The stream also
-  // carries a thinking event, which now lands as its own reasoning step, and
-  // reply text, which lands as a response step.
   const toolSteps = S.accumulatedSteps.filter(
     (s) => s.type !== "reasoning" && s.type !== "response",
   );
@@ -113,4 +117,141 @@ test("opencode captures output, exit, error, and durationMs", () => {
   const err = S.accumulatedSteps.find((s) => s.toolUseId === "part_oc2");
   expect(err?.isError).toBe(true);
   expect(err?.output?.text).toContain("exit status 1");
+});
+
+test("every provider redacts secrets and tail-caps tool output", () => {
+  const token = "ghp_" + "A".repeat(36);
+  const raw = "x".repeat(3000) + "\npushed with GH_TOKEN=" + token;
+  const streams: [string, JsonObject[]][] = [
+    [
+      "claude",
+      [
+        {
+          type: "assistant",
+          message: {
+            content: [
+              {
+                type: "tool_use",
+                id: "t1",
+                name: "Bash",
+                input: { command: "git push" },
+              },
+            ],
+          },
+        },
+        {
+          type: "user",
+          message: {
+            content: [{ type: "tool_result", tool_use_id: "t1", content: raw }],
+          },
+        },
+      ],
+    ],
+    [
+      "codex",
+      [
+        {
+          type: "item.started",
+          item: { id: "t1", type: "command_execution", command: "git push" },
+        },
+        {
+          type: "item.completed",
+          item: {
+            id: "t1",
+            type: "command_execution",
+            aggregated_output: raw,
+            exit_code: 0,
+          },
+        },
+      ],
+    ],
+    [
+      "cursor",
+      [
+        {
+          type: "tool_call",
+          status: "running",
+          call_id: "t1",
+          name: "shell",
+          args: { command: "git push" },
+        },
+        {
+          type: "tool_call",
+          status: "completed",
+          call_id: "t1",
+          name: "shell",
+          result: { status: "success", value: { stdout: raw, exitCode: 0 } },
+        },
+      ],
+    ],
+    [
+      "opencode",
+      [
+        {
+          type: "tool_use",
+          part: {
+            id: "t1",
+            tool: "bash",
+            state: { status: "running", input: { command: "git push" } },
+          },
+        },
+        {
+          type: "tool_use",
+          part: {
+            id: "t1",
+            tool: "bash",
+            state: {
+              status: "completed",
+              output: raw,
+              input: { command: "git push" },
+            },
+          },
+        },
+      ],
+    ],
+  ];
+  for (const [provider, events] of streams) {
+    resetStateForTests();
+    for (const event of events) {
+      applyCanonicalEvents(parseToCanonical(event, provider));
+    }
+    const output = S.accumulatedSteps.find((s) => s.toolUseId === "t1")?.output;
+    expect(output?.text, provider).toMatch(/GH_TOKEN=\*\*\*$/);
+    expect(output?.text, provider).not.toContain("ghp_");
+    expect(output?.text.length, provider).toBe(1200);
+    expect(output?.truncated, provider).toBe(true);
+  }
+});
+
+test("a wrong-typed field never costs a sibling field", () => {
+  expect(extractClaudeEdits({ old_string: 1, new_string: "b" })).toBe(
+    undefined,
+  );
+  expect(
+    extractClaudeEdits({ edits: [{ old_string: 1, oldText: "a" }] }),
+  ).toEqual([{ oldText: "a", newText: "" }]);
+  expect(extractFilePaths({ files: ["a.ts", 2, "b.ts"] })).toEqual([
+    "a.ts",
+    "b.ts",
+  ]);
+  expect(
+    probeOpencodeStateResult({
+      output: "done",
+      metadata: { exit: "nope", exit_code: 2 },
+    })?.output?.exitCode,
+  ).toBe(2);
+  expect(
+    probeToolCompleteResult({ stdout: "out", result: { exit_code: 3 } })?.output
+      ?.exitCode,
+  ).toBe(3);
+});
+
+test("malformed payloads fall back instead of throwing", () => {
+  expect(probeToolCompleteResult(7)).toBe(undefined);
+  expect(probeToolCompleteResult([1, 2])).toBe(undefined);
+  expect(probeOpencodeStateResult({ time: { start: 5, end: 1 } })).toBe(
+    undefined,
+  );
+  expect(toolCallToStep("Glob", { pattern: "" }).detail).toBe("");
+  expect(toolCallToStep("Glob", { pattern: 3 }).detail).toBe(undefined);
 });

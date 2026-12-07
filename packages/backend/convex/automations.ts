@@ -24,14 +24,25 @@ export {
   acknowledgeRun,
   countUnreadAll,
   getAutomationData,
-  getRunForEmail,
   getRunForTriage,
   setFindingsTriage,
   updateRunStatus,
   clearRunWorkflow,
   cancelRun,
-  handleCompletion,
 } from "./_automations/runs";
+
+export {
+  getAlertWebhook,
+  rotateAlertSecret,
+} from "./_automations/alertWebhook";
+
+export {
+  getRunForEmail,
+  previewRunEmail,
+  updateRunEmail,
+  sendRunEmail,
+  discardRunEmail,
+} from "./_automations/email";
 
 export {
   createTasksFromFindings,

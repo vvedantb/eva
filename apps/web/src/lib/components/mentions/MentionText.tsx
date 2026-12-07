@@ -1,9 +1,8 @@
 import { Fragment, type ReactNode } from "react";
+import { MarkdownLink } from "@vvedantb/ui";
 import { MENTION_CHIP_CLASS, SKILL_CHIP_CLASS } from "./mentionChipStyles";
-import { MENTION_TOKEN_REGEX } from "./mentionToken";
-import { SKILL_TOKEN_REGEX } from "./skillToken";
-import { LINK_URL_SOURCE } from "./linkChipUtils";
-import { LinkChip } from "./LinkChip";
+import { MENTION_TOKEN_REGEX, SKILL_TOKEN_REGEX } from "@eva/shared";
+import { LINK_URL_SOURCE } from "./linkUrls";
 
 interface MentionMatch {
   label: string;
@@ -18,11 +17,6 @@ interface SkillMatch {
 interface MentionTextProps {
   text: string;
   className?: string;
-  /**
-   * Root element. Defaults to a block `<p>`. Use `"span"` when the text must be
-   * inline single-line content — e.g. inside MarqueeOnHover, whose overflow
-   * measurement and ellipsis only work with inline children, not a block box.
-   */
   as?: "p" | "span";
   renderMention?: (match: MentionMatch, key: number) => ReactNode;
   renderSkill?: (match: SkillMatch, key: number) => ReactNode;
@@ -109,7 +103,9 @@ const defaultRenderSkill = (match: SkillMatch, key: number): ReactNode => (
 );
 
 const defaultRenderLink = (url: string, key: number): ReactNode => (
-  <LinkChip key={key} url={url} />
+  <MarkdownLink key={key} href={url}>
+    {url}
+  </MarkdownLink>
 );
 
 export function MentionText({
@@ -125,7 +121,8 @@ export function MentionText({
   return (
     <Tag
       className={
-        className ?? "text-sm text-foreground whitespace-pre-wrap wrap-break-word"
+        className ??
+        "text-sm text-foreground whitespace-pre-wrap wrap-break-word"
       }
     >
       {segments.map((segment, i) => {

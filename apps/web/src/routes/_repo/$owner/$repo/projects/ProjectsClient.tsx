@@ -1,9 +1,16 @@
 import { useState } from "react";
-import { m, AnimatePresence } from "motion/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
+import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
-import { useRepo } from "@/lib/contexts/RepoContext";
+import { AppRepoScope } from "@/lib/contexts/RepoContext";
 import { PageWrapper } from "@/lib/components/PageWrapper";
+import { AppFilter } from "@/lib/components/AppFilter";
+import type { ProjectPlacement } from "@/lib/components/projects/projectPlacement";
+import { useAppFilter } from "@/lib/hooks/useAppFilter";
+import { usePerAppRows } from "@eva/shared/appFilter";
+import { entityPathSegment } from "@/lib/numId";
+import { repoHref } from "@/lib/utils/repoUrl";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
   Button,
   CenteredSpinner,
@@ -18,13 +25,6 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-  tokenTransition,
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   EmptyState,
   ToggleSearch,
 } from "@vvedantb/ui";
@@ -33,185 +33,176 @@ import {
   IconLayoutKanban,
   IconPlus,
   IconFilter,
-  IconTimeline,
-  IconList,
   IconSettings,
   IconSortDescending,
   IconX,
 } from "@tabler/icons-react";
+import { projectStageConfig } from "@/lib/components/projects/ProjectPhaseBadge";
 import {
-  PROJECT_PHASES,
-  phaseConfig,
-  type ProjectPhase,
-} from "@/lib/components/projects/ProjectPhaseBadge";
-import { priorityCompare } from "@/lib/components/priority/priorityMeta";
+  PROJECT_SORT_FIELDS,
+  PROJECT_SORT_FIELD_LABELS,
+  clearedProjectFilter,
+  clearedProjectFilters,
+  searchAndSortProjects,
+  projectFilterChips,
+  toggleHiddenProjectPhase,
+  type ProjectFilterKey,
+} from "@eva/shared";
+import type { ProjectStage } from "@eva/shared/projectStatus";
+import {
+  PROJECT_STAGES,
+  type ProjectListStatus,
+} from "@eva/shared/projectView";
 import { ProjectsTimeline } from "@/lib/components/projects/ProjectsTimeline";
-import { ProjectsListView } from "@/lib/components/projects/ProjectsListView";
 import { ProjectsKanbanView } from "./_components/ProjectsKanbanView";
-import { ProjectDeleteDialog } from "./_components/ProjectDeleteDialog";
+import { ProjectArchiveDialog } from "./_components/ProjectArchiveDialog";
 import { ProjectsSelectButton } from "./_components/ProjectsSelectButton";
-import {
-  ProjectsBulkBar,
-  type ProjectBulkAction,
-} from "./_components/ProjectsBulkBar";
-import { ProjectsChangePhaseDialog } from "./_components/ProjectsChangePhaseDialog";
-import { useProjectsSelection } from "./_components/useProjectsSelection";
-import { useProjectDelete } from "./_components/useProjectDelete";
-import { ActiveFiltersBar } from "./_components/ActiveFiltersBar";
-import {
-  useProjectFilters,
-  SORT_FIELDS,
-  type ProjectView,
-  type SortField,
-} from "./_utils";
+import { ProjectsBulkBar } from "./_components/ProjectsBulkBar";
+import { useListSelection } from "@/lib/components/quick-tasks/useListSelection";
+import { useProjectArchive } from "./_components/useProjectArchive";
+import { ActiveFiltersBar } from "@/lib/components/ActiveFiltersBar";
+import { useProjectFilters, type ProjectView } from "./_utils";
 
-const VIEW_OPTIONS: {
-  key: ProjectView;
-  icon: typeof IconLayoutKanban;
-  label: string;
-}[] = [
-  { key: "kanban", icon: IconLayoutKanban, label: "Kanban view" },
-  { key: "timeline", icon: IconTimeline, label: "Timeline view" },
-  { key: "list", icon: IconList, label: "List view" },
-];
-
-function isProjectView(value: string): value is ProjectView {
-  return value === "kanban" || value === "timeline" || value === "list";
-}
-
-const SORT_FIELD_LABELS: Record<SortField, string> = {
-  created: "Date Created",
-  title: "Title",
-  priority: "Priority",
+const PROJECT_VIEW_PANEL_CLASS: Record<ProjectView, string> = {
+  kanban: "flex min-h-0 min-w-0 flex-1 flex-col",
+  timeline: "flex flex-1 min-h-0 min-w-0",
 };
 
-export function ProjectsClient() {
-  const { repo, basePath, owner, name } = useRepo();
-  const projects = useQuery(api.projects.list, { repoId: repo._id });
+type ProjectRow = FunctionReturnType<typeof api.projects.list>[number];
+type ProjectStatusRow = FunctionReturnType<
+  typeof api.projects.listStatusesForRepo
+>[number];
+
+/**
+ * Projects for one app or every app, opened from the rail. Each app's
+ * projects and statuses load with the per-app queries and join into one
+ * list, so search, sort, counts and select-all work across apps. On "All
+ * apps" each card shows its app.
+ */
+export function ProjectsClient({ view }: { view: ProjectView }) {
+  const repos = useQuery(api.githubRepos.list, {});
+  const appFilter = useAppFilter(repos);
+  const repoIds = appFilter.apps?.map((app) => app._id);
+  const projects = usePerAppRows<ProjectRow>(
+    api.projects.list,
+    "projects",
+    repoIds,
+  );
+  const statusRows = usePerAppRows<ProjectStatusRow>(
+    api.projects.listStatusesForRepo,
+    "project-statuses",
+    repoIds,
+  );
+  const statuses =
+    statusRows === undefined
+      ? undefined
+      : new Map<string, ProjectListStatus>(
+          statusRows.map((row) => [String(row.projectId), row]),
+        );
+  const appById = new Map<string, RepoWithLogo>(
+    (repos ?? []).map((repo) => [repo._id, repo]),
+  );
+  const placement: ProjectPlacement = {
+    hrefFor: (project) => {
+      const app = appById.get(project.repoId);
+      if (!app) return "/projects";
+      const segment = entityPathSegment(project);
+      const base = `${repoHref(app.owner, app.name, app.rootDirectory)}/projects`;
+      return segment ? `${base}/${segment}` : base;
+    },
+    appFor:
+      appFilter.selected === undefined && (repos?.length ?? 0) > 1
+        ? (project) => appById.get(project.repoId)
+        : undefined,
+    scrollKey: `projects/${appFilter.value}`,
+  };
+  const stageOf = (projectId: string): ProjectStage =>
+    statuses?.get(projectId)?.stage ?? "todo";
   const [isCreating, setIsCreating] = useState(false);
+  const [newProjectAppId, setNewProjectAppId] = useState<string | null>(null);
+  const [newProjectDraft, setNewProjectDraft] = useState("");
+  const newProjectApp =
+    repos?.find((repo) => repo._id === newProjectAppId) ??
+    appFilter.selected ??
+    repos?.[0];
   const [
-    { q, view, hiddenPhases, sortField, sortDir, timelineRange, timelineZoom },
+    {
+      q,
+      hiddenPhases,
+      sortField,
+      sortDir,
+      timelineRange,
+      timelineZoom,
+    },
     setParams,
   ] = useProjectFilters();
   const searchQuery = q;
-  // Derive the visible set from the persisted blocklist so new phases show by
-  // default and "all visible" is independent of how many phases exist.
-  const hiddenPhaseSet = new Set<ProjectPhase>(hiddenPhases);
-  const visiblePhases = new Set<ProjectPhase>(
-    PROJECT_PHASES.filter((p) => !hiddenPhaseSet.has(p)),
+  const hiddenPhaseSet = new Set<ProjectStage>(hiddenPhases);
+  const visiblePhases = new Set<ProjectStage>(
+    PROJECT_STAGES.filter((c) => !hiddenPhaseSet.has(c)),
   );
-  const selection = useProjectsSelection(
+  const selection = useListSelection(
     (projects ?? []).map((project) => project._id),
   );
-  const [activeBulkAction, setActiveBulkAction] =
-    useState<ProjectBulkAction | null>(null);
   const exitSelectMode = () => {
     selection.exit();
-    setActiveBulkAction(null);
   };
-  const projectDelete = useProjectDelete(repo._id, exitSelectMode);
+  const projectArchive = useProjectArchive(
+    (id) => projects?.find((project) => project._id === id)?.repoId,
+    exitSelectMode,
+  );
   const hasProjects = projects !== undefined && projects.length > 0;
 
-  const filteredSorted = (() => {
-    if (!projects) return [];
-    const query = searchQuery.toLowerCase().trim();
-    return projects
-      .filter((p) => {
-        if (!visiblePhases.has(p.phase)) return false;
-        if (!query) return true;
-        return (
-          p.title.toLowerCase().includes(query) ||
-          p.rawInput?.toLowerCase().includes(query) ||
-          p.description?.toLowerCase().includes(query)
-        );
-      })
-      .sort((a, b) => {
-        let comparison = 0;
-        switch (sortField) {
-          case "created":
-            comparison = a._creationTime - b._creationTime;
-            break;
-          case "title":
-            comparison = a.title.localeCompare(b.title);
-            break;
-          case "priority":
-            comparison = priorityCompare(a.priority, b.priority);
-            break;
-        }
-        return sortDir === "asc" ? comparison : -comparison;
-      });
-  })();
+  const filteredSorted = searchAndSortProjects(
+    (projects ?? []).filter(
+      (project) => !hiddenPhaseSet.has(stageOf(project._id)),
+    ),
+    { q: searchQuery, sortField, sortDir },
+  );
 
-  const projectsByPhaseInitial: Record<ProjectPhase, typeof filteredSorted> = {
-    draft: [],
-    finalized: [],
+  const projectsByPhaseInitial: Record<ProjectStage, typeof filteredSorted> = {
+    todo: [],
     in_progress: [],
-    business_review: [],
-    code_review: [],
-    completed: [],
-    cancelled: [],
+    done: [],
   };
-  const projectsByPhase = PROJECT_PHASES.reduce((acc, phase) => {
-    acc[phase] = filteredSorted.filter((p) => p.phase === phase);
+  const projectsByPhase = PROJECT_STAGES.reduce((acc, stage) => {
+    acc[stage] = filteredSorted.filter((p) => stageOf(p._id) === stage);
     return acc;
   }, projectsByPhaseInitial);
 
-  const handlePhaseToggle = (phase: ProjectPhase) => {
-    const hidden = new Set<ProjectPhase>(hiddenPhases);
-    if (hidden.has(phase)) {
-      hidden.delete(phase);
-    } else {
-      // Keep at least one phase visible.
-      if (visiblePhases.size === 1) return;
-      hidden.add(phase);
-    }
-    setParams({ hiddenPhases: [...hidden] });
+  const handlePhaseToggle = (stage: ProjectStage) => {
+    setParams({
+      hiddenPhases: toggleHiddenProjectPhase(
+        hiddenPhases,
+        stage,
+        PROJECT_STAGES,
+      ),
+    });
   };
 
   const hasActiveFilters =
     hiddenPhases.length > 0 || sortField !== "created" || sortDir !== "desc";
 
   const clearAllFilters = () => {
-    setParams({
-      hiddenPhases: [],
-      sortField: "created",
-      sortDir: "desc",
-    });
+    setParams(clearedProjectFilters());
   };
 
-  const activeFilterLabels: Array<{ key: string; label: string }> = [];
-  if (hiddenPhases.length > 0) {
-    activeFilterLabels.push({
-      key: "phases",
-      label: `${visiblePhases.size} Phase${visiblePhases.size !== 1 ? "s" : ""}`,
-    });
-  }
-  if (sortField !== "created") {
-    activeFilterLabels.push({
-      key: "sortField",
-      label: `Sort: ${SORT_FIELD_LABELS[sortField]}`,
-    });
-  }
-  if (sortDir !== "desc") {
-    activeFilterLabels.push({ key: "sortDir", label: "Ascending" });
-  }
+  const activeFilterLabels = projectFilterChips(
+    { q, hiddenPhases, sortField, sortDir },
+    PROJECT_STAGES,
+  );
 
-  const clearFilter = (key: string) => {
-    switch (key) {
-      case "phases":
-        setParams({ hiddenPhases: [] });
-        break;
-      case "sortField":
-        setParams({ sortField: "created" });
-        break;
-      case "sortDir":
-        setParams({ sortDir: "desc" });
-        break;
-    }
+  const clearFilter = (key: ProjectFilterKey) => {
+    setParams(clearedProjectFilter(key));
   };
 
   const toolbarContent = (
     <div className="flex max-sm:flex-wrap items-center max-sm:justify-end gap-1.5 sm:gap-2">
+      <AppFilter
+        value={appFilter.value}
+        onChange={appFilter.setValue}
+        repos={repos ?? []}
+      />
       <ToggleSearch
         value={searchQuery}
         onChange={(v) => setParams({ q: v ?? "" })}
@@ -219,36 +210,10 @@ export function ProjectsClient() {
         visible={hasProjects}
         variant="large"
       />
-      {hasProjects && (
-        <Tabs
-          value={view}
-          onValueChange={(value) => {
-            if (isProjectView(value)) setParams({ view: value });
-          }}
-        >
-          {/* Taller below `sm` so the icon-only triggers clear the tap floor;
-              `hit-target` is no use inside the list's own overflow clip. */}
-          <TabsList className="tabs-segmented h-8 max-sm:h-10">
-            {VIEW_OPTIONS.map((opt) => (
-              <Tooltip key={opt.key}>
-                <TooltipTrigger asChild>
-                  <TabsTrigger
-                    value={opt.key}
-                    aria-label={opt.label}
-                    className="px-2.5 py-1 max-sm:px-3"
-                  >
-                    <opt.icon size={16} aria-hidden />
-                  </TabsTrigger>
-                </TooltipTrigger>
-                <TooltipContent>{opt.label}</TooltipContent>
-              </Tooltip>
-            ))}
-          </TabsList>
-        </Tabs>
-      )}
-      {/* The timeline has no rows to check, so selection is not offered there. */}
       <ProjectsSelectButton
-        visible={hasProjects && view !== "timeline" && !selection.isSelecting}
+        visible={
+          hasProjects && view !== "timeline" && !selection.isSelecting
+        }
         onClick={selection.enter}
       />
       {hasProjects && (
@@ -268,7 +233,7 @@ export function ProjectsClient() {
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <IconSortDescending size={16} className="mr-2" />
-                Sort: {SORT_FIELD_LABELS[sortField]}{" "}
+                Sort: {PROJECT_SORT_FIELD_LABELS[sortField]}{" "}
                 {sortDir === "asc" ? "↑" : "↓"}
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
@@ -280,9 +245,9 @@ export function ProjectsClient() {
                     }
                   }}
                 >
-                  {SORT_FIELDS.map((f) => (
+                  {PROJECT_SORT_FIELDS.map((f) => (
                     <DropdownMenuRadioItem key={f} value={f}>
-                      {SORT_FIELD_LABELS[f]}
+                      {PROJECT_SORT_FIELD_LABELS[f]}
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
@@ -308,13 +273,13 @@ export function ProjectsClient() {
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <IconFilter size={16} className="mr-2" />
-                {visiblePhases.size === PROJECT_PHASES.length
+                {visiblePhases.size === PROJECT_STAGES.length
                   ? "All Phases"
                   : `${visiblePhases.size} Phases`}
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
-                {PROJECT_PHASES.map((p) => {
-                  const cfg = phaseConfig[p];
+                {PROJECT_STAGES.map((p) => {
+                  const cfg = projectStageConfig[p];
                   return (
                     <DropdownMenuCheckboxItem
                       key={p}
@@ -358,7 +323,7 @@ export function ProjectsClient() {
       <PageWrapper
         title="Projects"
         fillHeight
-        childPadding={false}
+        layout="flush"
         headerRight={toolbarContent}
       >
         <div className="relative flex min-w-0 flex-1 min-h-0 flex-col overflow-hidden p-3 pt-0">
@@ -369,7 +334,7 @@ export function ProjectsClient() {
               onClearAll={clearAllFilters}
             />
           )}
-          {projects === undefined ? (
+          {projects === undefined || statuses === undefined ? (
             <CenteredSpinner label="Loading projects" />
           ) : projects.length === 0 ? (
             <div className="flex min-h-0 flex-1 items-center justify-center">
@@ -409,68 +374,35 @@ export function ProjectsClient() {
               </EmptyState.Root>
             </div>
           ) : (
-            <AnimatePresence initial={false} mode="wait">
+            <div className="flex min-h-0 min-w-0 flex-1">
+              <div className={PROJECT_VIEW_PANEL_CLASS[view]}>
               {view === "kanban" ? (
-                <m.div
-                  key="projects-kanban-view"
-                  className="flex min-h-0 min-w-0 flex-1 flex-col"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 8 }}
-                  transition={tokenTransition.base}
-                >
-                  <div className="flex h-full min-h-0 min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overflow-y-hidden scrollbar scroll-fade-x snap-x snap-mandatory sm:gap-3 sm:snap-none">
-                    <ProjectsKanbanView
-                      projectsByPhase={projectsByPhase}
-                      visiblePhases={visiblePhases}
-                      owner={owner}
-                      name={name}
-                      basePath={basePath}
-                      onDelete={projectDelete.requestSingle}
-                      isSelecting={selection.isSelecting}
-                      selectedIds={selection.selectedIds}
-                      onToggleSelect={selection.toggle}
-                    />
-                  </div>
-                </m.div>
-              ) : view === "timeline" ? (
-                <m.div
-                  key="projects-timeline-view"
-                  className="flex flex-1 min-h-0 min-w-0"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 8 }}
-                  transition={tokenTransition.base}
-                >
-                  <ProjectsTimeline
-                    projects={filteredSorted}
-                    basePath={basePath}
-                    range={timelineRange}
-                    zoom={timelineZoom}
-                    onRangeChange={(r) => setParams({ timelineRange: r })}
-                    onZoomChange={(z) => setParams({ timelineZoom: z })}
-                  />
-                </m.div>
-              ) : (
-                <m.div
-                  key="projects-list-view"
-                  className="flex flex-1 min-h-0"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 8 }}
-                  transition={tokenTransition.base}
-                >
-                  <ProjectsListView
+                <div className="flex h-full min-h-0 min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overflow-y-hidden scrollbar scroll-fade-x snap-x snap-mandatory sm:gap-3 sm:snap-none">
+                  <ProjectsKanbanView
                     projectsByPhase={projectsByPhase}
                     visiblePhases={visiblePhases}
-                    onDelete={projectDelete.requestSingle}
+                    statuses={statuses}
+                    placement={placement}
+                    onArchive={projectArchive.requestSingle}
                     isSelecting={selection.isSelecting}
                     selectedIds={selection.selectedIds}
                     onToggleSelect={selection.toggle}
                   />
-                </m.div>
+                </div>
+              ) : (
+                <ProjectsTimeline
+                  projects={filteredSorted}
+                  stageOf={stageOf}
+                  statuses={statuses}
+                  hrefFor={placement.hrefFor}
+                  range={timelineRange}
+                  zoom={timelineZoom}
+                  onRangeChange={(r) => setParams({ timelineRange: r })}
+                  onZoomChange={(z) => setParams({ timelineZoom: z })}
+                />
               )}
-            </AnimatePresence>
+              </div>
+            </div>
           )}
           {hasProjects && (
             <ProjectsBulkBar
@@ -482,29 +414,42 @@ export function ProjectsClient() {
                 selection.selectAll(filteredSorted.map((p) => p._id))
               }
               onClearSelection={selection.clear}
-              onSetBulkAction={setActiveBulkAction}
-              onDelete={() =>
-                projectDelete.requestBulk([...selection.selectedIds])
+              onArchive={() =>
+                projectArchive.requestBulk([...selection.selectedIds])
               }
             />
           )}
         </div>
       </PageWrapper>
-      <NewProjectModal
-        isOpen={isCreating}
-        onClose={() => setIsCreating(false)}
-      />
-      <ProjectsChangePhaseDialog
-        isOpen={activeBulkAction === "phase"}
-        onClose={() => setActiveBulkAction(null)}
-        selectedProjectIds={selection.selectedIds}
-        onSuccess={exitSelectMode}
-      />
-      <ProjectDeleteDialog
-        target={projectDelete.target}
-        onClose={projectDelete.close}
-        onConfirm={projectDelete.confirm}
-        isDeleting={projectDelete.isDeleting}
+      {isCreating && newProjectApp ? (
+        <AppRepoScope key={newProjectApp._id} app={newProjectApp}>
+          <NewProjectModal
+            isOpen
+            onClose={() => {
+              setIsCreating(false);
+              setNewProjectDraft("");
+            }}
+            initialPrompt={newProjectDraft}
+            onPromptChange={setNewProjectDraft}
+            appPicker={
+              (repos?.length ?? 0) > 1 ? (
+                <AppFilter
+                  allowAll={false}
+                  value={newProjectApp._id}
+                  onChange={setNewProjectAppId}
+                  repos={repos ?? []}
+                  className="h-7"
+                />
+              ) : undefined
+            }
+          />
+        </AppRepoScope>
+      ) : null}
+      <ProjectArchiveDialog
+        target={projectArchive.target}
+        onClose={projectArchive.close}
+        onConfirm={projectArchive.confirm}
+        isArchiving={projectArchive.isArchiving}
       />
     </>
   );

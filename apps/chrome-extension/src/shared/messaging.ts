@@ -1,14 +1,8 @@
 import type { ExtractedContext } from "./types";
-import type { Id } from "@eva/backend";
+import type { Doc, Id } from "@eva/backend";
 
-export type TaskStatus =
-  | "draft"
-  | "todo"
-  | "in_progress"
-  | "code_review"
-  | "business_review"
-  | "done"
-  | "cancelled";
+/** A task's status, from the backend table, so a new status cannot drift. */
+export type TaskStatus = Doc<"agentTasks">["status"];
 
 /** A persisted annotation pin. Stored as JSON keyed by pin id on the backend. */
 export interface StoredPin {
@@ -27,15 +21,6 @@ export interface StoredPin {
 }
 
 export const EVA_URL = import.meta.env.VITE_EVA_URL;
-
-/* ------------------------------------------------------------------ *
- * Background request/response protocol
- *
- * With the side panel removed, the content script talks directly to the
- * background service worker via request/response. Every backend call the
- * panel used to make now lives behind one of these message types. The
- * background does the Convex work and replies through `sendResponse`.
- * ------------------------------------------------------------------ */
 
 type BgErrorCode = "not_signed_in" | "no_repo_match" | "convex_error";
 
@@ -126,7 +111,6 @@ export interface BgRequestMap {
 
 export type BgRequestType = keyof BgRequestMap;
 
-/** A request message as sent over the wire. */
 type BgRequestMessage<K extends BgRequestType> = {
   type: K;
   payload: BgRequestMap[K]["payload"];
@@ -172,8 +156,6 @@ export function requestBackground<K extends BgRequestType>(
     BgRequestMap[K]["response"]
   >({ type, payload });
 }
-
-/* --------------------------- runtime guards --------------------------- */
 
 export function isStoredPinRecord(
   value: unknown,

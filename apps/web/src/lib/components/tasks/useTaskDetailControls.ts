@@ -1,0 +1,225 @@
+import { convexErrorMessage } from "@vvedantb/ui";
+import { useAction, useMutation } from "convex/react";
+import { api } from "@eva/backend";
+import type { Id } from "@eva/backend";
+import { taskCanStartSandbox } from "@eva/shared";
+import type { FunctionReturnType } from "convex/server";
+import { useState } from "react";
+import type { SandboxSurface } from "@/lib/components/sandbox/SandboxSurfaceTabs";
+import type { TaskDetailTab } from "./_components/task-detail-constants";
+import type { TaskRouteSandboxTab } from "@/lib/search-params";
+import { useSandboxControls } from "@/lib/components/sandbox/useSandboxLifecycle";
+import type { TaskSession } from "./useTaskSession";
+import type { OwnedSandboxFields } from "@/lib/components/sandbox/useOwnedSession";
+
+type QuickTaskDetailRouting = {
+  detailTab: TaskDetailTab;
+  onDetailTabChange: (tab: TaskDetailTab) => void;
+  onOpenSandboxView: (sandboxTab: TaskRouteSandboxTab) => void;
+};
+
+type QuickTaskSandboxRouting = {
+  sandboxTab: TaskRouteSandboxTab;
+  onSandboxTabChange: (tab: TaskRouteSandboxTab) => void;
+  onExitSandboxView: () => void;
+  onOpenFile: (path: string) => void;
+  onViewDiff: (repoRelativePath?: string) => void;
+};
+
+/**
+ * `project-task`: a project task opened from its coordinator's Tasks tab. It
+ * shows only its chat and sandbox; the sandbox tab is local (`?file=` /
+ * `?diffFile=` still pick Files / Review on load).
+ */
+export type UseTaskDetailRouting =
+  | { mode: "quick-detail"; quick: QuickTaskDetailRouting }
+  | { mode: "quick-sandbox"; quick: QuickTaskSandboxRouting }
+  | { mode: "project-task" };
+
+/** A project task's own chat and sandbox, as on its full page. */
+export const PROJECT_TASK_ROUTING: UseTaskDetailRouting = {
+  mode: "project-task",
+};
+
+type TaskDetailTask = FunctionReturnType<typeof api.agentTasks.get> | undefined;
+
+/** Detail tab: URL-owned when routed, local state otherwise. */
+export function useTaskDetailTab(routing: UseTaskDetailRouting | undefined) {
+  const [internalActiveTab, setInternalActiveTab] =
+    useState<TaskDetailTab>("activity");
+
+  const activeTab: TaskDetailTab =
+    routing?.mode === "quick-detail"
+      ? routing.quick.detailTab
+      : internalActiveTab;
+
+  const setActiveTab = (tab: TaskDetailTab) => {
+    if (routing?.mode === "quick-detail") {
+      routing.quick.onDetailTabChange(tab);
+    } else {
+      setInternalActiveTab(tab);
+    }
+  };
+
+  return { activeTab, setActiveTab };
+}
+
+/** Agent run start / resolve-conflicts and PR creation. */
+export function useTaskExecutionControls(taskId: Id<"agentTasks">) {
+  const startExecution = useMutation(api.agentTasks.startExecution);
+  const createTaskPrAction = useAction(api.taskWorkflowActions.createTaskPr);
+
+  const [isCreatingPr, setIsCreatingPr] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+  const [showResolveConfirm, setShowResolveConfirm] = useState(false);
+  const [executionError, setExecutionError] = useState<string | null>(null);
+
+  const handleStartExecution = async () => {
+    setIsStarting(true);
+    try {
+      await startExecution({ id: taskId });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to start execution";
+      setExecutionError(message);
+    }
+    setIsStarting(false);
+  };
+
+  const handleResolveConflicts = async () => {
+    setIsStarting(true);
+    try {
+      await startExecution({ id: taskId, mode: "resolve_conflicts" });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to start execution";
+      setExecutionError(message);
+    }
+    setIsStarting(false);
+  };
+
+  const handleCreatePr = async () => {
+    setIsCreatingPr(true);
+    try {
+      await createTaskPrAction({ taskId });
+    } catch (err) {
+      setExecutionError(convexErrorMessage(err, "Failed to create PR"));
+    }
+    setIsCreatingPr(false);
+  };
+
+  return {
+    executionError,
+    setExecutionError,
+    showResolveConfirm,
+    setShowResolveConfirm,
+    isStarting,
+    isCreatingPr,
+    handleStartExecution,
+    handleResolveConflicts,
+    handleCreatePr,
+  };
+}
+
+function canViewTaskSandbox(
+  task: TaskDetailTask,
+  sandbox: OwnedSandboxFields,
+  hasRuns: boolean,
+): boolean {
+  return (
+    taskCanStartSandbox(task?.status, hasRuns) ||
+    sandbox.sandboxId !== undefined ||
+    sandbox.status === "active" ||
+    sandbox.status === "starting" ||
+    sandbox.status === "stopping"
+  );
+}
+
+function resolveShowSandbox(
+  routing: UseTaskDetailRouting | undefined,
+  embeddedShowSandbox: boolean,
+) {
+  return routing?.mode === "quick-sandbox" || routing?.mode === "project-task"
+    ? true
+    : routing?.mode === "quick-detail"
+      ? false
+      : embeddedShowSandbox;
+}
+
+function createSurfaceSelector(
+  routing: UseTaskDetailRouting | undefined,
+  setEmbeddedShowSandbox: (show: boolean) => void,
+) {
+  return (surface: SandboxSurface) => {
+    if (routing?.mode === "project-task") return;
+    if (surface === "sandbox") {
+      if (routing?.mode === "quick-sandbox") return;
+      if (routing?.mode === "quick-detail") {
+        routing.quick.onOpenSandboxView("preview");
+        return;
+      }
+      setEmbeddedShowSandbox(true);
+      return;
+    }
+    if (routing?.mode === "quick-sandbox") {
+      routing.quick.onExitSandboxView();
+      return;
+    }
+    if (routing?.mode === "quick-detail") return;
+    setEmbeddedShowSandbox(false);
+  };
+}
+
+/**
+ * Review sandbox lifecycle, startup / dev-server commands and surface toggle.
+ * A task's sandbox is its session's: a quick task's own, a project task's
+ * project's (`useTaskSession`).
+ */
+export function useTaskSandboxControls({
+  taskId,
+  task,
+  taskSession,
+  hasRuns,
+  routing,
+}: {
+  taskId: Id<"agentTasks">;
+  task: TaskDetailTask;
+  taskSession: TaskSession;
+  hasRuns: boolean;
+  routing: UseTaskDetailRouting | undefined;
+}) {
+  const startSessionSandbox = useMutation(api.sessions.startSandbox);
+  const stopWorkSandbox = useMutation(api.sessions.stopWorkSandbox);
+  const { sandbox } = taskSession;
+  const [embeddedShowSandbox, setEmbeddedShowSandbox] = useState(false);
+
+  const controls = useSandboxControls({
+    status: sandbox.status,
+    owner: sandbox.owner,
+    start: async () => {
+      const { sessionId } = await taskSession.ensure();
+      return await startSessionSandbox({ sessionId });
+    },
+    stop: () => stopWorkSandbox({ target: { taskId } }),
+    onStarted: () => {
+      if (routing?.mode === "quick-detail") {
+        routing.quick.onOpenSandboxView("preview");
+      } else {
+        setEmbeddedShowSandbox(true);
+      }
+    },
+  });
+
+  return {
+    canStartSandbox: taskCanStartSandbox(task?.status, hasRuns),
+    canViewSandbox: canViewTaskSandbox(task, sandbox, hasRuns),
+    showSandbox: resolveShowSandbox(routing, embeddedShowSandbox),
+    isSandboxActive: controls.isSandboxActive,
+    isSandboxStarting: controls.isSandboxStarting,
+    sandboxStartupActivity: controls.sandboxStartupActivity,
+    isSandboxStopping: controls.isSandboxStopping,
+    handleStartSandbox: controls.handleStartSandbox,
+    handleStopSandbox: controls.handleStopSandbox,
+    handleSelectSurface: createSurfaceSelector(routing, setEmbeddedShowSandbox),
+  };
+}

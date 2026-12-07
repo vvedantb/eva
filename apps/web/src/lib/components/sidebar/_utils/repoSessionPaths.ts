@@ -40,9 +40,19 @@ export function repoSessionsIndexPath(repo: RepoPathParts): string {
 
 /** Whether `pathname` is under this repo/app (any sub-page). */
 export function repoMatchesPath(repo: RepoPathParts, pathname: string): boolean {
-  return repoBasePaths(repo).some(
-    (base) => pathname === base || pathname.startsWith(`${base}/`),
-  );
+  return repoSubPathMatches(repo, pathname, "");
+}
+
+/** Whether `pathname` is at or under `subPath` (`/docs/3`) in this repo/app. */
+export function repoSubPathMatches(
+  repo: RepoPathParts,
+  pathname: string,
+  subPath: string,
+): boolean {
+  return repoBasePaths(repo).some((base) => {
+    const href = `${base}${subPath}`;
+    return pathname === href || pathname.startsWith(`${href}/`);
+  });
 }
 
 /**
@@ -61,11 +71,6 @@ export function sessionMatchesPath(
   });
 }
 
-/**
- * The repo whose URL a row's session lives under. A row shown in this app's
- * sidebar only because the session clones this repo still belongs to the
- * session's primary repo, so its link and selection must resolve there.
- */
 function sessionRowRepo(
   repo: RepoPathParts,
   session: SessionRowRef,
@@ -102,13 +107,4 @@ export function sessionRowMatchesPath(
     entityPathSegment(session),
     pathname,
   );
-}
-
-/**
- * Which row of a session is selected for the current URL: the session row
- * while Main (no `?chat` or `?chat=1`) is open, otherwise the chat row with
- * that number. Both never highlight at once.
- */
-export function selectedChatNumber(chatParam: number | null): number {
-  return chatParam === null ? 1 : chatParam;
 }

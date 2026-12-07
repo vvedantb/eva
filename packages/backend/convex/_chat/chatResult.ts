@@ -1,22 +1,13 @@
-/**
- * Chat-turn result finalization — one module for session, task chat, and
- * project chat.
- *
- * The three `saveResult` handlers used to copy publish-failure isolation,
- * streaming salvage, and placeholder targeting. A fix on one surface had to
- * be ported by hand — the same class of drift the stall watchdog already
- * collapsed. Callers keep entity-specific orchestration (workflow-slot
- * clearing, queue drain, design/plan patches); this module hides the shared
- * write path.
- */
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { finalizeCancelledAssistantMessage } from "../streaming";
-import { clearStreamingActivity } from "../_taskWorkflow/helpers";
+import {
+  clearStreamingActivity,
+  finalizeCancelledAssistantMessage,
+} from "../streaming";
 import {
   isUsageLimitError,
   parseUsageLimitResetTime,
-} from "../_taskWorkflow/recovery";
+} from "../_queues/usageLimitReset";
 import {
   assistantReplyContent,
   delayedPublishFailureError,
@@ -26,12 +17,9 @@ import {
 import { normalizeAIModel } from "../_validators/aiModels";
 import { scheduleScopeCheck } from "../_scopeCheck/mutations";
 import { recordTurnChange } from "../chatLog";
+import { insertTurnFollowUp } from "../_messages/replies";
 
-export type ChatResultParentId =
-  | Id<"sessionChats">
-  | Id<"sessions">
-  | Id<"projects">
-  | Id<"agentTasks">;
+export type ChatResultParentId = Id<"sessionChats"> | Id<"sessions">;
 
 export type ChatTurnResultOutcome = "publish-failure" | "written" | "no-target";
 
@@ -51,7 +39,7 @@ export async function recordDelayedPublishFailure(
 ): Promise<boolean> {
   const publishError = delayedPublishFailureError(args.result, args.error);
   if (publishError === undefined) return false;
-  await ctx.db.insert("messages", {
+  await insertTurnFollowUp(ctx, {
     parentId: args.parentId,
     role: "assistant",
     content: args.alertTitle,
@@ -93,12 +81,63 @@ export type AssistantTurnResultPatch = {
   limitResetAt?: number;
   beforeSha?: string;
   afterSha?: string;
+  beforeShas?: Doc<"messages">["beforeShas"];
+  afterShas?: Doc<"messages">["afterShas"];
   variations?: Array<{
     label: string;
     route?: string;
     filePath?: string;
   }>;
 };
+
+type TurnCheckpointFields = Pick<
+  AssistantTurnResultPatch,
+  "beforeSha" | "afterSha" | "beforeShas" | "afterShas"
+>;
+
+/**
+ * Turn checkpoint fields, keeping only complete before/after pairs. A lone
+ * `afterSha` would make the turn look like it changed code from nothing.
+ */
+export function turnCheckpointPatch(
+  args: TurnCheckpointFields,
+): TurnCheckpointFields {
+  return {
+    ...(args.beforeSha !== undefined && args.afterSha !== undefined
+      ? { beforeSha: args.beforeSha, afterSha: args.afterSha }
+      : {}),
+    ...(args.beforeShas !== undefined && args.afterShas !== undefined
+      ? { beforeShas: args.beforeShas, afterShas: args.afterShas }
+      : {}),
+  };
+}
+
+/**
+ * Completion patch for a daemon-driven synthetic (`/loop`) turn. A failed
+ * turn drops the open-time model stamp so it never becomes a checkpoint.
+ */
+export function syntheticTurnCompletionPatch(
+  args: {
+    success: boolean;
+    result: string | null;
+    error: string | null;
+    activityLog: string | null;
+    pendingQuestion?: string;
+  } & TurnCheckpointFields,
+): AssistantTurnResultPatch & { finishedAt: number } {
+  return {
+    content: assistantReplyContent({
+      success: args.success,
+      result: args.result,
+      error: args.error,
+    }),
+    finishedAt: Date.now(),
+    ...(args.activityLog ? { activityLog: args.activityLog } : {}),
+    ...(args.pendingQuestion ? { pendingQuestion: args.pendingQuestion } : {}),
+    ...turnCheckpointPatch(args),
+    ...(args.success ? {} : { model: undefined }),
+  };
+}
 
 /**
  * Writes the turn result onto the targeted assistant bubble and deletes
@@ -122,7 +161,6 @@ export async function writeAssistantTurnResult(
     ...fields,
     finishedAt: Date.now(),
   });
-  // Judged out of band; a turn that changed no code schedules nothing.
   await scheduleScopeCheck(ctx, {
     _id: last._id,
     beforeSha: fields.beforeSha,
@@ -182,14 +220,9 @@ export async function applyChatTurnResult(
       }),
     ...args.extraPatch,
   };
-  // Classify the failure on the row itself so the web usage-limit banner reads
-  // a field instead of string-matching the "Error: …" bubble content. Always
-  // assigned — an explicit undefined clears a stale stamp on the target row.
   const isUsageLimit =
     !args.success && args.error !== null && isUsageLimitError(args.error);
   patch.errorType = isUsageLimit ? "rate_limit" : undefined;
-  // Parsed once, now: the text names a wall-clock hour, so re-parsing it after
-  // the reset passes would roll it to tomorrow. Holds the chat's queue.
   patch.limitResetAt =
     isUsageLimit && args.error !== null
       ? (parseUsageLimitResetTime(args.error) ?? undefined)
@@ -230,9 +263,12 @@ export async function insertAssistantPlaceholderIfNeeded(
     .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
     .order("desc")
     .take(args.recentLimit);
+  const turnRows = recent.filter(
+    (message) => !(message.role === "user" && message.replyTo !== undefined),
+  );
   const lastTurnMessage = args.skipSystemAlerts
-    ? recent.find((message) => message.isSystemAlert !== true)
-    : recent[0];
+    ? turnRows.find((message) => message.isSystemAlert !== true)
+    : turnRows[0];
   if (
     lastTurnMessage &&
     lastTurnMessage.role === "assistant" &&
@@ -242,7 +278,7 @@ export async function insertAssistantPlaceholderIfNeeded(
   ) {
     return "existing";
   }
-  await ctx.db.insert("messages", {
+  await insertTurnFollowUp(ctx, {
     parentId: args.parentId,
     role: "assistant",
     content: "",

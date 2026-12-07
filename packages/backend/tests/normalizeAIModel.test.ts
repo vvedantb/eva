@@ -1,5 +1,6 @@
-import { expect, test } from "vitest";
+import { expect, test } from "bun:test";
 import {
+  AI_MODEL_ALIASES,
   AI_MODEL_OPTIONS,
   buildTraitsExecutionPayload,
   getAIModelProvider,
@@ -15,7 +16,6 @@ test("interactive Claude, Codex and Cursor models use persistent chat daemons", 
   expect(usesChatDaemon("claude:sonnet")).toBe(true);
   expect(usesChatDaemon("codex:gpt-5.6-sol")).toBe(true);
   expect(usesChatDaemon("cursor:gpt-6-astra")).toBe(true);
-  // Opencode has no warm daemon: its turns still push the prompt at launch.
   expect(usesChatDaemon("opencode:openai/gpt-6-astra")).toBe(false);
 });
 
@@ -71,7 +71,6 @@ test("Fast and 1M modes are opt-in", () => {
 });
 
 test("normalizeAIModel maps legacy cursor:composer-2 to composer-2.5", () => {
-  // Existing sessions stored composer-2; without this they fail to load.
   expect(normalizeAIModel("cursor:composer-2")).toBe("cursor:composer-2.5");
   expect(normalizeAIModel("cursor:composer-2.5")).toBe("cursor:composer-2.5");
 });
@@ -89,8 +88,6 @@ test("normalizeAIModel remaps retired cursor model ids", () => {
 });
 
 test("normalizeAIModel collapses reasoning-suffixed cursor ids to base models", () => {
-  // Effort moved to the traits menu with the SDK migration; suffixed ids are
-  // legacy persisted values.
   expect(normalizeAIModel("cursor:grok-4.7")).toBe("cursor:grok-4.7");
   expect(normalizeAIModel("cursor:grok-4.6")).toBe("cursor:grok-4.6");
   expect(normalizeAIModel("cursor:grok-4.6-low")).toBe("cursor:grok-4.6");
@@ -130,10 +127,10 @@ test("normalizeAIModel remaps retired opencode models to gpt-5.6-sol", () => {
   );
 });
 
-test("the picker leads with Fable 5.1 and GPT-6 Astra", () => {
+test("the picker leads with Fable 5.2 and GPT-6 Astra", () => {
   const first = (provider: string) =>
     AI_MODEL_OPTIONS.find((option) => option.provider === provider)?.id;
-  expect(first("claude")).toBe("claude:claude-fable-5-1");
+  expect(first("claude")).toBe("claude:claude-fable-5-2");
   expect(first("codex")).toBe("codex:gpt-6-astra");
   expect(first("opencode")).toBe("opencode:openai/gpt-6-astra");
 });
@@ -158,13 +155,16 @@ test("normalizeAIModel upgrades bare legacy claude aliases", () => {
   expect(normalizeAIModel("opus")).toBe("claude:opus");
   expect(normalizeAIModel("haiku")).toBe("claude:haiku");
   expect(normalizeAIModel("sonnet")).toBe("claude:sonnet");
-  expect(normalizeAIModel("fable")).toBe("claude:claude-fable-5-1");
-  expect(normalizeAIModel("claude:fable")).toBe("claude:claude-fable-5-1");
+  expect(normalizeAIModel("fable")).toBe("claude:claude-fable-5-2");
+  expect(normalizeAIModel("claude:fable")).toBe("claude:claude-fable-5-2");
   expect(normalizeAIModel("claude:claude-fable-5")).toBe(
-    "claude:claude-fable-5-1",
+    "claude:claude-fable-5-2",
   );
   expect(normalizeAIModel("claude:claude-fable-5-1")).toBe(
-    "claude:claude-fable-5-1",
+    "claude:claude-fable-5-2",
+  );
+  expect(normalizeAIModel("claude:claude-fable-5-2")).toBe(
+    "claude:claude-fable-5-2",
   );
 });
 
@@ -186,4 +186,10 @@ test("storedTraitsFromRepoDefaults maps repo config fields", () => {
     use1mContext: undefined,
     fastMode: true,
   });
+});
+
+test("every model alias is listed once", () => {
+  const aliases = AI_MODEL_ALIASES.flatMap(([, list]) => list);
+  const repeated = aliases.filter((alias, i) => aliases.indexOf(alias) !== i);
+  expect(repeated).toEqual([]);
 });

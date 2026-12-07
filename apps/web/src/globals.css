@@ -1,18 +1,21 @@
 @import "tailwindcss";
-@import "@vvedantb/ui/tokens/css/type-scale.css";
+@import "@vvedantb/ui/tokens";
 @import "shadow-plugin";
 @import "@vvedantb/ui/tokens/css/markdown.css";
 @import "@vvedantb/ui/tokens/css/nav-icons.css";
 @import "@vvedantb/ui/tokens/css/modal.css";
+@import "@vvedantb/ui/tokens/css/tabs-pills.css";
 @import "@vvedantb/ui/tokens/css/utilities.css";
 @import "@vvedantb/ui/tokens/css/border-beam.css";
 @import "@vvedantb/ui/tokens/css/marquee.css";
-/* The `text-*` scale: each tier has its own line height and tracking. */
-@import "@vvedantb/ui/tokens/css/type-scale.css";
-/* vvedantb components read their colour names (`surface-*`, `field-*`,
- * `overlay`, `focus-*`, `danger`) from this file. It only maps them onto the
- * shadcn `R G B` variables below; it never redefines them. */
-@import "@vvedantb/ui/tokens/css/compat-shadcn-rgb.css";
+@import "@vvedantb/ui/tokens/css/scroll-fade.css";
+@import "@vvedantb/ui/tokens/css/scrollbar.css";
+
+@theme inline {
+  --color-mention: var(--mention);
+  --color-mention-foreground: var(--mention-foreground);
+  --color-mention-self: var(--mention-self);
+}
 
 @config '../tailwind.config.js';
 
@@ -52,63 +55,11 @@
 }
 
 @utility ui-surface-interactive {
-  @apply ui-surface motion-base hover:bg-muted/60;
+  @apply ui-surface motion-base hover:bg-surface-secondary/60;
 }
 
 @utility ui-panel {
   @apply ui-surface p-5 md:p-6;
-}
-
-@utility t-tabs-pill {
-  /* transitions.dev — tabs sliding pill. Carries the active tab's card
-   * background (bg-card via the span) so it glides between tabs
-   * instead of the background snapping. */
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 0;
-  width: 0;
-  transform: translate(0);
-  /* Position is `translate(x, y)` so the pill can slide in a row or a column.
-   * `width`/`height` stay — the pill has to match the tab it lands on, and
-   * scaling a rounded rect instead would distort the corner radius. */
-  transition:
-    transform var(--tabs-dur) var(--tabs-ease),
-    width var(--tabs-dur) var(--tabs-ease),
-    height var(--tabs-dur) var(--tabs-ease);
-  z-index: 0;
-  pointer-events: none;
-  will-change: transform, width, height;
-}
-
-@utility t-accordion-content {
-  /* Radix measures the collapsed panel and publishes its height as a CSS var;
-   * the keyframes run between 0 and that measured height. Enter and exit are
-   * the same path reversed, so a panel closes back the way it opened.
-   * `height` is not a compositor property, but it is the one that has to
-   * change — a transform would squash or clip the content instead of
-   * revealing it. */
-  overflow: hidden;
-  &[data-state="open"] {
-    animation: t-accordion-down var(--motion-base) var(--motion-ease-out);
-  }
-  &[data-state="closed"] {
-    animation: t-accordion-up var(--motion-base) var(--motion-ease-out);
-  }
-}
-
-@utility t-collapsible-content {
-  /* Same mechanism as `t-accordion-content`, against the collapsible
-   * primitive's own measured-height var. Kept separate rather than shared
-   * because the two Radix primitives publish different var names, and a
-   * collapsible panel is not always inside an accordion. */
-  overflow: hidden;
-  &[data-state="open"] {
-    animation: t-collapsible-down var(--motion-base) var(--motion-ease-out);
-  }
-  &[data-state="closed"] {
-    animation: t-collapsible-up var(--motion-base) var(--motion-ease-out);
-  }
 }
 
 @utility t-anchor-flash {
@@ -128,9 +79,9 @@
 }
 
 /* `rounded-surface`, `rounded-t-surface`, `rounded-b-surface`, `rounded-control`
- * and `rounded-menu-item` come from `@vvedantb/ui/tokens/css/compat-shadcn-rgb.css`. */
+ * and `rounded-menu-item` come from `@vvedantb/ui/tokens`. */
 @utility bg-app-shell {
-  background-color: rgb(var(--app-shell));
+  background-color: var(--app-shell);
 }
 
 /* `motion-press`, `motion-base` and `motion-emphasized` come from
@@ -151,61 +102,31 @@
   }
 }
 
-@utility t-slider-thumb {
-  /* Always a white raised disc, matching the mock in every theme. A dark ring
-     plus drop shadow is what keeps the circle readable when primary is
-     near-white (zinc) or the empty track is light — theme fill tokens vanish
-     on one side of the thumb. Uses Tailwind's shadow CSS variables so the
-     focus ring still composes. */
-  background-color: #fff;
-  --tw-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.16), 0 1px 2px rgb(0 0 0 / 0.18),
-    0 3px 8px rgb(0 0 0 / 0.14);
-  box-shadow:
-    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
-    var(--tw-shadow);
-}
-
-@utility t-switch-thumb {
-  /* The knob's travel is the whole feedback for a toggle, so it leaves fast and
-     decelerates hard into the far wall on the emphasized curve, rather than
-     easing symmetrically the way Tailwind's default does. No overshoot: a tap
-     carries no momentum into the gesture, so a bounce here would be decoration.
-     Colour trails on `--motion-base` and the plain out-curve — the knob should
-     arrive before it finishes changing colour, not with it.
-
-     `translate` is the property that carries the travel: the thumb moves with
-     `data-[state=checked]:translate-x-[18px]`, which Tailwind v4 compiles to
-     `translate: …`, so the curve above described a journey the knob was not
-     making — it teleported between the two walls. */
-  transition-property: transform, translate, background-color;
-  transition-duration:
-    var(--motion-fast), var(--motion-fast), var(--motion-base);
-  transition-timing-function:
-    var(--motion-ease-emphasized), var(--motion-ease-emphasized),
-    var(--motion-ease-out);
-}
-
 @utility media-outline {
   @apply ring-1 ring-black/10 dark:ring-white/10;
 }
 
 @utility landing-atmosphere {
-  background-color: rgb(var(--background));
+  background-color: var(--background);
+  @apply eva-gradient;
+}
+
+/* Eva's brand wash: accent from the top, chart tones at the sides. */
+@utility eva-gradient {
   background-image:
     radial-gradient(
       ellipse 70% 50% at 50% -8%,
-      rgb(var(--primary) / 0.16),
+      color-mix(in oklab, var(--accent) 16%, transparent),
       transparent 62%
     ),
     radial-gradient(
       ellipse 40% 40% at 88% 18%,
-      rgb(var(--chart-2) / 0.08),
+      color-mix(in oklab, var(--chart-2) 8%, transparent),
       transparent 60%
     ),
     radial-gradient(
       ellipse 40% 40% at 10% 30%,
-      rgb(var(--chart-3) / 0.07),
+      color-mix(in oklab, var(--chart-3) 7%, transparent),
       transparent 60%
     );
 
@@ -213,19 +134,72 @@
     background-image:
       radial-gradient(
         ellipse 70% 50% at 50% -8%,
-        rgb(var(--primary) / 0.12),
+        color-mix(in oklab, var(--accent) 12%, transparent),
         transparent 62%
       ),
       radial-gradient(
         ellipse 40% 40% at 88% 18%,
-        rgb(var(--chart-2) / 0.06),
+        color-mix(in oklab, var(--chart-2) 6%, transparent),
         transparent 60%
       ),
       radial-gradient(
         ellipse 40% 40% at 10% 30%,
-        rgb(var(--chart-3) / 0.05),
+        color-mix(in oklab, var(--chart-3) 5%, transparent),
         transparent 60%
       );
+  }
+}
+
+/* Composer aurora: Eva's brand purple and blue plus a teal, as soft blobs.
+ * Each blob drifts on its own path and pace (`--eva-blob-duration`), so they
+ * move against each other. Transform
+ * only, so it stays on the compositor. "Disable page animations" stops it. */
+@utility eva-blob {
+  position: absolute;
+  width: 60%;
+  aspect-ratio: 1;
+  background-image: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--eva-blob-tone) 22%, transparent),
+    transparent
+  );
+  animation: var(--eva-blob-path) var(--eva-blob-duration, 7s) ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes eva-blob-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-22%, 18%, 0) scale(1.15);
+  }
+  to {
+    transform: translate3d(-8%, 30%, 0) scale(0.9);
+  }
+}
+
+@keyframes eva-blob-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.1);
+  }
+  50% {
+    transform: translate3d(25%, -15%, 0) scale(0.9);
+  }
+  to {
+    transform: translate3d(12%, 20%, 0) scale(1.05);
+  }
+}
+
+@keyframes eva-blob-c {
+  from {
+    transform: translate3d(-20%, 0, 0) scale(0.95);
+  }
+  50% {
+    transform: translate3d(15%, 12%, 0) scale(1.2);
+  }
+  to {
+    transform: translate3d(5%, -10%, 0) scale(1);
   }
 }
 
@@ -236,8 +210,8 @@
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgb(var(--foreground) / 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(var(--foreground) / 0.06) 1px, transparent 1px);
+    linear-gradient(color-mix(in oklab, var(--foreground) 6%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--foreground) 6%, transparent) 1px, transparent 1px);
   background-size: 64px 64px;
   background-position: center top;
   mask-image: radial-gradient(
@@ -251,8 +225,8 @@
 @utility landing-headline-tail {
   background-image: linear-gradient(
     100deg,
-    rgb(var(--foreground)) 10%,
-    rgb(var(--muted-foreground)) 95%
+    var(--foreground) 10%,
+    var(--muted) 95%
   );
   background-clip: text;
   color: transparent;
@@ -264,7 +238,7 @@
   position: absolute;
   background: radial-gradient(
     closest-side,
-    rgb(var(--primary) / 0.22),
+    color-mix(in oklab, var(--accent) 22%, transparent),
     transparent
   );
   filter: blur(40px);
@@ -313,42 +287,8 @@
   transform-origin: 50% 70%;
 }
 
-@utility scrollbar {
-  /* Matches global base scrollbar chrome; class kept for scroll-fade pairing.
-     Do not put overscroll-behavior here: Chrome treats every overflow:auto
-     element as a scroll container even when it has no overflow, so contain on
-     this utility created wheel dead-zones — nested panes and horizontal boards
-     (overflow-y-hidden) swallowed vertical wheel while the ancestor scrollbar
-     still dragged fine. Opt in per pane with overscroll-y-contain /
-     overscroll-contain instead. */
-  scrollbar-width: thin;
-  scrollbar-color: rgb(var(--muted-foreground) / 0.35) transparent;
-  &:hover {
-    scrollbar-color: rgb(var(--muted-foreground) / 0.55) transparent;
-  }
-  &::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  &::-webkit-scrollbar-thumb {
-    background: rgb(var(--muted-foreground) / 0.32);
-    border: 2px solid transparent;
-    border-radius: 999px;
-    background-clip: padding-box;
-  }
-  &::-webkit-scrollbar-thumb:hover {
-    background: rgb(var(--muted-foreground) / 0.52);
-    background-clip: padding-box;
-  }
-}
-
-@utility scrollbar-thin {
-  @apply scrollbar;
-}
-
+/* `scrollbar` comes from @vvedantb/ui/tokens/css/scrollbar.css, `scrollbar-thin`
+ * from `@vvedantb/ui/tokens`. `--scrollbar-base` is set on `:root` below. */
 @layer utilities {
   /* transitions-dev — modal / tabs motion tokens
  * (see .agents/skills/transitions-dev/) */
@@ -385,177 +325,84 @@
     /* Reserve scrollbar space so appearing/disappearing overflow does not shift layout. */
     scrollbar-gutter: stable;
   }
-
-  /*
- * Mask stops for `.scroll-fade` / `.scroll-fade-x` (defined in @layer
- * utilities). Custom properties only interpolate once registered, so these
- * cannot be plain `--vars`. Each is driven by its own range of the element's
- * scroll timeline: the leading fade grows in over the first 1.5rem of scroll,
- * the trailing fade shrinks out over the last 1.5rem. Content flush against an
- * edge therefore never fades — only content that continues past it does.
- */
-  @property --scroll-fade-top {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-  @property --scroll-fade-bottom {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-  @property --scroll-fade-left {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-  @property --scroll-fade-right {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-  @keyframes scroll-fade-top {
-    from {
-      --scroll-fade-top: 0px;
-    }
-    to {
-      --scroll-fade-top: 1.5rem;
-    }
-  }
-  @keyframes scroll-fade-bottom {
-    from {
-      --scroll-fade-bottom: 1.5rem;
-    }
-    to {
-      --scroll-fade-bottom: 0px;
-    }
-  }
-  @keyframes scroll-fade-left {
-    from {
-      --scroll-fade-left: 0px;
-    }
-    to {
-      --scroll-fade-left: 1.5rem;
-    }
-  }
-  @keyframes scroll-fade-right {
-    from {
-      --scroll-fade-right: 1.5rem;
-    }
-    to {
-      --scroll-fade-right: 0px;
-    }
-  }
 }
 
 @layer base {
+  /* Surfaces, text, borders, brand (`--accent`), `--segment`, `--danger`,
+   * `--success`, `--warning`, `--radius` and the light/dark/neutral schemes come
+   * from `@vvedantb/ui/tokens`. Only eva's own tokens live here, as full
+   * colours (never bare `R G B` channels). */
   :root {
-    color-scheme: light;
-    /* Neutral/surface tokens follow the HeroUI palette (oklch→sRGB).
-     * Accent tokens (--primary, --accent, --ring, --chart-1, sidebar
-     * accent/primary) and --radius/--font-* are user-defined via the
-     * theme settings, so they are left untouched here. */
-    --background: 244 245 246;
-    --app-shell: 244 245 246;
-    --foreground: 9 9 11;
-    --card: 255 255 255;
-    --card-foreground: 9 9 11;
-    --popover: 255 255 255;
-    --popover-foreground: 9 9 11;
-    --primary: 9 9 11;
-    --primary-foreground: 250 250 250;
-    --secondary: 234 235 236;
-    --secondary-foreground: 23 25 27;
-    --muted: 239 239 240;
-    /* Darkened from 113 114 116 (4.41:1 on --background, below WCAG AA).
-     * designTokens.test.ts holds the 4.5:1 floor. */
-    --muted-foreground: 100 101 103;
-    --accent: 244 244 245;
-    --accent-foreground: 24 24 27;
-    --destructive: 255 55 60;
-    --destructive-foreground: 252 252 252;
-    --success: 21 201 100;
-    --success-foreground: 22 25 23;
-    --warning: 245 165 35;
-    --warning-foreground: 26 24 21;
-    --border: 221 222 223;
-    --input: 221 222 223;
-    --ring: 9 9 11;
-    --chart-1: 9 9 11;
-    --chart-2: 56 189 248;
-    --chart-3: 129 140 248;
-    --chart-4: 167 139 250;
-    --chart-5: 6 182 212;
+    /* Page canvas behind the shell panels. */
+    --app-shell: var(--background);
+    /* Brand colours for the package Spinner and LoadingState. */
+    --spinner-track: var(--eva-brand-purple);
+    --spinner-arc: var(--eva-brand-purple);
+    --spinner-lead: var(--eva-brand-blue);
+    --loading-dot-1: var(--eva-brand-purple);
+    --loading-dot-2: color-mix(in oklab, var(--eva-brand-purple), var(--eva-brand-blue));
+    --loading-dot-3: var(--eva-brand-blue);
+    /* Soft hover/selected fill (`bg-accent-soft`). The theme picker retints it
+     * for a chromatic accent. The package's `--accent` is the brand colour. */
+    --accent-soft: var(--surface-secondary);
+    --accent-soft-foreground: var(--foreground);
+    /* @mention chips: a fixed blue, readable on any bubble whatever the
+     * accent (a neutral accent-soft matched a teammate bubble's grey).
+     * `--mention-self` marks a mention of the reader. Phone: EVA_THEME. */
+    --mention: rgb(37 99 235 / 0.12);
+    --mention-foreground: rgb(29 78 216);
+    --mention-self: rgb(37 99 235 / 0.22);
+    --chart-1: var(--accent);
+    --scrollbar-base: var(--muted);
+    --chart-2: rgb(56 189 248);
+    --chart-3: rgb(129 140 248);
+    --chart-4: rgb(167 139 250);
+    --chart-5: rgb(6 182 212);
+    /* Eva's brand pair: the purple and blue of the logo glow. */
+    --eva-brand-purple: #8b3fb8;
+    --eva-brand-blue: #3b7dd8;
     /* Muted categorical ramp for hash-assigned identity colour (tab groups,
-     * repo tiles, avatars). Not for status — status uses --status-*. */
-    --cat-1: 72 106 168; /* blue */
-    --cat-2: 120 96 170; /* violet */
-    --cat-3: 54 122 118; /* teal */
-    --cat-4: 150 108 42; /* amber */
-    --cat-5: 160 82 100; /* rose */
-    --cat-6: 62 122 84; /* emerald */
-    --cat-7: 56 112 150; /* sky */
-    --cat-8: 162 96 62; /* orange */
-    --warning-bg: 255 247 237;
-    --success-bg: 240 253 244;
-    /* Tinted-chip text. `--warning` / `--destructive` are the brightest point
-     * of their hue, so setting them as text on their own light tint measures
-     * ~2:1 — a colour reserved for fills and icons. These are the darkened
-     * partners that clear WCAG AA on the matching `-bg`; designTokens.test.ts
-     * holds the 4.5:1 floor for both pairs. */
-    --warning-strong: 146 88 6;
-    --destructive-bg: 254 242 242;
-    --destructive-strong: 185 28 28;
-    --status-progress: 161 98 7;
-    --status-progress-bg: 254 240 138;
-    --status-progress-subtle: 255 251 235;
-    --status-progress-bar: 250 204 21;
-    --status-business-review: 194 65 12;
-    --status-business-review-bg: 254 215 170;
-    --status-business-review-subtle: 255 247 237;
-    --status-business-review-bar: 251 146 60;
-    --status-code-review: 126 34 206;
-    --status-code-review-bg: 233 213 255;
-    --status-code-review-subtle: 243 232 255;
-    --status-code-review-bar: 192 132 252;
-    --status-done: 21 128 61;
-    --status-done-bg: 187 247 208;
-    --status-done-subtle: 240 253 244;
-    --status-done-bar: 74 222 128;
-    --status-cancelled: 107 114 128;
-    --status-cancelled-bg: 229 231 235;
-    --status-cancelled-subtle: 249 250 251;
-    --status-cancelled-bar: 156 163 175;
-    --sidebar: 244 245 246;
-    --sidebar-foreground: 24 24 25;
-    --sidebar-primary: 9 9 11;
-    --sidebar-primary-foreground: 250 250 250;
-    --sidebar-accent: 233 234 236;
-    --sidebar-accent-foreground: 24 24 27;
-    --sidebar-border: 221 222 223;
-    --sidebar-ring: 9 9 11;
+     * repo tiles, avatars). Not for status: status uses --status-*. */
+    --cat-1: rgb(72 106 168);
+    --cat-2: rgb(120 96 170);
+    --cat-3: rgb(54 122 118);
+    --cat-4: rgb(150 108 42);
+    --cat-5: rgb(160 82 100);
+    --cat-6: rgb(62 122 84);
+    --cat-7: rgb(56 112 150);
+    --cat-8: rgb(162 96 62);
+    --warning-bg: rgb(255 247 237);
+    --success-bg: rgb(240 253 244);
+    /* Tinted-chip text. `--warning` / `--danger` are the brightest point of
+     * their hue, so as text on their own light tint they measure ~2:1. These
+     * darkened partners clear WCAG AA on the matching `-bg`. */
+    --warning-strong: rgb(146 88 6);
+    --destructive-bg: rgb(254 242 242);
+    --destructive-strong: rgb(185 28 28);
+    --status-progress: rgb(161 98 7);
+    --status-progress-bg: rgb(254 240 138);
+    --status-progress-subtle: rgb(255 251 235);
+    --status-progress-bar: rgb(250 204 21);
+    --status-business-review: rgb(194 65 12);
+    --status-business-review-bg: rgb(254 215 170);
+    --status-business-review-subtle: rgb(255 247 237);
+    --status-business-review-bar: rgb(251 146 60);
+    --status-code-review: rgb(126 34 206);
+    --status-code-review-bg: rgb(233 213 255);
+    --status-code-review-subtle: rgb(243 232 255);
+    --status-code-review-bar: rgb(192 132 252);
+    --status-done: rgb(21 128 61);
+    --status-done-bg: rgb(187 247 208);
+    --status-done-subtle: rgb(240 253 244);
+    --status-done-bar: rgb(74 222 128);
+    --status-cancelled: rgb(107 114 128);
+    --status-cancelled-bg: rgb(229 231 235);
+    --status-cancelled-subtle: rgb(249 250 251);
+    --status-cancelled-bar: rgb(156 163 175);
     --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
     --font-mono: Menlo, monospace;
-    --radius: 1rem;
-    --shadow-2xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
-    --shadow-xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
-    --shadow-sm:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
-    --shadow:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
-    --shadow-md:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 2px 4px -1px hsl(0 0% 0% / 0.1);
-    --shadow-lg:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 4px 6px -1px hsl(0 0% 0% / 0.1);
-    --shadow-xl:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 8px 10px -1px hsl(0 0% 0% / 0.1);
-    --shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
-    --tracking-normal: -0.006em;
-    --motion-fast: 150ms;
-    --motion-base: 220ms;
-    --motion-slow: 320ms;
-    --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-    --motion-ease-emphasized: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+    --font-mono: Menlo, monospace;
 
     /* What a bare `transition-colors` / `transition-transform` resolves to.
      * Tailwind's own values are 150ms and `cubic-bezier(0.4, 0, 0.2, 1)`, so the
@@ -578,125 +425,44 @@
     --default-transition-timing-function: var(--motion-ease-out);
   }
 
-  .dark {
-    color-scheme: dark;
-    /* Flatter near-black ladder: page ≈ pure black, cards one step up,
-     * hierarchy from hairline borders + surface steps (not shadows).
-     * Accent and font/radius stay user-defined. */
-    --background: 2 2 2;
-    --app-shell: 2 2 2;
-    --foreground: 250 250 250;
-    --card: 16 16 16;
-    --card-foreground: 250 250 250;
-    --popover: 16 16 16;
-    --popover-foreground: 250 250 250;
-    --primary: 250 250 250;
-    --primary-foreground: 9 9 11;
-    --secondary: 32 32 32;
-    --secondary-foreground: 252 252 252;
-    --muted: 26 26 26;
-    --muted-foreground: 159 160 162;
-    --accent: 20 20 20;
-    --accent-foreground: 244 244 245;
-    --destructive: 219 59 62;
-    --destructive-foreground: 252 252 252;
-    --success: 21 201 100;
-    --success-foreground: 22 25 23;
-    --warning: 247 183 80;
-    --warning-foreground: 26 24 21;
-    --border: 36 36 36;
-    --input: 36 36 36;
-    --ring: 250 250 250;
-    --chart-1: 250 250 250;
-    --chart-2: 56 189 248;
-    --chart-3: 129 140 248;
-    --chart-4: 167 139 250;
-    --chart-5: 6 182 212;
-    /* Muted categorical ramp for hash-assigned identity colour (tab groups,
-     * repo tiles, avatars). Not for status — status uses --status-*. */
-    --cat-1: 138 165 214;
-    --cat-2: 170 152 214;
-    --cat-3: 120 176 172;
-    --cat-4: 202 160 96;
-    --cat-5: 210 142 158;
-    --cat-6: 126 178 144;
-    --cat-7: 128 172 200;
-    --cat-8: 212 152 118;
-    --warning-bg: 47 35 20;
-    --success-bg: 18 44 30;
-    --warning-strong: 252 211 77;
-    --destructive-bg: 60 24 26;
-    --destructive-strong: 252 165 165;
-    --status-progress: 250 204 21;
-    --status-progress-bg: 71 50 12;
-    --status-progress-subtle: 44 35 17;
-    --status-progress-bar: 245 158 11;
-    --status-business-review: 251 146 60;
-    --status-business-review-bg: 78 39 14;
-    --status-business-review-subtle: 56 34 21;
-    --status-business-review-bar: 249 115 22;
-    --status-code-review: 192 132 252;
-    --status-code-review-bg: 59 26 89;
-    --status-code-review-subtle: 30 24 44;
-    --status-code-review-bar: 168 85 247;
-    --status-done: 74 222 128;
-    --status-done-bg: 23 58 36;
-    --status-done-subtle: 16 43 28;
-    --status-done-bar: 34 197 94;
-    --status-cancelled: 156 163 175;
-    --status-cancelled-bg: 55 65 81;
-    --status-cancelled-subtle: 31 41 55;
-    --status-cancelled-bar: 107 114 128;
-    --sidebar: 2 2 2;
-    --sidebar-foreground: 251 252 253;
-    --sidebar-primary: 250 250 250;
-    --sidebar-primary-foreground: 9 9 11;
-    --sidebar-accent: 28 28 28;
-    --sidebar-accent-foreground: 244 244 245;
-    --sidebar-border: 36 36 36;
-    --sidebar-ring: 250 250 250;
-    --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
-    --font-mono: Menlo, monospace;
-    --radius: 1rem;
-    --shadow-2xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
-    --shadow-xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
-    --shadow-sm:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
-    --shadow:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
-    --shadow-md:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 2px 4px -1px hsl(0 0% 0% / 0.1);
-    --shadow-lg:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 4px 6px -1px hsl(0 0% 0% / 0.1);
-    --shadow-xl:
-      0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 8px 10px -1px hsl(0 0% 0% / 0.1);
-    --shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
-  }
 
-  /* Neutral — soft-dark surfaces only. Applied as `<html class="dark neutral">`.
-   * Status + accent tokens inherit from `.dark` so custom accents still apply. */
-  .dark.neutral {
-    color-scheme: dark;
-    --background: 34 35 37;
-    --app-shell: 34 35 37;
-    --foreground: 250 250 250;
-    --card: 48 49 52;
-    --card-foreground: 250 250 250;
-    --popover: 48 49 52;
-    --popover-foreground: 250 250 250;
-    --secondary: 68 69 72;
-    --secondary-foreground: 252 252 252;
-    --muted: 58 59 62;
-    --muted-foreground: 159 160 162;
-    --destructive-foreground: 252 252 252;
-    --success-foreground: 22 25 23;
-    --warning-foreground: 26 24 21;
-    --border: 78 79 82;
-    --input: 78 79 82;
-    --sidebar: 34 35 37;
-    --sidebar-foreground: 251 252 253;
-    --sidebar-accent: 58 59 62;
-    --sidebar-border: 78 79 82;
+  .dark {
+    --mention: rgb(96 165 250 / 0.18);
+    --mention-foreground: rgb(147 197 253);
+    --mention-self: rgb(96 165 250 / 0.3);
+    --cat-1: rgb(138 165 214);
+    --cat-2: rgb(170 152 214);
+    --cat-3: rgb(120 176 172);
+    --cat-4: rgb(202 160 96);
+    --cat-5: rgb(210 142 158);
+    --cat-6: rgb(126 178 144);
+    --cat-7: rgb(128 172 200);
+    --cat-8: rgb(212 152 118);
+    --warning-bg: rgb(47 35 20);
+    --success-bg: rgb(18 44 30);
+    --warning-strong: rgb(252 211 77);
+    --destructive-bg: rgb(60 24 26);
+    --destructive-strong: rgb(252 165 165);
+    --status-progress: rgb(250 204 21);
+    --status-progress-bg: rgb(71 50 12);
+    --status-progress-subtle: rgb(44 35 17);
+    --status-progress-bar: rgb(245 158 11);
+    --status-business-review: rgb(251 146 60);
+    --status-business-review-bg: rgb(78 39 14);
+    --status-business-review-subtle: rgb(56 34 21);
+    --status-business-review-bar: rgb(249 115 22);
+    --status-code-review: rgb(192 132 252);
+    --status-code-review-bg: rgb(59 26 89);
+    --status-code-review-subtle: rgb(30 24 44);
+    --status-code-review-bar: rgb(168 85 247);
+    --status-done: rgb(74 222 128);
+    --status-done-bg: rgb(23 58 36);
+    --status-done-subtle: rgb(16 43 28);
+    --status-done-bar: rgb(34 197 94);
+    --status-cancelled: rgb(156 163 175);
+    --status-cancelled-bg: rgb(55 65 81);
+    --status-cancelled-subtle: rgb(31 41 55);
+    --status-cancelled-bar: rgb(107 114 128);
   }
   * {
     @apply border-border;
@@ -710,7 +476,7 @@
     letter-spacing: var(--tracking-normal);
     position: relative;
     isolation: isolate;
-    background-color: rgb(var(--background));
+    background-color: var(--background);
   }
   main {
     position: relative;
@@ -744,15 +510,16 @@
   }
 
   /*
-   * Smooth anchor scrolling for the marketing page only — `#top` is the
-   * landing page root, so in-app routes keep instant scrolling.
+   * Smooth anchor scrolling for the marketing page only — `data-landing` is
+   * set by the landing root (`markLandingRoot`), so in-app routes keep instant
+   * scrolling. Never `html:has(...)`: see `markLandingRoot` for the cost.
    */
-  html:has(#top) {
+  html[data-landing] {
     scroll-behavior: smooth;
   }
   ::selection {
-    background: rgb(var(--primary) / 0.22);
-    color: rgb(var(--foreground));
+    background: color-mix(in oklab, var(--accent) 22%, transparent);
+    color: var(--foreground);
   }
 
   /*
@@ -783,6 +550,53 @@
     cursor: not-allowed;
   }
 
+  /*
+   * Phone feel for controls. `manipulation` drops the double-tap-zoom wait, so
+   * a tap fires `click` at once. `user-select: none` stops a long press from
+   * selecting a button label. Links and inputs stay selectable: their text is
+   * content. Opt a control back in with `select-text`.
+   */
+  button,
+  a,
+  label,
+  summary,
+  [role="button"],
+  [role="tab"],
+  [role="option"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="switch"] {
+    touch-action: manipulation;
+  }
+  button,
+  summary,
+  [role="button"],
+  [role="tab"],
+  [role="option"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="switch"] {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /*
+   * The app has its own scroll panes and live data, so a pull past the top
+   * must not reload the page (Android pull-to-refresh) or bounce the shell.
+   * Y only: `x` would also turn off trackpad swipe-back on desktop. The landing
+   * page (`data-landing`) is a document, so it keeps both.
+   */
+  html:not([data-landing]),
+  html:not([data-landing]) body {
+    overscroll-behavior-y: none;
+  }
+
   /* Cap radius on form controls when theme radius is "full" (9999px). */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
       [type="hidden"]
@@ -802,10 +616,10 @@
    */
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgb(var(--muted-foreground) / 0.35) transparent;
+    scrollbar-color: color-mix(in oklab, var(--muted) 35%, transparent) transparent;
   }
   *:hover {
-    scrollbar-color: rgb(var(--muted-foreground) / 0.55) transparent;
+    scrollbar-color: color-mix(in oklab, var(--muted) 55%, transparent) transparent;
   }
   *::-webkit-scrollbar {
     width: 8px;
@@ -815,13 +629,13 @@
     background: transparent;
   }
   *::-webkit-scrollbar-thumb {
-    background: rgb(var(--muted-foreground) / 0.32);
+    background: color-mix(in oklab, var(--muted) 32%, transparent);
     border: 2px solid transparent;
     border-radius: 999px;
     background-clip: padding-box;
   }
   *::-webkit-scrollbar-thumb:hover {
-    background: rgb(var(--muted-foreground) / 0.52);
+    background: color-mix(in oklab, var(--muted) 52%, transparent);
     background-clip: padding-box;
   }
 }
@@ -864,35 +678,97 @@
   }
 
   /*
-   * Experimental "Disable page animations" (`html[data-page-motion=off]`).
-   * Page enter, panel height, modal scale, heatmap fade, tab pill travel.
-   * Leave these alone: `.mq-*` (hover marquee), `.animate-spin` / `.shimmer-*`
-   * (loading UI), `.beam*` (composer beam), LoadingState WAAPI
-   * (sessions sidebar Drive loader).
+   * The tab slide for keep-alive tab panes (`useKeepAliveTabSlide`): every pane
+   * stays mounted and the inactive ones are `invisible`. The new pane slides
+   * in from the picked tab's side, the old one leaves the other way while it
+   * is still visible, as `TabsTransition` does. 32px, 240ms in, 140ms out.
    */
-  html[data-page-motion="off"] .animate-in,
-  html[data-page-motion="off"] .animate-out {
+  [data-tab-dir="1"] {
+    --tab-dir: 1;
+  }
+
+  [data-tab-dir="-1"] {
+    --tab-dir: -1;
+  }
+
+  [data-tab-dir] > [data-tab-pane="active"] {
+    animation: t-tab-pane-in 240ms var(--motion-ease-out);
+  }
+
+  [data-tab-dir] > [data-tab-pane="leaving"] {
+    animation: t-tab-pane-out 140ms var(--motion-ease-out);
+  }
+
+  @keyframes t-tab-pane-in {
+    from {
+      transform: translateX(calc(var(--tab-dir) * 32px));
+      opacity: 0;
+    }
+  }
+
+  /* `visibility` holds the leaving pane on screen over its `invisible`. */
+  @keyframes t-tab-pane-out {
+    from {
+      visibility: visible;
+      opacity: 1;
+    }
+    to {
+      visibility: visible;
+      transform: translateX(calc(var(--tab-dir) * -32px));
+      opacity: 0;
+    }
+  }
+
+  /* A teammate's click under their live cursor: one ring that grows and fades. */
+  .live-cursor-click {
+    translate: -50% -50%;
+    animation: live-cursor-click 500ms ease-out forwards;
+  }
+
+  @keyframes live-cursor-click {
+    from {
+      scale: 0.3;
+      opacity: 1;
+    }
+    to {
+      scale: 1.6;
+      opacity: 0;
+    }
+  }
+
+  /*
+   * Experimental "Disable page animations" (`html[data-page-motion=off]`):
+   * every CSS animation and transition is instant. Durations go to 0s (not
+   * `animation: none`) so `animationend` / `transitionend` still fire and
+   * Radix Presence still unmounts. Only loading and live indicators keep
+   * running — spinners (`.animate-spin`, the BorderBeam `.beam::before`),
+   * pulses (`.animate-pulse` / `-ping` / `-bounce`, `.landing-pulse-dot`,
+   * `.landing-preview-pulse`, `.animate-indeterminate`) and shimmers
+   * (`.shimmer-*`) — so a load never looks frozen. LoadingState's pixel grid
+   * runs on WAAPI, so this rule never reaches it. Motion (JS) is made
+   * instant in `PageMotionProvider.tsx`.
+   */
+  html[data-page-motion="off"]
+    *:not(
+      .animate-spin,
+      .animate-pulse,
+      .animate-ping,
+      .animate-bounce,
+      .animate-indeterminate,
+      .landing-pulse-dot,
+      .landing-preview-pulse,
+      .shimmer-text,
+      .shimmer-overlay,
+      .shimmer-band,
+      .shimmer-copy
+    ),
+  html[data-page-motion="off"] *:not(.beam)::before,
+  html[data-page-motion="off"] *::after {
     animation-duration: 0s !important;
     animation-delay: 0s !important;
-  }
-
-  html[data-page-motion="off"] .t-heatmap-cell,
-  html[data-page-motion="off"] .t-accordion-content,
-  html[data-page-motion="off"] .t-collapsible-content,
-  html[data-page-motion="off"] .t-anchor-flash {
-    animation: none !important;
-  }
-
-  html[data-page-motion="off"] .t-modal,
-  html[data-page-motion="off"] .t-modal.is-closing {
+    animation-iteration-count: 1 !important;
     transition-duration: 0s !important;
-    animation: none !important;
-  }
-
-  html[data-page-motion="off"] .t-tabs-pill,
-  html[data-page-motion="off"] .score-bar-fill,
-  html[data-page-motion="off"] .project-progress-fill {
-    transition-duration: 0s !important;
+    transition-delay: 0s !important;
   }
 
   /*
@@ -931,6 +807,105 @@
     animation: t-vt-rise-in var(--motion-base) var(--motion-ease-out) both;
   }
 
+  /*
+   * A rail click (`rail-down` / `rail-up`, `railNavDirection.ts`): the side
+   * panel and the page slide 24px in the rail's direction, like the tab slide
+   * (`TabsTransition`) turned vertical. A lower tile brings content up from
+   * below. The page follows the panel by 40ms so the two read as one move.
+   */
+  html:active-view-transition-type(rail-down) .vt-panel,
+  html:active-view-transition-type(rail-up) .vt-panel {
+    view-transition-name: panel;
+  }
+
+  ::view-transition-group(panel) {
+    animation: none;
+    /* Above the page snapshot: the unpinned panel floats over the page. */
+    z-index: 1;
+  }
+
+  /*
+   * The unpinned panel floats over the page. The transition layer paints above
+   * the whole document, so without a name of its own the incoming page covers
+   * the open panel for the length of a swap. Name it for every swap while it
+   * is open; its group sits above the page and does not animate.
+   */
+  html:active-view-transition [data-sidebar-peek] .vt-panel {
+    view-transition-name: panel;
+  }
+
+  html:active-view-transition-type(rail-down)::view-transition-old(panel),
+  html:active-view-transition-type(rail-down)::view-transition-old(page) {
+    animation: t-vt-rail-out-up 144ms var(--motion-ease-out) both;
+  }
+
+  html:active-view-transition-type(rail-up)::view-transition-old(panel),
+  html:active-view-transition-type(rail-up)::view-transition-old(page) {
+    animation: t-vt-rail-out-down 144ms var(--motion-ease-out) both;
+  }
+
+  html:active-view-transition-type(rail-down)::view-transition-new(panel) {
+    animation: t-vt-rail-in-from-below 240ms var(--motion-ease-out) both;
+  }
+
+  html:active-view-transition-type(rail-up)::view-transition-new(panel) {
+    animation: t-vt-rail-in-from-above 240ms var(--motion-ease-out) both;
+  }
+
+  html:active-view-transition-type(rail-down)::view-transition-new(page) {
+    animation: t-vt-rail-in-from-below 240ms var(--motion-ease-out) 40ms both;
+  }
+
+  html:active-view-transition-type(rail-up)::view-transition-new(page) {
+    animation: t-vt-rail-in-from-above 240ms var(--motion-ease-out) 40ms both;
+  }
+
+  /* A side-panel link (`nav-down` / `nav-up`): the same slide on the page
+   * only; the panel is the list that was clicked, so it stays put. */
+  html:active-view-transition-type(nav-down)::view-transition-old(page) {
+    animation: t-vt-rail-out-up 144ms var(--motion-ease-out) both;
+  }
+
+  html:active-view-transition-type(nav-up)::view-transition-old(page) {
+    animation: t-vt-rail-out-down 144ms var(--motion-ease-out) both;
+  }
+
+  html:active-view-transition-type(nav-down)::view-transition-new(page) {
+    animation: t-vt-rail-in-from-below 240ms var(--motion-ease-out) both;
+  }
+
+  html:active-view-transition-type(nav-up)::view-transition-new(page) {
+    animation: t-vt-rail-in-from-above 240ms var(--motion-ease-out) both;
+  }
+
+  @keyframes t-vt-rail-in-from-below {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+  }
+
+  @keyframes t-vt-rail-in-from-above {
+    from {
+      opacity: 0;
+      transform: translateY(-24px);
+    }
+  }
+
+  @keyframes t-vt-rail-out-up {
+    to {
+      opacity: 0;
+      transform: translateY(-24px);
+    }
+  }
+
+  @keyframes t-vt-rail-out-down {
+    to {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+  }
+
   html[data-page-motion="off"]::view-transition-group(*),
   html[data-page-motion="off"]::view-transition-old(*),
   html[data-page-motion="off"]::view-transition-new(*) {
@@ -966,12 +941,12 @@
   @keyframes t-anchor-flash {
     0%,
     35% {
-      box-shadow: inset 0 0 0 2px rgb(var(--ring) / 0.9);
-      background-color: rgb(var(--accent) / 0.45);
+      box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--focus) 90%, transparent);
+      background-color: color-mix(in oklab, var(--accent-soft) 45%, transparent);
     }
     100% {
-      box-shadow: inset 0 0 0 2px rgb(var(--ring) / 0);
-      background-color: rgb(var(--accent) / 0);
+      box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--focus) 0%, transparent);
+      background-color: color-mix(in oklab, var(--accent-soft) 0%, transparent);
     }
   }
 }
@@ -1008,68 +983,6 @@
 }
 
 /* ───────────────────────────────────────────────────────────────────
- * Scroll edge fade — pair with `.scrollbar` on an inline scroll area so
- * its content does not hard-cut at the boundary. The mask stops are the
- * registered properties declared near the top of this file, each driven
- * by its own range of the element's scroll timeline, so an edge only
- * fades while there is more content past it.
- *
- * Duration must be a non-zero time (`1ms`, stretched across the range by
- * the timeline). The shorthand's initial duration is `0s`, which pins
- * both animations at their end keyframes — a fade on every edge even
- * when the list is flush with the top or bottom.
- *
- * `.scroll-fade` is the vertical (block) axis; `.scroll-fade-x` is the
- * horizontal (inline) axis — same recipe, used by the quick-task / project
- * kanban column row.
- *
- * Gated on scroll-driven animation support: without it the fade could not
- * follow the scroll position, and a permanently faded edge dims content
- * that is already fully visible — worse than the hard cut. Unsupported
- * browsers therefore get no mask at all.
- *
- * Do not use on page-level scroll, on a text input (it dims the caret), on
- * a container with a `sticky` child (the pinned child sits inside the
- * fade), or on an element that already sets `animation` (the shorthand
- * here would replace it — Radix menu content is the usual case).
- * ─────────────────────────────────────────────────────────────────── */
-@supports (animation-timeline: scroll()) {
-  .scroll-fade {
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      #000 var(--scroll-fade-top),
-      #000 calc(100% - var(--scroll-fade-bottom)),
-      transparent 100%
-    );
-    animation:
-      scroll-fade-top 1ms linear both,
-      scroll-fade-bottom 1ms linear both;
-    animation-timeline: scroll(self y), scroll(self y);
-    animation-range:
-      0px 1.5rem,
-      calc(100% - 1.5rem) 100%;
-  }
-
-  .scroll-fade-x {
-    mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      #000 var(--scroll-fade-left),
-      #000 calc(100% - var(--scroll-fade-right)),
-      transparent 100%
-    );
-    animation:
-      scroll-fade-left 1ms linear both,
-      scroll-fade-right 1ms linear both;
-    animation-timeline: scroll(self x), scroll(self x);
-    animation-range:
-      0px 1.5rem,
-      calc(100% - 1.5rem) 100%;
-  }
-}
-
-/* ───────────────────────────────────────────────────────────────────
  * Blur PID — Settings → Experimental toggles `data-blur-pid` on <html>
  * (see BlurPidEffect.tsx). Every element rendering a user name or email
  * address carries `data-pii`, so one rule covers all of them, including
@@ -1081,35 +994,11 @@ html[data-blur-pid] [data-pii] {
   user-select: none;
 }
 
-/* ───────────────────────────────────────────────────────────────────
- * Segmented tabs — opt in with `tabs-segmented` on a Radix Tabs.List.
- * Renders a recessed neutral trough with a lighter, raised active pill,
- * correct in BOTH light and dark.
- *
- * Why plain CSS here instead of Tailwind `dark:` utilities:
- *  1. --card and --secondary swap lightness between modes (light: card is
- *     lightest; dark: secondary is lightest), so the active pill cannot be
- *     expressed as a single utility — it needs a per-mode value.
- *  2. New utility classes added in eva's UI config are not recompiled by the
- *     running dev server without a full restart; these CSS-variable rules
- *     hot-reload reliably. Placed after `@tailwind utilities`, so they win
- *     over the list's own bg utility at equal specificity.
- * ─────────────────────────────────────────────────────────────────── */
-.tabs-segmented {
-  background-color: rgb(var(--secondary)); /* light: grey trough */
-}
-.tabs-segmented [role="tab"][data-state="active"] {
-  background-color: rgb(
-    var(--card)
-  ); /* light: white pill (lighter than trough) */
-}
-.dark .tabs-segmented {
-  background-color: rgb(var(--card)); /* dark: card-grey trough */
-}
-.dark .tabs-segmented [role="tab"][data-state="active"] {
-  background-color: rgb(
-    var(--secondary)
-  ); /* dark: lighter pill (lighter than trough) */
+/* A dock pop's neighbour pane slides with it (package `slideNextResize`);
+ * only set for that one toggle, so a drag stays instant. eva does not import
+ * the package `motion.css`, so the rule lives here. */
+[data-dock-slide] > [data-panel] {
+  transition: flex-grow var(--dock-slide-dur) var(--dock-slide-ease);
 }
 
 /* ───────────────────────────────────────────────────────────────────
@@ -1133,8 +1022,8 @@ html[data-blur-pid] [data-pii] {
 }
 .tabs-line [role="tab"][data-state="active"] {
   background-color: transparent;
-  border-bottom-color: rgb(var(--foreground));
-  color: rgb(var(--foreground));
+  border-bottom-color: var(--foreground);
+  color: var(--foreground);
 }
 
 /* Border beam (<BorderBeam/>): the `.beam-*` rules come from
@@ -1142,21 +1031,21 @@ html[data-blur-pid] [data-pii] {
  * No `.beam-halo`: a live `filter: blur()` on the spinning conic was the
  * leftover GPU floor and is banned (CLAUDE.md / animationContract.test.ts). */
 .beam-root {
-  --beam-color: rgb(var(--foreground) / 0.75);
-  --beam-progress-color: rgb(var(--status-progress-bar) / 0.9);
+  --beam-color: color-mix(in oklab, var(--foreground) 75%, transparent);
+  --beam-progress-color: color-mix(in oklab, var(--status-progress-bar) 90%, transparent);
 }
 
 /* Brand purple→blue, same as the spinners and the session-row Drive grid.
  * Mirrors `EVA_PURPLE` / `EVA_BLUE` in packages/ui `config/foundations.ts`.
  * Full stops, not `--beam-colorful-*`, to keep the softer ends. */
 .beam-colorful {
-  --eva-purple: 139 63 184;
-  --eva-blue: 59 125 216;
+  --eva-purple: rgb(139 63 184);
+  --eva-blue: rgb(59 125 216);
   --beam-stops:
     transparent 0%,
-    rgb(var(--eva-purple) / 0.9) calc(var(--beam-spread) * 0.5),
-    color-mix(in oklab, rgb(var(--eva-purple)), rgb(var(--eva-blue))) var(--beam-spread),
-    rgb(var(--eva-blue) / 0.95) calc(var(--beam-spread) * 1.5),
+    color-mix(in oklab, var(--eva-purple) 90%, transparent) calc(var(--beam-spread) * 0.5),
+    color-mix(in oklab, var(--eva-purple), var(--eva-blue)) var(--beam-spread),
+    color-mix(in oklab, var(--eva-blue) 95%, transparent) calc(var(--beam-spread) * 1.5),
     transparent calc(var(--beam-spread) * 2);
 }
 
@@ -1171,47 +1060,6 @@ html[data-blur-pid] [data-pii] {
 }
 .shimmer-text {
   animation: shimmer-text 1.4s linear infinite;
-}
-
-/* <Shimmer/> (@vvedantb/ui, mask mode) — highlight sweep across text, on the compositor.
- * `.shimmer-overlay` clips a copy of the text in the highlight colour;
- * `.shimmer-band` masks that copy to a soft band and translates one way while
- * `.shimmer-copy` inside it translates the other by the same amount, so the
- * copy stays put over the base text and only the mask moves. Nothing
- * repaints — two transform animations and a static mask — where the old
- * `background-clip: text` sweep repainted the glyphs every frame. The band
- * centre travels −0.25w → 1.25w, the path the old 250%-wide background swept
- * from position 100% to 0%, over the same duration. */
-.shimmer-overlay {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  user-select: none;
-}
-.shimmer-band {
-  position: absolute;
-  inset: 0;
-  mask-image: linear-gradient(
-    90deg,
-    transparent calc(50% - var(--shimmer-spread)),
-    #000,
-    transparent calc(50% + var(--shimmer-spread))
-  );
-  animation: shimmer-band var(--shimmer-duration) linear infinite;
-}
-.shimmer-copy {
-  display: block;
-  color: rgb(var(--background));
-  animation: shimmer-band var(--shimmer-duration) linear infinite reverse;
-}
-@keyframes shimmer-band {
-  from {
-    translate: -75% 0;
-  }
-  to {
-    translate: 75% 0;
-  }
 }
 
 /*
@@ -1275,7 +1123,7 @@ html[data-page-hidden] .question-nudge,
     -webkit-backdrop-filter: none !important;
   }
   [class*="bg-popover/95"] {
-    background-color: rgb(var(--popover)) !important;
+    background-color: var(--overlay) !important;
   }
 }
 
@@ -1372,7 +1220,7 @@ html[data-page-hidden] .question-nudge,
 }
 .ave-ripple {
   opacity: 0;
-  box-shadow: 0 0 0 1px rgb(var(--success));
+  box-shadow: 0 0 0 1px var(--success);
   animation: ave-ripple 0.6s ease-out 0.4s infinite;
 }
 
@@ -1384,7 +1232,7 @@ html[data-page-hidden] .question-nudge,
 .ave-halo {
   opacity: 0.3;
   transform: scale(1.1);
-  box-shadow: 0 0 0 1.5px rgb(var(--foreground));
+  box-shadow: 0 0 0 1.5px var(--foreground);
   animation: ave-halo 1.8s ease-out infinite;
 }
 
@@ -1400,7 +1248,7 @@ html[data-page-hidden] .question-nudge,
   animation: ave-squint 1.6s ease-in-out both;
 }
 .ave-happy {
-  stroke: rgb(var(--foreground));
+  stroke: var(--foreground);
   opacity: 0;
   animation: ave-happy 1.6s ease-in-out both;
 }
@@ -1410,7 +1258,7 @@ html[data-page-hidden] .question-nudge,
     ave-fade-out var(--motion-fast) ease-out 2.85s forwards;
 }
 .ave-check-path {
-  stroke: rgb(var(--success-foreground));
+  stroke: var(--success-foreground);
   animation: ave-check-draw 1.6s ease-out both;
 }
 
@@ -1438,7 +1286,7 @@ html[data-page-hidden] .question-nudge,
   animation: ave-pip-pop 0.45s var(--motion-ease-emphasized) 0.1s both;
 }
 .ave-alarm {
-  stroke: rgb(var(--destructive));
+  stroke: var(--danger);
   opacity: 0.45;
   animation: ave-alarm 1.4s ease-out both;
 }
@@ -1613,6 +1461,28 @@ html[data-page-hidden] .ave-face *,
     opacity: 0;
   }
 }
+/* Unread reply: a ring pulses off the corner dot three times, then the dot
+ * rests. Transform and opacity only, so it never repaints; finite, so an
+ * unread dot left for hours costs nothing. */
+.ave-unread-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px var(--accent);
+  opacity: 0;
+  animation: ave-unread-pulse 1.2s ease-out 0.3s 3;
+}
+@keyframes ave-unread-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
 @keyframes ave-mark-pop {
   0% {
     transform: scale(1);
@@ -1748,37 +1618,37 @@ html[data-page-hidden] .ave-face *,
  * decorations (data-node-*) from the suggest-changes plugin.
  * ─────────────────────────────────────────────────────────────────── */
 .tiptap ins[data-id] {
-  background-color: rgb(var(--success) / 0.16);
-  color: rgb(var(--success));
+  background-color: color-mix(in oklab, var(--success) 16%, transparent);
+  color: var(--success);
   text-decoration: none;
   border-radius: 2px;
 }
 .tiptap del[data-id] {
-  color: rgb(var(--destructive));
-  background-color: rgb(var(--destructive) / 0.1);
+  color: var(--danger);
+  background-color: color-mix(in oklab, var(--danger) 10%, transparent);
   text-decoration: line-through;
 }
 .tiptap span[data-type="modification"] {
-  background-color: rgb(var(--warning) / 0.16);
+  background-color: color-mix(in oklab, var(--warning) 16%, transparent);
   text-decoration: underline dotted;
 }
 .tiptap [data-node-deletion="true"] {
-  background-color: rgb(var(--destructive) / 0.08);
+  background-color: color-mix(in oklab, var(--danger) 8%, transparent);
 }
 .tiptap [data-node-insertion="true"] {
-  background-color: rgb(var(--success) / 0.08);
+  background-color: color-mix(in oklab, var(--success) 8%, transparent);
 }
 
 /* Anchored-comment highlights. Driven by DocCommentHighlight decorations, not
  * the mark itself, so resolved threads lose their tint without editing the doc.
  * Amber keeps them distinct from the green/red suggestion marks. */
 .doc-comment-highlight {
-  background-color: rgb(var(--warning) / 0.18);
-  border-bottom: 1.5px solid rgb(var(--warning) / 0.55);
+  background-color: color-mix(in oklab, var(--warning) 18%, transparent);
+  border-bottom: 1.5px solid color-mix(in oklab, var(--warning) 55%, transparent);
   cursor: pointer;
 }
 .doc-comment-highlight-active {
-  background-color: rgb(var(--warning) / 0.34);
+  background-color: color-mix(in oklab, var(--warning) 34%, transparent);
 }
 
 /* ───────────────────────────────────────────────────────────────────
@@ -1801,5 +1671,33 @@ html[data-page-hidden] .ave-face *,
 @media (hover: none) {
   .group-hover\:opacity-100 {
     opacity: 1;
+  }
+}
+
+/* ───────────────────────────────────────────────────────────────────
+ * No zoom on focus. iOS Safari zooms the page when a field under 16px gets
+ * focus, and does not zoom back out. The composer (`text-sm`) and about
+ * thirty `text-xs` / `text-sm` fields trip it. Set the floor once here, by
+ * capability (`pointer: coarse` also covers tablets, which `sm:` misses),
+ * instead of a `pointer-coarse:text-base` at every call site.
+ *
+ * Unlayered for the same reason as the rule above: `.text-sm` is a single
+ * class in `@layer utilities` and would win against a layered rule. Fields
+ * already set larger than 16px keep their size.
+ * ─────────────────────────────────────────────────────────────────── */
+@media (pointer: coarse) {
+  :is(
+      input:not(
+          [type="checkbox"],
+          [type="radio"],
+          [type="range"],
+          [type="file"],
+          [type="color"]
+        ),
+      textarea,
+      select,
+      [contenteditable="true"]
+    ):not(.text-lg, .text-xl, .text-2xl, .text-3xl) {
+    font-size: 16px;
   }
 }

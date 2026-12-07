@@ -1,20 +1,26 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
+  cn,
+  ChatDayDivider,
   ChatJumpRail,
+  ChatLastTurn,
   Conversation,
   ConversationContent,
   ConversationScrollButton,
   buildChatJumpRailTicks,
   tokenTransition,
 } from "@vvedantb/ui";
+import { findNewMessageIds, useChatRecap } from "@eva/shared/chatReadState";
+import { GenerativeUiPanel } from "@vvedantb/ui/generative-ui";
 import {
   ChatEmptyState,
   ChatTranscriptLoading,
 } from "@/lib/components/chat/_components/ChatTranscriptStates";
 import { AnimatePresence, m } from "motion/react";
-import { ChatLastTurn } from "@/lib/components/chat/ChatLastTurn";
-import { ChatDayDivider } from "@/lib/components/chat/_components/ChatDayDivider";
 import { ChatNewDivider } from "@/lib/components/chat/_components/ChatNewDivider";
+import { ChatRecapCard } from "@/lib/components/chat/_components/ChatRecapCard";
 import { ChatNewMessagesPill } from "@/lib/components/chat/_components/ChatNewMessagesPill";
+import { ChatBottomPin } from "@/lib/components/chat/_components/ChatBottomPin";
 import {
   ChatEarlierTurnsLoader,
   type TranscriptScrollAnchor,
@@ -38,14 +44,18 @@ import {
   findThreadMatches,
 } from "@/lib/components/chat/threadFind";
 import { MessageForkDialog } from "@/lib/components/chat/MessageForkDialog";
+import { findSystemLineGroups } from "@eva/shared/coordinatorExchange";
 import {
+  BUBBLE_CHAT_NAME,
   canForkMessage,
   collectForkPrefix,
   forkThreadTitle,
   formatForkPrompt,
+  placeChatUiPanels,
+  SANDBOX_CHAT_COPY,
 } from "@eva/shared";
 import { tokenizedToDisplayText } from "@/lib/components/mentions";
-import { appendCitationsToPrompt } from "@/lib/components/chat/assistantCitation";
+import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
 import { appendSnapshotsToPrompt } from "@/lib/components/sandbox/previewSnapshot";
 import { appendWebMcpToPrompt } from "@/lib/components/sandbox/previewWebMcp";
 import {
@@ -60,47 +70,45 @@ import {
 } from "@/lib/contexts/PendingPullRequestsContext";
 import type { TurnCheckpointContext } from "@/lib/components/chat/_components/useTurnCheckpointActions";
 import { ChatQuestionDock } from "@/lib/components/chat/ChatQuestionDock";
-import { useChangedFilesExpansion } from "@/lib/components/chat/useChangedFilesExpansion";
 import { useAgentReplyChime } from "@/lib/components/chat/useAgentReplyChime";
 import { useChatReadState } from "@/lib/components/chat/useChatReadState";
-import { ChatUiPanel } from "@/lib/components/chat/generativeUi/ChatUiPanel";
 import { ChatHtmlFrame } from "@/lib/components/chat/generativeHtml/ChatHtmlFrame";
 import { EnvVarRequestCard } from "@/lib/components/chat/_components/EnvVarRequestCard";
-import { placeChatUiPanels } from "@/lib/components/chat/generativeUi/chatUiPanelPlacement";
+import { SessionProposalCard } from "@/lib/components/chat/_components/SessionProposalCard";
 import { ChatArtifactCard } from "@/lib/components/artifacts/ChatArtifactCard";
+import { ChatDocCard } from "@/lib/components/docs/ChatDocCard";
 import { AgentFeedbackCard } from "@/lib/components/chat/feedback/AgentFeedbackCard";
-import { groupChatFeedback } from "@/lib/components/chat/feedback/feedbackRows";
+import { groupChatFeedback } from "@eva/shared/chatFeedback";
 import {
   startTransition,
   useDeferredValue,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
+import type { TranscriptReach } from "@/lib/hooks/useChatTranscript";
 import {
   api,
   type BackgroundAgentEntry,
   type Doc,
   type Id,
 } from "@eva/backend";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import type { ChatDraftSeed } from "@/lib/components/chat/useChatDraftSeed";
 import {
   buildMessageHistory,
   buildPrecedingUserTurns,
-  findDayBoundaryIds,
-  findNewMessageIds,
+  type BubbleChat,
   type ChatParentId,
   findHandoffBoundaryIds,
   findLastUserMessageIndex,
-  findLastAssistantMessageId,
+  findBubbleGroups,
   findStreamingTargetMessage,
   findTurnWindowStart,
-  firstNameFromUser,
+  firstNameByUserId,
   isOtherUserChatMessage,
   otherUserIdsInChat,
-  parsePendingQuestion,
-  SANDBOX_CHAT_COPY,
   TRANSCRIPT_TURN_WINDOW,
   visibleChatMessages,
   type ChatBodyMessage,
@@ -108,9 +116,18 @@ import {
   type ChatHeldFollowUp,
   type ChatRepo,
 } from "@/lib/components/chat/chatBodyUtils";
+import { findDayBoundaryIds } from "@eva/shared/dayLabel";
+import {
+  chatTypers,
+  chatTypingRoom,
+  liveTurnShowsTypingBubble,
+} from "@eva/shared/typingPresence";
+import { TypingBubble } from "@/lib/components/chat/TypingIndicator";
+import { useTypingPresence } from "@/lib/hooks/useTypingPresence";
+import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 
 import {
-  ChatLinkedMessageScroll,
+  ChatMessageScroll,
   useLinkedMessageId,
 } from "@/lib/components/chat/messageLink";
 
@@ -125,23 +142,15 @@ export interface ChatSendOptions {
   draftContent?: string;
 }
 
-/**
- * The rendered slice of a long transcript: it runs from `firstId` to the end.
- * `key` is the chat it belongs to, so a reused shell starts a fresh window.
- */
 interface TranscriptWindow {
   key: string;
   firstId: string | undefined;
-  /** Set by a scroll-up load: where to hold the reader once the rows mount. */
   anchor?: TranscriptScrollAnchor;
-  /** Set by a jump to a turn that was not rendered: scroll there on mount. */
   scrollTo?: { messageId: string };
 }
 
-/** Each jump scrolls once: later renders of its row must not scroll again. */
-const scrolledJumps = new WeakSet<{ messageId: string }>();
+const FIND_SEARCH_DELAY_MS = 350;
 
-/** One agent-posted card in the transcript, placed by `placeChatUiPanels`. */
 interface InlineCard {
   _id: string;
   messageId?: string;
@@ -149,149 +158,76 @@ interface InlineCard {
   card:
     | { kind: "panel"; spec: string }
     | { kind: "html"; render: Doc<"chatHtmlRenders"> }
-    | { kind: "envVarRequest"; request: Doc<"envVarRequests"> };
+    | { kind: "envVarRequest"; request: Doc<"envVarRequests"> }
+    | { kind: "sessionProposal"; proposal: Doc<"sessionProposals"> };
 }
 
-interface ChatBodyProps {
-  /**
-   * The codebase this chat belongs to. Absent for Manager Ave, which has none:
-   * skills, the prompt stash and repo mentions switch off.
-   */
+export interface ChatBodyProps {
   repo?: ChatRepo;
-  /** Conversation id (session / agent task / project) — scopes the typing-presence room. */
   conversationId: string;
-  /**
-   * The same chat, typed as the id its messages hang off. Used to load the
-   * agent-composed UI panels (`render_ui`) and HTML pages (`render_html`)
-   * that belong to this transcript.
-   * Absent (Manager Ave): no panels are loaded.
-   */
   chatParentId?: ChatParentId;
-  /**
-   * Cached session shells stay mounted but hidden. False stops mark-read and
-   * the "NEW" divider anchor, so a hidden chat never clears its own dot.
-   */
   isRouteActive?: boolean;
   messages: ChatBodyMessage[];
-  /**
-   * True while the transcript query is still in flight. Panels collapse Convex's
-   * `undefined` into `[]`, so without this the empty state flashes before the
-   * turns arrive.
-   */
   isLoadingMessages?: boolean;
+  hasOlderHistory?: boolean;
+  onLoadOlderHistory?: () => void;
+  onReachHistory?: (target: TranscriptReach) => void;
+  isReachingHistory?: boolean;
   queuedMessages: ChatBodyQueuedMessage[];
-  /** Queue panel heading when the queue waits on something (Eva asleep, a usage limit). */
   queueLabel?: string;
-  /** Read-only follow-ups the server holds for the next turn (Manager Ave). */
   heldFollowUps?: ChatHeldFollowUp[];
   streamingActivity?: string;
   streamingContent?: string;
   streamingPendingQuestion?: string;
-  /**
-   * A blocking AskUserQuestion awaiting the user (Agent SDK `canUseTool`). When
-   * set, its interactive card replaces the fire-and-forget `streamingPendingQuestion`
-   * path and the turn stays executing until {@link onAnswerBlockingQuestion} runs.
-   */
   blockingQuestion?: { toolUseId: string; payload: string };
-  /** Submits a structured answer for {@link blockingQuestion}, resuming the turn. */
   onAnswerBlockingQuestion?: (
     toolUseId: string,
     answers: Record<string, string>,
   ) => Promise<void>;
+  pinnedQuestion?: { payload: string; askedAt: number };
+  onClosePinnedQuestion?: (askedAt: number) => Promise<void>;
   isExecuting: boolean;
   isInputDisabled: boolean;
   isArchived?: boolean;
   placeholder: string;
   emptyStateTitle: string;
-  /**
-   * Second line of the empty state. Always passed explicitly by the panels —
-   * the library's default ("Start a conversation to see messages here")
-   * contradicts a chat whose sandbox is asleep.
-   */
   emptyStateDescription?: string;
-  /**
-   * Why the composer will not send, shown when the user presses Enter on a
-   * disabled composer instead of swallowing the keystroke.
-   */
+  emptyState?: React.ReactNode;
   disabledReason?: string;
-  /**
-   * Wakes the sandbox. Set only when it is stopped and not already toggling;
-   * gives the empty state its button. Sending also wakes it (the message
-   * queues until Eva is up), so this is the explicit alternative.
-   */
   onStartSandbox?: () => void;
-  /** Model, account and trait controls. Absent: no picker (fixed model). */
   modelPicker?: ChatModelPicker;
-  /**
-   * Called with the tokenized content and any uploaded image attachment storage
-   * ids. Caller decides whether to send or enqueue.
-   */
   onSend: (
     content: string,
     attachmentStorageIds?: Id<"_storage">[],
     options?: ChatSendOptions,
   ) => Promise<void>;
   onCancel: () => Promise<void>;
-  /** Optional slot inserted above the conversation (session summary accordion). */
-  preConversationContent?: React.ReactNode;
-  /** Optional slot inserted between the queued messages panel and the input (session PRD plan view). */
   preInputContent?: React.ReactNode;
-  /**
-   * Live block at the end of the transcript (session sandbox startup). Takes
-   * the empty state's place when there are no messages yet.
-   */
+  composerChips?: React.ReactNode;
   transcriptTail?: React.ReactNode;
-  /** Leading control on the composer's under-input bar (e.g. the sandbox branch chip). */
+  usageMeter?: React.ReactNode;
   underCardLeading?: React.ReactNode;
-  /**
-   * Draft seed to restore. When provided, the PromptInputProvider is seeded
-   * with the stored draft text and mention maps, and a ChatDraftSync child
-   * saves keystrokes back to Convex.
-   *
-   * IMPORTANT: only pass this once the draft query has resolved — the provider
-   * reads initialInput only at mount, so it must not mount before the data is
-   * available. Use `isDraftLoading` to render a placeholder while waiting.
-   */
   draft?: ChatDraftSeed;
-  /** localStorage-backed draft, for chats with no Convex draft row (Ave). */
   localDraft?: LocalChatDraft;
-  /**
-   * When true, renders a disabled placeholder in place of the real input while
-   * the draft query is in flight. This prevents the PromptInputProvider from
-   * mounting with an empty initial value before the persisted draft is known.
-   */
   isDraftLoading?: boolean;
-  /**
-   * When provided, file chips in assistant activity blocks become clickable and
-   * call this with the file's full path (sessions wire this to the File Viewer
-   * tab). Pass a stable callback — the activity renderer is memoised.
-   */
   onOpenFile?: (path: string) => void;
-  /** Opens the Diffs tab; optional repo-relative path scrolls to that file. */
   onViewDiff?: (repoRelativePath?: string) => void;
-  /** True when ephemeral diff review comments are queued for the next send. */
   hasPendingContext?: boolean;
-  /**
-   * Opens the Agents sandbox tab. Only sessions have one, so leaving this unset
-   * hides the sub-agent CTA row under assistant turns.
-   */
   onOpenAgentsTab?: () => void;
-  /** Entity-wide sub-agent lifecycle entries, for the CTA row's live status. */
   backgroundAgents?: ReadonlyArray<BackgroundAgentEntry>;
-  /** False lets stranded "running" sub-agents read as stale, not live. */
   sandboxRunning?: boolean;
-  /** Sessions only: turn diff / restore actions on assistant messages. */
   turnCheckpoint?: TurnCheckpointContext;
   allowEmptySubmit?: boolean;
   afterMessage?: (messageId: string) => ReactNode;
-  /** Sessions: create a new chat from the transcript through this message. */
   onForkTranscript?: (input: {
     throughMessageId: string;
     title: string;
     prompt: string;
   }) => Promise<void>;
-  /** Hides the left jump rail (Ave: one endless thread, too many ticks). */
   hideJumpRail?: boolean;
+  bubbleChat?: BubbleChat;
+  sendsInstantly?: boolean;
+  onOpenThread?: (messageId: string) => void;
 }
 
 export function ChatBody(props: ChatBodyProps) {
@@ -311,6 +247,10 @@ function ChatBodyInner({
   isRouteActive = true,
   messages,
   isLoadingMessages = false,
+  hasOlderHistory = false,
+  onLoadOlderHistory,
+  onReachHistory,
+  isReachingHistory = false,
   queuedMessages,
   queueLabel,
   heldFollowUps,
@@ -319,20 +259,24 @@ function ChatBodyInner({
   streamingPendingQuestion,
   blockingQuestion,
   onAnswerBlockingQuestion,
+  pinnedQuestion,
+  onClosePinnedQuestion,
   isExecuting,
   isInputDisabled,
   isArchived,
   placeholder,
   emptyStateTitle,
   emptyStateDescription = "",
+  emptyState,
   disabledReason = SANDBOX_CHAT_COPY.asleepDisabledReason,
   onStartSandbox,
   modelPicker,
   onSend,
   onCancel,
-  preConversationContent,
   preInputContent,
+  composerChips,
   transcriptTail,
+  usageMeter,
   underCardLeading,
   draft,
   localDraft,
@@ -348,6 +292,9 @@ function ChatBodyInner({
   afterMessage,
   onForkTranscript,
   hideJumpRail = false,
+  bubbleChat,
+  sendsInstantly = false,
+  onOpenThread,
 }: ChatBodyProps) {
   const citations = usePendingCitations();
   const snapshots = usePendingPreviewSnapshots();
@@ -374,14 +321,6 @@ function ChatBodyInner({
       withSnapshots,
       sentWebMcp.map((item) => item.discovery),
     );
-    // Settlement is observed, not awaited: the composer only empties once this
-    // resolves, and holding the user's text on screen until the mutation
-    // round-trips would undo the optimistic clear every surface relies on.
-    // Same contract as useChatSend's `review?.clear()`: the pending context
-    // is consumed only once the send has actually succeeded, so a rejected send
-    // leaves the chips attached for the retry. And only the exact items that
-    // went into this prompt are dropped — `clear()` also threw away anything
-    // cited while the send was in flight, which was never sent.
     void onSend(withWebMcp, attachmentStorageIds, {
       draftContent: content,
     }).then(
@@ -392,9 +331,6 @@ function ChatBodyInner({
         for (const pr of sentPullRequests) pullRequests?.remove(pr.url);
       },
       () => {
-        // The send handler already raised the failure toast (with the typed
-        // text behind "Restore draft"); the chips are all we own here, and they
-        // stay so the retry carries the same context.
       },
     );
   };
@@ -404,38 +340,44 @@ function ChatBodyInner({
     (snapshots?.items.length ?? 0) > 0 ||
     (webmcp?.items.length ?? 0) > 0 ||
     (pullRequests?.items.length ?? 0) > 0;
-  // Sandbox start/stop/reconnect banners are always omitted. Simple view also
-  // hides remaining system alerts, diffs, and — since it has no Agents tab —
-  // the sub-agent CTA row. Quick task / project / session all render through
-  // ChatBody, so this is the one gate.
-  const simpleView = useSimpleView();
-  const displayMessages = visibleChatMessages(messages, simpleView);
-  // Experimental opt-in; off hides verdicts already stored on old turns too.
-  const showScopeCheck =
-    useQuery(api.auth.getExperimentalFlags)?.scopeCheck === true;
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  const displayMessages = visibleChatMessages(messages, simpleChatActivity);
+  const experimentalFlags = useQuery(api.auth.getExperimentalFlags);
+  const showScopeCheck = experimentalFlags?.scopeCheck === true;
+  const showJumpRail =
+    !hideJumpRail && experimentalFlags?.hideChatJumpRail !== true;
 
-  // Composer predictions read the chat only while it waits on the user and is
-  // on screen — hidden cached shells must not each spend a model call.
   const lastMessageId = messages.at(-1)?._id;
   const predictionTarget =
     chatParentId && isRouteActive && !isExecuting && lastMessageId
       ? { parentId: chatParentId, lastMessageId }
       : undefined;
 
-  // Opening a long chat used to commit every settled turn in one blocking
-  // render — ~1s of locked main thread on a heavy transcript. Only the last
-  // turn is ever in the viewport (ChatLastTurn pads it to `100cqh`), so the
-  // backlog above it renders one pass later, at transition priority.
-  //
-  // Deferring "the transcript has rows" rather than mount — a chat whose
-  // messages arrive after mount would otherwise have spent its deferred pass
-  // on the loading spinner and then commit the whole backlog in the render
-  // that first has data.
   const backlogReady = useDeferredValue(displayMessages.length > 0, false);
-  // Keyed on `displayMessages`, which keeps its identity while a turn streams,
-  // so the rail's observer is not rebuilt on every token.
+  const rowsAnimateIn = useDeferredValue(!isLoadingMessages, false);
+  const userMessages = useHeldQuery(
+    api.messages.listUserMessagesByParent,
+    chatParentId && isRouteActive && showJumpRail
+      ? { parentId: chatParentId }
+      : "skip",
+  );
+  const firstLoadedAt = displayMessages[0]?._creationTime;
+  const unloadedUserMessages =
+    hasOlderHistory && userMessages && firstLoadedAt !== undefined
+      ? userMessages
+          .filter((message) => message._creationTime < firstLoadedAt)
+          .map(
+            (
+              message,
+            ): Pick<
+              ChatBodyMessage,
+              "_id" | "role" | "content" | "isSystemAlert"
+            > => ({ ...message, role: "user" }),
+          )
+      : [];
   const jumpRailTicks = buildChatJumpRailTicks(
-    displayMessages.map((message) => ({
+    [...unloadedUserMessages, ...displayMessages].map((message) => ({
       id: message._id,
       role: message.role,
       content: message.content,
@@ -443,33 +385,37 @@ function ChatBodyInner({
     })),
   );
 
-  // Streamed prose and the tool timeline arrive in the same Convex patch, but
-  // they cost wildly different amounts to render: the prose grows by a few
-  // characters, while the activity payload is a JSON blob capped at 600 KB
-  // that fans out into the timeline, the composer's todo badge, the sub-agent
-  // row and the question cards. Deferring the activity splits them across two
-  // passes — the text the user is reading commits at full priority, and the
-  // timeline re-renders at transition priority, where React can abandon a long
-  // render when the next token lands instead of holding the frame.
   const deferredStreamingActivity = useDeferredValue(streamingActivity);
 
   const lastMessage = displayMessages[displayMessages.length - 1];
-  // The oldest unfinished Working bubble owns the session-scoped streaming
-  // row — turns run FIFO, so a newer queued placeholder must not steal a
-  // still-streaming older turn's tokens (see findStreamingTargetMessage).
   const streamingTarget = findStreamingTargetMessage(displayMessages);
   const streamingTargetId = streamingTarget?._id;
-  const latestAssistantMessageId = findLastAssistantMessageId(displayMessages);
-  const { expandedByMessageId, setMessageExpanded } =
-    useChangedFilesExpansion(conversationId);
+  const assistantBubbles = bubbleChat !== undefined;
+  const typingBubbleTurnId =
+    streamingTarget !== undefined &&
+    streamingTarget.role === "assistant" &&
+    !streamingTarget.content &&
+    streamingTarget.finishedAt === undefined &&
+    liveTurnShowsTypingBubble({
+      bubbleChat: assistantBubbles,
+      activity: deferredStreamingActivity,
+      text: streamingContent,
+    })
+      ? streamingTarget._id
+      : undefined;
+  const messageGap = assistantBubbles ? "gap-5" : "gap-3";
 
   const [dismissedQuestionKey, setDismissedQuestionKey] = useState<
     string | null
   >(null);
-  // Submit-in-flight only — not turn execution. Blocking AskUserQuestion leaves
-  // the turn executing while waiting for the user; mirroring that would lock the UI.
   const [isAnsweringQuestion, setIsAnsweringQuestion] = useState(false);
   const [forkThroughId, setForkThroughId] = useState<string | null>(null);
+  const serverForkPrefix = useQuery(
+    api.messages.forkPrefixByParent,
+    forkThroughId !== null && hasOlderHistory && chatParentId
+      ? { parentId: chatParentId, throughMessageId: forkThroughId }
+      : "skip",
+  );
   const pendingQuestionRaw =
     streamingPendingQuestion ??
     streamingTarget?.pendingQuestion ??
@@ -482,23 +428,33 @@ function ChatBodyInner({
   const activePendingQuestion = questionDismissed
     ? null
     : parsePendingQuestion(pendingQuestionRaw);
-  // A blocking AskUserQuestion (Agent SDK) takes precedence over the
-  // fire-and-forget path: it keeps the turn paused until the user answers.
   const blockingQuestions = blockingQuestion
     ? parsePendingQuestion(blockingQuestion.payload)
     : null;
-  // Both question kinds render in the composer's slot, so the card stays put
-  // instead of scrolling with the conversation. Blocking wins: it holds the
-  // turn open and its answer resumes the run.
   const dockedQuestions = blockingQuestions ?? activePendingQuestion;
+  const pinnedQuestions = pinnedQuestion
+    ? parsePendingQuestion(pinnedQuestion.payload)
+    : null;
+
+  const handlePinnedAnswer = async (answer: string) => {
+    if (!pinnedQuestion) return;
+    const { askedAt } = pinnedQuestion;
+    setIsAnsweringQuestion(true);
+    try {
+      await onSend(answer);
+      if (onClosePinnedQuestion) await onClosePinnedQuestion(askedAt);
+    } catch (error) {
+      setIsAnsweringQuestion(false);
+      throw error;
+    }
+    setIsAnsweringQuestion(false);
+  };
 
   const handleQuestionAnswer = async (answer: string) => {
     if (pendingQuestionRaw) {
       setDismissedQuestionKey(pendingQuestionRaw);
     }
     setIsAnsweringQuestion(true);
-    // Reset is duplicated into the catch instead of using `finally`: React
-    // Compiler bails on the whole file when it meets a `finally` clause.
     try {
       await onSend(answer);
     } catch (error) {
@@ -520,7 +476,10 @@ function ChatBodyInner({
     setIsAnsweringQuestion(false);
   };
 
-  const messageHistory = buildMessageHistory(displayMessages);
+  const messageHistory = buildMessageHistory([
+    ...unloadedUserMessages,
+    ...displayMessages,
+  ]);
 
   const lastUserMessageIndex = findLastUserMessageIndex(displayMessages);
 
@@ -541,10 +500,23 @@ function ChatBodyInner({
   );
 
   const currentUserId = useQuery(api.auth.me);
+  const typing = useTypingPresence(
+    chatTypingRoom(conversationId),
+    currentUserId ?? undefined,
+  );
+  const typingRow = (
+    <TypingBubble
+      typers={chatTypers(
+        typing.typingUsers,
+        typingBubbleTurnId === undefined
+          ? null
+          : bubbleChat
+            ? BUBBLE_CHAT_NAME[bubbleChat]
+            : BUBBLE_CHAT_NAME.coordinator,
+      )}
+    />
+  );
 
-  // The turn that just finished belongs to whoever sent the last user message.
-  // Unattributed rows (legacy / optimistic) count as own, matching how the
-  // transcript itself attributes them.
   const lastUserMessage = displayMessages[lastUserMessageIndex];
   useAgentReplyChime({
     conversationId,
@@ -563,17 +535,38 @@ function ChatBodyInner({
     currentUserId,
   );
   const newBoundaryId = newMessageIds[0];
-  // Seen state lives here, not in the divider: the pill is a sibling and needs
-  // it. It is keyed by the boundary id, so a new boundary starts unseen.
+  const dividerIds =
+    newBoundaryId === undefined
+      ? dayBoundaryIds
+      : new Set([...dayBoundaryIds, newBoundaryId]);
+  const bubbleGroups = findBubbleGroups(displayMessages, {
+    currentUserId: currentUserId ?? undefined,
+    assistantBubbles,
+    breaksBefore: dividerIds,
+  });
+  const systemLines = findSystemLineGroups(displayMessages, {
+    breaksBefore: dividerIds,
+  });
+  const { recap, dismiss: dismissRecap, rate: rateRecap } = useChatRecap({
+    parentId: chatParentId,
+    active: isRouteActive,
+    messages: displayMessages,
+    currentUserId,
+  });
+  const recapCard =
+    recap && repo && displayMessages.length > 0 ? (
+      <ChatRecapCard
+        kind={recap.kind}
+        since={recap.since}
+        text={recap.text}
+        rating={recap.rating}
+        onRate={rateRecap}
+        repo={repo}
+        onDismiss={dismissRecap}
+      />
+    ) : null;
   const newDivider = useSeenOnce(newBoundaryId);
 
-  // A long chat renders only its last TRANSCRIPT_TURN_WINDOW turns; older ones
-  // load as the reader scrolls up (ChatEarlierTurnsLoader). Committing every
-  // turn made opening a 450-message chat block for 1–2 s, and every row is
-  // work on each streamed token. The window is pinned to its first row and
-  // only grows: new turns append below it, so nothing above the reader ever
-  // unmounts mid-read. It also grows to hold the NEW divider, a jump-rail
-  // target and the first find match, which all need their row in the DOM.
   const windowKey = chatParentId ?? conversationId;
   const [transcriptWindow, setTranscriptWindow] = useState<TranscriptWindow>({
     key: windowKey,
@@ -591,14 +584,10 @@ function ChatBodyInner({
     newBoundaryId === undefined
       ? -1
       : displayMessages.findIndex((message) => message._id === newBoundaryId);
-  // An unknown pin (an optimistic row that took its server id) falls back to
-  // the default window.
   const baseWindowStart =
     pinnedIndex >= 0
       ? pinnedIndex
       : findTurnWindowStart(displayMessages, TRANSCRIPT_TURN_WINDOW);
-  // A shared message link (`?message=<id>`) opens the chat at that message.
-  // Only the chat on screen follows it: hidden cached shells read the same URL.
   const linkedParam = useLinkedMessageId();
   const linkedIndex =
     linkedParam === null || !isRouteActive
@@ -610,15 +599,12 @@ function ChatBodyInner({
     baseWindowStart,
     ...[
       newBoundaryIndex,
-      // The linked row's whole turn, so it does not open mid-turn.
       linkedIndex >= 0
         ? findTurnWindowStart(displayMessages, 1, linkedIndex + 1)
         : -1,
     ].filter((index) => index >= 0),
   );
   const windowFirstId = displayMessages[windowStart]?._id;
-  // Pinning during render is React's "adjust state when a prop changes"
-  // pattern: it re-renders before commit, and settles once the pin matches.
   if (windowFirstId !== undefined && ownWindow?.firstId !== windowFirstId) {
     setTranscriptWindow({
       ...ownWindow,
@@ -627,7 +613,6 @@ function ChatBodyInner({
     });
   }
 
-  /** Grows the window up to `index`, when that row is above it. */
   const extendWindowTo = (
     index: number,
     extra: Pick<TranscriptWindow, "anchor" | "scrollTo">,
@@ -638,8 +623,6 @@ function ChatBodyInner({
   };
 
   const loadEarlierTurns = (anchor: TranscriptScrollAnchor | undefined) => {
-    // Transition priority: a batch of heavy turns must not freeze the scroll
-    // that asked for it.
     startTransition(() => {
       extendWindowTo(
         findTurnWindowStart(
@@ -652,44 +635,72 @@ function ChatBodyInner({
     });
   };
 
-  // Rail ticks are user rows: the window starts at the tick's own turn.
+  const [pendingJump, setPendingJump] = useState<
+    { kind: "message"; messageId: string } | { kind: "find"; query: string }
+  >();
+
   const revealMessage = (messageId: string) => {
+    const index = displayMessages.findIndex(
+      (message) => message._id === messageId,
+    );
+    if (index < 0) {
+      if (!hasOlderHistory || !onReachHistory) return;
+      setPendingJump({ kind: "message", messageId });
+      onReachHistory({ messageId });
+      return;
+    }
     startTransition(() => {
-      extendWindowTo(
-        displayMessages.findIndex((message) => message._id === messageId),
-        { scrollTo: { messageId } },
-      );
+      extendWindowTo(index, { scrollTo: { messageId } });
     });
   };
 
-  // Urgent, in the bar's own input event: the rows must be in the DOM by the
-  // time the bar's deferred query paints and jumps, which counts DOM matches.
-  // Every match lies at or below the first one, so its turn is enough.
-  const revealFirstFindMatch = (query: string) => {
+  const firstFindMatchStart = (query: string) => {
     const first = findThreadMatches(findDocuments, query)[0];
-    if (!first) return;
+    if (!first) return -1;
     const index = displayMessages.findIndex(
       (message) => message._id === first.messageId,
     );
-    if (index < 0) return;
-    extendWindowTo(findTurnWindowStart(displayMessages, 1, index + 1), {});
+    return index < 0 ? -1 : findTurnWindowStart(displayMessages, 1, index + 1);
   };
 
-  const scrollToJumpTarget = (node: HTMLDivElement | null) => {
-    const target = ownWindow?.scrollTo;
-    if (!node || !target || scrolledJumps.has(target)) return;
-    scrolledJumps.add(target);
-    node.scrollIntoView({ behavior: "smooth", block: "start" });
+  const findSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [findJumpKey, setFindJumpKey] = useState(0);
+
+  const revealFirstFindMatch = (query: string) => {
+    extendWindowTo(firstFindMatchStart(query), {});
+    if (findSearchTimer.current !== null) clearTimeout(findSearchTimer.current);
+    findSearchTimer.current = null;
+    if (!hasOlderHistory || !onReachHistory || query.trim().length === 0) {
+      return;
+    }
+    findSearchTimer.current = setTimeout(() => {
+      findSearchTimer.current = null;
+      setPendingJump({ kind: "find", query });
+      onReachHistory({ search: query });
+    }, FIND_SEARCH_DELAY_MS);
   };
+
+  if (pendingJump?.kind === "message") {
+    const index = displayMessages.findIndex(
+      (message) => message._id === pendingJump.messageId,
+    );
+    if (index >= 0) {
+      setPendingJump(undefined);
+      extendWindowTo(index, { scrollTo: { messageId: pendingJump.messageId } });
+    } else if (!isReachingHistory) {
+      setPendingJump(undefined);
+    }
+  } else if (pendingJump?.kind === "find" && !isReachingHistory) {
+    setPendingJump(undefined);
+    extendWindowTo(firstFindMatchStart(pendingJump.query), {});
+    setFindJumpKey(findJumpKey + 1);
+  }
+
   const jumpToNewDivider = () => {
     newDivider.element?.scrollIntoView({ behavior: "smooth", block: "center" });
     newDivider.markSeen();
   };
 
-  // Agent-posted inline cards: composed panels (`render_ui`), HTML pages
-  // (`render_html`) and secret requests (`request_env_var`). One query each
-  // per chat covers all three surfaces, since every one of them renders
-  // through this component.
   const chatUiPanels = useQuery(
     api.chatUi.listByParent,
     chatParentId ? { parentId: chatParentId } : "skip",
@@ -702,8 +713,9 @@ function ChatBodyInner({
     api.envVarRequests.listByParent,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
-  const visibleMessageIds = new Set(
-    displayMessages.map((message) => message._id),
+  const sessionProposals = useQuery(
+    api.sessionProposals.listByParent,
+    chatParentId ? { parentId: chatParentId } : "skip",
   );
   const panelPlacement = placeChatUiPanels(
     [
@@ -731,41 +743,59 @@ function ChatBodyInner({
           card: { kind: "envVarRequest", request },
         }),
       ),
+      ...(sessionProposals ?? []).map(
+        (proposal): InlineCard => ({
+          _id: proposal._id,
+          messageId: proposal.messageId,
+          createdAt: proposal.createdAt,
+          card: { kind: "sessionProposal", proposal },
+        }),
+      ),
     ],
-    visibleMessageIds,
+    displayMessages,
+    hasOlderHistory,
   );
 
-  // Artifacts saved in this chat (`create_artifact`). Placed by the same rule
-  // as the cards above, but kept apart: an artifact sits with the turn's
-  // output and never trades places with its prose.
   const chatArtifacts = useQuery(
     api.artifacts.listForChat,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
-  const artifactPlacement = placeChatUiPanels(
-    chatArtifacts ?? [],
-    visibleMessageIds,
+  const chatDocs = useQuery(
+    api.docs.listForChat,
+    chatParentId ? { parentId: chatParentId } : "skip",
   );
-  // Thumbs on turns and the agent's `submit_feedback` reports. The agent's
-  // cards share the artifacts slot: both sit with the turn's output and never
-  // trade places with its prose behind a tab.
   const chatFeedback = useQuery(
     api.feedback.listForChat,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
   const feedback = groupChatFeedback(chatFeedback ?? [], currentUserId);
+  const turnOutputPlacement = placeChatUiPanels(
+    [
+      ...(chatArtifacts ?? []).map((artifact) => ({
+        _id: artifact._id,
+        messageId: artifact.messageId,
+        createdAt: artifact.createdAt,
+        node: <ChatArtifactCard key={artifact._id} artifact={artifact} />,
+      })),
+      ...(chatDocs ?? []).map((doc) => ({
+        _id: doc._id,
+        messageId: doc.messageId,
+        createdAt: doc.createdAt,
+        node: <ChatDocCard key={doc._id} doc={doc} basePath={repo?.basePath} />,
+      })),
+      ...feedback.agentReports.map((report) => ({
+        _id: report._id,
+        messageId: report.messageId,
+        createdAt: report.createdAt,
+        node: <AgentFeedbackCard key={report._id} feedback={report} />,
+      })),
+    ],
+    displayMessages,
+    hasOlderHistory,
+  );
   const renderTurnOutput = (messageId: string) => {
-    const artifacts = artifactPlacement.byMessageId.get(messageId) ?? [];
-    const reports = feedback.agentByMessageId.get(messageId) ?? [];
-    if (artifacts.length === 0 && reports.length === 0) return undefined;
-    return [
-      ...artifacts.map((artifact) => (
-        <ChatArtifactCard key={artifact._id} artifact={artifact} />
-      )),
-      ...reports.map((report) => (
-        <AgentFeedbackCard key={report._id} feedback={report} />
-      )),
-    ];
+    const outputs = turnOutputPlacement.byMessageId.get(messageId);
+    return outputs ? outputs.map((output) => output.node) : undefined;
   };
 
   const otherUserIds = otherUserIdsInChat(displayMessages, currentUserId);
@@ -773,42 +803,22 @@ function ChatBodyInner({
     api.users.getMany,
     otherUserIds.length > 0 ? { ids: otherUserIds } : "skip",
   );
-  const firstNameByUserId = (() => {
-    const map = new Map<Id<"users">, string>();
-    for (const user of users ?? []) {
-      const name = firstNameFromUser(user);
-      if (name) map.set(user._id, name);
-    }
-    return map;
-  })();
+  const firstNames = firstNameByUserId(users ?? []);
 
-  // Retry re-sends the failed turn's prompt through the normal send path. It is
-  // withheld while a turn is running (the send would only queue behind it) and
-  // on a read-only chat, which has no composer at all.
   const handleRetryTurn =
     isArchived || isExecuting
       ? undefined
       : (content: string, attachmentStorageIds?: Id<"_storage">[]) => {
-          // `onSend` rejects on a failed send so the composer can keep the
-          // pending chips. The surface has already toasted by then, so swallow
-          // it here rather than leaving an unhandled rejection.
           void onSend(content, attachmentStorageIds).catch(() => {});
         };
 
-  // A panel button sends its text through the normal send path, so it queues
-  // behind a running turn exactly as a typed message would. Withheld on a
-  // read-only chat and on one whose sandbox is asleep, which is what renders
-  // the panel's buttons disabled instead of inert.
   const handlePanelReply =
     isArchived || isInputDisabled
       ? undefined
       : (message: string) => {
-          // See `handleRetryTurn`: the rejection is already surfaced as a toast.
           void onSend(message).catch(() => {});
         };
 
-  // Undefined rather than an empty array: the caller slots this into a wrapper
-  // that must not render (and take margin) when the turn has no panels.
   const renderChatUiPanels = (panels: typeof panelPlacement.trailing) =>
     panels.length === 0
       ? undefined
@@ -816,10 +826,11 @@ function ChatBodyInner({
           switch (card.kind) {
             case "panel":
               return (
-                <ChatUiPanel
+                <GenerativeUiPanel
                   key={_id}
                   spec={card.spec}
                   onReply={handlePanelReply}
+                  data-testid="chat-ui-panel"
                 />
               );
             case "html":
@@ -832,63 +843,59 @@ function ChatBodyInner({
                   onReply={handlePanelReply}
                 />
               );
+            case "sessionProposal":
+              return (
+                <SessionProposalCard
+                  key={_id}
+                  proposal={card.proposal}
+                  basePath={repo?.basePath}
+                  onReply={handlePanelReply}
+                />
+              );
           }
         });
 
-  /**
-   * Every prop handed to a row must keep its identity across ChatBody renders.
-   * `ChatMessage` is memoised, and switching sessions re-renders ChatBody (the
-   * cached shells flip `isRouteActive`); one unstable prop re-renders all rows.
-   *
-   * `isBacklog` marks a row the chat opened already scrolled past, which skips
-   * its enter animation: nothing arrived, and 80 simultaneous enter animations
-   * is the most expensive part of committing a long transcript.
-   *
-   * (`content-visibility: auto` on these rows was tried and reverted — no
-   * intrinsic-size estimate fits a chat turn, so the scroll height grew from
-   * 19k to 36k px as the user scrolled up through them.)
-   */
   const precedingUserTurns = buildPrecedingUserTurns(displayMessages);
 
   const renderMessage = (message: ChatBodyMessage, isBacklog = false) => {
+    if (message._id === typingBubbleTurnId) return null;
+    if (systemLines.hidden.has(message._id)) return null;
+    const systemLineGroup = systemLines.byLastId.get(message._id);
+    const dividerRow = systemLineGroup?.messages[0] ?? message;
     const isStreamingTarget = message._id === streamingTargetId;
     const isOtherUser = isOtherUserChatMessage(message, currentUserId);
+    const joinsPrevious = bubbleGroups.joinsPrevious.has(message._id);
+    const joinsNext = bubbleGroups.joinsNext.has(message._id);
     const senderFirstName =
-      isOtherUser && message.userId
-        ? firstNameByUserId.get(message.userId)
+      isOtherUser && message.userId && !joinsPrevious
+        ? firstNames.get(message.userId)
         : undefined;
     const precedingUser = precedingUserTurns.get(message._id);
 
     return (
       <div
         key={message._id}
-        ref={
-          ownWindow?.scrollTo?.messageId === message._id
-            ? scrollToJumpTarget
-            : undefined
-        }
-        className="flex flex-col gap-3"
+        className={cn(
+          "flex flex-col gap-3",
+          joinsPrevious && (assistantBubbles ? "-mt-4" : "-mt-2"),
+        )}
       >
-        {dayBoundaryIds.has(message._id) ? (
-          <ChatDayDivider timestamp={message.timestamp} />
+        {dayBoundaryIds.has(dividerRow._id) ? (
+          <ChatDayDivider timestamp={dividerRow.timestamp} />
         ) : null}
-        {message._id === newBoundaryId ? (
+        {dividerRow._id === newBoundaryId ? (
           <ChatNewDivider ref={newDivider.ref} />
         ) : null}
         <ChatMessage
           message={message}
-          animateIn={!isBacklog}
+          systemLines={systemLineGroup}
+          animateIn={!isBacklog && rowsAnimateIn}
           repo={repo}
-          isLatestAssistantTurn={message._id === latestAssistantMessageId}
-          showChangedFiles={!simpleView}
-          showTurnMeta={!simpleView}
+          joinsNext={joinsNext}
           showScopeCheck={showScopeCheck}
-          {...(expandedByMessageId[message._id] !== undefined
-            ? { changedFilesExpanded: expandedByMessageId[message._id] }
-            : {})}
-          onChangedFilesExpandedChange={setMessageExpanded}
           isOtherUser={isOtherUser}
           senderFirstName={senderFirstName}
+          bubbleChat={bubbleChat}
           isHandoffBoundary={handoffBoundaryIds.has(message._id)}
           turnModel={precedingUser?.model}
           turnReasoningLevel={precedingUser?.reasoningLevel}
@@ -899,12 +906,10 @@ function ChatBodyInner({
           streamingContent={isStreamingTarget ? streamingContent : undefined}
           onOpenFile={onOpenFile}
           onViewDiff={onViewDiff}
-          onOpenAgentsTab={simpleView ? undefined : onOpenAgentsTab}
+          onOpenAgentsTab={simpleChatActivity ? undefined : onOpenAgentsTab}
           backgroundAgents={backgroundAgents}
           sandboxRunning={sandboxRunning}
-          turnCheckpoint={simpleView ? undefined : turnCheckpoint}
-          // Only a failed turn shows Retry. `handleRetryTurn` changes with
-          // `onSend`, so handing it to every row re-rendered the transcript.
+          turnCheckpoint={hideGitDetails ? undefined : turnCheckpoint}
           onRetryTurn={
             message.errorType !== undefined ? handleRetryTurn : undefined
           }
@@ -915,6 +920,9 @@ function ChatBodyInner({
             onForkTranscript && canForkMessage(message)
               ? setForkThroughId
               : undefined
+          }
+          onReply={
+            onOpenThread && canForkMessage(message) ? onOpenThread : undefined
           }
           belowContent={renderChatUiPanels(
             panelPlacement.byMessageId.get(message._id) ?? [],
@@ -933,34 +941,33 @@ function ChatBodyInner({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" data-chat-pane="">
-      {preConversationContent}
       <ThreadFindBar
         documents={findDocuments}
         onQueryChange={revealFirstFindMatch}
+        jumpKey={findJumpKey}
         scopeKey={windowFirstId}
       />
       <Conversation
         className="flex-1 min-h-0"
-        // Only a live reply glides down. Any other growth — loading skeleton
-        // to transcript, the deferred backlog, late markdown — snaps, so an
-        // opened chat lands at the bottom instead of animating from the top.
         resize={streamingTargetId ? "smooth" : "instant"}
       >
         <ConversationContent
-          className="gap-3 p-3 max-w-3xl mx-auto w-full"
-          // No native scroll anchoring: ChatEarlierTurnsLoader holds the
-          // reader's place itself, and two corrections would add up.
-          scrollClassName="[container-type:size] [overflow-anchor:none]"
+          className={cn("p-3 max-w-3xl mx-auto w-full", messageGap)}
+          scrollClassName={
+            displayMessages.length > 0 && !backlogReady
+              ? "[container-type:size] [overflow-anchor:none] [scrollbar-color:transparent_transparent]"
+              : "[container-type:size] [overflow-anchor:none]"
+          }
         >
           {displayMessages.length === 0 ? (
             transcriptTail ? (
-              // Bottom-anchored like a live last turn, so the tail sits in the
-              // same spot above the composer whether or not messages exist.
               <div className="flex min-h-[calc(100cqh-1.5rem)] flex-col justify-end">
                 {transcriptTail}
               </div>
             ) : isLoadingMessages ? (
               <ChatTranscriptLoading />
+            ) : emptyState ? (
+              emptyState
             ) : (
               <ChatEmptyState
                 title={emptyStateTitle}
@@ -976,20 +983,27 @@ function ChatBodyInner({
               />
             )
           ) : lastUserMessageIndex < 0 ? (
-            displayMessages.map((message) => renderMessage(message))
+            <>
+              {displayMessages.map((message) => renderMessage(message))}
+              {typingRow}
+            </>
           ) : (
             <>
               {backlogReady &&
-              (windowStart > 0 || ownWindow?.anchor !== undefined) ? (
+              (windowStart > 0 ||
+                ownWindow?.anchor !== undefined ||
+                hasOlderHistory) ? (
                 <ChatEarlierTurnsLoader
-                  key={windowFirstId}
+                  key={`${windowFirstId}:${displayMessages[0]?._id}`}
                   anchor={ownWindow?.anchor}
-                  // Only the chat on screen grows its window: a hidden cached
-                  // shell has no reader scrolling up.
                   onReach={
-                    windowStart > 0 && isRouteActive
-                      ? loadEarlierTurns
-                      : undefined
+                    !isRouteActive
+                      ? undefined
+                      : windowStart > 0
+                        ? loadEarlierTurns
+                        : hasOlderHistory
+                          ? onLoadOlderHistory
+                          : undefined
                   }
                 />
               ) : null}
@@ -999,17 +1013,20 @@ function ChatBodyInner({
                     .map((message) => renderMessage(message, true))
                 : null}
               <ChatLastTurn>
-                {displayMessages
-                  .slice(lastUserMessageIndex)
-                  .map((message) => renderMessage(message))}
+                <div className={cn("flex flex-col", messageGap)}>
+                  {displayMessages
+                    .slice(lastUserMessageIndex)
+                    .map((message) => renderMessage(message))}
+                  {recapCard}
+                  {typingRow}
+                </div>
               </ChatLastTurn>
             </>
           )}
+          {lastUserMessageIndex < 0 ? recapCard : null}
           {displayMessages.length > 0 ? transcriptTail : null}
           {renderChatUiPanels(panelPlacement.trailing)}
-          {artifactPlacement.trailing.map((artifact) => (
-            <ChatArtifactCard key={artifact._id} artifact={artifact} />
-          ))}
+          {turnOutputPlacement.trailing.map((output) => output.node)}
         </ConversationContent>
         {newBoundaryId ? (
           <ChatNewMessagesPill
@@ -1020,19 +1037,25 @@ function ChatBodyInner({
           />
         ) : null}
         <ConversationScrollButton resetKey={conversationId} />
-        {/* Mounted with the backlog, so a linked row above the last turn is
-            already in the DOM when this scrolls to it. */}
+        <ChatBottomPin
+          glide={streamingTargetId !== undefined && rowsAnimateIn}
+        />
         {backlogReady && linkedMessageId !== undefined ? (
-          <ChatLinkedMessageScroll
+          <ChatMessageScroll
             key={linkedMessageId}
             messageId={linkedMessageId}
+            block="center"
           />
         ) : null}
-        {/* Mounted with the backlog: the rail resolves its ticks by querying
-            `[data-message-id]` from an effect keyed on the (memoised) tick
-            array, so binding it before those rows exist would observe nothing
-            and never retry. */}
-        {backlogReady && !hideJumpRail ? (
+        {ownWindow?.scrollTo ? (
+          <ChatMessageScroll
+            key={ownWindow.scrollTo.messageId}
+            messageId={ownWindow.scrollTo.messageId}
+            block="start"
+            smooth
+          />
+        ) : null}
+        {backlogReady && showJumpRail ? (
           <ChatJumpRail
             messages={jumpRailTicks}
             renderedFromId={windowFirstId}
@@ -1071,9 +1094,18 @@ function ChatBodyInner({
               exit={{ opacity: 0, y: 8 }}
               transition={tokenTransition.base}
             >
+              {pinnedQuestions ? (
+                <ChatQuestionDock
+                  questions={pinnedQuestions}
+                  onAnswer={handlePinnedAnswer}
+                  isLoading={isAnsweringQuestion}
+                  pinned
+                />
+              ) : null}
               <ChatComposer
                 repo={repo}
-                conversationId={conversationId}
+                mentionEva={bubbleChat === "coordinator"}
+                typing={typing}
                 queuedMessages={queuedMessages}
                 queueLabel={queueLabel}
                 heldFollowUps={heldFollowUps}
@@ -1086,6 +1118,7 @@ function ChatBodyInner({
                 modelPicker={modelPicker}
                 onSend={sendWithPendingContext}
                 onCancel={onCancel}
+                sendsInstantly={sendsInstantly}
                 preInputContent={
                   <>
                     <PendingCitationChips />
@@ -1095,8 +1128,10 @@ function ChatBodyInner({
                     {preInputContent}
                   </>
                 }
+                statusChips={composerChips}
                 streamingActivity={deferredStreamingActivity}
                 streamingTurnId={streamingTargetId}
+                usageMeter={usageMeter}
                 underCardLeading={underCardLeading}
                 draft={draft}
                 localDraft={localDraft}
@@ -1111,17 +1146,19 @@ function ChatBodyInner({
       )}
       <MessageForkDialog
         prefix={
-          forkThroughId
-            ? collectForkPrefix(
-                displayMessages.map((message) => ({
-                  id: message._id,
-                  role: message.role,
-                  content: message.content,
-                  isSystemAlert: message.isSystemAlert,
-                })),
-                forkThroughId,
-              )
-            : null
+          forkThroughId === null
+            ? null
+            : hasOlderHistory && chatParentId
+              ? (serverForkPrefix ?? null)
+              : collectForkPrefix(
+                  displayMessages.map((message) => ({
+                    id: message._id,
+                    role: message.role,
+                    content: message.content,
+                    isSystemAlert: message.isSystemAlert,
+                  })),
+                  forkThroughId,
+                )
         }
         open={forkThroughId !== null}
         onOpenChange={(open) => {

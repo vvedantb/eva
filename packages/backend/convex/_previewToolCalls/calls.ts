@@ -11,18 +11,10 @@ import {
   authQuery,
 } from "../functions";
 import { previewToolCallFields } from "../validators";
-import {
-  chatEntityKindValidator,
-  resolveChatParent,
-} from "../_chat/chatParent";
-import { listSessionChats } from "../_sessionChats/helpers";
-
-/**
- * Relay for agent → live-preview WebMCP tool calls. The sandbox cannot reach
- * the user's browser, so the MCP tool `create`s a row and polls `get`; every
- * open Eva tab on the chat watches `listPending`, races to `claim` a row, and
- * the winner runs it inside the preview iframe and `complete`s it.
- */
+import { resolveChatParent } from "../_chat/chatParent";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import { chatEntityKindValidator } from "../_validators/enums";
+import { findMainChat } from "../_sessionChats/helpers";
 
 /** Result text is page-controlled and lands in the agent's context verbatim. */
 export const RESULT_JSON_MAX_CHARS = 32_000;
@@ -56,7 +48,7 @@ const callValidator = v.object({
 /**
  * Unclaimed requests for the open tab to run, oldest first. The preview pane
  * is session-wide while the MCP tool files rows under the calling chat, so a
- * session id also collects the rows of each of its chats.
+ * session id also collects its chat's rows.
  */
 export const listPending = authQuery({
   args: { parentId: previewToolCallFields.parentId },
@@ -64,11 +56,10 @@ export const listPending = authQuery({
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
     const sessionId = ctx.db.normalizeId("sessions", args.parentId);
-    const chats = sessionId ? await listSessionChats(ctx.db, sessionId) : [];
-    const parentIds: Doc<"previewToolCalls">["parentId"][] = [
-      args.parentId,
-      ...chats.map((chat) => chat._id),
-    ];
+    const chat = sessionId ? await findMainChat(ctx.db, sessionId) : null;
+    const parentIds: Doc<"previewToolCalls">["parentId"][] = chat
+      ? [args.parentId, chat._id]
+      : [args.parentId];
     const pages = await Promise.all(
       parentIds.map((parentId) =>
         ctx.db
@@ -224,10 +215,12 @@ export async function clearPreviewToolCallsForParent(
   db: DatabaseWriter,
   parentId: Doc<"previewToolCalls">["parentId"],
 ): Promise<void> {
-  const rows = await db
-    .query("previewToolCalls")
-    .withIndex("by_parent_status", (q) => q.eq("parentId", parentId))
-    .collect();
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("previewToolCalls")
+      .withIndex("by_parent_status", (q) => q.eq("parentId", parentId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   for (const row of rows) {
     await db.delete(row._id);
   }

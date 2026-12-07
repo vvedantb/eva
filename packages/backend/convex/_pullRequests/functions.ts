@@ -7,8 +7,9 @@ import {
   authQuery,
   hasRepoAccess,
   hasTaskAccess,
+  listProjectTasksForUser,
 } from "../functions";
-import { sandboxOwnerValidator } from "../_sandbox/owner";
+import { prOwnerRefValidator } from "../_validators/tableFields";
 import {
   prOriginValidator,
   prOwnerValidator,
@@ -18,12 +19,17 @@ import {
 import {
   findPullRequestByUrl,
   listOwnerPullRequests,
+  listTaskLinkedPullRequests,
   recordPullRequest,
   ownerRef,
   setPullRequestState,
   setPullRequestWatch,
+  startPullRequestWatch,
+  taskRelatedPrLinks,
   type PrOwnerRef,
 } from "./store";
+import { siblingPrValidator } from "../prBody";
+import { isLivePrState } from "@eva/shared";
 
 const pullRequestValidator = v.object({
   _id: v.id("pullRequests"),
@@ -31,7 +37,6 @@ const pullRequestValidator = v.object({
   ...pullRequestFields,
 });
 
-/** One row of the Review pane's Pull requests tab. */
 const pullRequestListItemValidator = v.object({
   _id: v.id("pullRequests"),
   prUrl: v.string(),
@@ -45,9 +50,7 @@ const pullRequestListItemValidator = v.object({
   repoId: v.id("githubRepos"),
   repoOwner: v.string(),
   repoName: v.string(),
-  /** True for a multi-repo session's linked-repo PR. */
   linkedRepo: v.boolean(),
-  /** The agent is watching it (`watch_pull_request`). */
   watching: v.boolean(),
   createdAt: v.number(),
   updatedAt: v.number(),
@@ -72,15 +75,24 @@ async function canReadOwner(
 
 /**
  * Every PR linked to a session, quick task or project, primary first, then
- * newest first. Stored data only — no GitHub calls — so the tab is one
+ * newest first. A multi-repo task's linked repos' PRs are its PRs too.
+ * Stored data only — no GitHub calls — so the tab is one
  * subscription however many PRs the owner holds.
  */
 export const listForOwner = authQuery({
-  args: { owner: sandboxOwnerValidator },
+  args: { owner: prOwnerRefValidator },
   returns: v.array(pullRequestListItemValidator),
   handler: async (ctx, args) => {
     if (!(await canReadOwner(ctx.db, args.owner, ctx.userId))) return [];
-    const rows = await listOwnerPullRequests(ctx.db, args.owner);
+    const own = await listOwnerPullRequests(ctx.db, args.owner);
+    const linked =
+      args.owner.kind === "task"
+        ? await listTaskLinkedPullRequests(ctx.db, args.owner.taskId)
+        : [];
+    const readable = await Promise.all(
+      linked.map((row) => hasRepoAccess(ctx.db, row.repoId, ctx.userId)),
+    );
+    const rows = [...own, ...linked.filter((_, index) => readable[index])];
     rows.sort((a, b) => Number(b.primary) - Number(a.primary));
     return await Promise.all(
       rows.map(async (row) => {
@@ -111,26 +123,122 @@ export const listForOwner = authQuery({
   },
 });
 
-/** Stops the agent's watch on a PR (the eye button on its row). */
-export const stopWatch = authMutation({
-  args: { pullRequestId: v.id("pullRequests") },
+const projectPullRequestValidator = v.object({
+  _id: v.id("pullRequests"),
+  prUrl: v.string(),
+  prNumber: v.number(),
+  title: v.optional(v.string()),
+  state: prStateValidator,
+  repoName: v.optional(v.string()),
+  taskTitle: v.string(),
+  taskNumId: v.optional(v.number()),
+  createdAt: v.number(),
+});
+
+/**
+ * Every PR of every task in a project the caller can open, archived tasks
+ * included: each task's own PRs and its linked repos' PRs, one row per PR.
+ * `repoName` is set only for a PR outside the project's repo. The project's
+ * own (coordinator) PRs are not listed.
+ */
+export const listForProject = authQuery({
+  args: { projectId: v.id("projects") },
+  returns: v.array(projectPullRequestValidator),
+  handler: async (ctx, args) => {
+    const project = await ctx.db.get(args.projectId);
+    if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
+      return [];
+    const listed = (
+      await Promise.all([
+        listProjectTasksForUser(ctx.db, args.projectId, ctx.userId, false),
+        listProjectTasksForUser(ctx.db, args.projectId, ctx.userId, true),
+      ])
+    ).flat();
+    const perTask = await Promise.all(
+      listed
+        .filter(({ canAccess }) => canAccess)
+        .map(async ({ task }) => {
+          const [own, linked] = await Promise.all([
+            listOwnerPullRequests(ctx.db, { kind: "task", taskId: task._id }),
+            listTaskLinkedPullRequests(ctx.db, task._id),
+          ]);
+          const readable = await Promise.all(
+            linked.map((row) =>
+              hasRepoAccess(ctx.db, row.repoId, ctx.userId),
+            ),
+          );
+          return [
+            ...own,
+            ...linked.filter((_, index) => readable[index]),
+          ].map((row) => ({ row, task }));
+        }),
+    );
+    const repoNames = new Map<string, string | undefined>();
+    const repoNameOf = async (repoId: Id<"githubRepos">) => {
+      if (!repoNames.has(repoId)) {
+        const repo = await ctx.db.get(repoId);
+        repoNames.set(repoId, repo?.name);
+      }
+      return repoNames.get(repoId);
+    };
+    return await Promise.all(
+      perTask.flat().map(async ({ row, task }) => ({
+        _id: row._id,
+        prUrl: row.prUrl,
+        prNumber: row.prNumber,
+        title: row.title,
+        state: row.state,
+        repoName:
+          row.repoId === project.repoId
+            ? undefined
+            : await repoNameOf(row.repoId),
+        taskTitle: task.title,
+        taskNumId: task.numId,
+        createdAt: row.createdAt,
+      })),
+    );
+  },
+});
+
+/**
+ * Turns the agent's watch on a PR on or off (the eye toggle on its row and the
+ * PR menus). Only an open or draft PR can be watched; a watch already running
+ * is left as it is.
+ */
+export const setWatch = authMutation({
+  args: { pullRequestId: v.id("pullRequests"), watching: v.boolean() },
   returns: v.null(),
-  handler: async (ctx, { pullRequestId }) => {
+  handler: async (ctx, { pullRequestId, watching }) => {
     const row = await ctx.db.get(pullRequestId);
-    if (!row || row.watch === undefined) return null;
+    if (!row) return null;
     if (!(await canReadOwner(ctx.db, ownerRef(row.owner), ctx.userId))) {
       throw new Error("Not authorized");
     }
-    await setPullRequestWatch(ctx, row._id, undefined);
+    if (!watching) {
+      if (row.watch !== undefined) {
+        await setPullRequestWatch(ctx, row._id, undefined);
+      }
+      return null;
+    }
+    if (row.watch === undefined && isLivePrState(row.state)) {
+      await startPullRequestWatch(ctx, row._id);
+    }
     return null;
   },
 });
 
 /** Every PR an owner holds, for actions (newest first). */
 export const listForOwnerInternal = internalQuery({
-  args: { owner: sandboxOwnerValidator },
+  args: { owner: prOwnerRefValidator },
   returns: v.array(pullRequestValidator),
   handler: async (ctx, args) => await listOwnerPullRequests(ctx.db, args.owner),
+});
+
+/** A multi-repo task's "Related pull requests" links (`taskRelatedPrLinks`). */
+export const taskRelatedPrLinksInternal = internalQuery({
+  args: { taskId: v.id("agentTasks") },
+  returns: v.array(siblingPrValidator),
+  handler: async (ctx, args) => await taskRelatedPrLinks(ctx.db, args.taskId),
 });
 
 export const getByUrlInternal = internalQuery({
@@ -155,33 +263,6 @@ export const record = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await recordPullRequest(ctx, args);
-    return null;
-  },
-});
-
-/**
- * Overwrites a row with what GitHub reports now. Bookkeeping only — the owner
- * does not react (no archive, no notification), so a backfill can correct
- * historic rows without replaying their lifecycle.
- */
-export const applyGitHubSnapshot = internalMutation({
-  args: {
-    prUrl: v.string(),
-    state: prStateValidator,
-    title: v.string(),
-    headBranch: v.string(),
-    baseBranch: v.string(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const row = await findPullRequestByUrl(ctx.db, args.prUrl);
-    if (!row) return null;
-    await setPullRequestState(ctx, row, {
-      state: args.state,
-      title: args.title,
-      headBranch: args.headBranch,
-      baseBranch: args.baseBranch,
-    });
     return null;
   },
 });

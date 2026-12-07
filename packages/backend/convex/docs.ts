@@ -1,12 +1,15 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
+  assertMessageParentAccess,
   authAction,
   authQuery,
   authMutation,
-  getDocWithAccess,
+  getSessionWithAccess,
   hasRepoAccess,
 } from "./functions";
+import { findDocWithAccess, getDocWithAccess } from "./_docs/access";
+import { replaceDocBody } from "./_docs/body";
 import { allocateNumId, entityVisible, isEntityDeleted } from "./numId";
 import {
   internalMutation,
@@ -23,11 +26,13 @@ import {
   normalizeAIModel,
   prRecapOriginValidator,
   prRecapStatusValidator,
-  roleValidator,
   docKindValidator,
   docFields,
   evaluationStatusValidator,
+  messageFields,
 } from "./validators";
+import { chatEntityKindValidator } from "./_validators/enums";
+import { chatTurnAnchor } from "./_chat/chatParent";
 import {
   hasStoredRecap,
   resolvePrRecapWrite,
@@ -39,7 +44,8 @@ import {
 import { prosemirrorSync } from "./prosemirrorSync";
 import { markdownToDocJson } from "./_docEditor/markdown";
 import { workflow } from "./workflowManager";
-import { trackDocWorkflow } from "./workflowWatchdog";
+import { startAgentJob } from "./_agentJobs/slot";
+import { LIST_LIMIT } from "./_shared/readLimits";
 import {
   findAllSiblingRepoIds,
   findSiblingRepos,
@@ -52,25 +58,21 @@ import {
   chatSourceArgValidator,
   chatSourceFieldsFromArg,
   chatSourceSummaryValidator,
+  listRowsForChatRollUp,
   listRowsForChatSource,
   resolveChatSource,
   type ChatSourceArg,
   type RepoCache,
 } from "./_chatSource/helpers";
 
-const docValidator = v.object({
+export const docValidator = v.object({
   _id: v.id("docs"),
   _creationTime: v.number(),
   ...docFields,
 });
 
-/** Soft-limit matching sidebar hover preview — avoid shipping full bodies on list. */
 const DOC_LIST_PREVIEW_MAX = 280;
 
-/**
- * Sidebar / picker list shape. Full `content`, `html`, and interview history are
- * loaded via `docs.get` on the detail page.
- */
 const docListItemValidator = v.object({
   _id: v.id("docs"),
   _creationTime: v.number(),
@@ -80,9 +82,7 @@ const docListItemValidator = v.object({
   kind: v.optional(docKindValidator),
   sessionId: v.optional(v.id("sessions")),
   title: v.string(),
-  /** Truncated description-or-content for sidebar hover cards. */
   contentPreview: v.union(v.string(), v.null()),
-  /** True when `content.trim()` is non-empty (Testing Arena "test all"). */
   hasContent: v.boolean(),
   prUrl: v.optional(v.string()),
   prNumber: v.optional(v.number()),
@@ -159,7 +159,6 @@ export const list = authQuery({
   args: {
     repoId: v.id("githubRepos"),
     kind: v.optional(docKindValidator),
-    /** When true, hide Eva-origin sandbox PR recaps from the Documents sidebar. */
     excludeEvaRecaps: v.optional(v.boolean()),
   },
   returns: v.array(docListItemValidator),
@@ -173,8 +172,11 @@ export const list = authQuery({
       siblingIds.map((siblingId) =>
         ctx.db
           .query("docs")
-          .withIndex("by_repo", (q) => q.eq("repoId", siblingId))
-          .collect(),
+          .withIndex("by_repo_and_deleted", (q) =>
+            q.eq("repoId", siblingId).eq("deletedAt", undefined),
+          )
+          .order("desc")
+          .take(LIST_LIMIT),
       ),
     );
 
@@ -192,13 +194,11 @@ export const list = authQuery({
         ) {
           continue;
         }
-        if (isEntityDeleted(doc)) continue;
         seen.add(doc._id);
         docs.push(doc);
       }
     }
 
-    // PR recaps: newest PRs first. Other docs: most recently created first.
     const repoCache: RepoCache = new Map();
     return Promise.all(
       docs
@@ -214,7 +214,11 @@ export const list = authQuery({
   },
 });
 
-/** Docs created from one session, quick task, or project sandbox. */
+/**
+ * Docs created from one session, quick task, or project sandbox. A project
+ * rolls up its child tasks' docs (`listRowsForChatRollUp`); each row's
+ * `source` names the task that made it.
+ */
 export const listForSource = authQuery({
   args: { source: chatSourceArgValidator },
   returns: v.array(docListItemValidator),
@@ -233,15 +237,79 @@ export const listForSource = authQuery({
 });
 
 /**
- * Docs for a chat's Documents tab. Sessions also include Plan → Save as
- * document (`sessionId`); `getBySession` still reads only `sessionId`.
+ * Anchors a doc the agent just made to its chat turn, so it shows as an inline
+ * card under that reply. Called by `create_eva_doc` after the row exists.
  */
+export const anchorToChat = internalMutation({
+  args: {
+    docId: v.string(),
+    entityKind: chatEntityKindValidator,
+    entityId: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const docId = ctx.db.normalizeId("docs", args.docId);
+    if (!docId) return null;
+    const anchor = await chatTurnAnchor(ctx.db, args.entityKind, args.entityId);
+    if (anchor) await ctx.db.patch(docId, anchor);
+    return null;
+  },
+});
+
+/**
+ * The docs the agent made in one chat thread, for its inline cards. Light rows
+ * only: a card loads the body when the user opens it.
+ */
+export const listForChat = authQuery({
+  args: { parentId: messageFields.parentId },
+  returns: v.array(
+    v.object({
+      _id: v.id("docs"),
+      numId: v.optional(v.number()),
+      title: v.string(),
+      contentPreview: v.union(v.string(), v.null()),
+      messageId: v.optional(v.id("messages")),
+      createdAt: v.number(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    const rows = await ctx.db
+      .query("docs")
+      .withIndex("by_chat_parent", (q) => q.eq("chatParentId", args.parentId))
+      .take(LIST_LIMIT);
+    const repoAccess = new Map<Id<"githubRepos">, Promise<boolean>>();
+    const canSee = (repoId: Id<"githubRepos">) => {
+      const cached = repoAccess.get(repoId);
+      if (cached) return cached;
+      const check = hasRepoAccess(ctx.db, repoId, ctx.userId);
+      repoAccess.set(repoId, check);
+      return check;
+    };
+    const live = rows.filter((doc) => !isEntityDeleted(doc));
+    const access = await Promise.all(live.map((doc) => canSee(doc.repoId)));
+    return live
+      .filter((_, i) => access[i])
+      .map((doc) => ({
+        _id: doc._id,
+        numId: doc.numId,
+        title: doc.title,
+        contentPreview: docListPreview({
+          description: doc.description,
+          content: doc.content.replace(/^\s*#\s+[^\n]*\n/, ""),
+        }),
+        ...(doc.messageId !== undefined ? { messageId: doc.messageId } : {}),
+        createdAt: doc.createdAt,
+      }));
+  },
+});
+
 async function listDocsForSource(
-  ctx: QueryCtx,
+  ctx: QueryCtx & { userId: Id<"users"> },
   source: ChatSourceArg,
 ): Promise<Doc<"docs">[]> {
   if (source.kind !== "session") {
-    return listRowsForChatSource(ctx, "docs", source);
+    return listRowsForChatRollUp(ctx, "docs", source);
   }
   const sessionId = source.sessionId;
   const [fromSource, fromPlan] = await Promise.all([
@@ -249,7 +317,7 @@ async function listDocsForSource(
     ctx.db
       .query("docs")
       .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-      .collect(),
+      .take(LIST_LIMIT),
   ]);
   const seen = new Set<string>();
   const merged: Doc<"docs">[] = [];
@@ -302,18 +370,8 @@ export const get = authQuery({
   args: { id: v.id("docs") },
   returns: v.union(docValidator, v.null()),
   handler: async (ctx, args) => {
-    const doc = await ctx.db.get(args.id);
-    if (!doc) return null;
-
-    if (doc.kind === "pr-recap") {
-      if (!(await hasCodebaseRepoAccess(ctx.db, doc.repoId, ctx.userId))) {
-        return null;
-      }
-      return entityVisible(doc);
-    }
-
-    if (!(await hasRepoAccess(ctx.db, doc.repoId, ctx.userId))) return null;
-    return entityVisible(doc);
+    const doc = await findDocWithAccess(ctx.db, args.id, ctx.userId);
+    return doc ? entityVisible(doc) : null;
   },
 });
 
@@ -438,11 +496,11 @@ export const createFromSession = authMutation({
   args: { sessionId: v.id("sessions") },
   returns: v.id("docs"),
   handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.sessionId);
-    if (!session) throw new Error("Session not found");
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
+    const session = await getSessionWithAccess(
+      ctx.db,
+      args.sessionId,
+      ctx.userId,
+    );
     const planContent = session.planContent?.trim();
     if (!planContent) {
       throw new Error("Session has no plan content to save");
@@ -455,26 +513,7 @@ export const createFromSession = authMutation({
     const planJson = markdownToDocJson(session.planContent ?? "");
 
     if (existing) {
-      // "Update Document": overwrite the live synced doc with the latest plan.
-      // We reset the sync component's data and recreate it (rather than a
-      // server-side transform, which would need the full editor schema in the
-      // isolate). This is an explicit, infrequent overwrite, so clobbering any
-      // in-flight collaborative edits on this doc is acceptable.
-      const snapshot = await ctx.runQuery(
-        components.prosemirrorSync.lib.getSnapshot,
-        { id: existing._id },
-      );
-      if (snapshot.content !== null) {
-        await ctx.runMutation(components.prosemirrorSync.lib.deleteDocument, {
-          id: existing._id,
-        });
-      }
-      await prosemirrorSync.create(ctx, existing._id, planJson);
-      await ctx.db.patch(existing._id, {
-        content: session.planContent ?? "",
-        contentUpdatedAt: now,
-        updatedAt: now,
-      });
+      await replaceDocBody(ctx, existing._id, session.planContent ?? "");
       return existing._id;
     }
 
@@ -501,11 +540,7 @@ export const ensureSyncDoc = authMutation({
   args: { id: v.id("docs") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const doc = await ctx.db.get(args.id);
-    if (!doc) throw new Error("Doc not found");
-    if (!(await hasRepoAccess(ctx.db, doc.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
+    const doc = await getDocWithAccess(ctx.db, args.id, ctx.userId);
 
     const existing = await ctx.runQuery(
       components.prosemirrorSync.lib.getSnapshot,
@@ -523,25 +558,21 @@ export const remove = authMutation({
   args: { id: v.id("docs") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const doc = await ctx.db.get(args.id);
-    if (!doc) {
-      throw new Error("Doc not found");
-    }
-    if (!(await hasRepoAccess(ctx.db, doc.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
+    await getDocWithAccess(ctx.db, args.id, ctx.userId);
     await ctx.db.patch(args.id, { deletedAt: Date.now() });
     return null;
   },
 });
 
-/** Appends a message to the doc's interview conversation history. */
+/**
+ * Appends the caller's own answer to the doc interview. Assistant turns are
+ * written only by the interview workflow (internal mutations).
+ */
 export const addInterviewMessage = authMutation({
   args: {
     id: v.id("docs"),
-    role: roleValidator,
+    role: v.literal("user"),
     content: v.string(),
-    activityLog: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -550,7 +581,6 @@ export const addInterviewMessage = authMutation({
     history.push({
       role: args.role,
       content: args.content,
-      activityLog: args.activityLog,
       userId: ctx.userId,
     });
     await ctx.db.patch(args.id, { interviewHistory: history });
@@ -590,16 +620,11 @@ export const getByPrUrl = internalQuery({
   },
 });
 
-/** The run setup a ready recap records: shown in the badge, reused to revise. */
 const recapRunValidator = v.object({
   model: aiModelValidator,
   ...modelTraitsExecutionFields,
 });
 
-/**
- * Every field is written, so a trait the run did not set is cleared rather
- * than left over from an older run.
- */
 function recapRunPatch(run: Infer<typeof recapRunValidator>) {
   return {
     prRecapModel: run.model,
@@ -610,7 +635,6 @@ function recapRunPatch(run: Infer<typeof recapRunValidator>) {
   };
 }
 
-/** Creates or updates a system-owned PR recap doc and resets its ProseMirror content. */
 async function upsertPrRecapDocImpl(
   ctx: MutationCtx,
   args: {
@@ -621,12 +645,10 @@ async function upsertPrRecapDocImpl(
     headSha: string;
     content: string;
     recapWalkthrough?: RecapWalkthroughStep[];
-    /** Model and traits of the run that produced this recap (ready writes). */
     run?: Infer<typeof recapRunValidator>;
     prRecapStatus: "pending" | "ready" | "error";
     prRecapError?: string;
     clearActiveWorkflowId?: boolean;
-    /** Set only when provided — never cleared on refresh, so Eva origin survives a regen. */
     prRecapOrigin?: "eva";
   },
 ): Promise<Id<"docs">> {
@@ -641,10 +663,6 @@ async function upsertPrRecapDocImpl(
 
   const markdownJson = markdownToDocJson(args.content);
 
-  // A run starting on an existing recap only flips it to pending. The recap on
-  // show — summary, walkthrough and the commit it was written for — stays
-  // until the run's ready write replaces it, so a failed run leaves it intact
-  // instead of a "Generating…" placeholder and a commit it never covered.
   if (existing && args.prRecapStatus === "pending") {
     await ctx.db.patch(existing._id, {
       title: args.title,
@@ -663,8 +681,6 @@ async function upsertPrRecapDocImpl(
   }
 
   if (existing) {
-    // Status no longer says whether the content is a real recap (a pending or
-    // failed run keeps the last one), so history is kept for any stored recap.
     const shouldSnapshot =
       hasStoredRecap(existing) &&
       existing.content.trim().length > 0 &&
@@ -695,9 +711,6 @@ async function upsertPrRecapDocImpl(
       });
     }
     await prosemirrorSync.create(ctx, existing._id, markdownJson);
-    // The invariant is about the row that ends up stored, so it is checked
-    // against the walkthrough this write leaves behind — a preserved one
-    // included.
     const resolved = resolvePrRecapWrite({
       prRecapStatus: args.prRecapStatus,
       recapWalkthrough: args.recapWalkthrough ?? existing.recapWalkthrough,
@@ -715,9 +728,6 @@ async function upsertPrRecapDocImpl(
       headSha: args.headSha,
       prRecapStatus: resolved.prRecapStatus,
       prRecapError: resolved.prRecapError,
-      // Only overwrite the walkthrough when the agent produced one, so a failed
-      // regen does not wipe the previous one. A new walkthrough retires the
-      // legacy HTML page it replaces.
       ...(args.recapWalkthrough !== undefined
         ? { recapWalkthrough: args.recapWalkthrough, html: undefined }
         : {}),
@@ -791,8 +801,6 @@ export const patchPrRecapStatus = internalMutation({
     const doc = await ctx.db.get(args.docId);
     if (!doc) return null;
 
-    // A status patch carries no walkthrough, so "ready" is judged against the
-    // doc's stored one: without it the row would claim a recap it cannot show.
     const resolved = resolvePrRecapWrite({
       prRecapStatus: args.prRecapStatus,
       recapWalkthrough: doc.recapWalkthrough,
@@ -853,7 +861,6 @@ export const startPrRecap = internalMutation({
     pendingPlaceholder: v.optional(v.string()),
     reviewerFeedback: v.optional(v.array(reviewerFeedbackItemValidator)),
     consumeAgentCommentIds: v.optional(v.array(v.id("docComments"))),
-    /** Absent falls back to the repo default; resolved here so the run (and its ready write) carries the real model. */
     model: v.optional(aiModelValidator),
     ...modelTraitsExecutionFields,
   },
@@ -881,8 +888,6 @@ export const startPrRecap = internalMutation({
         ? "_Revising recap from feedback…_"
         : "_Generating recap…_");
 
-    // Tag Eva-managed PRs so the docs Reviews sidebar hides them; those recaps
-    // belong on the sandbox Review tab instead.
     const prRecapOrigin = (await isEvaOwnedPullRequest(ctx, args.prUrl))
       ? "eva"
       : undefined;
@@ -902,13 +907,8 @@ export const startPrRecap = internalMutation({
       ...(prRecapOrigin !== undefined ? { prRecapOrigin } : {}),
     });
 
-    // The model and traits are recorded by the ready write (`recapRunPatch`),
-    // not here: a run that fails must not relabel the recap still on show.
-
-    const workflowId = await workflow.start(
-      ctx,
-      internal.prRecapWorkflow.prRecapWorkflow,
-      {
+    const workflowId = await startAgentJob(ctx, docId, () =>
+      workflow.start(ctx, internal.prRecapWorkflow.prRecapWorkflow, {
         docId,
         repoId: workflowRepo._id,
         installationId: args.installationId,
@@ -924,12 +924,10 @@ export const startPrRecap = internalMutation({
         thinkingEnabled: args.thinkingEnabled,
         use1mContext: args.use1mContext,
         fastMode: args.fastMode,
-      },
+      }),
     );
 
-    await trackDocWorkflow(ctx, docId, workflowId);
-
-    return { docId, workflowId: String(workflowId) };
+    return { docId, workflowId };
   },
 });
 
@@ -992,7 +990,6 @@ export const reviseRecapFromFeedback = authMutation({
       headSha: doc.headSha,
       reviewerFeedback,
       consumeAgentCommentIds: pendingIds,
-      // A revision reruns on the setup that produced the recap being revised.
       model: doc.prRecapModel,
       reasoningLevel: doc.reasoningLevel,
       thinkingEnabled: doc.thinkingEnabled,

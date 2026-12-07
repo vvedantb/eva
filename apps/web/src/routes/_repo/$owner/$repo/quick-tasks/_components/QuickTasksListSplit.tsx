@@ -1,8 +1,5 @@
-"use client";
-
 import { IconChecklist } from "@tabler/icons-react";
-import type { Id, api } from "@eva/backend";
-import type { FunctionReturnType } from "convex/server";
+import type { Id } from "@eva/backend";
 import { Spinner } from "@vvedantb/ui";
 import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
 import { QuickTasksListView } from "@/lib/components/quick-tasks/QuickTasksListView";
@@ -13,15 +10,15 @@ import { QuickTaskHeaderActionsSlotProvider } from "@/lib/components/quick-tasks
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import type { EntityResolveStatus } from "@/lib/numId";
 import { useRepo } from "@/lib/contexts/RepoContext";
+import type { TaskPlacement } from "@/lib/components/quick-tasks/taskPlacement";
 import { useDetailPaneSignals } from "@/lib/hooks/useDetailPaneSignals";
 import type { TaskDetailTab } from "@/lib/components/tasks/_components/task-detail-constants";
 import type { TaskRouteSandboxTab } from "@/lib/search-params";
 
-type Task = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
+import type { QuickTaskColumns } from "../_utils";
 
 interface QuickTasksListSplitProps {
-  tasks: Task[];
-  projectNames: Map<string, string>;
+  columns: QuickTaskColumns;
   isSelecting: boolean;
   selectedIds: Set<Id<"agentTasks">>;
   onToggleSelect: (
@@ -29,11 +26,12 @@ interface QuickTasksListSplitProps {
     options?: SelectionToggleOptions<Id<"agentTasks">>,
   ) => void;
   selectedTaskId?: Id<"agentTasks">;
-  /** Resolve status of the numId in the URL; undefined when no task is selected. */
   selectedTaskStatus?: EntityResolveStatus;
   detailTab?: TaskDetailTab;
   sandboxTab?: TaskRouteSandboxTab;
   navSurface: "detail" | "sandbox";
+  archived?: boolean;
+  placement: TaskPlacement;
 }
 
 /**
@@ -64,8 +62,7 @@ interface QuickTasksListSplitProps {
  * on screen. With no selection neither fires, so the list is what you land on.
  */
 export function QuickTasksListSplit({
-  tasks,
-  projectNames,
+  columns,
   isSelecting,
   selectedIds,
   onToggleSelect,
@@ -74,6 +71,8 @@ export function QuickTasksListSplit({
   detailTab,
   sandboxTab,
   navSurface,
+  archived = false,
+  placement,
 }: QuickTasksListSplitProps) {
   const { basePath } = useRepo();
   const { expandRightSignal, collapseRightSignal, nudge } =
@@ -83,11 +82,10 @@ export function QuickTasksListSplit({
       <div className="min-h-0 flex-1 overflow-hidden">
         <ResizablePanelLayout
           storageKey="quick-tasks-split"
+          chatPane="right"
           leftDefaultSize="33%"
           leftMinWidthPx={260}
           rightMinWidthPx={360}
-          // The detail pane is the point of this view, so it starts open —
-          // unlike the sidebar-style panels the other call sites use.
           defaultRightCollapsed={false}
           expandRightSignal={expandRightSignal}
           collapseRightSignal={collapseRightSignal}
@@ -95,13 +93,14 @@ export function QuickTasksListSplit({
           leftPanel={() => (
             <div className="flex h-full min-h-0 flex-col overflow-hidden">
               <QuickTasksListView
-                tasks={tasks}
-                projectNames={projectNames}
+                columns={columns}
                 isSelecting={isSelecting}
                 selectedIds={selectedIds}
                 onToggleSelect={onToggleSelect}
                 selectedTaskId={selectedTaskId}
                 onOpenTask={nudge}
+                archived={archived}
+                placement={placement}
               />
             </div>
           )}
@@ -119,9 +118,6 @@ export function QuickTasksListSplit({
                 />
               ) : selectedTaskId ? (
                 <>
-                  {/* Outside the keyed pane so the portal targets survive a
-                      task switch — remounting them mid-switch would drop the
-                      surface switcher and actions for a frame. */}
                   <QuickTaskSplitDetailHeader
                     taskId={selectedTaskId}
                     navSurface={navSurface}

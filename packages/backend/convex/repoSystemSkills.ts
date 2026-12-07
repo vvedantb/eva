@@ -2,25 +2,28 @@ import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
 import { internalQuery } from "./_generated/server";
-import type { DataModel, Id } from "./_generated/dataModel";
+import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { authMutation, authQuery, hasRepoAccess } from "./functions";
-import { resolveCanonicalRepoId } from "./_githubRepos/helpers";
+import {
+  findSiblingsOf,
+  resolveCanonicalRepoId,
+} from "./_githubRepos/helpers";
 import {
   buildStubMarkdown,
   isSystemSkillName,
   listSystemSkills,
   SYSTEM_SKILLS,
   type SystemSkillHydration,
+  type SystemSkillName,
 } from "./_systemSkills/registry";
+import { buildEvaConfigDraft } from "./_evaConfig/config";
+import { findSnapshotForRepo } from "./_repoSnapshots/config";
+import { SMALL_SET_LIMIT } from "./_shared/readLimits";
 
-/**
- * Per-repo values baked into the served skill content. Runtime fields come from
- * the scoped repo row (the app being worked on in a monorepo); the base branch
- * comes from the canonical codebase.
- */
 async function buildHydration(
   db: GenericDatabaseReader<DataModel>,
   repoId: Id<"githubRepos">,
+  skillName: SystemSkillName,
 ): Promise<SystemSkillHydration | null> {
   const repo = await db.get(repoId);
   if (!repo) return null;
@@ -39,7 +42,36 @@ async function buildHydration(
       canonical?.defaultBaseBranch ??
       repo.defaultBaseBranch ??
       FALLBACK_GIT_BASE_BRANCH,
+    ...(skillName === "eva-setup"
+      ? { evaConfigDraft: await buildDraftFromConvex(db, repo) }
+      : {}),
   };
+}
+
+async function buildDraftFromConvex(
+  db: GenericDatabaseReader<DataModel>,
+  repo: Doc<"githubRepos">,
+): Promise<string> {
+  const siblings = await findSiblingsOf(db, repo);
+  const parentIds = new Set(siblings.map((row) => row.parentRepoId));
+  const apps =
+    siblings.length > 1
+      ? siblings.filter((row) => !parentIds.has(row._id))
+      : siblings;
+  const drafts = [];
+  for (const app of apps) {
+    const snapshot = await findSnapshotForRepo(db, app._id);
+    drafts.push({
+      ...app,
+      buildCommands: snapshot?.buildCommands,
+      seedCommands: snapshot?.seedCommands,
+    });
+  }
+  return buildEvaConfigDraft(drafts);
+}
+
+function isAlwaysInstalled(name: SystemSkillName): boolean {
+  return SYSTEM_SKILLS[name].alwaysInstalled === true;
 }
 
 async function isInstalled(
@@ -64,6 +96,7 @@ export const listForRepo = authQuery({
       name: v.string(),
       description: v.string(),
       installed: v.boolean(),
+      alwaysInstalled: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
@@ -74,13 +107,16 @@ export const listForRepo = authQuery({
     const installed = await ctx.db
       .query("repoSystemSkills")
       .withIndex("by_repo", (q) => q.eq("repoId", canonicalId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     const installedNames = new Set(installed.map((row) => row.name));
 
     return listSystemSkills().map((definition) => ({
       name: definition.name,
       description: definition.description,
-      installed: installedNames.has(definition.name),
+      installed:
+        isAlwaysInstalled(definition.name) ||
+        installedNames.has(definition.name),
+      alwaysInstalled: isAlwaysInstalled(definition.name),
     }));
   },
 });
@@ -93,7 +129,7 @@ export const getContentByName = authQuery({
     if (!isSystemSkillName(args.name)) return null;
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return null;
 
-    const hydration = await buildHydration(ctx.db, args.repoId);
+    const hydration = await buildHydration(ctx.db, args.repoId, args.name);
     if (!hydration) return null;
 
     const definition = SYSTEM_SKILLS[args.name];
@@ -155,13 +191,20 @@ export const listStubsForLaunch = internalQuery({
     const installed = await ctx.db
       .query("repoSystemSkills")
       .withIndex("by_repo", (q) => q.eq("repoId", canonicalId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
 
-    return installed.flatMap((row) => {
-      if (!isSystemSkillName(row.name)) return [];
-      const definition = SYSTEM_SKILLS[row.name];
-      return [{ name: definition.name, stub: buildStubMarkdown(definition) }];
-    });
+    const names = new Set(
+      listSystemSkills()
+        .filter((definition) => isAlwaysInstalled(definition.name))
+        .map((definition) => definition.name),
+    );
+    for (const row of installed) {
+      if (isSystemSkillName(row.name)) names.add(row.name);
+    }
+    return [...names].map((name) => ({
+      name,
+      stub: buildStubMarkdown(SYSTEM_SKILLS[name]),
+    }));
   },
 });
 
@@ -184,11 +227,14 @@ export const resolveForMcp = internalQuery({
     if (!repoId) return { status: "repo_not_found" as const };
 
     const canonicalId = await resolveCanonicalRepoId(ctx.db, repoId);
-    if (!(await isInstalled(ctx.db, canonicalId, args.name))) {
+    if (
+      !isAlwaysInstalled(args.name) &&
+      !(await isInstalled(ctx.db, canonicalId, args.name))
+    ) {
       return { status: "not_installed" as const };
     }
 
-    const hydration = await buildHydration(ctx.db, repoId);
+    const hydration = await buildHydration(ctx.db, repoId, args.name);
     if (!hydration) return { status: "repo_not_found" as const };
 
     return {

@@ -1,52 +1,34 @@
 import { requiredEnv } from "@vvedantb/server";
 import { v } from "convex/values";
-import type { GenericDatabaseReader, StorageReader } from "convex/server";
-import type { DataModel, Doc, Id } from "../_generated/dataModel";
+import type { StorageReader } from "convex/server";
+import type { Doc } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
-import { authQuery } from "../functions";
+import { authQuery, hasTeamAccess, userCanAccessRepo } from "../functions";
 import {
+  findReposByOwnerAndName,
+  findSiblingRepos,
+  findSiblingsOf,
   gatherAccessibleRepos,
   githubRepoValidator,
   githubRepoWithLogoValidator,
-  pickDefaultVisibleAppRepo,
-  userCanAccessRepo,
+  findRepoByPath,
 } from "./helpers";
 import {
   getAIProviderAvailability,
   PROVIDER_PRIMARY_AUTH_KEY,
 } from "../validators";
 import { filterActiveEntities } from "../numId";
+import { isSessionArchived } from "../_sessions/archive";
+import { isStandaloneSession } from "../_sessions/owner";
 import { listTeammateUserIds } from "../_userProviderAccounts/sharing";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  SMALL_SET_LIMIT,
+  pagedReader,
+  readAllPages,
+} from "../_shared/readLimits";
 
-/** How many live sandboxes this app has across quick tasks and projects. */
-async function repoActiveSandboxCount(
-  db: GenericDatabaseReader<DataModel>,
-  repoId: Id<"githubRepos">,
-): Promise<number> {
-  // Indexed reads (not full table scans): the index pins both repo and status,
-  // and the take caps a pathological app the way `countActiveSessions` does.
-  const activeProjects = filterActiveEntities(
-    await db
-      .query("projects")
-      .withIndex("by_repo_and_sandbox_status", (q) =>
-        q.eq("repoId", repoId).eq("reviewProjectSandboxStatus", "active"),
-      )
-      .take(64),
-  ).filter((p) => p.sandboxId !== undefined);
-
-  const activeTasks = filterActiveEntities(
-    await db
-      .query("agentTasks")
-      .withIndex("by_repo_and_sandbox_status", (q) =>
-        q.eq("repoId", repoId).eq("reviewTaskSandboxStatus", "active"),
-      )
-      .take(64),
-  ).filter((t) => t.sandboxId !== undefined);
-
-  return activeProjects.length + activeTasks.length;
-}
-
-/** Attaches a resolved `logoUrl` (from `logoStorageId`) to each repo. */
 async function attachLogoUrls(
   storage: StorageReader,
   repos: Array<Doc<"githubRepos">>,
@@ -77,28 +59,6 @@ export const list = authQuery({
   },
 });
 
-/**
- * How many active sandboxes (quick task or project) each app currently has.
- * Used by the left rail to badge app icons with a live count. Apps with none
- * are omitted, so the rail renders nothing for them.
- */
-export const listActiveSandboxCounts = authQuery({
-  args: {},
-  returns: v.array(
-    v.object({ repoId: v.id("githubRepos"), count: v.number() }),
-  ),
-  handler: async (ctx) => {
-    const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
-    const counts = await Promise.all(
-      repos.map(async (repo) => ({
-        repoId: repo._id,
-        count: await repoActiveSandboxCount(ctx.db, repo._id),
-      })),
-    );
-    return counts.filter((entry) => entry.count > 0);
-  },
-});
-
 /** Counts active sessions (status active, not archived) the user can see. */
 export const countActiveSessions = authQuery({
   args: {},
@@ -115,7 +75,9 @@ export const countActiveSessions = authQuery({
             )
             .take(64),
         );
-        return sessions.filter((s) => s.archived !== true).length;
+        return sessions.filter(
+          (s) => isStandaloneSession(s) && !isSessionArchived(s),
+        ).length;
       }),
     );
     return perRepo.reduce((total, n) => total + n, 0);
@@ -129,7 +91,7 @@ export const getLogoUrl = authQuery({
   handler: async (ctx, args) => {
     const repo = await ctx.db.get(args.repoId);
     if (!repo) return null;
-    if (!(await userCanAccessRepo(ctx.db, ctx.userId, repo))) return null;
+    if (!(await userCanAccessRepo(ctx.db, repo, ctx.userId))) return null;
     if (!repo.logoStorageId) return null;
     return await ctx.storage.getUrl(repo.logoStorageId);
   },
@@ -143,7 +105,7 @@ export const get = authQuery({
     const repo = await ctx.db.get(args.id);
     if (!repo) return null;
     if (repo.hidden === true) return null;
-    return (await userCanAccessRepo(ctx.db, ctx.userId, repo)) ? repo : null;
+    return (await userCanAccessRepo(ctx.db, repo, ctx.userId)) ? repo : null;
   },
 });
 
@@ -158,7 +120,7 @@ export const getByIdString = authQuery({
     const repo = await ctx.db.get(id);
     if (!repo) return null;
     if (repo.hidden === true) return null;
-    return (await userCanAccessRepo(ctx.db, ctx.userId, repo)) ? repo : null;
+    return (await userCanAccessRepo(ctx.db, repo, ctx.userId)) ? repo : null;
   },
 });
 
@@ -183,7 +145,7 @@ export const getProviderAvailability = authQuery({
       return unavailable;
     }
 
-    if (!(await userCanAccessRepo(ctx.db, ctx.userId, repo))) {
+    if (!(await userCanAccessRepo(ctx.db, repo, ctx.userId))) {
       return unavailable;
     }
 
@@ -207,14 +169,10 @@ export const getProviderAvailability = authQuery({
       keys.add(entry.key);
     }
 
-    // A provider account the viewer can run on makes that provider available
-    // even when the team has no key for it — the account's credentials are
-    // injected at launch. Their own accounts count, as do teammates' shared
-    // ones, matching exactly what the model picker offers.
     const accounts = await ctx.db
       .query("userProviderAccounts")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     for (const account of accounts) {
       keys.add(PROVIDER_PRIMARY_AUTH_KEY[account.provider]);
     }
@@ -222,7 +180,7 @@ export const getProviderAvailability = authQuery({
       const teammateAccounts = await ctx.db
         .query("userProviderAccounts")
         .withIndex("by_user", (q) => q.eq("userId", teammateId))
-        .collect();
+        .take(SMALL_SET_LIMIT);
       for (const account of teammateAccounts) {
         if (account.shared === true) {
           keys.add(PROVIDER_PRIMARY_AUTH_KEY[account.provider]);
@@ -243,26 +201,26 @@ export const getByOwnerAndName = authQuery({
   },
   returns: v.union(githubRepoValidator, v.null()),
   handler: async (ctx, args) => {
-    const candidates = await ctx.db
-      .query("githubRepos")
-      .withIndex("by_owner_and_name", (q) =>
-        q.eq("owner", args.owner).eq("name", args.name),
-      )
-      .collect();
-
-    let repo = args.appName
-      ? candidates.find(
-          (r) => r.rootDirectory?.split("/").pop() === args.appName,
-        )
-      : candidates.find((r) => !r.rootDirectory && r.hidden !== true);
-
-    if (!repo && !args.appName) {
-      repo = pickDefaultVisibleAppRepo(candidates);
-    }
-
+    const repo = await findRepoByPath(ctx.db, args);
     if (!repo) return null;
-    if (repo.hidden === true) return null;
-    return (await userCanAccessRepo(ctx.db, ctx.userId, repo)) ? repo : null;
+    return (await userCanAccessRepo(ctx.db, repo, ctx.userId)) ? repo : null;
+  },
+});
+
+/**
+ * The first row of a GitHub owner/name the caller can read, or null. Unlike
+ * `getByOwnerAndName` it ignores app rows and visibility: any accessible row
+ * holds the installation that can read the repo's pull requests.
+ */
+export const findAccessibleIdByOwnerAndName = authQuery({
+  args: { owner: v.string(), name: v.string() },
+  returns: v.union(v.id("githubRepos"), v.null()),
+  handler: async (ctx, args) => {
+    const candidates = await findReposByOwnerAndName(ctx.db, args);
+    const access = await Promise.all(
+      candidates.map((repo) => userCanAccessRepo(ctx.db, repo, ctx.userId)),
+    );
+    return candidates.find((_, index) => access[index])?._id ?? null;
   },
 });
 
@@ -286,19 +244,12 @@ export const listByTeam = authQuery({
   args: { teamId: v.id("teams") },
   returns: v.array(githubRepoWithLogoValidator),
   handler: async (ctx, args) => {
-    const membership = await ctx.db
-      .query("teamMembers")
-      .withIndex("by_team_and_user", (q) =>
-        q.eq("teamId", args.teamId).eq("userId", ctx.userId),
-      )
-      .first();
-
-    if (!membership) return [];
+    if (!(await hasTeamAccess(ctx.db, args.teamId, ctx.userId))) return [];
 
     const repos = await ctx.db
       .query("githubRepos")
       .withIndex("by_team", (q) => q.eq("teamId", args.teamId))
-      .collect();
+      .take(LIST_LIMIT);
 
     return await attachLogoUrls(
       ctx.storage,
@@ -307,17 +258,12 @@ export const listByTeam = authQuery({
   },
 });
 
-/** Internal: all repo ids sharing owner/name (monorepo siblings + self). */
-export const listRepoIdsByOwnerAndName = internalQuery({
-  args: { owner: v.string(), name: v.string() },
+/** Internal: sibling repo ids of a repo (same owner/name and team, self included). */
+export const listSiblingRepoIds = internalQuery({
+  args: { repoId: v.id("githubRepos") },
   returns: v.array(v.id("githubRepos")),
   handler: async (ctx, args) => {
-    const siblings = await ctx.db
-      .query("githubRepos")
-      .withIndex("by_owner_and_name", (q) =>
-        q.eq("owner", args.owner).eq("name", args.name),
-      )
-      .collect();
+    const siblings = await findSiblingRepos(ctx.db, args.repoId);
     return siblings.map((repo) => repo._id);
   },
 });
@@ -353,14 +299,11 @@ export const listSiblingApps = authQuery({
   ),
   handler: async (ctx, args) => {
     const repo = await ctx.db.get(args.repoId);
-    if (!repo) return [];
+    if (!repo || !(await userCanAccessRepo(ctx.db, repo, ctx.userId))) {
+      return [];
+    }
 
-    const siblings = await ctx.db
-      .query("githubRepos")
-      .withIndex("by_owner_and_name", (q) =>
-        q.eq("owner", repo.owner).eq("name", repo.name),
-      )
-      .collect();
+    const siblings = await findSiblingsOf(ctx.db, repo);
 
     return siblings
       .filter((s) => s._id !== args.repoId && s.rootDirectory)
@@ -386,12 +329,7 @@ export const findParentRepoByOwnerAndName = internalQuery({
   },
   returns: v.union(githubRepoValidator, v.null()),
   handler: async (ctx, args) => {
-    const repos = await ctx.db
-      .query("githubRepos")
-      .withIndex("by_owner_and_name", (q) =>
-        q.eq("owner", args.owner).eq("name", args.name),
-      )
-      .collect();
+    const repos = await findReposByOwnerAndName(ctx.db, args);
     const parent = repos.find((repo) => !repo.rootDirectory);
     return parent ?? repos[0] ?? null;
   },
@@ -413,7 +351,7 @@ export const getAccessibleForAction = authQuery({
   handler: async (ctx, args) => {
     const repo = await ctx.db.get(args.id);
     if (!repo) return null;
-    return (await userCanAccessRepo(ctx.db, ctx.userId, repo)) ? repo : null;
+    return (await userCanAccessRepo(ctx.db, repo, ctx.userId)) ? repo : null;
   },
 });
 
@@ -427,16 +365,18 @@ export const getInstallationAccessState = authQuery({
     v.literal("denied"),
   ),
   handler: async (ctx, args) => {
-    const repos = await ctx.db
-      .query("githubRepos")
-      .withIndex("by_installation", (q) =>
-        q.eq("installationId", args.installationId),
-      )
-      .collect();
+    const repos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .withIndex("by_installation", (q) =>
+          q.eq("installationId", args.installationId),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     if (repos.length === 0) return "unclaimed";
     if (repos.some((repo) => repo.connectedBy === ctx.userId)) return "owner";
     for (const repo of repos) {
-      if (await userCanAccessRepo(ctx.db, ctx.userId, repo)) return "member";
+      if (await userCanAccessRepo(ctx.db, repo, ctx.userId)) return "member";
     }
     return "denied";
   },
@@ -447,19 +387,13 @@ export const listGroupedByCodebase = authQuery({
   args: {},
   returns: v.array(
     v.object({
-      /** Codebase identifier: "owner/name" */
       codebase: v.string(),
-      /** Display name for the codebase */
       displayName: v.string(),
-      /** Whether this codebase has multiple apps (monorepo) */
       isMonorepo: v.boolean(),
-      /** Apps within this codebase */
       apps: v.array(
         v.object({
           _id: v.id("githubRepos"),
-          /** App name (rootDirectory folder name) or repo name if root */
           appName: v.string(),
-          /** Full root directory path, null for root repo */
           rootDirectory: v.union(v.string(), v.null()),
         }),
       ),
@@ -468,7 +402,6 @@ export const listGroupedByCodebase = authQuery({
   handler: async (ctx) => {
     const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
 
-    // Group by owner/name
     const codebaseMap = new Map<
       string,
       {
@@ -503,14 +436,12 @@ export const listGroupedByCodebase = authQuery({
       });
     }
 
-    // Convert to array and sort
     const result = Array.from(codebaseMap.entries()).map(
       ([codebase, { name, apps }]) => ({
         codebase,
         displayName: name,
         isMonorepo: apps.length > 1,
         apps: apps.sort((a, b) => {
-          // Root repo first, then alphabetically by app name
           if (a.rootDirectory === null) return -1;
           if (b.rootDirectory === null) return 1;
           return a.appName.localeCompare(b.appName);
@@ -518,7 +449,6 @@ export const listGroupedByCodebase = authQuery({
       }),
     );
 
-    // Sort codebases alphabetically
     return result.sort((a, b) => a.displayName.localeCompare(b.displayName));
   },
 });

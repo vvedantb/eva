@@ -7,7 +7,6 @@ const PENDING_CAP = 200;
 const QUEUE_CAP = 20;
 const FLUSH_FAILURE_COOLDOWN_MS = 10_000;
 
-/** Claude Code wording for a Bash tool that was backgrounded (explicit or auto). */
 const BG_SHELL_ID_RE = /running in (?:the )?background.*?ID:?\s*([\w-]+)/i;
 
 type PendingBash = { command: string };
@@ -115,7 +114,7 @@ export function trackClaudeToolResult(
 function canFlushBackgroundShells(): boolean {
   return (
     PROVIDER === "claude" &&
-    (ENTITY_ID_FIELD === "sessionId" || ENTITY_ID_FIELD === "chatId") &&
+    ENTITY_ID_FIELD === "chatId" &&
     typeof ENTITY_ID === "string" &&
     ENTITY_ID.length > 0
   );
@@ -133,8 +132,6 @@ export async function flushBackgroundShellQueue(): Promise<void> {
   if (eventQueue.length === 0) return;
 
   flushInFlight = true;
-  // canFlushBackgroundShells already checked, but ENTITY_ID is module-level
-  // `string | undefined` so narrow again for JsonObject assignment.
   const sessionId = ENTITY_ID;
   if (typeof sessionId !== "string" || sessionId.length === 0) {
     flushInFlight = false;
@@ -176,24 +173,4 @@ export async function flushBackgroundShellQueue(): Promise<void> {
   } finally {
     flushInFlight = false;
   }
-}
-
-/** Test helper — reset module state between unit tests. */
-export function resetBackgroundShellsForTests(): void {
-  pendingBashToolUses.clear();
-  pendingKillShellUses.clear();
-  eventQueue.length = 0;
-  flushInFlight = false;
-  flushCooldownUntil = 0;
-}
-
-/** Test helper — expose the regex for unit coverage. */
-export function matchBackgroundShellId(resultText: string): string | null {
-  const match = BG_SHELL_ID_RE.exec(resultText);
-  return match?.[1] ?? null;
-}
-
-/** Test helper — pending queue length. */
-export function backgroundShellQueueLengthForTests(): number {
-  return eventQueue.length;
 }

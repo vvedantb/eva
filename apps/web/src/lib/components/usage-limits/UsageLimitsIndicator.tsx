@@ -1,105 +1,75 @@
-"use client";
-
-import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api, type Id } from "@eva/backend";
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
+import { api } from "@eva/backend";
 import {
-  Button,
   Popover,
   PopoverContent,
   PopoverTrigger,
+  Sidebar,
   useCountUpDisplay,
 } from "@vvedantb/ui";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
-import {
-  chipSummaryForActive,
-  claudeUsageAccountScope,
-  snapshotsOf,
-  usageRowsForAccount,
-  USAGE_TONE_TEXT_CLASS,
-} from "./_utils";
+import { chipSummary, snapshotsOf } from "@eva/shared/usageLimits";
+import { USAGE_TONE_TEXT_CLASS } from "./toneClasses";
 import { UsageBar } from "./UsageBar";
 import { UsageLimitsDetails } from "./UsageLimitsDetails";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
-
-interface UsageLimitsIndicatorProps {
-  repoId: Id<"githubRepos">;
-  /** Active chat model — scopes the chip bar (e.g. Fable → Weekly Fable %). */
-  model: string | null | undefined;
-  /**
-   * Sticky credential for this chat. `undefined` while still loading; `null` is
-   * Team. Only affects the chip bar — the popover always lists every account.
-   */
-  providerAccountId: Id<"userProviderAccounts"> | null | undefined;
-  accountLabel: string;
-}
+import { useRefreshUsage } from "./useRefreshUsage";
 
 /**
- * The one plan-usage control for every chat surface.
+ * The one plan-usage control, in the app rail.
  *
- * - Chip / bar: the active Claude account, preferring the selected model's
- *   weekly window when Anthropic reports one.
- * - Popover: every Claude credential the viewer can run on — same query
- *   everywhere, so switching sessions cannot show a different card of numbers.
+ * - Tile: the tightest window across every Claude credential the viewer can
+ *   run on (personal accounts and each team's shared token).
+ * - Popover: every credential, one section each. Opening it refreshes every
+ *   reading; there is no manual refresh button.
  *
- * Simple view hides it with the context gauge.
+ * Hidden in simple view, and when the viewer has no Claude credential.
  */
-export function UsageLimitsIndicator({
-  repoId,
-  model,
-  providerAccountId,
-  accountLabel,
-}: UsageLimitsIndicatorProps) {
-  const simpleView = useSimpleView();
+export function UsageLimitsIndicator() {
+  const hideUsageDetails = useSimpleViewPart("usageDetails");
   const now = useQuantizedNow(60_000);
-  const entries = useQuery(
+  const entries = useHeldQuery(
     api.usageLimits.getForViewer,
-    simpleView ? "skip" : { repoId, now },
+    hideUsageDetails ? "skip" : { now },
+    "rail",
   );
-  const accountScope =
-    providerAccountId === undefined
-      ? undefined
-      : claudeUsageAccountScope(model, {
-          providerAccountId,
-          accountLabel,
-        });
-  const rows = snapshotsOf(entries ?? []);
-  const chipRows = accountScope
-    ? usageRowsForAccount(rows, accountScope)
-    : rows;
   const summary =
-    entries === undefined
-      ? undefined
-      : chipSummaryForActive(chipRows, now, model);
-  const chipLabel = useCountUpDisplay(summary?.label ?? "—");
+    entries === undefined ? undefined : chipSummary(snapshotsOf(entries), now);
+  const label = useCountUpDisplay(summary?.label ?? "—");
+  const { refresh, pending } = useRefreshUsage();
 
-  if (simpleView) return null;
-  if (entries === undefined) return null;
+  if (hideUsageDetails || entries === undefined || entries.length === 0) {
+    return null;
+  }
 
   return (
-    <Popover>
+    <Popover
+      onOpenChange={(open) => {
+        if (open) void refresh();
+      }}
+    >
       <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-label="Agent plan usage"
-        >
-          <span
-            className={`font-medium text-xs tabular-nums ${USAGE_TONE_TEXT_CLASS[summary?.tone ?? "neutral"]}`}
-          >
-            {chipLabel}
-          </span>
-          {summary?.utilization !== undefined && (
+        <Sidebar.RailItem label="Plan usage">
+          <span className="flex flex-col items-center gap-1">
+            <span
+              className={`font-medium text-2xs tabular-nums ${USAGE_TONE_TEXT_CLASS[summary?.tone ?? "neutral"]}`}
+            >
+              {label}
+            </span>
             <UsageBar
-              utilization={summary.utilization}
-              tone={summary.tone}
+              utilization={summary?.utilization ?? 0}
+              tone={summary?.tone ?? "neutral"}
               className="w-6 shrink-0"
             />
-          )}
-        </Button>
+          </span>
+        </Sidebar.RailItem>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 overflow-hidden p-0">
-        <UsageLimitsDetails repoId={repoId} entries={entries} now={now} />
+      <PopoverContent
+        side="right"
+        align="end"
+        className="w-72 overflow-hidden p-0"
+      >
+        <UsageLimitsDetails entries={entries} now={now} refreshing={pending} />
       </PopoverContent>
     </Popover>
   );

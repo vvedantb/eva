@@ -1,19 +1,13 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { cancelChatExecution } from "../convex/_sessions/execution";
 import { sessionChatAdapter } from "../convex/_chat/surfaceAdapters";
 import { loadSessionChat } from "../convex/_sessionChats/helpers";
+import { modules } from "./_helpers/convexModules";
 
-/**
- * Since sessions hold several chats, the session composer reads turn status
- * and the queue by chat id. A null status made every follow-up start a new
- * turn (superseding the running one) instead of queueing behind it.
- */
-
-const modules = import.meta.glob("../convex/**/*.ts");
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|session-chat-status";
 const STRANGER_CLERK_ID = "clerk|session-chat-status-stranger";
@@ -30,6 +24,7 @@ async function fixture() {
       connectedBy: userId,
     });
     const sessionId = await ctx.db.insert("sessions", {
+      owner: { kind: "standalone" },
       repoId,
       userId,
       title: "Queue behind a turn",
@@ -40,9 +35,6 @@ async function fixture() {
       sessionId,
       repoId,
       userId,
-      title: "Main",
-      number: 1,
-      isMain: true,
     });
     return { userId, repoId, sessionId, chatId };
   });
@@ -116,8 +108,6 @@ describe("session chat status and queue", () => {
     "Stop kills a one-shot provider's process, not only a daemon pidfile",
     async () => {
       const f = await fixture();
-      // One-shot (non-daemon) runs use the sandbox-wide run-design pid, so the
-      // per-chat daemon reap alone would leave the agent running.
       const scheduled = await f.t.run(async (ctx) => {
         await ctx.db.patch(f.sessionId, { sandboxId: "sbx-1" });
         await ctx.db.patch(f.chatId, {
@@ -125,7 +115,7 @@ describe("session chat status and queue", () => {
         });
         const context = await loadSessionChat(ctx.db, f.chatId);
         if (!context) throw new Error("fixture: chat missing");
-        await cancelChatExecution(ctx, context);
+        await cancelChatExecution(ctx, context, { holdQueue: true });
         await sessionChatAdapter.interrupt(ctx, context);
         const jobs = await ctx.db.system.query("_scheduled_functions").collect();
         return jobs.map((job) => job.name);

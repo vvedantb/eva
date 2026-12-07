@@ -1,12 +1,13 @@
 export {
   list,
   listArchived,
+  listFinished,
   get,
   getByNumId,
   getFirstMessagePreview,
   getForkLinks,
-  listGroup,
   countActive,
+  getOwnedWithSeed,
 } from "./_sessions/queries";
 
 export {
@@ -17,14 +18,12 @@ export {
 } from "./_sessions/repos";
 
 export {
-  create,
-  addMessage,
+  postSendError,
   update,
-  updateSummary,
   archive,
   unarchive,
   updatePlanContent,
-  updateLastMessage,
+  ensureOwned,
 } from "./_sessions/mutations";
 
 export {
@@ -32,19 +31,22 @@ export {
   forcePushBranch,
   stopSandbox,
   requestStopSandbox,
+
+  patchSessionDevServer,
   sandboxReady,
   clearSandboxSetupPending,
+  stagedChatDaemonPrewarms,
   clearSandboxServicesPending,
   sandboxError,
   sandboxStartupWarning,
 } from "./_sessions/sandbox";
 
-export { updatePtySession, updatePtySessionInternal } from "./_sessions/pty";
-export {
-  addToGroup,
-  renameGroup,
-  removeFromGroup,
-} from "./_sessions/groups";
+export { stopWorkSandbox } from "./_sessions/stop";
+
+export { addToProject, ownerPageHref } from "./_sessions/addToProject";
+
+export { groupIntoProject } from "./_sessions/groupIntoProject";
+export { moveTargets } from "./_sessions/moveTargets";
 
 export {
   getForkSource,
@@ -54,6 +56,7 @@ export {
 
 export {
   getInternal,
+  getForEntityInternal,
   getBySandboxInternal,
   recordSessionPr,
   setSessionPrState,

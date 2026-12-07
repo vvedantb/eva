@@ -1,6 +1,4 @@
-"use client";
-
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { formatForDisplay, type Hotkey } from "@tanstack/react-hotkeys";
 import { useShortcutBinding } from "@/lib/hotkeys/useShortcut";
 import {
@@ -10,7 +8,7 @@ import {
 } from "@/lib/hotkeys/registry";
 
 const KBD_CLASS =
-  "rounded bg-muted px-1 py-0.5 font-mono text-3xs text-muted-foreground";
+  "rounded bg-surface-secondary px-1 py-0.5 font-mono text-3xs text-muted-foreground";
 
 /**
  * One key cap. Renders the platform's own notation — `⌘⇧B` on macOS,

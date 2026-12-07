@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { Button } from "@vvedantb/ui";
@@ -35,9 +33,7 @@ export function SandboxErrorNotice({
   sandboxError,
   onRetry,
 }: {
-  /** Short, user-safe message from the backend (`session.sandboxError`). */
   sandboxError: string;
-  /** Same start the wake control fires. */
   onRetry: () => void;
 }) {
   return (

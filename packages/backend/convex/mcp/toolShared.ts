@@ -4,36 +4,46 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { internal } from "../_generated/api";
 import { z } from "zod";
 import type { JsonValue } from "../_jev/jsonValue";
-
-// Leaf module shared by tools.ts and orchestratorTools.ts. Lives apart from
-// tools.ts so the orchestrator registration does not close an import cycle
-// (tools -> orchestratorTools -> tools), which would land in the "use node"
-// action chunk and break the prod push.
+import type { McpCallerOwner } from "./projectScope";
+import type { SystemSender } from "../validators";
 
 /**
  * Short Claude names the MCP tools advertise. `fable` is Eva's Fable model
- * (`claude:claude-fable-5-1`); opus/sonnet/haiku keep their existing aliases.
+ * (`claude:claude-fable-5-2`); opus/sonnet/haiku keep their existing aliases.
  * Kept as a tuple so every tool schema stays in lockstep.
  */
 export const MCP_CLAUDE_MODELS = ["opus", "sonnet", "haiku", "fable"] as const;
 export type McpClaudeModel = (typeof MCP_CLAUDE_MODELS)[number];
 
+/** The project coordinator's model pick for a task, with the routing rule it reads where it decides. */
+export const mcpTaskModelArg = z
+  .enum(MCP_CLAUDE_MODELS)
+  .optional()
+  .describe(
+    "Project coordinator only: the Claude model this task runs on, for this run and every later one. sonnet: small, clear, low-risk changes (copy, a flag, one component); opus: multi-file, backend + UI, or risky changes; fable: planning-heavy or design work with open questions. Omit for the default.",
+  );
+
+/**
+ * Which AI account runs a turn: the caller's own, a teammate's shared one, or
+ * Team. One definition so every tool that starts a turn names it the same way.
+ */
+export function mcpAccountArg(whenOmitted: string) {
+  return z
+    .string()
+    .optional()
+    .describe(
+      `Which AI account runs the turn: the account owner's first name (e.g. "Sam" for a teammate's shared account), an account id, or "team". ${whenOmitted} An unknown name fails with the list of accounts you can use.`,
+    );
+}
+
 export interface McpCredentials {
   clerkUserId: string;
   scopedRepoId?: string;
   entityId?: string;
-  entityKind?: "session" | "task" | "project";
-  /**
-   * The session chat a session daemon runs in. Chat content (panels, HTML,
-   * preview tool calls, env var cards) lands here; `entityId` is the session.
-   */
+  entityKind?: "session";
   chatId?: string;
-  /**
-   * Set only by Manager Ave's own server-side run (`mcp/aveRun.ts`) — no token
-   * path can carry it. Unlocks `send_agent_message` and makes the tools that
-   * start or message agents register a watch on this thread.
-   */
   aveThreadId?: string;
+  owner?: McpCallerOwner;
 }
 
 /**
@@ -59,7 +69,6 @@ export interface RepoInfo {
   mcpRootPrompt: string | null;
 }
 
-/** Strips the HTTP client's request-id and stack noise from a Convex error. */
 function cleanErrorMessage(error: Error): string {
   const uncaught = /Uncaught Error: ([^\n]*)/.exec(error.message);
   return uncaught ? uncaught[1] : error.message;
@@ -68,11 +77,13 @@ function cleanErrorMessage(error: Error): string {
 /**
  * Turns a backend error thrown inside a tool (typically from mcpCallAsUser)
  * into a tool error the agent can read, optionally with a recovery hint.
+ * `run` may return something other than a tool result (a check that passed);
+ * only a thrown error becomes the tool error.
  */
-export async function guarded(
-  run: () => Promise<CallToolResult>,
+export async function guarded<T = CallToolResult>(
+  run: () => Promise<T>,
   hint?: string,
-): Promise<CallToolResult> {
+): Promise<T | CallToolResult> {
   try {
     return await run();
   } catch (error) {
@@ -107,6 +118,19 @@ export async function mcpCallAsUser<T>(
 }
 
 /**
+ * The `source` arg Eva's docs and artifacts mutations take to link a record to
+ * the chat (session, quick task or project) it came from.
+ */
+export function chatSourceArg(
+  kind: "session" | "task" | "project",
+  id: string,
+): Record<string, string> {
+  if (kind === "session") return { kind, sessionId: id };
+  if (kind === "task") return { kind, taskId: id };
+  return { kind, projectId: id };
+}
+
+/**
  * Required on every tool that deletes or irreversibly removes something. The
  * agent must ask the user in chat first; the literal makes skipping that a
  * visible choice rather than a default.
@@ -121,7 +145,7 @@ export const confirmedDeleteArg = z
 export async function mcpGetContext(
   ctx: ActionCtx,
   clerkUserId: string,
-): Promise<{ deployKey: string; userId: string }> {
+): Promise<{ userId: string }> {
   return ctx.runAction(internal.mcp.nodeActions.getContext, { clerkUserId });
 }
 
@@ -149,7 +173,7 @@ export async function mcpListUserRepos(
   ctx: ActionCtx,
   userId: string,
 ): Promise<RepoInfo[]> {
-  return ctx.runAction(internal.mcp.nodeActions.listUserRepos, { userId });
+  return ctx.runQuery(internal.mcp.queries.listUserRepos, { userId });
 }
 
 /** `owner/name` for a plain repo, `owner/name/app` for one app of a monorepo. */
@@ -210,9 +234,6 @@ export function matchRepoByName(
   }
 
   if (!repo) {
-    // App-qualified: a monorepo is several repo rows sharing one name, so the
-    // bare `owner/name` list repeated the same string a dozen times and told
-    // the caller nothing about which app to ask for.
     const available = repos.map(repoRefLabel).join(", ");
     return toolErrorResult(
       `Repo "${repoName}" not found. Your repos: ${available}`,
@@ -220,4 +241,17 @@ export function matchRepoByName(
   }
 
   return { repo };
+}
+
+/** The sender an MCP send stores, so the chat's system line can name it. */
+export async function mcpCallerSender(
+  ctx: ActionCtx,
+  credentials: McpCredentials,
+): Promise<SystemSender | undefined> {
+  const sender = await ctx.runQuery(internal.mcp.queries.mcpCallerSender, {
+    aveThreadId: credentials.aveThreadId,
+    chatId: credentials.chatId,
+    sessionId: credentials.entityId,
+  });
+  return sender ?? undefined;
 }

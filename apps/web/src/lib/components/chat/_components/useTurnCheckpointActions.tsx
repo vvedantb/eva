@@ -1,14 +1,25 @@
-"use client";
-
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import { toast, ConfirmDialog } from "@vvedantb/ui";
 import { IconArrowBackUp, IconGitCompare } from "@tabler/icons-react";
-import type { ChatMessageActionItem } from "@/lib/components/chat/ChatMessageActions";
+import type { ChatMessageActionItem } from "@/lib/components/chat/ChatMessageContextMenu";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
-import { TurnDiffDialog } from "./TurnDiffDialog";
+import { lazyWithPreload } from "@/lib/lazyWithPreload";
+import {
+  DIFF_TURN_LABEL,
+  restoreTurnLabel,
+  TURN_RESTORE_BLOCKED_REASON,
+  TURN_RESTORE_COPY,
+  TURN_RESTORE_FAILED,
+  turnCheckpoint,
+  turnRestoredLabel,
+} from "@eva/shared/turnCheckpoint";
+
+const TurnDiffDialog = lazyWithPreload(() =>
+  import("./TurnDiffDialog").then((m) => m.TurnDiffDialog),
+);
 
 /** Session-side context a message row needs to diff or restore a turn. */
 export interface TurnCheckpointContext {
@@ -20,23 +31,10 @@ type RevertStatus = FunctionReturnType<
   typeof api.sandbox.revertSessionToTurn
 >["status"];
 
-/** Why a restore did not happen, in the user's terms. */
-const BLOCKED_REASON: Record<Exclude<RevertStatus, "restored">, string> = {
-  not_running: "Start the sandbox first",
-  turn_open: "Wait for the current turn to finish",
-  dirty_worktree: "Commit or discard local changes first",
-  sha_missing: "Checkpoint commit not found",
-};
-
 type RevertAction = ReturnType<
   typeof useAction<typeof api.sandbox.revertSessionToTurn>
 >;
 
-/**
- * Runs the restore and toasts the outcome. Lives outside the hook so the
- * `try`/`catch` never sits in a React Compiler-compiled function body.
- * Returns null when the call itself failed (the dialog stays open).
- */
 async function runRevert(
   revert: RevertAction,
   sessionId: Id<"sessions">,
@@ -45,16 +43,15 @@ async function runRevert(
   try {
     const result = await revert({ sessionId, messageId });
     if (result.status === "restored") {
-      const label = result.pushed
-        ? "Workspace restored"
-        : "Workspace restored — push pending";
-      mutationSuccess(label, "turn-restore");
+      mutationSuccess(turnRestoredLabel(result.pushed), "turn-restore");
     } else {
-      toast.message(BLOCKED_REASON[result.status], { id: "turn-restore" });
+      toast.message(TURN_RESTORE_BLOCKED_REASON[result.status], {
+        id: "turn-restore",
+      });
     }
     return result.status;
   } catch {
-    mutationError("Couldn't restore the workspace", "turn-restore");
+    mutationError(TURN_RESTORE_FAILED, "turn-restore");
     return null;
   }
 }
@@ -81,22 +78,15 @@ export function useTurnCheckpointActions({
 }): { items: ChatMessageActionItem[]; dialogs: ReactNode } {
   const [diffOpen, setDiffOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
-  // Latches on first open and never clears, so closing keeps its exit
-  // animation. See `dialogs` below for why they are not mounted up front.
   const [dialogsMounted, setDialogsMounted] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const revert = useAction(api.sandbox.revertSessionToTurn);
 
-  const { beforeSha, afterSha } = message;
-  if (
-    context === undefined ||
-    message.role !== "assistant" ||
-    beforeSha === undefined ||
-    afterSha === undefined ||
-    beforeSha === afterSha
-  ) {
+  const checkpoint = turnCheckpoint(message);
+  if (context === undefined || checkpoint === null) {
     return { items: [], dialogs: null };
   }
+  const { beforeSha, afterSha } = checkpoint;
 
   const handleRestore = async () => {
     setRestoring(true);
@@ -109,18 +99,17 @@ export function useTurnCheckpointActions({
   const items: ChatMessageActionItem[] = [
     {
       key: "turn-diff",
-      label: "Diff this turn",
+      label: DIFF_TURN_LABEL,
       icon: <IconGitCompare />,
       onClick: () => {
         setDialogsMounted(true);
         setDiffOpen(true);
       },
+      onIntent: () => void TurnDiffDialog.preload(),
     },
     {
       key: "turn-restore",
-      label: sandboxRunning
-        ? "Restore to before this turn"
-        : "Restore to before this turn (start the sandbox first)",
+      label: restoreTurnLabel(sandboxRunning),
       icon: <IconArrowBackUp />,
       onClick: () => {
         setDialogsMounted(true);
@@ -130,31 +119,29 @@ export function useTurnCheckpointActions({
     },
   ];
 
-  // Every code-changing turn owns two Radix dialog roots, so opening a long
-  // transcript mounted hundreds of them to show none. Built on first open
-  // instead; the row's actions are what pay for them.
   const dialogs = !dialogsMounted ? null : (
     <>
-      <TurnDiffDialog
-        open={diffOpen}
-        onOpenChange={setDiffOpen}
-        repoId={context.repoId}
-        beforeSha={beforeSha}
-        afterSha={afterSha}
-      />
+      <Suspense fallback={null}>
+        <TurnDiffDialog
+          open={diffOpen}
+          onOpenChange={setDiffOpen}
+          repoId={context.repoId}
+          beforeSha={beforeSha}
+          afterSha={afterSha}
+        />
+      </Suspense>
       <ConfirmDialog
         size="md"
         open={restoreOpen}
         onOpenChange={setRestoreOpen}
-        title="Restore to before this turn?"
-        description="The workspace goes back to how it was before this turn, as a new commit on the session branch."
+        title={TURN_RESTORE_COPY.title}
+        description={TURN_RESTORE_COPY.description}
         body={
           <p className="text-sm text-muted-foreground">
-            Later turns stay in history and the pull request shows the restore.
-            Restore again on a later turn to undo it.
+            {TURN_RESTORE_COPY.body}
           </p>
         }
-        confirmLabel="Restore"
+        confirmLabel={TURN_RESTORE_COPY.confirmLabel}
         variant="destructive"
         onConfirm={() => {
           void handleRestore();

@@ -14,6 +14,9 @@ import {
   orchestratorQuestionTools,
 } from "./agentInteractionTools";
 import { defineTool, type EvaTool } from "./registry";
+import { applyProjectToolPolicy, projectCallerOf } from "./projectScope";
+import { projectTools, siblingRowRefusal } from "./projectTools";
+import { jsonValue } from "../_jev/jsonValue";
 import { evaluateTool } from "../_mcp/evaluateTool";
 import { previewTools } from "../_mcp/previewTools";
 import { renderUiTool } from "../_mcp/renderUiTool";
@@ -28,25 +31,29 @@ import {
 } from "./entityRef";
 
 import {
+  chatSourceArg,
+  guarded,
   matchRepoByName,
+  mcpCallAsUser,
   repoRefLabel,
   mcpGetContext,
   mcpListUserRepos,
   MCP_CLAUDE_MODELS,
+  mcpAccountArg,
+  mcpCallerSender,
+  mcpTaskModelArg,
+  type McpClaudeModel,
   type McpCredentials,
   type RepoInfo,
 } from "./toolShared";
+
+const MODEL_COORDINATOR_ONLY =
+  "model works only in a project coordinator chat. Drop it to use the default.";
 
 /** Hidden unless the caller opts in to Experimental → Ask teammates. */
 export const ASK_TEAMMATE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "list_work_profiles",
   "ask_teammate",
-]);
-
-/** Hidden unless the caller opts in to Experimental → PR watch. */
-export const PR_WATCH_TOOL_NAMES: ReadonlySet<string> = new Set([
-  "watch_pull_request",
-  "unwatch_pull_request",
 ]);
 
 interface RepoCredentials {
@@ -64,22 +71,14 @@ export function buildTools(
 ): EvaTool[] {
   const { clerkUserId, scopedRepoId, entityId, entityKind } = credentials;
   const { aveThreadId } = credentials;
-  // Where this sandbox's chat content lands: a session daemon's own chat row,
-  // otherwise the task or project itself (`resolveChatParent` takes both).
   const chatContentId = credentials.chatId ?? entityId;
   const isAve = aveThreadId !== undefined;
   const tools: EvaTool[] = [];
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // Helper functions
-  // ─────────────────────────────────────────────────────────────────────────────
-
-  // Repo and chat resolution live in the shared leaf so every tool that acts on
-  // an existing entity — here and in entityTools — runs the same access checks.
   const { assertRepoAccess, resolveRepoRef, resolveEntityTarget } =
     entityAccess(ctx, credentials);
 
-  async function getContext(): Promise<{ deployKey: string; userId: string }> {
+  async function getContext(): Promise<{ userId: string }> {
     return mcpGetContext(ctx, clerkUserId);
   }
 
@@ -89,7 +88,6 @@ export function buildTools(
 
   async function resolveTargetWithAccess(
     repoId: string,
-    _deployKey: string,
     userId: string,
     environment: "staging" | "prod",
   ): Promise<RepoCredentials> {
@@ -118,10 +116,6 @@ export function buildTools(
       'Which Convex deployment to query. "prod" (default) reads from PROD_CONVEX_URL/PROD_CONVEX_DEPLOY_KEY. "staging" reads from NEXT_PUBLIC_CONVEX_URL/CONVEX_DEPLOY_KEY.',
     );
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // list_repos
-  // ─────────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "list_repos",
@@ -133,8 +127,6 @@ export function buildTools(
         const { userId } = await getContext();
         const repos = await getUserRepos(userId);
 
-        // Advertise which repos have a Postgres read replica configured, so the
-        // agent can pick a postgres_query target without probing each repo.
         const [replicaRepoIdList, savedGroups] = await Promise.all([
           ctx.runQuery(internal.mcp.queries.reposWithPostgresReplica, {
             repoIds: repos.map((r) => r.id),
@@ -152,9 +144,6 @@ export function buildTools(
           ...(r.mcpRootPrompt ? { mcpRootPrompt: r.mcpRootPrompt } : {}),
         }));
 
-        // A group whose primary repo has since been deleted has nothing to open
-        // a multi-repo session against, so it is dropped rather than shown with
-        // a missing primary.
         const groups = savedGroups.flatMap((g) => {
           if (!g.primaryRepo) return [];
           return [
@@ -195,10 +184,6 @@ export function buildTools(
     }),
   );
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // list_tables
-  // ─────────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "list_tables",
@@ -210,12 +195,11 @@ export function buildTools(
         environment: environmentArg,
       },
       handler: async ({ repoId, repoName, app, environment }) => {
-        const { deployKey, userId } = await getContext();
+        const { userId } = await getContext();
         const ref = await resolveRepoRef({ repoId, repoName, app }, userId);
         if ("content" in ref) return ref;
         const target = await resolveTargetWithAccess(
           ref.repoId,
-          deployKey,
           userId,
           environment,
         );
@@ -232,10 +216,6 @@ export function buildTools(
       },
     }),
   );
-
-  // ─────────────────────────────────────────────────────────────────────────────
-  // query_table
-  // ─────────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -271,12 +251,11 @@ export function buildTools(
         app,
         environment,
       }) => {
-        const { deployKey, userId } = await getContext();
+        const { userId } = await getContext();
         const ref = await resolveRepoRef({ repoId, repoName, app }, userId);
         if ("content" in ref) return ref;
         const target = await resolveTargetWithAccess(
           ref.repoId,
-          deployKey,
           userId,
           environment,
         );
@@ -303,10 +282,6 @@ export function buildTools(
     }),
   );
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // get_document
-  // ─────────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "get_document",
@@ -325,12 +300,11 @@ export function buildTools(
             "Invalid document ID format. IDs should be alphanumeric.",
           );
         }
-        const { deployKey, userId } = await getContext();
+        const { userId } = await getContext();
         const ref = await resolveRepoRef({ repoId, repoName, app }, userId);
         if ("content" in ref) return ref;
         const target = await resolveTargetWithAccess(
           ref.repoId,
-          deployKey,
           userId,
           environment,
         );
@@ -357,10 +331,6 @@ export function buildTools(
     }),
   );
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // run_query
-  // ─────────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "run_query",
@@ -382,12 +352,11 @@ Example: "const users = await ctx.db.query('users').collect(); return users.filt
         environment: environmentArg,
       },
       handler: async ({ code, repoId, repoName, app, environment }) => {
-        const { deployKey, userId } = await getContext();
+        const { userId } = await getContext();
         const ref = await resolveRepoRef({ repoId, repoName, app }, userId);
         if ("content" in ref) return ref;
         const target = await resolveTargetWithAccess(
           ref.repoId,
-          deployKey,
           userId,
           environment,
         );
@@ -414,10 +383,6 @@ Example: "const users = await ctx.db.query('users').collect(); return users.filt
     }),
   );
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // count_table
-  // ─────────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "count_table",
@@ -434,12 +399,11 @@ Example: "const users = await ctx.db.query('users').collect(); return users.filt
             "Invalid table name. Use alphanumeric characters and underscores.",
           );
         }
-        const { deployKey, userId } = await getContext();
+        const { userId } = await getContext();
         const ref = await resolveRepoRef({ repoId, repoName, app }, userId);
         if ("content" in ref) return ref;
         const target = await resolveTargetWithAccess(
           ref.repoId,
-          deployKey,
           userId,
           environment,
         );
@@ -458,10 +422,6 @@ Example: "const users = await ctx.db.query('users').collect(); return users.filt
       },
     }),
   );
-
-  // ─────────────────────────────────────────────────────────────────────────────
-  // postgres_query
-  // ─────────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -517,24 +477,12 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     }),
   );
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // evaluate — typed decisions from TypeSafe Jev via AI Gateway
-  // ─────────────────────────────────────────────────────────────────────────────
-
-  // No repo or entity access check: the tool reads nothing of the user's and
-  // only forwards what the caller hands it, so every MCP caller gets it.
   tools.push(
     evaluateTool((input) =>
       ctx.runAction(internal.mcp.evaluate.runEvaluate, input),
     ),
   );
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // render_ui — an agent-composed panel rendered inline in the chat
-  // ─────────────────────────────────────────────────────────────────────────────
-
-  // Scoped to a sandbox token: the panel has to land in *this* chat, so a
-  // caller without an entity (the user's own OAuth connector) has no target.
   if (entityKind !== undefined && chatContentId !== undefined) {
     tools.push(
       renderUiTool(async (input) => {
@@ -576,11 +524,6 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     );
   }
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // render_html — an agent-authored HTML page rendered inline in the chat
-  // ─────────────────────────────────────────────────────────────────────────────
-
-  // Scoped like render_ui: the page has to land in *this* chat.
   if (entityKind !== undefined && chatContentId !== undefined) {
     tools.push(
       renderHtmlTool((input) =>
@@ -593,11 +536,6 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     );
   }
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // submit_feedback — frustration or praise, shown under the current reply
-  // ─────────────────────────────────────────────────────────────────────────────
-
-  // Scoped like render_ui: the feedback has to land in *this* chat.
   if (entityKind !== undefined && chatContentId !== undefined) {
     tools.push(
       submitFeedbackTool(async (input) => {
@@ -613,12 +551,6 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     );
   }
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // list_preview_tools / call_preview_tool — WebMCP tools in the live preview
-  // ─────────────────────────────────────────────────────────────────────────────
-
-  // Scoped like render_ui: the request is relayed through *this* chat's open
-  // Eva tab, so a caller without an entity has no preview to reach.
   if (entityKind !== undefined && chatContentId !== undefined) {
     tools.push(
       ...previewTools({
@@ -635,10 +567,6 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     );
   }
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // Task creation tools
-  // ─────────────────────────────────────────────────────────────────────────────
-
   async function resolveRepoByName(
     repoName: string,
     app: string | undefined,
@@ -647,10 +575,6 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     return matchRepoByName(await getUserRepos(userId), repoName, app);
   }
 
-  /**
-   * Registers a task Manager Ave just created so it is woken when that task
-   * finishes. No-op for every caller that is not Ave's own run.
-   */
   async function watchTaskAsAve(taskId: string): Promise<void> {
     if (aveThreadId === undefined) return;
     await ctx.runAction(internal.mcp.nodeActions.orchestratorSetWatch, {
@@ -661,8 +585,20 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     });
   }
 
+  const linkedRepoNamesArg = z
+    .array(z.string())
+    .optional()
+    .describe(
+      'Project coordinator only: other repos this task changes together with its own (same name grammar as repoName). They are checked out in the same sandbox and each gets its own PR. Use it only when one change must land in several repos together.',
+    );
+
   const taskArgs = {
-    title: z.string().describe("Short task title"),
+    title: z
+      .string()
+      .optional()
+      .describe(
+        "Short task title. If omitted, the task is titled from its description.",
+      ),
     description: z
       .string()
       .describe(
@@ -670,13 +606,10 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       ),
     repoName: z
       .string()
+      .optional()
       .describe(
-        'Repo name (e.g. "eva" or "vvedantb/eva"). Resolved by matching against your connected repos.',
+        'Repo name (e.g. "eva" or "vvedantb/eva"). Resolved by matching against your connected repos. Required, except in a project coordinator chat, where it defaults to the project\'s home repo and may name any repo you can access.',
       ),
-    // No `model` here on purpose: a task runs on the repo's configured default
-    // model (createQuickTask: `args.model ?? repo.defaultModel`). The picker
-    // used to be a Claude-only enum, which steered every MCP caller into
-    // overriding repos that run other providers.
     baseBranch: z
       .string()
       .optional()
@@ -693,38 +626,134 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       .string()
       .optional()
       .describe(
-        "Optional project ID (Convex ID from the projects table) to attach this task to. When provided, the task's number is automatically set to the next position in the project.",
+        "Optional project ID (Convex ID from the projects table) to attach this task to. When provided, the task's number is automatically set to the next position in the project. In a project coordinator chat the task joins this project by default.",
       ),
+    phaseLabel: z
+      .string()
+      .optional()
+      .describe(
+        'Project tasks: the phase this task belongs to (a label like "Phase 1: API"), for grouping only.',
+      ),
+    linkedRepoNames: linkedRepoNamesArg,
   };
 
   type TaskInput = {
-    title: string;
+    title?: string;
     description: string;
-    repoName: string;
+    repoName?: string;
     baseBranch?: string;
     app?: string;
     projectId?: string;
+    phaseLabel?: string;
+    linkedRepoNames?: string[];
   };
+
+  const caller = projectCallerOf(credentials.owner);
+
+  function coordinatorProject(
+    projectId: string | undefined,
+  ): string | ReturnType<typeof toolErrorResult> | undefined {
+    if (caller?.role === "child" && projectId === caller.projectId) {
+      return toolErrorResult(
+        "A project task cannot add tasks to its project. Suggest the task to the coordinator with report_to_coordinator.",
+      );
+    }
+    if (caller?.role !== "coordinator") return undefined;
+    if (projectId !== undefined && projectId !== caller.projectId) {
+      return toolErrorResult(
+        "The project coordinator creates tasks only in its own project.",
+      );
+    }
+    return caller.projectId;
+  }
+
+  async function coordinatorRepoId(
+    repoName: string | undefined,
+    app: string | undefined,
+    userId: string,
+  ): Promise<{ repoId?: string } | ReturnType<typeof toolErrorResult>> {
+    if (repoName === undefined) return {};
+    const resolved = await resolveRepoByName(repoName, app, userId);
+    if ("content" in resolved) return resolved;
+    return { repoId: resolved.repo.id };
+  }
+
+  async function coordinatorLinkedRepoIds(
+    names: readonly string[] | undefined,
+    userId: string,
+  ): Promise<{ linkedRepoIds?: string[] } | ReturnType<typeof toolErrorResult>> {
+    if (names === undefined || names.length === 0) return {};
+    if (caller?.role !== "coordinator") {
+      return toolErrorResult(
+        "linkedRepoNames works only in a project coordinator chat.",
+      );
+    }
+    const repos = await getUserRepos(userId);
+    const linkedRepoIds: string[] = [];
+    for (const name of names) {
+      const resolved = matchRepoByName(repos, name, undefined);
+      if ("content" in resolved) return resolved;
+      linkedRepoIds.push(resolved.repo.id);
+    }
+    return { linkedRepoIds };
+  }
+
+  async function createProjectTasks(
+    projectId: string,
+    userId: string,
+    tasks: Array<{
+      title?: string;
+      description?: string;
+      repoId?: string;
+      linkedRepoIds?: string[];
+      phaseLabel?: string;
+      model?: McpClaudeModel;
+    }>,
+  ) {
+    return guarded(async () => {
+      const created = await ctx.runMutation(
+        internal._projects.batches.createTasksFromCoordinator,
+        { projectId, userId, tasks },
+      );
+      return toolJsonResult({
+        projectId,
+        taskIds: created.taskIds,
+        batchId: created.batchId,
+        taskCount: created.taskIds.length,
+        status: "created",
+        note: `The scheduler starts them all, in task-number order.`,
+      });
+    });
+  }
 
   async function createTaskForRepo(
     input: TaskInput,
     userId: string,
+    run: boolean,
   ): Promise<
     | { taskId: string; repoFullName: string }
     | ReturnType<typeof toolErrorResult>
   > {
+    if (input.repoName === undefined) {
+      return toolErrorResult('Pass "repoName": which repo the task runs in.');
+    }
     const resolved = await resolveRepoByName(input.repoName, input.app, userId);
     if ("content" in resolved) return resolved;
     const { repo } = resolved;
 
-    const taskId = await ctx.runAction(internal.mcp.nodeActions.createTask, {
-      clerkUserId,
-      repoId: repo.id,
-      title: input.title,
-      description: input.description,
-      baseBranch: input.baseBranch,
-      projectId: input.projectId,
-    });
+    const taskId = await ctx.runMutation(
+      internal._agentTasks.mutations.createAgentTask,
+      {
+        userId,
+        run,
+        repoId: repo.id,
+        title: input.title,
+        description: input.description,
+        baseBranch: input.baseBranch || undefined,
+        projectId: input.projectId,
+        phaseLabel: input.projectId ? input.phaseLabel : undefined,
+      },
+    );
 
     await watchTaskAsAve(taskId);
 
@@ -740,13 +769,28 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       input: taskArgs,
       handler: async (input) => {
         const { userId } = await getContext();
-        const result = await createTaskForRepo(input, userId);
+        const project = coordinatorProject(input.projectId);
+        if (typeof project === "object") return project;
+        if (input.linkedRepoNames !== undefined && input.linkedRepoNames.length > 0) {
+          return toolErrorResult(
+            "linkedRepoNames works only with create_task or create_tasks_batch in a project coordinator chat.",
+          );
+        }
+        const result = await createTaskForRepo(input, userId, true);
         if ("content" in result) return result;
 
-        await ctx.runAction(internal.mcp.nodeActions.startTaskExecution, {
-          clerkUserId,
-          taskId: result.taskId,
-        });
+        if (input.projectId === undefined) {
+          await mcpCallAsUser(
+            ctx,
+            clerkUserId,
+            {
+              type: "mutation",
+              path: "_agentTasks/execution:startExecution",
+              args: { id: result.taskId },
+            },
+            jsonValue,
+          );
+        }
 
         return toolJsonResult({
           taskId: result.taskId,
@@ -762,12 +806,36 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     defineTool({
       name: "create_task",
       description:
-        "Create a task on the Eva platform without starting execution. Use this to queue tasks for later review or manual execution.",
+        "Create a task on the Eva platform without starting execution. Use this to queue tasks for later review or manual execution. In a project coordinator chat the task joins this project and starts as soon as a slot is free, with an optional phaseLabel.",
       mutating: true,
-      input: taskArgs,
+      input: { ...taskArgs, model: mcpTaskModelArg },
       handler: async (input) => {
         const { userId } = await getContext();
-        const result = await createTaskForRepo(input, userId);
+        const project = coordinatorProject(input.projectId);
+        if (typeof project === "object") return project;
+        if (input.model !== undefined && caller?.role !== "coordinator") {
+          return toolErrorResult(MODEL_COORDINATOR_ONLY);
+        }
+        const linked = await coordinatorLinkedRepoIds(
+          input.linkedRepoNames,
+          userId,
+        );
+        if ("content" in linked) return linked;
+        if (project !== undefined) {
+          const repo = await coordinatorRepoId(input.repoName, input.app, userId);
+          if ("content" in repo) return repo;
+          return createProjectTasks(project, userId, [
+            {
+              title: input.title,
+              description: input.description,
+              ...repo,
+              ...linked,
+              phaseLabel: input.phaseLabel,
+              model: input.model,
+            },
+          ]);
+        }
+        const result = await createTaskForRepo(input, userId, false);
         if ("content" in result) return result;
 
         return toolJsonResult({
@@ -783,38 +851,44 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
   tools.push(
     defineTool({
       name: "create_tasks_batch",
-      description: `Create multiple tasks at once with dependencies between them, and optionally group them into a project.
+      description: `Create multiple tasks at once, and optionally group them into a project. Each task in the array has a title and a description.
 
-Each task in the array has a title, description, and optional dependsOn array of 0-based indices referencing other tasks in the same batch.
-
-Example: [
-  { "title": "Setup DB schema", "description": "..." },
-  { "title": "Build API", "description": "...", "dependsOn": [0] },
-  { "title": "Build UI", "description": "...", "dependsOn": [1] }
-]
-
-This creates 3 tasks where Build API depends on Setup DB schema, and Build UI depends on Build API.`,
+In a project coordinator chat the batch joins this project (do not pass projectTitle): the scheduler starts the tasks in task-number order as slots free up, so list them in the order they should run. Each task may name its own repoName (any repo you can access; default the home repo), linkedRepoNames (other repos the same change must land in) and a phaseLabel.`,
       mutating: true,
       input: {
         repoName: z
           .string()
+          .optional()
           .describe(
-            'Repo name (e.g. "eva" or "vvedantb/eva"). Resolved by matching against your connected repos.',
+            'Repo name (e.g. "eva" or "vvedantb/eva"). Resolved by matching against your connected repos. Required outside a project coordinator chat.',
           ),
         tasks: z
           .array(
             z.object({
-              title: z.string().describe("Short task title"),
+              title: z
+                .string()
+                .optional()
+                .describe(
+                  "Short task title. If omitted, the task is titled from its description.",
+                ),
               description: z
                 .string()
                 .optional()
-                .describe("Full prompt/instructions for the task"),
-              dependsOn: z
-                .array(z.number())
+                .describe(
+                  "Full prompt/instructions for the task. Required when title is omitted.",
+                ),
+              repoName: z
+                .string()
                 .optional()
                 .describe(
-                  "Array of 0-based indices of tasks this task depends on",
+                  "Project coordinator only: this task's repo, any repo you can access. Defaults to the batch repoName, else the home repo.",
                 ),
+              phaseLabel: z
+                .string()
+                .optional()
+                .describe("Project coordinator only: this task's phase label."),
+              linkedRepoNames: linkedRepoNamesArg,
+              model: mcpTaskModelArg,
             }),
           )
           .describe("Ordered array of tasks to create"),
@@ -824,7 +898,6 @@ This creates 3 tasks where Build API depends on Setup DB schema, and Build UI de
           .describe(
             "If provided, creates a project with this title and assigns all tasks to it",
           ),
-        // Same as taskArgs: every task in the batch runs on the repo default.
         baseBranch: z
           .string()
           .optional()
@@ -840,6 +913,47 @@ This creates 3 tasks where Build API depends on Setup DB schema, and Build UI de
       },
       handler: async (input) => {
         const { userId } = await getContext();
+        if (caller?.role === "coordinator") {
+          if (input.projectTitle !== undefined) {
+            return toolErrorResult(
+              "The project coordinator adds tasks to its own project. Drop projectTitle.",
+            );
+          }
+          const tasks = [];
+          for (const task of input.tasks) {
+            const repo = await coordinatorRepoId(
+              task.repoName ?? input.repoName,
+              input.app,
+              userId,
+            );
+            if ("content" in repo) return repo;
+            const linked = await coordinatorLinkedRepoIds(
+              task.linkedRepoNames,
+              userId,
+            );
+            if ("content" in linked) return linked;
+            tasks.push({
+              title: task.title,
+              description: task.description,
+              ...repo,
+              ...linked,
+              phaseLabel: task.phaseLabel,
+              model: task.model,
+            });
+          }
+          return createProjectTasks(caller.projectId, userId, tasks);
+        }
+        if (input.tasks.some((task) => (task.linkedRepoNames?.length ?? 0) > 0)) {
+          return toolErrorResult(
+            "linkedRepoNames works only in a project coordinator chat.",
+          );
+        }
+        if (input.tasks.some((task) => task.model !== undefined)) {
+          return toolErrorResult(MODEL_COORDINATOR_ONLY);
+        }
+        if (input.repoName === undefined) {
+          return toolErrorResult('Pass "repoName": which repo the tasks run in.');
+        }
         const resolved = await resolveRepoByName(
           input.repoName,
           input.app,
@@ -848,62 +962,42 @@ This creates 3 tasks where Build API depends on Setup DB schema, and Build UI de
         if ("content" in resolved) return resolved;
         const { repo } = resolved;
 
-        const tasksForMutation = input.tasks.map((t) => ({
-          title: t.title,
-          description: t.description,
-          dependsOn: t.dependsOn,
-        }));
-
-        const result = await ctx.runAction(
-          internal.mcp.nodeActions.createTasksBatch,
+        const result = await mcpCallAsUser(
+          ctx,
+          clerkUserId,
           {
-            clerkUserId,
-            repoId: repo.id,
-            tasks: tasksForMutation,
-            projectTitle: input.projectTitle,
-            baseBranch: input.baseBranch,
+            type: "mutation",
+            path: "_agentTasks/mutations:createTasksBatch",
+            args: {
+              repoId: repo.id,
+              tasks: input.tasks.map((t) => ({
+                ...(t.title ? { title: t.title } : {}),
+                ...(t.description ? { description: t.description } : {}),
+              })),
+              ...(input.projectTitle
+                ? { projectTitle: input.projectTitle }
+                : {}),
+              ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
+            },
           },
+          z.object({
+            taskIds: z.array(z.string()),
+            projectId: z.string().optional(),
+          }),
         );
 
-        // Result is typed as 'any' from Convex; launder to unknown, then narrow to
-        // an object before spreading so no assertion is needed.
-        const rawResult: unknown = result;
-        const batchResult =
-          typeof rawResult === "object" && rawResult !== null
-            ? { ...rawResult }
-            : {};
-
-        const created = z
-          .object({ taskIds: z.array(z.string()) })
-          .safeParse(rawResult);
-        if (created.success) {
-          for (const taskId of created.data.taskIds) {
-            await watchTaskAsAve(taskId);
-          }
-        }
+        for (const taskId of result.taskIds) await watchTaskAsAve(taskId);
 
         return toolJsonResult({
           repo: repoRefLabel(repo),
-          ...batchResult,
+          taskIds: result.taskIds,
+          ...(result.projectId ? { projectId: result.projectId } : {}),
           taskCount: input.tasks.length,
           status: "created",
         });
       },
     }),
   );
-
-  // ─────────────────────────────────────────────────────────────────────────────
-  // send_chat_message
-  //
-  // The one write tool that targets work already in flight. Every caller gets
-  // it — an OAuth connector, a sandbox token, the master session — because it
-  // grants nothing beyond what the user can already do in that chat: the
-  // repo-access check below is the same one the web mutations run.
-  //
-  // All three sandbox chat surfaces are reachable (session, quick task,
-  // project), because all three are somewhere a person can type in the app and
-  // all three run their turn on their own branch.
-  // ─────────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -912,51 +1006,75 @@ This creates 3 tasks where Build API depends on Setup DB schema, and Build UI de
 
 Name the chat by its Convex "id", by its GitHub "prUrl", or by "numId" plus "kind" and a repo. An idle chat starts its sandbox and runs the message straight away; one mid-turn queues it to run next. The reply says which happened.
 
-A session holds parallel chats that share one checkout. The message lands in its "Main" chat unless "chat" names another one by number or title.
-
 Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done with it so the VM does not keep running.`,
       mutating: true,
       input: {
         message: z.string().describe("The message to post into the chat."),
         ...entityRefArgs,
-        chat: z
-          .string()
-          .optional()
-          .describe(
-            'Sessions only: which chat inside the session, by number ("2") or exact title. Omit for the Main chat.',
-          ),
         model: z
           .enum(MCP_CLAUDE_MODELS)
           .optional()
           .describe(
             'Claude model for this turn ("opus", "sonnet", "haiku", or "fable"). Omit to reuse the model that chat last ran on.',
           ),
+        account: mcpAccountArg(
+          "Omit to keep the account that chat runs on now.",
+        ),
       },
-      handler: async ({ message, model, chat, ...ref }) => {
+      handler: async ({ message, model, account, ...ref }) => {
         if (message.trim().length === 0) {
           return toolErrorResult("message cannot be empty.");
-        }
-        if (
-          chat !== undefined &&
-          ref.kind !== undefined &&
-          ref.kind !== "session"
-        ) {
-          return toolErrorResult('"chat" only applies to sessions.');
         }
 
         const { userId } = await getContext();
         const resolved = await resolveEntityTarget(ref, userId);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
+        const recordCoordinatorSend = (projectId: string, taskId: string) =>
+          ctx.runMutation(internal._projects.exchange.recordCoordinatorSend, {
+            projectId,
+            taskId,
+            message,
+          });
 
-        // A session daemon may message a sibling chat of its own session, but
-        // never the chat it is running in.
-        if (entityId !== undefined && target.targetId === entityId) {
-          if (target.kind !== "session" || chat === undefined) {
+        if (caller?.role === "coordinator") {
+          if (target.kind !== "task") {
             return toolErrorResult(
-              "That is this sandbox's own chat. Reply in your own turn instead of messaging yourself.",
+              "The project coordinator messages only its project's tasks.",
             );
           }
+          const answer = await guarded(async () => {
+            const outcome = await ctx.runMutation(
+              internal._projects.reports.answerAskAsCoordinator,
+              {
+                taskId: target.targetId,
+                projectId: caller.projectId,
+                userId,
+                message,
+              },
+            );
+            if (outcome === "none") return null;
+            if (outcome === "answered_by_person") {
+              return toolErrorResult(
+                "A person already answered this task's question, and the task went on with that answer. Your message was not sent. Send it again only if it adds something.",
+              );
+            }
+            await recordCoordinatorSend(caller.projectId, target.targetId);
+            return toolJsonResult({
+              ...entitySummary(target),
+              delivered: "started",
+              ...(outcome === "reopened"
+                ? { reopened: true }
+                : { answeredQuestion: true }),
+            });
+          });
+          if (answer !== null) return answer;
+        }
+
+        if (entityId !== undefined && target.targetId === entityId) {
+          return toolErrorResult(
+            "That is this sandbox's own chat. Reply in your own turn instead of messaging yourself.",
+          );
         }
 
         const result = await ctx.runAction(
@@ -967,35 +1085,35 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
             id: target.targetId,
             message,
             model,
-            ...(target.kind === "session" && chat !== undefined
-              ? { chat }
-              : {}),
+            account,
             ...(credentials.chatId !== undefined
               ? { excludeChatId: credentials.chatId }
               : {}),
             aveThreadId,
-            // Any MCP send — Manager Ave or a user OAuth connector — stamps the
-            // "via MCP" chat badge so it is not mistaken for a composer-typed turn.
             sentViaOrchestrator: true,
+            systemSender: await mcpCallerSender(ctx, credentials),
+            ...(caller?.role === "coordinator"
+              ? {
+                  coordinatorTask: {
+                    projectId: caller.projectId,
+                    taskId: target.targetId,
+                  },
+                }
+              : {}),
           },
         );
+        if (caller?.role === "coordinator") {
+          await recordCoordinatorSend(caller.projectId, target.targetId);
+        }
 
         return toolJsonResult({
           ...entitySummary(target),
-          ...(result.chat !== undefined ? { chat: result.chat } : {}),
           delivered: result.delivered,
           model: result.model,
         });
       },
     }),
   );
-
-  // ─────────────────────────────────────────────────────────────────────────────
-  // Eva document tools (the `docs` table — design docs/PRDs stored on Eva)
-  //
-  // NOTE: distinct from `get_document`, which reads a row from a CONNECTED
-  // repo's database. These operate on Eva's own docs.
-  // ─────────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -1024,18 +1142,30 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
         if ("content" in resolved) return resolved;
         const { repo } = resolved;
 
-        const docId = await ctx.runAction(
-          internal.mcp.nodeActions.createEvaDoc,
+        const docId = await mcpCallAsUser(
+          ctx,
+          clerkUserId,
           {
-            clerkUserId,
-            repoId: repo.id,
-            title,
-            content,
-            ...(entityKind !== undefined && entityId !== undefined
-              ? { sourceKind: entityKind, sourceId: entityId }
-              : {}),
+            type: "mutation",
+            path: "docs:create",
+            args: {
+              repoId: repo.id,
+              title,
+              content,
+              ...(entityKind !== undefined && entityId !== undefined
+                ? { source: chatSourceArg(entityKind, entityId) }
+                : {}),
+            },
           },
+          z.string(),
         );
+        if (entityKind !== undefined && chatContentId !== undefined) {
+          await ctx.runMutation(internal.docs.anchorToChat, {
+            docId,
+            entityKind,
+            entityId: chatContentId,
+          });
+        }
 
         return toolJsonResult({
           docId,
@@ -1059,13 +1189,13 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
           .describe("The Eva doc ID (from create_eva_doc or list_eva_docs)"),
       },
       handler: async ({ docId }) => {
-        // Resolve identity first (ensures the Eva user row exists) so the
-        // as-user query can authenticate.
         await getContext();
-        const doc = await ctx.runAction(internal.mcp.nodeActions.getEvaDoc, {
+        const doc = await mcpCallAsUser(
+          ctx,
           clerkUserId,
-          docId,
-        });
+          { type: "query", path: "docs:get", args: { id: docId } },
+          jsonValue,
+        );
         return toolJsonResult({ document: doc });
       },
     }),
@@ -1080,8 +1210,9 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
       input: {
         repoName: z
           .string()
+          .optional()
           .describe(
-            'Repo whose docs to list (e.g. "eva"). Resolved against your connected repos.',
+            'Repo whose docs to list (e.g. "eva"). Resolved against your connected repos. Required unless scope is "project".',
           ),
         app: z
           .string()
@@ -1093,18 +1224,48 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
           .enum(["document", "pr-recap"])
           .optional()
           .describe("Filter by doc kind. Omit to list all docs."),
+        scope: z
+          .enum(["project"])
+          .optional()
+          .describe(
+            'In a project chat (its coordinator or one of its tasks): "project" lists the docs of the project and of every task in it, the summary included.',
+          ),
       },
-      handler: async ({ repoName, app, kind }) => {
+      handler: async ({ repoName, app, kind, scope }) => {
         const { userId } = await getContext();
+        if (scope === "project") {
+          if (caller === undefined) {
+            return toolErrorResult('scope "project" works only in a project chat.');
+          }
+          const docs = await mcpCallAsUser(
+            ctx,
+            clerkUserId,
+            {
+              type: "query",
+              path: "docs:listForSource",
+              args: { source: { kind: "project", projectId: caller.projectId } },
+            },
+            jsonValue,
+          );
+          return toolJsonResult({ projectId: caller.projectId, docs });
+        }
+        if (repoName === undefined) {
+          return toolErrorResult('Pass "repoName", or scope "project" in a project chat.');
+        }
         const resolved = await resolveRepoByName(repoName, app, userId);
         if ("content" in resolved) return resolved;
         const { repo } = resolved;
 
-        const docs = await ctx.runAction(internal.mcp.nodeActions.listEvaDocs, {
+        const docs = await mcpCallAsUser(
+          ctx,
           clerkUserId,
-          repoId: repo.id,
-          kind,
-        });
+          {
+            type: "query",
+            path: "docs:list",
+            args: { repoId: repo.id, ...(kind !== undefined ? { kind } : {}) },
+          },
+          jsonValue,
+        );
         return toolJsonResult({ repo: repoRefLabel(repo), docs });
       },
     }),
@@ -1124,26 +1285,32 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
       },
       handler: async ({ docId, title, content, description }) => {
         await getContext();
-        await ctx.runAction(internal.mcp.nodeActions.updateEvaDoc, {
+        const refusal = await siblingRowRefusal(ctx, caller, "docs", docId);
+        if (refusal) return refusal;
+        await mcpCallAsUser(
+          ctx,
           clerkUserId,
-          docId,
-          title,
-          content,
-          description,
-        });
+          {
+            type: "mutation",
+            path: "docs:update",
+            args: {
+              id: docId,
+              ...(title !== undefined ? { title } : {}),
+              ...(content !== undefined ? { content } : {}),
+              ...(description !== undefined ? { description } : {}),
+            },
+          },
+          z.null(),
+        );
         return toolJsonResult({ docId, status: "updated" });
       },
     }),
   );
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // Team + artifact tools
-  // ─────────────────────────────────────────────────────────────────────────────
-
   async function getUserTeams(
     userId: string,
   ): Promise<{ id: string; name: string }[]> {
-    return ctx.runAction(internal.mcp.nodeActions.listUserTeams, { userId });
+    return ctx.runQuery(internal.mcp.queries.listUserTeams, { userId });
   }
 
   async function resolveTeam(
@@ -1357,7 +1524,6 @@ Do NOT use this for session walkthrough recordings, screen captures, or screensh
               : {}),
           },
         );
-        // Anchor it to this chat's turn, so it shows as a card under the reply.
         if (entityKind !== undefined && chatContentId !== undefined) {
           await ctx.runMutation(internal.artifacts.anchorToChat, {
             artifactId: result.artifactId,
@@ -1406,11 +1572,34 @@ Do NOT use this for session walkthrough recordings, screen captures, or screensh
     defineTool({
       name: "list_artifacts",
       description:
-        "List all Eva artifacts across the teams you belong to, each with its hosted view URL.",
+        'List all Eva artifacts across the teams you belong to, each with its hosted view URL. In a project chat, scope "project" lists only the artifacts of the project and its tasks.',
       mutating: false,
-      input: {},
-      handler: async () => {
+      input: {
+        scope: z
+          .enum(["project"])
+          .optional()
+          .describe(
+            '"project": only this project\'s artifacts and its tasks\' (project chats only).',
+          ),
+      },
+      handler: async ({ scope }) => {
         await getContext();
+        if (scope === "project") {
+          if (caller === undefined) {
+            return toolErrorResult('scope "project" works only in a project chat.');
+          }
+          const artifacts = await mcpCallAsUser(
+            ctx,
+            clerkUserId,
+            {
+              type: "query",
+              path: "artifacts:listForSource",
+              args: { source: { kind: "project", projectId: caller.projectId } },
+            },
+            jsonValue,
+          );
+          return toolJsonResult({ projectId: caller.projectId, artifacts });
+        }
         const artifacts = await ctx.runAction(
           internal.mcp.nodeActions.listArtifacts,
           { clerkUserId },
@@ -1419,10 +1608,6 @@ Do NOT use this for session walkthrough recordings, screen captures, or screensh
       },
     }),
   );
-
-  // ─────────────────────────────────────────────────────────────────────────────
-  // Media tools (host a sandbox file at a public URL for PR comments/Linear issues)
-  // ─────────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -1465,19 +1650,15 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
     }),
   );
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // Browser tools (shared desktop Chrome via CDP — session/task/project sandboxes)
-  // ─────────────────────────────────────────────────────────────────────────────
-
-  function requireBrowserEntity():
-    | { entityKind: "session" | "task" | "project"; entityId: string }
+  function requireBrowserSession():
+    | { sessionId: string }
     | ReturnType<typeof toolErrorResult> {
-    if (entityKind === undefined || entityId === undefined) {
+    if (entityKind !== "session" || entityId === undefined) {
       return toolErrorResult(
-        "browser_* tools require a session, task, or project sandbox (token has no entity).",
+        "browser_* tools require a session sandbox (token has no session).",
       );
     }
-    return { entityKind, entityId };
+    return { sessionId: entityId };
   }
 
   tools.push(
@@ -1488,16 +1669,12 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
       mutating: true,
       input: {},
       handler: async () => {
-        const entity = requireBrowserEntity();
-        if ("content" in entity) return entity;
+        const browser = requireBrowserSession();
+        if ("content" in browser) return browser;
 
         const result = await ctx.runAction(
           internal.sandbox.startDesktopForBrowserEntity,
-          {
-            entityKind: entity.entityKind,
-            entityId: entity.entityId,
-            clerkUserId,
-          },
+          { sessionId: browser.sessionId, clerkUserId },
         );
         if (!result.ok) return toolErrorResult(result.message);
         return {
@@ -1515,12 +1692,11 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
       mutating: true,
       input: {},
       handler: async () => {
-        const entity = requireBrowserEntity();
-        if ("content" in entity) return entity;
+        const browser = requireBrowserSession();
+        if ("content" in browser) return browser;
 
         await ctx.runMutation(internal.mcp.browserLock.setAgentBrowsingAt, {
-          entityKind: entity.entityKind,
-          entityId: entity.entityId,
+          sessionId: browser.sessionId,
           locked: true,
         });
         return toolJsonResult({ locked: true });
@@ -1536,22 +1712,17 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
       mutating: true,
       input: {},
       handler: async () => {
-        const entity = requireBrowserEntity();
-        if ("content" in entity) return entity;
+        const browser = requireBrowserSession();
+        if ("content" in browser) return browser;
 
         await ctx.runMutation(internal.mcp.browserLock.setAgentBrowsingAt, {
-          entityKind: entity.entityKind,
-          entityId: entity.entityId,
+          sessionId: browser.sessionId,
           locked: false,
         });
         return toolJsonResult({ locked: false });
       },
     }),
   );
-
-  // ─────────────────────────────────────────────────────────────────────────────
-  // request_local_computer — Grok Bot webhook (every MCP caller)
-  // ─────────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -1583,12 +1754,6 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
     }),
   );
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // send_email — mails the calling user only (every MCP caller)
-  // ─────────────────────────────────────────────────────────────────────────────
-
-  // No recipient argument: the address is looked up from the token owner, so an
-  // agent can only ever mail the user it is running for.
   tools.push(
     sendEmailTool(async (input) => {
       const { userId } = await getContext();
@@ -1598,10 +1763,6 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
       });
     }),
   );
-
-  // ─────────────────────────────────────────────────────────────────────────────
-  // get_skill
-  // ─────────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -1661,46 +1822,22 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
     }),
   );
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // Fleet tools — every MCP caller (OAuth connector included). Authz is the
-  // same hasRepoAccess checks the backing actions already run as the user.
-  // send_agent_message stays behind the Ave gate: it is Manager Ave speaking,
-  // and only Ave's own server-side run carries `aveThreadId`.
-  // ─────────────────────────────────────────────────────────────────────────────
-
   tools.push(...fleetTools(credentials, ctx));
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // Entity tools — list_entities, start_sandbox, stop_sandbox,
-  // get_preview_url and cancel_queued_message. Same audience and same authz as send_chat_message:
-  // every caller gets them, and each one resolves its target through the
-  // shared repo-access check above.
-  // ─────────────────────────────────────────────────────────────────────────────
-
   tools.push(...entityTools(credentials, ctx));
-
-  // ─────────────────────────────────────────────────────────────────────────────
-  // Chat control tools — the caller's own chat (context, dev server, env var
-  // names, Preview), chat content (titles, plans, comments, artifact/doc
-  // deletes), project builds and task lifecycle, automations, custom tabs,
-  // queued messages, sandbox services and in-app notifications. Each calls
-  // the UI's own public function as the user (mcpCallAsUser) or resolves its
-  // target through the shared access check; deletes require `confirmed`.
-  // ─────────────────────────────────────────────────────────────────────────────
 
   tools.push(...chatSelfTools(credentials, ctx));
   tools.push(...chatContentTools(credentials, ctx));
   tools.push(...workTools(credentials, ctx));
+  tools.push(...projectTools(credentials, ctx));
   tools.push(...automationTools(credentials, ctx));
   tools.push(...tabQueueTools(credentials, ctx));
   tools.push(...agentInteractionTools(credentials, ctx));
 
   if (isAve) {
     tools.push(...orchestratorTools(credentials, ctx));
-    // Answering a child's question speaks for the user, so only Manager Ave
-    // (which already relays for them) gets it.
     tools.push(...orchestratorQuestionTools(credentials, ctx));
   }
 
-  return tools;
+  return applyProjectToolPolicy(tools, caller);
 }

@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import {
@@ -7,9 +8,11 @@ import {
 } from "../functions";
 import { sessionStatusValidator } from "../validators";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
-import { findMainChat } from "../_sessionChats/helpers";
+import { findMainChat, type ChatSettingsSource } from "../_sessionChats/helpers";
 import { createSession } from "./mutations";
 import { requestSessionSandboxStart } from "./sandbox";
+import { isSessionArchived } from "./archive";
+import { assertStandaloneSession } from "./owner";
 
 /** What `forkSession` needs to know about the source before touching its sandbox. */
 export const getForkSource = internalAuthQuery({
@@ -32,6 +35,7 @@ export const getForkSource = internalAuthQuery({
       args.sessionId,
       ctx.userId,
     );
+    assertStandaloneSession(session, "be forked");
     const repo = await ctx.db.get(session.repoId);
     if (!repo) throw new Error("Repository not found");
     return {
@@ -78,16 +82,18 @@ export const createForkedSession = internalAuthMutation({
       args.sourceSessionId,
       ctx.userId,
     );
-    const linkedRepos = await ctx.db
-      .query("sessionRepos")
-      .withIndex("by_session", (q) => q.eq("sessionId", args.sourceSessionId))
-      .collect();
-    // A group deleted since the source was created would fail validation.
+    assertStandaloneSession(source, "be forked");
+    const linkedRepos = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessionRepos")
+        .withIndex("by_session", (q) => q.eq("sessionId", args.sourceSessionId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const repoGroup = source.repoGroupId
       ? await ctx.db.get(source.repoGroupId)
       : null;
-    // Composer picks live on the chat; the fork's Main chat inherits Main's.
-    const picks = (await findMainChat(ctx.db, source._id)) ?? source;
+    const picks: ChatSettingsSource =
+      (await findMainChat(ctx.db, source._id)) ?? {};
     const { sessionId, numId } = await createSession(
       ctx,
       {
@@ -150,9 +156,7 @@ export const settleForkSource = internalMutation({
     if (!fork) return null;
     if (fork.forkRestartsSource && fork.forkedFromSessionId) {
       const source = await ctx.db.get(fork.forkedFromSessionId);
-      // Only a source still parked by the fork: anything else means the user
-      // (or a message) already woke it, or archived it since.
-      if (source && source.status === "closed" && source.sandboxId && !source.archived) {
+      if (source && source.status === "closed" && source.sandboxId && !isSessionArchived(source)) {
         await requestSessionSandboxStart(ctx, source);
       }
     }

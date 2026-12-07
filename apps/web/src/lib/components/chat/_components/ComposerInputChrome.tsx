@@ -1,5 +1,5 @@
-import { cn } from "@eva/ui";
 import {
+  cn,
   BorderBeam,
   Button,
   CrossfadeIconSlot,
@@ -34,6 +34,7 @@ import {
   type MentionTextareaHandle,
 } from "@/lib/components/chat/MentionTextarea";
 import { IconPlayerStop } from "@tabler/icons-react";
+import { composerBeamActive } from "@eva/shared/instantSend";
 import { useId, type RefObject } from "react";
 import type { Id } from "@eva/backend";
 import type { ChatRepo } from "@/lib/components/chat/chatBodyUtils";
@@ -49,10 +50,6 @@ import {
   decodePullRequestDragPayload,
 } from "@/lib/components/chat/pullRequestContext";
 
-// `whitespace-pre!` rather than `nowrap`: both keep the pill on one line, but
-// `nowrap` still collapses whitespace, and Chrome then eats the trailing space
-// that accepting a mention/skill inserts — the next keystroke landed against
-// the chip and re-opened the picker as if the trigger were still being typed.
 const COMPACT_EDITOR =
   "flex min-h-9 max-h-9 min-w-0 w-auto flex-1 items-center self-center overflow-hidden whitespace-pre! rounded-none px-1 py-2 text-left leading-5 scrollbar-none transition-[min-height,padding] duration-[var(--motion-base)] focus-visible:outline-hidden";
 const EXPANDED_EDITOR =
@@ -70,6 +67,7 @@ interface DataMenuItem {
 
 export function ComposerInputChrome({
   repo,
+  mentionEva,
   mentionRef,
   skillItems,
   plusDataItems,
@@ -82,60 +80,52 @@ export function ComposerInputChrome({
   hasPendingContext,
   onPromptSubmit,
   onCancel,
+  sendsInstantly = false,
   seedMentionMap,
   seedSkillMap,
   messageHistory,
   allowEmptySubmit,
   predictionTarget,
+  warnFor,
   onDraftChange,
 }: {
   repo?: ChatRepo;
+  mentionEva?: boolean;
   mentionRef: RefObject<MentionTextareaHandle | null>;
   skillItems: SlashItem[];
   plusDataItems: DataMenuItem[];
   placeholder: string;
   isExecuting: boolean;
   isInputDisabled: boolean;
-  /** Attachments are being uploaded: the submit button spins and stops accepting. */
   isUploading?: boolean;
-  /** Why the composer will not send, for the toast on a blocked Enter. */
   disabledReason?: string;
-  /** Wakes the sandbox; gives that toast its action. */
   onStartSandbox?: () => void;
   hasPendingContext: boolean;
   onPromptSubmit: (message: PromptInputMessage) => void | Promise<void>;
   onCancel: () => Promise<void>;
+  sendsInstantly?: boolean;
   seedMentionMap?: Map<string, string>;
   seedSkillMap?: Map<string, string>;
   messageHistory: string[];
   allowEmptySubmit?: boolean;
   predictionTarget?: ComposerPredictionTarget;
-  /** The visible draft after every edit; drives the skill suggestion chips. */
+  warnFor?: (text: string) => boolean;
   onDraftChange?: (value: string) => void;
 }) {
   const { textInput, attachments } = usePromptInputController();
-  // A PR row dropped here becomes a context chip. Absent outside ChatBody
-  // (Manager Ave), where the drop is left to the browser.
+  const warn = warnFor?.(textInput.value) ?? false;
   const pullRequests = usePendingPullRequests();
-  // `layoutId` is global unless a LayoutGroup namespaces it, and several
-  // composers stay mounted at once (cached session shells, Manager Ave). Two
-  // composers sharing an id put one in the follower slot of Motion's shared
-  // stack, which hides its tools (opacity 0) and flings them at the hidden
-  // lead's 0x0 box — the pill renders with no buttons.
   const layoutScope = useId();
   const { chromeRef, compact } = useComposerCompact({
     value: textInput.value,
     fileCount: attachments.files.length,
   });
 
-  // Up to five session shells plus Manager Ave stay mounted, so a shortcut
-  // registered here fires once per mounted composer. Only the one on screen
-  // may act — see composerVisibility.ts.
   const isVisibleComposer = () =>
     isComposerVisible(mentionRef.current?.getElement());
 
   useShortcut("cancelTurn", () => {
-    if (!isExecuting) return;
+    if (!isExecuting || sendsInstantly) return;
     if (!isVisibleComposer()) return;
     void onCancel();
   });
@@ -146,9 +136,6 @@ export function ComposerInputChrome({
     mentionRef.current?.focus();
   });
 
-  // Enter on a disabled composer swallows the keystroke either way; this is the
-  // difference between "nothing happened" and being told Eva is asleep, with
-  // the way out attached. An empty draft needs no explanation.
   const handleBlockedSubmit = () => {
     if (!isInputDisabled) return;
     toast.info(disabledReason ?? "You can't send right now", {
@@ -184,7 +171,7 @@ export function ComposerInputChrome({
     >
       <ComposerSpeechButton disabled={isInputDisabled} />
       <AnimatePresence initial={false}>
-        {isExecuting ? (
+        {isExecuting && !sendsInstantly ? (
           <m.div
             key="composer-stop"
             className="inline-flex"
@@ -193,9 +180,6 @@ export function ComposerInputChrome({
             exit={{ opacity: 0, scale: 0.96 }}
             transition={tokenTransition.fast}
           >
-            {/* A tooltip rather than `title`: the binding is a `ShortcutKbd`
-                that follows the user's own setting, and a title attribute can
-                only hold a string. */}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -218,7 +202,7 @@ export function ComposerInputChrome({
       </AnimatePresence>
       <ChatBodySubmit
         disabled={isInputDisabled}
-        isExecuting={isExecuting}
+        queues={isExecuting && !sendsInstantly}
         isUploading={isUploading}
         hasPendingContext={hasPendingContext}
         allowEmptySubmit={allowEmptySubmit}
@@ -228,9 +212,9 @@ export function ComposerInputChrome({
 
   return (
     <LayoutGroup id={layoutScope}>
-      <div ref={chromeRef} className="min-w-0 w-full">
+      <div ref={chromeRef} className="min-w-0 w-full" data-chat-composer="">
         <BorderBeam
-          active={isExecuting}
+          active={composerBeamActive(isExecuting, sendsInstantly)}
           colorVariant="colorful"
           className={compact ? "rounded-full" : "rounded-surface"}
         >
@@ -254,12 +238,11 @@ export function ComposerInputChrome({
                 : undefined
             }
             inputGroupClassName={cn(
-              // Height interpolates to/from `auto` so the conversation viewport
-              // grows with the composer instead of jumping when the pill snaps.
               "[interpolate-size:allow-keywords] transition-[color,box-shadow,border-color,border-radius,height] duration-[var(--motion-base)]",
               compact
                 ? "h-12 items-center rounded-full py-1"
                 : "h-auto rounded-surface",
+              warn && "border-warning! ring-warning/40!",
             )}
           >
             <ChatAttachmentPreview />
@@ -275,6 +258,7 @@ export function ComposerInputChrome({
               key="composer-editor"
               ref={mentionRef}
               repo={repo}
+              mentionEva={mentionEva}
               skillItems={skillItems}
               placeholder={placeholder}
               initialMentionMap={seedMentionMap}
@@ -313,14 +297,13 @@ export function ComposerInputChrome({
 
 function ChatBodySubmit({
   disabled,
-  isExecuting,
+  queues,
   isUploading,
   hasPendingContext,
   allowEmptySubmit,
 }: {
   disabled: boolean;
-  isExecuting: boolean;
-  /** Attachments are still uploading, so the send has not left yet. */
+  queues: boolean;
   isUploading: boolean;
   hasPendingContext: boolean;
   allowEmptySubmit?: boolean;
@@ -340,15 +323,13 @@ function ChatBodySubmit({
       title={
         isUploading
           ? "Uploading attachments…"
-          : isExecuting
+          : queues
             ? "Queue message"
             : "Send message"
       }
     >
-      {/* Fetch uploads report no bytes, so a spinner is the honest signal — a
-          percentage would be made up. */}
       <CrossfadeIconSlot iconKey={isUploading ? "uploading" : "send"}>
-        {isUploading ? <Spinner /> : <SendQueueIcon queued={isExecuting} />}
+        {isUploading ? <Spinner /> : <SendQueueIcon queued={queues} />}
       </CrossfadeIconSlot>
     </PromptInputSubmit>
   );

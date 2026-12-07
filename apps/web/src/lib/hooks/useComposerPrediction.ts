@@ -5,9 +5,7 @@ import type { ChatParentId } from "@/lib/components/chat/chatBodyUtils";
 import type { InlineSuggestion } from "@/lib/hooks/useInlineSuggestion";
 
 export interface ComposerPredictionTarget {
-  /** The chat the prediction reads. */
   parentId: ChatParentId;
-  /** Newest message in the chat; a new one asks for a fresh prediction. */
   lastMessageId: string;
 }
 
@@ -40,12 +38,16 @@ export function useComposerPrediction(
   const isEmpty = value === "";
   const alreadyHave = result?.forMessageId === messageId;
 
+  /* eslint-disable no-effect/no-event-handler --
+     Async I/O: fetch a prediction whenever the composer is empty and the last
+     message changes. No single click handler owns that transition. */
   useEffect(() => {
     if (!parentId || !messageId || !isEmpty || alreadyHave) return;
     predict({ parentId })
       .then((text) => setResult({ forMessageId: messageId, text }))
       .catch(console.error);
   }, [parentId, messageId, isEmpty, alreadyHave, predict]);
+  /* eslint-enable no-effect/no-event-handler */
 
   const suggestion =
     messageId !== undefined &&

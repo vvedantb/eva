@@ -1,9 +1,5 @@
-import { TRUSTED_ASSOCIATIONS } from "./events";
-
-/**
- * Chat and task copy for event-triggered automations. Pure, so the exact text
- * an agent receives is unit-tested (see tests/automationEvents.test.ts).
- */
+import { describeAlert, TRUSTED_ASSOCIATIONS, type RepoEvent } from "./events";
+import { AUTOMATION_COMMENT_MARKER } from "../_github/prComments";
 
 /** Lines kept from the end of each failed job's log. */
 export const LOG_TAIL_LINES = 150;
@@ -21,9 +17,9 @@ export interface FailedCheck {
 
 export interface FeedbackItem {
   author: string;
+  bot: boolean;
   body: string;
   url: string;
-  /** Inline review comments only. */
   path: string | null;
   line: number | null;
 }
@@ -62,28 +58,51 @@ export interface RawFeedback {
 }
 
 /**
+ * Which bot remarks count; without it, bots never do. `selfLogin` is Eva's own
+ * GitHub App login (`<slug>[bot]`), which the agent posts as too.
+ */
+export interface BotFeedback {
+  selfLogin: string;
+}
+
+/**
  * Trusted human feedback newer than `after` (GitHub time), oldest first, and
  * the time of the newest item, which becomes the next run's `after`. Using
  * GitHub's own timestamps rather than Eva's clock means a comment that lands
  * while a batch is being sent is simply picked up by the next one.
+ *
+ * With `bots`, remarks from GitHub Apps (Codex, CodeRabbit and the like) count
+ * too. A bot can only comment where a repo admin installed it, so no
+ * association check applies. Eva's own app counts only for automation run
+ * comments, so the agent never wakes itself.
  */
 export function collectFeedback(
   raw: RawFeedback,
   after: number,
+  bots?: BotFeedback,
 ): { items: FeedbackItem[]; newestAt: number | null } {
   const timed: Array<FeedbackItem & { at: number }> = [];
   const add = (
     user: GitHubAuthor | null,
     association: string,
     createdAt: string | undefined,
-    item: Omit<FeedbackItem, "author">,
+    item: Omit<FeedbackItem, "author" | "bot">,
   ) => {
-    if (user === null || user.type === "Bot") return;
-    if (!TRUSTED_ASSOCIATIONS.has(association)) return;
-    if (createdAt === undefined || !item.body.trim()) return;
+    if (user === null) return;
+    const bot = user.type === "Bot";
+    if (bot) {
+      if (bots === undefined) return;
+      const self =
+        user.login.toLowerCase() === bots.selfLogin.toLowerCase();
+      if (self && !item.body.includes(AUTOMATION_COMMENT_MARKER)) return;
+    } else if (!TRUSTED_ASSOCIATIONS.has(association)) {
+      return;
+    }
+    const body = item.body.replace(AUTOMATION_COMMENT_MARKER, "").trim();
+    if (createdAt === undefined || !body) return;
     const at = Date.parse(createdAt);
     if (!(at > after)) return;
-    timed.push({ ...item, author: user.login, at });
+    timed.push({ ...item, body, author: user.login, bot, at });
   };
 
   for (const review of raw.reviews) {
@@ -118,7 +137,6 @@ export function collectFeedback(
   };
 }
 
-// GitHub Actions prefixes every log line with an ISO timestamp.
 const ACTIONS_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z /;
 // eslint-disable-next-line no-control-regex
 const ANSI_ESCAPE = /\u001b\[[0-9;]*m/g;
@@ -218,5 +236,15 @@ export function buildIssueTaskDescription(params: {
       body.trim() || "(The issue has no description.)",
       instructions,
     ].join("\n\n"),
+  );
+}
+
+/** The quick task an alert opens: the alert as data, then the preset's steps. */
+export function buildAlertTaskDescription(params: {
+  event: Extract<RepoEvent, { kind: "production_alert" }>;
+  instructions: string;
+}): string {
+  return capLength(
+    [describeAlert(params.event), params.instructions].join("\n\n"),
   );
 }

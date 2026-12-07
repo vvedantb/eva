@@ -35,7 +35,7 @@ Capture visual proof of what changed and leave the files on disk. Eva uploads wh
 4. Do not capture a random page. The capture must match the diff or the user's explicit request.
 
 ## Step 2 — Get the app up
-Eva auto-starts the dev server on port ${devPort} after every sandbox start. A cold compile takes 1-2 minutes, so retry \`curl -sf ${appUrl}\` for up to about two minutes before concluding it is down. NEVER start a second dev server — duplicates have caused out-of-memory crashes on this VM. Only if the port serves nothing after two minutes, start \`${devCommand}\` in the background and wait for ready.
+Eva does not start the dev server with the sandbox. Call eva MCP \`start_dev_server\` first (it does nothing if the server on port ${devPort} already runs). A cold compile takes 1-2 minutes, so retry \`curl -sf ${appUrl}\` for up to about two minutes before concluding it is down. NEVER start a second dev server — duplicates have caused out-of-memory crashes on this VM. Only if the port serves nothing after two minutes and the eva MCP is not available, start \`${devCommand}\` in the background and wait for ready.
 
 Check the page for backend errors before capturing. If you see Convex errors ("Could not find public function", "Server Error", missing query or mutation, connection refused), check \`/tmp/bg-*.log\` and \`pgrep -af convex\`, restart the repo background command, wait for the deploy, then reload.
 
@@ -49,7 +49,7 @@ So the user can watch live:
 If \`browser_start\` is unavailable, fall back to headless agent-browser and run \`agent-browser set viewport 1920 1080\`.
 
 ## Step 4 — Capture
-- Deliverables go to \`/tmp/repo/recordings/\` (video) and \`/tmp/repo/screenshots/\` (stills). Always use absolute paths — relative paths resolve against the agent-browser daemon's cwd, not your shell's.
+- Deliverables go to \`/tmp/repo/recordings/\` (video) and \`/tmp/repo/screenshots/\` (stills). Chat captions each capture with its file name, so name it for what it shows (e.g. \`empty-box-page.png\`, not \`shot1.png\`). Always use absolute paths — relative paths resolve against the agent-browser daemon's cwd, not your shell's.
 - Clear leftovers first, but keep the \`.posted/\` archive (captures already posted to chat, kept for reuse): \`mkdir -p /tmp/repo/recordings /tmp/repo/screenshots && find /tmp/repo/recordings /tmp/repo/screenshots -maxdepth 1 -type f -delete\`. Never \`rm -rf\` these folders.
 - Open the route from your plan and wait at least 5 seconds after each navigation for the page to render.
 - Default to video: \`agent-browser record start /tmp/repo/recordings/<name>.webm\`, walk through the changed UI, then \`agent-browser record stop\`. A few seconds after \`record start\`, run \`ls -la /tmp/repo/recordings/\` and confirm the .webm exists and is growing — ffmpeg writes it progressively, so a missing or 0-byte file means recording is broken (usually no ffmpeg). Do not retry-loop; fall back to screenshots.

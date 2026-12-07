@@ -1,9 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { convexTest } from "convex-test";
+import { describe, expect, it } from "bun:test";
+import schema from "../convex/schema";
 import {
   buildHandoffContextBlock,
   detectModelHandoffFromMessages,
+  readHandoffHistory,
   type HandoffMessage,
 } from "../convex/_shared/modelHandoff";
+import { modules } from "./_helpers/convexModules";
+
 
 describe("model handoff context", () => {
   it("does not hand off between models from the same provider", () => {
@@ -160,8 +165,6 @@ describe("model handoff context", () => {
     ];
 
     it("does not hand off when the fallback provider matches the incoming one", () => {
-      // The native session of the only provider this entity has ever used
-      // already holds the unstamped history.
       expect(
         detectModelHandoffFromMessages(
           [
@@ -184,7 +187,6 @@ describe("model handoff context", () => {
 
       expect(result.kind).toBe("handoff");
       if (result.kind !== "handoff") return;
-      // Previous side is the provider label alone: the exact model is unknown.
       expect(result.alertContent).toBe(
         "Handed off from Claude to GPT-5.6 Sol (Codex)",
       );
@@ -211,5 +213,44 @@ describe("model handoff context", () => {
         "claude",
       ),
     ).toEqual({ kind: "none" });
+  });
+});
+
+describe("readHandoffHistory", () => {
+  it("stops at the byte budget on a chat of large rows", async () => {
+    const t = convexTest(schema, modules);
+    const window = await t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", { clerkId: "clerk|big" });
+      const repoId = await ctx.db.insert("githubRepos", {
+        owner: "vvedantb",
+        name: "eva",
+        installationId: 1,
+        connectedBy: userId,
+      });
+      const sessionId = await ctx.db.insert("sessions", {
+        owner: { kind: "standalone" },
+        repoId,
+        userId,
+        title: "Long chat",
+        status: "active",
+      });
+      const chatId = await ctx.db.insert("sessionChats", {
+        sessionId,
+        repoId,
+        userId,
+      });
+      for (let index = 0; index < 8; index += 1) {
+        await ctx.db.insert("messages", {
+          parentId: chatId,
+          role: index % 2 === 0 ? "user" : "assistant",
+          content: `row ${index} ${"x".repeat(600_000)}`,
+          timestamp: index,
+        });
+      }
+      return await readHandoffHistory(ctx, chatId);
+    });
+
+    expect(window.length).toBeLessThan(8);
+    expect(window.at(-1)?.content.startsWith("row 7 ")).toBe(true);
   });
 });

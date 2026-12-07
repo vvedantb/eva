@@ -1,10 +1,10 @@
 import { CHAT_LOG_AGENT_TITLE_MAX } from "@eva/shared/chatLog";
-import { PERSONALISATION_PRESETS } from "../validators";
+import { PERSONALISATION_PRESETS, type RoleUser } from "../validators";
 import { primaryLinkPath } from "../_sandbox_runtime/workspaceLayout";
 
 /** Builds the custom instructions block from a user's role preset and custom instructions. */
 export function buildCustomInstructionsBlock(
-  role: "business" | "dev" | "designer" | undefined,
+  role: RoleUser | undefined,
   customInstructions: string | undefined,
 ): string {
   const parts: string[] = [];
@@ -100,6 +100,10 @@ export const COMMUNICATION_STYLE_INSTRUCTION =
  * SDK provider, while `render_ui` is on every sandbox token — the trophy came
  * from a quick task on a Cursor model, where the first tool does not block.
  *
+ * The ambiguous-target line came from a quick task where the agent guessed
+ * twice: "the preview" (moved the step title, not the card) and "the gap
+ * already includes the error" (added 24px instead of using the empty space).
+ *
  * The report half explicitly overrides RESPONSE_LENGTH_INSTRUCTION so the
  * concise-reply rule cannot swallow those lines.
  */
@@ -110,6 +114,7 @@ When the work needs a visible choice the user did not make — which icon, which
 1. **Reuse first.** If the codebase already solves the same thing, copy that pattern and say you did. This settles most cases without a question.
 2. **Otherwise ask, before you build it.** \`AskUserQuestion\` when you have it (it blocks and waits for a real answer); otherwise the eva MCP tool \`render_ui\` with two or three \`reply\` buttons naming the concrete options. Ask once, with options, not an open-ended "what would you like?".
 3. **Never stall.** If nobody can answer (an autonomous run), pick the closest existing pattern, build it, and report it as a choice. A blocked turn helps nobody.
+If a request can point at two different elements or results (the "Preview" title or the preview card; add new space or use the empty space), ask which one before you build. Do not guess.
 This is for visible choices only. Implementation details — naming, file layout, how you structure the code — are yours to make; asking about those wastes the user's attention and trains them to wave questions through.
 
 ## Visual changes (always report)
@@ -130,6 +135,32 @@ Interactive panels (optional): when a result is mostly numbers, a checklist, a c
 Visual pages (optional): when a chart, diagram, mockup or small interactive page explains a result better than text or blocks, call the eva MCP tool \`render_html\` with one self-contained HTML page. Screenshot it with agent-browser before you call the tool.
 
 Feedback: when the user clearly shows frustration with Eva or clearly says something went well, or asks you to send feedback, call the eva MCP tool \`submit_feedback\` once for that issue. Then tell the user in one short line that you sent it.`;
+
+/**
+ * Tells chat agents that Manager Ave (`_ave/prompt.ts`) exists: its messages
+ * arrive like the user's (`sentViaOrchestrator` is not shown to the agent), and
+ * agents should point users at it for multi-agent work rather than at nothing.
+ */
+export const MANAGER_AVE_INSTRUCTION = `
+
+## Manager Ave
+Manager Ave is the user's orchestrator in Eva. It starts sessions and quick tasks in any repo the user can reach, watches them, passes results between them and reports back. The user opens it with the Manager Ave button in Eva.
+- A message in this chat can come from Manager Ave instead of the user. Treat it the same way. Ave reads your reply and relays it.
+- When the user wants work in several repos at once, or wants to keep track of several agents, tell them that Manager Ave can run it. For one follow-up of your own, still use \`propose_session\`.`;
+
+/**
+ * Chat markdown shows a hover card for a GitHub PR or issue link and for an Eva
+ * link to a session, quick task, project or doc (`ChatMarkdownLink` in
+ * apps/web, parsed by `parseGithubItemLink` / `parseEvaEntityLink`). A bare
+ * "#12" gets no card, so every agent, Manager Ave included, is told to write
+ * real links.
+ */
+export const CHAT_LINKS_INSTRUCTION = `
+
+## Links in replies
+Eva chat shows a hover card for some links, so link to things instead of only naming them. Use the title as the link text, not the raw address.
+- Pull request or issue: a markdown link to its full GitHub address, e.g. [acme/web#12](https://github.com/acme/web/pull/12). Never a bare "#12" or "PR 12".
+- Session, quick task, project or doc: a markdown link to its Eva path, e.g. [Fix login redirect](/acme/web/sessions/42). Eva tool results give it as "path". The form is /owner/repo/<section>/<numId>, where <section> is sessions, quick-tasks, projects or docs; a monorepo app adds its folder after the repo.`;
 
 /**
  * Keeps the chat's Log (Documents tab) current, so someone returning weeks

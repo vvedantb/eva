@@ -4,20 +4,15 @@ import { v } from "convex/values";
 import { action } from "../_generated/server";
 import { getInstallationOctokit } from "../githubAuth";
 import { getActionRepoWithAccess } from "../functions";
+import { rejectSandboxCaller } from "../_auth/sandboxIdentity";
 
 const reviewSideValidator = v.union(v.literal("LEFT"), v.literal("RIGHT"));
 
-/**
- * One inline comment, already resolved to GitHub's anchor model: a line number
- * on one side of the diff, optionally starting at an earlier line for a
- * multi-line comment. `LEFT` is the base file, `RIGHT` the head file.
- */
 const reviewCommentInputValidator = v.object({
   path: v.string(),
   body: v.string(),
   line: v.number(),
   side: reviewSideValidator,
-  /** Null for a single-line comment. */
   startLine: v.union(v.number(), v.null()),
   startSide: v.union(reviewSideValidator, v.null()),
 });
@@ -43,15 +38,13 @@ export const submitPrReview = action({
   returns: v.object({
     reviewId: v.number(),
     htmlUrl: v.string(),
-    /** APPROVED | CHANGES_REQUESTED | COMMENTED */
     state: v.string(),
   }),
   handler: async (
     ctx,
     args,
   ): Promise<{ reviewId: number; htmlUrl: string; state: string }> => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Not authenticated");
+    await rejectSandboxCaller(ctx);
     const repo = await getActionRepoWithAccess(ctx, args.repoId);
 
     const body = args.body.trim();
@@ -100,8 +93,7 @@ export const addPrComment = action({
     htmlUrl: v.string(),
   }),
   handler: async (ctx, args): Promise<{ id: number; htmlUrl: string }> => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Not authenticated");
+    await rejectSandboxCaller(ctx);
     const repo = await getActionRepoWithAccess(ctx, args.repoId);
 
     const body = args.body.trim();

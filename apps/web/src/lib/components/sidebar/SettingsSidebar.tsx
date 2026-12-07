@@ -1,10 +1,7 @@
-"use client";
-
 import { Link } from "@tanstack/react-router";
 import {
   IconKey,
   IconCamera,
-  IconFolders,
   IconSettings2,
   IconChartBar,
   IconPlug,
@@ -32,14 +29,12 @@ export function SettingsSidebar({
 }: SettingsSidebarProps) {
   const baseUrl = `${basePath}/settings`;
 
-  // Simple view redirects out of /settings entirely, so no filtering here.
   const navigationGroups = [
     {
       label: "General",
       items: [
         { name: "Repository", href: `${baseUrl}/config`, icon: IconSettings2 },
         { name: "Skills", href: `${baseUrl}/skills`, icon: IconSparkles },
-        { name: "Monorepo", href: `${baseUrl}/monorepo`, icon: IconFolders },
       ],
     },
     {
@@ -51,11 +46,6 @@ export function SettingsSidebar({
           name: "Env Variables",
           href: `${baseUrl}/env-variables/repo`,
           icon: IconKey,
-        },
-        {
-          name: "Connections",
-          href: "/settings/connections",
-          icon: IconPlug,
         },
         { name: "Snapshots", href: `${baseUrl}/snapshots`, icon: IconCamera },
       ],

@@ -1,11 +1,22 @@
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
-import { createNotification } from "./notifications";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
+import { createNotification, truncateNotificationText } from "./notifications";
 import { ensureSubscribed, notifySubscribers } from "./taskSubscribers";
-import { authQuery, authMutation, hasTaskAccess } from "./functions";
+import {
+  assertTaskNotArchived,
+  authQuery,
+  authMutation,
+  hasTaskAccess,
+} from "./functions";
+import {
+  authorDisplayName,
+  teamMentionRecipients,
+} from "./_mentions/mentionRecipients";
 import { extractMentionedUserIds } from "./_mentions/extractMentionedUserIds";
 import { taskCommentFields } from "./validators";
 import { deleteDraftForTarget } from "./_drafts/helpers";
+import { LIST_LIMIT } from "./_shared/readLimits";
 
 export const DELETED_COMMENT_PLACEHOLDER =
   "This comment has been deleted by the author";
@@ -16,39 +27,54 @@ const taskCommentValidator = v.object({
   ...taskCommentFields,
 });
 
-/** Trims and truncates comment content for a notification, or null if empty. */
-function summariseCommentContent(content: string): string | null {
-  const trimmedContent = content.trim();
-  if (!trimmedContent) {
-    return null;
-  }
-  return trimmedContent.length > 180
-    ? `${trimmedContent.slice(0, 177)}...`
-    : trimmedContent;
-}
-
-/** Builds a truncated notification message for a new task comment. */
-function buildCommentNotificationMessage(
-  content: string,
+function commentNotificationMessage(
+  requestsChanges: boolean | undefined,
   projectId: Id<"projects"> | undefined,
+  content: string,
 ): string {
   const scopeLabel = projectId ? "project task" : "quick task";
-  const summary = summariseCommentContent(content);
+  const summary = truncateNotificationText(content);
+  if (requestsChanges) {
+    return summary
+      ? `Changes requested on this ${scopeLabel}: "${summary}"`
+      : `Changes requested on this ${scopeLabel}.`;
+  }
   return summary
     ? `New comment on this ${scopeLabel}: "${summary}"`
     : `New comment added on this ${scopeLabel}.`;
 }
 
-/** Builds the subscriber notification message for a "Make changes" request. */
-function buildChangeRequestNotificationMessage(
-  content: string,
-  projectId: Id<"projects"> | undefined,
-): string {
-  const scopeLabel = projectId ? "project task" : "quick task";
-  const summary = summariseCommentContent(content);
-  return summary
-    ? `Changes requested on this ${scopeLabel}: "${summary}"`
-    : `Changes requested on this ${scopeLabel}.`;
+async function notifyCommentMentions(
+  ctx: MutationCtx,
+  args: {
+    task: Doc<"agentTasks">;
+    commentId: Id<"taskComments">;
+    content: string;
+    authorName: string;
+    skip: Set<string>;
+  },
+): Promise<void> {
+  const { task } = args;
+  for (const mentionedUserId of await teamMentionRecipients(
+    ctx,
+    args.content,
+    task.repoId,
+    args.skip,
+  )) {
+    await createNotification(ctx, {
+      userId: mentionedUserId,
+      type: "mention",
+      title: `${args.authorName} mentioned you in a comment`,
+      repoId: task.repoId,
+      projectId: task.projectId,
+      taskId: task._id,
+      commentId: args.commentId,
+      message: commentNotificationMessage(false, task.projectId, args.content),
+      urgency: "normal",
+    });
+    args.skip.add(mentionedUserId);
+    await ensureSubscribed(ctx, task._id, mentionedUserId);
+  }
 }
 
 /** Lists all comments for a task, sorted oldest first. */
@@ -61,7 +87,7 @@ export const listByTask = authQuery({
     const comments = await ctx.db
       .query("taskComments")
       .withIndex("by_task", (q) => q.eq("taskId", args.taskId))
-      .collect();
+      .take(LIST_LIMIT);
     return comments.sort((a, b) => a.createdAt - b.createdAt);
   },
 });
@@ -72,8 +98,6 @@ export const create = authMutation({
     taskId: v.id("agentTasks"),
     content: v.string(),
     parentId: v.optional(v.id("taskComments")),
-    // Set when the comment is submitted via "Make changes" (re-runs Eva). The
-    // subscriber broadcast then reads as a change request, not a plain comment.
     requestsChanges: v.optional(v.boolean()),
   },
   returns: v.id("taskComments"),
@@ -82,6 +106,7 @@ export const create = authMutation({
     if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId))) {
       throw new Error("Task not found");
     }
+    await assertTaskNotArchived(ctx.db, task);
 
     const parent = args.parentId ? await ctx.db.get(args.parentId) : null;
     if (args.parentId && (!parent || parent.taskId !== args.taskId)) {
@@ -96,25 +121,22 @@ export const create = authMutation({
       createdAt: Date.now(),
     });
 
-    // A "Make changes" submission parks itself on the task as the pending
-    // change-request comment. The next run created for this task (Build Project
-    // for project tasks, immediate startExecution for quick tasks) copies it
-    // onto the run's `triggeringCommentId`, so the timeline labels that run
-    // "made changes" rather than a bare "success".
     if (args.requestsChanges) {
       await ctx.db.patch(args.taskId, {
         pendingChangeRequestCommentId: commentId,
       });
     }
 
-    // Clear the stored draft for this comment surface now that it has been submitted.
     await deleteDraftForTarget(ctx.db, ctx.userId, args.taskId, args.parentId);
 
     const notifiedUserIds = new Set<string>([ctx.userId]);
-    const author = await ctx.db.get(ctx.userId);
-    const authorName = author?.fullName?.trim() || "Someone";
+    const authorName = await authorDisplayName(ctx, ctx.userId);
+    const commentMessage = commentNotificationMessage(
+      false,
+      task.projectId,
+      args.content,
+    );
 
-    // Commenting subscribes you to the task (sticky opt-out respected).
     await ensureSubscribed(ctx, args.taskId, ctx.userId);
 
     if (
@@ -130,60 +152,31 @@ export const create = authMutation({
         projectId: task.projectId,
         taskId: args.taskId,
         commentId,
-        message: buildCommentNotificationMessage(args.content, task.projectId),
+        message: commentMessage,
       });
       notifiedUserIds.add(parent.authorId);
       await ensureSubscribed(ctx, args.taskId, parent.authorId);
     }
 
-    const mentionedUserIds = extractMentionedUserIds(ctx, args.content);
-    if (mentionedUserIds.length > 0) {
-      const repo = task.repoId ? await ctx.db.get(task.repoId) : null;
-      const teamId = repo?.teamId;
-      const mentionTitle = `${authorName} mentioned you in a comment`;
-      const mentionMessage = buildCommentNotificationMessage(
-        args.content,
-        task.projectId,
-      );
-      for (const mentionedUserId of mentionedUserIds) {
-        if (notifiedUserIds.has(mentionedUserId)) continue;
-        if (teamId) {
-          const membership = await ctx.db
-            .query("teamMembers")
-            .withIndex("by_team_and_user", (q) =>
-              q.eq("teamId", teamId).eq("userId", mentionedUserId),
-            )
-            .first();
-          if (!membership) continue;
-        }
-        await createNotification(ctx, {
-          userId: mentionedUserId,
-          type: "mention",
-          title: mentionTitle,
-          repoId: task.repoId,
-          projectId: task.projectId,
-          taskId: args.taskId,
-          commentId,
-          message: mentionMessage,
-        });
-        notifiedUserIds.add(mentionedUserId);
-        await ensureSubscribed(ctx, args.taskId, mentionedUserId);
-      }
-    }
+    await notifyCommentMentions(ctx, {
+      task,
+      commentId,
+      content: args.content,
+      authorName,
+      skip: notifiedUserIds,
+    });
 
-    // Broadcast to the rest of the subscriber set (creator, assignee, followers).
-    // Mention/reply recipients are already in notifiedUserIds, so they keep their
-    // higher-signal notification instead of a duplicate broadcast. A "Make
-    // changes" submission reads as a change request rather than a new comment.
     await notifySubscribers(ctx, {
       taskId: args.taskId,
       type: args.requestsChanges ? "changes_requested" : "comment_added",
       title: args.requestsChanges
         ? `${authorName} requested changes on "${task.title}"`
         : `New comment on "${task.title}"`,
-      message: args.requestsChanges
-        ? buildChangeRequestNotificationMessage(args.content, task.projectId)
-        : buildCommentNotificationMessage(args.content, task.projectId),
+      message: commentNotificationMessage(
+        args.requestsChanges,
+        task.projectId,
+        args.content,
+      ),
       repoId: task.repoId,
       projectId: task.projectId,
       commentId,
@@ -195,7 +188,10 @@ export const create = authMutation({
   },
 });
 
-/** Updates a task comment. Only the original author may edit. */
+/**
+ * Updates a task comment. Only the original author may edit. People the edit
+ * newly `@`-mentions are notified; those the comment already named are not.
+ */
 export const update = authMutation({
   args: {
     id: v.id("taskComments"),
@@ -217,7 +213,18 @@ export const update = authMutation({
     if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId))) {
       throw new Error("Comment not found");
     }
+    await assertTaskNotArchived(ctx.db, task);
     await ctx.db.patch(args.id, { content: args.content });
+    await notifyCommentMentions(ctx, {
+      task,
+      commentId: args.id,
+      content: args.content,
+      authorName: await authorDisplayName(ctx, ctx.userId),
+      skip: new Set([
+        ctx.userId,
+        ...extractMentionedUserIds(ctx, comment.content),
+      ]),
+    });
     return null;
   },
 });
@@ -241,6 +248,7 @@ export const remove = authMutation({
     if (comment.deletedAt !== undefined) {
       throw new Error("Comment already deleted");
     }
+    await assertTaskNotArchived(ctx.db, task);
     await ctx.db.patch(args.id, {
       deletedAt: Date.now(),
       content: DELETED_COMMENT_PLACEHOLDER,
