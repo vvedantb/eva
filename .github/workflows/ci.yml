@@ -45,8 +45,9 @@ jobs:
       # 8-core runner 2 and 4 both ran the Checks step in 25 s while all-at-once
       # took 30 s: the heavy commands (tsrs, oxlint, bun test) are each
       # multi-threaded, so too many at once contend for cores. 2 is the lowest
-      # peak load, so it fits 4 vCPUs best. Run ids: PR body. Under Bun the tests
-      # take seconds, so typecheck and build are now the long lines.
+      # peak load, so it fits 4 vCPUs best. Run ids: PR body. The long lines are
+      # lint, typecheck and the backend tests, at 10-15 s each. There is no web
+      # build: Vercel preview builds catch bundling errors.
       parallel: true
       max_parallel: 2
       # Hard cap for pull requests: the job fails when setup plus Checks takes
@@ -68,7 +69,6 @@ jobs:
         # so the convex project resolves without it.
         pnpm typecheck
         pnpm lint
-        pnpm build
         # Each package's arguments are the paths its tests reach but Bun's
         # --changed cannot see: workspace packages, and for the backend the
         # convex/ functions that convex-test loads through a runtime file scan.
