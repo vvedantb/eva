@@ -24,7 +24,8 @@ import { AssistantMessage } from "@/chat/AssistantMessage";
 import { UserMessageText } from "@/chat/MentionChip";
 import { MessageFooter } from "@/chat/MessageFooter";
 import { AveReply } from "@/chat/TeammateTurn";
-import { BotTypingText } from "@/chat/TypingIndicator";
+import { TypingBubble } from "@/chat/TypingIndicator";
+import { chatTypers } from "@eva/shared/typingPresence";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { RoutedQuestionDock } from "@/routed/RoutedQuestionDock";
 import { formatDuration } from "@eva/shared/duration";
@@ -65,9 +66,7 @@ export default function AveScreen() {
           ListHeaderComponent={
             chat.isExecuting && chat.liveReplyId === undefined ? (
               <View className={`pt-3 ${INSET}`}>
-                <AveReply>
-                  <BotTypingText name={BUBBLE_CHAT_NAME.ave} />
-                </AveReply>
+                <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.ave)} />
               </View>
             ) : undefined
           }
@@ -129,19 +128,17 @@ function AveRow({ message, live }: { message: AveMessage; live: boolean }) {
           <MessageContent bubble="tint">
             <UserMessageText content={message.content} />
           </MessageContent>
+        ) : live ? (
+          <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.ave)} />
         ) : (
           <AveReply>
-            {live ? (
-              <BotTypingText name={BUBBLE_CHAT_NAME.ave} />
-            ) : (
-              <AssistantMessage
-                messageId={message._id}
-                content={message.content}
-                activityLog={message.activityLog}
-                duration={message.finishedAt ? formatDuration(message.timestamp, message.finishedAt) : undefined}
-                hideTrace
-              />
-            )}
+            <AssistantMessage
+              messageId={message._id}
+              content={message.content}
+              activityLog={message.activityLog}
+              duration={message.finishedAt ? formatDuration(message.timestamp, message.finishedAt) : undefined}
+              hideTrace
+            />
           </AveReply>
         )}
         {message.content.trim() !== "" ? (

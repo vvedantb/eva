@@ -1,5 +1,6 @@
 import { api } from "@eva/backend";
-import { splitStepsAtQuestions, stripErrorPrefix } from "@eva/shared";
+import { BUBBLE_CHAT_NAME, splitStepsAtQuestions, stripErrorPrefix } from "@eva/shared";
+import { chatTypers, liveTurnShowsTypingBubble } from "@eva/shared/typingPresence";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { parseActivityLog, type ActivityLogStep } from "@eva/shared/activityTrace";
 import {
@@ -67,6 +68,7 @@ import { textColor, useScheme } from "@/ui/theme";
 import { ChatUiPanelTabs } from "./cards/ChatUiPanelTabs";
 import { AgentMedia } from "./media/AgentMedia";
 import { StepDetail } from "./StepDetail";
+import { TypingBubble } from "./TypingIndicator";
 
 const STEP_ICONS: Record<Exclude<ActivityLogStep["type"], "status">, ComponentType<IconProps>> = {
   read: IconFileSearch,
@@ -459,6 +461,9 @@ function StoppedLine() {
 export function LiveAssistantMessage({ streamingEntityId, messageId }: { streamingEntityId: string; messageId: string }) {
   const streaming = useQuery(api.streaming.get, { entityId: streamingEntityId });
   const activity = useDeferredValue(streaming?.currentActivity);
+  if (liveTurnShowsTypingBubble({ bubbleChat: false, activity, text: streaming?.currentContent })) {
+    return <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />;
+  }
   return (
     <AssistantMessage messageId={messageId} content={streaming?.currentContent ?? ""} activityLog={activity} live />
   );

@@ -34,7 +34,7 @@ import {
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { turnCheckpoint } from "@eva/shared/turnCheckpoint";
-import { chatTypingRoom } from "@eva/shared/typingPresence";
+import { chatTypers, chatTypingRoom } from "@eva/shared/typingPresence";
 import { isUsageLimitFailure } from "@eva/shared/usageLimitRecovery";
 import { messageLinkHref } from "@eva/shared/messageLink";
 import { showsProjectTaskPrompt } from "@eva/shared/projectView";
@@ -109,7 +109,7 @@ import { useSkillSuggestions } from "@/chat/useSkillSuggestions";
 import { toReviewComment, usePendingLineComments } from "@/diff/prDiffStore";
 import { useAttachments } from "@/chat/useAttachments";
 import { type Chat, useChatModelPick } from "@/chat/useChatModelPick";
-import { BotTypingText, TypingIndicator } from "@/chat/TypingIndicator";
+import { TypingBubble } from "@/chat/TypingIndicator";
 import { ThreadTurnStatus } from "@/chat/ThreadTurnStatus";
 import { useDraftSync } from "@/chat/useDraftSync";
 import { useTypingPresence } from "@/chat/useTypingPresence";
@@ -737,7 +737,7 @@ function ChatDock({
       ) : null}
       {panels}
       <View className="pl-3">
-        <TypingIndicator users={typing.typingUsers} />
+        <TypingBubble typers={typing.typingUsers} />
       </View>
       <ComposerSuggestions
         onPaste={() => void attachments.paste()}
@@ -891,7 +891,7 @@ function ChatMessageRow({
     </>
   );
   const replyBody = isUser ? null : live && evaBubble ? (
-    <BotTypingText name={BUBBLE_CHAT_NAME.coordinator} />
+    <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />
   ) : live ? (
     <LiveAssistantMessage streamingEntityId={live} messageId={message._id} />
   ) : (
