@@ -1,3 +1,10 @@
+/** Who sent a message no person typed (stored as `systemSender`). */
+export type SystemSender =
+  | { kind: "ave" }
+  | { kind: "agent"; name: string }
+  | { kind: "prCheck" }
+  | { kind: "automation"; name: string };
+
 /** The fields of a chat message that say who sent it. */
 export type ChatUserAttribution<TUserId extends string = string> = {
   role: string;
@@ -7,6 +14,7 @@ export type ChatUserAttribution<TUserId extends string = string> = {
   coordinatorLink?: { direction: string };
   /** Sent by an agent or Eva through MCP, not typed into this chat. */
   sentViaOrchestrator?: boolean;
+  systemSender?: SystemSender;
   /** Manager Ave's wake-up about a child agent. */
   orchestratorNotification?: boolean;
 };
@@ -27,8 +35,13 @@ export function isSystemSentMessage(message: ChatUserAttribution): boolean {
 
 /** The line a system-sent message shows when no coordinator link names it. */
 export function systemMessageLabel(
-  message: Pick<ChatUserAttribution, "orchestratorNotification">,
+  message: Pick<ChatUserAttribution, "orchestratorNotification" | "systemSender">,
 ): string {
+  const sender = message.systemSender;
+  if (sender?.kind === "ave") return `Message from ${BUBBLE_CHAT_NAME.ave}`;
+  if (sender?.kind === "agent") return `Message from ${sender.name}`;
+  if (sender?.kind === "prCheck") return "PR check update";
+  if (sender?.kind === "automation") return `Automation: ${sender.name}`;
   return message.orchestratorNotification === true
     ? "Agent update"
     : "Message via MCP";
