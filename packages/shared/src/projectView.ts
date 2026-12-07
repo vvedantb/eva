@@ -288,17 +288,13 @@ export function projectTaskPromptAction(
 /** What `projectTaskSummaryLine` reads of an `agentTasks.listByProject` row. */
 export interface SummarizableProjectTaskRow {
   numId?: number;
+  taskNumber?: number;
   status: Doc<"agentTasks">["status"];
   phaseLabel?: string;
   prUrl?: string;
   prState?: Doc<"agentTasks">["prState"];
   mergedIntoTaskId?: string;
   archivedAt?: number;
-  repoPrs?: ReadonlyArray<{
-    prUrl: string;
-    prState: NonNullable<Doc<"agentTasks">["prState"]>;
-    repoName: string;
-  }>;
 }
 
 /** "#9003" from a GitHub PR URL, else the URL's last path part. */
@@ -325,6 +321,11 @@ function projectTaskReason(
         ? "Run failed, Eva will retry"
         : PROJECT_TASK_DISPLAY_STATUS_LABELS.working;
     case "idle":
+      if (view.stage === "in_review") {
+        if (row.prState === "draft") return "Draft PR";
+        if (row.prState === "merged") return "PR merged";
+        return WITH_COORDINATOR_LABEL;
+      }
       return view.withCoordinator === true
         ? WITH_COORDINATOR_LABEL
         : "Waiting for a free slot";
@@ -343,14 +344,15 @@ function projectTaskReason(
   if (view.needsYou === "review" && row.prUrl !== undefined) {
     return `${NEEDS_YOU_LABELS.review} PR ${prShortLabel(row.prUrl)}`;
   }
-  if (view.needsYou !== undefined) return NEEDS_YOU_LABELS[view.needsYou];
-  return facts.failed ? "Run failed" : WAITING_FOR_COORDINATOR_LABEL;
+  return view.needsYou !== undefined
+    ? NEEDS_YOU_LABELS[view.needsYou]
+    : PROJECT_TASK_DISPLAY_STATUS_LABELS.blocked;
 }
 
 /**
  * A project task row's second line, one plain sentence for web and phone:
- * "#904 · Needs you: review PR #9003 · api · Phase 2 · 1 report". The task
- * number, the one reason for its display status (a Needs you task's reason
+ * "#12 · #904 · Needs you: review PR #9003 · api · Phase 2 · 1 report". The
+ * project task number, the task's own number, the one reason for its display status (a Needs you task's reason
  * or open question, Idle's wait or "With Eva", Archived's end), the repo when it is not the project's (`otherRepoLabel`), the phase,
  * and the open report count.
  */
@@ -367,6 +369,7 @@ export function projectTaskSummaryLine(
 ): string {
   const reports = extra.notes?.reports.length ?? 0;
   return [
+    row.taskNumber !== undefined ? `#${row.taskNumber}` : undefined,
     row.numId !== undefined ? `#${row.numId}` : undefined,
     extra.open === true ? "Open" : undefined,
     projectTaskReason(row, view, {
@@ -386,25 +389,30 @@ export function projectTaskSummaryLine(
 }
 
 /**
- * The tasks that have a PR: the task list's Pull requests group, in list
- * order. A multi-repo task is one entry per repo's PR, labelled with its
- * repo (`repoName`); a single-repo task is one entry, as before.
+ * One PR of a project's task (`pullRequests.listForProject`): the task list's
+ * Pull requests group shows one row per PR, so a reused task's PRs each get
+ * their own row.
  */
-export function projectTaskPullRequests<
-  Row extends SummarizableProjectTaskRow & { locked?: boolean },
->(rows: readonly Row[]): Array<Row & { prUrl: string; repoName?: string }> {
-  return rows.flatMap((row) => {
-    if (row.locked === true) return [];
-    if (row.repoPrs !== undefined && row.repoPrs.length > 0) {
-      return row.repoPrs.map((pr) => ({
-        ...row,
-        prUrl: pr.prUrl,
-        prState: pr.prState,
-        repoName: pr.repoName,
-      }));
-    }
-    return row.prUrl !== undefined ? [{ ...row, prUrl: row.prUrl }] : [];
-  });
+export interface ProjectPullRequest {
+  prUrl: string;
+  title?: string;
+  state: PrState;
+  repoName?: string;
+  taskTitle: string;
+  taskNumId?: number;
+  createdAt: number;
+}
+
+/** The Pull requests group's rows: every task's PRs, newest first. */
+export function projectPullRequestsNewestFirst<Row extends ProjectPullRequest>(
+  rows: readonly Row[],
+): Row[] {
+  return [...rows].sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** A Pull requests row's title: the PR's own title, else its task's. */
+export function projectPullRequestTitle(pr: ProjectPullRequest): string {
+  return pr.title || pr.taskTitle;
 }
 
 /**
@@ -520,16 +528,14 @@ export function projectTaskFacts<
 
 /**
  * A Pull requests row's second line: "#9003 · Open · via #904", with the
- * repo for a multi-repo task's PR ("#12 · Open · api · via #904").
+ * repo for a PR outside the project's repo ("#12 · Open · api · via #904").
  */
-export function projectTaskPrLine(
-  row: SummarizableProjectTaskRow & { prUrl: string; repoName?: string },
-): string {
+export function projectPullRequestLine(pr: ProjectPullRequest): string {
   return [
-    prShortLabel(row.prUrl),
-    prStateLabel(row.prState),
-    row.repoName || undefined,
-    row.numId !== undefined ? `via #${row.numId}` : undefined,
+    prShortLabel(pr.prUrl),
+    prStateLabel(pr.state),
+    pr.repoName || undefined,
+    pr.taskNumId !== undefined ? `via #${pr.taskNumId}` : undefined,
   ]
     .filter((part) => part !== undefined)
     .join(" · ");
