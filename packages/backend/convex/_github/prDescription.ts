@@ -40,11 +40,7 @@ const PR_DESCRIPTION_MODEL = "sonnet";
 const PROMPT_PATH = "/tmp/eva-pr-description-prompt.txt";
 const EXEC_TIMEOUT_SECONDS = 240;
 
-/**
- * The PR body's own sections (Task, Change Requests) without Eva's generated
- * blocks or footer. A session body is only the footer, so this is empty there.
- */
-function prBodyIntent(body: string): string {
+function prBodySectionsWithoutEvaBlocksOrFooter(body: string): string {
   const sections = stripMergeRisk(stripPrDescription(body));
   const footerAt = findFooterStart(sections);
   return (footerAt === -1 ? sections : sections.slice(0, footerAt)).trim();
@@ -119,7 +115,7 @@ export const generatePrDescription = internalAction({
 
       const prompt = buildPrDescriptionPrompt({
         prTitle: pr.title,
-        context: [prBodyIntent(pr.body ?? ""), chatIntent]
+        context: [prBodySectionsWithoutEvaBlocksOrFooter(pr.body ?? ""), chatIntent]
           .filter((part) => part.length > 0)
           .join("\n\n"),
         diffText: diff.diffText,

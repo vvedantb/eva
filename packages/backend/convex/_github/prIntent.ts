@@ -34,11 +34,7 @@ function clip(text: string): string {
     : `${trimmed.slice(0, MESSAGE_CHARS - 1)}…`;
 }
 
-/**
- * The first request plus the newest requests that fit the budget, oldest first.
- * The first message usually states the task; the newest carry the corrections.
- */
-function pickRequests(
+function firstAndNewestRequestsInBudget(
   first: Doc<"messages"> | null,
   newestFirst: Doc<"messages">[],
 ): string[] {
@@ -86,7 +82,7 @@ export async function buildPrIntent(
     userMessages("desc", RECENT_USER_MESSAGES),
     chatLogDigestMarkdown(ctx, owner),
   ]);
-  const requests = pickRequests(
+  const requests = firstAndNewestRequestsInBudget(
     oldest.find(isUserWritten) ?? null,
     newest.filter(isUserWritten),
   );
