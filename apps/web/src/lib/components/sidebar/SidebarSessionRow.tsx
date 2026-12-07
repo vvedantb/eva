@@ -172,6 +172,7 @@ export function SidebarSessionRow<T extends SessionItem>({
                 ? () => onArchiveRequest(session)
                 : undefined
             }
+            addToProjectRepoId={isArchivedList ? undefined : session.repoId}
           />
         </ContextMenuContent>
       </ContextMenu>

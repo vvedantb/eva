@@ -27,11 +27,17 @@ import {
   IconGitBranch,
   IconGitFork,
   IconLink,
+  IconFolder,
+  IconFolderPlus,
   IconLinkOff,
   IconPencil,
   IconSparkles,
 } from "@tabler/icons-react";
-import { useAction } from "convex/react";
+import { useAction, useMutation } from "convex/react";
+import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useNavigate } from "@tanstack/react-router";
+import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
+import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { withMutationToast } from "@/lib/utils/mutationToast";
@@ -72,6 +78,8 @@ interface SessionMenuItemsProps {
   onUnarchive?: () => Promise<void>;
   onRemoveFromGroup?: () => void;
   onRecapRequest?: () => void;
+  /** The session's repo: shows "Add to project" with that repo's projects. */
+  addToProjectRepoId?: Id<"githubRepos">;
 }
 
 /**
@@ -93,6 +101,7 @@ export function SessionMenuItems({
   onUnarchive,
   onRemoveFromGroup,
   onRecapRequest,
+  addToProjectRepoId,
 }: SessionMenuItemsProps) {
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
   const Separator =
@@ -245,6 +254,25 @@ export function SessionMenuItems({
           <ConfirmSkipHint />
         </Item>
       ) : null}
+      {addToProjectRepoId ? (
+        <>
+          <Separator />
+          <Sub>
+            <SubTrigger>
+              <IconFolderPlus size={iconSize} />
+              Add to project
+            </SubTrigger>
+            <SubContent>
+              <AddToProjectItems
+                Item={Item}
+                iconSize={iconSize}
+                sessionId={session._id}
+                repoId={addToProjectRepoId}
+              />
+            </SubContent>
+          </Sub>
+        </>
+      ) : null}
       {onRemoveFromGroup ? (
         <>
           <Separator />
@@ -281,6 +309,63 @@ export function SessionMenuItems({
           </Item>
         </>
       ) : null}
+    </>
+  );
+}
+
+/**
+ * The repo's live projects, one item each. Picking one makes the session a
+ * task of that project (`sessions.addToProject`) and opens its task tab.
+ * Mounted only while the submenu is open, so the list loads on demand.
+ */
+function AddToProjectItems({
+  Item,
+  iconSize,
+  sessionId,
+  repoId,
+}: {
+  Item: typeof ContextMenuItem | typeof DropdownMenuItem;
+  iconSize: number;
+  sessionId: Id<"sessions">;
+  repoId: Id<"githubRepos">;
+}) {
+  const projects = useQuery(api.projects.list, { repoId });
+  const addToProject = useMutation(api.sessions.addToProject);
+  const navigate = useNavigate();
+  if (projects === undefined) {
+    return <Item disabled>Loading projects…</Item>;
+  }
+  if (projects.length === 0) {
+    return <Item disabled>No projects in this app</Item>;
+  }
+  return (
+    <>
+      {projects.map((project) => (
+        <Item
+          key={project._id}
+          onSelect={() => {
+            const toastId = "session-add-to-project";
+            toast.loading("Adding to project…", { id: toastId });
+            addToProject({ sessionId, projectId: project._id }).then(
+              ({ href }) => {
+                toast.success(`Added to ${project.title}`, { id: toastId });
+                if (href && isInternalAppHref(href)) {
+                  void navigate(hrefToNavigateOptions(href));
+                }
+              },
+              (error) => {
+                toast.error(
+                  convexErrorMessage(error, "Couldn't add the session"),
+                  { id: toastId },
+                );
+              },
+            );
+          }}
+        >
+          <IconFolder size={iconSize} />
+          {project.title}
+        </Item>
+      ))}
     </>
   );
 }

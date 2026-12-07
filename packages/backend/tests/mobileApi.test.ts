@@ -883,11 +883,13 @@ describe("mobile api", () => {
     expect(sessionMenuActions({ archived: false, simpleView: false, ...pr })).toEqual([
       ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
       ["openPr", "sendForReview"],
+      ["addToProject"],
       ["archive"],
     ]);
     expect(sessionMenuActions({ archived: false, simpleView: false, ...pr, prState: "open", hasUnpushedWork: true })).toEqual([
       ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
       ["commitPush", "openPr"],
+      ["addToProject"],
       ["archive"],
     ]);
     expect(sessionMenuActions({ archived: true, simpleView: false, ...pr })).toEqual([
@@ -897,6 +899,7 @@ describe("mobile api", () => {
     ]);
     expect(sessionMenuActions({ archived: false, simpleView: true, ...pr })).toEqual([
       ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink"],
+      ["addToProject"],
       ["archive"],
     ]);
     expect(sessionMenuActions({ archived: true, simpleView: true, inGroup: true })).toEqual([

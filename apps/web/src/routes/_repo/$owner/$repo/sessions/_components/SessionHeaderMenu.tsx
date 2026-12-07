@@ -92,6 +92,7 @@ export function SessionHeaderMenu({
               });
             }}
             onSendForReview={onOpenReviewModal}
+            addToProjectRepoId={isArchived ? undefined : session.repoId}
             onArchiveRequest={
               isArchived || pathSegment === null
                 ? undefined

@@ -43,6 +43,8 @@ export {
 
 export { stopWorkSandbox } from "./_sessions/stop";
 
+export { addToProject, ownerPageHref } from "./_sessions/addToProject";
+
 export {
   addToGroup,
   renameGroup,

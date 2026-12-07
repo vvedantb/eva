@@ -18,7 +18,11 @@ import { reconcileSessionArchiveState } from "./prArchive";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
-import { findEntitySession, isStandaloneSession } from "./owner";
+import {
+  findEntitySession,
+  isStandaloneSession,
+  sessionOwnerTaskId,
+} from "./owner";
 
 /** Retrieves a session by ID for internal use (no auth check). */
 export const getInternal = internalQuery({
@@ -96,14 +100,20 @@ export const recordSessionPr = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    // A session added to a project mid-flight: its primary PR is the task's.
+    const session = await ctx.db.get(args.sessionId);
+    const ownerTaskId = session ? sessionOwnerTaskId(session) : undefined;
     await recordPullRequest(ctx, {
-      owner: {
-        kind: "session",
-        sessionId: args.sessionId,
-        ...(args.sessionRepoId !== undefined
-          ? { sessionRepoId: args.sessionRepoId }
-          : {}),
-      },
+      owner:
+        ownerTaskId !== undefined && args.sessionRepoId === undefined
+          ? { kind: "task", taskId: ownerTaskId }
+          : {
+              kind: "session",
+              sessionId: args.sessionId,
+              ...(args.sessionRepoId !== undefined
+                ? { sessionRepoId: args.sessionRepoId }
+                : {}),
+            },
       repoId: args.repoId,
       prUrl: args.prUrl,
       state: args.prState,

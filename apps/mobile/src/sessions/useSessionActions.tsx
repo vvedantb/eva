@@ -7,6 +7,8 @@ import {
   IconClipboard,
   IconCloudUpload,
   IconEye,
+  IconFolder,
+  IconFolderPlus,
   IconGitBranch,
   IconGitFork,
   IconGitPullRequest,
@@ -81,6 +83,7 @@ export const SESSION_ACTION_ITEMS: Record<
   sendForReview: { label: "Send for Review", icon: IconEye },
   commitPush: { label: "Commit & push", icon: IconCloudUpload },
   removeFromGroup: { label: "Remove from group", icon: IconLinkOff },
+  addToProject: { label: "Add to project", icon: IconFolderPlus },
   unarchive: { label: "Unarchive", icon: IconArchiveOff },
   archive: { label: "Archive", icon: IconArchive, warning: true },
 };
@@ -122,6 +125,10 @@ export function useSessionActions({
   const [isRenaming, setIsRenaming] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<SessionActionTarget | null>(null);
   const [reviewTarget, setReviewTarget] = useState<SessionActionTarget | null>(null);
+  const [projectTarget, setProjectTarget] = useState<SessionActionTarget | null>(null);
+  const addToProject = useMutation(api.sessions.addToProject);
+  const projectRepoId = projectTarget?.repoId;
+  const projectsForTarget = useQuery(api.projects.list, projectRepoId ? { repoId: projectRepoId } : "skip");
   const createSessionPr = useAction(api.github.createSessionPr);
   const commitAndPush = useAction(api.sandbox.commitAndPushSandbox);
   const prOwnerSessionId = sheetTarget?.sessionId ?? sessionId;
@@ -210,6 +217,9 @@ export function useSessionActions({
           () => toast.error("Couldn't push the branch", { id: "session-commit-push" }),
         );
         return;
+      case "addToProject":
+        setProjectTarget(target);
+        return;
       case "removeFromGroup":
         removeFromGroup({ sessionId: target.sessionId }).then(
           () => toast.success("Removed from group", { id: "session-group-remove" }),
@@ -293,6 +303,40 @@ export function useSessionActions({
               </Fragment>
             ))
           : null}
+      </MenuSheet>
+      <MenuSheet
+        open={projectTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setProjectTarget(null);
+        }}
+        title="Add to project"
+      >
+        {projectsForTarget === undefined ? (
+          <SheetRow icon={IconFolder} title="Loading projects…" disabled />
+        ) : projectsForTarget.length === 0 ? (
+          <SheetRow icon={IconFolder} title="No projects in this app" disabled />
+        ) : (
+          projectsForTarget.map((project) => (
+            <SheetRow
+              key={project._id}
+              icon={IconFolder}
+              title={project.title}
+              onPress={() => {
+                const target = projectTarget;
+                setProjectTarget(null);
+                if (!target) return;
+                toast.loading("Adding to project…", { id: "session-add-to-project" });
+                addToProject({ sessionId: target.sessionId, projectId: project._id }).then(
+                  ({ taskId }) => {
+                    toast.success(`Added to ${project.title}`, { id: "session-add-to-project" });
+                    router.push({ pathname: "/chat/[target]", params: { target: taskId } });
+                  },
+                  () => toast.error("Couldn't add the session", { id: "session-add-to-project" }),
+                );
+              }}
+            />
+          ))
+        )}
       </MenuSheet>
       <MenuSheet
         open={groupSheetTarget !== null}

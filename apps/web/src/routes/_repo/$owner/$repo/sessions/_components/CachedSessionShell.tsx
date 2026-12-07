@@ -1,5 +1,11 @@
 import { useDeferredValue, useEffect, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Navigate, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "convex-helpers/react/cache/hooks";
+import { api, type Id } from "@eva/backend";
+import { Spinner } from "@vvedantb/ui";
+import { isInternalAppHref } from "@eva/shared/safeUrl";
+import { EntityNotFound } from "@/lib/components/EntityNotFound";
+import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 import { RepoProvider, RepoGate, useRepo } from "@/lib/contexts/RepoContext";
 import { EntityNumIdGate } from "@/lib/components/EntityNumIdGate";
 import { useSessionByNumId } from "@/lib/useResolveByNumId";
@@ -126,17 +132,51 @@ function CachedSessionShellInner({
         entityLabel="session"
         backTo={`${basePath}/sessions`}
       >
-        {(sessionDoc) => (
-          <SessionDetailClient
-            sessionId={sessionDoc._id}
-            activeSandboxTab={sandboxTab}
-            onSandboxTabChange={onSandboxTabChange}
-            onOpenFile={openFile}
-            onViewDiff={simpleView ? undefined : openDiffs}
-            isRouteActive={isTreeActive}
-          />
-        )}
+        {(sessionDoc) =>
+          sessionDoc.owner.kind === "standalone" ? (
+            <SessionDetailClient
+              sessionId={sessionDoc._id}
+              activeSandboxTab={sandboxTab}
+              onSandboxTabChange={onSandboxTabChange}
+              onOpenFile={openFile}
+              onViewDiff={simpleView ? undefined : openDiffs}
+              isRouteActive={isTreeActive}
+            />
+          ) : (
+            <OwnedSessionRedirect
+              sessionId={sessionDoc._id}
+              active={isActiveRoute}
+            />
+          )
+        }
       </EntityNumIdGate>
     </>
   );
+}
+
+/**
+ * A session that belongs to a task or project (one added to a project, or an
+ * old link to a task's session) opens where its work lives now.
+ */
+function OwnedSessionRedirect({
+  sessionId,
+  active,
+}: {
+  sessionId: Id<"sessions">;
+  active: boolean;
+}) {
+  const href = useQuery(api.sessions.ownerPageHref, { sessionId });
+  // A hidden cached shell must not navigate: only the live route may.
+  if (!active) return null;
+  if (href === undefined) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Spinner size="lg" />
+      </div>
+    );
+  }
+  if (href === null || !isInternalAppHref(href)) {
+    return <EntityNotFound entityLabel="session" />;
+  }
+  return <Navigate {...hrefToNavigateOptions(href)} replace />;
 }

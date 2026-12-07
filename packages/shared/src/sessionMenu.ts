@@ -15,6 +15,7 @@ export type SessionMenuAction =
   | "openPr"
   | "sendForReview"
   | "removeFromGroup"
+  | "addToProject"
   | "unarchive"
   | "archive";
 
@@ -22,8 +23,9 @@ export type SessionMenuAction =
  * The actions in the web order and groups: the menu draws a divider between
  * two groups, as the web `ContextMenuSeparator`s do (the main block, then the
  * git group: Commit & push, the web header button, while there is work to
- * push, Open PR and Send for Review; then Remove from group for a row in a
- * linked-session group, then Unarchive or Archive on its own). An archived
+ * push, Open PR and Send for Review; then Add to project on a live session and
+ * Remove from group for a row in a linked-session group, then Unarchive or
+ * Archive on its own). An archived
  * session drops Rename, Regenerate title and Send for Review and has Unarchive
  * in place of Archive; simple view drops the branch and PR items, as the web
  * does. Fork follows Regenerate title on a live session. The PR submenus are web-only.
@@ -46,7 +48,9 @@ export function sessionMenuActions(session: {
   if (showGit && session.prUrl) pr.push("openPr");
   if (showGit && !session.archived && canSendSessionForReview(session)) pr.push("sendForReview");
   const lastAction = session.archived ? "unarchive" : "archive";
-  const groups: SessionMenuAction[][] = [main, pr, session.inGroup ? ["removeFromGroup"] : [], [lastAction]];
+  const move: SessionMenuAction[] = session.archived ? [] : ["addToProject"];
+  if (session.inGroup) move.push("removeFromGroup");
+  const groups: SessionMenuAction[][] = [main, pr, move, [lastAction]];
   return groups.filter((group) => group.length > 0);
 }
 

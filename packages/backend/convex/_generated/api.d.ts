@@ -348,6 +348,7 @@ import type * as _sessionChats_mutations from "../_sessionChats/mutations.js";
 import type * as _sessionChats_purge from "../_sessionChats/purge.js";
 import type * as _sessionChats_queries from "../_sessionChats/queries.js";
 import type * as _sessionProposals_proposals from "../_sessionProposals/proposals.js";
+import type * as _sessions_addToProject from "../_sessions/addToProject.js";
 import type * as _sessions_archive from "../_sessions/archive.js";
 import type * as _sessions_backgroundAgents from "../_sessions/backgroundAgents.js";
 import type * as _sessions_baseBranch from "../_sessions/baseBranch.js";
@@ -952,6 +953,7 @@ declare const fullApi: ApiFromModules<{
   "_sessionChats/purge": typeof _sessionChats_purge;
   "_sessionChats/queries": typeof _sessionChats_queries;
   "_sessionProposals/proposals": typeof _sessionProposals_proposals;
+  "_sessions/addToProject": typeof _sessions_addToProject;
   "_sessions/archive": typeof _sessions_archive;
   "_sessions/backgroundAgents": typeof _sessions_backgroundAgents;
   "_sessions/baseBranch": typeof _sessions_baseBranch;
