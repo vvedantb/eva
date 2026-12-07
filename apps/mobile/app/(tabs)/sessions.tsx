@@ -2,7 +2,7 @@ import { api, type Id } from "@eva/backend";
 import { filterSessionsStartedBy, perRepoQueryCache, sessionListEntries } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { RailView } from "@eva/shared/railView";
-import { IconPlus, IconSearch, IconTerminal2 } from "@tabler/icons-react-native";
+import { IconPlus, IconTerminal2 } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { PageHeader } from "@vvedantb/native-ui/layout";
 import {
@@ -18,7 +18,7 @@ import { useLargerText } from "@vvedantb/native-ui/theme";
 import { useQueries, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { SectionList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { QuickTasksSection, useQuickTaskRepo } from "@/quickTasks/QuickTasksSection";
@@ -35,7 +35,6 @@ import { SESSION_ACTION_ITEMS, useSessionActions } from "@/sessions/useSessionAc
 import { AppGroupHeader } from "@/ui/AppGroupHeader";
 import { FoldBandHeader, FoldFooter } from "@/ui/FoldHeader";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
-import { SettingsButton } from "@/ui/SettingsButton";
 import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
@@ -49,12 +48,12 @@ const SECTIONS: ReadonlyArray<{ id: string; view: RailView }> = [
 
 /**
  * The Sessions tab is the web Sessions rail: List (sessions across apps) and
- * Board (the quick tasks kanban; Reviews has its own tab). The header
- * options menu picks the view in both views (`SessionListOptionsButton`).
- * The view is `?section=`, set in place (`setParams`, so it adds no
- * history), and saved per device (`lastTabSection`), so a link, a back press
- * or a fresh launch keeps it. The "+" follows the view; the gear opens
- * Settings.
+ * Board (the quick tasks kanban; Reviews has its own tab). One header
+ * button holds the view (List or Board) and that view's options and
+ * filters, in both views. The view is `?section=`, set in place
+ * (`setParams`, so it adds no history), and saved per device
+ * (`lastTabSection`), so a link, a back press or a fresh launch keeps it.
+ * The "+" follows the view. Search and Settings live on other tabs.
  */
 export default function SessionsScreen() {
   const router = useRouter();
@@ -67,32 +66,41 @@ export default function SessionsScreen() {
     lastTabSection.set("sessions", next);
     router.setParams({ section: next });
   };
-  const { openNew: openNewQuickTask } = useQuickTaskRepo();
-  const foreground = EVA_THEME[useScheme()].foreground;
-  const isBoard = view === "board";
 
   return (
     <TabScreen>
-      <PageHeader
-        title="Sessions"
-        action={
-          <View className="flex-row items-center gap-2">
-            <HeaderIconButton label="Search" onPress={() => router.push("/search")}>
-              <IconSearch size={18} color={foreground} />
-            </HeaderIconButton>
-            <SessionListOptionsButton view={view} onViewChange={showView} />
-            <HeaderIconButton
-              label={isBoard ? "New quick task" : "New session"}
-              onPress={isBoard ? openNewQuickTask : () => router.push("/session/new")}
-            >
-              <IconPlus size={18} color={foreground} />
-            </HeaderIconButton>
-            <SettingsButton />
-          </View>
-        }
-      />
-      {isBoard ? <QuickTasksSection /> : <SessionsSection />}
+      {view === "board" ? (
+        <QuickTasksSection header={(options) => <SessionsHeader view="board" options={options} />} onViewChange={showView} />
+      ) : (
+        <>
+          <SessionsHeader view="list" options={<SessionListOptionsButton onViewChange={showView} />} />
+          <SessionsSection />
+        </>
+      )}
     </TabScreen>
+  );
+}
+
+function SessionsHeader({ view, options }: { view: RailView; options: ReactNode }) {
+  const router = useRouter();
+  const { openNew: openNewQuickTask } = useQuickTaskRepo();
+  const foreground = EVA_THEME[useScheme()].foreground;
+  const isBoard = view === "board";
+  return (
+    <PageHeader
+      title="Sessions"
+      action={
+        <View className="flex-row items-center gap-2">
+          {options}
+          <HeaderIconButton
+            label={isBoard ? "New quick task" : "New session"}
+            onPress={isBoard ? openNewQuickTask : () => router.push("/session/new")}
+          >
+            <IconPlus size={18} color={foreground} />
+          </HeaderIconButton>
+        </View>
+      }
+    />
   );
 }
 

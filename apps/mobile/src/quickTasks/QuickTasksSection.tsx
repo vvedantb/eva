@@ -14,24 +14,32 @@ import {
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { usePerAppRows } from "@eva/shared/appFilter";
-import { quickTaskColumnSize, quickTaskCountLabel, useQuickTaskColumns, type QuickTaskPageRow } from "@eva/shared/quickTaskColumns";
+import {
+  quickTaskColumnSize,
+  quickTaskCountLabel,
+  useQuickTaskColumns,
+  type QuickTaskColumns,
+  type QuickTaskPageRow,
+} from "@eva/shared/quickTaskColumns";
+import type { RailView } from "@eva/shared/railView";
 import type { PagedColumn } from "@eva/shared/pagedColumns";
 import { IconChecklist, IconPlayerPlay, IconPlus } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { impactHaptic } from "@vvedantb/native-ui/haptics";
 import { Button, ConfirmDialog, EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
+import { SearchInput } from "@vvedantb/native-ui/search-input";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQueries, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { BackHandler, FlatList, ScrollView, Text, View } from "react-native";
 import { z } from "zod";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearImportSheet } from "@/quickTasks/LinearImportSheet";
-import { ActiveFiltersBar, QuickTaskToolbar } from "@/quickTasks/QuickTaskListOptions";
+import { ActiveFiltersBar, QuickTaskOptionsButton } from "@/quickTasks/QuickTaskListOptions";
 import { QuickTaskBulkBar } from "@/quickTasks/QuickTaskBulk";
 import type { QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { QuickTaskDraftRow, QuickTaskRow } from "@/quickTasks/QuickTaskRow";
@@ -40,7 +48,7 @@ import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { CardGap, FoldFooter } from "@/ui/FoldHeader";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { OptionPill } from "@/quickTasks/OptionChips";
-import { AppSection, appIds, useAppFilter, type App } from "@/ui/AppFilter";
+import { appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
@@ -72,9 +80,10 @@ export function useQuickTaskRepo() {
 /**
  * The web Quick Tasks kanban at phone width, for one app or all (the app
  * filter, as the web; the per-app lists join, on "All apps" each row names
- * its app, and select waits for one app, as the web bulk actions): the app
- * picker, the toolbar (search and the Options sheet: sort and filters, the
- * web `QuickTasksToolbar`) and its "Filtered by" chips, then a chip row of
+ * its app, and select waits for one app, as the web bulk actions). It draws
+ * the Sessions `header` with its options button (`QuickTaskOptionsButton`:
+ * view, app, import, sort and filters), so the button shows while the apps
+ * load too. Below: the search field and its "Filtered by" chips, then a chip row of
  * the shown statuses with counts, in workflow order: one status shows at a
  * time (the pick is saved on the device), with its task rows or "No tasks".
  * To Do starts with the user's own drafts
@@ -88,18 +97,56 @@ export function useQuickTaskRepo() {
  * mode with its bulk bar (`QuickTaskBulkBar`). No archived view, as the web
  * (#1637). Drag between statuses is not here.
  */
-export function QuickTasksSection() {
+export function QuickTasksSection({
+  header,
+  onViewChange,
+}: {
+  header: (options: ReactNode) => ReactNode;
+  onViewChange: (view: RailView) => void;
+}) {
+  const appFilter = useAppFilter();
+  const { repos, apps, selected: oneApp } = appFilter;
+  const [filters, setFilters] = useState<QuickTaskListFilters>(QUICK_TASK_LIST_DEFAULTS);
+  const [importing, setImporting] = useState(false);
+  const columns = useQuickTaskColumns(apps ? appIds(apps) : undefined, filters);
+  const users = useQuery(api.users.listAll, {});
+  const allTags = [...new Set([...TASK_TAGS, ...(columns.tasks ?? []).flatMap((task) => task.tags ?? [])])].sort();
+  const changeFilters = (patch: Partial<QuickTaskListFilters>) => setFilters({ ...filters, ...patch });
+
   return (
-    <AppSection icon={IconChecklist} placeholder={<QuickTaskPlaceholders />}>
-      {(filter) => (
-        <QuickTaskList
-          repos={filter.repos ?? []}
-          repoIds={appIds(filter.apps)}
-          oneApp={filter.selected}
-          appOf={filter.showApp ? filter.appOf : undefined}
-        />
+    <>
+      {header(
+        <QuickTaskOptionsButton
+          filters={filters}
+          onChange={changeFilters}
+          users={users}
+          allTags={allTags}
+          apps={repos && repos.length > 0 ? { repos, selected: oneApp, onChange: appFilter.setValue } : undefined}
+          onImport={oneApp ? () => setImporting(true) : undefined}
+          onViewChange={onViewChange}
+        />,
       )}
-    </AppSection>
+      {oneApp ? <LinearImportSheet open={importing} onOpenChange={setImporting} repoId={oneApp._id} /> : null}
+      {repos === undefined || apps === undefined ? (
+        <QuickTaskPlaceholders />
+      ) : repos.length === 0 ? (
+        <EmptyState icon={IconChecklist} title="No repos" description="Connect a repo on the web. It shows up here." />
+      ) : (
+        <View key={appFilter.value} className="flex-1">
+          <QuickTaskList
+            repos={repos}
+            repoIds={appIds(apps)}
+            oneApp={oneApp}
+            appOf={appFilter.showApp ? appFilter.appOf : undefined}
+            columns={columns}
+            filters={filters}
+            onFiltersChange={changeFilters}
+            users={users}
+            allTags={allTags}
+          />
+        </View>
+      )}
+    </>
   );
 }
 
@@ -108,24 +155,30 @@ function QuickTaskList({
   repoIds,
   oneApp,
   appOf,
+  columns,
+  filters,
+  onFiltersChange: changeFilters,
+  users,
+  allTags,
 }: {
   repos: App[];
   repoIds: Id<"githubRepos">[];
   oneApp: App | undefined;
   appOf?: (repoId: string | undefined) => App | undefined;
+  columns: QuickTaskColumns;
+  filters: QuickTaskListFilters;
+  onFiltersChange: (patch: Partial<QuickTaskListFilters>) => void;
+  users: FunctionReturnType<typeof api.users.listAll> | undefined;
+  allTags: string[];
 }) {
   const { openNew } = useQuickTaskRepo();
-  const [filters, setFilters] = useState<QuickTaskListFilters>(QUICK_TASK_LIST_DEFAULTS);
-  const columns = useQuickTaskColumns(repoIds, filters);
   const tasks = columns.tasks;
   const drafts = usePerAppRows<QuickTaskDraft>(api.agentTasks.listDrafts, "quick-task-drafts", repoIds);
   const draftTaskIds = useDraftCommentTaskIds(repoIds);
-  const users = useQuery(api.users.listAll, {});
   const projects = usePerAppRows<Project>(api.projects.list, "projects", repoIds);
   const currentUserId = useQuery(api.auth.me, {});
   const startExecution = useMutation(api.agentTasks.startExecution);
   const [runAllOpen, setRunAllOpen] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [runningAll, setRunningAll] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<Id<"agentTasks">>>(new Set());
@@ -165,11 +218,9 @@ function QuickTaskList({
     else next.add(id);
     setSelected(next);
   };
-  const changeFilters = (patch: Partial<QuickTaskListFilters>) => setFilters({ ...filters, ...patch });
   const shown = tasks ?? [];
   const liveDrafts = drafts ?? [];
   const shownDrafts = quickTaskTodoDrafts(liveDrafts, filters);
-  const allTags = [...new Set([...TASK_TAGS, ...shown.flatMap((task) => task.tags ?? [])])].sort();
   const pickedStatus = boardStatus.useValue("all");
   const shownStatuses = TASK_STATUSES.filter((status) => filters.statuses.includes(status));
   const columnStatus = shownStatuses.find((status) => status === pickedStatus) ?? shownStatuses[0];
@@ -218,14 +269,16 @@ function QuickTaskList({
 
   return (
     <View className="flex-1">
-      <QuickTaskToolbar
-        filters={filters}
-        onChange={changeFilters}
-        users={users}
-        allTags={allTags}
-        onImport={oneApp ? () => setImporting(true) : undefined}
-      />
-      {oneApp ? <LinearImportSheet open={importing} onOpenChange={setImporting} repoId={oneApp._id} /> : null}
+      <View className="px-4 pb-2">
+        <SearchInput
+          size="md"
+          value={filters.q}
+          onChange={(q) => changeFilters({ q })}
+          label="Search tasks"
+          placeholder="Search tasks..."
+          returnKeyType="search"
+        />
+      </View>
       <ActiveFiltersBar filters={filters} onChange={changeFilters} users={users} />
       <ScrollView
         horizontal

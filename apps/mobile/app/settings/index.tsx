@@ -23,7 +23,7 @@ import { UnreadIcon } from "@/settings/UnreadIcon";
  * dot, Feedback), Email
  * (Notifications), the Push switch in place of the web's desktop pop-ups, and
  * the account. A stack screen, opened by the gear
- * in each root tab header (`SettingsButton`), so it has Back and no tab bar.
+ * in the Inbox tab header (`SettingsButton`), so it has Back and no tab bar.
  */
 export default function SettingsScreen() {
   const router = useRouter();
