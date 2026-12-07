@@ -186,3 +186,18 @@ export const backfillTaskCloseTimes = dataMigrations.define({
     return (await backfilledCloseTimes(ctx, task)) ?? undefined;
   },
 });
+
+/**
+ * Drops `watch.passed` from PR watches: passing checks no longer wake the
+ * agent. Safe to re-run. Run once after the deploy, then remove the field:
+ *
+ *   npx convex run dataMigrations:dropPrWatchPassed --prod
+ */
+export const dropPrWatchPassed = dataMigrations.define({
+  table: "pullRequests",
+  migrateOne: async (_ctx, pr) => {
+    if (pr.watch?.passed === undefined) return;
+    const { passed: _passed, ...watch } = pr.watch;
+    return { watch };
+  },
+});

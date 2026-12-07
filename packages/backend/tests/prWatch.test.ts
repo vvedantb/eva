@@ -98,43 +98,18 @@ describe("evaluatePrWatch", () => {
     ]);
   });
 
-  test("all checks passing is reported once", () => {
+  test("passing checks wake nobody", () => {
     const report = evaluatePrWatch(
-      seen(),
+      seen({ failedChecks: ["build"] }),
       snapshot({ checks: [check("build", "passed"), check("lint", "passed")] }),
     );
-    expect(report.changes).toEqual([
-      { kind: "checks_passed", count: 2, required: false },
-    ]);
-    expect(report.next.passed).toBe(true);
-    expect(
-      evaluatePrWatch(
-        report.next,
-        snapshot({
-          checks: [check("build", "passed"), check("lint", "passed")],
-        }),
-      ).changes,
-    ).toEqual([]);
-  });
-
-  test("only required checks gate 'passed' when some are required", () => {
-    const report = evaluatePrWatch(
-      seen(),
-      snapshot({
-        checks: [
-          check("build", "passed", { required: true }),
-          check("preview", "pending"),
-        ],
-      }),
-    );
-    expect(report.changes).toEqual([
-      { kind: "checks_passed", count: 1, required: true },
-    ]);
+    expect(report.changes).toEqual([]);
+    expect(report.next.failedChecks).toEqual([]);
   });
 
   test("a new head commit starts the check record over", () => {
     const report = evaluatePrWatch(
-      seen({ failedChecks: ["build"], passed: true }),
+      seen({ failedChecks: ["build"] }),
       snapshot({ headSha: "fff0000", checks: [check("build", "failed")] }),
     );
     expect(report.changes.map((change) => change.kind)).toEqual([
@@ -189,15 +164,8 @@ describe("evaluatePrWatch", () => {
     expect(baseline.next).toMatchObject({
       headSha: "abc1234def",
       failedChecks: ["build"],
-      passed: false,
       conflicting: true,
     });
-    const passedBaseline = evaluatePrWatch(
-      newPrWatch(1_000),
-      snapshot({ checks: [check("build", "passed")] }),
-    );
-    expect(passedBaseline.changes).toEqual([]);
-    expect(passedBaseline.next.passed).toBe(true);
     const later = evaluatePrWatch(
       baseline.next,
       snapshot({
