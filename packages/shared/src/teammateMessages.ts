@@ -3,7 +3,6 @@ export type ChatUserAttribution<TUserId extends string = string> = {
   role: string;
   userId?: TUserId;
   isSystemAlert?: boolean;
-  /** Set on coordinator ↔ task messages: Eva sent them, not the stored user. */
   coordinatorLink?: { direction: string };
   /** Sent by an agent or Eva through MCP, not typed into this chat. */
   sentViaOrchestrator?: boolean;
