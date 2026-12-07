@@ -43,9 +43,18 @@ h1{font-size:18px;font-weight:600;margin-bottom:4px}
 .light .typing .bub i{background:#9a9da3}
 .light .comp{background:#f3f4f6;color:#9a9da3}
 .light .meta{color:#9a9da3}
+.who{display:flex;align-items:flex-end;gap:8px;align-self:flex-start}
+.who .typing{margin:0 0 6px 6px}
+.stack{position:relative;width:44px;height:40px;flex:none}
+.av{position:absolute;width:24px;height:24px;border-radius:12px;display:grid;place-items:center;font-size:10px;font-weight:700;color:#fff;border:2px solid #222326}
+.av.a{background:#7c5cf0;left:0;top:0}.av.b{background:#2f9e6b;left:18px;top:6px}.av.c{background:#d0763a;left:5px;top:16px}
+.av.eva{background:#2a2b30;color:#c4b5fd;font-size:10px}
+.av.more{background:#4a4b52;font-size:8px}
+.one{width:24px;height:24px;border-radius:12px;display:grid;place-items:center;font-size:10px;font-weight:700;color:#fff;flex:none}
+.name{font-size:11px;color:#8b8f96;margin:0 0 2px 44px}
 </style></head><body>
-<h1>Eva typing bubble (project chat)</h1>
-<p class="lead">Only the typing state changes. Eva's replies stay plain text at full width; your messages keep their bubbles. While Eva's turn runs and before her first words arrive, a grey bubble with three pulsing dots sits at the bottom of the chat, just above the message box. It goes away when her reply starts.</p>
+<h1>Typing bubble (every chat)</h1>
+<p class="lead">Every chat (sessions, quick tasks, projects, Ave, task comments and reply threads, on web and phone). Only the typing state changes. Eva's replies stay plain text at full width; your messages keep their bubbles. While Eva's turn runs and before her first words arrive, a grey bubble with three pulsing dots sits at the bottom of the chat, just above the message box. It goes away when her reply starts.</p>
 <div class="grid">
 
 <div class="step">
@@ -89,6 +98,28 @@ h1{font-size:18px;font-weight:600;margin-bottom:4px}
   </div>
 </div>
 
+
+<div class="step">
+  <div class="sh"><div class="num">6</div><div><div class="do">One teammate typing.</div><div class="see">Their avatar beside the bubble, as iMessage in a group. This replaces today's "Ada is typing…" line above the message box.</div></div></div>
+  <div class="chat">
+    <div class="sp"></div>
+    <div class="me">Can someone check the promo copy?</div>
+    <div class="who"><div class="one" style="background:#2f9e6b">A</div><div class="typing"><div class="bub"><i></i><i></i><i></i></div><div class="t1"></div><div class="t2"></div></div></div>
+    <div class="comp"><span class="s">Message…</span><span class="send">↑</span></div>
+  </div>
+  <div class="note">Hover the avatar for the name. Screen readers hear "Ada is typing".</div>
+</div>
+
+<div class="step">
+  <div class="sh"><div class="num">7</div><div><div class="do">Several typing, Eva too.</div><div class="see">One bubble and a small cluster of avatars. Eva joins the cluster with her rail icon when a teammate is also typing.</div></div></div>
+  <div class="chat">
+    <div class="sp"></div>
+    <div class="me">@Eva what blocks #904?</div>
+    <div class="who"><div class="stack"><div class="av a">B</div><div class="av b">A</div><div class="av c eva">✦</div></div><div class="typing"><div class="bub"><i></i><i></i><i></i></div><div class="t1"></div><div class="t2"></div></div></div>
+    <div class="comp"><span class="s">Message…</span><span class="send">↑</span></div>
+  </div>
+  <div class="note">Screen readers hear "Bo, Ada and Eva are typing". More than three: three avatars, the last one shows "+2".</div>
+</div>
 <div class="step" style="grid-column:1 / -1">
   <div class="sh"><div class="num">5</div><div><div class="do">Phone.</div><div class="see">The same bubble at the bottom of the project chat, above the message box.</div></div></div>
   <div class="row">
