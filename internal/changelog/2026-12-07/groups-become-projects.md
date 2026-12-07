@@ -6,3 +6,4 @@
 - A session an agent spins up joins the agent's project. A standalone agent and its new session become a new project.
 - The group header, the chat header group badge, "Remove from group", group rename and group archive, and the three group MCP tools are removed.
 - Migration `dataMigrations:groupsToProjects` turns each group with two or more live sessions into a project, then clears the old group links.
+- After the migration ran, the `sessionGroups` table, `sessions.sessionGroupId` and its index, and the migration are removed.

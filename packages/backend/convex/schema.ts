@@ -12,7 +12,6 @@ import {
   pullRequestFields,
   sessionFields,
   sessionRepoFields,
-  sessionGroupFields,
   repoGroupFields,
   githubRepoFields,
   teamFields,
@@ -248,7 +247,6 @@ const schema = defineSchema({
     .index("by_repo_and_numId", ["repoId", "numId"])
     .index("by_sandbox", ["sandboxId"])
     .index("by_forked_from", ["forkedFromSessionId"])
-    .index("by_session_group", ["sessionGroupId"])
     .index("by_owner_task", ["owner.taskId", "deletedAt"])
     .index("by_owner_project", ["owner.projectId"]),
   sessionChats: defineTable(sessionChatFields)
@@ -257,7 +255,6 @@ const schema = defineSchema({
   sessionRepos: defineTable(sessionRepoFields)
     .index("by_session", ["sessionId"])
     .index("by_repo", ["repoId"]),
-  sessionGroups: defineTable(sessionGroupFields),
   repoGroups: defineTable(repoGroupFields)
     .index("by_created_by", ["createdBy"])
     .index("by_team", ["teamId"]),
