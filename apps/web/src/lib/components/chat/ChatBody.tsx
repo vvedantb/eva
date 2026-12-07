@@ -123,10 +123,6 @@ import {
 } from "@eva/shared/typingPresence";
 import { TypingBubble } from "@/lib/components/chat/TypingIndicator";
 import { useTypingPresence } from "@/lib/hooks/useTypingPresence";
-import {
-  ProjectChatTaskCard,
-  type ProjectChatTaskCards,
-} from "@/lib/components/projects/ProjectChatTaskCard";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 
 import {
@@ -215,7 +211,6 @@ export interface ChatBodyProps {
   onViewDiff?: (repoRelativePath?: string) => void;
   hasPendingContext?: boolean;
   onOpenAgentsTab?: () => void;
-  projectTaskCards?: ProjectChatTaskCards;
   backgroundAgents?: ReadonlyArray<BackgroundAgentEntry>;
   sandboxRunning?: boolean;
   turnCheckpoint?: TurnCheckpointContext;
@@ -285,7 +280,6 @@ function ChatBodyInner({
   onViewDiff,
   hasPendingContext,
   onOpenAgentsTab,
-  projectTaskCards,
   backgroundAgents,
   sandboxRunning,
   turnCheckpoint,
@@ -743,26 +737,6 @@ function ChatBodyInner({
     api.docs.listForChat,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
-  const chatTaskCards = useQuery(
-    api.projects.listChatTaskCards,
-    projectTaskCards ? { projectId: projectTaskCards.projectId } : "skip",
-  );
-  const taskCardOutputs = projectTaskCards
-    ? (chatTaskCards ?? []).map((card) => ({
-        _id: card.key,
-        messageId: card.messageId,
-        createdAt: card.createdAt,
-        node: (
-          <ProjectChatTaskCard
-            key={card.key}
-            taskId={card.taskId}
-            projectId={projectTaskCards.projectId}
-            repoId={projectTaskCards.repoId}
-            onOpenTask={projectTaskCards.onOpenTask}
-          />
-        ),
-      }))
-    : [];
   const chatFeedback = useQuery(
     api.feedback.listForChat,
     chatParentId ? { parentId: chatParentId } : "skip",
@@ -782,7 +756,6 @@ function ChatBodyInner({
         createdAt: doc.createdAt,
         node: <ChatDocCard key={doc._id} doc={doc} basePath={repo?.basePath} />,
       })),
-      ...taskCardOutputs,
       ...feedback.agentReports.map((report) => ({
         _id: report._id,
         messageId: report.messageId,
