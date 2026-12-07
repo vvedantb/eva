@@ -409,7 +409,6 @@ function SystemSentTurn({
         <CoordinatorMessageLine link={message.coordinatorLink} />
       ) : (
         <SentMessageLine
-          messageId={message._id}
           label={systemMessageLabel(message)}
           content={message.content}
         />
