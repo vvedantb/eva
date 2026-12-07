@@ -16,16 +16,16 @@ import {
 } from "@eva/shared/projectView";
 import { IconLayoutList } from "@tabler/icons-react-native";
 import { EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
-import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { FlatList, ScrollView, SectionList, Text, useWindowDimensions, View } from "react-native";
+import { FlatList, SectionList, Text, View } from "react-native";
 import { z } from "zod";
 import { ProjectProgress } from "@/projects/ProjectProgress";
 import { ProjectTaskPrRow, ProjectTaskRow } from "@/projects/ProjectTaskRow";
 import { useProjectTaskNotes, type ProjectTaskListRow } from "@/projects/useProjectStatus";
 import { jsonParser, persistedIdSet, persistedStore } from "@/storage/persistedStore";
 import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
+import { BoardColumn, BoardScroller } from "@/ui/BoardColumns";
 import { FoldBandHeader, FoldFooter } from "@/ui/FoldHeader";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
@@ -33,7 +33,6 @@ import { LIST_WINDOW } from "@/ui/listWindow";
 
 const toggledProjectTaskStatuses = persistedIdSet("projectTaskDisplayStatusesToggled");
 const projectTaskLayout = persistedStore<ProjectTaskLayout>("projectTaskLayout", "list", jsonParser(z.enum(PROJECT_TASK_LAYOUTS)));
-const BOARD_GAP = 8;
 
 type Project = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
@@ -79,7 +78,6 @@ export function ProjectTasks({
   const actions = useQuickTaskActions({ repos: [repo], users, projects });
   const [toggled, toggle] = toggledProjectTaskStatuses.useSet("all");
   const layout = projectTaskLayout.useValue("all");
-  const { width } = useWindowDimensions();
   const sections = tasks === undefined ? [] : projectTaskStatusSections(tasks, failedTaskIds, archivedTasks ?? []);
 
   if (tasks === undefined) {
@@ -141,36 +139,21 @@ export function ProjectTasks({
   );
 
   if (layout === "board" && sections.length > 0) {
-    const columnWidth = Math.round(width * 0.82);
     return (
       <>
         <View className="flex-1">
           <View className="px-3">{summary}</View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            snapToInterval={columnWidth + BOARD_GAP}
-            decelerationRate="fast"
-            contentContainerStyle={{ gap: BOARD_GAP, paddingHorizontal: 12, paddingBottom: 24 }}
-            className="flex-1"
-          >
+          <BoardScroller>
             {PROJECT_TASK_DISPLAY_STATUSES.map((columnStatus) => {
               const items = sections.find((section) => section.status === columnStatus)?.tasks ?? [];
+              const label = PROJECT_TASK_DISPLAY_STATUS_LABELS[columnStatus];
               return (
-                <View
+                <BoardColumn
                   key={columnStatus}
-                  accessibilityLabel={`${PROJECT_TASK_DISPLAY_STATUS_LABELS[columnStatus]}, ${items.length} ${items.length === 1 ? "task" : "tasks"}`}
-                  className="rounded-xl"
-                  style={{ width: columnWidth, backgroundColor: withAlpha(EVA_THEME[scheme].muted, 0.4) }}
+                  label={label}
+                  count={String(items.length)}
+                  accessibilityLabel={`${label}, ${items.length} ${items.length === 1 ? "task" : "tasks"}`}
                 >
-                  <View className="min-h-11 flex-row items-center gap-1.5 pl-3">
-                    <Text className="font-instrument-sans text-xs" style={{ color: muted }}>
-                      {PROJECT_TASK_DISPLAY_STATUS_LABELS[columnStatus]}
-                    </Text>
-                    <Text className="flex-1 font-instrument-sans text-xs" style={{ color: withAlpha(muted, 0.6), fontVariant: ["tabular-nums"] }}>
-                      {items.length}
-                    </Text>
-                  </View>
                   <FlatList
                     {...LIST_WINDOW}
                     nestedScrollEnabled
@@ -179,10 +162,10 @@ export function ProjectTasks({
                     renderItem={({ item }) => renderTask(item.row, item.view)}
                     contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: 8 }}
                   />
-                </View>
+                </BoardColumn>
               );
             })}
-          </ScrollView>
+          </BoardScroller>
         </View>
         {actions.dialogs}
       </>

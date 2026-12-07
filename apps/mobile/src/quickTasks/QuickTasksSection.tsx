@@ -35,24 +35,20 @@ import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { useEffect, useState, type ReactNode } from "react";
-import { BackHandler, FlatList, ScrollView, Text, View } from "react-native";
-import { z } from "zod";
+import { BackHandler, FlatList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearImportSheet } from "@/quickTasks/LinearImportSheet";
 import { ActiveFiltersBar, QuickTaskOptionsButton } from "@/quickTasks/QuickTaskListOptions";
 import { QuickTaskBulkBar } from "@/quickTasks/QuickTaskBulk";
 import type { QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { QuickTaskDraftRow, QuickTaskRow } from "@/quickTasks/QuickTaskRow";
-import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
+import { BoardColumn, BoardScroller } from "@/ui/BoardColumns";
 import { CardGap, FoldFooter } from "@/ui/FoldHeader";
-import { jsonParser, persistedStore } from "@/storage/persistedStore";
-import { OptionPill } from "@/quickTasks/OptionChips";
 import { appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
-const boardStatus = persistedStore<string | null>("quickTaskBoardStatus", null, jsonParser(z.string().nullable()));
 
 type QuickTask = QuickTaskPageRow;
 type Project = FunctionReturnType<typeof api.projects.list>[number];
@@ -83,17 +79,17 @@ export function useQuickTaskRepo() {
  * its app, and select waits for one app, as the web bulk actions). It draws
  * the Sessions `header` with its options button (`QuickTaskOptionsButton`:
  * view, app, import, sort and filters), so the button shows while the apps
- * load too. Below: the search field and its "Filtered by" chips, then a chip row of
- * the shown statuses with counts, in workflow order: one status shows at a
- * time (the pick is saved on the device), with its task rows or "No tasks".
- * To Do starts with the user's own drafts
- * (`QuickTaskDraftRow`): a tap opens the draft in the
- * new-task screen; drafts take no menu, select or Run All. To Do carries
- * the web "Run" (Run All) when it has tasks; a long press on a row opens the web row menu as a sheet
+ * load too. Below: the search field and its "Filtered by" chips, then the
+ * board as the project Tasks board (`BoardScroller`): a column per shown
+ * status in workflow order, side by side and snapping sideways, each with
+ * its label, count and own scrolling task rows, or "No tasks". To Do starts
+ * with the user's own drafts (`QuickTaskDraftRow`): a tap opens the draft in
+ * the new-task screen; drafts take no menu, select or Run All. To Do's
+ * header carries the web "Run" (Run All) when it has tasks; a long press on a row opens the web row menu as a sheet
  * (`useQuickTaskActions`). It opens as the web does: the repo's quick tasks
  * (never a project's), recently updated first (`QUICK_TASK_LIST_DEFAULTS`). Each status loads in
  * pages on the server with the list's search, filters and sort (`useQuickTaskColumns`, as the web);
- * "Load more", or scrolling to the list's end, loads its next page. "Select" in a row's menu starts the web select
+ * a column's "Load more", or scrolling to its end, loads its next page. "Select" in a row's menu starts the web select
  * mode with its bulk bar (`QuickTaskBulkBar`). No archived view, as the web
  * (#1637). Drag between statuses is not here.
  */
@@ -221,14 +217,7 @@ function QuickTaskList({
   const shown = tasks ?? [];
   const liveDrafts = drafts ?? [];
   const shownDrafts = quickTaskTodoDrafts(liveDrafts, filters);
-  const pickedStatus = boardStatus.useValue("all");
   const shownStatuses = TASK_STATUSES.filter((status) => filters.statuses.includes(status));
-  const columnStatus = shownStatuses.find((status) => status === pickedStatus) ?? shownStatuses[0];
-  const column = columnStatus ? columns.column(columnStatus) : undefined;
-  const rows: ListItem[] = [
-    ...(columnStatus === "todo" ? shownDrafts.map((draft): ListItem => ({ kind: "draft", draft })) : []),
-    ...(column?.rows ?? []).map((task): ListItem => ({ kind: "task", task })),
-  ];
   const hasAnyTasks =
     shown.length > 0 ||
     columns.total > 0 ||
@@ -280,31 +269,9 @@ function QuickTaskList({
         />
       </View>
       <ActiveFiltersBar filters={filters} onChange={changeFilters} users={users} />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        className="grow-0"
-        contentContainerClassName="gap-2 px-3 pb-2"
-      >
-        {shownStatuses.map((status) => {
-          const { icon: StatusIcon, text } = statusAppearance(status, scheme);
-          return (
-            <OptionPill
-              key={status}
-              icon={<StatusIcon size={14} color={text} />}
-              label={`${TASK_STATUS_LABELS[status]} ${quickTaskCountLabel(
-                quickTaskColumnSize(columns.count(status), columns.column(status).rows.length, 0),
-              )}`}
-              set={status === columnStatus}
-              accessibilityLabel={TASK_STATUS_LABELS[status]}
-              onPress={() => boardStatus.set("all", status)}
-            />
-          );
-        })}
-      </ScrollView>
       {tasks === undefined ? (
         <QuickTaskPlaceholders />
-      ) : shown.length === 0 && shownDrafts.length === 0 || columnStatus === undefined || column === undefined ? (
+      ) : shown.length === 0 && shownDrafts.length === 0 ? (
         <EmptyState
           icon={IconChecklist}
           title="No matching quick tasks"
@@ -320,51 +287,72 @@ function QuickTaskList({
           }
         />
       ) : (
-        <FlatList
-          {...LIST_WINDOW}
-          data={rows}
-          onEndReached={() => {
-            if (column.status === "canLoadMore") column.loadMore();
-          }}
-          keyExtractor={(item) => (item.kind === "draft" ? item.draft._id : item.task._id)}
-          keyboardShouldPersistTaps="handled"
-          ListHeaderComponent={
-            columnStatus === "todo" && todoCount > 0 ? (
-              <Button
-                size="sm"
-                fullWidth={false}
-                accessibilityLabel="Run All"
-                loading={runningAll}
-                disabled={runningAll}
-                leftIcon={<IconPlayerPlay size={14} color={EVA_THEME[scheme].primaryForeground} />}
-                onPress={() => setRunAllOpen(true)}
-                className="mb-2 self-end"
-              >
-                Run
-              </Button>
-            ) : undefined
-          }
-          ListEmptyComponent={<FoldFooter open count={0} empty="No tasks" />}
-          ListFooterComponent={<LoadMoreTasks column={column} />}
-          ItemSeparatorComponent={CardGap}
-          renderItem={({ item }) => {
-            if (item.kind === "draft") return <QuickTaskDraftRow draft={item.draft} app={appOf?.(item.draft.repoId)} />;
-            const { task } = item;
+        <BoardScroller>
+          {shownStatuses.map((status) => {
+            const column = columns.column(status);
+            const rows: ListItem[] = [
+              ...(status === "todo" ? shownDrafts.map((draft): ListItem => ({ kind: "draft", draft })) : []),
+              ...column.rows.map((task): ListItem => ({ kind: "task", task })),
+            ];
+            const size = quickTaskColumnSize(columns.count(status), column.rows.length, status === "todo" ? shownDrafts.length : 0);
+            const label = TASK_STATUS_LABELS[status];
             return (
-              <QuickTaskRow
-                task={task}
-                status={columnStatus}
-                hasError={errors.has(task._id)}
-                hasDraftComment={draftTaskIds.has(task._id)}
-                creator={users?.find((user) => user._id === task.createdBy)}
-                app={appOf?.(task.repoId)}
-                onLongPress={() => actions.openSheet(task)}
-                selection={selecting ? { checked: selected.has(task._id), onToggle: () => toggleSelected(task._id) } : undefined}
-              />
+              <BoardColumn
+                key={status}
+                label={label}
+                count={quickTaskCountLabel(size)}
+                accessibilityLabel={`${label}, ${quickTaskCountLabel(size)} ${size.count === 1 && !size.capped ? "task" : "tasks"}`}
+                trailing={
+                  status === "todo" && todoCount > 0 ? (
+                    <Button
+                      size="sm"
+                      fullWidth={false}
+                      accessibilityLabel="Run All"
+                      loading={runningAll}
+                      disabled={runningAll}
+                      leftIcon={<IconPlayerPlay size={14} color={EVA_THEME[scheme].primaryForeground} />}
+                      onPress={() => setRunAllOpen(true)}
+                      className="mr-2"
+                    >
+                      Run
+                    </Button>
+                  ) : undefined
+                }
+              >
+                <FlatList
+                  {...LIST_WINDOW}
+                  nestedScrollEnabled
+                  data={rows}
+                  onEndReached={() => {
+                    if (column.status === "canLoadMore") column.loadMore();
+                  }}
+                  keyExtractor={(item) => (item.kind === "draft" ? item.draft._id : item.task._id)}
+                  keyboardShouldPersistTaps="handled"
+                  ListEmptyComponent={<FoldFooter open count={0} empty="No tasks" />}
+                  ListFooterComponent={<LoadMoreTasks column={column} />}
+                  ItemSeparatorComponent={CardGap}
+                  renderItem={({ item }) => {
+                    if (item.kind === "draft") return <QuickTaskDraftRow draft={item.draft} app={appOf?.(item.draft.repoId)} />;
+                    const { task } = item;
+                    return (
+                      <QuickTaskRow
+                        task={task}
+                        status={status}
+                        hasError={errors.has(task._id)}
+                        hasDraftComment={draftTaskIds.has(task._id)}
+                        creator={users?.find((user) => user._id === task.createdBy)}
+                        app={appOf?.(task.repoId)}
+                        onLongPress={() => actions.openSheet(task)}
+                        selection={selecting ? { checked: selected.has(task._id), onToggle: () => toggleSelected(task._id) } : undefined}
+                      />
+                    );
+                  }}
+                  contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: tabBarReserve(largerText, insets.bottom) }}
+                />
+              </BoardColumn>
             );
-          }}
-          contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: tabBarReserve(largerText, insets.bottom) }}
-        />
+          })}
+        </BoardScroller>
       )}
       {actions.dialogs}
       <Tabs.Screen options={{ tabBarStyle: selecting ? { display: "none" } : undefined }} />
