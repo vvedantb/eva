@@ -62,6 +62,7 @@
     "./htmlRender": "./src/htmlRender.ts",
     "./mentionText": "./src/mentionText.ts",
     "./messageLink": "./src/messageLink.ts",
+    "./messageMenu": "./src/messageMenu.ts",
     "./modelPricing": "./src/modelPricing.ts",
     "./inbox": "./src/inbox.ts",
     "./needsYou": "./src/needsYou.ts",
