@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { filterSessionsStartedBy, perRepoQueryCache, sessionListEntries } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { SESSIONS_RAIL_VIEW_LABELS } from "@eva/shared/sessionsRailView";
+import { RAIL_VIEW_LABELS } from "@eva/shared/railView";
 import { IconPlus, IconSearch, IconTerminal2 } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { PageHeader } from "@vvedantb/native-ui/layout";
@@ -47,8 +47,8 @@ type SessionTab = "active" | "archived";
 type Section = "sessions" | "quick-tasks";
 
 const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
-  { id: "sessions", label: SESSIONS_RAIL_VIEW_LABELS.list },
-  { id: "quick-tasks", label: SESSIONS_RAIL_VIEW_LABELS.board },
+  { id: "sessions", label: RAIL_VIEW_LABELS.list },
+  { id: "quick-tasks", label: RAIL_VIEW_LABELS.board },
 ];
 
 /**
