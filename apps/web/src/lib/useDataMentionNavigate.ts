@@ -45,6 +45,11 @@ export function useDataMentionNavigate(
       navigate({ to: `${repoBasePath}/projects/${segment}` });
       return;
     }
-    navigate({ to: `${repoBasePath}/quick-tasks/${segment}` });
+    navigate({
+      to:
+        entity.sessionNumId !== undefined
+          ? `${repoBasePath}/sessions/${entity.sessionNumId}`
+          : `${repoBasePath}/quick-tasks/${segment}`,
+    });
   };
 }

@@ -18,6 +18,7 @@ import { pagedReader, SMALL_SET_LIMIT } from "./_shared/readLimits";
 import { entityHref } from "@eva/shared";
 import { taskHref } from "./_agentTasks/taskHref";
 import { isSessionRecord } from "./_sessions/sessionTask";
+import { takeMatching } from "./_shared/takeMatching";
 import { isSimpleViewPartOn } from "@eva/shared/simpleView";
 import type { Doc } from "./_generated/dataModel";
 import { resolveExperimentalFlags } from "./_auth/experimentalFlags";
@@ -326,10 +327,15 @@ export const search = authQuery({
                     .paginate({ cursor, numItems }),
                 PER_REPO_TAKE,
               ),
-              ctx.db
-                .query("agentTasks")
-                .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
-                .take(PER_REPO_TAKE),
+              takeMatching(
+                (cursor, numItems) =>
+                  pagedReader(ctx.db)
+                    .query("agentTasks")
+                    .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
+                    .paginate({ cursor, numItems }),
+                (task) => !isSessionRecord(task),
+                PER_REPO_TAKE,
+              ),
               ctx.db
                 .query("docs")
                 .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
@@ -376,7 +382,6 @@ export const search = authQuery({
           }
 
           for (const task of filterLiveTasks(tasks, archived)) {
-            if (isSessionRecord(task)) continue;
             if (task.status === "draft") {
               const draftTitle = task.title || "Untitled draft";
               if (!matchesQuery(draftTitle, query)) continue;
