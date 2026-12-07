@@ -102,7 +102,6 @@ export function ComposerInputChrome({
   hasPendingContext: boolean;
   onPromptSubmit: (message: PromptInputMessage) => void | Promise<void>;
   onCancel: () => Promise<void>;
-  /** A coordinator chat: a send while Eva works goes in at once, so no queue send and no Stop. */
   sendsInstantly?: boolean;
   seedMentionMap?: Map<string, string>;
   seedSkillMap?: Map<string, string>;

@@ -4,11 +4,16 @@ import {
   prStateLabel,
   prStateTone,
   repoDisplayLabel,
+  SESSION_LIST_STATUS_LABELS,
+  SESSION_LIST_STATUSES,
   sessionActivityAt,
+  sessionListStatus,
   sortSessionsForSidebar,
   type PrState,
   type PrStateTone,
   type SessionListEntry,
+  type SessionListGrouping,
+  type SessionListStatus,
   type SessionSortOrder,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
@@ -21,6 +26,7 @@ import { Pressable, Text, View } from "react-native";
 import type { SessionActionTarget } from "@/sessions/useSessionActions";
 import { persistedIdSet } from "@/storage/persistedStore";
 import { displayTitle, timeAgo } from "@/ui/format";
+import { RepoLogo } from "@/ui/RepoLogo";
 import { RowStatus } from "@/ui/RowStatus";
 import { type Scheme, useScheme, XS_TRACKING } from "@/ui/theme";
 
@@ -59,16 +65,15 @@ const PR_TONE_COLOUR: Record<PrStateTone, keyof (typeof EVA_THEME)["light"]> = {
   muted: "mutedForeground",
 };
 
-/** One section of the Sessions list (an app): its rows, the ones drawn now (`data`) and its fold state. */
+/** One section of the Sessions list (an app or a status): its rows, the ones drawn now (`data`) and its fold state. */
 export type SessionGroupSection = {
   key: string;
-  entry: SessionEntry;
   label: string;
   rows: SessionRow[];
   data: SessionRow[];
   open: boolean;
   expanded: boolean;
-};
+} & ({ kind: "app"; entry: SessionEntry } | { kind: "status"; status: SessionListStatus });
 
 function entryRows(entry: SessionEntry, order: SessionSortOrder): SessionRow[] {
   return sortSessionsForSidebar(entry.sessions ?? [], order).map((session) => ({
@@ -77,36 +82,68 @@ function entryRows(entry: SessionEntry, order: SessionSortOrder): SessionRow[] {
   }));
 }
 
+function statusRows(entries: SessionEntry[], order: SessionSortOrder): SessionRow[] {
+  const repoOf = new Map<string, RepoRow>();
+  for (const entry of entries) {
+    for (const session of entry.sessions ?? []) {
+      if (!repoOf.has(session._id)) repoOf.set(session._id, entry.repo);
+    }
+  }
+  const sessions = entries.flatMap((entry) => entry.sessions ?? []);
+  const unique = [...new Map(sessions.map((session) => [session._id, session])).values()];
+  return sortSessionsForSidebar(unique, order).flatMap((session) => {
+    const repo = repoOf.get(session._id);
+    return repo ? [{ session, repo }] : [];
+  });
+}
+
 /**
- * The Sessions list as `SectionList` sections, in the web sidebar's order
- * (`sessionListEntries`: apps sorted by their newest row), with the web fold
- * state: apps start open (the web opens only the URL's app; this tab has none),
- * with "Visible threads" rows (three by default), and "Show more" shows the rest. An app with no rows in
- * this list mode is left out (the web draws its empty copy in the group).
+ * The Sessions list as `SectionList` sections. By app (`grouping` "app"): in
+ * the web sidebar's order (`sessionListEntries`: apps sorted by their newest
+ * row); apps start open (the web opens only the URL's app; this tab has
+ * none), and an app with no rows in this list mode is left out (the web
+ * draws its empty copy in the group). By status: one group per
+ * `SESSION_LIST_STATUSES` across the apps, empty ones kept, Finished folded
+ * until opened. Each group shows "Visible threads" rows (three by default),
+ * and "Show more" shows the rest.
  */
 export function useSessionGroups(
   entries: SessionEntry[] | undefined,
-  { sessionSortOrder, sessionPreviewCount }: { sessionSortOrder: SessionSortOrder; sessionPreviewCount: number },
+  {
+    sessionSortOrder,
+    sessionPreviewCount,
+    grouping,
+  }: { sessionSortOrder: SessionSortOrder; sessionPreviewCount: number; grouping: SessionListGrouping },
 ) {
-  const [closed, toggleClosed] = closedSessionGroups.useSet("all");
+  const [toggled, toggleClosed] = closedSessionGroups.useSet("all");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const sections: SessionGroupSection[] = (entries ?? []).flatMap((entry) => {
-    const rows = entryRows(entry, sessionSortOrder);
-    if (rows.length === 0) return [];
-    const open = !closed.has(entry._id);
-    const isExpanded = expanded.has(entry._id);
-    return [
-      {
-        key: entry._id,
-        entry,
-        label: repoDisplayLabel(entry.repo),
-        rows,
-        data: open ? (isExpanded ? rows : rows.slice(0, sessionPreviewCount)) : [],
-        open,
-        expanded: isExpanded,
-      },
-    ];
-  });
+  const fold = (key: string, rows: SessionRow[], open: boolean) => {
+    const isExpanded = expanded.has(key);
+    return {
+      key,
+      rows,
+      data: open ? (isExpanded ? rows : rows.slice(0, sessionPreviewCount)) : [],
+      open,
+      expanded: isExpanded,
+    };
+  };
+  const all = entries ?? [];
+  const byStatus = grouping === "status" ? statusRows(all, sessionSortOrder) : [];
+  const sections: SessionGroupSection[] =
+    grouping === "status"
+      ? SESSION_LIST_STATUSES.map((status) => {
+          const key = `status:${status}`;
+          const open = (status === "finished") === toggled.has(key);
+          const rows = byStatus.filter((row) => sessionListStatus(row.session) === status);
+          return { ...fold(key, rows, open), kind: "status", status, label: SESSION_LIST_STATUS_LABELS[status] };
+        })
+      : all.flatMap((entry) => {
+          const rows = entryRows(entry, sessionSortOrder);
+          if (rows.length === 0) return [];
+          return [
+            { ...fold(entry._id, rows, !toggled.has(entry._id)), kind: "app", entry, label: repoDisplayLabel(entry.repo) },
+          ];
+        });
   const flip = (set: ReadonlySet<string>, key: string) => {
     const next = new Set(set);
     if (next.has(key)) next.delete(key);
@@ -163,12 +200,14 @@ export function SessionGroupFooter({ section, onToggleExpanded }: { section: Ses
 export function SessionListRow({
   row,
   hasDraft,
+  showApp = false,
   onOpenMenu,
   swipe,
   onSwipe,
 }: {
   row: SessionRow;
   hasDraft: boolean;
+  showApp?: boolean;
   onOpenMenu: (row: SessionRow) => void;
   swipe: Omit<SwipeAction, "onPress">;
   onSwipe: (row: SessionRow) => ReturnType<SwipeAction["onPress"]>;
@@ -194,11 +233,17 @@ export function SessionListRow({
         }}
         className="min-h-14 flex-row items-center gap-3 px-4 active:opacity-70"
       >
-        <RowStatus
-          awaitingAnswer={session.isAwaitingAnswer}
-          working={session.isExecuting}
-          tone={session.status === "active" ? "active" : "cancelled"}
-        />
+        {showApp && !session.isAwaitingAnswer && !session.isExecuting ? (
+          <View className="w-[18px] items-center">
+            <RepoLogo logoUrl={row.repo.logoUrl} size={14} />
+          </View>
+        ) : (
+          <RowStatus
+            awaitingAnswer={session.isAwaitingAnswer}
+            working={session.isExecuting}
+            tone={session.status === "active" ? "active" : "cancelled"}
+          />
+        )}
         <Text
           numberOfLines={1}
           className="font-instrument-sans flex-1 text-sm"

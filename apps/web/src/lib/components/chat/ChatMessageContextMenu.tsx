@@ -8,6 +8,9 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
   PopoverAnchor,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from "@vvedantb/ui";
 import { IconCopy, IconMarkdown } from "@tabler/icons-react";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
@@ -74,8 +77,8 @@ function openFromKeyboard(event: KeyboardEvent<HTMLElement>) {
 
 /**
  * Right-click menu for chat messages, and the only place for their actions:
- * the thumbs on a finished reply (a pick opens the comment box where the menu
- * was), then the actions in the shared `MESSAGE_MENU_ACTIONS` order, then the
+ * one row of icon-only thumbs on a finished reply (a pick opens the comment
+ * box where the menu was), then the actions in the shared `MESSAGE_MENU_ACTIONS` order, then the
  * time. The context-menu key and Shift+F10 open it on a focused message.
  */
 export function ChatMessageContextMenu({
@@ -124,7 +127,7 @@ export function ChatMessageContextMenu({
         <ContextMenuTrigger
           asChild
           tabIndex={0}
-          className="rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35"
+          className="rounded-control outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35"
           onContextMenuCapture={(event) => {
             if (event.target instanceof HTMLImageElement) {
               event.stopPropagation();
@@ -146,8 +149,9 @@ export function ChatMessageContextMenu({
             draft.onThumb(pending);
           }}
         >
-          {rating
-            ? MESSAGE_RATINGS.map(({ sentiment, label }) => {
+          {rating ? (
+            <div className="flex items-center gap-0.5">
+              {MESSAGE_RATINGS.map(({ sentiment, label }) => {
                 const active = rating.sentiment === sentiment;
                 const Icon = thumbIcon(sentiment, active);
                 return (
@@ -155,16 +159,30 @@ export function ChatMessageContextMenu({
                     key={sentiment}
                     role="menuitemcheckbox"
                     aria-checked={active}
+                    aria-label={label}
+                    className="p-0"
                     onSelect={() => {
                       pendingThumb.current = sentiment;
                     }}
                   >
-                    <Icon className={cn("size-4", active && "text-foreground")} />
-                    {label}
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="flex px-2 py-1.5">
+                          <Icon
+                            className={cn(
+                              "size-4",
+                              active ? "text-foreground" : "text-muted-foreground",
+                            )}
+                          />
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>{label}</TooltipContent>
+                    </Tooltip>
                   </ContextMenuItem>
                 );
-              })
-            : null}
+              })}
+            </div>
+          ) : null}
           {rating && items.length > 0 ? <ContextMenuSeparator /> : null}
           {items.map((item) => (
             <ContextMenuItem

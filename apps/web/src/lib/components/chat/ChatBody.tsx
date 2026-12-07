@@ -228,7 +228,6 @@ export interface ChatBodyProps {
   }) => Promise<void>;
   hideJumpRail?: boolean;
   bubbleChat?: BubbleChat;
-  /** A coordinator chat (`@eva/shared/instantSend`): no queue send and no Stop. */
   sendsInstantly?: boolean;
   onOpenThread?: (messageId: string) => void;
 }
