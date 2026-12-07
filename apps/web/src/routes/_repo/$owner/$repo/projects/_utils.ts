@@ -9,8 +9,8 @@ import {
   projectSortFieldParser,
 } from "@/lib/search-params";
 
-type ProjectView = "kanban" | "timeline" | "list";
-const PROJECT_VIEWS: readonly ProjectView[] = ["kanban", "timeline", "list"];
+type ProjectView = "kanban" | "timeline";
+const PROJECT_VIEWS: readonly ProjectView[] = ["kanban", "timeline"];
 type SortField = ProjectSortField;
 type SortDir = ProjectSortDir;
 type TimelineRange = "quarterly" | "monthly" | "daily";

@@ -623,15 +623,40 @@ export function projectTaskStatusSections<
 }
 
 /**
- * A project row's pill in the Projects List (web sidebar, phone List): how
- * many tasks need you (the "Needs you" task group's count), else the stage.
+ * A project row's pill in the Projects List (web sidebar, phone): how many
+ * tasks need you (the "Needs you" task group's count), else the stage when
+ * grouped by app. Grouped by stage, the group names the stage, so no pill.
  */
-export function projectListPill(status: ProjectListStatus): {
-  needsYou: boolean;
-  label: string;
-} {
+export function projectListPill(
+  status: ProjectListStatus,
+  grouping: ProjectListGrouping,
+): { needsYou: boolean; label: string } | undefined {
   const count = status.counts.blocked;
-  return count > 0
-    ? { needsYou: true, label: `${count} ${count === 1 ? "needs" : "need"} you` }
-    : { needsYou: false, label: PROJECT_STAGE_LABELS[status.stage] };
+  if (count > 0)
+    return {
+      needsYou: true,
+      label: `${count} ${count === 1 ? "needs" : "need"} you`,
+    };
+  return grouping === "app"
+    ? { needsYou: false, label: PROJECT_STAGE_LABELS[status.stage] }
+    : undefined;
+}
+
+/**
+ * How the Projects list (web sidebar, phone) groups its rows: by app (each
+ * app a group) or by derived stage. The choice is saved per device.
+ */
+export const PROJECT_LIST_GROUPINGS = ["app", "stage"] as const;
+export type ProjectListGrouping = (typeof PROJECT_LIST_GROUPINGS)[number];
+
+export const PROJECT_LIST_GROUPING_LABELS: Record<ProjectListGrouping, string> =
+  {
+    app: "App",
+    stage: "Stage",
+  };
+
+export function isProjectListGrouping(
+  value: string,
+): value is ProjectListGrouping {
+  return PROJECT_LIST_GROUPINGS.some((grouping) => grouping === value);
 }
