@@ -522,6 +522,10 @@ export const agentTaskFields = {
   ...prSummaryFields,
 };
 
+/**
+ * A session. Linked-session groups became projects and left the schema
+ * (schema-narrowing-ok: groupsToProjects).
+ */
 export const sessionFields = {
   ...entityNumIdFields,
   ...softDeleteFields,
@@ -571,19 +575,8 @@ export const sessionFields = {
   repoGroupId: v.optional(v.id("repoGroups")),
   linkedRepoCount: v.optional(v.number()),
   forkedFromSessionId: v.optional(v.id("sessions")),
-  sessionGroupId: v.optional(v.id("sessionGroups")),
   forkSourceSandboxId: v.optional(v.string()),
   forkRestartsSource: v.optional(v.boolean()),
-};
-
-/**
- * Linked sessions across repos: one agent spun up the others. Members point
- * here through `sessions.sessionGroupId`. A group always has two or more
- * members; removing the second-last one dissolves it.
- */
-export const sessionGroupFields = {
-  name: v.optional(v.string()),
-  createdBy: v.id("users"),
 };
 
 /**

@@ -170,7 +170,6 @@ export async function moveSessionIntoProject(
   await ensureSubscribed(ctx, taskId, creator);
   await ctx.db.patch(session._id, {
     owner: { kind: "task", taskId },
-    sessionGroupId: undefined,
     updatedAt: now,
   });
 
