@@ -1,5 +1,15 @@
 import { api, type Id } from "@eva/backend";
-import { ARCHIVE_LABEL, UNARCHIVE_LABEL, archiveCopy, entityHref, readableServerError } from "@eva/shared";
+import {
+  ARCHIVE_LABEL,
+  PROJECT_MENU_LABELS,
+  archiveCopy,
+  entityHref,
+  projectCopyActions,
+  projectMenuActions,
+  readableServerError,
+  type ProjectCopyAction,
+  type ProjectMenuAction,
+} from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   IconArchive,
@@ -8,15 +18,30 @@ import {
   IconCopy,
   IconGitBranch,
   IconLink,
+  IconPencil,
+  IconSparkles,
   IconUserPlus,
 } from "@tabler/icons-react-native";
-import { ConfirmDialog, SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
+import {
+  Button,
+  ConfirmDialog,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  SheetRow,
+  MenuDivider,
+  MenuSheet,
+  SubmenuRow,
+} from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import * as Clipboard from "expo-clipboard";
-import { useState, type ReactNode } from "react";
-import { Text } from "react-native";
+import { Fragment, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { Text, type TextInput } from "react-native";
 import { WEB_URL } from "@/config";
 import { userLabel } from "@/quickTasks/QuickTaskListOptions";
 import { useScheme } from "@/ui/theme";
@@ -39,11 +64,12 @@ type Page = "root" | "lead" | "copy";
 /**
  * The web project menu (`ProjectCardMenuItems`) on the phone: a long press
  * on a row, or the project header "…", opens it as a bottom sheet
- * (`openSheet`), with a page per web submenu: Project Lead and Copy
- * (Title, Link, Branch name), then Archive. Archive asks first, with the web
- * `ProjectArchiveDialog`, then offers Undo in its toast; `onArchived` runs
- * after. A refusal (a child task runs) toasts its reason. An archived project
- * offers only Copy and Unarchive.
+ * (`openSheet`). The rows are the shared `projectMenuActions`, with a page per
+ * web submenu: Rename (the web Rename dialog), Regenerate title, Project Lead,
+ * then Copy (Title, Link, Branch name), then Archive. Archive asks first, with
+ * the web `ProjectArchiveDialog`, then offers Undo in its toast; `onArchived`
+ * runs after. A refusal (a child task runs) toasts its reason. An archived
+ * project offers only Copy and Unarchive.
  * The rest act at once. Writes are the web mutations. Render `dialogs` once.
  * Not here from the web menu: Edit details, Open in new tab and the PR submenus.
  */
@@ -67,6 +93,11 @@ export function useProjectActions({
   const updateProject = useMutation(api.projects.update);
   const archiveProject = useMutation(api.projects.archive);
   const unarchiveProject = useMutation(api.projects.unarchive);
+  const regenerateTitle = useAction(api.textGen.regenerateProjectTitle);
+  const [renameTarget, setRenameTarget] = useState<ProjectMenuTarget | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [isRenaming, setIsRenaming] = useState(false);
+  const renameInput = useRef<ComponentRef<typeof TextInput>>(null);
   const archiveText = archiveCopy("project");
 
   const close = () => {
@@ -104,40 +135,125 @@ export function useProjectActions({
   };
 
   const repoOf = (project: ProjectMenuTarget) => repos.find((repo) => repo._id === project.repoId);
+  const labels = PROJECT_MENU_LABELS;
+
+  const saveRename = async () => {
+    const title = renameValue.trim();
+    if (!renameTarget || !title || isRenaming) return;
+    setIsRenaming(true);
+    try {
+      await updateProject({ id: renameTarget._id, title });
+      toast.success("Project renamed", { id: "project-rename" });
+      setRenameTarget(null);
+    } catch {
+      toast.error("Couldn't rename project", { id: "project-rename" });
+    }
+    setIsRenaming(false);
+  };
+
+  const rootRow = (action: ProjectMenuAction, project: ProjectMenuTarget) => {
+    switch (action) {
+      case "rename":
+        return (
+          <SheetRow
+            key={action}
+            icon={IconPencil}
+            title={labels.rename}
+            onPress={() => {
+              close();
+              setRenameValue(project.title);
+              setRenameTarget(project);
+            }}
+          />
+        );
+      case "regenerateTitle":
+        return (
+          <SheetRow
+            key={action}
+            icon={IconSparkles}
+            title={labels.regenerateTitle}
+            onPress={() => {
+              close();
+              toast.loading("Regenerating title…", { id: "project-regenerate-title" });
+              regenerateTitle({ projectId: project._id }).then(
+                () => toast.success("Title updated", { id: "project-regenerate-title" }),
+                (error: Error) =>
+                  toast.error(readableServerError(error, "Couldn't regenerate title"), { id: "project-regenerate-title" }),
+              );
+            }}
+          />
+        );
+      case "projectLead":
+        return <SubmenuRow key={action} icon={IconUserPlus} title={labels.projectLead} onPress={() => setPage("lead")} />;
+      case "copy":
+        return <SubmenuRow key={action} icon={IconCopy} title={labels.copy} onPress={() => setPage("copy")} />;
+      case "unarchive":
+        return (
+          <SheetRow
+            key={action}
+            icon={IconArchiveOff}
+            title={labels.unarchive}
+            onPress={() => {
+              close();
+              unarchive(project._id);
+            }}
+          />
+        );
+      case "archive":
+        return (
+          <SheetRow
+            key={action}
+            icon={IconArchive}
+            title={labels.archive}
+            onPress={() => {
+              close();
+              setArchiveTarget(project);
+            }}
+          />
+        );
+    }
+  };
+
+  const copyRow = (action: ProjectCopyAction, project: ProjectMenuTarget) => {
+    switch (action) {
+      case "copyTitle":
+        return <SheetRow key={action} icon={IconClipboard} title={labels.copyTitle} onPress={() => copy(project.title)} />;
+      case "copyLink":
+        return (
+          <SheetRow
+            key={action}
+            icon={IconLink}
+            title={labels.copyLink}
+            onPress={() => {
+              const repo = repoOf(project);
+              if (repo) copy(`${WEB_URL}${entityHref("project", repo, project.numId)}`);
+            }}
+          />
+        );
+      case "copyBranchName":
+        return (
+          <SheetRow
+            key={action}
+            icon={IconGitBranch}
+            title={labels.copyBranchName}
+            onPress={() => copy(project.branchName ?? "", "Branch name copied")}
+          />
+        );
+    }
+  };
+
   const body = (project: ProjectMenuTarget) => {
     switch (page) {
       case "root":
-        if (project.archivedAt !== undefined) {
-          return (
-            <>
-              <SubmenuRow icon={IconCopy} title="Copy" onPress={() => setPage("copy")} />
-              <MenuDivider />
-              <SheetRow
-                icon={IconArchiveOff}
-                title={UNARCHIVE_LABEL}
-                onPress={() => {
-                  close();
-                  unarchive(project._id);
-                }}
-              />
-            </>
-          );
-        }
         return (
           <>
-            {extraRows?.(close)}
-            <SubmenuRow icon={IconUserPlus} title="Project Lead" onPress={() => setPage("lead")} />
-            <MenuDivider />
-            <SubmenuRow icon={IconCopy} title="Copy" onPress={() => setPage("copy")} />
-            <MenuDivider />
-            <SheetRow
-              icon={IconArchive}
-              title={ARCHIVE_LABEL}
-              onPress={() => {
-                close();
-                setArchiveTarget(project);
-              }}
-            />
+            {project.archivedAt === undefined ? extraRows?.(close) : null}
+            {projectMenuActions({ archived: project.archivedAt !== undefined }).map((group, index) => (
+              <Fragment key={group.join()}>
+                {index > 0 ? <MenuDivider /> : null}
+                {group.map((action) => rootRow(action, project))}
+              </Fragment>
+            ))}
           </>
         );
       case "lead":
@@ -171,20 +287,9 @@ export function useProjectActions({
       case "copy":
         return (
           <>
-            <SheetRow icon={IconClipboard} title="Title" onPress={() => copy(project.title)} />
-            {repoOf(project) ? (
-              <SheetRow
-                icon={IconLink}
-                title="Link"
-                onPress={() => {
-                  const repo = repoOf(project);
-                  if (repo) copy(`${WEB_URL}${entityHref("project", repo, project.numId)}`);
-                }}
-              />
-            ) : null}
-            {project.branchName ? (
-              <SheetRow icon={IconGitBranch} title="Branch name" onPress={() => copy(project.branchName ?? "", "Branch name copied")} />
-            ) : null}
+            {projectCopyActions({ hasLink: repoOf(project) !== undefined, branchName: project.branchName }).map((action) =>
+              copyRow(action, project),
+            )}
           </>
         );
     }
@@ -192,8 +297,8 @@ export function useProjectActions({
 
   const titles: Record<Page, string> = {
     root: target?.title ?? "",
-    lead: "Project Lead",
-    copy: "Copy",
+    lead: labels.projectLead,
+    copy: labels.copy,
   };
 
   const dialogs = (
@@ -208,6 +313,35 @@ export function useProjectActions({
       >
         {target ? body(target) : null}
       </MenuSheet>
+      <Dialog
+        open={renameTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setRenameTarget(null);
+        }}
+      >
+        <DialogContent onShow={() => renameInput.current?.focus()}>
+          <DialogHeader>
+            <DialogTitle>Rename project</DialogTitle>
+          </DialogHeader>
+          <Input
+            ref={renameInput}
+            accessibilityLabel="Project title"
+            value={renameValue}
+            onChangeText={setRenameValue}
+            onSubmitEditing={() => void saveRename()}
+            returnKeyType="done"
+            selectTextOnFocus
+          />
+          <DialogFooter>
+            <Button variant="ghost" disabled={isRenaming} onPress={() => setRenameTarget(null)}>
+              Cancel
+            </Button>
+            <Button disabled={renameValue.trim() === "" || isRenaming} onPress={() => void saveRename()}>
+              {isRenaming ? "Saving…" : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <ConfirmDialog
         open={archiveTarget !== null}
         onOpenChange={(open) => {

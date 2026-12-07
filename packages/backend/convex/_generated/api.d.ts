@@ -247,6 +247,7 @@ import type * as _projects_reports from "../_projects/reports.js";
 import type * as _projects_scheduler from "../_projects/scheduler.js";
 import type * as _projects_summary from "../_projects/summary.js";
 import type * as _projects_taskTable from "../_projects/taskTable.js";
+import type * as _projects_title from "../_projects/title.js";
 import type * as _pty_consoleSessionName from "../_pty/consoleSessionName.js";
 import type * as _pty_launchDevServerInVercelConsole from "../_pty/launchDevServerInVercelConsole.js";
 import type * as _pty_owners from "../_pty/owners.js";
@@ -859,6 +860,7 @@ declare const fullApi: ApiFromModules<{
   "_projects/scheduler": typeof _projects_scheduler;
   "_projects/summary": typeof _projects_summary;
   "_projects/taskTable": typeof _projects_taskTable;
+  "_projects/title": typeof _projects_title;
   "_pty/consoleSessionName": typeof _pty_consoleSessionName;
   "_pty/launchDevServerInVercelConsole": typeof _pty_launchDevServerInVercelConsole;
   "_pty/owners": typeof _pty_owners;
