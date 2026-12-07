@@ -215,15 +215,17 @@ Agreed 7 December 2026: B1 ships whole, now. Private sessions (B3, B4) move to a
 Project tasks can already target any repo the user can access, and one task can open PRs in several repos (#1519). Checked 7 December 2026:
 - Done: one task edits several repos in one sandbox (`linkedRepos` on a project task, `_projects/batches.ts`).
 - Done: a sandbox reads the user's other repos with a scoped token (`_githubRepos/sandboxRead.ts`).
-- Left: detecting that a merged change is deployed (nothing reads GitHub deployments or the host yet).
+- Dropped 7 December 2026: detecting that a merged change is deployed. Part 3 is done.
 
 (Adopting grouped sessions or sessions with linked repos is now phase 8.)
 
 ## Part 4. Later (not needed yet)
 
-- **Project goal.** An optional one-line `projects.goal`, set in the New Project form and editable on the Project page. Eva reads it every turn, keeps tasks pointed at it, and says when an ask is outside it; a `set_project_goal` tool changes it only when a person asks. The goal then leaves the summary document. Reference: the Space Goal in Amp Spaces.
-- **Schedules Eva sets herself.** Recurring checks from plain language (for example monitoring after a launch). Eva already has `create_automation` and the other automation tools in every chat, but an automation belongs to a repo, not a project: left is linking it to the project and sending each run's result to the project chat.
-- **Eva picks a model for each task.** Done: Eva sets a model per task (`model` in `_projects/batches.ts`). Left: the project lists the models Eva may use, the card says which, a task that fails on the fast model retries on the strong one, and a record of which model ran each task and whether it shipped first.
+Closed 7 December 2026:
+- Eva picks a model per task: done (`model` in `_projects/batches.ts`). Every model stays allowed; no model on the card, no automatic retry (the coordinator decides), stats later.
+- Project goal: dropped.
+- Schedules Eva sets herself: moved to another project.
+- Filters and labels on the project Tasks list: dropped.
 
 ### Candidates, not agreed
 - A spend cap for each project, only if usage shows a need.
