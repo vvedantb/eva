@@ -2,19 +2,19 @@
 
 **Date:** 7 December 2026
 **For:** B6 in `internal/plans/todo/sessions-and-projects.md` (Jev reads intent from chat messages: review request, question, cancel review, reassign).
-**Status:** Desk research only. No message was sent to Jev or any other model: no key is available, and real chat text must not leave Eva for an unapproved vendor.
+**Status:** Desk research, corrected on 7 December 2026. The first version missed that Eva already runs Jev in production through its own client; its no-go was wrong and is replaced below. No message was sent to any model for this report.
 
 ## Summary and recommendation
 
-**No-go for Jev now. Build B6 with Claude Haiku 5.5 through the AI Gateway Eva already uses, behind the same interface, and re-check Jev later.**
+**Go: build B6 on Jev, through the client Eva already has (`evaluateDecision` in `packages/backend/convex/_jev/client.ts`).**
 
 Why:
-1. **Data handling is not settled.** Sessions become private in B3, and they hold client work (for example NHS commissioning data). TypeSafe's privacy policy is dated 19 November 2025, ten months before Jev launched; it gives no retention period ("as long as reasonably necessary"), zero data retention only for enterprise customers by request, and no UK or EU region. We could not open the primary documents to confirm this (see Sources). Adding Jev adds a new subprocessor and needs a data protection review; Anthropic is already an approved provider for Eva's chat text.
-2. **Access is early.** Third-party sources describe a waitlisted early access and a single hosted API, with no on-premises option. Jev is also listed on Vercel AI Gateway, OpenRouter and Cloudflare Workers AI; Eva already calls models through the AI Gateway, so the transport is easy, but the data still goes to TypeSafe.
-3. **Accuracy and calibration are vendor claims.** TypeSafe claims parity with frontier models on decision tasks and calibrated confidence. No independent measurement was found; TrueFoundry notes the calibration claim is the one "no outside party has tested yet".
-4. **Cost does not decide it.** Both options cost a fraction of a cent per message (below).
+1. **Jev is already in production in Eva, on the same kind of text.** The shared client (`_jev/client.ts`, `schema.ts`, `answers.ts`, `images.ts`) backs scope checks (`_scopeCheck/*`), mention urgency routing (`_mentions/routingUrgency.ts`), routed-thread participant picking, automation triage (`_automations/triageMapping.ts`), task readiness, emoji suggestions, generative UI layout (`_generativeUi/compose.ts`) and the MCP `evaluate` tool. Chat text already goes to Jev for mention routing.
+2. **The data path is the existing one.** Calls go through the Vercel AI Gateway with `zeroDataRetention: true` and a per-feature usage `tag` (`client.ts`). B6 adds no new vendor and no new data flow.
+3. **It fits the task exactly.** `evaluateDecision` takes typed questions (choice, score, boolean) about one piece of state and returns answers with confidence (`metadata.typesafe.confidence`), which is what B6 needs to act only when sure and to offer Undo.
+4. **Images and long context are available** if a review request ever needs a screenshot or a long thread: `images.ts` (up to 4 images), and `longContext` (the client currently raises the limit to 262k tokens; the 1M context the user mentioned needs TypeSafe's newer experimental header, which `client.ts` does not send yet).
 
-What would change the answer: a signed DPA with a written retention commitment (ideally zero retention) and a UK/EU processing option, plus Jev scoring at least as well as Haiku 5.5 on the test set below.
+The Claude Haiku 5.5 comparison below is kept for the record; it is no longer the recommendation.
 
 ## What Jev is
 
@@ -31,17 +31,11 @@ What would change the answer: a signed DPA with a written retention commitment (
 | Access | Early access behind a waitlist; one hosted API; no self-hosting | TrueFoundry |
 | Auth, SDKs, rate limits | Not stated on the docs page read; third parties mention Python and TypeScript SDKs | docs.typesafe.ai/introduction; sanity.io |
 
-## Data handling (the deciding factor)
+## Data handling
 
-Primary TypeSafe documents could not be opened; these points come from third-party summaries and must be confirmed before any use:
-- **Training:** quoted policy says prompts and input are not used to train or fine-tune models; one source notes the contract wording is "without Customer's prior consent".
-- **Retention:** no fixed period; "as long as reasonably necessary". Zero data retention for enterprise customers only, by request (contact address differs between sources).
-- **Region:** operated from the US West Coast; no EU, UK or Canada residency. The DPA reportedly includes EU standard contractual clauses.
-- **Through a gateway:** the gateway's own policy also applies (Cloudflare lists zero data retention for its Jev listing).
+Settled by existing use: Eva already sends chat text to Jev (mention urgency routing) through the AI Gateway with zero data retention requested per call. The vendor-policy concerns in the first version of this report (retention wording, region, waitlist) apply equally to today's production use and are not new to B6; if they need a fresh review, it is a review of Eva's existing Jev use, not a blocker specific to B6.
 
-For Eva this matters because B3 makes sessions private, and chat text includes client data. Under UK GDPR, a new processor for that text needs a DPA and a data protection impact assessment. Legal review is recommended before sending any client text to TypeSafe.
-
-## The alternative: Claude Haiku 5.5
+## Considered alternative: Claude Haiku 5.5 (not recommended now)
 
 | Item | Claude Haiku 5.5 | Jev |
 |---|---|---|
@@ -98,10 +92,11 @@ Hard cases on purpose: 11 and 30 contain "check" or "review" but are questions; 
 
 ## What B6 needs
 
-1. One classifier interface (`classifyMessageIntent(state, text) -> { intent, target?, confidence }`) so the model can change later without touching callers.
+1. One call per qualifying message: `evaluateDecision({ state, questions }, { tag: "review-intent" })`, with `state` = the message text, the session's status, author, current reviewer and the mentioned people; one choice question with options `review_request`, `question`, `cancel_review`, `reassign`, `none`, plus a choice question for the target person when relevant.
 2. Run it only on messages with an @mention, or in sessions with an open review (as the plan says).
-3. Act automatically only above a confidence threshold; always show "· Undo"; otherwise do nothing and leave the header buttons.
+3. Act only when the chosen option's confidence is above a threshold (start at 0.8, tune with the test set below); always show "· Undo"; otherwise treat a mention as a question and leave the header buttons.
 4. Log intent, confidence and Undo use (no message text) to measure accuracy over time.
+5. Reuse the routing in `_mentions/routingUrgency.ts` as the model: it already maps a Jev choice back to an action and falls back safely on unknown answers.
 
 ## Sources (all read 7 December 2026)
 
