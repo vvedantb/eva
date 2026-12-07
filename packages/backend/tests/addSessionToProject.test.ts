@@ -31,7 +31,6 @@ async function fixture() {
       rawInput: "Checkout v2",
       numId: 7,
     });
-    const groupId = await ctx.db.insert("sessionGroups", { createdBy: userId });
     const sessionId = await ctx.db.insert("sessions", {
       owner: { kind: "standalone" },
       repoId,
@@ -42,18 +41,23 @@ async function fixture() {
       numId: 41,
       prUrl: PR_URL,
       prState: "open",
-      sessionGroupId: groupId,
     });
     const branch = buildSessionBranchName(sessionId);
     await ctx.db.patch(sessionId, { branchName: branch });
-    const siblingId = await ctx.db.insert("sessions", {
+    const otherRepoId = await ctx.db.insert("githubRepos", {
+      owner: "vvedantb",
+      name: "docs",
+      installationId: 1,
+      connectedBy: userId,
+    });
+    const otherSessionId = await ctx.db.insert("sessions", {
       owner: { kind: "standalone" },
-      repoId,
+      repoId: otherRepoId,
       userId,
-      title: "Sibling",
+      createdBy: userId,
+      title: "Docs for checkout",
       status: "closed",
-      numId: 42,
-      sessionGroupId: groupId,
+      numId: 3,
     });
     const chatId = await ctx.db.insert("sessionChats", {
       sessionId,
@@ -92,9 +96,9 @@ async function fixture() {
       userId,
       repoId,
       projectId,
-      groupId,
       sessionId,
-      siblingId,
+      otherRepoId,
+      otherSessionId,
       docId,
       branch,
     };
@@ -127,8 +131,6 @@ describe("add a session to a project", () => {
       const state = await f.t.run(async (ctx) => {
         const task = await ctx.db.get(taskId);
         const session = await ctx.db.get(f.sessionId);
-        const sibling = await ctx.db.get(f.siblingId);
-        const group = await ctx.db.get(f.groupId);
         const pr = await ctx.db
           .query("pullRequests")
           .withIndex("by_task", (q) => q.eq("owner.taskId", taskId))
@@ -140,7 +142,7 @@ describe("add a session to a project", () => {
           repoOwner: "vvedantb",
           repoName: "eva",
         });
-        return { task, session, sibling, group, pr, doc, worked, fromBranch };
+        return { task, session, pr, doc, worked, fromBranch };
       });
 
       expect(state.task?.projectId).toBe(f.projectId);
@@ -152,9 +154,6 @@ describe("add a session to a project", () => {
       expect(state.task?.prUrl).toBe(PR_URL);
       expect(state.session?.owner).toEqual({ kind: "task", taskId });
       expect(state.worked?._id).toBe(f.sessionId);
-      expect(state.session?.sessionGroupId).toBeUndefined();
-      expect(state.sibling?.sessionGroupId).toBeUndefined();
-      expect(state.group).toBeNull();
       expect(state.pr?.prUrl).toBe(PR_URL);
       expect(state.doc?.sourceKind).toBe("task");
       expect(state.doc?.sourceTaskId).toBe(taskId);
@@ -199,6 +198,25 @@ describe("add a session to a project", () => {
           projectId: f.projectId,
         }),
       ).rejects.toThrow();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a session from another repo joins as a task in its own repo",
+    async () => {
+      const f = await fixture();
+      const { taskId } = await f.asUser.mutation(api.sessions.addToProject, {
+        sessionId: f.otherSessionId,
+        projectId: f.projectId,
+      });
+      const state = await f.t.run(async (ctx) => ({
+        task: await ctx.db.get(taskId),
+        session: await ctx.db.get(f.otherSessionId),
+      }));
+      expect(state.task?.projectId).toBe(f.projectId);
+      expect(state.task?.repoId).toBe(f.otherRepoId);
+      expect(state.session?.owner).toEqual({ kind: "task", taskId });
     },
     TIMEOUT_MS,
   );

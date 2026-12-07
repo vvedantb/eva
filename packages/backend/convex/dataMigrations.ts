@@ -10,6 +10,7 @@ import { joinThread } from "./_messages/threadParticipants";
 import { teamMentionRecipients } from "./_mentions/mentionRecipients";
 import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
 import { backfilledCloseTimes } from "./_agentTasks/closeTimes";
+import { convertSessionGroup } from "./_sessions/groupIntoProject";
 
 /**
  * Convex Migrations component — batched online migrations with progress,
@@ -201,3 +202,31 @@ export const dropPrWatchPassed = dataMigrations.define({
     return { watch };
   },
 });
+
+export const convertSessionGroups = dataMigrations.define({
+  table: "sessionGroups",
+  batchSize: 5,
+  migrateOne: async (ctx, group) => {
+    const { projectId, moved, deferred } = await convertSessionGroup(
+      ctx,
+      group,
+    );
+    console.log(
+      `groupsToProjects: group ${group._id} -> ${projectId ?? "no project"}, moved ${moved}, deferred ${deferred}`,
+    );
+  },
+});
+
+export const clearSessionGroupIds = dataMigrations.define({
+  table: "sessions",
+  migrateOne: async (_ctx, session) => {
+    if (session.sessionGroupId === undefined) return;
+    console.log(`groupsToProjects: cleared stale group on ${session._id}`);
+    return { sessionGroupId: undefined };
+  },
+});
+
+export const groupsToProjects = dataMigrations.runner([
+  internal.dataMigrations.convertSessionGroups,
+  internal.dataMigrations.clearSessionGroupIds,
+]);

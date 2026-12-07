@@ -43,11 +43,7 @@ import {
   type ChatEntityKind,
 } from "../validators";
 import { mcpPullRequestValidator, type McpLinkedRepo } from "./queries";
-import {
-  chatSourceArg,
-  repoRefLabel,
-  type McpCredentials,
-} from "./toolShared";
+import { chatSourceArg, type McpCredentials } from "./toolShared";
 import {
   customerConvexOrigin,
   resolvePublicConvexCloudUrl,
@@ -764,7 +760,7 @@ export const orchestratorListAgents = internalAction({
   ): Promise<OrchestratorAgent[]> => {
     const repoNameById = new Map(repos.map((r) => [r.id, r.fullName]));
 
-    const [sessionGroups, rawTasks] = await Promise.all([
+    const [sessionLists, rawTasks] = await Promise.all([
       Promise.all(
         repos.map((repo) =>
           runAsUser("query", clerkUserId, "_sessions/queries:list", {
@@ -781,8 +777,8 @@ export const orchestratorListAgents = internalAction({
     ]);
 
     const agents: OrchestratorAgent[] = [];
-    for (const group of sessionGroups) {
-      for (const item of z.array(sessionListItemSchema).parse(group)) {
+    for (const list of sessionLists) {
+      for (const item of z.array(sessionListItemSchema).parse(list)) {
         agents.push({
           kind: "session",
           id: item._id,
@@ -817,63 +813,6 @@ export const orchestratorListAgents = internalAction({
       .sort((a, b) => b.updatedAt - a.updatedAt);
   },
 });
-
-const mcpSessionGroupValidator = v.object({
-  id: v.string(),
-  name: v.optional(v.string()),
-  members: v.array(
-    v.object({
-      id: v.string(),
-      numId: v.optional(v.number()),
-      title: v.string(),
-      repo: v.string(),
-      archived: v.boolean(),
-    }),
-  ),
-});
-
-const sessionGroupSchema = z
-  .object({
-    _id: z.string(),
-    name: z.string().optional(),
-    members: z.array(
-      z.object({
-        _id: z.string(),
-        numId: z.number().optional(),
-        title: z.string(),
-        archived: z.boolean(),
-        repo: z.object({
-          owner: z.string(),
-          name: z.string(),
-          rootDirectory: z.string().optional(),
-        }),
-      }),
-    ),
-  })
-  .nullable();
-
-async function readSessionGroup(
-  clerkUserId: string,
-  sessionId: string,
-): Promise<Infer<typeof mcpSessionGroupValidator> | undefined> {
-  const group = sessionGroupSchema.parse(
-    await runAsUser("query", clerkUserId, "sessions:listGroup", {
-      id: sessionId,
-    }),
-  );
-  if (!group) return undefined;
-  return {
-    id: group._id,
-    name: group.name,
-    members: group.members.map((member) => ({
-      id: member._id,
-      numId: member.numId,
-      title: member.title,
-      repo: repoRefLabel(member.repo),
-      archived: member.archived,
-    })),
-  };
-}
 
 const orchestratorAgentStateValidator = v.object({
   kind: chatEntityKindValidator,
@@ -910,7 +849,6 @@ const orchestratorAgentStateValidator = v.object({
       }),
     ),
   ),
-  sessionGroup: v.optional(mcpSessionGroupValidator),
 });
 
 export const orchestratorGetAgentState = internalAction({
@@ -980,14 +918,12 @@ export const orchestratorGetAgentState = internalAction({
 
     if (kind === "session") {
       const session = sessionDocSchema.parse(rawDoc);
-      const [linkedRepos, sessionGroup] = await Promise.all([
+      const linkedRepos =
         session.linkedRepoCount !== undefined && session.linkedRepoCount > 0
-          ? ctx.runQuery(internal.mcp.queries.sessionLinkedRepos, {
+          ? await ctx.runQuery(internal.mcp.queries.sessionLinkedRepos, {
               sessionId: id,
             })
-          : undefined,
-        readSessionGroup(clerkUserId, id),
-      ]);
+          : undefined;
       return {
         ...common,
         numId: session.numId,
@@ -998,7 +934,6 @@ export const orchestratorGetAgentState = internalAction({
         deploymentUrl: session.deploymentUrl,
         deploymentStatus: session.deploymentStatus,
         linkedRepos,
-        sessionGroup,
       };
     }
 
@@ -1029,44 +964,6 @@ export const orchestratorGetAgentState = internalAction({
       updatedAt: task.updatedAt,
       deploymentUrl: undefined,
       deploymentStatus: undefined,
-    };
-  },
-});
-
-/**
- * Joins, renames or leaves a session's linked-session group as the calling
- * user, through the same mutations the sidebar and header chip use. Returns
- * the group as it stands afterwards (undefined once the session is out of it).
- */
-export const orchestratorUpdateSessionGroup = internalAction({
-  args: {
-    clerkUserId: v.string(),
-    sessionId: v.string(),
-    change: v.union(
-      v.object({ kind: v.literal("add"), groupSessionId: v.string() }),
-      v.object({ kind: v.literal("rename"), name: v.string() }),
-      v.object({ kind: v.literal("remove") }),
-    ),
-  },
-  returns: v.object({ sessionGroup: v.optional(mcpSessionGroupValidator) }),
-  handler: async (_ctx, { clerkUserId, sessionId, change }) => {
-    if (change.kind === "add") {
-      await runAsUser("mutation", clerkUserId, "sessions:addToGroup", {
-        sessionId,
-        groupSessionId: change.groupSessionId,
-      });
-    } else if (change.kind === "rename") {
-      await runAsUser("mutation", clerkUserId, "sessions:renameGroup", {
-        sessionId,
-        name: change.name,
-      });
-    } else {
-      await runAsUser("mutation", clerkUserId, "sessions:removeFromGroup", {
-        sessionId,
-      });
-    }
-    return {
-      sessionGroup: await readSessionGroup(clerkUserId, sessionId),
     };
   },
 });

@@ -29,7 +29,7 @@ import {
   IconLink,
   IconFolder,
   IconFolderPlus,
-  IconLinkOff,
+  IconFolders,
   IconPencil,
   IconSparkles,
 } from "@tabler/icons-react";
@@ -76,9 +76,8 @@ interface SessionMenuItemsProps {
   onSendForReview?: () => void;
   onArchiveRequest?: () => void;
   onUnarchive?: () => Promise<void>;
-  onRemoveFromGroup?: () => void;
   onRecapRequest?: () => void;
-  addToProjectRepoId?: Id<"githubRepos">;
+  onGroupIntoProject?: () => void;
 }
 
 /**
@@ -98,9 +97,8 @@ export function SessionMenuItems({
   onSendForReview,
   onArchiveRequest,
   onUnarchive,
-  onRemoveFromGroup,
   onRecapRequest,
-  addToProjectRepoId,
+  onGroupIntoProject,
 }: SessionMenuItemsProps) {
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
   const Separator =
@@ -253,7 +251,7 @@ export function SessionMenuItems({
           <ConfirmSkipHint />
         </Item>
       ) : null}
-      {addToProjectRepoId ? (
+      {onGroupIntoProject ? (
         <>
           <Separator />
           <Sub>
@@ -266,18 +264,12 @@ export function SessionMenuItems({
                 Item={Item}
                 iconSize={iconSize}
                 sessionId={session._id}
-                repoId={addToProjectRepoId}
               />
             </SubContent>
           </Sub>
-        </>
-      ) : null}
-      {onRemoveFromGroup ? (
-        <>
-          <Separator />
-          <Item onSelect={onRemoveFromGroup}>
-            <IconLinkOff size={iconSize} />
-            Remove from group
+          <Item onSelect={onGroupIntoProject}>
+            <IconFolders size={iconSize} />
+            Group into project
           </Item>
         </>
       ) : null}
@@ -316,21 +308,19 @@ function AddToProjectItems({
   Item,
   iconSize,
   sessionId,
-  repoId,
 }: {
   Item: typeof ContextMenuItem | typeof DropdownMenuItem;
   iconSize: number;
   sessionId: Id<"sessions">;
-  repoId: Id<"githubRepos">;
 }) {
-  const projects = useQuery(api.projects.list, { repoId });
+  const projects = useQuery(api.sessions.moveTargets, { sessionId })?.projects;
   const addToProject = useMutation(api.sessions.addToProject);
   const navigate = useNavigate();
   if (projects === undefined) {
     return <Item disabled>Loading projects…</Item>;
   }
   if (projects.length === 0) {
-    return <Item disabled>No projects in this app</Item>;
+    return <Item disabled>No projects</Item>;
   }
   return (
     <>
@@ -358,6 +348,11 @@ function AddToProjectItems({
         >
           <IconFolder size={iconSize} />
           {project.title}
+          {project.sameRepo ? null : (
+            <span className="ml-auto pl-3 text-xs text-muted-foreground">
+              {project.repoLabel}
+            </span>
+          )}
         </Item>
       ))}
     </>

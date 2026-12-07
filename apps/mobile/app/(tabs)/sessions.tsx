@@ -211,19 +211,8 @@ function SessionsSection() {
                 live={tab === "active" ? section.rows.filter((row) => row.session.status === "active").length : 0}
                 onToggle={() => toggleOpen(section.key)}
                 onNew={
-                  tab === "active" && entry.kind === "repo"
+                  tab === "active"
                     ? () => router.push({ pathname: "/session/new", params: { repo: entry.repo._id } })
-                    : undefined
-                }
-                onLongPress={
-                  entry.kind === "group"
-                    ? () =>
-                        sessionActions.openGroupSheet({
-                          sessionId: entry.group.members[0].session._id,
-                          name: entry.group.name,
-                          label: entry.group.label,
-                                    archivable: tab === "active",
-                        })
                     : undefined
                 }
               />

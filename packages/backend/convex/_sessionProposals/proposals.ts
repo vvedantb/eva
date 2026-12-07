@@ -91,7 +91,7 @@ async function owningSessionId(
 /**
  * "New session": opens a session in the proposing chat's repo on the repo's
  * defaults and queues the agent's brief as its first message. A session's
- * proposal joins that session's linked-session group.
+ * proposal joins that session's project, or starts one with it.
  */
 export const start = authMutation({
   args: { proposalId: v.id("sessionProposals") },

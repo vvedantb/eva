@@ -24,10 +24,10 @@ import {
 } from "../_userProviderAccounts/defaults";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { DEFAULT_SESSION_TITLE } from "./helpers";
-import { ensureSessionGroup } from "./groups";
+import { groupSpawnedSession } from "./groupIntoProject";
 import { notifyChatMentions } from "../_mentions/notifyChatMentions";
 import { recordPersonChatPost } from "../chatReads";
-import { archiveSession, isSessionArchived, unarchiveSession } from "./archive";
+import { archiveSession, unarchiveSession } from "./archive";
 import { requestSessionSandboxStop } from "./sandbox";
 import {
   closeLivePullRequests,
@@ -43,7 +43,6 @@ import {
 import { insertSessionRepos } from "./repos";
 import {
   assertStandaloneSession,
-  isStandaloneSession,
   ownedSessionOwnerValidator,
   STANDALONE_SESSION_OWNER,
 } from "./owner";
@@ -88,15 +87,15 @@ export interface CreateSessionFork {
 /** Mutation context after `authMutation` injects the caller's user id. */
 export type AuthMutationCtx = MutationCtx & { userId: Id<"users"> };
 
-async function joinSessionGroup(
+async function spawnSource(
   ctx: AuthMutationCtx,
   sourceId: Id<"sessions">,
-): Promise<Id<"sessionGroups">> {
+): Promise<Doc<"sessions">> {
   const source = await ctx.db.get(sourceId);
   if (!source || !(await hasRepoAccess(ctx.db, source.repoId, ctx.userId))) {
     throw new Error("Source session not found");
   }
-  return await ensureSessionGroup(ctx.db, source, ctx.userId);
+  return source;
 }
 
 /**
@@ -134,10 +133,10 @@ export async function createSession(
   }
   const installDependencies =
     args.installDependencies ?? group?.installDependencies ?? true;
-  const sessionGroupId =
+  const spawnedFrom =
     args.fromSessionId === undefined
-      ? undefined
-      : await joinSessionGroup(ctx, args.fromSessionId);
+      ? null
+      : await spawnSource(ctx, args.fromSessionId);
 
   const numId = await allocateNumId(ctx.db, args.repoId, "sessions");
   const model = args.model ?? repo.defaultModel;
@@ -167,7 +166,6 @@ export async function createSession(
     ...(args.stackOnPrNumber !== undefined
       ? { stackOnPrNumber: args.stackOnPrNumber }
       : {}),
-    ...(sessionGroupId ? { sessionGroupId } : {}),
     ...(fork
       ? {
           forkedFromSessionId: fork.sourceSessionId,
@@ -258,6 +256,14 @@ export async function createSession(
         message: content,
       });
     }
+  }
+
+  if (spawnedFrom) {
+    await groupSpawnedSession(ctx, {
+      source: spawnedFrom,
+      spawnedId: sessionId,
+      userId: ctx.userId,
+    });
   }
 
   return { sessionId, numId };
@@ -359,7 +365,7 @@ export async function archiveSessionDoc(
 }
 
 /**
- * The user-facing archive (`chats.archive`, `archiveGroup`): stops the
+ * The user-facing archive (`chats.archive`): stops the
  * sandbox when one is up, then `archiveSessionDoc`. The caller has already
  * checked access and that the session is standalone.
  */
@@ -371,37 +377,6 @@ export async function stopAndArchiveSession(
   const fresh = await ctx.db.get(session._id);
   if (fresh) await archiveSessionDoc(ctx, fresh);
 }
-
-/**
- * Archives every active member of the session's linked-session group that
- * the user can reach. Members stay in the group, so each one can be
- * unarchived on its own later.
- */
-export const archiveGroup = authMutation({
-  args: { sessionId: v.id("sessions") },
-  returns: v.object({ archived: v.number() }),
-  handler: async (ctx, args) => {
-    const session = await getSessionWithAccess(
-      ctx.db,
-      args.sessionId,
-      ctx.userId,
-    );
-    if (!session.sessionGroupId) throw new Error("Session is not in a group");
-    const groupId = session.sessionGroupId;
-    const members = await ctx.db
-      .query("sessions")
-      .withIndex("by_session_group", (q) => q.eq("sessionGroupId", groupId))
-      .take(50);
-    let archived = 0;
-    for (const member of members) {
-      if (isSessionArchived(member) || !isStandaloneSession(member)) continue;
-      if (!(await hasRepoAccess(ctx.db, member.repoId, ctx.userId))) continue;
-      await stopAndArchiveSession(ctx, member);
-      archived++;
-    }
-    return { archived };
-  },
-});
 
 /** Archives a session so it no longer appears in the active list.
  * Also archives the sandbox (moves to cold storage for cost savings).
