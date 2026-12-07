@@ -153,8 +153,10 @@ async function openTaskPr(
 /**
  * Opens a task's PR (a quick task's or a project child task's) after its
  * sandbox chat pushed commits to the task branch. Without it, a task worked on only through chat never got a PR: only
- * a task run opened one. Skips a cancelled task (its PRs stay closed) and a
- * branch that already has a live PR. The PR is ready in code_review and draft
+ * a task run opened one. Skips a cancelled task (its PRs stay closed), a
+ * branch that already has a live PR, and a branch whose PR merged: a push
+ * after the merge (the turn that merged it) would reopen the same work as a
+ * second PR. New work moves to a new branch first (`reopenTaskOnTurnStart`). The PR is ready in code_review and draft
  * otherwise, the same mapping the status-change sync applies.
  */
 export const ensureTaskChatPr = internalAction({
@@ -166,6 +168,7 @@ export const ensureTaskChatPr = internalAction({
       { taskId: args.taskId },
     );
     if (data.taskStatus === "cancelled") return null;
+    if (data.branchMerged && data.existingPrUrl === null) return null;
     try {
       await openTaskPr(
         ctx,

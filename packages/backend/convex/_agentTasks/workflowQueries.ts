@@ -4,6 +4,7 @@ import { internalQuery } from "../_generated/server";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { taskBranchName } from "../_git/branchNames";
+import { branchMerged } from "./reopen";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   findLivePullRequestOnBranch,
@@ -217,6 +218,7 @@ export const getTaskPrCreationData = internalQuery({
     isQuickTask: v.boolean(),
     taskStatus: taskStatusValidator,
     existingPrUrl: v.union(v.string(), v.null()),
+    branchMerged: v.boolean(),
     changeRequests: v.array(v.string()),
     relatedPrs: v.array(siblingPrValidator),
   }),
@@ -233,11 +235,10 @@ export const getTaskPrCreationData = internalQuery({
     if (!repo) throw new Error("Repository not found");
 
     const branchName = taskBranchName(task);
-    const livePr = await findLivePullRequestOnBranch(
-      ctx.db,
-      repo._id,
-      branchName,
-    );
+    const [livePr, merged] = await Promise.all([
+      findLivePullRequestOnBranch(ctx.db, repo._id, branchName),
+      branchMerged(ctx.db, task._id, branchName),
+    ]);
 
     return {
       repoId: repo._id,
@@ -253,6 +254,7 @@ export const getTaskPrCreationData = internalQuery({
       isQuickTask: task.projectId === undefined,
       taskStatus: task.status,
       existingPrUrl: livePr?.prUrl ?? null,
+      branchMerged: merged,
       changeRequests,
       relatedPrs,
     };
