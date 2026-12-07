@@ -7,6 +7,7 @@ import { useLocalStorage } from "usehooks-ts";
 import { RepoSectionGroup } from "@/lib/components/sidebar/_components/RepoSectionGroup";
 import { SessionListShowMore } from "@/lib/components/sidebar/_components/SessionListShowMore";
 import { SidebarSessionListRow } from "@/lib/components/sidebar/_components/SidebarSessionListRow";
+import { SharedLayoutNav } from "@/lib/components/sidebar/SharedLayoutNav";
 import { repoBasePaths } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
@@ -56,7 +57,7 @@ export function FinishedSessionsGroup({
       open={open}
       onOpenChange={setOpen}
     >
-      <div className="space-y-0.5">
+      <SharedLayoutNav layoutId="global-sessions-finished" className="space-y-0.5">
         {liveRows.map(({ session, repo }) => (
           <SidebarSessionListRow
             key={session._id}
@@ -102,7 +103,7 @@ export function FinishedSessionsGroup({
             onToggle={finished.loadMore}
           />
         ) : null}
-      </div>
+      </SharedLayoutNav>
     </RepoSectionGroup>
   );
 }
