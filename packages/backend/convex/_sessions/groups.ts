@@ -27,7 +27,8 @@ export async function ensureSessionGroup(
   return groupId;
 }
 
-async function leaveSessionGroup(
+/** Takes the session out of its group; a group left with one member dissolves. */
+export async function leaveSessionGroup(
   db: DatabaseWriter,
   session: Doc<"sessions">,
 ): Promise<void> {
