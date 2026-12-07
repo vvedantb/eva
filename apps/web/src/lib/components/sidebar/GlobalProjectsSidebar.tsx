@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
-import { projectListPill } from "@eva/shared/projectView";
+import { projectListLeadingMark, projectListPill } from "@eva/shared/projectView";
 import {
   CenteredSpinner,
   ListEnter,
@@ -192,6 +192,7 @@ function RepoProjects({
     >
       {visible.map((project, index) => {
         const status = statusById.get(project._id);
+        const mark = projectListLeadingMark(project, status);
         return (
           <ListEnter key={project._id} index={index} fast>
             <SidebarProjectRow
@@ -200,14 +201,14 @@ function RepoProjects({
               pathname={pathname}
               onNavigate={onNavigate}
               leading={
-                project.isAwaitingAnswer ? (
+                mark === "awaiting_answer" ? (
                   <span
                     className={SESSIONS_LEADING_SLOT}
                     title="Waiting for your answer"
                   >
                     <AwaitingAnswerMark />
                   </span>
-                ) : (status?.counts.working ?? 0) > 0 ? (
+                ) : mark === "running" ? (
                   <span className={SESSIONS_LEADING_SLOT} title="Working">
                     <LoadingState
                       label="Working"

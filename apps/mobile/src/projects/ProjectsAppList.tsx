@@ -2,7 +2,7 @@ import { api } from "@eva/backend";
 import { repoDisplayLabel } from "@eva/shared";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { projectListPill } from "@eva/shared/projectView";
+import { projectListLeadingMark, projectListPill } from "@eva/shared/projectView";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { ListDivider } from "@vvedantb/native-ui/primitives";
 import { useLargerText, withAlpha } from "@vvedantb/native-ui/theme";
@@ -95,21 +95,25 @@ export function ProjectsAppList({ apps, placeholder }: { apps: App[]; placeholde
         )
       }
       ItemSeparatorComponent={ListDivider}
-      renderItem={({ item, section }) => (
-        <ProjectListItem
-          row={item}
-          leading={
-            section.kind === "finished" ? (
-              <RepoLogo logoUrl={item.repo.logoUrl} size={14} />
-            ) : item.project.isAwaitingAnswer ? (
-              <AwaitingAnswerMark />
-            ) : (statuses.get(item.project._id)?.counts.working ?? 0) > 0 ? (
-              <WorkingMark />
-            ) : null
-          }
-          status={section.kind === "finished" ? undefined : statuses.get(item.project._id)}
-        />
-      )}
+      renderItem={({ item, section }) => {
+        const status = statuses.get(item.project._id);
+        const mark = projectListLeadingMark(item.project, status);
+        return (
+          <ProjectListItem
+            row={item}
+            leading={
+              section.kind === "finished" ? (
+                <RepoLogo logoUrl={item.repo.logoUrl} size={14} />
+              ) : mark === "awaiting_answer" ? (
+                <AwaitingAnswerMark />
+              ) : mark === "running" ? (
+                <WorkingMark />
+              ) : null
+            }
+            status={section.kind === "finished" ? undefined : status}
+          />
+        );
+      }}
       renderSectionFooter={({ section }) =>
         section.kind === "finished" ? (
           <FoldFooter open={section.open} count={finishedRows.length} empty="No finished projects" />
