@@ -210,6 +210,27 @@ Agreed 7 December 2026: B1 ships whole, now. Private sessions (B3, B4) move to a
 **Open questions.**
 - How many developer sessions land on the Board on day one, and do the Board's per-column pages stay fast?
 
+### B9 plan: Mark done replaces auto-archive (draft, 7 December 2026)
+
+Agreed 7 December 2026: a developer session finishes only when someone marks it done. No auto-archive, no "Disable auto-archive" flag, no Finished group.
+
+**Rules.**
+- **Mark done** (the session menu's Archive, renamed; web and phone) archives the session and sets its card: Done when a PR merged or is still open, Cancelled when it has no PR or its PRs closed unmerged. An open PR stays open. Undo in the toast reverses it.
+- A merged session keeps its sandbox until someone marks it done. The idle pause still stops an idle sandbox; Mark done starts the 48-hour delete, as archive does today.
+- When every PR of a live session is merged or closed, its chat shows a "PR merged · Mark done" bar. The row shows nothing extra.
+- Reopen: sending a message to a done session reopens it (live again, card In progress). A done session is no longer read-only. The Board and search still open it.
+- Quick tasks keep their automatic Done on merge until everyone works in sessions; this plan changes developer sessions only.
+
+**Steps (one PR).**
+1. Backend: `reconcileSessionArchiveState` (`_sessions/prArchive.ts`) stops archiving and unarchiving on PR changes, and the "PR merged, session archived" notification goes. Remove `disableAutoArchive` (`ownerDisabledAutoArchive`, the flag, its setting); task sessions then always retire on Done or Cancelled.
+2. `markSessionDone` replaces the session archive mutation's status rule: `archivedSessionTaskStatus` becomes Cancelled only for no PR or closed-unmerged.
+3. Sessions list, web and phone: remove the Finished group (`FinishedSessionsGroup`, `sessions.listFinished`, `useFinishedSessions`). A live session whose PR merged or closed groups as Idle; the "finished" list status goes.
+4. Chat: the Mark done bar; `getSessionReadOnlyMessage` stops blocking done sessions, and the first message unarchives (as `holdFinishedTaskSession` does for tasks, but it stays live).
+5. Migration: unset `disableAutoArchive` on every user. Archived sessions are already done; the 8 live merged sessions in prod stay live.
+
+**Open questions.**
+- Does a "PR merged" notification stay (without "archived"), or does the chat bar replace it?
+
 ## Part 3. Multi-repo, the rest
 
 Project tasks can already target any repo the user can access, and one task can open PRs in several repos (#1519). Checked 7 December 2026:
