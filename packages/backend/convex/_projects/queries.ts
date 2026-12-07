@@ -19,7 +19,7 @@ import { resolveProjectBranchName } from "../_git/branchNames";
 import { resolveProjectBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { unreadLookupForList } from "../chatReads";
 import { awaitingAnswerEntityIdsForRepo } from "../_chat/turnProjection";
-import { projectStatus } from "@eva/shared/projectStatus";
+import { projectRunning, projectStatus } from "@eva/shared/projectStatus";
 import { loadProjectTaskFacts } from "./taskTable";
 import {
   projectSandboxStatus,
@@ -110,9 +110,9 @@ const displayStatusCountsValidator = v.object({
 /**
  * Every live (or, with `archived`, archived) project of a repo with its
  * derived status, in one call for the projects list (`projectStatus` over each project's task facts): its stage,
- * task counts by display status, how many tasks need a person, and whether its
- * coordinator's automatic turns are paused at the hourly cap (that needs a
- * person too). Tasks in repos the caller cannot open still count.
+ * task counts by display status, how many tasks need a person, and whether an
+ * agent runs now (`projectRunning`). Tasks in repos the caller cannot open
+ * still count.
  */
 export const listStatusesForRepo = authQuery({
   args: { repoId: v.id("githubRepos"), archived: v.optional(v.boolean()) },
@@ -126,6 +126,7 @@ export const listStatusesForRepo = authQuery({
       ),
       counts: displayStatusCountsValidator,
       needsYouCount: v.number(),
+      running: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
@@ -133,13 +134,18 @@ export const listStatusesForRepo = authQuery({
     const projects = await projectsForRepo(ctx.db, args.repoId, args.archived);
     return await Promise.all(
       projects.map(async (project) => {
-        const facts = await loadProjectTaskFacts(ctx.db, project);
-        const status = projectStatus([...facts.values()]);
+        const { byId, coordinatorBusy } = await loadProjectTaskFacts(
+          ctx.db,
+          project,
+        );
+        const facts = [...byId.values()];
+        const status = projectStatus(facts);
         return {
           projectId: project._id,
           stage: status.stage,
           counts: status.counts,
           needsYouCount: status.needsYou.length,
+          running: projectRunning(facts, coordinatorBusy),
         };
       }),
     );

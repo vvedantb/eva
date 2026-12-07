@@ -167,6 +167,18 @@ export interface ProjectStatus {
 }
 
 /**
+ * Whether an agent works on the project now: a child task's run is open or
+ * queued (`runPending`), or the coordinator chat has a turn open. A task can
+ * sit in In Progress with nothing running, so this is not the working count.
+ */
+export function projectRunning(
+  tasks: readonly Pick<ProjectTaskFacts, "runPending">[],
+  coordinatorBusy: boolean,
+): boolean {
+  return coordinatorBusy || tasks.some((task) => task.runPending);
+}
+
+/**
  * The project's stage, its task counts by display status, and the tasks that
  * wait for a person. Done: at least one task, and every task is launched or
  * cancelled. To Do: no task has started (every task is still todo, or there

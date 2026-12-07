@@ -27,6 +27,7 @@ const NO_TASKS: ProjectListStatus = {
   stage: "todo",
   counts: projectStatus([]).counts,
   needsYouCount: 0,
+  running: false,
 };
 
 /**
