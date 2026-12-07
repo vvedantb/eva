@@ -1,32 +1,46 @@
 import { VIEW_MESSAGE_LABEL } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { Markdown } from "@vvedantb/native-ui/markdown";
+import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useScheme } from "@/ui/theme";
 
 /**
  * The centered muted line that stands in for a message no person typed, as
- * the web `SystemMessageLine`: who sent it, then "View message".
+ * the web `SystemMessageLine`: who sent it, then "View message", which opens
+ * `body` read-only in a bottom sheet titled `title`. The body mounts only
+ * while the sheet is open.
  */
-export function SystemMessageLine({ children, onView }: { children: ReactNode; onView: () => void }) {
+export function SystemMessageLine({ children, title, body }: { children: ReactNode; title: string; body: ReactNode }) {
   const theme = EVA_THEME[useScheme()];
+  const [open, setOpen] = useState(false);
   return (
-    <Pressable
-      onPress={onView}
-      accessibilityRole="button"
-      accessibilityLabel={VIEW_MESSAGE_LABEL}
-      hitSlop={8}
-      className="max-w-full flex-row items-center gap-1.5 self-center px-2 py-1"
-    >
-      {children}
-      <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-        ·
-      </Text>
-      <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground }}>
-        {VIEW_MESSAGE_LABEL}
-      </Text>
-    </Pressable>
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={VIEW_MESSAGE_LABEL}
+        hitSlop={8}
+        className="max-w-full flex-row items-center gap-1.5 self-center px-2 py-1"
+      >
+        {children}
+        <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+          ·
+        </Text>
+        <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground }}>
+          {VIEW_MESSAGE_LABEL}
+        </Text>
+      </Pressable>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent className="gap-3 px-3">
+          <SheetHeader>
+            <SheetTitle>{title}</SheetTitle>
+          </SheetHeader>
+          <SheetBody>{open ? <View className="pb-2">{body}</View> : null}</SheetBody>
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }
 
@@ -44,23 +58,11 @@ export function SystemMessageLabel({ children, strong = false }: { children: Rea
   );
 }
 
-/**
- * A system-sent message with no screen of its own (Manager Ave's agent
- * updates): "View message" opens the text under the line.
- */
-export function ExpandingSystemMessageLine({ label, content }: { label: string; content: string }) {
-  const theme = EVA_THEME[useScheme()];
-  const [expanded, setExpanded] = useState(false);
+/** A system-sent message's line: its label, and its text in the sheet. */
+export function SentMessageLine({ label, content }: { label: string; content: string }) {
   return (
-    <View className="gap-1">
-      <SystemMessageLine onView={() => setExpanded((open) => !open)}>
-        <SystemMessageLabel>{label}</SystemMessageLabel>
-      </SystemMessageLine>
-      {expanded ? (
-        <View className="rounded-2xl px-3 py-2" style={{ backgroundColor: theme.secondary }}>
-          <Markdown>{content}</Markdown>
-        </View>
-      ) : null}
-    </View>
+    <SystemMessageLine title={label} body={<Markdown>{content}</Markdown>}>
+      <SystemMessageLabel>{label}</SystemMessageLabel>
+    </SystemMessageLine>
   );
 }
