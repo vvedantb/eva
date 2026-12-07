@@ -43,6 +43,7 @@ import {
   findThreadMatches,
 } from "@/lib/components/chat/threadFind";
 import { MessageForkDialog } from "@/lib/components/chat/MessageForkDialog";
+import { findSystemLineGroups } from "@eva/shared/coordinatorExchange";
 import {
   BUBBLE_CHAT_NAME,
   canForkMessage,
@@ -512,13 +513,17 @@ function ChatBodyInner({
     currentUserId,
   );
   const newBoundaryId = newMessageIds[0];
+  const dividerIds =
+    newBoundaryId === undefined
+      ? dayBoundaryIds
+      : new Set([...dayBoundaryIds, newBoundaryId]);
   const bubbleGroups = findBubbleGroups(displayMessages, {
     currentUserId: currentUserId ?? undefined,
     assistantBubbles,
-    breaksBefore:
-      newBoundaryId === undefined
-        ? dayBoundaryIds
-        : new Set([...dayBoundaryIds, newBoundaryId]),
+    breaksBefore: dividerIds,
+  });
+  const systemLines = findSystemLineGroups(displayMessages, {
+    breaksBefore: dividerIds,
   });
   const { recap, dismiss: dismissRecap, rate: rateRecap } = useChatRecap({
     parentId: chatParentId,
@@ -832,6 +837,9 @@ function ChatBodyInner({
 
   const renderMessage = (message: ChatBodyMessage, isBacklog = false) => {
     if (message._id === typingBubbleTurnId) return null;
+    if (systemLines.hidden.has(message._id)) return null;
+    const systemLineGroup = systemLines.byLastId.get(message._id);
+    const dividerRow = systemLineGroup?.messages[0] ?? message;
     const isStreamingTarget = message._id === streamingTargetId;
     const isOtherUser = isOtherUserChatMessage(message, currentUserId);
     const joinsPrevious = bubbleGroups.joinsPrevious.has(message._id);
@@ -850,14 +858,15 @@ function ChatBodyInner({
           joinsPrevious && (assistantBubbles ? "-mt-4" : "-mt-2"),
         )}
       >
-        {dayBoundaryIds.has(message._id) ? (
-          <ChatDayDivider timestamp={message.timestamp} />
+        {dayBoundaryIds.has(dividerRow._id) ? (
+          <ChatDayDivider timestamp={dividerRow.timestamp} />
         ) : null}
-        {message._id === newBoundaryId ? (
+        {dividerRow._id === newBoundaryId ? (
           <ChatNewDivider ref={newDivider.ref} />
         ) : null}
         <ChatMessage
           message={message}
+          systemLines={systemLineGroup}
           animateIn={!isBacklog && rowsAnimateIn}
           repo={repo}
           joinsNext={joinsNext}

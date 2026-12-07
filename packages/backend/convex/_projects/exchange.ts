@@ -1,5 +1,10 @@
 import { v, type Infer } from "convex/values";
-import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import { repoBasePath } from "@eva/shared";
+import {
+  internalMutation,
+  type DatabaseReader,
+  type MutationCtx,
+} from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { authQuery, getTaskWithAccess, normalizeIdOrThrow } from "../functions";
@@ -59,6 +64,35 @@ export async function postTaskReportInCoordinatorChat(
   });
 }
 
+/**
+ * Keeps a copy of the coordinator's message to one task in the coordinator's
+ * own chat, so the chat shows what it sent ("Messaged #20"). No turn.
+ */
+export const recordCoordinatorSend = internalMutation({
+  args: {
+    projectId: v.string(),
+    taskId: v.string(),
+    message: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const link = await coordinatorLinkToTask(ctx.db, args);
+    const project = await ctx.db.get(link.projectId);
+    if (!project) return null;
+    const { chat } = await ensureOwnerChat(ctx, { kind: "project", project });
+    await ctx.db.insert("messages", {
+      parentId: chat._id,
+      role: "user",
+      content: args.message,
+      timestamp: Date.now(),
+      userId: project.userId,
+      sentViaOrchestrator: true,
+      sentToTask: { projectId: link.projectId, taskId: link.taskId },
+    });
+    return null;
+  },
+});
+
 const exchangeTaskValidator = v.object({
   _id: v.id("agentTasks"),
   projectId: v.id("projects"),
@@ -87,6 +121,43 @@ export const coordinatorExchangeTask = authQuery({
   returns: v.union(exchangeTaskValidator, v.null()),
   handler: async (ctx, args) =>
     await projectTaskWithAccess(ctx.db, args.taskId, ctx.userId),
+});
+
+/**
+ * The tasks a grouped "Messaged" / "Messages from" line names, in the order
+ * given, with the web path of each task's page. A task that is not a project
+ * task is left out.
+ */
+export const coordinatorExchangeTasks = authQuery({
+  args: { taskIds: v.array(v.id("agentTasks")) },
+  returns: v.array(
+    v.object({
+      ...exchangeTaskValidator.fields,
+      path: v.optional(v.string()),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const rows = await Promise.all(
+      args.taskIds.slice(0, LIST_LIMIT).map(async (taskId) => {
+        const task = await getTaskWithAccess(ctx.db, taskId, ctx.userId);
+        if (task.projectId === undefined) return null;
+        const project = await ctx.db.get(task.projectId);
+        const repoId = task.repoId ?? project?.repoId;
+        const repo = repoId ? await ctx.db.get(repoId) : null;
+        return {
+          _id: task._id,
+          projectId: task.projectId,
+          taskNumber: task.taskNumber,
+          title: task.title,
+          path:
+            repo && project?.numId !== undefined && task.numId !== undefined
+              ? `${repoBasePath(repo)}/projects/${project.numId}/${task.numId}/activity`
+              : undefined,
+        };
+      }),
+    );
+    return rows.filter((row) => row !== null);
+  },
 });
 
 /**

@@ -16,11 +16,7 @@ import {
   AgentSpawnCtaRow,
   deriveAgentSpawnSummary,
 } from "@/lib/components/chat/_components/AgentSpawnCtaRow";
-import {
-  isSystemSentMessage,
-  messageAttachments,
-  systemMessageLabel,
-} from "@eva/shared";
+import { isSystemSentMessage, messageAttachments } from "@eva/shared";
 import { formatClockTime } from "@eva/shared/dayLabel";
 import { formatDuration } from "@eva/shared/duration";
 import { useMutation } from "convex/react";
@@ -75,8 +71,11 @@ import { ScopeCheckChip } from "@/lib/components/chat/_components/ScopeCheckChip
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
-import { CoordinatorMessageLine } from "@/lib/components/chat/CoordinatorMessageLine";
-import { SentMessageLine } from "@/lib/components/chat/SystemMessageLine";
+import {
+  SystemLineGroupLine,
+  SystemSentLine,
+} from "@/lib/components/chat/SystemLineGroupLine";
+import type { SystemLineGroup } from "@eva/shared/coordinatorExchange";
 
 const EVA_ICON = <EvaIcon />;
 
@@ -120,6 +119,7 @@ function MessageMetaLine({
 
 interface ChatMessageProps {
   message: ChatBodyMessage;
+  systemLines?: SystemLineGroup<ChatBodyMessage>;
   animateIn?: boolean;
   repo?: ChatRepo;
   showScopeCheck?: boolean;
@@ -160,6 +160,7 @@ interface ChatMessageProps {
 
 export const ChatMessage = memo(function ChatMessage({
   message,
+  systemLines,
   animateIn = true,
   repo,
   showScopeCheck = false,
@@ -274,6 +275,7 @@ export const ChatMessage = memo(function ChatMessage({
           {systemSent ? (
             <SystemSentTurn
               message={message}
+              systemLines={systemLines}
               belowContent={belowContent}
               artifacts={artifacts}
             />
@@ -387,22 +389,21 @@ function buildLinkAction(
 
 function SystemSentTurn({
   message,
+  systemLines,
   belowContent,
   artifacts,
 }: {
   message: ChatBodyMessage;
+  systemLines?: SystemLineGroup<ChatBodyMessage>;
   belowContent?: ReactNode;
   artifacts?: ReactNode;
 }) {
   return (
     <div className="flex w-full flex-col gap-2">
-      {message.coordinatorLink ? (
-        <CoordinatorMessageLine link={message.coordinatorLink} />
+      {systemLines ? (
+        <SystemLineGroupLine group={systemLines} />
       ) : (
-        <SentMessageLine
-          label={systemMessageLabel(message)}
-          content={message.content}
-        />
+        <SystemSentLine message={message} />
       )}
       {belowContent}
       {artifacts}

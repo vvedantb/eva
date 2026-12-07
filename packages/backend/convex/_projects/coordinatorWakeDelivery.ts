@@ -43,6 +43,7 @@ export async function deliverPendingCoordinatorWakes(
     context,
     userId: project.userId,
     content: coordinatorWakeMessage(pending),
+    systemSender: { kind: "projectUpdate" },
     settings: {
       model: normalizeAIModel(context.chat.lastModel ?? repo?.defaultModel),
       providerAccountId: context.chat.providerAccountId,
