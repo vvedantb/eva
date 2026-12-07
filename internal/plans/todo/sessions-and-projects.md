@@ -197,6 +197,8 @@ Agreed 7 December 2026: B1 ships whole, now. Private sessions (B3, B4) move to a
    - `/quick-tasks/N` redirects on web and phone; the Quick Tasks list stays and its rows open `/sessions/N`.
 5. **Sessions list shows your own by default.** Today's "Only my sessions" option (off by default) becomes "Show all sessions" (off by default), web and phone. A new setting name, so everyone starts on their own sessions, including people who saved the old option.
 
+**Detail page.** Every session opens in the quick task layout (Task | Sandbox switch and Properties panel), decided 7 December 2026. It is a screen choice only, so it can change later with no migration.
+
 **What users see.**
 - Quick task links land on `/sessions/N`: a new number for the same task.
 - The Quick Tasks page and the Board also show developer sessions.
@@ -204,7 +206,6 @@ Agreed 7 December 2026: B1 ships whole, now. Private sessions (B3, B4) move to a
 - Old phone builds break on the owner change: ship the last PR with the phone release.
 
 **Open questions.**
-- One detail page for every session: the quick task layout (Task | Sandbox switch and Properties panel) or the session layout with the Properties panel added?
 - How many developer sessions land on the Board on day one, and do the Board's per-column pages stay fast?
 
 ## Part 3. Multi-repo, the rest
