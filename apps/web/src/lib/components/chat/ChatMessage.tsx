@@ -6,9 +6,6 @@ import {
   MessageContent,
   tokenTransition,
   ProviderIcon,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   Markdown,
 } from "@vvedantb/ui";
 import { memo, type ReactNode } from "react";
@@ -26,7 +23,9 @@ import {
 } from "@eva/shared";
 import { formatClockTime } from "@eva/shared/dayLabel";
 import { formatDuration } from "@eva/shared/duration";
+import { useMutation } from "convex/react";
 import {
+  api,
   findAIModelOption,
   getReasoningLevelLabel,
   type BackgroundAgentEntry,
@@ -34,11 +33,12 @@ import {
 } from "@eva/backend";
 import { AgentMedia } from "@/lib/components/AgentMedia";
 import { ReviewCommentMessage } from "@/lib/components/chat/ReviewCommentMessage";
-import { ChatMessageActions } from "@/lib/components/chat/ChatMessageActions";
-import type { ChatMessageActionItem } from "@/lib/components/chat/ChatMessageActions";
-import { TurnFeedbackActions } from "@/lib/components/chat/feedback/TurnFeedbackActions";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
-import { ChatMessageContextMenu } from "@/lib/components/chat/ChatMessageContextMenu";
+import { messageMenuLabel } from "@eva/shared/messageMenu";
+import {
+  ChatMessageContextMenu,
+  type ChatMessageActionItem,
+} from "@/lib/components/chat/ChatMessageContextMenu";
 import {
   useTurnCheckpointActions,
   type TurnCheckpointContext,
@@ -58,7 +58,6 @@ import {
 } from "@tabler/icons-react";
 import { copyMessageLink } from "@/lib/components/chat/messageLink";
 import { UserMessageAvatar } from "@/lib/components/UserMessageAvatar";
-import { tokenizedToDisplayText } from "@/lib/components/mentions";
 import type {
   BubbleChat,
   ChatBodyMessage,
@@ -76,7 +75,6 @@ import { ScopeCheckChip } from "@/lib/components/chat/_components/ScopeCheckChip
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
-import { MessageToolbar } from "@/lib/components/chat/_components/MessageToolbar";
 import { CoordinatorMessageLine } from "@/lib/components/chat/CoordinatorMessageLine";
 import { SentMessageLine } from "@/lib/components/chat/SystemMessageLine";
 
@@ -87,37 +85,40 @@ function sideBubbleRadius(joinsNext: boolean): string {
   return joinsNext ? r : `${r} ${r} ${r} 0`;
 }
 
-function MessageModelIcon({
+/**
+ * The menu's last line: when the message was sent (or the reply finished, and
+ * how long it took), and the turn's model, effort and account.
+ */
+function MessageMetaLine({
+  message,
   model,
   reasoningLevel,
   credentialSourceLabel,
 }: {
-  model: string;
+  message: ChatBodyMessage;
+  model?: string;
   reasoningLevel?: string;
   credentialSourceLabel?: string;
 }) {
-  const option = findAIModelOption(model);
-  const modelLabel = formatModelDisplayLabel(option.provider, option.label);
-  const effortLabel = reasoningLevel
-    ? getReasoningLevelLabel(reasoningLevel)
-    : null;
-  const parts = [modelLabel];
-  if (effortLabel) parts.push(effortLabel);
-  if (credentialSourceLabel) parts.push(credentialSourceLabel);
-  const tooltip = parts.join(" · ");
-
+  const time =
+    message.role === "assistant" && message.finishedAt
+      ? `${formatClockTime(message.finishedAt)} · ${formatDuration(message.timestamp, message.finishedAt)}`
+      : formatClockTime(message.timestamp);
+  const option = model ? findAIModelOption(model) : undefined;
+  const modelParts = option
+    ? [
+        formatModelDisplayLabel(option.provider, option.label),
+        reasoningLevel ? getReasoningLevelLabel(reasoningLevel) : undefined,
+        credentialSourceLabel,
+      ].filter((part) => part !== undefined)
+    : [];
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground/70"
-          aria-label={tooltip}
-        >
-          <ProviderIcon provider={option.provider} size={12} />
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{tooltip}</TooltipContent>
-    </Tooltip>
+    <>
+      {option ? <ProviderIcon provider={option.provider} size={12} /> : null}
+      <span className="min-w-0 truncate">
+        {[...modelParts, time].join(" · ")}
+      </span>
+    </>
   );
 }
 
@@ -125,7 +126,6 @@ interface ChatMessageProps {
   message: ChatBodyMessage;
   animateIn?: boolean;
   repo?: ChatRepo;
-  showTurnMeta?: boolean;
   showScopeCheck?: boolean;
   isOtherUser?: boolean;
   senderFirstName?: string;
@@ -166,7 +166,6 @@ export const ChatMessage = memo(function ChatMessage({
   message,
   animateIn = true,
   repo,
-  showTurnMeta = true,
   showScopeCheck = false,
   isOtherUser = false,
   senderFirstName,
@@ -196,6 +195,7 @@ export const ChatMessage = memo(function ChatMessage({
   feedbackSentiment,
   feedbackComment,
 }: ChatMessageProps) {
+  const rateTurn = useMutation(api.feedback.rateTurn);
   const checkpoint = useTurnCheckpointActions({
     message,
     context: turnCheckpoint,
@@ -214,38 +214,29 @@ export const ChatMessage = memo(function ChatMessage({
 
   const turnState = getAssistantTurnState(message);
   const copySource = turnCopySource(message.content, streamingContent);
-  const copyPlain = copySource ? tokenizedToDisplayText(copySource) : undefined;
-  const userActions = [
-    turnState.isStreamingPlaceholder ? undefined : buildLinkAction(message._id),
+  const streaming = turnState.isStreamingPlaceholder;
+  const rowActions = [
+    streaming ? undefined : buildLinkAction(message._id),
     buildForkAction(onFork, message._id),
-    turnState.isStreamingPlaceholder
-      ? undefined
-      : buildReplyAction(onReply, message._id),
+    streaming ? undefined : buildReplyAction(onReply, message._id),
+    ...checkpoint.items,
   ].filter((action): action is ChatMessageActionItem => action !== undefined);
-  const rowActions = [...userActions, ...checkpoint.items];
-  const toolbarMode = bubbleChat !== undefined;
-  const toolbar =
-    toolbarMode && !turnState.isStreamingPlaceholder ? (
-      <MessageToolbar
-        onReply={onReply ? () => onReply(message._id) : undefined}
-        copyText={copyPlain}
-        menuItems={rowActions.filter((action) => action.key !== "reply")}
-        time={
-          message.role === "assistant" && message.finishedAt
-            ? `${formatClockTime(message.finishedAt)} · ${formatDuration(message.timestamp, message.finishedAt)}`
-            : formatClockTime(message.timestamp)
+  const rating =
+    message.role === "assistant" && canRate && !streaming
+      ? {
+          sentiment: feedbackSentiment,
+          comment: feedbackComment,
+          onRate: (
+            sentiment: FeedbackSentiment | null,
+            comment?: string,
+          ) =>
+            rateTurn({
+              messageId: message._id,
+              sentiment,
+              ...(comment !== undefined ? { comment } : {}),
+            }),
         }
-        rating={
-          message.role === "assistant" && canRate
-            ? {
-                messageId: message._id,
-                sentiment: feedbackSentiment,
-                comment: feedbackComment,
-              }
-            : undefined
-        }
-      />
-    ) : null;
+      : undefined;
   const threadControl =
     onReply && (message.replyCount ?? 0) > 0 ? (
       <ThreadSummary
@@ -256,14 +247,24 @@ export const ChatMessage = memo(function ChatMessage({
       />
     ) : null;
   const systemSent = isSystemSentMessage(message);
-  const underLine =
-    threadControl && (toolbarMode || !showTurnMeta || systemSent)
-      ? threadControl
-      : null;
 
   return (
     <>
-      <ChatMessageContextMenu content={copySource} extraItems={rowActions}>
+      <ChatMessageContextMenu
+        content={copySource}
+        extraItems={rowActions}
+        rating={rating}
+        meta={
+          streaming ? undefined : (
+            <MessageMetaLine
+              message={message}
+              model={message.role === "assistant" ? turnModel : undefined}
+              reasoningLevel={turnReasoningLevel}
+              credentialSourceLabel={turnCredentialSourceLabel}
+            />
+          )
+        }
+      >
         <m.div
           data-message-id={message._id}
           initial={animateIn ? { opacity: 0, y: 10 } : false}
@@ -297,22 +298,15 @@ export const ChatMessage = memo(function ChatMessage({
                   isHandoffBoundary={isHandoffBoundary}
                   belowContent={belowContent}
                   artifacts={artifacts}
-                  showTurnMeta={showTurnMeta && !toolbarMode}
-                  copyPlain={copyPlain}
-                  userActions={userActions}
-                  threadControl={threadControl}
-                  toolbar={toolbar}
+                  bubble={bubbleChat}
                 />
               ) : (
                 <AssistantTurn
                   message={message}
                   turnState={turnState}
-                  showTurnMeta={showTurnMeta && !toolbarMode}
                   showScopeCheck={showScopeCheck}
                   bubble={bubbleChat}
                   turnModel={turnModel}
-                  turnReasoningLevel={turnReasoningLevel}
-                  turnCredentialSourceLabel={turnCredentialSourceLabel}
                   streamingActivity={streamingActivity}
                   streamingContent={streamingContent}
                   onOpenFile={onOpenFile}
@@ -324,18 +318,11 @@ export const ChatMessage = memo(function ChatMessage({
                   precedingUser={precedingUser}
                   belowContent={belowContent}
                   artifacts={artifacts}
-                  copyPlain={copyPlain}
-                  rowActions={rowActions}
-                  threadControl={threadControl}
-                  toolbar={toolbar}
-                  canRate={canRate}
-                  feedbackSentiment={feedbackSentiment}
-                  feedbackComment={feedbackComment}
                 />
               )}
             </AIMessage>
           )}
-          {underLine ? (
+          {threadControl ? (
             <div
               className={cn(
                 "mt-1 flex flex-wrap items-center gap-2",
@@ -343,10 +330,13 @@ export const ChatMessage = memo(function ChatMessage({
                   ? "justify-center"
                   : message.role === "user" && !isOtherUser
                     ? "justify-end"
-                    : "justify-start pl-6",
+                    : cn(
+                        "justify-start",
+                        (isOtherUser || bubbleChat) && "pl-6",
+                      ),
               )}
             >
-              {underLine}
+              {threadControl}
             </div>
           ) : null}
         </m.div>
@@ -367,7 +357,7 @@ function buildForkAction(
   return onFork
     ? {
         key: "fork",
-        label: "Fork from here",
+        label: messageMenuLabel("fork"),
         icon: <IconGitFork className="size-4" />,
         onClick: () => onFork(messageId),
       }
@@ -381,7 +371,7 @@ function buildReplyAction(
   return onReply
     ? {
         key: "reply",
-        label: "Reply in thread",
+        label: messageMenuLabel("reply"),
         icon: <IconMessages className="size-4" />,
         onClick: () => onReply(messageId),
       }
@@ -393,7 +383,7 @@ function buildLinkAction(
 ): ChatMessageActionItem {
   return {
     key: "copy-link",
-    label: "Copy link",
+    label: messageMenuLabel("copy-link"),
     icon: <IconLink className="size-4" />,
     onClick: () => copyMessageLink(messageId),
   };
@@ -439,14 +429,8 @@ function UserTurn({
   isHandoffBoundary,
   belowContent,
   artifacts,
-  showTurnMeta,
-  copyPlain,
-  userActions,
-  threadControl,
-  toolbar,
+  bubble,
 }: {
-  threadControl: ReactNode;
-  toolbar?: ReactNode;
   joinsNext: boolean;
   message: ChatBodyMessage;
   repo?: ChatRepo;
@@ -455,9 +439,7 @@ function UserTurn({
   isHandoffBoundary: boolean;
   belowContent?: ReactNode;
   artifacts?: ReactNode;
-  showTurnMeta: boolean;
-  copyPlain?: string;
-  userActions: ChatMessageActionItem[];
+  bubble: BubbleChat | undefined;
 }) {
   return (
     <div
@@ -482,7 +464,7 @@ function UserTurn({
         repo={repo}
         isOtherUser={isOtherUser}
         joinsNext={joinsNext}
-        toolbar={toolbar}
+        bubble={bubble}
       />
       {isHandoffBoundary && message.model !== undefined ? (
         <HandoffModelChip
@@ -496,16 +478,6 @@ function UserTurn({
       {artifacts ? (
         <div className="mt-1 flex w-full flex-col gap-2">{artifacts}</div>
       ) : null}
-      {showTurnMeta ? (
-        <UserMessageMeta
-          align={isOtherUser ? "start" : "end"}
-          copyPlain={copyPlain}
-          actions={userActions}
-          timestamp={message.timestamp}
-          threadControl={threadControl}
-          className={isOtherUser ? "pl-6" : undefined}
-        />
-      ) : null}
     </div>
   );
 }
@@ -515,15 +487,15 @@ function UserTurnBubble({
   repo,
   isOtherUser,
   joinsNext,
-  toolbar,
+  bubble,
 }: {
   message: ChatBodyMessage;
   repo?: ChatRepo;
   isOtherUser: boolean;
   joinsNext: boolean;
-  toolbar?: ReactNode;
+  bubble: BubbleChat | undefined;
 }) {
-  const bubble = (
+  const content = (
     <div className="flex min-w-0 max-w-full items-end gap-2">
       {isOtherUser ? (
         <div className="size-4 shrink-0">
@@ -545,43 +517,19 @@ function UserTurnBubble({
       </MessageContent>
     </div>
   );
-  return toolbar ? (
-    <BubbleWithToolbar toolbar={toolbar} className={COORDINATOR_BUBBLE_MAX_WIDTH}>
-      {bubble}
-    </BubbleWithToolbar>
+  return bubble ? (
+    <div className="min-w-0 max-w-[70%]">{content}</div>
   ) : (
-    bubble
-  );
-}
-
-const COORDINATOR_BUBBLE_MAX_WIDTH = "max-w-[70%]";
-
-function BubbleWithToolbar({
-  toolbar,
-  className = "max-w-full",
-  children,
-}: {
-  toolbar: ReactNode;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className={cn("relative min-w-0", className)}>
-      {children}
-      {toolbar}
-    </div>
+    content
   );
 }
 
 interface AssistantTurnProps {
   message: ChatBodyMessage;
   turnState: ReturnType<typeof getAssistantTurnState>;
-  showTurnMeta: boolean;
   showScopeCheck: boolean;
   bubble: BubbleChat | undefined;
   turnModel?: string;
-  turnReasoningLevel?: string;
-  turnCredentialSourceLabel?: string;
   streamingActivity?: string;
   streamingContent?: string;
   onOpenFile?: (path: string) => void;
@@ -593,24 +541,14 @@ interface AssistantTurnProps {
   precedingUser?: ChatMessageProps["precedingUser"];
   belowContent?: ReactNode;
   artifacts?: ReactNode;
-  copyPlain?: string;
-  rowActions: ChatMessageActionItem[];
-  threadControl: ReactNode;
-  toolbar?: ReactNode;
-  canRate: boolean;
-  feedbackSentiment?: FeedbackSentiment;
-  feedbackComment?: string;
 }
 
 function AssistantTurn({
   message,
   turnState,
-  showTurnMeta,
   showScopeCheck,
   bubble,
   turnModel,
-  turnReasoningLevel,
-  turnCredentialSourceLabel,
   streamingActivity,
   streamingContent,
   onOpenFile,
@@ -622,13 +560,6 @@ function AssistantTurn({
   precedingUser,
   belowContent,
   artifacts,
-  copyPlain,
-  rowActions,
-  threadControl,
-  toolbar,
-  canRate,
-  feedbackSentiment,
-  feedbackComment,
 }: AssistantTurnProps) {
   const simpleView = useSimpleView();
   const turnErrorTitle = getTurnErrorTitle({
@@ -645,7 +576,6 @@ function AssistantTurn({
     <>
       <AssistantTurnContent
         bubble={bubble}
-        toolbar={toolbar}
         message={message}
         turnState={turnState}
         streamingActivity={streamingActivity}
@@ -674,20 +604,6 @@ function AssistantTurn({
       {belowContent && !panelTabs ? (
         <div className="mt-2 flex flex-col gap-2">{belowContent}</div>
       ) : null}
-      {showTurnMeta ? (
-        <AssistantTurnMeta
-          message={message}
-          turnModel={turnModel}
-          turnReasoningLevel={turnReasoningLevel}
-          turnCredentialSourceLabel={turnCredentialSourceLabel}
-          copyPlain={copyPlain}
-          rowActions={rowActions}
-          threadControl={threadControl}
-          canRate={canRate && !turnState.isStreamingPlaceholder}
-          feedbackSentiment={feedbackSentiment}
-          feedbackComment={feedbackComment}
-        />
-      ) : null}
     </>
   );
 }
@@ -707,21 +623,9 @@ function AssistantTurnContent({
   turnErrorTitle,
   panelTabs,
   bubble,
-  toolbar,
 }: Omit<
   AssistantTurnProps,
-  | "showTurnMeta"
-  | "showScopeCheck"
-  | "turnModel"
-  | "turnReasoningLevel"
-  | "turnCredentialSourceLabel"
-  | "artifacts"
-  | "copyPlain"
-  | "rowActions"
-  | "threadControl"
-  | "canRate"
-  | "feedbackSentiment"
-  | "feedbackComment"
+  "showScopeCheck" | "turnModel" | "artifacts"
 > & {
   turnErrorTitle: string | null;
   panelTabs: boolean;
@@ -817,16 +721,14 @@ function AssistantTurnContent({
 
   return bubble ? (
     <div className="w-full min-w-0">
-      {toolbar ? (
-        <BubbleWithToolbar
-          toolbar={toolbar}
-          className={bubble === "ave" ? "w-fit max-w-full" : undefined}
-        >
-          {content}
-        </BubbleWithToolbar>
-      ) : (
-        content
-      )}
+      <div
+        className={cn(
+          "min-w-0",
+          bubble === "ave" ? "w-fit max-w-full" : "max-w-full",
+        )}
+      >
+        {content}
+      </div>
     </div>
   ) : (
     content
@@ -907,71 +809,6 @@ function AssistantTurnOutcome({
   );
 }
 
-function AssistantTurnMeta({
-  message,
-  turnModel,
-  turnReasoningLevel,
-  turnCredentialSourceLabel,
-  copyPlain,
-  rowActions,
-  threadControl,
-  canRate,
-  feedbackSentiment,
-  feedbackComment,
-}: {
-  message: ChatBodyMessage;
-  turnModel?: string;
-  turnReasoningLevel?: string;
-  turnCredentialSourceLabel?: string;
-  copyPlain?: string;
-  rowActions: ChatMessageActionItem[];
-  threadControl: ReactNode;
-  canRate: boolean;
-  feedbackSentiment?: FeedbackSentiment;
-  feedbackComment?: string;
-}) {
-  if (!(turnModel || copyPlain || rowActions.length > 0 || threadControl)) {
-    return null;
-  }
-  return (
-    <div className="mt-0.5 flex items-center gap-2">
-      {threadControl}
-      <div className="reveal-on-hover transition-opacity flex items-center gap-2">
-        {turnModel ? (
-          <MessageModelIcon
-            model={turnModel}
-            reasoningLevel={turnReasoningLevel}
-            credentialSourceLabel={turnCredentialSourceLabel}
-          />
-        ) : null}
-        {copyPlain || rowActions.length > 0 ? (
-          <>
-            <ChatMessageActions
-              copyText={copyPlain}
-              actions={rowActions}
-              className="ml-0.5"
-              revealOnHover={false}
-            />
-            {canRate ? (
-              <TurnFeedbackActions
-                messageId={message._id}
-                sentiment={feedbackSentiment}
-                comment={feedbackComment}
-              />
-            ) : null}
-            {message.finishedAt && message.timestamp ? (
-              <span className="text-2xs tabular-nums text-muted-foreground/60">
-                {formatClockTime(message.finishedAt)} ·{" "}
-                {formatDuration(message.timestamp, message.finishedAt)}
-              </span>
-            ) : null}
-          </>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 function UserMessageBody({
   message,
   repo,
@@ -1012,47 +849,5 @@ function HandoffModelChip({
       <ProviderIcon provider={option.provider} size={10} />
       {formatModelDisplayLabel(option.provider, option.label)}
     </m.span>
-  );
-}
-
-function UserMessageMeta({
-  align,
-  copyPlain,
-  actions = [],
-  timestamp,
-  threadControl,
-  className,
-}: {
-  align: "start" | "end";
-  copyPlain?: string;
-  actions?: ChatMessageActionItem[];
-  timestamp?: number;
-  threadControl?: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex items-center gap-3",
-        align === "start" ? "justify-start" : "justify-end",
-        className,
-      )}
-    >
-      {threadControl}
-      <div className="reveal-on-hover transition-opacity flex items-center gap-3">
-        {copyPlain || actions.length > 0 ? (
-          <ChatMessageActions
-            copyText={copyPlain}
-            actions={actions}
-            revealOnHover={false}
-          />
-        ) : null}
-        {timestamp ? (
-          <span className="text-2xs text-muted-foreground/60">
-            {formatClockTime(timestamp)}
-          </span>
-        ) : null}
-      </div>
-    </div>
   );
 }

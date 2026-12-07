@@ -881,7 +881,6 @@ function ChatBodyInner({
           message={message}
           animateIn={!isBacklog && rowsAnimateIn}
           repo={repo}
-          showTurnMeta={!simpleView && !joinsNext}
           joinsNext={joinsNext}
           showScopeCheck={showScopeCheck}
           isOtherUser={isOtherUser}
