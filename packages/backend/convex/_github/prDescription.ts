@@ -33,10 +33,18 @@ import {
   stripPrDescription,
 } from "./prDescriptionPrompt";
 import { errorMessage } from "@vvedantb/server";
+import { chatRefValidator } from "../_validators/shapes";
+import { findFooterStart } from "./prBodyBlocks";
 
 const PR_DESCRIPTION_MODEL = "sonnet";
 const PROMPT_PATH = "/tmp/eva-pr-description-prompt.txt";
 const EXEC_TIMEOUT_SECONDS = 240;
+
+function prBodySectionsWithoutEvaBlocksOrFooter(body: string): string {
+  const sections = stripMergeRisk(stripPrDescription(body));
+  const footerAt = findFooterStart(sections);
+  return (footerAt === -1 ? sections : sections.slice(0, footerAt)).trim();
+}
 
 /**
  * Writes the fixed merge-risk block into a PR body, then the reviewer-facing
@@ -57,6 +65,7 @@ export const generatePrDescription = internalAction({
     prUrl: v.string(),
     sandboxId: v.string(),
     repoId: v.id("githubRepos"),
+    owner: chatRefValidator,
     restoreStoppedSandbox: v.optional(v.boolean()),
   },
   returns: v.null(),
@@ -79,10 +88,13 @@ export const generatePrDescription = internalAction({
         repo: target.repo,
         pull_number: target.prNumber,
       };
-      const [{ data: pr }, files, envVars] = await Promise.all([
+      const [{ data: pr }, files, envVars, chatIntent] = await Promise.all([
         octokit.rest.pulls.get(pullRef),
         listPullRequestFiles(octokit, target),
         resolveEnvVars(ctx, args.repoId),
+        ctx.runQuery(internal.pullRequests.prIntentInternal, {
+          owner: args.owner,
+        }),
       ]);
       const diff = summarizePullRequestDiff(files);
       if (diff.additions + diff.deletions === 0) {
@@ -103,7 +115,9 @@ export const generatePrDescription = internalAction({
 
       const prompt = buildPrDescriptionPrompt({
         prTitle: pr.title,
-        context: stripMergeRisk(stripPrDescription(pr.body ?? "")),
+        context: [prBodySectionsWithoutEvaBlocksOrFooter(pr.body ?? ""), chatIntent]
+          .filter((part) => part.length > 0)
+          .join("\n\n"),
         diffText: diff.diffText,
         changedFiles: diff.changedFiles,
         additions: diff.additions,

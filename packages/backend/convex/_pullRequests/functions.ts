@@ -28,6 +28,8 @@ import {
   type PrOwnerRef,
 } from "./store";
 import { siblingPrValidator } from "../prBody";
+import { chatRefValidator } from "../_validators/shapes";
+import { buildPrIntent } from "../_github/prIntent";
 import { isLivePrState } from "@eva/shared";
 
 const pullRequestValidator = v.object({
@@ -167,6 +169,13 @@ export const getByUrlInternal = internalQuery({
   args: { prUrl: v.string() },
   returns: v.union(pullRequestValidator, v.null()),
   handler: async (ctx, args) => await findPullRequestByUrl(ctx.db, args.prUrl),
+});
+
+/** The chat's requests and Log, for the PR description reader. */
+export const prIntentInternal = internalQuery({
+  args: { owner: chatRefValidator },
+  returns: v.string(),
+  handler: async (ctx, args) => await buildPrIntent(ctx, args.owner),
 });
 
 /** Action-side entry to `recordPullRequest` (PR creation runs in actions). */

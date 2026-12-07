@@ -206,6 +206,7 @@ export const updateStatus = authMutation({
           prUrl,
           sandboxId,
           repoId: task.repoId,
+          owner: { kind: "task", taskId: task._id },
           restoreStoppedSandbox: !sandboxActive,
         });
       }

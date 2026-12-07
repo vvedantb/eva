@@ -56,7 +56,7 @@ The problem: what was wrong or missing, for whom, and how it showed up. Then why
 Bullets, in this order:
 1. **Visible changes the Intent did not ask for**, when the diff has any: a swapped or resized icon, a changed colour or shade, reworded copy or labels, a control that moved or appeared. Name what changed and where — "Awarded banner icon: medal → trophy, not part of the stated task." One bullet each, up to three. Lead with these: they are what reaches production unreviewed, because a one-line icon swap disappears inside a larger diff.
 2. Then the facts of the change: real symbols, paths and user-facing routes. Name both sides of a rename. State what is in and out when the boundary matters.
-Judge (1) against the Intent above; when no Intent is given, skip (1) rather than guessing at what was asked for.
+Judge (1) against the Intent above; a change counts as asked for when the task, the user's chat requests or a logged decision asks for it; when no Intent is given, skip (1) rather than guessing at what was asked for.
 
 ### Verification
 Two parts:
