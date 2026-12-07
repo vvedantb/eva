@@ -207,6 +207,35 @@ async function pushNotification(
 }
 
 /**
+ * Sends an existing notification again as a reminder: it goes unread, sorts
+ * as new from now (`remindedAt`), and pushes and emails by its route and the
+ * person's settings, as when it was created.
+ */
+export async function remindNotification(
+  ctx: MutationCtx,
+  notification: Doc<"notifications">,
+  now: number,
+): Promise<void> {
+  await ctx.db.patch(notification._id, {
+    read: false,
+    remindedAt: now,
+    emailedAt: undefined,
+  });
+  const routable: RoutableNotification = {
+    type: notification.type,
+    urgency: notification.urgency,
+    commentId: notification.commentId,
+    chatTarget: notification.chatTarget,
+  };
+  if (notificationPushes(routable)) {
+    await pushNotification(ctx, notification._id);
+  }
+  if (notificationEmail(routable) === "instant") {
+    await scheduleInstantEmail(ctx, notification.userId, EMAIL_SEND_DELAY_MS);
+  }
+}
+
+/**
  * Fans one notification out to `userIds`, skipping the actor and anyone in
  * `alreadyNotified` (e.g. reached by a higher-signal mention). Returns the
  * running set of notified ids so callers can chain their own dedup set.

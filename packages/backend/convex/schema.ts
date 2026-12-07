@@ -387,7 +387,9 @@ const schema = defineSchema({
       "threadRootId",
       "read",
     ])
-    .index("by_repo", ["repoId"]),
+    .index("by_repo", ["repoId"])
+    // The 3-day reminder sweep: unread mentions of one age window.
+    .index("by_type_and_read_and_createdAt", ["type", "read", "createdAt"]),
   pushTokens: defineTable({
     userId: v.id("users"),
     token: v.string(),
