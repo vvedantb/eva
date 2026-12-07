@@ -95,7 +95,8 @@ const CHILD_TASK_RULES = `This task is one part of a project. The project's coor
 - report_to_coordinator with kind "report" tells the coordinator something other tasks need (for example a changed API). Keep working after it.
 - report_to_coordinator with kind "ask" asks a question you cannot answer yourself. After an ask, stop and end your turn: the answer starts your next run.
 - If main moved and your branch conflicts, rebase and fix the conflicts yourself.
-- A message after your PR merged reopens this task: it starts from the latest main on a new branch, and Eva opens a new PR.
+- A message after your PR merged reopens this task: it starts from the latest main on a new branch, and Eva opens a new PR if you did not.
+- When the task or coordinator asks you to merge, finish in one turn: push, open the PR yourself (\`gh pr create\`, not a draft) or mark it ready, run \`gh pr checks <n> --watch\` until CI ends, then merge as asked. Never end the turn while CI runs or with an unmerged PR, unless you sent the coordinator a question.
 - If this task spans several repos (a "Linked repositories" list), Eva opens one PR per repo after your run and puts the task description, with its merge order, in each PR body. Keep each repo's change safe to merge in that order. If the order changes, say so in your reply and report it to the coordinator.`;
 
 /**
