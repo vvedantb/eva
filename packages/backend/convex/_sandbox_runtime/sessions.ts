@@ -20,6 +20,7 @@ import {
 import {
   checkoutSessionBranch,
   getUserCheckedOutBranch,
+  hasLocalBranch,
   createSandboxAndPrepareRepo,
   fetchBranchRefs,
   forcePushBranchToOrigin,
@@ -364,6 +365,16 @@ async function resumeReusedSandbox(
       `resumeReusedSandbox keeping user branch ${userBranch} (session branch=${opts.branchName})`,
     );
     return;
+  }
+  if (!(await hasLocalBranch(handle, opts.branchName))) {
+    await syncSessionRefsForRestore(
+      handle,
+      opts.repoOwner,
+      opts.repoName,
+      opts.branchName,
+      opts.baseBranch,
+      { refreshBase: true },
+    );
   }
   await checkoutSessionBranchWithRetry(
     handle,

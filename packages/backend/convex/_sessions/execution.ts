@@ -19,6 +19,8 @@ import {
   normalizeAIModel,
   type previewAnnotationValidator,
   reasoningLevelValidator,
+  systemSenderValidator,
+  type SystemSender,
   usesChatDaemon,
 } from "../validators";
 import { trackSessionChatWorkflow } from "../workflowWatchdog";
@@ -261,6 +263,7 @@ async function enqueueChatMessage(
     annotation?: Infer<typeof previewAnnotationValidator>;
     settings: TurnSettings;
     sentViaOrchestrator?: boolean;
+    systemSender?: SystemSender;
     coordinatorLink?: CoordinatorLink;
     replyTo?: Id<"messages">;
     taskRun?: Doc<"queuedMessages">["taskRun"];
@@ -295,6 +298,7 @@ async function enqueueChatMessage(
     providerAccountId,
     attachmentStorageIds: settings.attachmentStorageIds,
     sentViaOrchestrator: params.sentViaOrchestrator,
+    systemSender: params.systemSender,
     coordinatorLink: params.coordinatorLink,
     replyTo: params.replyTo,
     taskRun: params.taskRun,
@@ -581,6 +585,7 @@ export const sendFromMcp = internalMutation({
     model: aiModelValidator,
     providerAccountId: v.optional(v.id("userProviderAccounts")),
     sentViaOrchestrator: v.boolean(),
+    systemSender: v.optional(systemSenderValidator),
     coordinatorTask: v.optional(coordinatorTaskArgValidator),
   },
   returns: sendOutcomeValidator,
@@ -604,6 +609,7 @@ export const sendFromMcp = internalMutation({
         providerAccountId: args.providerAccountId,
       },
       sentViaOrchestrator: args.sentViaOrchestrator,
+      systemSender: args.systemSender,
       coordinatorLink,
     });
   },
@@ -708,6 +714,7 @@ export async function sendSessionChatMessage(
     annotation?: Infer<typeof previewAnnotationValidator>;
     settings: TurnSettings;
     sentViaOrchestrator?: boolean;
+    systemSender?: SystemSender;
     coordinatorLink?: CoordinatorLink;
   },
 ): Promise<Infer<typeof sendOutcomeValidator>> {
@@ -737,7 +744,7 @@ export async function sendSessionChatMessage(
       annotation: params.annotation,
     },
   });
-  if (routed === "answered") return "started";
+  if (routed === "started") return "started";
   if (routed === "posted") return "posted";
   const queuedId = await enqueueChatMessage(ctx, params);
   await drainChatQueueQuietly(ctx, chat._id);

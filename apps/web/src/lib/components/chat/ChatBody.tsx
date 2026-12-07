@@ -341,8 +341,10 @@ function ChatBodyInner({
     (pullRequests?.items.length ?? 0) > 0;
   const simpleView = useSimpleView();
   const displayMessages = visibleChatMessages(messages, simpleView);
-  const showScopeCheck =
-    useQuery(api.auth.getExperimentalFlags)?.scopeCheck === true;
+  const experimentalFlags = useQuery(api.auth.getExperimentalFlags);
+  const showScopeCheck = experimentalFlags?.scopeCheck === true;
+  const showJumpRail =
+    !hideJumpRail && experimentalFlags?.hideChatJumpRail !== true;
 
   const lastMessageId = messages.at(-1)?._id;
   const predictionTarget =
@@ -354,7 +356,9 @@ function ChatBodyInner({
   const rowsAnimateIn = useDeferredValue(!isLoadingMessages, false);
   const userMessages = useHeldQuery(
     api.messages.listUserMessagesByParent,
-    chatParentId && isRouteActive ? { parentId: chatParentId } : "skip",
+    chatParentId && isRouteActive && showJumpRail
+      ? { parentId: chatParentId }
+      : "skip",
   );
   const firstLoadedAt = displayMessages[0]?._creationTime;
   const unloadedUserMessages =
@@ -1045,7 +1049,7 @@ function ChatBodyInner({
             smooth
           />
         ) : null}
-        {backlogReady && !hideJumpRail ? (
+        {backlogReady && showJumpRail ? (
           <ChatJumpRail
             messages={jumpRailTicks}
             renderedFromId={windowFirstId}

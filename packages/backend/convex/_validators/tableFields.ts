@@ -318,6 +318,15 @@ export const coordinatorLinkValidator = v.object({
   direction: v.union(v.literal("to_task"), v.literal("to_coordinator")),
 });
 
+/** Who sent a message no person typed; the chat names it on the system line. */
+export const systemSenderValidator = v.union(
+  v.object({ kind: v.literal("ave") }),
+  v.object({ kind: v.literal("agent"), name: v.string() }),
+  v.object({ kind: v.literal("prCheck") }),
+  v.object({ kind: v.literal("automation"), name: v.string() }),
+);
+export type SystemSender = Infer<typeof systemSenderValidator>;
+
 /** The coordinator's MCP send to one task, as raw ids from the caller. */
 export const coordinatorTaskArgValidator = v.object({
   projectId: v.string(),
@@ -1016,6 +1025,7 @@ export const messageFields = {
   model: v.optional(aiModelValidator),
   reasoningLevel: v.optional(reasoningLevelValidator),
   sentViaOrchestrator: v.optional(v.boolean()),
+  systemSender: v.optional(systemSenderValidator),
   coordinatorLink: v.optional(coordinatorLinkValidator),
   orchestratorNotification: v.optional(v.boolean()),
   beforeSha: v.optional(v.string()),
@@ -1086,6 +1096,7 @@ export const queuedMessageFields = {
   interactionMode: v.optional(interactionModeValidator),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   sentViaOrchestrator: v.optional(v.boolean()),
+  systemSender: v.optional(systemSenderValidator),
   coordinatorLink: v.optional(coordinatorLinkValidator),
   steer: v.optional(v.union(v.literal("requested"), v.literal("delivering"))),
   /** Already in the transcript as a sent bubble (instant send): dequeue adds no user row. */

@@ -24,6 +24,7 @@ import type * as _agentTasks_previewGate from "../_agentTasks/previewGate.js";
 import type * as _agentTasks_prompts from "../_agentTasks/prompts.js";
 import type * as _agentTasks_queries from "../_agentTasks/queries.js";
 import type * as _agentTasks_readiness from "../_agentTasks/readiness.js";
+import type * as _agentTasks_reopen from "../_agentTasks/reopen.js";
 import type * as _agentTasks_resolveBaseBranch from "../_agentTasks/resolveBaseBranch.js";
 import type * as _agentTasks_runFacts from "../_agentTasks/runFacts.js";
 import type * as _agentTasks_runState from "../_agentTasks/runState.js";
@@ -633,6 +634,7 @@ declare const fullApi: ApiFromModules<{
   "_agentTasks/prompts": typeof _agentTasks_prompts;
   "_agentTasks/queries": typeof _agentTasks_queries;
   "_agentTasks/readiness": typeof _agentTasks_readiness;
+  "_agentTasks/reopen": typeof _agentTasks_reopen;
   "_agentTasks/resolveBaseBranch": typeof _agentTasks_resolveBaseBranch;
   "_agentTasks/runFacts": typeof _agentTasks_runFacts;
   "_agentTasks/runState": typeof _agentTasks_runState;

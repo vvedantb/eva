@@ -31,6 +31,8 @@ import {
   getAIModelProvider,
   prOriginValidator,
   prStateValidator,
+  systemSenderValidator,
+  type SystemSender,
 } from "../validators";
 import {
   findPullRequestByUrl,
@@ -977,5 +979,34 @@ export const resolveMcpProviderAccount = internalQuery({
           ? `Several ${provider} accounts belong to "${account}". Pass one by id: ${choices}.`
           : `No ${provider} account "${account}" you can use. Choose one of: ${choices}.`,
     };
+  },
+});
+
+/**
+ * Who an MCP send comes from: Manager Ave, or the calling chat (or session)
+ * by its session title. Null when neither is known (a plain MCP client).
+ */
+export const mcpCallerSender = internalQuery({
+  args: {
+    aveThreadId: v.optional(v.string()),
+    chatId: v.optional(v.string()),
+    sessionId: v.optional(v.string()),
+  },
+  returns: v.union(systemSenderValidator, v.null()),
+  handler: async (ctx, args): Promise<SystemSender | null> => {
+    if (args.aveThreadId !== undefined) return { kind: "ave" };
+    const chatId =
+      args.chatId === undefined
+        ? null
+        : ctx.db.normalizeId("sessionChats", args.chatId);
+    const chat = chatId ? await ctx.db.get(chatId) : null;
+    const sessionId =
+      chat?.sessionId ??
+      (args.sessionId === undefined
+        ? null
+        : ctx.db.normalizeId("sessions", args.sessionId));
+    const session = sessionId ? await ctx.db.get(sessionId) : null;
+    const name = session?.title.trim();
+    return name ? { kind: "agent", name } : null;
   },
 });
