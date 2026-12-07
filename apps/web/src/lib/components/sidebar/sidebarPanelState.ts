@@ -3,7 +3,7 @@ import type { FunctionReturnType } from "convex/server";
 import { REPO_SECTIONS } from "@eva/shared";
 import { decodeRepoParam } from "@/lib/utils/repoUrl";
 import { railSectionLabel } from "@/lib/components/sidebar/railSections";
-import { isRailBoardPath } from "@/lib/components/sidebar/railViewPaths";
+import { railViewAt } from "@/lib/components/sidebar/railViewPaths";
 import {
   isGlobalSettingsPath,
   isHomePath,
@@ -155,12 +155,12 @@ function getGlobalPanelFlags({
   const isRepoSessionsPath = isRepoRoute && pathParts.includes("sessions");
   const isSessionsPath =
     isGlobalSessionsLanding ||
-    isRailBoardPath("sessions", pathname) ||
+    railViewAt("sessions", pathname) !== "list" ||
     isRepoSessionsPath;
   const showGlobalSessionsPanel = isSessionsPath && !useChromeSessionTabs;
   const showGlobalProjectsPanel =
     isLandingPath(pathname, "/projects") ||
-    isRailBoardPath("projects", pathname) ||
+    railViewAt("projects", pathname) !== "list" ||
     (isRepoRoute && repoSectionSegment(pathname) === "projects");
   const isRepoAutomationsPath =
     isRepoRoute && pathParts.includes("automations");

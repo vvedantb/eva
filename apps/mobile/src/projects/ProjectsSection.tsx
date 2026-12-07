@@ -21,7 +21,7 @@ import {
 } from "@eva/shared/projectView";
 import { z } from "zod";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconFilter, IconLayoutKanban, IconLayoutList, IconPlus, IconSettings, IconSortDescending, IconX } from "@tabler/icons-react-native";
+import { IconCategory, IconFilter, IconLayoutKanban, IconPlus, IconSettings, IconSortDescending, IconX } from "@tabler/icons-react-native";
 import { Button, EmptyState, SheetRow, SkeletonList, SkeletonRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { SearchInput } from "@vvedantb/native-ui/search-input";
 import { useQuery } from "convex/react";
@@ -179,7 +179,7 @@ function ProjectsToolbar({
           <>
             <SubmenuRow icon={IconSortDescending} title={sortLabel} onPress={() => setPage("sort")} />
             <MenuDivider />
-            <SubmenuRow icon={IconLayoutList} title={groupLabel} onPress={() => setPage("group")} />
+            <SubmenuRow icon={IconCategory} title={groupLabel} onPress={() => setPage("group")} />
             <MenuDivider />
             <SubmenuRow icon={IconFilter} title={phasesLabel} onPress={() => setPage("phases")} />
             {hasActiveFilters ? (

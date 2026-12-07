@@ -36,6 +36,7 @@ import {
 import { SessionListOptionsButton, useSessionListSettings } from "@/sessions/SessionListOptions";
 import { SESSION_ACTION_ITEMS, useSessionActions } from "@/sessions/useSessionActions";
 import { AppGroupHeader } from "@/ui/AppGroupHeader";
+import { FoldBandHeader, FoldFooter } from "@/ui/FoldHeader";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { SettingsButton } from "@/ui/SettingsButton";
 import { TabScreen } from "@vvedantb/native-ui/expo-router";
@@ -171,7 +172,8 @@ function SessionsSection() {
         );
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  const { sections, toggleOpen, toggleExpanded } = useSessionGroups(entries, settings);
+  const grouping = tab === "active" ? settings.grouping : "app";
+  const { sections, toggleOpen, toggleExpanded } = useSessionGroups(entries, { ...settings, grouping });
 
   return (
     <>
@@ -191,7 +193,7 @@ function SessionsSection() {
           count={8}
           renderRow={(row) => <SkeletonRow index={row} leading={10} />}
         />
-      ) : sections.length === 0 ? (
+      ) : sections.every((section) => section.rows.length === 0) ? (
         <EmptyState
           icon={IconTerminal2}
           title={tab === "archived" ? "No archived sessions" : "No sessions yet"}
@@ -204,6 +206,19 @@ function SessionsSection() {
           stickySectionHeadersEnabled={false}
           {...LIST_WINDOW}
           renderSectionHeader={({ section }) => {
+            if (section.kind === "status") {
+              return (
+                <View className="mt-2 px-3">
+                  <FoldBandHeader
+                    label={section.label}
+                    count={section.rows.length}
+                    noun="session"
+                    open={section.open}
+                    onToggle={() => toggleOpen(section.key)}
+                  />
+                </View>
+              );
+            }
             const { entry } = section;
             return (
               <AppGroupHeader
@@ -226,14 +241,19 @@ function SessionsSection() {
             <SessionListRow
               row={row}
               hasDraft={draftSessionIds.has(row.session._id)}
+              showApp={grouping === "status"}
               onOpenMenu={openRowMenu}
               swipe={swipe}
               onSwipe={runSwipe}
             />
           )}
-          renderSectionFooter={({ section }) => (
-            <SessionGroupFooter section={section} onToggleExpanded={() => toggleExpanded(section.key)} />
-          )}
+          renderSectionFooter={({ section }) =>
+            section.kind === "status" && section.rows.length === 0 ? (
+              <FoldFooter open={section.open} count={0} empty="No sessions" />
+            ) : (
+              <SessionGroupFooter section={section} onToggleExpanded={() => toggleExpanded(section.key)} />
+            )
+          }
           onScrollBeginDrag={closeSwipeRows}
           contentContainerStyle={{ paddingBottom: tabBarReserve(largerText, insets.bottom) }}
         />
