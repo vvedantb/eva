@@ -106,6 +106,7 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("messages.listByParent.tail", "session open", api.messages.listByParent, (r) => transcriptTailArgs(r.mainChatId)),
   q("pullRequests.listForOwner", "session PR chrome", api.pullRequests.listForOwner, (r) => ({ owner: sessionOwner(r.sessionId) })),
   q("projects.list", "projects page", api.projects.list, (r) => ({ repoId: r.repoId })),
+  q("projects.countSandboxProjects", "sidebar badge", api.projects.countSandboxProjects, (r) => ({ repoId: r.repoId })),
   q("projects.listTaskProgress", "projects page", api.projects.listTaskProgress, (r) => ({ repoId: r.repoId })),
   q("agentTasks.getAllTasks", "tasks board", api.agentTasks.getAllTasks, (r) => ({ repoId: r.repoId })),
   q("agentTasks.listQuickTaskPage", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId), paginationOpts: FIRST_PAGE(30) })),

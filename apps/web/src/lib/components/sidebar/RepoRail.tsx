@@ -93,20 +93,29 @@ function TodayUnreadBadge() {
   return <UnreadCornerBadge count={unreadApps} />;
 }
 
-function QuickTasksLiveBadge() {
+const QUICK_TASKS_SANDBOX_COUNT = api.agentTasks.countSandboxTasks;
+const PROJECTS_SANDBOX_COUNT = api.projects.countSandboxProjects;
+
+function useAwakeSandboxTotalAcrossRepos(
+  query: typeof QUICK_TASKS_SANDBOX_COUNT | typeof PROJECTS_SANDBOX_COUNT,
+): number {
   const repos = useQuery(api.githubRepos.list, {});
   const counts: Record<string, number | Error | undefined> = useQueries(
     Object.fromEntries(
       (repos ?? []).map((repo) => [
         repo._id,
-        { query: api.agentTasks.countSandboxTasks, args: { repoId: repo._id } },
+        { query, args: { repoId: repo._id } },
       ]),
     ),
   );
-  const total = Object.values(counts).reduce<number>(
+  return Object.values(counts).reduce<number>(
     (sum, count) => sum + (typeof count === "number" ? count : 0),
     0,
   );
+}
+
+function QuickTasksLiveBadge() {
+  const total = useAwakeSandboxTotalAcrossRepos(QUICK_TASKS_SANDBOX_COUNT);
   return (
     <CountPop label={countLabel(total)} className={RAIL_BADGE_LIVE_CLASS} />
   );
@@ -118,7 +127,16 @@ function AutomationsUnreadBadge() {
 
 function RepoRailLiveData(props: RepoRailProps) {
   const activeSessionCount = useQuery(api.githubRepos.countActiveSessions);
-  return <RepoRailView {...props} activeSessionCount={activeSessionCount} />;
+  const activeProjectCount = useAwakeSandboxTotalAcrossRepos(
+    PROJECTS_SANDBOX_COUNT,
+  );
+  return (
+    <RepoRailView
+      {...props}
+      activeSessionCount={activeSessionCount}
+      activeProjectCount={activeProjectCount}
+    />
+  );
 }
 
 /**
@@ -135,7 +153,11 @@ function RepoRailLiveData(props: RepoRailProps) {
 export function RepoRail(props: RepoRailProps) {
   const simpleView = useSimpleView();
   const withoutCounts = (
-    <RepoRailView {...props} activeSessionCount={undefined} />
+    <RepoRailView
+      {...props}
+      activeSessionCount={undefined}
+      activeProjectCount={undefined}
+    />
   );
   if (simpleView) return withoutCounts;
   return (
@@ -147,6 +169,7 @@ export function RepoRail(props: RepoRailProps) {
 
 interface RepoRailViewProps extends RepoRailProps {
   activeSessionCount: number | undefined;
+  activeProjectCount: number | undefined;
 }
 
 function RepoRailView({
@@ -158,6 +181,7 @@ function RepoRailView({
   onNavigate,
   showSearch,
   activeSessionCount,
+  activeProjectCount,
 }: RepoRailViewProps) {
   const { setSessionsNavMode } = useSidebar();
   const sessionsUseTabs = useChromeSessionTabsActive("/sessions");
@@ -196,17 +220,28 @@ function RepoRailView({
     appFilter.selected ??
     repos[0];
   const sessionsLabel = countLabel(activeSessionCount);
+  const projectsLabel = countLabel(activeProjectCount);
 
   const visibleTiles = RAIL_SECTION_TILES.filter(
     (tile) => tile.inSimpleView || !simpleView,
   );
   const renderTile = (tile: (typeof RAIL_SECTION_TILES)[number]) => {
     const active = isTileActive(tile.section);
+    const isProjects = tile.section === "projects";
     return (
       <Sidebar.RailItem
         key={tile.section}
         asChild
-        label={tile.label}
+        label={
+          isProjects && projectsLabel
+            ? `${tile.label}, ${projectsLabel} active`
+            : tile.label
+        }
+        tooltip={
+          isProjects && projectsLabel
+            ? `${tile.label} (${projectsLabel})`
+            : undefined
+        }
         active={active}
         peek={tile.section === "projects"}
       >
@@ -227,6 +262,8 @@ function RepoRailView({
             <ErrorBoundary>
               <QuickTasksLiveBadge />
             </ErrorBoundary>
+          ) : isProjects ? (
+            <CountPop label={projectsLabel} className={RAIL_BADGE_LIVE_CLASS} />
           ) : null}
         </Link>
       </Sidebar.RailItem>
