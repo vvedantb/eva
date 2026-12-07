@@ -32,7 +32,7 @@ export function buildImplementationSteps(
 ${implementStep}. Implement changes by editing source code files
 ${typecheckStep}. Run \`${typecheckCommand}\` to verify no type errors. If errors occur, read the error output carefully, fix every issue, and re-run. Repeat until it passes (max 3 attempts). Type checking MUST pass before you commit — type errors cause deployment failures. Do NOT run a full build command (\`pnpm build\`, \`npm run build\`) — it uses too much memory.
 ${commitStep}. Run: git add -A -- ':!*.png' ':!*.jpg' ':!*.jpeg' ':!*.gif' ':!*.webp' ':!*.webm' ':!*.mp4' ':!*.mov' ':!screenshots/' ':!recordings/' && git commit -m "${commitMessage}"
-${pushStep}. Do NOT push unless the task asks you to merge. The platform publishes branch "${branchName}" after you finish successfully.`;
+${pushStep}. Do NOT push. The platform publishes branch "${branchName}" after you finish successfully.`;
 }
 
 export function buildSummarySection(uiTask: boolean): string {
