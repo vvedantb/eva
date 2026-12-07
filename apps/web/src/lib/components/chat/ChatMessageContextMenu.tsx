@@ -124,7 +124,7 @@ export function ChatMessageContextMenu({
         <ContextMenuTrigger
           asChild
           tabIndex={0}
-          className="rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35"
+          className="rounded-control outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35"
           onContextMenuCapture={(event) => {
             if (event.target instanceof HTMLImageElement) {
               event.stopPropagation();
