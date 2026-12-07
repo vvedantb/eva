@@ -166,12 +166,50 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | B2 | Statuses become To do, In progress, In review, Done, Cancelled | Code review and Business review → In review | 2, 5 |
 | B3 | Private by default; shared on mention or review request; the Board shows your own private sessions | New fields; backfill (quick tasks shared, sessions private unless someone else posted) | 2 |
 | B4 | Admin read access to private sessions | Needs B3 | 7 |
-| B5 | Grouping creates a project; agents create one for cross-repo sessions; grouped sessions leave the List | Existing session groups → projects; remove the groups table | 8 |
+| B5 | Shipped (#1765, #1766): grouping creates a project; agents create one for cross-repo sessions; grouped sessions leave the List | Existing session groups → projects; remove the groups table | 8 |
 | B6 | Jev intent with Undo (A1 said go): sets In review and the reviewer, cancels, reassigns, sends changes back | None itself, but it acts on B2/B3, so it goes after them | 6 |
 | B7 | Remove Active / Archived for sessions, tasks and projects; projects get Done and Cancelled; reopen on the first message; the List's Finished group as a paginated query | Archived items → Done (PR merged; projects always) or Cancelled; then remove `archivedAt` | 2, 3 |
 | B8 | Sessions sidebar "Group by": App (today) or Status (To do, In progress, In review, Done, Cancelled), in the sidebar options menu, web and phone; then remove the Board's Rows view. Projects got the same option on 7 December 2026 (mock: `projects-group-by-mock.html`) | None; needs B1 (one record) and B2 (the statuses) | 2 |
 
 **Suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses), then B8 (needs B1 and B2). A2 and A3 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
+
+### B1 plan (draft, 7 December 2026)
+
+**Today.**
+- `sessions.owner` is `standalone`, `task` or `project` (`_sessions/owner.ts`). A developer session is `standalone` and has no task row. A quick task is an `agentTasks` row plus a hidden session with owner `task`.
+- Two numbers: `sessions.numId` (`/sessions/N`) and `agentTasks.numId` (`/quick-tasks/N`), from separate `repoEntityCounters`.
+- The owner kind also picks the page: links, Inbox rows, chat source and the MCP tools send `task` sessions to `/quick-tasks/N` (`needsYou.ts`, `_chatSource/helpers.ts`, `entityHref("task", ...)`).
+- The Quick Tasks page and the Board read every `agentTasks` row with no `projectId` (`_agentTasks/listPage.ts`). The Sessions list reads `owner.kind = standalone` (`_sessions/archive.ts`).
+
+**Two problems if B1 only flips every session to owner `task`.**
+- Every developer session opens as a quick task page and gets a quick task link.
+- Every developer session shows on the Quick Tasks page and the Board for the whole team.
+
+**So B1 splits in two.**
+- **B1a, now (no visible change for the business team):** every session gets a task row that holds its fields. The session keeps its page, link and number.
+- **B1b, after the walkthrough:** one page, one number, the Quick Tasks page goes, `/quick-tasks/N` redirects.
+
+**B1a steps (one PR each, deploy in order).**
+1. **Fields.** `standalone` owner gets `taskId` (optional while the backfill runs). `agentTasks` gets `private: v.optional(v.boolean())`: unset means shared, so existing quick tasks need no backfill. The Board and the Quick Tasks page show shared rows plus the caller's own private rows. A Board card whose session is `standalone` links to `/sessions/N` (looked up through `by_owner_task`).
+2. **Write path.** Every place that inserts a standalone session (new-session page, fork, MCP `create_session`, session proposals) also inserts its task row in the same mutation: `private: true`, status `in_progress`, number from the task counter. One helper shared with `addToProject.ts`.
+3. **Backfill** (a `dataMigrations` entry, safe to re-run). Each live standalone session gets a task row. Status from `addedTaskStatus(prState)`; an archived session copies `archivedAt`. Private unless someone other than the maker posted in it (B3's rule, so B3's data lands here).
+4. **Narrow.** `taskId` becomes required on the `standalone` owner. Archive or unarchive on either record does the same to the other until B7 removes `archivedAt`.
+
+**What B1a gives.**
+- B2 can then change one status field for every piece of work.
+- B3 is reduced to the screen rules: share on mention, the Private badge.
+- B8 can group by the stored status.
+- "Add to project" becomes "set `projectId` on the task row". Today it creates a new row.
+
+**B1b (later).**
+- One number: quick tasks get new numbers after the highest session number, reusing #1740's renumber.
+- The `standalone` and `task` owner kinds become one.
+- Session PR rows move to the task owner. The task owner must keep `sessionRepoId` for linked-repo PRs; today's "Add to project" drops it.
+- The Quick Tasks page goes and `/quick-tasks/N` redirects. Ships with the phone release.
+
+**Open questions.**
+- Do business users' quick tasks also show in their own Sessions list (the plan says every piece of work is a session)?
+- Is the Board "Mine" row for private sessions wanted now, or only after B3's Private badge?
 
 ## Part 3. Multi-repo, the rest
 
