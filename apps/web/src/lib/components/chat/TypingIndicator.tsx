@@ -47,7 +47,6 @@ function TypingBubbleAvatar({ typer }: { typer: TypingUser }) {
   ) : (
     <span
       title={typer.firstName}
-      data-pii
       className="flex size-6 items-center justify-center rounded-full border-2 border-background bg-primary text-[10px] font-medium text-primary-foreground"
     >
       {typer.firstName.charAt(0).toUpperCase()}
