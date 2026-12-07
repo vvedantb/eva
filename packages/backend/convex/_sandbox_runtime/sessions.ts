@@ -1044,8 +1044,6 @@ async function prepareSessionSandboxInternal(
       status: "complete",
     });
 
-    // Release the first turn once the branch is checked out; the dependency
-    // install below runs alongside it instead of in front of it.
     if (!args.hasLinkedRepos) {
       await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
         sessionId: args.sessionId,
