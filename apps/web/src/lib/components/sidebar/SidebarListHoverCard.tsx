@@ -8,6 +8,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
 import { IconGitBranch, IconGitFork } from "@tabler/icons-react";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { sessionHrefForRow } from "@/lib/components/sidebar/_utils/repoSessionPaths";
+import { TaskStatusBadge } from "@/lib/components/tasks/TaskStatusBadge";
 
 function authorDisplayName(user: {
   firstName?: string | null;
@@ -149,10 +150,19 @@ export function SessionHoverCardBody({
   );
   const preview =
     sessionId !== undefined ? (fetchedPreview ?? null) : (previewProp ?? null);
+  const status = useQuery(
+    api.sessions.recordStatus,
+    sessionId ? { id: sessionId } : "skip",
+  );
 
   return (
     <>
       <p className="text-sm font-medium text-foreground">{title}</p>
+      {status ? (
+        <div className="mt-2">
+          <TaskStatusBadge status={status} />
+        </div>
+      ) : null}
       {preview ? (
         <p className="mt-1 line-clamp-3 text-xs text-muted-foreground">
           {preview}

@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { entityHref } from "@eva/shared";
+import { taskHref } from "./_agentTasks/taskHref";
 import {
   INBOX_NEW_COUNT_CAP,
   inboxActionForNeedsYou,
@@ -107,7 +108,7 @@ function needsYouInboxRow(row: NeedsYouRow, fromNotification: boolean): InboxRow
 }
 
 type InboxChat =
-  | { kind: "task"; doc: Doc<"agentTasks"> }
+  | { kind: "task"; doc: Doc<"agentTasks">; href: string }
   | { kind: "project"; doc: Doc<"projects"> }
   | { kind: "session"; doc: Doc<"sessions"> };
 
@@ -118,7 +119,9 @@ async function loadInboxChat(
   const taskId = db.normalizeId("agentTasks", parentId);
   if (taskId) {
     const doc = await db.get(taskId);
-    return doc && doc.archivedAt === undefined ? { kind: "task", doc } : null;
+    if (!doc || doc.archivedAt !== undefined || doc.repoId === undefined) return null;
+    const repo = await db.get(doc.repoId);
+    return repo ? { kind: "task", doc, href: await taskHref(db, repo, doc) } : null;
   }
   const projectId = db.normalizeId("projects", parentId);
   if (projectId) {
@@ -243,7 +246,7 @@ function chatIdentity(
       numId: task.numId,
     }),
     title: task.title,
-    href: entityHref("task", repo, task.numId),
+    href: chat.href,
     chatTarget: String(task._id),
     taskId: task._id,
   };

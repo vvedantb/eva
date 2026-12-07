@@ -25,6 +25,7 @@ import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { hasActiveTaskRun } from "../convex/_agentTasks/taskRunStatus";
 import { ensureWorkSession } from "../convex/_sessions/ownedSession";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|mobile-api";
@@ -48,8 +49,7 @@ async function fixture() {
       installationId: 2,
       connectedBy: strangerId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Fix the login bug",
@@ -62,8 +62,7 @@ async function fixture() {
       userId,
       lastModel: "codex:gpt-5.6-sol",
     });
-    const archivedSessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const archivedSessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: strangerId,
       title: "Old work",
@@ -623,7 +622,7 @@ describe("mobile api", () => {
       const sections = groupByTaskStatus(applyQuickTaskFilters(listed, QUICK_TASK_LIST_DEFAULTS, Date.now()));
       expect(sections.map((section) => [section.status, section.tasks.map((row) => row.title)])).toEqual([
         ["todo", ["Fix the footer"]],
-        ["in_progress", []],
+        ["in_progress", ["Fix the login bug", "Old work"]],
         ["business_review", []],
         ["code_review", ["Bump the deps"]],
         ["done", []],
@@ -765,8 +764,7 @@ describe("mobile api", () => {
           .filter((q) => q.eq(q.field("owner"), "someone"))
           .unique();
         if (!strangerRepo) throw new Error("fixture");
-        return await ctx.db.insert("sessions", {
-          owner: { kind: "standalone" },
+        return await insertStandaloneSession(ctx.db, {
           repoId: strangerRepo._id,
           userId: strangerRepo.connectedBy,
           title: "Not yours",

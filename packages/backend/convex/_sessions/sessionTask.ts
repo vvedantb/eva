@@ -1,5 +1,6 @@
-import type { Doc, Id } from "../_generated/dataModel";
+import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import type { GenericDatabaseWriter, WithoutSystemFields } from "convex/server";
 import { allocateNumId } from "../numId";
 import { createTaskRunSummary } from "../_agentTasks/runSummary";
 
@@ -24,34 +25,56 @@ function liveSessionTaskStatus(prState: Doc<"sessions">["prState"]): TaskStatus 
 }
 
 /**
- * Gives a standalone session its task record (status, priority, labels, the
- * Board card) and links it from `owner.taskId`. The session keeps its page,
- * number and runtime. Returns the existing record when there is one.
+ * Inserts the task record of a new standalone session (status, priority,
+ * labels, the Board card), before the session itself, so the session's
+ * `owner.taskId` is set at insert. The session keeps its page, number and
+ * runtime.
  */
-export async function ensureSessionTask(
+export async function insertSessionTask(
   ctx: MutationCtx,
-  session: Doc<"sessions">,
-  status: TaskStatus,
-): Promise<Id<"agentTasks"> | null> {
-  if (session.owner.kind !== "standalone") return null;
-  if (session.owner.taskId !== undefined) return session.owner.taskId;
+  fields: Pick<Doc<"agentTasks">, "title" | "createdBy" | "baseBranch" | "status"> & {
+    repoId: Id<"githubRepos">;
+  },
+): Promise<Id<"agentTasks">> {
   const now = Date.now();
-  const archivedAt = session.archive?.archivedAt;
   const taskId = await ctx.db.insert("agentTasks", {
-    numId: await allocateNumId(ctx.db, session.repoId, "agentTasks"),
-    title: session.title,
-    repoId: session.repoId,
-    status,
-    createdAt: session._creationTime,
-    updatedAt: session.updatedAt ?? now,
-    createdBy: session.createdBy ?? session.userId,
-    ...(session.baseBranch !== undefined ? { baseBranch: session.baseBranch } : {}),
-    ...(session.branchName !== undefined ? { branchName: session.branchName } : {}),
-    ...(archivedAt !== undefined ? { archivedAt } : {}),
+    ...fields,
+    origin: "session",
+    numId: await allocateNumId(ctx.db, fields.repoId, "agentTasks"),
+    createdAt: now,
+    updatedAt: now,
   });
-  await createTaskRunSummary(ctx, taskId, session.repoId);
-  await ctx.db.patch(session._id, { owner: { kind: "standalone", taskId } });
+  await createTaskRunSummary(ctx, taskId, fields.repoId);
   return taskId;
+}
+
+/**
+ * Inserts a standalone session and a bare task record for it in one step, for
+ * seeds and test fixtures. A user-opened session goes through `createSession`.
+ */
+export async function insertStandaloneSession(
+  db: Pick<GenericDatabaseWriter<DataModel>, "insert">,
+  fields: Omit<WithoutSystemFields<Doc<"sessions">>, "owner">,
+): Promise<Id<"sessions">> {
+  const now = Date.now();
+  const taskId = await db.insert("agentTasks", {
+    title: fields.title ?? "Session",
+    repoId: fields.repoId,
+    status: "in_progress",
+    origin: "session",
+    createdAt: now,
+    updatedAt: now,
+    createdBy: fields.createdBy ?? fields.userId,
+  });
+  return await db.insert("sessions", { ...fields, owner: { kind: "standalone", taskId } });
+}
+
+/**
+ * A standalone session's task record. Lists that also list sessions (search,
+ * `list_entities`, Needs you) skip it, so the session shows once.
+ */
+export function isSessionRecord(task: Pick<Doc<"agentTasks">, "origin">): boolean {
+  return task.origin === "session";
 }
 
 /** Keeps a standalone session's task record title equal to the session's. */
@@ -60,7 +83,7 @@ export async function syncSessionTaskTitle(
   session: Pick<Doc<"sessions">, "owner">,
   title: string,
 ): Promise<void> {
-  if (session.owner.kind !== "standalone" || !session.owner.taskId) return;
+  if (session.owner.kind !== "standalone") return;
   const task = await ctx.db.get(session.owner.taskId);
   if (!task || task.title === title) return;
   await ctx.db.patch(task._id, { title, updatedAt: Date.now() });
@@ -76,7 +99,7 @@ export async function syncSessionTaskArchive(
   session: Doc<"sessions">,
   archivedAt: number | undefined,
 ): Promise<void> {
-  if (session.owner.kind !== "standalone" || !session.owner.taskId) return;
+  if (session.owner.kind !== "standalone") return;
   const task = await ctx.db.get(session.owner.taskId);
   if (!task) return;
   const status =

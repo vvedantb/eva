@@ -14,6 +14,8 @@ import {
 import { isSessionArchived } from "../_sessions/archive";
 import { findOwnedSession, findWorkSession } from "../_sessions/owner";
 import { takeStandaloneSessions } from "../_sessions/standaloneScan";
+import { isSessionRecord } from "../_sessions/sessionTask";
+import { takeMatching } from "../_shared/takeMatching";
 import {
   pagedReader,
   readAllPages,
@@ -447,23 +449,33 @@ async function scanTasks(
   if (status !== undefined) {
     const narrowed = asTaskStatus(status);
     if (narrowed === undefined) return [];
-    const rows = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_repo_status_and_archived", (q) =>
-        q
-          .eq("repoId", repoId)
-          .eq("status", narrowed)
-          .eq("archivedAt", undefined),
-      )
-      .order("desc")
-      .take(take);
+    const rows = await takeMatching(
+      (cursor, numItems) =>
+        pagedReader(ctx.db)
+          .query("agentTasks")
+          .withIndex("by_repo_status_and_archived", (q) =>
+            q
+              .eq("repoId", repoId)
+              .eq("status", narrowed)
+              .eq("archivedAt", undefined),
+          )
+          .order("desc")
+          .paginate({ cursor, numItems }),
+      (task) => !isSessionRecord(task),
+      take,
+    );
     return filterLiveTasks(rows, archivedProjects);
   }
-  const rows = await ctx.db
-    .query("agentTasks")
-    .withIndex("by_repo_and_updatedAt", (q) => q.eq("repoId", repoId))
-    .order("desc")
-    .take(take);
+  const rows = await takeMatching(
+    (cursor, numItems) =>
+      pagedReader(ctx.db)
+        .query("agentTasks")
+        .withIndex("by_repo_and_updatedAt", (q) => q.eq("repoId", repoId))
+        .order("desc")
+        .paginate({ cursor, numItems }),
+    (task) => !isSessionRecord(task),
+    take,
+  );
   return filterLiveTasks(rows, archivedProjects);
 }
 

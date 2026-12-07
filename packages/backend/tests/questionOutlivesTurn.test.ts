@@ -4,6 +4,7 @@ import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { detachPendingQuestions } from "../convex/pendingQuestions";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|question-outlives-turn";
@@ -21,8 +22,7 @@ async function fixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Asks a question",

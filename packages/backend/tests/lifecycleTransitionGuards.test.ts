@@ -5,6 +5,7 @@ import type { Doc } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { requestSessionSandboxStart } from "../convex/_sessions/sandbox";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 
@@ -23,8 +24,7 @@ async function sessionWithStatus(
       installationId: 1,
       connectedBy: userId,
     });
-    return ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    return insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Fix the login bug",

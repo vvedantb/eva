@@ -5,6 +5,7 @@ export {
   get,
   getByNumId,
   getFirstMessagePreview,
+  recordStatus,
   getForkLinks,
   countActive,
   getOwnedWithSeed,

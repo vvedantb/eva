@@ -17,6 +17,7 @@ import { collectFeedback } from "../convex/_automationEvents/messages";
 import { AUTOMATION_COMMENT_MARKER } from "../convex/_github/prComments";
 import { pickOnePerPreset } from "../convex/_automationEvents/select";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const PR_URL = "https://github.com/acme/eva/pull/7";
@@ -82,8 +83,7 @@ async function fixture() {
       rootDirectory: "apps/web",
       parentRepoId: rootRepoId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId: appRepoId,
       userId,
       title: "PR owner",

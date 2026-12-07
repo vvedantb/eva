@@ -41,7 +41,7 @@ import {
   getRepoGroupForSession,
 } from "../repoGroups";
 import { insertSessionRepos } from "./repos";
-import { ensureSessionTask, syncSessionTaskTitle } from "./sessionTask";
+import { insertSessionTask, syncSessionTaskTitle } from "./sessionTask";
 import {
   archiveQuickTask,
   quickTaskOfSession,
@@ -51,7 +51,6 @@ import {
 import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
-  STANDALONE_SESSION_OWNER,
 } from "./owner";
 import { ensureOwnerChat } from "./ownedSession";
 import { loadOwnerEntityWithAccess, ownerChatRefValidator } from "./queries";
@@ -159,11 +158,18 @@ export async function createSession(
           args.providerAccountId,
           ctx.userId,
         );
+  const taskId = await insertSessionTask(ctx, {
+    title,
+    repoId: args.repoId,
+    createdBy: ctx.userId,
+    baseBranch,
+    status: "in_progress",
+  });
   const sessionId = await ctx.db.insert("sessions", {
     repoId: args.repoId,
     userId: ctx.userId,
     title,
-    owner: STANDALONE_SESSION_OWNER,
+    owner: { kind: "standalone", taskId },
     status: "starting",
     sandboxStartAttempt: 1,
     createdBy: ctx.userId,
@@ -183,9 +189,9 @@ export async function createSession(
   });
   const branchName = buildSessionBranchName(sessionId);
   await ctx.db.patch(sessionId, { branchName });
+  await ctx.db.patch(taskId, { branchName });
   const created = await ctx.db.get(sessionId);
   if (!created) throw new Error("Session was not created");
-  await ensureSessionTask(ctx, created, "in_progress");
   const mainChat = await ensureMainChat(ctx, created, {
     providerAccountId,
     provider: getAIModelProvider(model),

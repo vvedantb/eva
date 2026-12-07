@@ -15,14 +15,8 @@ import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
 import { branchMerged } from "./_agentTasks/reopen";
 import { settleTaskPrs, taskRunPending } from "./_agentTasks/settle";
 import {
-  archivedSessionTaskStatus,
-  ensureSessionTask,
-} from "./_sessions/sessionTask";
-import { archiveSession } from "./_sessions/archive";
-import { ensureWorkSession } from "./_sessions/ownedSession";
-import { findWorkSession } from "./_sessions/owner";
-import {
   listOwnerPullRequests,
+  mirrorSessionPrSummary,
   schedulePullRequestAction,
   syncOwnerPrSummary,
 } from "./_pullRequests/store";
@@ -258,56 +252,28 @@ export const closeSpentBranchPrs = dataMigrations.define({
 });
 
 /**
- * B1, part 1: every standalone session gets its task record (status, the
- * Board card). A live session is Code review; an archived one is Done when a
- * PR merged, else Cancelled. Skips deleted sessions and ones that have a
- * record. Safe to re-run.
+ * Marks each standalone session's task record (`origin: "session"`) and
+ * copies the session's PR summary onto it (`mirrorSessionPrSummary`), so the
+ * Board card shows the PR. New sessions and PR writes keep both in step.
+ * Safe to re-run.
+ *
+ *   npx convex run dataMigrations:run '{fn: "dataMigrations:sessionRecordFields"}' --prod
  */
-export const sessionTaskRecords = dataMigrations.define({
+export const sessionRecordFields = dataMigrations.define({
   table: "sessions",
   migrateOne: async (ctx, session) => {
-    if (session.owner.kind !== "standalone" || session.owner.taskId) return;
-    if (session.deletedAt !== undefined) return;
-    await ensureSessionTask(
-      ctx,
-      session,
-      session.archive === undefined
-        ? "code_review"
-        : archivedSessionTaskStatus(session.prState),
-    );
+    if (session.owner.kind !== "standalone") return;
+    const task = await ctx.db.get(session.owner.taskId);
+    if (task && task.origin !== "session") {
+      await ctx.db.patch(task._id, { origin: "session" });
+    }
+    await mirrorSessionPrSummary(ctx, session, {
+      prUrl: session.prUrl,
+      prState: session.prState,
+      prCount: session.prCount,
+    });
   },
 });
-
-/**
- * B1, part 2: every quick task (no project, not a draft) gets its session, so
- * `/quick-tasks/N` can redirect to `/sessions/<its number>`. The session of an
- * archived, done or cancelled task starts archived. A task that has a
- * session is left alone. Safe to re-run.
- */
-export const quickTaskSessions = dataMigrations.define({
-  table: "agentTasks",
-  migrateOne: async (ctx, task) => {
-    if (task.projectId !== undefined || task.status === "draft") return;
-    if (await findWorkSession(ctx.db, task)) return;
-    const { session } = await ensureWorkSession(ctx, { kind: "task", task });
-    const finished =
-      task.archivedAt !== undefined ||
-      task.status === "done" ||
-      task.status === "cancelled";
-    if (finished) await archiveSession(ctx, session);
-  },
-});
-
-/**
- * Runs both B1 backfills in order, once after the B1 deploy:
- *
- *   npx convex run dataMigrations:b1SessionRecords '{dryRun: true}' --prod
- *   npx convex run dataMigrations:b1SessionRecords --prod
- */
-export const b1SessionRecords = dataMigrations.runner([
-  internal.dataMigrations.sessionTaskRecords,
-  internal.dataMigrations.quickTaskSessions,
-]);
 
 /**
  * Moves the retired `simpleView` flag to its eight parts: `true` turns every

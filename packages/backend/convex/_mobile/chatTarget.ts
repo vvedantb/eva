@@ -11,6 +11,7 @@ import { sessionOwnerEntityId, findWorkSession } from "../_sessions/owner";
 import { chatSeedSettings } from "../_sessions/ownedSession";
 import { findWorkChat } from "../_sessions/ownerState";
 import { entityHref, repoBasePath } from "@eva/shared";
+import { taskHref } from "../_agentTasks/taskHref";
 import { storedComposerTraits } from "../_shared/composerTraits";
 import {
   aiModelValidator,
@@ -171,7 +172,7 @@ export async function resolveMobileChat(
     const taskWebPath =
       project?.numId !== undefined
         ? `${base}/projects/${project.numId}/${task.numId ?? ""}/activity`
-        : entityHref("task", repo, task.numId);
+        : await taskHref(db, repo, task);
     const [owned, seed] = await Promise.all([
       findWorkChat(db, { kind: "task", task }),
       chatSeedSettings(db, { kind: "task", task }),

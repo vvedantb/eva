@@ -23,7 +23,7 @@ import { COORDINATOR_VCPUS } from "../_sandbox/provider";
 export const sessionOwnerValidator = v.union(
   v.object({
     kind: v.literal("standalone"),
-    taskId: v.optional(v.id("agentTasks")),
+    taskId: v.id("agentTasks"),
   }),
   v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
   v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
@@ -41,13 +41,9 @@ export type OwnedSessionOwner = Exclude<SessionOwner, { kind: "standalone" }>;
 
 type OwnerFields = Pick<Doc<"sessions">, "owner">;
 
-/** The owner every new user-opened session is inserted with, before its task record. */
-export const STANDALONE_SESSION_OWNER: SessionOwner = { kind: "standalone" };
-
 /**
  * The task record of a session: a standalone session's own, or the task that
- * owns it. Undefined for a project's session (and, until the backfill, a
- * standalone session created before task records).
+ * owns it. Undefined for a project's session.
  */
 export function sessionRecordTaskId(
   session: OwnerFields,
