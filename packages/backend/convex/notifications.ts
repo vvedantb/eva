@@ -14,6 +14,7 @@ import {
   withCommentAnchor,
 } from "./validators";
 import { authQuery, authMutation } from "./functions";
+import { notificationFields } from "./_validators/tableFields";
 import { schedulePush } from "./push";
 import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 import {
@@ -266,21 +267,7 @@ export function truncateNotificationText(content: string): string | null {
 const notificationValidator = v.object({
   _id: v.id("notifications"),
   _creationTime: v.number(),
-  userId: v.id("users"),
-  type: notificationTypeValidator,
-  title: v.string(),
-  message: v.optional(v.string()),
-  read: v.boolean(),
-  href: v.optional(v.string()),
-  repoId: v.optional(v.id("githubRepos")),
-  createdAt: v.number(),
-  contextLabel: v.optional(v.string()),
-  emailedAt: v.optional(v.number()),
-  commentId: v.optional(v.union(v.id("taskComments"), v.id("docComments"))),
-  archivedAt: v.optional(v.number()),
-  chatTarget: v.optional(v.string()),
-  threadRootId: v.optional(v.id("messages")),
-  urgency: v.optional(notificationUrgencyValidator),
+  ...notificationFields,
 });
 
 /**
