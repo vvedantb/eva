@@ -172,8 +172,9 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | B5 | Grouping creates a project; agents create one for cross-repo sessions; grouped sessions leave the List | Existing session groups → projects; remove the groups table | 8 |
 | B6 | Jev intent with Undo (if A1 says go) | None itself, but it acts on B2/B3, so it goes after them | 6 |
 | B7 | Remove Active / Archived for sessions, tasks and projects; projects get Done and Cancelled; reopen on the first message; the List's Finished group as a paginated query | Archived items → Done (PR merged; projects always) or Cancelled; then remove `archivedAt` | 2, 3 |
+| B8 | Sessions sidebar "Group by": App (today) or Status (To do, In progress, In review, Done, Cancelled), in the sidebar options menu, web and phone; then remove the Board's Rows view. Projects got the same option on 7 December 2026 (mock: `projects-group-by-mock.html`) | None; needs B1 (one record) and B2 (the statuses) | 2 |
 
-**Suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses). A2, A3, A4 and A7 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
+**Suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses), then B8 (needs B1 and B2). A2, A3, A4 and A7 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
 
 ## Part 3. Multi-repo, the rest
 
