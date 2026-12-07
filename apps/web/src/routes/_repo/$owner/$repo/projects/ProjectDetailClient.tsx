@@ -10,7 +10,8 @@ import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { Id } from "@eva/backend";
-import { PageWrapper } from "@/lib/components/PageWrapper";
+import { ChatHeaderRow } from "@/lib/components/ChatPageWrapper";
+import { usePageTitleSync } from "@/lib/contexts/PageTitleContext";
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import {
   ProjectMainTabs,
@@ -57,6 +58,10 @@ export function ProjectDetailClient({
 
   const project = useQuery(api.projects.get, { id: projectId });
   useEntityDocumentTitle(project?.title);
+  const breadcrumb = project ? (
+    <ProjectBreadcrumb projectId={project._id} title={project.title} />
+  ) : undefined;
+  usePageTitleSync(breadcrumb);
 
   const sandbox = useProjectSandbox(projectId);
   const {
@@ -180,36 +185,33 @@ export function ProjectDetailClient({
   }
 
   return (
-    <PageWrapper
-      title={
-        <ProjectBreadcrumb projectId={project._id} title={project.title} />
-      }
-      titleAfter={
-        projectPathSegment ? (
-          <ProjectMainTabs
-            projectHref={`${basePath}/projects/${projectPathSegment}`}
-            activeTab={mainTab}
-            isSandboxActive={isSandboxActive}
-            isSandboxStarting={isSandboxStarting}
-            isSandboxStopping={isSandboxStopping}
-            hasUnread={chatUnread && chatTurnOpen !== true}
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+      <ChatHeaderRow
+        left={breadcrumb}
+        center={
+          projectPathSegment ? (
+            <ProjectMainTabs
+              projectHref={`${basePath}/projects/${projectPathSegment}`}
+              activeTab={mainTab}
+              isSandboxActive={isSandboxActive}
+              isSandboxStarting={isSandboxStarting}
+              isSandboxStopping={isSandboxStopping}
+              hasUnread={chatUnread && chatTurnOpen !== true}
+            />
+          ) : null
+        }
+        right={
+          <ProjectDetailHeaderActions
+            projectId={projectId}
+            project={project}
+            repoId={repo._id}
+            sandbox={sandbox}
+            chatId={chatId}
+            chatTurnOpen={chatTurnOpen}
+            shownChat={shownChat}
           />
-        ) : null
-      }
-      fillHeight
-      layout="flush"
-      headerRight={
-        <ProjectDetailHeaderActions
-          projectId={projectId}
-          project={project}
-          repoId={repo._id}
-          sandbox={sandbox}
-          chatId={chatId}
-          chatTurnOpen={chatTurnOpen}
-          shownChat={shownChat}
-        />
-      }
-    >
+        }
+      />
       <ProjectDetailMainContent
         projectId={projectId}
         project={project}
@@ -240,6 +242,6 @@ export function ProjectDetailClient({
         selectedTaskId={selectedTaskId}
         selectedTaskStatus={selectedTaskStatus}
       />
-    </PageWrapper>
+    </div>
   );
 }
