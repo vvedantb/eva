@@ -44,7 +44,6 @@ import { useScheme } from "@/ui/theme";
 
 type StageListFilters = { q: string; hiddenPhases: ProjectStage[] };
 
-/** Done starts hidden (`PROJECT_LIST_HIDDEN_STAGES`); the Phases filter shows it again. */
 const STAGE_LIST_DEFAULTS: StageListFilters = { q: "", hiddenPhases: [...PROJECT_LIST_HIDDEN_STAGES] };
 
 const projectsGrouping = persistedStore<ProjectListGrouping>("projectsGroupBy", "app", jsonParser(z.enum(PROJECT_LIST_GROUPINGS)));

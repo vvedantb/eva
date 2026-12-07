@@ -73,7 +73,6 @@ export interface ProjectCardMenuItemsProps {
   onEdit?: () => void;
   onRenameRequest?: () => void;
   archived?: boolean;
-  /** A person marked the project Done (`completedAt`): the menu offers Reopen. */
   completed?: boolean;
   onArchive: () => void;
 }
