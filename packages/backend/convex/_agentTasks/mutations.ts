@@ -45,6 +45,11 @@ import {
   taskMoveDetachesSession,
 } from "../_sessions/ownedSession";
 import { isTerminalTaskStatus } from "../_sessions/finishedTaskSession";
+import { isSessionRecord } from "../_sessions/sessionTask";
+import {
+  deleteRecordSession,
+  restoreRecordSession,
+} from "../_sessions/recordSession";
 import { moveSessionIntoProject } from "../_sessions/addToProject";
 import { findOwnedSession } from "../_sessions/owner";
 import {
@@ -310,7 +315,8 @@ export const archive = authMutation({
       throw new Error("Task not found");
     if (task.status === "draft") throw new ConvexError("Delete the draft instead");
     await archiveAgentTask(ctx, args.id);
-    await retireOwnedSession(ctx, { kind: "task", taskId: args.id });
+    if (isSessionRecord(task)) await deleteRecordSession(ctx, task);
+    else await retireOwnedSession(ctx, { kind: "task", taskId: args.id });
     if (task.projectId) await onProjectTasksChanged(ctx, task.projectId);
     return null;
   },
@@ -334,6 +340,7 @@ export const unarchive = authMutation({
       updatedAt: Date.now(),
     });
     await reconcileTaskCloseTimes(ctx, args.id);
+    if (isSessionRecord(task)) await restoreRecordSession(ctx, task);
     if (!isTerminalTaskStatus(task.status)) {
       await reviveOwnedSession(ctx, { kind: "task", taskId: task._id });
     }

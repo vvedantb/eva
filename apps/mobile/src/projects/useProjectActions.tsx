@@ -1,6 +1,5 @@
 import { api, type Id } from "@eva/backend";
 import {
-  ARCHIVE_LABEL,
   PROJECT_MENU_LABELS,
   archiveCopy,
   entityHref,
@@ -12,14 +11,13 @@ import {
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
-  IconArchive,
-  IconArchiveOff,
   IconClipboard,
   IconCopy,
   IconGitBranch,
   IconLink,
   IconPencil,
   IconSparkles,
+  IconTrash,
   IconUserPlus,
 } from "@tabler/icons-react-native";
 import {
@@ -66,10 +64,10 @@ type Page = "root" | "lead" | "copy";
  * on a row, or the project header "…", opens it as a bottom sheet
  * (`openSheet`). The rows are the shared `projectMenuActions`, with a page per
  * web submenu: Rename (the web Rename dialog), Regenerate title, Project Lead,
- * then Copy (Title, Link, Branch name), then Archive. Archive asks first, with
+ * then Copy (Title, Link, Branch name), then Delete. Delete asks first, with
  * the web `ProjectArchiveDialog`, then offers Undo in its toast; `onArchived`
- * runs after. A refusal (a child task runs) toasts its reason. An archived
- * project offers only Copy and Unarchive.
+ * runs after. A refusal (a child task runs) toasts its reason. A deleted
+ * project offers only Copy.
  * The rest act at once. Writes are the web mutations. Render `dialogs` once.
  * Not here from the web menu: Edit details, Open in new tab and the PR submenus.
  */
@@ -187,23 +185,11 @@ export function useProjectActions({
         return <SubmenuRow key={action} icon={IconUserPlus} title={labels.projectLead} onPress={() => setPage("lead")} />;
       case "copy":
         return <SubmenuRow key={action} icon={IconCopy} title={labels.copy} onPress={() => setPage("copy")} />;
-      case "unarchive":
-        return (
-          <SheetRow
-            key={action}
-            icon={IconArchiveOff}
-            title={labels.unarchive}
-            onPress={() => {
-              close();
-              unarchive(project._id);
-            }}
-          />
-        );
       case "archive":
         return (
           <SheetRow
             key={action}
-            icon={IconArchive}
+            icon={IconTrash}
             title={labels.archive}
             onPress={() => {
               close();
@@ -353,7 +339,7 @@ export function useProjectActions({
             {archiveTarget?.title}
           </Text>
         }
-        confirmLabel={ARCHIVE_LABEL}
+        confirmLabel={archiveText.label}
         onConfirm={() => {
           if (archiveTarget) archive(archiveTarget._id);
         }}

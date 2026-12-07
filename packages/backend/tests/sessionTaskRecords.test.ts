@@ -115,4 +115,28 @@ describe("session task records", () => {
     },
     TIMEOUT_MS,
   );
+
+  test(
+    "deleting a session's card deletes the session, and Undo brings both back",
+    async () => {
+      const { t, asUser, sessionId, taskId } = await fixture();
+      await asUser.mutation(api.agentTasks.archive, { id: taskId });
+      const [deletedTask, deletedSession] = await t.run((ctx) =>
+        Promise.all([ctx.db.get(taskId), ctx.db.get(sessionId)]),
+      );
+      expect(deletedTask?.archivedAt).toEqual(expect.any(Number));
+      expect(deletedTask?.status).toBe("code_review");
+      expect(deletedSession?.deletedAt).toEqual(expect.any(Number));
+
+      await asUser.mutation(api.agentTasks.unarchive, { id: taskId });
+      const [task, session] = await t.run((ctx) =>
+        Promise.all([ctx.db.get(taskId), ctx.db.get(sessionId)]),
+      );
+      expect(task?.archivedAt).toBeUndefined();
+      expect(task?.status).toBe("code_review");
+      expect(session?.deletedAt).toBeUndefined();
+      expect(session?.archive).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
 });

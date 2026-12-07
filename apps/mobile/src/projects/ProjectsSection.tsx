@@ -85,7 +85,6 @@ function ProjectsList({ apps, repos }: { apps: App[]; repos: App[] }) {
   const repoIds = appIds(apps);
   const projects = usePerAppRows<ProjectListRow>(api.projects.list, "projects", repoIds);
   const statusRows = usePerAppRows<ProjectStatusRow>(api.projects.listStatusesForRepo, "project-statuses", repoIds);
-  const archived = usePerAppRows<ProjectListRow>(api.projects.listArchived, "archived-projects", repoIds);
   const statuses = new Map((statusRows ?? []).map((row) => [String(row.projectId), row]));
   const stageOf = (projectId: string): ProjectStage => statuses.get(projectId)?.stage ?? "todo";
   const users = useQuery(api.users.listAll, {});
@@ -104,7 +103,7 @@ function ProjectsList({ apps, repos }: { apps: App[]; repos: App[] }) {
     sort.projectSortOrder,
   );
 
-  if (projects.length === 0 && (archived ?? []).length === 0) {
+  if (projects.length === 0) {
     return (
       <EmptyState
         icon={IconLayoutKanban}
@@ -147,7 +146,6 @@ function ProjectsList({ apps, repos }: { apps: App[]; repos: App[] }) {
         <ProjectsAppList
           apps={sortProjectAppsForList(apps, projects, sort.appSortOrder)}
           projects={shown}
-          archived={archived}
           statuses={statuses}
           grouping={grouping}
           hiddenStages={filters.hiddenPhases}
