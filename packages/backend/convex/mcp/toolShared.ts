@@ -5,6 +5,7 @@ import { internal } from "../_generated/api";
 import { z } from "zod";
 import type { JsonValue } from "../_jev/jsonValue";
 import type { McpCallerOwner } from "./projectScope";
+import type { SystemSender } from "../validators";
 
 /**
  * Short Claude names the MCP tools advertise. `fable` is Eva's Fable model
@@ -232,4 +233,17 @@ export function matchRepoByName(
   }
 
   return { repo };
+}
+
+/** The sender an MCP send stores, so the chat's system line can name it. */
+export async function mcpCallerSender(
+  ctx: ActionCtx,
+  credentials: McpCredentials,
+): Promise<SystemSender | undefined> {
+  const sender = await ctx.runQuery(internal.mcp.queries.mcpCallerSender, {
+    aveThreadId: credentials.aveThreadId,
+    chatId: credentials.chatId,
+    sessionId: credentials.entityId,
+  });
+  return sender ?? undefined;
 }

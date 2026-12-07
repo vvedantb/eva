@@ -7,7 +7,11 @@ import {
   authQuery,
   authMutation,
 } from "./functions";
-import { variationValidator, messageFields } from "./validators";
+import {
+  messageFields,
+  systemSenderValidator,
+  variationValidator,
+} from "./validators";
 import {
   appendMediaStorageIds,
   messageMediaStorageIds,
@@ -568,6 +572,7 @@ export const systemMessageById = authQuery({
       content: v.string(),
       timestamp: v.number(),
       orchestratorNotification: v.optional(v.boolean()),
+      systemSender: v.optional(systemSenderValidator),
     }),
     v.null(),
   ),
@@ -581,6 +586,7 @@ export const systemMessageById = authQuery({
       content: message.content,
       timestamp: message.timestamp,
       orchestratorNotification: message.orchestratorNotification,
+      systemSender: message.systemSender,
     };
   },
 });
