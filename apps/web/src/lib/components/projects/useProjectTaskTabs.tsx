@@ -20,6 +20,7 @@ import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/
 import {
   isProjectTaskTab,
   PROJECT_DEFAULT_SANDBOX_TAB,
+  PROJECT_TASK_OPEN_TAB,
   projectTaskTabList,
   type ProjectSandboxTab,
   type ProjectTaskTab,
@@ -72,9 +73,8 @@ export interface ProjectTaskTabs {
 /**
  * The project's chat tabs, in the URL: `?tasks=` (the open task tabs) and
  * `?task=` (the selected one; absent = Eva). The panel tab is the path
- * segment: a task tab opens on the coordinator's default tab, which the panel
- * reads as the task's default (`defaultProjectTaskTab`); Eva's tab returns
- * to the coordinator tab it left.
+ * segment: a task tab opens on `PROJECT_TASK_OPEN_TAB` (its Review, else its
+ * default tab); Eva's tab returns to the coordinator tab it left.
  */
 export function useProjectTaskTabs({
   basePath,
@@ -107,7 +107,7 @@ export function useProjectTaskTabs({
     if (selected === null && !isProjectTaskTab(sandboxTab)) {
       setCoordinatorTab(sandboxTab);
     }
-    const tab = next === null ? coordinatorTab : PROJECT_DEFAULT_SANDBOX_TAB;
+    const tab = next === null ? coordinatorTab : PROJECT_TASK_OPEN_TAB;
     await navigate({
       to: toInternalRepoHref(
         `${basePath}/projects/${projectPathSegment}/sandbox/${tab}`,

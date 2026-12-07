@@ -132,7 +132,8 @@ export function ProjectSandboxPanel({
   const taskSelected = selectedTask !== undefined || selectedTaskLoading;
   const taskTabs = selectedTask ? visibleProjectTaskTabs(selectedTask) : [];
   const activeTab: ProjectSandboxTab = taskSelected
-    ? isProjectTaskTab(sandboxTab) && taskTabs.includes(sandboxTab)
+    ? sandboxTab === "tasks" ||
+      (isProjectTaskTab(sandboxTab) && taskTabs.includes(sandboxTab))
       ? sandboxTab
       : selectedTask
         ? defaultProjectTaskTab(selectedTask)
@@ -224,11 +225,9 @@ export function ProjectSandboxPanel({
             newPreviewDisabled={panes.newPreviewDisabled}
             enabledTabs={taskSelected ? [] : enabledTabs}
             leadingTabs={
-              taskTabs.length > 0
-                ? projectTaskRailTabs(taskTabs)
-                : taskSelected
-                  ? [tasksTab]
-                  : [tasksTab, REPLIES_TAB]
+              taskSelected
+                ? [tasksTab, ...projectTaskRailTabs(taskTabs)]
+                : [tasksTab, REPLIES_TAB]
             }
             showArtifactsTab={!taskSelected}
             showDocumentsTab={!taskSelected}
