@@ -557,6 +557,34 @@ export const activityLogById = authQuery({
   },
 });
 
+/**
+ * The full text of one message no person typed (an MCP send, a coordinator
+ * message), opened read-only from its "View message" line.
+ */
+export const systemMessageById = authQuery({
+  args: { messageId: v.string() },
+  returns: v.union(
+    v.object({
+      content: v.string(),
+      timestamp: v.number(),
+      orchestratorNotification: v.optional(v.boolean()),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const messageId = ctx.db.normalizeId("messages", args.messageId);
+    if (!messageId) return null;
+    const message = await ctx.db.get(messageId);
+    if (!message) return null;
+    await assertMessageParentAccess(ctx.db, message.parentId, ctx.userId);
+    return {
+      content: message.content,
+      timestamp: message.timestamp,
+      orchestratorNotification: message.orchestratorNotification,
+    };
+  },
+});
+
 async function turnReplyMessage(
   db: QueryCtx["db"],
   turnId: string | undefined,

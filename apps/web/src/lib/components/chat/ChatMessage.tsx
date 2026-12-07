@@ -19,7 +19,11 @@ import {
   AgentSpawnCtaRow,
   deriveAgentSpawnSummary,
 } from "@/lib/components/chat/_components/AgentSpawnCtaRow";
-import { messageAttachments } from "@eva/shared";
+import {
+  isSystemSentMessage,
+  messageAttachments,
+  systemMessageLabel,
+} from "@eva/shared";
 import { formatClockTime } from "@eva/shared/dayLabel";
 import { formatDuration } from "@eva/shared/duration";
 import {
@@ -74,6 +78,7 @@ import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import { MessageToolbar } from "@/lib/components/chat/_components/MessageToolbar";
 import { CoordinatorMessageLine } from "@/lib/components/chat/CoordinatorMessageLine";
+import { SentMessageLine } from "@/lib/components/chat/SystemMessageLine";
 
 const EVA_ICON = <EvaIcon />;
 
@@ -250,8 +255,11 @@ export const ChatMessage = memo(function ChatMessage({
         onOpen={() => onReply(message._id)}
       />
     ) : null;
+  const systemSent = isSystemSentMessage(message);
   const underLine =
-    threadControl && (toolbarMode || !showTurnMeta) ? threadControl : null;
+    threadControl && (toolbarMode || !showTurnMeta || systemSent)
+      ? threadControl
+      : null;
 
   return (
     <>
@@ -266,69 +274,76 @@ export const ChatMessage = memo(function ChatMessage({
             linkHighlight && "rounded-md t-anchor-flash",
           )}
         >
-          <AIMessage
-            from={message.role}
-            className={
-              isOtherUser ? "ml-0 mr-auto justify-start gap-1.5" : undefined
-            }
-          >
-            {message.role === "user" ? (
-              <UserTurn
-                message={message}
-                repo={repo}
-                isOtherUser={isOtherUser}
-                senderFirstName={senderFirstName}
-                joinsNext={joinsNext}
-                isHandoffBoundary={isHandoffBoundary}
-                belowContent={belowContent}
-                artifacts={artifacts}
-                showTurnMeta={showTurnMeta && !toolbarMode}
-                copyPlain={copyPlain}
-                userActions={userActions}
-                threadControl={threadControl}
-                toolbar={toolbar}
-              />
-            ) : (
-              <AssistantTurn
-                message={message}
-                turnState={turnState}
-                showTurnMeta={showTurnMeta && !toolbarMode}
-                showScopeCheck={showScopeCheck}
-                bubble={bubbleChat}
-                turnModel={turnModel}
-                turnReasoningLevel={turnReasoningLevel}
-                turnCredentialSourceLabel={turnCredentialSourceLabel}
-                streamingActivity={streamingActivity}
-                streamingContent={streamingContent}
-                onOpenFile={onOpenFile}
-                onViewDiff={onViewDiff}
-                onOpenAgentsTab={onOpenAgentsTab}
-                backgroundAgents={backgroundAgents}
-                sandboxRunning={sandboxRunning}
-                onRetryTurn={onRetryTurn}
-                precedingUser={precedingUser}
-                belowContent={belowContent}
-                artifacts={artifacts}
-                copyPlain={copyPlain}
-                rowActions={rowActions}
-                threadControl={threadControl}
-                toolbar={toolbar}
-                canRate={canRate}
-                feedbackSentiment={feedbackSentiment}
-                feedbackComment={feedbackComment}
-              />
-            )}
-          </AIMessage>
-          {message.role === "user" && message.coordinatorLink ? (
-            <CoordinatorMessageLine link={message.coordinatorLink} />
-          ) : null}
+          {systemSent ? (
+            <SystemSentTurn
+              message={message}
+              belowContent={belowContent}
+              artifacts={artifacts}
+            />
+          ) : (
+            <AIMessage
+              from={message.role}
+              className={
+                isOtherUser ? "ml-0 mr-auto justify-start gap-1.5" : undefined
+              }
+            >
+              {message.role === "user" ? (
+                <UserTurn
+                  message={message}
+                  repo={repo}
+                  isOtherUser={isOtherUser}
+                  senderFirstName={senderFirstName}
+                  joinsNext={joinsNext}
+                  isHandoffBoundary={isHandoffBoundary}
+                  belowContent={belowContent}
+                  artifacts={artifacts}
+                  showTurnMeta={showTurnMeta && !toolbarMode}
+                  copyPlain={copyPlain}
+                  userActions={userActions}
+                  threadControl={threadControl}
+                  toolbar={toolbar}
+                />
+              ) : (
+                <AssistantTurn
+                  message={message}
+                  turnState={turnState}
+                  showTurnMeta={showTurnMeta && !toolbarMode}
+                  showScopeCheck={showScopeCheck}
+                  bubble={bubbleChat}
+                  turnModel={turnModel}
+                  turnReasoningLevel={turnReasoningLevel}
+                  turnCredentialSourceLabel={turnCredentialSourceLabel}
+                  streamingActivity={streamingActivity}
+                  streamingContent={streamingContent}
+                  onOpenFile={onOpenFile}
+                  onViewDiff={onViewDiff}
+                  onOpenAgentsTab={onOpenAgentsTab}
+                  backgroundAgents={backgroundAgents}
+                  sandboxRunning={sandboxRunning}
+                  onRetryTurn={onRetryTurn}
+                  precedingUser={precedingUser}
+                  belowContent={belowContent}
+                  artifacts={artifacts}
+                  copyPlain={copyPlain}
+                  rowActions={rowActions}
+                  threadControl={threadControl}
+                  toolbar={toolbar}
+                  canRate={canRate}
+                  feedbackSentiment={feedbackSentiment}
+                  feedbackComment={feedbackComment}
+                />
+              )}
+            </AIMessage>
+          )}
           {underLine ? (
             <div
               className={cn(
                 "mt-1 flex flex-wrap items-center gap-2",
-                message.role === "user" && !isOtherUser
-                  ? "justify-end"
-                  : "justify-start pl-6",
+                systemSent
+                  ? "justify-center"
+                  : message.role === "user" && !isOtherUser
+                    ? "justify-end"
+                    : "justify-start pl-6",
               )}
             >
               {underLine}
@@ -384,6 +399,37 @@ function buildLinkAction(
   };
 }
 
+/**
+ * A user-role row no person typed: the centered system line in place of a
+ * user bubble. Coordinator ↔ task messages name their sender; the rest say
+ * how they came in.
+ */
+function SystemSentTurn({
+  message,
+  belowContent,
+  artifacts,
+}: {
+  message: ChatBodyMessage;
+  belowContent?: ReactNode;
+  artifacts?: ReactNode;
+}) {
+  return (
+    <div className="flex w-full flex-col gap-2">
+      {message.coordinatorLink ? (
+        <CoordinatorMessageLine link={message.coordinatorLink} />
+      ) : (
+        <SentMessageLine
+          messageId={message._id}
+          label={systemMessageLabel(message)}
+          content={message.content}
+        />
+      )}
+      {belowContent}
+      {artifacts}
+    </div>
+  );
+}
+
 function UserTurn({
   message,
   repo,
@@ -413,14 +459,6 @@ function UserTurn({
   copyPlain?: string;
   userActions: ChatMessageActionItem[];
 }) {
-  const isOrchestratorNotification = message.orchestratorNotification === true;
-  const sentViaMcp = message.sentViaOrchestrator === true;
-  const orchestratorTag = isOrchestratorNotification
-    ? "agent update"
-    : sentViaMcp && message.coordinatorLink === undefined
-      ? "via MCP"
-      : undefined;
-
   return (
     <div
       className={cn(
@@ -439,22 +477,11 @@ function UserTurn({
           {senderFirstName}
         </span>
       ) : null}
-      {orchestratorTag ? (
-        <span
-          className={cn(
-            "rounded-md bg-surface-secondary px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground",
-            isOtherUser ? "ml-9" : undefined,
-          )}
-        >
-          {orchestratorTag}
-        </span>
-      ) : null}
       <UserTurnBubble
         message={message}
         repo={repo}
         isOtherUser={isOtherUser}
         joinsNext={joinsNext}
-        isMcpProvenance={isOrchestratorNotification || sentViaMcp}
         toolbar={toolbar}
       />
       {isHandoffBoundary && message.model !== undefined ? (
@@ -488,14 +515,12 @@ function UserTurnBubble({
   repo,
   isOtherUser,
   joinsNext,
-  isMcpProvenance,
   toolbar,
 }: {
   message: ChatBodyMessage;
   repo?: ChatRepo;
   isOtherUser: boolean;
   joinsNext: boolean;
-  isMcpProvenance: boolean;
   toolbar?: ReactNode;
 }) {
   const bubble = (
@@ -510,10 +535,7 @@ function UserTurnBubble({
           "group px-3 py-2 text-foreground group-[.is-user]:text-foreground",
           isOtherUser
             ? "bg-secondary group-[.is-user]:ml-0 group-[.is-user]:bg-secondary"
-            : isMcpProvenance
-              ?
-                "rounded-surface bg-surface-secondary group-[.is-user]:bg-surface-secondary"
-              : "rounded-surface bg-primary/10 group-[.is-user]:bg-primary/10",
+            : "rounded-surface bg-primary/10 group-[.is-user]:bg-primary/10",
         )}
         style={
           isOtherUser ? { borderRadius: sideBubbleRadius(joinsNext) } : undefined

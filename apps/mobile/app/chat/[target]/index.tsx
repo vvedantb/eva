@@ -26,6 +26,8 @@ import {
   turnErrorTitle,
   visibleChatMessages,
   findBubbleGroups,
+  isSystemSentMessage,
+  systemMessageLabel,
   BUBBLE_CHAT_NAME,
   EVA_MENTION_ITEM,
   archiveCopy,
@@ -75,6 +77,7 @@ import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage"
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
 import { CoordinatorMessageLine } from "@/chat/CoordinatorMessageLine";
+import { SystemMessageLabel, SystemMessageLine } from "@/chat/SystemMessageLine";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { EvaReply, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
@@ -327,6 +330,8 @@ export default function ChatScreen() {
     router.push({ pathname: "/chat/[target]/thread/[rootId]", params: { target, rootId } });
   const openExchange = (taskId: string) =>
     router.push({ pathname: "/chat/[target]/exchange/[taskId]", params: { target, taskId } });
+  const openSystemMessage = (messageId: string) =>
+    router.push({ pathname: "/chat/[target]/message/[messageId]", params: { target, messageId } });
   const menuFor = (messageId: string) => {
     const message = visible.find((entry) => entry._id === messageId);
     if (!message) return { actions: [] };
@@ -526,6 +531,7 @@ export default function ChatScreen() {
                 onOpenWebChat={openWebChat}
                 onOpenThread={chat.project !== undefined ? openThread : undefined}
                 onOpenExchange={openExchange}
+                onOpenSystemMessage={openSystemMessage}
               />
             );
           }}
@@ -842,6 +848,7 @@ function ChatMessageRow({
   onOpenWebChat,
   onOpenThread,
   onOpenExchange,
+  onOpenSystemMessage,
   after,
   changes,
 }: {
@@ -865,6 +872,7 @@ function ChatMessageRow({
   onOpenWebChat: () => void;
   onOpenThread?: (rootId: string) => void;
   onOpenExchange: (taskId: string) => void;
+  onOpenSystemMessage: (messageId: string) => void;
   after?: ReactNode;
   changes?: ReactNode;
 }) {
@@ -876,6 +884,23 @@ function ChatMessageRow({
         {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
         <SystemAlertRow content={message.content} errorDetail={message.errorDetail} alertTone={message.alertTone} timestamp={message.timestamp} />
+      </View>
+    );
+  }
+  if (isSystemSentMessage(message)) {
+    const link = message.coordinatorLink;
+    return (
+      <View className={`gap-3 ${THREAD_INSET}`} style={findBand}>
+        {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
+        {newStart ? <NewDivider /> : null}
+        {link ? (
+          <CoordinatorMessageLine link={link} onPress={() => onOpenExchange(link.taskId)} />
+        ) : (
+          <SystemMessageLine onView={() => onOpenSystemMessage(message._id)}>
+            <SystemMessageLabel>{systemMessageLabel(message)}</SystemMessageLabel>
+          </SystemMessageLine>
+        )}
+        {after}
       </View>
     );
   }
@@ -956,14 +981,6 @@ function ChatMessageRow({
                     <View className={fromTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : "self-end"}>{threadControl}</View>
                   ) : null}
                 </Message>
-                {isUser && message.coordinatorLink ? (
-                  <CoordinatorMessageLine
-                    link={message.coordinatorLink}
-                    onPress={() => {
-                      if (message.coordinatorLink) onOpenExchange(message.coordinatorLink.taskId);
-                    }}
-                  />
-                ) : null}
                 {after}
               </View>
   );

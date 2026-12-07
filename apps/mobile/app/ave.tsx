@@ -1,5 +1,5 @@
 import { AVE_COPY } from "@eva/shared/ave";
-import { BUBBLE_CHAT_NAME, QUEUE_PANEL_LABEL } from "@eva/shared";
+import { BUBBLE_CHAT_NAME, isSystemSentMessage, QUEUE_PANEL_LABEL, systemMessageLabel } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconChevronDown, IconPlayerStop } from "@tabler/icons-react-native";
 import {
@@ -18,6 +18,7 @@ import { CenteredSpinner } from "@vvedantb/native-ui/primitives";
 import { useIsFocused } from "expo-router";
 import { Text, View } from "react-native";
 import { AveMark } from "@/ave/AveMark";
+import { ExpandingSystemMessageLine } from "@/chat/SystemMessageLine";
 import { useMarkAveRead } from "@/ave/aveUnread";
 import { useAveChat, type AveMessage } from "@/ave/useAveChat";
 import { AssistantMessage } from "@/chat/AssistantMessage";
@@ -117,6 +118,13 @@ function AveRow({ message, live }: { message: AveMessage; live: boolean }) {
     return (
       <View className={INSET}>
         <SystemAlertRow content={message.content} errorDetail={message.errorDetail} timestamp={message.timestamp} />
+      </View>
+    );
+  }
+  if (isSystemSentMessage(message)) {
+    return (
+      <View className={INSET}>
+        <ExpandingSystemMessageLine label={systemMessageLabel(message)} content={message.content} />
       </View>
     );
   }

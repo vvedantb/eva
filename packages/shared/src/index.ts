@@ -157,7 +157,10 @@ export {
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
+  isSystemSentMessage,
   otherUserIdsInChat,
+  systemMessageLabel,
+  VIEW_MESSAGE_LABEL,
   type BubbleChat,
   type ChatUserAttribution,
 } from "./teammateMessages";

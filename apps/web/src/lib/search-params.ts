@@ -384,6 +384,12 @@ export const subagentParser = parseAsString.withOptions(tabOptions);
  */
 export const coordinatorExchangeParser = parseAsString.withOptions(tabOptions);
 
+/**
+ * A message no person typed, open read-only over a sandbox chat
+ * (`?viewMessage=<messageId>`). Pushes history like `?subagent`.
+ */
+export const viewSystemMessageParser = parseAsString.withOptions(tabOptions);
+
 /** The open reply thread in a coordinator chat: its root message id. */
 export const replyThreadParser = parseAsString.withOptions(tabOptions);
 
