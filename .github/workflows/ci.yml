@@ -63,6 +63,12 @@ jobs:
         BASE_REF=origin/${{ github.base_ref || 'main' }}
         SCHEMA_NARROWING_BASE=${{ github.event_name == 'push' && github.event.before || '' }}
       commands: |
+        # Installed APKs keep their code: warns (never fails) when this backend
+        # change would break the newest published APK, so the merge can say
+        # what old phones lose. Skips when the backend did not change.
+        # First line on purpose: when it runs it is the longest (about 60 s), so it
+        # starts at once and the other lines share the second slot.
+        ./scripts/check-apk-compat.sh
         # tsrs only. `convex codegen` must never run in automation because
         # it uploads to the linked deployment. convex/_generated is checked in,
         # so the convex project resolves without it.
@@ -84,10 +90,6 @@ jobs:
         # One backend for both apps: fails when the phone calls a Convex
         # function the web never calls, unless it is allowed with a reason.
         node scripts/check-shared-backend.mjs
-        # Installed APKs keep their code: warns (never fails) when this backend
-        # change would break the newest published APK, so the merge can say
-        # what old phones lose. Skips when the backend did not change.
-        ./scripts/check-apk-compat.sh
         # Fails on a new React Compiler bailout that is not in the baseline.
         node scripts/compiler-check.mjs
         # Fails on new Tailwind/JSX design-system drift that is not in the baseline.
