@@ -352,6 +352,7 @@ import type * as _sessions_addToProject from "../_sessions/addToProject.js";
 import type * as _sessions_archive from "../_sessions/archive.js";
 import type * as _sessions_backgroundAgents from "../_sessions/backgroundAgents.js";
 import type * as _sessions_baseBranch from "../_sessions/baseBranch.js";
+import type * as _sessions_daemonPrewarmArgs from "../_sessions/daemonPrewarmArgs.js";
 import type * as _sessions_daemonTurn from "../_sessions/daemonTurn.js";
 import type * as _sessions_execution from "../_sessions/execution.js";
 import type * as _sessions_fork from "../_sessions/fork.js";
@@ -957,6 +958,7 @@ declare const fullApi: ApiFromModules<{
   "_sessions/archive": typeof _sessions_archive;
   "_sessions/backgroundAgents": typeof _sessions_backgroundAgents;
   "_sessions/baseBranch": typeof _sessions_baseBranch;
+  "_sessions/daemonPrewarmArgs": typeof _sessions_daemonPrewarmArgs;
   "_sessions/daemonTurn": typeof _sessions_daemonTurn;
   "_sessions/execution": typeof _sessions_execution;
   "_sessions/fork": typeof _sessions_fork;
