@@ -8,6 +8,7 @@ export {
   listTaskProgress,
   getProjectPrCreationData,
   listStatusesForRepo,
+  countSandboxProjects,
 } from "./_projects/queries";
 
 export { create, update, archive, unarchive } from "./_projects/mutations";

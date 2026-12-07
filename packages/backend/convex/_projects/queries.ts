@@ -22,6 +22,7 @@ import { awaitingAnswerEntityIdsForRepo } from "../_chat/turnProjection";
 import { projectRunning, projectStatus } from "@eva/shared/projectStatus";
 import { loadProjectTaskFacts } from "./taskTable";
 import {
+  liveOwnedSessionStatuses,
   projectSandboxStatus,
 } from "../_sessions/ownedSession";
 
@@ -87,6 +88,35 @@ export const list = authQuery({
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
     return toProjectListItems(ctx.db, ctx.userId, args.repoId, false);
+  },
+});
+
+/**
+ * Live projects in the repo whose coordinator sandbox is awake (active or
+ * starting): the rail badge count. Same awake rule as
+ * `agentTasks.countSandboxTasks`, so both badges mean the same thing.
+ */
+export const countSandboxProjects = authQuery({
+  args: { repoId: v.id("githubRepos") },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return 0;
+    const sessionStatuses = await liveOwnedSessionStatuses(
+      ctx.db,
+      [args.repoId],
+      "project",
+    );
+    const awakeProjects = await Promise.all(
+      [...sessionStatuses]
+        .filter(([, status]) => status === "active" || status === "starting")
+        .map(([projectId]) => {
+          const id = ctx.db.normalizeId("projects", projectId);
+          return id ? ctx.db.get(id) : null;
+        }),
+    );
+    return filterUnarchived(
+      awakeProjects.filter((project) => project !== null),
+    ).length;
   },
 });
 
