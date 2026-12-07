@@ -185,6 +185,13 @@ export {
   type SessionMenuAction,
 } from "./sessionMenu";
 export {
+  PROJECT_MENU_LABELS,
+  projectCopyActions,
+  projectMenuActions,
+  type ProjectCopyAction,
+  type ProjectMenuAction,
+} from "./projectMenu";
+export {
   draftCountAfterRemove,
   draftPrompt,
   draftsAfterRemove,

@@ -15,6 +15,9 @@ import type { ProjectStage } from "@eva/shared/projectStatus";
 import { useLocalStorage } from "usehooks-ts";
 import {
   CenteredSpinner,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
   ListEnter,
   Spinner,
   UnreadDot,
@@ -22,6 +25,11 @@ import {
 import { IconPlus } from "@tabler/icons-react";
 import { AppLogo } from "@/lib/components/AppLogo";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
+import { ProjectRenameDialog } from "@/lib/components/projects/ProjectRenameDialog";
+import { ProjectCardMenuItems } from "@/lib/components/projects/_components/ProjectCardMenuItems";
+import { useProjectMenu } from "@/lib/components/projects/_components/useProjectMenu";
+import { ProjectArchiveDialog } from "@/routes/_repo/$owner/$repo/projects/_components/ProjectArchiveDialog";
+import { useProjectArchive } from "@/routes/_repo/$owner/$repo/projects/_components/useProjectArchive";
 import {
   SANDBOX_STATUS_STYLES,
   projectSandboxDisplayStatus,
@@ -440,24 +448,67 @@ function SidebarProjectRow({
   leading: ReactNode;
 }) {
   const href = projectHref(repo, project);
+  const [isRenameOpen, setIsRenameOpen] = useState(false);
+  const projectArchive = useProjectArchive(
+    () => project.repoId,
+    () => {},
+  );
+  const { menuProps } = useProjectMenu({
+    repoId: project.repoId,
+    projectId: project._id,
+    title: project.title,
+    description: project.description,
+    projectLead: project.projectLead,
+    href: href ?? undefined,
+    showOpenInNewTab: true,
+    showPrActions: false,
+    branchName: project.branchName,
+    archived: project.archivedAt !== undefined,
+    onArchive: () => projectArchive.requestSingle(project._id, project.title),
+    onRenameRequest: () => setIsRenameOpen(true),
+  });
   if (href === null) return null;
   const isSelected = isProjectSelected(repo, project, pathname);
   return (
-    <SharedLayoutNavSurface
-      itemId={project._id}
-      isActive={isSelected}
-      className="group"
-    >
-      <Link
-        to={href}
-        onClick={onNavigate}
-        className={sidebarNavLinkClass(isSelected)}
-      >
-        {leading}
-        <span className="min-w-0 flex-1 truncate">{project.title}</span>
-        <UnreadDot show={project.hasUnread} />
-      </Link>
-    </SharedLayoutNavSurface>
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <SharedLayoutNavSurface
+            itemId={project._id}
+            isActive={isSelected}
+            className="group"
+          >
+            <Link
+              to={href}
+              onClick={onNavigate}
+              className={sidebarNavLinkClass(isSelected)}
+            >
+              {leading}
+              <span className="min-w-0 flex-1 truncate">{project.title}</span>
+              <UnreadDot show={project.hasUnread} />
+            </Link>
+          </SharedLayoutNavSurface>
+        </ContextMenuTrigger>
+        <ContextMenuContent onClick={(event) => event.stopPropagation()}>
+          <ProjectCardMenuItems
+            variant="context"
+            {...menuProps}
+            onEdit={undefined}
+          />
+        </ContextMenuContent>
+      </ContextMenu>
+      <ProjectRenameDialog
+        project={project}
+        open={isRenameOpen}
+        onClose={() => setIsRenameOpen(false)}
+      />
+      <ProjectArchiveDialog
+        target={projectArchive.target}
+        onClose={projectArchive.close}
+        onConfirm={projectArchive.confirm}
+        isArchiving={projectArchive.isArchiving}
+      />
+    </>
   );
 }
 
