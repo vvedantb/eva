@@ -103,8 +103,8 @@ describe("project status", () => {
     expect(reviewing.stage).toBe("in_progress");
     expect(reviewing.counts).toEqual({
       working: 0,
-      blocked: 1,
-      idle: 1,
+      blocked: 0,
+      idle: 2,
       archived: 0,
     });
   });
@@ -189,8 +189,11 @@ describe("projectTaskDisplayStatus", () => {
       { status: "code_review", prState: "open", runPending: true },
       "working",
     ],
-    ["code review", { status: "code_review" }, "blocked"],
-    ["business review", { status: "business_review" }, "blocked"],
+    ["code review, no PR", { status: "code_review" }, "idle"],
+    ["business review, no PR", { status: "business_review" }, "idle"],
+    ["review, draft PR", { status: "business_review", prState: "draft" }, "idle"],
+    ["review, PR merged", { status: "business_review", prState: "merged" }, "idle"],
+    ["review, PR open", { status: "business_review", prState: "open" }, "blocked"],
     [
       "ask for the coordinator",
       { status: "in_progress", openAsk: "coordinator" },

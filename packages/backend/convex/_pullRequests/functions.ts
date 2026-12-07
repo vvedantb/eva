@@ -7,6 +7,7 @@ import {
   authQuery,
   hasRepoAccess,
   hasTaskAccess,
+  listProjectTasksForUser,
 } from "../functions";
 import { prOwnerRefValidator } from "../_validators/tableFields";
 import {
@@ -118,6 +119,83 @@ export const listForOwner = authQuery({
           updatedAt: row.updatedAt,
         };
       }),
+    );
+  },
+});
+
+const projectPullRequestValidator = v.object({
+  _id: v.id("pullRequests"),
+  prUrl: v.string(),
+  prNumber: v.number(),
+  title: v.optional(v.string()),
+  state: prStateValidator,
+  repoName: v.optional(v.string()),
+  taskTitle: v.string(),
+  taskNumId: v.optional(v.number()),
+  createdAt: v.number(),
+});
+
+/**
+ * Every PR of every task in a project the caller can open, archived tasks
+ * included: each task's own PRs and its linked repos' PRs, one row per PR.
+ * `repoName` is set only for a PR outside the project's repo. The project's
+ * own (coordinator) PRs are not listed.
+ */
+export const listForProject = authQuery({
+  args: { projectId: v.id("projects") },
+  returns: v.array(projectPullRequestValidator),
+  handler: async (ctx, args) => {
+    const project = await ctx.db.get(args.projectId);
+    if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
+      return [];
+    const listed = (
+      await Promise.all([
+        listProjectTasksForUser(ctx.db, args.projectId, ctx.userId, false),
+        listProjectTasksForUser(ctx.db, args.projectId, ctx.userId, true),
+      ])
+    ).flat();
+    const perTask = await Promise.all(
+      listed
+        .filter(({ canAccess }) => canAccess)
+        .map(async ({ task }) => {
+          const [own, linked] = await Promise.all([
+            listOwnerPullRequests(ctx.db, { kind: "task", taskId: task._id }),
+            listTaskLinkedPullRequests(ctx.db, task._id),
+          ]);
+          const readable = await Promise.all(
+            linked.map((row) =>
+              hasRepoAccess(ctx.db, row.repoId, ctx.userId),
+            ),
+          );
+          return [
+            ...own,
+            ...linked.filter((_, index) => readable[index]),
+          ].map((row) => ({ row, task }));
+        }),
+    );
+    const repoNames = new Map<string, string | undefined>();
+    const repoNameOf = async (repoId: Id<"githubRepos">) => {
+      if (!repoNames.has(repoId)) {
+        const repo = await ctx.db.get(repoId);
+        repoNames.set(repoId, repo?.name);
+      }
+      return repoNames.get(repoId);
+    };
+    return await Promise.all(
+      perTask.flat().map(async ({ row, task }) => ({
+        _id: row._id,
+        prUrl: row.prUrl,
+        prNumber: row.prNumber,
+        title: row.title,
+        state: row.state,
+        repoName:
+          row.repoId === project.repoId
+            ? undefined
+            : await repoNameOf(row.repoId),
+        taskTitle: task.title,
+        taskNumId: task.numId,
+        createdAt: row.createdAt,
+      })),
     );
   },
 });

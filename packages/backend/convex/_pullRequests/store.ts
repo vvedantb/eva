@@ -279,47 +279,6 @@ export async function taskPrSummary(
   return summariseTaskPullRequests(own, linked);
 }
 
-/** One repo's PR of a multi-repo task, as its Tasks list rows show it. */
-export type TaskRepoPullRequest = {
-  prUrl: string;
-  prState: PrState;
-  repoName: string;
-};
-
-/**
- * A multi-repo task's PRs, one per repo: its home repo's first, then each
- * linked repo's, each that repo's summary (`summarisePullRequests`). Repos
- * with no PR yet are left out.
- */
-export async function taskRepoPullRequests(
-  db: DatabaseReader,
-  taskId: Id<"agentTasks">,
-): Promise<TaskRepoPullRequest[]> {
-  const [own, linked] = await Promise.all([
-    listOwnerPullRequests(db, { kind: "task", taskId }),
-    listTaskLinkedPullRequests(db, taskId),
-  ]);
-  const byRepo = new Map<string, Doc<"pullRequests">[]>();
-  for (const row of linked) {
-    const key =
-      row.owner.kind === "session" ? String(row.owner.sessionRepoId) : "";
-    byRepo.set(key, [...(byRepo.get(key) ?? []), row]);
-  }
-  const groups = [own, ...byRepo.values()].filter((rows) => rows.length > 0);
-  const entries = await Promise.all(
-    groups.map(async (rows) => {
-      const { prUrl, prState } = summarisePullRequests(rows);
-      const head = rows.find((row) => row.prUrl === prUrl);
-      if (head === undefined || prUrl === undefined || prState === undefined) {
-        return null;
-      }
-      const repo = await db.get(head.repoId);
-      return { prUrl, prState, repoName: repo?.name ?? "" };
-    }),
-  );
-  return entries.filter((entry) => entry !== null);
-}
-
 /**
  * The task a PR row counts toward through its linked repo: a `sessionRepos`
  * PR on a task's session. Undefined for every other row.
