@@ -118,6 +118,12 @@ const schema = defineSchema({
       "archivedAt",
       "createdBy",
     ])
+    .index("by_repo_status_archived_and_assignee", [
+      "repoId",
+      "status",
+      "archivedAt",
+      "assignedTo",
+    ])
     .index("by_repo_and_updatedAt", ["repoId", "updatedAt"])
     .index("by_repo_project_status_archived_and_updatedAt", [
       "repoId",

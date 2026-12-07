@@ -4,9 +4,11 @@ import { entityHref, repoBasePath } from "@eva/shared";
 import {
   needsYouGroupForProjectTask,
   needsYouGroupForQuickTask,
+  needsYouGroupForQuickTaskReviewer,
   needsYouGroupForSession,
 } from "@eva/shared/needsYou";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
+import { taskReviewMark } from "@eva/shared/taskReview";
 import { isNeedsYouNotification } from "@eva/shared/notificationRouting";
 import { authQuery, hasRepoAccess } from "./functions";
 import type { DatabaseReader } from "./_generated/server";
@@ -258,7 +260,8 @@ async function quickTaskRows(
   repo: Doc<"githubRepos">,
   userId: Id<"users">,
 ): Promise<NeedsYouRow[]> {
-  const byStatus = (status: "code_review" | "business_review" | "todo") =>
+  type QuickRowStatus = "code_review" | "business_review" | "todo" | "in_progress";
+  const byStatus = (status: QuickRowStatus) =>
     db
       .query("agentTasks")
       .withIndex("by_repo_status_archived_and_creator", (q) =>
@@ -270,23 +273,63 @@ async function quickTaskRows(
       )
       .order("desc")
       .take(PER_KIND_LIMIT);
-  const [codeReview, businessReview, todo] = await Promise.all([
-    byStatus("code_review"),
-    byStatus("business_review"),
-    byStatus("todo"),
-  ]);
+  const reviewing = (status: "code_review" | "business_review") =>
+    db
+      .query("agentTasks")
+      .withIndex("by_repo_status_archived_and_assignee", (q) =>
+        q
+          .eq("repoId", repo._id)
+          .eq("status", status)
+          .eq("archivedAt", undefined)
+          .eq("assignedTo", userId),
+      )
+      .order("desc")
+      .take(PER_KIND_LIMIT);
+  const [codeReview, businessReview, todo, inProgress, reviewingCode, reviewingBusiness] =
+    await Promise.all([
+      byStatus("code_review"),
+      byStatus("business_review"),
+      byStatus("todo"),
+      byStatus("in_progress"),
+      reviewing("code_review"),
+      reviewing("business_review"),
+    ]);
   const quick = (tasks: Doc<"agentTasks">[]) =>
     tasks.filter((task) => task.projectId === undefined);
   const todoTasks = quick(todo);
+  const reviewerRows = quick([...reviewingCode, ...reviewingBusiness]).flatMap(
+    (task): NeedsYouRow[] =>
+      needsYouGroupForQuickTaskReviewer(task)
+        ? [
+            {
+              key: `review:${task._id}`,
+              group: "review",
+              title: task.title,
+              detail: task.prUrl
+                ? `Review requested · PR ${prLabel(task.prUrl)}`
+                : "Review requested",
+              source: "quick_task",
+              taskId: task._id,
+              prUrl: task.prUrl,
+              href: entityHref("task", repo, task.numId),
+              chatTarget: String(task._id),
+              chatKey: String(task._id),
+              numId: task.numId,
+              repoId: repo._id,
+              at: task.review?.at ?? task.updatedAt,
+            },
+          ]
+        : [],
+  );
   const failures = await Promise.all(
     todoTasks.map((task) => taskRunFailure(db, task)),
   );
   const candidates = [
-    ...quick([...codeReview, ...businessReview]).map((task) => ({
+    ...quick([...codeReview, ...businessReview, ...inProgress]).map((task) => ({
       task,
       lastRunFailed: false,
       runError: undefined,
-      at: task.updatedAt,
+      at: task.review?.at ?? task.updatedAt,
     })),
     ...todoTasks.map((task, index) => {
       const failure = failures[index] ?? null;
@@ -298,24 +341,28 @@ async function quickTaskRows(
       };
     }),
   ];
-  return candidates.flatMap(({ task, lastRunFailed, runError, at }): NeedsYouRow[] => {
+  const makerRows = candidates.flatMap(({ task, lastRunFailed, runError, at }): NeedsYouRow[] => {
     const group = needsYouGroupForQuickTask({
       status: task.status,
       prState: task.prState,
       lastRunFailed,
+      review: task.review,
     });
     if (!group) return [];
+    const reviewMark = taskReviewMark(task);
     return [
       {
         key: `${group}:${task._id}`,
         group,
         title: task.title,
         detail:
-          group === "review" && task.prUrl
-            ? `PR ${prLabel(task.prUrl)}`
-            : group === "failed"
-              ? runError
-              : undefined,
+          group === "failed"
+            ? runError
+            : reviewMark !== undefined
+              ? reviewMark
+              : task.prUrl
+                ? `PR ${prLabel(task.prUrl)}`
+                : undefined,
         source: "quick_task",
         taskId: task._id,
         prUrl: group === "review" ? task.prUrl : undefined,
@@ -328,6 +375,7 @@ async function quickTaskRows(
       },
     ];
   });
+  return [...reviewerRows, ...makerRows];
 }
 
 async function sessionRows(

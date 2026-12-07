@@ -23,6 +23,17 @@ export const ALL_TASK_STATUSES = [
 export const taskStatusValidator = literalUnion(ALL_TASK_STATUSES);
 type TaskStatus = Infer<typeof taskStatusValidator>;
 
+/** Where a task's review stands: asked of the reviewer, sent back, or approved. */
+export const TASK_REVIEW_STATES = [
+  "requested",
+  "changes_requested",
+  "approved",
+] as const;
+export const taskReviewValidator = v.object({
+  state: literalUnion(TASK_REVIEW_STATES),
+  at: v.number(),
+});
+
 /** Task statuses still in flight (not done, cancelled, or draft). */
 export const OPEN_TASK_STATUSES = [
   "todo",
