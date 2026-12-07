@@ -3,7 +3,6 @@ import {
   toast,
   usePromptInputController,
 } from "@vvedantb/ui";
-import { chatTypingRoom } from "@eva/shared/typingPresence";
 import type {
   ModelAccount,
   ModelOption,
@@ -18,7 +17,8 @@ import { ChatDraftSync } from "@/lib/components/chat/ChatDraftSync";
 import { LocalChatDraftSync } from "@/lib/components/chat/LocalChatDraftSync";
 import type { ChatDraftSeed } from "@/lib/components/chat/useChatDraftSeed";
 import { ChatTypeToFocus } from "@/lib/components/chat/ChatTypeToFocus";
-import { ChatTypingLayer } from "@/lib/components/chat/ChatTypingLayer";
+import { PromptInputTypingBridge } from "@/lib/components/chat/PromptInputTypingBridge";
+import type { TypingPresence } from "@/lib/hooks/useTypingPresence";
 import { ComposerInputChrome } from "@/lib/components/chat/_components/ComposerInputChrome";
 import {
   ComposerDock,
@@ -36,9 +36,7 @@ import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
 import { mergeMentionItems } from "@/lib/components/mentions";
 import { queuedMessagePreview } from "@eva/shared";
 import { useRef, useState, type ReactNode } from "react";
-import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
-  api,
   getAIModelProvider,
   type AIModel,
   type Id,
@@ -93,7 +91,6 @@ export interface ChatModelPicker {
 interface ChatComposerProps {
   repo?: ChatRepo;
   mentionEva?: boolean;
-  conversationId: string;
   queuedMessages: ChatBodyQueuedMessage[];
   queueLabel?: string;
   heldFollowUps?: ChatHeldFollowUp[];
@@ -121,12 +118,12 @@ interface ChatComposerProps {
   hasPendingContext?: boolean;
   allowEmptySubmit?: boolean;
   predictionTarget?: ComposerPredictionTarget;
+  typing?: Pick<TypingPresence, "onActivity" | "stopTyping">;
 }
 
 export function ChatComposer({
   repo,
   mentionEva,
-  conversationId,
   queuedMessages,
   queueLabel,
   heldFollowUps = [],
@@ -151,6 +148,7 @@ export function ChatComposer({
   hasPendingContext = false,
   allowEmptySubmit = false,
   predictionTarget,
+  typing,
 }: ChatComposerProps) {
   const simpleView = useSimpleView();
   const visibleModelPicker = simpleView ? undefined : modelPicker;
@@ -166,7 +164,6 @@ export function ChatComposer({
     peopleMentions,
     dataMentions,
   );
-  const currentUserId = useQuery(api.auth.me);
   const mentionRef = useRef<MentionTextareaHandle>(null);
   const uploadChatAttachments = useUploadChatAttachments();
   const [isUploading, setIsUploading] = useState(false);
@@ -360,10 +357,12 @@ export function ChatComposer({
         </>
       ) : (
         <PromptInputProvider initialInput={seed?.initialDisplay}>
-          <ChatTypingLayer
-            roomId={chatTypingRoom(conversationId)}
-            userId={currentUserId}
-          />
+          {typing ? (
+            <PromptInputTypingBridge
+              onActivity={typing.onActivity}
+              onIdle={typing.stopTyping}
+            />
+          ) : null}
           <ChatTypeToFocus mentionRef={mentionRef} />
           <PendingSketchDrain />
           {draft && (

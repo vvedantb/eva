@@ -44,6 +44,7 @@ import {
 } from "@/lib/components/chat/threadFind";
 import { MessageForkDialog } from "@/lib/components/chat/MessageForkDialog";
 import {
+  BUBBLE_CHAT_NAME,
   canForkMessage,
   collectForkPrefix,
   forkThreadTitle,
@@ -115,6 +116,13 @@ import {
   type ChatRepo,
 } from "@/lib/components/chat/chatBodyUtils";
 import { findDayBoundaryIds } from "@eva/shared/dayLabel";
+import {
+  chatTypers,
+  chatTypingRoom,
+  liveTurnShowsTypingBubble,
+} from "@eva/shared/typingPresence";
+import { TypingBubble } from "@/lib/components/chat/TypingIndicator";
+import { useTypingPresence } from "@/lib/hooks/useTypingPresence";
 import {
   ProjectChatTaskCard,
   type ProjectChatTaskCards,
@@ -377,6 +385,18 @@ function ChatBodyInner({
   const streamingTarget = findStreamingTargetMessage(displayMessages);
   const streamingTargetId = streamingTarget?._id;
   const assistantBubbles = bubbleChat !== undefined;
+  const typingBubbleTurnId =
+    streamingTarget !== undefined &&
+    streamingTarget.role === "assistant" &&
+    !streamingTarget.content &&
+    streamingTarget.finishedAt === undefined &&
+    liveTurnShowsTypingBubble({
+      bubbleChat: assistantBubbles,
+      activity: deferredStreamingActivity,
+      text: streamingContent,
+    })
+      ? streamingTarget._id
+      : undefined;
   const messageGap = assistantBubbles ? "gap-5" : "gap-3";
 
   const [dismissedQuestionKey, setDismissedQuestionKey] = useState<
@@ -457,6 +477,22 @@ function ChatBodyInner({
   );
 
   const currentUserId = useQuery(api.auth.me);
+  const typing = useTypingPresence(
+    chatTypingRoom(conversationId),
+    currentUserId ?? undefined,
+  );
+  const typingRow = (
+    <TypingBubble
+      typers={chatTypers(
+        typing.typingUsers,
+        typingBubbleTurnId === undefined
+          ? null
+          : bubbleChat
+            ? BUBBLE_CHAT_NAME[bubbleChat]
+            : BUBBLE_CHAT_NAME.coordinator,
+      )}
+    />
+  );
 
   const lastUserMessage = displayMessages[lastUserMessageIndex];
   useAgentReplyChime({
@@ -816,6 +852,7 @@ function ChatBodyInner({
   const precedingUserTurns = buildPrecedingUserTurns(displayMessages);
 
   const renderMessage = (message: ChatBodyMessage, isBacklog = false) => {
+    if (message._id === typingBubbleTurnId) return null;
     const isStreamingTarget = message._id === streamingTargetId;
     const isOtherUser = isOtherUserChatMessage(message, currentUserId);
     const joinsPrevious = bubbleGroups.joinsPrevious.has(message._id);
@@ -937,7 +974,10 @@ function ChatBodyInner({
               />
             )
           ) : lastUserMessageIndex < 0 ? (
-            displayMessages.map((message) => renderMessage(message))
+            <>
+              {displayMessages.map((message) => renderMessage(message))}
+              {typingRow}
+            </>
           ) : (
             <>
               {backlogReady &&
@@ -969,6 +1009,7 @@ function ChatBodyInner({
                     .slice(lastUserMessageIndex)
                     .map((message) => renderMessage(message))}
                   {recapCard}
+                  {typingRow}
                 </div>
               </ChatLastTurn>
             </>
@@ -1047,7 +1088,7 @@ function ChatBodyInner({
               <ChatComposer
                 repo={repo}
                 mentionEva={bubbleChat === "coordinator"}
-                conversationId={conversationId}
+                typing={typing}
                 queuedMessages={queuedMessages}
                 queueLabel={queueLabel}
                 heldFollowUps={heldFollowUps}

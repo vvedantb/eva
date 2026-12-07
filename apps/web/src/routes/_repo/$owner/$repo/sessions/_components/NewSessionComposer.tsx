@@ -157,7 +157,6 @@ export function NewSessionComposer() {
         </h1>
         <ChatComposer
           repo={{ id: repo._id, basePath }}
-          conversationId={`new-session-${repo._id}`}
           queuedMessages={[]}
           messageHistory={[]}
           isExecuting={false}
