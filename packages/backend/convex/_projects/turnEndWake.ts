@@ -11,7 +11,6 @@ const LAST_REPLY_CHARS = 200;
 
 type PrSummary = { pr: string; ci: string };
 
-/** The task's PR and CI as Eva last stored them. No GitHub call. */
 async function taskPrSummary(
   db: DatabaseReader,
   task: Doc<"agentTasks">,

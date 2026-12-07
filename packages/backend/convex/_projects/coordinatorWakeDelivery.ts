@@ -43,7 +43,6 @@ export function coveredTurnEnds(
   return covered;
 }
 
-/** Each pending batch_done row's key, with the batch's task ids. */
 async function pendingBatchTaskIds(
   ctx: MutationCtx,
   projectId: Id<"projects">,
