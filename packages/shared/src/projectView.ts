@@ -288,6 +288,7 @@ export function projectTaskPromptAction(
 /** What `projectTaskSummaryLine` reads of an `agentTasks.listByProject` row. */
 export interface SummarizableProjectTaskRow {
   numId?: number;
+  taskNumber?: number;
   status: Doc<"agentTasks">["status"];
   phaseLabel?: string;
   prUrl?: string;
@@ -320,6 +321,11 @@ function projectTaskReason(
         ? "Run failed, Eva will retry"
         : PROJECT_TASK_DISPLAY_STATUS_LABELS.working;
     case "idle":
+      if (view.stage === "in_review") {
+        if (row.prState === "draft") return "Draft PR";
+        if (row.prState === "merged") return "PR merged";
+        return WITH_COORDINATOR_LABEL;
+      }
       return view.withCoordinator === true
         ? WITH_COORDINATOR_LABEL
         : "Waiting for a free slot";
@@ -338,14 +344,15 @@ function projectTaskReason(
   if (view.needsYou === "review" && row.prUrl !== undefined) {
     return `${NEEDS_YOU_LABELS.review} PR ${prShortLabel(row.prUrl)}`;
   }
-  if (view.needsYou !== undefined) return NEEDS_YOU_LABELS[view.needsYou];
-  return facts.failed ? "Run failed" : WAITING_FOR_COORDINATOR_LABEL;
+  return view.needsYou !== undefined
+    ? NEEDS_YOU_LABELS[view.needsYou]
+    : PROJECT_TASK_DISPLAY_STATUS_LABELS.blocked;
 }
 
 /**
  * A project task row's second line, one plain sentence for web and phone:
- * "#904 · Needs you: review PR #9003 · api · Phase 2 · 1 report". The task
- * number, the one reason for its display status (a Needs you task's reason
+ * "#12 · #904 · Needs you: review PR #9003 · api · Phase 2 · 1 report". The
+ * project task number, the task's own number, the one reason for its display status (a Needs you task's reason
  * or open question, Idle's wait or "With Eva", Archived's end), the repo when it is not the project's (`otherRepoLabel`), the phase,
  * and the open report count.
  */
@@ -362,6 +369,7 @@ export function projectTaskSummaryLine(
 ): string {
   const reports = extra.notes?.reports.length ?? 0;
   return [
+    row.taskNumber !== undefined ? `#${row.taskNumber}` : undefined,
     row.numId !== undefined ? `#${row.numId}` : undefined,
     extra.open === true ? "Open" : undefined,
     projectTaskReason(row, view, {

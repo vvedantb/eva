@@ -123,12 +123,14 @@ export type ProjectTaskDisplayStatus =
 
 /**
  * A child task's display status. Archived: launched or cancelled. Blocked
- * (shown as "Needs you"): waits for a person (`projectTaskNeedsYou`), or is
- * in review with its agent stopped. Working: in progress or in review with
- * its agent running, including a task that waits for its coordinator (an
- * open ask to Eva, or a first failure Eva may retry), as that is Eva's work,
- * not yours. Idle: a todo task nothing holds back, or one handed to the
- * coordinator that it has not placed yet.
+ * (shown as "Needs you"): exactly when `projectTaskNeedsYou` gives a reason,
+ * so the group and the row's line always agree. Working: in progress, or in
+ * review with its agent running, including a task that waits for its
+ * coordinator (an open ask to Eva, or a first failure Eva may retry), as that
+ * is Eva's work, not yours. Idle: a todo task nothing holds back, one handed
+ * to the coordinator that it has not placed yet, or one in review with its
+ * agent stopped and no open PR (a draft, a merged PR, or none): Eva acts
+ * next, not a person.
  */
 export function projectTaskDisplayStatus(
   task: ProjectTaskFacts,
@@ -136,7 +138,7 @@ export function projectTaskDisplayStatus(
   const stage = projectTaskStage(task);
   if (stage === "launched" || stage === "cancelled") return "archived";
   if (projectTaskNeedsYou(task) !== undefined) return "blocked";
-  if (stage === "in_review") return task.runPending ? "working" : "blocked";
+  if (stage === "in_review") return task.runPending ? "working" : "idle";
   return stage === "in_progress" ? "working" : "idle";
 }
 

@@ -7,6 +7,7 @@ import {
   projectPullRequestTitle,
   projectTaskPromptAction,
   projectTaskSummaryLine,
+  projectTaskView,
   type ProjectTaskView,
   type SummarizableProjectTaskRow,
 } from "@eva/shared/projectView";
@@ -49,6 +50,24 @@ describe("projectTaskSummaryLine", () => {
     expect(
       projectTaskSummaryLine({ status: "in_progress" }, view("blocked", "failed"), none),
     ).toBe("Failed twice");
+  });
+
+  it("puts a stopped review task in Needs you only with an open PR, and its line agrees", () => {
+    const line = (prState: "draft" | "merged" | "open") => {
+      const row = {
+        _id: "t",
+        taskNumber: 12,
+        numId: 640,
+        status: "business_review" as const,
+        prUrl: "https://github.com/acme/web/pull/1788",
+        prState,
+      };
+      const rowView = projectTaskView(row, false);
+      return `${rowView.displayStatus}: ${projectTaskSummaryLine(row, rowView, none)}`;
+    };
+    expect(line("draft")).toBe("idle: #12 · #640 · Draft PR");
+    expect(line("merged")).toBe("idle: #12 · #640 · PR merged");
+    expect(line("open")).toBe("blocked: #12 · #640 · Needs you: review PR #1788");
   });
 
   it("adds the other repo, the phase and the report count", () => {
