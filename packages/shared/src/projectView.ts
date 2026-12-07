@@ -299,8 +299,10 @@ function projectTaskReason(
 ): string {
   switch (view.displayStatus) {
     case "working":
-      return view.waitingForCoordinator
-        ? WAITING_FOR_COORDINATOR_LABEL
+      if (facts.ask !== undefined) return `Asks Eva: ${facts.ask}`;
+      if (view.waitingForCoordinator) return WAITING_FOR_COORDINATOR_LABEL;
+      return facts.failed
+        ? "Run failed, Eva will retry"
         : PROJECT_TASK_DISPLAY_STATUS_LABELS.working;
     case "idle":
       return view.withCoordinator === true

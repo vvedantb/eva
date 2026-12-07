@@ -106,7 +106,7 @@ export function projectTaskWaitsForCoordinator(task: ProjectTaskFacts): boolean 
 
 /**
  * How a project's child task shows in its task list, by who must act: the
- * agent (`working`), a person or the coordinator (`blocked`, shown as "Needs
+ * agent or the coordinator (`working`), a person (`blocked`, shown as "Needs
  * you"), nobody yet (`idle`: waiting for a free slot or with the
  * coordinator), or no one any more (`archived`).
  * The project itself keeps its stages (`projectStatus`), and counts its
@@ -120,23 +120,18 @@ export type ProjectTaskDisplayStatus =
 
 /**
  * A child task's display status. Archived: launched or cancelled. Blocked
- * (shown as "Needs you"):
- * waits for a person (`projectTaskNeedsYou`), for its coordinator (an open
- * ask, or a first failure it may retry), is halted, or is in review.
- * Working: in progress. Idle: a todo task nothing holds back, or one handed
- * to the coordinator that it has not placed yet.
+ * (shown as "Needs you"): waits for a person (`projectTaskNeedsYou`) or is
+ * in review. Working: in progress, including a task that waits for its
+ * coordinator (an open ask to Eva, or a first failure Eva may retry), as
+ * that is Eva's work, not yours. Idle: a todo task nothing holds back, or
+ * one handed to the coordinator that it has not placed yet.
  */
 export function projectTaskDisplayStatus(
   task: ProjectTaskFacts,
 ): ProjectTaskDisplayStatus {
   const stage = projectTaskStage(task);
   if (stage === "launched" || stage === "cancelled") return "archived";
-  if (
-    stage === "in_review" ||
-    task.halted !== undefined ||
-    task.openAsk !== undefined ||
-    projectTaskNeedsYou(task) !== undefined
-  ) {
+  if (stage === "in_review" || projectTaskNeedsYou(task) !== undefined) {
     return "blocked";
   }
   return stage === "in_progress" ? "working" : "idle";
