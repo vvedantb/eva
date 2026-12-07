@@ -379,6 +379,7 @@ export {
   clearedProjectFilter,
   clearedProjectFilters,
   searchAndSortProjects,
+  searchProjects,
   newProjectSubmitBlocker,
   projectFilterChips,
   projectProgressSegments,

@@ -9,6 +9,8 @@ import {
   PROJECT_STAGES,
   projectListLeadingMark,
   projectListPill,
+  sortProjectAppsForList,
+  sortProjectsForList,
   type ProjectListGrouping,
 } from "@eva/shared/projectView";
 import type { ProjectStage } from "@eva/shared/projectStatus";
@@ -43,6 +45,7 @@ import {
   sidebarNavLinkClass,
 } from "@/lib/components/sidebar/SharedLayoutNav";
 import { useProjectsGrouping } from "@/lib/components/sidebar/useProjectsGrouping";
+import { useProjectsSidebarSort } from "@/lib/components/sidebar/useProjectsSidebarSort";
 import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
 import { AppRepoScope } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
@@ -62,7 +65,8 @@ interface SidebarNavProps {
 /**
  * Cross-app Projects list for the rail: List | Board, then the projects as
  * collapsible groups of flat rows, one per app or one per stage (the options
- * menu's Group by), then the Finished group.
+ * menu's Group by, sorted by its Sort apps and Sort projects), then the
+ * Finished group.
  */
 export function GlobalProjectsSidebar({
   pathname,
@@ -104,16 +108,13 @@ export function GlobalProjectsSidebar({
               onNavigate={onNavigate}
             />
           ) : (
-            repos.map((repo) => (
-              <ProjectsRepoGroup
-                key={repo._id}
-                repo={repo}
-                pathname={pathname}
-                onNavigate={onNavigate}
-                open={isGroupOpen(repo)}
-                onOpenChange={(open) => setGroupOpen(repo._id, open)}
-              />
-            ))
+            <ProjectsAppGroups
+              repos={repos}
+              pathname={pathname}
+              onNavigate={onNavigate}
+              isGroupOpen={isGroupOpen}
+              setGroupOpen={setGroupOpen}
+            />
           )}
           <RepoSectionGroup
             repos={[]}
@@ -133,14 +134,68 @@ export function GlobalProjectsSidebar({
   );
 }
 
+function useSidebarProjectRows(repos: RepoWithLogo[]) {
+  const ids = repos.map((repo) => repo._id);
+  const projects = usePerAppRows<ProjectRow>(api.projects.list, "projects", ids);
+  const statusRows = usePerAppRows<ProjectStatusRow>(
+    api.projects.listStatusesForRepo,
+    "project-statuses",
+    ids,
+  );
+  const [sort] = useProjectsSidebarSort();
+  const statusById = new Map<string, ProjectStatusRow>(
+    (statusRows ?? []).map((row) => [row.projectId, row]),
+  );
+  return {
+    projects:
+      projects === undefined
+        ? undefined
+        : sortProjectsForList(projects, sort.projectSortOrder),
+    statusById,
+    sort,
+  };
+}
+
+function ProjectsAppGroups({
+  repos,
+  pathname,
+  onNavigate,
+  isGroupOpen,
+  setGroupOpen,
+}: SidebarNavProps & {
+  repos: RepoWithLogo[];
+  isGroupOpen: (repo: RepoWithLogo) => boolean;
+  setGroupOpen: (repoId: string, open: boolean) => void;
+}) {
+  const { projects, statusById, sort } = useSidebarProjectRows(repos);
+  return sortProjectAppsForList(repos, projects ?? [], sort.appSortOrder).map(
+    (repo) => (
+      <ProjectsRepoGroup
+        key={repo._id}
+        repo={repo}
+        projects={projects?.filter((project) => project.repoId === repo._id)}
+        statusById={statusById}
+        pathname={pathname}
+        onNavigate={onNavigate}
+        open={isGroupOpen(repo)}
+        onOpenChange={(open) => setGroupOpen(repo._id, open)}
+      />
+    ),
+  );
+}
+
 function ProjectsRepoGroup({
   repo,
+  projects,
+  statusById,
   pathname,
   onNavigate,
   open,
   onOpenChange,
 }: SidebarNavProps & {
   repo: RepoWithLogo;
+  projects: ProjectRow[] | undefined;
+  statusById: ReadonlyMap<string, ProjectStatusRow>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -167,23 +222,28 @@ function ProjectsRepoGroup({
         ) : null
       }
     >
-      <RepoProjects repo={repo} pathname={pathname} onNavigate={onNavigate} />
+      <RepoProjects
+        repo={repo}
+        projects={projects}
+        statusById={statusById}
+        pathname={pathname}
+        onNavigate={onNavigate}
+      />
     </RepoSectionGroup>
   );
 }
 
 function RepoProjects({
   repo,
+  projects,
+  statusById,
   pathname,
   onNavigate,
-}: SidebarNavProps & { repo: RepoWithLogo }) {
-  const projects = useQuery(api.projects.list, { repoId: repo._id });
-  const statuses = useQuery(api.projects.listStatusesForRepo, {
-    repoId: repo._id,
-  });
-  const statusById = new Map<string, ProjectStatusRow>(
-    (statuses ?? []).map((row) => [row.projectId, row]),
-  );
+}: SidebarNavProps & {
+  repo: RepoWithLogo;
+  projects: ProjectRow[] | undefined;
+  statusById: ReadonlyMap<string, ProjectStatusRow>;
+}) {
   const rows = projects ?? [];
   const selectedId =
     rows.find((project) => isProjectSelected(repo, project, pathname))?._id ??
@@ -239,13 +299,7 @@ function ProjectsStageGroups({
   pathname,
   onNavigate,
 }: SidebarNavProps & { repos: RepoWithLogo[] }) {
-  const ids = repos.map((repo) => repo._id);
-  const projects = usePerAppRows<ProjectRow>(api.projects.list, "projects", ids);
-  const statusRows = usePerAppRows<ProjectStatusRow>(
-    api.projects.listStatusesForRepo,
-    "project-statuses",
-    ids,
-  );
+  const { projects, statusById } = useSidebarProjectRows(repos);
   const [closed, setClosed] = useLocalStorage<ProjectStage[]>(
     "eva:projects-stage-groups-closed:v1",
     [],
@@ -257,20 +311,11 @@ function ProjectsStageGroups({
       </div>
     );
   }
-  const statusById = new Map<string, ProjectStatusRow>(
-    (statusRows ?? []).map((row) => [row.projectId, row]),
-  );
   const repoById = new Map(repos.map((repo) => [repo._id, repo]));
-  const rows = projects
-    .flatMap((project) => {
-      const repo = repoById.get(project.repoId);
-      return repo ? [{ project, repo }] : [];
-    })
-    .sort(
-      (a, b) =>
-        (b.project.updatedAt ?? b.project._creationTime) -
-        (a.project.updatedAt ?? a.project._creationTime),
-    );
+  const rows = projects.flatMap((project) => {
+    const repo = repoById.get(project.repoId);
+    return repo ? [{ project, repo }] : [];
+  });
   return PROJECT_STAGES.map((stage) => {
     const stageRows = rows.filter(
       ({ project }) =>

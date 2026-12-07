@@ -1,27 +1,30 @@
 import { api } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import {
+  APP_SORT_ORDERS,
   PROJECT_LIST_DEFAULTS,
-  PROJECT_SORT_FIELDS,
-  PROJECT_SORT_FIELD_LABELS,
-  clearedProjectFilter,
-  clearedProjectFilters,
   projectFilterChips,
-  searchAndSortProjects,
+  searchProjects,
   toggleHiddenProjectPhase,
-  type ProjectListFilters,
 } from "@eva/shared";
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import {
+  DEFAULT_PROJECT_LIST_SORT,
+  PROJECT_APP_SORT_LABELS,
   PROJECT_LIST_GROUPINGS,
   PROJECT_LIST_GROUPING_LABELS,
+  PROJECT_LIST_SORT_LABELS,
+  PROJECT_LIST_SORT_ORDERS,
   PROJECT_STAGES,
   PROJECT_STAGE_LABELS,
+  sortProjectAppsForList,
+  sortProjectsForList,
   type ProjectListGrouping,
+  type ProjectListSort,
 } from "@eva/shared/projectView";
 import { z } from "zod";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconFilter, IconLayoutKanban, IconLayoutList, IconPlus, IconSettings, IconSortDescending, IconX } from "@tabler/icons-react-native";
+import { IconFilter, IconLayoutKanban, IconLayoutList, IconList, IconPlus, IconSettings, IconSortDescending, IconX } from "@tabler/icons-react-native";
 import { Button, EmptyState, SheetRow, SkeletonList, SkeletonRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { SearchInput } from "@vvedantb/native-ui/search-input";
 import { useQuery } from "convex/react";
@@ -36,12 +39,22 @@ import { ProjectsAppList, type ProjectListRow, type ProjectStatusRow } from "@/p
 import { AppSection, appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { useScheme } from "@/ui/theme";
 
-type StageListFilters = Omit<ProjectListFilters, "hiddenPhases"> & { hiddenPhases: ProjectStage[] };
+type StageListFilters = { q: string; hiddenPhases: ProjectStage[] };
 
-const STAGE_LIST_DEFAULTS: StageListFilters = { ...PROJECT_LIST_DEFAULTS, hiddenPhases: [] };
+const STAGE_LIST_DEFAULTS: StageListFilters = { q: "", hiddenPhases: [] };
 
 const projectsGrouping = persistedStore<ProjectListGrouping>("projectsGroupBy", "app", jsonParser(z.enum(PROJECT_LIST_GROUPINGS)));
 
+const projectsSort = persistedStore<ProjectListSort>(
+  "projectsSort",
+  DEFAULT_PROJECT_LIST_SORT,
+  jsonParser(
+    z.object({
+      appSortOrder: z.enum(APP_SORT_ORDERS).catch(DEFAULT_PROJECT_LIST_SORT.appSortOrder),
+      projectSortOrder: z.enum(PROJECT_LIST_SORT_ORDERS).catch(DEFAULT_PROJECT_LIST_SORT.projectSortOrder),
+    }),
+  ),
+);
 
 /** The new-project screen, on the app the filter picked (else the screen's own pick), as the web "New Project". */
 export function useProjectRepo() {
@@ -54,7 +67,7 @@ export function useProjectRepo() {
 
 /**
  * The phone Projects section, as the web Projects sidebar: search and the
- * Options sheet (sort, Group by, stages) with "Filtered by" chips, then the
+ * Options sheet (Sort apps, Sort projects, Group by, stages) with "Filtered by" chips, then the
  * compact project list grouped by app or stage (`ProjectsAppList`). A long
  * press on a row opens the project menu (`useProjectActions`).
  */
@@ -78,13 +91,17 @@ function ProjectsList({ apps, repos }: { apps: App[]; repos: App[] }) {
   const users = useQuery(api.users.listAll, {});
   const [filters, setFilters] = useState<StageListFilters>(STAGE_LIST_DEFAULTS);
   const grouping = projectsGrouping.useValue("projects");
+  const sort = projectsSort.useValue("projects");
   const actions = useProjectActions({ repos, users });
 
   if (projects === undefined) return <ProjectPlaceholders />;
   const changeFilters = (patch: Partial<StageListFilters>) => setFilters({ ...filters, ...patch });
-  const shown = searchAndSortProjects(
-    projects.filter((project) => !filters.hiddenPhases.includes(stageOf(project._id))),
-    filters,
+  const shown = sortProjectsForList(
+    searchProjects(
+      projects.filter((project) => !filters.hiddenPhases.includes(stageOf(project._id))),
+      filters.q,
+    ),
+    sort.projectSortOrder,
   );
 
   if (projects.length === 0 && (archived ?? []).length === 0) {
@@ -107,28 +124,28 @@ function ProjectsList({ apps, repos }: { apps: App[]; repos: App[] }) {
     );
   }
 
-  const chips = projectFilterChips(filters, PROJECT_STAGES);
+  const chips = projectFilterChips({ ...PROJECT_LIST_DEFAULTS, ...filters }, PROJECT_STAGES);
   return (
     <View className="flex-1">
-      <ProjectsToolbar filters={filters} onChange={changeFilters} grouping={grouping} />
+      <ProjectsToolbar filters={filters} onChange={changeFilters} grouping={grouping} sort={sort} />
       <FilterChipsBar
         chips={chips}
-        onClear={(key) => changeFilters(clearedProjectFilter(key))}
-        onClearAll={() => changeFilters(clearedProjectFilters())}
+        onClear={() => changeFilters({ hiddenPhases: [] })}
+        onClearAll={() => changeFilters({ hiddenPhases: [] })}
       />
       {shown.length === 0 && chips.length > 0 ? (
         <EmptyState
           icon={IconLayoutKanban}
           title="No matching projects"
           action={
-            <Button size="sm" fullWidth={false} onPress={() => changeFilters(clearedProjectFilters())}>
+            <Button size="sm" fullWidth={false} onPress={() => changeFilters({ hiddenPhases: [] })}>
               Clear filters
             </Button>
           }
         />
       ) : (
         <ProjectsAppList
-          apps={apps}
+          apps={sortProjectAppsForList(apps, projects, sort.appSortOrder)}
           projects={shown}
           archived={archived}
           statuses={statuses}
@@ -146,16 +163,18 @@ function ProjectPlaceholders() {
   return <SkeletonList label="Loading projects" count={8} renderRow={(row) => <SkeletonRow index={row} />} />;
 }
 
-type Page = "root" | "sort" | "group" | "phases";
+type Page = "root" | "apps" | "projects" | "group" | "phases";
 
 function ProjectsToolbar({
   filters,
   onChange,
   grouping,
+  sort,
 }: {
   filters: StageListFilters;
   onChange: (patch: Partial<StageListFilters>) => void;
   grouping: ProjectListGrouping;
+  sort: ProjectListSort;
 }) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
@@ -166,10 +185,15 @@ function ProjectsToolbar({
   };
   const visibleCount = PROJECT_STAGES.length - filters.hiddenPhases.length;
   const phasesLabel = visibleCount === PROJECT_STAGES.length ? "All Phases" : `${visibleCount} Phases`;
-  const sortLabel = `Sort: ${PROJECT_SORT_FIELD_LABELS[filters.sortField]} ${filters.sortDir === "asc" ? "↑" : "↓"}`;
-  const hasActiveFilters = projectFilterChips(filters, PROJECT_STAGES).length > 0;
+  const pickSort = (patch: Partial<ProjectListSort>) => {
+    projectsSort.set("projects", { ...sort, ...patch });
+    setPage(null);
+  };
+  const appsLabel = `Sort apps: ${PROJECT_APP_SORT_LABELS[sort.appSortOrder]}`;
+  const projectsLabel = `Sort projects: ${PROJECT_LIST_SORT_LABELS[sort.projectSortOrder]}`;
+  const hasActiveFilters = filters.hiddenPhases.length > 0;
   const groupLabel = `Group by: ${PROJECT_LIST_GROUPING_LABELS[grouping]}`;
-  const titles: Record<Page, string> = { root: "Options", sort: sortLabel, group: groupLabel, phases: phasesLabel };
+  const titles: Record<Page, string> = { root: "Options", apps: appsLabel, projects: projectsLabel, group: groupLabel, phases: phasesLabel };
 
   const body = (() => {
     switch (page) {
@@ -177,7 +201,8 @@ function ProjectsToolbar({
       case "root":
         return (
           <>
-            <SubmenuRow icon={IconSortDescending} title={sortLabel} onPress={() => setPage("sort")} />
+            {grouping === "app" ? <SubmenuRow icon={IconSortDescending} title={appsLabel} onPress={() => setPage("apps")} /> : null}
+            <SubmenuRow icon={IconList} title={projectsLabel} onPress={() => setPage("projects")} />
             <MenuDivider />
             <SubmenuRow icon={IconLayoutList} title={groupLabel} onPress={() => setPage("group")} />
             <MenuDivider />
@@ -185,27 +210,29 @@ function ProjectsToolbar({
             {hasActiveFilters ? (
               <>
                 <MenuDivider />
-                <SheetRow icon={IconX} title="Clear all filters" onPress={() => pick(clearedProjectFilters())} />
+                <SheetRow icon={IconX} title="Clear all filters" onPress={() => pick({ hiddenPhases: [] })} />
               </>
             ) : null}
           </>
         );
-      case "sort":
-        return (
-          <>
-            {PROJECT_SORT_FIELDS.map((field) => (
-              <SheetRow
-                key={field}
-                title={PROJECT_SORT_FIELD_LABELS[field]}
-                active={filters.sortField === field}
-                onPress={() => pick({ sortField: field })}
-              />
-            ))}
-            <MenuDivider />
-            <SheetRow title="Descending ↓" active={filters.sortDir === "desc"} onPress={() => pick({ sortDir: "desc" })} />
-            <SheetRow title="Ascending ↑" active={filters.sortDir === "asc"} onPress={() => pick({ sortDir: "asc" })} />
-          </>
-        );
+      case "apps":
+        return APP_SORT_ORDERS.map((order) => (
+          <SheetRow
+            key={order}
+            title={PROJECT_APP_SORT_LABELS[order]}
+            active={sort.appSortOrder === order}
+            onPress={() => pickSort({ appSortOrder: order })}
+          />
+        ));
+      case "projects":
+        return PROJECT_LIST_SORT_ORDERS.map((order) => (
+          <SheetRow
+            key={order}
+            title={PROJECT_LIST_SORT_LABELS[order]}
+            active={sort.projectSortOrder === order}
+            onPress={() => pickSort({ projectSortOrder: order })}
+          />
+        ));
       case "group":
         return PROJECT_LIST_GROUPINGS.map((option) => (
           <SheetRow
