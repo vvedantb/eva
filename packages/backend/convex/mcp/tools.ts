@@ -1070,6 +1070,14 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
               : {}),
             aveThreadId,
             sentViaOrchestrator: true,
+            ...(caller?.role === "coordinator"
+              ? {
+                  coordinatorTask: {
+                    projectId: caller.projectId,
+                    taskId: target.targetId,
+                  },
+                }
+              : {}),
           },
         );
 

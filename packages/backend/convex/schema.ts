@@ -218,6 +218,7 @@ const schema = defineSchema({
     .index("by_reply_to", ["replyTo"])
     .index("by_parent_and_last_reply_at", ["parentId", "lastReplyAt"])
     .index("by_parent_and_annotation_page", ["parentId", "annotation.pagePath"])
+    .index("by_coordinator_task", ["coordinatorLink.taskId", "timestamp"])
     .searchIndex("search_content", {
       searchField: "content",
       filterFields: ["parentId"],

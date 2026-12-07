@@ -22,6 +22,11 @@ export { getSummaryDoc } from "./_projects/summary";
 
 export { listTaskReports } from "./_projects/reports";
 
+export {
+  coordinatorExchange,
+  coordinatorExchangeTask,
+} from "./_projects/exchange";
+
 export { listChatTaskCards } from "./_projects/chatTaskCards";
 
 export { progressChart } from "./_projects/progress";

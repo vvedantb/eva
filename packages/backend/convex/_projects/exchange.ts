@@ -1,0 +1,139 @@
+import { v, type Infer } from "convex/values";
+import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
+import { LIST_LIMIT } from "../_shared/readLimits";
+import { authQuery, getTaskWithAccess, normalizeIdOrThrow } from "../functions";
+import {
+  coordinatorLinkValidator,
+  type coordinatorTaskArgValidator,
+} from "../validators";
+import { ensureOwnerChat } from "../_sessions/ownedSession";
+
+export type CoordinatorLink = Infer<typeof coordinatorLinkValidator>;
+
+/**
+ * The stamp on a coordinator's message to its task. Throws when the task is
+ * not part of the project.
+ */
+export async function coordinatorLinkToTask(
+  db: DatabaseReader,
+  ref: Infer<typeof coordinatorTaskArgValidator>,
+): Promise<CoordinatorLink> {
+  const projectId = normalizeIdOrThrow(db, "projects", ref.projectId, "Project");
+  const taskId = normalizeIdOrThrow(db, "agentTasks", ref.taskId, "Task");
+  const task = await db.get(taskId);
+  if (!task || task.projectId !== projectId) {
+    throw new Error("That task is not part of this project.");
+  }
+  return { projectId, taskId, direction: "to_task" };
+}
+
+/**
+ * Posts a task's report or question in its coordinator's chat as a row of
+ * its own, stamped so the chat shows who sent it. No turn: the coordinator
+ * reads it through its wake-up or its next turn's task table.
+ */
+export async function postTaskReportInCoordinatorChat(
+  ctx: MutationCtx,
+  params: {
+    task: Doc<"agentTasks">;
+    projectId: Id<"projects">;
+    text: string;
+  },
+): Promise<void> {
+  const project = await ctx.db.get(params.projectId);
+  if (!project) return;
+  const { chat } = await ensureOwnerChat(ctx, { kind: "project", project });
+  await ctx.db.insert("messages", {
+    parentId: chat._id,
+    role: "user",
+    content: params.text,
+    timestamp: Date.now(),
+    userId: project.userId,
+    sentViaOrchestrator: true,
+    coordinatorLink: {
+      projectId: params.projectId,
+      taskId: params.task._id,
+      direction: "to_coordinator",
+    },
+  });
+}
+
+const exchangeTaskValidator = v.object({
+  _id: v.id("agentTasks"),
+  projectId: v.id("projects"),
+  taskNumber: v.optional(v.number()),
+  title: v.string(),
+});
+
+async function projectTaskWithAccess(
+  db: DatabaseReader,
+  taskId: Id<"agentTasks">,
+  userId: Id<"users">,
+): Promise<Infer<typeof exchangeTaskValidator> | null> {
+  const task = await getTaskWithAccess(db, taskId, userId);
+  if (task.projectId === undefined) return null;
+  return {
+    _id: task._id,
+    projectId: task.projectId,
+    taskNumber: task.taskNumber,
+    title: task.title,
+  };
+}
+
+/** The task a "Message from" line names. Null: not a project task. */
+export const coordinatorExchangeTask = authQuery({
+  args: { taskId: v.id("agentTasks") },
+  returns: v.union(exchangeTaskValidator, v.null()),
+  handler: async (ctx, args) =>
+    await projectTaskWithAccess(ctx.db, args.taskId, ctx.userId),
+});
+
+/**
+ * Every message between a task and its project's coordinator, both
+ * directions, oldest first (the latest `LIST_LIMIT`). Read-only. `taskId`
+ * comes from the URL; a malformed one reads as no exchange.
+ */
+export const coordinatorExchange = authQuery({
+  args: { taskId: v.string() },
+  returns: v.union(
+    v.object({
+      task: exchangeTaskValidator,
+      messages: v.array(
+        v.object({
+          _id: v.id("messages"),
+          direction: coordinatorLinkValidator.fields.direction,
+          content: v.string(),
+          timestamp: v.number(),
+        }),
+      ),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const taskId = ctx.db.normalizeId("agentTasks", args.taskId);
+    if (!taskId) return null;
+    const task = await projectTaskWithAccess(ctx.db, taskId, ctx.userId);
+    if (!task) return null;
+    const rows = await ctx.db
+      .query("messages")
+      .withIndex("by_coordinator_task", (q) =>
+        q.eq("coordinatorLink.taskId", task._id),
+      )
+      .order("desc")
+      .take(LIST_LIMIT);
+    const messages = rows.flatMap((row) =>
+      row.coordinatorLink?.projectId === task.projectId
+        ? [
+            {
+              _id: row._id,
+              direction: row.coordinatorLink.direction,
+              content: row.content,
+              timestamp: row.timestamp,
+            },
+          ]
+        : [],
+    );
+    return { task, messages: messages.reverse() };
+  },
+});

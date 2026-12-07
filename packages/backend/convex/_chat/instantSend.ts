@@ -7,6 +7,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { insertQueuedUserMessage } from "../_queues/helpers";
 import type { SessionChatContext } from "../_sessionChats/helpers";
+import type { CoordinatorLink } from "../_projects/exchange";
 import { sessionOwner } from "../_sessions/owner";
 import { DEFAULT_AI_MODEL } from "../validators";
 import { decideSteerDelivery, loadSteerTarget } from "./steer";
@@ -14,10 +15,11 @@ import { decideSteerDelivery, loadSteerTarget } from "./steer";
 /** Whether a person's send that could not start a turn takes the instant path. */
 export function takesInstantSend(
   context: SessionChatContext,
-  sentViaOrchestrator: boolean | undefined,
+  params: { sentViaOrchestrator?: boolean; coordinatorLink?: CoordinatorLink },
 ): boolean {
   return (
-    sentViaOrchestrator !== true &&
+    params.sentViaOrchestrator !== true &&
+    params.coordinatorLink === undefined &&
     sendsInstantly(sessionOwner(context.session).kind)
   );
 }

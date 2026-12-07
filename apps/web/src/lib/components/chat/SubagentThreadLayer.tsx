@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import { useQueryState } from "nuqs";
 import { cn, OpenSubagentContext } from "@vvedantb/ui";
-import { subagentParser } from "@/lib/search-params";
+import {
+  coordinatorExchangeParser,
+  subagentParser,
+} from "@/lib/search-params";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   deriveSubagents,
@@ -14,12 +17,16 @@ import {
   SubagentThreadView,
   type SubagentSource,
 } from "./_components/SubagentThreadView";
+import { CoordinatorExchangeView } from "./_components/CoordinatorExchangeView";
+import { OpenCoordinatorExchangeContext } from "./CoordinatorMessageLine";
 
 /**
  * Wraps a sandbox chat (session, quick task, project) so any of its subagents
  * can open as a child thread over it (`?subagent=<toolUseId>`). Subtask rows in
  * the timeline and the background agents chip open it through
- * `OpenSubagentContext`.
+ * `OpenSubagentContext`. A "Message from" line opens the read-only coordinator
+ * ↔ task thread the same way (`?exchange=<taskId>`,
+ * `OpenCoordinatorExchangeContext`).
  *
  * The chat stays mounted underneath — hidden and inert — so its scroll place,
  * draft and subscriptions survive the round trip. An id this chat does not
@@ -43,6 +50,10 @@ export function SubagentThreadLayer({
   children: ReactNode;
 }) {
   const [subagentId, setSubagentId] = useQueryState("subagent", subagentParser);
+  const [exchangeTaskId, setExchangeTaskId] = useQueryState(
+    "exchange",
+    coordinatorExchangeParser,
+  );
   const simpleView = useSimpleView();
   const { requestStop, stopDialog } = useStopBackgroundAgent(surface.entity);
 
@@ -75,7 +86,7 @@ export function SubagentThreadLayer({
         sandboxRunning,
       }).find((candidate) => candidate.toolUseId === subagentId)
     : undefined;
-  const isOpen = agent !== undefined;
+  const isOpen = agent !== undefined || exchangeTaskId !== null;
 
   const openSubagent = simpleView
     ? undefined
@@ -83,32 +94,44 @@ export function SubagentThreadLayer({
 
   return (
     <OpenSubagentContext value={openSubagent}>
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <div
-          inert={isOpen}
-          aria-hidden={isOpen || undefined}
-          className={cn("flex min-h-0 flex-1 flex-col", isOpen && "invisible")}
-        >
-          {children}
+      <OpenCoordinatorExchangeContext
+        value={(taskId) => void setExchangeTaskId(taskId)}
+      >
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            inert={isOpen}
+            aria-hidden={isOpen || undefined}
+            className={cn("flex min-h-0 flex-1 flex-col", isOpen && "invisible")}
+          >
+            {children}
+          </div>
+          {agent ? (
+            <SubagentThreadView
+              agent={agent}
+              parentTitle={parentTitle}
+              sources={sources}
+              liveActivity={liveActivity}
+              canStop={
+                subagentTone(agent.status) === "active" &&
+                agent.backgrounded &&
+                !surface.isReadOnly
+              }
+              onRequestStop={requestStop}
+              onClose={() => void setSubagentId(null, { history: "replace" })}
+              onOpenFile={onOpenFile}
+            />
+          ) : exchangeTaskId !== null ? (
+            <CoordinatorExchangeView
+              taskId={exchangeTaskId}
+              parentTitle={parentTitle}
+              onClose={() =>
+                void setExchangeTaskId(null, { history: "replace" })
+              }
+            />
+          ) : null}
+          {stopDialog}
         </div>
-        {agent ? (
-          <SubagentThreadView
-            agent={agent}
-            parentTitle={parentTitle}
-            sources={sources}
-            liveActivity={liveActivity}
-            canStop={
-              subagentTone(agent.status) === "active" &&
-              agent.backgrounded &&
-              !surface.isReadOnly
-            }
-            onRequestStop={requestStop}
-            onClose={() => void setSubagentId(null, { history: "replace" })}
-            onOpenFile={onOpenFile}
-          />
-        ) : null}
-        {stopDialog}
-      </div>
+      </OpenCoordinatorExchangeContext>
     </OpenSubagentContext>
   );
 }

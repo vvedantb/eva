@@ -412,6 +412,7 @@ export async function insertQueuedUserMessage(
     model: params.model,
     reasoningLevel: next.reasoningLevel,
     sentViaOrchestrator: next.sentViaOrchestrator,
+    coordinatorLink: next.coordinatorLink,
     taskRun: next.taskRun,
   });
 }

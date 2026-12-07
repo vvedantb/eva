@@ -1,4 +1,4 @@
-import { api, type Id } from "@eva/backend";
+import { api } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import {
   PROJECT_LIST_DEFAULTS,
@@ -12,43 +12,36 @@ import {
   type ProjectListFilters,
 } from "@eva/shared";
 import type { ProjectStage } from "@eva/shared/projectStatus";
-import { PROJECT_STAGES, PROJECT_STAGE_LABELS } from "@eva/shared/projectView";
-import { RAIL_VIEWS, RAIL_VIEW_LABELS, type RailView } from "@eva/shared/railView";
+import {
+  PROJECT_LIST_GROUPINGS,
+  PROJECT_LIST_GROUPING_LABELS,
+  PROJECT_STAGES,
+  PROJECT_STAGE_LABELS,
+  type ProjectListGrouping,
+} from "@eva/shared/projectView";
 import { z } from "zod";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconFilter, IconLayoutKanban, IconPlus, IconSettings, IconSortDescending, IconX } from "@tabler/icons-react-native";
-import { tabBarReserve } from "@vvedantb/native-ui/floating";
+import { IconFilter, IconLayoutKanban, IconLayoutList, IconPlus, IconSettings, IconSortDescending, IconX } from "@tabler/icons-react-native";
 import { Button, EmptyState, SheetRow, SkeletonList, SkeletonRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { SearchInput } from "@vvedantb/native-ui/search-input";
-import { useLargerText } from "@vvedantb/native-ui/theme";
 import { useQuery } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, SectionList, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, View } from "react-native";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
-import { ProjectRow } from "@/projects/ProjectRow";
 import { useProjectActions } from "@/projects/useProjectActions";
-import { CardGap, FoldFooter, FoldHeader } from "@/ui/FoldHeader";
 import { FilterChipsBar } from "@/ui/FilterChipsBar";
-import { jsonParser, persistedIdSet, persistedStore } from "@/storage/persistedStore";
-import { ProjectsAppList } from "@/projects/ProjectsAppList";
-import { SegmentedTabs } from "@/ui/SegmentedTabs";
+import { jsonParser, persistedStore } from "@/storage/persistedStore";
+import { ProjectsAppList, type ProjectListRow, type ProjectStatusRow } from "@/projects/ProjectsAppList";
 import { AppSection, appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { useScheme } from "@/ui/theme";
-import { LIST_WINDOW } from "@/ui/listWindow";
 
 type StageListFilters = Omit<ProjectListFilters, "hiddenPhases"> & { hiddenPhases: ProjectStage[] };
 
 const STAGE_LIST_DEFAULTS: StageListFilters = { ...PROJECT_LIST_DEFAULTS, hiddenPhases: [] };
 
-const toggledProjectPhases = persistedIdSet("projectPhasesToggled");
+const projectsGrouping = persistedStore<ProjectListGrouping>("projectsGroupBy", "app", jsonParser(z.enum(PROJECT_LIST_GROUPINGS)));
 
-const projectsRailView = persistedStore<RailView>("railView", "list", jsonParser(z.enum(RAIL_VIEWS)));
-
-type ProjectStatusRow = FunctionReturnType<typeof api.projects.listStatusesForRepo>[number];
-type ProjectListRow = FunctionReturnType<typeof api.projects.list>[number];
 
 /** The new-project screen, on the app the filter picked (else the screen's own pick), as the web "New Project". */
 export function useProjectRepo() {
@@ -60,58 +53,32 @@ export function useProjectRepo() {
 }
 
 /**
- * The phone Projects section, as the web Projects rail: a List | Board
- * switch under the app picker, saved on the device. List is the web sidebar
- * list (`ProjectsAppList`). Board is the web Projects list view at phone
- * width: search and the Options sheet (sort, stages) with "Filtered by"
- * chips, then a folding section per derived stage with project cards; a
- * long press on a card opens the project menu (`useProjectActions`).
+ * The phone Projects section, as the web Projects sidebar: search and the
+ * Options sheet (sort, Group by, stages) with "Filtered by" chips, then the
+ * compact project list grouped by app or stage (`ProjectsAppList`). A long
+ * press on a row opens the project menu (`useProjectActions`).
  */
 export function ProjectsSection() {
-  const view = projectsRailView.useValue("projects");
   return (
     <AppSection icon={IconLayoutKanban} placeholder={<ProjectPlaceholders />}>
-      {(filter) => (
-        <View className="flex-1">
-          <View className="px-4 pb-2">
-            <SegmentedTabs
-              value={view}
-              options={RAIL_VIEWS.map((value) => ({ value, label: RAIL_VIEW_LABELS[value] }))}
-              onChange={(next) => projectsRailView.set("projects", next)}
-            />
-          </View>
-          {view === "list" ? (
-            <ProjectsAppList apps={filter.apps} placeholder={<ProjectPlaceholders />} />
-          ) : (
-            <ProjectBoard repos={filter.repos ?? []} repoIds={appIds(filter.apps)} appOf={filter.showApp ? filter.appOf : undefined} />
-          )}
-        </View>
-      )}
+      {(filter) => <ProjectsList apps={filter.apps} repos={filter.repos ?? []} />}
     </AppSection>
   );
 }
 
-function ProjectBoard({
-  repos,
-  repoIds,
-  appOf,
-}: {
-  repos: App[];
-  repoIds: Id<"githubRepos">[];
-  appOf?: (repoId: string) => App | undefined;
-}) {
+function ProjectsList({ apps, repos }: { apps: App[]; repos: App[] }) {
   const { openNew } = useProjectRepo();
   const scheme = useScheme();
+  const repoIds = appIds(apps);
   const projects = usePerAppRows<ProjectListRow>(api.projects.list, "projects", repoIds);
   const statusRows = usePerAppRows<ProjectStatusRow>(api.projects.listStatusesForRepo, "project-statuses", repoIds);
-  const statuses = statusRows === undefined ? undefined : new Map(statusRows.map((row) => [String(row.projectId), row]));
-  const stageOf = (projectId: string): ProjectStage => statuses?.get(projectId)?.stage ?? "todo";
+  const archived = usePerAppRows<ProjectListRow>(api.projects.listArchived, "archived-projects", repoIds);
+  const statuses = new Map((statusRows ?? []).map((row) => [String(row.projectId), row]));
+  const stageOf = (projectId: string): ProjectStage => statuses.get(projectId)?.stage ?? "todo";
   const users = useQuery(api.users.listAll, {});
   const [filters, setFilters] = useState<StageListFilters>(STAGE_LIST_DEFAULTS);
-  const [toggled, toggle] = toggledProjectPhases.useSet("all");
+  const grouping = projectsGrouping.useValue("projects");
   const actions = useProjectActions({ repos, users });
-  const largerText = useLargerText();
-  const insets = useSafeAreaInsets();
 
   if (projects === undefined) return <ProjectPlaceholders />;
   const changeFilters = (patch: Partial<StageListFilters>) => setFilters({ ...filters, ...patch });
@@ -120,7 +87,7 @@ function ProjectBoard({
     filters,
   );
 
-  if (projects.length === 0) {
+  if (projects.length === 0 && (archived ?? []).length === 0) {
     return (
       <EmptyState
         icon={IconLayoutKanban}
@@ -143,64 +110,31 @@ function ProjectBoard({
   const chips = projectFilterChips(filters, PROJECT_STAGES);
   return (
     <View className="flex-1">
-      <ProjectsToolbar filters={filters} onChange={changeFilters} />
+      <ProjectsToolbar filters={filters} onChange={changeFilters} grouping={grouping} />
       <FilterChipsBar
         chips={chips}
         onClear={(key) => changeFilters(clearedProjectFilter(key))}
         onClearAll={() => changeFilters(clearedProjectFilters())}
       />
-      {shown.length === 0 ? (
+      {shown.length === 0 && chips.length > 0 ? (
         <EmptyState
           icon={IconLayoutKanban}
           title="No matching projects"
           action={
-            <Button
-              size="sm"
-              fullWidth={false}
-              leftIcon={<IconPlus size={16} color={EVA_THEME[scheme].primaryForeground} />}
-              onPress={() => changeFilters(clearedProjectFilters())}
-            >
+            <Button size="sm" fullWidth={false} onPress={() => changeFilters(clearedProjectFilters())}>
               Clear filters
             </Button>
           }
         />
       ) : (
-        <SectionList
-          {...LIST_WINDOW}
-          sections={PROJECT_STAGES.filter((stage) => !filters.hiddenPhases.includes(stage)).map((stage) => {
-            const rows = shown.filter((project) => stageOf(project._id) === stage);
-            const open = (rows.length > 0) !== toggled.has(stage);
-            return { stage, count: rows.length, open, data: open ? rows : [] };
-          })}
-          keyExtractor={(project) => project._id}
-          keyboardShouldPersistTaps="handled"
-          stickySectionHeadersEnabled={false}
-          renderSectionHeader={({ section }) => {
-            const { icon, text } = projectStageAppearance(section.stage, scheme);
-            return (
-              <FoldHeader
-                icon={icon}
-                color={text}
-                label={PROJECT_STAGE_LABELS[section.stage]}
-                count={section.count}
-                noun="project"
-                open={section.open}
-                onToggle={() => toggle(section.stage)}
-              />
-            );
-          }}
-          ItemSeparatorComponent={CardGap}
-          renderItem={({ item: project }) => (
-            <ProjectRow
-              project={project}
-              status={statuses?.get(project._id)}
-              users={users}
-              app={appOf?.(project.repoId)}
-              onLongPress={() => actions.openSheet(project)}
-            />
-          )}
-          renderSectionFooter={({ section }) => <FoldFooter open={section.open} count={section.count} empty="No projects" />}
-          contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: tabBarReserve(largerText, insets.bottom) }}
+        <ProjectsAppList
+          apps={apps}
+          projects={shown}
+          archived={archived}
+          statuses={statuses}
+          grouping={grouping}
+          hiddenStages={filters.hiddenPhases}
+          onLongPress={actions.openSheet}
         />
       )}
       {actions.dialogs}
@@ -209,29 +143,19 @@ function ProjectBoard({
 }
 
 function ProjectPlaceholders() {
-  const card = EVA_THEME[useScheme()].card;
-  return (
-    <SkeletonList
-      label="Loading projects"
-      divided={false}
-      className="px-3"
-      renderRow={(row) => (
-        <View className="mb-2 rounded-lg" style={{ backgroundColor: card }}>
-          <SkeletonRow index={row} lines={2} trailing={false} minHeight={112} className="px-3" />
-        </View>
-      )}
-    />
-  );
+  return <SkeletonList label="Loading projects" count={8} renderRow={(row) => <SkeletonRow index={row} />} />;
 }
 
-type Page = "root" | "sort" | "phases";
+type Page = "root" | "sort" | "group" | "phases";
 
 function ProjectsToolbar({
   filters,
   onChange,
+  grouping,
 }: {
   filters: StageListFilters;
   onChange: (patch: Partial<StageListFilters>) => void;
+  grouping: ProjectListGrouping;
 }) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
@@ -244,7 +168,8 @@ function ProjectsToolbar({
   const phasesLabel = visibleCount === PROJECT_STAGES.length ? "All Phases" : `${visibleCount} Phases`;
   const sortLabel = `Sort: ${PROJECT_SORT_FIELD_LABELS[filters.sortField]} ${filters.sortDir === "asc" ? "↑" : "↓"}`;
   const hasActiveFilters = projectFilterChips(filters, PROJECT_STAGES).length > 0;
-  const titles: Record<Page, string> = { root: "Options", sort: sortLabel, phases: phasesLabel };
+  const groupLabel = `Group by: ${PROJECT_LIST_GROUPING_LABELS[grouping]}`;
+  const titles: Record<Page, string> = { root: "Options", sort: sortLabel, group: groupLabel, phases: phasesLabel };
 
   const body = (() => {
     switch (page) {
@@ -253,6 +178,8 @@ function ProjectsToolbar({
         return (
           <>
             <SubmenuRow icon={IconSortDescending} title={sortLabel} onPress={() => setPage("sort")} />
+            <MenuDivider />
+            <SubmenuRow icon={IconLayoutList} title={groupLabel} onPress={() => setPage("group")} />
             <MenuDivider />
             <SubmenuRow icon={IconFilter} title={phasesLabel} onPress={() => setPage("phases")} />
             {hasActiveFilters ? (
@@ -279,6 +206,18 @@ function ProjectsToolbar({
             <SheetRow title="Ascending ↑" active={filters.sortDir === "asc"} onPress={() => pick({ sortDir: "asc" })} />
           </>
         );
+      case "group":
+        return PROJECT_LIST_GROUPINGS.map((option) => (
+          <SheetRow
+            key={option}
+            title={PROJECT_LIST_GROUPING_LABELS[option]}
+            active={grouping === option}
+            onPress={() => {
+              projectsGrouping.set("projects", option);
+              setPage(null);
+            }}
+          />
+        ));
       case "phases":
         return PROJECT_STAGES.map((stage) => {
           const { icon: Icon, text } = projectStageAppearance(stage, scheme);

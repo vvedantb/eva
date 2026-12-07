@@ -14,6 +14,7 @@ import {
 } from "../functions";
 import {
   aiModelValidator,
+  coordinatorTaskArgValidator,
   launchTraitsFromStored,
   normalizeAIModel,
   type previewAnnotationValidator,
@@ -38,6 +39,10 @@ import {
   selectUsageLimitRetryUserMessage,
 } from "./resultTarget";
 import { routePersonChatMessage } from "../_projects/reports";
+import {
+  coordinatorLinkToTask,
+  type CoordinatorLink,
+} from "../_projects/exchange";
 import { recordPersonChatPost } from "../chatReads";
 import {
   ensureOwnerChat,
@@ -256,6 +261,7 @@ async function enqueueChatMessage(
     annotation?: Infer<typeof previewAnnotationValidator>;
     settings: TurnSettings;
     sentViaOrchestrator?: boolean;
+    coordinatorLink?: CoordinatorLink;
     replyTo?: Id<"messages">;
     taskRun?: Doc<"queuedMessages">["taskRun"];
   },
@@ -289,6 +295,7 @@ async function enqueueChatMessage(
     providerAccountId,
     attachmentStorageIds: settings.attachmentStorageIds,
     sentViaOrchestrator: params.sentViaOrchestrator,
+    coordinatorLink: params.coordinatorLink,
     replyTo: params.replyTo,
     taskRun: params.taskRun,
   });
@@ -574,6 +581,7 @@ export const sendFromMcp = internalMutation({
     model: aiModelValidator,
     providerAccountId: v.optional(v.id("userProviderAccounts")),
     sentViaOrchestrator: v.boolean(),
+    coordinatorTask: v.optional(coordinatorTaskArgValidator),
   },
   returns: sendOutcomeValidator,
   handler: async (ctx, args) => {
@@ -584,6 +592,9 @@ export const sendFromMcp = internalMutation({
     const chatId = ctx.db.normalizeId("sessionChats", args.chatId);
     if (!chatId) throw new Error("Chat not found");
     const context = await getSessionChatWithAccess(ctx.db, chatId, user._id);
+    const coordinatorLink = args.coordinatorTask
+      ? await coordinatorLinkToTask(ctx.db, args.coordinatorTask)
+      : undefined;
     return await sendSessionChatMessage(ctx, {
       context,
       userId: user._id,
@@ -593,6 +604,7 @@ export const sendFromMcp = internalMutation({
         providerAccountId: args.providerAccountId,
       },
       sentViaOrchestrator: args.sentViaOrchestrator,
+      coordinatorLink,
     });
   },
 });
@@ -696,6 +708,7 @@ export async function sendSessionChatMessage(
     annotation?: Infer<typeof previewAnnotationValidator>;
     settings: TurnSettings;
     sentViaOrchestrator?: boolean;
+    coordinatorLink?: CoordinatorLink;
   },
 ): Promise<Infer<typeof sendOutcomeValidator>> {
   const { chat } = params.context;
@@ -729,7 +742,7 @@ export async function sendSessionChatMessage(
   const queuedId = await enqueueChatMessage(ctx, params);
   await drainChatQueueQuietly(ctx, chat._id);
   if ((await ctx.db.get(queuedId)) === null) return "started";
-  if (takesInstantSend(params.context, params.sentViaOrchestrator)) {
+  if (takesInstantSend(params.context, params)) {
     await sendInstantly(ctx, params.context, queuedId);
   }
   return "queued";
@@ -770,6 +783,7 @@ export async function queueTaskRunMessage(
     taskRun: NonNullable<Doc<"queuedMessages">["taskRun"]>;
     attachmentStorageIds?: Id<"_storage">[];
     sentViaOrchestrator?: boolean;
+    coordinatorLink?: CoordinatorLink;
   },
 ): Promise<void> {
   const { chat } = params.context;
@@ -780,6 +794,7 @@ export async function queueTaskRunMessage(
     displayContent: params.displayContent,
     taskRun: params.taskRun,
     sentViaOrchestrator: params.sentViaOrchestrator,
+    coordinatorLink: params.coordinatorLink,
     settings: stickyTurnSettings(
       chat,
       normalizeAIModel(chat.lastModel),

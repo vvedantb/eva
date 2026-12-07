@@ -378,6 +378,12 @@ export const previewPortParser = parseAsInteger.withOptions(searchOptions);
  */
 export const subagentParser = parseAsString.withOptions(tabOptions);
 
+/**
+ * The read-only coordinator ↔ task thread open over a sandbox chat
+ * (`?exchange=<taskId>`). Pushes history like `?subagent`.
+ */
+export const coordinatorExchangeParser = parseAsString.withOptions(tabOptions);
+
 /** The open reply thread in a coordinator chat: its root message id. */
 export const replyThreadParser = parseAsString.withOptions(tabOptions);
 
