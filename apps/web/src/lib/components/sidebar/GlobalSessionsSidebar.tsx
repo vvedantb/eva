@@ -5,13 +5,14 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { CenteredSpinner, useRequestConfirm, TabsTransition } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
-import { ListModeTabs } from "@/lib/components/ListModeTabs";
+import { GlobalSessionStatusGroups } from "@/lib/components/sidebar/_components/GlobalSessionStatusGroups";
 import { RailViewTabs } from "@/lib/components/sidebar/_components/RailViewTabs";
-import type { SessionListMode } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
 import {
   filterSessionsStartedBy,
   SESSIONS_APP_GROUPS_OPEN_KEY,
 } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
+import type { SessionListMode } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
+import { useSessionsListMode } from "@/lib/components/sidebar/useSessionsListMode";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
 import { entityPathSegment } from "@/lib/numId";
@@ -48,14 +49,16 @@ function listedSessions(
 
 /**
  * Cross-repo Sessions list for the rail entry point: every accessible app as a
- * collapsible group, with Active / Archived list modes.
+ * collapsible group, with Active / Archived list modes (switched in the
+ * panel footer, `SessionsListModeFooter`). Grouped by status
+ * (options menu), the active list is one group per status instead.
  */
 export function GlobalSessionsSidebar({
   pathname,
   onNavigate,
 }: GlobalSessionsSidebarProps) {
   const { settings } = useSessionsSidebarSettings();
-  const [listMode, setListMode] = useState<SessionListMode>("active");
+  const [listMode] = useSessionsListMode();
   const { request: requestConfirm } = useRequestConfirm();
   const { archive } = useArchiveSession();
   const repos = useQuery(api.githubRepos.list, {});
@@ -117,13 +120,12 @@ export function GlobalSessionsSidebar({
   return (
     <>
       <div className="flex-1 px-0 pb-1">
-        <div className="flex w-full flex-col gap-2 pb-2 pt-1">
+        <div className="pb-2 pt-1">
           <RailViewTabs
             section="sessions"
             pathname={pathname}
             onNavigate={onNavigate}
           />
-          <ListModeTabs mode={listMode} onChange={setListMode} />
         </div>
         <div>
           <TabsTransition value={listMode} order={ARCHIVE_LIST_MODES}>
@@ -140,6 +142,21 @@ export function GlobalSessionsSidebar({
                 <p className="mt-1 text-xs text-muted-foreground">
                   Connect a codebase from Home.
                 </p>
+              </div>
+            ) : settings.grouping === "status" && listMode === "active" ? (
+              <div className="space-y-2">
+                <GlobalSessionStatusGroups
+                  entries={orderedEntries.map((entry) => ({
+                    repo: entry.repo,
+                    sessions: entry.sessions ?? [],
+                  }))}
+                  pathname={pathname}
+                  onNavigate={onNavigate}
+                  sessionSortOrder={settings.sessionSortOrder}
+                  sessionPreviewCount={settings.sessionPreviewCount}
+                  onRenameRequest={onRenameRequest}
+                  onArchiveRequest={onArchiveRequest}
+                />
               </div>
             ) : (
               <div className="space-y-2">

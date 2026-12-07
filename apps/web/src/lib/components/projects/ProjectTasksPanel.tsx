@@ -6,8 +6,7 @@ import {
   PROJECT_TASK_LAYOUT_LABELS,
   projectStatusCountsLine,
 } from "@eva/shared/projectView";
-import { Button, Tabs, TabsList, TabsTrigger } from "@vvedantb/ui";
-import { IconPlus } from "@tabler/icons-react";
+import { Tabs, TabsList, TabsTrigger } from "@vvedantb/ui";
 import { useQueryState } from "nuqs";
 import { projectTaskViewParser } from "@/lib/search-params";
 import { entityPathSegment } from "@/lib/numId";
@@ -17,8 +16,8 @@ import { ProjectTaskListPanel } from "./ProjectTaskListPanel";
 import { useProjectTaskStatus } from "./useProjectStatus";
 
 /**
- * The coordinator rail's Tasks tab: the title with "+" (Eva's tab with her
- * composer focused, `onAskEva`) and the List / Board switch (`?taskView=`),
+ * The coordinator rail's Tasks tab: the title and the List / Board switch
+ * (`?taskView=`; no "+": people ask Eva in chat for new tasks),
  * a thin progress bar and the counts as one muted line, then the tasks
  * grouped Needs you, Working, Idle, Archived (with the tasks archived on
  * their own), as list sections or board columns. A row opens the task as a chat tab beside Eva
@@ -32,7 +31,6 @@ export function ProjectTasksPanel({
   basePath,
   openTaskIds,
   onOpenTask,
-  onAskEva,
 }: {
   projectId: Id<"projects">;
   projectNumId: number | undefined;
@@ -40,7 +38,6 @@ export function ProjectTasksPanel({
   basePath: string;
   openTaskIds?: ReadonlySet<string>;
   onOpenTask?: (taskNumId: number) => void;
-  onAskEva: () => void;
 }) {
   const navigate = useNavigate();
   const { tasks, failedTaskIds, status } = useProjectTaskStatus(
@@ -93,16 +90,6 @@ export function ProjectTasksPanel({
               ))}
             </TabsList>
           </Tabs>
-          {isArchived ? null : (
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="New task"
-              onClick={onAskEva}
-            >
-              <IconPlus size={14} />
-            </Button>
-          )}
         </div>
         <ProjectProgressBar status={status} className="h-1" />
         {status ? (

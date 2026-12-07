@@ -24,7 +24,7 @@ import {
 } from "@eva/shared/projectView";
 import { z } from "zod";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconFilter, IconLayoutKanban, IconLayoutList, IconList, IconPlus, IconSettings, IconSortDescending, IconX } from "@tabler/icons-react-native";
+import { IconCategory, IconFilter, IconLayoutKanban, IconList, IconPlus, IconSettings, IconSortDescending, IconX } from "@tabler/icons-react-native";
 import { Button, EmptyState, SheetRow, SkeletonList, SkeletonRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { SearchInput } from "@vvedantb/native-ui/search-input";
 import { useQuery } from "convex/react";
@@ -67,7 +67,7 @@ export function useProjectRepo() {
 
 /**
  * The phone Projects section, as the web Projects sidebar: search and the
- * Options sheet (Sort apps, Sort projects, Group by, stages) with "Filtered by" chips, then the
+ * Options sheet (Group by, Sort apps, Sort projects, stages) with "Filtered by" chips, then the
  * compact project list grouped by app or stage (`ProjectsAppList`). A long
  * press on a row opens the project menu (`useProjectActions`).
  */
@@ -201,10 +201,10 @@ function ProjectsToolbar({
       case "root":
         return (
           <>
+            <SubmenuRow icon={IconCategory} title={groupLabel} onPress={() => setPage("group")} />
+            <MenuDivider />
             {grouping === "app" ? <SubmenuRow icon={IconSortDescending} title={appsLabel} onPress={() => setPage("apps")} /> : null}
             <SubmenuRow icon={IconList} title={projectsLabel} onPress={() => setPage("projects")} />
-            <MenuDivider />
-            <SubmenuRow icon={IconLayoutList} title={groupLabel} onPress={() => setPage("group")} />
             <MenuDivider />
             <SubmenuRow icon={IconFilter} title={phasesLabel} onPress={() => setPage("phases")} />
             {hasActiveFilters ? (

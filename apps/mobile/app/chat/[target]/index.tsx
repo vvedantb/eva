@@ -78,7 +78,7 @@ import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage"
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
 import { CoordinatorMessageLine } from "@/chat/CoordinatorMessageLine";
-import { SystemMessageLabel, SystemMessageLine } from "@/chat/SystemMessageLine";
+import { SentMessageLine } from "@/chat/SystemMessageLine";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { EvaReply, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
@@ -329,10 +329,6 @@ export default function ChatScreen() {
     chat.project !== undefined && message.isSystemAlert !== true && message.content.trim() !== "";
   const openThread = (rootId: string) =>
     router.push({ pathname: "/chat/[target]/thread/[rootId]", params: { target, rootId } });
-  const openExchange = (taskId: string) =>
-    router.push({ pathname: "/chat/[target]/exchange/[taskId]", params: { target, taskId } });
-  const openSystemMessage = (messageId: string) =>
-    router.push({ pathname: "/chat/[target]/message/[messageId]", params: { target, messageId } });
   const menuFor = (messageId: string) => {
     const message = visible.find((entry) => entry._id === messageId);
     if (!message) return { actions: [] };
@@ -531,8 +527,6 @@ export default function ChatScreen() {
                 onRetryTurn={message.errorType !== undefined ? retryFor(message._id) : undefined}
                 onOpenWebChat={openWebChat}
                 onOpenThread={chat.project !== undefined ? openThread : undefined}
-                onOpenExchange={openExchange}
-                onOpenSystemMessage={openSystemMessage}
               />
             );
           }}
@@ -848,8 +842,6 @@ function ChatMessageRow({
   onRetryTurn,
   onOpenWebChat,
   onOpenThread,
-  onOpenExchange,
-  onOpenSystemMessage,
   after,
   changes,
 }: {
@@ -872,8 +864,6 @@ function ChatMessageRow({
   onPanelReply: ((message: string) => void) | undefined;
   onOpenWebChat: () => void;
   onOpenThread?: (rootId: string) => void;
-  onOpenExchange: (taskId: string) => void;
-  onOpenSystemMessage: (messageId: string) => void;
   after?: ReactNode;
   changes?: ReactNode;
 }) {
@@ -895,11 +885,9 @@ function ChatMessageRow({
         {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
         {link ? (
-          <CoordinatorMessageLine link={link} onPress={() => onOpenExchange(link.taskId)} />
+          <CoordinatorMessageLine link={link} />
         ) : (
-          <SystemMessageLine onView={() => onOpenSystemMessage(message._id)}>
-            <SystemMessageLabel>{systemMessageLabel(message)}</SystemMessageLabel>
-          </SystemMessageLine>
+          <SentMessageLine label={systemMessageLabel(message)} content={message.content} />
         )}
         {after}
       </View>

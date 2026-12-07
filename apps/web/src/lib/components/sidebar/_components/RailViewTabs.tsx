@@ -1,20 +1,20 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Tabs, TabsList, TabsTrigger } from "@vvedantb/ui";
 import {
-  isRailView,
+  isSectionRailView,
+  RAIL_SECTION_VIEWS,
   RAIL_VIEW_LABELS,
-  RAIL_VIEWS,
   type RailViewSection,
 } from "@eva/shared/railView";
 import {
-  isRailBoardPath,
+  railViewAt,
   railViewHref,
 } from "@/lib/components/sidebar/railViewPaths";
 import { useRailView } from "@/lib/components/sidebar/useRailView";
 
 /**
- * List | Board at the top of a rail section's sidebar (Sessions, Projects).
- * The tab follows the page; picking one saves it and opens it.
+ * List | Board (| Timeline on Projects) at the top of a rail section's
+ * sidebar. The tab follows the page; picking one saves it and opens it.
  */
 export function RailViewTabs({
   section,
@@ -27,12 +27,12 @@ export function RailViewTabs({
 }) {
   const navigate = useNavigate();
   const [, setView] = useRailView(section);
-  const current = isRailBoardPath(section, pathname) ? "board" : "list";
+  const current = railViewAt(section, pathname);
   return (
     <Tabs
       value={current}
       onValueChange={(value) => {
-        if (!isRailView(value) || value === current) return;
+        if (!isSectionRailView(section, value) || value === current) return;
         setView(value);
         void navigate({ to: railViewHref(section, value) });
         onNavigate?.();
@@ -40,7 +40,7 @@ export function RailViewTabs({
       className="w-full"
     >
       <TabsList variant="segmented" className="h-8 w-full">
-        {RAIL_VIEWS.map((value) => (
+        {RAIL_SECTION_VIEWS[section].map((value) => (
           <TabsTrigger
             key={value}
             value={value}

@@ -18,7 +18,7 @@ import { CenteredSpinner } from "@vvedantb/native-ui/primitives";
 import { useIsFocused } from "expo-router";
 import { Text, View } from "react-native";
 import { AveMark } from "@/ave/AveMark";
-import { ExpandingSystemMessageLine } from "@/chat/SystemMessageLine";
+import { SentMessageLine } from "@/chat/SystemMessageLine";
 import { useMarkAveRead } from "@/ave/aveUnread";
 import { useAveChat, type AveMessage } from "@/ave/useAveChat";
 import { AssistantMessage } from "@/chat/AssistantMessage";
@@ -124,7 +124,7 @@ function AveRow({ message, live }: { message: AveMessage; live: boolean }) {
   if (isSystemSentMessage(message)) {
     return (
       <View className={INSET}>
-        <ExpandingSystemMessageLine label={systemMessageLabel(message)} content={message.content} />
+        <SentMessageLine label={systemMessageLabel(message)} content={message.content} />
       </View>
     );
   }

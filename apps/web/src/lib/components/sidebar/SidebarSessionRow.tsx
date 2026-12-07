@@ -1,3 +1,4 @@
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import type { PrState } from "@eva/shared";
 import { m } from "motion/react";
 import { api, type Id } from "@eva/backend";
@@ -63,6 +64,7 @@ interface SidebarSessionRowProps<T extends SessionItem> {
   onUnarchive?: (session: T) => Promise<void>;
   onForkNavigate?: (pathSegment: string) => void;
   onRenameRequest?: (session: T) => void;
+  app?: RepoWithLogo;
 }
 
 /**
@@ -79,6 +81,7 @@ export function SidebarSessionRow<T extends SessionItem>({
   onUnarchive,
   onForkNavigate,
   onRenameRequest,
+  app,
 }: SidebarSessionRowProps<T>) {
   const href = sessionHrefForRow(repo, session);
   const isArchivedList = onUnarchive !== undefined;
@@ -125,6 +128,7 @@ export function SidebarSessionRow<T extends SessionItem>({
                 linkedFrom={session.linkedFrom}
                 linkedRepoCount={session.linkedRepoCount}
                 forkedFromSessionId={session.forkedFromSessionId}
+                app={app}
               />
             </SharedLayoutNavSurface>
           </m.div>

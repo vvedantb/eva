@@ -1,6 +1,6 @@
 # Projects list: Sort apps and Sort projects
 
-- The web Projects sidebar options menu has "Sort apps" (shown when grouped by app) and "Sort projects", above "Group by", like the Sessions and Automations menus.
+- The web Projects sidebar options menu has "Sort apps" (shown when grouped by app) and "Sort projects", below "Group by", in the same order as the Sessions menu.
 - Sort apps: App order (default, the rail's order), Recently updated (latest project change in the app) or Recently created.
 - Sort projects: Recently updated (default), Recently created or Name. The order applies inside app groups and stage groups.
 - Each device saves its choice (web localStorage, phone storage).

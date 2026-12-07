@@ -8,7 +8,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@vvedantb/ui";
 import {
-  IconLayoutList,
+  IconCategory,
   IconList,
   IconSortDescending,
 } from "@tabler/icons-react";
@@ -25,7 +25,7 @@ import { SidebarOptionsTrigger } from "@/lib/components/sidebar/_components/Side
 import { useProjectsGrouping } from "@/lib/components/sidebar/useProjectsGrouping";
 import { useProjectsSidebarSort } from "@/lib/components/sidebar/useProjectsSidebarSort";
 
-/** Projects panel options: Sort apps (grouped by app), Sort projects, Group by. */
+/** Projects panel options: Group by, Sort apps (grouped by app), Sort projects. */
 export function ProjectsSidebarOptionsMenu() {
   const [grouping, setGrouping] = useProjectsGrouping();
   const [sort, setSort] = useProjectsSidebarSort();
@@ -33,6 +33,26 @@ export function ProjectsSidebarOptionsMenu() {
     <DropdownMenu>
       <SidebarOptionsTrigger />
       <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <IconCategory size={16} />
+            Group by
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup
+              value={grouping}
+              onValueChange={(value) => {
+                if (isProjectListGrouping(value)) setGrouping(value);
+              }}
+            >
+              {PROJECT_LIST_GROUPINGS.map((option) => (
+                <DropdownMenuRadioItem key={option} value={option}>
+                  {PROJECT_LIST_GROUPING_LABELS[option]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
         {grouping === "app" ? (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
@@ -72,26 +92,6 @@ export function ProjectsSidebarOptionsMenu() {
               {PROJECT_LIST_SORT_ORDERS.map((order) => (
                 <DropdownMenuRadioItem key={order} value={order}>
                   {PROJECT_LIST_SORT_LABELS[order]}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <IconLayoutList size={16} />
-            Group by
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            <DropdownMenuRadioGroup
-              value={grouping}
-              onValueChange={(value) => {
-                if (isProjectListGrouping(value)) setGrouping(value);
-              }}
-            >
-              {PROJECT_LIST_GROUPINGS.map((option) => (
-                <DropdownMenuRadioItem key={option} value={option}>
-                  {PROJECT_LIST_GROUPING_LABELS[option]}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
