@@ -21,6 +21,10 @@ import {
   touchAgentFinished,
 } from "../_sandbox/activity";
 import { chatParentIdOf } from "./chatParent";
+import {
+  holdFinishedTaskSession,
+  releaseFinishedTaskSession,
+} from "../_sessions/finishedTaskSession";
 import { stampChatActivity } from "../chatReads";
 
 export type TurnLeaseIdentity = {
@@ -163,6 +167,7 @@ export async function openSessionChatTurn(
   const { chatId, sessionId, ...turn } = params;
   const turnId = await openTurn(ctx, { ...turn, entityId: chatId, sessionId });
   if (turn.taskRun !== undefined) await onTaskRunTurnOpened(ctx, sessionId);
+  await holdFinishedTaskSession(ctx, sessionId);
   return turnId;
 }
 
@@ -422,6 +427,9 @@ export async function closeTurn(
   });
   if (current.taskRun !== undefined) {
     await onTaskRunTurnClosed(ctx, current, state);
+  }
+  if (current.sessionId !== undefined) {
+    await releaseFinishedTaskSession(ctx, current.sessionId);
   }
   const chatParentId =
     chatParentIdOf(ctx.db, turn.entityId);

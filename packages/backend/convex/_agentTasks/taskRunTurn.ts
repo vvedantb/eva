@@ -3,7 +3,11 @@ import type { MutationCtx } from "../_generated/server";
 import type { runModeValidator } from "../validators";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { ensureWorkSession } from "../_sessions/ownedSession";
+import {
+  ensureWorkSession,
+  syncOwnedSessionWithTaskStatus,
+} from "../_sessions/ownedSession";
+import { reconcileTaskCloseTimes } from "./closeTimes";
 import { findWorkChat } from "../_sessions/ownerState";
 import { closeTaskReports, findOpenAsk } from "../_projects/reports";
 import { queueTaskRunMessage } from "../_sessions/execution";
@@ -125,6 +129,10 @@ export async function startTaskRunTurn(
     pendingChangeRequestCommentId: undefined,
     updatedAt: now,
   });
+  // A Run on a Done or Cancelled task reopens it: the session comes back
+  // (cancelling the pending sandbox delete) and its close times clear.
+  await syncOwnedSessionWithTaskStatus(ctx, task, task.status, "in_progress");
+  await reconcileTaskCloseTimes(ctx, task._id);
   await queueTaskRunMessage(ctx, {
     context: { session: context.session, chat },
     userId: p.userId ?? task.createdBy,
