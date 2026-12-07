@@ -13,6 +13,18 @@ export function sendsInstantly(ownerKind: ChatOwnerKind): boolean {
 }
 
 /**
+ * Whether the composer shows its running border beam: only while a turn runs,
+ * and never in a coordinator chat, where sends show at once. The phone composer
+ * has no beam today.
+ */
+export function composerBeamActive(
+  executing: boolean,
+  instantSend: boolean,
+): boolean {
+  return executing && !instantSend;
+}
+
+/**
  * How long a steer waits for more messages, so several sent close together
  * reach the agent as one steer. Each new message restarts the wait.
  */
