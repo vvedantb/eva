@@ -195,8 +195,7 @@ export default function ChatScreen() {
         message._id === liveReplyId,
   );
   const { mineByMessageId: mine, agentReports } = groupChatFeedback(feedbackRows ?? [], me ?? undefined);
-  const chatProject = chat?.project ? { projectId: chat.project.id, repoId: chat.repoId } : undefined;
-  const { cards, outputs } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chatProject, chat?.repoId);
+  const { cards, outputs } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chat?.repoId);
   const planAfter = useProposedPlans(chat, sessionRow?.planContent);
   const [seenRows] = useState(createSeenRows);
   const restore = useTurnRestore();
