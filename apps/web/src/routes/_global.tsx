@@ -14,6 +14,7 @@ import { cn } from "@vvedantb/ui";
 import { useRenderedPathname } from "@/lib/hooks/useRenderedPathname";
 import {
   PROJECTS_BOARD_PATH,
+  PROJECTS_TIMELINE_PATH,
   SESSIONS_BOARD_PATH,
 } from "@/lib/components/sidebar/railViewPaths";
 
@@ -29,6 +30,7 @@ export const Route = createFileRoute("/_global")({
 
 const FULL_HEIGHT_BOARD_PAGES = [
   PROJECTS_BOARD_PATH,
+  PROJECTS_TIMELINE_PATH,
   "/quick-tasks",
   SESSIONS_BOARD_PATH,
 ];

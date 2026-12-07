@@ -5,13 +5,16 @@ import {
   DEFAULT_SESSION_PREVIEW_COUNT,
   MAX_SESSION_PREVIEW_COUNT,
   MIN_SESSION_PREVIEW_COUNT,
+  SESSION_LIST_GROUPING_LABELS,
+  SESSION_LIST_GROUPINGS,
   SESSION_SORT_LABELS,
   SESSION_SORT_ORDERS,
   type AppSortOrder,
+  type SessionListGrouping,
   type SessionSortOrder,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconAdjustmentsHorizontal, IconList, IconMinus, IconPlus, IconSortDescending, IconUser } from "@tabler/icons-react-native";
+import { IconAdjustmentsHorizontal, IconCategory, IconList, IconMinus, IconPlus, IconSortDescending, IconUser } from "@tabler/icons-react-native";
 import { HeaderIconButton, SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -25,6 +28,7 @@ export type SessionListSettings = {
   sessionSortOrder: SessionSortOrder;
   onlyMine: boolean;
   sessionPreviewCount: number;
+  grouping: SessionListGrouping;
 };
 
 const DEFAULTS: SessionListSettings = {
@@ -32,6 +36,7 @@ const DEFAULTS: SessionListSettings = {
   sessionSortOrder: "updated_at",
   onlyMine: false,
   sessionPreviewCount: DEFAULT_SESSION_PREVIEW_COUNT,
+  grouping: "app",
 };
 
 const settingsSchema = z.object({
@@ -39,6 +44,7 @@ const settingsSchema = z.object({
   sessionSortOrder: z.enum(SESSION_SORT_ORDERS).catch(DEFAULTS.sessionSortOrder),
   onlyMine: z.boolean().catch(DEFAULTS.onlyMine),
   sessionPreviewCount: z.number().transform(clampSessionPreviewCount).catch(DEFAULTS.sessionPreviewCount),
+  grouping: z.enum(SESSION_LIST_GROUPINGS).catch(DEFAULTS.grouping),
 });
 
 const settingsStore = persistedStore<SessionListSettings>("sessionListSettings", DEFAULTS, jsonParser(settingsSchema));
@@ -48,12 +54,12 @@ export function useSessionListSettings(): [SessionListSettings, (patch: Partial<
   return [settingsStore.useValue("all"), (patch) => settingsStore.set("all", { ...settingsStore.get("all"), ...patch })];
 }
 
-type Page = "root" | "projects" | "threads";
+type Page = "root" | "group" | "projects" | "threads";
 
 /**
  * The web Sessions sidebar's options menu (`SessionsSidebarOptionsMenu`) as a
- * header button and a sheet: Sort projects and Sort threads (each a page of
- * choices), Only my sessions, and Visible threads (2 to 10 rows per section
+ * header button and a sheet: Group by (App or Status; Status groups the
+ * Active list only), Sort projects and Sort threads (each a page of choices), Only my sessions, and Visible threads (2 to 10 rows per section
  * before "Show more"), in the web's words. A choice applies at once.
  */
 export function SessionListOptionsButton() {
@@ -61,7 +67,8 @@ export function SessionListOptionsButton() {
   const [settings, update] = useSessionListSettings();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<Page>("root");
-  const title = page === "projects" ? "Sort projects" : page === "threads" ? "Sort threads" : "Sessions options";
+  const title =
+    page === "group" ? "Group by" : page === "projects" ? "Sort projects" : page === "threads" ? "Sort threads" : "Sessions options";
 
   return (
     <>
@@ -75,7 +82,16 @@ export function SessionListOptionsButton() {
         <IconAdjustmentsHorizontal size={18} color={theme.foreground} />
       </HeaderIconButton>
       <MenuSheet open={open} onOpenChange={setOpen} title={title} onBack={page === "root" ? undefined : () => setPage("root")}>
-        {page === "projects" ? (
+        {page === "group" ? (
+          SESSION_LIST_GROUPINGS.map((grouping) => (
+            <SheetRow
+              key={grouping}
+              title={SESSION_LIST_GROUPING_LABELS[grouping]}
+              active={settings.grouping === grouping}
+              onPress={() => update({ grouping })}
+            />
+          ))
+        ) : page === "projects" ? (
           APP_SORT_ORDERS.map((order) => (
             <SheetRow
               key={order}
@@ -95,6 +111,12 @@ export function SessionListOptionsButton() {
           ))
         ) : (
           <>
+            <SubmenuRow
+              icon={IconCategory}
+              title="Group by"
+              detail={SESSION_LIST_GROUPING_LABELS[settings.grouping]}
+              onPress={() => setPage("group")}
+            />
             <SubmenuRow
               icon={IconSortDescending}
               title="Sort projects"
