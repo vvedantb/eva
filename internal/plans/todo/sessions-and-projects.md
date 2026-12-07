@@ -86,12 +86,12 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 
 #### Session page
 - The chat and right panel as today.
-- **Header:** status chip, reviewer, and a **Properties** menu with status, reviewer, priority, labels, schedule and model. This replaces the quick task page's Properties panel; it is the one place to edit these on any session. Private sessions show "Private" in place of the status chip until shared.
+- **Task fields stay as today:** the quick task page keeps its Task | Sandbox tab switch and its Properties panel (status, reviewer, priority, labels, schedule, model). The header Properties menu (A4) was dropped on 7 December 2026; revisit where these fields go when B1 gives every session a task record. Private sessions show "Private" in place of the status chip until shared.
 
 #### Priority and labels
 - On the task record, so every session can have them.
 - **Board (Columns and Rows):** priority icon and labels (muted) on each card or row; sort by priority; filter by labels.
-- **Session header:** in the Properties menu.
+- **Session page:** in the Properties panel, as today.
 - **"+ New":** optional chips.
 - **Sessions List:** not shown (title and status pill only).
 
@@ -137,7 +137,7 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 | 1 | Jev check | API, speed, cost per message, and where message text goes (sessions become private). Test on a few dozen real messages. Go or no-go for phase 6. |
 | 2 | Data and migration | A task record for every session; numbering (sessions keep theirs, quick tasks renumbered after them, `/quick-tasks/N` redirects); statuses To do, In progress, In review, Done, Cancelled; private and shared; the migration above. Mark v3 "Adopt a session into a project" as replaced. |
 | 3 | Sessions rail List and Board (web and phone) | List (today's sidebar, minus sessions in a project); Board for one app with Columns and Rows, plus your own private sessions; switch choices in local storage. Reuse #1734 layouts and #1736/#1738 speed work. Remove the Quick Tasks page. |
-| 4 | Session header and "+ New" | Status, reviewer, Properties menu (status, reviewer, priority, labels, schedule, model); one composer in page and form shapes. |
+| 4 | Session header and "+ New" | Status and reviewer in the header; the Properties panel stays as today; one composer in page and form shapes. |
 | 5 | Review flow | Request review / Mark ready, Approve, Request changes, Cancel, Reassign; "Waiting for you" (Inbox, badge, filter); 3-day reminder; Done on merge, or on approval without a PR. |
 | 6 | Jev intent (if phase 1 says go) | Mentions, review requests, cancels and reassigns understood from plain messages, with Undo. |
 | 7 | Admin read access | Admins open private sessions read-only; nothing posted, no log. |
@@ -154,7 +154,7 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | A1 | Jev check | Research only; a written result | 1 |
 | A2 | Sessions rail List \| Board switch. Board shows the app's existing quick tasks (Columns and Rows, reusing the Quick Tasks list and kanban and #1734 layouts); switch choices in local storage. The Quick Tasks page stays for now | Reads today's quick task data | 3 |
 | A3 | One "+ New" composer (page and form shapes) with chips for status, reviewer, priority, labels, schedule. From the Board it makes a quick task; from the rail, a session | Writes today's records | 4 |
-| A4 | Properties menu in the session header for quick tasks (status, reviewer, priority, labels, schedule, model), replacing the Properties panel | Same fields, new place | 4 |
+| A4 | Dropped on 7 December 2026: keep the Task \| Sandbox tab switch and the Properties panel (#1749 not merged) | None | 4 |
 | A5 | Mention = "Waiting for you" until the person replies (Inbox rule) | Worked out from messages | 5 |
 | A6 | 3-day reminders for waiting reviews and mentions | A scheduled job | 5 |
 | A7 | Review actions on quick tasks: Request review (one reviewer), Approve, Request changes, Cancel, Reassign, using today's statuses | Uses today's statuses and reviewer field | 5 |
@@ -174,7 +174,7 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | B7 | Remove Active / Archived for sessions, tasks and projects; projects get Done and Cancelled; reopen on the first message; the List's Finished group as a paginated query | Archived items → Done (PR merged; projects always) or Cancelled; then remove `archivedAt` | 2, 3 |
 | B8 | Sessions sidebar "Group by": App (today) or Status (To do, In progress, In review, Done, Cancelled), in the sidebar options menu, web and phone; then remove the Board's Rows view. Projects got the same option on 7 December 2026 (mock: `projects-group-by-mock.html`) | None; needs B1 (one record) and B2 (the statuses) | 2 |
 
-**Suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses), then B8 (needs B1 and B2). A2, A3, A4 and A7 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
+**Suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses), then B8 (needs B1 and B2). A2, A3 and A7 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
 
 ## Part 3. Multi-repo, the rest
 
