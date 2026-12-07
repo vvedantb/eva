@@ -4,6 +4,12 @@ import { repoDisplayLabel } from "./repoTile";
 import { prNumberFromGithubUrl } from "./prReview";
 import { ARCHIVE_LIST_MODE_LABELS } from "./archive";
 import {
+  APP_SORT_ORDERS,
+  sessionActivityAt,
+  sortAppsForSidebar,
+  type AppSortOrder,
+} from "./sessionList";
+import {
   projectStatus,
   projectTaskDisplayStatus,
   projectTaskNeedsYou,
@@ -666,4 +672,92 @@ export function isProjectListGrouping(
   value: string,
 ): value is ProjectListGrouping {
   return PROJECT_LIST_GROUPINGS.some((grouping) => grouping === value);
+}
+
+/**
+ * How the Projects list (web sidebar, phone) orders its rows inside a group.
+ * The choice is saved per device.
+ */
+export const PROJECT_LIST_SORT_ORDERS = [
+  "updated_at",
+  "created_at",
+  "title",
+] as const;
+export type ProjectListSortOrder = (typeof PROJECT_LIST_SORT_ORDERS)[number];
+
+export const PROJECT_LIST_SORT_LABELS: Record<ProjectListSortOrder, string> = {
+  updated_at: "Recently updated",
+  created_at: "Recently created",
+  title: "Name",
+};
+
+/** "Sort apps" in the Projects list: the Sessions orders in project words. */
+export const PROJECT_APP_SORT_LABELS: Record<AppSortOrder, string> = {
+  updated_at: "Recently updated",
+  created_at: "Recently created",
+  manual: "App order",
+};
+
+export interface ProjectListSort {
+  appSortOrder: AppSortOrder;
+  projectSortOrder: ProjectListSortOrder;
+}
+
+/** Apps keep the rail's order; projects show the latest change first. */
+export const DEFAULT_PROJECT_LIST_SORT: ProjectListSort = {
+  appSortOrder: "manual",
+  projectSortOrder: "updated_at",
+};
+
+/** The saved sort, with any unknown value back at its default. */
+export function parseProjectListSort(raw: {
+  appSortOrder?: string;
+  projectSortOrder?: string;
+}): ProjectListSort {
+  return {
+    appSortOrder:
+      APP_SORT_ORDERS.find((order) => order === raw.appSortOrder) ??
+      DEFAULT_PROJECT_LIST_SORT.appSortOrder,
+    projectSortOrder:
+      PROJECT_LIST_SORT_ORDERS.find((order) => order === raw.projectSortOrder) ??
+      DEFAULT_PROJECT_LIST_SORT.projectSortOrder,
+  };
+}
+
+interface SortableProject {
+  title: string;
+  updatedAt?: number;
+  _creationTime: number;
+}
+
+export function sortProjectsForList<T extends SortableProject>(
+  projects: readonly T[],
+  order: ProjectListSortOrder,
+): T[] {
+  return [...projects].sort((a, b) =>
+    order === "title"
+      ? a.title.localeCompare(b.title)
+      : order === "updated_at"
+        ? sessionActivityAt(b) - sessionActivityAt(a)
+        : b._creationTime - a._creationTime,
+  );
+}
+
+/** The apps in `order`; "Recently updated" ranks each app by its latest project change. */
+export function sortProjectAppsForList<
+  A extends { _id: string; _creationTime: number },
+>(
+  apps: A[],
+  projects: ReadonlyArray<{ repoId: string; updatedAt?: number; _creationTime: number }>,
+  order: AppSortOrder,
+): A[] {
+  const latestByAppId = new Map<string, number>();
+  for (const project of projects) {
+    const at = sessionActivityAt(project);
+    latestByAppId.set(
+      project.repoId,
+      Math.max(latestByAppId.get(project.repoId) ?? 0, at),
+    );
+  }
+  return sortAppsForSidebar(apps, order, latestByAppId);
 }

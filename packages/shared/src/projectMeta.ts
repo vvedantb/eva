@@ -41,22 +41,27 @@ export interface SearchableProject {
   _creationTime: number;
 }
 
-/** The projects matching the search in the title, raw input or description, sorted by the sort field. */
+/** The projects matching the search in the title, raw input or description. */
+export function searchProjects<T extends SearchableProject>(
+  projects: readonly T[],
+  q: string,
+): T[] {
+  const query = q.toLowerCase().trim();
+  if (!query) return [...projects];
+  return projects.filter(
+    (project) =>
+      project.title.toLowerCase().includes(query) ||
+      (project.rawInput?.toLowerCase().includes(query) ?? false) ||
+      (project.description?.toLowerCase().includes(query) ?? false),
+  );
+}
+
+/** The projects matching the search, sorted by the sort field. */
 export function searchAndSortProjects<T extends SearchableProject>(
   projects: readonly T[],
   filters: Pick<ProjectListFilters, "q" | "sortField" | "sortDir">,
 ): T[] {
-  const query = filters.q.toLowerCase().trim();
-  return projects
-    .filter((project) => {
-      if (!query) return true;
-      return (
-        project.title.toLowerCase().includes(query) ||
-        (project.rawInput?.toLowerCase().includes(query) ?? false) ||
-        (project.description?.toLowerCase().includes(query) ?? false)
-      );
-    })
-    .sort((a, b) => {
+  return searchProjects(projects, filters.q).sort((a, b) => {
       const comparison =
         filters.sortField === "created"
           ? a._creationTime - b._creationTime
