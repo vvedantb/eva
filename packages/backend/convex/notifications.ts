@@ -21,6 +21,7 @@ import {
   notificationEmailFor,
   notificationPushes,
   resolveNotificationPrefs,
+  waitsForReply,
   type RoutableNotification,
 } from "@eva/shared/notificationRouting";
 
@@ -376,7 +377,11 @@ export const countUnread = authQuery({
   },
 });
 
-/** Marks a single notification as read. */
+/**
+ * Marks a single notification as read (its toast was opened). A mention stays
+ * unread: it waits until the person posts where they were mentioned, or
+ * presses Done (`waitsForReply`).
+ */
 export const markAsRead = authMutation({
   args: { id: v.id("notifications") },
   returns: v.null(),
@@ -384,7 +389,7 @@ export const markAsRead = authMutation({
     const notification = await ctx.db.get(args.id);
     if (!notification || notification.userId !== ctx.userId)
       throw new Error("Not found");
-    if (!notification.read) {
+    if (!notification.read && !waitsForReply(notification)) {
       await ctx.db.patch(args.id, { read: true });
     }
     return null;

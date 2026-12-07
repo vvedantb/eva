@@ -31,6 +31,7 @@ import {
 import {
   isAwaitingRouting,
   notificationToasts,
+  waitsForReply,
 } from "@eva/shared/notificationRouting";
 
 const TOAST_LIMIT = 4;
@@ -68,7 +69,8 @@ export function NotificationToastStream() {
   };
 
   const openNotification = (notification: Notification) => {
-    if (!notification.read) {
+    // A mention stays waiting until its reader posts where they were mentioned.
+    if (!notification.read && !waitsForReply(notification)) {
       markAsRead({ id: notification._id }).catch(() => undefined);
     }
     dismissToast(notification._id);

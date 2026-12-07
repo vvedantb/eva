@@ -50,7 +50,7 @@ export const markRead = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const root = await readableRoot(ctx.db, args.rootId, ctx.userId);
-    if (root) await markThreadRead(ctx, ctx.userId, root);
+    if (root) await markThreadRead(ctx, ctx.userId, root, false);
     return null;
   },
 });
