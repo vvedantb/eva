@@ -12,6 +12,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@vvedantb/ui";
 import {
+  IconCategory,
   IconLayoutList,
   IconList,
   IconMinus,
@@ -32,6 +33,11 @@ import {
   SESSION_SORT_ORDERS,
 } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
 import { SidebarOptionsTrigger } from "@/lib/components/sidebar/_components/SidebarOptionsTrigger";
+import {
+  isSessionListGrouping,
+  SESSION_LIST_GROUPING_LABELS,
+  SESSION_LIST_GROUPINGS,
+} from "@eva/shared";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 
 /**
@@ -46,6 +52,7 @@ export function SessionsSidebarOptionsMenu() {
     setSessionPreviewCount,
     setLayout,
     setOnlyMine,
+    setGrouping,
   } = useSessionsSidebarSettings();
 
   return (
@@ -67,6 +74,27 @@ export function SessionsSidebarOptionsMenu() {
               {SESSION_LAYOUTS.map((layout) => (
                 <DropdownMenuRadioItem key={layout} value={layout}>
                   {SESSION_LAYOUT_LABELS[layout]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <IconCategory size={16} />
+            Group by
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup
+              value={settings.grouping}
+              onValueChange={(value) => {
+                if (isSessionListGrouping(value)) setGrouping(value);
+              }}
+            >
+              {SESSION_LIST_GROUPINGS.map((grouping) => (
+                <DropdownMenuRadioItem key={grouping} value={grouping}>
+                  {SESSION_LIST_GROUPING_LABELS[grouping]}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>

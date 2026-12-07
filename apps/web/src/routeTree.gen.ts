@@ -37,6 +37,7 @@ import { Route as DevUiGalleryRouteImport } from './routes/dev/ui-gallery'
 import { Route as GlobalArtifactsIndexRouteImport } from './routes/_global/artifacts/index'
 import { Route as GlobalArtifactsArtifactIdRouteImport } from './routes/_global/artifacts/$artifactId'
 import { Route as GlobalProjectsBoardRouteImport } from './routes/_global/projects_.board'
+import { Route as GlobalProjectsTimelineRouteImport } from './routes/_global/projects_.timeline'
 import { Route as GlobalSessionsBoardRouteImport } from './routes/_global/sessions_.board'
 import { Route as GlobalSettingsIndexRouteImport } from './routes/_global/settings/index'
 import { Route as GlobalSettingsAccountsRouteImport } from './routes/_global/settings/accounts'
@@ -293,6 +294,11 @@ const GlobalArtifactsArtifactIdRoute =
 const GlobalProjectsBoardRoute = GlobalProjectsBoardRouteImport.update({
   id: '/projects_/board',
   path: '/projects/board',
+  getParentRoute: () => GlobalRoute,
+} as any)
+const GlobalProjectsTimelineRoute = GlobalProjectsTimelineRouteImport.update({
+  id: '/projects_/timeline',
+  path: '/projects/timeline',
   getParentRoute: () => GlobalRoute,
 } as any)
 const GlobalSessionsBoardRoute = GlobalSessionsBoardRouteImport.update({
@@ -1017,6 +1023,7 @@ export interface FileRoutesByFullPath {
   '/teams/$teamId': typeof GlobalTeamsTeamIdRouteRouteWithChildren
   '/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
   '/projects/board': typeof GlobalProjectsBoardRoute
+  '/projects/timeline': typeof GlobalProjectsTimelineRoute
   '/sessions/board': typeof GlobalSessionsBoardRoute
   '/settings/accounts': typeof GlobalSettingsAccountsRoute
   '/settings/connections': typeof GlobalSettingsConnectionsRoute
@@ -1161,6 +1168,7 @@ export interface FileRoutesByTo {
   '/dev/ui-gallery': typeof DevUiGalleryRoute
   '/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
   '/projects/board': typeof GlobalProjectsBoardRoute
+  '/projects/timeline': typeof GlobalProjectsTimelineRoute
   '/sessions/board': typeof GlobalSessionsBoardRoute
   '/settings/accounts': typeof GlobalSettingsAccountsRoute
   '/settings/connections': typeof GlobalSettingsConnectionsRoute
@@ -1287,6 +1295,7 @@ export interface FileRoutesById {
   '/_global/teams/$teamId': typeof GlobalTeamsTeamIdRouteRouteWithChildren
   '/_global/artifacts/$artifactId': typeof GlobalArtifactsArtifactIdRoute
   '/_global/projects_/board': typeof GlobalProjectsBoardRoute
+  '/_global/projects_/timeline': typeof GlobalProjectsTimelineRoute
   '/_global/sessions_/board': typeof GlobalSessionsBoardRoute
   '/_global/settings/accounts': typeof GlobalSettingsAccountsRoute
   '/_global/settings/connections': typeof GlobalSettingsConnectionsRoute
@@ -1435,6 +1444,7 @@ export interface FileRouteTypes {
     | '/teams/$teamId'
     | '/artifacts/$artifactId'
     | '/projects/board'
+    | '/projects/timeline'
     | '/sessions/board'
     | '/settings/accounts'
     | '/settings/connections'
@@ -1579,6 +1589,7 @@ export interface FileRouteTypes {
     | '/dev/ui-gallery'
     | '/artifacts/$artifactId'
     | '/projects/board'
+    | '/projects/timeline'
     | '/sessions/board'
     | '/settings/accounts'
     | '/settings/connections'
@@ -1704,6 +1715,7 @@ export interface FileRouteTypes {
     | '/_global/teams/$teamId'
     | '/_global/artifacts/$artifactId'
     | '/_global/projects_/board'
+    | '/_global/projects_/timeline'
     | '/_global/sessions_/board'
     | '/_global/settings/accounts'
     | '/_global/settings/connections'
@@ -2032,6 +2044,13 @@ declare module '@tanstack/react-router' {
       path: '/projects/board'
       fullPath: '/projects/board'
       preLoaderRoute: typeof GlobalProjectsBoardRouteImport
+      parentRoute: typeof GlobalRoute
+    }
+    '/_global/projects_/timeline': {
+      id: '/_global/projects_/timeline'
+      path: '/projects/timeline'
+      fullPath: '/projects/timeline'
+      preLoaderRoute: typeof GlobalProjectsTimelineRouteImport
       parentRoute: typeof GlobalRoute
     }
     '/_global/sessions_/board': {
@@ -2931,6 +2950,7 @@ interface GlobalRouteChildren {
   GlobalTeamsTeamIdRouteRoute: typeof GlobalTeamsTeamIdRouteRouteWithChildren
   GlobalArtifactsArtifactIdRoute: typeof GlobalArtifactsArtifactIdRoute
   GlobalProjectsBoardRoute: typeof GlobalProjectsBoardRoute
+  GlobalProjectsTimelineRoute: typeof GlobalProjectsTimelineRoute
   GlobalSessionsBoardRoute: typeof GlobalSessionsBoardRoute
   GlobalSetupIdRoute: typeof GlobalSetupIdRoute
   GlobalArtifactsIndexRoute: typeof GlobalArtifactsIndexRoute
@@ -2958,6 +2978,7 @@ const GlobalRouteChildren: GlobalRouteChildren = {
   GlobalTeamsTeamIdRouteRoute: GlobalTeamsTeamIdRouteRouteWithChildren,
   GlobalArtifactsArtifactIdRoute: GlobalArtifactsArtifactIdRoute,
   GlobalProjectsBoardRoute: GlobalProjectsBoardRoute,
+  GlobalProjectsTimelineRoute: GlobalProjectsTimelineRoute,
   GlobalSessionsBoardRoute: GlobalSessionsBoardRoute,
   GlobalSetupIdRoute: GlobalSetupIdRoute,
   GlobalArtifactsIndexRoute: GlobalArtifactsIndexRoute,

@@ -30,7 +30,8 @@ import {
 import { AwaitingAnswerMark } from "@/lib/components/ui/AwaitingAnswerMark";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import type { RepoPathParts } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
+import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
+import { AppLogo } from "@/lib/components/AppLogo";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   SESSIONS_LEADING_SLOT,
@@ -62,6 +63,7 @@ interface SidebarSessionItemProps {
   linkedRepoCount?: number;
   linkedFrom?: SessionLinkedFrom;
   forkedFromSessionId?: Id<"sessions">;
+  app?: RepoWithLogo;
 }
 
 function ForkedGlyph({ show }: { show: boolean }) {
@@ -184,6 +186,7 @@ export function SidebarSessionItem({
   linkedRepoCount,
   linkedFrom,
   forkedFromSessionId,
+  app,
 }: SidebarSessionItemProps) {
   const isFork = forkedFromSessionId !== undefined;
   const simpleView = useSimpleView();
@@ -205,6 +208,7 @@ export function SidebarSessionItem({
   );
 
   const showLeading =
+    app !== undefined ||
     isAwaitingAnswer ||
     isExecuting ||
     showsSandboxStatusDot(displayStatus, simpleView);
@@ -220,7 +224,12 @@ export function SidebarSessionItem({
     ) : (
       <UnreadDot show={showUnread} />
     );
-  const statusLeading = showLeading ? (
+  const statusLeading =
+    app !== undefined && !isAwaitingAnswer && !isExecuting ? (
+      <span className={SESSIONS_LEADING_SLOT} title={repoDisplayLabel(app)}>
+        <AppLogo repo={app} size={14} />
+      </span>
+    ) : showLeading ? (
     <SessionStatusLeading
       label={statusLabel}
       dotClassName={statusStyle.dot}

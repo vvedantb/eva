@@ -25,13 +25,6 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-  TabsTransition,
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   EmptyState,
   ToggleSearch,
 } from "@vvedantb/ui";
@@ -40,7 +33,6 @@ import {
   IconLayoutKanban,
   IconPlus,
   IconFilter,
-  IconTimeline,
   IconSettings,
   IconSortDescending,
   IconX,
@@ -71,25 +63,10 @@ import { useProjectArchive } from "./_components/useProjectArchive";
 import { ActiveFiltersBar } from "@/lib/components/ActiveFiltersBar";
 import { useProjectFilters, type ProjectView } from "./_utils";
 
-const VIEW_OPTIONS: {
-  key: ProjectView;
-  icon: typeof IconLayoutKanban;
-  label: string;
-}[] = [
-  { key: "kanban", icon: IconLayoutKanban, label: "Kanban view" },
-  { key: "timeline", icon: IconTimeline, label: "Timeline view" },
-];
-
-const PROJECT_VIEW_ORDER = VIEW_OPTIONS.map((opt) => opt.key);
-
 const PROJECT_VIEW_PANEL_CLASS: Record<ProjectView, string> = {
   kanban: "flex min-h-0 min-w-0 flex-1 flex-col",
   timeline: "flex flex-1 min-h-0 min-w-0",
 };
-
-function isProjectView(value: string): value is ProjectView {
-  return VIEW_OPTIONS.some((opt) => opt.key === value);
-}
 
 type ProjectRow = FunctionReturnType<typeof api.projects.list>[number];
 type ProjectStatusRow = FunctionReturnType<
@@ -102,7 +79,7 @@ type ProjectStatusRow = FunctionReturnType<
  * list, so search, sort, counts and select-all work across apps. On "All
  * apps" each card shows its app.
  */
-export function ProjectsClient() {
+export function ProjectsClient({ view }: { view: ProjectView }) {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);
   const repoIds = appFilter.apps?.map((app) => app._id);
@@ -151,7 +128,6 @@ export function ProjectsClient() {
   const [
     {
       q,
-      view: savedView,
       hiddenPhases,
       sortField,
       sortDir,
@@ -160,7 +136,6 @@ export function ProjectsClient() {
     },
     setParams,
   ] = useProjectFilters();
-  const view = savedView;
   const searchQuery = q;
   const hiddenPhaseSet = new Set<ProjectStage>(hiddenPhases);
   const visiblePhases = new Set<ProjectStage>(
@@ -235,31 +210,6 @@ export function ProjectsClient() {
         visible={hasProjects}
         variant="large"
       />
-      {hasProjects && (
-        <Tabs
-          value={view}
-          onValueChange={(value) => {
-            if (isProjectView(value)) setParams({ view: value });
-          }}
-        >
-          <TabsList variant="segmented" className="h-8 max-sm:h-10">
-            {VIEW_OPTIONS.map((opt) => (
-              <Tooltip key={opt.key}>
-                <TooltipTrigger asChild>
-                  <TabsTrigger
-                    value={opt.key}
-                    aria-label={opt.label}
-                    className="px-2.5 py-1 max-sm:px-3"
-                  >
-                    <opt.icon size={16} aria-hidden />
-                  </TabsTrigger>
-                </TooltipTrigger>
-                <TooltipContent>{opt.label}</TooltipContent>
-              </Tooltip>
-            ))}
-          </TabsList>
-        </Tabs>
-      )}
       <ProjectsSelectButton
         visible={
           hasProjects && view !== "timeline" && !selection.isSelecting
@@ -424,12 +374,8 @@ export function ProjectsClient() {
               </EmptyState.Root>
             </div>
           ) : (
-            <TabsTransition
-              value={view}
-              order={PROJECT_VIEW_ORDER}
-              className="flex min-h-0 min-w-0 flex-1"
-              panelClassName={PROJECT_VIEW_PANEL_CLASS[view]}
-            >
+            <div className="flex min-h-0 min-w-0 flex-1">
+              <div className={PROJECT_VIEW_PANEL_CLASS[view]}>
               {view === "kanban" ? (
                 <div className="flex h-full min-h-0 min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overflow-y-hidden scrollbar scroll-fade-x snap-x snap-mandatory sm:gap-3 sm:snap-none">
                   <ProjectsKanbanView
@@ -455,7 +401,8 @@ export function ProjectsClient() {
                   onZoomChange={(z) => setParams({ timelineZoom: z })}
                 />
               )}
-            </TabsTransition>
+              </div>
+            </div>
           )}
           {hasProjects && (
             <ProjectsBulkBar

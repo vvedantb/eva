@@ -7,5 +7,5 @@ export const Route = createFileRoute("/_global/projects_/board")({
   loader: ({ location }) => {
     void prefetchAllAppsProjects(location.searchStr).catch(() => undefined);
   },
-  component: ProjectsClient,
+  component: () => <ProjectsClient view="kanban" />,
 });

@@ -18,6 +18,7 @@ interface SidebarSessionListRowProps {
   onForkNavigate: (pathSegment: string) => void;
   onRenameRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
   onArchiveRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
+  showApp?: boolean;
 }
 
 /**
@@ -33,6 +34,7 @@ export function SidebarSessionListRow({
   onForkNavigate,
   onRenameRequest,
   onArchiveRequest,
+  showApp = false,
 }: SidebarSessionListRowProps) {
   const unarchiveSession = useMutation(api.sessions.unarchive);
   const isSessionOpen = sessionRowMatchesPath(repo, session, pathname);
@@ -67,6 +69,7 @@ export function SidebarSessionListRow({
       onRenameRequest={(s) => onRenameRequest(s, repo)}
       onArchiveRequest={(s) => onArchiveRequest(s, repo)}
       onForkNavigate={onForkNavigate}
+      app={showApp ? repo : undefined}
     />
   );
 }

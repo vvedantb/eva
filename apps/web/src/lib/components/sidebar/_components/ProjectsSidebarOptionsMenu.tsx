@@ -7,7 +7,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@vvedantb/ui";
-import { IconLayoutList } from "@tabler/icons-react";
+import { IconCategory } from "@tabler/icons-react";
 import {
   isProjectListGrouping,
   PROJECT_LIST_GROUPING_LABELS,
@@ -25,7 +25,7 @@ export function ProjectsSidebarOptionsMenu() {
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
-            <IconLayoutList size={16} />
+            <IconCategory size={16} />
             Group by
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>

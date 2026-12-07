@@ -84,7 +84,6 @@ interface ProjectSandboxPanelProps {
   selectedTaskLoading: boolean;
   openTaskIds: ReadonlySet<string>;
   onOpenTask: (taskNumId: number) => void;
-  onAskEva: () => void;
 }
 
 export function ProjectSandboxPanel({
@@ -113,7 +112,6 @@ export function ProjectSandboxPanel({
   selectedTaskLoading,
   openTaskIds,
   onOpenTask,
-  onAskEva,
 }: ProjectSandboxPanelProps) {
   const [threadId, setThreadId] = useQueryState("thread", replyThreadParser);
   const [, setLinkedMessage] = useQueryState(
@@ -257,7 +255,6 @@ export function ProjectSandboxPanel({
               basePath={basePath}
               openTaskIds={openTaskIds}
               onOpenTask={onOpenTask}
-              onAskEva={onAskEva}
             />
           </KeepAlivePane>
           {selectedTask && projectPathSegment && isProjectTaskTab(activeTab) ? (
