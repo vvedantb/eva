@@ -884,29 +884,29 @@ describe("mobile api", () => {
 
   test("sessionMenuActions lists the web row menu in its order and groups, per list and view", () => {
     const pr = { branchName: "eva/login", prUrl: "https://github.com/vvedantb/eva/pull/1" };
-    expect(sessionMenuActions({ archived: false, simpleView: false, ...pr })).toEqual([
+    expect(sessionMenuActions({ archived: false, hideGit: false, ...pr })).toEqual([
       ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
       ["openPr", "sendForReview"],
       ["addToProject", "groupIntoProject"],
       ["archive"],
     ]);
-    expect(sessionMenuActions({ archived: false, simpleView: false, ...pr, prState: "open", hasUnpushedWork: true })).toEqual([
+    expect(sessionMenuActions({ archived: false, hideGit: false, ...pr, prState: "open", hasUnpushedWork: true })).toEqual([
       ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
       ["commitPush", "openPr"],
       ["addToProject", "groupIntoProject"],
       ["archive"],
     ]);
-    expect(sessionMenuActions({ archived: true, simpleView: false, ...pr })).toEqual([
+    expect(sessionMenuActions({ archived: true, hideGit: false, ...pr })).toEqual([
       ["copyTitle", "copyLink", "copyBranchName"],
       ["openPr"],
       ["unarchive"],
     ]);
-    expect(sessionMenuActions({ archived: false, simpleView: true, ...pr })).toEqual([
+    expect(sessionMenuActions({ archived: false, hideGit: true, ...pr })).toEqual([
       ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink"],
       ["addToProject", "groupIntoProject"],
       ["archive"],
     ]);
-    expect(sessionMenuActions({ archived: true, simpleView: true })).toEqual([
+    expect(sessionMenuActions({ archived: true, hideGit: true })).toEqual([
       ["copyTitle", "copyLink"],
       ["unarchive"],
     ]);

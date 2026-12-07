@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, findUsageLimitHold, getAIModelProvider, isHeldByUsageLimit, normalizeAIModel, type Id } from "@eva/backend";
 import { groupChatFeedback } from "@eva/shared/chatFeedback";
 import { findNewMessageIds, useChatReadState, useChatRecap } from "@eva/shared/chatReadState";
@@ -85,7 +86,7 @@ import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutpu
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { createSeenRows, SeenRowsContext } from "@/chat/cards/seenRows";
 import { SandboxBranchChip } from "@/chat/BranchChips";
-import { ComposerFooter, composerHeader, useSimpleView } from "@/chat/ComposerFooter";
+import { ComposerFooter, composerHeader } from "@/chat/ComposerFooter";
 import { ModelChip } from "@/chat/ModelChip";
 import { ChatHeader, type MenuEntry } from "@/chat/ChatHeader";
 import { ThreadFindBar } from "@/chat/ThreadFindBar";
@@ -181,11 +182,13 @@ export default function ChatScreen() {
   const startSession = useMutation(api.chats.start);
   const rate = useMutation(api.feedback.rateTurn);
   const send = useMutation(api.chats.send);
-  const simpleView = useSimpleView();
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const sessionActions = useSessionActions({ onArchived: () => goBackOrReplace(router, "/sessions"), sessionId: chat?.session?.id });
 
   const liveReplyId = findStreamingTargetMessage(messages ?? [])?._id;
-  const visible = visibleChatMessages(messages ?? [], simpleView).filter((message) =>
+  const visible = visibleChatMessages(messages ?? [], simpleChatActivity).filter((message) =>
     message.isSystemAlert === true
       ? message.content.trim() !== ""
       : message.content.trim() !== "" ||
@@ -308,7 +311,7 @@ export default function ChatScreen() {
 
   const session = chat.session;
   const turnFor = (message: ChatMessage): TurnChangesTarget | undefined => {
-    const checkpoint = session && !simpleView ? turnCheckpoint(message) : null;
+    const checkpoint = session && !hideGitDetails ? turnCheckpoint(message) : null;
     return checkpoint && session
       ? { checkpoint, messageId: message._id, sessionId: session.id, repoId: chat.repoId, target, sandboxRunning: chat.sandboxActive }
       : undefined;
@@ -555,7 +558,7 @@ export default function ChatScreen() {
             chat={chat}
             me={me}
             working={working}
-            simpleView={simpleView}
+            simpleSandboxControls={simpleSandboxControls}
             pending={pending}
             questions={questions}
             savedQuestion={savedQuestion}
@@ -601,7 +604,7 @@ function ChatDock({
   chat,
   me,
   working,
-  simpleView,
+  simpleSandboxControls,
   pending,
   questions,
   savedQuestion,
@@ -618,7 +621,7 @@ function ChatDock({
   chat: Chat;
   me: Id<"users">;
   working: boolean;
-  simpleView: boolean;
+  simpleSandboxControls: boolean;
   pending: PendingQuestion | null | undefined;
   questions: ParsedQuestion[] | null;
   savedQuestion: { raw: string; questions: ParsedQuestion[] } | null;
@@ -823,7 +826,7 @@ function ChatDock({
             composer={composer}
             attachments={attachments}
             leading={
-              chat.sandboxBranch && !simpleView ? (
+              chat.sandboxBranch && !simpleSandboxControls ? (
                 <SandboxBranchChip branch={chat.sandboxBranch} intendedBranch={chat.intendedBranch} />
               ) : undefined
             }

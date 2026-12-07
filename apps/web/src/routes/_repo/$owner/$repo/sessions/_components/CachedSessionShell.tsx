@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useDeferredValue, useEffect, useState } from "react";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -16,8 +17,7 @@ import { workspaceRootPath } from "@eva/shared";
 import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandboxTabRedirect";
 import {
   useIsHiddenSandboxTab,
-  useSimpleView,
-} from "@/lib/hooks/useSimpleView";
+} from "@/lib/hooks/simpleViewHidden";
 
 interface CachedSessionShellProps {
   numId: string;
@@ -62,7 +62,7 @@ function CachedSessionShellInner({
 }: CachedSessionShellProps) {
   const navigate = useNavigate();
   const { basePath, repoId } = useRepo();
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const isHiddenTab = useIsHiddenSandboxTab();
   const session = useSessionByNumId(numId, repoId);
   const urlSandboxTab = useSessionRouteSandboxTab();
@@ -92,7 +92,7 @@ function CachedSessionShellInner({
   };
 
   const openDiffs = (repoRelativePath?: string) => {
-    if (simpleView) return;
+    if (simpleSandboxTabs) return;
     void navigate({
       to: "/$owner/$repo/sessions/$numId/review/diffs/$diffView",
       params: { ...sessionParams, diffView: "unified" },
@@ -147,7 +147,7 @@ function CachedSessionShellInner({
                 activeSandboxTab={sandboxTab}
                 onSandboxTabChange={onSandboxTabChange}
                 onOpenFile={openFile}
-                onViewDiff={simpleView ? undefined : openDiffs}
+                onViewDiff={simpleSandboxTabs ? undefined : openDiffs}
                 isRouteActive={isTreeActive}
               />
             );

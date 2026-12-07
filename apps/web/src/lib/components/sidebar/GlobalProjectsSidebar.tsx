@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { Link } from "@tanstack/react-router";
@@ -53,7 +54,6 @@ import { useProjectsGrouping } from "@/lib/components/sidebar/useProjectsGroupin
 import { useProjectsSidebarSort } from "@/lib/components/sidebar/useProjectsSidebarSort";
 import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
 import { AppRepoScope } from "@/lib/contexts/RepoContext";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { entityPathSegment } from "@/lib/numId";
 import { repoHref } from "@/lib/utils/repoUrl";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
@@ -521,11 +521,11 @@ function ProjectStatusLeading({
   status: ProjectStatusRow | undefined;
   app?: RepoWithLogo;
 }) {
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const mark = projectListLeadingMark(project, status);
   if (mark === undefined && app !== undefined) return <AppLeading repo={app} />;
   const display = projectSandboxDisplayStatus(project);
-  if (mark === undefined && !showsSandboxStatusDot(display, simpleView)) {
+  if (mark === undefined && !showsSandboxStatusDot(display, simpleSandboxControls)) {
     return null;
   }
   const style = SANDBOX_STATUS_STYLES[display];

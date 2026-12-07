@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { AppTag } from "@/lib/components/AppLogo";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import type { Id } from "@eva/backend";
@@ -35,7 +36,6 @@ import {
   showsSandboxStatusDot,
   type SandboxStatus,
 } from "@/lib/components/sandbox/sandboxStatusStyles";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { AwaitingAnswerMark } from "@/lib/components/ui/AwaitingAnswerMark";
 import { NeedsYouMark } from "@/lib/components/ui/NeedsYouMark";
 import { EntityNumLabel } from "@/lib/components/ui/EntityNumLabel";
@@ -97,7 +97,7 @@ export function ProjectCard({
   onArchive,
   repoId,
 }: ProjectCardProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const { menuProps, dialogs, isEditOpen } = useProjectMenu({
     repoId,
     projectId,
@@ -210,7 +210,7 @@ export function ProjectCard({
             <TooltipContent>{needsYouLabel}</TooltipContent>
           </Tooltip>
         ) : sandboxStatus &&
-          showsSandboxStatusDot(sandboxStatus, simpleView) ? (
+          showsSandboxStatusDot(sandboxStatus, simpleSandboxControls) ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <span

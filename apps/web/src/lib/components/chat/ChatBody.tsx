@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   cn,
   ChatDayDivider,
@@ -94,7 +95,6 @@ import {
   type Doc,
   type Id,
 } from "@eva/backend";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import type { ChatDraftSeed } from "@/lib/components/chat/useChatDraftSeed";
 import {
   buildMessageHistory,
@@ -340,8 +340,9 @@ function ChatBodyInner({
     (snapshots?.items.length ?? 0) > 0 ||
     (webmcp?.items.length ?? 0) > 0 ||
     (pullRequests?.items.length ?? 0) > 0;
-  const simpleView = useSimpleView();
-  const displayMessages = visibleChatMessages(messages, simpleView);
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  const displayMessages = visibleChatMessages(messages, simpleChatActivity);
   const experimentalFlags = useQuery(api.auth.getExperimentalFlags);
   const showScopeCheck = experimentalFlags?.scopeCheck === true;
   const showJumpRail =
@@ -905,10 +906,10 @@ function ChatBodyInner({
           streamingContent={isStreamingTarget ? streamingContent : undefined}
           onOpenFile={onOpenFile}
           onViewDiff={onViewDiff}
-          onOpenAgentsTab={simpleView ? undefined : onOpenAgentsTab}
+          onOpenAgentsTab={simpleChatActivity ? undefined : onOpenAgentsTab}
           backgroundAgents={backgroundAgents}
           sandboxRunning={sandboxRunning}
-          turnCheckpoint={simpleView ? undefined : turnCheckpoint}
+          turnCheckpoint={hideGitDetails ? undefined : turnCheckpoint}
           onRetryTurn={
             message.errorType !== undefined ? handleRetryTurn : undefined
           }

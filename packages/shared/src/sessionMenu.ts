@@ -26,18 +26,18 @@ export type SessionMenuAction =
  * push, Open PR and Send for Review; then Add to project and Group into
  * project on a live session, then Unarchive or Archive on its own). An archived
  * session drops Rename, Regenerate title and Send for Review and has Unarchive
- * in place of Archive; simple view drops the branch and PR items, as the web
+ * in place of Archive; `hideGit` (Simple view's PR and git part) drops the branch and PR items, as the web
  * does. Fork follows Regenerate title on a live session. The PR submenus are web-only.
  */
 export function sessionMenuActions(session: {
   archived: boolean;
   branchName?: string;
   prUrl?: string;
-  simpleView: boolean;
+  hideGit: boolean;
   prState?: PrState;
   hasUnpushedWork?: boolean;
 }): SessionMenuAction[][] {
-  const showGit = !session.simpleView;
+  const showGit = !session.hideGit;
   const main: SessionMenuAction[] = session.archived ? [] : ["rename", "regenerateTitle", "fork"];
   main.push("copyTitle", "copyLink");
   if (showGit && session.branchName) main.push("copyBranchName");

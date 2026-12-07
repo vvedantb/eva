@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { CHAT_HEADER_ACTIONS_CLASS } from "@/lib/components/ChatPageWrapper";
 import { useRef } from "react";
 import { taskScheduledAt, type Doc, type Id } from "@eva/backend";
@@ -17,7 +18,6 @@ import {
   IconCalendarClock,
 } from "@tabler/icons-react";
 import dayjs from "@eva/shared/dates";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { usePrLinkMenuItems } from "@/lib/components/PrLinkMenuItems";
 import { SandboxCommitPushButton } from "@/lib/components/sandbox/SandboxCommitPushButton";
 import { SandboxStartStopButton } from "@/lib/components/sandbox/SandboxStartStopButton";
@@ -161,7 +161,7 @@ export function TaskFooter({
   onResolveConfirm,
   variant = "footer",
 }: TaskFooterProps) {
-  const simpleView = useSimpleView();
+  const hideGitDetails = useSimpleViewPart("gitDetails");
   const isHeader = variant === "header";
   const layout = TASK_FOOTER_LAYOUT[variant];
   const { buttonSize, iconSize } = layout;
@@ -184,7 +184,7 @@ export function TaskFooter({
     hasDeployment: deploymentStatus !== undefined,
   });
   const moreMenu = getMoreMenuVisibility({
-    simpleView,
+    hideGitDetails,
     hasActiveRun,
     status,
     isHeader,

@@ -11,6 +11,7 @@ import { teamMentionRecipients } from "./_mentions/mentionRecipients";
 import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
 import { backfilledCloseTimes } from "./_agentTasks/closeTimes";
 import { isLivePrState } from "@eva/shared";
+import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
 import { branchMerged } from "./_agentTasks/reopen";
 import { settleTaskPrs, taskRunPending } from "./_agentTasks/settle";
 import {
@@ -307,3 +308,24 @@ export const b1SessionRecords = dataMigrations.runner([
   internal.dataMigrations.sessionTaskRecords,
   internal.dataMigrations.quickTaskSessions,
 ]);
+
+/**
+ * Moves the retired `simpleView` flag to its eight parts: `true` turns every
+ * part on, then the old key goes. A user with no `simpleView` key is skipped,
+ * so a second run changes nothing.
+ *
+ *   npx convex run dataMigrations:run '{fn: "dataMigrations:splitSimpleViewFlag"}'
+ */
+export const splitSimpleViewFlag = dataMigrations.define({
+  table: "users",
+  migrateOne: async (_ctx, user) => {
+    const flags = user.experimentalFlags;
+    if (flags?.simpleView === undefined) return;
+    const { simpleView, ...rest } = flags;
+    return {
+      experimentalFlags: simpleView
+        ? { ...rest, ...simpleViewFlagsPatch(true) }
+        : rest,
+    };
+  },
+});

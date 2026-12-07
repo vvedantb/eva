@@ -1,11 +1,9 @@
 import { useQuery } from "convex/react";
 import { api } from "@eva/backend";
-
-/** Convex opt-in for the simplified UI (false while flags are loading). */
-export function useSimpleView(): boolean {
-  const flags = useQuery(api.auth.getExperimentalFlags);
-  return flags?.simpleView === true;
-}
+import {
+  isSimpleViewPartOn,
+  type SimpleViewFlags,
+} from "@eva/shared/simpleView";
 
 const SIMPLE_VIEW_SANDBOX_TABS = new Set([
   "preview",
@@ -20,10 +18,10 @@ const SIMPLE_VIEW_SANDBOX_TABS = new Set([
 
 const WORKSPACE_SANDBOX_TABS = new Set(["editor", "computer", "files"]);
 
-type SandboxTabFlags = { simpleView: boolean; workspaceTabs: boolean };
+type SandboxTabFlags = SimpleViewFlags & { workspaceTabs: boolean };
 
 /**
- * Sandbox tabs this user does not see: simple view keeps only Preview /
+ * Sandbox tabs this user does not see: Simple view's sandbox tabs part keeps only Preview /
  * Browser / Plan / Designs / Artifacts / Documents, and Editor / Computer /
  * Files need the `workspaceTabs` flag. A hidden tab bounces to Preview.
  */
@@ -31,7 +29,10 @@ export function isHiddenSandboxTab(
   tab: string,
   flags: SandboxTabFlags | undefined,
 ): boolean {
-  if (flags?.simpleView === true && !SIMPLE_VIEW_SANDBOX_TABS.has(tab)) {
+  if (
+    isSimpleViewPartOn(flags, "sandboxTabs") &&
+    !SIMPLE_VIEW_SANDBOX_TABS.has(tab)
+  ) {
     return true;
   }
   return flags?.workspaceTabs !== true && WORKSPACE_SANDBOX_TABS.has(tab);
@@ -48,7 +49,7 @@ const SIMPLE_VIEW_HIDDEN_GLOBAL_SETTINGS_HREFS = [
   "/settings/sandbox-status",
 ] as const;
 
-/** Global Settings pages that simple view does not show (bounce to Theme). */
+/** Global Settings pages that Simple view's sandbox controls part hides (bounce to Theme). */
 export function isSimpleViewHiddenGlobalSettingsPath(
   pathname: string,
 ): boolean {
@@ -59,7 +60,7 @@ export function isSimpleViewHiddenGlobalSettingsPath(
 
 const SIMPLE_VIEW_HIDDEN_TEAM_TABS = new Set(["codebases", "env"]);
 
-/** Team detail tabs that simple view does not show (bounce to Activity). */
+/** Team detail tabs that Simple view's navigation part hides (bounce to Activity). */
 export function isSimpleViewHiddenTeamTab(tab: string): boolean {
   return SIMPLE_VIEW_HIDDEN_TEAM_TABS.has(tab);
 }

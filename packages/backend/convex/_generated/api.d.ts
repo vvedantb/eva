@@ -381,6 +381,7 @@ import type * as _sessions_repos from "../_sessions/repos.js";
 import type * as _sessions_resultTarget from "../_sessions/resultTarget.js";
 import type * as _sessions_sandbox from "../_sessions/sandbox.js";
 import type * as _sessions_sessionPrompt from "../_sessions/sessionPrompt.js";
+import type * as _sessions_sessionTask from "../_sessions/sessionTask.js";
 import type * as _sessions_setupGate from "../_sessions/setupGate.js";
 import type * as _sessions_standaloneScan from "../_sessions/standaloneScan.js";
 import type * as _sessions_stop from "../_sessions/stop.js";
@@ -995,6 +996,7 @@ declare const fullApi: ApiFromModules<{
   "_sessions/resultTarget": typeof _sessions_resultTarget;
   "_sessions/sandbox": typeof _sessions_sandbox;
   "_sessions/sessionPrompt": typeof _sessions_sessionPrompt;
+  "_sessions/sessionTask": typeof _sessions_sessionTask;
   "_sessions/setupGate": typeof _sessions_setupGate;
   "_sessions/standaloneScan": typeof _sessions_standaloneScan;
   "_sessions/stop": typeof _sessions_stop;

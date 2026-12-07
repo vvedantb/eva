@@ -21,11 +21,12 @@ export function projectSandboxDisplayStatus(project: { sandboxStatus?: SandboxSt
 }
 
 /**
- * Simple view wakes the sandbox from the Preview tab, so the dot only shows
- * when the user must act: a failed wake. Full view always shows it.
+ * With Simple view's sandbox controls part on, the sandbox wakes from the
+ * Preview tab, so the dot only shows when the user must act: a failed wake.
+ * Otherwise it always shows.
  */
-export function showsSandboxStatusDot(status: SandboxDisplayStatus, simpleView: boolean): boolean {
-  return !simpleView || status === "error";
+export function showsSandboxStatusDot(status: SandboxDisplayStatus, hideSandboxControls: boolean): boolean {
+  return !hideSandboxControls || status === "error";
 }
 
 /** The sandbox control's labels, web and phone. */

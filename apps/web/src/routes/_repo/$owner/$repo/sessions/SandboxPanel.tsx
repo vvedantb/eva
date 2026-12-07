@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useEffect } from "react";
 import { useQueryState } from "nuqs";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
@@ -32,7 +33,6 @@ import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
 import { useSandboxChatTranscript } from "@/lib/components/chat/sandboxChatBinding";
 import { useSeedChatDraft } from "@/lib/components/chat/useSeedChatDraft";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { getLatestVariations } from "./_utils/designVariations";
 import { previewPortOptions } from "./_utils";
 import { designVariationPrompt } from "./_utils/composerPrompts";
@@ -77,7 +77,7 @@ export function SandboxPanel({
   onToggle,
   miniPlayer,
 }: SandboxPanelProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const sessionId = session._id;
   const { sandboxId, repoId, planContent } = session;
   const binding = useSessionChatBinding({ session, chat, isRouteActive });
@@ -180,7 +180,7 @@ export function SandboxPanel({
           showFilesTab
           showAgentsTab={hasAgents}
           hasRunningAgents={hasRunningAgents}
-          customTabs={simpleView ? undefined : customTabs}
+          customTabs={simpleSandboxTabs ? undefined : customTabs}
           agentBrowsingAt={rail.agentBrowsingAt}
           hotkeysEnabled={isRouteActive}
           fileList={fileList}
@@ -285,7 +285,7 @@ export function SandboxPanel({
             panes={panes}
             cacheKey={String(sessionId)}
             prUrl={session.prUrl}
-            customTabs={simpleView ? undefined : customTabs}
+            customTabs={simpleSandboxTabs ? undefined : customTabs}
             onStartSandbox={onStartSandbox}
             isSandboxStarting={isSandboxStarting}
             presenceEnabled={isRouteActive && !collapsed}

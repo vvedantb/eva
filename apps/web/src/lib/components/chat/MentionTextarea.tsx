@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { forwardRef, useRef } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
@@ -27,7 +28,6 @@ import {
   useComposerPrediction,
   type ComposerPredictionTarget,
 } from "@/lib/hooks/useComposerPrediction";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { EVA_MENTION_ID, EVA_MENTION_ITEM } from "@eva/shared";
 
 export type MentionTextareaHandle = MentionEditorHandle;
@@ -131,7 +131,7 @@ export const MentionTextarea = forwardRef<
     void navigateToData(id);
   };
 
-  const simpleView = useSimpleView();
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
   const isCoarsePointer = useMediaQuery("(pointer: coarse)");
 
   const skillsSettingsHref = repo
@@ -139,7 +139,7 @@ export const MentionTextarea = forwardRef<
     : undefined;
 
   const handleSkillChipClick = (_skillId: string) => {
-    if (simpleView || !skillsSettingsHref) return;
+    if (simpleChatActivity || !skillsSettingsHref) return;
     navigate({ to: skillsSettingsHref });
   };
 
@@ -193,7 +193,7 @@ export const MentionTextarea = forwardRef<
         "min-h-16 max-h-50 self-stretch overflow-y-auto rounded-none p-6 text-left focus-visible:outline-hidden"
       }
       emptySlashContent={
-        skillsSettingsHref && !simpleView ? (
+        skillsSettingsHref && !simpleChatActivity ? (
           <span>
             No available skills.{" "}
             <Link

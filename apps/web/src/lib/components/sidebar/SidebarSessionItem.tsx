@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import type { Id } from "@eva/backend";
 import {
@@ -32,7 +33,6 @@ import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessions
 import type { RepoPathParts } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
 import { AppLogo } from "@/lib/components/AppLogo";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   SESSIONS_LEADING_SLOT,
   SESSIONS_ROW_X,
@@ -105,8 +105,8 @@ function SessionPrIcon({
   prUrl?: string;
   prState?: PrState;
 }) {
-  const simpleView = useSimpleView();
-  if (simpleView || !prUrl) return null;
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  if (hideGitDetails || !prUrl) return null;
   return (
     <IconGitPullRequest
       size={12}
@@ -190,7 +190,7 @@ export function SidebarSessionItem({
   app,
 }: SidebarSessionItemProps) {
   const isFork = forkedFromSessionId !== undefined;
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const { settings } = useSessionsSidebarSettings();
   const isFolder = settings.layout === "folder";
   const displayStatus = sandboxDisplayStatus({ status, sandboxError });
@@ -212,7 +212,7 @@ export function SidebarSessionItem({
     app !== undefined ||
     isAwaitingAnswer ||
     isExecuting ||
-    showsSandboxStatusDot(displayStatus, simpleView);
+    showsSandboxStatusDot(displayStatus, simpleSandboxControls);
   const showUnread = hasUnread && !isExecuting;
   const trailingMark =
     hasDraft && !showUnread ? (
