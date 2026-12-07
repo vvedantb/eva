@@ -24,6 +24,7 @@
     "./projectProgress": "./src/projectProgress.ts",
     "./quickTaskFilters": "./src/quickTaskFilters.ts",
     "./appFilter": "./src/appFilter.ts",
+    "./sessionsRailView": "./src/sessionsRailView.ts",
     "./pagedColumns": "./src/pagedColumns.ts",
     "./queryCache": "./src/queryCache.ts",
     "./quickTaskColumns": "./src/quickTaskColumns.ts",
