@@ -307,14 +307,17 @@ export const sandboxGitSyncValidator = v.object({
   unpushedCommits: v.number(),
 });
 
-/** Stored shape on `users.experimentalFlags` — missing key means off. */
+/**
+ * Stored shape on `users.experimentalFlags` — missing key means off.
+ * `simpleView` is retired: `dataMigrations:splitSimpleViewFlag` moves it to
+ * the `simpleView*` parts. Drop it once that has run in prod.
+ */
 export const experimentalFlagsFields = {
   sessionTabs: v.optional(v.boolean()),
   blurPid: v.optional(v.boolean()),
   voiceDictation: v.optional(v.boolean()),
   composerAutocomplete: v.optional(v.boolean()),
   composerPredictions: v.optional(v.boolean()),
-  /** Retired: `dataMigrations:splitSimpleViewFlag` moves it to the `simpleView*` parts. Drop once that has run in prod. */
   simpleView: v.optional(v.boolean()),
   simpleViewSandboxControls: v.optional(v.boolean()),
   simpleViewSandboxTabs: v.optional(v.boolean()),
