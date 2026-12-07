@@ -114,7 +114,7 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 - What archives a session today becomes a status: all its PRs merged or closed → Done if any PR merged, else Cancelled; archiving by hand → Cancel. Junk or test sessions are Cancelled.
 - **Sandbox:** when a session goes Done or Cancelled, its sandbox stops at once and is deleted after today's 48-hour grace period (`SANDBOX_DELETE_GRACE_MS`). The status never changes because of this. `disableAutoArchive` becomes "keep the sandbox after Done".
 - **Reopen on the first message:** a finished session shows a thin bar above the composer ("Done · sending a message reopens it"); sending moves it back to In progress and wakes the sandbox (resumed within 48 hours, a fresh one from the branch after). No read-only state, no Reopen button.
-- **List:** no Active / Archived tabs. Open sessions load in full, as today; a collapsed **Finished** group (Done, Cancelled) is its own paginated query, newest first, loading more as you scroll. (`sessions.list` reads every non-archived session today, so without this it would grow without limit.)
+- **List:** no Active / Archived tabs. It shows work that has started (In progress, In review); To do lives on the Board only (decided 7 December 2026), and a To do item joins the List when it first runs. Open sessions load in full, as today; a collapsed **Finished** group (Done, Cancelled) is its own paginated query, newest first, loading more as you scroll. (`sessions.list` reads every non-archived session today, so without this it would grow without limit.)
 - **Board:** keeps its per-column infinite scroll; the Done and Cancelled columns show newest first. No time window.
 
 #### Kept as today
