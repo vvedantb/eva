@@ -1055,11 +1055,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
             }
             await ctx.runMutation(
               internal._projects.chatTaskCards.linkTaskToTurn,
-              {
-                projectId: caller.projectId,
-                taskId: target.targetId,
-                kind: "messaged",
-              },
+              { projectId: caller.projectId, taskId: target.targetId },
             );
             return toolJsonResult({
               ...entitySummary(target),
@@ -1107,11 +1103,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
         if (caller?.role === "coordinator") {
           await ctx.runMutation(
             internal._projects.chatTaskCards.linkTaskToTurn,
-            {
-              projectId: caller.projectId,
-              taskId: target.targetId,
-              kind: "messaged",
-            },
+            { projectId: caller.projectId, taskId: target.targetId },
           );
         }
 

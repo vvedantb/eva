@@ -8,8 +8,7 @@ import { MediaCard } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import * as WebBrowser from "expo-web-browser";
 import { View } from "react-native";
-import { projectChatTaskOutputs } from "@eva/shared/projectView";
-import { ProjectChatMessagedLine, ProjectChatTaskCard } from "@/projects/ProjectChatTaskCard";
+import { ProjectChatTaskCard } from "@/projects/ProjectChatTaskCard";
 import { copyText } from "@/ui/copyText";
 import { useScheme } from "@/ui/theme";
 import { EnvVarRequestCard, SessionProposalCard } from "./AgentRequestCards";
@@ -37,8 +36,7 @@ export type TurnOutput = {
     | { kind: "artifact"; artifact: { _id: Id<"artifacts">; name: string; description?: string } }
     | { kind: "report"; report: ChatFeedbackRow }
     | { kind: "doc"; doc: ChatDocCardDoc; repoId: Id<"githubRepos"> | undefined }
-    | { kind: "task"; taskId: Id<"agentTasks">; project: ChatProject }
-    | { kind: "messagedTasks"; taskIds: Id<"agentTasks">[]; project: ChatProject };
+    | { kind: "task"; taskId: Id<"agentTasks">; project: ChatProject };
 };
 
 /** A project's coordinator chat: what its task cards read (`ProjectChatTaskCard`). */
@@ -105,14 +103,11 @@ export function useChatCards(
     hasOlderHistory,
   );
   const taskOutputs: TurnOutput[] = project
-    ? projectChatTaskOutputs(taskCards ?? []).map((task) => ({
-        _id: task.key,
-        messageId: task.messageId,
-        createdAt: task.createdAt,
-        output:
-          task.kind === "card"
-            ? { kind: "task", taskId: task.taskId, project }
-            : { kind: "messagedTasks", taskIds: task.taskIds, project },
+    ? (taskCards ?? []).map((card) => ({
+        _id: card.key,
+        messageId: card.messageId,
+        createdAt: card.createdAt,
+        output: { kind: "task", taskId: card.taskId, project },
       }))
     : [];
   const outputs = placeChatUiPanels<TurnOutput>(
@@ -201,15 +196,6 @@ export function TurnOutputs({ outputs }: { outputs: readonly TurnOutput[] }) {
               <ProjectChatTaskCard
                 key={_id}
                 taskId={output.taskId}
-                projectId={output.project.projectId}
-                repoId={output.project.repoId}
-              />
-            );
-          case "messagedTasks":
-            return (
-              <ProjectChatMessagedLine
-                key={_id}
-                taskIds={output.taskIds}
                 projectId={output.project.projectId}
                 repoId={output.project.repoId}
               />

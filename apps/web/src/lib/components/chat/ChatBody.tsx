@@ -124,11 +124,9 @@ import {
 import { TypingBubble } from "@/lib/components/chat/TypingIndicator";
 import { useTypingPresence } from "@/lib/hooks/useTypingPresence";
 import {
-  ProjectChatMessagedLine,
   ProjectChatTaskCard,
   type ProjectChatTaskCards,
 } from "@/lib/components/projects/ProjectChatTaskCard";
-import { projectChatTaskOutputs } from "@eva/shared/projectView";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 
 import {
@@ -750,28 +748,19 @@ function ChatBodyInner({
     projectTaskCards ? { projectId: projectTaskCards.projectId } : "skip",
   );
   const taskCardOutputs = projectTaskCards
-    ? projectChatTaskOutputs(chatTaskCards ?? []).map((output) => ({
-        _id: output.key,
-        messageId: output.messageId,
-        createdAt: output.createdAt,
-        node:
-          output.kind === "card" ? (
-            <ProjectChatTaskCard
-              key={output.key}
-              taskId={output.taskId}
-              projectId={projectTaskCards.projectId}
-              repoId={projectTaskCards.repoId}
-              onOpenTask={projectTaskCards.onOpenTask}
-            />
-          ) : (
-            <ProjectChatMessagedLine
-              key={output.key}
-              taskIds={output.taskIds}
-              projectId={projectTaskCards.projectId}
-              repoId={projectTaskCards.repoId}
-              onOpenTask={projectTaskCards.onOpenTask}
-            />
-          ),
+    ? (chatTaskCards ?? []).map((card) => ({
+        _id: card.key,
+        messageId: card.messageId,
+        createdAt: card.createdAt,
+        node: (
+          <ProjectChatTaskCard
+            key={card.key}
+            taskId={card.taskId}
+            projectId={projectTaskCards.projectId}
+            repoId={projectTaskCards.repoId}
+            onOpenTask={projectTaskCards.onOpenTask}
+          />
+        ),
       }))
     : [];
   const chatFeedback = useQuery(

@@ -143,8 +143,7 @@ export function projectTools(
           );
           await ctx.runMutation(internal._projects.chatTaskCards.linkTaskToTurn, {
             projectId: caller.projectId,
-            taskId,
-            kind: "started",
+            taskId: taskId,
           });
           return toolJsonResult({ taskId, status: "retry_started" });
         }),
@@ -174,8 +173,7 @@ export function projectTools(
           });
           await ctx.runMutation(internal._projects.chatTaskCards.linkTaskToTurn, {
             projectId: caller.projectId,
-            taskId,
-            kind: "started",
+            taskId: taskId,
           });
           return toolJsonResult({ taskId, status: "started" });
         }),
@@ -226,7 +224,6 @@ export function projectTools(
           await ctx.runMutation(internal._projects.chatTaskCards.linkTaskToTurn, {
             projectId: caller.projectId,
             taskId: into,
-            kind: "messaged",
           });
           return toolJsonResult({
             taskId,
