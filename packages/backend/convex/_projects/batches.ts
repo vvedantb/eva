@@ -9,7 +9,6 @@ import {
 import { validateRepoGroupMembers } from "../_repoGroups/validate";
 import { createTodoTask } from "../_agentTasks/mutations";
 import { setTaskChatModel } from "../_agentTasks/taskChatSeed";
-import { coordinatorTurnMessageId } from "./chatTaskCards";
 
 const coordinatorTaskInput = v.object({
   title: v.optional(v.string()),
@@ -111,10 +110,8 @@ export async function createCoordinatorTasks(
     }
     taskIds.push(taskId);
   }
-  const messageId = await coordinatorTurnMessageId(ctx.db, projectId);
   const batchId = await ctx.db.insert("projectTaskBatches", {
     projectId,
-    ...(messageId ? { messageId } : {}),
     taskIds,
     createdAt: Date.now(),
   });

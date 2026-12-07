@@ -1653,8 +1653,9 @@ export const projectTaskReportFields = {
 };
 
 /**
- * Tasks the coordinator created in one tool call, for the task card in its
- * chat. `messageId` is the coordinator turn the call ran in.
+ * Tasks the coordinator created in one tool call; the scheduler wakes it when
+ * the batch finishes. `messageId` was the task card anchor: no longer
+ * written, cleared by `dataMigrations:clearTaskBatchMessageIds`, then dropped.
  */
 export const projectTaskBatchFields = {
   projectId: v.id("projects"),
@@ -1664,9 +1665,8 @@ export const projectTaskBatchFields = {
 };
 
 /**
- * An open task the coordinator acted on in one turn (started, gave work to,
- * retried), for the task card under that reply. Tasks it created come from
- * `projectTaskBatches`. `messageId` is the coordinator turn.
+ * The old coordinator chat task card anchors. No longer written or read;
+ * drained by `dataMigrations:drainProjectChatTaskLinks`, then dropped.
  */
 export const projectChatTaskLinkFields = {
   projectId: v.id("projects"),

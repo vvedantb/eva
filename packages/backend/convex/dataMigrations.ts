@@ -188,6 +188,33 @@ export const backfillTaskCloseTimes = dataMigrations.define({
 });
 
 /**
+ * The coordinator chat no longer shows task cards. Deletes their anchors.
+ * Run once after the deploy, then drop the table:
+ *
+ *   npx convex run dataMigrations:drainProjectChatTaskLinks --prod
+ */
+export const drainProjectChatTaskLinks = dataMigrations.define({
+  table: "projectChatTaskLinks",
+  migrateOne: async (ctx, link) => {
+    await ctx.db.delete(link._id);
+  },
+});
+
+/**
+ * Clears `projectTaskBatches.messageId`, the task card anchor. Run once
+ * after the deploy, then drop the field:
+ *
+ *   npx convex run dataMigrations:clearTaskBatchMessageIds --prod
+ */
+export const clearTaskBatchMessageIds = dataMigrations.define({
+  table: "projectTaskBatches",
+  migrateOne: async (_ctx, batch) => {
+    if (batch.messageId === undefined) return;
+    return { messageId: undefined };
+  },
+});
+
+/**
  * Drops `watch.passed` from PR watches: passing checks no longer wake the
  * agent. Safe to re-run. Run once after the deploy, then remove the field:
  *

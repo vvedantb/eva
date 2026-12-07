@@ -1,4 +1,3 @@
-import type { ProjectChatTaskCards } from "@/lib/components/projects/ProjectChatTaskCard";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
 import { sandboxChatEmptyState, sandboxComposerState } from "@eva/shared";
@@ -48,7 +47,6 @@ export interface SandboxChatPanelProps {
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
   onOpenAgentsTab?: () => void;
-  projectTaskCards?: ProjectChatTaskCards;
   onSandboxToggle?: (action: "start" | "stop") => void;
   isArchived?: boolean;
   headerLeft?: ReactNode;
@@ -97,7 +95,6 @@ export function SandboxChatPanel({
   onOpenFile,
   onViewDiff,
   onOpenAgentsTab,
-  projectTaskCards,
   onSandboxToggle,
   isArchived = false,
   headerLeft,
@@ -337,7 +334,6 @@ export function SandboxChatPanel({
         onViewDiff={onViewDiff}
         hasPendingContext={hasPendingReviewComments}
         onOpenAgentsTab={onOpenAgentsTab}
-        projectTaskCards={projectTaskCards}
         bubbleChat={bubbleChat}
         onOpenThread={replyThreads ? openThread : undefined}
         backgroundAgents={doc?.backgroundAgents}

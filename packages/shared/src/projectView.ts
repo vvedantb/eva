@@ -428,28 +428,20 @@ export function projectTaskStageLabel(stage: ProjectTaskStage): string {
 }
 
 /**
- * One task card under Eva's reply (`projects.listChatTaskCards`), for web and
- * phone: the task's number, title, view and its own stage in words, from the
- * project's task list (`agentTasks.listByProject`) so it stays live. Null for
- * a task not in the list (archived), locked to the reader, or with no number
- * to open it by.
+ * A project task's live status for its link hover card: its view (status
+ * icon) and its own stage in words, from the project's task list
+ * (`agentTasks.listByProject`). Null for a task not in the list (archived) or
+ * locked to the reader.
  */
-export function projectChatTaskCard<
-  Row extends ProjectTaskRow & { numId?: number; title: string },
->(
+export function projectTaskLinkStatus<Row extends ProjectTaskRow>(
   rows: readonly Row[],
   taskId: string,
   failedTaskIds: ReadonlySet<string>,
-): { numId: number; title: string; view: ProjectTaskView; stageLabel: string } | null {
+): { view: ProjectTaskView; stageLabel: string } | null {
   const row = rows.find((entry) => entry._id === taskId);
-  if (!row || row.locked === true || row.numId === undefined) return null;
+  if (!row || row.locked === true) return null;
   const view = projectTaskView(row, failedTaskIds.has(row._id));
-  return {
-    numId: row.numId,
-    title: row.title,
-    view,
-    stageLabel: projectTaskStageLabel(view.stage),
-  };
+  return { view, stageLabel: projectTaskStageLabel(view.stage) };
 }
 
 /** What `projectTaskFacts` reads of a project task (its `agentTasks` row). */

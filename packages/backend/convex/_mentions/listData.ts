@@ -30,6 +30,8 @@ const dataMentionItemValidator = v.object({
   numId: v.optional(v.number()),
   updatedAt: v.optional(v.number()),
   authorName: v.optional(v.string()),
+  projectId: v.optional(v.id("projects")),
+  prUrl: v.optional(v.string()),
 });
 
 type DataMentionItem = {
@@ -42,6 +44,8 @@ type DataMentionItem = {
   numId?: number;
   updatedAt?: number;
   authorName?: string;
+  projectId?: Id<"projects">;
+  prUrl?: string;
 };
 
 async function cardMeta(
@@ -259,6 +263,8 @@ export const getEntity = authQuery({
           badge: DATA_MENTION_BADGE.quickTask,
           ...(description ? { description: previewOneLine(description) } : {}),
           ...(visible.numId !== undefined ? { numId: visible.numId } : {}),
+          ...(visible.projectId !== undefined ? { projectId: visible.projectId } : {}),
+          ...(visible.prUrl !== undefined ? { prUrl: visible.prUrl } : {}),
           ...(await cardMeta(ctx.db, visible, visible.createdBy)),
         };
         return item;
