@@ -228,6 +228,8 @@ export interface ChatBodyProps {
   }) => Promise<void>;
   hideJumpRail?: boolean;
   bubbleChat?: BubbleChat;
+  /** A coordinator chat (`@eva/shared/instantSend`): no queue send and no Stop. */
+  sendsInstantly?: boolean;
   onOpenThread?: (messageId: string) => void;
 }
 
@@ -293,6 +295,7 @@ function ChatBodyInner({
   onForkTranscript,
   hideJumpRail = false,
   bubbleChat,
+  sendsInstantly = false,
   onOpenThread,
 }: ChatBodyProps) {
   const citations = usePendingCitations();
@@ -1105,6 +1108,7 @@ function ChatBodyInner({
                 modelPicker={modelPicker}
                 onSend={sendWithPendingContext}
                 onCancel={onCancel}
+                sendsInstantly={sendsInstantly}
                 preInputContent={
                   <>
                     <PendingCitationChips />

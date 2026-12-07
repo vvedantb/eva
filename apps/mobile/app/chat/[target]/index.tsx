@@ -2,6 +2,7 @@ import { api, findUsageLimitHold, getAIModelProvider, isHeldByUsageLimit, normal
 import { groupChatFeedback } from "@eva/shared/chatFeedback";
 import { findNewMessageIds, useChatReadState, useChatRecap } from "@eva/shared/chatReadState";
 import { findDayBoundaryIds } from "@eva/shared/dayLabel";
+import { sendsInstantly } from "@eva/shared/instantSend";
 import {
   buildPrecedingUserTurns,
   chatStreamingEntityId,
@@ -786,7 +787,7 @@ function ChatDock({
             />
           ) : null,
         )}
-        toolbar={working ? <PromptInputButton variant="destructive" icon={IconPlayerStop} label="Stop generating" onPress={onStop} /> : null}
+        toolbar={working && !sendsInstantly(chat.kind) ? <PromptInputButton variant="destructive" icon={IconPlayerStop} label="Stop generating" onPress={onStop} /> : null}
         footer={
           <ComposerFooter
             repoId={chat.repoId}
