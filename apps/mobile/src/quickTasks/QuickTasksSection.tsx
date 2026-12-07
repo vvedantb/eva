@@ -15,7 +15,7 @@ import {
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { usePerAppRows } from "@eva/shared/appFilter";
-import { quickTaskColumnSize, useQuickTaskColumns, type QuickTaskPageRow } from "@eva/shared/quickTaskColumns";
+import { quickTaskColumnSize, quickTaskCountLabel, useQuickTaskColumns, type QuickTaskPageRow } from "@eva/shared/quickTaskColumns";
 import type { PagedColumn } from "@eva/shared/pagedColumns";
 import { IconChecklist, IconPlayerPlay, IconPlus } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
@@ -28,7 +28,8 @@ import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { useEffect, useState } from "react";
-import { BackHandler, SectionList, Text, View } from "react-native";
+import { BackHandler, ScrollView, SectionList, Text, View } from "react-native";
+import { z } from "zod";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearImportSheet } from "@/quickTasks/LinearImportSheet";
 import { ActiveFiltersBar, QuickTaskToolbar } from "@/quickTasks/QuickTaskListOptions";
@@ -38,12 +39,26 @@ import { QuickTaskDraftRow, QuickTaskRow } from "@/quickTasks/QuickTaskRow";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { CardGap, FoldFooter, FoldHeader } from "@/ui/FoldHeader";
-import { persistedIdSet } from "@/storage/persistedStore";
+import { jsonParser, persistedIdSet, persistedStore } from "@/storage/persistedStore";
+import { OptionPill } from "@/quickTasks/OptionChips";
+import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { AppSection, appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
 const closedQuickTaskStatuses = persistedIdSet("quickTaskStatusesClosed");
+
+const BOARD_LAYOUTS = [
+  { value: "rows", label: "Rows" },
+  { value: "columns", label: "Columns" },
+] as const;
+type BoardLayout = (typeof BOARD_LAYOUTS)[number]["value"];
+const boardLayout = persistedStore<BoardLayout>(
+  "quickTaskBoardLayout",
+  "rows",
+  jsonParser(z.enum(["rows", "columns"])),
+);
+const boardStatus = persistedStore<string | null>("quickTaskBoardStatus", null, jsonParser(z.string().nullable()));
 
 type QuickTask = QuickTaskPageRow;
 type Project = FunctionReturnType<typeof api.projects.list>[number];
@@ -84,8 +99,10 @@ export function useQuickTaskRepo() {
  * pages on the server with the list's search, filters and sort (`useQuickTaskColumns`, as the web);
  * a section's "Load more", or scrolling to the list's end, loads its next page. "Select" in a row's menu starts the web select
  * mode with its bulk bar (`QuickTaskBulkBar`). No archived view, as the web
- * (#1637). The web kanban, drag between sections and "Import from Linear" are
- * not here.
+ * (#1637). Rows | Columns under the filters (saved on the device): Rows is
+ * every status as sections; Columns is the web kanban at phone width, one
+ * status at a time, picked from a chip row with counts. Drag between
+ * statuses is not here.
  */
 export function QuickTasksSection() {
   return (
@@ -170,11 +187,18 @@ function QuickTaskList({
   const liveDrafts = drafts ?? [];
   const shownDrafts = quickTaskTodoDrafts(liveDrafts, filters);
   const allTags = [...new Set([...TASK_TAGS, ...shown.flatMap((task) => task.tags ?? [])])].sort();
-  const sections = TASK_STATUSES.filter((status) => filters.statuses.includes(status)).map((status) => ({
-    status,
-    column: columns.column(status),
-    total: columns.count(status),
-  }));
+  const layout = boardLayout.useValue("all");
+  const pickedStatus = boardStatus.useValue("all");
+  const shownStatuses = TASK_STATUSES.filter((status) => filters.statuses.includes(status));
+  const columnStatus = shownStatuses.find((status) => status === pickedStatus) ?? shownStatuses[0];
+  const sections = shownStatuses
+    .filter((status) => layout === "rows" || status === columnStatus)
+    .map((status) => ({
+      status,
+      column: columns.column(status),
+      total: columns.count(status),
+    }));
+  const isOpen = (status: DisplayTaskStatus) => layout === "columns" || !closed.has(status);
   const hasAnyTasks =
     shown.length > 0 ||
     columns.total > 0 ||
@@ -224,6 +248,32 @@ function QuickTaskList({
       />
       {oneApp ? <LinearImportSheet open={importing} onOpenChange={setImporting} repoId={oneApp._id} /> : null}
       <ActiveFiltersBar filters={filters} onChange={changeFilters} users={users} />
+      <View className="gap-2 px-3 pb-2">
+        <SegmentedTabs
+          value={layout}
+          options={BOARD_LAYOUTS}
+          onChange={(next) => boardLayout.set("all", next)}
+        />
+        {layout === "columns" ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+            {shownStatuses.map((status) => {
+              const { icon: StatusIcon, text } = statusAppearance(status, scheme);
+              return (
+                <OptionPill
+                  key={status}
+                  icon={<StatusIcon size={14} color={text} />}
+                  label={`${TASK_STATUS_LABELS[status]} ${quickTaskCountLabel(
+                    quickTaskColumnSize(columns.count(status), columns.column(status).rows.length, 0),
+                  )}`}
+                  set={status === columnStatus}
+                  accessibilityLabel={TASK_STATUS_LABELS[status]}
+                  onPress={() => boardStatus.set("all", status)}
+                />
+              );
+            })}
+          </ScrollView>
+        ) : null}
+      </View>
       {tasks === undefined ? (
         <QuickTaskPlaceholders />
       ) : shown.length === 0 && shownDrafts.length === 0 ? (
@@ -245,7 +295,7 @@ function QuickTaskList({
         <SectionList
           {...LIST_WINDOW}
           sections={sections.map((section) => {
-            const open = !closed.has(section.status);
+            const open = isOpen(section.status);
             const drafts = section.status === "todo" ? shownDrafts.map((draft): ListItem => ({ kind: "draft", draft })) : [];
             const rows: ListItem[] = [...drafts, ...section.column.rows.map((task): ListItem => ({ kind: "task", task }))];
             return {
@@ -257,7 +307,7 @@ function QuickTaskList({
             };
           })}
           onEndReached={() => {
-            const last = sections.findLast((section) => !closed.has(section.status) && section.column.status === "canLoadMore");
+            const last = sections.findLast((section) => isOpen(section.status) && section.column.status === "canLoadMore");
             last?.column.loadMore();
           }}
           keyExtractor={(item) => (item.kind === "draft" ? item.draft._id : item.task._id)}

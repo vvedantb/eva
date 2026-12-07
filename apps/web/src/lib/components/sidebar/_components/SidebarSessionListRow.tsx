@@ -18,13 +18,11 @@ interface SidebarSessionListRowProps {
   onForkNavigate: (pathSegment: string) => void;
   onRenameRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
   onArchiveRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
-  inGroup?: boolean;
 }
 
 /**
- * One session in a global Sessions sidebar list. Shared by repo groups and
- * linked-session groups so both list a session the same way. Parallel chats
- * live only as tabs inside the session, never as sidebar rows.
+ * One session in a global Sessions sidebar list. Parallel chats live only as
+ * tabs inside the session, never as sidebar rows.
  */
 export function SidebarSessionListRow({
   session,
@@ -35,24 +33,9 @@ export function SidebarSessionListRow({
   onForkNavigate,
   onRenameRequest,
   onArchiveRequest,
-  inGroup = false,
 }: SidebarSessionListRowProps) {
   const unarchiveSession = useMutation(api.sessions.unarchive);
-  const removeFromGroup = useMutation(api.sessions.removeFromGroup);
   const isSessionOpen = sessionRowMatchesPath(repo, session, pathname);
-  const groupProps = inGroup
-    ? {
-        app: repo,
-        onRemoveFromGroup: async (s: SessionListItem) => {
-          try {
-            await removeFromGroup({ sessionId: s._id });
-            mutationSuccess("Removed from group", "session-group-remove");
-          } catch {
-            mutationError("Couldn't remove from group", "session-group-remove");
-          }
-        },
-      }
-    : {};
 
   if (listMode === "archived") {
     return (
@@ -62,7 +45,6 @@ export function SidebarSessionListRow({
         repo={repo}
         onNavigate={onNavigate}
         onForkNavigate={onForkNavigate}
-        {...groupProps}
         onUnarchive={async (s) => {
           try {
             await unarchiveSession({ id: s._id });
@@ -85,7 +67,6 @@ export function SidebarSessionListRow({
       onRenameRequest={(s) => onRenameRequest(s, repo)}
       onArchiveRequest={(s) => onArchiveRequest(s, repo)}
       onForkNavigate={onForkNavigate}
-      {...groupProps}
     />
   );
 }

@@ -1,5 +1,8 @@
 name: Release Chrome Extension
 
+# A push releases only when apps/chrome-extension changes, so a packages/shared-only
+# push skips it. Commit-message tags override that: [release: eva-extension],
+# [release: all] or [release: none] (none wins). Manual runs always release.
 on:
   push:
     branches: [main]
@@ -12,25 +15,70 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
+      - name: Decide
+        id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          COMMIT_MESSAGES: ${{ toJSON(github.event.commits.*.message) }}
+        run: |
+          if [ "$EVENT_NAME" != push ]; then echo decided=true >> "$GITHUB_OUTPUT"; echo release=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          messages="$(jq -r '.[]? // empty' <<<"${COMMIT_MESSAGES:-[]}" 2>/dev/null || true)"
+          [ -n "$messages" ] || messages="$COMMIT_MESSAGE"
+          requested="$(grep -oiE '\[release: *[a-z0-9, -]+\]' <<<"$messages" | tr 'A-Z' 'a-z' | sed -E 's/\[release: *//; s/\]//' | tr ', ' '\n\n' | sed '/^$/d' | sort -u | tr '\n' ' ' || true)"
+          case " $requested " in
+            *" none "*) echo "decided=true" >> "$GITHUB_OUTPUT"; echo "release=false" >> "$GITHUB_OUTPUT"; echo "Skip: [release: none]" ;;
+            *" all "*|*" eva-extension "*) echo "decided=true" >> "$GITHUB_OUTPUT"; echo "release=true" >> "$GITHUB_OUTPUT"; echo "Release: requested by tag" ;;
+            *) echo "decided=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
       - uses: actions/checkout@v4
+        if: steps.gate.outputs.release != 'false'
+        with:
+          fetch-depth: ${{ steps.gate.outputs.decided == 'true' && 1 || 0 }}
+
+      - name: Check extension paths
+        id: paths
+        if: steps.gate.outputs.decided != 'true'
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "release=true" >> "$GITHUB_OUTPUT"; echo "Release: no usable push base"; exit 0
+          fi
+          if git diff --quiet "$BEFORE" "$AFTER" -- apps/chrome-extension; then
+            echo "release=false" >> "$GITHUB_OUTPUT"; echo "Skip: only packages/shared changed (add [release: eva-extension] to release)"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set release flag
+        id: go
+        run: echo "release=${{ steps.gate.outputs.decided == 'true' && steps.gate.outputs.release || steps.paths.outputs.release }}" >> "$GITHUB_OUTPUT"
 
       - uses: pnpm/action-setup@v4
+        if: steps.go.outputs.release == 'true'
         with:
           version: 10
 
       - uses: actions/setup-node@v4
+        if: steps.go.outputs.release == 'true'
         with:
           node-version: 20
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+        if: steps.go.outputs.release == 'true'
 
       - name: Decode PEM key
+        if: steps.go.outputs.release == 'true'
         run: |
           mkdir -p apps/chrome-extension/keys
           echo "${{ secrets.EXTENSION_PEM_KEY_B64 }}" | base64 -d > apps/chrome-extension/keys/extension.pem
 
       - name: Release extension
+        if: steps.go.outputs.release == 'true'
         env:
           NEXT_PUBLIC_CONVEX_URL: ${{ secrets.NEXT_PUBLIC_CONVEX_URL }}
           EXTENSION_ADMIN_KEY: ${{ secrets.EXTENSION_ADMIN_KEY }}

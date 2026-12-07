@@ -1,6 +1,5 @@
 import { useLocation, useMatches } from "@tanstack/react-router";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
-import { useUser } from "@clerk/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
@@ -37,7 +36,6 @@ export function Sidebar({ children }: { children: ReactNode }) {
   const { pathname: pendingPathname } = useLocation();
   const pathname = useRenderedPathname();
   const railRoute = parseSidebarRepoRoute(pendingPathname);
-  const { user } = useUser();
   const {
     collapsed,
     setCollapsed,
@@ -133,7 +131,6 @@ export function Sidebar({ children }: { children: ReactNode }) {
             currentAppName={railRoute.appName}
             pathname={pendingPathname}
             onNavigate={closeMobileSidebar}
-            userName={user?.fullName || user?.firstName || "User"}
             showSearch={railRoute.isRepoRoute}
           />
           {showSidePanel ? (

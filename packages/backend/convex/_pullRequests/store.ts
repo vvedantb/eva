@@ -727,8 +727,12 @@ export async function resolvePrOwnerFromBranch(
     const mainBranch = session.branchName ?? buildSessionBranchName(session._id);
     const isMainBranch = args.branch === mainBranch;
     if (await repoMatches(db, session.repoId, repo)) {
+      const ownerTaskId = sessionOwnerTaskId(session);
       return {
-        owner: { kind: "session", sessionId: session._id },
+        owner:
+          ownerTaskId !== undefined
+            ? { kind: "task", taskId: ownerTaskId }
+            : { kind: "session", sessionId: session._id },
         repoId: session.repoId,
         isMainBranch,
       };

@@ -9,6 +9,7 @@ import {
 } from "@eva/backend";
 import { draftPrompt, TASK_TAGS, type Priority } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { IconCalendarClock } from "@tabler/icons-react-native";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared/gitDefaults";
 import { Attachment, Attachments } from "@vvedantb/native-ui/ai";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
@@ -27,7 +28,10 @@ import { useSimpleView } from "@/chat/ComposerFooter";
 import { useAttachments } from "@/chat/useAttachments";
 import { ModelChip } from "@/chat/ModelChip";
 import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
-import { OptionPillFrame, PriorityChip, ProjectChip, ReviewerChip, TagsChip } from "@/quickTasks/OptionChips";
+import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, ReviewerChip, TagsChip } from "@/quickTasks/OptionChips";
+import { ScheduleSheet } from "@/ui/ScheduleSheet";
+import { newTaskSubmitLabels } from "@eva/shared/newWork";
+import dayjs from "@eva/shared/dates";
 import { rememberRepo, RepoPicker, useLastRepoId } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
 import { MentionMenu } from "@/chat/MentionMenu";
@@ -109,10 +113,14 @@ function NewQuickTaskForm({
   const createQuickTask = useMutation(api.agentTasks.createQuickTask);
   const saveDraft = useMutation(api.agentTasks.saveDraft);
   const activateDraft = useMutation(api.agentTasks.activateDraft);
+  const scheduleExecution = useMutation(api.agentTasks.scheduleExecution);
   const drafts = useQuery(api.agentTasks.listDrafts, repoArgs);
   const navigation = useNavigation();
 
   const [priority, setPriority] = useState<Priority | undefined>(undefined);
+  const [scheduledAt, setScheduledAt] = useState<number | null>(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const submitLabels = newTaskSubmitLabels(scheduledAt);
   const [assignedTo, setAssignedTo] = useState<Id<"users"> | undefined>(undefined);
   const [tags, setTags] = useState<string[]>(initialDraft?.tags ?? []);
   const attachments = useAttachments();
@@ -180,6 +188,7 @@ function NewQuickTaskForm({
     setPickedTraits({});
     setPickedBranch(null);
     setActiveDraftId(null);
+    setScheduledAt(null);
     attachments.clear();
   };
 
@@ -204,8 +213,10 @@ function NewQuickTaskForm({
       run,
     };
     try {
+      let taskId = activeDraftId;
       if (activeDraftId) await activateDraft({ id: activeDraftId, ...fields });
-      else await createQuickTask({ repoId: repo._id, ...fields, projectId, priority });
+      else taskId = await createQuickTask({ repoId: repo._id, ...fields, projectId, priority });
+      if (taskId && scheduledAt !== null && !run) await scheduleExecution({ id: taskId, scheduledAt });
       leave();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't create task");
@@ -263,7 +274,22 @@ function NewQuickTaskForm({
             </OptionPillFrame>
             <TagsChip allTags={allTags} value={tags} onChange={setTags} />
             <ProjectChip projects={projects} value={projectId} onChange={setProjectId} />
+            <OptionPill
+              icon={<IconCalendarClock size={14} color={scheduledAt === null ? theme.mutedForeground : theme.foreground} />}
+              label={scheduledAt === null ? "Schedule" : dayjs(scheduledAt).format("MMM D, h:mm A")}
+              set={scheduledAt !== null}
+              accessibilityLabel={scheduledAt === null ? "Schedule the run" : "Change the scheduled run"}
+              onPress={() => setScheduleOpen(true)}
+            />
           </View>
+          <ScheduleSheet
+            open={scheduleOpen}
+            onOpenChange={setScheduleOpen}
+            title="Schedule the run"
+            scheduledAt={scheduledAt ?? undefined}
+            onSchedule={setScheduledAt}
+            onRemove={scheduledAt === null ? undefined : () => setScheduledAt(null)}
+          />
         </ScrollView>
         <View className="flex-row items-center gap-2 px-4 pt-2" style={{ paddingBottom: insets.bottom + 12 }}>
           <DraftsMenu
@@ -273,14 +299,16 @@ function NewQuickTaskForm({
               if (draftId === activeDraftId) resetForm();
             }}
           />
-          <View className="min-w-0 flex-1">
-            <Button variant="secondary" onPress={() => void submit(true)} disabled={!canSubmit} loading={saving === "run"}>
-              Save and Run
-            </Button>
-          </View>
+          {submitLabels.showRun ? (
+            <View className="min-w-0 flex-1">
+              <Button variant="secondary" onPress={() => void submit(true)} disabled={!canSubmit} loading={saving === "run"}>
+                Save and Run
+              </Button>
+            </View>
+          ) : null}
           <View className="min-w-0 flex-1">
             <Button onPress={() => void submit(false)} disabled={!canSubmit} loading={saving === "save"}>
-              Save
+              {submitLabels.save}
             </Button>
           </View>
         </View>

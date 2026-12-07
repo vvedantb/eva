@@ -177,7 +177,6 @@ export {
 } from "./prState";
 export {
   canSendSessionForReview,
-  sessionCountLabel,
   sessionForkBlockedReason,
   sessionMenuActions,
   type SessionMenuAction,
@@ -402,14 +401,12 @@ export {
   MIN_SESSION_PREVIEW_COUNT,
   SESSION_SORT_LABELS,
   SESSION_SORT_ORDERS,
-  linkedSessionGroups,
   perRepoQueryCache,
   sessionActivityAt,
   sessionListEntries,
   sortAppsForSidebar,
   sortSessionsForSidebar,
   type AppSortOrder,
-  type LinkedSessionGroup,
   type SessionListEntry,
   type SessionSortOrder,
 } from "./sessionList";

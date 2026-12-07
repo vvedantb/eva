@@ -133,7 +133,6 @@ async function queryPullRequest(ref: RepoRef, prNumber: number) {
 const FAILED_CONCLUSIONS = new Set([
   "FAILURE",
   "TIMED_OUT",
-  "CANCELLED",
   "ACTION_REQUIRED",
   "STARTUP_FAILURE",
 ]);
@@ -142,7 +141,8 @@ function toCheck(
   node: z.infer<typeof checkNodeSchema>,
 ): WatchedCheck | null {
   if ("name" in node) {
-    const done = node.status === "COMPLETED";
+    const done =
+      node.status === "COMPLETED" && node.conclusion !== "CANCELLED";
     const failed = done && FAILED_CONCLUSIONS.has(node.conclusion ?? "");
     return {
       name: node.name,

@@ -1,6 +1,6 @@
 import { UpdateChecker } from "@vvedantb/native-ui/primitives";
 import Constants from "expo-constants";
-import * as SecureStore from "expo-secure-store";
+import { secureStoreStorage } from "@vvedantb/native-ui/theme";
 
 const UNRELEASED_VERSION = "0.1.0";
 const RELEASES = {
@@ -8,7 +8,6 @@ const RELEASES = {
   downloadUrl: (version: string) =>
     `https://github.com/vvedantb/eva/releases/download/eva-apk-${version}/eva-${version}-android.apk`,
 };
-const DISMISSED = { getItem: SecureStore.getItemAsync, setItem: SecureStore.setItemAsync };
 
 /**
  * "Update available" once at start when a newer APK is out. The app is
@@ -26,7 +25,7 @@ export function UpdateDialog() {
       appName="Eva"
       currentVersion={version === UNRELEASED_VERSION ? null : version}
       vStore={RELEASES}
-      storage={DISMISSED}
+      storage={secureStoreStorage}
       storageKey="eva.updateDismissed"
       description={(update) => `Eva ${update.version} is ready. Install it to keep the app working with the latest Eva.`}
     />

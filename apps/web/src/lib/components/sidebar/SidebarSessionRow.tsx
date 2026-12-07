@@ -11,7 +11,7 @@ import {
 } from "@vvedantb/ui";
 import { useState } from "react";
 import { SidebarSessionItem } from "@/lib/components/sidebar/SidebarSessionItem";
-import type { RepoAppMarkRepo } from "@/lib/components/RepoLogo";
+import { useGroupIntoProjectDialog } from "@/lib/components/sidebar/GroupIntoProjectDialog";
 import type { SandboxStatus } from "@/lib/components/sandbox/sandboxStatusStyles";
 import {
   sessionHrefForRow,
@@ -63,8 +63,6 @@ interface SidebarSessionRowProps<T extends SessionItem> {
   onUnarchive?: (session: T) => Promise<void>;
   onForkNavigate?: (pathSegment: string) => void;
   onRenameRequest?: (session: T) => void;
-  app?: RepoAppMarkRepo;
-  onRemoveFromGroup?: (session: T) => void;
 }
 
 /**
@@ -81,8 +79,6 @@ export function SidebarSessionRow<T extends SessionItem>({
   onUnarchive,
   onForkNavigate,
   onRenameRequest,
-  app,
-  onRemoveFromGroup,
 }: SidebarSessionRowProps<T>) {
   const href = sessionHrefForRow(repo, session);
   const isArchivedList = onUnarchive !== undefined;
@@ -93,6 +89,7 @@ export function SidebarSessionRow<T extends SessionItem>({
   const { sendForReview } = useSendSessionForReview(session._id);
   const draftMarks = useQuery(api.drafts.listMarks, { repoId: session.repoId });
   const hasDraft = draftMarks?.sessionIds.includes(session._id) ?? false;
+  const groupDialog = useGroupIntoProjectDialog(session);
 
   return (
     <>
@@ -128,7 +125,6 @@ export function SidebarSessionRow<T extends SessionItem>({
                 linkedFrom={session.linkedFrom}
                 linkedRepoCount={session.linkedRepoCount}
                 forkedFromSessionId={session.forkedFromSessionId}
-                app={app}
               />
             </SharedLayoutNavSurface>
           </m.div>
@@ -164,17 +160,16 @@ export function SidebarSessionRow<T extends SessionItem>({
                 ? () => onUnarchive(session)
                 : undefined
             }
-            onRemoveFromGroup={
-              onRemoveFromGroup ? () => onRemoveFromGroup(session) : undefined
-            }
             onArchiveRequest={
               !isArchivedList && onArchiveRequest
                 ? () => onArchiveRequest(session)
                 : undefined
             }
+            onGroupIntoProject={isArchivedList ? undefined : groupDialog.open}
           />
         </ContextMenuContent>
       </ContextMenu>
+      {groupDialog.dialog}
       {canSendForReview ? (
         <SessionReviewModal
           sessionId={session._id}

@@ -35,7 +35,7 @@ Capture visual proof of what changed and leave the files on disk. Eva uploads wh
 4. Do not capture a random page. The capture must match the diff or the user's explicit request.
 
 ## Step 2 — Get the app up
-Eva auto-starts the dev server on port ${devPort} after every sandbox start. A cold compile takes 1-2 minutes, so retry \`curl -sf ${appUrl}\` for up to about two minutes before concluding it is down. NEVER start a second dev server — duplicates have caused out-of-memory crashes on this VM. Only if the port serves nothing after two minutes, start \`${devCommand}\` in the background and wait for ready.
+Eva does not start the dev server with the sandbox. Call eva MCP \`start_dev_server\` first (it does nothing if the server on port ${devPort} already runs). A cold compile takes 1-2 minutes, so retry \`curl -sf ${appUrl}\` for up to about two minutes before concluding it is down. NEVER start a second dev server — duplicates have caused out-of-memory crashes on this VM. Only if the port serves nothing after two minutes and the eva MCP is not available, start \`${devCommand}\` in the background and wait for ready.
 
 Check the page for backend errors before capturing. If you see Convex errors ("Could not find public function", "Server Error", missing query or mutation, connection refused), check \`/tmp/bg-*.log\` and \`pgrep -af convex\`, restart the repo background command, wait for the deploy, then reload.
 

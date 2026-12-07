@@ -11,7 +11,7 @@ import { DocsSection } from "@/docs/DocsSection";
 import { AutomationsSection } from "@/automations/AutomationsSection";
 import { ProjectsSection, useProjectRepo } from "@/projects/ProjectsSection";
 import { SettingsButton } from "@/ui/SettingsButton";
-import { TabScreen } from "@/ui/TabScreen";
+import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { useNewAutomation } from "@/automations/useNewAutomation";

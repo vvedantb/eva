@@ -1,6 +1,5 @@
-import { SonnerToaster } from "@vvedantb/ui";
 import { useEffect } from "react";
-import { useThemeMode } from "@/lib/hooks/useThemeMode";
+import { ThemedToaster } from "@/lib/components/ThemeModeProvider";
 import { undoLatestToast } from "@/lib/utils/undoToast";
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -11,13 +10,10 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * Global toast host. Reads the resolved app theme so sonner matches
- * light/dark, and pins toasts to the top-right corner. Ctrl/Cmd+Z runs the
+ * Global toast host, pinned to the top-right corner. Ctrl/Cmd+Z runs the
  * newest toast Undo.
  */
 export function AppToaster() {
-  const { resolvedTheme } = useThemeMode();
-
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.shiftKey || event.altKey) return;
@@ -28,5 +24,5 @@ export function AppToaster() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  return <SonnerToaster theme={resolvedTheme} position="top-right" />;
+  return <ThemedToaster position="top-right" />;
 }

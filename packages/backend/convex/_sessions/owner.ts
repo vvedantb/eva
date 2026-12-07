@@ -13,8 +13,10 @@ import { COORDINATOR_VCPUS } from "../_sandbox/provider";
  *   project      the hidden session of a project's coordinator chat
  *
  * The id lives inside its kind, so "task session without a task" cannot be
- * written. The owner is set at insert and never changes: there is no
- * transition to guard.
+ * written. The owner is set at insert. It changes once at most: "Add to
+ * project" (`_sessions/addToProject.ts`) turns a standalone session into a
+ * project task's session. Readers compute from the current owner, never from
+ * a copy taken at insert.
  */
 export const sessionOwnerValidator = v.union(
   v.object({ kind: v.literal("standalone") }),

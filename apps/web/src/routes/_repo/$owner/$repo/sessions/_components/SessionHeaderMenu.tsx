@@ -26,6 +26,7 @@ import {
 } from "@/lib/components/sidebar/SessionDialogs";
 import { useArchiveSession } from "@/lib/components/sidebar/useArchiveSession";
 import { useRecapChat } from "@/lib/components/chat/useRecapChat";
+import { useGroupIntoProjectDialog } from "@/lib/components/sidebar/GroupIntoProjectDialog";
 
 interface SessionHeaderMenuProps {
   session: Doc<"sessions">;
@@ -62,6 +63,7 @@ export function SessionHeaderMenu({
     useState<SessionArchiveTarget | null>(null);
   const isArchived = session.archive !== undefined;
   const pathSegment = entityPathSegment(session);
+  const groupDialog = useGroupIntoProjectDialog(session);
 
   return (
     <>
@@ -92,6 +94,7 @@ export function SessionHeaderMenu({
               });
             }}
             onSendForReview={onOpenReviewModal}
+            onGroupIntoProject={isArchived ? undefined : groupDialog.open}
             onArchiveRequest={
               isArchived || pathSegment === null
                 ? undefined
@@ -123,6 +126,7 @@ export function SessionHeaderMenu({
           />
         </DropdownMenuContent>
       </DropdownMenu>
+      {groupDialog.dialog}
       <SessionDialogs
         pathname={pathname}
         renameTarget={renameTarget}

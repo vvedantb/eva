@@ -1,6 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { filterSessionsStartedBy, perRepoQueryCache, sessionListEntries } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { SESSIONS_RAIL_VIEW_LABELS } from "@eva/shared/sessionsRailView";
 import { IconPlus, IconSearch, IconTerminal2 } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { PageHeader } from "@vvedantb/native-ui/layout";
@@ -37,7 +38,7 @@ import { SessionListOptionsButton, useSessionListSettings } from "@/sessions/Ses
 import { SESSION_ACTION_ITEMS, useSessionActions } from "@/sessions/useSessionActions";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { SettingsButton } from "@/ui/SettingsButton";
-import { TabScreen } from "@/ui/TabScreen";
+import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { LIST_WINDOW } from "@/ui/listWindow";
@@ -46,13 +47,13 @@ type SessionTab = "active" | "archived";
 type Section = "sessions" | "quick-tasks";
 
 const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
-  { id: "sessions", label: "Sessions" },
-  { id: "quick-tasks", label: "Quick Tasks" },
+  { id: "sessions", label: SESSIONS_RAIL_VIEW_LABELS.list },
+  { id: "quick-tasks", label: SESSIONS_RAIL_VIEW_LABELS.board },
 ];
 
 /**
- * The Sessions tab holds the web's places to work on a repo: Sessions and
- * Quick Tasks (Reviews has its own tab), switched by pills under the title
+ * The Sessions tab is the web Sessions rail: List (sessions across apps) and
+ * Board (quick tasks by status; Reviews has its own tab), switched by pills under the title
  * (`?section=`, so a link or back press keeps it), or by a sideways swipe on
  * the content (`Pager`): the content follows the finger and the pill
  * indicator moves with it. A swipe that starts on a session row and goes
@@ -80,7 +81,7 @@ export default function SessionsScreen() {
   return (
     <TabScreen>
       <PageHeader
-        title={section.label}
+        title="Sessions"
         action={
           <View className="flex-row items-center gap-2">
             <HeaderIconButton label="Search" onPress={() => router.push("/search")}>
@@ -210,19 +211,8 @@ function SessionsSection() {
                 live={tab === "active" ? section.rows.filter((row) => row.session.status === "active").length : 0}
                 onToggle={() => toggleOpen(section.key)}
                 onNew={
-                  tab === "active" && entry.kind === "repo"
+                  tab === "active"
                     ? () => router.push({ pathname: "/session/new", params: { repo: entry.repo._id } })
-                    : undefined
-                }
-                onLongPress={
-                  entry.kind === "group"
-                    ? () =>
-                        sessionActions.openGroupSheet({
-                          sessionId: entry.group.members[0].session._id,
-                          name: entry.group.name,
-                          label: entry.group.label,
-                                    archivable: tab === "active",
-                        })
                     : undefined
                 }
               />

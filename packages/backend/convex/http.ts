@@ -1,5 +1,6 @@
 import { httpRouter } from "convex/server";
 import {
+  extractBearerToken,
   registerMcpRoutes,
   sha256Hex,
   timingSafeEqual,
@@ -245,15 +246,6 @@ http.route({
   }),
 });
 
-function extractBearerSecret(request: Request): string | null {
-  const auth = request.headers.get("Authorization");
-  if (!auth) return null;
-  const prefix = "Bearer ";
-  if (!auth.startsWith(prefix)) return null;
-  const secret = auth.slice(prefix.length).trim();
-  return secret.length > 0 ? secret : null;
-}
-
 const gitCredentialsBodySchema = z.object({ path: z.string().optional() });
 
 function parseGitCredentialsPath(body: unknown): string | undefined {
@@ -265,7 +257,7 @@ http.route({
   path: "/api/git-credentials",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const secret = extractBearerSecret(request);
+    const secret = extractBearerToken(request.headers.get("Authorization"));
     if (!secret) {
       return new Response("Unauthorized", { status: 401 });
     }
@@ -513,8 +505,7 @@ http.route({
     if (body.length > MAX_ALERT_BODY_BYTES) {
       return new Response("Alert body too large", { status: 413 });
     }
-    const auth = request.headers.get("Authorization") ?? "";
-    const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+    const token = extractBearerToken(request.headers.get("Authorization")) ?? "";
 
     const parsed = parseAxiomAlert(body);
     if (parsed.kind === "invalid") {

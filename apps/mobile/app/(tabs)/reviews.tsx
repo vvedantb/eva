@@ -6,7 +6,7 @@ import { useRouter } from "expo-router";
 import { View } from "react-native";
 import { ReviewsSection } from "@/reviews/ReviewsSection";
 import { SettingsButton } from "@/ui/SettingsButton";
-import { TabScreen } from "@/ui/TabScreen";
+import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { useScheme } from "@/ui/theme";
 
 /**

@@ -1,6 +1,6 @@
 "use node";
 
-import { ConvexError, v, type Infer } from "convex/values";
+import { ConvexError, v, type Infer, type ObjectType } from "convex/values";
 import { quote } from "shell-quote";
 import { DESKTOP_PORT, EDITOR_PORT, previewProxyPort } from "@eva/shared";
 import { redactSecrets } from "@eva/shared/redactSecrets";
@@ -125,6 +125,7 @@ import {
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
 import { createHash, createHmac } from "node:crypto";
 import { chatSystemPrompt } from "../_sessions/prompts";
+import { chatDaemonPrewarmArgsFields } from "../_sessions/daemonPrewarmArgs";
 import { previewActivityHmacMessage } from "./callbackAuth";
 import { resolvePublicConvexSiteUrl } from "../_env/publicConvexUrls";
 import { tryGetEvaBaseUrl } from "../_env/webAppUrl";
@@ -1794,51 +1795,47 @@ export const killEntityDaemon = internalAction({
  * but each runs its own agent process, keyed by the chat id.
  */
 export const prewarmSessionDaemon = internalAction({
-  args: {
-    sandboxId: v.string(),
-    chatId: v.id("sessionChats"),
-    repoId: v.id("githubRepos"),
-    userId: v.id("users"),
-    model: v.optional(v.string()),
-    reasoningLevel: v.optional(reasoningLevelValidator),
-    thinkingEnabled: v.optional(v.boolean()),
-    use1mContext: v.optional(v.boolean()),
-    fastMode: v.optional(v.boolean()),
-    allowedTools: v.optional(v.string()),
-    providerAccountId: v.optional(v.id("userProviderAccounts")),
-    credentialOwnerUserId: v.optional(v.id("users")),
-    sessionPersistenceId: v.optional(sessionPersistenceIdValidator),
-  },
+  args: chatDaemonPrewarmArgsFields,
   returns: v.object({ prewarmed: v.boolean() }),
   handler: async (ctx, args): Promise<{ prewarmed: boolean }> => {
-    const context = await ctx.runQuery(internal.sessionChats.getInternal, {
-      chatId: args.chatId,
-    });
-    const skipPrewarm =
-      context === null ||
-      isSandboxClosingStatus(context.session.status);
-    return runPrewarmEntityDaemon(ctx, {
-      sandboxId: args.sandboxId,
-      repoId: args.repoId,
-      userId: args.userId,
-      entityId: String(args.chatId),
-      entityIdField: "chatId",
-      completionMutation: "sessionWorkflow:handleCompletion",
-      ...SESSION_DAEMON_MUTATIONS,
-      model: args.model,
-      reasoningLevel: args.reasoningLevel,
-      thinkingEnabled: args.thinkingEnabled,
-      use1mContext: args.use1mContext,
-      fastMode: args.fastMode,
-      allowedTools: args.allowedTools,
-      providerAccountId: args.providerAccountId,
-      credentialOwnerUserId: args.credentialOwnerUserId,
-      sessionPersistenceId: args.sessionPersistenceId,
-      skipPrewarm,
-      entityTable: "sessionChats",
-    });
+    console.log(
+      `[sandbox][execution] prewarmSessionDaemon entered chatId=${args.chatId}`,
+    );
+    return prewarmSessionChatDaemon(ctx, args);
   },
 });
+
+/** Boots a session chat's daemon; run in-process by the resume action, or scheduled. */
+export async function prewarmSessionChatDaemon(
+  ctx: ActionCtx,
+  args: ObjectType<typeof chatDaemonPrewarmArgsFields>,
+): Promise<{ prewarmed: boolean }> {
+  const context = await ctx.runQuery(internal.sessionChats.getInternal, {
+    chatId: args.chatId,
+  });
+  const skipPrewarm =
+    context === null || isSandboxClosingStatus(context.session.status);
+  return runPrewarmEntityDaemon(ctx, {
+    sandboxId: args.sandboxId,
+    repoId: args.repoId,
+    userId: args.userId,
+    entityId: String(args.chatId),
+    entityIdField: "chatId",
+    completionMutation: "sessionWorkflow:handleCompletion",
+    ...SESSION_DAEMON_MUTATIONS,
+    model: args.model,
+    reasoningLevel: args.reasoningLevel,
+    thinkingEnabled: args.thinkingEnabled,
+    use1mContext: args.use1mContext,
+    fastMode: args.fastMode,
+    allowedTools: args.allowedTools,
+    providerAccountId: args.providerAccountId,
+    credentialOwnerUserId: args.credentialOwnerUserId,
+    sessionPersistenceId: args.sessionPersistenceId,
+    skipPrewarm,
+    entityTable: "sessionChats",
+  });
+}
 
 const launchArgs = {
   sandboxId: v.string(),

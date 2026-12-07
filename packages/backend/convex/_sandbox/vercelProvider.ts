@@ -286,6 +286,7 @@ class VercelDesktop implements SandboxDesktop {
 }
 
 async function rewireDriveCacheOnResume(sandbox: Sandbox): Promise<void> {
+  const startedAt = Date.now();
   try {
     const finished = await sandbox.runCommand({
       cmd: "bash",
@@ -293,7 +294,7 @@ async function rewireDriveCacheOnResume(sandbox: Sandbox): Promise<void> {
       timeoutMs: 60_000,
     });
     console.log(
-      `[vercel] drive cache re-wired after resume sandbox=${sandbox.name} exit=${finished.exitCode}`,
+      `[vercel] drive cache re-wired after resume sandbox=${sandbox.name} exit=${finished.exitCode} hookMs=${Date.now() - startedAt}`,
     );
   } catch (e) {
     console.warn(
@@ -619,6 +620,7 @@ class VercelSandboxHandle implements SandboxHandle {
     opts?: { resumeAfterStop?: boolean },
   ): Promise<void> {
     const resumeAfterStop = opts?.resumeAfterStop === true;
+    const startedAt = Date.now();
     await this.refresh();
     let observed: SandboxState = this.state;
     if (observed === "running") return;
@@ -667,6 +669,7 @@ class VercelSandboxHandle implements SandboxHandle {
         await this.refresh();
         continue;
       }
+      const resumeCallStartedAt = Date.now();
       try {
         this.sandbox = withoutLazyResume(
           await Sandbox.get({
@@ -677,6 +680,9 @@ class VercelSandboxHandle implements SandboxHandle {
           }),
         );
         observed = this.state;
+        console.log(
+          `[vercel] resume timing sandbox=${this.sandbox.name} state=${observed} preMs=${resumeCallStartedAt - startedAt} resumeCallMs=${Date.now() - resumeCallStartedAt} totalMs=${Date.now() - startedAt}`,
+        );
         if (observed === "running") return;
       } catch (e) {
         lastError = errorMessage(e);

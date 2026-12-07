@@ -5,19 +5,15 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { CenteredSpinner, useRequestConfirm, TabsTransition } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
-import { LinkedSessionGroupSection } from "@/lib/components/sidebar/_components/LinkedSessionGroupSection";
 import { ListModeTabs } from "@/lib/components/ListModeTabs";
+import { SessionsRailViewTabs } from "@/lib/components/sidebar/_components/SessionsRailViewTabs";
 import type { SessionListMode } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
 import {
   filterSessionsStartedBy,
-  LINKED_SESSION_GROUPS_OPEN_KEY,
   SESSIONS_APP_GROUPS_OPEN_KEY,
 } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
-import {
-  useSidebarAppGroupOpen,
-  useStoredGroupOpen,
-} from "@/lib/components/sidebar/useSidebarAppGroupOpen";
+import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
 import { entityPathSegment } from "@/lib/numId";
 import { useArchiveSession } from "@/lib/components/sidebar/useArchiveSession";
 import {
@@ -68,10 +64,6 @@ export function GlobalSessionsSidebar({
     sectionSegment: "/sessions",
     repos,
   });
-  const linkedGroupOpen = useStoredGroupOpen(
-    LINKED_SESSION_GROUPS_OPEN_KEY,
-    true,
-  );
   const [sessionToRename, setSessionToRename] =
     useState<SessionRenameTarget | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -125,7 +117,8 @@ export function GlobalSessionsSidebar({
   return (
     <>
       <div className="flex-1 px-0 pb-1">
-        <div className="flex w-full items-center pb-2 pt-1">
+        <div className="flex w-full flex-col gap-2 pb-2 pt-1">
+          <SessionsRailViewTabs pathname={pathname} onNavigate={onNavigate} />
           <ListModeTabs mode={listMode} onChange={setListMode} />
         </div>
         <div>
@@ -146,42 +139,24 @@ export function GlobalSessionsSidebar({
               </div>
             ) : (
               <div className="space-y-2">
-                {orderedEntries.map((entry) =>
-                  entry.kind === "group" ? (
-                    <LinkedSessionGroupSection
-                      key={entry._id}
-                      group={entry.group}
-                      open={linkedGroupOpen.storedOpen(entry._id) ?? true}
-                      onOpenChange={(open) => {
-                        linkedGroupOpen.setGroupOpen(entry._id, open);
-                      }}
-                      pathname={pathname}
-                      listMode={listMode}
-                      onNavigate={onNavigate}
-                      sessionSortOrder={settings.sessionSortOrder}
-                      sessionPreviewCount={settings.sessionPreviewCount}
-                      onRenameRequest={onRenameRequest}
-                      onArchiveRequest={onArchiveRequest}
-                    />
-                  ) : (
-                    <GlobalSessionGroup
-                      key={entry._id}
-                      repo={entry.repo}
-                      pathname={pathname}
-                      sessions={entry.sessions}
-                      open={isGroupOpen(entry.repo)}
-                      onOpenChange={(open) => {
-                        setGroupOpen(entry.repo._id, open);
-                      }}
-                      onNavigate={onNavigate}
-                      sessionSortOrder={settings.sessionSortOrder}
-                      sessionPreviewCount={settings.sessionPreviewCount}
-                      listMode={listMode}
-                      onRenameRequest={onRenameRequest}
-                      onArchiveRequest={onArchiveRequest}
-                    />
-                  ),
-                )}
+                {orderedEntries.map((entry) => (
+                  <GlobalSessionGroup
+                    key={entry._id}
+                    repo={entry.repo}
+                    pathname={pathname}
+                    sessions={entry.sessions}
+                    open={isGroupOpen(entry.repo)}
+                    onOpenChange={(open) => {
+                      setGroupOpen(entry.repo._id, open);
+                    }}
+                    onNavigate={onNavigate}
+                    sessionSortOrder={settings.sessionSortOrder}
+                    sessionPreviewCount={settings.sessionPreviewCount}
+                    listMode={listMode}
+                    onRenameRequest={onRenameRequest}
+                    onArchiveRequest={onArchiveRequest}
+                  />
+                ))}
               </div>
             )}
           </TabsTransition>

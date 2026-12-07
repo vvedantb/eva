@@ -1,3 +1,4 @@
+import { errorMessage } from "@vvedantb/server";
 import { LIST_LIMIT, READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import {
@@ -170,7 +171,7 @@ async function resumeWithAnswer(
     });
   } catch (error) {
     console.error(
-      `[project-reports] task=${task._id} did not resume: ${error instanceof Error ? error.message : String(error)}`,
+      `[project-reports] task=${task._id} did not resume: ${errorMessage(error)}`,
     );
   }
 }

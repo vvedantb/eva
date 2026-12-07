@@ -27,11 +27,17 @@ import {
   IconGitBranch,
   IconGitFork,
   IconLink,
-  IconLinkOff,
+  IconFolder,
+  IconFolderPlus,
+  IconFolders,
   IconPencil,
   IconSparkles,
 } from "@tabler/icons-react";
-import { useAction } from "convex/react";
+import { useAction, useMutation } from "convex/react";
+import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useNavigate } from "@tanstack/react-router";
+import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
+import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
 import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { withMutationToast } from "@/lib/utils/mutationToast";
@@ -70,8 +76,8 @@ interface SessionMenuItemsProps {
   onSendForReview?: () => void;
   onArchiveRequest?: () => void;
   onUnarchive?: () => Promise<void>;
-  onRemoveFromGroup?: () => void;
   onRecapRequest?: () => void;
+  onGroupIntoProject?: () => void;
 }
 
 /**
@@ -91,8 +97,8 @@ export function SessionMenuItems({
   onSendForReview,
   onArchiveRequest,
   onUnarchive,
-  onRemoveFromGroup,
   onRecapRequest,
+  onGroupIntoProject,
 }: SessionMenuItemsProps) {
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
   const Separator =
@@ -245,12 +251,25 @@ export function SessionMenuItems({
           <ConfirmSkipHint />
         </Item>
       ) : null}
-      {onRemoveFromGroup ? (
+      {onGroupIntoProject ? (
         <>
           <Separator />
-          <Item onSelect={onRemoveFromGroup}>
-            <IconLinkOff size={iconSize} />
-            Remove from group
+          <Sub>
+            <SubTrigger>
+              <IconFolderPlus size={iconSize} />
+              Add to project
+            </SubTrigger>
+            <SubContent>
+              <AddToProjectItems
+                Item={Item}
+                iconSize={iconSize}
+                sessionId={session._id}
+              />
+            </SubContent>
+          </Sub>
+          <Item onSelect={onGroupIntoProject}>
+            <IconFolders size={iconSize} />
+            Group into project
           </Item>
         </>
       ) : null}
@@ -281,6 +300,61 @@ export function SessionMenuItems({
           </Item>
         </>
       ) : null}
+    </>
+  );
+}
+
+function AddToProjectItems({
+  Item,
+  iconSize,
+  sessionId,
+}: {
+  Item: typeof ContextMenuItem | typeof DropdownMenuItem;
+  iconSize: number;
+  sessionId: Id<"sessions">;
+}) {
+  const projects = useQuery(api.sessions.moveTargets, { sessionId })?.projects;
+  const addToProject = useMutation(api.sessions.addToProject);
+  const navigate = useNavigate();
+  if (projects === undefined) {
+    return <Item disabled>Loading projects…</Item>;
+  }
+  if (projects.length === 0) {
+    return <Item disabled>No projects</Item>;
+  }
+  return (
+    <>
+      {projects.map((project) => (
+        <Item
+          key={project._id}
+          onSelect={() => {
+            const toastId = "session-add-to-project";
+            toast.loading("Adding to project…", { id: toastId });
+            addToProject({ sessionId, projectId: project._id }).then(
+              ({ href }) => {
+                toast.success(`Added to ${project.title}`, { id: toastId });
+                if (href && isInternalAppHref(href)) {
+                  void navigate(hrefToNavigateOptions(href));
+                }
+              },
+              (error) => {
+                toast.error(
+                  convexErrorMessage(error, "Couldn't add the session"),
+                  { id: toastId },
+                );
+              },
+            );
+          }}
+        >
+          <IconFolder size={iconSize} />
+          {project.title}
+          {project.sameRepo ? null : (
+            <span className="ml-auto pl-3 text-xs text-muted-foreground">
+              {project.repoLabel}
+            </span>
+          )}
+        </Item>
+      ))}
     </>
   );
 }

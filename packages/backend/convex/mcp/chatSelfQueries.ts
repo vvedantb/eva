@@ -139,7 +139,7 @@ function linkedRepoRow(
 
 /**
  * Everything `get_chat_context`, `get_dev_server_logs` and
- * `restart_dev_server` need about one chat beyond what `resolveEntityTarget`
+ * `start_dev_server` need about one chat beyond what `resolveEntityTarget`
  * returns. The entity's own dev port/command win over the repo defaults, the
  * same precedence the Preview pane uses.
  */

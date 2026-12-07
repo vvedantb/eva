@@ -68,6 +68,7 @@ export function TaskSandboxPanel({
   miniPlayer,
 }: TaskSandboxPanelProps) {
   const chatBinding = useTaskChatBinding(taskId);
+  const tabBarValue = activeTab === "prd" ? "preview" : activeTab;
   const rail = useSandboxRail({
     owner,
     sandboxId,
@@ -76,6 +77,8 @@ export function TaskSandboxPanel({
     devPort,
     devCommand,
     binding: chatBinding,
+    activeTab: tabBarValue,
+    collapsed,
   });
 
   const artifactSource = { kind: "task" as const, taskId };
@@ -93,8 +96,6 @@ export function TaskSandboxPanel({
     onTabChange("preview");
   }, [activeTab, onTabChange]);
   /* eslint-enable no-effect/no-event-handler */
-
-  const tabBarValue = activeTab === "prd" ? "preview" : activeTab;
 
   const handleTabChange = (tab: string) => {
     if (!isSessionSandboxTab(tab) || tab === "prd") return;
