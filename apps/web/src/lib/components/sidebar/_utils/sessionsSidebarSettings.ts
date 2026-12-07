@@ -1,4 +1,6 @@
 import {
+  isSessionListGrouping,
+  type SessionListGrouping,
   APP_SORT_ORDERS,
   clampSessionPreviewCount,
   DEFAULT_SESSION_PREVIEW_COUNT,
@@ -49,6 +51,7 @@ export interface SessionsSidebarSettings {
   sessionPreviewCount: number;
   layout: SessionLayout;
   onlyMine: boolean;
+  grouping: SessionListGrouping;
 }
 
 export const DEFAULT_SESSIONS_SIDEBAR_SETTINGS: SessionsSidebarSettings = {
@@ -57,6 +60,7 @@ export const DEFAULT_SESSIONS_SIDEBAR_SETTINGS: SessionsSidebarSettings = {
   sessionPreviewCount: DEFAULT_SESSION_PREVIEW_COUNT,
   layout: "list",
   onlyMine: false,
+  grouping: "app",
 };
 
 export function isAppSortOrder(value: string): value is AppSortOrder {
@@ -107,5 +111,9 @@ export function parseSessionsSidebarSettings(
         ? raw.layout
         : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.layout,
     onlyMine: raw.onlyMine === true,
+    grouping:
+      typeof raw.grouping === "string" && isSessionListGrouping(raw.grouping)
+        ? raw.grouping
+        : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.grouping,
   };
 }

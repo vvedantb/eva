@@ -5,6 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { CenteredSpinner, useRequestConfirm, TabsTransition } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
+import { GlobalSessionStatusGroups } from "@/lib/components/sidebar/_components/GlobalSessionStatusGroups";
 import { ListModeTabs } from "@/lib/components/ListModeTabs";
 import { RailViewTabs } from "@/lib/components/sidebar/_components/RailViewTabs";
 import type { SessionListMode } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
@@ -48,7 +49,8 @@ function listedSessions(
 
 /**
  * Cross-repo Sessions list for the rail entry point: every accessible app as a
- * collapsible group, with Active / Archived list modes.
+ * collapsible group, with Active / Archived list modes. Grouped by status
+ * (options menu), the active list is one group per status instead.
  */
 export function GlobalSessionsSidebar({
   pathname,
@@ -140,6 +142,21 @@ export function GlobalSessionsSidebar({
                 <p className="mt-1 text-xs text-muted-foreground">
                   Connect a codebase from Home.
                 </p>
+              </div>
+            ) : settings.grouping === "status" && listMode === "active" ? (
+              <div className="space-y-2">
+                <GlobalSessionStatusGroups
+                  entries={orderedEntries.map((entry) => ({
+                    repo: entry.repo,
+                    sessions: entry.sessions ?? [],
+                  }))}
+                  pathname={pathname}
+                  onNavigate={onNavigate}
+                  sessionSortOrder={settings.sessionSortOrder}
+                  sessionPreviewCount={settings.sessionPreviewCount}
+                  onRenameRequest={onRenameRequest}
+                  onArchiveRequest={onArchiveRequest}
+                />
               </div>
             ) : (
               <div className="space-y-2">

@@ -79,8 +79,8 @@ const isTimeRange = (v: string): v is QuickTaskTimeRange =>
   QUICK_TASK_TIME_RANGES.some((range) => range === v);
 
 interface QuickTasksToolbarProps {
-  view: QuickTaskView;
-  onViewChange: (v: QuickTaskView) => void;
+  view?: QuickTaskView;
+  onViewChange?: (v: QuickTaskView) => void;
   searchQuery: string;
   onSearchChange: (v: string | null) => void;
   hasQuickTasks: boolean;
@@ -172,7 +172,7 @@ export function QuickTasksToolbar({
         visible={hasQuickTasks}
         variant="large"
       />
-      {hasQuickTasks && (
+      {hasQuickTasks && view !== undefined && onViewChange !== undefined && (
         <Tabs
           value={view}
           onValueChange={(value) => {
