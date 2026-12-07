@@ -1,4 +1,5 @@
 import type { NeedsYouReason } from "./projectStatus";
+import type { TaskReviewState } from "./taskReview";
 import { ownerLabel } from "./chatSourceLabel";
 
 /** The Needs you groups, in their on-screen order. */
@@ -40,19 +41,37 @@ const QUICK_TASK_REVIEW_STATUSES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * A quick task's Inbox group: its open (not draft) PR waits for review, or
- * its last run failed and nothing restarts it.
+ * A quick task's Inbox group for its maker: changes were requested on it, its
+ * open (not draft) PR waits for review (not while a named reviewer has it),
+ * or its last run failed and nothing restarts it.
  */
 export function needsYouGroupForQuickTask(task: {
   status: string;
   prState?: string;
   lastRunFailed: boolean;
+  review?: { state: TaskReviewState };
 }): NeedsYouGroup | undefined {
-  if (task.prState === "open" && QUICK_TASK_REVIEW_STATUSES.has(task.status)) {
+  const inReviewStatus = QUICK_TASK_REVIEW_STATUSES.has(task.status);
+  if (task.review?.state === "requested" && inReviewStatus) return undefined;
+  if (task.review?.state === "changes_requested" && task.status === "in_progress") {
+    return "review";
+  }
+  if (task.review?.state === "approved" && inReviewStatus) return "review";
+  if (task.prState === "open" && inReviewStatus) {
     return "review";
   }
   if (task.status === "todo" && task.lastRunFailed) return "failed";
   return undefined;
+}
+
+/** A quick task's Inbox group for its named reviewer: the review asked of them. */
+export function needsYouGroupForQuickTaskReviewer(task: {
+  status: string;
+  review?: { state: TaskReviewState };
+}): NeedsYouGroup | undefined {
+  return task.review?.state === "requested" && QUICK_TASK_REVIEW_STATUSES.has(task.status)
+    ? "review"
+    : undefined;
 }
 
 /** A standalone session's Inbox group: its open (not draft) PR waits for review. */

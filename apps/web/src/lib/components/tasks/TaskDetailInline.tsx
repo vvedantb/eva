@@ -10,6 +10,7 @@ import { useTaskDetail } from "./useTaskDetail";
 import { TaskDetailsPane } from "./TaskDetailsPane";
 import { ProjectTaskPageRedirect } from "./ProjectTaskPageRedirect";
 import { TaskFooter } from "./_components/TaskFooter";
+import { TaskReviewActions } from "./_components/TaskReviewActions";
 import { ResolveConfirmDialog } from "@/lib/components/tasks/_components/TaskConfirmDialogs";
 import { TaskSandboxPanel } from "./TaskSandboxPanel";
 import { TaskSandboxChatPanel } from "./TaskSandboxChatPanel";
@@ -369,6 +370,11 @@ export function TaskDetailInline({
   const quickTaskHeaderActions =
     isQuickTask && actionsSlotElement ? (
       <>
+        <TaskReviewActions
+          task={task}
+          users={detail.users}
+          readOnly={detail.isArchived}
+        />
         <TaskFooter
           variant="header"
           taskId={taskId}

@@ -28,6 +28,14 @@ export {
 export { getRunFacts, getTaskIdsWithFailedRun } from "./_agentTasks/runFacts";
 
 export {
+  requestReview,
+  reassignReview,
+  cancelReview,
+  approveReview,
+  requestReviewChanges,
+} from "./_agentTasks/review";
+
+export {
   startExecution,
   scheduleExecution,
   cancelScheduledExecution,
