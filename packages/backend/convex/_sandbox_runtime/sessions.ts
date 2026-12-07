@@ -635,18 +635,20 @@ async function prepareSessionSandboxInternal(
     completedSteps,
     "Loading repository config...",
   );
-  const repo = await runLoggedSessionStep(
-    "loadSessionRepo",
-    actionDetails,
-    () =>
+  const [repo, launchSession, client] = await Promise.all([
+    runLoggedSessionStep("loadSessionRepo", actionDetails, () =>
       ctx.runQuery(internal.githubRepos.getInternal, {
         id: args.repoId,
       }),
-  );
+    ),
+    ctx.runQuery(internal.sessions.getInternal, {
+      id: args.sessionId,
+    }),
+    runLoggedSessionStep("resolveSessionSandboxClient", actionDetails, () =>
+      resolveSandboxClientOnly(ctx, args.repoId),
+    ),
+  ]);
   const rootDir = repo?.rootDirectory ?? "";
-  const launchSession = await ctx.runQuery(internal.sessions.getInternal, {
-    id: args.sessionId,
-  });
   const profile = sessionSandboxProfile(launchSession?.owner);
   const readOnly =
     launchSession !== null && isReadOnlySandboxOwner(launchSession.owner);
@@ -655,18 +657,6 @@ async function prepareSessionSandboxInternal(
     label: "Loading repository config...",
     status: "complete",
   });
-
-  await emitSessionProgress(
-    ctx,
-    args.sessionId,
-    completedSteps,
-    "Resolving sandbox context...",
-  );
-  const client = await runLoggedSessionStep(
-    "resolveSessionSandboxClient",
-    actionDetails,
-    () => resolveSandboxClientOnly(ctx, args.repoId),
-  );
   const reuseId = args.existingSandboxId;
   logSession(
     `prepareSessionSandbox client resolved (${actionDetails}, rootDir=${rootDir || "."})`,
@@ -1035,6 +1025,12 @@ async function prepareSessionSandboxInternal(
       status: "complete",
     });
 
+    if (!args.hasLinkedRepos) {
+      await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
+        sessionId: args.sessionId,
+      });
+    }
+
     if (prepared.usedSnapshot && profile.runsServices) {
       await emitSessionProgress(
         ctx,
@@ -1075,12 +1071,6 @@ async function prepareSessionSandboxInternal(
         type: "tool",
         label: "Updating dependencies...",
         status: "complete",
-      });
-    }
-
-    if (!args.hasLinkedRepos) {
-      await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
-        sessionId: args.sessionId,
       });
     }
 

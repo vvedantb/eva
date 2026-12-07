@@ -406,7 +406,8 @@ export const prWatchValidator = v.object({
   startedAt: v.number(),
   headSha: v.optional(v.string()),
   failedChecks: v.array(v.string()),
-  passed: v.boolean(),
+  /** Removed: cleared by `dataMigrations:dropPrWatchPassed`; delete both once it has run. */
+  passed: v.optional(v.boolean()),
   conflicting: v.boolean(),
   remarksThrough: v.number(),
   commentWakes: v.number(),
