@@ -70,6 +70,7 @@ import {
   openTurnWorkflowId,
 } from "../_chat/turnProjection";
 import { emptyStallRetryPrompt } from "../_chat/stallRetry";
+import { sendInstantly, takesInstantSend } from "../_chat/instantSend";
 import {
   getSessionChatOrThrow,
   getSessionChatWithAccess,
@@ -740,7 +741,11 @@ export async function sendSessionChatMessage(
   if (routed === "posted") return "posted";
   const queuedId = await enqueueChatMessage(ctx, params);
   await drainChatQueueQuietly(ctx, chat._id);
-  return (await ctx.db.get(queuedId)) === null ? "started" : "queued";
+  if ((await ctx.db.get(queuedId)) === null) return "started";
+  if (takesInstantSend(params.context, params)) {
+    await sendInstantly(ctx, params.context, queuedId);
+  }
+  return "queued";
 }
 
 /** A turn on the chat's sticky model, traits and account. */
