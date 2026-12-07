@@ -17,6 +17,7 @@ import { taskPullRequestLabels } from "./_github/prLabels";
 import { isBranchNotAheadError } from "./_github/prErrors";
 import {
   createPullRequestWithGitHub,
+  findMergedPullRequestUrlForBranch,
   getPullRequest,
   patchPullRequest,
   refreshPullRequestBodyWithGitHub,
@@ -117,6 +118,10 @@ async function openTaskPr(
   draft: boolean,
 ): Promise<string> {
   if (data.existingPrUrl) return data.existingPrUrl;
+  // The agent may open and merge the PR itself in the same turn; a reopened
+  // task works on a fresh branch, so a merged PR here means the work landed.
+  const mergedPrUrl = await findMergedPullRequestUrlForBranch(data);
+  if (mergedPrUrl) return mergedPrUrl;
 
   const prUrl = await createPullRequestWithGitHub({
     installationId: data.installationId,
@@ -154,7 +159,7 @@ async function openTaskPr(
  * Opens a task's PR (a quick task's or a project child task's) after its
  * sandbox chat pushed commits to the task branch. Without it, a task worked on only through chat never got a PR: only
  * a task run opened one. Skips a cancelled task (its PRs stay closed) and a
- * branch that already has a live PR. The PR is ready in code_review and draft
+ * branch that already has a live or merged PR. The PR is ready in code_review and draft
  * otherwise, the same mapping the status-change sync applies.
  */
 export const ensureTaskChatPr = internalAction({

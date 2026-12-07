@@ -88,7 +88,7 @@ ${buildSummarySection(uiTask)}
 ## Rules:
 - Do NOT create .md plan files or run lint/test/dev commands (except typecheck in step 3)
 - Do NOT commit or push if typecheck fails. Fix the errors first.
-- Do NOT run git push or gh pr commands. Eva handles publishing and PR creation after your successful completion.
+- Do NOT run git push or gh pr commands unless the task asks you to merge. Otherwise Eva handles publishing and PR creation after your successful completion.
 - Use lockfile for package manager.
 - Prefix shell commands with timeouts: \`timeout 180 npm install\`, \`timeout 30 gh ...\`
 - For gh: \`GH_PROMPT_DISABLED=1 timeout 30 gh ...\`
