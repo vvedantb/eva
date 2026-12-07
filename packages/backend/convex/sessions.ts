@@ -5,7 +5,6 @@ export {
   getByNumId,
   getFirstMessagePreview,
   getForkLinks,
-  listGroup,
   countActive,
   getOwnedWithSeed,
 } from "./_sessions/queries";
@@ -21,7 +20,6 @@ export {
   postSendError,
   update,
   archive,
-  archiveGroup,
   unarchive,
   updatePlanContent,
   ensureOwned,
@@ -46,11 +44,8 @@ export { stopWorkSandbox } from "./_sessions/stop";
 
 export { addToProject, ownerPageHref } from "./_sessions/addToProject";
 
-export {
-  addToGroup,
-  renameGroup,
-  removeFromGroup,
-} from "./_sessions/groups";
+export { groupIntoProject } from "./_sessions/groupIntoProject";
+export { moveTargets } from "./_sessions/moveTargets";
 
 export {
   getForkSource,

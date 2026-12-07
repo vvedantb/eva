@@ -6,7 +6,6 @@ import {
   useSessionSandboxError,
 } from "@/lib/components/sandbox/SandboxErrorNotice";
 import { SessionSwitcher } from "./SessionSwitcher";
-import { SessionGroupBadge } from "./SessionGroupBadge";
 import { SessionRepoBadges } from "./SessionRepoBadges";
 import { SessionHeaderMenu } from "./SessionHeaderMenu";
 import { canSendSessionForReview } from "../_utils/sessionReadOnly";
@@ -51,7 +50,6 @@ export function useSessionChatHeader({
     <>
       <SessionSwitcher sessionId={sessionId} title={session.title} />
       <SessionRepoBadges sessionId={sessionId} />
-      <SessionGroupBadge sessionId={sessionId} />
     </>
   );
 

@@ -4,7 +4,6 @@ import {
   prStateLabel,
   prStateTone,
   repoDisplayLabel,
-  repoTileSlot,
   sessionActivityAt,
   sortSessionsForSidebar,
   type PrState,
@@ -13,9 +12,8 @@ import {
   type SessionSortOrder,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronDown, IconDots, IconGitPullRequest, IconLink, IconPencil, IconPlus } from "@tabler/icons-react-native";
+import { IconChevronDown, IconDots, IconGitPullRequest, IconPencil, IconPlus } from "@tabler/icons-react-native";
 import { SwipeableRow, swipeActionsAccessibility, type SwipeAction } from "@vvedantb/native-ui/primitives";
-import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -35,11 +33,11 @@ export type RepoRow = FunctionReturnType<typeof api.githubRepos.list>[number];
 /** The web Sessions sidebar's sections (`sessionListEntries`) over those rows. */
 export type SessionEntry = SessionListEntry<SessionListItem, RepoRow>;
 
-/** One drawn row: the session, the app whose list it sits in, and whether it is in a linked group. */
-export type SessionRow = { session: SessionListItem; repo: RepoRow; inGroup: boolean };
+/** One drawn row: the session and the app whose list it sits in. */
+export type SessionRow = { session: SessionListItem; repo: RepoRow };
 
 /** The row menu's target: the web path is the session's own app (`linkedFrom` on a linked-in row). */
-export function sessionActionTarget({ session, repo, inGroup }: SessionRow): SessionActionTarget {
+export function sessionActionTarget({ session, repo }: SessionRow): SessionActionTarget {
   return {
     sessionId: session._id,
     title: session.title,
@@ -49,7 +47,6 @@ export function sessionActionTarget({ session, repo, inGroup }: SessionRow): Ses
     prUrl: session.prUrl,
     prState: session.prState,
     repoId: repo._id,
-    inGroup,
     sandboxId: session.sandboxId,
     isExecuting: session.isExecuting,
   };
@@ -64,7 +61,7 @@ const PR_TONE_COLOUR: Record<PrStateTone, keyof (typeof EVA_THEME)["light"]> = {
   muted: "mutedForeground",
 };
 
-/** One section of the Sessions list (an app or a linked group): its rows, the ones drawn now (`data`) and its fold state. */
+/** One section of the Sessions list (an app): its rows, the ones drawn now (`data`) and its fold state. */
 export type SessionGroupSection = {
   key: string;
   entry: SessionEntry;
@@ -76,23 +73,16 @@ export type SessionGroupSection = {
 };
 
 function entryRows(entry: SessionEntry, order: SessionSortOrder): SessionRow[] {
-  if (entry.kind === "repo") {
-    return sortSessionsForSidebar(entry.sessions ?? [], order).map((session) => ({
-      session,
-      repo: entry.repo,
-      inGroup: false,
-    }));
-  }
-  return [...entry.group.members]
-    .sort((a, b) => sessionActivityAt(b.session) - sessionActivityAt(a.session))
-    .map(({ session, repo }) => ({ session, repo, inGroup: true }));
+  return sortSessionsForSidebar(entry.sessions ?? [], order).map((session) => ({
+    session,
+    repo: entry.repo,
+  }));
 }
 
 /**
  * The Sessions list as `SectionList` sections, in the web sidebar's order
- * (`sessionListEntries`: linked groups and apps sorted together by their
- * newest row), with the web fold state: linked groups start open, as on the
- * web, and so do apps (the web opens only the URL's app; this tab has none),
+ * (`sessionListEntries`: apps sorted by their newest row), with the web fold
+ * state: apps start open (the web opens only the URL's app; this tab has none),
  * with "Visible threads" rows (three by default), and "Show more" shows the rest. An app with no rows in
  * this list mode is left out (the web draws its empty copy in the group).
  */
@@ -111,7 +101,7 @@ export function useSessionGroups(
       {
         key: entry._id,
         entry,
-        label: entry.kind === "repo" ? repoDisplayLabel(entry.repo) : entry.group.label,
+        label: repoDisplayLabel(entry.repo),
         rows,
         data: open ? (isExpanded ? rows : rows.slice(0, sessionPreviewCount)) : [],
         open,
@@ -135,68 +125,49 @@ export function useSessionGroups(
 /**
  * One section's header in the Sessions list, at phone width: a button that
  * folds the section, then the web "+" on an app (a new session in it, Active
- * list only). An app is the web `GlobalSessionGroup` header (logo or initial,
- * name, live count, chevron); a linked group is the web
- * `LinkedSessionGroupSection` header (link tile, name, member count,
- * chevron), whose long press opens its menu (the web right-click).
+ * list only): the web `GlobalSessionGroup` header (logo or initial, name,
+ * live count, chevron).
  */
 export function SessionGroupHeader({
   section,
   live,
   onToggle,
   onNew,
-  onLongPress,
 }: {
   section: SessionGroupSection;
   live: number;
   onToggle: () => void;
   onNew?: () => void;
-  onLongPress?: () => void;
 }) {
   const scheme = useScheme();
   const muted = EVA_THEME[scheme].mutedForeground;
   const { entry, label, open } = section;
-  const memberCount = entry.kind === "group" ? entry.group.members.length : 0;
   return (
     <View className="flex-row items-center pr-2">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={entry.kind === "group" ? `${label}, ${memberCount} linked sessions` : label}
+        accessibilityLabel={label}
         accessibilityState={{ expanded: open }}
-        accessibilityActions={onLongPress ? [{ name: "longpress", label: "Group actions" }] : undefined}
-        onAccessibilityAction={(event) => {
-          if (event.nativeEvent.actionName === "longpress") onLongPress?.();
-        }}
         onPress={onToggle}
-        onLongPress={onLongPress}
         className="min-h-11 flex-1 flex-row items-center gap-2 pl-4 active:opacity-70"
       >
-        {entry.kind === "group" ? (
-          <View
-            className="h-[18px] w-[18px] items-center justify-center rounded-sm"
-            style={{ backgroundColor: EVA_THEME[scheme].muted }}
-          >
-            <IconLink size={12} color={muted} />
-          </View>
-        ) : (
-          <RepoLogo
-            logoUrl={entry.repo.logoUrl}
-            size={18}
-            fallback={
-              <View
-                className="h-[18px] w-[18px] items-center justify-center rounded-full"
-                style={{ backgroundColor: EVA_THEME[scheme].muted }}
+        <RepoLogo
+          logoUrl={entry.repo.logoUrl}
+          size={18}
+          fallback={
+            <View
+              className="h-[18px] w-[18px] items-center justify-center rounded-full"
+              style={{ backgroundColor: EVA_THEME[scheme].muted }}
+            >
+              <Text
+                className="font-instrument-sans-semibold"
+                style={{ fontSize: 10, lineHeight: 14, letterSpacing: 0.1, color: muted, fontWeight: "600" }}
               >
-                <Text
-                  className="font-instrument-sans-semibold"
-                  style={{ fontSize: 10, lineHeight: 14, letterSpacing: 0.1, color: muted, fontWeight: "600" }}
-                >
-                  {label.charAt(0).toUpperCase()}
-                </Text>
-              </View>
-            }
-          />
-        )}
+                {label.charAt(0).toUpperCase()}
+              </Text>
+            </View>
+          }
+        />
         <View className="min-w-0 shrink flex-row items-center gap-1.5">
           <Text
             numberOfLines={1}
@@ -205,14 +176,7 @@ export function SessionGroupHeader({
           >
             {label}
           </Text>
-          {entry.kind === "group" ? (
-            <Text
-              className="font-instrument-sans"
-              style={{ ...TEXT_2XS, color: withAlpha(muted, 0.7), fontVariant: ["tabular-nums"] }}
-            >
-              {memberCount}
-            </Text>
-          ) : live > 0 ? (
+          {live > 0 ? (
             <View className="flex-row items-center gap-1 px-1.5" accessibilityLabel={`${live} running`}>
               <View className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: EVA_THEME[scheme].success }} />
               <Text
@@ -296,7 +260,7 @@ export function SessionListRow({
   swipe: Omit<SwipeAction, "onPress">;
   onSwipe: (row: SessionRow) => ReturnType<SwipeAction["onPress"]>;
 }) {
-  const { session, repo, inGroup } = row;
+  const { session } = row;
   const onLongPress = () => onOpenMenu(row);
   const swipeAction: SwipeAction = { ...swipe, onPress: () => onSwipe(row) };
   const router = useRouter();
@@ -307,7 +271,7 @@ export function SessionListRow({
     <SwipeableRow trailingActions={[swipeAction]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={inGroup ? `${displayTitle(session.title)}, ${repoDisplayLabel(repo)}` : displayTitle(session.title)}
+        accessibilityLabel={displayTitle(session.title)}
         onPress={() => router.push({ pathname: "/chat/[target]", params: { target: session._id } })}
         onLongPress={onLongPress}
         accessibilityActions={[{ name: "longpress", label: "Session actions" }, ...swipeA11y.accessibilityActions]}
@@ -322,7 +286,6 @@ export function SessionListRow({
           working={session.isExecuting}
           tone={session.status === "active" ? "active" : "cancelled"}
         />
-        {inGroup ? <RepoAppMark repo={repo} scheme={scheme} /> : null}
         <Text
           numberOfLines={1}
           className="font-instrument-sans flex-1 text-sm"
@@ -354,32 +317,6 @@ export function PrIcon({ state, scheme, size = 14 }: { state: PrState | undefine
       size={size}
       color={EVA_THEME[scheme][PR_TONE_COLOUR[prStateTone(state)]]}
       accessibilityLabel={`PR: ${prStateLabel(state)}`}
-    />
-  );
-}
-
-/**
- * The web `RepoAppMark` beside a linked-group row's title: the app's logo,
- * else its initial on its web tile colour (`repoTileSlot`, a 12% tint).
- * 16 rather than the web 14, to sit with the 14 title, as the chat header tile.
- */
-export function RepoAppMark({ repo, scheme }: { repo: RepoRow; scheme: Scheme }) {
-  const label = repoDisplayLabel(repo);
-  const tile = EVA_THEME[scheme][`cat${repoTileSlot(`${repo.owner}/${repo.name}/${label}`)}`];
-  return (
-    <RepoLogo
-      logoUrl={repo.logoUrl}
-      size={16}
-      fallback={
-        <View
-          className="h-4 w-4 items-center justify-center rounded-full"
-          style={{ backgroundColor: withAlpha(tile, 0.12) }}
-        >
-          <Text className="font-instrument-sans-semibold" style={{ fontSize: 9, color: tile, fontWeight: "600" }}>
-            {label.charAt(0).toUpperCase()}
-          </Text>
-        </View>
-      }
     />
   );
 }
