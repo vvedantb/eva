@@ -94,7 +94,6 @@ export async function sendInstantly(
   }
 }
 
-/** The row queued just before `row`, when it is a sent bubble not yet handed to the agent. */
 async function pendingSentRowBefore(
   ctx: MutationCtx,
   row: Doc<"queuedMessages">,
@@ -117,7 +116,6 @@ async function pendingSentRowBefore(
   return previous;
 }
 
-/** Both sends as one row: the text in order, the newer send's settings. */
 function mergeRows(
   previous: Doc<"queuedMessages">,
   next: Doc<"queuedMessages">,

@@ -237,7 +237,6 @@ async function nextRunnableQueuedMessage(
   if (heldBefore === 0) return await queue.first();
   for await (const message of queue) {
     if (message.createdAt > heldBefore) return message;
-    // A Stop holds the queue panel, but a sent bubble is not in it.
     const stopHoldOnly = askedAt === undefined || message.createdAt > askedAt;
     if (message.shownAsSent === true && stopHoldOnly) return message;
   }

@@ -126,7 +126,9 @@ async function sent(t: Fixture["t"], parentId: Id<"sessionChats"> | Id<"agentTas
       .withIndex("by_parent", (q) => q.eq("parentId", parentId))
       .collect();
     return [
-      ...queued.map((row) => ({ content: row.content, model: row.model, userId: row.userId })),
+      ...queued
+        .filter((row) => row.shownAsSent !== true)
+        .map((row) => ({ content: row.content, model: row.model, userId: row.userId })),
       ...messages
         .filter((row) => row.role === "user")
         .map((row) => ({ content: row.content, model: row.model, userId: row.userId })),

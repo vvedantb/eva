@@ -85,10 +85,6 @@ function sideBubbleRadius(joinsNext: boolean): string {
   return joinsNext ? r : `${r} ${r} ${r} 0`;
 }
 
-/**
- * The menu's last line: when the message was sent (or the reply finished, and
- * how long it took), and the turn's model, effort and account.
- */
 function MessageMetaLine({
   message,
   model,
@@ -389,11 +385,6 @@ function buildLinkAction(
   };
 }
 
-/**
- * A user-role row no person typed: the centered system line in place of a
- * user bubble. Coordinator ↔ task messages name their sender; the rest say
- * how they came in.
- */
 function SystemSentTurn({
   message,
   belowContent,
