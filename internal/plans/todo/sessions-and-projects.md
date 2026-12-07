@@ -212,19 +212,18 @@ Agreed 7 December 2026: B1 ships whole, now. Private sessions (B3, B4) move to a
 
 ## Part 3. Multi-repo, the rest
 
-Project tasks can already target any repo the user can access, and one task can open PRs in several repos (#1519). Left:
-- One task that edits several repos in one sandbox.
-- Eva reading extra repos from her own sandbox.
-- Detecting that a merged change is deployed.
+Project tasks can already target any repo the user can access, and one task can open PRs in several repos (#1519). Checked 7 December 2026:
+- Done: one task edits several repos in one sandbox (`linkedRepos` on a project task, `_projects/batches.ts`).
+- Done: a sandbox reads the user's other repos with a scoped token (`_githubRepos/sandboxRead.ts`).
+- Left: detecting that a merged change is deployed (nothing reads GitHub deployments or the host yet).
 
 (Adopting grouped sessions or sessions with linked repos is now phase 8.)
 
 ## Part 4. Later (not needed yet)
 
 - **Project goal.** An optional one-line `projects.goal`, set in the New Project form and editable on the Project page. Eva reads it every turn, keeps tasks pointed at it, and says when an ask is outside it; a `set_project_goal` tool changes it only when a person asks. The goal then leaves the summary document. Reference: the Space Goal in Amp Spaces.
-- **Schedules Eva sets herself.** Recurring checks from plain language (for example monitoring after a launch). Automations already run on a schedule; Eva needs a tool to create and stop them for her project.
-- **Filters and labels on the project Tasks list.** Phase 4 puts labels on every session and phase 3 filters the Board by them; this item adds the same filters (Added by, Repo, Phase, Label) to a project's Tasks list, and Eva labelling the tasks she creates.
-- **Eva picks a model for each task.** The project lists the models Eva may use; she picks one per task, says which on its card, you can change it, and a task that fails on the fast model retries on the strong one. Record which model ran each task and whether it shipped first.
+- **Schedules Eva sets herself.** Recurring checks from plain language (for example monitoring after a launch). Eva already has `create_automation` and the other automation tools in every chat, but an automation belongs to a repo, not a project: left is linking it to the project and sending each run's result to the project chat.
+- **Eva picks a model for each task.** Done: Eva sets a model per task (`model` in `_projects/batches.ts`). Left: the project lists the models Eva may use, the card says which, a task that fails on the fast model retries on the strong one, and a record of which model ran each task and whether it shipped first.
 
 ### Candidates, not agreed
 - A spend cap for each project, only if usage shows a need.
