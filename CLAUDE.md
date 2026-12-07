@@ -54,6 +54,7 @@ FOLLOW ALL OF THESE RULES
 - Logic both apps need lives in `@eva/shared`; `apps/web` and `apps/mobile` hold only UI and platform code.
 - Every web or mobile change ships to the other app too; put the shared logic in `@eva/shared` so the apps never drift.
 - Backend changes may break old APKs: delete old functions and args now, no compat shims; prod Convex deploys with the next phone release.
+- The Chrome extension releases on push only when `apps/chrome-extension` changes; add `[release: eva-extension]`, `[release: all]` or `[release: none]` to a commit message to override.
 
 Fight entropy. Leave the codebase better than you found it.
 
