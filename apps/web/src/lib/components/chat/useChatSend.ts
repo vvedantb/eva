@@ -26,18 +26,21 @@ import {
 import type { ChatDraftTarget } from "./useChatDraftSeed";
 
 /**
- * Optimistic paint for a send the client expects to start (`chats.send`):
- * the user's bubble and an empty assistant placeholder show at once, before
- * the mutation round-trips. Every chat (session, quick task, project) sends
- * through `useSessionTurnPorts`, which applies this. Patches every live
- * transcript subscription of the chat (`useChatTranscript`): the tail it
- * paints first and the `since` list it follows.
+ * Optimistic paint for a send (`chats.send`): the user's bubble shows at
+ * once, before the mutation round-trips, and with `opensTurn` an empty
+ * assistant placeholder below it. Every chat (session, quick task, project)
+ * sends through `useSessionTurnPorts`, which applies this to a send it
+ * expects to start, and to an instant send (`@eva/shared/instantSend`)
+ * without the placeholder. Patches every live transcript subscription of
+ * the chat (`useChatTranscript`): the tail it paints first and the `since`
+ * list it follows.
  */
 export function insertSentTurnOptimistically(
   localStore: OptimisticLocalStore,
   parentId: TranscriptParentId,
   args: SandboxTurnSendArgs,
   accounts: ReadonlyArray<ModelAccount>,
+  opensTurn: boolean,
 ) {
   const now = Date.now();
   const userMsg: TranscriptMessage = {
@@ -75,11 +78,13 @@ export function insertSentTurnOptimistically(
     ) {
       continue;
     }
-    localStore.setQuery(api.messages.listByParent, queryArgs, [
-      ...value,
-      userMsg,
-      assistantPlaceholder,
-    ]);
+    localStore.setQuery(
+      api.messages.listByParent,
+      queryArgs,
+      opensTurn
+        ? [...value, userMsg, assistantPlaceholder]
+        : [...value, userMsg],
+    );
   }
 }
 

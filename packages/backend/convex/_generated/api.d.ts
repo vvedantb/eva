@@ -84,6 +84,7 @@ import type * as _chat_cancelledMessage from "../_chat/cancelledMessage.js";
 import type * as _chat_chatParent from "../_chat/chatParent.js";
 import type * as _chat_chatResult from "../_chat/chatResult.js";
 import type * as _chat_daemonClaimPause from "../_chat/daemonClaimPause.js";
+import type * as _chat_instantSend from "../_chat/instantSend.js";
 import type * as _chat_runtimeContinue from "../_chat/runtimeContinue.js";
 import type * as _chat_seededRestoreAlert from "../_chat/seededRestoreAlert.js";
 import type * as _chat_stallRetry from "../_chat/stallRetry.js";
@@ -691,6 +692,7 @@ declare const fullApi: ApiFromModules<{
   "_chat/chatParent": typeof _chat_chatParent;
   "_chat/chatResult": typeof _chat_chatResult;
   "_chat/daemonClaimPause": typeof _chat_daemonClaimPause;
+  "_chat/instantSend": typeof _chat_instantSend;
   "_chat/runtimeContinue": typeof _chat_runtimeContinue;
   "_chat/seededRestoreAlert": typeof _chat_seededRestoreAlert;
   "_chat/stallRetry": typeof _chat_stallRetry;

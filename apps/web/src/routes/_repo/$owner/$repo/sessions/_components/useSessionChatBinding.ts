@@ -42,7 +42,7 @@ export function useSessionChatBinding({
   );
   const { model, traits, providerAccountId } = chatModel;
   const { options: modelOptions } = useAvailableAiModels(repo._id, model);
-  const ports = useSessionTurnPorts(chatId, accounts.options);
+  const ports = useSessionTurnPorts(chatId, accounts.options, "session");
   const stopChat = useMutation(api.chats.stop);
 
   return {
