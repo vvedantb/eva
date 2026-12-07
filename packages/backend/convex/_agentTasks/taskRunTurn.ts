@@ -129,8 +129,6 @@ export async function startTaskRunTurn(
     pendingChangeRequestCommentId: undefined,
     updatedAt: now,
   });
-  // A Run on a Done or Cancelled task reopens it: the session comes back
-  // (cancelling the pending sandbox delete) and its close times clear.
   await syncOwnedSessionWithTaskStatus(ctx, task, task.status, "in_progress");
   await reconcileTaskCloseTimes(ctx, task._id);
   await queueTaskRunMessage(ctx, {

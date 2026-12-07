@@ -13,7 +13,6 @@ export function isTerminalTaskStatus(status: Doc<"agentTasks">["status"]) {
   return status === "done" || status === "cancelled";
 }
 
-/** The finished (Done or Cancelled) task a session belongs to, or null. */
 async function finishedSessionTask(
   ctx: MutationCtx,
   session: Doc<"sessions">,

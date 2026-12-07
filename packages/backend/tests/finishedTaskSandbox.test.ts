@@ -41,7 +41,6 @@ async function fixture(options: { disableAutoArchive?: boolean } = {}) {
   const { sessionId, chatId } = await asUser.mutation(api.sessions.ensureOwned, {
     owner: { kind: "task", taskId: ids.taskId },
   });
-  // A stopped sandbox, as after an idle pause: the delete only runs on one.
   await t.run((ctx) =>
     ctx.db.patch(sessionId, { sandboxId: "sbx_finished", status: "closed" }),
   );
