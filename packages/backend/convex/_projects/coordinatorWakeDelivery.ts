@@ -5,7 +5,72 @@ import { normalizeAIModel } from "../validators";
 import { isEntityArchived } from "../numId";
 import { ensureOwnerChat } from "../_sessions/ownedSession";
 import { queueSystemChatMessage } from "../_sessions/execution";
-import { undeliveredWakes } from "./coordinatorWake";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import { batchWakeKey, undeliveredWakes } from "./coordinatorWake";
+
+type WakeRow = Pick<
+  Doc<"projectCoordinatorWakes">,
+  "_id" | "reason" | "taskId" | "key"
+>;
+
+/**
+ * The turn-end rows another pending row already covers: an ask or failure of
+ * the same task, a batch_done of the task's batch (`batchTaskIds` by batch
+ * key), or a newer turn end of the same task.
+ */
+export function coveredTurnEnds(
+  pending: ReadonlyArray<WakeRow>,
+  batchTaskIds: ReadonlyMap<string, ReadonlyArray<string>>,
+): Set<string> {
+  const covering = new Set<string>();
+  for (const row of pending) {
+    if (row.reason === "turn_end") continue;
+    if (row.taskId !== undefined) covering.add(row.taskId);
+    for (const taskId of batchTaskIds.get(row.key) ?? []) covering.add(taskId);
+  }
+  const covered = new Set<string>();
+  const newestTurnEnd = new Map<string, string>();
+  for (const row of pending) {
+    if (row.reason !== "turn_end" || row.taskId === undefined) continue;
+    if (covering.has(row.taskId)) {
+      covered.add(row._id);
+      continue;
+    }
+    const older = newestTurnEnd.get(row.taskId);
+    if (older !== undefined) covered.add(older);
+    newestTurnEnd.set(row.taskId, row._id);
+  }
+  return covered;
+}
+
+/** Each pending batch_done row's key, with the batch's task ids. */
+async function pendingBatchTaskIds(
+  ctx: MutationCtx,
+  projectId: Id<"projects">,
+  pending: ReadonlyArray<WakeRow>,
+): Promise<Map<string, Id<"agentTasks">[]>> {
+  const byKey = new Map<string, Id<"agentTasks">[]>();
+  const batchKeys = new Set(
+    pending.filter((row) => row.reason === "batch_done").map((row) => row.key),
+  );
+  if (
+    batchKeys.size === 0 ||
+    !pending.some((row) => row.reason === "turn_end")
+  ) {
+    return byKey;
+  }
+  const batches = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("projectTaskBatches")
+      .withIndex("by_project", (q) => q.eq("projectId", projectId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  for (const batch of batches) {
+    const key = batchWakeKey(batch._id);
+    if (batchKeys.has(key)) byKey.set(key, batch.taskIds);
+  }
+  return byKey;
+}
 
 /** The message one delivery puts in the coordinator chat. */
 export function coordinatorWakeMessage(
@@ -29,14 +94,19 @@ export async function deliverPendingCoordinatorWakes(
   ctx: MutationCtx,
   projectId: Id<"projects">,
 ): Promise<WakeDelivery> {
-  const pending = await undeliveredWakes(ctx.db, projectId);
-  if (pending.length === 0) return "none";
+  const all = await undeliveredWakes(ctx.db, projectId);
+  if (all.length === 0) return "none";
   const project = await ctx.db.get(projectId);
   const now = Date.now();
   if (!project || isEntityArchived(project)) {
-    for (const row of pending) await ctx.db.patch(row._id, { sentAt: now });
+    for (const row of all) await ctx.db.patch(row._id, { sentAt: now });
     return "none";
   }
+  const covered = coveredTurnEnds(
+    all,
+    await pendingBatchTaskIds(ctx, projectId, all),
+  );
+  const pending = all.filter((row) => !covered.has(row._id));
   const context = await ensureOwnerChat(ctx, { kind: "project", project });
   const repo = await ctx.db.get(context.session.repoId);
   await queueSystemChatMessage(ctx, {
@@ -49,7 +119,7 @@ export async function deliverPendingCoordinatorWakes(
       providerAccountId: context.chat.providerAccountId,
     },
   });
-  for (const row of pending) await ctx.db.patch(row._id, { sentAt: now });
+  for (const row of all) await ctx.db.patch(row._id, { sentAt: now });
   console.log(
     `coordinator_wake project=${projectId} reasons=${pending.map((row) => row.reason).join(",")}`,
   );

@@ -443,6 +443,14 @@ export const prOriginValidator = v.union(
   v.literal("agent"),
 );
 
+/** The PR's checks at the watch's last read; "none" when it has no checks. */
+export const prCiStateValidator = v.union(
+  v.literal("pending"),
+  v.literal("green"),
+  v.literal("red"),
+  v.literal("none"),
+);
+
 /**
  * The agent's watch on one PR (`watch_pull_request`). Woken from GitHub
  * webhooks, never polled; see `_pullRequests/watch.ts`. Only what the agent was
@@ -452,6 +460,7 @@ export const prWatchValidator = v.object({
   startedAt: v.number(),
   headSha: v.optional(v.string()),
   failedChecks: v.array(v.string()),
+  ciState: v.optional(prCiStateValidator),
   /** Removed: cleared by `dataMigrations:dropPrWatchPassed`; delete both once it has run. */
   passed: v.optional(v.boolean()),
   conflicting: v.boolean(),
@@ -1687,7 +1696,10 @@ export const projectCoordinatorWakeFields = {
     v.literal("failed"),
     v.literal("batch_done"),
     v.literal("triage"),
+    v.literal("turn_end"),
   ),
+  /** The task the wake is about, so delivery drops a turn end another wake covers. */
+  taskId: v.optional(v.id("agentTasks")),
   key: v.string(),
   text: v.string(),
   createdAt: v.number(),
