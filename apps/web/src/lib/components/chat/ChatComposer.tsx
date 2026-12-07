@@ -106,6 +106,7 @@ interface ChatComposerProps {
     attachmentStorageIds?: Id<"_storage">[],
   ) => Promise<void>;
   onCancel: () => Promise<void>;
+  sendsInstantly?: boolean;
   preInputContent?: React.ReactNode;
   statusChips?: React.ReactNode;
   streamingActivity?: string;
@@ -136,6 +137,7 @@ export function ChatComposer({
   modelPicker,
   onSend,
   onCancel,
+  sendsInstantly = false,
   preInputContent,
   statusChips,
   streamingActivity,
@@ -320,6 +322,7 @@ export function ChatComposer({
       hasPendingContext={hasPendingContext}
       onPromptSubmit={handlePromptSubmit}
       onCancel={onCancel}
+      sendsInstantly={sendsInstantly}
       seedMentionMap={seed?.mentionMap}
       seedSkillMap={seed?.skillMap}
       messageHistory={messageHistory}

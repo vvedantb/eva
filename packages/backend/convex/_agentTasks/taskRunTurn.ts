@@ -13,6 +13,7 @@ import { evaChatSettings, takesEvaSettings } from "../_projects/projectAccount";
 import { setTaskLastRunStartedAt } from "./runSummary";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { hasActiveTaskRun } from "./taskRunStatus";
+import type { CoordinatorLink } from "../_projects/exchange";
 
 type TaskRunMode = Infer<typeof runModeValidator>;
 
@@ -70,6 +71,7 @@ export async function startTaskRunTurn(
     note?: string;
     displayContent?: string;
     sentViaOrchestrator?: boolean;
+    coordinatorLink?: CoordinatorLink;
   },
 ): Promise<void> {
   if (await hasActiveTaskRun(ctx.db, task)) {
@@ -139,6 +141,7 @@ export async function startTaskRunTurn(
       previousRunStartedAt,
     ),
     sentViaOrchestrator: p.sentViaOrchestrator,
+    coordinatorLink: p.coordinatorLink,
   });
 }
 

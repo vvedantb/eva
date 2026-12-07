@@ -306,6 +306,33 @@ export const turnEntityIdValidator = v.union(
  */
 export const taskRunMarkerValidator = v.object({ mode: runModeValidator });
 
+/**
+ * A message between a project's coordinator and one of its tasks. `to_task`:
+ * the coordinator's message in the task's chat. `to_coordinator`: the task's
+ * report or question in the coordinator's chat. `_projects/exchange.ts` reads
+ * both directions as one read-only thread.
+ */
+export const coordinatorLinkValidator = v.object({
+  projectId: v.id("projects"),
+  taskId: v.id("agentTasks"),
+  direction: v.union(v.literal("to_task"), v.literal("to_coordinator")),
+});
+
+/** Who sent a message no person typed; the chat names it on the system line. */
+export const systemSenderValidator = v.union(
+  v.object({ kind: v.literal("ave") }),
+  v.object({ kind: v.literal("agent"), name: v.string() }),
+  v.object({ kind: v.literal("prCheck") }),
+  v.object({ kind: v.literal("automation"), name: v.string() }),
+);
+export type SystemSender = Infer<typeof systemSenderValidator>;
+
+/** The coordinator's MCP send to one task, as raw ids from the caller. */
+export const coordinatorTaskArgValidator = v.object({
+  projectId: v.string(),
+  taskId: v.string(),
+});
+
 export const turnFields = {
   entityId: turnEntityIdValidator,
   sessionId: v.optional(v.id("sessions")),
@@ -998,6 +1025,8 @@ export const messageFields = {
   model: v.optional(aiModelValidator),
   reasoningLevel: v.optional(reasoningLevelValidator),
   sentViaOrchestrator: v.optional(v.boolean()),
+  systemSender: v.optional(systemSenderValidator),
+  coordinatorLink: v.optional(coordinatorLinkValidator),
   orchestratorNotification: v.optional(v.boolean()),
   beforeSha: v.optional(v.string()),
   afterSha: v.optional(v.string()),
@@ -1067,7 +1096,11 @@ export const queuedMessageFields = {
   interactionMode: v.optional(interactionModeValidator),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   sentViaOrchestrator: v.optional(v.boolean()),
+  systemSender: v.optional(systemSenderValidator),
+  coordinatorLink: v.optional(coordinatorLinkValidator),
   steer: v.optional(v.union(v.literal("requested"), v.literal("delivering"))),
+  /** Already in the transcript as a sent bubble (instant send): dequeue adds no user row. */
+  shownAsSent: v.optional(v.boolean()),
   replyTo: v.optional(v.id("messages")),
   taskRun: v.optional(taskRunMarkerValidator),
 };

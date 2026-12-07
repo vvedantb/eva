@@ -46,7 +46,11 @@ export function useOwnedChatBinding({
   const { repo } = useRepo();
   const { owned, session, chatSource, chatSeed } = ownedSession;
   const chatModel = useChatModel(chatSource, normalizeAIModel(chatSeed?.model));
-  const ports = useSessionTurnPorts(chatSource, common.accounts);
+  const ports = useSessionTurnPorts(
+    chatSource,
+    common.accounts,
+    ownerLabel,
+  );
   const stopChat = useMutation(api.chats.stop);
   const { model, chat } = chatModel;
   const traits = chat ? chatModel.traits : (chatSeed?.traits ?? {});

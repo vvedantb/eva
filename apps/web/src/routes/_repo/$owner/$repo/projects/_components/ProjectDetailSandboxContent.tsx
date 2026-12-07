@@ -123,7 +123,6 @@ export function ProjectDetailSandboxContent({
       selectedTaskLoading={selectedLoading}
       openTaskIds={new Set(rows.map(({ row }) => row._id))}
       onOpenTask={taskTabs.open}
-      onAskEva={taskTabs.askEva}
     />
   );
 
@@ -245,7 +244,6 @@ export function ProjectDetailSandboxContent({
               projectNumId={projectNumId}
               repoId={repoId}
               basePath={basePath}
-              onAskEva={taskTabs.askEva}
             />
           </div>
         ))

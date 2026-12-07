@@ -1,5 +1,5 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { DIFF_TURN_LABEL, restoreTurnLabel } from "@eva/shared/turnCheckpoint";
+import { MESSAGE_RATINGS, messageMenuLabel, sortMessageMenuActions, type MessageMenuActionKey } from "@eva/shared/messageMenu";
 import {
   IconArrowBackUp,
   IconClipboard,
@@ -35,13 +35,12 @@ export type HeldMessage = {
 };
 
 /**
- * The message footer's actions behind a press and hold, as iMessage (user
- * choice): the kit `Message` `menu`, with the reply's thumbs in the pill
- * above the message and, in the card below it, Copy text, Select text on a
- * reply (to quote a part of it, the web's selection "Cite"), Copy link, Fork
- * from here, Retry on a failed turn, and Diff this turn and Restore on a reply
- * that changed code (Restore dimmed while the sandbox sleeps). `onRestore`
- * opens the restore confirm (`useTurnRestore`).
+ * A message's actions behind a press and hold, as iMessage (user choice):
+ * the kit `Message` `menu`, with the reply's thumbs first in the pill above
+ * the message, then the card below it in the shared `MESSAGE_MENU_ACTIONS`
+ * order, the same as the web right-click menu. Select text quotes a part of a
+ * reply; Restore is dimmed while the sandbox sleeps. `onRestore` opens the
+ * restore confirm (`useTurnRestore`).
  */
 export function useMessageMenu(onRestore: (turn: TurnChangesTarget) => void): (message: HeldMessage) => MessageMenu {
   const theme = EVA_THEME[useScheme()];
@@ -51,56 +50,51 @@ export function useMessageMenu(onRestore: (turn: TurnChangesTarget) => void): (m
       () => toast.success(done),
       () => toast.error("Couldn't copy"),
     );
-  const thumbs: Array<{ sentiment: Sentiment; label: string; icon: typeof IconThumbUp; chosenIcon: typeof IconThumbUp }> = [
-    { sentiment: "positive", label: "Good response", icon: IconThumbUp, chosenIcon: IconThumbUpFilled },
-    { sentiment: "negative", label: "Bad response", icon: IconThumbDown, chosenIcon: IconThumbDownFilled },
-  ];
+  const thumbIcons: Record<Sentiment, { icon: typeof IconThumbUp; chosenIcon: typeof IconThumbUp }> = {
+    positive: { icon: IconThumbUp, chosenIcon: IconThumbUpFilled },
+    negative: { icon: IconThumbDown, chosenIcon: IconThumbDownFilled },
+  };
 
   return (message) => {
     const { rating, onFork, onRetry, turn, onSelectText, onReply } = message;
-    const actions: MessageSheetAction[] = [];
-    if (onReply) actions.push({ key: "reply", label: "Reply in thread", icon: IconMessages, onPress: onReply });
-    actions.push({ key: "copy", label: "Copy text", icon: IconClipboard, onPress: () => copy(message.text, "Copied") });
-    if (onSelectText) actions.push({ key: "select", label: "Select text", icon: IconCursorText, onPress: onSelectText });
-    actions.push({ key: "link", label: "Copy link", icon: IconLink, onPress: () => copy(message.link, "Link copied") });
-    if (onFork) actions.push({ key: "fork", label: "Fork from here", icon: IconGitFork, onPress: onFork });
-    if (onRetry) actions.push({ key: "retry", label: "Retry", icon: IconRefresh, onPress: onRetry });
+    const actions: Array<MessageSheetAction & { key: MessageMenuActionKey }> = [];
+    const add = (key: MessageMenuActionKey, icon: MessageSheetAction["icon"], onPress: () => void, disabled?: boolean) =>
+      actions.push({ key, label: messageMenuLabel(key), icon, onPress, ...(disabled ? { disabled } : {}) });
+    if (onReply) add("reply", IconMessages, onReply);
+    add("copy", IconClipboard, () => copy(message.text, "Copied"));
+    if (onSelectText) add("select", IconCursorText, onSelectText);
+    add("copy-link", IconLink, () => copy(message.link, "Link copied"));
+    if (onFork) add("fork", IconGitFork, onFork);
+    if (onRetry) add("retry", IconRefresh, onRetry);
     if (turn) {
-      actions.push({
-        key: "diff",
-        label: DIFF_TURN_LABEL,
-        icon: IconGitCompare,
-        onPress: () =>
-          router.push({
-            pathname: "/chat/[target]/turn-diff",
-            params: { target: turn.target, repoId: turn.repoId, base: turn.checkpoint.beforeSha, head: turn.checkpoint.afterSha },
-          }),
-      });
-      actions.push({
-        key: "restore",
-        label: restoreTurnLabel(true),
-        icon: IconArrowBackUp,
-        disabled: !turn.sandboxRunning,
-        onPress: () => onRestore(turn),
-      });
+      add("turn-diff", IconGitCompare, () =>
+        router.push({
+          pathname: "/chat/[target]/turn-diff",
+          params: { target: turn.target, repoId: turn.repoId, base: turn.checkpoint.beforeSha, head: turn.checkpoint.afterSha },
+        }),
+      );
+      add("turn-restore", IconArrowBackUp, () => onRestore(turn), !turn.sandboxRunning);
     }
     return {
       reactions: rating
         ? {
-            items: thumbs.map(({ sentiment, label, icon: Icon, chosenIcon: Chosen }) => ({
-              key: sentiment,
-              label,
-              selected: rating.sentiment === sentiment,
-              render: (selected: boolean) =>
-                selected ? <Chosen size={22} color={theme.primary} /> : <Icon size={22} color={theme.mutedForeground} />,
-            })),
+            items: MESSAGE_RATINGS.map(({ sentiment, label }) => {
+              const { icon: Icon, chosenIcon: Chosen } = thumbIcons[sentiment];
+              return {
+                key: sentiment,
+                label,
+                selected: rating.sentiment === sentiment,
+                render: (selected: boolean) =>
+                  selected ? <Chosen size={22} color={theme.primary} /> : <Icon size={22} color={theme.mutedForeground} />,
+              };
+            }),
             onPress: (key: string) => {
-              const option = thumbs.find((entry) => entry.sentiment === key);
+              const option = MESSAGE_RATINGS.find((entry) => entry.sentiment === key);
               if (option) rating.onRate(rating.sentiment === option.sentiment ? null : option.sentiment);
             },
           }
         : undefined,
-      actions,
+      actions: sortMessageMenuActions(actions),
     };
   };
 }

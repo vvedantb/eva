@@ -5,6 +5,7 @@ import { internal } from "../_generated/api";
 import { z } from "zod";
 import type { JsonValue } from "../_jev/jsonValue";
 import type { McpCallerOwner } from "./projectScope";
+import type { SystemSender } from "../validators";
 
 /**
  * Short Claude names the MCP tools advertise. `fable` is Eva's Fable model
@@ -13,6 +14,14 @@ import type { McpCallerOwner } from "./projectScope";
  */
 export const MCP_CLAUDE_MODELS = ["opus", "sonnet", "haiku", "fable"] as const;
 export type McpClaudeModel = (typeof MCP_CLAUDE_MODELS)[number];
+
+/** The project coordinator's model pick for a task, with the routing rule it reads where it decides. */
+export const mcpTaskModelArg = z
+  .enum(MCP_CLAUDE_MODELS)
+  .optional()
+  .describe(
+    "Project coordinator only: the Claude model this task runs on, for this run and every later one. sonnet: small, clear, low-risk changes (copy, a flag, one component); opus: multi-file, backend + UI, or risky changes; fable: planning-heavy or design work with open questions. Omit for the default.",
+  );
 
 /**
  * Which AI account runs a turn: the caller's own, a teammate's shared one, or
@@ -232,4 +241,17 @@ export function matchRepoByName(
   }
 
   return { repo };
+}
+
+/** The sender an MCP send stores, so the chat's system line can name it. */
+export async function mcpCallerSender(
+  ctx: ActionCtx,
+  credentials: McpCredentials,
+): Promise<SystemSender | undefined> {
+  const sender = await ctx.runQuery(internal.mcp.queries.mcpCallerSender, {
+    aveThreadId: credentials.aveThreadId,
+    chatId: credentials.chatId,
+    sessionId: credentials.entityId,
+  });
+  return sender ?? undefined;
 }

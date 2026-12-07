@@ -444,7 +444,7 @@ function ProjectRowPill({
   return (
     <span
       className={cn(
-        "shrink-0 rounded-md px-1.5 py-0.5 text-2xs font-medium tabular-nums",
+        "shrink-0 rounded-full px-1.5 py-0.5 text-2xs font-medium tabular-nums",
         style.bg,
         style.text,
       )}

@@ -2,6 +2,7 @@ import { api, findUsageLimitHold, getAIModelProvider, isHeldByUsageLimit, normal
 import { groupChatFeedback } from "@eva/shared/chatFeedback";
 import { findNewMessageIds, useChatReadState, useChatRecap } from "@eva/shared/chatReadState";
 import { findDayBoundaryIds } from "@eva/shared/dayLabel";
+import { sendsInstantly } from "@eva/shared/instantSend";
 import {
   buildPrecedingUserTurns,
   chatStreamingEntityId,
@@ -26,6 +27,8 @@ import {
   turnErrorTitle,
   visibleChatMessages,
   findBubbleGroups,
+  isSystemSentMessage,
+  systemMessageLabel,
   BUBBLE_CHAT_NAME,
   EVA_MENTION_ITEM,
   archiveCopy,
@@ -74,6 +77,8 @@ import { formatDuration } from "@eva/shared/duration";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
+import { CoordinatorMessageLine } from "@/chat/CoordinatorMessageLine";
+import { SystemMessageLabel, SystemMessageLine } from "@/chat/SystemMessageLine";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { EvaReply, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
@@ -324,6 +329,10 @@ export default function ChatScreen() {
     chat.project !== undefined && message.isSystemAlert !== true && message.content.trim() !== "";
   const openThread = (rootId: string) =>
     router.push({ pathname: "/chat/[target]/thread/[rootId]", params: { target, rootId } });
+  const openExchange = (taskId: string) =>
+    router.push({ pathname: "/chat/[target]/exchange/[taskId]", params: { target, taskId } });
+  const openSystemMessage = (messageId: string) =>
+    router.push({ pathname: "/chat/[target]/message/[messageId]", params: { target, messageId } });
   const menuFor = (messageId: string) => {
     const message = visible.find((entry) => entry._id === messageId);
     if (!message) return { actions: [] };
@@ -522,6 +531,8 @@ export default function ChatScreen() {
                 onRetryTurn={message.errorType !== undefined ? retryFor(message._id) : undefined}
                 onOpenWebChat={openWebChat}
                 onOpenThread={chat.project !== undefined ? openThread : undefined}
+                onOpenExchange={openExchange}
+                onOpenSystemMessage={openSystemMessage}
               />
             );
           }}
@@ -651,8 +662,9 @@ function ChatDock({
     pick: modelPick.pick,
     switchAccount: modelPick.switchAccount,
   });
+  const usageLimitHold = findUsageLimitHold(messagesNewestFirst, now);
   const usageLimitHeld = isHeldByUsageLimit(
-    findUsageLimitHold(messagesNewestFirst, now),
+    usageLimitHold,
     normalizeAIModel(chat.model),
     chat.providerAccountId ?? null,
   );
@@ -731,6 +743,7 @@ function ChatDock({
           accounts={modelPick.pick.account.accounts}
           switchAccount={modelPick.switchAccount}
           working={working}
+          resumeAt={usageLimitHeld ? usageLimitHold?.resumeAt : undefined}
         />
       ) : null}
       {panels}
@@ -774,7 +787,7 @@ function ChatDock({
             />
           ) : null,
         )}
-        toolbar={working ? <PromptInputButton variant="destructive" icon={IconPlayerStop} label="Stop generating" onPress={onStop} /> : null}
+        toolbar={working && !sendsInstantly(chat.kind) ? <PromptInputButton variant="destructive" icon={IconPlayerStop} label="Stop generating" onPress={onStop} /> : null}
         footer={
           <ComposerFooter
             repoId={chat.repoId}
@@ -835,6 +848,8 @@ function ChatMessageRow({
   onRetryTurn,
   onOpenWebChat,
   onOpenThread,
+  onOpenExchange,
+  onOpenSystemMessage,
   after,
   changes,
 }: {
@@ -857,6 +872,8 @@ function ChatMessageRow({
   onPanelReply: ((message: string) => void) | undefined;
   onOpenWebChat: () => void;
   onOpenThread?: (rootId: string) => void;
+  onOpenExchange: (taskId: string) => void;
+  onOpenSystemMessage: (messageId: string) => void;
   after?: ReactNode;
   changes?: ReactNode;
 }) {
@@ -868,6 +885,23 @@ function ChatMessageRow({
         {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
         <SystemAlertRow content={message.content} errorDetail={message.errorDetail} alertTone={message.alertTone} timestamp={message.timestamp} />
+      </View>
+    );
+  }
+  if (isSystemSentMessage(message)) {
+    const link = message.coordinatorLink;
+    return (
+      <View className={`gap-3 ${THREAD_INSET}`} style={findBand}>
+        {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
+        {newStart ? <NewDivider /> : null}
+        {link ? (
+          <CoordinatorMessageLine link={link} onPress={() => onOpenExchange(link.taskId)} />
+        ) : (
+          <SystemMessageLine onView={() => onOpenSystemMessage(message._id)}>
+            <SystemMessageLabel>{systemMessageLabel(message)}</SystemMessageLabel>
+          </SystemMessageLine>
+        )}
+        {after}
       </View>
     );
   }

@@ -37,6 +37,7 @@ import { ThreadTurnStatus } from "@/lib/components/chat/replies/ThreadTurnStatus
 import { useChatQueueGate } from "./useChatQueueGate";
 import { useChatSend, type ChatTurnSendOptions } from "./useChatSend";
 import { useSandboxChatDraft } from "./useSandboxChatDraft";
+import { sendsInstantly } from "@eva/shared/instantSend";
 
 /** What the page around a sandbox chat hands it. */
 export interface SandboxChatPanelProps {
@@ -215,6 +216,7 @@ export function SandboxChatPanel({
     doc,
     canSwitchAccount: !isArchived && binding.providerAccountId !== undefined,
     messages,
+    queuedMessages,
     accounts: binding.accounts,
     resolveAccountId: binding.resolveAccountId,
     switchProviderAccount: binding.switchProviderAccount,
@@ -286,6 +288,7 @@ export function SandboxChatPanel({
         }}
         onSend={handleSend}
         onCancel={handleCancel}
+        sendsInstantly={sendsInstantly(ownerLabel)}
         onForkTranscript={onForkTranscript}
         afterMessage={
           afterMessage

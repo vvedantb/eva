@@ -228,6 +228,7 @@ export interface ChatBodyProps {
   }) => Promise<void>;
   hideJumpRail?: boolean;
   bubbleChat?: BubbleChat;
+  sendsInstantly?: boolean;
   onOpenThread?: (messageId: string) => void;
 }
 
@@ -293,6 +294,7 @@ function ChatBodyInner({
   onForkTranscript,
   hideJumpRail = false,
   bubbleChat,
+  sendsInstantly = false,
   onOpenThread,
 }: ChatBodyProps) {
   const citations = usePendingCitations();
@@ -341,8 +343,10 @@ function ChatBodyInner({
     (pullRequests?.items.length ?? 0) > 0;
   const simpleView = useSimpleView();
   const displayMessages = visibleChatMessages(messages, simpleView);
-  const showScopeCheck =
-    useQuery(api.auth.getExperimentalFlags)?.scopeCheck === true;
+  const experimentalFlags = useQuery(api.auth.getExperimentalFlags);
+  const showScopeCheck = experimentalFlags?.scopeCheck === true;
+  const showJumpRail =
+    !hideJumpRail && experimentalFlags?.hideChatJumpRail !== true;
 
   const lastMessageId = messages.at(-1)?._id;
   const predictionTarget =
@@ -354,7 +358,9 @@ function ChatBodyInner({
   const rowsAnimateIn = useDeferredValue(!isLoadingMessages, false);
   const userMessages = useHeldQuery(
     api.messages.listUserMessagesByParent,
-    chatParentId && isRouteActive ? { parentId: chatParentId } : "skip",
+    chatParentId && isRouteActive && showJumpRail
+      ? { parentId: chatParentId }
+      : "skip",
   );
   const firstLoadedAt = displayMessages[0]?._creationTime;
   const unloadedUserMessages =
@@ -881,7 +887,6 @@ function ChatBodyInner({
           message={message}
           animateIn={!isBacklog && rowsAnimateIn}
           repo={repo}
-          showTurnMeta={!simpleView && !joinsNext}
           joinsNext={joinsNext}
           showScopeCheck={showScopeCheck}
           isOtherUser={isOtherUser}
@@ -1046,7 +1051,7 @@ function ChatBodyInner({
             smooth
           />
         ) : null}
-        {backlogReady && !hideJumpRail ? (
+        {backlogReady && showJumpRail ? (
           <ChatJumpRail
             messages={jumpRailTicks}
             renderedFromId={windowFirstId}
@@ -1101,6 +1106,7 @@ function ChatBodyInner({
                 modelPicker={modelPicker}
                 onSend={sendWithPendingContext}
                 onCancel={onCancel}
+                sendsInstantly={sendsInstantly}
                 preInputContent={
                   <>
                     <PendingCitationChips />
