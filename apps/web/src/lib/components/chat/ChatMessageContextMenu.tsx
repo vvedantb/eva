@@ -56,7 +56,6 @@ function isMenuKey(event: KeyboardEvent<HTMLElement>): boolean {
   return event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
 }
 
-/** Opens the menu from the keyboard at the message's top-left corner. */
 function openFromKeyboard(event: KeyboardEvent<HTMLElement>) {
   if (!isMenuKey(event)) return;
   if (!(event.target instanceof Node)) return;
