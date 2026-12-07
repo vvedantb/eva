@@ -48,8 +48,8 @@ function SignedInEffects() {
 
 /**
  * The floating pill tab bar from @vvedantb/native-ui over Expo Router tabs (as vmem):
- * Inbox, Sessions, Projects and Reviews. Settings is a stack screen behind each
- * header's gear. Simple view hides Reviews (`href: null`), as the web.
+ * Inbox, Sessions, Projects and Reviews. Settings is a stack screen behind the
+ * Inbox header gear. Simple view hides Reviews (`href: null`), as the web.
  */
 export default function TabsLayout() {
   const { isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
