@@ -17,7 +17,7 @@ export const PROJECT_SORT_FIELD_LABELS: Record<ProjectSortField, string> = {
   priority: "Priority",
 };
 
-/** Search, stage filter and sort of the projects list. `hiddenPhases` is a blocklist of derived stages, so a new stage shows by default. */
+/** Search, stage filter and sort of the projects list. `hiddenPhases` is a blocklist of stages, so a new stage shows by default. */
 export interface ProjectListFilters {
   q: string;
   hiddenPhases: ProjectStage[];
@@ -92,15 +92,27 @@ export function toggleHiddenProjectPhase<C extends string>(
 
 export type ProjectFilterKey = "phases" | "sortField" | "sortDir";
 
-/** The "Filtered by" chips, in order: the phase count, a non-default sort field, ascending. */
+/** True when both lists hide the same phases, in any order. */
+export function sameHiddenPhases<C extends string>(
+  a: readonly C[],
+  b: readonly C[],
+): boolean {
+  return a.length === b.length && a.every((phase) => b.includes(phase));
+}
+
+/**
+ * The "Filtered by" chips, in order: the phase count when the hidden phases
+ * differ from `defaultHidden`, a non-default sort field, ascending.
+ */
 export function projectFilterChips<C extends string>(
   filters: Omit<ProjectListFilters, "hiddenPhases"> & {
     hiddenPhases: readonly C[];
   },
   allPhases: readonly C[],
+  defaultHidden: readonly C[] = [],
 ): Array<{ key: ProjectFilterKey; label: string }> {
   const chips: Array<{ key: ProjectFilterKey; label: string }> = [];
-  if (filters.hiddenPhases.length > 0) {
+  if (!sameHiddenPhases(filters.hiddenPhases, defaultHidden)) {
     const visible = allPhases.filter(
       (phase) => !filters.hiddenPhases.includes(phase),
     ).length;

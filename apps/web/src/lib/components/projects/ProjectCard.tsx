@@ -66,6 +66,7 @@ interface ProjectCardProps {
   href?: string;
   onClick?: (event: MouseEvent<HTMLElement>) => void;
   archived?: boolean;
+  completed?: boolean;
   onArchive: () => void;
   repoId: Id<"githubRepos">;
   app?: RepoWithLogo;
@@ -94,6 +95,7 @@ export function ProjectCard({
   href,
   onClick,
   archived,
+  completed,
   onArchive,
   repoId,
 }: ProjectCardProps) {
@@ -108,6 +110,7 @@ export function ProjectCard({
     showOpenInNewTab: true,
     branchName,
     archived,
+    completed,
     onArchive,
   });
   const memberIds = [

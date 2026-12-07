@@ -843,6 +843,8 @@ export const teamFields = {
 export const projectFields = {
   ...entityNumIdFields,
   archivedAt: v.optional(v.number()),
+  /** When a person marked the project Done (`projectStage`); a new task clears it. */
+  completedAt: v.optional(v.number()),
   repoId: v.id("githubRepos"),
   summaryDocId: v.optional(v.id("docs")),
   phaseLabels: v.optional(v.array(v.string())),

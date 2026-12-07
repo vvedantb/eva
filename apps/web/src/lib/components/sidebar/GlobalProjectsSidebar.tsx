@@ -6,9 +6,10 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import {
+  PROJECT_LIST_STAGES,
   PROJECT_STAGE_LABELS,
-  PROJECT_STAGES,
   projectListLeadingMark,
+  projectListStage,
   sortProjectAppsForList,
   sortProjectsForList,
 } from "@eva/shared/projectView";
@@ -71,8 +72,9 @@ interface SidebarNavProps {
 /**
  * Cross-app Projects list for the rail: List | Board, then the projects as
  * collapsible groups of flat rows, one per app or one per stage (the options
- * menu's Group by, sorted by its Sort apps and Sort projects), then the
- * Finished group.
+ * menu's Group by, sorted by its Sort apps and Sort projects). Only To Do
+ * and In Progress projects (`PROJECT_LIST_STAGES`): Done ones stay on the
+ * Board and the projects page.
  */
 export function GlobalProjectsSidebar({
   pathname,
@@ -139,11 +141,16 @@ function useSidebarProjectRows(repos: RepoWithLogo[]) {
   const statusById = new Map<string, ProjectStatusRow>(
     (statusRows ?? []).map((row) => [row.projectId, row]),
   );
+  const listed = projects?.filter((project) =>
+    PROJECT_LIST_STAGES.includes(
+      projectListStage(project, statusById.get(project._id)),
+    ),
+  );
   return {
     projects:
-      projects === undefined
+      listed === undefined
         ? undefined
-        : sortProjectsForList(projects, sort.projectSortOrder),
+        : sortProjectsForList(listed, sort.projectSortOrder),
     statusById,
     sort,
   };
@@ -303,10 +310,10 @@ function ProjectsStageGroups({
     const repo = repoById.get(project.repoId);
     return repo ? [{ project, repo }] : [];
   });
-  return PROJECT_STAGES.map((stage) => {
+  return PROJECT_LIST_STAGES.map((stage) => {
     const stageRows = rows.filter(
       ({ project }) =>
-        (statusById.get(project._id)?.stage ?? "todo") === stage,
+        projectListStage(project, statusById.get(project._id)) === stage,
     );
     return (
       <RepoSectionGroup
@@ -403,6 +410,7 @@ function SidebarProjectRow({
     showPrActions: false,
     branchName: project.branchName,
     archived: project.archivedAt !== undefined,
+    completed: project.completedAt !== undefined,
     onArchive: () => projectArchive.requestSingle(project._id, project.title),
     onRenameRequest: () => setIsRenameOpen(true),
   });

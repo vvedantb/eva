@@ -22,14 +22,17 @@ import {
 import { api, type Id } from "@eva/backend";
 import {
   PROJECT_MENU_LABELS,
+  projectCompletedCopy,
   projectCopyActions,
   projectMenuActions,
   type ProjectCopyAction,
   type ProjectMenuAction,
 } from "@eva/shared";
-import { useAction } from "convex/react";
+import { useAction, useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
+  IconArrowBackUp,
+  IconCheck,
   IconClipboard,
   IconCopy,
   IconExternalLink,
@@ -52,7 +55,7 @@ type User = FunctionReturnType<typeof api.users.listAll>[number];
  * on the phone; callers turn items on by passing their handler (Rename and
  * Regenerate title need `onRenameRequest`). Web-only extras: Edit details
  * after Project Lead, Open in new tab before Copy, the PR submenus before
- * Archive. See `TaskCardMenuItems` for the original of this pattern.
+ * Archive. Mark as Done / Reopen picks by `completed`. See `TaskCardMenuItems` for the original of this pattern.
  */
 export interface ProjectCardMenuItemsProps {
   variant: "context" | "dropdown";
@@ -70,6 +73,8 @@ export interface ProjectCardMenuItemsProps {
   onEdit?: () => void;
   onRenameRequest?: () => void;
   archived?: boolean;
+  /** A person marked the project Done (`completedAt`): the menu offers Reopen. */
+  completed?: boolean;
   onArchive: () => void;
 }
 
@@ -89,10 +94,12 @@ export function ProjectCardMenuItems({
   onEdit,
   onRenameRequest,
   archived = false,
+  completed = false,
   onArchive,
 }: ProjectCardMenuItemsProps) {
   const prs = useOwnerPullRequests({ kind: "project", projectId });
   const regenerateTitle = useAction(api.textGen.regenerateProjectTitle);
+  const setCompleted = useMutation(api.projects.setCompleted);
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
   const Sub = variant === "context" ? ContextMenuSub : DropdownMenuSub;
   const SubTrigger =
@@ -107,7 +114,18 @@ export function ProjectCardMenuItems({
     variant === "context" ? ContextMenuSeparator : DropdownMenuSeparator;
   const iconSize = variant === "context" ? 16 : 14;
   const labels = PROJECT_MENU_LABELS;
-  const groups = projectMenuActions({ archived });
+  const groups = projectMenuActions({ archived, completed });
+
+  const setDone = (next: boolean) => {
+    const copy = projectCompletedCopy(next);
+    setCompleted({ id: projectId, completed: next }).then(
+      () => toast.success(copy.success, { id: "project-completed" }),
+      (error) =>
+        toast.error(convexErrorMessage(error, copy.failure), {
+          id: "project-completed",
+        }),
+    );
+  };
   const hasPrGroup = showPrActions && prs.length > 0;
 
   const copyItem = (action: ProjectCopyAction) => {
@@ -225,6 +243,20 @@ export function ProjectCardMenuItems({
               </Item>
             ) : null}
           </Fragment>
+        );
+      case "markDone":
+        return (
+          <Item key={action} onSelect={() => setDone(true)}>
+            <IconCheck size={iconSize} />
+            {labels.markDone}
+          </Item>
+        );
+      case "reopen":
+        return (
+          <Item key={action} onSelect={() => setDone(false)}>
+            <IconArrowBackUp size={iconSize} />
+            {labels.reopen}
+          </Item>
         );
       case "copy":
         return (

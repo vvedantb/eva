@@ -184,13 +184,28 @@ export function projectRunning(
 }
 
 /**
- * The project's stage, its task counts by display status, and the tasks that
- * wait for a person. Done: at least one task, and every task is launched or
- * cancelled. To Do: no task has started (every task is still todo, or there
- * are none). In Progress: anything else.
+ * The project's stage. Done only when a person marked it Done (`completedAt`):
+ * finished tasks alone never make it Done, so open follow-ups stay visible.
+ * To Do: no task has started (every task is still todo, or there are none).
+ * In Progress: anything else.
+ */
+export function projectStage(
+  tasks: readonly TaskStageFacts[],
+  completedAt: number | undefined,
+): ProjectStage {
+  if (completedAt !== undefined) return "done";
+  return tasks.every((task) => projectTaskStage(task) === "todo")
+    ? "todo"
+    : "in_progress";
+}
+
+/**
+ * The project's stage (`projectStage`), its task counts by display status,
+ * and the tasks that wait for a person.
  */
 export function projectStatus(
   tasks: readonly ProjectTaskFacts[],
+  completedAt: number | undefined,
 ): ProjectStatus {
   const counts: Record<ProjectTaskDisplayStatus, number> = {
     working: 0,
@@ -199,23 +214,12 @@ export function projectStatus(
     archived: 0,
   };
   const needsYou: ProjectStatus["needsYou"] = [];
-  let finished = 0;
-  let notStarted = 0;
   for (const task of tasks) {
     counts[projectTaskDisplayStatus(task)] += 1;
-    const stage = projectTaskStage(task);
-    if (stage === "launched" || stage === "cancelled") finished += 1;
-    if (stage === "todo") notStarted += 1;
     const reason = projectTaskNeedsYou(task);
     if (reason !== undefined) needsYou.push({ id: task.id, reason });
   }
-  const stage: ProjectStage =
-    notStarted === tasks.length
-      ? "todo"
-      : finished === tasks.length
-        ? "done"
-        : "in_progress";
-  return { stage, counts, needsYou };
+  return { stage: projectStage(tasks, completedAt), counts, needsYou };
 }
 
 /**

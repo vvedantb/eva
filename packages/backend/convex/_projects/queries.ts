@@ -139,7 +139,8 @@ const displayStatusCountsValidator = v.object({
 
 /**
  * Every live (or, with `archived`, archived) project of a repo with its
- * derived status, in one call for the projects list (`projectStatus` over each project's task facts): its stage,
+ * status, in one call for the projects list (`projectStatus` over each
+ * project's task facts and its Done mark): its stage,
  * task counts by display status, how many tasks need a person, and whether an
  * agent runs now (`projectRunning`). Tasks in repos the caller cannot open
  * still count.
@@ -169,7 +170,7 @@ export const listStatusesForRepo = authQuery({
           project,
         );
         const facts = [...byId.values()];
-        const status = projectStatus(facts);
+        const status = projectStatus(facts, project.completedAt);
         return {
           projectId: project._id,
           stage: status.stage,
