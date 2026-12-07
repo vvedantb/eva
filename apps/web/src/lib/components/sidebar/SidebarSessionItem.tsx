@@ -116,7 +116,8 @@ function SessionPrIcon({
   );
 }
 
-function SessionStatusLeading({
+/** A sidebar row's leading slot: question mark, working grid, else the sandbox dot. */
+export function SessionStatusLeading({
   label,
   dotClassName,
   isExecuting,

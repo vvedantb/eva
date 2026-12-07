@@ -628,26 +628,6 @@ export function projectTaskStatusSections<
 }
 
 /**
- * A project row's pill in the Projects List (web sidebar, phone): how many
- * tasks need you (the "Needs you" task group's count), else the stage when
- * grouped by app. Grouped by stage, the group names the stage, so no pill.
- */
-export function projectListPill(
-  status: ProjectListStatus,
-  grouping: ProjectListGrouping,
-): { needsYou: boolean; label: string } | undefined {
-  const count = status.counts.blocked;
-  if (count > 0)
-    return {
-      needsYou: true,
-      label: `${count} ${count === 1 ? "needs" : "need"} you`,
-    };
-  return grouping === "app"
-    ? { needsYou: false, label: PROJECT_STAGE_LABELS[status.stage] }
-    : undefined;
-}
-
-/**
  * How the Projects list (web sidebar, phone) groups its rows: by app (each
  * app a group) or by derived stage. The choice is saved per device.
  */
