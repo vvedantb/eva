@@ -189,12 +189,13 @@ Agreed 7 December 2026: B1 ships whole, now. Private sessions (B3, B4) move to a
 1. **Widen.** Every reader that branches on `standalone` treats a `task` session with no `projectId` the same: one helper. Links for every non-project session go to `/sessions/N`. The Sessions list reads task rows with no `projectId` for the caller (creator or reviewer), then their sessions through `by_owner_task`.
 2. **Write path.** Every place that inserts a standalone session (new-session page, fork, MCP `create_session`, session proposals) inserts its task row in the same mutation, owner `task`, status `in_progress`. One helper shared with `addToProject.ts`; "Add to project" then only sets `projectId`.
 3. **Backfill** (a `dataMigrations` entry, safe to re-run).
-   - Each live standalone session gets a task row. Its status comes from `addedTaskStatus(prState)`, and an archived session copies `archivedAt`.
+   - Each standalone session gets a task row. An archived session is **Done** if a PR merged, else **Cancelled** (PR closed or no PR), and copies `archivedAt`. An active session is **Code review**.
    - Each task with no session gets one through `ensureWorkSession`.
 4. **Narrow.**
    - Remove `standalone` from `sessionOwnerValidator`, along with `assertStandaloneSession`, `_sessions/standaloneScan.ts` and the `by_repo_owner_deleted_and_archived_at` index.
    - Session PR rows move to the task owner. The task owner keeps `sessionRepoId` for linked-repo PRs, which today's "Add to project" drops.
    - `/quick-tasks/N` redirects on web and phone; the Quick Tasks list stays and its rows open `/sessions/N`.
+5. **Sessions list shows your own by default.** Today's "Only my sessions" option (off by default) becomes "Show all sessions" (off by default), web and phone. A new setting name, so everyone starts on their own sessions, including people who saved the old option.
 
 **What users see.**
 - Quick task links land on `/sessions/N`: a new number for the same task.
