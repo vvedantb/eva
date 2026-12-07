@@ -134,6 +134,11 @@ describe("project status", () => {
     expect(
       projectTaskNeedsYou(task("a", 1, { status: "code_review" })),
     ).toBeUndefined();
+    expect(
+      projectTaskNeedsYou(
+        task("a", 1, { status: "code_review", prState: "open", runPending: true }),
+      ),
+    ).toBeUndefined();
   });
 
   test("an open ask waits for the coordinator, then for a person", () => {
@@ -179,6 +184,11 @@ describe("projectTaskDisplayStatus", () => {
     ["unapproved draft", { status: "draft", approved: false }, "idle"],
     ["handed to the coordinator", { withCoordinator: true }, "idle"],
     ["PR open", { status: "done", prState: "open" }, "blocked"],
+    [
+      "PR open, agent still running",
+      { status: "code_review", prState: "open", runPending: true },
+      "working",
+    ],
     ["code review", { status: "code_review" }, "blocked"],
     ["business review", { status: "business_review" }, "blocked"],
     [
