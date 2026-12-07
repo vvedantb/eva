@@ -737,7 +737,7 @@ export async function sendSessionChatMessage(
       annotation: params.annotation,
     },
   });
-  if (routed === "answered") return "started";
+  if (routed === "started") return "started";
   if (routed === "posted") return "posted";
   const queuedId = await enqueueChatMessage(ctx, params);
   await drainChatQueueQuietly(ctx, chat._id);

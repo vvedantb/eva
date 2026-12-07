@@ -501,3 +501,40 @@ describe("project tool rules", () => {
     TIMEOUT_MS,
   );
 });
+
+describe("a message to a launched task", () => {
+  test(
+    "reopens a merged task on a new branch and runs it; a cancelled task stays closed",
+    async () => {
+      const f = await fixture();
+      await f.t.run(async (ctx) => {
+        await ctx.db.patch(f.a, { status: "done", prState: "merged" });
+        await ctx.db.patch(f.b, { status: "cancelled", prState: "merged" });
+      });
+      const send = (taskId: Id<"agentTasks">) =>
+        f.t.mutation(internal._projects.reports.answerAskAsCoordinator, {
+          taskId,
+          projectId: f.projectId,
+          userId: f.userId,
+          message: "Also fix the label.",
+        });
+
+      expect(await send(f.a)).toBe("reopened");
+      const reopened = await f.t.run((ctx) => ctx.db.get(f.a));
+      expect(reopened?.status).toBe("in_progress");
+      expect(reopened?.branchName).toBe(`eva/task-${f.a}-2`);
+      const queued = await f.t.run((ctx) =>
+        ctx.db.query("queuedMessages").collect(),
+      );
+      expect(queued.map((row) => [row.displayContent, row.taskRun])).toEqual([
+        ["Also fix the label.", { mode: "implementation" }],
+      ]);
+
+      expect(await send(f.b)).toBe("none");
+      const cancelled = await f.t.run((ctx) => ctx.db.get(f.b));
+      expect(cancelled?.status).toBe("cancelled");
+      expect(cancelled?.branchName).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+});

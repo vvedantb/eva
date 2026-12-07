@@ -176,7 +176,7 @@ export function projectTools(
   tools.push(
     defineTool({
       name: "merge_task_into",
-      description: `Close one task that was handed to you by adding it to an open task of this project (coordinator only). First give the open task the item with send_chat_message, then call this: the item is cancelled and shows "Added to #N". The target must be open: not done, cancelled or merged.`,
+      description: `Close one task that was handed to you by adding it to an open task of this project (coordinator only). First give the open task the item with send_chat_message, then call this: the item is cancelled and shows "Added to #N". The target must be open: not done or cancelled. A task whose PR merged reopens when send_chat_message gives it a small, related item.`,
       mutating: true,
       input: {
         ...projectTaskRefArgs,
