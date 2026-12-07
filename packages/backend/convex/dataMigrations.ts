@@ -238,10 +238,12 @@ export const dropPrWatchPassed = dataMigrations.define({
 });
 
 /**
- * Closes the duplicate PRs Eva opened on a task branch after that branch's
- * PR merged (the turn that merged it pushed once more). Each kept its done
- * task "In review"; with the duplicate closed the task settles back to
- * launched. Skips a task with a turn open or queued: run it again later.
+ * Clears the duplicate PRs Eva opened on a task branch after that branch's
+ * PR merged (the turn that merged it pushed once more). A live duplicate
+ * kept its done task "In review": it closes. A duplicate that is the task's
+ * main PR (closed by hand) hands that role back to the newest merged PR, so
+ * the task links to its merged work. Then the task settles. Skips a task
+ * with a turn open or queued: run it again later.
  *
  *   npx convex run dataMigrations:closeSpentBranchPrs '{dryRun: true}' --prod
  *   npx convex run dataMigrations:closeSpentBranchPrs --prod
@@ -250,12 +252,13 @@ export const closeSpentBranchPrs = dataMigrations.define({
   table: "pullRequests",
   migrateOne: async (ctx, pr) => {
     if (pr.owner.kind !== "task" || pr.headBranch === undefined) return;
-    if (!isLivePrState(pr.state)) return;
+    const live = isLivePrState(pr.state);
+    if (!live && !(pr.primary && pr.state === "closed")) return;
     const taskId = pr.owner.taskId;
     if (!(await branchMerged(ctx.db, taskId, pr.headBranch))) return;
     if (await taskRunPending(ctx.db, taskId)) return;
-    await schedulePullRequestAction(ctx, pr, { kind: "close" });
     const now = Date.now();
+    if (live) await schedulePullRequestAction(ctx, pr, { kind: "close" });
     await ctx.db.patch(pr._id, {
       state: "closed",
       primary: false,
