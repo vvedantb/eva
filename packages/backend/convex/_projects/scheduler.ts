@@ -338,8 +338,8 @@ export async function startHandedTask(
  * The coordinator adds a handed task to an open task of the same
  * project (`merge_task_into`): the item is cancelled and remembers the task
  * it went to ("Added to #N"). The coordinator gives the target task the item
- * itself (`send_chat_message`). Refuses a finished, cancelled or merged
- * target, the item itself, and a task of another project.
+ * itself (`send_chat_message`; a launched target reopens on it first).
+ * Refuses a finished or cancelled target, the item itself, and a task of another project.
  */
 export async function mergeHandedTask(
   ctx: MutationCtx,
@@ -358,7 +358,6 @@ export async function mergeHandedTask(
   if (
     into.status === "done" ||
     into.status === "cancelled" ||
-    into.prState === "merged" ||
     into.prState === "closed"
   ) {
     throw new Error(

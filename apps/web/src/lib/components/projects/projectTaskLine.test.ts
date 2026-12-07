@@ -154,6 +154,7 @@ describe("projectTaskFacts", () => {
     state: "open" as const,
     repoId,
     repoName,
+    createdAt: number,
   });
 
   it("shows the status, the phase and a bare PR number on one repo", () => {

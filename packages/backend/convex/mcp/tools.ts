@@ -1045,7 +1045,9 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
             return toolJsonResult({
               ...entitySummary(target),
               delivered: "started",
-              answeredQuestion: true,
+              ...(outcome === "reopened"
+                ? { reopened: true }
+                : { answeredQuestion: true }),
             });
           });
           if (answer !== null) return answer;
