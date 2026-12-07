@@ -10,7 +10,6 @@ import { sandboxChatKeys } from "@/lib/components/chat/sandboxChatTurn";
 import { useSandboxPreview } from "./useSandboxPreview";
 import { useSubagentRoster } from "./useSubagentRoster";
 
-/** Rail tabs that render the app preview: Preview and Designs. */
 const APP_PREVIEW_TABS: ReadonlySet<string> = new Set(["preview", "designs"]);
 
 /**
