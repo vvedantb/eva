@@ -1698,6 +1698,8 @@ export const notificationFields = {
   urgency: v.optional(notificationUrgencyValidator),
   chatTarget: v.optional(v.string()),
   threadRootId: v.optional(v.id("messages")),
+  /** Last 3-day reminder (`_notifications/reminders.ts`); the Inbox sorts it as new from then. */
+  remindedAt: v.optional(v.number()),
 };
 
 export const repoEnvVarFields = {

@@ -305,7 +305,7 @@ async function alertRows(
         getReadRow(db, userId, chat.doc._id),
         chatProjectTitle(db, chat),
       ]);
-      if ((read?.doneAt ?? 0) >= n.createdAt) return null;
+      if ((read?.doneAt ?? 0) >= (n.remindedAt ?? n.createdAt)) return null;
       const identity = chatIdentity(repo, chat, projectTitle);
       return {
         key: String(chat.doc._id),
@@ -313,7 +313,7 @@ async function alertRows(
         kind: "chat",
         ...identity,
         preview: alertLine(event, n.message),
-        at: n.createdAt,
+        at: n.remindedAt ?? n.createdAt,
         unread: true,
         doneChatId: chat.doc._id,
         notificationId: n._id,
