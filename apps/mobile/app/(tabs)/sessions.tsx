@@ -46,7 +46,6 @@ import { LIST_WINDOW } from "@/ui/listWindow";
 type SessionTab = "active" | "archived";
 type Section = "sessions" | "quick-tasks";
 
-/** List | Board, as the web Sessions rail (`@eva/shared/sessionsRailView`); ids stay for `?section=` links. */
 const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
   { id: "sessions", label: SESSIONS_RAIL_VIEW_LABELS.list },
   { id: "quick-tasks", label: SESSIONS_RAIL_VIEW_LABELS.board },
