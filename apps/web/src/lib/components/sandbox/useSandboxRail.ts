@@ -10,6 +10,9 @@ import { sandboxChatKeys } from "@/lib/components/chat/sandboxChatTurn";
 import { useSandboxPreview } from "./useSandboxPreview";
 import { useSubagentRoster } from "./useSubagentRoster";
 
+/** Rail tabs that render the app preview: Preview and Designs. */
+const APP_PREVIEW_TABS: ReadonlySet<string> = new Set(["preview", "designs"]);
+
 /**
  * What every sandbox rail reads (session, quick task, project, a project's
  * task pane): the owner's view state, the preview, the chat its preview
@@ -19,6 +22,9 @@ import { useSubagentRoster } from "./useSubagentRoster";
  *
  * `active` false (a hidden cached session shell) skips the live reads and
  * holds what was last painted.
+ *
+ * The preview (and so the dev server, which Eva starts on demand) only loads
+ * while the rail is expanded on a tab that shows the app.
  */
 export function useSandboxRail({
   owner,
@@ -28,6 +34,8 @@ export function useSandboxRail({
   devPort,
   devCommand,
   binding,
+  activeTab,
+  collapsed,
   active = true,
 }: {
   owner: SandboxOwner;
@@ -37,6 +45,8 @@ export function useSandboxRail({
   devPort: number | undefined;
   devCommand: string | undefined;
   binding: SandboxChatBinding;
+  activeTab: string;
+  collapsed: boolean;
   active?: boolean;
 }) {
   const viewState = useHeldQuery(
@@ -49,6 +59,7 @@ export function useSandboxRail({
     sandboxId,
     isActive,
     isRouteActive: active,
+    previewOpen: !collapsed && APP_PREVIEW_TABS.has(activeTab),
     repoId,
     devPort,
   });

@@ -89,6 +89,8 @@ export function SandboxPanel({
     devPort,
     devCommand,
     binding,
+    activeTab,
+    collapsed,
     active: isRouteActive,
   });
   const seedChatDraft = useSeedChatDraft({

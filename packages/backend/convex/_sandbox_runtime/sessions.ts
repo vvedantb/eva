@@ -65,6 +65,10 @@ import {
  * logs. `ownerKey` must match the Preview Console PTY owner
  * (`session-*` / `task-*` / `project-*`).
  *
+ * Sandbox start never calls this: the server starts on demand, when a preview
+ * URL is requested (Preview tab, `/p/` link, MCP `get_preview_url`, through
+ * `ensureSessionPreviewServices`) or when an agent calls `start_dev_server`.
+ *
  * Eva launches `exec next|vite -p <listen>` so customer package.json `-p`
  * flags cannot bind the wrong port. Proxy owns 3000.
  *
@@ -796,23 +800,10 @@ async function prepareSessionSandboxInternal(
             handle.id,
             args.startAttempt,
           );
-          const [, linkedRows] = await Promise.all([
-            runLoggedSessionStep(
-              "reuseSessionSandbox.launchDevServer",
-              sandboxDetails,
-              () =>
-                launchPreviewDevServer(
-                  handle,
-                  sandboxOwnerKey({ kind: "session", sessionId: args.sessionId }),
-                  devCommand,
-                  devPort,
-                  rootDir,
-                ),
-            ),
-            ctx.runQuery(internal.sessions.listLinkedReposInternal, {
-              sessionId: args.sessionId,
-            }),
-          ]);
+          const linkedRows = await ctx.runQuery(
+            internal.sessions.listLinkedReposInternal,
+            { sessionId: args.sessionId },
+          );
           for (const linkedRow of linkedRows) {
             if (
               linkedRow.clonedAt === undefined ||
@@ -1211,23 +1202,6 @@ async function prepareSessionSandboxInternal(
       status: "complete",
     });
 
-    if (resolvedDevCommand !== undefined && resolvedDevPort !== undefined) {
-      const command = resolvedDevCommand;
-      const port = resolvedDevPort;
-      await runLoggedSessionStep(
-        "newSessionSandbox.launchDevServer",
-        sandboxDetails,
-        () =>
-          launchPreviewDevServer(
-            handle,
-            sandboxOwnerKey({ kind: "session", sessionId: args.sessionId }),
-            command,
-            port,
-            rootDir,
-          ),
-      );
-    }
-
     await completeSessionProgress(ctx, args.sessionId);
     logSession(
       `prepareSessionSandboxInternal summary: elapsed=${formatDurationMsShort(Date.now() - startedAt)}, path=new, isNew=true, usedSnapshot=${prepared.usedSnapshot} (${sandboxDetails})`,
@@ -1255,21 +1229,6 @@ async function prepareSessionSandboxInternal(
         sessionId: args.sessionId,
         error: setupMessage,
       });
-      if (resolvedDevCommand !== undefined && resolvedDevPort !== undefined) {
-        try {
-          await launchPreviewDevServer(
-            handle,
-            sandboxOwnerKey({ kind: "session", sessionId: args.sessionId }),
-            resolvedDevCommand,
-            resolvedDevPort,
-            rootDir,
-          );
-        } catch (launchError) {
-          console.warn(
-            `[sandbox][sessions] soft-keep console launch failed for ${handle.id}: ${errorMessage(launchError, "launch failed")}`,
-          );
-        }
-      }
       try {
         await completeSessionProgress(ctx, args.sessionId);
       } catch {}
