@@ -65,24 +65,21 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 #### "Waiting for you"
 - Not a status and not a column. It is how a session shows to the one person it waits on: their Inbox "Waiting on you" group, a "Waiting for you" badge on the card (only to them), and the "Waiting for me" filter.
 - **A mention** puts the session in the mentioned person's "Waiting for you" until they reply in it. It does not change the status.
-- **A review request** sets In review and puts it in the reviewer's "Waiting for you".
+- **A review request** (a mention Jev reads as one) sets In review and puts it in the reviewer's "Waiting for you".
 - **Reminder:** a review waiting 3 days comes back to the top of the reviewer's Inbox as unread, with a push and email per their settings; then every 3 days.
 
 #### Review
+- **Mention-first, no review buttons** (decided 7 December 2026; A7's Approve / Request changes / Reassign buttons were dropped).
 - **One reviewer.** A session cannot be In review without a named reviewer.
-- **Request review:** a header button with a person picker. "Mark ready" is the same action.
-- **Reviewer actions:** Approve, or Request changes (with a short note).
-  - Request changes: back to In progress, marked "Changes requested", in the author's "Waiting for you". The reviewer sees "Waiting for <author>" on the card; not in their Inbox until review is requested again.
-  - Approve: stays In review, marked "Approved · waiting for merge", in the author's "Waiting for you" until the PR merges; then Done.
-- **Jev reads intent from messages**, so people can write naturally:
-  - "@Priya can you review this?" → review request.
-  - "@Priya does the rating look right?" → question (mention only).
-  - "Never mind, I'll fix it first" → cancel the review.
-  - "@Sam can you take this review?" (by the reviewer) → reassign.
-  - What Jev did shows under the message with one-tap **Undo** ("Sent to Priya for review · Undo").
-  - The header keeps the manual actions: Request review, Cancel review, Reassign.
-  - Jev runs only on messages with an @mention, or in sessions already in review.
-  - Cancel: back to In progress. Reassign: the new reviewer gets "Waiting for you", the old one loses it.
+- **Jev reads intent from messages** with an @mention, or in sessions already in review:
+  - "@Priya can you review this?" → In review, Priya is the reviewer and it is in her "Waiting for you".
+  - "@Priya does the rating look right?" → a question: mention only, no status change.
+  - "Never mind, I'll fix it first" → review cancelled, back to In progress.
+  - "@Sam can you take this review?" (by the reviewer) → Sam is the reviewer.
+  - The reviewer asks for changes in chat ("@Ana the CTA is too small") → back to In progress, in the author's "Waiting for you".
+  - What Jev did shows under the message with one-tap **Undo** ("Sent to Priya for review · Undo"). No line is added to the chat.
+- **Done** when the PR merges. A session with no PR is moved to Done by hand.
+- **By hand:** status and reviewer stay editable in the Properties panel.
 
 #### Session page
 - The chat and right panel as today.
@@ -138,7 +135,7 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 | 2 | Data and migration | A task record for every session; numbering (sessions keep theirs, quick tasks renumbered after them, `/quick-tasks/N` redirects); statuses To do, In progress, In review, Done, Cancelled; private and shared; the migration above. Mark v3 "Adopt a session into a project" as replaced. |
 | 3 | Sessions rail List and Board (web and phone) | List (today's sidebar, minus sessions in a project); Board for one app with Columns and Rows, plus your own private sessions; switch choices in local storage. Reuse #1734 layouts and #1736/#1738 speed work. Remove the Quick Tasks page. |
 | 4 | Session header and "+ New" | Status and reviewer in the header; the Properties panel stays as today; one composer in page and form shapes. |
-| 5 | Review flow | Request review / Mark ready, Approve, Request changes, Cancel, Reassign; "Waiting for you" (Inbox, badge, filter); 3-day reminder; Done on merge, or on approval without a PR. |
+| 5 | Review flow | Mention-first review read by Jev (request, cancel, reassign, changes); "Waiting for you" (Inbox, badge, filter); 3-day reminder; Done on merge. |
 | 6 | Jev intent (if phase 1 says go) | Mentions, review requests, cancels and reassigns understood from plain messages, with Undo. |
 | 7 | Admin read access | Admins open private sessions read-only; nothing posted, no log. |
 | 8 | Group and "Add to project" | Grouping sessions creates a project; agents create one for sessions they start in other repos; grouped sessions move under their project; existing session groups become projects. |
@@ -157,7 +154,7 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | A4 | Dropped on 7 December 2026: keep the Task \| Sandbox tab switch and the Properties panel (#1749 not merged) | None | 4 |
 | A5 | Mention = "Waiting for you" until the person replies (Inbox rule) | Worked out from messages | 5 |
 | A6 | 3-day reminders for waiting reviews and mentions | A scheduled job | 5 |
-| A7 | Review actions on quick tasks: Request review (one reviewer), Approve, Request changes, Cancel, Reassign, using today's statuses | Uses today's statuses and reviewer field | 5 |
+| A7 | Dropped on 7 December 2026: no review buttons; review is mention-first through Jev (B6). #1755 not merged | None | 5 |
 | A8 | Sandbox cleanup on Done or Cancelled: the sandbox stops at once and is deleted after the 48-hour grace period; the status and Board place stay | Uses today's sandbox stop and grace-delete; changes no stored status | 5 |
 | A9 | "Add to project" for one session (switch its owner to a new task in the project; move its PR rows; the webhook follows session → owner) | One item at a time, by the user | 8 |
 
@@ -166,15 +163,15 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | # | Item | Migration | From phase |
 |---|---|---|---|
 | B1 | A task record for every session; one numbering scheme (quick tasks renumbered after sessions, redirects); remove the Quick Tasks page; ship with the phone release | Create task records, renumber, redirects | 2, 3 |
-| B2 | Statuses become To do, In progress, In review, Done, Cancelled (plus Approved on In review) | Code review and Business review → In review | 2, 5 |
+| B2 | Statuses become To do, In progress, In review, Done, Cancelled | Code review and Business review → In review | 2, 5 |
 | B3 | Private by default; shared on mention or review request; the Board shows your own private sessions | New fields; backfill (quick tasks shared, sessions private unless someone else posted) | 2 |
 | B4 | Admin read access to private sessions | Needs B3 | 7 |
 | B5 | Grouping creates a project; agents create one for cross-repo sessions; grouped sessions leave the List | Existing session groups → projects; remove the groups table | 8 |
-| B6 | Jev intent with Undo (if A1 says go) | None itself, but it acts on B2/B3, so it goes after them | 6 |
+| B6 | Jev intent with Undo (A1 said go): sets In review and the reviewer, cancels, reassigns, sends changes back | None itself, but it acts on B2/B3, so it goes after them | 6 |
 | B7 | Remove Active / Archived for sessions, tasks and projects; projects get Done and Cancelled; reopen on the first message; the List's Finished group as a paginated query | Archived items → Done (PR merged; projects always) or Cancelled; then remove `archivedAt` | 2, 3 |
 | B8 | Sessions sidebar "Group by": App (today) or Status (To do, In progress, In review, Done, Cancelled), in the sidebar options menu, web and phone; then remove the Board's Rows view. Projects got the same option on 7 December 2026 (mock: `projects-group-by-mock.html`) | None; needs B1 (one record) and B2 (the statuses) | 2 |
 
-**Suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses), then B8 (needs B1 and B2). A2, A3 and A7 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
+**Suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses), then B8 (needs B1 and B2). A2 and A3 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
 
 ## Part 3. Multi-repo, the rest
 
