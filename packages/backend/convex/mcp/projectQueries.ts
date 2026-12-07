@@ -187,11 +187,6 @@ async function notStartedProjectTask(
   return task;
 }
 
-/**
- * A project task the coordinator may archive: nothing runs, is scheduled or
- * waits in its queue, and it holds no draft or open PR. A finished task
- * stays "in_progress" after its turn ends, so status alone does not block.
- */
 async function idleProjectTask(
   db: DatabaseReader,
   projectId: string,
@@ -248,7 +243,8 @@ export const editTaskAsCoordinator = internalMutation({
 
 /**
  * Throws unless the coordinator may archive this task of its project: only an
- * idle task (`idleProjectTask`).
+ * idle task. Nothing runs, is scheduled or waits in its queue, and it holds no
+ * draft or open PR. Status does not block: a finished task stays "in_progress".
  */
 export const assertCoordinatorMayArchiveTask = internalQuery({
   args: { projectId: v.string(), taskId: v.string() },

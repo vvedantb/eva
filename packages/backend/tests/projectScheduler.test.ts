@@ -494,27 +494,41 @@ describe("the project's rows across repos", () => {
 
 describe("archiving project work", () => {
   test(
-    "the coordinator may archive only a task that has not started",
+    "the coordinator may archive an idle task, not a running one or one with an open PR",
     async () => {
       const f = await fixture(3);
-      const [notStarted, running, inReview] = f.tasks;
+      const [idle, running, withPr] = f.tasks;
       await f.t.run(async (ctx) => {
-        await ctx.db.patch(running, { status: "in_progress" });
-        await ctx.db.patch(inReview, { status: "code_review" });
+        await ctx.db.patch(idle, { status: "in_progress" });
+        await ctx.db.patch(withPr, { status: "code_review" });
       });
       const check = (taskId: Id<"agentTasks">) =>
         f.t.query(internal.mcp.projectQueries.assertCoordinatorMayArchiveTask, {
           projectId: f.projectId,
           taskId,
         });
-      await expect(check(notStarted)).resolves.toBeNull();
-      await expect(check(running)).rejects.toThrow("has started");
-      await expect(check(inReview)).rejects.toThrow("has started");
+      await expect(check(idle)).resolves.toBeNull();
 
-      await f.t.run((ctx) => ctx.db.patch(running, { status: "todo" }));
       await f.asUser.mutation(api.agentTasks.startExecution, { id: running });
-      await f.t.run((ctx) => ctx.db.patch(running, { status: "todo" }));
-      await expect(check(running)).rejects.toThrow("has started");
+      await expect(check(running)).rejects.toThrow("is running");
+
+      const prId = await f.t.run((ctx) =>
+        ctx.db.insert("pullRequests", {
+          repoId: f.repoId,
+          prUrl: "https://github.com/acme/app/pull/7",
+          prNumber: 7,
+          headBranch: "eva/task-with-pr",
+          state: "open",
+          primary: true,
+          origin: "eva",
+          owner: { kind: "task", taskId: withPr },
+          createdAt: 0,
+          updatedAt: 0,
+        }),
+      );
+      await expect(check(withPr)).rejects.toThrow("open PR #7");
+      await f.t.run((ctx) => ctx.db.patch(prId, { state: "merged" }));
+      await expect(check(withPr)).resolves.toBeNull();
     },
     TIMEOUT_MS,
   );
