@@ -688,6 +688,7 @@ export function QuickTaskModal({
     const taskTags = undefinedIfEmpty(selectedTags);
     const taskTraits = toRunTraitArgs(traits);
     setIsLoading(true);
+    const scheduleAfterSave = run ? null : scheduledAt;
     try {
       const attachmentStorageIds = await attachments.upload();
       const taskAttachmentIds = undefinedIfEmpty(attachmentStorageIds);
@@ -729,12 +730,14 @@ export function QuickTaskModal({
           "task-create",
         );
       }
-      if (taskId && scheduledAt !== null && !run) {
-        await catchMutationError(
-          scheduleExecution({ id: taskId, scheduledAt }),
-          "Task saved, but couldn't schedule it",
-          "task-schedule",
-        );
+      if (taskId) {
+        if (scheduleAfterSave !== null) {
+          await catchMutationError(
+            scheduleExecution({ id: taskId, scheduledAt: scheduleAfterSave }),
+            "Task saved, but couldn't schedule it",
+            "task-schedule",
+          );
+        }
       }
       resetForm();
       onClose();
