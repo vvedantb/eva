@@ -40,6 +40,7 @@ import {
   mcpListUserRepos,
   MCP_CLAUDE_MODELS,
   mcpAccountArg,
+  mcpCallerSender,
   mcpTaskModelArg,
   type McpClaudeModel,
   type McpCredentials,
@@ -1085,6 +1086,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
               : {}),
             aveThreadId,
             sentViaOrchestrator: true,
+            systemSender: await mcpCallerSender(ctx, credentials),
             ...(caller?.role === "coordinator"
               ? {
                   coordinatorTask: {

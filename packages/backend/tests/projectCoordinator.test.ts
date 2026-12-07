@@ -115,15 +115,15 @@ describe("a child task's ask", () => {
       expect(waiting?.openAsk).toBe("coordinator");
 
       await f.t.run(async (ctx) => {
-        await ctx.db.insert("sessions", {
-          repoId: f.repoId,
-          userId: f.userId,
-          createdBy: f.userId,
-          title: "Project",
-          owner: { kind: "project", projectId: f.projectId },
+        const coordinator = await ctx.db
+          .query("sessions")
+          .withIndex("by_owner_project", (q) =>
+            q.eq("owner.projectId", f.projectId),
+          )
+          .unique();
+        if (!coordinator) throw new Error("coordinator session missing");
+        await ctx.db.patch(coordinator._id, {
           status: "closed",
-          numId: 9,
-          updatedAt: Date.now(),
           lastTurnFinishedAt: Date.now() + 1_000,
         });
       });

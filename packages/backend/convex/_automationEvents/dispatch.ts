@@ -344,6 +344,7 @@ export const getFlushContext = internalQuery({
         v.literal("route_to_pr_chat"),
         v.literal("create_task"),
       ),
+      title: v.string(),
       instructions: v.string(),
       installationId: v.number(),
       repoOwner: v.string(),
@@ -389,6 +390,7 @@ export const getFlushContext = internalQuery({
 
     return {
       action,
+      title: automation.title,
       instructions: automation.description,
       installationId: repo.installationId,
       repoOwner: repo.owner,
