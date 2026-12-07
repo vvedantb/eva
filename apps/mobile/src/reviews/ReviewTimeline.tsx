@@ -26,7 +26,8 @@ import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState, type ComponentType, type ReactNode } from "react";
-import { FlatList, Linking, Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, Text, View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { prStatusAppearance, ToneIcon } from "@/reviews/prAppearance";
 import { CommentCard, PrAvatar, TEXT_SM, TEXT_XS } from "@/reviews/ReviewSummary";
 import { timeAgo } from "@/ui/format";
@@ -185,7 +186,7 @@ function CommitRow({ commit, scheme }: { commit: PrOverview["commits"][number]; 
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={`Commit ${sha}: ${headline}. Open on GitHub`}
-      onPress={() => void Linking.openURL(commit.htmlUrl)}
+      onPress={() => void openExternalUrl(commit.htmlUrl)}
       className="active:opacity-70"
     >
       <Row
@@ -290,7 +291,7 @@ function VerdictRow({ review, stale, scheme }: { review: PrOverview["reviewEvent
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={`${review.authorLogin} ${verdictAction(review.state)}. Open on GitHub`}
-        onPress={() => void Linking.openURL(review.htmlUrl)}
+        onPress={() => void openExternalUrl(review.htmlUrl)}
         className="active:opacity-70"
       >
         <Row
