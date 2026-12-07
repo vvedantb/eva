@@ -309,7 +309,6 @@ describe("thread participants", () => {
           ?.unread,
       ).toBe(0);
 
-      // A mention waits for an answer: opening its thread or its toast leaves it.
       await f.as("Ana").mutation(api.threads.markRead, { rootId: second });
       const mainMention = await f.t.run(async (ctx) =>
         (

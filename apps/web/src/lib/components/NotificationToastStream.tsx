@@ -69,7 +69,6 @@ export function NotificationToastStream() {
   };
 
   const openNotification = (notification: Notification) => {
-    // A mention stays waiting until its reader posts where they were mentioned.
     if (!notification.read && !waitsForReply(notification)) {
       markAsRead({ id: notification._id }).catch(() => undefined);
     }
