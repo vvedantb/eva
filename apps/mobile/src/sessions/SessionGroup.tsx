@@ -12,7 +12,7 @@ import {
   type SessionSortOrder,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconChevronDown, IconDots, IconGitPullRequest, IconPencil, IconPlus } from "@tabler/icons-react-native";
+import { IconDots, IconGitPullRequest, IconPencil } from "@tabler/icons-react-native";
 import { SwipeableRow, swipeActionsAccessibility, type SwipeAction } from "@vvedantb/native-ui/primitives";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
@@ -21,7 +21,6 @@ import { Pressable, Text, View } from "react-native";
 import type { SessionActionTarget } from "@/sessions/useSessionActions";
 import { persistedIdSet } from "@/storage/persistedStore";
 import { displayTitle, timeAgo } from "@/ui/format";
-import { RepoLogo } from "@/ui/RepoLogo";
 import { RowStatus } from "@/ui/RowStatus";
 import { type Scheme, useScheme, XS_TRACKING } from "@/ui/theme";
 
@@ -52,7 +51,6 @@ export function sessionActionTarget({ session, repo }: SessionRow): SessionActio
   };
 }
 
-const TEXT_2XS = { fontSize: 11, lineHeight: 16, letterSpacing: 0.11 };
 
 const PR_TONE_COLOUR: Record<PrStateTone, keyof (typeof EVA_THEME)["light"]> = {
   success: "success",
@@ -120,91 +118,6 @@ export function useSessionGroups(
     toggleOpen: toggleClosed,
     toggleExpanded: (key: string) => setExpanded(flip(expanded, key)),
   };
-}
-
-/**
- * One section's header in the Sessions list, at phone width: a button that
- * folds the section, then the web "+" on an app (a new session in it, Active
- * list only): the web `GlobalSessionGroup` header (logo or initial, name,
- * live count, chevron).
- */
-export function SessionGroupHeader({
-  section,
-  live,
-  onToggle,
-  onNew,
-}: {
-  section: SessionGroupSection;
-  live: number;
-  onToggle: () => void;
-  onNew?: () => void;
-}) {
-  const scheme = useScheme();
-  const muted = EVA_THEME[scheme].mutedForeground;
-  const { entry, label, open } = section;
-  return (
-    <View className="flex-row items-center pr-2">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityState={{ expanded: open }}
-        onPress={onToggle}
-        className="min-h-11 flex-1 flex-row items-center gap-2 pl-4 active:opacity-70"
-      >
-        <RepoLogo
-          logoUrl={entry.repo.logoUrl}
-          size={18}
-          fallback={
-            <View
-              className="h-[18px] w-[18px] items-center justify-center rounded-full"
-              style={{ backgroundColor: EVA_THEME[scheme].muted }}
-            >
-              <Text
-                className="font-instrument-sans-semibold"
-                style={{ fontSize: 10, lineHeight: 14, letterSpacing: 0.1, color: muted, fontWeight: "600" }}
-              >
-                {label.charAt(0).toUpperCase()}
-              </Text>
-            </View>
-          }
-        />
-        <View className="min-w-0 shrink flex-row items-center gap-1.5">
-          <Text
-            numberOfLines={1}
-            className="font-instrument-sans-medium min-w-0 shrink text-sm"
-            style={{ color: muted, fontWeight: "500" }}
-          >
-            {label}
-          </Text>
-          {live > 0 ? (
-            <View className="flex-row items-center gap-1 px-1.5" accessibilityLabel={`${live} running`}>
-              <View className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: EVA_THEME[scheme].success }} />
-              <Text
-                className="font-instrument-sans-medium"
-                style={{ ...TEXT_2XS, color: muted, fontWeight: "500", fontVariant: ["tabular-nums"] }}
-              >
-                {live}
-              </Text>
-            </View>
-          ) : null}
-          <View style={open ? undefined : { transform: [{ rotate: "-90deg" }] }}>
-            <IconChevronDown size={14} color={muted} />
-          </View>
-        </View>
-      </Pressable>
-      {onNew ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`New session in ${label}`}
-          onPress={onNew}
-          hitSlop={2}
-          className="h-10 w-10 items-center justify-center rounded-lg active:opacity-70"
-        >
-          <IconPlus size={14} color={muted} />
-        </Pressable>
-      ) : null}
-    </View>
-  );
 }
 
 /**
