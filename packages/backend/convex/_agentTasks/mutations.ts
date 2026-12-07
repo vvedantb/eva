@@ -37,13 +37,13 @@ import { seedNewTaskChat } from "./taskChatSeed";
 import { cancelTaskRunSchedule } from "./runState";
 import {
   detachOwnedSession,
-  isTerminalTaskStatus,
   mirrorOwnerIntoSession,
   retireOwnedSession,
   reviveOwnedSession,
   syncOwnedSessionWithTaskStatus,
   taskMoveDetachesSession,
 } from "../_sessions/ownedSession";
+import { isTerminalTaskStatus } from "../_sessions/finishedTaskSession";
 import { findOwnedSession } from "../_sessions/owner";
 import {
   applyPrLifecycleTransition,

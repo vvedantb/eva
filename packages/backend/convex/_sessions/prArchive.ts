@@ -1,8 +1,12 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import { createNotification } from "../notifications";
-import { archiveSession, isSessionArchived, unarchiveSession } from "./archive";
+import {
+  archiveSession,
+  isSessionArchived,
+  ownerDisabledAutoArchive,
+  unarchiveSession,
+} from "./archive";
 import {
   clearArchivedPrStates,
   listOwnerPullRequests,
@@ -85,14 +89,6 @@ async function notifySessionOwnerOfPrArchive(
   });
 }
 
-async function ownerDisabledAutoArchive(
-  ctx: MutationCtx,
-  session: Doc<"sessions">,
-): Promise<boolean> {
-  const owner = await ctx.db.get(session.createdBy ?? session.userId);
-  return resolveExperimentalFlags(owner).disableAutoArchive;
-}
-
 /**
  * Applies the archive/unarchive side effects (sandbox stop, grace-delete,
  * owner notification) once every PR row the session holds is up to date. The
@@ -112,7 +108,7 @@ export async function reconcileSessionArchiveState(
   const archive = shouldArchiveSession(rows.map((row) => row.state));
   const archived = isSessionArchived(session);
   const needsArchive =
-    archive && !archived && !(await ownerDisabledAutoArchive(ctx, session));
+    archive && !archived && !(await ownerDisabledAutoArchive(ctx.db, session));
   const needsUnarchive = !archive && archived;
   if (!needsArchive && !needsUnarchive) return;
 

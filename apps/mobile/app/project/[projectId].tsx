@@ -34,8 +34,9 @@ type Tab = "overview" | "coordinator" | "documents" | "replies";
  * the project's task list (`ProjectTasks`); the coordinator chat itself is
  * the phone chat screen (`/chat/<projectId>`), as embedding it would fork
  * the chat screen: "Chat" in the bottom bar opens it, with the web unread
- * dot; a project has no closed state, so it always shows. The task list's
- * "+" opens that chat too: work goes in through Eva. The "…" sheet is led by
+ * dot; a project has no closed state, so it always shows. Work goes in
+ * through Eva, so the task list has no "+"; every project chat's header
+ * menu has "Tasks", which opens this tab. The "…" sheet is led by
  * the web's sandbox actions
  * (`useProjectGitActions`); the coordinator starts the tasks. Not here
  * from the web: the sandbox preview, files and review panes. An archived
