@@ -232,7 +232,7 @@ export function TaskFooter({
         )}
         <div className={layout.actions}>
           {isHeader && task?.archivedAt !== undefined ? (
-            <ArchivedLabel />
+            <ArchivedLabel kind="task" />
           ) : null}
           {isHeader ? (
             <PrMergeConfetti owner={{ kind: "task", taskId }} />

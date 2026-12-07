@@ -3,6 +3,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { GenericDatabaseWriter, WithoutSystemFields } from "convex/server";
 import { allocateNumId } from "../numId";
 import { createTaskRunSummary } from "../_agentTasks/runSummary";
+import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
 
 type TaskStatus = Doc<"agentTasks">["status"];
 
@@ -90,9 +91,11 @@ export async function syncSessionTaskTitle(
 }
 
 /**
- * Follows a standalone session's archive onto its task record: archived means
- * Done or Cancelled (`archivedSessionTaskStatus`), live means In progress or
- * Code review. A status someone already set to Done or Cancelled stays.
+ * Follows a standalone session's archive onto its task record's status:
+ * archived means finished, so Done or Cancelled (`archivedSessionTaskStatus`);
+ * live means In progress or Code review. A status someone already set to Done
+ * or Cancelled stays. The record is never hidden: a task's `archivedAt` means
+ * deleted, and a finished session stays on the Board.
  */
 export async function syncSessionTaskArchive(
   ctx: MutationCtx,
@@ -110,6 +113,7 @@ export async function syncSessionTaskArchive(
       : isFinished(task.status)
         ? task.status
         : archivedSessionTaskStatus(session.prState);
-  if (task.archivedAt === archivedAt && task.status === status) return;
-  await ctx.db.patch(task._id, { archivedAt, status, updatedAt: Date.now() });
+  if (task.status === status) return;
+  await ctx.db.patch(task._id, { status, updatedAt: Date.now() });
+  await reconcileTaskCloseTimes(ctx, task._id);
 }

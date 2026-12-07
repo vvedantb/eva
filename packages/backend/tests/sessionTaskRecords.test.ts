@@ -50,7 +50,7 @@ describe("session task records", () => {
   });
 
   test(
-    "a standalone session gets one task record that follows its archive and opens its page",
+    "a session's task record turns Done on archive, stays on the Board and opens its page",
     async () => {
       const { t, asUser, sessionId, taskId } = await fixture();
       expect(await t.run((ctx) => ctx.db.get(taskId))).toMatchObject({
@@ -68,7 +68,7 @@ describe("session task records", () => {
       });
       const archived = await t.run((ctx) => ctx.db.get(taskId));
       expect(archived?.status).toBe("done");
-      expect(archived?.archivedAt).toEqual(expect.any(Number));
+      expect(archived?.archivedAt).toBeUndefined();
 
       await t.run((ctx) => unarchiveSession(ctx, sessionId, { touch: false }));
       const live = await t.run((ctx) => ctx.db.get(taskId));

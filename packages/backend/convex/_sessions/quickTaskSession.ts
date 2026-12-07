@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { archiveAgentTask } from "../functions";
 import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
+import { archivedSessionTaskStatus } from "./sessionTask";
 import {
   mirrorOwnerIntoSession,
   retireOwnedSession,
@@ -31,30 +31,38 @@ export async function renameQuickTask(
   await mirrorOwnerIntoSession(ctx, { kind: "task", task: { ...task, title } });
 }
 
-/** Archives a quick task from its Sessions list row, as the task's own Archive. */
+/**
+ * Archives a quick task's session from its Sessions list row. For a session,
+ * archive means finished, so the task becomes Done (its PR merged) or
+ * Cancelled and stays on the Board; a task's own Delete hides it instead.
+ */
 export async function archiveQuickTask(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
 ): Promise<void> {
-  await archiveAgentTask(ctx, task._id);
+  if (task.status !== "done" && task.status !== "cancelled") {
+    await ctx.db.patch(task._id, {
+      status: archivedSessionTaskStatus(task.prState),
+      updatedAt: Date.now(),
+    });
+    await reconcileTaskCloseTimes(ctx, task._id);
+  }
   await retireOwnedSession(ctx, { kind: "task", taskId: task._id });
 }
 
 /**
- * Restores a finished quick task from the Sessions list's Finished group: it
- * leaves the archive, a Done or Cancelled one goes back to In progress, and
- * its session is live again.
+ * Restores a finished quick task from the Sessions list's Finished group: a
+ * Done or Cancelled one goes back to In progress, and its session is live
+ * again.
  */
 export async function restoreQuickTask(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
 ): Promise<void> {
   const finished = task.status === "done" || task.status === "cancelled";
-  await ctx.db.patch(task._id, {
-    archivedAt: undefined,
-    ...(finished ? { status: "in_progress" as const } : {}),
-    updatedAt: Date.now(),
-  });
+  if (finished) {
+    await ctx.db.patch(task._id, { status: "in_progress", updatedAt: Date.now() });
+  }
   await reconcileTaskCloseTimes(ctx, task._id);
   await reviveOwnedSession(ctx, { kind: "task", taskId: task._id });
 }

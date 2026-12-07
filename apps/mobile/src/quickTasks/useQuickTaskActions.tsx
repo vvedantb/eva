@@ -1,15 +1,14 @@
 import { api, type Id } from "@eva/backend";
-import { ARCHIVE_LABEL, UNARCHIVE_LABEL, archiveCopy, repoBasePath } from "@eva/shared";
+import { archiveCopy, repoBasePath } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
-  IconArchive,
-  IconArchiveOff,
   IconArrowMoveRight,
   IconClipboard,
   IconFolder,
   IconLink,
   IconPlayerPlay,
   IconSquareCheck,
+  IconTrash,
   IconUserPlus,
 } from "@tabler/icons-react-native";
 import { ConfirmDialog, SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
@@ -164,19 +163,6 @@ export function useQuickTaskActions({
                 </>
               ) : null}
               {copyRows(task)}
-              {task.archivedAt !== undefined ? (
-                <>
-                  <MenuDivider />
-                  <SheetRow
-                    icon={IconArchiveOff}
-                    title={UNARCHIVE_LABEL}
-                    onPress={() => {
-                      close();
-                      unarchive(task._id);
-                    }}
-                  />
-                </>
-              ) : null}
             </>
           );
         }
@@ -217,8 +203,8 @@ export function useQuickTaskActions({
             {copyRows(task)}
             <MenuDivider />
             <SheetRow
-              icon={IconArchive}
-              title={ARCHIVE_LABEL}
+              icon={IconTrash}
+              title={copy.label}
               onPress={() => {
                 close();
                 setArchiveTarget(task);
@@ -321,7 +307,7 @@ export function useQuickTaskActions({
         }}
         title={copy.confirmTitle}
         description={<Text className={strongClass} style={strong}>{archiveTarget?.title}</Text>}
-        confirmLabel={ARCHIVE_LABEL}
+        confirmLabel={copy.label}
         onConfirm={() => {
           if (archiveTarget) archive(archiveTarget._id);
         }}

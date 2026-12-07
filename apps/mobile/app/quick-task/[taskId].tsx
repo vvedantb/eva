@@ -228,7 +228,7 @@ function TaskOverview({
         onBack={onLeave}
         headerRight={<HeaderMoreButton label="Task actions" onPress={() => actions.openSheet(task)} />}
       />
-      {archived ? <ArchivedBar onUnarchive={() => actions.unarchive(task._id)} /> : null}
+      {archived ? <ArchivedBar kind="task" /> : null}
       <KeyboardAwareScrollView
         ref={scroll}
         bottomOffset={16}
