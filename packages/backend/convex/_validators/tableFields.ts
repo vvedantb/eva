@@ -1664,15 +1664,19 @@ export const projectTaskBatchFields = {
 };
 
 /**
- * An open task the coordinator acted on in one turn (started, gave work to,
- * retried), for the task card under that reply. Tasks it created come from
- * `projectTaskBatches`. `messageId` is the coordinator turn.
+ * An open task the coordinator acted on in one turn, under that reply. Tasks
+ * it created come from `projectTaskBatches`. `messageId` is the coordinator
+ * turn. `messaged` marks a call that only pointed at the task
+ * (`send_chat_message`, `merge_task_into`): it shows on the turn's
+ * "Messaged #N" line, not as a card. Without it the call started a run
+ * (`start_task`, `retry_task`), which shows a card.
  */
 export const projectChatTaskLinkFields = {
   projectId: v.id("projects"),
   messageId: v.id("messages"),
   taskId: v.id("agentTasks"),
   createdAt: v.number(),
+  messaged: v.optional(v.literal(true)),
 };
 
 /**

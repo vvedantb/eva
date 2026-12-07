@@ -446,6 +446,100 @@ export function projectChatTaskCard<
   };
 }
 
+/** The label before the task numbers on a turn's messaged line. */
+export const PROJECT_CHAT_MESSAGED_LABEL = "Messaged";
+
+/**
+ * A coordinator turn's task outputs (`projects.listChatTaskCards`), for web
+ * and phone: one card per task the turn created or started, and one
+ * "Messaged #N, #M" line per turn for the tasks it only messaged. A task with
+ * a card in the turn stays off that turn's line. The line sits at its first
+ * message's time.
+ */
+export function projectChatTaskOutputs<
+  MessageId extends string,
+  TaskId extends string,
+>(
+  links: ReadonlyArray<{
+    key: string;
+    messageId: MessageId;
+    taskId: TaskId;
+    createdAt: number;
+    kind: "started" | "messaged";
+  }>,
+): Array<
+  ProjectChatTaskCardOutput<MessageId, TaskId> | ProjectChatMessagedOutput<MessageId, TaskId>
+> {
+  const cards: Array<ProjectChatTaskCardOutput<MessageId, TaskId>> = [];
+  const started = new Set<string>();
+  for (const link of links) {
+    if (link.kind !== "started") continue;
+    started.add(`${link.messageId}:${link.taskId}`);
+    cards.push({
+      kind: "card",
+      key: link.key,
+      messageId: link.messageId,
+      createdAt: link.createdAt,
+      taskId: link.taskId,
+    });
+  }
+  const lines = new Map<MessageId, ProjectChatMessagedOutput<MessageId, TaskId>>();
+  for (const link of links) {
+    if (link.kind !== "messaged") continue;
+    if (started.has(`${link.messageId}:${link.taskId}`)) continue;
+    const line = lines.get(link.messageId);
+    if (line === undefined) {
+      lines.set(link.messageId, {
+        kind: "messaged",
+        key: `messaged:${link.messageId}`,
+        messageId: link.messageId,
+        createdAt: link.createdAt,
+        taskIds: [link.taskId],
+      });
+    } else if (!line.taskIds.includes(link.taskId)) {
+      line.taskIds.push(link.taskId);
+      line.createdAt = Math.min(line.createdAt, link.createdAt);
+    }
+  }
+  return [...cards, ...lines.values()];
+}
+
+/** A task card under a coordinator turn (`projectChatTaskOutputs`). */
+export interface ProjectChatTaskCardOutput<MessageId, TaskId> {
+  kind: "card";
+  key: string;
+  messageId: MessageId;
+  createdAt: number;
+  taskId: TaskId;
+}
+
+/** A coordinator turn's "Messaged #N, #M" line (`projectChatTaskOutputs`). */
+export interface ProjectChatMessagedOutput<MessageId, TaskId> {
+  kind: "messaged";
+  key: string;
+  messageId: MessageId;
+  createdAt: number;
+  taskIds: TaskId[];
+}
+
+/**
+ * The tasks on a turn's messaged line, in the order messaged, each with the
+ * number that opens it. A task not in the list (archived), locked to the
+ * reader, or with no number drops off; an empty result shows no line.
+ */
+export function projectChatMessagedTasks<
+  Row extends ProjectTaskRow & { numId?: number },
+>(
+  rows: readonly Row[],
+  taskIds: readonly string[],
+): Array<{ taskId: string; numId: number }> {
+  return taskIds.flatMap((taskId) => {
+    const row = rows.find((entry) => entry._id === taskId);
+    if (!row || row.locked === true || row.numId === undefined) return [];
+    return [{ taskId, numId: row.numId }];
+  });
+}
+
 /** What `projectTaskFacts` reads of a project task (its `agentTasks` row). */
 export interface FactsProjectTaskRow extends ProjectTaskRow {
   repoId?: string;

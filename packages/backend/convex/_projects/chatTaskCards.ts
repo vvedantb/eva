@@ -20,13 +20,16 @@ export async function coordinatorTurnMessageId(
   return parentId ? await latestChatMessageId(db, parentId) : undefined;
 }
 
+const taskLinkKind = v.union(v.literal("started"), v.literal("messaged"));
+
 /**
- * Links an open task to the coordinator turn that started it, gave it work
- * or retried it (`start_task`, `merge_task_into`, `send_chat_message`,
- * `retry_task`). Once per task and turn.
+ * Links an open task to the coordinator turn that acted on it. `started`
+ * (`start_task`, `retry_task`) shows a card; `messaged` (`send_chat_message`,
+ * `merge_task_into`) joins the turn's "Messaged #N" line. Once per task and
+ * turn; a start upgrades an earlier message in the same turn to a card.
  */
 export const linkTaskToTurn = internalMutation({
-  args: { projectId: v.string(), taskId: v.string() },
+  args: { projectId: v.string(), taskId: v.string(), kind: taskLinkKind },
   returns: v.null(),
   handler: async (ctx, args) => {
     const projectId = normalizeIdOrThrow(
@@ -48,20 +51,30 @@ export const linkTaskToTurn = internalMutation({
         )
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
-    if (links.some((link) => link.taskId === taskId)) return null;
+    const existing = links.find((link) => link.taskId === taskId);
+    if (existing !== undefined) {
+      if (args.kind === "started" && existing.messaged === true) {
+        await ctx.db.patch(existing._id, { messaged: undefined });
+      }
+      return null;
+    }
     await ctx.db.insert("projectChatTaskLinks", {
       projectId,
       messageId,
       taskId,
       createdAt: Date.now(),
+      messaged: args.kind === "messaged" ? true : undefined,
     });
     return null;
   },
 });
 
 /**
- * The project's task cards, each anchored to its coordinator turn, oldest
- * first. A task shows once per turn.
+ * The project's task links, each anchored to its coordinator turn, oldest
+ * first: tasks the coordinator created or started (`started`) and tasks it
+ * only messaged (`messaged`). A task shows once per turn; a start wins over a
+ * message. `projectChatTaskOutputs` (`@eva/shared`) turns them into cards and
+ * lines.
  */
 export const listChatTaskCards = authQuery({
   args: { projectId: v.id("projects") },
@@ -71,6 +84,7 @@ export const listChatTaskCards = authQuery({
       messageId: v.id("messages"),
       taskId: v.id("agentTasks"),
       createdAt: v.number(),
+      kind: taskLinkKind,
     }),
   ),
   handler: async (ctx, args) => {
@@ -87,26 +101,41 @@ export const listChatTaskCards = authQuery({
         )
         .take(LIST_LIMIT),
     ]);
-    const cards = [
+    type Card = {
+      key: string;
+      messageId: Id<"messages">;
+      taskId: Id<"agentTasks">;
+      createdAt: number;
+      kind: "started" | "messaged";
+    };
+    const cards: Array<Omit<Card, "key">> = [
       ...batches.flatMap(({ messageId, taskIds, createdAt }) =>
         messageId === undefined
           ? []
-          : taskIds.map((taskId) => ({ messageId, taskId, createdAt })),
+          : taskIds.map((taskId): Omit<Card, "key"> => ({
+              messageId,
+              taskId,
+              createdAt,
+              kind: "started",
+            })),
       ),
-      ...links.map(({ messageId, taskId, createdAt }) => ({
+      ...links.map(({ messageId, taskId, createdAt, messaged }): Omit<Card, "key"> => ({
         messageId,
         taskId,
         createdAt,
+        kind: messaged === true ? "messaged" : "started",
       })),
     ];
-    const seen = new Set<string>();
-    const unique = [];
+    const byKey = new Map<string, Card>();
     for (const card of cards.sort((a, b) => a.createdAt - b.createdAt)) {
       const key = `${card.messageId}:${card.taskId}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      unique.push({ key, ...card });
+      const seen = byKey.get(key);
+      if (seen === undefined) {
+        byKey.set(key, { key, ...card });
+      } else if (seen.kind === "messaged" && card.kind === "started") {
+        byKey.set(key, { ...seen, kind: "started" });
+      }
     }
-    return unique;
+    return [...byKey.values()];
   },
 });

@@ -44,6 +44,31 @@ export function SystemMessageLine({ children, title, body }: { children: ReactNo
   );
 }
 
+/** A system line with no "View message", in the same centered muted row. */
+export function SystemLine({ children }: { children: ReactNode }) {
+  return <View className="max-w-full flex-row flex-wrap items-center gap-1.5 self-center px-2 py-1">{children}</View>;
+}
+
+/** An inline text link on a system line ("#12"), styled as "View message". */
+export function SystemLineLink({
+  children,
+  onPress,
+  accessibilityLabel,
+}: {
+  children: ReactNode;
+  onPress: () => void;
+  accessibilityLabel: string;
+}) {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={accessibilityLabel} hitSlop={8}>
+      <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground, fontVariant: ["tabular-nums"] }}>
+        {children}
+      </Text>
+    </Pressable>
+  );
+}
+
 /** A system line's sender text. */
 export function SystemMessageLabel({ children, strong = false }: { children: ReactNode; strong?: boolean }) {
   const theme = EVA_THEME[useScheme()];

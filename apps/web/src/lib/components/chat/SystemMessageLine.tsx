@@ -25,19 +25,14 @@ export function SystemMessageLine({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="flex w-full justify-center">
-      <div className="flex min-w-0 max-w-full items-center gap-1.5 px-1.5 py-0.5 text-xs text-muted-foreground">
+    <>
+      <SystemLine>
         {children}
         <span aria-hidden>·</span>
-        {/* design-check-ignore-next-line — an inline text link, not a control; Button would force control height */}
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="shrink-0 rounded-control font-medium text-foreground/80 underline-offset-2 transition-colors hover:text-foreground hover:underline"
-        >
+        <SystemLineLink onClick={() => setOpen(true)}>
           {VIEW_MESSAGE_LABEL}
-        </button>
-      </div>
+        </SystemLineLink>
+      </SystemLine>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
@@ -46,7 +41,41 @@ export function SystemMessageLine({
           <DialogBody className="text-sm">{body}</DialogBody>
         </DialogContent>
       </Dialog>
+    </>
+  );
+}
+
+/** The centered muted row every system line sits in. */
+export function SystemLine({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex w-full justify-center">
+      <div className="flex min-w-0 max-w-full items-center gap-1.5 px-1.5 py-0.5 text-xs text-muted-foreground">
+        {children}
+      </div>
     </div>
+  );
+}
+
+/** An inline text link on a system line ("View message", "#12"). */
+export function SystemLineLink({
+  children,
+  onClick,
+  ariaLabel,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  ariaLabel?: string;
+}) {
+  return (
+    // design-check-ignore-next-line — an inline text link, not a control; Button would force control height
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={ariaLabel}
+      className="shrink-0 rounded-control font-medium text-foreground/80 underline-offset-2 transition-colors hover:text-foreground hover:underline"
+    >
+      {children}
+    </button>
   );
 }
 
