@@ -1811,6 +1811,9 @@ export const prewarmSessionDaemon = internalAction({
   },
   returns: v.object({ prewarmed: v.boolean() }),
   handler: async (ctx, args): Promise<{ prewarmed: boolean }> => {
+    console.log(
+      `[sandbox][execution] prewarmSessionDaemon entered chatId=${args.chatId}`,
+    );
     const context = await ctx.runQuery(internal.sessionChats.getInternal, {
       chatId: args.chatId,
     });
