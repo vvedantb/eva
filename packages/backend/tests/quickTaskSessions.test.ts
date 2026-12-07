@@ -42,7 +42,7 @@ describe("quick tasks on sessions", () => {
     vi.useRealTimers();
   });
   test(
-    "a quick task owns exactly one session, listed in the Sessions list",
+    "a quick task owns exactly one session, listed in the Sessions list once started",
     async () => {
       const f = await fixture();
       const first = await f.asUser.mutation(api.sessions.ensureOwned, {
@@ -68,6 +68,11 @@ describe("quick tasks on sessions", () => {
       expect(owned).toHaveLength(1);
       expect(owned[0]?.numId).toBeDefined();
 
+      const listedTodo = await f.asUser.query(api.sessions.list, {
+        repoId: f.repoId,
+      });
+      expect(listedTodo.map((row) => row._id)).not.toContain(first.sessionId);
+      await f.t.run((ctx) => ctx.db.patch(f.taskId, { status: "in_progress" }));
       const listed = await f.asUser.query(api.sessions.list, {
         repoId: f.repoId,
       });

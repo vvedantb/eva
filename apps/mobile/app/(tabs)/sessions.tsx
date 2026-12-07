@@ -19,7 +19,7 @@ import { useQueries, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { SectionList, View } from "react-native";
+import { ActivityIndicator, Pressable, SectionList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { QuickTasksSection, useQuickTaskRepo } from "@/quickTasks/QuickTasksSection";
 import {
@@ -27,20 +27,21 @@ import {
   SessionListRow,
   sessionActionTarget,
   useSessionGroups,
+  type SessionGroupSection,
   type SessionListItem,
   type SessionRow,
 } from "@/sessions/SessionGroup";
+import { useFinishedSessions, type FinishedSessionRow } from "@eva/shared/finishedSessions";
+import type { PagedColumn } from "@eva/shared/pagedColumns";
 import { SessionListOptionsButton, useSessionListSettings } from "@/sessions/SessionListOptions";
 import { SESSION_ACTION_ITEMS, useSessionActions } from "@/sessions/useSessionActions";
 import { AppGroupHeader } from "@/ui/AppGroupHeader";
 import { FoldBandHeader, FoldFooter } from "@/ui/FoldHeader";
-import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
-type SessionTab = "active" | "archived";
 const SECTIONS: ReadonlyArray<{ id: string; view: RailView }> = [
   { id: "sessions", view: "list" },
   { id: "quick-tasks", view: "board" },
@@ -104,36 +105,30 @@ function SessionsHeader({ view, options }: { view: RailView; options: ReactNode 
   );
 }
 
-const SESSION_LIST_QUERIES = {
-  active: api.sessions.list,
-  archived: api.sessions.listArchived,
-};
-
-const sessionListQueries = perRepoQueryCache<(typeof SESSION_LIST_QUERIES)[SessionTab], Id<"githubRepos">>();
+const sessionListQueries = perRepoQueryCache<typeof api.sessions.list, Id<"githubRepos">>();
+const FINISHED_KEY = "finished";
 
 const draftMarkQueries = perRepoQueryCache<typeof api.drafts.listMarks, Id<"githubRepos">>();
 
 function SessionsSection() {
   const router = useRouter();
-  const [tab, setTab] = useState<SessionTab>("active");
+  const [finishedOpen, setFinishedOpen] = useState(false);
   const sessionActions = useSessionActions();
-  const swipeKind = tab === "archived" ? "unarchive" : "archive";
-  const swipeItem = SESSION_ACTION_ITEMS[swipeKind];
-  const swipe: Omit<SwipeAction, "onPress"> = {
-    key: swipeKind,
-    label: swipeItem.label,
-    icon: swipeItem.icon,
-    tone: swipeItem.warning ? "warning" : "default",
+  const swipeKindOf = (row: SessionRow) => (row.session.archived ? "unarchive" : "archive");
+  const swipeOf = (row: SessionRow): Omit<SwipeAction, "onPress"> => {
+    const kind = swipeKindOf(row);
+    const item = SESSION_ACTION_ITEMS[kind];
+    return { key: kind, label: item.label, icon: item.icon, tone: item.warning ? "warning" : "default" };
   };
   const openRowMenu = (row: SessionRow) => sessionActions.openSheet(sessionActionTarget(row));
-  const runSwipe = (row: SessionRow) => sessionActions.run(swipeKind, sessionActionTarget(row));
+  const runSwipe = (row: SessionRow) => sessionActions.run(swipeKindOf(row), sessionActionTarget(row));
   const repos = useQuery(api.githubRepos.list, {});
   const [settings] = useSessionListSettings();
   const me = useQuery(api.auth.me, settings.showAll ? "skip" : {});
   const results = useQueries(
     sessionListQueries(
-      SESSION_LIST_QUERIES[tab],
-      tab,
+      api.sessions.list,
+      "active",
       (repos ?? []).map((repo) => repo._id),
     ),
   );
@@ -156,33 +151,50 @@ function SessionsSection() {
         );
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  const grouping = tab === "active" ? settings.grouping : "app";
-  const { sections, toggleOpen, toggleExpanded } = useSessionGroups(entries, { ...settings, grouping });
+  const grouping = settings.grouping;
+  const { sections: groupSections, toggleOpen, toggleExpanded } = useSessionGroups(entries, settings);
+  const finished = useFinishedSessions(finishedOpen ? !settings.showAll : null);
+  const repoOf = new Map((repos ?? []).map((repo) => [repo._id, repo]));
+  const liveFinishedRows = groupSections.flatMap((section) =>
+    section.kind === "status" && section.status === "finished" ? section.rows : [],
+  );
+  const finishedRows: SessionRow[] = [
+    ...liveFinishedRows,
+    ...finished.rows.flatMap((session) => {
+      const repo = repoOf.get(session.repoId);
+      return repo ? [{ session, repo }] : [];
+    }),
+  ];
+  const finishedSection: SessionGroupSection = {
+    key: FINISHED_KEY,
+    label: "Finished",
+    kind: "status",
+    status: "finished",
+    rows: finishedRows,
+    data: finishedOpen ? finishedRows : [],
+    open: finishedOpen,
+    expanded: true,
+  };
+  const sections = [
+    ...groupSections.filter((section) => !(section.kind === "status" && section.status === "finished")),
+    finishedSection,
+  ];
 
   return (
     <>
-      <View className="px-4 pb-2">
-        <SegmentedTabs
-          value={tab}
-          options={[
-            { value: "active", label: "Active" },
-            { value: "archived", label: "Archived" },
-          ]}
-          onChange={setTab}
-        />
-      </View>
       {entries === undefined ? (
         <SkeletonList
           label="Loading sessions"
           count={8}
           renderRow={(row) => <SkeletonRow index={row} leading={10} />}
         />
-      ) : sections.every((section) => section.rows.length === 0) ? (
-        <EmptyState
-          icon={IconTerminal2}
-          title={tab === "archived" ? "No archived sessions" : "No sessions yet"}
-          description={tab === "archived" ? "Archive a thread from its menu." : "Press + to start one."}
-        />
+      ) : groupSections.every((section) => section.rows.length === 0) && !finishedOpen ? (
+        <>
+          <EmptyState icon={IconTerminal2} title="No sessions yet" description="Press + to start one." />
+          <View className="px-3">
+            <FoldBandHeader label="Finished" noun="session" open={false} onToggle={() => setFinishedOpen(true)} />
+          </View>
+        </>
       ) : (
         <SectionList
           sections={sections}
@@ -190,6 +202,18 @@ function SessionsSection() {
           stickySectionHeadersEnabled={false}
           {...LIST_WINDOW}
           renderSectionHeader={({ section }) => {
+            if (section.key === FINISHED_KEY) {
+              return (
+                <View className="mt-2 px-3">
+                  <FoldBandHeader
+                    label={section.label}
+                    noun="session"
+                    open={section.open}
+                    onToggle={() => setFinishedOpen((open) => !open)}
+                  />
+                </View>
+              );
+            }
             if (section.kind === "status") {
               return (
                 <View className="mt-2 px-3">
@@ -209,14 +233,10 @@ function SessionsSection() {
                 repo={entry.repo}
                 label={section.label}
                 open={section.open}
-                live={tab === "active" ? section.rows.filter((row) => row.session.status === "active").length : 0}
+                live={section.rows.filter((row) => row.session.status === "active").length}
                 onToggle={() => toggleOpen(section.key)}
                 newLabel={`New session in ${section.label}`}
-                onNew={
-                  tab === "active"
-                    ? () => router.push({ pathname: "/session/new", params: { repo: entry.repo._id } })
-                    : undefined
-                }
+                onNew={() => router.push({ pathname: "/session/new", params: { repo: entry.repo._id } })}
               />
             );
           }}
@@ -225,14 +245,16 @@ function SessionsSection() {
             <SessionListRow
               row={row}
               hasDraft={draftSessionIds.has(row.session._id)}
-              showApp={grouping === "status"}
+              showApp={grouping === "status" || row.session.archived}
               onOpenMenu={openRowMenu}
-              swipe={swipe}
+              swipe={swipeOf(row)}
               onSwipe={runSwipe}
             />
           )}
           renderSectionFooter={({ section }) =>
-            section.kind === "status" && section.rows.length === 0 ? (
+            section.key === FINISHED_KEY ? (
+              <FinishedFooter open={section.open} count={section.rows.length} finished={finished} />
+            ) : section.kind === "status" && section.rows.length === 0 ? (
               <FoldFooter open={section.open} count={0} empty="No sessions" />
             ) : (
               <SessionGroupFooter section={section} onToggleExpanded={() => toggleExpanded(section.key)} />
@@ -253,4 +275,26 @@ function listedSessions(result: SessionListItem[] | Error | undefined): SessionL
 
 function markedSessionIds(result: FunctionReturnType<typeof api.drafts.listMarks> | Error | undefined): Id<"sessions">[] {
   return result === undefined || result instanceof Error ? [] : result.sessionIds;
+}
+
+function FinishedFooter({ open, count, finished }: { open: boolean; count: number; finished: PagedColumn<FinishedSessionRow> }) {
+  const muted = EVA_THEME[useScheme()].mutedForeground;
+  if (!open) return <FoldFooter open={false} count={count} empty="" />;
+  if (finished.status === "loading" || finished.status === "loadingMore") {
+    return (
+      <View className="items-center py-3">
+        <ActivityIndicator color={muted} />
+      </View>
+    );
+  }
+  if (finished.status === "canLoadMore") {
+    return (
+      <Pressable accessibilityRole="button" onPress={finished.loadMore} className="min-h-11 flex-row items-center px-4 active:opacity-70">
+        <Text className="font-instrument-sans-medium text-sm" style={{ color: muted, fontWeight: "500" }}>
+          Show more
+        </Text>
+      </Pressable>
+    );
+  }
+  return <FoldFooter open count={count} empty="No finished sessions" />;
 }

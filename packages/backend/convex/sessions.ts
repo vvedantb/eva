@@ -1,6 +1,7 @@
 export {
   list,
   listArchived,
+  listFinished,
   get,
   getByNumId,
   getFirstMessagePreview,

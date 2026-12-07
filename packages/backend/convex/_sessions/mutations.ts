@@ -43,6 +43,12 @@ import {
 import { insertSessionRepos } from "./repos";
 import { ensureSessionTask, syncSessionTaskTitle } from "./sessionTask";
 import {
+  archiveQuickTask,
+  quickTaskOfSession,
+  renameQuickTask,
+  restoreQuickTask,
+} from "./quickTaskSession";
+import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
   STANDALONE_SESSION_OWNER,
@@ -316,6 +322,11 @@ export const update = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
+    const quickTask = await quickTaskOfSession(ctx, session);
+    if (quickTask) {
+      if (args.title !== undefined) await renameQuickTask(ctx, quickTask, args.title);
+      return null;
+    }
     assertStandaloneSession(session, "be renamed");
     const updates: {
       title?: string;
@@ -391,6 +402,11 @@ export const archive = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
+    const quickTask = await quickTaskOfSession(ctx, session);
+    if (quickTask) {
+      await archiveQuickTask(ctx, quickTask);
+      return null;
+    }
     assertStandaloneSession(session, "be archived on its own");
     await archiveSessionDoc(ctx, session);
     return null;
@@ -429,6 +445,11 @@ export const unarchive = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
+    const quickTask = await quickTaskOfSession(ctx, session);
+    if (quickTask) {
+      await restoreQuickTask(ctx, quickTask);
+      return null;
+    }
     assertStandaloneSession(session, "be unarchived on its own");
 
     await reopenArchivedPullRequests(ctx, {
