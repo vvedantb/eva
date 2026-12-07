@@ -79,8 +79,9 @@ jobs:
         # narrowing would hide a bad byte added to any file. It runs on every PR.
         cd packages/backend && bun test tests/sourceEncoding.test.ts
         # The schema-gate node test is not bun test and reads the schema from
-        # disk, so --changed cannot select it; it always runs (fast, one file).
-        pnpm test:schema-narrowing
+        # disk, so --changed cannot select it. On a PR it and the check below
+        # skip when no schema, migration or schema-gate script file changed.
+        node scripts/check-schema-narrowing.mjs --test
         # One backend for both apps: fails when the phone calls a Convex
         # function the web never calls, unless it is allowed with a reason.
         node scripts/check-shared-backend.mjs
