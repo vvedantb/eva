@@ -727,8 +727,6 @@ export async function resolvePrOwnerFromBranch(
     const mainBranch = session.branchName ?? buildSessionBranchName(session._id);
     const isMainBranch = args.branch === mainBranch;
     if (await repoMatches(db, session.repoId, repo)) {
-      // A session added to a project keeps its branch name; its primary PR
-      // now belongs to the task that owns it (`_sessions/addToProject.ts`).
       const ownerTaskId = sessionOwnerTaskId(session);
       return {
         owner:

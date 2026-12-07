@@ -100,7 +100,6 @@ export const recordSessionPr = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    // A session added to a project mid-flight: its primary PR is the task's.
     const session = await ctx.db.get(args.sessionId);
     const ownerTaskId = session ? sessionOwnerTaskId(session) : undefined;
     await recordPullRequest(ctx, {

@@ -78,7 +78,6 @@ interface SessionMenuItemsProps {
   onUnarchive?: () => Promise<void>;
   onRemoveFromGroup?: () => void;
   onRecapRequest?: () => void;
-  /** The session's repo: shows "Add to project" with that repo's projects. */
   addToProjectRepoId?: Id<"githubRepos">;
 }
 
@@ -313,11 +312,6 @@ export function SessionMenuItems({
   );
 }
 
-/**
- * The repo's live projects, one item each. Picking one makes the session a
- * task of that project (`sessions.addToProject`) and opens its task tab.
- * Mounted only while the submenu is open, so the list loads on demand.
- */
 function AddToProjectItems({
   Item,
   iconSize,

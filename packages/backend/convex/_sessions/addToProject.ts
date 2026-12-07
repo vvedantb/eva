@@ -26,7 +26,6 @@ import {
 import { assertStandaloneSession } from "./owner";
 import { leaveSessionGroup } from "./groups";
 
-/** Longest first message copied into the new task's description. */
 const DESCRIPTION_LIMIT = 4000;
 
 /**
@@ -43,7 +42,6 @@ export function addedTaskStatus(
   return "in_progress";
 }
 
-/** The rows that name the session as the chat they came from (Documents, Artifacts, the Log). */
 async function moveChatSourceRows(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
@@ -79,7 +77,6 @@ async function moveChatSourceRows(
   for (const row of logEntries) await ctx.db.patch(row._id, moved);
 }
 
-/** The first message a person sent in the chat, for the task's description. */
 async function firstPersonMessage(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,
@@ -112,7 +109,6 @@ export const addToProject = authMutation({
   },
   returns: v.object({
     taskId: v.id("agentTasks"),
-    /** The task's tab on the project page. */
     href: v.union(v.string(), v.null()),
   }),
   handler: async (ctx, args) => {
@@ -173,7 +169,6 @@ export const addToProject = authMutation({
       updatedAt: now,
       createdBy: creator,
       baseBranch: session.baseBranch ?? project.baseBranch,
-      // The session's branch stays the work branch: its PR is already on it.
       branchName: session.branchName ?? buildSessionBranchName(session._id),
       projectId: project._id,
       taskNumber: maxTaskNumberOf(projectTasks) + 1,
@@ -191,9 +186,6 @@ export const addToProject = authMutation({
       updatedAt: now,
     });
 
-    // The primary repo's PRs belong to the task, as a task session's do.
-    // A linked repo's PR stays on the session (`sessionRepoId`), as for any
-    // multi-repo task.
     const prs = await listOwnerPullRequests(ctx.db, {
       kind: "session",
       sessionId: session._id,
@@ -222,10 +214,6 @@ export const addToProject = authMutation({
   },
 });
 
-/**
- * Where an owned session's work lives now: its task (a project task's tab, or
- * the quick task) or its project. Null for a standalone session.
- */
 async function ownedSessionHref(
   db: DatabaseReader,
   owner: Doc<"sessions">["owner"],

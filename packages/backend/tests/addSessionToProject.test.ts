@@ -143,7 +143,6 @@ describe("add a session to a project", () => {
         return { task, session, sibling, group, pr, doc, worked, fromBranch };
       });
 
-      // The task: in the project, on the session's branch, waiting for review.
       expect(state.task?.projectId).toBe(f.projectId);
       expect(state.task?.branchName).toBe(f.branch);
       expect(state.task?.status).toBe("code_review");
@@ -151,21 +150,16 @@ describe("add a session to a project", () => {
         "Move the promo box above the total.",
       );
       expect(state.task?.prUrl).toBe(PR_URL);
-      // The session is the task's work session, out of its group.
       expect(state.session?.owner).toEqual({ kind: "task", taskId });
       expect(state.worked?._id).toBe(f.sessionId);
       expect(state.session?.sessionGroupId).toBeUndefined();
-      // A group left with one member dissolves.
       expect(state.sibling?.sessionGroupId).toBeUndefined();
       expect(state.group).toBeNull();
-      // Its PR row and its Documents moved to the task.
       expect(state.pr?.prUrl).toBe(PR_URL);
       expect(state.doc?.sourceKind).toBe("task");
       expect(state.doc?.sourceTaskId).toBe(taskId);
       expect(state.doc?.sourceSessionId).toBeUndefined();
-      // GitHub events on the old branch now reach the task.
       expect(state.fromBranch?.owner).toEqual({ kind: "task", taskId });
-      // It left the Sessions list, and its old link opens the task tab.
       expect(
         await f.asUser.query(api.sessions.list, { repoId: f.repoId }),
       ).toEqual(
