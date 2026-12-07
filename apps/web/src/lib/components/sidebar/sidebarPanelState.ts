@@ -115,7 +115,7 @@ export function parseSidebarRepoRoute(pathname: string): SidebarRepoRoute {
 interface SidebarPanelInput {
   pathname: string;
   isRepoRoute: boolean;
-  simpleView: boolean;
+  simpleNavigation: boolean;
   useChromeSessionTabs: boolean;
 }
 
@@ -147,7 +147,7 @@ function isGlobalSettingsPanelPath(pathname: string): boolean {
 function getGlobalPanelFlags({
   pathname,
   isRepoRoute,
-  simpleView,
+  simpleNavigation,
   useChromeSessionTabs,
 }: SidebarPanelInput) {
   const pathParts = pathname.split("/").filter(Boolean);
@@ -165,11 +165,11 @@ function getGlobalPanelFlags({
   const isRepoAutomationsPath =
     isRepoRoute && pathParts.includes("automations");
   const showGlobalAutomationsPanel =
-    !simpleView &&
+    !simpleNavigation &&
     (isLandingPath(pathname, "/automations") || isRepoAutomationsPath);
   const pathRailSection = railSectionFromPath(pathname);
   const railSection =
-    simpleView && pathRailSection === "reviews" ? null : pathRailSection;
+    simpleNavigation && pathRailSection === "reviews" ? null : pathRailSection;
   return {
     railSection,
     isGlobalSessionsLanding,

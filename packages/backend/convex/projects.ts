@@ -26,6 +26,7 @@ export { listTaskReports } from "./_projects/reports";
 export {
   coordinatorExchange,
   coordinatorExchangeTask,
+  coordinatorExchangeTasks,
 } from "./_projects/exchange";
 
 

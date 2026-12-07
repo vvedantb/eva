@@ -6,11 +6,13 @@ import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import { useAgentTaskByNumId } from "@/lib/useResolveByNumId";
 import { useQuickTaskRouteState } from "../_utils/useQuickTaskRouteState";
 import { QuickTaskDetailShell } from "./QuickTaskDetailShell";
+import { QuickTaskSessionRedirect } from "./QuickTaskSessionRedirect";
 import { QuickTaskTaskPageContent } from "./QuickTaskTaskPageContent";
 
 /**
- * A quick task address outside list view: the task on its own page. It reads
- * only the task, so opening it does not wait on the board's queries.
+ * A quick task address outside list view. It opens at its session's address
+ * (`QuickTaskSessionRedirect`); a task with no session yet (a draft) stays
+ * here. It reads only the task, so opening it does not wait on the board.
  */
 export function QuickTaskFullPage({ numIdParam }: { numIdParam: string }) {
   const { basePath, repoId } = useRepo();
@@ -42,19 +44,22 @@ export function QuickTaskFullPage({ numIdParam }: { numIdParam: string }) {
   }
 
   return (
-    <QuickTaskDetailShell
+    <QuickTaskSessionRedirect
       taskId={taskResolve.convexId}
-      taskNumId={taskResolve.numId ?? undefined}
-      detailTab={routeState.detailTab}
-      navSurface={routeState.surface}
-      sandboxTab={
-        routeState.surface === "sandbox" ? routeState.sandboxTab : undefined
-      }
+      sandboxTab={routeState.sandboxTab}
     >
-      <QuickTaskTaskPageContent
+      <QuickTaskDetailShell
         taskId={taskResolve.convexId}
-        routeState={routeState}
-      />
-    </QuickTaskDetailShell>
+        taskNumId={taskResolve.numId ?? undefined}
+        detailTab={routeState.detailTab}
+        navSurface={routeState.surface}
+        sandboxTab={routeState.sandboxTab}
+      >
+        <QuickTaskTaskPageContent
+          taskId={taskResolve.convexId}
+          routeState={routeState}
+        />
+      </QuickTaskDetailShell>
+    </QuickTaskSessionRedirect>
   );
 }

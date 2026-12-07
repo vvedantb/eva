@@ -16,7 +16,15 @@ import {
   sessionStatusValidator,
 } from "../validators";
 import { sessionValidator } from "./helpers";
-import { isSessionArchived, listRepoSessionsByArchive } from "./archive";
+import {
+  filterStartedSessions,
+  isSessionArchived,
+  listRepoSessionsByArchive,
+} from "./archive";
+import { paginationOptsValidator, paginationResultValidator } from "convex/server";
+import { mergedStream, stream } from "convex-helpers/server/stream";
+import schema from "../schema";
+import { gatherAccessibleRepos } from "../_githubRepos/helpers";
 import {
   chatTurnFlagsForRepos,
   sessionIsExecuting,
@@ -26,8 +34,10 @@ import {
   findWorkSession,
   isStandaloneSession,
   ownedSessionOwnerValidator,
+  sessionRecordTaskId,
   type OwnedSessionOwner,
 } from "./owner";
+import { taskStatusValidator } from "../_validators/enums";
 import {
   chatSeedSettings,
   chatSeedValidator,
@@ -218,14 +228,76 @@ async function toSessionListItems(
   );
 }
 
-/** Lists all non-archived sessions for a repo, sorted by most recently updated. */
+/**
+ * A repo's open sessions whose work has started (`filterStartedSessions`),
+ * sorted by most recently updated. Finished ones are `listFinished`.
+ */
 export const list = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const sessions = await listRepoSessionsByArchive(ctx.db, args.repoId, false);
+    const sessions = await filterStartedSessions(
+      ctx.db,
+      await listRepoSessionsByArchive(ctx.db, args.repoId, false),
+    );
     return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false);
+  },
+});
+
+const FINISHED_KINDS = ["standalone", "task"] as const;
+const FINISHED_MAX_ROWS_READ = 2000;
+
+/**
+ * The Sessions list's Finished group: every app's finished (archived)
+ * sessions and quick tasks, most recently finished first, one page at a time.
+ * A project's task lists under its project. With `onlyMine`, only the
+ * sessions the caller started.
+ */
+export const listFinished = authQuery({
+  args: { onlyMine: v.boolean(), paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(sessionListItemValidator),
+  handler: async (ctx, args) => {
+    const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
+    if (repos.length === 0) {
+      return { page: [], isDone: true, continueCursor: "" };
+    }
+    const streams = repos.flatMap((repo) =>
+      FINISHED_KINDS.map((kind) =>
+        stream(ctx.db, schema)
+          .query("sessions")
+          .withIndex("by_repo_owner_deleted_and_archived_at", (q) =>
+            q
+              .eq("repoId", repo._id)
+              .eq("owner.kind", kind)
+              .eq("deletedAt", undefined)
+              .gte("archive.archivedAt", 0),
+          )
+          .order("desc"),
+      ),
+    );
+    const result = await mergedStream(streams, ["archive.archivedAt"])
+      .filterWith(async (session) => {
+        if (args.onlyMine && (session.createdBy ?? session.userId) !== ctx.userId) {
+          return false;
+        }
+        if (session.owner.kind !== "task") return true;
+        const task = await ctx.db.get(session.owner.taskId);
+        return task !== null && task.projectId === undefined;
+      })
+      .paginate({
+        ...args.paginationOpts,
+        maximumRowsRead: args.paginationOpts.endCursor
+          ? undefined
+          : FINISHED_MAX_ROWS_READ,
+      });
+    const none = new Set<string>();
+    return {
+      ...result,
+      page: result.page.map((session) =>
+        toSessionListItem(session, none, none, false, undefined),
+      ),
+    };
   },
 });
 
@@ -254,6 +326,23 @@ export const getFirstMessagePreview = authQuery({
     const mainChat = await findMainChat(ctx.db, args.id);
     if (!mainChat) return null;
     return await firstUserMessagePreview(ctx.db, mainChat._id);
+  },
+});
+
+/**
+ * The status of a session's task record (`sessionRecordTaskId`), for the
+ * sidebar hover card. Null for a project's session or without access.
+ */
+export const recordStatus = authQuery({
+  args: { id: v.id("sessions") },
+  returns: v.union(taskStatusValidator, v.null()),
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.id);
+    if (!session) return null;
+    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
+    const taskId = sessionRecordTaskId(session);
+    const task = taskId ? await ctx.db.get(taskId) : null;
+    return task?.status ?? null;
   },
 });
 

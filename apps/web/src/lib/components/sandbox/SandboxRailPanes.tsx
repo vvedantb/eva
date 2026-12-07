@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { ReactNode } from "react";
 import type { ProjectDocumentsContext } from "@/lib/components/docs/SessionDocumentsPanel";
 import {
@@ -8,8 +9,7 @@ import type { ChatSourceArg } from "./chatSource";
 import type { ChatEntityRef } from "@/lib/components/chat/sandboxChatSurface";
 import {
   useIsHiddenSandboxTab,
-  useSimpleView,
-} from "@/lib/hooks/useSimpleView";
+} from "@/lib/hooks/simpleViewHidden";
 import { KeepAlivePane } from "./KeepAlivePane";
 import { SandboxAgentsPanel } from "./SandboxAgentsPanel";
 import type { SubagentView } from "./agentActivity";
@@ -37,7 +37,7 @@ export function SandboxRailPanes({
     isReadOnly: boolean;
   };
 }) {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const isHiddenTab = useIsHiddenSandboxTab();
   return (
     <>
@@ -59,7 +59,7 @@ export function SandboxRailPanes({
         </KeepAlivePane>
       ) : null}
       <KeepAlivePane
-        active={!simpleView && activeTab === "agents"}
+        active={!simpleSandboxTabs && activeTab === "agents"}
         className="h-full min-h-0"
       >
         <SandboxAgentsPanel

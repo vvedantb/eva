@@ -1,12 +1,12 @@
 import {
-  IconArchive,
+  IconCalendarClock,
   IconFolders,
+  IconPlayerPlay,
+  IconRefresh,
   IconTags,
+  IconTrash,
   IconUser,
   IconUserCheck,
-  IconRefresh,
-  IconPlayerPlay,
-  IconCalendarClock,
 } from "@tabler/icons-react";
 import {
   useRequestConfirm,
@@ -72,9 +72,9 @@ const moreActions: ActionDef[] = [
 
 const archiveAction: ActionDef = {
   key: "archive",
-  label: "Archive All",
-  shortLabel: "Archive",
-  icon: IconArchive,
+  label: "Delete All",
+  shortLabel: "Delete",
+  icon: IconTrash,
 };
 
 export function QuickTasksBulkBar({

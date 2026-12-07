@@ -5,6 +5,7 @@ import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { findOpenTurn } from "../convex/_chat/turnStore";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|send-burst";
@@ -30,8 +31,7 @@ type Row = { role: "user" | "assistant"; content: string; finished?: true };
 
 function busySessionChat(f: Fixture, rows: Row[]) {
   return f.t.run(async (ctx) => {
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId: f.repoId,
       userId: f.userId,
       title: "Send burst",

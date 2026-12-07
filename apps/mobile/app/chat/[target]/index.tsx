@@ -1,7 +1,9 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, findUsageLimitHold, getAIModelProvider, isHeldByUsageLimit, normalizeAIModel, type Id } from "@eva/backend";
 import { groupChatFeedback } from "@eva/shared/chatFeedback";
 import { findNewMessageIds, useChatReadState, useChatRecap } from "@eva/shared/chatReadState";
 import { findDayBoundaryIds } from "@eva/shared/dayLabel";
+import { findSystemLineGroups, type SystemLineGroup } from "@eva/shared/coordinatorExchange";
 import { sendsInstantly } from "@eva/shared/instantSend";
 import {
   buildPrecedingUserTurns,
@@ -28,7 +30,6 @@ import {
   visibleChatMessages,
   findBubbleGroups,
   isSystemSentMessage,
-  systemMessageLabel,
   BUBBLE_CHAT_NAME,
   EVA_MENTION_ITEM,
   archiveCopy,
@@ -70,15 +71,15 @@ import type { FunctionReturnType } from "convex/server";
 import * as Clipboard from "expo-clipboard";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AttachButton } from "@/chat/AttachButton";
 import { formatDuration } from "@eva/shared/duration";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
-import { CoordinatorMessageLine } from "@/chat/CoordinatorMessageLine";
-import { SentMessageLine } from "@/chat/SystemMessageLine";
+import { SystemLineGroupLine, SystemSentLine } from "@/chat/SystemLineGroupLine";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { EvaReply, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
@@ -86,7 +87,7 @@ import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutpu
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { createSeenRows, SeenRowsContext } from "@/chat/cards/seenRows";
 import { SandboxBranchChip } from "@/chat/BranchChips";
-import { ComposerFooter, composerHeader, useSimpleView } from "@/chat/ComposerFooter";
+import { ComposerFooter, composerHeader } from "@/chat/ComposerFooter";
 import { ModelChip } from "@/chat/ModelChip";
 import { ChatHeader, type MenuEntry } from "@/chat/ChatHeader";
 import { ThreadFindBar } from "@/chat/ThreadFindBar";
@@ -182,11 +183,13 @@ export default function ChatScreen() {
   const startSession = useMutation(api.chats.start);
   const rate = useMutation(api.feedback.rateTurn);
   const send = useMutation(api.chats.send);
-  const simpleView = useSimpleView();
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const sessionActions = useSessionActions({ onArchived: () => goBackOrReplace(router, "/sessions"), sessionId: chat?.session?.id });
 
   const liveReplyId = findStreamingTargetMessage(messages ?? [])?._id;
-  const visible = visibleChatMessages(messages ?? [], simpleView).filter((message) =>
+  const visible = visibleChatMessages(messages ?? [], simpleChatActivity).filter((message) =>
     message.isSystemAlert === true
       ? message.content.trim() !== ""
       : message.content.trim() !== "" ||
@@ -242,12 +245,15 @@ export default function ChatScreen() {
   const streamingEntityId = parentId && !threadTurn ? chatStreamingEntityId(parentId) : undefined;
   const dayStarts = findDayBoundaryIds(visible);
   const newBoundaryId = findNewMessageIds(visible, newSinceAt, me ?? undefined)[0];
+  const dividerIds = newBoundaryId === undefined ? dayStarts : new Set([...dayStarts, newBoundaryId]);
   const bubbleGroups = findBubbleGroups(visible, {
     currentUserId: me ?? undefined,
     assistantBubbles: chat.project !== undefined,
-    breaksBefore: newBoundaryId === undefined ? dayStarts : new Set([...dayStarts, newBoundaryId]),
+    breaksBefore: dividerIds,
   });
+  const systemLines = findSystemLineGroups(visible, { breaksBefore: dividerIds });
   const newestFirst = [...visible].reverse();
+  const listRows = newestFirst.filter((message) => !systemLines.hidden.has(message._id));
   const precedingUserTurns = buildPrecedingUserTurns(messages ?? []);
   const questions = pending ? parsePendingQuestion(pending.payload) : null;
   const savedRaw = visible[visible.length - 1]?.pendingQuestion;
@@ -306,7 +312,7 @@ export default function ChatScreen() {
 
   const session = chat.session;
   const turnFor = (message: ChatMessage): TurnChangesTarget | undefined => {
-    const checkpoint = session && !simpleView ? turnCheckpoint(message) : null;
+    const checkpoint = session && !hideGitDetails ? turnCheckpoint(message) : null;
     return checkpoint && session
       ? { checkpoint, messageId: message._id, sessionId: session.id, repoId: chat.repoId, target, sandboxRunning: chat.sandboxActive }
       : undefined;
@@ -315,7 +321,7 @@ export default function ChatScreen() {
     const turn = turnFor(message);
     return turn ? <TurnChangesChip turn={turn} /> : null;
   };
-  const openWebChat = () => void Linking.openURL(webUrl(chat.webPath));
+  const openWebChat = () => void openExternalUrl(webUrl(chat.webPath));
   const retryFor = (messageId: string) => {
     const prompt = precedingUserTurns.get(messageId);
     if (!canReply || !prompt) return undefined;
@@ -435,12 +441,12 @@ export default function ChatScreen() {
           open={previewCommentsOpen}
           onOpenChange={setPreviewCommentsOpen}
           comments={previewComments}
-          rowIndex={(messageId) => newestFirst.findIndex((message) => message._id === messageId)}
+          rowIndex={(messageId) => listRows.findIndex((message) => message._id === messageId)}
         />
         {findOpen ? (
           <ThreadFindBar
             documents={findDocuments}
-            rowIndex={(messageId) => newestFirst.findIndex((message) => message._id === messageId)}
+            rowIndex={(messageId) => listRows.findIndex((message) => message._id === messageId)}
             onActiveChange={(activeId) => setFind({ target, activeId })}
             onClose={() => {
               transcript.reachSearch("");
@@ -453,7 +459,7 @@ export default function ChatScreen() {
         <ConversationList
           inverted
           onViewableItemsChanged={seenRows.onViewableItemsChanged}
-          data={newestFirst}
+          data={listRows}
           keyExtractor={(message) => message._id}
           contentContainerClassName="px-0"
           ItemSeparatorComponent={MessageGap}
@@ -509,11 +515,14 @@ export default function ChatScreen() {
           }
           renderItem={({ item: message }) => {
             const fromTeammate = isOtherUserChatMessage(message, me ?? undefined);
+            const systemLineGroup = systemLines.byLastId.get(message._id);
+            const dividerId = systemLineGroup?.messages[0]?._id ?? message._id;
             return (
               <ChatMessageRow
                 message={message}
-                dayStart={dayStarts.has(message._id)}
-                newStart={message._id === newBoundaryId}
+                systemLines={systemLineGroup}
+                dayStart={dayStarts.has(dividerId)}
+                newStart={dividerId === newBoundaryId}
                 findActive={message._id === findActiveId}
                 fromTeammate={fromTeammate}
                 evaBubble={chat.project !== undefined}
@@ -550,7 +559,7 @@ export default function ChatScreen() {
             chat={chat}
             me={me}
             working={working}
-            simpleView={simpleView}
+            simpleSandboxControls={simpleSandboxControls}
             pending={pending}
             questions={questions}
             savedQuestion={savedQuestion}
@@ -596,7 +605,7 @@ function ChatDock({
   chat,
   me,
   working,
-  simpleView,
+  simpleSandboxControls,
   pending,
   questions,
   savedQuestion,
@@ -613,7 +622,7 @@ function ChatDock({
   chat: Chat;
   me: Id<"users">;
   working: boolean;
-  simpleView: boolean;
+  simpleSandboxControls: boolean;
   pending: PendingQuestion | null | undefined;
   questions: ParsedQuestion[] | null;
   savedQuestion: { raw: string; questions: ParsedQuestion[] } | null;
@@ -630,6 +639,9 @@ function ChatDock({
   const insets = useSafeAreaInsets();
   const send = useMutation(api.chats.send);
   const answer = useMutation(api.pendingQuestions.answer);
+  const pinned = useQuery(api.pendingQuestions.getPinned, chat.parentId ? { entityId: chat.parentId } : "skip");
+  const closePinned = useMutation(api.pendingQuestions.closePinned);
+  const pinnedQuestions = pinned ? parsePendingQuestion(pinned.payload) : null;
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const attachments = useAttachments();
   const draft = useDraftSync(
@@ -750,6 +762,24 @@ function ChatDock({
         />
       ) : null}
       {panels}
+      {pinned && pinnedQuestions ? (
+        <View className="px-3 pb-2">
+          <ChoiceQuestion
+            key={pinned.askedAt}
+            questions={pinnedQuestions}
+            buttonWeight="semibold"
+            onSubmit={async (answers) => {
+              if (!chat.parentId) return;
+              try {
+                await send({ target: chat.target, message: formatQuestionAnswers(pinnedQuestions, answers), attachmentStorageIds: [] });
+                await closePinned({ entityId: chat.parentId, askedAt: pinned.askedAt });
+              } catch {
+                toast.error("Couldn't send your answer");
+              }
+            }}
+          />
+        </View>
+      ) : null}
       <View className="pl-3">
         <TypingBubble typers={typing.typingUsers} />
       </View>
@@ -797,7 +827,7 @@ function ChatDock({
             composer={composer}
             attachments={attachments}
             leading={
-              chat.sandboxBranch && !simpleView ? (
+              chat.sandboxBranch && !simpleSandboxControls ? (
                 <SandboxBranchChip branch={chat.sandboxBranch} intendedBranch={chat.intendedBranch} />
               ) : undefined
             }
@@ -833,6 +863,7 @@ type ChatMessage = FunctionReturnType<typeof api.messages.listByParent>[number] 
 
 function ChatMessageRow({
   message,
+  systemLines,
   dayStart,
   newStart,
   findActive,
@@ -855,6 +886,7 @@ function ChatMessageRow({
   changes,
 }: {
   message: ChatMessage;
+  systemLines: SystemLineGroup<ChatMessage> | undefined;
   dayStart: boolean;
   newStart: boolean;
   findActive: boolean;
@@ -888,16 +920,12 @@ function ChatMessageRow({
     );
   }
   if (isSystemSentMessage(message)) {
-    const link = message.coordinatorLink;
+    const firstRow = systemLines?.messages[0] ?? message;
     return (
       <View className={`gap-3 ${THREAD_INSET}`} style={findBand}>
-        {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
+        {dayStart ? <DayDivider timestamp={firstRow.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
-        {link ? (
-          <CoordinatorMessageLine link={link} />
-        ) : (
-          <SentMessageLine label={systemMessageLabel(message)} content={message.content} />
-        )}
+        {systemLines ? <SystemLineGroupLine group={systemLines} /> : <SystemSentLine message={message} />}
         {after}
       </View>
     );

@@ -96,7 +96,7 @@ export function ArchiveTaskDialog({
       }}
       title={archiveCopy("task").confirmTitle}
       description={<strong>{taskTitle}</strong>}
-      confirmLabel="Archive"
+      confirmLabel={archiveCopy("task").label}
       onConfirm={handleArchive}
       pending={isArchiving}
     />

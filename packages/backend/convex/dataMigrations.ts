@@ -9,10 +9,12 @@ import { MAX_THREAD_REPLIES } from "./_messages/replies";
 import { joinThread } from "./_messages/threadParticipants";
 import { teamMentionRecipients } from "./_mentions/mentionRecipients";
 import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
-import { backfilledCloseTimes } from "./_agentTasks/closeTimes";
+import { backfilledCloseTimes, reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
 import { isLivePrState } from "@eva/shared";
+import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
 import { branchMerged } from "./_agentTasks/reopen";
 import { settleTaskPrs, taskRunPending } from "./_agentTasks/settle";
+import { findOwnedSession } from "./_sessions/owner";
 import {
   listOwnerPullRequests,
   schedulePullRequestAction,
@@ -246,5 +248,48 @@ export const closeSpentBranchPrs = dataMigrations.define({
     }
     await syncOwnerPrSummary(ctx, { kind: "task", taskId });
     await settleTaskPrs(ctx, taskId);
+  },
+});
+
+/**
+ * B7: a session's task record that the session's archive hid comes back as a
+ * Done or Cancelled card. For a task, `archivedAt` now means deleted; for a
+ * session, archived means finished. A record whose session is live or deleted
+ * stays as it is. Safe to re-run.
+ *
+ *   npx convex run dataMigrations:run '{fn: "dataMigrations:unhideSessionRecords"}' --prod
+ */
+export const unhideSessionRecords = dataMigrations.define({
+  table: "agentTasks",
+  migrateOne: async (ctx, task) => {
+    if (task.origin !== "session" || task.archivedAt === undefined) return;
+    const session = await findOwnedSession(ctx.db, {
+      kind: "task",
+      taskId: task._id,
+    });
+    if (!session || session.archive === undefined) return;
+    await ctx.db.patch(task._id, { archivedAt: undefined });
+    await reconcileTaskCloseTimes(ctx, task._id);
+  },
+});
+
+/**
+ * Moves the retired `simpleView` flag to its eight parts: `true` turns every
+ * part on, then the old key goes. A user with no `simpleView` key is skipped,
+ * so a second run changes nothing.
+ *
+ *   npx convex run dataMigrations:run '{fn: "dataMigrations:splitSimpleViewFlag"}'
+ */
+export const splitSimpleViewFlag = dataMigrations.define({
+  table: "users",
+  migrateOne: async (_ctx, user) => {
+    const flags = user.experimentalFlags;
+    if (flags?.simpleView === undefined) return;
+    const { simpleView, ...rest } = flags;
+    return {
+      experimentalFlags: simpleView
+        ? { ...rest, ...simpleViewFlagsPatch(true) }
+        : rest,
+    };
   },
 });

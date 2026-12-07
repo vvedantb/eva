@@ -25,6 +25,7 @@ import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { hasActiveTaskRun } from "../convex/_agentTasks/taskRunStatus";
 import { ensureWorkSession } from "../convex/_sessions/ownedSession";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|mobile-api";
@@ -48,8 +49,7 @@ async function fixture() {
       installationId: 2,
       connectedBy: strangerId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Fix the login bug",
@@ -62,8 +62,7 @@ async function fixture() {
       userId,
       lastModel: "codex:gpt-5.6-sol",
     });
-    const archivedSessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const archivedSessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: strangerId,
       title: "Old work",
@@ -182,13 +181,13 @@ describe("mobile api", () => {
       await t.run(async (ctx) => {
         await ctx.db.patch(ids.sessionId, { prUrl: "https://github.com/vvedantb/eva/pull/1", prState: "merged" });
       });
-      expect(await asUser.query(api.mobile.listChats, {})).toEqual([
+      expect(await asUser.query(api.mobile.listChats, {})).toContainEqual(
         expect.objectContaining({
           sessionId: ids.sessionId,
           prUrl: "https://github.com/vvedantb/eva/pull/1",
           prState: "merged",
         }),
-      ]);
+      );
     },
     TIMEOUT_MS,
   );
@@ -623,7 +622,7 @@ describe("mobile api", () => {
       const sections = groupByTaskStatus(applyQuickTaskFilters(listed, QUICK_TASK_LIST_DEFAULTS, Date.now()));
       expect(sections.map((section) => [section.status, section.tasks.map((row) => row.title)])).toEqual([
         ["todo", ["Fix the footer"]],
-        ["in_progress", []],
+        ["in_progress", ["Fix the login bug", "Old work"]],
         ["business_review", []],
         ["code_review", ["Bump the deps"]],
         ["done", []],
@@ -733,12 +732,14 @@ describe("mobile api", () => {
       });
 
       await asUser.mutation(api.sessions.update, { id: ids.sessionId, title: "Fix the sign-in bug" });
-      expect((await asUser.query(api.mobile.listChats, {})).map((r) => r.title)).toEqual(["Fix the sign-in bug"]);
+      expect((await asUser.query(api.mobile.listChats, {})).find((r) => r.sessionId === ids.sessionId)?.title).toBe(
+        "Fix the sign-in bug",
+      );
 
       await asUser.mutation(api.chats.archive, { sessionId: ids.sessionId });
       const archived = await t.run((ctx) => ctx.db.get(ids.sessionId));
       expect(archived).toMatchObject({ archive: { archivedAt: expect.any(Number) }, status: "closed" });
-      expect(await asUser.query(api.mobile.listChats, {})).toEqual([]);
+      expect((await asUser.query(api.mobile.listChats, {})).map((r) => r.sessionId)).not.toContain(ids.sessionId);
       expect((await asUser.query(api.mobile.listChats, { archived: true })).map((r) => r.sessionId)).toContain(
         ids.sessionId,
       );
@@ -748,7 +749,7 @@ describe("mobile api", () => {
       });
 
       await asUser.mutation(api.sessions.unarchive, { id: ids.sessionId });
-      expect((await asUser.query(api.mobile.listChats, {})).map((r) => r.sessionId)).toEqual([ids.sessionId]);
+      expect((await asUser.query(api.mobile.listChats, {})).map((r) => r.sessionId)).toContain(ids.sessionId);
     },
     TIMEOUT_MS,
   );
@@ -763,8 +764,7 @@ describe("mobile api", () => {
           .filter((q) => q.eq(q.field("owner"), "someone"))
           .unique();
         if (!strangerRepo) throw new Error("fixture");
-        return await ctx.db.insert("sessions", {
-          owner: { kind: "standalone" },
+        return await insertStandaloneSession(ctx.db, {
           repoId: strangerRepo._id,
           userId: strangerRepo.connectedBy,
           title: "Not yours",
@@ -882,29 +882,29 @@ describe("mobile api", () => {
 
   test("sessionMenuActions lists the web row menu in its order and groups, per list and view", () => {
     const pr = { branchName: "eva/login", prUrl: "https://github.com/vvedantb/eva/pull/1" };
-    expect(sessionMenuActions({ archived: false, simpleView: false, ...pr })).toEqual([
+    expect(sessionMenuActions({ archived: false, hideGit: false, ...pr })).toEqual([
       ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
       ["openPr", "sendForReview"],
       ["addToProject", "groupIntoProject"],
       ["archive"],
     ]);
-    expect(sessionMenuActions({ archived: false, simpleView: false, ...pr, prState: "open", hasUnpushedWork: true })).toEqual([
+    expect(sessionMenuActions({ archived: false, hideGit: false, ...pr, prState: "open", hasUnpushedWork: true })).toEqual([
       ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
       ["commitPush", "openPr"],
       ["addToProject", "groupIntoProject"],
       ["archive"],
     ]);
-    expect(sessionMenuActions({ archived: true, simpleView: false, ...pr })).toEqual([
+    expect(sessionMenuActions({ archived: true, hideGit: false, ...pr })).toEqual([
       ["copyTitle", "copyLink", "copyBranchName"],
       ["openPr"],
       ["unarchive"],
     ]);
-    expect(sessionMenuActions({ archived: false, simpleView: true, ...pr })).toEqual([
+    expect(sessionMenuActions({ archived: false, hideGit: true, ...pr })).toEqual([
       ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink"],
       ["addToProject", "groupIntoProject"],
       ["archive"],
     ]);
-    expect(sessionMenuActions({ archived: true, simpleView: true })).toEqual([
+    expect(sessionMenuActions({ archived: true, hideGit: true })).toEqual([
       ["copyTitle", "copyLink"],
       ["unarchive"],
     ]);

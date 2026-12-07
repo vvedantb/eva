@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useAuth } from "@clerk/expo";
 import {
   IconGitPullRequest,
@@ -14,7 +15,6 @@ import { Redirect } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import type { ColorValue } from "react-native";
 import { EnsureUser } from "@/auth/EnsureUser";
-import { useSimpleView } from "@/chat/ComposerFooter";
 import { useReportLastCrash } from "@/logging/useReportLastCrash";
 import { useAppBadge, usePush } from "@/push/push";
 
@@ -53,7 +53,7 @@ function SignedInEffects() {
  */
 export default function TabsLayout() {
   const { isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   if (!isSignedIn) return <Redirect href="/sign-in" />;
   return (
     <EnsureUser>
@@ -74,7 +74,7 @@ export default function TabsLayout() {
           />
           <Tabs.Screen
             name="reviews"
-            options={{ title: "Reviews", tabBarIcon: reviewsIcon, href: simpleView ? null : undefined }}
+            options={{ title: "Reviews", tabBarIcon: reviewsIcon, href: simpleNavigation ? null : undefined }}
           />
         </Tabs>
       </GlassBlurProvider>

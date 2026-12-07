@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const ASK_CONTEXT =
@@ -57,8 +58,7 @@ async function fixture(opts?: { personalTeam?: boolean; soloTeam?: boolean }) {
       connectedBy: ownerUserId,
       teamId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: ownerUserId,
       title: "Empty states",

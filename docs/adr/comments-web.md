@@ -118,7 +118,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/chat/ChatBody.tsx, rowsAnimateIn: Rows present on open render in place and only later rows animate, because fading the last turn in on every open read as a flicker.
 - apps/web/src/lib/components/chat/ChatBody.tsx, scrollClassName: Native scroll anchoring is off, because ChatEarlierTurnsLoader holds the reader's place. Until the backlog commits, the scroll thumb is transparent, because the thumb would fill the track and then jump.
 - apps/web/src/lib/components/chat/ChatBody.tsx, serverForkPrefix: The fork prefix is built on the server while older history is not loaded, because the client does not hold the messages up to the fork point.
-- apps/web/src/lib/components/chat/ChatBody.tsx, simpleView: The simple view hides sandbox banners, system alerts, diffs and the sub-agent row, because it has no Agents tab; one gate covers all chat surfaces.
+- apps/web/src/lib/components/chat/ChatBody.tsx, simpleChatActivity: Simple view's chat activity part hides sandbox banners, system alerts, diffs and the sub-agent row, because it has no Agents tab; one gate covers all chat surfaces.
 - apps/web/src/lib/components/chat/ChatBody.tsx, streamingTarget: The oldest unfinished Working bubble owns the streaming row, because turns run first in, first out and a newer placeholder must not take an older turn's tokens.
 - apps/web/src/lib/components/chat/ChatBody.tsx, transcriptTail: The tail is bottom-anchored, so it sits in the same place above the composer whether or not messages exist.
 - apps/web/src/lib/components/chat/ChatBody.tsx, useAgentReplyChime isOwnTurn: The reply chime checks whether the last user message is the viewer's own, and treats unattributed legacy or optimistic rows as own, to match how the transcript attributes them.
@@ -131,7 +131,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/chat/ChatComposer.tsx, readiness.reset: The readiness verdict resets on send, because the judged draft no longer exists once sent.
 - apps/web/src/lib/components/chat/ChatComposer.tsx, readiness: The readiness verdict is keyed by the exact text it judged, and readers look it up against the live input text, which is the only copy of the draft.
 - apps/web/src/lib/components/chat/ChatComposer.tsx, setIsUploading: Upload progress shows as a busy state, because fetch uploads report no bytes, so the submit button spins and stops accepting input.
-- apps/web/src/lib/components/chat/ChatComposer.tsx, simpleView: The simple view hides the model picker, but the selected model still drives skill items, so skill suggestions stay correct.
+- apps/web/src/lib/components/chat/ChatComposer.tsx, simpleModelPicker: Simple view's model picker part hides the model picker, but the selected model still drives skill items, so skill suggestions stay correct.
 - apps/web/src/lib/components/chat/ChatComposer.tsx, status chip row: The chip row uses the same inset as the stash dock, so it lines up with the input card, and it takes no height when empty.
 - apps/web/src/lib/components/chat/ChatDraftSync.tsx, dependency arrays: The push effect depends only on the input value, and the pull effect only on the remote content. The other values are left out on purpose: the target is stable per session, the mention ref is a ref, and the save identity change does not matter to an autosave.
 - apps/web/src/lib/components/chat/ChatDraftSync.tsx, mount skip: The first run skips the initial save when the value equals the seeded draft, because the save would be a server no-op that costs a round trip on every session mount.
@@ -183,7 +183,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/chat/MentionTextarea.tsx, onDraftChange prop: The draft is reported after every edit through a separate callback, so a caller can react to typing without the whole composer subscribing to each keystroke.
 - apps/web/src/lib/components/chat/MentionTextarea.tsx, placeholder: While a prediction shows, the placeholder is cleared, because both would overlap.
 - apps/web/src/lib/components/chat/MentionTextarea.tsx, prediction and completion: A prediction needs an empty draft and a completion needs text, so the two are never shown together.
-- apps/web/src/lib/components/chat/MentionTextarea.tsx, simpleView and skill chip: Skills settings are hidden in simple view, so the skill chip and empty state do not link to a page that redirects straight back out.
+- apps/web/src/lib/components/chat/MentionTextarea.tsx, simpleChatActivity and skill chip: Skills settings are hidden in Simple view, so the skill chip and empty state do not link to a page that redirects straight back out.
 - apps/web/src/lib/components/chat/MessageMentionText.tsx, AtMentionChip call: The text is the author's own draft or queued text, so a token may name a teammate or a data entity. AtMentionChip resolves which.
 - apps/web/src/lib/components/chat/PendingReviewCommentChips.tsx, remove button: The remove button is a 20px paint with a 40px hit target, because it is the smallest composer control and the one most often missed.
 - apps/web/src/lib/components/chat/PromptInputTypingBridge.tsx, seenInitial: The first value is ignored, so opening a chat with a saved draft does not mark the user as typing.
@@ -191,7 +191,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/chat/ReviewCommentMessage.tsx, MessageText: Messages here come from users. The composer offers teammates and data entities, so every @ token uses atKind "user" and is not assumed to be data.
 - apps/web/src/lib/components/chat/ReviewCommentMessage.tsx, segments order: Cited quotes come first, because the prompt appends them after the text, and a reply quotes what it answers before it responds.
 - apps/web/src/lib/components/chat/SandboxBranchChip.tsx, isMismatched: A branch that moved inside the sandbox, such as through a checkout, rebase or stacked branch, is shown in the warning colour with a tooltip. It is hinted, not shouted, because it is worth knowing but not an error.
-- apps/web/src/lib/components/chat/SandboxBranchChip.tsx, simpleView: The chip is hidden for a stopped sandbox, because the last reported branch is stale and would state a false live fact.
+- apps/web/src/lib/components/chat/SandboxBranchChip.tsx, simpleSandboxControls: The chip is hidden for a stopped sandbox, because the last reported branch is stale and would state a false live fact.
 - apps/web/src/lib/components/chat/SandboxChatPanel.tsx, binding keys: The owner's session keys stay undefined until the session exists, and the first send creates it.
 - apps/web/src/lib/components/chat/SandboxChatPanel.tsx, blockingQuestion: The pending question is keyed on the entity id, not the stream key, because that is the id the sandbox posts with.
 - apps/web/src/lib/components/chat/SandboxChatPanel.tsx, openThreadTurn: While Eva's open turn answers in a reply thread, the main chat shows no running bubble, only a status line that opens the thread.
@@ -608,7 +608,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/sandbox/previewWebMcp.ts | toJsonValue (objects) | Only plain objects are kept, because Date, Map, Set and RegExp survive structured clone but do not round-trip through JSON.
 - apps/web/src/lib/components/sandbox/previewWebMcp.ts | toJsonValue | Structured clone can deliver cycles, BigInt, Date, Map and Set, which break JSON.stringify, so the schema is rebuilt as plain JSON and undefined drops an entry.
 - apps/web/src/lib/components/sandbox/previewWebMcp.ts | toPreviewToolCallOutcome | Discovery is plain JSON by construction, but a tool result is structured-cloned page data, so stringify sits in a try/catch for cycles and BigInt.
-- apps/web/src/lib/components/sandbox/sandboxPaletteCommands.ts | buildSandboxPaletteCommands | toggle-rail-labels sits outside the simpleView gate because the rail stays visible in simple view and the palette is how users learn the labels exist.
+- apps/web/src/lib/components/sandbox/sandboxPaletteCommands.ts | buildSandboxPaletteCommands | toggle-rail-labels sits outside the simpleSandboxTabs gate because the rail stays visible in simple view and the palette is how users learn the labels exist.
 - apps/web/src/lib/components/sandbox/sandboxStatusStyles.ts | module header | Labels use the wake/sleep wording (never Running/Stopped) to match the controls the user taps.
 - apps/web/src/lib/components/sandbox/sandboxStatusStyles.ts | re-export | Status styles moved to @eva/shared so the phone's wake control shows the same states.
 - apps/web/src/lib/components/sandbox/treeTheme.ts | treeThemeVars (font) | The tree defaults to system-ui; the app sans stack keeps it on the user's theme font.
@@ -675,7 +675,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/sidebar/RepoTopNav.tsx | standup | Today exists only while the Daily standup automation is on, so the entry follows install and uninstall.
 - apps/web/src/lib/components/sidebar/ReviewsSidebar.tsx | runners | Runners are bound once so a row needs only a () => void, keeping the query module free of the Convex client.
 - apps/web/src/lib/components/sidebar/SessionMenuItems.tsx | fork handler | The running source sandbox is stopped first, so its disk including databases is snapshotted for the fork to boot from.
-- apps/web/src/lib/components/sidebar/SessionMenuItems.tsx | simpleView | Simple view hides branch and PR actions, to match the hidden PR chip on the row.
+- apps/web/src/lib/components/sidebar/SessionMenuItems.tsx | hideGitDetails | Simple view's PR and git part hides branch and PR actions, to match the hidden PR chip on the row.
 - apps/web/src/lib/components/sidebar/SettingsSidebar.tsx | navigationGroups | Simple view redirects out of /settings, so the list needs no filtering.
 - apps/web/src/lib/components/sidebar/SharedLayoutNav.tsx | motion-press | Nav rows press like rail tiles, and 0.99 scale suits a full-width row, since a deeper scale makes the panel flex.
 - apps/web/src/lib/components/sidebar/SharedLayoutNav.tsx | showStaticActive | A static fill shows the resting active row, because a layoutId inside AnimatePresence parents often fails to paint until hover remounts it.

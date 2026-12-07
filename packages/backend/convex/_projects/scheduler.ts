@@ -20,7 +20,7 @@ import {
   ownedSessionBusy,
   syncOwnedSessionWithTaskStatus,
 } from "../_sessions/ownedSession";
-import { requestCoordinatorWake } from "./coordinatorWake";
+import { batchWakeKey, requestCoordinatorWake } from "./coordinatorWake";
 import { evaChatSettings } from "./projectAccount";
 import { findWorkChat } from "../_sessions/ownerState";
 import { askFiledDuring, findOpenAsk } from "./reports";
@@ -197,6 +197,7 @@ async function requestEventWakes(
     await requestCoordinatorWake(ctx, {
       projectId,
       reason: "failed",
+      taskId: task._id,
       key: `failed:${run.id}`,
       text: `Task ${taskLabel(task)} failed: ${(run.error ?? "no error text").slice(0, 300)}. You may retry it once with retry_task and a note on what to change.`,
     });
@@ -216,7 +217,7 @@ async function requestEventWakes(
     await requestCoordinatorWake(ctx, {
       projectId,
       reason: "batch_done",
-      key: `batch:${batch._id}`,
+      key: batchWakeKey(batch._id),
       text: `Every task of the batch you created at ${new Date(batch.createdAt).toISOString()} has ended. Update the summary and create the next tasks if the work goes on.`,
     });
   }

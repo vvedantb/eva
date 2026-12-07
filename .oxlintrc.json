@@ -211,6 +211,11 @@
             "object": "Array",
             "property": "fromAsync",
             "message": "Hermes (the phone engine) lacks Array.fromAsync. Collect with for await."
+          },
+          {
+            "object": "Linking",
+            "property": "openURL",
+            "message": "Linking.openURL reads `this`; passed detached (default prop, callback, destructure) it crashed the phone. Use openExternalUrl from @/openExternalUrl."
           }
         ],
         "no-restricted-globals": [
@@ -220,6 +225,12 @@
             "message": "Hermes (the phone engine) has no structuredClone. Copy the shape you need explicitly."
           }
         ]
+      }
+    },
+    {
+      "files": ["apps/mobile/src/openExternalUrl.ts"],
+      "rules": {
+        "no-restricted-properties": "off"
       }
     },
     {

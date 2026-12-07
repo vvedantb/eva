@@ -6,6 +6,7 @@ import { recordPullRequest } from "../convex/_pullRequests/store";
 import { findOpenTurn } from "../convex/_chat/turnStore";
 import { decideSandboxStartPlan } from "../convex/mcp/orchestratorDelivery";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 const OWNER_CLERK_ID = "clerk|entity-tools-owner";
@@ -32,8 +33,7 @@ async function fixture() {
       connectedBy: strangerUserId,
     });
 
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: ownerUserId,
       title: "Fix the login bug",
@@ -54,8 +54,7 @@ async function fixture() {
       repoId,
       workflowId: "wf_session",
     });
-    const closedSessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const closedSessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: ownerUserId,
       title: "Old work",
@@ -95,8 +94,7 @@ async function fixture() {
       numId: 31,
       updatedAt: now - 3_000,
     });
-    const strangerSessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const strangerSessionId = await insertStandaloneSession(ctx.db, {
       repoId: otherRepoId,
       userId: strangerUserId,
       title: "Not yours",
@@ -307,8 +305,7 @@ describe("start_sandbox and stop_sandbox drive the Eva Start/Stop buttons", () =
   test("a session running a daemon continuation counts as executing", async () => {
     const f = await fixture();
     const loopingSessionId = await f.t.run(async (ctx) => {
-      const sessionId = await ctx.db.insert("sessions", {
-        owner: { kind: "standalone" },
+      const sessionId = await insertStandaloneSession(ctx.db, {
         repoId: f.repoId,
         userId: f.ownerUserId,
         title: "Looping",

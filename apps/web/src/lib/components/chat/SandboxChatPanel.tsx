@@ -150,6 +150,11 @@ export function SandboxChatPanel({
     liveParentId ? { entityId: liveParentId } : "skip",
   );
   const answerPendingQuestion = useMutation(api.pendingQuestions.answer);
+  const pinnedQuestion = useHeldQuery(
+    api.pendingQuestions.getPinned,
+    liveParentId ? { entityId: liveParentId } : "skip",
+  );
+  const closePinnedQuestion = useMutation(api.pendingQuestions.closePinned);
   const { draftBundle, isDraftLoading } = useSandboxChatDraft(draftTarget);
   const accountId = binding.providerAccountId ?? null;
 
@@ -201,6 +206,15 @@ export function SandboxChatPanel({
       }),
       "Couldn't submit answer",
       "sandbox-pending-answer",
+    );
+  };
+
+  const handleClosePinnedQuestion = async (askedAt: number) => {
+    if (!parentId) return;
+    await catchMutationError(
+      closePinnedQuestion({ entityId: parentId, askedAt }),
+      "Couldn't close the question",
+      "sandbox-pinned-question",
     );
   };
 
@@ -260,6 +274,8 @@ export function SandboxChatPanel({
         streamingPendingQuestion={streaming?.pendingQuestion}
         blockingQuestion={threadTurn ? undefined : (blockingQuestion ?? undefined)}
         onAnswerBlockingQuestion={handleAnswerBlockingQuestion}
+        pinnedQuestion={pinnedQuestion ?? undefined}
+        onClosePinnedQuestion={handleClosePinnedQuestion}
         isExecuting={isExecuting}
         isInputDisabled={composer.isInputDisabled}
         isArchived={isArchived}

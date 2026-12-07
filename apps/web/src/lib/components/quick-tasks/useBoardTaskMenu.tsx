@@ -37,7 +37,7 @@ function taskIdAt(target: EventTarget): string | null {
 
 /**
  * One task menu for a whole quick-task board or list: a single right-click
- * menu around the board, a single kebab dropdown and a single set of Archive
+ * menu around the board, a single kebab dropdown and a single set of Delete
  * and Move dialogs, all for the task the user last opened a menu on. A board
  * renders dozens of cards; giving each its own menu roots, mutation hooks and
  * dialogs cost more than drawing the cards themselves.

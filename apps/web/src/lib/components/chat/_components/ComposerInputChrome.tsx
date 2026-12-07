@@ -34,6 +34,7 @@ import {
   type MentionTextareaHandle,
 } from "@/lib/components/chat/MentionTextarea";
 import { IconPlayerStop } from "@tabler/icons-react";
+import { composerBeamActive } from "@eva/shared/instantSend";
 import { useId, type RefObject } from "react";
 import type { Id } from "@eva/backend";
 import type { ChatRepo } from "@/lib/components/chat/chatBodyUtils";
@@ -213,7 +214,7 @@ export function ComposerInputChrome({
     <LayoutGroup id={layoutScope}>
       <div ref={chromeRef} className="min-w-0 w-full" data-chat-composer="">
         <BorderBeam
-          active={isExecuting}
+          active={composerBeamActive(isExecuting, sendsInstantly)}
           colorVariant="colorful"
           className={compact ? "rounded-full" : "rounded-surface"}
         >

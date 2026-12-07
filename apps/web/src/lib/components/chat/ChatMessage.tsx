@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   cn,
   CollapsibleUserMessageBody,
@@ -10,17 +11,12 @@ import {
 } from "@vvedantb/ui";
 import { memo, type ReactNode } from "react";
 import { AnimatePresence, m } from "motion/react";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { CHAT_MARKDOWN_COMPONENTS } from "@/lib/components/chat/ChatMarkdownLink";
 import {
   AgentSpawnCtaRow,
   deriveAgentSpawnSummary,
 } from "@/lib/components/chat/_components/AgentSpawnCtaRow";
-import {
-  isSystemSentMessage,
-  messageAttachments,
-  systemMessageLabel,
-} from "@eva/shared";
+import { isSystemSentMessage, messageAttachments } from "@eva/shared";
 import { formatClockTime } from "@eva/shared/dayLabel";
 import { formatDuration } from "@eva/shared/duration";
 import { useMutation } from "convex/react";
@@ -75,8 +71,11 @@ import { ScopeCheckChip } from "@/lib/components/chat/_components/ScopeCheckChip
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
-import { CoordinatorMessageLine } from "@/lib/components/chat/CoordinatorMessageLine";
-import { SentMessageLine } from "@/lib/components/chat/SystemMessageLine";
+import {
+  SystemLineGroupLine,
+  SystemSentLine,
+} from "@/lib/components/chat/SystemLineGroupLine";
+import type { SystemLineGroup } from "@eva/shared/coordinatorExchange";
 
 const EVA_ICON = <EvaIcon />;
 
@@ -120,6 +119,7 @@ function MessageMetaLine({
 
 interface ChatMessageProps {
   message: ChatBodyMessage;
+  systemLines?: SystemLineGroup<ChatBodyMessage>;
   animateIn?: boolean;
   repo?: ChatRepo;
   showScopeCheck?: boolean;
@@ -160,6 +160,7 @@ interface ChatMessageProps {
 
 export const ChatMessage = memo(function ChatMessage({
   message,
+  systemLines,
   animateIn = true,
   repo,
   showScopeCheck = false,
@@ -274,6 +275,7 @@ export const ChatMessage = memo(function ChatMessage({
           {systemSent ? (
             <SystemSentTurn
               message={message}
+              systemLines={systemLines}
               belowContent={belowContent}
               artifacts={artifacts}
             />
@@ -387,22 +389,21 @@ function buildLinkAction(
 
 function SystemSentTurn({
   message,
+  systemLines,
   belowContent,
   artifacts,
 }: {
   message: ChatBodyMessage;
+  systemLines?: SystemLineGroup<ChatBodyMessage>;
   belowContent?: ReactNode;
   artifacts?: ReactNode;
 }) {
   return (
     <div className="flex w-full flex-col gap-2">
-      {message.coordinatorLink ? (
-        <CoordinatorMessageLine link={message.coordinatorLink} />
+      {systemLines ? (
+        <SystemLineGroupLine group={systemLines} />
       ) : (
-        <SentMessageLine
-          label={systemMessageLabel(message)}
-          content={message.content}
-        />
+        <SystemSentLine message={message} />
       )}
       {belowContent}
       {artifacts}
@@ -551,7 +552,7 @@ function AssistantTurn({
   belowContent,
   artifacts,
 }: AssistantTurnProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const turnErrorTitle = getTurnErrorTitle({
     errorType: message.errorType,
     turnModel,
@@ -587,7 +588,7 @@ function AssistantTurn({
         <div className="mt-1">
           <ScopeCheckChip
             check={message.scopeCheck}
-            {...(!simpleView && onViewDiff ? { onViewDiff } : {})}
+            {...(!simpleSandboxTabs && onViewDiff ? { onViewDiff } : {})}
           />
         </div>
       ) : null}
@@ -620,14 +621,14 @@ function AssistantTurnContent({
   turnErrorTitle: string | null;
   panelTabs: boolean;
 }) {
-  const simpleView = useSimpleView();
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
   const { isStreamingPlaceholder, questionSteps } = turnState;
   const streamingSteps = isStreamingPlaceholder
     ? (parseActivitySteps(streamingActivity) ?? [])
     : [];
   const streamingQuestionSteps = collectQuestionSteps(streamingSteps);
   const streamingTextIsInline =
-    !simpleView && streamingSteps.some((step) => step.type === "response");
+    !simpleChatActivity && streamingSteps.some((step) => step.type === "response");
 
   const mediaEntries = message.media ?? [];
 
@@ -663,7 +664,7 @@ function AssistantTurnContent({
             onOpenFile={onOpenFile}
           />
           {agentSpawnRow}
-          {simpleView ? (
+          {simpleChatActivity ? (
             <AssistantQuestionCards steps={streamingQuestionSteps} />
           ) : null}
           {streamingContent && !streamingTextIsInline ? (
@@ -692,7 +693,7 @@ function AssistantTurnContent({
             />
           )}
           {agentSpawnRow}
-          {bubble || simpleView ? (
+          {bubble || simpleChatActivity ? (
             <AssistantQuestionCards steps={questionSteps} />
           ) : null}
           <AssistantTurnOutcome

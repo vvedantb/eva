@@ -1,15 +1,35 @@
-import type { api } from "@eva/backend";
+import { api } from "@eva/backend";
+import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs } from "convex/server";
+import { isSimpleViewPartOn, SIMPLE_VIEW_PART_ROWS, simpleViewFlagsPatch, type SimpleViewPart } from "./simpleView";
 
 export type ExperimentalFlagKey = FunctionArgs<typeof api.auth.setExperimentalFlag>["key"];
 
 export type ExperimentalFlagRow = { key: ExperimentalFlagKey; title: string; description: string };
 
-export type ExperimentalFlagGroup = { title: string; flags: readonly ExperimentalFlagRow[] };
+/** A master row: one switch over its parts, which show nested under it with a title only. */
+export type ExperimentalMasterRow = {
+  master: "simpleView";
+  title: string;
+  description: string;
+  parts: readonly { key: ExperimentalFlagKey; title: string }[];
+};
+
+export type ExperimentalGroupRow = ExperimentalFlagRow | ExperimentalMasterRow;
+
+export type ExperimentalFlagGroup = { title: string; flags: readonly ExperimentalGroupRow[] };
+
+type RowKeys<R> = R extends { key: infer K }
+  ? K
+  : R extends { parts: readonly (infer P)[] }
+    ? P extends { key: infer K }
+      ? K
+      : never
+    : never;
 
 type UnlistedKey<T extends readonly ExperimentalFlagGroup[]> = Exclude<
   ExperimentalFlagKey,
-  T[number]["flags"][number]["key"]
+  RowKeys<T[number]["flags"][number]>
 >;
 
 function listEveryFlag<const T extends readonly ExperimentalFlagGroup[]>(
@@ -60,10 +80,10 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
         description: "Remove the message ticks at the side of every chat on the web.",
       },
       {
-        key: "simpleView",
+        master: "simpleView",
         title: "Simple view",
-        description:
-          "Hide reviews, diffs, tool activity steps, message footers, sandbox system messages, context usage, automations, model traits and older models, sandbox Files / Console / Editor / Computer / New Preview, repo settings entirely, global Sandboxes / Sync, and team Codebases / Env Variables. Chat plus Preview, Browser, Plan, and Designs. The model picker becomes a five-step slider; Advanced restores the list.",
+        description: "Hide developer tools and details.",
+        parts: SIMPLE_VIEW_PART_ROWS,
       },
     ],
   },
@@ -173,13 +193,40 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
 /** The Experimental page's intro, web and phone. */
 export const EXPERIMENTAL_FLAGS_INTRO = "Optional features. Off by default until you turn them on.";
 
-/** The groups and flags whose title or description holds `search` (case-insensitive); empty groups drop out. */
+/** The groups and rows whose title or description holds `search` (case-insensitive); a master row also matches on a part's title. Empty groups drop out. */
 export function searchExperimentalFlags(search: string): ExperimentalFlagGroup[] {
   const needle = search.trim().toLowerCase();
+  const matches = (text: string) => text.toLowerCase().includes(needle);
   return EXPERIMENTAL_FLAG_GROUPS.map((group) => ({
     title: group.title,
     flags: group.flags.filter(
-      (flag) => flag.title.toLowerCase().includes(needle) || flag.description.toLowerCase().includes(needle),
+      (row) =>
+        matches(row.title) ||
+        matches(row.description) ||
+        ("parts" in row && row.parts.some((part) => matches(part.title))),
     ),
   })).filter((group) => group.flags.length > 0);
+}
+
+/** Whether one part of Simple view is on for the signed-in user (off while the flags load). Web and phone read Simple view only through this. */
+export function useSimpleViewPart(part: SimpleViewPart): boolean {
+  return isSimpleViewPartOn(useQuery(api.auth.getExperimentalFlags, {}), part);
+}
+
+/**
+ * The Experimental page's state, web and phone: the resolved flags, a single
+ * flag's setter and the Simple view master's setter (every part at once). Both
+ * write the cached flags at once, so the switches move before the server answers.
+ */
+export function useExperimentalFlagSettings() {
+  const flags = useQuery(api.auth.getExperimentalFlags, {});
+  const setFlag = useMutation(api.auth.setExperimentalFlag).withOptimisticUpdate((store, args) => {
+    const current = store.getQuery(api.auth.getExperimentalFlags, {});
+    if (current) store.setQuery(api.auth.getExperimentalFlags, {}, { ...current, [args.key]: args.enabled });
+  });
+  const setSimpleView = useMutation(api.auth.setSimpleView).withOptimisticUpdate((store, args) => {
+    const current = store.getQuery(api.auth.getExperimentalFlags, {});
+    if (current) store.setQuery(api.auth.getExperimentalFlags, {}, { ...current, ...simpleViewFlagsPatch(args.enabled) });
+  });
+  return { flags, setFlag, setSimpleView };
 }

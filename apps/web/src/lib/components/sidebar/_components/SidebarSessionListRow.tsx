@@ -55,6 +55,7 @@ export function SidebarSessionListRow({
             mutationError("Couldn't restore session", "session-unarchive");
           }
         }}
+        app={showApp ? repo : undefined}
       />
     );
   }

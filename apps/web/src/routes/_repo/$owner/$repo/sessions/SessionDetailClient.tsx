@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useMutation } from "convex/react";
 import { CenteredSpinner } from "@vvedantb/ui";
 import { api } from "@eva/backend";
@@ -14,7 +15,6 @@ import { useSandboxRailWidthPx } from "@/lib/components/sandbox/useSandboxRailLa
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   useAgentBrowsingAutoSwitch,
   useSandboxControls,
@@ -118,12 +118,12 @@ export function SessionDetailClient({
     start: () => startSandboxMutation({ sessionId }),
     stop: () => stopWorkSandbox({ target: { sessionId } }),
   });
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
 
   const [expandRightSignal, setExpandRightSignal] = useState(0);
 
   const handleViewDiff = (repoRelativePath?: string) => {
-    if (simpleView) return;
+    if (simpleSandboxTabs) return;
     if (onViewDiff) {
       onViewDiff(repoRelativePath);
     } else {

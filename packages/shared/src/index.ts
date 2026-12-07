@@ -159,6 +159,7 @@ export {
   isOtherUserChatMessage,
   isSystemSentMessage,
   otherUserIdsInChat,
+  PROJECT_UPDATE_LABEL,
   systemMessageLabel,
   VIEW_MESSAGE_LABEL,
   type BubbleChat,
@@ -185,19 +186,20 @@ export {
   type SessionMenuAction,
 } from "./sessionMenu";
 export {
+  PROJECT_MENU_LABELS,
+  projectCopyActions,
+  projectMenuActions,
+  type ProjectCopyAction,
+  type ProjectMenuAction,
+} from "./projectMenu";
+export {
   draftCountAfterRemove,
   draftPrompt,
   draftsAfterRemove,
 } from "./draftVisibility";
 export {
-  ARCHIVE_LABEL,
-  ARCHIVE_LIST_MODES,
-  ARCHIVE_LIST_MODE_LABELS,
-  UNARCHIVE_LABEL,
   archiveCopy,
-  isArchiveListMode,
   type ArchivableKind,
-  type ArchiveListMode,
 } from "./archive";
 export {
   chatSourceKindLabel,

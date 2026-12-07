@@ -1,10 +1,10 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Doc } from "@eva/backend";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { toast } from "@vvedantb/ui";
 import { proposedPlanForMessage } from "@eva/shared/proposedPlan";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { SandboxChatPanel } from "@/lib/components/chat/SandboxChatPanel";
@@ -56,7 +56,7 @@ export function ChatPanel({
   const sessionId = session._id;
   const navigate = useNavigate();
   const createSession = useMutation(api.chats.start);
-  const simpleView = useSimpleView();
+  const hideBackgroundChips = useSimpleViewPart("backgroundChips");
   const binding = useSessionChatBinding({ session, chat, isRouteActive });
 
   const handleForkTranscript = async (input: {
@@ -135,7 +135,7 @@ export function ChatPanel({
         )
       }
       statusChips={
-        simpleView ? null : (
+        hideBackgroundChips ? null : (
           <BackgroundProcessesChip
             sessionId={sessionId}
             isRouteActive={isRouteActive}

@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   cn,
   ChatDayDivider,
@@ -43,6 +44,7 @@ import {
   findThreadMatches,
 } from "@/lib/components/chat/threadFind";
 import { MessageForkDialog } from "@/lib/components/chat/MessageForkDialog";
+import { findSystemLineGroups } from "@eva/shared/coordinatorExchange";
 import {
   BUBBLE_CHAT_NAME,
   canForkMessage,
@@ -93,7 +95,6 @@ import {
   type Doc,
   type Id,
 } from "@eva/backend";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import type { ChatDraftSeed } from "@/lib/components/chat/useChatDraftSeed";
 import {
   buildMessageHistory,
@@ -183,6 +184,8 @@ export interface ChatBodyProps {
     toolUseId: string,
     answers: Record<string, string>,
   ) => Promise<void>;
+  pinnedQuestion?: { payload: string; askedAt: number };
+  onClosePinnedQuestion?: (askedAt: number) => Promise<void>;
   isExecuting: boolean;
   isInputDisabled: boolean;
   isArchived?: boolean;
@@ -256,6 +259,8 @@ function ChatBodyInner({
   streamingPendingQuestion,
   blockingQuestion,
   onAnswerBlockingQuestion,
+  pinnedQuestion,
+  onClosePinnedQuestion,
   isExecuting,
   isInputDisabled,
   isArchived,
@@ -335,8 +340,9 @@ function ChatBodyInner({
     (snapshots?.items.length ?? 0) > 0 ||
     (webmcp?.items.length ?? 0) > 0 ||
     (pullRequests?.items.length ?? 0) > 0;
-  const simpleView = useSimpleView();
-  const displayMessages = visibleChatMessages(messages, simpleView);
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  const displayMessages = visibleChatMessages(messages, simpleChatActivity);
   const experimentalFlags = useQuery(api.auth.getExperimentalFlags);
   const showScopeCheck = experimentalFlags?.scopeCheck === true;
   const showJumpRail =
@@ -426,6 +432,23 @@ function ChatBodyInner({
     ? parsePendingQuestion(blockingQuestion.payload)
     : null;
   const dockedQuestions = blockingQuestions ?? activePendingQuestion;
+  const pinnedQuestions = pinnedQuestion
+    ? parsePendingQuestion(pinnedQuestion.payload)
+    : null;
+
+  const handlePinnedAnswer = async (answer: string) => {
+    if (!pinnedQuestion) return;
+    const { askedAt } = pinnedQuestion;
+    setIsAnsweringQuestion(true);
+    try {
+      await onSend(answer);
+      if (onClosePinnedQuestion) await onClosePinnedQuestion(askedAt);
+    } catch (error) {
+      setIsAnsweringQuestion(false);
+      throw error;
+    }
+    setIsAnsweringQuestion(false);
+  };
 
   const handleQuestionAnswer = async (answer: string) => {
     if (pendingQuestionRaw) {
@@ -512,13 +535,17 @@ function ChatBodyInner({
     currentUserId,
   );
   const newBoundaryId = newMessageIds[0];
+  const dividerIds =
+    newBoundaryId === undefined
+      ? dayBoundaryIds
+      : new Set([...dayBoundaryIds, newBoundaryId]);
   const bubbleGroups = findBubbleGroups(displayMessages, {
     currentUserId: currentUserId ?? undefined,
     assistantBubbles,
-    breaksBefore:
-      newBoundaryId === undefined
-        ? dayBoundaryIds
-        : new Set([...dayBoundaryIds, newBoundaryId]),
+    breaksBefore: dividerIds,
+  });
+  const systemLines = findSystemLineGroups(displayMessages, {
+    breaksBefore: dividerIds,
   });
   const { recap, dismiss: dismissRecap, rate: rateRecap } = useChatRecap({
     parentId: chatParentId,
@@ -832,6 +859,9 @@ function ChatBodyInner({
 
   const renderMessage = (message: ChatBodyMessage, isBacklog = false) => {
     if (message._id === typingBubbleTurnId) return null;
+    if (systemLines.hidden.has(message._id)) return null;
+    const systemLineGroup = systemLines.byLastId.get(message._id);
+    const dividerRow = systemLineGroup?.messages[0] ?? message;
     const isStreamingTarget = message._id === streamingTargetId;
     const isOtherUser = isOtherUserChatMessage(message, currentUserId);
     const joinsPrevious = bubbleGroups.joinsPrevious.has(message._id);
@@ -850,14 +880,15 @@ function ChatBodyInner({
           joinsPrevious && (assistantBubbles ? "-mt-4" : "-mt-2"),
         )}
       >
-        {dayBoundaryIds.has(message._id) ? (
-          <ChatDayDivider timestamp={message.timestamp} />
+        {dayBoundaryIds.has(dividerRow._id) ? (
+          <ChatDayDivider timestamp={dividerRow.timestamp} />
         ) : null}
-        {message._id === newBoundaryId ? (
+        {dividerRow._id === newBoundaryId ? (
           <ChatNewDivider ref={newDivider.ref} />
         ) : null}
         <ChatMessage
           message={message}
+          systemLines={systemLineGroup}
           animateIn={!isBacklog && rowsAnimateIn}
           repo={repo}
           joinsNext={joinsNext}
@@ -875,10 +906,10 @@ function ChatBodyInner({
           streamingContent={isStreamingTarget ? streamingContent : undefined}
           onOpenFile={onOpenFile}
           onViewDiff={onViewDiff}
-          onOpenAgentsTab={simpleView ? undefined : onOpenAgentsTab}
+          onOpenAgentsTab={simpleChatActivity ? undefined : onOpenAgentsTab}
           backgroundAgents={backgroundAgents}
           sandboxRunning={sandboxRunning}
-          turnCheckpoint={simpleView ? undefined : turnCheckpoint}
+          turnCheckpoint={hideGitDetails ? undefined : turnCheckpoint}
           onRetryTurn={
             message.errorType !== undefined ? handleRetryTurn : undefined
           }
@@ -1063,6 +1094,14 @@ function ChatBodyInner({
               exit={{ opacity: 0, y: 8 }}
               transition={tokenTransition.base}
             >
+              {pinnedQuestions ? (
+                <ChatQuestionDock
+                  questions={pinnedQuestions}
+                  onAnswer={handlePinnedAnswer}
+                  isLoading={isAnsweringQuestion}
+                  pinned
+                />
+              ) : null}
               <ChatComposer
                 repo={repo}
                 mentionEva={bubbleChat === "coordinator"}

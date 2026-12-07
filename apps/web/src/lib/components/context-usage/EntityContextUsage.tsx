@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import {
@@ -22,7 +23,6 @@ import {
   ContextMeterHeader,
   ContextUsageRows,
 } from "@/lib/components/context-usage/RollingContextParts";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 const UNKNOWN_WINDOW_TITLE = "Context window unknown for this model";
 
@@ -146,12 +146,12 @@ export function EntityContextUsage({
   defaultOpen,
   onCompact,
 }: EntityContextUsageProps) {
-  const simpleView = useSimpleView();
+  const hideUsageDetails = useSimpleViewPart("usageDetails");
   const logs = useQuery(
     api.logs.getByEntityId,
-    simpleView || seedAggregated ? "skip" : { repoId, entityId },
+    hideUsageDetails || seedAggregated ? "skip" : { repoId, entityId },
   );
-  if (simpleView) return null;
+  if (hideUsageDetails) return null;
   const aggregated = seedAggregated ?? aggregateUsage(logs);
   return (
     <ContextUsageDisplay
@@ -171,12 +171,12 @@ export function ProjectContextUsage({
   repoId,
   projectId,
 }: ProjectContextUsageProps) {
-  const simpleView = useSimpleView();
+  const hideUsageDetails = useSimpleViewPart("usageDetails");
   const logs = useQuery(
     api.logs.getByProjectId,
-    simpleView ? "skip" : { repoId, projectId },
+    hideUsageDetails ? "skip" : { repoId, projectId },
   );
-  if (simpleView) return null;
+  if (hideUsageDetails) return null;
   const aggregated = aggregateUsage(logs);
   return <ContextUsageDisplay aggregated={aggregated} />;
 }

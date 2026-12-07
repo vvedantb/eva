@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/vercelSnapshotOptions";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
+import { syncSessionTaskArchive } from "./sessionTask";
 
 type ArchiveFields = Pick<Doc<"sessions">, "archive">;
 
@@ -42,13 +43,12 @@ export async function archiveSession(
   const sandboxDeleteAfter = session.sandboxId
     ? now + SANDBOX_DELETE_GRACE_MS
     : undefined;
+  const archivedAt = session.archive?.archivedAt ?? now;
   await ctx.db.patch(session._id, {
-    archive: {
-      archivedAt: session.archive?.archivedAt ?? now,
-      sandboxDeleteAfter,
-    },
+    archive: { archivedAt, sandboxDeleteAfter },
     updatedAt: now,
   });
+  await syncSessionTaskArchive(ctx, session, archivedAt);
   if (sandboxDeleteAfter === undefined) return;
   await ctx.scheduler.runAfter(
     SANDBOX_DELETE_GRACE_MS,
@@ -72,6 +72,8 @@ export async function unarchiveSession(
     archive: undefined,
     ...(options.touch ? { updatedAt: Date.now() } : {}),
   });
+  const session = await ctx.db.get(sessionId);
+  if (session) await syncSessionTaskArchive(ctx, session, undefined);
 }
 
 /**
@@ -89,23 +91,19 @@ export async function clearDeletedSessionSandbox(
   });
 }
 
-/**
- * A repo's non-deleted standalone sessions, live or archived. Sessions a task
- * or project owns never list here. `newest` reads only that many, newest
- * first (archived: most recently archived).
- */
-export async function listRepoSessionsByArchive(
+function listByOwnerKind(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
+  kind: "standalone" | "task",
   archived: boolean,
-  newest?: number,
+  newest: number | undefined,
 ): Promise<Doc<"sessions">[]> {
   const query = db
     .query("sessions")
     .withIndex("by_repo_owner_deleted_and_archived_at", (q) => {
       const notDeleted = q
         .eq("repoId", repoId)
-        .eq("owner.kind", "standalone")
+        .eq("owner.kind", kind)
         .eq("deletedAt", undefined);
       return archived
         ? notDeleted.gte("archive.archivedAt", 0)
@@ -114,4 +112,62 @@ export async function listRepoSessionsByArchive(
   return newest === undefined
     ? query.collect()
     : query.order("desc").take(newest);
+}
+
+function newestFirst(archived: boolean) {
+  return (a: Doc<"sessions">, b: Doc<"sessions">) =>
+    archived
+      ? (b.archive?.archivedAt ?? 0) - (a.archive?.archivedAt ?? 0)
+      : b._creationTime - a._creationTime;
+}
+
+/**
+ * A repo's non-deleted listed sessions, live or archived: the standalone ones
+ * and every quick task's session (a task with no project). A project's
+ * sessions list under the project instead. `newest` reads only that many,
+ * newest first (archived: most recently archived).
+ */
+export async function listRepoSessionsByArchive(
+  db: DatabaseReader,
+  repoId: Id<"githubRepos">,
+  archived: boolean,
+  newest?: number,
+): Promise<Doc<"sessions">[]> {
+  const [standalone, taskOwned] = await Promise.all([
+    listByOwnerKind(db, repoId, "standalone", archived, newest),
+    listByOwnerKind(db, repoId, "task", archived, undefined),
+  ]);
+  const tasks = await Promise.all(
+    taskOwned.map((session) =>
+      session.owner.kind === "task" ? db.get(session.owner.taskId) : null,
+    ),
+  );
+  const quickTaskSessions = taskOwned.filter((_, index) => {
+    const task = tasks[index];
+    return task !== null && task.projectId === undefined;
+  });
+  const listed = [...standalone, ...quickTaskSessions];
+  if (newest === undefined) return listed;
+  return listed.sort(newestFirst(archived)).slice(0, newest);
+}
+
+/**
+ * The listed sessions whose work has started: a task record in To do (a quick
+ * task not run yet) shows on the Board only.
+ */
+export async function filterStartedSessions(
+  db: DatabaseReader,
+  sessions: Doc<"sessions">[],
+): Promise<Doc<"sessions">[]> {
+  const records = await Promise.all(
+    sessions.map((session) =>
+      session.owner.kind === "project" || session.owner.taskId === undefined
+        ? null
+        : db.get(session.owner.taskId),
+    ),
+  );
+  return sessions.filter((_, index) => {
+    const status = records[index]?.status;
+    return status !== "todo" && status !== "draft";
+  });
 }

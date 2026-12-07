@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { Link } from "@tanstack/react-router";
@@ -15,6 +16,9 @@ import type { ProjectStage } from "@eva/shared/projectStatus";
 import { useLocalStorage } from "usehooks-ts";
 import {
   CenteredSpinner,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
   ListEnter,
   Spinner,
   UnreadDot,
@@ -22,6 +26,11 @@ import {
 import { IconPlus } from "@tabler/icons-react";
 import { AppLogo } from "@/lib/components/AppLogo";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
+import { ProjectRenameDialog } from "@/lib/components/projects/ProjectRenameDialog";
+import { ProjectCardMenuItems } from "@/lib/components/projects/_components/ProjectCardMenuItems";
+import { useProjectMenu } from "@/lib/components/projects/_components/useProjectMenu";
+import { ProjectArchiveDialog } from "@/routes/_repo/$owner/$repo/projects/_components/ProjectArchiveDialog";
+import { useProjectArchive } from "@/routes/_repo/$owner/$repo/projects/_components/useProjectArchive";
 import {
   SANDBOX_STATUS_STYLES,
   projectSandboxDisplayStatus,
@@ -45,7 +54,6 @@ import { useProjectsGrouping } from "@/lib/components/sidebar/useProjectsGroupin
 import { useProjectsSidebarSort } from "@/lib/components/sidebar/useProjectsSidebarSort";
 import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
 import { AppRepoScope } from "@/lib/contexts/RepoContext";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { entityPathSegment } from "@/lib/numId";
 import { repoHref } from "@/lib/utils/repoUrl";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
@@ -76,7 +84,6 @@ export function GlobalProjectsSidebar({
     sectionSegment: "/projects",
     repos,
   });
-  const [finishedOpen, setFinishedOpen] = useState(false);
   const [grouping] = useProjectsGrouping();
 
   return (
@@ -114,18 +121,6 @@ export function GlobalProjectsSidebar({
               setGroupOpen={setGroupOpen}
             />
           )}
-          <RepoSectionGroup
-            repos={[]}
-            label="Finished"
-            open={finishedOpen}
-            onOpenChange={setFinishedOpen}
-          >
-            <FinishedProjects
-              repos={repos}
-              pathname={pathname}
-              onNavigate={onNavigate}
-            />
-          </RepoSectionGroup>
         </div>
       )}
     </div>
@@ -361,54 +356,6 @@ function ProjectsStageGroups({
   });
 }
 
-function FinishedProjects({
-  repos,
-  pathname,
-  onNavigate,
-}: SidebarNavProps & { repos: RepoWithLogo[] }) {
-  const archived = usePerAppRows<ProjectRow>(
-    api.projects.listArchived,
-    "archived-projects",
-    repos.map((repo) => repo._id),
-  );
-  if (archived === undefined) {
-    return (
-      <div className="flex items-center justify-center py-3">
-        <Spinner size="sm" />
-      </div>
-    );
-  }
-  const repoById = new Map(repos.map((repo) => [repo._id, repo]));
-  const rows = archived
-    .flatMap((project) => {
-      const repo = repoById.get(project.repoId);
-      return repo ? [{ project, repo }] : [];
-    })
-    .sort((a, b) => (b.project.archivedAt ?? 0) - (a.project.archivedAt ?? 0));
-  if (rows.length === 0) {
-    return (
-      <p className="px-2.5 py-3 text-center text-xs font-medium text-foreground">
-        No finished projects
-      </p>
-    );
-  }
-  return (
-    <SharedLayoutNav layoutId="projects-nav-finished" className="space-y-1">
-      {rows.map(({ project, repo }, index) => (
-        <ListEnter key={project._id} index={index} fast>
-          <SidebarProjectRow
-            project={project}
-            repo={repo}
-            pathname={pathname}
-            onNavigate={onNavigate}
-            leading={<AppLeading repo={repo} />}
-          />
-        </ListEnter>
-      ))}
-    </SharedLayoutNav>
-  );
-}
-
 function projectHref(repo: RepoWithLogo, project: ProjectRow): string | null {
   const segment = entityPathSegment(project);
   return segment
@@ -440,24 +387,67 @@ function SidebarProjectRow({
   leading: ReactNode;
 }) {
   const href = projectHref(repo, project);
+  const [isRenameOpen, setIsRenameOpen] = useState(false);
+  const projectArchive = useProjectArchive(
+    () => project.repoId,
+    () => {},
+  );
+  const { menuProps } = useProjectMenu({
+    repoId: project.repoId,
+    projectId: project._id,
+    title: project.title,
+    description: project.description,
+    projectLead: project.projectLead,
+    href: href ?? undefined,
+    showOpenInNewTab: true,
+    showPrActions: false,
+    branchName: project.branchName,
+    archived: project.archivedAt !== undefined,
+    onArchive: () => projectArchive.requestSingle(project._id, project.title),
+    onRenameRequest: () => setIsRenameOpen(true),
+  });
   if (href === null) return null;
   const isSelected = isProjectSelected(repo, project, pathname);
   return (
-    <SharedLayoutNavSurface
-      itemId={project._id}
-      isActive={isSelected}
-      className="group"
-    >
-      <Link
-        to={href}
-        onClick={onNavigate}
-        className={sidebarNavLinkClass(isSelected)}
-      >
-        {leading}
-        <span className="min-w-0 flex-1 truncate">{project.title}</span>
-        <UnreadDot show={project.hasUnread} />
-      </Link>
-    </SharedLayoutNavSurface>
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <SharedLayoutNavSurface
+            itemId={project._id}
+            isActive={isSelected}
+            className="group"
+          >
+            <Link
+              to={href}
+              onClick={onNavigate}
+              className={sidebarNavLinkClass(isSelected)}
+            >
+              {leading}
+              <span className="min-w-0 flex-1 truncate">{project.title}</span>
+              <UnreadDot show={project.hasUnread} />
+            </Link>
+          </SharedLayoutNavSurface>
+        </ContextMenuTrigger>
+        <ContextMenuContent onClick={(event) => event.stopPropagation()}>
+          <ProjectCardMenuItems
+            variant="context"
+            {...menuProps}
+            onEdit={undefined}
+          />
+        </ContextMenuContent>
+      </ContextMenu>
+      <ProjectRenameDialog
+        project={project}
+        open={isRenameOpen}
+        onClose={() => setIsRenameOpen(false)}
+      />
+      <ProjectArchiveDialog
+        target={projectArchive.target}
+        onClose={projectArchive.close}
+        onConfirm={projectArchive.confirm}
+        isArchiving={projectArchive.isArchiving}
+      />
+    </>
   );
 }
 
@@ -470,11 +460,11 @@ function ProjectStatusLeading({
   status: ProjectStatusRow | undefined;
   app?: RepoWithLogo;
 }) {
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const mark = projectListLeadingMark(project, status);
   if (mark === undefined && app !== undefined) return <AppLeading repo={app} />;
   const display = projectSandboxDisplayStatus(project);
-  if (mark === undefined && !showsSandboxStatusDot(display, simpleView)) {
+  if (mark === undefined && !showsSandboxStatusDot(display, simpleSandboxControls)) {
     return null;
   }
   const style = SANDBOX_STATUS_STYLES[display];

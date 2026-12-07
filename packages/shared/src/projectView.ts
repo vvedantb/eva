@@ -2,7 +2,7 @@ import type { Doc } from "@eva/backend";
 import { prStateLabel, type PrState } from "./prState";
 import { repoDisplayLabel } from "./repoTile";
 import { prNumberFromGithubUrl } from "./prReview";
-import { ARCHIVE_LIST_MODE_LABELS } from "./archive";
+import { archiveCopy } from "./archive";
 import {
   APP_SORT_ORDERS,
   sessionActivityAt,
@@ -330,7 +330,7 @@ function projectTaskReason(
         ? WITH_COORDINATOR_LABEL
         : "Waiting for a free slot";
     case "archived":
-      if (row.archivedAt !== undefined) return ARCHIVE_LIST_MODE_LABELS.archived;
+      if (row.archivedAt !== undefined) return archiveCopy("task").state;
       if (row.status === "cancelled") {
         return facts.mergedIntoNumId !== undefined
           ? `Added to #${facts.mergedIntoNumId}`
@@ -493,7 +493,7 @@ export function projectTaskFacts<
   prs: Array<Pr & { label: string }>;
 } {
   const view = projectTaskView(row, false);
-  const status = row.archivedAt !== undefined ? "Archived" : projectTaskStageLabel(view.stage);
+  const status = row.archivedAt !== undefined ? archiveCopy("task").state : projectTaskStageLabel(view.stage);
   const linked = row.linkedRepoIds ?? [];
   const multiRepo = linked.length > 0;
   const repoLabel = (repoId: string) => {

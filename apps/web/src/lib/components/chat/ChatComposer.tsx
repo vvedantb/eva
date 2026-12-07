@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   PromptInputProvider,
   toast,
@@ -30,7 +31,6 @@ import { DraftReadinessBanner } from "@/lib/components/draft-readiness/DraftRead
 import { useDraftReadiness } from "@/lib/components/draft-readiness/useDraftReadiness";
 import { shouldNudge } from "@/lib/components/draft-readiness/readinessHints";
 import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
 import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
 import { mergeMentionItems } from "@/lib/components/mentions";
@@ -152,9 +152,10 @@ export function ChatComposer({
   predictionTarget,
   typing,
 }: ChatComposerProps) {
-  const simpleView = useSimpleView();
-  const visibleModelPicker = simpleView ? undefined : modelPicker;
-  const visibleUsageMeter = simpleView ? undefined : usageMeter;
+  const simpleModelPicker = useSimpleViewPart("modelPicker");
+  const visibleModelPicker = simpleModelPicker ? undefined : modelPicker;
+  const hideUsageDetails = useSimpleViewPart("usageDetails");
+  const visibleUsageMeter = hideUsageDetails ? undefined : usageMeter;
   const skillItems = useSkillSlashItems(
     repo?.id,
     modelPicker ? getAIModelProvider(modelPicker.model) : undefined,

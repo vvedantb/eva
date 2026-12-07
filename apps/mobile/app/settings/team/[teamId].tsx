@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconCrown, IconPhoto, IconTrash, IconUser, IconUserMinus, IconUsers } from "@tabler/icons-react-native";
@@ -10,7 +11,6 @@ import type { FunctionReturnType } from "convex/server";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Image, Pressable, Text, View } from "react-native";
-import { useSimpleView } from "@/chat/ComposerFooter";
 import { pickAndUploadImage } from "@/settings/imageUpload";
 import { TextEntrySheet } from "@/settings/TextEntrySheet";
 import { RepoLogo } from "@/ui/RepoLogo";
@@ -50,10 +50,10 @@ export default function TeamScreen() {
 }
 
 function TeamDetail({ team }: { team: Team }) {
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   const [tab, setTab] = useState<Tab>("members");
   const isOwner = team.userRole === "owner";
-  const tabs: ReadonlyArray<{ value: Tab; label: string }> = simpleView
+  const tabs: ReadonlyArray<{ value: Tab; label: string }> = simpleNavigation
     ? [{ value: "members", label: "Members" }]
     : [
         { value: "members", label: "Members" },
@@ -64,7 +64,7 @@ function TeamDetail({ team }: { team: Team }) {
       <View className="gap-6">
         <TeamMedia team={team} />
         {tabs.length > 1 ? <SegmentedTabs value={tab} options={tabs} onChange={setTab} /> : null}
-        {tab === "codebases" && !simpleView ? <TeamCodebases team={team} isOwner={isOwner} /> : <TeamMembers team={team} isOwner={isOwner} />}
+        {tab === "codebases" && !simpleNavigation ? <TeamCodebases team={team} isOwner={isOwner} /> : <TeamMembers team={team} isOwner={isOwner} />}
         {isOwner ? <DeleteTeam team={team} /> : null}
       </View>
     </ScreenContainer>

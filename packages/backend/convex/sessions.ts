@@ -1,9 +1,11 @@
 export {
   list,
   listArchived,
+  listFinished,
   get,
   getByNumId,
   getFirstMessagePreview,
+  recordStatus,
   getForkLinks,
   countActive,
   getOwnedWithSeed,

@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { entityHref } from "@eva/shared";
+import { taskHref } from "../_agentTasks/taskHref";
 import {
   authMutation,
   authQuery,
@@ -23,7 +24,10 @@ import {
   listOwnerPullRequests,
   syncOwnerPrSummary,
 } from "../_pullRequests/store";
-import { assertStandaloneSession } from "./owner";
+import {
+  assertStandaloneSession,
+  sessionRecordTaskId,
+} from "./owner";
 
 const DESCRIPTION_LIMIT = 4000;
 
@@ -132,7 +136,7 @@ export async function moveSessionIntoProject(
 ): Promise<Id<"agentTasks">> {
   const { session, project, creator } = params;
   const chat = await findMainChat(ctx.db, session._id);
-  const [projectTasks, linkedRepos, description, taskNumId] = await Promise.all([
+  const [projectTasks, linkedRepos, description] = await Promise.all([
     readAllPages((cursor) =>
       pagedReader(ctx.db)
         .query("agentTasks")
@@ -146,27 +150,33 @@ export async function moveSessionIntoProject(
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     ),
     chat ? firstPersonMessage(ctx, chat._id) : undefined,
-    allocateNumId(ctx.db, session.repoId, "agentTasks"),
   ]);
   const now = Date.now();
   const linkedRepoIds = [...new Set(linkedRepos.map((row) => row.repoId))];
-  const taskId = await ctx.db.insert("agentTasks", {
+  const fields = {
     title: session.title,
     description: description ?? session.title,
     repoId: session.repoId,
     ...(linkedRepoIds.length > 0 ? { linkedRepoIds } : {}),
     status: addedTaskStatus(session.prState),
-    createdAt: now,
     updatedAt: now,
-    createdBy: creator,
     baseBranch: session.baseBranch ?? project.baseBranch,
     branchName: session.branchName ?? buildSessionBranchName(session._id),
     projectId: project._id,
     taskNumber: maxTaskNumberOf(projectTasks) + 1,
     approvedAt: now,
-    numId: taskNumId,
-  });
-  await createTaskRunSummary(ctx, taskId, session.repoId);
+  };
+  const recordId = sessionRecordTaskId(session);
+  const taskId =
+    recordId ??
+    (await ctx.db.insert("agentTasks", {
+      ...fields,
+      createdAt: now,
+      createdBy: creator,
+      numId: await allocateNumId(ctx.db, session.repoId, "agentTasks"),
+    }));
+  if (recordId !== undefined) await ctx.db.patch(recordId, { ...fields, origin: undefined });
+  else await createTaskRunSummary(ctx, taskId, session.repoId);
   await ensureSubscribed(ctx, taskId, creator);
   await ctx.db.patch(session._id, {
     owner: { kind: "task", taskId },
@@ -240,7 +250,7 @@ export async function ownedSessionHref(
   if (!task || task.repoId === undefined) return null;
   if (task.projectId === undefined) {
     const repo = await db.get(task.repoId);
-    return repo ? entityHref("task", repo, task.numId) : null;
+    return repo ? await taskHref(db, repo, task) : null;
   }
   const project = await db.get(task.projectId);
   const repo = project ? await db.get(project.repoId) : null;

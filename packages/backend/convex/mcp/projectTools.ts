@@ -9,6 +9,7 @@ import {
   type McpCredentials,
 } from "./toolShared";
 import { defineTool, type EvaTool } from "./registry";
+import { ASK_KIND_RULE, REPORT_KIND_RULE } from "../_sessions/sessionPrompt";
 import { projectCallerOf, type ProjectCaller } from "./projectScope";
 
 /**
@@ -226,8 +227,8 @@ export function projectTools(
     defineTool({
       name: "report_to_coordinator",
       description: `Send a message up to this project's coordinator (project tasks only). Both kinds show on your task's row in the coordinator chat.
-- kind "report": a finding other tasks need (for example "the API shape changed") or a status note. Keep working after it; it does not wake the coordinator.
-- kind "ask": a question or blocker you cannot solve. It wakes the coordinator at once. After an ask, STOP: end your turn now and do not commit partial work. The answer starts your next run. Only one ask can be open at a time.`,
+- ${REPORT_KIND_RULE}
+- ${ASK_KIND_RULE} An ask wakes the coordinator at once; a report does not. Do not commit partial work after an ask. Only one ask can be open at a time.`,
       mutating: true,
       input: {
         kind: z.enum(["report", "ask"]).describe('"report" or "ask".'),
