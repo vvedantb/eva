@@ -7,6 +7,7 @@ import { resolvePrOwnerFromBranch } from "../convex/_pullRequests/store";
 import { addedTaskStatus } from "../convex/_sessions/addToProject";
 import { buildSessionBranchName } from "../convex/_git/branchNames";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|add-to-project";
@@ -31,8 +32,7 @@ async function fixture() {
       rawInput: "Checkout v2",
       numId: 7,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       createdBy: userId,
@@ -42,6 +42,10 @@ async function fixture() {
       prUrl: PR_URL,
       prState: "open",
     });
+    const created = await ctx.db.get(sessionId);
+    if (created?.owner.kind === "standalone") {
+      await ctx.db.patch(created.owner.taskId, { numId: 5 });
+    }
     const branch = buildSessionBranchName(sessionId);
     await ctx.db.patch(sessionId, { branchName: branch });
     const otherRepoId = await ctx.db.insert("githubRepos", {
@@ -50,8 +54,7 @@ async function fixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const otherSessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const otherSessionId = await insertStandaloneSession(ctx.db, {
       repoId: otherRepoId,
       userId,
       createdBy: userId,

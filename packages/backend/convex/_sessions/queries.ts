@@ -34,8 +34,10 @@ import {
   findWorkSession,
   isStandaloneSession,
   ownedSessionOwnerValidator,
+  sessionRecordTaskId,
   type OwnedSessionOwner,
 } from "./owner";
+import { taskStatusValidator } from "../_validators/enums";
 import {
   chatSeedSettings,
   chatSeedValidator,
@@ -324,6 +326,23 @@ export const getFirstMessagePreview = authQuery({
     const mainChat = await findMainChat(ctx.db, args.id);
     if (!mainChat) return null;
     return await firstUserMessagePreview(ctx.db, mainChat._id);
+  },
+});
+
+/**
+ * The status of a session's task record (`sessionRecordTaskId`), for the
+ * sidebar hover card. Null for a project's session or without access.
+ */
+export const recordStatus = authQuery({
+  args: { id: v.id("sessions") },
+  returns: v.union(taskStatusValidator, v.null()),
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.id);
+    if (!session) return null;
+    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
+    const taskId = sessionRecordTaskId(session);
+    const task = taskId ? await ctx.db.get(taskId) : null;
+    return task?.status ?? null;
   },
 });
 

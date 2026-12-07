@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { entityHref } from "@eva/shared";
+import { taskHref } from "../_agentTasks/taskHref";
 import {
   authMutation,
   authQuery,
@@ -25,7 +26,6 @@ import {
 } from "../_pullRequests/store";
 import {
   assertStandaloneSession,
-  findOwnedSession,
   sessionRecordTaskId,
 } from "./owner";
 
@@ -175,7 +175,7 @@ export async function moveSessionIntoProject(
       createdBy: creator,
       numId: await allocateNumId(ctx.db, session.repoId, "agentTasks"),
     }));
-  if (recordId !== undefined) await ctx.db.patch(recordId, fields);
+  if (recordId !== undefined) await ctx.db.patch(recordId, { ...fields, origin: undefined });
   else await createTaskRunSummary(ctx, taskId, session.repoId);
   await ensureSubscribed(ctx, taskId, creator);
   await ctx.db.patch(session._id, {
@@ -249,14 +249,8 @@ export async function ownedSessionHref(
   const task = await db.get(owner.taskId);
   if (!task || task.repoId === undefined) return null;
   if (task.projectId === undefined) {
-    const [repo, session] = await Promise.all([
-      db.get(task.repoId),
-      findOwnedSession(db, { kind: "task", taskId: task._id }),
-    ]);
-    if (!repo) return null;
-    return session?.numId !== undefined
-      ? entityHref("session", repo, session.numId)
-      : entityHref("task", repo, task.numId);
+    const repo = await db.get(task.repoId);
+    return repo ? await taskHref(db, repo, task) : null;
   }
   const project = await db.get(task.projectId);
   const repo = project ? await db.get(project.repoId) : null;

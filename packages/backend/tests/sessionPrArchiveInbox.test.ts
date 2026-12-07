@@ -4,6 +4,7 @@ import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { sessionPrArchiveNotificationCopy } from "../convex/_sessions/prArchive";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 const PR_URL = "https://github.com/vvedantb/eva/pull/664";
@@ -22,8 +23,7 @@ async function fixture() {
       installationId: 1,
       connectedBy: ownerUserId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: ownerUserId,
       createdBy: ownerUserId,

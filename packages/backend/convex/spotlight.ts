@@ -16,6 +16,8 @@ import { isSessionArchived } from "./_sessions/archive";
 import { takeStandaloneSessions } from "./_sessions/standaloneScan";
 import { pagedReader, SMALL_SET_LIMIT } from "./_shared/readLimits";
 import { entityHref } from "@eva/shared";
+import { taskHref } from "./_agentTasks/taskHref";
+import { isSessionRecord } from "./_sessions/sessionTask";
 import { isSimpleViewPartOn } from "@eva/shared/simpleView";
 import type { Doc } from "./_generated/dataModel";
 import { resolveExperimentalFlags } from "./_auth/experimentalFlags";
@@ -374,6 +376,7 @@ export const search = authQuery({
           }
 
           for (const task of filterLiveTasks(tasks, archived)) {
+            if (isSessionRecord(task)) continue;
             if (task.status === "draft") {
               const draftTitle = task.title || "Untitled draft";
               if (!matchesQuery(draftTitle, query)) continue;
@@ -399,7 +402,7 @@ export const search = authQuery({
                 type: "task",
                 title: task.title,
                 subtitle: label,
-                href: entityHref("task", repo, task.numId),
+                href: await taskHref(ctx.db, repo, task),
                 rank: rankMatch(task.title, query) + 20,
               },
               limit,
