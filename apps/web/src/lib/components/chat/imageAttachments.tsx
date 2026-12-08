@@ -7,7 +7,7 @@ import { useState } from "react";
 import {
   contentTypeForUpload,
   iconForAttachment,
-  isAllowedAttachmentFile,
+  isTextAttachment,
   labelForAttachment,
 } from "@/lib/components/attachments/attachmentMeta";
 import { TextAttachmentModal } from "@/lib/components/attachments/TextAttachmentModal";
@@ -18,7 +18,6 @@ export {
   MAX_CHAT_ATTACHMENTS,
   MAX_CHAT_ATTACHMENT_BYTES,
   IMAGE_ATTACHMENT_ACCEPT,
-  CHAT_ATTACHMENT_ACCEPT,
   chatAttachmentErrorMessage,
 } from "@/lib/components/attachments/attachmentMeta";
 
@@ -42,17 +41,9 @@ export function useUploadChatAttachments() {
   return async (
     files: PromptInputMessage["files"],
   ): Promise<ChatAttachmentUploads> => {
-    const allowed: PromptInputMessage["files"] = [];
     const failed: Array<{ name: string }> = [];
-    for (const file of files) {
-      if (isAllowedAttachmentFile(file)) {
-        allowed.push(file);
-        continue;
-      }
-      failed.push({ name: labelForAttachment(file.filename, file.mediaType) });
-    }
     const items = await Promise.all(
-      allowed.map(async (file) => {
+      files.map(async (file) => {
         const blob = await (await fetch(file.url)).blob();
         return { blob, contentType: contentTypeForUpload(file, blob.type) };
       }),
@@ -64,7 +55,7 @@ export function useUploadChatAttachments() {
         ids.push(id);
         continue;
       }
-      const file = allowed[index];
+      const file = files[index];
       failed.push({
         name: labelForAttachment(file?.filename, file?.mediaType),
       });
@@ -99,9 +90,9 @@ type OpenTextAttachment = {
 };
 
 /**
- * Composer attachment strip: image thumbnails + file chips for text/HTML.
- * Must be inside <PromptInput>. Clicking a non-image chip opens an editable
- * text modal; Save replaces the attachment in place.
+ * Composer attachment strip: image thumbnails + file chips. Must be inside
+ * <PromptInput>. Clicking a text chip opens an editable text modal; Save
+ * replaces the attachment in place. Other files have no viewer.
  */
 export function ChatAttachmentPreview() {
   const attachments = usePromptInputAttachments();
@@ -118,6 +109,7 @@ export function ChatAttachmentPreview() {
               const isImage = file.mediaType?.startsWith("image/");
               const FileIcon = iconForAttachment(file.filename, file.mediaType);
               const label = labelForAttachment(file.filename, file.mediaType);
+              const isText = isTextAttachment(file.filename, file.mediaType);
 
               if (isImage) {
                 return (
@@ -152,6 +144,7 @@ export function ChatAttachmentPreview() {
                   <button
                     type="button"
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    disabled={!isText}
                     onClick={() => {
                       const filename = file.filename ?? "pasted-text.txt";
                       const mediaType = file.mediaType || "text/plain";

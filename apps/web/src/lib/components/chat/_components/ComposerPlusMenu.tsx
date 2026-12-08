@@ -24,10 +24,7 @@ import {
   type MentionKind,
   type SlashItem,
 } from "@/lib/components/mentions";
-import {
-  IMAGE_ATTACHMENT_ACCEPT,
-  CHAT_ATTACHMENT_ACCEPT,
-} from "@/lib/components/chat/imageAttachments";
+import { IMAGE_ATTACHMENT_ACCEPT } from "@/lib/components/chat/imageAttachments";
 
 function matchesQuery(
   query: string,
@@ -67,10 +64,14 @@ function SubmenuSearch({
   );
 }
 
-function openFilePicker(accept: string, onFiles: (files: FileList) => void) {
+/** Opens the OS file picker; `accept` narrows it (photos), else any file type. */
+function openFilePicker(
+  onFiles: (files: FileList) => void,
+  accept?: string,
+) {
   const input = document.createElement("input");
   input.type = "file";
-  input.accept = accept;
+  if (accept) input.accept = accept;
   input.multiple = true;
   input.addEventListener("change", () => {
     if (input.files && input.files.length > 0) {
@@ -132,9 +133,7 @@ export function ComposerPlusMenu({
         <DropdownMenuItem
           onSelect={(e) => {
             e.preventDefault();
-            openFilePicker(CHAT_ATTACHMENT_ACCEPT, (files) =>
-              attachments.add(files),
-            );
+            openFilePicker((files) => attachments.add(files));
           }}
         >
           <IconFile className="mr-2 size-4" />
@@ -143,8 +142,9 @@ export function ComposerPlusMenu({
         <DropdownMenuItem
           onSelect={(e) => {
             e.preventDefault();
-            openFilePicker(IMAGE_ATTACHMENT_ACCEPT, (files) =>
-              attachments.add(files),
+            openFilePicker(
+              (files) => attachments.add(files),
+              IMAGE_ATTACHMENT_ACCEPT,
             );
           }}
         >
