@@ -10,7 +10,7 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { SandboxChatPanel } from "@/lib/components/chat/SandboxChatPanel";
 import { newSessionSettings } from "@/lib/components/chat/sandboxChatBinding";
 import { BackgroundProcessesChip } from "./_components/BackgroundProcessesChip";
-import { SettledPrBar } from "./_components/SettledPrBar";
+import { SettledPrChip } from "./_components/SettledPrChip";
 import { PublishRecoveryBanner } from "./_components/PublishRecoveryBanner";
 import { ProposedPlanCard } from "./_components/ProposedPlanCard";
 import { SessionChatFrame } from "./_components/SessionChatFrame";
@@ -123,22 +123,22 @@ export function ChatPanel({
         </SessionChatFrame>
       )}
       beforeBanner={(state) => (
-        <>
-          <SettledPrBar session={session} />
-          <PublishRecoveryBanner
-            sessionId={sessionId}
-            messages={state.messages ?? []}
-            isSandboxActive={isSandboxActive}
-          />
-        </>
+        <PublishRecoveryBanner
+          sessionId={sessionId}
+          messages={state.messages ?? []}
+          isSandboxActive={isSandboxActive}
+        />
       )}
       statusChips={
-        hideBackgroundChips ? null : (
-          <BackgroundProcessesChip
-            sessionId={sessionId}
-            isRouteActive={isRouteActive}
-          />
-        )
+        <>
+          <SettledPrChip session={session} />
+          {hideBackgroundChips ? null : (
+            <BackgroundProcessesChip
+              sessionId={sessionId}
+              isRouteActive={isRouteActive}
+            />
+          )}
+        </>
       }
       afterMessage={(messageId, state) => {
         const plan = proposedPlanForMessage(capturedPlans, messageId);
