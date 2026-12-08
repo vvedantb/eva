@@ -180,3 +180,38 @@ export function taskChipText(task: CoordinatorExchangeTask): string {
     ? String(task.taskNumber)
     : (task.title.trim()[0] ?? "?").toUpperCase();
 }
+
+/** A task's captures on one coordinator-chat row. */
+export interface ForwardedTaskMedia<TMedia, TTaskId extends string> {
+  messageId: string;
+  taskId: TTaskId;
+  media: TMedia[];
+}
+
+/**
+ * The screenshots and recordings tasks shared on these coordinator-chat rows
+ * (the same stored files as on the task's reply), in row order. A grouped
+ * line shows them under itself, so they stay visible while the rows are
+ * collapsed.
+ */
+export function forwardedTaskMedia<TMedia, TTaskId extends string>(
+  rows: ReadonlyArray<{
+    _id: string;
+    coordinatorLink?: { direction: string; taskId: TTaskId };
+    media?: TMedia[];
+  }>,
+): ForwardedTaskMedia<TMedia, TTaskId>[] {
+  return rows.flatMap((row) =>
+    row.coordinatorLink?.direction === "to_coordinator" &&
+    row.media !== undefined &&
+    row.media.length > 0
+      ? [
+          {
+            messageId: row._id,
+            taskId: row.coordinatorLink.taskId,
+            media: row.media,
+          },
+        ]
+      : [],
+  );
+}

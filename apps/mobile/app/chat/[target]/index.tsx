@@ -78,7 +78,7 @@ import { formatDuration } from "@eva/shared/duration";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
-import { SystemLineGroupLine, SystemSentLine } from "@/chat/SystemLineGroupLine";
+import { ForwardedTaskMedia, SystemLineGroupLine, SystemSentLine } from "@/chat/SystemLineGroupLine";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { EvaReply, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
@@ -934,6 +934,7 @@ function ChatMessageRow({
         {dayStart ? <DayDivider timestamp={firstRow.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
         {systemLines ? <SystemLineGroupLine group={systemLines} /> : <SystemSentLine message={message} />}
+        <ForwardedTaskMedia messages={systemLines?.messages ?? [message]} />
         {after}
       </SwipeDetailsRow>
     );

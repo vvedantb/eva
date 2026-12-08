@@ -1,7 +1,8 @@
 import { api } from "@eva/backend";
-import { systemMessageLabel } from "@eva/shared";
+import { systemMessageLabel, type ResolvedMediaEntry } from "@eva/shared";
 import {
   coordinatorExchangeTaskLabel,
+  forwardedTaskMedia,
   MESSAGED_LABEL,
   OPEN_TASK_LABEL,
   SYSTEM_LINE_COLLAPSE_LABEL,
@@ -21,6 +22,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { CoordinatorMessageLine } from "@/chat/CoordinatorMessageLine";
+import { AgentMedia } from "@/chat/media/AgentMedia";
 import { SentMessageLine, SystemMessageLabel } from "@/chat/SystemMessageLine";
 import { useScheme } from "@/ui/theme";
 
@@ -164,4 +166,38 @@ export function SystemSentLine({ message }: { message: LineMessage }) {
   ) : (
     <SentMessageLine label={systemMessageLabel(message)} content={message.content} />
   );
+}
+
+/**
+ * The screenshots and recordings tasks shared on these rows, each under a
+ * link to its task, as the web `ForwardedTaskMedia`.
+ */
+export function ForwardedTaskMedia({ messages }: { messages: ReadonlyArray<LineMessage & { media?: ResolvedMediaEntry[] }> }) {
+  const theme = EVA_THEME[useScheme()];
+  const router = useRouter();
+  const shared = forwardedTaskMedia(messages);
+  const taskIds = [...new Set(shared.map((row) => row.taskId))];
+  const tasks = useQuery(api.projects.coordinatorExchangeTasks, taskIds.length > 0 ? { taskIds } : "skip");
+  if (shared.length === 0 || tasks === undefined) return null;
+  const taskById = new Map(tasks.map((task) => [task._id, task]));
+  return shared.map((row) => {
+    const task = taskById.get(row.taskId);
+    return (
+      <View key={row.messageId} className="gap-1">
+        {task ? (
+          <Pressable
+            accessibilityRole="link"
+            hitSlop={8}
+            className="self-start"
+            onPress={() => router.push({ pathname: "/chat/[target]", params: { target: task._id } })}
+          >
+            <Text numberOfLines={1} className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+              {coordinatorExchangeTaskLabel(task)}
+            </Text>
+          </Pressable>
+        ) : null}
+        <AgentMedia entries={row.media} />
+      </View>
+    );
+  });
 }

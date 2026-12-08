@@ -249,6 +249,7 @@ import type * as _projects_queries from "../_projects/queries.js";
 import type * as _projects_reports from "../_projects/reports.js";
 import type * as _projects_scheduler from "../_projects/scheduler.js";
 import type * as _projects_summary from "../_projects/summary.js";
+import type * as _projects_taskMedia from "../_projects/taskMedia.js";
 import type * as _projects_taskTable from "../_projects/taskTable.js";
 import type * as _projects_title from "../_projects/title.js";
 import type * as _projects_turnEndWake from "../_projects/turnEndWake.js";
@@ -872,6 +873,7 @@ declare const fullApi: ApiFromModules<{
   "_projects/reports": typeof _projects_reports;
   "_projects/scheduler": typeof _projects_scheduler;
   "_projects/summary": typeof _projects_summary;
+  "_projects/taskMedia": typeof _projects_taskMedia;
   "_projects/taskTable": typeof _projects_taskTable;
   "_projects/title": typeof _projects_title;
   "_projects/turnEndWake": typeof _projects_turnEndWake;
