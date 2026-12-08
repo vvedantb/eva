@@ -45,7 +45,7 @@ export function QuickTaskDetailShell({
       onBack={handleBack}
       taskId={taskId}
       tasks={tasks ?? []}
-      taskNumId={selectedTask?.numId ?? taskNumId}
+      taskNumId={taskNumId ?? selectedTask?.numId}
     />
   );
   usePageTitleSync(breadcrumb);

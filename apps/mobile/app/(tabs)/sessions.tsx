@@ -19,7 +19,7 @@ import { useQueries, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { SectionList, View } from "react-native";
+import { ActivityIndicator, Pressable, SectionList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { QuickTasksSection, useQuickTaskRepo } from "@/quickTasks/QuickTasksSection";
 import {
@@ -27,6 +27,7 @@ import {
   SessionListRow,
   sessionActionTarget,
   useSessionGroups,
+  type SessionGroupSection,
   type SessionListItem,
   type SessionRow,
 } from "@/sessions/SessionGroup";
@@ -34,13 +35,11 @@ import { SessionListOptionsButton, useSessionListSettings } from "@/sessions/Ses
 import { SESSION_ACTION_ITEMS, useSessionActions } from "@/sessions/useSessionActions";
 import { AppGroupHeader } from "@/ui/AppGroupHeader";
 import { FoldBandHeader, FoldFooter } from "@/ui/FoldHeader";
-import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
-type SessionTab = "active" | "archived";
 const SECTIONS: ReadonlyArray<{ id: string; view: RailView }> = [
   { id: "sessions", view: "list" },
   { id: "quick-tasks", view: "board" },
@@ -104,36 +103,28 @@ function SessionsHeader({ view, options }: { view: RailView; options: ReactNode 
   );
 }
 
-const SESSION_LIST_QUERIES = {
-  active: api.sessions.list,
-  archived: api.sessions.listArchived,
-};
-
-const sessionListQueries = perRepoQueryCache<(typeof SESSION_LIST_QUERIES)[SessionTab], Id<"githubRepos">>();
+const sessionListQueries = perRepoQueryCache<typeof api.sessions.list, Id<"githubRepos">>();
 
 const draftMarkQueries = perRepoQueryCache<typeof api.drafts.listMarks, Id<"githubRepos">>();
 
 function SessionsSection() {
   const router = useRouter();
-  const [tab, setTab] = useState<SessionTab>("active");
   const sessionActions = useSessionActions();
-  const swipeKind = tab === "archived" ? "unarchive" : "archive";
-  const swipeItem = SESSION_ACTION_ITEMS[swipeKind];
-  const swipe: Omit<SwipeAction, "onPress"> = {
-    key: swipeKind,
-    label: swipeItem.label,
-    icon: swipeItem.icon,
-    tone: swipeItem.warning ? "warning" : "default",
+  const swipeKindOf = (row: SessionRow) => (row.session.archived ? "reopen" : "markDone");
+  const swipeOf = (row: SessionRow): Omit<SwipeAction, "onPress"> => {
+    const kind = swipeKindOf(row);
+    const item = SESSION_ACTION_ITEMS[kind];
+    return { key: kind, label: item.label, icon: item.icon, tone: "default" };
   };
   const openRowMenu = (row: SessionRow) => sessionActions.openSheet(sessionActionTarget(row));
-  const runSwipe = (row: SessionRow) => sessionActions.run(swipeKind, sessionActionTarget(row));
+  const runSwipe = (row: SessionRow) => sessionActions.run(swipeKindOf(row), sessionActionTarget(row));
   const repos = useQuery(api.githubRepos.list, {});
   const [settings] = useSessionListSettings();
-  const me = useQuery(api.auth.me, settings.onlyMine ? {} : "skip");
+  const me = useQuery(api.auth.me, settings.showAll ? "skip" : {});
   const results = useQueries(
     sessionListQueries(
-      SESSION_LIST_QUERIES[tab],
-      tab,
+      api.sessions.list,
+      "active",
       (repos ?? []).map((repo) => repo._id),
     ),
   );
@@ -146,9 +137,9 @@ function SessionsSection() {
   );
   const draftSessionIds = new Set<string>(Object.values(draftMarks).flatMap(markedSessionIds));
   const visibleSessions = (rows: SessionListItem[] | undefined) =>
-    settings.onlyMine ? filterSessionsStartedBy(rows, me ?? undefined) : rows;
+    settings.showAll ? rows : filterSessionsStartedBy(rows, me ?? undefined);
   const entries =
-    repos === undefined || repos.some((repo) => results[repo._id] === undefined) || (settings.onlyMine && me === undefined)
+    repos === undefined || repos.some((repo) => results[repo._id] === undefined) || (!settings.showAll && me === undefined)
       ? undefined
       : sessionListEntries(
           repos.map((repo) => ({ repo, sessions: visibleSessions(listedSessions(results[repo._id])) })),
@@ -156,21 +147,11 @@ function SessionsSection() {
         );
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  const grouping = tab === "active" ? settings.grouping : "app";
-  const { sections, toggleOpen, toggleExpanded } = useSessionGroups(entries, { ...settings, grouping });
+  const grouping = settings.grouping;
+  const { sections, toggleOpen, toggleExpanded } = useSessionGroups(entries, settings);
 
   return (
     <>
-      <View className="px-4 pb-2">
-        <SegmentedTabs
-          value={tab}
-          options={[
-            { value: "active", label: "Active" },
-            { value: "archived", label: "Archived" },
-          ]}
-          onChange={setTab}
-        />
-      </View>
       {entries === undefined ? (
         <SkeletonList
           label="Loading sessions"
@@ -178,11 +159,7 @@ function SessionsSection() {
           renderRow={(row) => <SkeletonRow index={row} leading={10} />}
         />
       ) : sections.every((section) => section.rows.length === 0) ? (
-        <EmptyState
-          icon={IconTerminal2}
-          title={tab === "archived" ? "No archived sessions" : "No sessions yet"}
-          description={tab === "archived" ? "Archive a thread from its menu." : "Press + to start one."}
-        />
+        <EmptyState icon={IconTerminal2} title="No sessions yet" description="Press + to start one." />
       ) : (
         <SectionList
           sections={sections}
@@ -209,14 +186,10 @@ function SessionsSection() {
                 repo={entry.repo}
                 label={section.label}
                 open={section.open}
-                live={tab === "active" ? section.rows.filter((row) => row.session.status === "active").length : 0}
+                live={section.rows.filter((row) => row.session.status === "active").length}
                 onToggle={() => toggleOpen(section.key)}
                 newLabel={`New session in ${section.label}`}
-                onNew={
-                  tab === "active"
-                    ? () => router.push({ pathname: "/session/new", params: { repo: entry.repo._id } })
-                    : undefined
-                }
+                onNew={() => router.push({ pathname: "/session/new", params: { repo: entry.repo._id } })}
               />
             );
           }}
@@ -225,9 +198,9 @@ function SessionsSection() {
             <SessionListRow
               row={row}
               hasDraft={draftSessionIds.has(row.session._id)}
-              showApp={grouping === "status"}
+              showApp={grouping === "status" || row.session.archived}
               onOpenMenu={openRowMenu}
-              swipe={swipe}
+              swipe={swipeOf(row)}
               onSwipe={runSwipe}
             />
           )}

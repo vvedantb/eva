@@ -4,6 +4,7 @@ export {
   get,
   getByNumId,
   getFirstMessagePreview,
+  recordStatus,
   getForkLinks,
   countActive,
   getOwnedWithSeed,
@@ -19,8 +20,8 @@ export {
 export {
   postSendError,
   update,
-  archive,
-  unarchive,
+  markDone,
+  reopen,
   updatePlanContent,
   ensureOwned,
 } from "./_sessions/mutations";

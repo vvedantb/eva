@@ -32,16 +32,16 @@ interface StatusGroupsProps {
   pathname: string;
   onNavigate?: () => void;
   onRenameRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
-  onArchiveRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
+  onMarkDoneRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
   sessionSortOrder: SessionSortOrder;
   sessionPreviewCount: number;
 }
 
 /**
- * The global Sessions sidebar's active list grouped by status
- * (`sessionListStatus`): one collapsible group per status across every app,
- * Finished folded until opened. Rows mix apps, so each starts with its app
- * logo unless it shows the question or working mark.
+ * The global Sessions sidebar's open work grouped by status
+ * (`sessionListStatus`): one collapsible group per status across every app.
+ * Done sessions are not listed. Rows mix apps, so
+ * each starts with its app logo unless it shows the question or working mark.
  */
 export function GlobalSessionStatusGroups({
   entries,
@@ -57,7 +57,7 @@ export function GlobalSessionStatusGroups({
     rest.sessionSortOrder,
   );
   return SESSION_LIST_STATUSES.map((status) => {
-    const open = toggled.includes(status) !== (status !== "finished");
+    const open = !toggled.includes(status);
     return (
       <RepoSectionGroup
         key={status}
@@ -93,7 +93,7 @@ function StatusGroupRows({
   pathname,
   onNavigate,
   onRenameRequest,
-  onArchiveRequest,
+  onMarkDoneRequest,
   sessionPreviewCount,
 }: Omit<StatusGroupsProps, "entries" | "sessionSortOrder"> & {
   status: SessionListStatus;
@@ -136,7 +136,7 @@ function StatusGroupRows({
               onNavigate?.();
             }}
             onRenameRequest={onRenameRequest}
-            onArchiveRequest={onArchiveRequest}
+            onMarkDoneRequest={onMarkDoneRequest}
             showApp
           />
         ))}

@@ -133,7 +133,7 @@ export function useSessionGroups(
     grouping === "status"
       ? SESSION_LIST_STATUSES.map((status) => {
           const key = `status:${status}`;
-          const open = (status === "finished") === toggled.has(key);
+          const open = !toggled.has(key);
           const rows = byStatus.filter((row) => sessionListStatus(row.session) === status);
           return { ...fold(key, rows, open), kind: "status", status, label: SESSION_LIST_STATUS_LABELS[status] };
         })

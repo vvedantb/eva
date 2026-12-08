@@ -16,7 +16,11 @@ import {
   sessionStatusValidator,
 } from "../validators";
 import { sessionValidator } from "./helpers";
-import { isSessionArchived, listRepoSessionsByArchive } from "./archive";
+import {
+  filterStartedSessions,
+  isSessionArchived,
+  listRepoSessionsByArchive,
+} from "./archive";
 import {
   chatTurnFlagsForRepos,
   sessionIsExecuting,
@@ -26,8 +30,10 @@ import {
   findWorkSession,
   isStandaloneSession,
   ownedSessionOwnerValidator,
+  sessionRecordTaskId,
   type OwnedSessionOwner,
 } from "./owner";
+import { taskStatusValidator } from "../_validators/enums";
 import {
   chatSeedSettings,
   chatSeedValidator,
@@ -218,13 +224,19 @@ async function toSessionListItems(
   );
 }
 
-/** Lists all non-archived sessions for a repo, sorted by most recently updated. */
+/**
+ * A repo's open sessions whose work has started (`filterStartedSessions`),
+ * sorted by most recently updated. Done ones are `listArchived`.
+ */
 export const list = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const sessions = await listRepoSessionsByArchive(ctx.db, args.repoId, false);
+    const sessions = await filterStartedSessions(
+      ctx.db,
+      await listRepoSessionsByArchive(ctx.db, args.repoId, false),
+    );
     return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false);
   },
 });
@@ -254,6 +266,23 @@ export const getFirstMessagePreview = authQuery({
     const mainChat = await findMainChat(ctx.db, args.id);
     if (!mainChat) return null;
     return await firstUserMessagePreview(ctx.db, mainChat._id);
+  },
+});
+
+/**
+ * The status of a session's task record (`sessionRecordTaskId`), for the
+ * sidebar hover card. Null for a project's session or without access.
+ */
+export const recordStatus = authQuery({
+  args: { id: v.id("sessions") },
+  returns: v.union(taskStatusValidator, v.null()),
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.id);
+    if (!session) return null;
+    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
+    const taskId = sessionRecordTaskId(session);
+    const task = taskId ? await ctx.db.get(taskId) : null;
+    return task?.status ?? null;
   },
 });
 

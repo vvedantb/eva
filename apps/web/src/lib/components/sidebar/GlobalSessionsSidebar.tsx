@@ -1,9 +1,9 @@
 import { useQueries, useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { perRepoQueryCache, sessionListEntries, ARCHIVE_LIST_MODES } from "@eva/shared";
+import { perRepoQueryCache, sessionListEntries } from "@eva/shared";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { CenteredSpinner, useRequestConfirm, TabsTransition } from "@vvedantb/ui";
+import { CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
 import { GlobalSessionStatusGroups } from "@/lib/components/sidebar/_components/GlobalSessionStatusGroups";
 import { RailViewTabs } from "@/lib/components/sidebar/_components/RailViewTabs";
@@ -11,15 +11,13 @@ import {
   filterSessionsStartedBy,
   SESSIONS_APP_GROUPS_OPEN_KEY,
 } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
-import type { SessionListMode } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
-import { useSessionsListMode } from "@/lib/components/sidebar/useSessionsListMode";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
 import { entityPathSegment } from "@/lib/numId";
-import { useArchiveSession } from "@/lib/components/sidebar/useArchiveSession";
+import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 import {
   SessionDialogs,
-  type SessionArchiveTarget,
+  type SessionMarkDoneTarget,
   type SessionRenameTarget,
 } from "@/lib/components/sidebar/SessionDialogs";
 
@@ -31,13 +29,8 @@ interface GlobalSessionsSidebarProps {
   onNavigate?: () => void;
 }
 
-const SESSION_LIST_QUERIES = {
-  active: api.sessions.list,
-  archived: api.sessions.listArchived,
-} satisfies Record<SessionListMode, unknown>;
-
 const sessionListQueries = perRepoQueryCache<
-  (typeof SESSION_LIST_QUERIES)[SessionListMode],
+  typeof api.sessions.list,
   RepoRow["_id"]
 >();
 
@@ -48,19 +41,18 @@ function listedSessions(
 }
 
 /**
- * Cross-repo Sessions list for the rail entry point: every accessible app as a
- * collapsible group, with Active / Archived list modes (switched in the
- * panel footer, `SessionsListModeFooter`). Grouped by status
- * (options menu), the active list is one group per status instead.
+ * Cross-repo Sessions list for the rail entry point: started work, every
+ * accessible app as a collapsible group (or one group per status, from the
+ * options menu). Done sessions leave the list; To do lives on the Board
+ * only.
  */
 export function GlobalSessionsSidebar({
   pathname,
   onNavigate,
 }: GlobalSessionsSidebarProps) {
   const { settings } = useSessionsSidebarSettings();
-  const [listMode] = useSessionsListMode();
   const { request: requestConfirm } = useRequestConfirm();
-  const { archive } = useArchiveSession();
+  const { markDone } = useMarkSessionDone();
   const repos = useQuery(api.githubRepos.list, {});
   const { isGroupOpen, setGroupOpen } = useSidebarAppGroupOpen(pathname, {
     storageKey: SESSIONS_APP_GROUPS_OPEN_KEY,
@@ -70,22 +62,22 @@ export function GlobalSessionsSidebar({
   const [sessionToRename, setSessionToRename] =
     useState<SessionRenameTarget | null>(null);
   const [renameValue, setRenameValue] = useState("");
-  const [sessionToArchive, setSessionToArchive] =
-    useState<SessionArchiveTarget | null>(null);
+  const [sessionToMarkDone, setSessionToMarkDone] =
+    useState<SessionMarkDoneTarget | null>(null);
 
   const sessionsByRepoId = useQueries(
     sessionListQueries(
-      SESSION_LIST_QUERIES[listMode],
-      listMode,
+      api.sessions.list,
+      "active",
       (repos ?? []).map((repo) => repo._id),
     ),
   );
-  const currentUserId = useQuery(api.auth.me, settings.onlyMine ? {} : "skip");
+  const currentUserId = useQuery(api.auth.me, settings.showAll ? "skip" : {});
   const visibleSessions = (repoId: RepoRow["_id"]) => {
     const rows = listedSessions(sessionsByRepoId[repoId]);
-    return settings.onlyMine
-      ? filterSessionsStartedBy(rows, currentUserId)
-      : rows;
+    return settings.showAll
+      ? rows
+      : filterSessionsStartedBy(rows, currentUserId);
   };
 
   const orderedEntries =
@@ -102,15 +94,15 @@ export function GlobalSessionsSidebar({
     setSessionToRename({ session });
     setRenameValue(session.title);
   };
-  const onArchiveRequest = (session: SessionListItem, groupRepo: RepoRow) => {
+  const onMarkDoneRequest = (session: SessionListItem, groupRepo: RepoRow) => {
     const pathSegment = entityPathSegment(session);
     if (!pathSegment) return;
     const target = { session, repo: groupRepo, pathSegment };
     requestConfirm(
-      () => setSessionToArchive(target),
+      () => setSessionToMarkDone(target),
       () => {
-        void archive(target, pathname, () => {
-          setSessionToArchive(null);
+        void markDone(target, pathname, () => {
+          setSessionToMarkDone(null);
           if (onNavigate) onNavigate();
         });
       },
@@ -127,61 +119,52 @@ export function GlobalSessionsSidebar({
             onNavigate={onNavigate}
           />
         </div>
-        <div>
-          <TabsTransition value={listMode} order={ARCHIVE_LIST_MODES}>
-            {orderedEntries === undefined ? (
-              <CenteredSpinner
-                label="Loading sessions"
-                className="min-h-48"
+        {orderedEntries === undefined ? (
+          <CenteredSpinner label="Loading sessions" className="min-h-48" />
+        ) : orderedEntries.length === 0 ? (
+          <div className="px-3 py-8 text-center">
+            <p className="text-sm font-medium text-foreground">No apps yet</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Connect a codebase from Home.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {settings.grouping === "status" ? (
+              <GlobalSessionStatusGroups
+                entries={orderedEntries.map((entry) => ({
+                  repo: entry.repo,
+                  sessions: entry.sessions ?? [],
+                }))}
+                pathname={pathname}
+                onNavigate={onNavigate}
+                sessionSortOrder={settings.sessionSortOrder}
+                sessionPreviewCount={settings.sessionPreviewCount}
+                onRenameRequest={onRenameRequest}
+                onMarkDoneRequest={onMarkDoneRequest}
               />
-            ) : orderedEntries.length === 0 ? (
-              <div className="px-3 py-8 text-center">
-                <p className="text-sm font-medium text-foreground">
-                  No apps yet
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Connect a codebase from Home.
-                </p>
-              </div>
-            ) : settings.grouping === "status" && listMode === "active" ? (
-              <div className="space-y-2">
-                <GlobalSessionStatusGroups
-                  entries={orderedEntries.map((entry) => ({
-                    repo: entry.repo,
-                    sessions: entry.sessions ?? [],
-                  }))}
+            ) : (
+              orderedEntries.map((entry) => (
+                <GlobalSessionGroup
+                  key={entry._id}
+                  repo={entry.repo}
                   pathname={pathname}
+                  sessions={entry.sessions}
+                  open={isGroupOpen(entry.repo)}
+                  onOpenChange={(open) => {
+                    setGroupOpen(entry.repo._id, open);
+                  }}
                   onNavigate={onNavigate}
                   sessionSortOrder={settings.sessionSortOrder}
                   sessionPreviewCount={settings.sessionPreviewCount}
+                  listMode="active"
                   onRenameRequest={onRenameRequest}
-                  onArchiveRequest={onArchiveRequest}
+                  onMarkDoneRequest={onMarkDoneRequest}
                 />
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {orderedEntries.map((entry) => (
-                  <GlobalSessionGroup
-                    key={entry._id}
-                    repo={entry.repo}
-                    pathname={pathname}
-                    sessions={entry.sessions}
-                    open={isGroupOpen(entry.repo)}
-                    onOpenChange={(open) => {
-                      setGroupOpen(entry.repo._id, open);
-                    }}
-                    onNavigate={onNavigate}
-                    sessionSortOrder={settings.sessionSortOrder}
-                    sessionPreviewCount={settings.sessionPreviewCount}
-                    listMode={listMode}
-                    onRenameRequest={onRenameRequest}
-                    onArchiveRequest={onArchiveRequest}
-                  />
-                ))}
-              </div>
+              ))
             )}
-          </TabsTransition>
-        </div>
+          </div>
+        )}
       </div>
 
       <SessionDialogs
@@ -190,9 +173,9 @@ export function GlobalSessionsSidebar({
         renameValue={renameValue}
         onRenameValueChange={setRenameValue}
         onCloseRename={() => setSessionToRename(null)}
-        archiveTarget={sessionToArchive}
-        onCloseArchive={() => setSessionToArchive(null)}
-        onArchived={onNavigate}
+        markDoneTarget={sessionToMarkDone}
+        onCloseMarkDone={() => setSessionToMarkDone(null)}
+        onMarkedDone={onNavigate}
       />
     </>
   );

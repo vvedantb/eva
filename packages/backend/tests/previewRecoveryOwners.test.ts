@@ -4,6 +4,7 @@ import { internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 const TIMEOUT_MS = 30_000;
@@ -48,8 +49,7 @@ async function seedSession(
   owner: OwnerState,
 ): Promise<void> {
   await t.run(async (ctx) => {
-    await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Preview recovery",

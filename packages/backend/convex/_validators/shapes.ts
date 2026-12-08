@@ -270,12 +270,18 @@ export const experimentalFlagKeyValidator = v.union(
   v.literal("voiceDictation"),
   v.literal("composerAutocomplete"),
   v.literal("composerPredictions"),
-  v.literal("simpleView"),
+  v.literal("simpleViewSandboxControls"),
+  v.literal("simpleViewSandboxTabs"),
+  v.literal("simpleViewModelPicker"),
+  v.literal("simpleViewUsageDetails"),
+  v.literal("simpleViewGitDetails"),
+  v.literal("simpleViewChatActivity"),
+  v.literal("simpleViewBackgroundChips"),
+  v.literal("simpleViewNavigation"),
   v.literal("replyChime"),
   v.literal("notificationBell"),
   v.literal("disablePageMotion"),
   v.literal("viewVercelDeployment"),
-  v.literal("disableAutoArchive"),
   v.literal("askTeammates"),
   v.literal("claudeStyleActivity"),
   v.literal("openPrsOnGithub"),
@@ -300,7 +306,13 @@ export const sandboxGitSyncValidator = v.object({
   unpushedCommits: v.number(),
 });
 
-/** Stored shape on `users.experimentalFlags` — missing key means off. */
+/**
+ * Stored shape on `users.experimentalFlags` — missing key means off.
+ * `simpleView` is retired: `dataMigrations:splitSimpleViewFlag` moves it to
+ * the `simpleView*` parts. Drop it once that has run in prod.
+ * `disableAutoArchive` is retired too: `dataMigrations:dropDisableAutoArchive`
+ * clears it. Drop it and that migration once it has run in prod.
+ */
 export const experimentalFlagsFields = {
   sessionTabs: v.optional(v.boolean()),
   blurPid: v.optional(v.boolean()),
@@ -308,6 +320,14 @@ export const experimentalFlagsFields = {
   composerAutocomplete: v.optional(v.boolean()),
   composerPredictions: v.optional(v.boolean()),
   simpleView: v.optional(v.boolean()),
+  simpleViewSandboxControls: v.optional(v.boolean()),
+  simpleViewSandboxTabs: v.optional(v.boolean()),
+  simpleViewModelPicker: v.optional(v.boolean()),
+  simpleViewUsageDetails: v.optional(v.boolean()),
+  simpleViewGitDetails: v.optional(v.boolean()),
+  simpleViewChatActivity: v.optional(v.boolean()),
+  simpleViewBackgroundChips: v.optional(v.boolean()),
+  simpleViewNavigation: v.optional(v.boolean()),
   replyChime: v.optional(v.boolean()),
   notificationBell: v.optional(v.boolean()),
   disablePageMotion: v.optional(v.boolean()),
@@ -337,12 +357,18 @@ export const resolvedExperimentalFlagsValidator = v.object({
   voiceDictation: v.boolean(),
   composerAutocomplete: v.boolean(),
   composerPredictions: v.boolean(),
-  simpleView: v.boolean(),
+  simpleViewSandboxControls: v.boolean(),
+  simpleViewSandboxTabs: v.boolean(),
+  simpleViewModelPicker: v.boolean(),
+  simpleViewUsageDetails: v.boolean(),
+  simpleViewGitDetails: v.boolean(),
+  simpleViewChatActivity: v.boolean(),
+  simpleViewBackgroundChips: v.boolean(),
+  simpleViewNavigation: v.boolean(),
   replyChime: v.boolean(),
   notificationBell: v.boolean(),
   disablePageMotion: v.boolean(),
   viewVercelDeployment: v.boolean(),
-  disableAutoArchive: v.boolean(),
   askTeammates: v.boolean(),
   claudeStyleActivity: v.boolean(),
   openPrsOnGithub: v.boolean(),

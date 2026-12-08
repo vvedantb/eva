@@ -2,7 +2,7 @@ import type { Doc } from "@eva/backend";
 import { prStateLabel, type PrState } from "./prState";
 import { repoDisplayLabel } from "./repoTile";
 import { prNumberFromGithubUrl } from "./prReview";
-import { ARCHIVE_LIST_MODE_LABELS } from "./archive";
+import { archiveCopy } from "./archive";
 import {
   APP_SORT_ORDERS,
   sessionActivityAt,
@@ -10,6 +10,7 @@ import {
   type AppSortOrder,
 } from "./sessionList";
 import {
+  projectStage,
   projectStatus,
   projectTaskDisplayStatus,
   projectTaskNeedsYou,
@@ -29,6 +30,19 @@ export const PROJECT_STAGES = [
   "in_progress",
   "done",
 ] as const satisfies readonly ProjectStage[];
+
+/**
+ * The stages the Projects List (web sidebar, phone list) hides at first: Done
+ * projects stay on the Board, the projects page and the phone Phases filter.
+ */
+export const PROJECT_LIST_HIDDEN_STAGES = [
+  "done",
+] as const satisfies readonly ProjectStage[];
+
+/** The stages the web sidebar List shows, in workflow order. */
+export const PROJECT_LIST_STAGES = PROJECT_STAGES.filter(
+  (stage) => !PROJECT_LIST_HIDDEN_STAGES.some((hidden) => hidden === stage),
+);
 
 export const PROJECT_STAGE_LABELS: Record<ProjectStage, string> = {
   todo: "To Do",
@@ -129,13 +143,15 @@ export function projectTaskFactsFromRow(
   };
 }
 
-/** The project's derived status from its task rows. */
+/** The project's status from its task rows and its Done mark (`projectStatus`). */
 export function projectStatusFromRows(
   rows: readonly ProjectTaskRow[],
   failedTaskIds: ReadonlySet<string>,
+  completedAt: number | undefined,
 ): ProjectStatus {
   return projectStatus(
     rows.map((row) => projectTaskFactsFromRow(row, failedTaskIds.has(row._id))),
+    completedAt,
   );
 }
 
@@ -201,7 +217,7 @@ export function projectTaskNotesByTask(
 
 /**
  * What the projects list reads for each project (`listStatusesForRepo`):
- * the derived stage and task counts by display status, how many tasks need a
+ * the stage (`projectStage`) and task counts by display status, how many tasks need a
  * person, and whether an agent runs now (`projectRunning`).
  */
 export interface ProjectListStatus {
@@ -209,6 +225,18 @@ export interface ProjectListStatus {
   counts: ProjectStatus["counts"];
   needsYouCount: number;
   running: boolean;
+}
+
+/**
+ * A project's stage on a list: its status row's stage, or, while statuses
+ * load, the stage its Done mark alone gives (`projectStage` with no tasks),
+ * so a Done project never flashes in To Do.
+ */
+export function projectListStage(
+  project: { completedAt?: number },
+  status: Pick<ProjectListStatus, "stage"> | undefined,
+): ProjectStage {
+  return status?.stage ?? projectStage([], project.completedAt);
 }
 
 /**
@@ -330,7 +358,7 @@ function projectTaskReason(
         ? WITH_COORDINATOR_LABEL
         : "Waiting for a free slot";
     case "archived":
-      if (row.archivedAt !== undefined) return ARCHIVE_LIST_MODE_LABELS.archived;
+      if (row.archivedAt !== undefined) return archiveCopy("task").state;
       if (row.status === "cancelled") {
         return facts.mergedIntoNumId !== undefined
           ? `Added to #${facts.mergedIntoNumId}`
@@ -493,7 +521,7 @@ export function projectTaskFacts<
   prs: Array<Pr & { label: string }>;
 } {
   const view = projectTaskView(row, false);
-  const status = row.archivedAt !== undefined ? "Archived" : projectTaskStageLabel(view.stage);
+  const status = row.archivedAt !== undefined ? archiveCopy("task").state : projectTaskStageLabel(view.stage);
   const linked = row.linkedRepoIds ?? [];
   const multiRepo = linked.length > 0;
   const repoLabel = (repoId: string) => {

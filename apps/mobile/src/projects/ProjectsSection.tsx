@@ -4,6 +4,7 @@ import {
   APP_SORT_ORDERS,
   PROJECT_LIST_DEFAULTS,
   projectFilterChips,
+  sameHiddenPhases,
   searchProjects,
   toggleHiddenProjectPhase,
 } from "@eva/shared";
@@ -13,10 +14,12 @@ import {
   PROJECT_APP_SORT_LABELS,
   PROJECT_LIST_GROUPINGS,
   PROJECT_LIST_GROUPING_LABELS,
+  PROJECT_LIST_HIDDEN_STAGES,
   PROJECT_LIST_SORT_LABELS,
   PROJECT_LIST_SORT_ORDERS,
   PROJECT_STAGES,
   PROJECT_STAGE_LABELS,
+  projectListStage,
   sortProjectAppsForList,
   sortProjectsForList,
   type ProjectListGrouping,
@@ -41,7 +44,7 @@ import { useScheme } from "@/ui/theme";
 
 type StageListFilters = { q: string; hiddenPhases: ProjectStage[] };
 
-const STAGE_LIST_DEFAULTS: StageListFilters = { q: "", hiddenPhases: [] };
+const STAGE_LIST_DEFAULTS: StageListFilters = { q: "", hiddenPhases: [...PROJECT_LIST_HIDDEN_STAGES] };
 
 const projectsGrouping = persistedStore<ProjectListGrouping>("projectsGroupBy", "app", jsonParser(z.enum(PROJECT_LIST_GROUPINGS)));
 
@@ -85,9 +88,7 @@ function ProjectsList({ apps, repos }: { apps: App[]; repos: App[] }) {
   const repoIds = appIds(apps);
   const projects = usePerAppRows<ProjectListRow>(api.projects.list, "projects", repoIds);
   const statusRows = usePerAppRows<ProjectStatusRow>(api.projects.listStatusesForRepo, "project-statuses", repoIds);
-  const archived = usePerAppRows<ProjectListRow>(api.projects.listArchived, "archived-projects", repoIds);
   const statuses = new Map((statusRows ?? []).map((row) => [String(row.projectId), row]));
-  const stageOf = (projectId: string): ProjectStage => statuses.get(projectId)?.stage ?? "todo";
   const users = useQuery(api.users.listAll, {});
   const [filters, setFilters] = useState<StageListFilters>(STAGE_LIST_DEFAULTS);
   const grouping = projectsGrouping.useValue("projects");
@@ -98,13 +99,13 @@ function ProjectsList({ apps, repos }: { apps: App[]; repos: App[] }) {
   const changeFilters = (patch: Partial<StageListFilters>) => setFilters({ ...filters, ...patch });
   const shown = sortProjectsForList(
     searchProjects(
-      projects.filter((project) => !filters.hiddenPhases.includes(stageOf(project._id))),
+      projects.filter((project) => !filters.hiddenPhases.includes(projectListStage(project, statuses.get(project._id)))),
       filters.q,
     ),
     sort.projectSortOrder,
   );
 
-  if (projects.length === 0 && (archived ?? []).length === 0) {
+  if (projects.length === 0) {
     return (
       <EmptyState
         icon={IconLayoutKanban}
@@ -124,16 +125,16 @@ function ProjectsList({ apps, repos }: { apps: App[]; repos: App[] }) {
     );
   }
 
-  const chips = projectFilterChips({ ...PROJECT_LIST_DEFAULTS, ...filters }, PROJECT_STAGES);
+  const chips = projectFilterChips({ ...PROJECT_LIST_DEFAULTS, ...filters }, PROJECT_STAGES, STAGE_LIST_DEFAULTS.hiddenPhases);
   return (
     <View className="flex-1">
       <ProjectsToolbar filters={filters} onChange={changeFilters} grouping={grouping} sort={sort} />
       <FilterChipsBar
         chips={chips}
-        onClear={() => changeFilters({ hiddenPhases: [] })}
-        onClearAll={() => changeFilters({ hiddenPhases: [] })}
+        onClear={() => changeFilters({ hiddenPhases: STAGE_LIST_DEFAULTS.hiddenPhases })}
+        onClearAll={() => changeFilters({ hiddenPhases: STAGE_LIST_DEFAULTS.hiddenPhases })}
       />
-      {shown.length === 0 && chips.length > 0 ? (
+      {shown.length === 0 && filters.hiddenPhases.length > 0 ? (
         <EmptyState
           icon={IconLayoutKanban}
           title="No matching projects"
@@ -147,7 +148,6 @@ function ProjectsList({ apps, repos }: { apps: App[]; repos: App[] }) {
         <ProjectsAppList
           apps={sortProjectAppsForList(apps, projects, sort.appSortOrder)}
           projects={shown}
-          archived={archived}
           statuses={statuses}
           grouping={grouping}
           hiddenStages={filters.hiddenPhases}
@@ -191,7 +191,7 @@ function ProjectsToolbar({
   };
   const appsLabel = `Sort apps: ${PROJECT_APP_SORT_LABELS[sort.appSortOrder]}`;
   const projectsLabel = `Sort projects: ${PROJECT_LIST_SORT_LABELS[sort.projectSortOrder]}`;
-  const hasActiveFilters = filters.hiddenPhases.length > 0;
+  const hasActiveFilters = !sameHiddenPhases(filters.hiddenPhases, STAGE_LIST_DEFAULTS.hiddenPhases);
   const groupLabel = `Group by: ${PROJECT_LIST_GROUPING_LABELS[grouping]}`;
   const titles: Record<Page, string> = { root: "Options", apps: appsLabel, projects: projectsLabel, group: groupLabel, phases: phasesLabel };
 
@@ -210,7 +210,7 @@ function ProjectsToolbar({
             {hasActiveFilters ? (
               <>
                 <MenuDivider />
-                <SheetRow icon={IconX} title="Clear all filters" onPress={() => pick({ hiddenPhases: [] })} />
+                <SheetRow icon={IconX} title="Clear all filters" onPress={() => pick({ hiddenPhases: STAGE_LIST_DEFAULTS.hiddenPhases })} />
               </>
             ) : null}
           </>

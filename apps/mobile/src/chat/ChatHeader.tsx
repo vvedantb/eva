@@ -47,7 +47,7 @@ export type MenuEntry = {
  * takes the repo's web colour (`repoTileSlot`, the `--cat-*` ramp) once the
  * repo loads, grey until then. A back button
  * leads, as phones expect; the web's drawer has no back. In a session the
- * menu also has the session's Rename and Archive / Unarchive, which the web
+ * menu also has the session's Rename and Mark as Done / Reopen, which the web
  * puts on the session's own tab; the phone has no tab strip. The menu keeps
  * the web groups, a divider between each.
  */

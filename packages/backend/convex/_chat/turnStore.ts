@@ -21,6 +21,7 @@ import {
   touchAgentFinished,
 } from "../_sandbox/activity";
 import { chatParentIdOf } from "./chatParent";
+import { requestTurnEndWake } from "../_projects/turnEndWake";
 import {
   holdFinishedTaskSession,
   releaseFinishedTaskSession,
@@ -430,6 +431,7 @@ export async function closeTurn(
   }
   if (current.sessionId !== undefined) {
     await releaseFinishedTaskSession(ctx, current.sessionId);
+    await requestTurnEndWake(ctx, current, state);
   }
   const chatParentId =
     chatParentIdOf(ctx.db, turn.entityId);

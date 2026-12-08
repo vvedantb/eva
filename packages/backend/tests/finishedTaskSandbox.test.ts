@@ -10,15 +10,10 @@ import { modules } from "./_helpers/convexModules";
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|finished-task-sandbox";
 
-async function fixture(options: { disableAutoArchive?: boolean } = {}) {
+async function fixture() {
   const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
-    const userId = await ctx.db.insert("users", {
-      clerkId: CLERK_ID,
-      ...(options.disableAutoArchive
-        ? { experimentalFlags: { disableAutoArchive: true } }
-        : {}),
-    });
+    const userId = await ctx.db.insert("users", { clerkId: CLERK_ID });
     const repoId = await ctx.db.insert("githubRepos", {
       owner: "vvedantb",
       name: "eva",
@@ -100,20 +95,6 @@ describe("a finished task's sandbox", () => {
       expect(session?.sandboxId).toBeUndefined();
       const task = await f.t.run((ctx) => ctx.db.get(f.taskId));
       expect(task?.status).toBe("cancelled");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "an owner who turned off automatic archiving keeps the sandbox",
-    async () => {
-      const f = await fixture({ disableAutoArchive: true });
-      await f.asUser.mutation(api.agentTasks.updateStatus, {
-        id: f.taskId,
-        status: "done",
-      });
-      const session = await f.t.run((ctx) => ctx.db.get(f.sessionId));
-      expect(session?.archive).toBeUndefined();
     },
     TIMEOUT_MS,
   );

@@ -278,8 +278,8 @@ export async function assertMessageParentAccess(
  * The hook every child task status change, run end and child PR merge calls:
  * it schedules the project's next ready tasks (`scheduleReadyTasks`).
  * Scheduled, as this module stays a leaf; idempotent, so a call with nothing
- * new starts nothing. A project's status is derived from its tasks
- * (`projectStatus`), never stored.
+ * new starts nothing. A project's stage comes from its tasks and its Done
+ * mark (`projectStage`).
  */
 export async function onProjectTasksChanged(
   ctx: MutationCtx,
@@ -291,12 +291,26 @@ export async function onProjectTasksChanged(
 }
 
 /**
+ * Reopens a project a person marked Done: every path that adds a task to a
+ * project calls this, so new work never hides under Done.
+ */
+export async function reopenProject(
+  ctx: Pick<MutationCtx, "db">,
+  projectId: Id<"projects">,
+): Promise<void> {
+  const project = await ctx.db.get(projectId);
+  if (project?.completedAt !== undefined) {
+    await ctx.db.patch(projectId, { completedAt: undefined });
+  }
+}
+
+/**
  * Refuses an edit to an archived project: it is read-only until unarchived.
  * Every mutation that edits a project (or approves its tasks) calls this.
  */
 export function assertProjectNotArchived(project: { archivedAt?: number }): void {
   if (isEntityArchived(project)) {
-    throw new ConvexError(archiveCopy("project").unarchiveFirst);
+    throw new ConvexError(archiveCopy("project").readOnly);
   }
 }
 
@@ -309,7 +323,7 @@ export async function assertTaskNotArchived(
   task: Pick<Doc<"agentTasks">, "archivedAt" | "projectId">,
 ): Promise<void> {
   if (isEntityArchived(task)) {
-    throw new ConvexError(archiveCopy("task").unarchiveFirst);
+    throw new ConvexError(archiveCopy("task").readOnly);
   }
   const project = task.projectId ? await db.get(task.projectId) : null;
   if (project) assertProjectNotArchived(project);

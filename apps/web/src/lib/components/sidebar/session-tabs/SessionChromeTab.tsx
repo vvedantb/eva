@@ -55,7 +55,7 @@ export interface SessionChromeTabProps {
   showSeparator: boolean;
   groupColor: TabGroupColor;
   onRenameRequest: () => void;
-  onArchiveRequest: () => void;
+  onMarkDoneRequest: () => void;
   onClose: () => void;
   onForkNavigate: (pathSegment: string) => void;
 }
@@ -81,7 +81,7 @@ export function SessionChromeTab({
   showSeparator,
   groupColor,
   onRenameRequest,
-  onArchiveRequest,
+  onMarkDoneRequest,
   onClose,
   onForkNavigate,
 }: SessionChromeTabProps) {
@@ -206,7 +206,7 @@ export function SessionChromeTab({
             isRegeneratingTitle={isRegeneratingTitle}
             onRenameRequest={onRenameRequest}
             onForkNavigate={onForkNavigate}
-            onArchiveRequest={onArchiveRequest}
+            onMarkDoneRequest={onMarkDoneRequest}
           />
         </ContextMenuContent>
       </ContextMenu>

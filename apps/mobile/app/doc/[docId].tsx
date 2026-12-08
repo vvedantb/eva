@@ -35,7 +35,8 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { WebView } from "react-native-webview";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DocCommentsButton } from "@/docs/DocCommentsButton";
@@ -253,7 +254,7 @@ function DocOptions({
         <SheetRow icon={IconPencil} title="Edit" onPress={pick(onEdit)} />
         <SheetRow icon={IconMessageChatbot} title="Interview Me" onPress={pick(onInterview)} />
         {testsPrUrl ? (
-          <SheetRow icon={IconExternalLink} title="View Tests PR" onPress={pick(() => void Linking.openURL(testsPrUrl))} />
+          <SheetRow icon={IconExternalLink} title="View Tests PR" onPress={pick(() => void openExternalUrl(testsPrUrl))} />
         ) : (
           <SheetRow icon={IconTestPipe} title="Generate Tests" disabled={generatingTests} onPress={pick(onGenerateTests)} />
         )}

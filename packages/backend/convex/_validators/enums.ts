@@ -251,7 +251,8 @@ export type RoleUser = Infer<typeof roleUserValidator>;
  * person or an agent made it. `feedback`: stored on project tasks filed with
  * the old Feedback form; nothing writes it now. Add new origins to this union.
  */
-export const taskOriginValidator = v.union(v.literal("feedback"));
+/** Where a task came from. "session": a standalone session's task record (`_sessions/sessionTask.ts`). */
+export const taskOriginValidator = v.union(v.literal("feedback"), v.literal("session"));
 
 export const snapshotScheduleValidator = v.string();
 

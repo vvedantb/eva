@@ -100,19 +100,19 @@ describe("an archived task", () => {
           id: f.taskId,
           status: "done",
         }),
-      ).rejects.toThrow("Unarchive the task first");
+      ).rejects.toThrow("This task is deleted and read-only");
       await expect(
         f.asUser.mutation(api.agentTasks.update, {
           id: f.taskId,
           title: "Renamed",
         }),
-      ).rejects.toThrow("Unarchive the task first");
+      ).rejects.toThrow("This task is deleted and read-only");
       await expect(
         f.asUser.mutation(api.taskComments.create, {
           taskId: f.taskId,
           content: "One more thing",
         }),
-      ).rejects.toThrow("Unarchive the task first");
+      ).rejects.toThrow("This task is deleted and read-only");
       const row = await f.t.run((ctx) => ctx.db.get(f.taskId));
       expect(row?.status).toBe("todo");
       expect(row?.title).toBe("Archived by mistake");

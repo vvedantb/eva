@@ -2,7 +2,7 @@ import { readTaskReportsInState } from "./reports";
 import type { Infer } from "convex/values";
 import { isAgentTranscriptMessage } from "@eva/shared";
 import {
-  projectStatus,
+  projectStage,
   projectTaskNeedsYou,
   projectTaskStage,
   projectTaskWaitsForCoordinator,
@@ -48,13 +48,13 @@ export async function loadProjectTaskFacts(
   };
 }
 
-/** The project's derived stage (`projectStatus`): what lists and MCP report as its status. */
+/** The project's stage (`projectStage`): what lists and MCP report as its status. */
 export async function derivedProjectStage(
   db: DatabaseReader,
   project: Doc<"projects">,
 ): Promise<ProjectStage> {
-  const { byId } = await loadProjectTaskFacts(db, project);
-  return projectStatus([...byId.values()]).stage;
+  const tasks = await listProjectTasks(db, project._id);
+  return projectStage(tasks, project.completedAt);
 }
 
 /** At most this many tasks go into the coordinator's prompt table. */

@@ -88,7 +88,7 @@ export default function ProjectScreen() {
         <HeaderMoreButton label="More" onPress={() => actions.openSheet(project)} />
       }
     >
-      {project.archivedAt !== undefined ? <ArchivedBar onUnarchive={() => actions.unarchive(project._id)} /> : null}
+      {project.archivedAt !== undefined ? <ArchivedBar kind="project" /> : null}
       <View className="px-4 pb-2">
         <SegmentedTabs
           value={tab}

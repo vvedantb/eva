@@ -10,6 +10,7 @@ import {
   hasRepoAccess,
   hasTaskAccess,
   onProjectTasksChanged,
+  reopenProject,
 } from "../functions";
 import { allocateNumId } from "../numId";
 import { createNotification } from "../notifications";
@@ -127,6 +128,7 @@ export const saveDraft = authMutation({
       projectId: args.projectId,
       numId: await allocateNumId(ctx.db, args.repoId, "agentTasks"),
     });
+    if (args.projectId !== undefined) await reopenProject(ctx, args.projectId);
     await createTaskRunSummary(ctx, draftId, args.repoId);
     await ensureSubscribed(ctx, draftId, ctx.userId);
     return draftId;

@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   cn,
   ChatDayDivider,
@@ -94,7 +95,6 @@ import {
   type Doc,
   type Id,
 } from "@eva/backend";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import type { ChatDraftSeed } from "@/lib/components/chat/useChatDraftSeed";
 import {
   buildMessageHistory,
@@ -184,6 +184,8 @@ export interface ChatBodyProps {
     toolUseId: string,
     answers: Record<string, string>,
   ) => Promise<void>;
+  pinnedQuestion?: { payload: string; askedAt: number };
+  onClosePinnedQuestion?: (askedAt: number) => Promise<void>;
   isExecuting: boolean;
   isInputDisabled: boolean;
   isArchived?: boolean;
@@ -257,6 +259,8 @@ function ChatBodyInner({
   streamingPendingQuestion,
   blockingQuestion,
   onAnswerBlockingQuestion,
+  pinnedQuestion,
+  onClosePinnedQuestion,
   isExecuting,
   isInputDisabled,
   isArchived,
@@ -336,8 +340,9 @@ function ChatBodyInner({
     (snapshots?.items.length ?? 0) > 0 ||
     (webmcp?.items.length ?? 0) > 0 ||
     (pullRequests?.items.length ?? 0) > 0;
-  const simpleView = useSimpleView();
-  const displayMessages = visibleChatMessages(messages, simpleView);
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  const displayMessages = visibleChatMessages(messages, simpleChatActivity);
   const experimentalFlags = useQuery(api.auth.getExperimentalFlags);
   const showScopeCheck = experimentalFlags?.scopeCheck === true;
   const showJumpRail =
@@ -427,6 +432,23 @@ function ChatBodyInner({
     ? parsePendingQuestion(blockingQuestion.payload)
     : null;
   const dockedQuestions = blockingQuestions ?? activePendingQuestion;
+  const pinnedQuestions = pinnedQuestion
+    ? parsePendingQuestion(pinnedQuestion.payload)
+    : null;
+
+  const handlePinnedAnswer = async (answer: string) => {
+    if (!pinnedQuestion) return;
+    const { askedAt } = pinnedQuestion;
+    setIsAnsweringQuestion(true);
+    try {
+      await onSend(answer);
+      if (onClosePinnedQuestion) await onClosePinnedQuestion(askedAt);
+    } catch (error) {
+      setIsAnsweringQuestion(false);
+      throw error;
+    }
+    setIsAnsweringQuestion(false);
+  };
 
   const handleQuestionAnswer = async (answer: string) => {
     if (pendingQuestionRaw) {
@@ -884,10 +906,10 @@ function ChatBodyInner({
           streamingContent={isStreamingTarget ? streamingContent : undefined}
           onOpenFile={onOpenFile}
           onViewDiff={onViewDiff}
-          onOpenAgentsTab={simpleView ? undefined : onOpenAgentsTab}
+          onOpenAgentsTab={simpleChatActivity ? undefined : onOpenAgentsTab}
           backgroundAgents={backgroundAgents}
           sandboxRunning={sandboxRunning}
-          turnCheckpoint={simpleView ? undefined : turnCheckpoint}
+          turnCheckpoint={hideGitDetails ? undefined : turnCheckpoint}
           onRetryTurn={
             message.errorType !== undefined ? handleRetryTurn : undefined
           }
@@ -1072,6 +1094,14 @@ function ChatBodyInner({
               exit={{ opacity: 0, y: 8 }}
               transition={tokenTransition.base}
             >
+              {pinnedQuestions ? (
+                <ChatQuestionDock
+                  questions={pinnedQuestions}
+                  onAnswer={handlePinnedAnswer}
+                  isLoading={isAnsweringQuestion}
+                  pinned
+                />
+              ) : null}
               <ChatComposer
                 repo={repo}
                 mentionEva={bubbleChat === "coordinator"}

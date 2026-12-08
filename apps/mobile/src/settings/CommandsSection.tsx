@@ -8,7 +8,8 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Linking, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { useScheme } from "@/ui/theme";
 
 const EVA_SETUP_SKILL = "eva-setup";
@@ -48,7 +49,7 @@ export function CommandsSection({ app }: { app: Doc<"githubRepos"> }) {
               accessibilityRole="link"
               className="font-mono"
               style={{ color: theme.primary }}
-              onPress={() => void Linking.openURL(`https://github.com/${app.owner}/${app.name}/blob/${evaConfig.ref}/.eva/config.json`)}
+              onPress={() => void openExternalUrl(`https://github.com/${app.owner}/${app.name}/blob/${evaConfig.ref}/.eva/config.json`)}
             >
               .eva/config.json
             </Text>

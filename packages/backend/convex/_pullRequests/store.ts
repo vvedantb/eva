@@ -318,6 +318,7 @@ export async function syncOwnerPrSummary(
     if (taskId !== undefined && (session?.linkedRepoCount ?? 0) > 0) {
       await syncOwnerPrSummary(ctx, { kind: "task", taskId });
     }
+    if (session) await mirrorSessionPrSummary(ctx, session, summary);
   }
   const doc =
     owner.kind === "session"
@@ -342,6 +343,29 @@ export async function syncOwnerPrSummary(
     await ctx.db.patch(owner.projectId, summary);
   }
   return summary;
+}
+
+/**
+ * A standalone session's PR summary, copied onto its task record so the Board
+ * card shows the PR. The PR rows stay on the session, which owns its page.
+ */
+export async function mirrorSessionPrSummary(
+  ctx: MutationCtx,
+  session: Pick<Doc<"sessions">, "owner">,
+  summary: PrSummary,
+): Promise<void> {
+  if (session.owner.kind !== "standalone") return;
+  const task = await ctx.db.get(session.owner.taskId);
+  if (
+    task === null ||
+    (task.prUrl === summary.prUrl &&
+      task.prState === summary.prState &&
+      task.prCount === summary.prCount)
+  ) {
+    return;
+  }
+  await ctx.db.patch(task._id, summary);
+  await reconcileTaskCloseTimes(ctx, task._id);
 }
 
 export type RecordPullRequestArgs = {
@@ -616,18 +640,6 @@ export async function applyPrLifecycleTransition(
   for (const row of [...(primary ? [primary] : []), ...linked]) {
     if (isLivePrState(row.state)) {
       await schedulePullRequestAction(ctx, row, transition);
-    }
-  }
-}
-
-/** Forgets archive bookkeeping once the owner is live again by other means. */
-export async function clearArchivedPrStates(
-  ctx: MutationCtx,
-  owner: PrOwnerRef,
-): Promise<void> {
-  for (const row of await listOwnerPullRequests(ctx.db, owner)) {
-    if (row.stateOnArchive !== undefined) {
-      await ctx.db.patch(row._id, { stateOnArchive: undefined });
     }
   }
 }

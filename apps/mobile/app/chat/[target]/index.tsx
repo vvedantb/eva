@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, findUsageLimitHold, getAIModelProvider, isHeldByUsageLimit, normalizeAIModel, type Id } from "@eva/backend";
 import { groupChatFeedback } from "@eva/shared/chatFeedback";
 import { findNewMessageIds, useChatReadState, useChatRecap } from "@eva/shared/chatReadState";
@@ -11,7 +12,6 @@ import {
   findStreamingTargetMessage,
   firstNameByUserId,
   forkThreadTitle,
-  getSessionReadOnlyMessage,
   formatForkPrompt,
   isChatTurnExecuting,
   isOtherUserChatMessage,
@@ -70,7 +70,8 @@ import type { FunctionReturnType } from "convex/server";
 import * as Clipboard from "expo-clipboard";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AttachButton } from "@/chat/AttachButton";
 import { formatDuration } from "@eva/shared/duration";
@@ -85,7 +86,7 @@ import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutpu
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { createSeenRows, SeenRowsContext } from "@/chat/cards/seenRows";
 import { SandboxBranchChip } from "@/chat/BranchChips";
-import { ComposerFooter, composerHeader, useSimpleView } from "@/chat/ComposerFooter";
+import { ComposerFooter, composerHeader } from "@/chat/ComposerFooter";
 import { ModelChip } from "@/chat/ModelChip";
 import { ChatHeader, type MenuEntry } from "@/chat/ChatHeader";
 import { ThreadFindBar } from "@/chat/ThreadFindBar";
@@ -98,6 +99,7 @@ import { ComposerTasksPanel } from "@/chat/ComposerTasksPanel";
 import { RecapCard } from "@/chat/RecapCard";
 import { GoalBanner } from "@/chat/GoalBanner";
 import { PublishRecoveryBanner } from "@/chat/PublishRecoveryBanner";
+import { SettledPrBar } from "@/chat/SettledPrBar";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { useNow } from "@/ui/clock";
 import { useMessageMenu } from "@/chat/MessageHoldMenu";
@@ -181,11 +183,13 @@ export default function ChatScreen() {
   const startSession = useMutation(api.chats.start);
   const rate = useMutation(api.feedback.rateTurn);
   const send = useMutation(api.chats.send);
-  const simpleView = useSimpleView();
-  const sessionActions = useSessionActions({ onArchived: () => goBackOrReplace(router, "/sessions"), sessionId: chat?.session?.id });
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
+  const sessionActions = useSessionActions({ onMarkedDone: () => goBackOrReplace(router, "/sessions"), sessionId: chat?.session?.id });
 
   const liveReplyId = findStreamingTargetMessage(messages ?? [])?._id;
-  const visible = visibleChatMessages(messages ?? [], simpleView).filter((message) =>
+  const visible = visibleChatMessages(messages ?? [], simpleChatActivity).filter((message) =>
     message.isSystemAlert === true
       ? message.content.trim() !== ""
       : message.content.trim() !== "" ||
@@ -233,11 +237,7 @@ export default function ChatScreen() {
   });
   const emptyTitle = empty.title;
   const emptyDescription = sandboxAwake ? "" : empty.description;
-  const closedReason = chat.archived
-    ? archiveCopy(chat.archived).readOnly
-    : chat.session
-      ? getSessionReadOnlyMessage({ isArchived: chat.session.archived, prState: sessionRow?.prState })
-      : undefined;
+  const closedReason = chat.archived ? archiveCopy(chat.archived).readOnly : undefined;
   const streamingEntityId = parentId && !threadTurn ? chatStreamingEntityId(parentId) : undefined;
   const dayStarts = findDayBoundaryIds(visible);
   const newBoundaryId = findNewMessageIds(visible, newSinceAt, me ?? undefined)[0];
@@ -308,7 +308,7 @@ export default function ChatScreen() {
 
   const session = chat.session;
   const turnFor = (message: ChatMessage): TurnChangesTarget | undefined => {
-    const checkpoint = session && !simpleView ? turnCheckpoint(message) : null;
+    const checkpoint = session && !hideGitDetails ? turnCheckpoint(message) : null;
     return checkpoint && session
       ? { checkpoint, messageId: message._id, sessionId: session.id, repoId: chat.repoId, target, sandboxRunning: chat.sandboxActive }
       : undefined;
@@ -317,7 +317,7 @@ export default function ChatScreen() {
     const turn = turnFor(message);
     return turn ? <TurnChangesChip turn={turn} /> : null;
   };
-  const openWebChat = () => void Linking.openURL(webUrl(chat.webPath));
+  const openWebChat = () => void openExternalUrl(webUrl(chat.webPath));
   const retryFor = (messageId: string) => {
     const prompt = precedingUserTurns.get(messageId);
     if (!canReply || !prompt) return undefined;
@@ -555,7 +555,7 @@ export default function ChatScreen() {
             chat={chat}
             me={me}
             working={working}
-            simpleView={simpleView}
+            simpleSandboxControls={simpleSandboxControls}
             pending={pending}
             questions={questions}
             savedQuestion={savedQuestion}
@@ -567,6 +567,15 @@ export default function ChatScreen() {
               <>
                 <GoalBanner chatId={chat.session?.chatId ?? chat.task?.sessionChatId ?? chat.project?.sessionChatId} target={chat.target} />
                 <RoutedThreadsBanner sessionId={chat.session?.id ?? chat.task?.sessionId ?? chat.project?.sessionId} />
+                {chat.session ? (
+                  <SettledPrBar
+                    archived={chat.session.archived}
+                    prState={sessionRow?.prState}
+                    onMarkDone={() => {
+                      if (chat.session) void sessionActions.markDone(chat.session.id);
+                    }}
+                  />
+                ) : null}
                 {chat.session && canReply ? (
                   <PublishRecoveryBanner sessionId={chat.session.id} newest={newestMessage} isSandboxActive={chat.sandboxActive} />
                 ) : null}
@@ -601,7 +610,7 @@ function ChatDock({
   chat,
   me,
   working,
-  simpleView,
+  simpleSandboxControls,
   pending,
   questions,
   savedQuestion,
@@ -618,7 +627,7 @@ function ChatDock({
   chat: Chat;
   me: Id<"users">;
   working: boolean;
-  simpleView: boolean;
+  simpleSandboxControls: boolean;
   pending: PendingQuestion | null | undefined;
   questions: ParsedQuestion[] | null;
   savedQuestion: { raw: string; questions: ParsedQuestion[] } | null;
@@ -635,6 +644,9 @@ function ChatDock({
   const insets = useSafeAreaInsets();
   const send = useMutation(api.chats.send);
   const answer = useMutation(api.pendingQuestions.answer);
+  const pinned = useQuery(api.pendingQuestions.getPinned, chat.parentId ? { entityId: chat.parentId } : "skip");
+  const closePinned = useMutation(api.pendingQuestions.closePinned);
+  const pinnedQuestions = pinned ? parsePendingQuestion(pinned.payload) : null;
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const attachments = useAttachments();
   const draft = useDraftSync(
@@ -755,6 +767,24 @@ function ChatDock({
         />
       ) : null}
       {panels}
+      {pinned && pinnedQuestions ? (
+        <View className="px-3 pb-2">
+          <ChoiceQuestion
+            key={pinned.askedAt}
+            questions={pinnedQuestions}
+            buttonWeight="semibold"
+            onSubmit={async (answers) => {
+              if (!chat.parentId) return;
+              try {
+                await send({ target: chat.target, message: formatQuestionAnswers(pinnedQuestions, answers), attachmentStorageIds: [] });
+                await closePinned({ entityId: chat.parentId, askedAt: pinned.askedAt });
+              } catch {
+                toast.error("Couldn't send your answer");
+              }
+            }}
+          />
+        </View>
+      ) : null}
       <View className="pl-3">
         <TypingBubble typers={typing.typingUsers} />
       </View>
@@ -802,7 +832,7 @@ function ChatDock({
             composer={composer}
             attachments={attachments}
             leading={
-              chat.sandboxBranch && !simpleView ? (
+              chat.sandboxBranch && !simpleSandboxControls ? (
                 <SandboxBranchChip branch={chat.sandboxBranch} intendedBranch={chat.intendedBranch} />
               ) : undefined
             }

@@ -5,6 +5,7 @@ import schema from "../convex/schema";
 import * as StallWatchdog from "../convex/_chat/stallWatchdog";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 const TIMEOUT_MS = 30_000;
@@ -49,8 +50,7 @@ test(
         name: "reconcile-test",
         installationId: 1,
       });
-      const sessionId = await ctx.db.insert("sessions", {
-        owner: { kind: "standalone" },
+      const sessionId = await insertStandaloneSession(ctx.db, {
         repoId,
         userId,
         title: "Reconcile",

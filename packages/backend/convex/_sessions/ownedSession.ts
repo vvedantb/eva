@@ -29,7 +29,6 @@ import { insertSessionRepos } from "./repos";
 import {
   archiveSession,
   isSessionArchived,
-  ownerDisabledAutoArchive,
   unarchiveSession,
 } from "./archive";
 import {
@@ -99,6 +98,18 @@ export async function ensureWorkSession(
     session,
     mainChat: await ensureMainChat(ctx, session, await settings()),
   };
+}
+
+/**
+ * Gives a new quick task its session at once, so it has a session number and
+ * page (`/sessions/N`) before it first runs.
+ */
+export async function ensureNewTaskSession(
+  ctx: MutationCtx,
+  taskId: Id<"agentTasks">,
+): Promise<void> {
+  const task = await ctx.db.get(taskId);
+  if (task) await ensureWorkSession(ctx, { kind: "task", task });
 }
 
 /**
@@ -495,7 +506,7 @@ export async function retireOwnedSession(
  * chat are bound to the old repo) retires and stops belonging to the task
  * (soft delete), so the next use creates a fresh session in the new repo.
  * The one place a task move touches its session; called by every move
- * mutation.
+ * mutation. A developer session's record cannot move: its session is the work.
  */
 export async function detachOwnedSession(
   ctx: MutationCtx,
@@ -504,6 +515,9 @@ export async function detachOwnedSession(
   const owner: OwnedSessionOwner = { kind: "task", taskId };
   const session = await findOwnedSession(ctx.db, owner);
   if (!session) return;
+  if (session.owner.kind === "standalone") {
+    throw new Error("A session cannot move to another app.");
+  }
   await retireOwnedSession(ctx, owner);
   await ctx.db.patch(session._id, { deletedAt: Date.now() });
 }
@@ -543,8 +557,7 @@ async function syncOwnedSessionWithTerminal(
 /**
  * Task status change → its session (`syncOwnedSessionWithTerminal`). Done or
  * Cancelled stops the sandbox and starts the 48h delete grace; the task's
- * status and place on the board stay. An owner who turned off automatic
- * archiving keeps the sandbox, as for a session whose PRs all closed.
+ * status and place on the board stay.
  */
 export async function syncOwnedSessionWithTaskStatus(
   ctx: MutationCtx,
@@ -553,13 +566,12 @@ export async function syncOwnedSessionWithTaskStatus(
   next: Doc<"agentTasks">["status"],
 ): Promise<void> {
   const owner: OwnedSessionOwner = { kind: "task", taskId: task._id };
-  const wasTerminal = isTerminalTaskStatus(previous);
-  const isTerminal = isTerminalTaskStatus(next);
-  if (isTerminal && !wasTerminal) {
-    const session = await findOwnedSession(ctx.db, owner);
-    if (session && (await ownerDisabledAutoArchive(ctx.db, session))) return;
-  }
-  await syncOwnedSessionWithTerminal(ctx, owner, wasTerminal, isTerminal);
+  await syncOwnedSessionWithTerminal(
+    ctx,
+    owner,
+    isTerminalTaskStatus(previous),
+    isTerminalTaskStatus(next),
+  );
 }
 
 /**

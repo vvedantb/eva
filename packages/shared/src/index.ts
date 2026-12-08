@@ -185,8 +185,10 @@ export {
   sessionMenuActions,
   type SessionMenuAction,
 } from "./sessionMenu";
+export { DONE_LABELS, sessionDoneCopy, settledPrLabel } from "./sessionDone";
 export {
   PROJECT_MENU_LABELS,
+  projectCompletedCopy,
   projectCopyActions,
   projectMenuActions,
   type ProjectCopyAction,
@@ -198,14 +200,8 @@ export {
   draftsAfterRemove,
 } from "./draftVisibility";
 export {
-  ARCHIVE_LABEL,
-  ARCHIVE_LIST_MODES,
-  ARCHIVE_LIST_MODE_LABELS,
-  UNARCHIVE_LABEL,
   archiveCopy,
-  isArchiveListMode,
   type ArchivableKind,
-  type ArchiveListMode,
 } from "./archive";
 export {
   chatSourceKindLabel,
@@ -390,6 +386,7 @@ export {
   searchProjects,
   newProjectSubmitBlocker,
   projectFilterChips,
+  sameHiddenPhases,
   projectProgressSegments,
   projectTaskSections,
   toggleHiddenProjectPhase,
@@ -491,7 +488,6 @@ export {
 export {
   agentTranscriptTail,
   collectQuestionSteps,
-  getSessionReadOnlyMessage,
   isAgentTranscriptMessage,
   isSandboxLifecycleAlert,
   splitStepsAtQuestions,

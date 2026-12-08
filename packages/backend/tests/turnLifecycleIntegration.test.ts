@@ -28,6 +28,7 @@ import {
 } from "../callback-src/runtime/turnLease";
 import type { JsonObject } from "../callback-src/types";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 async function createSessionFixture() {
@@ -39,8 +40,7 @@ async function createSessionFixture() {
       name: "turn-lifecycle-test",
       installationId: 1,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Lifecycle test",

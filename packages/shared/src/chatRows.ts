@@ -1,4 +1,3 @@
-import type { PrState } from "./prState";
 import { isSandboxPausedAlert } from "./sandboxStopReason";
 
 const SANDBOX_LIFECYCLE_ALERTS = new Set(["Sandbox started", "Sandbox stopped", "Sandbox reconnected"]);
@@ -79,16 +78,4 @@ export function splitStepsAtQuestions<S extends QuestionStepLike>(steps: S[]): Q
   }
   chunks.push({ steps: run, question: null });
   return chunks;
-}
-
-/**
- * Banner copy for an archived session. A merged or closed PR names the reason
- * the session locked (reopening it on GitHub unlocks again); a live session
- * has none.
- */
-export function getSessionReadOnlyMessage(args: { isArchived: boolean; prState: PrState | undefined }): string | undefined {
-  if (!args.isArchived) return undefined;
-  if (args.prState === "merged") return "This PR has been merged, so this session is now read-only.";
-  if (args.prState === "closed") return "This PR has been closed, so this session is now read-only.";
-  return "This session is archived and read-only";
 }

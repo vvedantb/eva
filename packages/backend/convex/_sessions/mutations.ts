@@ -29,11 +29,7 @@ import { notifyChatMentions } from "../_mentions/notifyChatMentions";
 import { recordPersonChatPost } from "../chatReads";
 import { archiveSession, unarchiveSession } from "./archive";
 import { requestSessionSandboxStop } from "./sandbox";
-import {
-  closeLivePullRequests,
-  findPrimaryPullRequest,
-  reopenArchivedPullRequests,
-} from "../_pullRequests/store";
+import { findPrimaryPullRequest } from "../_pullRequests/store";
 import { composerTraitFields } from "../_shared/composerTraits";
 import { buildSessionBranchName } from "../_git/branchNames";
 import {
@@ -41,10 +37,16 @@ import {
   getRepoGroupForSession,
 } from "../repoGroups";
 import { insertSessionRepos } from "./repos";
+import { insertSessionTask, syncSessionTaskTitle } from "./sessionTask";
+import {
+  archiveQuickTask,
+  quickTaskOfSession,
+  renameQuickTask,
+  restoreQuickTask,
+} from "./quickTaskSession";
 import {
   assertStandaloneSession,
   ownedSessionOwnerValidator,
-  STANDALONE_SESSION_OWNER,
 } from "./owner";
 import { ensureOwnerChat } from "./ownedSession";
 import { loadOwnerEntityWithAccess, ownerChatRefValidator } from "./queries";
@@ -152,11 +154,18 @@ export async function createSession(
           args.providerAccountId,
           ctx.userId,
         );
+  const taskId = await insertSessionTask(ctx, {
+    title,
+    repoId: args.repoId,
+    createdBy: ctx.userId,
+    baseBranch,
+    status: "in_progress",
+  });
   const sessionId = await ctx.db.insert("sessions", {
     repoId: args.repoId,
     userId: ctx.userId,
     title,
-    owner: STANDALONE_SESSION_OWNER,
+    owner: { kind: "standalone", taskId },
     status: "starting",
     sandboxStartAttempt: 1,
     createdBy: ctx.userId,
@@ -176,6 +185,7 @@ export async function createSession(
   });
   const branchName = buildSessionBranchName(sessionId);
   await ctx.db.patch(sessionId, { branchName });
+  await ctx.db.patch(taskId, { branchName });
   const created = await ctx.db.get(sessionId);
   if (!created) throw new Error("Session was not created");
   const mainChat = await ensureMainChat(ctx, created, {
@@ -314,6 +324,11 @@ export const update = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
+    const quickTask = await quickTaskOfSession(ctx, session);
+    if (quickTask) {
+      if (args.title !== undefined) await renameQuickTask(ctx, quickTask, args.title);
+      return null;
+    }
     assertStandaloneSession(session, "be renamed");
     const updates: {
       title?: string;
@@ -322,6 +337,9 @@ export const update = authMutation({
     if (args.title !== undefined) updates.title = args.title;
     if (args.branchName !== undefined) updates.branchName = args.branchName;
     await ctx.db.patch(args.id, updates);
+    if (args.title !== undefined) {
+      await syncSessionTaskTitle(ctx, session, args.title);
+    }
 
     if (args.title !== undefined && args.title !== session.title) {
       const primaryPr = await findPrimaryPullRequest(ctx.db, {
@@ -341,53 +359,34 @@ export const update = authMutation({
 });
 
 /**
- * Archives a session: sandbox to cold storage, every open/draft PR it holds
- * closed (merged PRs are left alone), row flagged so the active list drops it.
- *
- * Split from the `archive` mutation so server-side callers that already hold
- * the doc and its access check — `resetOrchestratorSession` retiring the old
- * master — retire it through exactly this path instead of a second copy.
+ * Marks a standalone session done: the sandbox stops and goes to cold
+ * storage, and the 48h delete grace starts. Its PRs stay as they are, so an
+ * open PR can still merge. The task record becomes Done, or Cancelled when
+ * the session has no PR or its PR closed (`finishedSessionTaskStatus`). A
+ * quick task's session finishes its task instead.
  */
-export async function archiveSessionDoc(
-  ctx: MutationCtx,
-  session: Doc<"sessions">,
-): Promise<void> {
-  if (session.sandboxId) {
-    await ctx.scheduler.runAfter(0, internal.sandbox.archiveSandbox, {
-      sandboxId: session.sandboxId,
-      repoId: session.repoId,
-    });
-  }
-
-  await closeLivePullRequests(ctx, { kind: "session", sessionId: session._id });
-  await ctx.db.patch(session._id, { status: "closed" });
-  await archiveSession(ctx, session);
-}
-
-/**
- * The user-facing archive (`chats.archive`): stops the
- * sandbox when one is up, then `archiveSessionDoc`. The caller has already
- * checked access and that the session is standalone.
- */
-export async function stopAndArchiveSession(
-  ctx: MutationCtx,
-  session: Doc<"sessions">,
-): Promise<void> {
-  if (session.sandboxId) await requestSessionSandboxStop(ctx, session._id);
-  const fresh = await ctx.db.get(session._id);
-  if (fresh) await archiveSessionDoc(ctx, fresh);
-}
-
-/** Archives a session so it no longer appears in the active list.
- * Also archives the sandbox (moves to cold storage for cost savings).
- * Closes every open/draft GitHub PR it holds; merged PRs are left alone. */
-export const archive = authMutation({
+export const markDone = authMutation({
   args: { id: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
-    assertStandaloneSession(session, "be archived on its own");
-    await archiveSessionDoc(ctx, session);
+    const quickTask = await quickTaskOfSession(ctx, session);
+    if (quickTask) {
+      await archiveQuickTask(ctx, quickTask);
+      return null;
+    }
+    assertStandaloneSession(session, "be marked done on its own");
+    if (session.sandboxId) await requestSessionSandboxStop(ctx, session._id);
+    const fresh = await ctx.db.get(session._id);
+    if (!fresh) return null;
+    if (fresh.sandboxId) {
+      await ctx.scheduler.runAfter(0, internal.sandbox.archiveSandbox, {
+        sandboxId: fresh.sandboxId,
+        repoId: fresh.repoId,
+      });
+    }
+    await ctx.db.patch(fresh._id, { status: "closed" });
+    await archiveSession(ctx, fresh);
     return null;
   },
 });
@@ -417,19 +416,22 @@ export const ensureOwned = authMutation({
   },
 });
 
-/** Unarchives a session, restoring it to the active list.
- * Reopens a PR Eva closed on archive, as draft or ready to match that state. */
-export const unarchive = authMutation({
+/**
+ * Reopens a done session (the Undo on Mark done, or Reopen in its menu): it
+ * is live again and its task record goes back to In progress or Code review.
+ * A message to a done session reopens it too (`openSessionChatTurn`).
+ */
+export const reopen = authMutation({
   args: { id: v.id("sessions") },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
-    assertStandaloneSession(session, "be unarchived on its own");
-
-    await reopenArchivedPullRequests(ctx, {
-      kind: "session",
-      sessionId: args.id,
-    });
+    const quickTask = await quickTaskOfSession(ctx, session);
+    if (quickTask) {
+      await restoreQuickTask(ctx, quickTask);
+      return null;
+    }
+    assertStandaloneSession(session, "be reopened on its own");
     await unarchiveSession(ctx, args.id, { touch: false });
     return null;
   },

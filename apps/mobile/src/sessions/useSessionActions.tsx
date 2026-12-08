@@ -1,9 +1,17 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id } from "@eva/backend";
-import { sessionForkBlockedReason, sessionMenuActions, type PrState, type SessionMenuAction } from "@eva/shared";
+import {
+  DONE_LABELS,
+  sessionDoneCopy,
+  sessionForkBlockedReason,
+  sessionMenuActions,
+  type PrState,
+  type SessionMenuAction,
+} from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
-  IconArchive,
-  IconArchiveOff,
+  IconArrowBackUp,
+  IconCheck,
   IconClipboard,
   IconCloudUpload,
   IconEye,
@@ -37,7 +45,6 @@ import { useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { Fragment, useRef, useState, type ComponentType, type ComponentRef } from "react";
 import { Text, type TextInput } from "react-native";
-import { useSimpleView } from "@/chat/ComposerFooter";
 import { WEB_URL } from "@/config";
 import { prRowLabel, useOpenPr, useOwnerPullRequests, usePullRequestsSheet } from "@/reviews/PullRequestsSheet";
 import { useScheme } from "@/ui/theme";
@@ -57,10 +64,10 @@ export type SessionActionTarget = {
   isExecuting?: boolean;
 };
 
-/** The web `SessionMenuItems` label and icon of each action; Archive is its `text-warning` item. */
+/** The web `SessionMenuItems` label and icon of each action. */
 export const SESSION_ACTION_ITEMS: Record<
   SessionMenuAction,
-  { label: string; icon: ComponentType<IconProps>; warning?: boolean }
+  { label: string; icon: ComponentType<IconProps> }
 > = {
   rename: { label: "Rename", icon: IconPencil },
   regenerateTitle: { label: "Regenerate title", icon: IconSparkles },
@@ -73,38 +80,38 @@ export const SESSION_ACTION_ITEMS: Record<
   commitPush: { label: "Commit & push", icon: IconCloudUpload },
   addToProject: { label: "Add to project", icon: IconFolderPlus },
   groupIntoProject: { label: "Group into project", icon: IconFolders },
-  unarchive: { label: "Unarchive", icon: IconArchiveOff },
-  archive: { label: "Archive", icon: IconArchive, warning: true },
+  reopen: { label: DONE_LABELS.reopen, icon: IconArrowBackUp },
+  markDone: { label: DONE_LABELS.markDone, icon: IconCheck },
 };
 
 /**
  * The web session menu on the phone: `openSheet` shows the row menu as a
  * bottom sheet (a long press stands in for the web right-click), `run` starts
- * one action, and `dialogs` holds the sheets and the web Rename and Archive
- * dialogs, so render it once. Writes are the web mutations; Archive is
- * `mobile.archiveSession`, the web stop-then-archive in one call.
+ * one action, and `dialogs` holds the sheets and the web Rename and Mark as
+ * Done dialogs, so render it once. Writes are the web mutations; `markDone`
+ * is also the chat's "PR merged" bar, which skips the confirm.
  */
 export function useSessionActions({
-  onArchived,
+  onMarkedDone,
   sessionId,
 }: {
-  onArchived?: () => void;
+  onMarkedDone?: () => void;
   sessionId?: Id<"sessions">;
 } = {}) {
   const updateSession = useMutation(api.sessions.update);
-  const archiveSession = useMutation(api.chats.archive);
-  const unarchiveSession = useMutation(api.sessions.unarchive);
+  const markSessionDone = useMutation(api.sessions.markDone);
+  const reopenSession = useMutation(api.sessions.reopen);
   const regenerateTitle = useAction(api.textGen.regenerateSessionTitle);
   const forkSession = useAction(api.sandbox.forkSession);
   const convex = useConvex();
   const router = useRouter();
-  const simpleView = useSimpleView();
+  const hideGitDetails = useSimpleViewPart("gitDetails");
   const scheme = useScheme();
   const [sheetTarget, setSheetTarget] = useState<SessionActionTarget | null>(null);
   const [renameTarget, setRenameTarget] = useState<SessionActionTarget | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [isRenaming, setIsRenaming] = useState(false);
-  const [archiveTarget, setArchiveTarget] = useState<SessionActionTarget | null>(null);
+  const [markDoneTarget, setMarkDoneTarget] = useState<SessionActionTarget | null>(null);
   const [reviewTarget, setReviewTarget] = useState<SessionActionTarget | null>(null);
   const [projectTarget, setProjectTarget] = useState<SessionActionTarget | null>(null);
   const addToProject = useMutation(api.sessions.addToProject);
@@ -124,18 +131,19 @@ export function useSessionActions({
   const renameInput = useRef<ComponentRef<typeof TextInput>>(null);
 
   const itemFor = (action: SessionMenuAction) => {
-    if (action === "commitPush" && simpleView) return { ...SESSION_ACTION_ITEMS.commitPush, label: "Save to GitHub" };
+    if (action === "commitPush" && hideGitDetails) return { ...SESSION_ACTION_ITEMS.commitPush, label: "Save to GitHub" };
     if (action === "openPr") return { ...SESSION_ACTION_ITEMS.openPr, label: prRowLabel(ownerPrs, SESSION_ACTION_ITEMS.openPr.label) };
     return SESSION_ACTION_ITEMS[action];
   };
 
   const actionsFor = (target: SessionActionTarget) =>
-    sessionMenuActions({ ...target, prUrl: target.prUrl ?? prsOf(target)[0]?.prUrl, simpleView });
+    sessionMenuActions({ ...target, prUrl: target.prUrl ?? prsOf(target)[0]?.prUrl, hideGit: hideGitDetails });
 
-  const unarchive = (sessionId: Id<"sessions">) => {
-    unarchiveSession({ id: sessionId }).then(
-      () => toast.success("Session restored", { id: "session-unarchive" }),
-      () => toast.error("Couldn't restore session", { id: "session-unarchive" }),
+  const reopen = (sessionId: Id<"sessions">) => {
+    const copy = sessionDoneCopy(false);
+    reopenSession({ id: sessionId }).then(
+      () => toast.success(copy.success, { id: "session-reopen" }),
+      () => toast.error(copy.failure, { id: "session-reopen" }),
     );
   };
 
@@ -193,7 +201,7 @@ export function useSessionActions({
         return;
       case "commitPush":
         commitAndPush({ target: { kind: "session", sessionId: target.sessionId } }).then(
-          () => toast.success(simpleView ? "Saved to GitHub" : "Pushed to GitHub", { id: "session-commit-push" }),
+          () => toast.success(hideGitDetails ? "Saved to GitHub" : "Pushed to GitHub", { id: "session-commit-push" }),
           () => toast.error("Couldn't push the branch", { id: "session-commit-push" }),
         );
         return;
@@ -204,11 +212,11 @@ export function useSessionActions({
         setPicked(new Set());
         setGroupTarget(target);
         return;
-      case "unarchive":
-        unarchive(target.sessionId);
+      case "reopen":
+        reopen(target.sessionId);
         return;
-      case "archive":
-        setArchiveTarget(target);
+      case "markDone":
+        setMarkDoneTarget(target);
         return;
     }
   };
@@ -228,19 +236,19 @@ export function useSessionActions({
     setIsRenaming(false);
   };
 
-  const archive = async (target: SessionActionTarget) => {
+  const markDone = async (sessionId: Id<"sessions">) => {
+    const copy = sessionDoneCopy(true);
     try {
-      await archiveSession({ sessionId: target.sessionId });
+      await markSessionDone({ id: sessionId });
     } catch {
-      toast.error("Couldn't archive session", { id: "session-archive" });
+      toast.error(copy.failure, { id: "session-mark-done" });
       return;
     }
-    toast.success("Session archived", {
-      id: "session-archive",
-      description: "The sandbox was stopped and any open PR closed.",
-      action: { label: "Undo", onPress: () => unarchive(target.sessionId) },
+    toast.success(copy.success, {
+      id: "session-mark-done",
+      action: { label: "Undo", onPress: () => reopen(sessionId) },
     });
-    onArchived?.();
+    onMarkedDone?.();
   };
 
   const dialogs = (
@@ -264,7 +272,6 @@ export function useSessionActions({
                       key={action}
                       icon={item.icon}
                       title={item.label}
-                      warning={item.warning}
                       onPress={() => {
                         setSheetTarget(null);
                         run(action, sheetTarget);
@@ -402,27 +409,26 @@ export function useSessionActions({
         }}
       />
       <ConfirmDialog
-        open={archiveTarget !== null}
+        open={markDoneTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setArchiveTarget(null);
+          if (!open) setMarkDoneTarget(null);
         }}
-        title="Archive Session"
+        title={DONE_LABELS.markDone}
         description={
           <>
-            This will stop the sandbox and remove{" "}
+            This stops the sandbox for{" "}
             <Text
               className="font-instrument-sans-medium"
               style={{ fontWeight: "500", color: EVA_THEME[scheme].foreground }}
             >
-              {archiveTarget?.title}
-            </Text>{" "}
-            from the active list. An open or draft PR will be closed, and reopened if you unarchive.
+              {markDoneTarget?.title}
+            </Text>
+            . Open pull requests stay open. A new message reopens it.
           </>
         }
-        confirmLabel="Archive"
-        variant="destructive"
+        confirmLabel={DONE_LABELS.markDone}
         onConfirm={() => {
-          if (archiveTarget) void archive(archiveTarget);
+          if (markDoneTarget) void markDone(markDoneTarget.sessionId);
         }}
       />
     </>
@@ -433,6 +439,7 @@ export function useSessionActions({
     actionsFor,
     itemFor,
     run,
+    markDone,
     dialogs,
   };
 }

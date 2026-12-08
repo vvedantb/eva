@@ -50,7 +50,7 @@ export interface SessionsSidebarSettings {
   sessionSortOrder: SessionSortOrder;
   sessionPreviewCount: number;
   layout: SessionLayout;
-  onlyMine: boolean;
+  showAll: boolean;
   grouping: SessionListGrouping;
 }
 
@@ -59,7 +59,7 @@ export const DEFAULT_SESSIONS_SIDEBAR_SETTINGS: SessionsSidebarSettings = {
   sessionSortOrder: "updated_at",
   sessionPreviewCount: DEFAULT_SESSION_PREVIEW_COUNT,
   layout: "list",
-  onlyMine: false,
+  showAll: false,
   grouping: "app",
 };
 
@@ -110,7 +110,7 @@ export function parseSessionsSidebarSettings(
       typeof raw.layout === "string" && isSessionLayout(raw.layout)
         ? raw.layout
         : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.layout,
-    onlyMine: raw.onlyMine === true,
+    showAll: raw.showAll === true,
     grouping:
       typeof raw.grouping === "string" && isSessionListGrouping(raw.grouping)
         ? raw.grouping

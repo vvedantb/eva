@@ -6,6 +6,7 @@ import type { GenericActionCtx } from "convex/server";
 import { action, internalAction } from "../_generated/server";
 import type { DataModel, Id } from "../_generated/dataModel";
 import type { SandboxHandle } from "../_sandbox/provider";
+import { desktopStreamerValidator } from "../_sandbox/desktopStreamer";
 import { internal } from "../_generated/api";
 import {
   execHandle,
@@ -150,7 +151,7 @@ export const toggleDesktopServer = action({
     repoId: v.id("githubRepos"),
     action: v.union(v.literal("start"), v.literal("stop")),
   },
-  returns: v.null(),
+  returns: v.union(desktopStreamerValidator, v.null()),
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
@@ -167,11 +168,9 @@ export const toggleDesktopServer = action({
     }
 
     if (args.action === "start") {
-      await handle.desktop.start();
-    } else {
-      await handle.desktop.stop();
+      return await handle.desktop.start();
     }
-
+    await handle.desktop.stop();
     return null;
   },
 });

@@ -283,7 +283,7 @@ Only tasks in "todo" can be scheduled, and not while a run is queued or running.
   tools.push(
     defineTool({
       name: "archive_task",
-      description: `Archive a task: it leaves the lists, its sandbox stops and its scheduled run is cancelled. Its page still opens, and unarchive_task brings it back. In a project coordinator chat, name the task by taskNumber; only this project's tasks that have not started.`,
+      description: `Archive a task: it leaves the lists, its sandbox stops and its scheduled run is cancelled. Its page still opens, and unarchive_task brings it back. In a project coordinator chat, name the task by taskNumber; only this project's idle tasks: nothing running or queued, and no draft or open PR. The error names the reason.`,
       mutating: true,
       input: projectTaskInput,
       handler: async (ref) => {

@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useEffect } from "react";
 import { useQueryState } from "nuqs";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
@@ -32,7 +33,6 @@ import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
 import { useSandboxChatTranscript } from "@/lib/components/chat/sandboxChatBinding";
 import { useSeedChatDraft } from "@/lib/components/chat/useSeedChatDraft";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { getLatestVariations } from "./_utils/designVariations";
 import { previewPortOptions } from "./_utils";
 import { designVariationPrompt } from "./_utils/composerPrompts";
@@ -47,7 +47,6 @@ interface SandboxPanelProps {
   owner: SandboxOwner;
   panes: SandboxPanesApi;
   terminalPanel: TerminalPanelApi;
-  isArchived: boolean;
   activeTab: string;
   onTabChange: (tab: string) => void;
   onStartSandbox?: () => void;
@@ -67,7 +66,6 @@ export function SandboxPanel({
   owner,
   panes,
   terminalPanel,
-  isArchived,
   activeTab,
   onTabChange,
   onStartSandbox,
@@ -77,7 +75,7 @@ export function SandboxPanel({
   onToggle,
   miniPlayer,
 }: SandboxPanelProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const sessionId = session._id;
   const { sandboxId, repoId, planContent } = session;
   const binding = useSessionChatBinding({ session, chat, isRouteActive });
@@ -180,7 +178,7 @@ export function SandboxPanel({
           showFilesTab
           showAgentsTab={hasAgents}
           hasRunningAgents={hasRunningAgents}
-          customTabs={simpleView ? undefined : customTabs}
+          customTabs={simpleSandboxTabs ? undefined : customTabs}
           agentBrowsingAt={rail.agentBrowsingAt}
           hotkeysEnabled={isRouteActive}
           fileList={fileList}
@@ -200,7 +198,7 @@ export function SandboxPanel({
                 planMarkdown={planContent}
                 implemented={planImplemented}
                 onImplement={
-                  isArchived || planImplemented
+                  planImplemented
                     ? undefined
                     : () => {
                         if (capturedPlan) {
@@ -211,7 +209,7 @@ export function SandboxPanel({
                       }
                 }
                 onImplementInNewSession={
-                  isArchived || planImplemented
+                  planImplemented
                     ? undefined
                     : () =>
                         void implementInNewSession(
@@ -219,12 +217,11 @@ export function SandboxPanel({
                           capturedPlan ?? undefined,
                         )
                 }
-                onSave={isArchived ? undefined : savePlan}
-                onSaveAsDocument={isArchived ? undefined : saveAsDocument}
+                onSave={savePlan}
+                onSaveAsDocument={saveAsDocument}
                 saveAsDocumentLabel={saveAsDocumentLabel}
                 isSaving={isSaving}
                 isSavingDoc={isSavingDoc}
-                isArchived={isArchived}
               />
             </div>
           ) : (
@@ -247,7 +244,6 @@ export function SandboxPanel({
           <DesignVariationsPanel
             previewUrl={previewUrl}
             sandboxRunning={isActive}
-            isArchived={isArchived}
             isExecuting={isDesignExecuting}
             latestVariations={latestVariations}
             isSandboxStarting={isSandboxStarting === true}
@@ -275,7 +271,7 @@ export function SandboxPanel({
           agents={{
             entity: binding.entity,
             list: agents,
-            isReadOnly: isArchived,
+            isReadOnly: false,
           }}
         />
         <ReviewChatTargetProvider value={rail.reviewTarget}>
@@ -285,7 +281,7 @@ export function SandboxPanel({
             panes={panes}
             cacheKey={String(sessionId)}
             prUrl={session.prUrl}
-            customTabs={simpleView ? undefined : customTabs}
+            customTabs={simpleSandboxTabs ? undefined : customTabs}
             onStartSandbox={onStartSandbox}
             isSandboxStarting={isSandboxStarting}
             presenceEnabled={isRouteActive && !collapsed}

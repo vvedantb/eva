@@ -2,8 +2,9 @@ import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
-import { sessionPrArchiveNotificationCopy } from "../convex/_sessions/prArchive";
+import { sessionPrSettledNotificationCopy } from "../convex/_sessions/prSettled";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 const PR_URL = "https://github.com/vvedantb/eva/pull/664";
@@ -22,8 +23,7 @@ async function fixture() {
       installationId: 1,
       connectedBy: ownerUserId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: ownerUserId,
       createdBy: ownerUserId,
@@ -63,35 +63,35 @@ async function listOwnerNotifications(
   );
 }
 
-describe("session PR archive inbox copy", () => {
+describe("session PR settled inbox copy", () => {
   test("names the session and PR for a merge", () => {
     expect(
-      sessionPrArchiveNotificationCopy({
+      sessionPrSettledNotificationCopy({
         sessionTitle: SESSION_TITLE,
         prs: [{ url: PR_URL, prNumber: 664, merged: true }],
       }),
     ).toEqual({
-      title: `PR #664 merged — "${SESSION_TITLE}" archived`,
-      message: `PR #664 was merged on GitHub (${PR_URL}). Your session was archived.`,
+      title: `PR #664 merged — "${SESSION_TITLE}"`,
+      message: `PR #664 was merged on GitHub (${PR_URL}). Mark the session done when you have finished with it.`,
     });
   });
 
   test("names the session and PR for a close without merge", () => {
     expect(
-      sessionPrArchiveNotificationCopy({
+      sessionPrSettledNotificationCopy({
         sessionTitle: SESSION_TITLE,
         prs: [{ url: PR_URL, prNumber: 664, merged: false }],
       }),
     ).toEqual({
-      title: `PR #664 closed — "${SESSION_TITLE}" archived`,
-      message: `PR #664 was closed on GitHub without merging (${PR_URL}). Your session was archived.`,
+      title: `PR #664 closed — "${SESSION_TITLE}"`,
+      message: `PR #664 was closed on GitHub without merging (${PR_URL}). Mark the session done when you have finished with it.`,
     });
   });
 
-  test("multi-repo session lists every PR that triggered the archive", () => {
+  test("multi-repo session lists every PR it holds", () => {
     const secondUrl = "https://github.com/vvedantb/eva-api/pull/12";
     expect(
-      sessionPrArchiveNotificationCopy({
+      sessionPrSettledNotificationCopy({
         sessionTitle: SESSION_TITLE,
         prs: [
           { url: PR_URL, prNumber: 664, merged: true },
@@ -99,18 +99,18 @@ describe("session PR archive inbox copy", () => {
         ],
       }),
     ).toEqual({
-      title: `PR #664, PR #12 merged — "${SESSION_TITLE}" archived`,
-      message: `Your session was archived because every pull request it opened is now closed: ${PR_URL}, ${secondUrl}.`,
+      title: `PR #664, PR #12 merged — "${SESSION_TITLE}"`,
+      message: `Every pull request this session opened is now merged or closed: ${PR_URL}, ${secondUrl}. Mark the session done when you have finished with it.`,
     });
   });
 });
 
-describe("inbox notification when a session auto-archives on PR close/merge", () => {
+describe("inbox notification when a session's PRs settle", () => {
   test(
-    "archiving on merge creates one inbox item for the owner",
+    "a merge creates one inbox item and keeps the session live",
     async () => {
       const { t, ownerUserId, sessionId } = await fixture();
-      const expected = sessionPrArchiveNotificationCopy({
+      const expected = sessionPrSettledNotificationCopy({
         sessionTitle: SESSION_TITLE,
         prs: [{ url: PR_URL, prNumber: 664, merged: true }],
       });
@@ -133,17 +133,17 @@ describe("inbox notification when a session auto-archives on PR close/merge", ()
       });
 
       const session = await t.run(async (ctx) => ctx.db.get(sessionId));
-      expect(session?.archive).toBeDefined();
+      expect(session?.archive).toBeUndefined();
       expect(session?.prState).toBe("merged");
     },
     TIMEOUT_MS,
   );
 
   test(
-    "archiving on close creates one inbox item for the owner",
+    "a close creates one inbox item for the owner",
     async () => {
       const { t, ownerUserId } = await fixture();
-      const expected = sessionPrArchiveNotificationCopy({
+      const expected = sessionPrSettledNotificationCopy({
         sessionTitle: SESSION_TITLE,
         prs: [{ url: PR_URL, prNumber: 664, merged: false }],
       });
@@ -338,37 +338,11 @@ describe("a session holding several pull requests", () => {
         merged: true,
       });
       session = await t.run(async (ctx) => ctx.db.get(sessionId));
-      expect(session?.archive).toBeDefined();
+      expect(session?.archive).toBeUndefined();
       expect(session?.prState).toBe("merged");
       const notifications = await listOwnerNotifications(t, ownerUserId);
       expect(notifications).toHaveLength(1);
       expect(notifications[0].title).toContain("PR #664, PR #700 merged");
-    },
-    TIMEOUT_MS,
-  );
-});
-
-describe("disableAutoArchive experimental flag", () => {
-  test(
-    "keeps the owner's session live when its last PR merges",
-    async () => {
-      const { t, ownerUserId, sessionId } = await fixture();
-      await t.run(async (ctx) =>
-        ctx.db.patch(ownerUserId, {
-          experimentalFlags: { disableAutoArchive: true },
-        }),
-      );
-
-      await t.mutation(internal.githubWebhook.handlePullRequestEvent, {
-        prUrl: PR_URL,
-        action: "closed",
-        merged: true,
-      });
-
-      const session = await t.run(async (ctx) => ctx.db.get(sessionId));
-      expect(session?.archive).toBeUndefined();
-      expect(session?.prState).toBe("merged");
-      expect(await listOwnerNotifications(t, ownerUserId)).toHaveLength(0);
     },
     TIMEOUT_MS,
   );

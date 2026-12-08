@@ -42,7 +42,7 @@ describe("quick tasks on sessions", () => {
     vi.useRealTimers();
   });
   test(
-    "a quick task owns exactly one session, hidden from the Sessions list",
+    "a quick task owns exactly one session, listed in the Sessions list once started",
     async () => {
       const f = await fixture();
       const first = await f.asUser.mutation(api.sessions.ensureOwned, {
@@ -68,10 +68,15 @@ describe("quick tasks on sessions", () => {
       expect(owned).toHaveLength(1);
       expect(owned[0]?.numId).toBeDefined();
 
+      const listedTodo = await f.asUser.query(api.sessions.list, {
+        repoId: f.repoId,
+      });
+      expect(listedTodo.map((row) => row._id)).not.toContain(first.sessionId);
+      await f.t.run((ctx) => ctx.db.patch(f.taskId, { status: "in_progress" }));
       const listed = await f.asUser.query(api.sessions.list, {
         repoId: f.repoId,
       });
-      expect(listed.map((row) => row._id)).not.toContain(first.sessionId);
+      expect(listed.map((row) => row._id)).toContain(first.sessionId);
       expect(
         await f.asUser.query(api.sessions.countActive, { repoId: f.repoId }),
       ).toBe(0);
@@ -159,6 +164,26 @@ describe("quick tasks on sessions", () => {
           .collect(),
       );
       expect(queued.map((row) => row.content)).toEqual(["follow-up"]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "marking a quick task's session done finishes the task, keeps it on the Board and reopens it",
+    async () => {
+      const f = await fixture();
+      const { sessionId } = await f.asUser.mutation(api.sessions.ensureOwned, {
+        owner: { kind: "task", taskId: f.taskId },
+      });
+      await f.t.run((ctx) => ctx.db.patch(f.taskId, { status: "in_progress" }));
+
+      await f.asUser.mutation(api.sessions.markDone, { id: sessionId });
+      const finished = await f.t.run((ctx) => ctx.db.get(f.taskId));
+      expect(finished?.status).toBe("cancelled");
+      expect(finished?.archivedAt).toBeUndefined();
+
+      await f.asUser.mutation(api.sessions.reopen, { id: sessionId });
+      expect((await f.t.run((ctx) => ctx.db.get(f.taskId)))?.status).toBe("in_progress");
     },
     TIMEOUT_MS,
   );

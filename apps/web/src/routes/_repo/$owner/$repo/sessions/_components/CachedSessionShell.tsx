@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useDeferredValue, useEffect, useState } from "react";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -11,12 +12,12 @@ import { EntityNumIdGate } from "@/lib/components/EntityNumIdGate";
 import { useSessionByNumId } from "@/lib/useResolveByNumId";
 import { SessionDetailClient } from "../SessionDetailClient";
 import { useSessionRouteSandboxTab } from "../_utils/useSessionRouteSandboxTab";
+import { QuickTaskSessionView } from "./QuickTaskSessionView";
 import { workspaceRootPath } from "@eva/shared";
 import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandboxTabRedirect";
 import {
   useIsHiddenSandboxTab,
-  useSimpleView,
-} from "@/lib/hooks/useSimpleView";
+} from "@/lib/hooks/simpleViewHidden";
 
 interface CachedSessionShellProps {
   numId: string;
@@ -61,7 +62,7 @@ function CachedSessionShellInner({
 }: CachedSessionShellProps) {
   const navigate = useNavigate();
   const { basePath, repoId } = useRepo();
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const isHiddenTab = useIsHiddenSandboxTab();
   const session = useSessionByNumId(numId, repoId);
   const urlSandboxTab = useSessionRouteSandboxTab();
@@ -91,7 +92,7 @@ function CachedSessionShellInner({
   };
 
   const openDiffs = (repoRelativePath?: string) => {
-    if (simpleView) return;
+    if (simpleSandboxTabs) return;
     void navigate({
       to: "/$owner/$repo/sessions/$numId/review/diffs/$diffView",
       params: { ...sessionParams, diffView: "unified" },
@@ -132,31 +133,48 @@ function CachedSessionShellInner({
         entityLabel="session"
         backTo={`${basePath}/sessions`}
       >
-        {(sessionDoc) =>
-          sessionDoc.owner.kind === "standalone" ? (
-            <SessionDetailClient
-              sessionId={sessionDoc._id}
-              activeSandboxTab={sandboxTab}
-              onSandboxTabChange={onSandboxTabChange}
-              onOpenFile={openFile}
-              onViewDiff={simpleView ? undefined : openDiffs}
-              isRouteActive={isTreeActive}
-            />
-          ) : (
+        {(sessionDoc) => {
+          const redirect = (
             <OwnedSessionRedirect
               sessionId={sessionDoc._id}
               active={isActiveRoute}
             />
-          )
-        }
+          );
+          if (sessionDoc.owner.kind === "standalone") {
+            return (
+              <SessionDetailClient
+                sessionId={sessionDoc._id}
+                activeSandboxTab={sandboxTab}
+                onSandboxTabChange={onSandboxTabChange}
+                onOpenFile={openFile}
+                onViewDiff={simpleSandboxTabs ? undefined : openDiffs}
+                isRouteActive={isTreeActive}
+              />
+            );
+          }
+          if (
+            sessionDoc.owner.kind === "task" &&
+            sessionDoc.numId !== undefined
+          ) {
+            return (
+              <QuickTaskSessionView
+                taskId={sessionDoc.owner.taskId}
+                sessionNumId={sessionDoc.numId}
+                sandboxTab={sandboxTab}
+                projectFallback={redirect}
+              />
+            );
+          }
+          return redirect;
+        }}
       </EntityNumIdGate>
     </>
   );
 }
 
 /**
- * A session that belongs to a task or project (one added to a project, or an
- * old link to a task's session) opens where its work lives now.
+ * A session that belongs to a project (a project task's or the coordinator's)
+ * opens where its work lives now.
  */
 function OwnedSessionRedirect({
   sessionId,

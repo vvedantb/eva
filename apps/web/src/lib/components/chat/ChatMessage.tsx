@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   cn,
   CollapsibleUserMessageBody,
@@ -10,7 +11,6 @@ import {
 } from "@vvedantb/ui";
 import { memo, type ReactNode } from "react";
 import { AnimatePresence, m } from "motion/react";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { CHAT_MARKDOWN_COMPONENTS } from "@/lib/components/chat/ChatMarkdownLink";
 import {
   AgentSpawnCtaRow,
@@ -552,7 +552,7 @@ function AssistantTurn({
   belowContent,
   artifacts,
 }: AssistantTurnProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const turnErrorTitle = getTurnErrorTitle({
     errorType: message.errorType,
     turnModel,
@@ -588,7 +588,7 @@ function AssistantTurn({
         <div className="mt-1">
           <ScopeCheckChip
             check={message.scopeCheck}
-            {...(!simpleView && onViewDiff ? { onViewDiff } : {})}
+            {...(!simpleSandboxTabs && onViewDiff ? { onViewDiff } : {})}
           />
         </div>
       ) : null}
@@ -621,14 +621,14 @@ function AssistantTurnContent({
   turnErrorTitle: string | null;
   panelTabs: boolean;
 }) {
-  const simpleView = useSimpleView();
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
   const { isStreamingPlaceholder, questionSteps } = turnState;
   const streamingSteps = isStreamingPlaceholder
     ? (parseActivitySteps(streamingActivity) ?? [])
     : [];
   const streamingQuestionSteps = collectQuestionSteps(streamingSteps);
   const streamingTextIsInline =
-    !simpleView && streamingSteps.some((step) => step.type === "response");
+    !simpleChatActivity && streamingSteps.some((step) => step.type === "response");
 
   const mediaEntries = message.media ?? [];
 
@@ -664,7 +664,7 @@ function AssistantTurnContent({
             onOpenFile={onOpenFile}
           />
           {agentSpawnRow}
-          {simpleView ? (
+          {simpleChatActivity ? (
             <AssistantQuestionCards steps={streamingQuestionSteps} />
           ) : null}
           {streamingContent && !streamingTextIsInline ? (
@@ -693,7 +693,7 @@ function AssistantTurnContent({
             />
           )}
           {agentSpawnRow}
-          {bubble || simpleView ? (
+          {bubble || simpleChatActivity ? (
             <AssistantQuestionCards steps={questionSteps} />
           ) : null}
           <AssistantTurnOutcome
