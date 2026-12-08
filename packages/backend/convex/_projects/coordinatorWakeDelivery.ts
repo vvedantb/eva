@@ -85,20 +85,12 @@ export function coordinatorWakeMessage(lines: ReadonlyArray<string>): string {
   return [WAKE_HEADER, ...lines, WAKE_FOOTER].join("\n");
 }
 
-/** The update lines of an unedited wake message, or null for any other text. */
 function wakeMessageLines(content: string): string[] | null {
   const lines = content.split("\n");
   if (lines[0] !== WAKE_HEADER || lines.at(-1) !== WAKE_FOOTER) return null;
   return lines.slice(1, -1);
 }
 
-/**
- * Takes back the wake messages still waiting in the coordinator queue and
- * returns their lines, so the new wake carries them. Without this, a wake
- * queued before a Stop stays held (Stop holds older messages until Steer)
- * while newer wakes run past it, and it looks pending long after the
- * coordinator handled it. A wake the person edited stays as it is.
- */
 async function takeQueuedWakeLines(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,
