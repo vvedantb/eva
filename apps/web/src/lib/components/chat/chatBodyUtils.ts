@@ -16,11 +16,13 @@ export { buildPrecedingUserTurns } from "@eva/shared";
 export { findStreamingTargetMessage } from "@eva/shared";
 export { isChatTurnExecuting } from "@eva/shared";
 export {
+  BUBBLE_CHAT_NAME,
   findBubbleGroups,
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
   otherUserIdsInChat,
+  type BubbleChat,
 } from "@eva/shared";
 
 /**

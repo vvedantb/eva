@@ -20,6 +20,7 @@ import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/
 import {
   isProjectTaskTab,
   PROJECT_DEFAULT_SANDBOX_TAB,
+  PROJECT_TASK_OPEN_TAB,
   projectTaskTabList,
   type ProjectSandboxTab,
   type ProjectTaskTab,
@@ -63,6 +64,7 @@ export interface ProjectTaskTabs {
   numIds: number[];
   selected: number | null;
   open: (numId: number) => void;
+  openKeepingPanelTab: (numId: number) => void;
   select: (numId: number | null) => void;
   close: (numId: number) => void;
   showTab: (tab: ProjectTaskTab) => void;
@@ -72,9 +74,9 @@ export interface ProjectTaskTabs {
 /**
  * The project's chat tabs, in the URL: `?tasks=` (the open task tabs) and
  * `?task=` (the selected one; absent = Eva). The panel tab is the path
- * segment: a task tab opens on the coordinator's default tab, which the panel
- * reads as the task's default (`defaultProjectTaskTab`); Eva's tab returns
- * to the coordinator tab it left.
+ * segment: a task tab opens on `PROJECT_TASK_OPEN_TAB` (its Review, else its
+ * default tab), except from the panel's Tasks list, which keeps the panel tab
+ * (`openKeepingPanelTab`); Eva's tab returns to the coordinator tab it left.
  */
 export function useProjectTaskTabs({
   basePath,
@@ -102,12 +104,13 @@ export function useProjectTaskTabs({
     list: ReadonlyArray<number>,
     next: number | null,
     replace = false,
+    taskTab: ProjectSandboxTab = PROJECT_TASK_OPEN_TAB,
   ) => {
     if (!projectPathSegment) return;
     if (selected === null && !isProjectTaskTab(sandboxTab)) {
       setCoordinatorTab(sandboxTab);
     }
-    const tab = next === null ? coordinatorTab : PROJECT_DEFAULT_SANDBOX_TAB;
+    const tab = next === null ? coordinatorTab : taskTab;
     await navigate({
       to: toInternalRepoHref(
         `${basePath}/projects/${projectPathSegment}/sandbox/${tab}`,
@@ -124,6 +127,15 @@ export function useProjectTaskTabs({
   const open = (numId: number) => {
     void go(projectTaskTabList([...numIds, numId], numId), numId);
     onShowPanel();
+  };
+
+  const openKeepingPanelTab = (numId: number) => {
+    void go(
+      projectTaskTabList([...numIds, numId], numId),
+      numId,
+      false,
+      sandboxTab,
+    );
   };
 
   const select = (numId: number | null) => {
@@ -160,7 +172,16 @@ export function useProjectTaskTabs({
     onShowPanel();
   };
 
-  return { numIds, selected, open, select, close, showTab, askEva };
+  return {
+    numIds,
+    selected,
+    open,
+    openKeepingPanelTab,
+    select,
+    close,
+    showTab,
+    askEva,
+  };
 }
 
 /** One task tab: its row and whether the task works now. */

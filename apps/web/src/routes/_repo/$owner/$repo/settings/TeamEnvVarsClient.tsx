@@ -2,6 +2,7 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation, useAction } from "convex/react";
 import { patchLoadedQuery } from "@vvedantb/server";
 import { api } from "@eva/backend";
+import { ENV_VAR_SCOPE_DESCRIPTIONS } from "@eva/shared/envVars";
 import { Link } from "@tanstack/react-router";
 import { IconUsers } from "@tabler/icons-react";
 import { useRepo } from "@/lib/contexts/RepoContext";
@@ -80,7 +81,7 @@ export function TeamEnvVarsClient() {
       <EnvVarsTable
         vars={teamEnvVars}
         scope="team"
-        description="Team variables inherited by every codebase. Use known slots for shared agent credentials."
+        description={ENV_VAR_SCOPE_DESCRIPTIONS.team}
         onUpsert={async (key, value, sandboxExclude, seedOnly) => {
           if (!repo.teamId) return;
           await upsertTeamVar({

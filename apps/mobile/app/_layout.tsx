@@ -18,6 +18,7 @@ import { PasteInputProvider } from "@vvedantb/native-ui/paste-input";
 import { NativeUiProvider } from "@vvedantb/native-ui/theme";
 import { Toaster } from "@vvedantb/native-ui/toast";
 import { isMaintenanceError } from "@eva/shared";
+import { QueryCacheProvider } from "@eva/shared/queryCache";
 import { ConvexProvider } from "convex/react";
 import { useFonts } from "expo-font";
 import { type ErrorBoundaryProps, Stack, ThemeProvider } from "expo-router";
@@ -28,6 +29,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { CONVEX_URL, PUBLISHABLE_KEY } from "@/config";
 import { StableConvexClient } from "@/convex/StableConvexClient";
+import { AccentRepaint } from "@/settings/customTheme";
 import { restoreThemeMode } from "@/settings/themeMode";
 import {
   isClerkNativeApiEnabled,
@@ -45,6 +47,8 @@ installUnhandledRejectionLogging(globalThis, { onFatal: saveLastCrash });
 void loadLastCrash();
 
 void restoreThemeMode();
+
+const accentRepaintLayout = ({ children }: { children: ReactNode }) => <AccentRepaint>{children}</AccentRepaint>;
 
 const convex = new StableConvexClient(CONVEX_URL, { unsavedChangesWarning: false });
 
@@ -128,12 +132,13 @@ export default function RootLayout() {
             <PasteInputProvider>
             <GestureHandlerProvider>
               <AuthProviders loaded={false} publishableKey={PUBLISHABLE_KEY} tokenCache={tokenCache} convex={convex}>
+                <QueryCacheProvider>
                 <ThemeProvider value={navigationTheme(scheme)}>
                   <NativeUiProvider>
                     <MaintenanceGate>
                       <ClerkGate>
                         <WindowLayerHost>
-                          <Stack screenOptions={stackOptions} />
+                          <Stack screenOptions={stackOptions} screenLayout={accentRepaintLayout} />
                         </WindowLayerHost>
                       </ClerkGate>
                     </MaintenanceGate>
@@ -143,6 +148,7 @@ export default function RootLayout() {
                     <StatusBar style={scheme === "light" ? "dark" : "light"} />
                   </NativeUiProvider>
                 </ThemeProvider>
+                </QueryCacheProvider>
               </AuthProviders>
             </GestureHandlerProvider>
             </PasteInputProvider>

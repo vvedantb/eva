@@ -3,8 +3,8 @@ import {
   CommandShortcut,
   tokenTransition,
   staggerDelay,
-  MarqueeOnHover,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { m } from "motion/react";
 import type { ReactNode } from "react";
 import type { SpotlightIcon } from "@/lib/components/_components/spotlightGroups";

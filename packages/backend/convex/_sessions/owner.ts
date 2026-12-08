@@ -7,17 +7,24 @@ import { COORDINATOR_VCPUS } from "../_sandbox/provider";
 /**
  * Who a session belongs to. One field, `sessions.owner`, holds it:
  *
- *   standalone   a session the user opened; listed in the sessions sidebar
+ *   standalone   a session the user opened; listed in the sessions sidebar.
+ *                Its `taskId` is its task record (status, priority, labels),
+ *                so it shows on the Board; it keeps the session page
  *   task         the hidden session behind one task (`agentTasks`), a quick
  *                task or a project's child task
  *   project      the hidden session of a project's coordinator chat
  *
  * The id lives inside its kind, so "task session without a task" cannot be
- * written. The owner is set at insert and never changes: there is no
- * transition to guard.
+ * written. The owner is set at insert. It changes once at most: "Add to
+ * project" (`_sessions/addToProject.ts`) turns a standalone session into a
+ * project task's session. Readers compute from the current owner, never from
+ * a copy taken at insert.
  */
 export const sessionOwnerValidator = v.union(
-  v.object({ kind: v.literal("standalone") }),
+  v.object({
+    kind: v.literal("standalone"),
+    taskId: v.id("agentTasks"),
+  }),
   v.object({ kind: v.literal("task"), taskId: v.id("agentTasks") }),
   v.object({ kind: v.literal("project"), projectId: v.id("projects") }),
 );
@@ -34,8 +41,16 @@ export type OwnedSessionOwner = Exclude<SessionOwner, { kind: "standalone" }>;
 
 type OwnerFields = Pick<Doc<"sessions">, "owner">;
 
-/** The owner every new user-opened session is inserted with. */
-export const STANDALONE_SESSION_OWNER: SessionOwner = { kind: "standalone" };
+/**
+ * The task record of a session: a standalone session's own, or the task that
+ * owns it. Undefined for a project's session.
+ */
+export function sessionRecordTaskId(
+  session: OwnerFields,
+): Id<"agentTasks"> | undefined {
+  const owner = sessionOwner(session);
+  return owner.kind === "project" ? undefined : owner.taskId;
+}
 
 export function sessionOwner(session: OwnerFields): SessionOwner {
   return session.owner;

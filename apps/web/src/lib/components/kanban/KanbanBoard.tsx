@@ -7,6 +7,10 @@ import {
   pointerWithin,
 } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
+import {
+  quickTaskColumnSize,
+  quickTaskCountLabel,
+} from "@eva/shared/quickTaskColumns";
 import { m, AnimatePresence } from "motion/react";
 import { Virtuoso } from "react-virtuoso";
 import {
@@ -172,6 +176,7 @@ export function KanbanBoard<T extends BaseTask>({
         }
       >
         <div
+          data-kanban-scroller
           className={cn(
             "flex w-full min-w-0 items-stretch gap-2 pb-1 sm:gap-3",
             fillHeight &&
@@ -250,22 +255,27 @@ function VirtualKanbanColumn<T extends BaseTask>({
     `${scrollKey}/quick-tasks/kanban/${status}`,
   );
 
+  const [seen, setSeen] = useState(false);
   const itemIds = useMemo(() => items.map((item) => item._id), [items]);
+  const size = quickTaskColumnSize(count, items.length, lead.length);
 
   return (
     <KanbanColumn
       id={status}
       config={statusConfig[status]}
-      count={count.count + lead.length}
-      countLabel={
-        count.capped ? `${count.count + lead.length}+` : undefined
-      }
+      count={size.count}
+      countLabel={quickTaskCountLabel(size)}
       headerExtra={headerExtra}
-      scrollRef={scrollRef}
+      scrollRef={(node) => {
+        scrollRef(node);
+        return node && !seen
+          ? watchUntilNearView(node, () => setSeen(true))
+          : undefined;
+      }}
     >
       {lead}
       <SortableContext items={itemIds}>
-        {scrollParent && (
+        {scrollParent && seen && (
           <Virtuoso
             customScrollParent={scrollParent}
             totalCount={items.length}
@@ -290,4 +300,22 @@ function VirtualKanbanColumn<T extends BaseTask>({
       {footer}
     </KanbanColumn>
   );
+}
+
+const NEAR_VIEW_PX = 64;
+
+function watchUntilNearView(column: HTMLElement, onNear: () => void) {
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      onNear();
+    },
+    {
+      root: column.closest("[data-kanban-scroller]"),
+      rootMargin: `0px ${NEAR_VIEW_PX}px`,
+    },
+  );
+  observer.observe(column);
+  return () => observer.disconnect();
 }

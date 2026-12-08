@@ -16,6 +16,7 @@ import { resolveExperimentalFlags } from "./_auth/experimentalFlags";
 import type { ExperimentalFlagKey } from "./_auth/experimentalFlags";
 import type { Doc } from "./_generated/dataModel";
 import { resolveNotificationPrefs } from "@eva/shared/notificationRouting";
+import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
 
 /** Returns the Clerk ID for a given user, or null if the user doesn't exist. */
 export const getUserClerkId = internalQuery({
@@ -250,6 +251,25 @@ export const setExperimentalFlag = authMutation({
       experimentalFlags: {
         ...user.experimentalFlags,
         [key]: args.enabled,
+      },
+    });
+    return null;
+  },
+});
+
+/** The Simple view master toggle: sets every Simple view part at once. */
+export const setSimpleView = authMutation({
+  args: { enabled: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const user = await ctx.db.get(ctx.userId);
+    if (!user) {
+      throw new Error("User not found");
+    }
+    await ctx.db.patch(ctx.userId, {
+      experimentalFlags: {
+        ...user.experimentalFlags,
+        ...simpleViewFlagsPatch(args.enabled),
       },
     });
     return null;

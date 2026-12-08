@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { api, triggerHasEvent } from "@eva/backend";
 import type { Doc } from "@eva/backend";
 import { Button, Switch, toast, SettingsStack, SettingsToggleRow, SettingsSection } from "@vvedantb/ui";
-import { AutomationCronField } from "./AutomationCronField";
+import { LazyAutomationCronField } from "./LazyAutomationCronField";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { AutomationModelSection } from "./AutomationModelSection";
 import { AlertWebhookFields } from "./AlertWebhookFields";
@@ -51,7 +51,7 @@ export function SystemAutomationSettings({
   return (
     <SettingsStack>
       {trigger.kind === "cron" ? (
-        <AutomationCronField
+        <LazyAutomationCronField
           cronSchedule={automation.cronSchedule}
           onSave={(cronSchedule) => commit({ cronSchedule })}
         />

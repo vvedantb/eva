@@ -8,7 +8,9 @@ import type { QuickTask } from "../_utils";
 interface QuickTaskBreadcrumbProps {
   onBack: () => void;
   taskId: string;
-  tasks: QuickTask[];
+  tasks: ReadonlyArray<
+    Pick<QuickTask, "_id" | "numId" | "title" | "updatedAt">
+  >;
   taskNumId?: number;
 }
 
@@ -43,6 +45,7 @@ export function QuickTaskBreadcrumb({
 
   return (
     <RepoSectionBreadcrumb
+      size="sm"
       sectionLabel="Quick Tasks"
       onSectionClick={onBack}
       entityLabel={`#${taskNumId}`}

@@ -15,6 +15,12 @@ import { listProjectTasks } from "../_projects/scheduler";
 import { loadProjectTaskRows } from "../_projects/taskTable";
 import { projectTaskRowValidator } from "../_validators/projectTasks";
 import { upsertProjectSummary } from "../_projects/summary";
+import { taskRunPending as chatTurnOrQueuePending } from "../_agentTasks/settle";
+import { listOwnerPullRequests } from "../_pullRequests/store";
+import {
+  openChatEntityIdsFor,
+  taskIsExecuting,
+} from "../_chat/turnProjection";
 
 const callerOwnerValidator = v.union(
   v.object({ kind: v.literal("project"), projectId: v.string() }),
@@ -150,11 +156,10 @@ export const rowSourceScope = internalQuery({
   },
 });
 
-async function notStartedProjectTask(
+async function projectTask(
   db: DatabaseReader,
   projectId: string,
   taskId: string,
-  action: "change" | "archive",
 ): Promise<Doc<"agentTasks">> {
   const task = await db.get(
     normalizeIdOrThrow(db, "agentTasks", taskId, "Task"),
@@ -162,12 +167,47 @@ async function notStartedProjectTask(
   if (!task || isEntityArchived(task) || String(task.projectId) !== projectId) {
     throw new Error("That task is not part of this project.");
   }
+  return task;
+}
+
+async function notStartedProjectTask(
+  db: DatabaseReader,
+  projectId: string,
+  taskId: string,
+): Promise<Doc<"agentTasks">> {
+  const task = await projectTask(db, projectId, taskId);
   const started =
     (task.status !== "todo" && task.status !== "draft") ||
     (await taskRunPending(db, task));
   if (started) {
     throw new Error(
-      `That task has started. The coordinator can ${action} only tasks that have not started; message it with send_chat_message instead.`,
+      "That task has started. The coordinator can change only tasks that have not started; message it with send_chat_message instead.",
+    );
+  }
+  return task;
+}
+
+async function idleProjectTask(
+  db: DatabaseReader,
+  projectId: string,
+  taskId: string,
+): Promise<Doc<"agentTasks">> {
+  const task = await projectTask(db, projectId, taskId);
+  const running =
+    taskIsExecuting(task, await openChatEntityIdsFor(db, task._id)) ||
+    (await taskRunPending(db, task)) ||
+    (await chatTurnOrQueuePending(db, task._id));
+  if (running) {
+    throw new Error(
+      "That task is running or has a run or message waiting. Wait for it to finish, or stop it, then archive it.",
+    );
+  }
+  const openPr = (
+    await listOwnerPullRequests(db, { kind: "task", taskId: task._id })
+  ).find((pr) => pr.state === "draft" || pr.state === "open");
+  if (openPr) {
+    throw new Error(
+      `That task holds open PR #${openPr.prNumber}. Merge or close the PR first, then archive the task.`,
     );
   }
   return task;
@@ -189,7 +229,6 @@ export const editTaskAsCoordinator = internalMutation({
       ctx.db,
       args.projectId,
       args.taskId,
-      "change",
     );
     await assertTaskNotArchived(ctx.db, task);
     if (args.phaseLabel !== undefined) {
@@ -203,14 +242,15 @@ export const editTaskAsCoordinator = internalMutation({
 });
 
 /**
- * Throws unless the coordinator may archive this task of its project: only a
- * task that has not started (`notStartedProjectTask`).
+ * Throws unless the coordinator may archive this task of its project: only an
+ * idle task. Nothing runs, is scheduled or waits in its queue, and it holds no
+ * draft or open PR. Status does not block: a finished task stays "in_progress".
  */
 export const assertCoordinatorMayArchiveTask = internalQuery({
   args: { projectId: v.string(), taskId: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await notStartedProjectTask(ctx.db, args.projectId, args.taskId, "archive");
+    await idleProjectTask(ctx.db, args.projectId, args.taskId);
     return null;
   },
 });

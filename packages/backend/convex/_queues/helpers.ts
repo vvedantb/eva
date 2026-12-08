@@ -237,6 +237,8 @@ async function nextRunnableQueuedMessage(
   if (heldBefore === 0) return await queue.first();
   for await (const message of queue) {
     if (message.createdAt > heldBefore) return message;
+    const stopHoldOnly = askedAt === undefined || message.createdAt > askedAt;
+    if (message.shownAsSent === true && stopHoldOnly) return message;
   }
   return null;
 }
@@ -377,6 +379,44 @@ async function startNextQueuedChatMessage<
   }
 }
 
+/**
+ * The user bubble of a queued message: at dequeue, or at send for an instant
+ * send (`_chat/instantSend.ts`), which then marks the row `shownAsSent`.
+ */
+export async function insertQueuedUserMessage(
+  ctx: MutationCtx,
+  params: {
+    chatId: Id<"sessionChats">;
+    session: Doc<"sessions">;
+    next: Doc<"queuedMessages">;
+    model: NonNullable<Doc<"queuedMessages">["model"]>;
+    providerAccountId: Id<"userProviderAccounts"> | undefined;
+    now: number;
+  },
+): Promise<void> {
+  const { next, session, providerAccountId } = params;
+  await ctx.db.insert("messages", {
+    parentId: params.chatId,
+    role: "user",
+    content: next.displayContent ?? next.content,
+    timestamp: params.now,
+    userId: next.userId,
+    annotation: next.annotation,
+    attachmentStorageIds: next.attachmentStorageIds,
+    ...(await resolveMessageCredential(
+      ctx.db,
+      providerAccountId,
+      await sessionAccountHolder(ctx.db, session, providerAccountId),
+    )),
+    model: params.model,
+    reasoningLevel: next.reasoningLevel,
+    sentViaOrchestrator: next.sentViaOrchestrator,
+    systemSender: next.systemSender,
+    coordinatorLink: next.coordinatorLink,
+    taskRun: next.taskRun,
+  });
+}
+
 type SessionQueuePrepared = {
   repo: Doc<"githubRepos">;
   model: NonNullable<Doc<"queuedMessages">["model"]>;
@@ -457,24 +497,14 @@ const sessionChatQueueConfig: ChatQueueConfig<
     return { ok: true, data: { repo, model: next.model, providerAccountId } };
   },
   insertUserMessage: async (ctx, id, { session }, next, prepared, now) => {
-    if (next.replyTo !== undefined) return;
-    await ctx.db.insert("messages", {
-      parentId: id,
-      role: "user",
-      content: next.displayContent ?? next.content,
-      timestamp: now,
-      userId: next.userId,
-      annotation: next.annotation,
-      attachmentStorageIds: next.attachmentStorageIds,
-      ...(await resolveMessageCredential(
-        ctx.db,
-        prepared.providerAccountId,
-        await sessionAccountHolder(ctx.db, session, prepared.providerAccountId),
-      )),
+    if (next.replyTo !== undefined || next.shownAsSent === true) return;
+    await insertQueuedUserMessage(ctx, {
+      chatId: id,
+      session,
+      next,
       model: prepared.model,
-      reasoningLevel: next.reasoningLevel,
-      sentViaOrchestrator: next.sentViaOrchestrator,
-      taskRun: next.taskRun,
+      providerAccountId: prepared.providerAccountId,
+      now,
     });
   },
   startWorkflow: async (ctx, id, { session, chat }, next, prepared) => {

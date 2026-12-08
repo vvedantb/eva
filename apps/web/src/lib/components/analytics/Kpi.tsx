@@ -14,6 +14,7 @@ import {
   IconTrendingDown,
   IconMinus,
 } from "@tabler/icons-react";
+import { trendPercent } from "@eva/shared/statsRange";
 
 interface KpiProps {
   icon?: TablerIcon;
@@ -33,14 +34,8 @@ function TrendBadge({
   current: number;
   previous: number;
 }) {
-  if (previous === 0 && current === 0) return null;
-
-  const diff =
-    previous > 0
-      ? Math.round(((current - previous) / previous) * 100)
-      : current > 0
-        ? 100
-        : 0;
+  const diff = trendPercent(current, previous);
+  if (diff === null) return null;
 
   if (diff === 0) {
     return (

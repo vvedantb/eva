@@ -33,6 +33,11 @@ import { MultipleChoiceQuestion } from "@/lib/components/plan/MultipleChoiceQues
 import { ChatMessage } from "@/lib/components/plan/ChatMessage";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import {
+  currentDocInterviewQuestion,
+  docInterviewAnswers,
+  parseDocInterviewReply,
+} from "@eva/shared/docAuthoring";
+import {
   catchMutationError,
   mutationError,
   withMutationToast,
@@ -40,45 +45,7 @@ import {
 
 type Doc = NonNullable<FunctionReturnType<typeof api.docs.get>>;
 
-interface AnswerRecord {
-  question: string;
-  answer: string;
-}
-
-interface OptionItem {
-  label: string;
-  description: string;
-}
-
-interface ParsedQuestion {
-  question: string;
-  options: OptionItem[];
-}
-
-const isValidOption = (o: unknown): o is OptionItem =>
-  typeof o === "object" &&
-  o !== null &&
-  "label" in o &&
-  typeof o.label === "string" &&
-  "description" in o &&
-  typeof o.description === "string";
-
-const isParsedQuestion = (v: unknown): v is ParsedQuestion =>
-  typeof v === "object" &&
-  v !== null &&
-  "question" in v &&
-  typeof v.question === "string" &&
-  "options" in v &&
-  Array.isArray(v.options) &&
-  v.options.every(isValidOption);
-
-function parseJsonOrNull(content: string) {
-  try {
-    return JSON.parse(content);
-  } catch {
-    return null;
-  }
-}
+type AnswerRecord = { question: string; answer: string };
 
 interface DocInterviewDialogProps {
   doc: Doc;
@@ -117,21 +84,7 @@ export function DocInterviewDialog({
 
   const messages = doc.interviewHistory ?? [];
 
-  const answers: AnswerRecord[] = [];
-  for (let i = 0; i < messages.length - 1; i++) {
-    const msg = messages[i];
-    const nextMsg = messages[i + 1];
-    if (msg.role === "assistant" && nextMsg?.role === "user") {
-      try {
-        const parsed = JSON.parse(msg.content);
-        if (parsed.question) {
-          answers.push({ question: parsed.question, answer: nextMsg.content });
-        }
-      } catch {
-        continue;
-      }
-    }
-  }
+  const answers: AnswerRecord[] = docInterviewAnswers(messages);
 
   /* eslint-disable no-effect/no-event-handler, no-effect/no-adjust-state-on-prop-change --
      `messages` is a Convex live query: the interview workflow appending a row
@@ -141,29 +94,27 @@ export function DocInterviewDialog({
     const lastMessage = messages[messages.length - 1];
     if (lastMessage?.role === "assistant" && lastMessage.content) {
       setIsLoading(false);
-      const parsed = parseJsonOrNull(lastMessage.content);
-      if (parsed !== null) {
-        if (parsed.description && parsed.requirements) {
-          onOpenChange(false);
-        } else if (
-          parsed.ready === true &&
-          generateRequestedForRef.current !== messages.length
-        ) {
-          generateRequestedForRef.current = messages.length;
-          setIsLoading(true);
-          void catchMutationError(
-            startDocGenerate({
-              docId: doc._id,
-              docTitle: doc.title,
-              previousAnswers: answers,
-            }),
-            "Couldn't generate the document",
-            "doc-interview-generate",
-          ).catch(() => {
-            generateRequestedForRef.current = null;
-            setIsLoading(false);
-          });
-        }
+      const reply = parseDocInterviewReply(lastMessage.content);
+      if (reply.kind === "generated") {
+        onOpenChange(false);
+      } else if (
+        reply.kind === "ready" &&
+        generateRequestedForRef.current !== messages.length
+      ) {
+        generateRequestedForRef.current = messages.length;
+        setIsLoading(true);
+        void catchMutationError(
+          startDocGenerate({
+            docId: doc._id,
+            docTitle: doc.title,
+            previousAnswers: answers,
+          }),
+          "Couldn't generate the document",
+          "doc-interview-generate",
+        ).catch(() => {
+          generateRequestedForRef.current = null;
+          setIsLoading(false);
+        });
       }
     }
   }, [messages, onOpenChange, answers, doc._id, doc.title, startDocGenerate]);
@@ -204,17 +155,8 @@ export function DocInterviewDialog({
   /* eslint-enable no-effect/no-event-handler, no-effect/no-derived-state, no-effect/no-adjust-state-on-prop-change */
 
   const handleAnswer = async (answer: string) => {
-    const lastAssistantMsg = [...messages]
-      .reverse()
-      .find((m) => m.role === "assistant");
-    let currentQuestion = "";
-    if (lastAssistantMsg) {
-      try {
-        const parsed: unknown = JSON.parse(lastAssistantMsg.content);
-        if (isParsedQuestion(parsed)) currentQuestion = parsed.question;
-      } catch {
-      }
-    }
+    const currentQuestion =
+      currentDocInterviewQuestion(messages)?.question ?? "";
 
     setDictation("");
     if (isListening) toggleSpeech("");
@@ -244,20 +186,8 @@ export function DocInterviewDialog({
     setConfirmClear(false);
   };
 
-  const currentQuestion: ParsedQuestion | null = (() => {
-    if (isLoading || readOnly) return null;
-    const lastAssistantMsg = [...messages]
-      .reverse()
-      .find((m) => m.role === "assistant");
-    if (!lastAssistantMsg) return null;
-    try {
-      const parsed: unknown = JSON.parse(lastAssistantMsg.content);
-      if (isParsedQuestion(parsed)) return parsed;
-    } catch {
-      return null;
-    }
-    return null;
-  })();
+  const currentQuestion =
+    isLoading || readOnly ? null : currentDocInterviewQuestion(messages);
 
   const waitingForResponse =
     messages.length > 0 && messages[messages.length - 1]?.role === "user";
@@ -295,27 +225,23 @@ export function DocInterviewDialog({
                     />
                   );
                 } else {
-                  const parsed = parseJsonOrNull(message.content);
-                  if (parsed !== null && parsed.question) {
+                  const reply = parseDocInterviewReply(message.content);
+                  if (reply.kind === "question") {
                     body = (
                       <ChatMessage
                         role="assistant"
-                        content={parsed.question}
+                        content={reply.question.question}
                         logs={message.activityLog}
                       />
                     );
-                  } else if (
-                    parsed !== null &&
-                    parsed.description &&
-                    parsed.requirements
-                  ) {
+                  } else if (reply.kind === "generated") {
                     body = (
                       <ChatMessage
                         role="assistant"
                         content="Generated description, requirements, and user flows."
                       />
                     );
-                  } else if (parsed !== null && parsed.error) {
+                  } else if (reply.kind === "error") {
                     body = (
                       <ChatMessage
                         role="assistant"
@@ -326,7 +252,7 @@ export function DocInterviewDialog({
                     body = (
                       <ChatMessage
                         role="assistant"
-                        content={message.content}
+                        content={reply.kind === "text" ? reply.text : message.content}
                         logs={message.activityLog}
                       />
                     );

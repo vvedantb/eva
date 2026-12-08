@@ -1,10 +1,10 @@
 import { api } from "@eva/backend";
-import { chatStreamingEntityId } from "@eva/shared";
-import { convex } from "@/lib/convex";
 import {
+  chatStreamingEntityId,
   transcriptLiveArgs,
   transcriptTailArgs,
-} from "@/lib/hooks/useChatTranscript";
+} from "@eva/shared";
+import { convex } from "@/lib/convex";
 import { prefetchRepo, prewarm } from "@/lib/convexPrefetch";
 import { parseRouteNumId } from "@/lib/numId";
 

@@ -1,15 +1,15 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { ReactNode } from "react";
-import { SessionArtifactsPanel } from "@/lib/components/artifacts/SessionArtifactsPanel";
+import type { ProjectDocumentsContext } from "@/lib/components/docs/SessionDocumentsPanel";
 import {
-  SessionDocumentsPanel,
-  type ProjectDocumentsContext,
-} from "@/lib/components/docs/SessionDocumentsPanel";
+  LazySessionArtifactsPanel,
+  LazySessionDocumentsPanel,
+} from "./lazySandboxPanes";
 import type { ChatSourceArg } from "./chatSource";
 import type { ChatEntityRef } from "@/lib/components/chat/sandboxChatSurface";
 import {
   useIsHiddenSandboxTab,
-  useSimpleView,
-} from "@/lib/hooks/useSimpleView";
+} from "@/lib/hooks/simpleViewHidden";
 import { KeepAlivePane } from "./KeepAlivePane";
 import { SandboxAgentsPanel } from "./SandboxAgentsPanel";
 import type { SubagentView } from "./agentActivity";
@@ -37,15 +37,15 @@ export function SandboxRailPanes({
     isReadOnly: boolean;
   };
 }) {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const isHiddenTab = useIsHiddenSandboxTab();
   return (
     <>
       <KeepAlivePane active={activeTab === "artifacts"} className={STACK_PANE}>
-        <SessionArtifactsPanel source={artifactSource} />
+        <LazySessionArtifactsPanel source={artifactSource} />
       </KeepAlivePane>
       <KeepAlivePane active={activeTab === "documents"} className={STACK_PANE}>
-        <SessionDocumentsPanel
+        <LazySessionDocumentsPanel
           source={artifactSource}
           project={projectDocuments}
         />
@@ -59,7 +59,7 @@ export function SandboxRailPanes({
         </KeepAlivePane>
       ) : null}
       <KeepAlivePane
-        active={!simpleView && activeTab === "agents"}
+        active={!simpleSandboxTabs && activeTab === "agents"}
         className="h-full min-h-0"
       >
         <SandboxAgentsPanel

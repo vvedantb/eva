@@ -32,6 +32,7 @@ import {
 } from "@tabler/icons-react";
 import { PrRow } from "./PrRow";
 import { requestPrClose } from "./prCloseRequest";
+import { preloadPrCloseDialog } from "./PrCloseDialogHost";
 import { useClosePullRequest } from "./useClosePullRequest";
 import { useSetPrWatch } from "./useSetPrWatch";
 import { useStackNewSession } from "./useStackNewSession";
@@ -166,6 +167,8 @@ function PrActionItems({
           <Separator />
           <Item
             className="text-destructive"
+            onPointerEnter={preloadPrCloseDialog}
+            onFocus={preloadPrCloseDialog}
             onSelect={() =>
               requestConfirm(
                 () => requestPrClose(target),

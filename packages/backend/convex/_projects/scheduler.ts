@@ -1,3 +1,4 @@
+import { errorMessage } from "@vvedantb/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   MAX_COORDINATOR_RETRIES,
@@ -19,7 +20,7 @@ import {
   ownedSessionBusy,
   syncOwnedSessionWithTaskStatus,
 } from "../_sessions/ownedSession";
-import { requestCoordinatorWake } from "./coordinatorWake";
+import { batchWakeKey, requestCoordinatorWake } from "./coordinatorWake";
 import { evaChatSettings } from "./projectAccount";
 import { findWorkChat } from "../_sessions/ownerState";
 import { askFiledDuring, findOpenAsk } from "./reports";
@@ -43,6 +44,7 @@ export async function listProjectTasks(
 export interface ProjectFactsContext {
   project: Doc<"projects">;
   now: number;
+  coordinatorBusy: boolean;
   coordinatorIdleSince?: number;
 }
 
@@ -60,6 +62,7 @@ export async function loadProjectFactsContext(
   return {
     project,
     now,
+    coordinatorBusy: busy,
     coordinatorIdleSince: busy ? undefined : session?.lastTurnFinishedAt,
   };
 }
@@ -143,7 +146,7 @@ export async function startProjectTask(
     return true;
   } catch (error) {
     console.error(
-      `[project-scheduler] task=${task._id} did not start: ${error instanceof Error ? error.message : String(error)}`,
+      `[project-scheduler] task=${task._id} did not start: ${errorMessage(error)}`,
     );
     return false;
   }
@@ -194,6 +197,7 @@ async function requestEventWakes(
     await requestCoordinatorWake(ctx, {
       projectId,
       reason: "failed",
+      taskId: task._id,
       key: `failed:${run.id}`,
       text: `Task ${taskLabel(task)} failed: ${(run.error ?? "no error text").slice(0, 300)}. You may retry it once with retry_task and a note on what to change.`,
     });
@@ -213,7 +217,7 @@ async function requestEventWakes(
     await requestCoordinatorWake(ctx, {
       projectId,
       reason: "batch_done",
-      key: `batch:${batch._id}`,
+      key: batchWakeKey(batch._id),
       text: `Every task of the batch you created at ${new Date(batch.createdAt).toISOString()} has ended. Update the summary and create the next tasks if the work goes on.`,
     });
   }
@@ -335,8 +339,8 @@ export async function startHandedTask(
  * The coordinator adds a handed task to an open task of the same
  * project (`merge_task_into`): the item is cancelled and remembers the task
  * it went to ("Added to #N"). The coordinator gives the target task the item
- * itself (`send_chat_message`). Refuses a finished, cancelled or merged
- * target, the item itself, and a task of another project.
+ * itself (`send_chat_message`; a launched target reopens on it first).
+ * Refuses a finished or cancelled target, the item itself, and a task of another project.
  */
 export async function mergeHandedTask(
   ctx: MutationCtx,
@@ -355,7 +359,6 @@ export async function mergeHandedTask(
   if (
     into.status === "done" ||
     into.status === "cancelled" ||
-    into.prState === "merged" ||
     into.prState === "closed"
   ) {
     throw new Error(

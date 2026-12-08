@@ -4,6 +4,7 @@ import { paginationOptsValidator, paginationResultValidator } from "convex/serve
 import type { PaginationOptions, PaginationResult } from "convex/server";
 import { mergedStream, stream } from "convex-helpers/server/stream";
 import {
+  QUICK_TASK_COUNT_CAP,
   QUICK_TASK_SORT_DIRS,
   QUICK_TASK_SORT_FIELDS,
   QUICK_TASK_TIME_RANGES,
@@ -16,9 +17,14 @@ import type { QueryCtx } from "../_generated/server";
 import schema from "../schema";
 import { authQuery, hasRepoAccess } from "../functions";
 import { literalUnion } from "../_validators/enums";
-import { LIST_LIMIT, WIDE_LIMIT } from "../_shared/readLimits";
+import { LIST_LIMIT } from "../_shared/readLimits";
 import { POINT_READ_LIMIT } from "../chatReads";
-import { agentTaskWithLastRunValidator, enrichTasksWithLastRun } from "./queries";
+import {
+  agentTaskWithLastRunValidator,
+  enrichTasksWithLastRun,
+  lastRunStarts,
+} from "./queries";
+import { taskRunFailure } from "./taskRunStatus";
 
 const displayStatusValidator = literalUnion([
   "todo",
@@ -45,7 +51,17 @@ const filterArgs = {
 
 const MAX_REPOS = 100;
 const MAX_ROWS_READ = 2000;
-const COUNT_LIMIT = WIDE_LIMIT;
+
+const DESCRIPTION_PREVIEW_CHARS = 280;
+
+const { description: _description, ...pageRowFields } =
+  agentTaskWithLastRunValidator.fields;
+
+const quickTaskPageRowValidator = v.object({
+  ...pageRowFields,
+  descriptionPreview: v.optional(v.string()),
+  hasFailedRun: v.boolean(),
+});
 
 type Task = Doc<"agentTasks">;
 type ColumnArgs = QuickTaskQueryFilters & {
@@ -66,10 +82,7 @@ async function accessibleRepoIds(
 }
 
 function shows(task: Task, args: ColumnArgs, now: number): boolean {
-  return (
-    task.projectId === undefined &&
-    quickTaskMatches(task, { ...args, statuses: [args.status] }, now)
-  );
+  return quickTaskMatches(task, { ...args, statuses: [args.status] }, now);
 }
 
 function indexedSort(
@@ -91,13 +104,17 @@ function columnStream(
 ) {
   const index =
     sort.field === "updatedAt"
-      ? "by_repo_status_archived_and_updatedAt"
-      : "by_repo_status_archived_and_createdAt";
+      ? "by_repo_project_status_archived_and_updatedAt"
+      : "by_repo_project_status_archived_and_createdAt";
   const perRepo = repoIds.map((repoId) =>
     stream(ctx.db, schema)
       .query("agentTasks")
       .withIndex(index, (q) =>
-        q.eq("repoId", repoId).eq("status", args.status).eq("archivedAt", undefined),
+        q
+          .eq("repoId", repoId)
+          .eq("projectId", undefined)
+          .eq("status", args.status)
+          .eq("archivedAt", undefined),
       )
       .order(sort.order),
   );
@@ -115,36 +132,18 @@ async function readColumn(
     repoIds.map((repoId) =>
       ctx.db
         .query("agentTasks")
-        .withIndex("by_repo_status_archived_and_updatedAt", (q) =>
-          q.eq("repoId", repoId).eq("status", status).eq("archivedAt", undefined),
+        .withIndex("by_repo_project_status_archived_and_updatedAt", (q) =>
+          q
+            .eq("repoId", repoId)
+            .eq("projectId", undefined)
+            .eq("status", status)
+            .eq("archivedAt", undefined),
         )
         .order("desc")
         .take(LIST_LIMIT),
     ),
   );
   return perRepo.flat();
-}
-
-async function lastRunStarts(
-  ctx: QueryCtx,
-  tasks: readonly Task[],
-): Promise<Map<string, number>> {
-  const summaries = await Promise.all(
-    tasks.map((task) =>
-      ctx.db
-        .query("agentTaskRunSummaries")
-        .withIndex("by_task", (q) => q.eq("taskId", task._id))
-        .order("desc")
-        .first(),
-    ),
-  );
-  const starts = new Map<string, number>();
-  summaries.forEach((summary) => {
-    if (summary?.lastRunStartedAt !== undefined) {
-      starts.set(String(summary.taskId), summary.lastRunStartedAt);
-    }
-  });
-  return starts;
 }
 
 async function columnInMemory(
@@ -154,9 +153,7 @@ async function columnInMemory(
   opts: PaginationOptions,
   now: number,
 ): Promise<PaginationResult<Task>> {
-  const candidates = (await readColumn(ctx, repoIds, args.status)).filter(
-    (task) => task.projectId === undefined,
-  );
+  const candidates = await readColumn(ctx, repoIds, args.status);
   const starts =
     args.sortField === "lastRun"
       ? await lastRunStarts(ctx, candidates)
@@ -186,11 +183,14 @@ async function columnInMemory(
  * One page of a quick-task status column across the given apps, with the
  * list's search, filters and sort applied on the server, enriched like
  * `getAllTasks` rows. "All apps" passes every app; the merge sorts across
- * them. A page holds at most `POINT_READ_LIMIT` tasks.
+ * them. A page holds at most `POINT_READ_LIMIT` tasks. A row carries
+ * `descriptionPreview`, not the full description. `hasFailedRun` is the
+ * failed badge (`taskRunFailure`), read per page so a turn written in one
+ * task's chat re-runs only the page that holds it.
  */
 export const listQuickTaskPage = authQuery({
   args: { ...filterArgs, paginationOpts: paginationOptsValidator },
-  returns: paginationResultValidator(agentTaskWithLastRunValidator),
+  returns: paginationResultValidator(quickTaskPageRowValidator),
   handler: async (ctx, { paginationOpts, ...args }) => {
     const repoIds = await accessibleRepoIds(ctx, args.repoIds);
     if (repoIds.length === 0) {
@@ -208,40 +208,49 @@ export const listQuickTaskPage = authQuery({
           maximumRowsRead: opts.endCursor ? undefined : MAX_ROWS_READ,
         })
       : await columnInMemory(ctx, repoIds, args, opts, now);
+    const [rows, failures] = await Promise.all([
+      enrichTasksWithLastRun(ctx.db, ctx.userId, result.page),
+      Promise.all(result.page.map((task) => taskRunFailure(ctx.db, task))),
+    ]);
     return {
       ...result,
-      page: await enrichTasksWithLastRun(ctx.db, ctx.userId, result.page),
+      page: rows.map(({ description, ...row }, i) => ({
+        ...row,
+        descriptionPreview: description?.slice(0, DESCRIPTION_PREVIEW_CHARS),
+        hasFailedRun: failures[i] !== null,
+      })),
     };
   },
 });
 
 /**
  * How many tasks a status column holds under the same search and filters as
- * `listQuickTaskPage`. Reads at most `COUNT_LIMIT` tasks across the apps;
- * past that, `capped` is true and `count` is a lower bound.
+ * `listQuickTaskPage`, up to `QUICK_TASK_COUNT_CAP`: the column header shows
+ * "99+" past it. It reads the column's filtered stream only until one task
+ * past the cap, so a long column (Merged) costs ~100 reads, not every task.
+ * A sparse filter stops at `MAX_ROWS_READ` rows read; then `capped` is true
+ * and `count` is a lower bound.
  */
 export const countQuickTasks = authQuery({
   args: filterArgs,
   returns: v.object({ count: v.number(), capped: v.boolean() }),
   handler: async (ctx, args) => {
     const repoIds = await accessibleRepoIds(ctx, args.repoIds);
-    const now = args.now;
-    let count = 0;
-    let read = 0;
-    for (const repoId of repoIds) {
-      const tasks = await ctx.db
-        .query("agentTasks")
-        .withIndex("by_repo_status_archived_and_updatedAt", (q) =>
-          q.eq("repoId", repoId).eq("status", args.status).eq("archivedAt", undefined),
-        )
-        .order("desc")
-        .take(COUNT_LIMIT - read + 1);
-      const capped = read + tasks.length > COUNT_LIMIT;
-      const counted = capped ? tasks.slice(0, COUNT_LIMIT - read) : tasks;
-      count += counted.filter((task) => shows(task, args, now)).length;
-      read += counted.length;
-      if (capped) return { count, capped: true };
+    if (repoIds.length === 0) return { count: 0, capped: false };
+    const { page, isDone } = await columnStream(
+      ctx,
+      repoIds,
+      args,
+      { field: "updatedAt", order: "desc" },
+      args.now,
+    ).paginate({
+      numItems: QUICK_TASK_COUNT_CAP + 1,
+      cursor: null,
+      maximumRowsRead: MAX_ROWS_READ,
+    });
+    if (page.length > QUICK_TASK_COUNT_CAP) {
+      return { count: QUICK_TASK_COUNT_CAP, capped: true };
     }
-    return { count, capped: false };
+    return { count: page.length, capped: !isDone };
   },
 });

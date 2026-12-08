@@ -20,6 +20,7 @@ import {
   type MentionTrigger,
 } from "@eva/shared";
 import { useQuery } from "convex/react";
+import { useMentionData } from "@eva/shared/pointInTimeQuery";
 import { useState } from "react";
 
 type Draft = {
@@ -55,22 +56,28 @@ export type MentionMenuState = {
  * `@eva/shared`), and `tokenize` builds the web's wire text on send.
  *
  * As the web on a touch screen, Return while the picker lists something picks
- * the first row instead of adding a line.
+ * the first row instead of adding a line. `initialTokenized` (a saved draft's
+ * text) seeds the first draft, its tokens as picks.
  */
 export function useMentionComposer(
   repoId: Id<"githubRepos"> | undefined,
   provider: AIProvider | undefined,
   onChange?: (tokenized: string) => void,
   extraPeople: readonly MentionItem[] = [],
+  initialTokenized = "",
 ) {
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<Draft>(() => {
+    if (initialTokenized === "") return EMPTY_DRAFT;
+    const loaded = tokenizedToEditable(initialTokenized);
+    return { text: loaded.displayText, mentionMap: loaded.mentionMap, skillMap: loaded.skillMap, inserted: null, dismissed: false };
+  });
   const edit = (next: Draft) => {
     setDraft(next);
     if (next.text !== draft.text) onChange?.(tokenizeMentionText(next.text, next));
   };
   const args = repoId ? { repoId } : "skip";
   const members = useQuery(api.teamMembers.listForRepo, args);
-  const data = useQuery(api.mentions.listData, args);
+  const data = useMentionData(args);
   const repoSkills = useQuery(api.repoSkills.listByRepo, args);
   const systemSkills = useQuery(api.repoSystemSkills.listForRepo, args);
   const catalogProvider = harnessCatalogProvider(provider);

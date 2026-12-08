@@ -1,5 +1,11 @@
 import { useState } from "react";
 import {
+  linearImportedMessage,
+  linearImportLabel,
+  linearIssueTask,
+  parseLinearIdentifiers,
+} from "@eva/shared/linearImport";
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -20,32 +26,6 @@ interface ImportLinearModalProps {
   onClose: () => void;
 }
 
-function parseLinearIdentifiers(text: string): string[] {
-  const lines = text.split("\n");
-  const identifiers = new Set<string>();
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-
-    const urlMatch = trimmed.match(/linear\.app\/[^/]+\/issue\/([A-Z]+-\d+)/i);
-    if (urlMatch) {
-      identifiers.add(urlMatch[1].toUpperCase());
-      continue;
-    }
-
-    const idMatch = trimmed.match(/^([A-Z]+-\d+)$/i);
-    if (idMatch) {
-      identifiers.add(idMatch[1].toUpperCase());
-    }
-  }
-
-  return Array.from(identifiers);
-}
-
-function importedMessage(count: number): string {
-  return `Imported ${count} task${count === 1 ? "" : "s"}`;
-}
 
 export function ImportLinearModal({ isOpen, onClose }: ImportLinearModalProps) {
   const { repo } = useRepo();
@@ -79,17 +59,14 @@ export function ImportLinearModal({ isOpen, onClose }: ImportLinearModalProps) {
         return;
       }
 
-      const tasks = issues.map((issue) => ({
-        title: `${issue.identifier}: ${issue.title}`,
-        description: issue.description || undefined,
-      }));
+      const tasks = issues.map(linearIssueTask);
 
       await withMutationToast(
         createQuickTasksBatch({
           repoId: repo._id,
           tasks,
         }),
-        importedMessage(issues.length),
+        linearImportedMessage(issues.length),
         "Couldn't import from Linear",
         "linear-import",
       );
@@ -158,8 +135,7 @@ export function ImportLinearModal({ isOpen, onClose }: ImportLinearModalProps) {
             disabled={isLoading || identifiers.length === 0}
           >
             {isLoading && <Spinner size="sm" />}
-            Import {identifiers.length} Issue
-            {identifiers.length === 1 ? "" : "s"}
+            {linearImportLabel(identifiers.length)}
           </Button>
         </DialogFooter>
       </DialogContent>

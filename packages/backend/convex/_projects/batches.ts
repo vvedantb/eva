@@ -8,7 +8,7 @@ import {
 } from "../functions";
 import { validateRepoGroupMembers } from "../_repoGroups/validate";
 import { createTodoTask } from "../_agentTasks/mutations";
-import { coordinatorTurnMessageId } from "./chatTaskCards";
+import { setTaskChatModel } from "../_agentTasks/taskChatSeed";
 
 const coordinatorTaskInput = v.object({
   title: v.optional(v.string()),
@@ -16,6 +16,7 @@ const coordinatorTaskInput = v.object({
   repoId: v.optional(v.id("githubRepos")),
   linkedRepoIds: v.optional(v.array(v.id("githubRepos"))),
   phaseLabel: v.optional(v.string()),
+  model: v.optional(v.string()),
 });
 
 type CoordinatorTask = Infer<typeof coordinatorTaskInput>;
@@ -91,25 +92,26 @@ export async function createCoordinatorTasks(
   const userCtx = { ...ctx, userId };
   const taskIds: Id<"agentTasks">[] = [];
   for (const task of tasks) {
-    taskIds.push(
-      await createTodoTask(
-        userCtx,
-        {
-          repoId: task.repoId ?? project.repoId,
-          projectId,
-          title: task.title,
-          description: task.description,
-          phaseLabel: task.phaseLabel,
-          linkedRepoIds: task.linkedRepoIds,
-        },
-        { start: true },
-      ),
+    const taskId = await createTodoTask(
+      userCtx,
+      {
+        repoId: task.repoId ?? project.repoId,
+        projectId,
+        title: task.title,
+        description: task.description,
+        phaseLabel: task.phaseLabel,
+        linkedRepoIds: task.linkedRepoIds,
+      },
+      { start: true },
     );
+    if (task.model !== undefined) {
+      const created = await ctx.db.get(taskId);
+      if (created) await setTaskChatModel(ctx, created, task.model);
+    }
+    taskIds.push(taskId);
   }
-  const messageId = await coordinatorTurnMessageId(ctx.db, projectId);
   const batchId = await ctx.db.insert("projectTaskBatches", {
     projectId,
-    ...(messageId ? { messageId } : {}),
     taskIds,
     createdAt: Date.now(),
   });

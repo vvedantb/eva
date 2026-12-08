@@ -29,7 +29,8 @@ import { Avatar, AvatarFallback, AvatarImage, Button, ListDivider } from "@vveda
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useQuery } from "convex/react";
 import { useState, type ComponentType, type ReactNode } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { z } from "zod";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { ToneIcon } from "@/reviews/prAppearance";
@@ -306,7 +307,7 @@ function LinkRow({ url, label, children }: { url: string | null; label: string; 
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={label}
-      onPress={() => void Linking.openURL(url)}
+      onPress={() => void openExternalUrl(url)}
       className="min-h-14 flex-row items-center gap-2 rounded-md px-1.5 active:opacity-70"
     >
       {children}
@@ -437,7 +438,7 @@ export function CommentCard({ comment, scheme, framed }: { comment: SummaryComme
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={`${comment.authorLogin ?? "ghost"} ${comment.action}. Open on GitHub`}
-        onPress={() => void Linking.openURL(comment.htmlUrl)}
+        onPress={() => void openExternalUrl(comment.htmlUrl)}
         className="flex-row items-start gap-2 active:opacity-70"
       >
         <View className="pt-0.5">

@@ -1,3 +1,4 @@
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import type { PrState } from "@eva/shared";
 import { m } from "motion/react";
 import { api, type Id } from "@eva/backend";
@@ -11,7 +12,7 @@ import {
 } from "@vvedantb/ui";
 import { useState } from "react";
 import { SidebarSessionItem } from "@/lib/components/sidebar/SidebarSessionItem";
-import type { RepoAppMarkRepo } from "@/lib/components/RepoLogo";
+import { useGroupIntoProjectDialog } from "@/lib/components/sidebar/GroupIntoProjectDialog";
 import type { SandboxStatus } from "@/lib/components/sandbox/sandboxStatusStyles";
 import {
   sessionHrefForRow,
@@ -59,12 +60,11 @@ interface SidebarSessionRowProps<T extends SessionItem> {
   repo: RepoPathParts;
   onNavigate?: () => void;
   onRename?: (session: T, newTitle: string) => Promise<void>;
-  onArchiveRequest?: (session: T) => void;
-  onUnarchive?: (session: T) => Promise<void>;
+  onMarkDoneRequest?: (session: T) => void;
+  onReopen?: (session: T) => Promise<void>;
   onForkNavigate?: (pathSegment: string) => void;
   onRenameRequest?: (session: T) => void;
-  app?: RepoAppMarkRepo;
-  onRemoveFromGroup?: (session: T) => void;
+  app?: RepoWithLogo;
 }
 
 /**
@@ -77,15 +77,14 @@ export function SidebarSessionRow<T extends SessionItem>({
   repo,
   onNavigate,
   onRename,
-  onArchiveRequest,
-  onUnarchive,
+  onMarkDoneRequest,
+  onReopen,
   onForkNavigate,
   onRenameRequest,
   app,
-  onRemoveFromGroup,
 }: SidebarSessionRowProps<T>) {
   const href = sessionHrefForRow(repo, session);
-  const isArchivedList = onUnarchive !== undefined;
+  const isArchivedList = onReopen !== undefined;
   const isRegeneratingTitle = useIsRegeneratingTitle(session);
   const canSendForReview = !isArchivedList && canSendSessionForReview(session);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
@@ -93,6 +92,7 @@ export function SidebarSessionRow<T extends SessionItem>({
   const { sendForReview } = useSendSessionForReview(session._id);
   const draftMarks = useQuery(api.drafts.listMarks, { repoId: session.repoId });
   const hasDraft = draftMarks?.sessionIds.includes(session._id) ?? false;
+  const groupDialog = useGroupIntoProjectDialog(session);
 
   return (
     <>
@@ -159,22 +159,21 @@ export function SidebarSessionRow<T extends SessionItem>({
                     )
                 : undefined
             }
-            onUnarchive={
-              isArchivedList && onUnarchive
-                ? () => onUnarchive(session)
+            onReopen={
+              isArchivedList && onReopen
+                ? () => onReopen(session)
                 : undefined
             }
-            onRemoveFromGroup={
-              onRemoveFromGroup ? () => onRemoveFromGroup(session) : undefined
-            }
-            onArchiveRequest={
-              !isArchivedList && onArchiveRequest
-                ? () => onArchiveRequest(session)
+            onMarkDoneRequest={
+              !isArchivedList && onMarkDoneRequest
+                ? () => onMarkDoneRequest(session)
                 : undefined
             }
+            onGroupIntoProject={isArchivedList ? undefined : groupDialog.open}
           />
         </ContextMenuContent>
       </ContextMenu>
+      {groupDialog.dialog}
       {canSendForReview ? (
         <SessionReviewModal
           sessionId={session._id}

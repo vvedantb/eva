@@ -20,8 +20,9 @@ import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { useScheme } from "@/ui/theme";
 import { HeaderMoreButton } from "@/ui/HeaderRail";
 import { ArchivedBar } from "@/ui/ArchivedBar";
+import { ProjectReplies } from "@/projects/ProjectReplies";
 
-type Tab = "overview" | "coordinator" | "documents";
+type Tab = "overview" | "coordinator" | "documents" | "replies";
 
 /**
  * One project, as the web project page (`ProjectDetailClient`) on a phone:
@@ -33,8 +34,9 @@ type Tab = "overview" | "coordinator" | "documents";
  * the project's task list (`ProjectTasks`); the coordinator chat itself is
  * the phone chat screen (`/chat/<projectId>`), as embedding it would fork
  * the chat screen: "Chat" in the bottom bar opens it, with the web unread
- * dot; a project has no closed state, so it always shows. The task list's
- * "+" opens that chat too: work goes in through Eva. The "…" sheet is led by
+ * dot; a project has no closed state, so it always shows. Work goes in
+ * through Eva, so the task list has no "+"; every project chat's header
+ * menu has "Tasks", which opens this tab. The "…" sheet is led by
  * the web's sandbox actions
  * (`useProjectGitActions`); the coordinator starts the tasks. Not here
  * from the web: the sandbox preview, files and review panes. An archived
@@ -56,9 +58,9 @@ export default function ProjectScreen() {
   const listed = live ?? archivedProjects?.find((candidate) => candidate._id === params.projectId);
   const project = useQuery(api.projects.get, listed ? { id: listed._id } : "skip");
   const users = useQuery(api.users.listAll, {});
-  const tab: Tab = params.tab === "overview" || params.tab === "documents" ? params.tab : "coordinator";
+  const tab: Tab = params.tab === "overview" || params.tab === "documents" || params.tab === "replies" ? params.tab : "coordinator";
   const git = useProjectGitActions(project);
-  const actions = useProjectActions({ repo: repo ?? EMPTY_REPO, users, onArchived: leave, extraRows: git.rows });
+  const actions = useProjectActions({ repos: repo ? [repo] : [], users, onArchived: leave, extraRows: git.rows });
 
   const loading =
     repos === undefined ||
@@ -86,7 +88,7 @@ export default function ProjectScreen() {
         <HeaderMoreButton label="More" onPress={() => actions.openSheet(project)} />
       }
     >
-      {project.archivedAt !== undefined ? <ArchivedBar onUnarchive={() => actions.unarchive(project._id)} /> : null}
+      {project.archivedAt !== undefined ? <ArchivedBar kind="project" /> : null}
       <View className="px-4 pb-2">
         <SegmentedTabs
           value={tab}
@@ -94,6 +96,7 @@ export default function ProjectScreen() {
             { value: "overview", label: "Project" },
             { value: "coordinator", label: "Sandbox" },
             { value: "documents", label: "Documents" },
+            { value: "replies", label: "Replies" },
           ]}
           onChange={(next) => router.setParams({ tab: next })}
         />
@@ -129,6 +132,7 @@ function ProjectTab({
   if (tab === "overview") {
     return <ProjectOverview project={project} repo={repo} users={users} status={status} />;
   }
+  if (tab === "replies") return <ProjectReplies projectId={project._id} users={users} />;
   if (tab === "documents") return <ProjectDocuments projectId={project._id} repoId={repo._id} tasks={tasks} />;
   return (
     <ProjectTasks
@@ -141,7 +145,6 @@ function ProjectTab({
   );
 }
 
-const EMPTY_REPO = { owner: "", name: "" };
 
 function Screen({ title, onBack, headerRight, children }: { title: string; onBack: () => void; headerRight?: ReactNode; children: ReactNode }) {
   return (

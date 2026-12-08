@@ -21,11 +21,10 @@ import {
   toast,
 } from "@vvedantb/ui";
 import { type Id, api } from "@eva/backend";
-import { patchLoadedQuery } from "@vvedantb/server";
+import { archiveCopy } from "@eva/shared";
 import type { FunctionReturnType } from "convex/server";
 import {
-  IconArchive,
-  IconArchiveOff,
+  IconTrash,
   IconArrowMoveRight,
   IconClipboard,
   IconCopy,
@@ -46,6 +45,7 @@ import {
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
+import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
 export type GroupedCodebase = FunctionReturnType<
   typeof api.githubRepos.listGroupedByCodebase
@@ -71,7 +71,6 @@ export interface TaskCardMenuItemsProps {
   projects?: Project[];
   archived?: boolean;
   onArchive: () => void;
-  onUnarchive: () => void;
   onMove: (targetId: Id<"githubRepos">) => void;
 }
 
@@ -100,29 +99,22 @@ export function TaskCardMenuItems({
   projects,
   archived = false,
   onArchive,
-  onUnarchive,
   onMove,
 }: TaskCardMenuItemsProps) {
   const updateStatus = useMutation(
     api.agentTasks.updateStatus,
   ).withOptimisticUpdate((localStore, args) => {
-    if (!repoId) return;
-    patchLoadedQuery(localStore, api.agentTasks.getAllTasks, { repoId }, (cur) =>
-      cur.map((task) =>
-        task._id === args.id ? { ...task, status: args.status } : task,
-      ),
-    );
+    patchQuickTask(localStore, args.id, {
+      status: args.status,
+      updatedAt: Date.now(),
+    });
   });
   const updateTask = useMutation(api.agentTasks.update).withOptimisticUpdate(
     (localStore, args) => {
-      if (!repoId) return;
-      patchLoadedQuery(localStore, api.agentTasks.getAllTasks, { repoId }, (cur) =>
-        cur.map((task) =>
-          task._id === args.id && args.assignedTo !== undefined
-            ? { ...task, assignedTo: args.assignedTo ?? undefined }
-            : task,
-        ),
-      );
+      if (args.assignedTo === undefined) return;
+      patchQuickTask(localStore, args.id, {
+        assignedTo: args.assignedTo ?? undefined,
+      });
     },
   );
   const startExecution = useMutation(api.agentTasks.startExecution);
@@ -390,20 +382,15 @@ export function TaskCardMenuItems({
           </SubContent>
         </Sub>
       )}
-      {archived ? (
-        <Item onSelect={onUnarchive}>
-          <IconArchiveOff size={iconSize} />
-          Unarchive
-        </Item>
-      ) : (
+      {archived ? null : (
         <Item
-          title={skipConfirmTitle("Archive")}
+          title={skipConfirmTitle(archiveCopy("task").label)}
           onSelect={() => {
             onArchive();
           }}
         >
-          <IconArchive size={iconSize} />
-          Archive
+          <IconTrash size={iconSize} />
+          {archiveCopy("task").label}
           <ConfirmSkipHint />
         </Item>
       )}

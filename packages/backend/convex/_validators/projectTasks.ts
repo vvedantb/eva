@@ -58,6 +58,7 @@ export const projectTaskRowValidator = v.union(
     waitingForCoordinator: v.boolean(),
     openAsk: v.optional(v.string()),
     newReports: v.array(v.string()),
+    latestReply: v.optional(v.string()),
     coordinatorRetries: v.number(),
   }),
 );

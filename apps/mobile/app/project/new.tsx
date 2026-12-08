@@ -1,4 +1,4 @@
-import { api, type Id } from "@eva/backend";
+import { api, getAIModelProvider, normalizeAIModel, type Id } from "@eva/backend";
 import { FALLBACK_GIT_BASE_BRANCH, newProjectSubmitBlocker, type Priority } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
@@ -12,6 +12,8 @@ import { useState, type ReactNode } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BaseBranchChip } from "@/chat/BranchChips";
+import { MentionMenu } from "@/chat/MentionMenu";
+import { useMentionComposer } from "@/chat/useMentionComposer";
 import { OptionPillFrame, PriorityChip } from "@/quickTasks/OptionChips";
 import { rememberRepo, RepoPicker, useLastRepoId } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
@@ -66,7 +68,8 @@ function NewProjectForm({ repos, initialRepo, onLeave: leave }: { repos: Repo[];
   const [picked, setPicked] = useState<Id<"githubRepos">>(initialRepo._id);
   const repo = repos.find((candidate) => candidate._id === picked) ?? initialRepo;
   const createProject = useMutation(api.projects.create);
-  const [prompt, setPrompt] = useState("");
+  const composer = useMentionComposer(repo._id, getAIModelProvider(normalizeAIModel(repo.defaultModel)));
+  const prompt = composer.text;
   const [priority, setPriority] = useState<Priority | undefined>(undefined);
   const [pickedBranch, setPickedBranch] = useState<{ repoId: Id<"githubRepos">; branch: string } | null>(null);
   const [saving, setSaving] = useState<"save" | "run" | null>(null);
@@ -80,7 +83,7 @@ function NewProjectForm({ repos, initialRepo, onLeave: leave }: { repos: Repo[];
     try {
       const projectId = await createProject({
         repoId: repo._id,
-        rawInput: prompt.trim(),
+        rawInput: composer.tokenize(prompt).trim(),
         baseBranch,
         priority,
         run,
@@ -105,9 +108,10 @@ function NewProjectForm({ repos, initialRepo, onLeave: leave }: { repos: Repo[];
               rememberRepo(repoId);
             }}
           />
+          {composer.menu ? <MentionMenu menu={composer.menu} onPick={composer.pick} onDismiss={composer.dismiss} /> : null}
           <TextInput
             value={prompt}
-            onChangeText={setPrompt}
+            onChangeText={composer.setText}
             placeholder="Describe the project…"
             placeholderTextColor={theme.mutedForeground}
             accessibilityLabel="Describe the project"

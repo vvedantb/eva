@@ -1,21 +1,21 @@
+import { lazy, Suspense } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@vvedantb/ui";
 import { newLandingEnabled } from "@/env/client";
 import { LandingCompact } from "./landing/LandingCompact";
-import { LandingCta } from "./landing/LandingCta";
-import { LandingFooter } from "./landing/LandingFooter";
 import { LandingHero } from "./landing/LandingHero";
-import { LandingMcp } from "./landing/LandingMcp";
 import { LandingNav } from "./landing/LandingNav";
-import { LandingOpenSource } from "./landing/LandingOpenSource";
-import { LandingPillarSection } from "./landing/LandingPillarSection";
-import { LandingPreview } from "./landing/LandingPreview";
-import { LandingSandbox } from "./landing/LandingSandbox";
-import { LandingWorkflow } from "./landing/LandingWorkflow";
-import { LANDING_PILLARS } from "./landing/landingContent";
 import { markLandingRoot } from "./landing/markLandingRoot";
 
 const isDev = import.meta.env.DEV;
+
+const loadLandingSections = () => import("./landing/LandingSections");
+const LandingSections = lazy(() =>
+  loadLandingSections().then((m) => ({ default: m.LandingSections })),
+);
+const LandingFooter = lazy(() =>
+  loadLandingSections().then((m) => ({ default: m.LandingFooter })),
+);
 
 interface LandingPageProps {
   agentRedirect?: boolean;
@@ -50,20 +50,14 @@ export function LandingPage({ agentRedirect }: LandingPageProps) {
 
       <main>
         <LandingHero />
-        <LandingPreview />
-        <LandingWorkflow />
-
-        {LANDING_PILLARS.map((pillar) => (
-          <LandingPillarSection key={pillar.id} pillar={pillar} />
-        ))}
-
-        <LandingSandbox />
-        <LandingMcp />
-        <LandingOpenSource />
-        <LandingCta />
+        <Suspense fallback={null}>
+          <LandingSections />
+        </Suspense>
       </main>
 
-      <LandingFooter />
+      <Suspense fallback={null}>
+        <LandingFooter />
+      </Suspense>
 
       <AgentSignIn />
     </div>

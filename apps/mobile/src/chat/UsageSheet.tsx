@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
@@ -7,6 +8,7 @@ import {
   contextUsedRatio,
 } from "@eva/shared/contextUsage";
 import {
+  chipSummary,
   emptyAccountUsageCopy,
   formatUtilization,
   newestCapturedAt,
@@ -28,7 +30,7 @@ import { useAction, useQuery } from "convex/react";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
-import { FooterSheet, useSimpleView } from "@/chat/ComposerFooter";
+import { FooterSheet } from "@/chat/ComposerFooter";
 import type { Chat } from "@/chat/useChatModelPick";
 import { useNow } from "@/ui/clock";
 import { useScheme } from "@/ui/theme";
@@ -63,26 +65,14 @@ function useChatUsage(chat: Chat, skip: boolean): Aggregated | null {
   return aggregateUsage(chat.project ? projectLogs : entityLogs);
 }
 
-/**
- * The web chat header's context ring and plan-usage chip as one header button
- * on the phone: the ring and the context used. It turns red past 90%, as the
- * web. A tap opens the usage sheet: the context card, then every Claude
- * account's plan windows. Opening it refreshes the plan readings, as opening
- * the web card does. Hidden in simple view, as on the web.
- */
-export function UsageButton({ chat }: { chat: Chat }) {
-  const theme = EVA_THEME[useScheme()];
-  const simpleView = useSimpleView();
-  const usage = useChatUsage(chat, simpleView);
-  const [open, setOpen] = useState(false);
+function useRefreshPlanUsage() {
   const [refreshing, setRefreshing] = useState(false);
   const refreshAll = useAction(api.usageLimitsActions.refreshAll);
-  const openSheet = async () => {
-    setOpen(true);
+  const refresh = async () => {
     if (refreshing) return;
     setRefreshing(true);
     try {
-      const response = await refreshAll({ repoId: chat.repoId });
+      const response = await refreshAll({});
       for (const result of response.results) {
         const failure = usageRefreshFailure(result);
         if (failure) toast.error(failure);
@@ -92,7 +82,27 @@ export function UsageButton({ chat }: { chat: Chat }) {
     }
     setRefreshing(false);
   };
-  if (simpleView) return null;
+  return { refreshing, refresh };
+}
+
+/**
+ * The web chat header's context ring and plan-usage chip as one header button
+ * on the phone: the ring and the context used. It turns red past 90%, as the
+ * web. A tap opens the usage sheet: the context card, then every Claude
+ * account's plan windows. Opening it refreshes the plan readings, as opening
+ * the web card does. Hidden in simple view, as on the web.
+ */
+export function UsageButton({ chat }: { chat: Chat }) {
+  const theme = EVA_THEME[useScheme()];
+  const hideUsageDetails = useSimpleViewPart("usageDetails");
+  const usage = useChatUsage(chat, hideUsageDetails);
+  const [open, setOpen] = useState(false);
+  const { refreshing, refresh } = useRefreshPlanUsage();
+  const openSheet = async () => {
+    setOpen(true);
+    await refresh();
+  };
+  if (hideUsageDetails) return null;
   const ratio = usage ? contextUsedRatio(usage.usedTokens, usage.maxTokens) : 0;
   const color = ratio > CONTEXT_OVERLOAD_RATIO ? theme.destructive : theme.mutedForeground;
   const label = usage && usage.maxTokens !== null ? percent(ratio) : "—";
@@ -153,7 +163,7 @@ function UsageSheet({
   refreshing: boolean;
 }) {
   const now = useNow(60_000);
-  const entries = useQuery(api.usageLimits.getForViewer, open ? { repoId: chat.repoId, now } : "skip");
+  const entries = useQuery(api.usageLimits.getForViewer, open ? { now } : "skip");
 
   return (
     <FooterSheet open={open} onOpenChange={onOpenChange} title="Usage">
@@ -170,6 +180,58 @@ function UsageSheet({
         </Section>
       </View>
     </FooterSheet>
+  );
+}
+
+/**
+ * The web rail's plan-usage tile (`UsageLimitsIndicator`) as a Settings row:
+ * the tightest window across your Claude credentials (`chipSummary`), its
+ * label and bar in the window's tone; a tap re-reads every credential and
+ * opens each one's windows. Hidden in simple view and with no Claude
+ * credential, as the web.
+ */
+export function PlanUsageRow() {
+  const theme = EVA_THEME[useScheme()];
+  const hideUsageDetails = useSimpleViewPart("usageDetails");
+  const toneColor = useToneColor();
+  const now = useNow(60_000);
+  const entries = useQuery(api.usageLimits.getForViewer, hideUsageDetails ? "skip" : { now });
+  const [open, setOpen] = useState(false);
+  const { refreshing, refresh } = useRefreshPlanUsage();
+  if (hideUsageDetails || entries === undefined || entries.length === 0) return null;
+  const summary = chipSummary(snapshotsOf(entries), now) ?? { label: "—", utilization: 0, tone: "neutral" };
+  const colors = toneColor(summary.tone);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Plan usage: ${summary.label}`}
+        accessibilityHint="Opens each account's plan usage"
+        onPress={() => {
+          setOpen(true);
+          void refresh();
+        }}
+        className="gap-2 rounded-2xl px-4 py-3 active:opacity-70"
+        style={{ backgroundColor: theme.card }}
+      >
+        <View className="flex-row items-center justify-between">
+          <Text className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
+            Plan usage
+          </Text>
+          <Text className="font-instrument-sans-medium text-sm" style={{ color: colors.text, fontWeight: "500", fontVariant: ["tabular-nums"] }}>
+            {summary.label}
+          </Text>
+        </View>
+        <UsageBar ratio={(summary.utilization ?? 0) / 100} color={colors.fill} />
+      </Pressable>
+      <FooterSheet open={open} onOpenChange={setOpen} title="Plan usage">
+        <View className="gap-5 px-2 pb-4">
+          <Section title="Plan usage" trailing={refreshing ? <Spinner size="sm" accessibilityLabel="Refreshing plan usage" /> : null}>
+            <PlanUsage entries={entries} now={now} />
+          </Section>
+        </View>
+      </FooterSheet>
+    </>
   );
 }
 

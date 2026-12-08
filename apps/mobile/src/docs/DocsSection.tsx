@@ -40,8 +40,8 @@ const SOURCE_ICONS: Record<ChatSourceKind, ComponentType<IconProps>> = {
  * Reviews), newest first. A row is the web drawer row at a thumb's size:
  * 56 high, the 14 title, the source chat badge under it, the age at the
  * end. A tap opens the doc (`/doc/<id>`); a long press opens the web row
- * menu as a sheet (`useDocActions`). Not here from the web: New document,
- * Upload PRD and the hover preview.
+ * menu as a sheet (`useDocActions`). New document and Upload PRD are the
+ * tab header's "+" (`/doc/new`). Not here from the web: the hover preview.
  */
 export function DocsSection() {
   return (
@@ -59,7 +59,7 @@ function DocList({ repoId }: { repoId: Id<"githubRepos"> }) {
   if (docs === undefined) return <DocPlaceholders />;
   const shown = docs.filter((doc) => doc.kind !== "pr-recap");
   if (shown.length === 0) {
-    return <EmptyState icon={IconFile} title="No documents yet" description="Create one on the web. It shows up here." />;
+    return <EmptyState icon={IconFile} title="No documents yet" />;
   }
   return (
     <>

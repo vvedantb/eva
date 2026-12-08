@@ -1,9 +1,10 @@
 import { IconChevronRight } from "@tabler/icons-react";
+import { cn } from "@vvedantb/ui";
 import {
   BreadcrumbSwitcher,
   type BreadcrumbSwitcherItem,
 } from "@/lib/components/BreadcrumbSwitcher";
-import { MarqueeOnHover } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 
 interface RepoSectionBreadcrumbProps {
   sectionLabel: string;
@@ -14,6 +15,7 @@ interface RepoSectionBreadcrumbProps {
     emptyLabel: string;
     items: BreadcrumbSwitcherItem[];
   };
+  size?: "sm" | "base";
 }
 
 /** Single-line section breadcrumb: Section > entity (truncates / marquees on overflow). */
@@ -22,9 +24,15 @@ export function RepoSectionBreadcrumb({
   onSectionClick,
   entityLabel,
   entitySwitcher,
+  size = "base",
 }: RepoSectionBreadcrumbProps) {
   return (
-    <div className="flex min-w-0 w-full items-center gap-1.5 overflow-hidden text-base">
+    <div
+      className={cn(
+        "flex min-w-0 w-full items-center gap-1.5 overflow-hidden",
+        size === "sm" ? "text-sm" : "text-base",
+      )}
+    >
       <button
         type="button"
         onClick={onSectionClick}

@@ -26,7 +26,7 @@ import {
 } from "@tabler/icons-react";
 import type { AutomationTrigger } from "@eva/backend";
 import type { Icon } from "@tabler/icons-react";
-import { describeCron } from "@/lib/components/CronScheduleCard";
+import { describeCron } from "@eva/shared/automations";
 import { describeTrigger } from "./trigger";
 
 const ENTRY_ICONS: Record<string, Icon> = {

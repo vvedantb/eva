@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import type { Id } from "@eva/backend";
 import {
@@ -7,9 +8,9 @@ import {
   HoverCardTrigger,
   LoadingState,
   RelativeDateTime,
-  MarqueeOnHover,
   UnreadDot,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import {
   IconGitFork,
   IconGitPullRequest,
@@ -30,9 +31,8 @@ import {
 import { AwaitingAnswerMark } from "@/lib/components/ui/AwaitingAnswerMark";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import type { RepoPathParts } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
-import { RepoAppMark, type RepoAppMarkRepo } from "@/lib/components/RepoLogo";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
+import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
+import { AppLogo } from "@/lib/components/AppLogo";
 import {
   SESSIONS_LEADING_SLOT,
   SESSIONS_ROW_X,
@@ -63,7 +63,7 @@ interface SidebarSessionItemProps {
   linkedRepoCount?: number;
   linkedFrom?: SessionLinkedFrom;
   forkedFromSessionId?: Id<"sessions">;
-  app?: RepoAppMarkRepo;
+  app?: RepoWithLogo;
 }
 
 function ForkedGlyph({ show }: { show: boolean }) {
@@ -105,8 +105,8 @@ function SessionPrIcon({
   prUrl?: string;
   prState?: PrState;
 }) {
-  const simpleView = useSimpleView();
-  if (simpleView || !prUrl) return null;
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  if (hideGitDetails || !prUrl) return null;
   return (
     <IconGitPullRequest
       size={12}
@@ -116,7 +116,8 @@ function SessionPrIcon({
   );
 }
 
-function SessionStatusLeading({
+/** A sidebar row's leading slot: question mark, working grid, else the sandbox dot. */
+export function SessionStatusLeading({
   label,
   dotClassName,
   isExecuting,
@@ -189,7 +190,7 @@ export function SidebarSessionItem({
   app,
 }: SidebarSessionItemProps) {
   const isFork = forkedFromSessionId !== undefined;
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const { settings } = useSessionsSidebarSettings();
   const isFolder = settings.layout === "folder";
   const displayStatus = sandboxDisplayStatus({ status, sandboxError });
@@ -208,9 +209,10 @@ export function SidebarSessionItem({
   );
 
   const showLeading =
+    app !== undefined ||
     isAwaitingAnswer ||
     isExecuting ||
-    showsSandboxStatusDot(displayStatus, simpleView);
+    showsSandboxStatusDot(displayStatus, simpleSandboxControls);
   const showUnread = hasUnread && !isExecuting;
   const trailingMark =
     hasDraft && !showUnread ? (
@@ -223,19 +225,18 @@ export function SidebarSessionItem({
     ) : (
       <UnreadDot show={showUnread} />
     );
-  const statusLeading = showLeading ? (
+  const statusLeading =
+    app !== undefined && !isAwaitingAnswer && !isExecuting ? (
+      <span className={SESSIONS_LEADING_SLOT} title={repoDisplayLabel(app)}>
+        <AppLogo repo={app} size={14} />
+      </span>
+    ) : showLeading ? (
     <SessionStatusLeading
       label={statusLabel}
       dotClassName={statusStyle.dot}
       isExecuting={isExecuting}
       isAwaitingAnswer={isAwaitingAnswer}
     />
-  ) : null;
-
-  const appMark = app ? (
-    <span className="flex shrink-0" title={repoDisplayLabel(app)}>
-      <RepoAppMark repo={app} />
-    </span>
   ) : null;
 
   const link = (
@@ -251,7 +252,6 @@ export function SidebarSessionItem({
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex min-w-0 items-center gap-2">
             {statusLeading}
-            {appMark}
             <MarqueeOnHover className={titleClass}>{title}</MarqueeOnHover>
             <TitleRegeneratingHint show={isRegeneratingTitle} />
             <ForkedGlyph show={isFork} />
@@ -283,7 +283,6 @@ export function SidebarSessionItem({
       ) : (
         <div className="flex min-w-0 items-center gap-2">
           {statusLeading}
-          {appMark}
           <MarqueeOnHover className={titleClass}>{title}</MarqueeOnHover>
           <TitleRegeneratingHint show={isRegeneratingTitle} />
           <ForkedGlyph show={isFork} />
@@ -317,7 +316,6 @@ export function SidebarSessionItem({
           createdAt={createdAt}
           userId={userId}
           baseBranch={baseBranch}
-          app={app}
         />
       </HoverCardContent>
     </HoverCard>

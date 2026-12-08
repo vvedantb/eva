@@ -6,7 +6,7 @@ import type { MutationCtx } from "../_generated/server";
 type SeedDb = Pick<MutationCtx["db"], "insert">;
 import type { Id } from "../_generated/dataModel";
 import { DAILY_STANDUP_KEY } from "../_automations/systemAutomations";
-import { STANDALONE_SESSION_OWNER } from "../_sessions/owner";
+import { insertStandaloneSession } from "../_sessions/sessionTask";
 
 export const FOCAL_CLERK_ID = "loadtest_focal_user";
 
@@ -31,8 +31,8 @@ const DOCS_PER_UNIT: Record<SeedChunkKind, number> = {
   teammates: 2,
   shellRepos: 1,
   sessions: 16,
-  projects: 26,
-  quickTasks: 8,
+  projects: 38,
+  quickTasks: 12,
   docs: 1,
   automations: 2,
   focalMessages: 4,
@@ -192,11 +192,10 @@ export const setup = internalMutation({
       installationId: 1,
       teamId,
     });
-    const sessionId = await db.insert("sessions", {
+    const sessionId = await insertStandaloneSession(db, {
       repoId,
       userId,
       title: "Focal session",
-      owner: STANDALONE_SESSION_OWNER,
       numId: 1,
       status: "active",
       lastTurnFinishedAt: now - 3_600_000,
@@ -362,6 +361,7 @@ async function insertTaskWithChildren(
     lastRunStartedAt: createdAt + DAY,
   });
   if (status !== "draft") {
+    await insertTaskWorkSession(db, refs, taskId, status, createdAt, i);
     await db.insert("chatReads", {
       userId,
       parentId: taskId,
@@ -396,6 +396,47 @@ async function insertTaskWithChildren(
   }
 }
 
+async function insertTaskWorkSession(
+  db: SeedDb,
+  refs: SeedRefs,
+  taskId: Id<"agentTasks">,
+  status: (typeof TASK_STATUSES)[number],
+  createdAt: number,
+  i: number,
+) {
+  const { repoId, userId } = refs;
+  const sessionId = await db.insert("sessions", {
+    repoId,
+    userId,
+    title: `Task ${i}`,
+    owner: { kind: "task", taskId },
+    status: "closed",
+  });
+  const chatId = await db.insert("sessionChats", { sessionId, repoId, userId });
+  const turn = (startedAt: number, state: "done" | "error" | "running", taskRun: boolean) =>
+    db.insert("turns", {
+      entityId: chatId,
+      streamingEntityId: String(chatId),
+      sessionId,
+      state,
+      open: state === "running",
+      turnStartedAt: startedAt,
+      ...(state === "running" ? {} : { finishedAt: startedAt + 60_000 }),
+      ...(state === "error" ? { error: "Agent exited" } : {}),
+      leaseExpiresAt: startedAt + 600_000,
+      leaseGeneration: 1,
+      model: "opus",
+      repoId,
+      taskRun: taskRun ? { mode: "implementation" } : undefined,
+    });
+  await turn(createdAt, "done", false);
+  await turn(
+    createdAt + DAY,
+    status === "in_progress" ? "running" : status === "todo" && i % 2 === 1 ? "error" : "done",
+    true,
+  );
+}
+
 const SEEDERS: Record<SeedChunkKind, Seeder> = {
   teammates: async (db, refs, i) => {
     await insertTeammate(db, refs.teamId, 100 + i, refs.now);
@@ -415,11 +456,10 @@ const SEEDERS: Record<SeedChunkKind, Seeder> = {
     const linked = i % 10 === 3;
     const repoId = linked ? refs.shellRepoId : refs.repoId;
     const createdAt = ago(now, i, total);
-    const sessionId = await db.insert("sessions", {
+    const sessionId = await insertStandaloneSession(db, {
       repoId,
       userId: i % 2 === 0 ? userId : teammate(refs, i),
       title: `Session ${i}: ${filler(i, 40)}`,
-      owner: STANDALONE_SESSION_OWNER,
       status: i % 3 === 0 ? "active" : "closed",
       lastTurnFinishedAt: createdAt + 3_600_000,
       ...(i % 6 === 5 ? { archive: { archivedAt: createdAt } } : {}),

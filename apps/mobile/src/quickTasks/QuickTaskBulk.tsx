@@ -1,11 +1,13 @@
 import { api, type Id } from "@eva/backend";
-import { ARCHIVE_LABEL, archiveCopy, type DisplayTaskStatus } from "@eva/shared";
+import { archiveCopy, type DisplayTaskStatus } from "@eva/shared";
+import { scheduleTaskRuns, scheduleTasksError, scheduleTasksLabel } from "@eva/shared/scheduleTasks";
 import {
-  IconArchive,
+  IconCalendarClock,
   IconFolders,
   IconPlayerPlay,
   IconRefresh,
   IconTags,
+  IconTrash,
   IconUser,
   IconUserCheck,
 } from "@tabler/icons-react-native";
@@ -15,26 +17,29 @@ import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { FooterSheet } from "@/chat/ComposerFooter";
-import { ProjectSheet, ReviewerSheet, TagsSheet, TaskStatusRows } from "@/quickTasks/OptionChips";
+import { GroupTasksSheet } from "@/quickTasks/GroupTasksSheet";
+import { ReviewerSheet, TagsSheet, TaskStatusRows } from "@/quickTasks/OptionChips";
+import { ScheduleSheet } from "@/ui/ScheduleSheet";
 
 type QuickTask = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 type Project = FunctionReturnType<typeof api.projects.list>[number];
-type Sheet = "status" | "assign" | "labels" | "project" | "run" | "archive";
+type Sheet = "status" | "assign" | "labels" | "project" | "schedule" | "run" | "archive";
 
 const plural = (count: number) => `${count} task${count === 1 ? "" : "s"}`;
 
 /**
  * The web Quick Tasks bulk bar (`QuickTasksBulkBar` and its modals) on the
  * phone: once tasks are selected, the bar takes the tab bar's place with
- * Status, Assign and Run, then in More: Assign to Me, Add Labels, Move to
- * project and Archive (the web keeps Archive on the bar; at 390 it does not fit). Each runs the web's per-task writes; Run and
- * Archive ask first, as the web, and Archive offers Undo (`unarchive`), as the
+ * Status, Assign and Run, then in More: Assign to Me, Add Labels, Group into
+ * Project (`GroupTasksSheet`) and Delete (the web keeps Delete on the bar; at 390 it does not fit). Each runs the web's per-task writes; Run and
+ * Delete ask first, as the web, and Delete offers Undo (`unarchive`), as the
  * web toast. Status, Assign and the project close the bar once applied; Add
  * Labels adds the picked tags to each task when its sheet closes.
  */
 export function QuickTaskBulkBar({
   isSelecting,
+  repoId,
   selected,
   tasks,
   totalCount,
@@ -47,6 +52,7 @@ export function QuickTaskBulkBar({
   onClearSelection,
 }: {
   isSelecting: boolean;
+  repoId: Id<"githubRepos">;
   selected: ReadonlySet<Id<"agentTasks">>;
   tasks: readonly QuickTask[];
   totalCount: number;
@@ -61,9 +67,10 @@ export function QuickTaskBulkBar({
   const updateStatus = useMutation(api.agentTasks.updateStatus);
   const updateTask = useMutation(api.agentTasks.update);
   const startExecution = useMutation(api.agentTasks.startExecution);
-  const assignToProject = useMutation(api.agentTasks.assignToProject);
   const archiveTask = useMutation(api.agentTasks.archive);
   const unarchiveTask = useMutation(api.agentTasks.unarchive);
+  const scheduleExecution = useMutation(api.agentTasks.scheduleExecution);
+  const updateScheduledExecution = useMutation(api.agentTasks.updateScheduledExecution);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [pickedTags, setPickedTags] = useState<string[]>([]);
   const ids = [...selected];
@@ -91,6 +98,19 @@ export function QuickTaskBulkBar({
     const started = results.filter(Boolean).length;
     if (started === count) toast.success(`Started ${plural(started)}`);
     else toast.error(`Started ${started} of ${plural(count)}`);
+  };
+
+  const scheduleRuns = async (scheduledAt: number) => {
+    setSheet(null);
+    onExitSelect();
+    const scheduled = await scheduleTaskRuns(
+      ids,
+      (id) => scheduleExecution({ id, scheduledAt }),
+      (id) => updateScheduledExecution({ id, scheduledAt }),
+    );
+    const failure = scheduleTasksError(scheduled, count);
+    if (failure === null) toast.success(`Scheduled ${plural(count)}`);
+    else toast.error(failure);
   };
 
   const copy = archiveCopy("task", count);
@@ -156,8 +176,9 @@ export function QuickTaskBulkBar({
             },
           },
           { key: "labels", label: "Add Labels", icon: IconTags, disabled: count === 0, onClick: () => setSheet("labels") },
-          { key: "project", label: "Move to project", icon: IconFolders, disabled: count === 0, onClick: () => setSheet("project") },
-          { key: "archive", label: ARCHIVE_LABEL, icon: IconArchive, disabled: count === 0, onClick: () => setSheet("archive") },
+          { key: "project", label: "Group into Project", icon: IconFolders, disabled: count === 0, onClick: () => setSheet("project") },
+          { key: "schedule", label: "Schedule Run", icon: IconCalendarClock, disabled: count === 0, onClick: () => setSheet("schedule") },
+          { key: "archive", label: copy.label, icon: IconTrash, disabled: count === 0, onClick: () => setSheet("archive") },
         ]}
       />
 
@@ -185,22 +206,20 @@ export function QuickTaskBulkBar({
         value={pickedTags}
         onChange={setPickedTags}
       />
-      <ProjectSheet
+      <GroupTasksSheet
         open={sheet === "project"}
         onOpenChange={(open) => setSheet(open ? "project" : null)}
+        repoId={repoId}
+        taskIds={ids}
         projects={projects}
-        value={undefined}
-        onChange={(projectId) => {
-          if (!projectId) {
-            each((id) => updateTask({ id, projectId: null }), `Removed ${plural(count)} from their project`, "Couldn't change the project");
-            return;
-          }
-          setSheet(null);
-          onExitSelect();
-          assignToProject({ taskIds: ids, projectId })
-            .then(() => toast.success(`Added ${plural(count)} to project`))
-            .catch(() => toast.error("Couldn't add tasks to project"));
-        }}
+        onDone={onExitSelect}
+      />
+      <ScheduleSheet
+        open={sheet === "schedule"}
+        onOpenChange={(open) => setSheet(open ? "schedule" : null)}
+        title={scheduleTasksLabel(count)}
+        scheduledAt={undefined}
+        onSchedule={(at) => void scheduleRuns(at)}
       />
       <ConfirmDialog
         open={sheet === "run"}
@@ -214,7 +233,7 @@ export function QuickTaskBulkBar({
         open={sheet === "archive"}
         onOpenChange={(open) => setSheet(open ? "archive" : null)}
         title={copy.confirmTitle}
-        confirmLabel={ARCHIVE_LABEL}
+        confirmLabel={copy.label}
         onConfirm={archive}
       />
     </>

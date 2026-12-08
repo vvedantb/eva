@@ -22,6 +22,49 @@ export const CHAT_HEADER_ACTIONS_CLASS = cn(
   "flex-wrap justify-end",
 );
 
+/**
+ * The compact header row of every chat page (session, quick task, project):
+ * left title, an optional centre (below the row on phones), right actions.
+ * One row so the pages keep the same height and inset.
+ */
+export function ChatHeaderRow({
+  left,
+  center,
+  right,
+}: {
+  left?: React.ReactNode;
+  center?: React.ReactNode;
+  right?: React.ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "relative flex w-full items-center justify-between gap-1 p-2 sm:gap-2 sm:px-3 sm:py-2",
+        center ? "max-sm:flex-wrap" : undefined,
+      )}
+    >
+      {left ? (
+        <div
+          className={cn(
+            "flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden sm:gap-2",
+            center ? "sm:max-w-[calc(50%-6rem)]" : undefined,
+          )}
+        >
+          {left}
+        </div>
+      ) : (
+        <div />
+      )}
+      {center ? (
+        <div className="max-sm:order-last max-sm:w-full sm:absolute sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2">
+          {center}
+        </div>
+      ) : null}
+      {right}
+    </div>
+  );
+}
+
 export function ChatPageWrapper({
   title: _title,
   headerLeft,
@@ -53,22 +96,20 @@ export function ChatPageWrapper({
         ) : (
           <m.div
             key="session-header"
-            className="w-full flex items-center justify-between gap-1 p-2 sm:gap-2 sm:px-3 sm:py-2"
+            className="w-full"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={tokenTransition.base}
           >
-            {headerLeft ? (
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden sm:gap-2">
-                {headerLeft}
-              </div>
-            ) : (
-              <div />
-            )}
-            {headerRight && (
-              <div className={CHAT_HEADER_ACTIONS_CLASS}>{headerRight}</div>
-            )}
+            <ChatHeaderRow
+              left={headerLeft}
+              right={
+                headerRight ? (
+                  <div className={CHAT_HEADER_ACTIONS_CLASS}>{headerRight}</div>
+                ) : null
+              }
+            />
           </m.div>
         )}
       </AnimatePresence>

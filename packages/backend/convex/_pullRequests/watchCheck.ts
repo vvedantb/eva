@@ -85,7 +85,9 @@ const prWatchResponseSchema = z.object({
             commit: z.object({
               statusCheckRollup: z
                 .object({
-                  contexts: z.object({ nodes: z.array(checkNodeSchema) }),
+                  contexts: z.object({
+                    nodes: z.array(checkNodeSchema.nullable()),
+                  }),
                 })
                 .nullable(),
             }),
@@ -96,10 +98,41 @@ const prWatchResponseSchema = z.object({
   }),
 });
 
+const graphqlPartialAnswerSchema = z.object({
+  data: prWatchResponseSchema,
+  errors: z.array(
+    z.object({
+      message: z.string(),
+      path: z.array(z.union([z.string(), z.number()])).optional(),
+    }),
+  ),
+});
+
+async function queryPullRequest(ref: RepoRef, prNumber: number) {
+  try {
+    return prWatchResponseSchema.parse(
+      await ref.octokit.graphql(PR_WATCH_QUERY, {
+        owner: ref.owner,
+        name: ref.repo,
+        number: prNumber,
+      }),
+    ).repository.pullRequest;
+  } catch (error) {
+    const partial = graphqlPartialAnswerSchema.safeParse(error);
+    if (!partial.success) throw error;
+    const skipped = partial.data.errors
+      .map((item) => `${item.path?.join(".") ?? "?"}: ${item.message}`)
+      .join("; ");
+    console.warn(
+      `[prWatch] partial read of ${ref.owner}/${ref.repo}#${prNumber}, skipped ${skipped}`,
+    );
+    return partial.data.data.repository.pullRequest;
+  }
+}
+
 const FAILED_CONCLUSIONS = new Set([
   "FAILURE",
   "TIMED_OUT",
-  "CANCELLED",
   "ACTION_REQUIRED",
   "STARTUP_FAILURE",
 ]);
@@ -108,7 +141,8 @@ function toCheck(
   node: z.infer<typeof checkNodeSchema>,
 ): WatchedCheck | null {
   if ("name" in node) {
-    const done = node.status === "COMPLETED";
+    const done =
+      node.status === "COMPLETED" && node.conclusion !== "CANCELLED";
     const failed = done && FAILED_CONCLUSIONS.has(node.conclusion ?? "");
     return {
       name: node.name,
@@ -142,14 +176,7 @@ const MERGEABLE_READS = 3;
 const MERGEABLE_WAIT_MS = 5_000;
 
 async function readPullRequest(ref: RepoRef, prNumber: number) {
-  const read = async () =>
-    prWatchResponseSchema.parse(
-      await ref.octokit.graphql(PR_WATCH_QUERY, {
-        owner: ref.owner,
-        name: ref.repo,
-        number: prNumber,
-      }),
-    ).repository.pullRequest;
+  const read = () => queryPullRequest(ref, prNumber);
   let pr = await read();
   for (
     let reads = 1;
@@ -165,7 +192,7 @@ async function readPullRequest(ref: RepoRef, prNumber: number) {
     open: pr.state === "OPEN",
     headSha: pr.headRefOid,
     mergeability: toMergeability(pr.mergeable),
-    checks: nodes.flatMap((node) => toCheck(node) ?? []),
+    checks: nodes.flatMap((node) => (node === null ? [] : (toCheck(node) ?? []))),
   };
 }
 
@@ -233,6 +260,7 @@ export const check = internalAction({
             report,
           }),
           sentViaOrchestrator: true,
+          systemSender: { kind: "prCheck" },
         });
       }
       if (report.ended === null) {

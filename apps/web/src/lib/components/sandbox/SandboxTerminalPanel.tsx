@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import {
   IconCheck,
   IconChevronDown,
@@ -16,7 +17,7 @@ import {
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import type { SandboxOwner } from "@eva/backend";
-import { TerminalPanel } from "@/routes/_repo/$owner/$repo/sessions/TerminalPanel";
+import { LazyTerminalPanel } from "./lazySandboxPanes";
 import type { SandboxPanesApi } from "./useSandboxPanes";
 
 interface SandboxTerminalPanelProps {
@@ -171,14 +172,16 @@ export function SandboxTerminalPanel({
                 : "hidden",
             )}
           >
-            <TerminalPanel
-              owner={owner}
-              sandboxId={sandboxId}
-              isActive={isActive}
-              ptyInstanceId={pane.id}
-              isForeground={expanded && resolvedTermActive === pane.id}
-              runDevCommandOnConnect={false}
-            />
+            <Suspense fallback={null}>
+              <LazyTerminalPanel
+                owner={owner}
+                sandboxId={sandboxId}
+                isActive={isActive}
+                ptyInstanceId={pane.id}
+                isForeground={expanded && resolvedTermActive === pane.id}
+                runDevCommandOnConnect={false}
+              />
+            </Suspense>
           </div>
         ))}
       </div>

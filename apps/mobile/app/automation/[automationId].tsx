@@ -3,36 +3,50 @@ import { automationRunTone, automationWhenText, canRunByHand, isAutomationRunAct
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { formatDuration } from "@eva/shared/duration";
 import { IconChevronDown, IconChevronRight, IconGitPullRequest, IconPlayerPlay, IconPlayerStop, IconRobot } from "@tabler/icons-react-native";
-import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
-import { SettingsToggleRow } from "@vvedantb/native-ui/layout";
+import { goBackOrReplace, RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { Markdown } from "@vvedantb/native-ui/markdown";
-import { Badge, Button, CenteredSpinner, EmptyState, Switch } from "@vvedantb/native-ui/primitives";
-import { tokens } from "@vvedantb/native-ui/theme";
+import { Badge, Button, CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AutomationSettings } from "@/automations/AutomationSettings";
+import { FindingsList } from "@/automations/FindingsList";
 import { useOpenPr } from "@/reviews/PullRequestsSheet";
+import { SegmentedTabs } from "@/ui/SegmentedTabs";
+import { SwitchRow } from "@/ui/SwitchRow";
 import { TimeAgo } from "@/ui/TimeAgo";
 import { useScheme } from "@/ui/theme";
+import { RunEmail } from "@/automations/RunEmail";
+import { LiveActivityStatus } from "@/chat/AssistantMessage";
 
 type Run = FunctionReturnType<typeof api.automations.listRuns>[number];
+type Tab = "runs" | "settings";
+
+const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
+  { value: "runs", label: "Runs" },
+  { value: "settings", label: "Settings" },
+];
 
 /**
  * One automation (the web automation page): when it runs, an On switch
- * (`automations.update`), Run now for a scheduled one (`automations.runNow`), its prompt, and its
- * last 50 runs, newest first. A run row is its status, when it started and
+ * (`automations.update`), Run now for a scheduled one (`automations.runNow`),
+ * then Runs | Settings (`?tab=`, as the web's tabs). Runs is its prompt and
+ * its last 50 runs, newest first: a row is its status, when it started and
  * how long it took; a tap opens its result (the report, the error, the pull
  * request it opened) and marks it read, as the web; a run in progress can be
- * stopped. Not here from the web: editing the prompt, schedule, trigger,
- * model and email settings, findings' actions, email drafts and the live
- * activity of a running run.
+ * stopped. Settings is the web Settings tab (`AutomationSettings`). Not here
+ * from the web: email drafts and the live activity of a running run. With
+ * Actions on, a run lists its findings to turn into tasks (`FindingsList`).
  */
 export default function AutomationScreen() {
-  const params = useLocalSearchParams<{ automationId: string; repo?: string }>();
+  const params = useLocalSearchParams<{ automationId: string; repo?: string; tab?: string }>();
+  const router = useRouter();
+  const tab: Tab = params.tab === "settings" ? "settings" : "runs";
   const insets = useSafeAreaInsets();
   const theme = EVA_THEME[useScheme()];
   const repos = useQuery(api.githubRepos.list, {});
@@ -44,13 +58,9 @@ export default function AutomationScreen() {
   const runNow = useMutation(api.automations.runNow);
   const [starting, setStarting] = useState(false);
 
-  const header = (
-    <RouterStackPageHeader
-      title={automation?.title ?? "Automation"}
-      fallbackHref={{ pathname: "/projects", params: { section: "automations" } }}
-    />
-  );
-  if (!automation) {
+  const listHref: Href = { pathname: "/projects", params: { section: "automations" } };
+  const header = <RouterStackPageHeader title={automation?.title ?? "Automation"} fallbackHref={listHref} />;
+  if (!automation || !repo) {
     const missing = repos !== undefined && (!repo || automations !== undefined);
     return (
       <View className="flex-1">
@@ -79,25 +89,17 @@ export default function AutomationScreen() {
   return (
     <View className="flex-1">
       {header}
-      <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: insets.bottom + 24, gap: 16 }}>
+      <KeyboardAwareScrollView
+        bottomOffset={16}
+        keyboardShouldPersistTaps="handled"
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: insets.bottom + 24, gap: 16 }}
+      >
         <Text className="font-instrument-sans text-sm" style={{ color: theme.mutedForeground }}>
           {automationWhenText(automation)}
         </Text>
         <View className="rounded-xl border" style={{ borderColor: theme.border, backgroundColor: theme.card }}>
-          <SettingsToggleRow
-            title="On"
-            checked={automation.enabled}
-            onCheckedChange={toggle}
-            action={
-              <Switch
-                size="md"
-                checked={automation.enabled}
-                onCheckedChange={toggle}
-                offColor={theme.muted}
-                thumbStyle={{ backgroundColor: automation.enabled ? theme.primaryForeground : tokens.color.white }}
-              />
-            }
-          />
+          <SwitchRow title="On" checked={automation.enabled} onCheckedChange={toggle} />
         </View>
         {canRunByHand(automation.trigger) ? (
           <Button
@@ -110,6 +112,11 @@ export default function AutomationScreen() {
             Run now
           </Button>
         ) : null}
+        <SegmentedTabs value={tab} options={TABS} onChange={(next) => router.setParams({ tab: next })} />
+        {tab === "settings" ? (
+          <AutomationSettings automation={automation} repo={repo} onRemoved={() => goBackOrReplace(router, listHref)} />
+        ) : (
+          <>
         <View className="gap-2">
           <Text accessibilityRole="header" className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
             Prompt
@@ -131,17 +138,24 @@ export default function AutomationScreen() {
           ) : (
             <View className="overflow-hidden rounded-xl border" style={{ borderColor: theme.border, backgroundColor: theme.card }}>
               {runs.map((run, index) => (
-                <RunRow key={run._id} run={run} first={index === 0} />
+                <RunRow key={run._id} run={run} first={index === 0} actionsEnabled={automation.actionsEnabled === true} />
               ))}
             </View>
           )}
         </View>
-      </ScrollView>
+          </>
+        )}
+      </KeyboardAwareScrollView>
     </View>
   );
 }
 
-function RunRow({ run, first }: { run: Run; first: boolean }) {
+function RunLiveActivity({ runId }: { runId: Run["_id"] }) {
+  const streaming = useQuery(api.streaming.get, { entityId: `automation-run-${runId}` });
+  return <LiveActivityStatus activityLog={streaming?.currentActivity} />;
+}
+
+function RunRow({ run, first, actionsEnabled }: { run: Run; first: boolean; actionsEnabled: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const acknowledge = useMutation(api.automations.acknowledgeRun);
   const cancel = useMutation(api.automations.cancelRun);
@@ -176,16 +190,19 @@ function RunRow({ run, first }: { run: Run; first: boolean }) {
       {open ? (
         <View className="gap-3 px-3 pb-3">
           {run.resultSummary ? <Markdown>{run.resultSummary}</Markdown> : null}
+          {actionsEnabled && run.findings && run.findings.length > 0 ? <FindingsList run={run} /> : null}
           {run.error ? (
             <Text className="font-instrument-sans text-sm" style={{ color: theme.destructive }}>
               {run.error}
             </Text>
           ) : null}
-          {!run.resultSummary && !run.error ? (
+          {active ? <RunLiveActivity runId={run._id} /> : null}
+          {!active && !run.resultSummary && !run.error ? (
             <Text className="font-instrument-sans text-sm" style={{ color: theme.mutedForeground }}>
-              {active ? "Running…" : "No report"}
+              No report
             </Text>
           ) : null}
+          {run.email ? <RunEmail runId={run._id} email={run.email} /> : null}
           <View className="flex-row flex-wrap gap-2">
             {run.prUrl ? (
               <Button

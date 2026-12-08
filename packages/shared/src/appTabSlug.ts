@@ -33,3 +33,23 @@ export function slugifyAppTabName(name: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
+
+/**
+ * Why a custom tab name cannot be used, or null when it can (or is blank).
+ * `ownSlug` is the slug of the tab being renamed, so keeping its own name passes.
+ */
+export function appTabNameError(name: string, takenSlugs: ReadonlySet<string>, ownSlug?: string): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) return null;
+  const slug = slugifyAppTabName(trimmed);
+  if (!slug) return "Name must contain letters or numbers";
+  if (RESERVED_APP_TAB_SLUGS.has(slug)) return `"${trimmed}" is reserved for a built-in tab`;
+  if (slug !== ownSlug && takenSlugs.has(slug)) return "A tab with this name already exists";
+  return null;
+}
+
+/** A custom tab's port from text input, or null when it is not 1–65535. */
+export function parseAppTabPort(raw: string): number | null {
+  const port = parseInt(raw.trim(), 10);
+  return Number.isNaN(port) || port <= 0 || port > 65535 ? null : port;
+}

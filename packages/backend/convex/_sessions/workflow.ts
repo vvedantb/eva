@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { defineEvent } from "@convex-dev/workflow";
+import type { WorkflowCtx } from "@convex-dev/workflow";
 import { toWorkflowId, workflow } from "../workflowManager";
 import { ensureSandboxStartedSteps } from "../_sandbox_runtime/resumeSandboxSteps";
 import {
@@ -200,6 +201,10 @@ export const sessionExecuteWorkflow = workflow.define({
     await step.runMutation(internal.sessionWorkflow.addAssistantPlaceholder, {
       chatId: args.chatId,
     });
+    const freshBranch = await step.runMutation(
+      internal._agentTasks.reopen.reopenTaskOnTurnStart,
+      { chatId: args.chatId },
+    );
 
     const data = await step.runQuery(internal.sessionWorkflow.getSessionData, {
       chatId: args.chatId,
@@ -287,6 +292,17 @@ export const sessionExecuteWorkflow = workflow.define({
 
     if (sandboxId === null) {
       throw new Error("sessionExecuteWorkflow: sandbox was not resolved");
+    }
+    if (freshBranch !== null) {
+      await checkOutFreshTaskBranch(step, {
+        sandboxId,
+        installationId: args.installationId,
+        repoOwner: data.repoOwner,
+        repoName: data.repoName,
+        repoId: data.repoId,
+        baseBranch: data.baseBranch,
+        branchName: freshBranch,
+      });
     }
 
     await step.runMutation(internal.turns.markLaunching, {
@@ -512,8 +528,47 @@ export const sessionExecuteWorkflow = workflow.define({
         alert: { chatId: args.chatId },
       });
     }
+    if (data.ownerTaskId !== undefined) {
+      await step.runMutation(internal._agentTasks.settle.settleTaskAfterTurn, {
+        taskId: data.ownerTaskId,
+      });
+    }
   },
 });
+
+async function checkOutFreshTaskBranch(
+  step: WorkflowCtx,
+  p: {
+    sandboxId: string;
+    installationId: number;
+    repoOwner: string;
+    repoName: string;
+    repoId: Id<"githubRepos">;
+    baseBranch: string;
+    branchName: string;
+  },
+): Promise<void> {
+  try {
+    await step.runAction(internal.sandbox.fetchBaseBranch, {
+      sandboxId: p.sandboxId,
+      installationId: p.installationId,
+      repoOwner: p.repoOwner,
+      repoName: p.repoName,
+      baseBranch: p.baseBranch,
+      repoId: p.repoId,
+    });
+  } catch (error) {
+    console.warn(
+      `[sessionWorkflow] fetch base (${p.baseBranch}) before ${p.branchName} failed — using local refs: ${errorMessage(error)}`,
+    );
+  }
+  await step.runAction(internal.sandbox.setupSandboxBranch, {
+    sandboxId: p.sandboxId,
+    branchName: p.branchName,
+    baseBranch: p.baseBranch,
+    repoId: p.repoId,
+  });
+}
 
 /** Queues deployment status polling for a session branch after a successful execute. */
 export const scheduleSessionDeploymentTracking = internalMutation({

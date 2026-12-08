@@ -2,7 +2,6 @@ import {
   createFileRoute,
   Outlet,
   redirect,
-  useLocation,
 } from "@tanstack/react-router";
 import { isGlobalSettingsPath } from "@/lib/components/sidebar/homePaths";
 import { SessionChromeTabsBar } from "@/lib/components/sidebar/session-tabs/SessionChromeTabsBar";
@@ -12,6 +11,12 @@ import {
   SHELL_VIEWPORT_ROUTE_CLASS,
 } from "@/lib/components/sidebar/shellLayout";
 import { cn } from "@vvedantb/ui";
+import { useRenderedPathname } from "@/lib/hooks/useRenderedPathname";
+import {
+  PROJECTS_BOARD_PATH,
+  PROJECTS_TIMELINE_PATH,
+  SESSIONS_BOARD_PATH,
+} from "@/lib/components/sidebar/railViewPaths";
 
 export const Route = createFileRoute("/_global")({
   beforeLoad: ({ context }) => {
@@ -23,10 +28,15 @@ export const Route = createFileRoute("/_global")({
   component: GlobalMainContent,
 });
 
-const FULL_HEIGHT_BOARD_PAGES = ["/projects", "/quick-tasks"];
+const FULL_HEIGHT_BOARD_PAGES = [
+  PROJECTS_BOARD_PATH,
+  PROJECTS_TIMELINE_PATH,
+  "/quick-tasks",
+  SESSIONS_BOARD_PATH,
+];
 
 function GlobalMainContent() {
-  const { pathname } = useLocation();
+  const pathname = useRenderedPathname();
   const isSessionsLanding =
     pathname === "/sessions" || pathname === "/sessions/";
   const chromeSessionTabs = useChromeSessionTabsActive(pathname);

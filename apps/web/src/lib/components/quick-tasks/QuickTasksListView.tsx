@@ -1,9 +1,12 @@
 import { useState } from "react";
+import {
+  quickTaskColumnSize,
+  quickTaskCountLabel,
+} from "@eva/shared/quickTaskColumns";
 import { Virtuoso } from "react-virtuoso";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, taskScheduledAt } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import type { FunctionReturnType } from "convex/server";
 import {
   useQuickTaskFilters,
   useQuickTaskTodoDrafts,
@@ -12,7 +15,6 @@ import {
 } from "@/routes/_repo/$owner/$repo/quick-tasks/_utils";
 import { ColumnLoadingMore } from "./ColumnLoadingMore";
 import type { TaskPlacement } from "@/lib/components/quick-tasks/taskPlacement";
-import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
 import { usePersistedScrollParent } from "@/lib/hooks/usePersistedScrollParent";
 import {
   Button,
@@ -41,9 +43,9 @@ import { QuickTaskCard } from "./QuickTaskCard";
 import { QuickTaskDraftRow } from "./QuickTaskDraftRow";
 import type { SelectionToggleOptions } from "./selectionRange";
 import { RunAllDialog } from "./RunAllDialog";
+import { useBoardTaskMenu } from "./useBoardTaskMenu";
 import { useQuickTaskBoardActions } from "./useQuickTaskBoardActions";
 
-type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 function parseDragEvent(event: SortableListDragEndEvent) {
   const source = event.active.data.current?.parent;
@@ -81,16 +83,10 @@ export function QuickTasksListView({
 }: QuickTasksListViewProps) {
   const { repoIds } = placement;
   const firstPaint = useFirstPaintGate();
-  const groupedCodebases = useQuery(api.githubRepos.listGroupedByCodebase);
   const users = useQuery(api.users.listAll);
-  const projectsList = usePerAppRows<Project>(
-    api.projects.list,
-    "projects",
-    repoIds,
-  );
   const tasks = columns.tasks ?? [];
+  const taskMenu = useBoardTaskMenu({ tasks, placement, archived });
   const {
-    currentUserId,
     errorTaskIdSet,
     changeStatus,
     showRunAll,
@@ -140,6 +136,7 @@ export function QuickTasksListView({
 
   return (
     <>
+      {taskMenu.wrap(
       <SortableListProvider
         onDragEnd={handleDragEnd}
         className="flex-1 min-h-0 gap-2 sm:gap-3"
@@ -155,7 +152,9 @@ export function QuickTasksListView({
             const items: Task[] = column.rows;
             const drafts = status === "todo" ? todoDrafts : [];
             const count = columns.count(status);
-            const shownCount = (count?.count ?? items.length) + drafts.length;
+            const countLabel = quickTaskCountLabel(
+              quickTaskColumnSize(count, items.length, drafts.length),
+            );
             const sectionIds = items.map((t) => t._id);
             const Icon = cfg.icon;
 
@@ -181,7 +180,7 @@ export function QuickTasksListView({
                             {cfg.label}
                           </span>
                           <span className="text-xs text-muted-foreground/60 tabular-nums">
-                            {count?.capped ? `${shownCount}+` : shownCount}
+                            {countLabel}
                           </span>
                         </button>
                       </CollapsibleTrigger>
@@ -251,14 +250,13 @@ export function QuickTasksListView({
                                       layout="row"
                                       id={task._id}
                                       title={task.title}
-                                      description={task.description}
+                                      description={task.descriptionPreview}
                                       status={task.status}
                                       isAgentActive={task.isExecuting}
                                       hasUnread={task.hasUnread}
                                       isAwaitingAnswer={task.isAwaitingAnswer}
-                                      archived={archived}
                                       priority={task.priority}
-                                      numId={task.numId}
+                                      numId={task.sessionNumId ?? task.numId}
                                       hasError={errorTaskIdSet.has(task._id)}
                                       sandboxStatus={
                                         task.sandboxStatus
@@ -270,6 +268,9 @@ export function QuickTasksListView({
                                       )}
                                       createdAt={task.createdAt}
                                       href={placement.hrefFor(task)}
+                                      onOpenMenu={(button) =>
+                                        taskMenu.openKebab(task._id, button)
+                                      }
                                       onClick={
                                         isSelecting
                                           ? (event) => {
@@ -292,15 +293,7 @@ export function QuickTasksListView({
                                           orderedIds: sectionIds,
                                         })
                                       }
-                                      groupedCodebases={
-                                        groupedCodebases ?? undefined
-                                      }
-                                      assignedTo={task.assignedTo}
-                                      projectId={task.projectId}
                                       repoId={task.repoId}
-                                      users={users ?? undefined}
-                                      currentUserId={currentUserId ?? undefined}
-                                      projects={projectsList ?? undefined}
                                     />
                                       );
                                       return placement.scopeCard
@@ -322,7 +315,8 @@ export function QuickTasksListView({
             ];
           })}
         </div>
-      </SortableListProvider>
+      </SortableListProvider>,
+      )}
       <RunAllDialog {...runAllDialog} />
     </>
   );

@@ -32,12 +32,12 @@ import { useTaskArchive } from "@/lib/components/quick-tasks/_components/Archive
 import { useBulkRunTasks } from "@/lib/components/quick-tasks/RunTasksModal";
 import { AppRepoScope } from "@/lib/contexts/RepoContext";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
-import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
+import { usePerAppRows } from "@eva/shared/appFilter";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { entityPathSegment } from "@/lib/numId";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
-import { encodeRepoParam, repoHref } from "@/lib/utils/repoUrl";
+import { repoHref } from "@/lib/utils/repoUrl";
 import { QuickTasksToolbar } from "@/routes/_repo/$owner/$repo/quick-tasks/_components/QuickTasksToolbar";
 import {
   QuickTasksBulkBar,
@@ -46,6 +46,7 @@ import {
 import { QuickTasksBulkModals } from "@/routes/_repo/$owner/$repo/quick-tasks/_components/QuickTasksBulkModals";
 import {
   QUICK_TASK_VIEWS,
+  type QuickTaskView,
   useQuickTaskColumns,
   useQuickTaskFilters,
   useQuickTaskTodoDrafts,
@@ -58,25 +59,21 @@ type Selection = ReturnType<typeof useListSelection<Task["_id"]>>;
 
 function AppScope({ app, children }: { app: RepoWithLogo; children: ReactNode }) {
   return (
-    <AppRepoScope
-      key={app._id}
-      owner={app.owner}
-      repoParam={encodeRepoParam(app.name, app.rootDirectory)}
-    >
+    <AppRepoScope key={app._id} app={app}>
       {children}
     </AppRepoScope>
   );
 }
 
-/**
- * Quick tasks for one app or every app, opened from the rail. Each app's
- * tasks, drafts and projects load with the per-app queries and join, so the
- * board and list work across apps; on "All apps" each card shows its app.
- * Cards render inside their own app's context so their menus keep working.
- * Task pages stay at `/owner/repo/quick-tasks/<n>`. Bulk actions and Linear
- * import act on one app, so they show once an app is picked.
- */
-export function QuickTasksAllClient() {
+interface QuickTasksAllClientProps {
+  title?: string;
+  kanbanOnly?: boolean;
+}
+
+export function QuickTasksAllClient({
+  title = "Quick Tasks",
+  kanbanOnly = false,
+}: QuickTasksAllClientProps = {}) {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);
   const repoIds = appFilter.apps?.map((app) => app._id);
@@ -112,7 +109,8 @@ export function QuickTasksAllClient() {
     repos?.[0];
   const selection = useListSelection((tasks ?? []).map((task) => task._id));
   const [filters, setParams] = useQuickTaskFilters();
-  const { q, view, user } = filters;
+  const { q, user } = filters;
+  const view = kanbanOnly ? "kanban" : filters.view;
 
   const allTags = [
     ...new Set<string>([
@@ -182,9 +180,9 @@ export function QuickTasksAllClient() {
   return (
     <>
       <PageWrapper
-        title="Quick Tasks"
+        title={title}
         fillHeight
-        childPadding={false}
+        layout="flush"
         headerRight={
           <QuickTasksToolbar
             leading={
@@ -194,8 +192,12 @@ export function QuickTasksAllClient() {
                 repos={repos ?? []}
               />
             }
-            view={view}
-            onViewChange={(v: "kanban" | "list") => setParams({ view: v })}
+            view={kanbanOnly ? undefined : view}
+            onViewChange={
+              kanbanOnly
+                ? undefined
+                : (v: QuickTaskView) => setParams({ view: v })
+            }
             searchQuery={q}
             onSearchChange={(v) => setParams({ q: v ?? "" })}
             hasQuickTasks={hasAnyTasks}
@@ -227,7 +229,7 @@ export function QuickTasksAllClient() {
                 className="flex min-w-0 flex-1 min-h-0"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 8 }}
+                exit={{ opacity: 0, transition: { duration: 0 } }}
                 transition={tokenTransition.base}
               >
                 <CenteredSpinner label="Loading quick tasks" />
@@ -312,7 +314,7 @@ export function QuickTasksAllClient() {
         </div>
       </PageWrapper>
       {(isCreating || initialDraft !== undefined) && newTaskApp ? (
-        <AppScope app={newTaskApp}>
+        <AppRepoScope app={newTaskApp}>
           <QuickTaskModal
             key={initialDraft?._id ?? "new"}
             isOpen
@@ -335,7 +337,7 @@ export function QuickTasksAllClient() {
               ) : undefined
             }
           />
-        </AppScope>
+        </AppRepoScope>
       ) : null}
       {isImporting && appFilter.selected ? (
         <AppScope app={appFilter.selected}>

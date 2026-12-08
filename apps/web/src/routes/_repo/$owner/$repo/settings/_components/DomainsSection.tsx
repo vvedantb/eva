@@ -3,7 +3,7 @@ import { Input, Button, tokenTransition, SettingsField } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import type { Id } from "@eva/backend";
 import { IconPlus, IconX } from "@tabler/icons-react";
-import { extractHostname } from "../_utils";
+import { withAddedDomain } from "@eva/shared/repoSettings";
 
 type UpdateRepoConfig = (args: {
   repoId: Id<"githubRepos">;
@@ -22,11 +22,9 @@ export function DomainsSection({
   const [newDomain, setNewDomain] = useState("");
 
   const addDomain = () => {
-    const raw = newDomain.trim().toLowerCase();
-    if (!raw) return;
-    const hostname = extractHostname(raw);
-    if (domains.includes(hostname)) return;
-    updateConfig({ repoId, domains: [...domains, hostname] });
+    const next = withAddedDomain(domains, newDomain);
+    if (!next) return;
+    updateConfig({ repoId, domains: next });
     setNewDomain("");
   };
 

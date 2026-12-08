@@ -19,7 +19,7 @@ import {
 } from "@/lib/components/sidebar/session-tabs/SessionTabsArchivedMenu";
 import {
   SessionDialogs,
-  type SessionArchiveTarget,
+  type SessionMarkDoneTarget,
   type SessionRenameTarget,
 } from "@/lib/components/sidebar/SessionDialogs";
 import { SessionTabsNewMenu } from "@/lib/components/sidebar/session-tabs/SessionTabsNewMenu";
@@ -29,7 +29,7 @@ import {
 } from "@/lib/components/sidebar/session-tabs/SessionTabsOverflowMenu";
 import { partitionSessionsForChromeTabs } from "@/lib/components/sidebar/session-tabs/sessionTabsPartition";
 import { entityPathSegment } from "@/lib/numId";
-import { useArchiveSession } from "@/lib/components/sidebar/useArchiveSession";
+import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 
 type SessionListItem = FunctionReturnType<typeof api.sessions.list>[number];
 type ArchivedListItem = FunctionReturnType<
@@ -54,7 +54,7 @@ function listedSessions(
 export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
   const { settings } = useSessionsSidebarSettings();
   const { request: requestConfirm } = useRequestConfirm();
-  const { archive } = useArchiveSession();
+  const { markDone } = useMarkSessionDone();
   const repos = useQuery(api.githubRepos.list, {});
   const { isGroupOpen, setGroupOpen } = useSidebarAppGroupOpen(pathname, {
     storageKey: SESSIONS_APP_GROUPS_OPEN_KEY,
@@ -64,8 +64,8 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
   const [sessionToRename, setSessionToRename] =
     useState<SessionRenameTarget | null>(null);
   const [renameValue, setRenameValue] = useState("");
-  const [sessionToArchive, setSessionToArchive] =
-    useState<SessionArchiveTarget | null>(null);
+  const [sessionToMarkDone, setSessionToMarkDone] =
+    useState<SessionMarkDoneTarget | null>(null);
 
   const sessionListQueries = useMemo(() => {
     if (repos === undefined) return {};
@@ -172,15 +172,15 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
                   setSessionToRename({ session });
                   setRenameValue(session.title);
                 }}
-                onArchiveRequest={(session, groupRepo) => {
+                onMarkDoneRequest={(session, groupRepo) => {
                   const pathSegment = entityPathSegment(session);
                   if (!pathSegment) return;
                   const target = { session, repo: groupRepo, pathSegment };
                   requestConfirm(
-                    () => setSessionToArchive(target),
+                    () => setSessionToMarkDone(target),
                     () => {
-                      void archive(target, pathname, () =>
-                        setSessionToArchive(null),
+                      void markDone(target, pathname, () =>
+                        setSessionToMarkDone(null),
                       );
                     },
                   );
@@ -213,8 +213,8 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
         renameValue={renameValue}
         onRenameValueChange={setRenameValue}
         onCloseRename={() => setSessionToRename(null)}
-        archiveTarget={sessionToArchive}
-        onCloseArchive={() => setSessionToArchive(null)}
+        markDoneTarget={sessionToMarkDone}
+        onCloseMarkDone={() => setSessionToMarkDone(null)}
       />
     </>
   );

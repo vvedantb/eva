@@ -31,6 +31,8 @@ const COORDINATOR_ONLY_TOOLS: ReadonlySet<string> = new Set([
 
 const CHILD_ONLY_TOOLS: ReadonlySet<string> = new Set(["report_to_coordinator"]);
 
+const PROJECT_HIDDEN_TOOLS: ReadonlySet<string> = new Set(["propose_session"]);
+
 const CHILD_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "create_tasks_batch",
   "stop_agent",
@@ -62,6 +64,9 @@ export function projectToolAccess(
     return { kind: "hide" };
   }
   if (CHILD_ONLY_TOOLS.has(toolName) && role !== "child") {
+    return { kind: "hide" };
+  }
+  if (role !== undefined && PROJECT_HIDDEN_TOOLS.has(toolName)) {
     return { kind: "hide" };
   }
   if (role === "child" && CHILD_HIDDEN_TOOLS.has(toolName)) {

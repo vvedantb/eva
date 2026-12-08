@@ -63,3 +63,19 @@ export async function seedNewTaskChat(
     }),
   );
 }
+
+/**
+ * Puts a task's chat on the model the project coordinator picked. Every later
+ * run and message reads the chat's model, so the pick holds until a message
+ * names another one. The run's send reconciles the provider account.
+ */
+export async function setTaskChatModel(
+  ctx: MutationCtx,
+  task: Doc<"agentTasks">,
+  model: string,
+): Promise<void> {
+  const { mainChat } = await ensureWorkSession(ctx, { kind: "task", task });
+  const lastModel = normalizeAIModel(model);
+  if (mainChat.lastModel === lastModel) return;
+  await ctx.db.patch(mainChat._id, { lastModel, updatedAt: Date.now() });
+}

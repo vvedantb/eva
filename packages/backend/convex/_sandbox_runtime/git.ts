@@ -446,9 +446,6 @@ export async function createSandbox(
       if (onSandboxAcquired) {
         await onSandboxAcquired(sandbox);
       }
-      await runLoggedGitStep("createSandbox.driveCache", sandbox.id, () =>
-        execHandle(sandbox, driveCacheSetupScript(), 60, "/"),
-      );
       const appSlug = process.env.GITHUB_APP_SLUG;
       const botUserId = process.env.GITHUB_BOT_USER_ID;
       if (!appSlug || !botUserId) {
@@ -457,6 +454,9 @@ export async function createSandbox(
         );
       }
       await Promise.all([
+        runLoggedGitStep("createSandbox.driveCache", sandbox.id, () =>
+          execHandle(sandbox, driveCacheSetupScript(), 60, "/"),
+        ),
         runLoggedGitStep("createSandbox.ensureSwap", sandbox.id, () =>
           ensureSwapFile(sandbox),
         ),
@@ -839,6 +839,20 @@ export async function getUserCheckedOutBranch(
     return null;
   }
   return currentBranch;
+}
+
+/** Whether the sandbox already has `branchName` as a local branch. */
+export async function hasLocalBranch(
+  sandbox: SandboxHandle,
+  branchName: string,
+): Promise<boolean> {
+  const quotedRef = quote([`refs/heads/${branchName}`]);
+  const out = await execGitCommand(
+    sandbox,
+    `cd ${workspaceDirShell()} && ( (git show-ref --verify --quiet ${quotedRef} && echo exists) || echo missing )`,
+    10,
+  );
+  return out.trim() === "exists";
 }
 
 /** Checks out a session branch, creating it from a remote or base ref if needed. */
@@ -1637,11 +1651,13 @@ export async function createSandboxAndPrepareRepo(
         );
         if (!deferDocker) await dockerReady;
         if (effectiveSnapshot || forkFrom) {
-          await normalizeSnapshotWorktree(sandbox);
-          await ensureGitCredentialHelper(ctx, sandbox, installationId, {
-            owner,
-            name,
-          });
+          await Promise.all([
+            normalizeSnapshotWorktree(sandbox),
+            ensureGitCredentialHelper(ctx, sandbox, installationId, {
+              owner,
+              name,
+            }),
+          ]);
           if (syncStrategy.mode !== "none") {
             if (onProgress) await onProgress("Syncing repository...");
             await syncRepo(sandbox, owner, name, syncStrategy);

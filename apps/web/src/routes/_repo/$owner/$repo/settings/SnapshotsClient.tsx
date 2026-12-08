@@ -27,7 +27,7 @@ import { EvaConfigSection } from "@/lib/components/evaConfig/EvaConfigSection";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { CronScheduleCard } from "@/lib/components/CronScheduleCard";
 import { IconCamera, IconTrash } from "@tabler/icons-react";
-import { formatDurationMs } from "@eva/shared/duration";
+import { formatBuildDuration } from "@eva/shared/snapshotStatus";
 import { RebuildRequiredWarning } from "./_components/RebuildRequiredWarning";
 import { BuildRow } from "./_components/BuildRow";
 import { SnapshotStatusTab } from "./_components/SnapshotStatusTab";
@@ -268,12 +268,6 @@ function SnapshotConfigurationTab({
   );
 }
 
-function formatBuildDuration(build: Builds[number]) {
-  if (build.completedAt) {
-    return formatDurationMs(build.completedAt - build.startedAt);
-  }
-  return build.status === "running" ? "Running..." : "-";
-}
 
 function SnapshotBuildsTab({
   snapshot,

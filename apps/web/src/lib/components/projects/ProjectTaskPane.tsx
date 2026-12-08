@@ -201,6 +201,8 @@ function ProjectTaskSandboxPanes({
     devPort: sandbox.devPort,
     devCommand: sandbox.devCommand,
     binding: chatBinding,
+    activeTab: paneTab,
+    collapsed: !onScreen,
   });
 
   return (

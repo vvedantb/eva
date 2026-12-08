@@ -38,7 +38,8 @@ import { useAction, useQuery } from "convex/react";
 import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DiffOptions } from "@/diff/DiffOptions";
@@ -344,7 +345,7 @@ function ReviewHeader({
             <DropdownMenuItem icon={IconLink} onSelect={copyLink}>
               Copy link
             </DropdownMenuItem>
-            <DropdownMenuItem icon={IconExternalLink} onSelect={() => void Linking.openURL(overview.htmlUrl)}>
+            <DropdownMenuItem icon={IconExternalLink} onSelect={() => void openExternalUrl(overview.htmlUrl)}>
               View on GitHub
             </DropdownMenuItem>
             <DropdownMenuItem icon={IconPencil} onSelect={() => setRenaming(true)}>
@@ -373,7 +374,7 @@ function ReviewHeader({
         <Text
           accessibilityRole="link"
           accessibilityLabel={`Pull request #${overview.number} on GitHub`}
-          onPress={() => void Linking.openURL(overview.htmlUrl)}
+          onPress={() => void openExternalUrl(overview.htmlUrl)}
           className="font-instrument-sans"
           style={{ color: theme.mutedForeground, fontWeight: "400" }}
         >

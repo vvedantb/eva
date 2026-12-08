@@ -20,15 +20,14 @@ import {
 import type { ModelAccount } from "@vvedantb/ui";
 import { formatResetDistanceMs } from "@eva/shared/usageLimits";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
-import { resolveCredentialSourceLabel } from "@eva/shared/usageLimitRecovery";
+import {
+  QUEUE_SWITCH_COPY,
+  queueSwitchAccountLabel,
+  queueSwitchDescription,
+  resolveCredentialSourceLabel,
+} from "@eva/shared/usageLimitRecovery";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import type { ChatBodyMessage, ChatBodyQueuedMessage } from "./chatBodyUtils";
-
-function accountLabel(credentialLabel: string): string {
-  return credentialLabel === "Team"
-    ? "the Team account"
-    : `${credentialLabel}'s account`;
-}
 
 type PendingSwitch =
   | { kind: "model"; model: AIModel }
@@ -134,7 +133,7 @@ export function useChatQueueGate({
               providerAccountId: resolveAccountId(nextAccountId),
             }),
       ),
-      "Couldn't send the queued messages",
+      QUEUE_SWITCH_COPY.failed,
       "chat-queue-switch-credential",
     )
       .then(() => {
@@ -148,7 +147,7 @@ export function useChatQueueGate({
   const heldLabel =
     hold?.model === undefined
       ? ""
-      : `${getProviderLabel(getAIModelProvider(normalizeAIModel(hold.model)))} `;
+      : getProviderLabel(getAIModelProvider(normalizeAIModel(hold.model)));
   const pendingLabel =
     pending === null
       ? ""
@@ -157,7 +156,7 @@ export function useChatQueueGate({
             getAIModelProvider(pending.model),
             findAIModelOption(pending.model).label,
           )
-        : accountLabel(
+        : queueSwitchAccountLabel(
             resolveCredentialSourceLabel(pending.accountId, accounts),
           );
   const switchDialog = (
@@ -167,9 +166,9 @@ export function useChatQueueGate({
       onOpenChange={(open) => {
         if (!open) setPending(null);
       }}
-      title="Send queued messages now?"
-      description={`${heldCount} ${heldCount === 1 ? "message is" : "messages are"} waiting for the ${heldLabel}usage limit to reset. Switching to ${pendingLabel} sends ${heldCount === 1 ? "it" : "them"} now.`}
-      confirmLabel="Switch and send"
+      title={QUEUE_SWITCH_COPY.title}
+      description={queueSwitchDescription(heldCount, heldLabel, pendingLabel)}
+      confirmLabel={QUEUE_SWITCH_COPY.confirm}
       onConfirm={() => {
         if (pending !== null) confirmSwitch(pending);
       }}

@@ -1,4 +1,5 @@
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import { syncSessionTaskTitle } from "./sessionTask";
 import { v, type Infer } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { DEFAULT_SESSION_TITLE, sessionValidator } from "./helpers";
@@ -14,11 +15,15 @@ import {
   recordPullRequest,
   setPullRequestState,
 } from "../_pullRequests/store";
-import { reconcileSessionArchiveState } from "./prArchive";
+import { notifyIfSessionPrsSettled } from "./prSettled";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
-import { findEntitySession, isStandaloneSession } from "./owner";
+import {
+  findEntitySession,
+  isStandaloneSession,
+  sessionOwnerTaskId,
+} from "./owner";
 
 /** Retrieves a session by ID for internal use (no auth check). */
 export const getInternal = internalQuery({
@@ -96,14 +101,19 @@ export const recordSessionPr = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.sessionId);
+    const ownerTaskId = session ? sessionOwnerTaskId(session) : undefined;
     await recordPullRequest(ctx, {
-      owner: {
-        kind: "session",
-        sessionId: args.sessionId,
-        ...(args.sessionRepoId !== undefined
-          ? { sessionRepoId: args.sessionRepoId }
-          : {}),
-      },
+      owner:
+        ownerTaskId !== undefined && args.sessionRepoId === undefined
+          ? { kind: "task", taskId: ownerTaskId }
+          : {
+              kind: "session",
+              sessionId: args.sessionId,
+              ...(args.sessionRepoId !== undefined
+                ? { sessionRepoId: args.sessionRepoId }
+                : {}),
+            },
       repoId: args.repoId,
       prUrl: args.prUrl,
       state: args.prState,
@@ -114,12 +124,11 @@ export const recordSessionPr = internalMutation({
       title: args.title,
     });
     await ctx.db.patch(args.sessionId, { updatedAt: Date.now() });
-    await reconcileSessionArchiveState(ctx, args.sessionId);
     return null;
   },
 });
 
-/** Sets one of the session's PRs to a new state, then re-checks the archive rule. */
+/** Sets one of the session's PRs to a new state; tells the owner when its last live PR settles. */
 export const setSessionPrState = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -132,7 +141,7 @@ export const setSessionPrState = internalMutation({
     if (!row) return null;
     await setPullRequestState(ctx, row, { state: args.prState });
     await ctx.db.patch(args.sessionId, { updatedAt: Date.now() });
-    await reconcileSessionArchiveState(ctx, args.sessionId);
+    await notifyIfSessionPrsSettled(ctx, args.sessionId, row.state);
     return null;
   },
 });
@@ -151,7 +160,6 @@ export const detachForeignMergedPr = internalMutation({
     }
     await detachPullRequest(ctx, row);
     await ctx.db.patch(row.owner.sessionId, { updatedAt: Date.now() });
-    await reconcileSessionArchiveState(ctx, row.owner.sessionId);
     return null;
   },
 });
@@ -174,6 +182,7 @@ export const applyGeneratedTitle = internalMutation({
       title: args.title,
       updatedAt: Date.now(),
     });
+    await syncSessionTaskTitle(ctx, session, args.title);
     return null;
   },
 });
@@ -261,6 +270,7 @@ export const applyRegeneratedTitle = internalMutation({
       titleRegeneration: undefined,
       ...(shouldApply ? { title, updatedAt: Date.now() } : {}),
     });
+    if (shouldApply) await syncSessionTaskTitle(ctx, session, title);
     const primaryPr = shouldApply
       ? await findPrimaryPullRequest(ctx.db, {
           kind: "session",

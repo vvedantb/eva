@@ -40,9 +40,15 @@ import {
   mcpListUserRepos,
   MCP_CLAUDE_MODELS,
   mcpAccountArg,
+  mcpCallerSender,
+  mcpTaskModelArg,
+  type McpClaudeModel,
   type McpCredentials,
   type RepoInfo,
 } from "./toolShared";
+
+const MODEL_COORDINATOR_ONLY =
+  "model works only in a project coordinator chat. Drop it to use the default.";
 
 /** Hidden unless the caller opts in to Experimental → Ask teammates. */
 export const ASK_TEAMMATE_TOOL_NAMES: ReadonlySet<string> = new Set([
@@ -701,6 +707,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       repoId?: string;
       linkedRepoIds?: string[];
       phaseLabel?: string;
+      model?: McpClaudeModel;
     }>,
   ) {
     return guarded(async () => {
@@ -801,11 +808,14 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       description:
         "Create a task on the Eva platform without starting execution. Use this to queue tasks for later review or manual execution. In a project coordinator chat the task joins this project and starts as soon as a slot is free, with an optional phaseLabel.",
       mutating: true,
-      input: taskArgs,
+      input: { ...taskArgs, model: mcpTaskModelArg },
       handler: async (input) => {
         const { userId } = await getContext();
         const project = coordinatorProject(input.projectId);
         if (typeof project === "object") return project;
+        if (input.model !== undefined && caller?.role !== "coordinator") {
+          return toolErrorResult(MODEL_COORDINATOR_ONLY);
+        }
         const linked = await coordinatorLinkedRepoIds(
           input.linkedRepoNames,
           userId,
@@ -821,6 +831,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
               ...repo,
               ...linked,
               phaseLabel: input.phaseLabel,
+              model: input.model,
             },
           ]);
         }
@@ -877,6 +888,7 @@ In a project coordinator chat the batch joins this project (do not pass projectT
                 .optional()
                 .describe("Project coordinator only: this task's phase label."),
               linkedRepoNames: linkedRepoNamesArg,
+              model: mcpTaskModelArg,
             }),
           )
           .describe("Ordered array of tasks to create"),
@@ -926,6 +938,7 @@ In a project coordinator chat the batch joins this project (do not pass projectT
               ...repo,
               ...linked,
               phaseLabel: task.phaseLabel,
+              model: task.model,
             });
           }
           return createProjectTasks(caller.projectId, userId, tasks);
@@ -934,6 +947,9 @@ In a project coordinator chat the batch joins this project (do not pass projectT
           return toolErrorResult(
             "linkedRepoNames works only in a project coordinator chat.",
           );
+        }
+        if (input.tasks.some((task) => task.model !== undefined)) {
+          return toolErrorResult(MODEL_COORDINATOR_ONLY);
         }
         if (input.repoName === undefined) {
           return toolErrorResult('Pass "repoName": which repo the tasks run in.');
@@ -1014,6 +1030,12 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
         const resolved = await resolveEntityTarget(ref, userId);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
+        const recordCoordinatorSend = (projectId: string, taskId: string) =>
+          ctx.runMutation(internal._projects.exchange.recordCoordinatorSend, {
+            projectId,
+            taskId,
+            message,
+          });
 
         if (caller?.role === "coordinator") {
           if (target.kind !== "task") {
@@ -1037,14 +1059,13 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
                 "A person already answered this task's question, and the task went on with that answer. Your message was not sent. Send it again only if it adds something.",
               );
             }
-            await ctx.runMutation(
-              internal._projects.chatTaskCards.linkTaskToTurn,
-              { projectId: caller.projectId, taskId: target.targetId },
-            );
+            await recordCoordinatorSend(caller.projectId, target.targetId);
             return toolJsonResult({
               ...entitySummary(target),
               delivered: "started",
-              answeredQuestion: true,
+              ...(outcome === "reopened"
+                ? { reopened: true }
+                : { answeredQuestion: true }),
             });
           });
           if (answer !== null) return answer;
@@ -1070,14 +1091,19 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
               : {}),
             aveThreadId,
             sentViaOrchestrator: true,
+            systemSender: await mcpCallerSender(ctx, credentials),
+            ...(caller?.role === "coordinator"
+              ? {
+                  coordinatorTask: {
+                    projectId: caller.projectId,
+                    taskId: target.targetId,
+                  },
+                }
+              : {}),
           },
         );
-
         if (caller?.role === "coordinator") {
-          await ctx.runMutation(
-            internal._projects.chatTaskCards.linkTaskToTurn,
-            { projectId: caller.projectId, taskId: target.targetId },
-          );
+          await recordCoordinatorSend(caller.projectId, target.targetId);
         }
 
         return toolJsonResult({

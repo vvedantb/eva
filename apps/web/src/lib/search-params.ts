@@ -12,7 +12,10 @@ import {
   TASK_STATUSES,
 } from "@eva/shared";
 import { SANDBOX_TABS, type SandboxTab } from "@eva/shared/appTabSlug";
-import { PROJECT_STAGES } from "@eva/shared/projectView";
+import {
+  PROJECT_STAGES,
+  PROJECT_TASK_LAYOUTS,
+} from "@eva/shared/projectView";
 import {
   parseAsBoolean,
   parseAsString,
@@ -385,6 +388,11 @@ export const projectPanelTaskParser = parseAsInteger.withOptions(tabOptions);
 export const projectTaskTabsParser = parseAsArrayOf(parseAsInteger)
   .withDefault([])
   .withOptions(tabOptions);
+
+/** The project Tasks rail's layout (`?taskView=board`); absent = list. */
+export const projectTaskViewParser = parseAsStringLiteral(PROJECT_TASK_LAYOUTS)
+  .withDefault("list")
+  .withOptions(searchOptions);
 
 export const branchParser = parseAsString
   .withDefault("main")

@@ -11,6 +11,7 @@ import { sessionOwnerEntityId, findWorkSession } from "../_sessions/owner";
 import { chatSeedSettings } from "../_sessions/ownedSession";
 import { findWorkChat } from "../_sessions/ownerState";
 import { entityHref, repoBasePath } from "@eva/shared";
+import { taskHref } from "../_agentTasks/taskHref";
 import { storedComposerTraits } from "../_shared/composerTraits";
 import {
   aiModelValidator,
@@ -48,12 +49,14 @@ export const mobileChatValidator = v.object({
     v.object({
       id: v.id("agentTasks"),
       sessionChatId: v.optional(v.id("sessionChats")),
+      sessionId: v.optional(v.id("sessions")),
     }),
   ),
   project: v.optional(
     v.object({
       id: v.id("projects"),
       sessionChatId: v.optional(v.id("sessionChats")),
+      sessionId: v.optional(v.id("sessions")),
     }),
   ),
 });
@@ -138,7 +141,7 @@ export async function resolveMobileChat(
         repoId: repo._id,
         parentId: chat._id,
         target: chat._id,
-        canReply: !isSessionArchived(session) && session.deletedAt === undefined,
+        canReply: session.deletedAt === undefined,
         model: chat.lastModel,
         providerAccountId: chat.providerAccountId,
         traits: storedComposerTraits(chat),
@@ -169,7 +172,7 @@ export async function resolveMobileChat(
     const taskWebPath =
       project?.numId !== undefined
         ? `${base}/projects/${project.numId}/${task.numId ?? ""}/activity`
-        : entityHref("task", repo, task.numId);
+        : await taskHref(db, repo, task);
     const [owned, seed] = await Promise.all([
       findWorkChat(db, { kind: "task", task }),
       chatSeedSettings(db, { kind: "task", task }),
@@ -192,7 +195,7 @@ export async function resolveMobileChat(
           model: chat.lastModel ?? seed.model,
           providerAccountId: chat.providerAccountId,
           accountOwnerId: task.createdBy,
-          task: { id: task._id, sessionChatId: chat._id },
+          task: { id: task._id, sessionChatId: chat._id, sessionId: session._id },
           traits: storedComposerTraits(chat),
           sandboxActive: ownedSandboxActive,
           sandboxBranch: ownedSandboxActive ? session.sandboxBranch : undefined,
@@ -255,7 +258,7 @@ export async function resolveMobileChat(
           model: chat.lastModel ?? seed.model,
           providerAccountId: chat.providerAccountId,
           accountOwnerId: project.userId,
-          project: { id: project._id, sessionChatId: chat._id },
+          project: { id: project._id, sessionChatId: chat._id, sessionId: session._id },
           traits: storedComposerTraits(chat),
           sandboxActive: ownedSandboxActive,
           sandboxBranch: ownedSandboxActive ? session.sandboxBranch : undefined,

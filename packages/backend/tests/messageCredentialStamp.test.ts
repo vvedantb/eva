@@ -4,6 +4,7 @@ import schema from "../convex/schema";
 import { resolveMessageCredential } from "../convex/_userProviderAccounts/credentialSource";
 import { findUsageLimitHold } from "../convex/_queues/usageLimitReset";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 const TIMEOUT_MS = 30_000;
@@ -23,8 +24,7 @@ async function seed(t: ReturnType<typeof convexTest>) {
       installationId: 1,
       connectedBy: ownerId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: ownerId,
       title: "Ran once",

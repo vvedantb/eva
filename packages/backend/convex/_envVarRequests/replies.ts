@@ -4,7 +4,11 @@ export function savedReply(
   key: string,
   scope: "repo" | "team",
   live: boolean,
+  otherRepo?: string,
 ): string {
+  if (otherRepo !== undefined) {
+    return `I saved ${key} in ${otherRepo}'s ${scope} env vars. Its sandboxes load it on their next start; this one does not get it.`;
+  }
   const stored = `I saved ${key} in Eva's ${scope} env vars.`;
   return live
     ? `${stored} It is in ${EVA_ENV_FILE} now: new shells have it, and \`. ${EVA_ENV_FILE}\` loads it into an open one. Restart the dev server if it needs it.`

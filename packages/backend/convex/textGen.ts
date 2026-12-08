@@ -51,6 +51,24 @@ async function generateRequestTitle(
   return cleanGeneratedTitle(text);
 }
 
+async function generateRegeneratedTitle(
+  noun: "session" | "project",
+  previousTitle: string,
+  digest: string,
+): Promise<string> {
+  const { text } = await generateText({
+    model: TEXT_GEN_MODEL,
+    prompt: `Write a new title for this coding ${noun} based on the whole conversation below. The title should describe the work the ${noun} is about — not claim it is finished. 3-8 words, under 40 characters. Reply with the title only — plain text, no quotes, no trailing punctuation.
+
+Previous title: ${previousTitle}
+
+Conversation:
+${digest}`,
+    providerOptions: { ...FLEX_GATEWAY_PROVIDER_OPTIONS },
+  });
+  return cleanGeneratedTitle(text);
+}
+
 /**
  * Generates a short session title from the first user message via AI Gateway.
  * Non-fatal: missing key / model errors leave the placeholder title in place.
@@ -141,17 +159,7 @@ export const regenerateSessionTitle = action({
     });
     let title: string;
     try {
-      const { text } = await generateText({
-        model: TEXT_GEN_MODEL,
-        prompt: `Write a new title for this coding session based on the whole conversation below. The title should describe the work the session is about — not claim it is finished. 3-8 words, under 40 characters. Reply with the title only — plain text, no quotes, no trailing punctuation.
-
-Previous title: ${context.title}
-
-Conversation:
-${digest}`,
-        providerOptions: { ...FLEX_GATEWAY_PROVIDER_OPTIONS },
-      });
-      title = cleanGeneratedTitle(text);
+      title = await generateRegeneratedTitle("session", context.title, digest);
     } catch (error) {
       await ctx.runMutation(internal.sessions.applyRegeneratedTitle, {
         sessionId: args.sessionId,
@@ -164,6 +172,41 @@ ${digest}`,
       title,
     });
     if (!title) throw new Error("The model returned an empty title");
+    return { title };
+  },
+});
+
+/**
+ * Re-titles a project from its description and coordinator chat, on demand
+ * from the project menu, as `regenerateSessionTitle` does a session. Runs
+ * while the user waits, so failures surface as a toast.
+ */
+export const regenerateProjectTitle = action({
+  args: { projectId: v.id("projects") },
+  returns: v.object({ title: v.string() }),
+  handler: async (ctx, args): Promise<{ title: string }> => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    const context = await ctx.runQuery(internal._projects.title.getTitleContext, {
+      projectId: args.projectId,
+    });
+    if (!context) throw new Error("Project not found");
+    await getActionRepoWithAccess(ctx, context.repoId);
+    if (context.archived) throw new Error("Project is archived");
+    const brief = context.description?.trim();
+    const digest = [
+      brief ? `Project brief: ${brief.slice(0, 2000)}` : "",
+      buildTitleDigest(context.messages),
+    ]
+      .filter((part) => part.length > 0)
+      .join("\n\n");
+    if (!digest) throw new Error("Nothing to title yet");
+    const title = await generateRegeneratedTitle("project", context.title, digest);
+    if (!title) throw new Error("The model returned an empty title");
+    await ctx.runMutation(internal._projects.title.applyRegeneratedTitle, {
+      projectId: args.projectId,
+      title,
+    });
     return { title };
   },
 });

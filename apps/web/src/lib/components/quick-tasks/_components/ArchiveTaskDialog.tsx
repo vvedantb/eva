@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@vvedantb/ui";
 import { undoToast } from "@/lib/utils/undoToast";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
 /**
  * Archives and unarchives quick tasks, one or a selection. Archive toasts
@@ -18,9 +19,7 @@ export function useTaskArchive() {
   const { repoId } = useRepo();
   const archiveTask = useMutation(api.agentTasks.archive).withOptimisticUpdate(
     (localStore, args) => {
-      patchLoadedQuery(localStore, api.agentTasks.getAllTasks, { repoId }, (cur) =>
-        cur.filter((task) => task._id !== args.id),
-      );
+      patchQuickTask(localStore, args.id, "remove");
     },
   );
   const unarchiveTask = useMutation(
@@ -97,7 +96,7 @@ export function ArchiveTaskDialog({
       }}
       title={archiveCopy("task").confirmTitle}
       description={<strong>{taskTitle}</strong>}
-      confirmLabel="Archive"
+      confirmLabel={archiveCopy("task").label}
       onConfirm={handleArchive}
       pending={isArchiving}
     />

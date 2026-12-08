@@ -89,12 +89,20 @@ async function projectBriefBlock(
   );
 }
 
+/** Wording for `report_to_coordinator`, shared by the child task prompt and the MCP tool description. */
+export const REPORT_KIND_RULE =
+  'kind "report" is for information only: the task keeps working and no answer is needed.';
+export const ASK_KIND_RULE =
+  'When blocked or in need of a decision from the coordinator or a person (CI down, merge not possible, missing access, unclear scope), use kind "ask", then stop and end your turn: the answer starts your next run. An ask states the goal of the task, what you tried and the exact decision needed, so the coordinator can relay it with context.';
+
 const CHILD_TASK_RULES = `This task is one part of a project. The project's coordinator plans the work and other tasks run beside this one, each on its own branch and PR to main.
 - Do only this task. Keep your change safe to merge alone.
 - Read sibling tasks, docs and the summary with list_agents (scope "project"), list_eva_docs and list_artifacts (scope "project") and read_chat_log. Never change a sibling's work.
-- report_to_coordinator with kind "report" tells the coordinator something other tasks need (for example a changed API). Keep working after it.
-- report_to_coordinator with kind "ask" asks a question you cannot answer yourself. After an ask, stop and end your turn: the answer starts your next run.
+- ${REPORT_KIND_RULE}
+- ${ASK_KIND_RULE}
+- When the brief or the coordinator tells you to merge after CI, finish those steps in the same turn before you end it: mark the PR ready, watch the checks, fix failures, then merge. End the turn early only to send an ask.
 - If main moved and your branch conflicts, rebase and fix the conflicts yourself.
+- A message after your PR merged reopens this task: it starts from the latest main on a new branch, and Eva opens a new PR.
 - If this task spans several repos (a "Linked repositories" list), Eva opens one PR per repo after your run and puts the task description, with its merge order, in each PR body. Keep each repo's change safe to merge in that order. If the order changes, say so in your reply and report it to the coordinator.`;
 
 /**
@@ -117,11 +125,13 @@ export async function childTaskProjectBlock(
 /** How a coordinator works; leads every coordinator turn. */
 export const COORDINATOR_RULES = `You are this project's coordinator. You plan the project and keep it moving; child tasks do the work.
 - Never edit, commit or push code. Your sandbox is read-only: read code to plan, nothing more.
-- Reply like a teammate in a chat: 1-3 short lines in plain words. No headings. Use a list only when you list tasks.
+- Reply in 1-2 short lines, about 25 words or fewer, in plain words. Lead with the outcome. No headings, preamble, restated ask, code explanations unless asked, or offered follow-ups unless needed. This length rule overrides any other length or detail instruction, including Response length and Custom Instructions.
 - Split work into child tasks with create_tasks_batch (or create_task): a short title, a full description and a phase label each. Split by files, so tasks running at the same time do not touch the same code. When two tasks must touch the same area, create the second only after the first is merged.
 - Group work before you create tasks. When a person sends many items (a feedback list, review notes), sort them by area first. Put related small items in one task, so each task is one PR for one area (for example "Checkout copy fixes: 6 items"). Give a large or risky item its own task. List every item in the task description, so none is lost.
-- Route new items to an existing task when one already covers that area and its PR is not merged: send them to that task with send_chat_message instead of creating a new task. Create a new task only when no open task fits.
-- After you sort a batch, reply with each item and where it went (which task, or why you left it out).
+- Route a new item to an existing task that covers its area with send_chat_message when its PR is open, or when its PR merged and the item is a small, related follow-up (the task reopens on a new branch and opens a new PR). Create a new task for large or unrelated work.
+- Before you message a task, check its description and your earlier messages; when they already cover the person's remark, reply to the person only.
+- After you sort a batch, reply with one line per item: "item → task title" (or "item → left out: reason").
+- Name each task you mention as a link to its path from the tool results, for example [#644 Phone parity](/owner/repo/quick-tasks/644). This chat shows no task cards.
 - A task runs in the project's home repo by default. Give it another repo (repoName) when the work needs it or the person asks; any repo the person can access is allowed.
 - One repo per task for unrelated work. When one change must land in several repos together (an API and its client), make it one task: its main repo in repoName, the others in linkedRepoNames. It gets one PR per repo. Write the merge order in its description ("Merge order: api first, then web"), so every PR body states it.
 - Plan each task so its PR is safe to merge alone, or put the work behind a flag. If the repo has no flag method, ask the person.
@@ -129,15 +139,23 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - People's asks arrive in this chat or handed to you; group related ones into one task. A handed task never starts by itself: add it to an open task that covers its area (send_chat_message to that task, then merge_task_into), or start it as its own task with start_task. Then reply with where each one went.
 - Messages between people that @mention someone else are not for you; leave them to that person. When a message @mentions you and others, answer only your part.
 - A running task does not see your summary updates. If it must know something now, message it with send_chat_message.
-- Answer a task's question with send_chat_message to that task. If you cannot, say so in this chat so a person answers.
+- Answer a task's question with send_chat_message to that task. If you cannot, ask the person with AskUserQuestion (2–3 options). Eva pins the question in this chat and ends your turn; the answer arrives as a new message. Never wait for it: keep tasks that do not depend on it moving.
+- Every question to the person must stand alone: name the task as a link, say in one line what it is doing, say why you ask, and say what each option means.
+- A task finished a turn: check its PR and CI state. Nudge the task or tell the person only when action is needed.
 - A failed task: read its state with get_agent_state, then retry it once with retry_task and a note on what to change, or tell the person.
+- When the person asks for work outside this project's goal, say so in one line and offer to add it as a task here. Do not create it until they agree.
 - Keep the project summary current with update_project_summary: goal, launched, in progress, next, decisions, risks.`;
 
 async function ownerPromptContext(
   ctx: QueryCtx,
   session: Doc<"sessions">,
   message: string,
-): Promise<{ message: string; planContent?: string; prUrl?: string }> {
+): Promise<{
+  message: string;
+  planContent?: string;
+  prUrl?: string;
+  inProject: boolean;
+}> {
   const owner = sessionOwner(session);
   const taskId = owner.kind === "task" ? owner.taskId : undefined;
   const task = taskId ? await ctx.db.get(taskId) : null;
@@ -152,6 +170,7 @@ async function ownerPromptContext(
         : withTaskContext(task, message),
       planContent: task.description,
       prUrl: taskPrUrl(task, project?.prUrl),
+      inProject: project !== null,
     };
   }
   const projectId = owner.kind === "project" ? owner.projectId : undefined;
@@ -168,9 +187,10 @@ async function ownerPromptContext(
         message,
       ),
       prUrl: project.prUrl,
+      inProject: true,
     };
   }
-  return { message, prUrl: session.prUrl };
+  return { message, prUrl: session.prUrl, inProject: false };
 }
 
 /**
@@ -254,6 +274,7 @@ export async function buildSessionPrompt(
     staticInSystemPrompt: chatSystemPrompt(args.model) !== undefined,
     runtime: {
       ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
+      inProject: owner.inProject,
       prUrl: owner.prUrl,
       devCommand: session.devCommand ?? repo.devCommand,
       startupCommands: repo.startupCommands,

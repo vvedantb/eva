@@ -1,4 +1,4 @@
-import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
+import { usePerAppRows } from "@eva/shared/appFilter";
 import { useLocalStorage } from "usehooks-ts";
 import {
   useQuickTaskColumns as useSharedQuickTaskColumns,

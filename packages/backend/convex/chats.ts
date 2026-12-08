@@ -2,10 +2,8 @@ import { v, type Infer } from "convex/values";
 import {
   authMutation,
   authQuery,
-  getSessionWithAccess,
   hasRepoAccess,
 } from "./functions";
-import { assertStandaloneSession } from "./_sessions/owner";
 import { stopChat, stopTask } from "./_sessions/stop";
 import { ensureOwnerChat } from "./_sessions/ownedSession";
 import { mobileChatValidator, resolveMobileChat } from "./_mobile/chatTarget";
@@ -15,7 +13,6 @@ import {
 } from "./_sessions/execution";
 import {
   createSession,
-  stopAndArchiveSession,
   type AuthMutationCtx,
 } from "./_sessions/mutations";
 import {
@@ -247,23 +244,3 @@ export const start = authMutation({
   },
 });
 
-/**
- * Archives a session as the web Archive does (`useArchiveSession`): stops the
- * sandbox when one is up, then `sessions.archive` (cold storage, open PRs
- * closed). One call, because the phone does not know the sandbox id.
- * Rename and Unarchive are the web `sessions.update` and `sessions.unarchive`.
- */
-export const archive = authMutation({
-  args: { sessionId: v.id("sessions") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const session = await getSessionWithAccess(
-      ctx.db,
-      args.sessionId,
-      ctx.userId,
-    );
-    assertStandaloneSession(session, "be archived on its own");
-    await stopAndArchiveSession(ctx, session);
-    return null;
-  },
-});

@@ -92,6 +92,32 @@ export const USAGE_LIMIT_WAKE_HINT = "Wake the sandbox to retry.";
 /** The toast when the switch or the retry fails. */
 export const USAGE_LIMIT_RETRY_FAILED = "Couldn't retry on that account";
 
+/**
+ * The message auto-resume queues, as t3code sends at reset. The server holds
+ * it with the rest of the queue until just after the reset (`findUsageLimitHold`),
+ * then sends it, waking the sandbox when it sleeps.
+ */
+export const USAGE_LIMIT_RESUME_PROMPT = "Continue where you left off.";
+/** The toast when cancelling auto-resume fails. Arming is a send, with its own toast. */
+export const USAGE_LIMIT_CANCEL_RESUME_FAILED = "Couldn't cancel auto-resume";
+
+/** The queued resume message, if auto-resume is armed. */
+export function findAutoResumeMessage<Queued extends { content: string }>(
+  queued: ReadonlyArray<Queued> | undefined,
+): Queued | undefined {
+  return queued?.find((message) => message.content === USAGE_LIMIT_RESUME_PROMPT);
+}
+
+/** The card's auto-resume toggle. */
+export function usageLimitAutoResumeLabel(armed: boolean): string {
+  return armed ? "Cancel auto-resume" : "Resume at reset";
+}
+
+/** Replaces the card's second line while auto-resume is armed. */
+export function usageLimitAutoResumeSubtitle(resumeAt: number, now: number): string {
+  return `Resumes in ${formatResetDistanceMs(resumeAt - now)}`;
+}
+
 /** In place of the rows when no other account of the provider is shared. */
 export function usageLimitNoAccountCopy(providerLabel: string): string {
   return `No other ${providerLabel} account is shared with you. Ask a teammate to share theirs in Settings → Accounts, or wait for the reset.`;
@@ -177,4 +203,28 @@ export function usageLimitHeadroom(
     tone: atLimit ? "danger" : toneForUtilization(utilization ?? 0),
     resetsLabel: tightest?.resetsAt === undefined ? undefined : resetsInLabel(tightest.resetsAt, now),
   };
+}
+
+/** The queue gate's confirm when a model or account switch would send messages held by a usage limit. */
+export const QUEUE_SWITCH_COPY = {
+  title: "Send queued messages now?",
+  confirm: "Switch and send",
+  failed: "Couldn't send the queued messages",
+};
+
+/** "the Team account" or "Sam's account": the account a switch moves the held messages to. */
+export function queueSwitchAccountLabel(credentialLabel: string): string {
+  return credentialLabel === "Team" ? "the Team account" : `${credentialLabel}'s account`;
+}
+
+/** The confirm's body: how many messages wait, for whose limit, and what the switch does. */
+export function queueSwitchDescription(heldCount: number, heldProviderLabel: string, pendingLabel: string): string {
+  const prefix = heldProviderLabel === "" ? "" : `${heldProviderLabel} `;
+  return `${heldCount} ${heldCount === 1 ? "message is" : "messages are"} waiting for the ${prefix}usage limit to reset. Switching to ${pendingLabel} sends ${heldCount === 1 ? "it" : "them"} now.`;
+}
+
+/** "Claude Opus", not bare "Opus", as the web picker's `formatModelDisplayLabel`; GPT models keep their own label. */
+export function modelDisplayLabel(provider: string, providerName: string, optionLabel: string): string {
+  if (provider === "codex") return optionLabel;
+  return optionLabel.toLowerCase().startsWith(providerName.toLowerCase()) ? optionLabel : `${providerName} ${optionLabel}`;
 }

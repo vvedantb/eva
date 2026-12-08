@@ -1,4 +1,4 @@
-import { Activity, useState, type ReactNode } from "react";
+import { Activity, Suspense, useState, type ReactNode } from "react";
 
 /**
  * A sandbox tab body that mounts the first time its tab is shown, then stays
@@ -14,6 +14,9 @@ import { Activity, useState, type ReactNode } from "react";
  * a separate browser process, and `<Activity>` hiding it frees nothing.
  *
  * Terminals must keep streaming while hidden, so they do not use this.
+ *
+ * Heavy bodies are lazy (`lazySandboxPanes`); the Suspense boundary here
+ * shows an empty pane for the moment their chunk takes to load.
  */
 export function KeepAlivePane({
   active,
@@ -35,7 +38,9 @@ export function KeepAlivePane({
   if (!visited) return null;
   return (
     <Activity mode={active ? "visible" : "hidden"}>
-      <div className={className}>{children}</div>
+      <div className={className}>
+        <Suspense fallback={null}>{children}</Suspense>
+      </div>
     </Activity>
   );
 }

@@ -7,7 +7,13 @@ import {
   type TaskStatus,
 } from "./taskMeta";
 
-/** The web toolbar order of the sort fields. */
+/**
+ * The most a quick-task column counts before it shows "99+"
+ * (`countQuickTasks`). Counting means reading rows, so a column stops at
+ * the first rows past this cap instead of reading every task.
+ */
+export const QUICK_TASK_COUNT_CAP = 99;
+
 export const QUICK_TASK_SORT_FIELDS = ["status", "updated", "lastRun", "created", "title", "priority"] as const;
 export type QuickTaskSortField = (typeof QUICK_TASK_SORT_FIELDS)[number];
 export const QUICK_TASK_SORT_DIRS = ["asc", "desc"] as const;
@@ -122,15 +128,18 @@ export function quickTaskQueryNow(timeRange: QuickTaskTimeRange, now = Date.now(
   return timeRange === "all" ? 0 : Math.floor(now / HOUR_MS) * HOUR_MS;
 }
 
+/** Whether the search `q` finds this task: an empty search finds every task, else the title or description contains it, case-insensitive. */
+export function quickTaskMatchesSearch(task: Pick<FilterableQuickTask, "title" | "description">, q: string): boolean {
+  const query = q.trim().toLowerCase();
+  return !query || task.title.toLowerCase().includes(query) || task.description?.toLowerCase().includes(query) === true;
+}
+
 /**
- * Whether the list shows this task: the search (title or description), then
- * every filter; drafts never show. `now` anchors the time range.
+ * Whether the list shows this task: the search (`quickTaskMatchesSearch`),
+ * then every filter; drafts never show. `now` anchors the time range.
  */
 export function quickTaskMatches(task: FilterableQuickTask, filters: Omit<QuickTaskListFilters, "sortField" | "sortDir">, now = Date.now()): boolean {
-  const query = filters.q.trim().toLowerCase();
-  if (query && !task.title.toLowerCase().includes(query) && !task.description?.toLowerCase().includes(query)) {
-    return false;
-  }
+  if (!quickTaskMatchesSearch(task, filters.q)) return false;
   if (filters.user !== "all" && task.createdBy !== filters.user) return false;
   if (filters.assignee === "unassigned" ? task.assignedTo !== undefined : filters.assignee !== "all" && task.assignedTo !== filters.assignee) {
     return false;

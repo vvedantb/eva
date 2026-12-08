@@ -4,7 +4,7 @@
 
 **Eva is in V Store.** The release uses the tag prefix `eva-apk-`, which V Store's catalog entry for Eva names. The app's update check asks V Store for the newest version.
 
-The workflow is a thin caller of the shared workflow `vvedantb/workflows/.github/workflows/release-android-apk.yml@main`, as vmem and Velth use. The shared workflow README ("Android APK release workflow") describes every input.
+The reusable workflow lives in this repository at `.github/workflows/release-android-apk.yml`. Its header comments and `inputs` block describe every input. Two callers use it: `ci.yml` (the `release` job, on push to `main`) and `release-android.yml` (manual `workflow_dispatch`).
 
 ## When it runs
 
@@ -13,9 +13,9 @@ The workflow is a thin caller of the shared workflow `vvedantb/workflows/.github
 | Push to `main` that changes an APK input | Signed build, published with the next patch version. |
 | Manual run (`workflow_dispatch`) | The same. Optional `version` input (like `0.1.1`). `dry_run: true` builds and signs, and uploads the APK as the Actions artifact `eva-android-dry-run`. It publishes nothing. |
 
-Pushes to `main` that touch no APK input build nothing. The `release` job in `ci.yml` calls the shared `release-android-apk.yml@main` directly. Its `pathspecs` input lists the APK inputs (below). On a push, the shared workflow skips the release cleanly when no changed file matches. It passes `release_on: always`, so the commit message and the PR title do not matter.
+Pushes to `main` that touch no APK input build nothing. The `release` job in `ci.yml` calls `release-android-apk.yml` directly. Its `pathspecs` input lists the APK inputs (below). On a push, `release-android-apk.yml` skips the release cleanly when no changed file matches. It passes `release_on: always`, so the commit message and the PR title do not matter.
 
-On a push, the APK build runs in parallel with Check, so a releasing merge uses two `boat-large` runners (Check and the build). Publish waits for Check: the `wait_for_check_job: Check` input makes the shared workflow wait for the Check job of the same run (up to 45 minutes) after the build and before publish. It fails if Check does not succeed, so nothing is published. The nested job is named `check / Check`; the shared wait also matches a name that ends in ` / Check`. Manual runs do not wait.
+On a push, the APK build runs in parallel with Check, so a releasing merge uses two `boat-large` runners (Check and the build). Publish waits for Check: the `wait_for_check_job: Check` input makes `release-android-apk.yml` wait for the Check job of the same run (up to 45 minutes) after the build and before publish. It fails if Check does not succeed, so nothing is published. The nested job is named `check / Check`; the wait also matches a name that ends in ` / Check`. Manual runs do not wait.
 
 APK inputs (the `pathspecs` input in `ci.yml`) are the files Metro bundles: `apps/mobile/**` (not Markdown or `.env.example`), `packages/shared/**`, `packages/backend/index.ts`, `packages/backend/convex/**`, `packages/backend/package.json`, `pnpm-workspace.yaml`, `patches/**`, `scripts/build-android-release.sh` and `scripts/check-clerk-native-api.sh`. The backend folder is broad because `@eva/backend` re-exports runtime code from `convex/`. The root `package.json` and `pnpm-lock.yaml` are not inputs: they have no per-app part, so a dependency bump anywhere would ship an APK. A mobile dependency change edits `apps/mobile/package.json`. Keep the filter equal to the real import closure.
 

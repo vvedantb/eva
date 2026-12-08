@@ -13,7 +13,7 @@ import { CommentSendButton } from "./CommentSendButton";
 import { useDraftAutosave } from "@/lib/hooks/useDraftAutosave";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useTypingPresence } from "@/lib/hooks/useTypingPresence";
-import { TypingIndicator } from "@/lib/components/chat/TypingIndicator";
+import { TypingBubble } from "@/lib/components/chat/TypingIndicator";
 
 export interface TaskActivityComposerFormProps {
   taskId: Id<"agentTasks">;
@@ -82,9 +82,9 @@ export function TaskActivityComposerForm({
 
   return (
     <div className="relative space-y-3">
-      <TypingIndicator
-        users={typingUsers}
-        className="absolute bottom-full left-0 mb-1"
+      <TypingBubble
+        typers={typingUsers}
+        className="pointer-events-none absolute bottom-full left-0 mb-1"
       />
       <div className="overflow-hidden rounded-surface border border-input bg-card transition-[border-color,box-shadow] hover:border-ring/25 focus-within:border-ring/45 focus-within:ring-1 focus-within:ring-ring/20">
         <CommentMentionInput

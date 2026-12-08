@@ -1,12 +1,15 @@
 import { useId } from "react";
 import {
   DEFAULT_ISSUE_LABEL,
-  REPO_EVENT_LABELS,
   USER_REPO_EVENTS,
   type AutomationTrigger,
   type RepoEventKind,
 } from "@eva/backend";
-import { CRON_TRIGGER, capitalise } from "./trigger";
+import {
+  repoEventTitle,
+  triggerForKind,
+  withTriggerEvent,
+} from "@eva/shared/automations";
 import {
   Input,
   Switch,
@@ -46,11 +49,7 @@ export function TriggerSection({
           value={trigger.kind}
           onValueChange={(value) => {
             if (value === trigger.kind) return;
-            onChange(
-              value === "event"
-                ? { kind: "event", events: ["pr_merged"] }
-                : CRON_TRIGGER,
-            );
+            onChange(triggerForKind(value === "event" ? "event" : "cron"));
           }}
         >
           <TabsList>
@@ -82,19 +81,12 @@ function EventSwitches({
   onChange: (next: AutomationTrigger) => void;
 }) {
   const toggle = (event: RepoEventKind, on: boolean) =>
-    onChange({
-      ...trigger,
-      events: on
-        ? USER_REPO_EVENTS.filter(
-            (e) => e === event || trigger.events.includes(e),
-          )
-        : trigger.events.filter((e) => e !== event),
-    });
+    onChange(withTriggerEvent(trigger, event, on));
   return (
     <SettingsSection title="Runs when" bodyVariant="list">
       {USER_REPO_EVENTS.map((event) => {
         const on = trigger.events.includes(event);
-        const title = capitalise(REPO_EVENT_LABELS[event]);
+        const title = repoEventTitle(event);
         return (
           <SettingsToggleRow
             key={event}

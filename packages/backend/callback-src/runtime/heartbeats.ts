@@ -39,6 +39,22 @@ let flushInterval: ReturnType<typeof setInterval> | null = null;
 let heartbeatInterval: ReturnType<typeof setInterval> | null = null;
 let activeFlush: Promise<void> | null = null;
 let flushRequested = false;
+let forceRequested = false;
+let lastSentShape = "";
+
+const TEXT_ONLY_SEND_INTERVAL_MS = 1_000;
+
+function streamingShape(): string {
+  const complete = S.accumulatedSteps.filter(
+    (step) => step.status === "complete",
+  ).length;
+  return [
+    S.accumulatedSteps.length,
+    complete,
+    S.transientThinkingStep?.label ?? "",
+    S.pendingQuestionData,
+  ].join("|");
+}
 
 function ownsHeartbeatLease(): boolean {
   return canSendTurnHeartbeat(getTurnOwnership());
@@ -54,6 +70,7 @@ export function buildStreamingPayload(): string {
 
 function markHeartbeatSuccess(payload: string): void {
   S.lastSentPayload = payload;
+  lastSentShape = streamingShape();
   S.lastSentContent = S.currentStreamedContent;
   S.lastStreamingSentAt = Date.now();
   if (S.consecutiveHeartbeatFailures > 0) {
@@ -135,7 +152,7 @@ async function sendStreamingHeartbeatUpdate(payload: string): Promise<boolean> {
   }
 }
 
-async function flushStreamingPass(): Promise<void> {
+async function flushStreamingPass(force: boolean): Promise<void> {
   if (!ownsHeartbeatLease()) {
     void flushBackgroundShellQueue();
     return;
@@ -162,7 +179,13 @@ async function flushStreamingPass(): Promise<void> {
   const contentChanged = S.currentStreamedContent !== S.lastSentContent;
   const activityChanged = payload !== S.lastSentPayload;
   if (hasNew || contentChanged || activityChanged) {
-    await sendStreamingHeartbeatUpdate(payload);
+    if (
+      force ||
+      streamingShape() !== lastSentShape ||
+      Date.now() - S.lastStreamingSentAt >= TEXT_ONLY_SEND_INTERVAL_MS
+    ) {
+      await sendStreamingHeartbeatUpdate(payload);
+    }
   } else if (
     S.inFlightToolUses > 0 &&
     Date.now() - S.lastStreamingSentAt > 15_000
@@ -181,8 +204,10 @@ async function drainRequestedFlushes(): Promise<void> {
   S.flushInProgress = true;
   try {
     do {
+      const force = forceRequested;
       flushRequested = false;
-      await flushStreamingPass();
+      forceRequested = false;
+      await flushStreamingPass(force);
     } while (flushRequested);
   } finally {
     S.flushInProgress = false;
@@ -194,9 +219,13 @@ async function drainRequestedFlushes(): Promise<void> {
  * await. A result event can arrive while an earlier heartbeat is still in
  * flight; returning early in that case let finalization serialize the turn
  * before its last tool events were parsed, and live updates could disappear.
+ * `force` skips the text throttle: the final flush of a turn must send.
  */
-export function flushStreaming(): Promise<void> {
+export function flushStreaming(
+  options: { force?: boolean } = {},
+): Promise<void> {
   flushRequested = true;
+  if (options.force) forceRequested = true;
   if (activeFlush) return activeFlush;
 
   const flush = drainRequestedFlushes();
@@ -332,7 +361,7 @@ export async function stopStreamingLoops(): Promise<void> {
   S.streamingLoopsStopped = true;
   if (flushInterval) clearInterval(flushInterval);
   if (heartbeatInterval) clearInterval(heartbeatInterval);
-  await flushStreaming();
+  await flushStreaming({ force: true });
 }
 
 const LEASE_EXIT_GRACE_MS = 500;

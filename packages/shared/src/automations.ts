@@ -1,7 +1,10 @@
 import {
   DEFAULT_ISSUE_LABEL,
   REPO_EVENT_LABELS,
+  triggerHasEvent,
+  USER_REPO_EVENTS,
   type AutomationTrigger,
+  type RepoEventKind,
 } from "@eva/backend";
 import cronstrue from "cronstrue";
 
@@ -12,6 +15,36 @@ export const CRON_TRIGGER: AutomationTrigger = { kind: "cron" };
 /** A row's trigger; rows from before event triggers run on their schedule. */
 export function automationTriggerOf(automation: { trigger?: AutomationTrigger }): AutomationTrigger {
   return automation.trigger ?? CRON_TRIGGER;
+}
+
+/** The trigger a switch to `kind` starts with: a schedule, or "a PR is merged". */
+export function triggerForKind(kind: AutomationTrigger["kind"]): AutomationTrigger {
+  return kind === "event" ? { kind: "event", events: ["pr_merged"] } : CRON_TRIGGER;
+}
+
+/** An event trigger with `event` turned on or off, its events kept in the `USER_REPO_EVENTS` order. */
+export function withTriggerEvent(
+  trigger: Extract<AutomationTrigger, { kind: "event" }>,
+  event: RepoEventKind,
+  on: boolean,
+): AutomationTrigger {
+  return {
+    ...trigger,
+    events: on
+      ? USER_REPO_EVENTS.filter((candidate) => candidate === event || trigger.events.includes(candidate))
+      : trigger.events.filter((candidate) => candidate !== event),
+  };
+}
+
+/** Event presets whose run creates a quick task rather than a chat message. */
+export function createsTasks(trigger: AutomationTrigger): boolean {
+  return triggerHasEvent(trigger, "issue_labeled") || triggerHasEvent(trigger, "production_alert");
+}
+
+/** An event's label, sentence-cased, as a switch title. */
+export function repoEventTitle(event: RepoEventKind): string {
+  const label = REPO_EVENT_LABELS[event];
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 /** "Runs when a PR is opened or a commit is pushed to a PR", or null for a schedule. */

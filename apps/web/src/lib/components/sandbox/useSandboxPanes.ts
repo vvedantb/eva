@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useEffect } from "react";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -9,7 +10,6 @@ import {
   type ConsoleDockApi,
 } from "@/lib/components/sandbox/useConsoleDock";
 import { catchMutationError } from "@/lib/utils/mutationToast";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 const MAX_TERMINAL_PANES = 8;
 const MAX_PREVIEW_PANES = 8;
@@ -69,7 +69,7 @@ export function useSandboxPanes({
   isActive,
   terminalPanes,
 }: UseSandboxPanesArgs): SandboxPanesApi {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const disconnectPtyAction = useAction(api.pty.disconnectPty);
   const ensureDefaultTerminalPane = useMutation(
     api.sandboxPanes.ensureDefaultTerminalPane,
@@ -209,6 +209,6 @@ export function useSandboxPanes({
     handleCloseTerminal,
     newPreviewDisabled,
     newTerminalDisabled,
-    enabledTabs: simpleView ? SIMPLE_VIEW_SANDBOX_TABS : ALL_SANDBOX_TABS,
+    enabledTabs: simpleSandboxTabs ? SIMPLE_VIEW_SANDBOX_TABS : ALL_SANDBOX_TABS,
   };
 }

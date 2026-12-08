@@ -25,8 +25,8 @@ import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandbox
 import { sandboxChatKeys } from "@/lib/components/chat/sandboxChatTurn";
 import type { OwnedSession } from "@/lib/components/sandbox/useOwnedSession";
 import { useProjectChatBinding } from "./ProjectSandboxChatPanel";
-import { useSourceArtifacts } from "@/lib/components/artifacts/SessionArtifactsPanel";
-import { useSourceDocuments } from "@/lib/components/docs/SessionDocumentsPanel";
+import { useSourceArtifacts } from "@/lib/components/artifacts/useSourceArtifacts";
+import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
 import { useProjectDocuments } from "./useProjectDocuments";
 import { ProjectTasksPanel } from "./ProjectTasksPanel";
 import {
@@ -84,7 +84,6 @@ interface ProjectSandboxPanelProps {
   selectedTaskLoading: boolean;
   openTaskIds: ReadonlySet<string>;
   onOpenTask: (taskNumId: number) => void;
-  onAskEva: () => void;
 }
 
 export function ProjectSandboxPanel({
@@ -113,7 +112,6 @@ export function ProjectSandboxPanel({
   selectedTaskLoading,
   openTaskIds,
   onOpenTask,
-  onAskEva,
 }: ProjectSandboxPanelProps) {
   const [threadId, setThreadId] = useQueryState("thread", replyThreadParser);
   const [, setLinkedMessage] = useQueryState(
@@ -124,15 +122,6 @@ export function ProjectSandboxPanel({
   const { basePath } = useRepo();
   const projectPathSegment = entityPathSegment({ numId: projectNumId });
   const chatBinding = useProjectChatBinding(projectId, projectSession);
-  const rail = useSandboxRail({
-    owner,
-    sandboxId,
-    isActive,
-    repoId,
-    devPort,
-    devCommand,
-    binding: chatBinding,
-  });
   const chatKeys = sandboxChatKeys(chatBinding.entity);
 
   const projectDocuments = useProjectDocuments(projectId, repoId);
@@ -143,7 +132,8 @@ export function ProjectSandboxPanel({
   const taskSelected = selectedTask !== undefined || selectedTaskLoading;
   const taskTabs = selectedTask ? visibleProjectTaskTabs(selectedTask) : [];
   const activeTab: ProjectSandboxTab = taskSelected
-    ? isProjectTaskTab(sandboxTab) && taskTabs.includes(sandboxTab)
+    ? sandboxTab === "tasks" ||
+      (isProjectTaskTab(sandboxTab) && taskTabs.includes(sandboxTab))
       ? sandboxTab
       : selectedTask
         ? defaultProjectTaskTab(selectedTask)
@@ -151,6 +141,17 @@ export function ProjectSandboxPanel({
     : COORDINATOR_HIDDEN_TABS.has(sandboxTab) || isProjectTaskTab(sandboxTab)
       ? "tasks"
       : sandboxTab;
+  const rail = useSandboxRail({
+    owner,
+    sandboxId,
+    isActive,
+    repoId,
+    devPort,
+    devCommand,
+    binding: chatBinding,
+    activeTab,
+    collapsed,
+  });
   const needsYouCount = taskStatus?.counts.blocked ?? 0;
   const tasksTab: SandboxTabDescriptor = {
     value: "tasks",
@@ -224,11 +225,9 @@ export function ProjectSandboxPanel({
             newPreviewDisabled={panes.newPreviewDisabled}
             enabledTabs={taskSelected ? [] : enabledTabs}
             leadingTabs={
-              taskTabs.length > 0
-                ? projectTaskRailTabs(taskTabs)
-                : taskSelected
-                  ? [tasksTab]
-                  : [tasksTab, REPLIES_TAB]
+              taskSelected
+                ? [tasksTab, ...projectTaskRailTabs(taskTabs)]
+                : [tasksTab, REPLIES_TAB]
             }
             showArtifactsTab={!taskSelected}
             showDocumentsTab={!taskSelected}
@@ -255,7 +254,6 @@ export function ProjectSandboxPanel({
               basePath={basePath}
               openTaskIds={openTaskIds}
               onOpenTask={onOpenTask}
-              onAskEva={onAskEva}
             />
           </KeepAlivePane>
           {selectedTask && projectPathSegment && isProjectTaskTab(activeTab) ? (

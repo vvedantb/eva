@@ -7,9 +7,9 @@ import { PageWrapper } from "@/lib/components/PageWrapper";
 import { AppFilter } from "@/lib/components/AppFilter";
 import type { ProjectPlacement } from "@/lib/components/projects/projectPlacement";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
-import { usePerAppRows } from "@/lib/hooks/usePerAppQueries";
+import { usePerAppRows } from "@eva/shared/appFilter";
 import { entityPathSegment } from "@/lib/numId";
-import { encodeRepoParam, repoHref } from "@/lib/utils/repoUrl";
+import { repoHref } from "@/lib/utils/repoUrl";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
   Button,
@@ -25,13 +25,6 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-  TabsTransition,
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   EmptyState,
   ToggleSearch,
 } from "@vvedantb/ui";
@@ -40,8 +33,6 @@ import {
   IconLayoutKanban,
   IconPlus,
   IconFilter,
-  IconTimeline,
-  IconList,
   IconSettings,
   IconSortDescending,
   IconX,
@@ -63,7 +54,6 @@ import {
   type ProjectListStatus,
 } from "@eva/shared/projectView";
 import { ProjectsTimeline } from "@/lib/components/projects/ProjectsTimeline";
-import { ProjectsListView } from "@/lib/components/projects/ProjectsListView";
 import { ProjectsKanbanView } from "./_components/ProjectsKanbanView";
 import { ProjectArchiveDialog } from "./_components/ProjectArchiveDialog";
 import { ProjectsSelectButton } from "./_components/ProjectsSelectButton";
@@ -73,27 +63,10 @@ import { useProjectArchive } from "./_components/useProjectArchive";
 import { ActiveFiltersBar } from "@/lib/components/ActiveFiltersBar";
 import { useProjectFilters, type ProjectView } from "./_utils";
 
-const VIEW_OPTIONS: {
-  key: ProjectView;
-  icon: typeof IconLayoutKanban;
-  label: string;
-}[] = [
-  { key: "kanban", icon: IconLayoutKanban, label: "Kanban view" },
-  { key: "timeline", icon: IconTimeline, label: "Timeline view" },
-  { key: "list", icon: IconList, label: "List view" },
-];
-
-const PROJECT_VIEW_ORDER = VIEW_OPTIONS.map((opt) => opt.key);
-
 const PROJECT_VIEW_PANEL_CLASS: Record<ProjectView, string> = {
   kanban: "flex min-h-0 min-w-0 flex-1 flex-col",
   timeline: "flex flex-1 min-h-0 min-w-0",
-  list: "flex flex-1 min-h-0",
 };
-
-function isProjectView(value: string): value is ProjectView {
-  return VIEW_OPTIONS.some((opt) => opt.key === value);
-}
 
 type ProjectRow = FunctionReturnType<typeof api.projects.list>[number];
 type ProjectStatusRow = FunctionReturnType<
@@ -106,7 +79,7 @@ type ProjectStatusRow = FunctionReturnType<
  * list, so search, sort, counts and select-all work across apps. On "All
  * apps" each card shows its app.
  */
-export function ProjectsClient() {
+export function ProjectsClient({ view }: { view: ProjectView }) {
   const repos = useQuery(api.githubRepos.list, {});
   const appFilter = useAppFilter(repos);
   const repoIds = appFilter.apps?.map((app) => app._id);
@@ -155,7 +128,6 @@ export function ProjectsClient() {
   const [
     {
       q,
-      view: savedView,
       hiddenPhases,
       sortField,
       sortDir,
@@ -164,7 +136,6 @@ export function ProjectsClient() {
     },
     setParams,
   ] = useProjectFilters();
-  const view = savedView;
   const searchQuery = q;
   const hiddenPhaseSet = new Set<ProjectStage>(hiddenPhases);
   const visiblePhases = new Set<ProjectStage>(
@@ -239,31 +210,6 @@ export function ProjectsClient() {
         visible={hasProjects}
         variant="large"
       />
-      {hasProjects && (
-        <Tabs
-          value={view}
-          onValueChange={(value) => {
-            if (isProjectView(value)) setParams({ view: value });
-          }}
-        >
-          <TabsList variant="segmented" className="h-8 max-sm:h-10">
-            {VIEW_OPTIONS.map((opt) => (
-              <Tooltip key={opt.key}>
-                <TooltipTrigger asChild>
-                  <TabsTrigger
-                    value={opt.key}
-                    aria-label={opt.label}
-                    className="px-2.5 py-1 max-sm:px-3"
-                  >
-                    <opt.icon size={16} aria-hidden />
-                  </TabsTrigger>
-                </TooltipTrigger>
-                <TooltipContent>{opt.label}</TooltipContent>
-              </Tooltip>
-            ))}
-          </TabsList>
-        </Tabs>
-      )}
       <ProjectsSelectButton
         visible={
           hasProjects && view !== "timeline" && !selection.isSelecting
@@ -377,7 +323,7 @@ export function ProjectsClient() {
       <PageWrapper
         title="Projects"
         fillHeight
-        childPadding={false}
+        layout="flush"
         headerRight={toolbarContent}
       >
         <div className="relative flex min-w-0 flex-1 min-h-0 flex-col overflow-hidden p-3 pt-0">
@@ -428,12 +374,8 @@ export function ProjectsClient() {
               </EmptyState.Root>
             </div>
           ) : (
-            <TabsTransition
-              value={view}
-              order={PROJECT_VIEW_ORDER}
-              className="flex min-h-0 min-w-0 flex-1"
-              panelClassName={PROJECT_VIEW_PANEL_CLASS[view]}
-            >
+            <div className="flex min-h-0 min-w-0 flex-1">
+              <div className={PROJECT_VIEW_PANEL_CLASS[view]}>
               {view === "kanban" ? (
                 <div className="flex h-full min-h-0 min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overflow-y-hidden scrollbar scroll-fade-x snap-x snap-mandatory sm:gap-3 sm:snap-none">
                   <ProjectsKanbanView
@@ -447,7 +389,7 @@ export function ProjectsClient() {
                     onToggleSelect={selection.toggle}
                   />
                 </div>
-              ) : view === "timeline" ? (
+              ) : (
                 <ProjectsTimeline
                   projects={filteredSorted}
                   stageOf={stageOf}
@@ -458,19 +400,9 @@ export function ProjectsClient() {
                   onRangeChange={(r) => setParams({ timelineRange: r })}
                   onZoomChange={(z) => setParams({ timelineZoom: z })}
                 />
-              ) : (
-                <ProjectsListView
-                  projectsByPhase={projectsByPhase}
-                  visiblePhases={visiblePhases}
-                  statuses={statuses}
-                  placement={placement}
-                  onArchive={projectArchive.requestSingle}
-                  isSelecting={selection.isSelecting}
-                  selectedIds={selection.selectedIds}
-                  onToggleSelect={selection.toggle}
-                />
               )}
-            </TabsTransition>
+              </div>
+            </div>
           )}
           {hasProjects && (
             <ProjectsBulkBar
@@ -490,14 +422,7 @@ export function ProjectsClient() {
         </div>
       </PageWrapper>
       {isCreating && newProjectApp ? (
-        <AppRepoScope
-          key={newProjectApp._id}
-          owner={newProjectApp.owner}
-          repoParam={encodeRepoParam(
-            newProjectApp.name,
-            newProjectApp.rootDirectory,
-          )}
-        >
+        <AppRepoScope key={newProjectApp._id} app={newProjectApp}>
           <NewProjectModal
             isOpen
             onClose={() => {

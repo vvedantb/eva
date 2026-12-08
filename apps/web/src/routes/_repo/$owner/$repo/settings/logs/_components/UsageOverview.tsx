@@ -7,6 +7,7 @@ import {
   IconStack2,
 } from "@tabler/icons-react";
 import { Kpi, KpiGroup } from "@/lib/components/analytics/Kpi";
+import { usageOverviewNotes } from "@eva/shared/usageFormat";
 import { formatCost, formatTokens } from "../_utils";
 
 interface UsageOverviewTotals {
@@ -36,15 +37,7 @@ export function UsageOverview({
   totals,
   truncated,
 }: UsageOverviewProps) {
-  const notes: string[] = [];
-  if (totals.unpricedCompletions > 0) {
-    notes.push(
-      `${totals.unpricedCompletions} of ${totals.completions} completions have no published rate and add nothing to cache savings.`,
-    );
-  }
-  if (truncated) {
-    notes.push("Only the most recent 5,000 completions are counted.");
-  }
+  const notes = usageOverviewNotes(totals, truncated);
 
   return (
     <section className="flex flex-col gap-3 px-4">

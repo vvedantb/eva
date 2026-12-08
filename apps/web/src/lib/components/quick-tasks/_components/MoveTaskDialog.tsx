@@ -1,24 +1,15 @@
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { patchLoadedQuery } from "@vvedantb/server";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 import { toast, ConfirmDialog } from "@vvedantb/ui";
-import { useRepo } from "@/lib/contexts/RepoContext";
+import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
 /** Moves a quick task to another app. Shared by the confirm dialog and Alt-click bypass. */
 export function useMoveAgentTask() {
-  const { repoId } = useRepo();
   return useMutation(api.agentTasks.update).withOptimisticUpdate(
     (localStore, args) => {
-      if (args.repoId) {
-        patchLoadedQuery(
-          localStore,
-          api.agentTasks.getAllTasks,
-          { repoId },
-          (cur) => cur.filter((task) => task._id !== args.id),
-        );
-      }
+      if (args.repoId) patchQuickTask(localStore, args.id, "remove");
     },
   );
 }

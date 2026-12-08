@@ -1,15 +1,14 @@
 import { api, type Id } from "@eva/backend";
-import { ARCHIVE_LABEL, UNARCHIVE_LABEL, archiveCopy, repoBasePath } from "@eva/shared";
+import { archiveCopy, repoBasePath } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
-  IconArchive,
-  IconArchiveOff,
   IconArrowMoveRight,
   IconClipboard,
   IconFolder,
   IconLink,
   IconPlayerPlay,
   IconSquareCheck,
+  IconTrash,
   IconUserPlus,
 } from "@tabler/icons-react-native";
 import { ConfirmDialog, SheetRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
@@ -27,7 +26,7 @@ import { useScheme } from "@/ui/theme";
 
 type QuickTask = Pick<
   FunctionReturnType<typeof api.agentTasks.getAllTasks>[number],
-  "_id" | "archivedAt" | "assignedTo" | "numId" | "projectId" | "status" | "title"
+  "_id" | "archivedAt" | "assignedTo" | "numId" | "projectId" | "repoId" | "status" | "title"
 >;
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 type User = FunctionReturnType<typeof api.users.listAll>[number];
@@ -51,7 +50,7 @@ function taskWebPath(repo: Repo, task: QuickTask): string {
  * submenus and Model.
  */
 export function useQuickTaskActions({
-  repo,
+  repos,
   users,
   projects,
   onArchived,
@@ -60,7 +59,7 @@ export function useQuickTaskActions({
   readOnly = false,
 }: {
   extraRows?: (close: () => void) => ReactNode;
-  repo: Repo;
+  repos: readonly Repo[];
   users: User[] | undefined;
   projects: Project[] | undefined;
   onArchived?: () => void;
@@ -110,9 +109,10 @@ export function useQuickTaskActions({
     );
   };
 
-  const moveTargets = (codebases ?? []).flatMap((codebase) =>
+  const repoOf = (task: QuickTask) => repos.find((repo) => repo._id === task.repoId);
+  const moveTargets = (task: QuickTask) => (codebases ?? []).flatMap((codebase) =>
     codebase.apps
-      .filter((app) => app._id !== repo._id)
+      .filter((app) => app._id !== task.repoId)
       .map((app) => ({
         repoId: app._id,
         name: codebase.isMonorepo ? `${codebase.displayName}/${app.appName}` : codebase.displayName,
@@ -135,7 +135,8 @@ export function useQuickTaskActions({
         title="Copy task link"
         onPress={() => {
           close();
-          void Clipboard.setStringAsync(`${WEB_URL}${taskWebPath(repo, task)}`);
+          const repo = repoOf(task);
+          if (repo) void Clipboard.setStringAsync(`${WEB_URL}${taskWebPath(repo, task)}`);
         }}
       />
     </>
@@ -162,19 +163,6 @@ export function useQuickTaskActions({
                 </>
               ) : null}
               {copyRows(task)}
-              {task.archivedAt !== undefined ? (
-                <>
-                  <MenuDivider />
-                  <SheetRow
-                    icon={IconArchiveOff}
-                    title={UNARCHIVE_LABEL}
-                    onPress={() => {
-                      close();
-                      unarchive(task._id);
-                    }}
-                  />
-                </>
-              ) : null}
             </>
           );
         }
@@ -208,15 +196,15 @@ export function useQuickTaskActions({
             ) : null}
             <SubmenuRow icon={IconUserPlus} title="Code Reviewer" onPress={() => setPage("reviewer")} />
             <SubmenuRow icon={IconFolder} title="Project" onPress={() => setPage("project")} />
-            {moveTargets.length > 0 ? (
+            {moveTargets(task).length > 0 ? (
               <SubmenuRow icon={IconArrowMoveRight} title="Move to codebase" onPress={() => setPage("move")} />
             ) : null}
             <MenuDivider />
             {copyRows(task)}
             <MenuDivider />
             <SheetRow
-              icon={IconArchive}
-              title={ARCHIVE_LABEL}
+              icon={IconTrash}
+              title={copy.label}
               onPress={() => {
                 close();
                 setArchiveTarget(task);
@@ -265,7 +253,7 @@ export function useQuickTaskActions({
               active={task.projectId === undefined}
               onPress={() => act(() => updateTask({ id: task._id, projectId: null }), "Couldn't change the project")}
             />
-            {(projects ?? []).map((project) => (
+            {(projects ?? []).filter((project) => project.repoId === task.repoId).map((project) => (
               <SheetRow
                 key={project._id}
                 icon={IconFolder}
@@ -277,7 +265,7 @@ export function useQuickTaskActions({
           </>
         );
       case "move":
-        return moveTargets.map((app) => (
+        return moveTargets(task).map((app) => (
           <SheetRow
             key={app.repoId}
             title={app.name}
@@ -319,7 +307,7 @@ export function useQuickTaskActions({
         }}
         title={copy.confirmTitle}
         description={<Text className={strongClass} style={strong}>{archiveTarget?.title}</Text>}
-        confirmLabel={ARCHIVE_LABEL}
+        confirmLabel={copy.label}
         onConfirm={() => {
           if (archiveTarget) archive(archiveTarget._id);
         }}

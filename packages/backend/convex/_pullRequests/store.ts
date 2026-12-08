@@ -279,47 +279,6 @@ export async function taskPrSummary(
   return summariseTaskPullRequests(own, linked);
 }
 
-/** One repo's PR of a multi-repo task, as its Tasks list rows show it. */
-export type TaskRepoPullRequest = {
-  prUrl: string;
-  prState: PrState;
-  repoName: string;
-};
-
-/**
- * A multi-repo task's PRs, one per repo: its home repo's first, then each
- * linked repo's, each that repo's summary (`summarisePullRequests`). Repos
- * with no PR yet are left out.
- */
-export async function taskRepoPullRequests(
-  db: DatabaseReader,
-  taskId: Id<"agentTasks">,
-): Promise<TaskRepoPullRequest[]> {
-  const [own, linked] = await Promise.all([
-    listOwnerPullRequests(db, { kind: "task", taskId }),
-    listTaskLinkedPullRequests(db, taskId),
-  ]);
-  const byRepo = new Map<string, Doc<"pullRequests">[]>();
-  for (const row of linked) {
-    const key =
-      row.owner.kind === "session" ? String(row.owner.sessionRepoId) : "";
-    byRepo.set(key, [...(byRepo.get(key) ?? []), row]);
-  }
-  const groups = [own, ...byRepo.values()].filter((rows) => rows.length > 0);
-  const entries = await Promise.all(
-    groups.map(async (rows) => {
-      const { prUrl, prState } = summarisePullRequests(rows);
-      const head = rows.find((row) => row.prUrl === prUrl);
-      if (head === undefined || prUrl === undefined || prState === undefined) {
-        return null;
-      }
-      const repo = await db.get(head.repoId);
-      return { prUrl, prState, repoName: repo?.name ?? "" };
-    }),
-  );
-  return entries.filter((entry) => entry !== null);
-}
-
 /**
  * The task a PR row counts toward through its linked repo: a `sessionRepos`
  * PR on a task's session. Undefined for every other row.
@@ -359,6 +318,7 @@ export async function syncOwnerPrSummary(
     if (taskId !== undefined && (session?.linkedRepoCount ?? 0) > 0) {
       await syncOwnerPrSummary(ctx, { kind: "task", taskId });
     }
+    if (session) await mirrorSessionPrSummary(ctx, session, summary);
   }
   const doc =
     owner.kind === "session"
@@ -383,6 +343,29 @@ export async function syncOwnerPrSummary(
     await ctx.db.patch(owner.projectId, summary);
   }
   return summary;
+}
+
+/**
+ * A standalone session's PR summary, copied onto its task record so the Board
+ * card shows the PR. The PR rows stay on the session, which owns its page.
+ */
+export async function mirrorSessionPrSummary(
+  ctx: MutationCtx,
+  session: Pick<Doc<"sessions">, "owner">,
+  summary: PrSummary,
+): Promise<void> {
+  if (session.owner.kind !== "standalone") return;
+  const task = await ctx.db.get(session.owner.taskId);
+  if (
+    task === null ||
+    (task.prUrl === summary.prUrl &&
+      task.prState === summary.prState &&
+      task.prCount === summary.prCount)
+  ) {
+    return;
+  }
+  await ctx.db.patch(task._id, summary);
+  await reconcileTaskCloseTimes(ctx, task._id);
 }
 
 export type RecordPullRequestArgs = {
@@ -661,18 +644,6 @@ export async function applyPrLifecycleTransition(
   }
 }
 
-/** Forgets archive bookkeeping once the owner is live again by other means. */
-export async function clearArchivedPrStates(
-  ctx: MutationCtx,
-  owner: PrOwnerRef,
-): Promise<void> {
-  for (const row of await listOwnerPullRequests(ctx.db, owner)) {
-    if (row.stateOnArchive !== undefined) {
-      await ctx.db.patch(row._id, { stateOnArchive: undefined });
-    }
-  }
-}
-
 const EVA_OWNER_BRANCH = new RegExp(
   `^${EVA_BRANCH_PREFIX}(session|task|project)-([^-/]+)(-.+)?$`,
 );
@@ -727,8 +698,12 @@ export async function resolvePrOwnerFromBranch(
     const mainBranch = session.branchName ?? buildSessionBranchName(session._id);
     const isMainBranch = args.branch === mainBranch;
     if (await repoMatches(db, session.repoId, repo)) {
+      const ownerTaskId = sessionOwnerTaskId(session);
       return {
-        owner: { kind: "session", sessionId: session._id },
+        owner:
+          ownerTaskId !== undefined
+            ? { kind: "task", taskId: ownerTaskId }
+            : { kind: "session", sessionId: session._id },
         repoId: session.repoId,
         isMainBranch,
       };

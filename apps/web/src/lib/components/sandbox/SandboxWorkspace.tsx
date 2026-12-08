@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocalStorage } from "usehooks-ts";
 import {
@@ -23,7 +24,6 @@ import {
   type SharedTerminalPane,
 } from "./useSandboxPanes";
 import { SandboxTerminalPanel } from "./SandboxTerminalPanel";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 /**
  * Imperative surface for the bottom terminal panel, shared by the Mod+J
@@ -63,7 +63,7 @@ export function SandboxWorkspace({
   hotkeyEnabled = true,
   children,
 }: SandboxWorkspaceProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const panes = useSandboxPanes({
     owner,
     storageScope,
@@ -133,7 +133,7 @@ export function SandboxWorkspace({
       event.preventDefault();
       terminalPanel.toggle();
     },
-    { enabled: hotkeyEnabled && !simpleView },
+    { enabled: hotkeyEnabled && !simpleSandboxTabs },
   );
 
   const bottomDefaultSize = initialExpanded ? initialBottomSize : "0%";
@@ -141,7 +141,7 @@ export function SandboxWorkspace({
     ? complementaryPercentage(initialBottomSize, DEFAULT_TOP_SIZE)
     : "100%";
 
-  if (simpleView) {
+  if (simpleSandboxTabs) {
     return <>{children(panes, owner, terminalPanel)}</>;
   }
 

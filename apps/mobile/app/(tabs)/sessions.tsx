@@ -1,7 +1,8 @@
 import { api, type Id } from "@eva/backend";
 import { filterSessionsStartedBy, perRepoQueryCache, sessionListEntries } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconPlus, IconSearch, IconTerminal2 } from "@tabler/icons-react-native";
+import type { RailView } from "@eva/shared/railView";
+import { IconPlus, IconTerminal2 } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { PageHeader } from "@vvedantb/native-ui/layout";
 import {
@@ -9,8 +10,6 @@ import {
   EmptyState,
   HeaderIconButton,
   ListDivider,
-  Pager,
-  PillTabs,
   SkeletonList,
   SkeletonRow,
   type SwipeAction,
@@ -19,135 +18,113 @@ import { useLargerText } from "@vvedantb/native-ui/theme";
 import { useQueries, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
-import { SectionList, View } from "react-native";
-import { useSharedValue } from "react-native-reanimated";
+import { useState, type ReactNode } from "react";
+import { ActivityIndicator, Pressable, SectionList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { QuickTasksSection, useQuickTaskRepo } from "@/quickTasks/QuickTasksSection";
 import {
   SessionGroupFooter,
-  SessionGroupHeader,
   SessionListRow,
   sessionActionTarget,
   useSessionGroups,
+  type SessionGroupSection,
   type SessionListItem,
   type SessionRow,
 } from "@/sessions/SessionGroup";
 import { SessionListOptionsButton, useSessionListSettings } from "@/sessions/SessionListOptions";
 import { SESSION_ACTION_ITEMS, useSessionActions } from "@/sessions/useSessionActions";
-import { SegmentedTabs } from "@/ui/SegmentedTabs";
-import { SettingsButton } from "@/ui/SettingsButton";
-import { TabScreen } from "@/ui/TabScreen";
+import { AppGroupHeader } from "@/ui/AppGroupHeader";
+import { FoldBandHeader, FoldFooter } from "@/ui/FoldHeader";
+import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
-type SessionTab = "active" | "archived";
-type Section = "sessions" | "quick-tasks";
-
-const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
-  { id: "sessions", label: "Sessions" },
-  { id: "quick-tasks", label: "Quick Tasks" },
+const SECTIONS: ReadonlyArray<{ id: string; view: RailView }> = [
+  { id: "sessions", view: "list" },
+  { id: "quick-tasks", view: "board" },
 ];
 
 /**
- * The Sessions tab holds the web's places to work on a repo: Sessions and
- * Quick Tasks (Reviews has its own tab), switched by pills under the title
- * (`?section=`, so a link or back press keeps it), or by a sideways swipe on
- * the content (`Pager`): the content follows the finger and the pill
- * indicator moves with it. A swipe that starts on a session row and goes
- * left is the row's Archive; one that goes right, or starts anywhere else,
- * moves the section. Either way the section is set in place (`setParams`),
- * so it adds no history. The title and "+" follow the section; the gear
- * opens Settings.
+ * The Sessions tab is the web Sessions rail: List (sessions across apps) and
+ * Board (the quick tasks kanban; Reviews has its own tab). One header
+ * button holds the view (List or Board) and that view's options and
+ * filters, in both views. The view is `?section=`, set in place
+ * (`setParams`, so it adds no history), and saved per device
+ * (`lastTabSection`), so a link, a back press or a fresh launch keeps it.
+ * The "+" follows the view. Search and Settings live on other tabs.
  */
 export default function SessionsScreen() {
   const router = useRouter();
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
-  const sections = SECTIONS;
   const lastSection = lastTabSection.useValue("sessions");
-  const index = sectionIndex(sections, sectionParam ?? lastSection ?? undefined);
-  const showSection = (next: string | undefined) => {
-    if (next) lastTabSection.set("sessions", next);
+  const view = SECTIONS[sectionIndex(SECTIONS, sectionParam ?? lastSection ?? undefined)]?.view ?? "list";
+  const showView = (picked: RailView) => {
+    const next = SECTIONS.find((option) => option.view === picked)?.id;
+    if (!next) return;
+    lastTabSection.set("sessions", next);
     router.setParams({ section: next });
   };
-  const section = sections[index] ?? { id: "sessions", label: "Sessions" };
-  const progress = useSharedValue(index);
-  const { openNew: openNewQuickTask } = useQuickTaskRepo();
-  const foreground = EVA_THEME[useScheme()].foreground;
-  const isQuickTasks = section.id === "quick-tasks";
 
   return (
     <TabScreen>
-      <PageHeader
-        title={section.label}
-        action={
-          <View className="flex-row items-center gap-2">
-            <HeaderIconButton label="Search" onPress={() => router.push("/search")}>
-              <IconSearch size={18} color={foreground} />
-            </HeaderIconButton>
-            {section.id === "sessions" ? <SessionListOptionsButton /> : null}
-            <HeaderIconButton
-              label={isQuickTasks ? "New quick task" : "New session"}
-              onPress={isQuickTasks ? openNewQuickTask : () => router.push("/session/new")}
-            >
-              <IconPlus size={18} color={foreground} />
-            </HeaderIconButton>
-            <SettingsButton />
-          </View>
-        }
-      />
-      <View className="px-4 pb-2">
-        <PillTabs
-          options={sections}
-          value={section.id}
-          onChange={showSection}
-          progress={progress}
-        />
-      </View>
-      <Pager
-        index={index}
-        count={sections.length}
-        progress={progress}
-        onIndexChange={(next) => showSection(sections[next]?.id)}
-        renderPage={(page) => {
-          return sections[page]?.id === "quick-tasks" ? <QuickTasksSection /> : <SessionsSection />;
-        }}
-      />
+      {view === "board" ? (
+        <QuickTasksSection header={(options) => <SessionsHeader view="board" options={options} />} onViewChange={showView} />
+      ) : (
+        <>
+          <SessionsHeader view="list" options={<SessionListOptionsButton onViewChange={showView} />} />
+          <SessionsSection />
+        </>
+      )}
     </TabScreen>
   );
 }
 
-const SESSION_LIST_QUERIES = {
-  active: api.sessions.list,
-  archived: api.sessions.listArchived,
-};
+function SessionsHeader({ view, options }: { view: RailView; options: ReactNode }) {
+  const router = useRouter();
+  const { openNew: openNewQuickTask } = useQuickTaskRepo();
+  const foreground = EVA_THEME[useScheme()].foreground;
+  const isBoard = view === "board";
+  return (
+    <PageHeader
+      title="Sessions"
+      action={
+        <View className="flex-row items-center gap-2">
+          {options}
+          <HeaderIconButton
+            label={isBoard ? "New quick task" : "New session"}
+            onPress={isBoard ? openNewQuickTask : () => router.push("/session/new")}
+          >
+            <IconPlus size={18} color={foreground} />
+          </HeaderIconButton>
+        </View>
+      }
+    />
+  );
+}
 
-const sessionListQueries = perRepoQueryCache<(typeof SESSION_LIST_QUERIES)[SessionTab], Id<"githubRepos">>();
+const sessionListQueries = perRepoQueryCache<typeof api.sessions.list, Id<"githubRepos">>();
 
 const draftMarkQueries = perRepoQueryCache<typeof api.drafts.listMarks, Id<"githubRepos">>();
 
 function SessionsSection() {
   const router = useRouter();
-  const [tab, setTab] = useState<SessionTab>("active");
   const sessionActions = useSessionActions();
-  const swipeKind = tab === "archived" ? "unarchive" : "archive";
-  const swipeItem = SESSION_ACTION_ITEMS[swipeKind];
-  const swipe: Omit<SwipeAction, "onPress"> = {
-    key: swipeKind,
-    label: swipeItem.label,
-    icon: swipeItem.icon,
-    tone: swipeItem.warning ? "warning" : "default",
+  const swipeKindOf = (row: SessionRow) => (row.session.archived ? "reopen" : "markDone");
+  const swipeOf = (row: SessionRow): Omit<SwipeAction, "onPress"> => {
+    const kind = swipeKindOf(row);
+    const item = SESSION_ACTION_ITEMS[kind];
+    return { key: kind, label: item.label, icon: item.icon, tone: "default" };
   };
   const openRowMenu = (row: SessionRow) => sessionActions.openSheet(sessionActionTarget(row));
-  const runSwipe = (row: SessionRow) => sessionActions.run(swipeKind, sessionActionTarget(row));
+  const runSwipe = (row: SessionRow) => sessionActions.run(swipeKindOf(row), sessionActionTarget(row));
   const repos = useQuery(api.githubRepos.list, {});
   const [settings] = useSessionListSettings();
-  const me = useQuery(api.auth.me, settings.onlyMine ? {} : "skip");
+  const me = useQuery(api.auth.me, settings.showAll ? "skip" : {});
   const results = useQueries(
     sessionListQueries(
-      SESSION_LIST_QUERIES[tab],
-      tab,
+      api.sessions.list,
+      "active",
       (repos ?? []).map((repo) => repo._id),
     ),
   );
@@ -160,9 +137,9 @@ function SessionsSection() {
   );
   const draftSessionIds = new Set<string>(Object.values(draftMarks).flatMap(markedSessionIds));
   const visibleSessions = (rows: SessionListItem[] | undefined) =>
-    settings.onlyMine ? filterSessionsStartedBy(rows, me ?? undefined) : rows;
+    settings.showAll ? rows : filterSessionsStartedBy(rows, me ?? undefined);
   const entries =
-    repos === undefined || repos.some((repo) => results[repo._id] === undefined) || (settings.onlyMine && me === undefined)
+    repos === undefined || repos.some((repo) => results[repo._id] === undefined) || (!settings.showAll && me === undefined)
       ? undefined
       : sessionListEntries(
           repos.map((repo) => ({ repo, sessions: visibleSessions(listedSessions(results[repo._id])) })),
@@ -170,32 +147,19 @@ function SessionsSection() {
         );
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
+  const grouping = settings.grouping;
   const { sections, toggleOpen, toggleExpanded } = useSessionGroups(entries, settings);
 
   return (
     <>
-      <View className="px-4 pb-2">
-        <SegmentedTabs
-          value={tab}
-          options={[
-            { value: "active", label: "Active" },
-            { value: "archived", label: "Archived" },
-          ]}
-          onChange={setTab}
-        />
-      </View>
       {entries === undefined ? (
         <SkeletonList
           label="Loading sessions"
           count={8}
           renderRow={(row) => <SkeletonRow index={row} leading={10} />}
         />
-      ) : sections.length === 0 ? (
-        <EmptyState
-          icon={IconTerminal2}
-          title={tab === "archived" ? "No archived sessions" : "No sessions yet"}
-          description={tab === "archived" ? "Archive a thread from its menu." : "Press + to start one."}
-        />
+      ) : sections.every((section) => section.rows.length === 0) ? (
+        <EmptyState icon={IconTerminal2} title="No sessions yet" description="Press + to start one." />
       ) : (
         <SectionList
           sections={sections}
@@ -203,28 +167,29 @@ function SessionsSection() {
           stickySectionHeadersEnabled={false}
           {...LIST_WINDOW}
           renderSectionHeader={({ section }) => {
+            if (section.kind === "status") {
+              return (
+                <View className="mt-2 px-3">
+                  <FoldBandHeader
+                    label={section.label}
+                    count={section.rows.length}
+                    noun="session"
+                    open={section.open}
+                    onToggle={() => toggleOpen(section.key)}
+                  />
+                </View>
+              );
+            }
             const { entry } = section;
             return (
-              <SessionGroupHeader
-                section={section}
-                live={tab === "active" ? section.rows.filter((row) => row.session.status === "active").length : 0}
+              <AppGroupHeader
+                repo={entry.repo}
+                label={section.label}
+                open={section.open}
+                live={section.rows.filter((row) => row.session.status === "active").length}
                 onToggle={() => toggleOpen(section.key)}
-                onNew={
-                  tab === "active" && entry.kind === "repo"
-                    ? () => router.push({ pathname: "/session/new", params: { repo: entry.repo._id } })
-                    : undefined
-                }
-                onLongPress={
-                  entry.kind === "group"
-                    ? () =>
-                        sessionActions.openGroupSheet({
-                          sessionId: entry.group.members[0].session._id,
-                          name: entry.group.name,
-                          label: entry.group.label,
-                                    archivable: tab === "active",
-                        })
-                    : undefined
-                }
+                newLabel={`New session in ${section.label}`}
+                onNew={() => router.push({ pathname: "/session/new", params: { repo: entry.repo._id } })}
               />
             );
           }}
@@ -233,14 +198,19 @@ function SessionsSection() {
             <SessionListRow
               row={row}
               hasDraft={draftSessionIds.has(row.session._id)}
+              showApp={grouping === "status" || row.session.archived}
               onOpenMenu={openRowMenu}
-              swipe={swipe}
+              swipe={swipeOf(row)}
               onSwipe={runSwipe}
             />
           )}
-          renderSectionFooter={({ section }) => (
-            <SessionGroupFooter section={section} onToggleExpanded={() => toggleExpanded(section.key)} />
-          )}
+          renderSectionFooter={({ section }) =>
+            section.kind === "status" && section.rows.length === 0 ? (
+              <FoldFooter open={section.open} count={0} empty="No sessions" />
+            ) : (
+              <SessionGroupFooter section={section} onToggleExpanded={() => toggleExpanded(section.key)} />
+            )
+          }
           onScrollBeginDrag={closeSwipeRows}
           contentContainerStyle={{ paddingBottom: tabBarReserve(largerText, insets.bottom) }}
         />

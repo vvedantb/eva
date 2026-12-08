@@ -91,3 +91,16 @@ describe("repoUrl monorepo slash rewrite", () => {
     );
   });
 });
+
+describe("repoUrl app named like a repo section", () => {
+  it("keeps the router form so the link opens the app, not the section", () => {
+    const href = repoHref("acme", "mono", "apps/docs");
+    expect(href).toBe("/acme/mono--docs");
+    expect(toInternalRepoHref(`${href}/sessions/3`)).toBe("/acme/mono--docs/sessions/3");
+    expect(toDisplayRepoHref("/acme/mono--settings/stats")).toBe("/acme/mono--settings/stats");
+  });
+
+  it("still treats a section under a plain repo as that section", () => {
+    expect(toInternalRepoHref("/acme/mono/docs/4")).toBe("/acme/mono/docs/4");
+  });
+});

@@ -1,3 +1,4 @@
+import { reopenProject } from "./completion";
 import { findPrimaryPullRequest } from "../_pullRequests/store";
 import { ConvexError, v } from "convex/values";
 import { tokenizedToDisplayText } from "@eva/shared";
@@ -156,6 +157,27 @@ export const archive = authMutation({
     }
     await ctx.db.patch(args.id, { archivedAt: Date.now() });
     await syncProjectSession(ctx, args.id);
+    return null;
+  },
+});
+
+/**
+ * Marks a project Done, or reopens it (`completed: false`). Only a person
+ * marks a project Done (`projectStage`); a new task reopens it. Done retires
+ * the coordinator session as Delete does (`syncProjectSession`).
+ */
+export const setCompleted = authMutation({
+  args: { id: v.id("projects"), completed: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const project = await getProjectWithAccess(ctx.db, args.id, ctx.userId);
+    assertProjectNotArchived(project);
+    if (!args.completed) {
+      await reopenProject(ctx, args.id);
+    } else if (project.completedAt === undefined) {
+      await ctx.db.patch(args.id, { completedAt: Date.now() });
+      await syncProjectSession(ctx, args.id);
+    }
     return null;
   },
 });

@@ -122,8 +122,7 @@ export function ProjectDetailSandboxContent({
       selectedTask={selectedRow}
       selectedTaskLoading={selectedLoading}
       openTaskIds={new Set(rows.map(({ row }) => row._id))}
-      onOpenTask={taskTabs.open}
-      onAskEva={taskTabs.askEva}
+      onOpenTask={taskTabs.openKeepingPanelTab}
     />
   );
 
@@ -151,11 +150,6 @@ export function ProjectDetailSandboxContent({
       onOpenFile={openFile}
       onViewDiff={openDiffs}
       onOpenAgentsTab={openAgentsTab}
-      projectTaskCards={{
-        projectId,
-        repoId,
-        onOpenTask: taskTabs.open,
-      }}
       onThreadOpen={onThreadOpen}
       isArchived={isArchived}
       onSandboxToggle={handleSandboxToggle}
@@ -245,7 +239,6 @@ export function ProjectDetailSandboxContent({
               projectNumId={projectNumId}
               repoId={repoId}
               basePath={basePath}
-              onAskEva={taskTabs.askEva}
             />
           </div>
         ))

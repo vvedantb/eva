@@ -20,6 +20,7 @@ import {
   getPreviousStartTime,
   getBucketSize,
   DAY_MS,
+  HOURS_SAVED_PER_TASK,
 } from "@/lib/components/analytics/timeRange";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
 import { formatDurationCompactMs } from "@eva/shared/duration";
@@ -36,7 +37,6 @@ import { useLoadedFade } from "@/lib/hooks/useLoadedFade";
 
 const STATS_RANGES = ["7d", "30d", "90d", "all"] as const;
 
-const HOURS_SAVED_PER_TASK = 2;
 
 /**
  * Stats for one app or every app, opened from the rail. The queries take a
@@ -95,8 +95,7 @@ export function StatsClient() {
   return (
     <PageWrapper
       title="Stats"
-      comfortable
-      insetHeader
+      layout="wide"
       headerRight={
         <div className="flex items-center gap-2">
           <AppFilter

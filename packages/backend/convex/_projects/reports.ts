@@ -1,3 +1,4 @@
+import { errorMessage } from "@vvedantb/server";
 import { LIST_LIMIT, READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import {
@@ -17,9 +18,15 @@ import { isEntityArchived } from "../numId";
 import { sessionOwner, findOwnedSession } from "../_sessions/owner";
 import type { SessionChatContext } from "../_sessionChats/helpers";
 import { requestCoordinatorWake } from "./coordinatorWake";
+import {
+  coordinatorLinkToTask,
+  postTaskReportInCoordinatorChat,
+  type CoordinatorLink,
+} from "./exchange";
 import { taskLabel } from "./scheduler";
 import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
 import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
+import { reopenMergedTask } from "../_agentTasks/reopen";
 import { chatMessageRoute, mentionsEva } from "@eva/shared";
 import { extractMentionedUserIds } from "../_mentions/extractMentionedUserIds";
 
@@ -100,10 +107,16 @@ export async function fileTaskReport(
     state: "open",
     createdAt: Date.now(),
   });
+  await postTaskReportInCoordinatorChat(ctx, {
+    task,
+    projectId: task.projectId,
+    text,
+  });
   if (kind === "ask") {
     await requestCoordinatorWake(ctx, {
       projectId: task.projectId,
       reason: "ask",
+      taskId: task._id,
       key: `ask:${reportId}`,
       text: `Task ${taskLabel(task)} (id ${task._id}) asks: ${text}\nAnswer it with send_chat_message to that task. If you cannot, say so here so a person answers.`,
     });
@@ -158,7 +171,7 @@ async function resumeWithAnswer(
     userId: Id<"users">;
     answer: string;
     note: string;
-    sentViaOrchestrator?: boolean;
+    coordinatorLink?: CoordinatorLink;
   },
 ): Promise<void> {
   try {
@@ -166,29 +179,30 @@ async function resumeWithAnswer(
       userId: p.userId,
       note: p.note,
       displayContent: p.answer,
-      sentViaOrchestrator: p.sentViaOrchestrator,
+      sentViaOrchestrator: p.coordinatorLink !== undefined,
+      coordinatorLink: p.coordinatorLink,
     });
   } catch (error) {
     console.error(
-      `[project-reports] task=${task._id} did not resume: ${error instanceof Error ? error.message : String(error)}`,
+      `[project-reports] task=${task._id} did not resume: ${errorMessage(error)}`,
     );
   }
 }
 
 /**
  * What happened to a person's chat message (`routePersonChatMessage`).
- * - `answered`: it answered a project task's open ask; that task's next run
- *   starts with it.
+ * - `started`: a project task's run starts with it: it answered the task's
+ *   open ask, or it reopened the launched task (`reopenMergedTask`).
  * - `posted`: a quiet comment in a coordinator chat (it `@`-mentions only
  *   teammates): stored, no Eva turn.
  * - `continue`: neither; the caller runs or queues the turn as usual.
  */
-export type PersonChatRoute = "answered" | "posted" | "continue";
+export type PersonChatRoute = "started" | "posted" | "continue";
 
 /**
  * A person sent `message` in a session chat. In a child task's chat with an
  * open ask, the message is the answer: the ask closes and the task's next run
- * starts with it. In a coordinator's chat, a message for teammates only stays
+ * starts with it. In a launched child task's chat, it reopens the task. In a coordinator's chat, a message for teammates only stays
  * a quiet comment (`chatMessageRoute`); any other message wakes Eva.
  * `userRow`: what the chat shows for the message when it is stored here (a
  * quiet comment).
@@ -234,6 +248,14 @@ export async function routePersonChatMessage(
   if (owner.kind !== "task") return "continue";
   const task = await ctx.db.get(owner.taskId);
   if (!task?.projectId) return "continue";
+  if (
+    await reopenMergedTask(ctx, task, {
+      userId: params.userId,
+      message: params.message,
+    })
+  ) {
+    return "started";
+  }
   const ask = await findOpenAsk(ctx.db, task._id);
   if (!ask || !(await canResumeAskingTask(ctx, task))) return "continue";
   await answerOpenAsk(ctx, task._id, params.userId);
@@ -242,13 +264,15 @@ export async function routePersonChatMessage(
     answer: params.message,
     note: answerNote(ask, "a person", params.message),
   });
-  return "answered";
+  return "started";
 }
 
 /**
  * The coordinator's `send_chat_message` to one of its tasks.
  * - `answered`: the task had an open ask; this message answered it and the
  *   task's next run started (or will, on its next event).
+ * - `reopened`: the task's PR had merged; this message reopened it on a new
+ *   branch and its next run started (`reopenMergedTask`).
  * - `answered_by_person`: a person answered the task's question after the
  *   coordinator's last finished turn. The message is not sent, so it starts
  *   no second run (rule 4).
@@ -263,16 +287,19 @@ export const answerAskAsCoordinator = internalMutation({
   },
   returns: v.union(
     v.literal("answered"),
+    v.literal("reopened"),
     v.literal("answered_by_person"),
     v.literal("none"),
   ),
   handler: async (ctx, args) => {
     const taskId = normalizeIdOrThrow(ctx.db, "agentTasks", args.taskId, "Task");
     const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
+    const coordinatorLink = await coordinatorLinkToTask(ctx.db, {
+      projectId: args.projectId,
+      taskId: args.taskId,
+    });
     const task = await ctx.db.get(taskId);
-    if (!task || String(task.projectId) !== args.projectId) {
-      throw new Error("That task is not part of this project.");
-    }
+    if (!task) throw new Error("That task is not part of this project.");
     const open = await findOpenAsk(ctx.db, task._id);
     if (open && !(await canResumeAskingTask(ctx, task))) {
       throw new Error(
@@ -285,9 +312,18 @@ export const answerAskAsCoordinator = internalMutation({
         userId,
         answer: args.message,
         note: answerNote(ask, "the project coordinator", args.message),
-        sentViaOrchestrator: true,
+        coordinatorLink,
       });
       return "answered";
+    }
+    if (
+      await reopenMergedTask(ctx, task, {
+        userId,
+        message: args.message,
+        coordinatorLink,
+      })
+    ) {
+      return "reopened";
     }
     const latestAsk = (
       await readTaskReportsInState(ctx.db, task._id, "answered")

@@ -2,7 +2,12 @@ import { createContext, useContext, useEffect } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { api } from "@eva/backend";
-import { decodeRepoParam, toInternalRepoHref } from "@/lib/utils/repoUrl";
+import {
+  decodeRepoParam,
+  repoHref,
+  toInternalRepoHref,
+} from "@/lib/utils/repoUrl";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import type { FunctionReturnType } from "convex/server";
 import { CenteredSpinner } from "@vvedantb/ui";
 import { RepoNotFound } from "@/lib/components/RepoNotFound";
@@ -141,30 +146,27 @@ export function RepoGate({ children }: { children: React.ReactNode }) {
 
 /**
  * One app's RepoContext for a subtree on a cross-app page (a dialog, a card),
- * without touching the URL. Renders nothing until the app row loads.
+ * without touching the URL. The page already holds the app row
+ * (`githubRepos.list`), so the context is ready on the first render: cards
+ * never wait on a per-app lookup.
  */
 export function AppRepoScope({
-  owner,
-  repoParam,
+  app,
   children,
 }: {
-  owner: string;
-  repoParam: string;
+  app: RepoWithLogo;
   children: React.ReactNode;
 }) {
-  return (
-    <RepoProvider owner={owner} repoParam={repoParam} passive>
-      <QuietRepoGate>{children}</QuietRepoGate>
-    </RepoProvider>
-  );
-}
-
-function QuietRepoGate({ children }: { children: React.ReactNode }) {
-  const loadState = useContext(RepoLoadStateContext);
-  if (loadState.status !== "ready") return null;
-  return (
-    <RepoContext.Provider value={loadState.value}>{children}</RepoContext.Provider>
-  );
+  const value: RepoContextType = {
+    basePath: repoHref(app.owner, app.name, app.rootDirectory),
+    owner: app.owner,
+    name: app.name,
+    repo: app,
+    repoId: app._id,
+    installationId: app.installationId,
+    rootDirectory: app.rootDirectory,
+  };
+  return <RepoContext.Provider value={value}>{children}</RepoContext.Provider>;
 }
 
 export function useRepo() {

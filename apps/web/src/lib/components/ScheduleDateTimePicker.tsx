@@ -1,6 +1,7 @@
-import { useState } from "react";
-import { Calendar, Button, Input } from "@vvedantb/ui";
+import { Suspense, useState } from "react";
+import { Button, Input } from "@vvedantb/ui";
 import dayjs from "@eva/shared/dates";
+import { LazyCalendar } from "./LazyCalendar";
 
 function parseTimestamp(
   selectedDate: Date | undefined,
@@ -68,13 +69,15 @@ export function ScheduleDateTimePicker({
 }: ScheduleDateTimePickerProps) {
   return (
     <>
-      <Calendar
-        mode="single"
-        selected={selectedDate}
-        onSelect={onDateChange}
-        disabled={{ before: new Date() }}
-        className={calendarClassName}
-      />
+      <Suspense fallback={null}>
+        <LazyCalendar
+          mode="single"
+          selected={selectedDate}
+          onSelect={onDateChange}
+          disabled={{ before: new Date() }}
+          className={calendarClassName}
+        />
+      </Suspense>
       <div className="border-t px-3 py-2 flex flex-col gap-2">
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
           Time

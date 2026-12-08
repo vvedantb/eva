@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useNavigate } from "@tanstack/react-router";
 import { Tabs, TabsList, TabsTrigger, UnreadDot } from "@vvedantb/ui";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
@@ -5,7 +6,6 @@ import {
   SANDBOX_STATUS_STYLES,
   showsSandboxStatusDot,
 } from "@/lib/components/sandbox/sandboxStatusStyles";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 /**
  * Primary project tabs, in their on-screen order (the content slides by it):
@@ -36,7 +36,7 @@ export function ProjectMainTabs({
   hasUnread?: boolean;
 }) {
   const navigate = useNavigate();
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
 
   const liveStatus = isSandboxStopping
     ? "stopping"
@@ -47,7 +47,7 @@ export function ProjectMainTabs({
         : null;
   const sandboxStatus =
     liveStatus &&
-    showsSandboxStatusDot(liveStatus, simpleView)
+    showsSandboxStatusDot(liveStatus, simpleSandboxControls)
       ? liveStatus
       : null;
 

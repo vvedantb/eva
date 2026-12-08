@@ -55,12 +55,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ComposerMentionChips } from "@/chat/MentionChip";
 import { MentionMenu } from "@/chat/MentionMenu";
-import { TypingIndicator } from "@/chat/TypingIndicator";
+import { TypingBubble } from "@/chat/TypingIndicator";
 import { useDraftSync, type DraftTarget } from "@/chat/useDraftSync";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
 import { useTypingPresence } from "@/chat/useTypingPresence";
-import { UserAttachments } from "@/chat/media/UserAttachments";
+import { TaskFiles } from "@/quickTasks/TaskFiles";
 import {
   PrioritySheet,
   ProjectSheet,
@@ -86,6 +86,7 @@ import { useScheme } from "@/ui/theme";
 import { HeaderMoreButton } from "@/ui/HeaderRail";
 import { ArchivedBar } from "@/ui/ArchivedBar";
 import { TaskDescription, TaskTitle } from "@/quickTasks/TaskText";
+import { TaskModelRow } from "@/quickTasks/TaskModelRow";
 
 type QuickTask = FunctionReturnType<typeof api.agentTasks.listByProject>[number];
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
@@ -184,7 +185,7 @@ function TaskOverview({
   const archived = task.archivedAt !== undefined;
   const readOnly = archived || project?.archivedAt !== undefined;
   const actions = useQuickTaskActions({
-    repo,
+    repos: [repo],
     users,
     projects,
     onArchived: onLeave,
@@ -193,9 +194,6 @@ function TaskOverview({
   });
   const theme = EVA_THEME[useScheme()];
   const currentUserId = useQuery(api.auth.me, {});
-  const attachments = useQuery(api.agentTasks.listAttachments, {
-    taskId: task._id,
-  });
   const updateTask = useMutation(api.agentTasks.update);
   const reactionsFor = useTaskReactions(task._id, users, currentUserId);
   const taskModel = useTaskChatModel(task._id);
@@ -230,7 +228,7 @@ function TaskOverview({
         onBack={onLeave}
         headerRight={<HeaderMoreButton label="Task actions" onPress={() => actions.openSheet(task)} />}
       />
-      {archived ? <ArchivedBar onUnarchive={() => actions.unarchive(task._id)} /> : null}
+      {archived ? <ArchivedBar kind="task" /> : null}
       <KeyboardAwareScrollView
         ref={scroll}
         bottomOffset={16}
@@ -284,17 +282,7 @@ function TaskOverview({
             }
           />
         </View>
-        {attachments && attachments.length > 0 ? (
-          <View className="mt-4">
-            <UserAttachments
-              attachments={attachments.flatMap((entry) =>
-                entry.url
-                  ? [{ url: entry.url, contentType: entry.contentType }]
-                  : [],
-              )}
-            />
-          </View>
-        ) : null}
+        <TaskFiles taskId={task._id} readOnly={readOnly} />
 
         <TaskProperties
           task={task}
@@ -428,6 +416,7 @@ function TaskProperties({
           color={reviewer ? undefined : muted}
           onPress={openField("reviewer")}
         />
+        {task.repoId ? <TaskModelRow taskId={task._id} repoId={task.repoId} readOnly={readOnly} /> : null}
         <FieldRow
           label="Labels"
           icon={<IconTag size={16} color={muted} />}
@@ -590,7 +579,7 @@ function CommentComposer({
   };
   return (
     <View>
-      <TypingIndicator users={typing.typingUsers} />
+      <TypingBubble typers={typing.typingUsers} />
       <PromptInput
         value={composer.text}
         onChangeText={composer.setText}

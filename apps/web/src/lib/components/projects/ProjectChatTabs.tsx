@@ -31,7 +31,7 @@ export function ProjectChatTabs({
 }) {
   return (
     <>
-      <div className="flex min-w-0 shrink-0 items-center pt-2">
+      <div className="flex min-w-0 shrink-0 items-center">
         <div className="shrink-0 pb-1.5 pl-2">
           <ChatTab
             selected={selected === null}
