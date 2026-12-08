@@ -12,25 +12,11 @@ import { logTaskActivity } from "../taskActivity";
 import { findOwnedSession, sessionOwnerTaskId } from "../_sessions/owner";
 import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
 import { requestSessionSandboxStop } from "../_sessions/sandbox";
-import { listOwnerPullRequests } from "../_pullRequests/store";
 import { getSessionChatOrThrow } from "../_sessionChats/helpers";
 import type { CoordinatorLink } from "../_projects/exchange";
 import { reconcileTaskCloseTimes } from "./closeTimes";
-import { taskRunPending } from "./settle";
+import { branchMerged, taskRunPending } from "./settle";
 import { startTaskRunTurn } from "./taskRunTurn";
-
-/**
- * Whether a PR of the task merged from `branch`. A merged branch is spent:
- * Eva opens no second PR on it, and new work moves to a new branch.
- */
-export async function branchMerged(
-  db: DatabaseReader,
-  taskId: Id<"agentTasks">,
-  branch: string,
-): Promise<boolean> {
-  const rows = await listOwnerPullRequests(db, { kind: "task", taskId });
-  return rows.some((row) => row.state === "merged" && row.headBranch === branch);
-}
 
 async function needsFreshBranch(
   db: DatabaseReader,

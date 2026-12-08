@@ -2,6 +2,7 @@ import {
   onTaskRunTurnClosed,
   onTaskRunTurnOpened,
 } from "../_agentTasks/taskRunStatus";
+import { settleTaskOnTurnClose } from "../_agentTasks/settle";
 import { TURN_BACKSTOP_ERROR } from "@eva/shared/agentTurnLimits";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -430,6 +431,7 @@ export async function closeTurn(
     await onTaskRunTurnClosed(ctx, current, state);
   }
   if (current.sessionId !== undefined) {
+    await settleTaskOnTurnClose(ctx, current.sessionId);
     await releaseFinishedTaskSession(ctx, current.sessionId);
     await requestTurnEndWake(ctx, current, state);
   }

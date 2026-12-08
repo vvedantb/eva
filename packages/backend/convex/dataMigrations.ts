@@ -12,8 +12,11 @@ import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
 import { backfilledCloseTimes, reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
 import { isLivePrState } from "@eva/shared";
 import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
-import { branchMerged } from "./_agentTasks/reopen";
-import { settleTaskPrs, taskRunPending } from "./_agentTasks/settle";
+import {
+  branchMerged,
+  settleTaskPrs,
+  taskRunPending,
+} from "./_agentTasks/settle";
 import { findOwnedSession } from "./_sessions/owner";
 import {
   listOwnerPullRequests,
@@ -248,6 +251,23 @@ export const closeSpentBranchPrs = dataMigrations.define({
     }
     await syncOwnerPrSummary(ctx, { kind: "task", taskId });
     await settleTaskPrs(ctx, taskId);
+  },
+});
+
+/**
+ * Settles tasks whose PR merged while a turn was open, and whose turn then
+ * closed without a settle (a synthetic continuation, Stop or a stall). They
+ * sat in Review or In Progress; they move to Done. Skips a task with a turn
+ * open or queued. Safe to re-run.
+ *
+ *   npx convex run dataMigrations:settleMergedTasks '{dryRun: true}' --prod
+ *   npx convex run dataMigrations:settleMergedTasks --prod
+ */
+export const settleMergedTasks = dataMigrations.define({
+  table: "pullRequests",
+  migrateOne: async (ctx, pr) => {
+    if (pr.owner.kind !== "task" || pr.state !== "merged") return;
+    await settleTaskPrs(ctx, pr.owner.taskId);
   },
 });
 
