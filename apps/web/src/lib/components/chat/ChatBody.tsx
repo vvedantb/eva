@@ -3,7 +3,6 @@ import {
   cn,
   ChatDayDivider,
   ChatJumpRail,
-  ChatLastTurn,
   Conversation,
   ConversationContent,
   ConversationScrollButton,
@@ -20,6 +19,7 @@ import { AnimatePresence, m } from "motion/react";
 import { ChatNewDivider } from "@/lib/components/chat/_components/ChatNewDivider";
 import { ChatRecapCard } from "@/lib/components/chat/_components/ChatRecapCard";
 import { ChatNewMessagesPill } from "@/lib/components/chat/_components/ChatNewMessagesPill";
+import { ChatLastTurnClear } from "@/lib/components/chat/_components/ChatLastTurnClear";
 import { ChatBottomPin } from "@/lib/components/chat/_components/ChatBottomPin";
 import {
   ChatEarlierTurnsLoader,
@@ -961,7 +961,7 @@ function ChatBodyInner({
         >
           {displayMessages.length === 0 ? (
             transcriptTail ? (
-              <div className="flex min-h-[calc(100cqh-1.5rem)] flex-col justify-end">
+              <div className="flex min-h-[calc(100cqh-3.75rem)] flex-col justify-end">
                 {transcriptTail}
               </div>
             ) : isLoadingMessages ? (
@@ -1012,7 +1012,7 @@ function ChatBodyInner({
                     .slice(windowStart, lastUserMessageIndex)
                     .map((message) => renderMessage(message, true))
                 : null}
-              <ChatLastTurn>
+              <ChatLastTurnClear>
                 <div className={cn("flex flex-col", messageGap)}>
                   {displayMessages
                     .slice(lastUserMessageIndex)
@@ -1020,7 +1020,7 @@ function ChatBodyInner({
                   {recapCard}
                   {typingRow}
                 </div>
-              </ChatLastTurn>
+              </ChatLastTurnClear>
             </>
           )}
           {lastUserMessageIndex < 0 ? recapCard : null}
