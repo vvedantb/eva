@@ -28,6 +28,7 @@ import { persistedIdSet } from "@/storage/persistedStore";
 import { displayTitle, timeAgo } from "@/ui/format";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { RowStatus } from "@/ui/RowStatus";
+import { LIST_ROW_CLASS } from "@/ui/listRow";
 import { type Scheme, useScheme, XS_TRACKING } from "@/ui/theme";
 
 const closedSessionGroups = persistedIdSet("sessionGroupsClosed");
@@ -231,7 +232,7 @@ export function SessionListRow({
           if (event.nativeEvent.actionName === "longpress") onLongPress();
           else swipeA11y.onAccessibilityAction(event);
         }}
-        className="min-h-14 flex-row items-center gap-3 px-4 active:opacity-70"
+        className={LIST_ROW_CLASS}
       >
         {showApp && !session.isAwaitingAnswer && !session.isExecuting ? (
           <View className="w-[18px] items-center">

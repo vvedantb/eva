@@ -9,6 +9,7 @@ import {
   toggleHiddenProjectPhase,
 } from "@eva/shared";
 import type { ProjectStage } from "@eva/shared/projectStatus";
+import { RAIL_SECTION_VIEWS, type RailView } from "@eva/shared/railView";
 import {
   DEFAULT_PROJECT_LIST_SORT,
   PROJECT_APP_SORT_LABELS,
@@ -33,6 +34,7 @@ import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
+import { ProjectsBoard } from "@/projects/ProjectsBoard";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
 import { useProjectActions } from "@/projects/useProjectActions";
 import { FilterChipsBar } from "@/ui/FilterChipsBar";
@@ -40,7 +42,7 @@ import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { ProjectsAppList, type ProjectListRow, type ProjectStatusRow } from "@/projects/ProjectsAppList";
 import { appIds, useAppFilter, type App } from "@/ui/AppFilter";
 import { HeaderSearchField } from "@/ui/HeaderSearch";
-import { SessionsOptionsTrigger } from "@/sessions/SessionListOptions";
+import { SessionsOptionsTrigger, SessionViewChoices, SessionViewRow } from "@/sessions/SessionListOptions";
 import { useScheme } from "@/ui/theme";
 
 export type StageListFilters = { q: string; hiddenPhases: ProjectStage[] };
@@ -48,6 +50,10 @@ export type StageListFilters = { q: string; hiddenPhases: ProjectStage[] };
 export const STAGE_LIST_DEFAULTS: StageListFilters = { q: "", hiddenPhases: [...PROJECT_LIST_HIDDEN_STAGES] };
 
 const projectsGrouping = persistedStore<ProjectListGrouping>("projectsGroupBy", "app", jsonParser(z.enum(PROJECT_LIST_GROUPINGS)));
+
+const PROJECT_VIEWS: readonly RailView[] = RAIL_SECTION_VIEWS.projects.filter((view) => view !== "timeline");
+
+export const projectsView = persistedStore<RailView>("projectsView", "list", jsonParser(z.enum(["list", "board"])));
 
 const projectsSort = persistedStore<ProjectListSort>(
   "projectsSort",
@@ -123,6 +129,7 @@ function ProjectsList({
   const users = useQuery(api.users.listAll, {});
   const grouping = projectsGrouping.useValue("projects");
   const sort = projectsSort.useValue("projects");
+  const view = projectsView.useValue("projects");
   const actions = useProjectActions({ repos: apps, users });
 
   if (projects === undefined) return <ProjectPlaceholders />;
@@ -179,6 +186,14 @@ function ProjectsList({
             </Button>
           }
         />
+      ) : view === "board" ? (
+        <ProjectsBoard
+          apps={apps}
+          projects={shown}
+          statuses={statuses}
+          hiddenStages={filters.hiddenPhases}
+          onLongPress={actions.openSheet}
+        />
       ) : (
         <ProjectsAppList
           apps={sortProjectAppsForList(apps, projects, sort.appSortOrder)}
@@ -198,7 +213,7 @@ function ProjectPlaceholders() {
   return <SkeletonList label="Loading projects" count={8} renderRow={(row) => <SkeletonRow index={row} />} />;
 }
 
-type Page = "root" | "apps" | "projects" | "group" | "phases";
+type Page = "root" | "view" | "apps" | "projects" | "group" | "phases";
 
 export function ProjectsOptionsButton({
   filters,
@@ -209,6 +224,7 @@ export function ProjectsOptionsButton({
 }) {
   const grouping = projectsGrouping.useValue("projects");
   const sort = projectsSort.useValue("projects");
+  const view = projectsView.useValue("projects");
   const scheme = useScheme();
   const [page, setPage] = useState<Page | null>(null);
   const pick = (patch: Partial<StageListFilters>) => {
@@ -225,7 +241,7 @@ export function ProjectsOptionsButton({
   const projectsLabel = `Sort projects: ${PROJECT_LIST_SORT_LABELS[sort.projectSortOrder]}`;
   const hasActiveFilters = !sameHiddenPhases(filters.hiddenPhases, STAGE_LIST_DEFAULTS.hiddenPhases);
   const groupLabel = `Group by: ${PROJECT_LIST_GROUPING_LABELS[grouping]}`;
-  const titles: Record<Page, string> = { root: "Options", apps: appsLabel, projects: projectsLabel, group: groupLabel, phases: phasesLabel };
+  const titles: Record<Page, string> = { root: "Options", view: "View", apps: appsLabel, projects: projectsLabel, group: groupLabel, phases: phasesLabel };
 
   const body = (() => {
     switch (page) {
@@ -233,9 +249,15 @@ export function ProjectsOptionsButton({
       case "root":
         return (
           <>
-            <SubmenuRow icon={IconCategory} title={groupLabel} onPress={() => setPage("group")} />
+            <SessionViewRow view={view} onPress={() => setPage("view")} />
             <MenuDivider />
-            {grouping === "app" ? <SubmenuRow icon={IconSortDescending} title={appsLabel} onPress={() => setPage("apps")} /> : null}
+            {view === "list" ? (
+              <>
+                <SubmenuRow icon={IconCategory} title={groupLabel} onPress={() => setPage("group")} />
+                <MenuDivider />
+              </>
+            ) : null}
+            {view === "list" && grouping === "app" ? <SubmenuRow icon={IconSortDescending} title={appsLabel} onPress={() => setPage("apps")} /> : null}
             <SubmenuRow icon={IconList} title={projectsLabel} onPress={() => setPage("projects")} />
             <MenuDivider />
             <SubmenuRow icon={IconFilter} title={phasesLabel} onPress={() => setPage("phases")} />
@@ -246,6 +268,17 @@ export function ProjectsOptionsButton({
               </>
             ) : null}
           </>
+        );
+      case "view":
+        return (
+          <SessionViewChoices
+            view={view}
+            views={PROJECT_VIEWS}
+            onPick={(picked) => {
+              projectsView.set("projects", picked);
+              setPage(null);
+            }}
+          />
         );
       case "apps":
         return APP_SORT_ORDERS.map((order) => (

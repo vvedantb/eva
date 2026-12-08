@@ -73,8 +73,16 @@ export function SessionViewRow({ view, onPress }: { view: RailView; onPress: () 
 }
 
 /** The "View" page: List or Board (`RAIL_SECTION_VIEWS.sessions`). */
-export function SessionViewChoices({ view, onPick }: { view: RailView; onPick: (view: RailView) => void }) {
-  return RAIL_SECTION_VIEWS.sessions.map((option) => (
+export function SessionViewChoices({
+  view,
+  onPick,
+  views = RAIL_SECTION_VIEWS.sessions,
+}: {
+  view: RailView;
+  onPick: (view: RailView) => void;
+  views?: readonly RailView[];
+}) {
+  return views.map((option) => (
     <SheetRow key={option} title={RAIL_VIEW_LABELS[option]} active={view === option} onPress={() => onPick(option)} />
   ));
 }
