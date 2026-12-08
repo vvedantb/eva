@@ -67,6 +67,20 @@ export const repoEventValidator = v.union(
     headSha: v.string(),
     headBranch: v.optional(v.string()),
   }),
+  v.object({
+    kind: v.literal("mentioned"),
+    ...repoRef,
+    targetUrl: v.string(),
+    number: v.number(),
+    isPullRequest: v.boolean(),
+    commentId: v.number(),
+    commentUrl: v.string(),
+    inReviewThread: v.boolean(),
+    author: v.string(),
+    body: v.string(),
+    headSha: v.optional(v.string()),
+    headBranch: v.optional(v.string()),
+  }),
   v.object({ ...alertFields, ...repoRef }),
 );
 
@@ -94,6 +108,7 @@ export const EVENT_DEBOUNCE_MS: Record<RepoEvent["kind"], number> = {
   pr_opened: 0,
   pr_merged: 0,
   pr_updated: 60_000,
+  mentioned: 0,
   production_alert: 30_000,
 };
 
@@ -127,6 +142,8 @@ export function repoEventKey(event: RepoEvent): string {
     case "pr_merged":
     case "pr_updated":
       return event.prUrl;
+    case "mentioned":
+      return event.commentUrl;
     case "production_alert":
       return `${event.source}:${event.monitorId}`;
   }
@@ -137,6 +154,8 @@ export function repoEventTargetUrl(event: RepoEvent): string | undefined {
   switch (event.kind) {
     case "issue_labeled":
       return event.issueUrl;
+    case "mentioned":
+      return event.targetUrl;
     case "production_alert":
       return undefined;
     default:
@@ -155,16 +174,17 @@ export function triggerMatchesEvent(
   return wanted === event.label.trim().toLowerCase();
 }
 
-type PrEvent = Extract<
+type HeadEvent = Extract<
   RepoEvent,
-  { kind: "pr_opened" | "pr_merged" | "pr_updated" }
+  { kind: "pr_opened" | "pr_merged" | "pr_updated" | "mentioned" }
 >;
 
-function isPrEvent(event: RepoEvent): event is PrEvent {
+function isPrEvent(event: RepoEvent): event is HeadEvent {
   return (
     event.kind === "pr_opened" ||
     event.kind === "pr_merged" ||
-    event.kind === "pr_updated"
+    event.kind === "pr_updated" ||
+    event.kind === "mentioned"
   );
 }
 
@@ -212,9 +232,31 @@ export function describeRepoEvent(event: RepoEvent): string {
       return `PR merged: ${event.prUrl} — ${event.title}\nHead commit: ${event.headSha}`;
     case "pr_updated":
       return `PR updated: ${event.prUrl} — ${event.title}\nHead commit: ${event.headSha}`;
+    case "mentioned":
+      return describeMention(event);
     case "production_alert":
       return describeAlert(event);
   }
+}
+
+function describeMention(
+  event: Extract<RepoEvent, { kind: "mentioned" }>,
+): string {
+  const where = event.isPullRequest ? "pull request" : "issue";
+  const reply = event.inReviewThread
+    ? `gh api repos/${event.owner}/${event.name}/pulls/${event.number}/comments/${event.commentId}/replies -f body=...`
+    : `gh ${event.isPullRequest ? "pr" : "issue"} comment ${event.number} --repo ${event.owner}/${event.name} --body ...`;
+  return [
+    `@${event.author} mentioned you in a comment on ${where} ${event.targetUrl}.`,
+    `Comment: ${event.commentUrl}`,
+    event.headSha === undefined ? null : `Head commit: ${event.headSha}`,
+    "```text",
+    event.body.replaceAll("```", "` ` `"),
+    "```",
+    `Reply in that thread with: ${reply}`,
+  ]
+    .filter((line) => line !== null)
+    .join("\n");
 }
 
 /**
@@ -290,13 +332,22 @@ const issuesSchema = z.object({
   sender: senderSchema,
 });
 
+const mentionCommentFields = {
+  author_association: z.string(),
+  id: z.number().optional(),
+  html_url: z.string().optional(),
+  body: z.string().nullable().optional(),
+  user: z.object({ login: z.string() }).nullable().optional(),
+};
+
 const issueCommentSchema = z.object({
   action: z.string(),
   issue: z.object({
     number: z.number(),
+    html_url: z.string().optional(),
     pull_request: z.object({ html_url: z.string() }).nullable().catch(null),
   }),
-  comment: z.object({ author_association: z.string() }),
+  comment: z.object(mentionCommentFields),
   repository: repositorySchema,
   sender: senderSchema,
 });
@@ -314,11 +365,63 @@ const reviewSchema = z.object({
 
 const reviewCommentSchema = z.object({
   action: z.string(),
-  comment: z.object({ author_association: z.string() }),
-  pull_request: z.object({ number: z.number(), html_url: z.string() }),
+  comment: z.object(mentionCommentFields),
+  pull_request: z.object({
+    number: z.number(),
+    html_url: z.string(),
+    head: z
+      .object({
+        sha: z.string(),
+        ref: z.string(),
+        repo: z.object({ full_name: z.string() }).nullable().catch(null),
+      })
+      .optional(),
+  }),
   repository: repositorySchema,
   sender: senderSchema,
 });
+
+type MentionComment = z.infer<z.ZodObject<typeof mentionCommentFields>>;
+
+function mentionsHandle(body: string, handle: string): boolean {
+  const escaped = handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\w-])@${escaped}(?![\\w-])`, "i").test(body);
+}
+
+function mentionEvent(
+  comment: MentionComment,
+  handle: string | undefined,
+  target: {
+    owner: string;
+    name: string;
+    targetUrl: string;
+    number: number;
+    isPullRequest: boolean;
+    inReviewThread: boolean;
+    headSha?: string;
+    headBranch?: string;
+  },
+): RepoEvent[] {
+  const body = comment.body ?? "";
+  if (
+    handle === undefined ||
+    comment.id === undefined ||
+    comment.html_url === undefined ||
+    !mentionsHandle(body, handle)
+  ) {
+    return [];
+  }
+  return [
+    {
+      kind: "mentioned",
+      ...target,
+      commentId: comment.id,
+      commentUrl: comment.html_url,
+      author: comment.user?.login ?? "someone",
+      body,
+    },
+  ];
+}
 
 const pullRequestSchema = z.object({
   action: z.string(),
@@ -468,9 +571,10 @@ export function parsePrCommentActivity(
 export function parseRepoEvents(
   githubEvent: string,
   body: string,
+  mentionHandle?: string,
 ): RepoEvent[] {
   try {
-    return parseRepoEventsOrThrow(githubEvent, body);
+    return parseRepoEventsOrThrow(githubEvent, body, mentionHandle);
   } catch {
     return [];
   }
@@ -479,6 +583,7 @@ export function parseRepoEvents(
 function parseRepoEventsOrThrow(
   githubEvent: string,
   body: string,
+  mentionHandle: string | undefined,
 ): RepoEvent[] {
   switch (githubEvent) {
     case "check_suite": {
@@ -522,17 +627,33 @@ function parseRepoEventsOrThrow(
       const parsed = issueCommentSchema.safeParse(JSON.parse(body));
       if (!parsed.success) return [];
       const { action, issue, comment, repository, sender } = parsed.data;
-      if (action !== "created" || issue.pull_request === null) return [];
-      if (isBot(sender)) return [];
+      if (action !== "created" || isBot(sender)) return [];
       if (!TRUSTED_ASSOCIATIONS.has(comment.author_association)) return [];
+      const owner = repository.owner.login;
+      const name = repository.name;
+      const pr = issue.pull_request;
+      const targetUrl = pr?.html_url ?? issue.html_url;
+      const mention =
+        targetUrl === undefined
+          ? []
+          : mentionEvent(comment, mentionHandle, {
+              owner,
+              name,
+              targetUrl,
+              number: issue.number,
+              isPullRequest: pr !== null,
+              inReviewThread: false,
+            });
+      if (pr === null) return mention;
       return [
         {
           kind: "pr_feedback",
-          owner: repository.owner.login,
-          name: repository.name,
-          prUrl: issue.pull_request.html_url,
+          owner,
+          name,
+          prUrl: pr.html_url,
           prNumber: issue.number,
         },
+        ...mention,
       ];
     }
     case "pull_request_review": {
@@ -570,14 +691,29 @@ function parseRepoEventsOrThrow(
       } = parsed.data;
       if (action !== "created" || isBot(sender)) return [];
       if (!TRUSTED_ASSOCIATIONS.has(comment.author_association)) return [];
+      const owner = repository.owner.login;
+      const name = repository.name;
+      const sameRepo =
+        pr.head?.repo?.full_name.toLowerCase() ===
+        `${owner}/${name}`.toLowerCase();
       return [
         {
           kind: "pr_feedback",
-          owner: repository.owner.login,
-          name: repository.name,
+          owner,
+          name,
           prUrl: pr.html_url,
           prNumber: pr.number,
         },
+        ...mentionEvent(comment, mentionHandle, {
+          owner,
+          name,
+          targetUrl: pr.html_url,
+          number: pr.number,
+          isPullRequest: true,
+          inReviewThread: true,
+          headSha: pr.head?.sha,
+          headBranch: sameRepo ? pr.head?.ref : undefined,
+        }),
       ];
     }
     case "pull_request": {

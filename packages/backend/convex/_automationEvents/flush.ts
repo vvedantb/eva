@@ -104,6 +104,62 @@ export async function fetchFeedback(
   return collectFeedback({ reviews, inline, comments }, after, bots);
 }
 
+type Mention = Extract<RepoEvent, { kind: "mentioned" }>;
+
+async function octokitOrNull(installationId: number): Promise<Octokit | null> {
+  try {
+    return await getInstallationOctokit(installationId);
+  } catch (error) {
+    console.error("[automations] no GitHub token for a mention", error);
+    return null;
+  }
+}
+
+async function acknowledgeMention(
+  event: Mention,
+  installationId: number,
+): Promise<Mention> {
+  const octokit = await octokitOrNull(installationId);
+  if (octokit === null) return event;
+  const repo = { owner: event.owner, repo: event.name };
+  try {
+    await (event.inReviewThread
+      ? octokit.rest.reactions.createForPullRequestReviewComment({
+          ...repo,
+          comment_id: event.commentId,
+          content: "eyes",
+        })
+      : octokit.rest.reactions.createForIssueComment({
+          ...repo,
+          comment_id: event.commentId,
+          content: "eyes",
+        }));
+  } catch (error) {
+    console.error(`[automations] could not react to ${event.commentUrl}`, error);
+  }
+  if (!event.isPullRequest || event.headSha !== undefined) return event;
+  try {
+    const { data: pr } = await octokit.rest.pulls.get({
+      ...repo,
+      pull_number: event.number,
+    });
+    const sameRepo =
+      pr.head.repo?.full_name.toLowerCase() ===
+      `${event.owner}/${event.name}`.toLowerCase();
+    return {
+      ...event,
+      headSha: pr.head.sha,
+      headBranch: sameRepo && pr.state === "open" ? pr.head.ref : undefined,
+    };
+  } catch (error) {
+    console.error(
+      `[automations] could not read the PR head for ${event.commentUrl}`,
+      error,
+    );
+    return event;
+  }
+}
+
 /**
  * Runs one queued event run once its debounce has passed: starts an agent
  * run, posts into the PR's own chat, or creates a task for the issue.
@@ -121,7 +177,10 @@ export const flush = internalAction({
     if (context.action === "run") {
       await ctx.runMutation(internal.automations.startEventRun, {
         runId,
-        event,
+        event:
+          event.kind === "mentioned"
+            ? await acknowledgeMention(event, context.installationId)
+            : event,
       });
       return null;
     }

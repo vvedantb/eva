@@ -28,7 +28,7 @@ After committing, output 3–5 bullet lines (plain text, each starting with "- "
 ## Rules:
 - Do NOT create .md plan files or run lint/test/dev servers (except typecheck in step 3)
 - Do NOT use agent-browser, take screenshots, or record videos
-- Do NOT run git push or gh pr commands
+- Do NOT run git push, and do not create, merge or close pull requests
 - Use lockfile for package manager.
 - Prefix shell commands with timeouts: \`timeout 120 npm install\`, \`timeout 30 gh ...\`
 - For gh: \`GH_PROMPT_DISABLED=1 timeout 30 gh ...\`

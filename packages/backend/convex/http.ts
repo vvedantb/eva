@@ -551,7 +551,11 @@ http.route({
       return new Response("Invalid signature", { status: 401 });
     }
 
-    const repoEvents = parseRepoEvents(event ?? "", body);
+    const repoEvents = parseRepoEvents(
+      event ?? "",
+      body,
+      process.env.GITHUB_APP_SLUG,
+    );
     const ciPassed = parseCiPassed(event ?? "", body);
     for (const repoEvent of repoEvents) {
       await ctx.scheduler.runAfter(
