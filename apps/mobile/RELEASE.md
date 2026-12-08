@@ -13,7 +13,7 @@ The reusable workflow lives in this repository at `.github/workflows/release-and
 | Push to `main` that changes an APK input | Signed build, published with the next patch version. |
 | Manual run (`workflow_dispatch`) | The same. Optional `version` input (like `0.1.1`). `dry_run: true` builds and signs, and uploads the APK as the Actions artifact `eva-android-dry-run`. It publishes nothing. |
 
-Pushes to `main` that touch no APK input build nothing. The `release` job in `ci.yml` calls `release-android-apk.yml` directly. Its `pathspecs` input lists the APK inputs (below). On a push, `release-android-apk.yml` skips the release cleanly when no changed file matches. It passes `release_on: always`, so the commit message and the PR title do not matter.
+Pushes to `main` that touch no APK input build nothing. The `release` job in `ci.yml` calls `release-android-apk.yml` directly. Its `pathspecs` input lists the APK inputs (below). On a push, `release-android-apk.yml` skips the release cleanly when no file changed since the last published `eva-apk-*` release matches. A skipped or cancelled release is not lost: the next release ships its changes. It passes `release_on: always`, so the commit message and the PR title do not matter.
 
 On a push, the APK build runs in parallel with Check, so a releasing merge uses two `boat-large` runners (Check and the build). Publish waits for Check: the `wait_for_check_job: Check` input makes `release-android-apk.yml` wait for the Check job of the same run (up to 45 minutes) after the build and before publish. It fails if Check does not succeed, so nothing is published. The nested job is named `check / Check`; the wait also matches a name that ends in ` / Check`. Manual runs do not wait.
 
