@@ -27,24 +27,25 @@ import {
 } from "@eva/shared/projectView";
 import { z } from "zod";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconCategory, IconFilter, IconLayoutKanban, IconList, IconPlus, IconSettings, IconSortDescending, IconX } from "@tabler/icons-react-native";
+import { IconCategory, IconFilter, IconLayoutKanban, IconList, IconPlus, IconSortDescending, IconX } from "@tabler/icons-react-native";
 import { Button, EmptyState, SheetRow, SkeletonList, SkeletonRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
-import { SearchInput } from "@vvedantb/native-ui/search-input";
 import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { projectStageAppearance } from "@/projects/phaseAppearance";
 import { useProjectActions } from "@/projects/useProjectActions";
 import { FilterChipsBar } from "@/ui/FilterChipsBar";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { ProjectsAppList, type ProjectListRow, type ProjectStatusRow } from "@/projects/ProjectsAppList";
-import { AppSection, appIds, useAppFilter, type App } from "@/ui/AppFilter";
+import { appIds, useAppFilter, type App } from "@/ui/AppFilter";
+import { HeaderSearchField } from "@/ui/HeaderSearch";
+import { SessionsOptionsTrigger } from "@/sessions/SessionListOptions";
 import { useScheme } from "@/ui/theme";
 
-type StageListFilters = { q: string; hiddenPhases: ProjectStage[] };
+export type StageListFilters = { q: string; hiddenPhases: ProjectStage[] };
 
-const STAGE_LIST_DEFAULTS: StageListFilters = { q: "", hiddenPhases: [...PROJECT_LIST_HIDDEN_STAGES] };
+export const STAGE_LIST_DEFAULTS: StageListFilters = { q: "", hiddenPhases: [...PROJECT_LIST_HIDDEN_STAGES] };
 
 const projectsGrouping = persistedStore<ProjectListGrouping>("projectsGroupBy", "app", jsonParser(z.enum(PROJECT_LIST_GROUPINGS)));
 
@@ -59,30 +60,60 @@ const projectsSort = persistedStore<ProjectListSort>(
   ),
 );
 
-/** The new-project screen, on the app the filter picked (else the screen's own pick), as the web "New Project". */
+/** The new-project screen, which picks its own app, as the web "New Project". */
 export function useProjectRepo() {
   const router = useRouter();
-  const { selected } = useAppFilter();
-  return {
-    openNew: () => router.push(selected ? { pathname: "/project/new", params: { repoId: selected._id } } : "/project/new"),
-  };
+  return { openNew: () => router.push("/project/new") };
 }
 
 /**
- * The phone Projects section, as the web Projects sidebar: search and the
- * Options sheet (Group by, Sort apps, Sort projects, stages) with "Filtered by" chips, then the
- * compact project list grouped by app or stage (`ProjectsAppList`). A long
+ * The phone Projects section, as the web Projects sidebar, over every app (no
+ * app filter). The header holds the search button and the Options button
+ * (`ProjectsOptionsButton`: Group by, Sort apps, Sort projects, stages); the
+ * filters and the search state live in the screen. Below: the search field
+ * when open, "Filtered by" chips, then the compact project list grouped by app or stage (`ProjectsAppList`). A long
  * press on a row opens the project menu (`useProjectActions`).
  */
-export function ProjectsSection() {
+export function ProjectsSection({
+  filters,
+  onFiltersChange,
+  searching,
+  onSearchingChange,
+}: {
+  filters: StageListFilters;
+  onFiltersChange: (patch: Partial<StageListFilters>) => void;
+  searching: boolean;
+  onSearchingChange: (searching: boolean) => void;
+}) {
+  const { repos } = useAppFilter();
+  if (repos === undefined) return <ProjectPlaceholders />;
+  if (repos.length === 0) {
+    return <EmptyState icon={IconLayoutKanban} title="No repos" description="Connect a repo on the web. It shows up here." />;
+  }
   return (
-    <AppSection icon={IconLayoutKanban} placeholder={<ProjectPlaceholders />}>
-      {(filter) => <ProjectsList apps={filter.apps} repos={filter.repos ?? []} />}
-    </AppSection>
+    <ProjectsList
+      apps={repos}
+      filters={filters}
+      onFiltersChange={onFiltersChange}
+      searching={searching}
+      onSearchingChange={onSearchingChange}
+    />
   );
 }
 
-function ProjectsList({ apps, repos }: { apps: App[]; repos: App[] }) {
+function ProjectsList({
+  apps,
+  filters,
+  onFiltersChange: changeFilters,
+  searching,
+  onSearchingChange,
+}: {
+  apps: App[];
+  filters: StageListFilters;
+  onFiltersChange: (patch: Partial<StageListFilters>) => void;
+  searching: boolean;
+  onSearchingChange: (searching: boolean) => void;
+}) {
   const { openNew } = useProjectRepo();
   const scheme = useScheme();
   const repoIds = appIds(apps);
@@ -90,13 +121,11 @@ function ProjectsList({ apps, repos }: { apps: App[]; repos: App[] }) {
   const statusRows = usePerAppRows<ProjectStatusRow>(api.projects.listStatusesForRepo, "project-statuses", repoIds);
   const statuses = new Map((statusRows ?? []).map((row) => [String(row.projectId), row]));
   const users = useQuery(api.users.listAll, {});
-  const [filters, setFilters] = useState<StageListFilters>(STAGE_LIST_DEFAULTS);
   const grouping = projectsGrouping.useValue("projects");
   const sort = projectsSort.useValue("projects");
-  const actions = useProjectActions({ repos, users });
+  const actions = useProjectActions({ repos: apps, users });
 
   if (projects === undefined) return <ProjectPlaceholders />;
-  const changeFilters = (patch: Partial<StageListFilters>) => setFilters({ ...filters, ...patch });
   const shown = sortProjectsForList(
     searchProjects(
       projects.filter((project) => !filters.hiddenPhases.includes(projectListStage(project, statuses.get(project._id)))),
@@ -128,7 +157,13 @@ function ProjectsList({ apps, repos }: { apps: App[]; repos: App[] }) {
   const chips = projectFilterChips({ ...PROJECT_LIST_DEFAULTS, ...filters }, PROJECT_STAGES, STAGE_LIST_DEFAULTS.hiddenPhases);
   return (
     <View className="flex-1">
-      <ProjectsToolbar filters={filters} onChange={changeFilters} grouping={grouping} sort={sort} />
+      <HeaderSearchField
+        value={filters.q}
+        onChange={(q) => changeFilters({ q })}
+        searching={searching}
+        onSearchingChange={onSearchingChange}
+        label="Search projects"
+      />
       <FilterChipsBar
         chips={chips}
         onClear={() => changeFilters({ hiddenPhases: STAGE_LIST_DEFAULTS.hiddenPhases })}
@@ -165,19 +200,16 @@ function ProjectPlaceholders() {
 
 type Page = "root" | "apps" | "projects" | "group" | "phases";
 
-function ProjectsToolbar({
+export function ProjectsOptionsButton({
   filters,
   onChange,
-  grouping,
-  sort,
 }: {
   filters: StageListFilters;
   onChange: (patch: Partial<StageListFilters>) => void;
-  grouping: ProjectListGrouping;
-  sort: ProjectListSort;
 }) {
+  const grouping = projectsGrouping.useValue("projects");
+  const sort = projectsSort.useValue("projects");
   const scheme = useScheme();
-  const theme = EVA_THEME[scheme];
   const [page, setPage] = useState<Page | null>(null);
   const pick = (patch: Partial<StageListFilters>) => {
     onChange(patch);
@@ -263,28 +295,8 @@ function ProjectsToolbar({
   })();
 
   return (
-    <View className="flex-row items-center gap-1.5 px-4 pb-2">
-      <View className="min-w-0 flex-1">
-        <SearchInput
-          size="md"
-          value={filters.q}
-          onChange={(q) => onChange({ q })}
-          label="Search projects"
-          placeholder="Search projects..."
-          returnKeyType="search"
-        />
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="View options"
-        accessibilityState={{ expanded: page !== null }}
-        onPress={() => setPage("root")}
-        hitSlop={2}
-        className="h-10 w-10 items-center justify-center rounded-full active:opacity-70"
-        style={{ backgroundColor: theme.secondary }}
-      >
-        <IconSettings size={16} color={theme.secondaryForeground} />
-      </Pressable>
+    <>
+      <SessionsOptionsTrigger onPress={() => setPage("root")} label="Projects options" />
       <MenuSheet
         open={page !== null}
         onOpenChange={(open) => {
@@ -295,6 +307,6 @@ function ProjectsToolbar({
       >
         {body}
       </MenuSheet>
-    </View>
+    </>
   );
 }

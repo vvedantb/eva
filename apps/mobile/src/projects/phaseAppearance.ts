@@ -13,7 +13,7 @@ import type { Scheme } from "@/ui/theme";
 function toneAppearance(tone: ProjectTone, scheme: Scheme) {
   if (tone === "warning") {
     const warning = EVA_THEME[scheme].warning;
-    return { icon: IconAlertTriangle, text: warning, bar: warning };
+    return { icon: IconAlertTriangle, text: warning, bar: warning, bg: EVA_THEME[scheme].warningBg };
   }
   return statusAppearance(tone, scheme);
 }

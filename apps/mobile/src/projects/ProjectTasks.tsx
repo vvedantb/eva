@@ -28,6 +28,7 @@ import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { BoardColumn, BoardScroller } from "@/ui/BoardColumns";
 import { FoldBandHeader, FoldFooter } from "@/ui/FoldHeader";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
+import { taskDisplayStatusAppearance } from "@/projects/phaseAppearance";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
@@ -151,6 +152,7 @@ export function ProjectTasks({
                 <BoardColumn
                   key={columnStatus}
                   label={label}
+                  appearance={taskDisplayStatusAppearance(columnStatus, scheme)}
                   count={String(items.length)}
                   accessibilityLabel={`${label}, ${items.length} ${items.length === 1 ? "task" : "tasks"}`}
                 >

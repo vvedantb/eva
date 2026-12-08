@@ -57,11 +57,11 @@ export function useSessionListSettings(): [SessionListSettings, (patch: Partial<
 
 type Page = "root" | "view" | "group" | "projects" | "threads";
 
-/** The Sessions tab's one options and filters button, in both views, as the web `SidebarOptionsTrigger`. */
-export function SessionsOptionsTrigger({ onPress }: { onPress: () => void }) {
+/** The one options and filters header button of the Sessions and Projects tabs, as the web `SidebarOptionsTrigger`. */
+export function SessionsOptionsTrigger({ onPress, label = "Sessions options" }: { onPress: () => void; label?: string }) {
   const foreground = EVA_THEME[useScheme()].foreground;
   return (
-    <HeaderIconButton label="Sessions options" onPress={onPress}>
+    <HeaderIconButton label={label} onPress={onPress}>
       <IconAdjustmentsHorizontal size={18} color={foreground} />
     </HeaderIconButton>
   );

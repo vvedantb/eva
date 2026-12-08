@@ -5,11 +5,19 @@ import { IconPlus } from "@tabler/icons-react-native";
 import { PageHeader } from "@vvedantb/native-ui/layout";
 import { HeaderIconButton, Pager, PillTabs } from "@vvedantb/native-ui/primitives";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useState } from "react";
 import { View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { DocsSection } from "@/docs/DocsSection";
 import { AutomationsSection } from "@/automations/AutomationsSection";
-import { ProjectsSection, useProjectRepo } from "@/projects/ProjectsSection";
+import {
+  ProjectsOptionsButton,
+  ProjectsSection,
+  STAGE_LIST_DEFAULTS,
+  useProjectRepo,
+  type StageListFilters,
+} from "@/projects/ProjectsSection";
+import { HeaderSearchButton } from "@/ui/HeaderSearch";
 import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { useScheme } from "@/ui/theme";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
@@ -40,6 +48,9 @@ export default function ProjectsScreen() {
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
   const { openNew } = useProjectRepo();
   const { repo } = useRepoParam();
+  const [filters, setFilters] = useState<StageListFilters>(STAGE_LIST_DEFAULTS);
+  const [searching, setSearching] = useState(false);
+  const changeFilters = (patch: Partial<StageListFilters>) => setFilters({ ...filters, ...patch });
   const newAutomation = useNewAutomation(repo?._id);
   const sections = SECTIONS;
   const lastSection = lastTabSection.useValue("projects");
@@ -62,9 +73,13 @@ export default function ProjectsScreen() {
         action={
           <View className="flex-row items-center gap-2">
             {section.id === "projects" ? (
-              <HeaderIconButton label="New project" onPress={openNew}>
-                <IconPlus size={18} color={foreground} />
-              </HeaderIconButton>
+              <>
+                <HeaderSearchButton label="Search projects" onPress={() => setSearching(true)} />
+                <ProjectsOptionsButton filters={filters} onChange={changeFilters} />
+                <HeaderIconButton label="New project" onPress={openNew}>
+                  <IconPlus size={18} color={foreground} />
+                </HeaderIconButton>
+              </>
             ) : section.id === "docs" ? (
               <HeaderIconButton
                 label="New document"
@@ -102,7 +117,14 @@ export default function ProjectsScreen() {
             case "stats":
               return <StatsSection />;
             default:
-              return <ProjectsSection />;
+              return (
+                <ProjectsSection
+                  filters={filters}
+                  onFiltersChange={changeFilters}
+                  searching={searching}
+                  onSearchingChange={setSearching}
+                />
+              );
           }
         }}
       />
