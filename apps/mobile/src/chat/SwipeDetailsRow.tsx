@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { View, type StyleProp, type ViewStyle } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
   ReduceMotion,
@@ -10,10 +10,8 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 
-/** How far a left swipe slides the transcript before it resists: room for "10:21 PM · 12m" and the model mark. */
 const REVEAL_WIDTH = 120;
-/** Past the reveal, and on a right drag, the rows move this share of the finger: a rubber band. */
-const RESISTANCE = 0.2;
+const RUBBER_BAND_SHARE = 0.2;
 const ACTIVE_OFFSET_X = 12;
 const FAIL_OFFSET_Y = 10;
 const SNAP_BACK = { duration: 300, dampingRatio: 1, reduceMotion: ReduceMotion.System } as const;
@@ -31,8 +29,8 @@ export function SwipeDetailsProvider({ children }: { children: ReactNode }) {
 
 function follow(x: number) {
   "worklet";
-  if (x > 0) return x * RESISTANCE;
-  if (x < -REVEAL_WIDTH) return -REVEAL_WIDTH + (x + REVEAL_WIDTH) * RESISTANCE;
+  if (x > 0) return x * RUBBER_BAND_SHARE;
+  if (x < -REVEAL_WIDTH) return -REVEAL_WIDTH + (x + REVEAL_WIDTH) * RUBBER_BAND_SHARE;
   return x;
 }
 
@@ -60,21 +58,25 @@ export function SwipeDetailsRow({
   const x = offset ?? fallback;
   const start = useSharedValue(0);
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
-  const pan = Gesture.Pan()
-    .enabled(offset !== null)
-    .activeOffsetX(-ACTIVE_OFFSET_X)
-    .failOffsetX(ACTIVE_OFFSET_X)
-    .failOffsetY([-FAIL_OFFSET_Y, FAIL_OFFSET_Y])
-    .onStart(() => {
+  const pan = usePanGesture({
+    enabled: offset !== null,
+    activeOffsetX: -ACTIVE_OFFSET_X,
+    failOffsetX: ACTIVE_OFFSET_X,
+    failOffsetY: [-FAIL_OFFSET_Y, FAIL_OFFSET_Y],
+    onActivate: () => {
+      "worklet";
       cancelAnimation(x);
       start.set(x.get());
-    })
-    .onUpdate((event) => {
+    },
+    onUpdate: (event) => {
+      "worklet";
       x.set(follow(start.get() + event.translationX));
-    })
-    .onEnd((event) => {
+    },
+    onDeactivate: (event) => {
+      "worklet";
       x.set(withSpring(0, { ...SNAP_BACK, velocity: event.velocityX }));
-    });
+    },
+  });
   return (
     <GestureDetector gesture={pan}>
       <Animated.View style={slide}>
