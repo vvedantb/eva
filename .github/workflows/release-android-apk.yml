@@ -15,10 +15,12 @@ name: Release Android APK (reusable)
 # message with [release]; any other branch push skips cleanly before
 # checkout. A tag push and workflow_dispatch always release.
 # pathspecs (opt-in): on a branch push, after that gate, the release runs only
-# if a file changed between github.event.before and github.sha matches these
-# git pathspecs (one per line; blank lines and # comments ignored). No match
-# is a soft skip. Tag pushes, workflow_dispatch and an empty input skip this
-# check. wait_for_check_job (opt-in): after the APK is built and checked,
+# if a file changed between the last published release (the highest
+# <tag_prefix><semver> tag) and github.sha matches these git pathspecs (one
+# per line; blank lines and # comments ignored), so a skipped or cancelled
+# release is caught up by the next one. No match is a soft skip. No release
+# yet, or a release commit that is not an ancestor of github.sha, releases.
+# Tag pushes, workflow_dispatch and an empty input skip this check. wait_for_check_job (opt-in): after the APK is built and checked,
 # and before publish, wait for the named job in the caller's run to succeed.
 # That lets the caller start this job in parallel with its Check job.
 #
@@ -143,7 +145,7 @@ on:
         type: string
         default: always
       pathspecs:
-        description: "Git pathspecs, one per line (blank lines and # comments ignored), like :(glob)apps/mobile/** and :(exclude,glob)apps/mobile/e2e/**. On a branch push, a release needs a changed file between github.event.before and github.sha that matches; no match skips cleanly (No release paths changed.). A missing or all-zero before counts as changed. Tag pushes and workflow_dispatch ignore it. Empty (default) applies no path filter."
+        description: "Git pathspecs, one per line (blank lines and # comments ignored), like :(glob)apps/mobile/** and :(exclude,glob)apps/mobile/e2e/**. On a branch push, a release needs a changed file between the commit of the last published release (highest <tag_prefix><semver> tag) and github.sha that matches; no match skips cleanly (No release paths changed.). No published release, or one whose commit is not an ancestor of github.sha, counts as changed. Tag pushes and workflow_dispatch ignore it. Empty (default) applies no path filter."
         required: false
         type: string
         default: ""
@@ -338,7 +340,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           REF: ${{ github.ref }}
           PATHSPECS: ${{ inputs.pathspecs }}
-          BEFORE: ${{ github.event.before }}
+          TAG_PREFIX: ${{ inputs.tag_prefix }}
         run: |
           if [ "$GATE" != true ]; then
             echo "should_release=false" >> "$GITHUB_OUTPUT"
@@ -362,18 +364,39 @@ jobs:
             exit 0
           fi
 
-          # Fetch before if the checkout lacks it. Only an all-zero before, or one
-          # that stays unavailable (new branch, force push), counts as changed.
-          if [[ ! "$BEFORE" =~ ^0+$ ]] && ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            git fetch --no-tags --depth=1 origin "$BEFORE" || true
+          # The base is the commit of the last published release: the highest
+          # <tag_prefix><semver> tag of a non-draft release, as in the version
+          # step. Diffing from there, not from github.event.before, keeps the
+          # changes of pushes whose release was skipped or cancelled. No
+          # release yet, or a base that is not an ancestor of github.sha
+          # (released from another ref), counts as changed.
+          if ! [[ "$TAG_PREFIX" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "::error::tag_prefix '$TAG_PREFIX' must be letters, digits, '.', '_' or '-'."
+            exit 1
           fi
-          if [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            echo "No usable before commit ($BEFORE): treating as changed, releasing"
+          semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          base_tag="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1000 \
+              --json tagName --jq ".[].tagName | select(startswith(\"$TAG_PREFIX\"))" \
+            | while IFS= read -r tag; do
+                if [[ "${tag#"$TAG_PREFIX"}" =~ $semver ]]; then
+                  printf '%s %s\n' "${tag#"$TAG_PREFIX"}" "$tag"
+                fi
+              done | sort -V | tail -n 1 | cut -d ' ' -f 2)"
+          if [ -z "$base_tag" ]; then
+            echo "No published $TAG_PREFIX release: releasing"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags origin "+refs/tags/$base_tag:refs/tags/$base_tag"
+          base="$(git rev-parse "refs/tags/$base_tag^{commit}")"
+          if ! git merge-base --is-ancestor "$base" "$GITHUB_SHA"; then
+            echo "Last release $base_tag ($base) is not an ancestor of $GITHUB_SHA: releasing"
             echo "should_release=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          changed="$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- "${specs[@]}")"
+          echo "Changes since last release $base_tag ($base)"
+          changed="$(git diff --name-only "$base" "$GITHUB_SHA" -- "${specs[@]}")"
           if [ -z "$changed" ]; then
             echo "No release paths changed."
             echo "should_release=false" >> "$GITHUB_OUTPUT"

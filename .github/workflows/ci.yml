@@ -130,8 +130,10 @@ jobs:
   # Push releases. The release build starts at once, in parallel with check, so the APK
   # is ready when check ends. It does not need check: release-android-apk.yml waits for the
   # check job before publish (wait_for_check_job), so a failed check publishes nothing.
-  # Its pathspecs input is the path gate: a push that changes none of them skips the
-  # release cleanly. A pull request never runs this job.
+  # Its pathspecs input is the path gate: a push skips the release cleanly when no file
+  # changed since the last published eva-apk-* release matches. So a cancelled pending
+  # release is safe: the next push that releases ships its changes. A pull request
+  # never runs this job.
   release:
     if: github.event_name == 'push'
     permissions:
