@@ -28,7 +28,7 @@ uv run python report.py                   # markdown table from ./jobs
 | `eva-no-system` | Eva without its system prompt (`CHAT_STATIC_INSTRUCTIONS`). |
 | `eva-no-wrapper` | Eva without the message wrapper (dev server, runtime and branch rules). |
 | `eva-no-mcp` | Eva without the eva MCP tools (an offline stub serves the real tool list). |
-| `eva-no-skills` | Eva without the always-installed system skill stub (`eva-setup`). |
+| `eva-no-skills` | Eva without the always-installed system skill stubs (`eva-setup`, `eva-capture`). |
 | `eva-sdk-only` | Eva's SDK options and hook only, with all four layers off. |
 | `eva-verify` | `eva` plus the candidate "verify before finishing" prompt (`VERIFY_BEFORE_FINISH_INSTRUCTION`). Not in production. |
 

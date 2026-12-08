@@ -1,9 +1,9 @@
 import type { SystemSkillHydration } from "./registry";
 
 /**
- * Content served by the `get_skill` MCP tool for `eva-capture`. Mirrors the
- * session browser rules (`_sessions/prompts.ts`) so an invoked capture lands
- * its files where the runtime already looks for them.
+ * Content served by the `get_skill` MCP tool for `eva-capture`. The single
+ * source of Eva's shared-browser and capture rules: the session prompt only
+ * points agents here, so these files land where the runtime looks for them.
  */
 export function buildEvaCaptureContent(
   hydration: SystemSkillHydration,
@@ -46,16 +46,16 @@ So the user can watch live:
 3. Call \`browser_lock\` before interacting and \`browser_unlock\` when done.
 4. Skip \`set viewport\` in this mode — Chrome is already 1920x1080.
 
-If \`browser_start\` is unavailable, fall back to headless agent-browser and run \`agent-browser set viewport 1920 1080\`.
+If \`browser_start\` fails or is unavailable, fall back to headless agent-browser and run \`agent-browser set viewport 1920 1080\`.
 
 ## Step 4 — Capture
 - Deliverables go to \`/tmp/repo/recordings/\` (video) and \`/tmp/repo/screenshots/\` (stills). Chat captions each capture with its file name, so name it for what it shows (e.g. \`empty-box-page.png\`, not \`shot1.png\`). Always use absolute paths — relative paths resolve against the agent-browser daemon's cwd, not your shell's.
 - Clear leftovers first, but keep the \`.posted/\` archive (captures already posted to chat, kept for reuse): \`mkdir -p /tmp/repo/recordings /tmp/repo/screenshots && find /tmp/repo/recordings /tmp/repo/screenshots -maxdepth 1 -type f -delete\`. Never \`rm -rf\` these folders.
 - Open the route from your plan and wait at least 5 seconds after each navigation for the page to render.
-- Default to video: \`agent-browser record start /tmp/repo/recordings/<name>.webm\`, walk through the changed UI, then \`agent-browser record stop\`. A few seconds after \`record start\`, run \`ls -la /tmp/repo/recordings/\` and confirm the .webm exists and is growing — ffmpeg writes it progressively, so a missing or 0-byte file means recording is broken (usually no ffmpeg). Do not retry-loop; fall back to screenshots.
+- Default to video: \`agent-browser record start /tmp/repo/recordings/<name>.webm\`, walk through the changed UI, then \`agent-browser record stop\`. A few seconds after \`record start\`, run \`ls -la /tmp/repo/recordings/\` and confirm the .webm exists and is growing — ffmpeg writes it progressively, so a missing or 0-byte file means recording is broken (usually no ffmpeg). Do not retry-loop; fall back to screenshots and tell the user.
 - A screenshot is enough for a small copy or style change: \`agent-browser screenshot /tmp/repo/screenshots/<name>.png\`. Even a one-character text change must be captured on the live page.
 - Working captures — page-state checks, login verification, "did it render" shots — go to \`/tmp/checks/\`, never the deliverable folders. When the turn ends those two folders must hold exactly what the user asked for and nothing else.
-- For "each" or "all features" requests, write a checklist first and produce one isolated deliverable per item.
+- For "each" or "all features" requests, first write a checklist naming every feature, then produce one isolated deliverable per item unless the user asks for a combined walkthrough. Do not finish until every checklist item has a non-empty file in the deliverable folder.
 
 ## Step 5 — Verify, then report
 Re-read your plan and confirm the capture shows the same UI the diff changed. Re-capture once if you see a runtime error, a blank page, an error boundary, a loading spinner, or the old state.
@@ -63,11 +63,13 @@ Re-read your plan and confirm the capture shows the same UI the diff changed. Re
 Then reply naming which file demonstrates what. "Recording now" is not a final answer — finish the captures first. If capture is impossible, report the concrete failure rather than promising future work.
 
 ## Rules
-- Do not edit source files, commit, or push. This skill is read-only.
-- Do not use \`create_artifact\` or paste a URL for these captures. Eva attaches the files itself. (To embed a capture in a PR comment or Linear issue, use eva MCP \`upload_media\`, curl the file to the returned uploadUrl, then \`get_media_url\` for a public link.)
+- Capturing does not edit source files, commit, or push. Do those only as part of the user's task, not for the capture.
+- Do not use \`create_artifact\` (or any /artifacts/… link) or paste a URL for these captures. Eva uploads the files left on disk and renders them in chat with the video player.
+- After posting, Eva moves each file into \`.posted/\` inside the same folder (e.g. \`/tmp/repo/screenshots/.posted/\`). Reuse those copies in later turns instead of recapturing. Never delete \`.posted/\`. Copying a file from it back into the deliverable folder posts it to chat again.
+- To embed a capture in a PR comment or Linear issue (GitHub and Linear cannot see chat attachments): eva MCP \`upload_media\`, curl the file to the returned uploadUrl, then \`get_media_url\` for a permanent public link. Upload the \`.posted/\` copy of an earlier capture instead of recapturing.
 - Do not commit the recordings or screenshots folders.
 - Leave the app and background services running.
-- Never use \`pkill -f\`, \`pgrep -f\`, or \`killall\` to clean up ffmpeg, Chrome, or recording processes — the recording instructions are in this turn's command line, so a broad match can kill the turn. Stop recordings with \`agent-browser record stop\`; otherwise capture an exact PID at launch and stop only that PID.
+- Never use \`pkill -f\`, \`pgrep -f\`, \`killall\`, or another broad command-line match to clean up ffmpeg, Chrome, or recording processes — the recording instructions are in this turn's command line, so a broad match can kill the turn. Stop recordings with \`agent-browser record stop\`; otherwise capture an exact PID at launch and stop only that PID.
 - Never use \`sleep\` or \`2>/dev/null\` without \`|| echo "fallback"\`.
 `;
 }
