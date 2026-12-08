@@ -7,7 +7,8 @@
     {
       "name": "no-effect",
       "specifier": "@vvedantb/config/oxlint/no-effect.mjs"
-    }
+    },
+    { "name": "eva", "specifier": "./scripts/oxlint/eva-plugin.mjs" }
   ],
   "categories": {
     "correctness": "error",
@@ -76,7 +77,7 @@
           {
             "name": "react",
             "importNames": ["useEffect"],
-            "message": "Avoid useEffect: derive state inline, use event handlers, or rely on Convex live queries. Unavoidable effects need a scoped oxlint-disable with a reason. See CLAUDE.md."
+            "message": "Avoid useEffect: derive state inline, use event handlers, or rely on Convex live queries. Unavoidable effects need a scoped oxlint-disable with a reason."
           }
         ]
       }
@@ -85,6 +86,10 @@
     "complexity": ["warn", { "max": 20 }]
   },
   "overrides": [
+    {
+      "files": ["apps/web/src/**", "apps/mobile/src/**", "apps/mobile/app/**", "packages/shared/src/**"],
+      "rules": { "eva/no-manual-memo": "error" }
+    },
     {
       "files": ["**/*.test.{ts,tsx}", "**/tests/**"],
       "rules": {

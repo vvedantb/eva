@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import type { GitStatus, GitStatusEntry } from "@pierre/trees";
 import { useThemeMode } from "@/lib/hooks/useThemeMode";
@@ -35,10 +34,10 @@ export function DiffFileTree({
 }: DiffFileTreeProps) {
   const { resolvedTheme } = useThemeMode();
 
-  const gitStatus = useMemo<GitStatusEntry[]>(
-    () => files.map((path) => ({ path, status: statuses[path] ?? "modified" })),
-    [files, statuses],
-  );
+  const gitStatus: GitStatusEntry[] = files.map((path) => ({
+    path,
+    status: statuses[path] ?? "modified",
+  }));
 
   const { model } = useFileTree({
     paths: files,

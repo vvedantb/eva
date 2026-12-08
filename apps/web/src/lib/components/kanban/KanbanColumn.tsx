@@ -1,5 +1,5 @@
 import { cn, Badge, KanbanBoard } from "@vvedantb/ui";
-import { useCallback, type ReactNode, type RefCallback } from "react";
+import type { ReactNode, RefCallback } from "react";
 
 import type { IconCircle } from "@tabler/icons-react";
 import { TASK_STATUSES } from "@/lib/components/tasks/TaskStatusBadge";
@@ -54,13 +54,6 @@ export function KanbanColumn({
 }: KanbanColumnProps) {
   const Icon = config.icon;
 
-  const ref = useCallback(
-    (node: HTMLDivElement | null) => {
-      scrollRef?.(node);
-    },
-    [scrollRef],
-  );
-
   return (
     <KanbanBoard
       id={id}
@@ -84,7 +77,7 @@ export function KanbanColumn({
         {headerExtra}
       </div>
       <div
-        ref={ref}
+        ref={scrollRef}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain p-1.5 pt-0 scrollbar scroll-fade md:p-1.5 md:pt-0"
       >
         {count === 0 ? (
