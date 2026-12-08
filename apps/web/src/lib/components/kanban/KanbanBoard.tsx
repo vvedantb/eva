@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   type DragEndEvent,
   type DragStartEvent,
@@ -256,7 +256,7 @@ function VirtualKanbanColumn<T extends BaseTask>({
   );
 
   const [seen, setSeen] = useState(false);
-  const itemIds = useMemo(() => items.map((item) => item._id), [items]);
+  const itemIds = items.map((item) => item._id);
   const size = quickTaskColumnSize(count, items.length, lead.length);
 
   return (

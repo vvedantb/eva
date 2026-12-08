@@ -1,8 +1,9 @@
 import { useQueries } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
+import { perRepoQueries } from "@/lib/components/sidebar/_utils/perRepoQueries";
 import type { FunctionReturnType } from "convex/server";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
 import {
   sessionActivityAt,
@@ -67,30 +68,8 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
   const [sessionToArchive, setSessionToArchive] =
     useState<SessionArchiveTarget | null>(null);
 
-  const sessionListQueries = useMemo(() => {
-    if (repos === undefined) return {};
-    return Object.fromEntries(
-      repos.map((repo) => [
-        repo._id,
-        {
-          query: api.sessions.list,
-          args: { repoId: repo._id },
-        },
-      ]),
-    );
-  }, [repos]);
-  const archivedListQueries = useMemo(() => {
-    if (repos === undefined) return {};
-    return Object.fromEntries(
-      repos.map((repo) => [
-        repo._id,
-        {
-          query: api.sessions.listArchived,
-          args: { repoId: repo._id },
-        },
-      ]),
-    );
-  }, [repos]);
+  const sessionListQueries = perRepoQueries(repos, api.sessions.list);
+  const archivedListQueries = perRepoQueries(repos, api.sessions.listArchived);
   const sessionsByRepoId = useQueries(sessionListQueries);
   const archivedByRepoId = useQueries(archivedListQueries);
 

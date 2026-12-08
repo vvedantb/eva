@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
+import { perRepoQueries } from "@/lib/components/sidebar/_utils/perRepoQueries";
 import type { FunctionReturnType } from "convex/server";
-import { useMemo } from "react";
 import { CenteredSpinner } from "@vvedantb/ui";
 import { GlobalAutomationGroup } from "@/lib/components/sidebar/_components/GlobalAutomationGroup";
 import { sortAppsForSidebar } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
@@ -34,18 +34,7 @@ export function GlobalAutomationsSidebar({
     repos,
   });
 
-  const automationListQueries = useMemo(() => {
-    if (repos === undefined) return {};
-    return Object.fromEntries(
-      repos.map((repo) => [
-        repo._id,
-        {
-          query: api.automations.list,
-          args: { repoId: repo._id },
-        },
-      ]),
-    );
-  }, [repos]);
+  const automationListQueries = perRepoQueries(repos, api.automations.list);
   const automationsByRepoId = useQueries(automationListQueries);
 
   const ownedByRepoId = new Map<string, AutomationListItem[]>();
