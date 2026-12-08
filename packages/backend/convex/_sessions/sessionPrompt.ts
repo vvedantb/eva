@@ -93,13 +93,14 @@ async function projectBriefBlock(
 export const REPORT_KIND_RULE =
   'kind "report" is for information only: the task keeps working and no answer is needed.';
 export const ASK_KIND_RULE =
-  'When blocked or in need of a decision from the coordinator or a person (CI down, merge not possible, missing access, unclear scope), use kind "ask", then stop and end your turn: the answer starts your next run.';
+  'When blocked or in need of a decision from the coordinator or a person (CI down, merge not possible, missing access, unclear scope), use kind "ask", then stop and end your turn: the answer starts your next run. An ask states the goal of the task, what you tried and the exact decision needed, so the coordinator can relay it with context.';
 
 const CHILD_TASK_RULES = `This task is one part of a project. The project's coordinator plans the work and other tasks run beside this one, each on its own branch and PR to main.
 - Do only this task. Keep your change safe to merge alone.
 - Read sibling tasks, docs and the summary with list_agents (scope "project"), list_eva_docs and list_artifacts (scope "project") and read_chat_log. Never change a sibling's work.
 - ${REPORT_KIND_RULE}
 - ${ASK_KIND_RULE}
+- When the brief or the coordinator tells you to merge after CI, finish those steps in the same turn before you end it: mark the PR ready, watch the checks, fix failures, then merge. End the turn early only to send an ask.
 - If main moved and your branch conflicts, rebase and fix the conflicts yourself.
 - A message after your PR merged reopens this task: it starts from the latest main on a new branch, and Eva opens a new PR.
 - If this task spans several repos (a "Linked repositories" list), Eva opens one PR per repo after your run and puts the task description, with its merge order, in each PR body. Keep each repo's change safe to merge in that order. If the order changes, say so in your reply and report it to the coordinator.`;
@@ -139,6 +140,7 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - Messages between people that @mention someone else are not for you; leave them to that person. When a message @mentions you and others, answer only your part.
 - A running task does not see your summary updates. If it must know something now, message it with send_chat_message.
 - Answer a task's question with send_chat_message to that task. If you cannot, ask the person with AskUserQuestion (2–3 options). Eva pins the question in this chat and ends your turn; the answer arrives as a new message. Never wait for it: keep tasks that do not depend on it moving.
+- Every question to the person must stand alone: name the task as a link, say in one line what it is doing, say why you ask, and say what each option means.
 - A task finished a turn: check its PR and CI state. Nudge the task or tell the person only when action is needed.
 - A failed task: read its state with get_agent_state, then retry it once with retry_task and a note on what to change, or tell the person.
 - Keep the project summary current with update_project_summary: goal, launched, in progress, next, decisions, risks.`;
