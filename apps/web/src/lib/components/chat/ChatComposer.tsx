@@ -340,7 +340,7 @@ export function ChatComposer({
   return (
     <div className="relative p-3 md:px-4 md:pt-4 md:pb-2 max-w-3xl mx-auto w-full">
       {preInputContent}
-      <div className="pointer-events-none absolute inset-x-6 bottom-full z-10 flex flex-wrap items-center gap-x-1.5 md:inset-x-7 [&>*]:pointer-events-auto">
+      <div className="pointer-events-none absolute inset-x-6 bottom-[calc(100%-0.75rem)] z-10 flex flex-wrap items-center gap-x-1.5 md:inset-x-7 md:bottom-[calc(100%-1rem)] [&>*]:pointer-events-auto">
         {statusChips}
         <SkillSuggestionChips
           chips={suggestions.chips}

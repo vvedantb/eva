@@ -1033,7 +1033,7 @@ function ChatBodyInner({
             onJump={jumpToNewDivider}
           />
         ) : null}
-        <ConversationScrollButton resetKey={conversationId} />
+        <ConversationScrollButton resetKey={conversationId} className="-mb-2" />
         <ChatBottomPin
           glide={streamingTargetId !== undefined && rowsAnimateIn}
         />
