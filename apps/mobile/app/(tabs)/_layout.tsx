@@ -15,6 +15,7 @@ import { Redirect } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import type { ColorValue } from "react-native";
 import { EnsureUser } from "@/auth/EnsureUser";
+import { WelcomeSetup } from "@/onboarding/WelcomeSetup";
 import { useReportLastCrash } from "@/logging/useReportLastCrash";
 import { useAppBadge, usePush } from "@/push/push";
 
@@ -59,6 +60,7 @@ export default function TabsLayout() {
     <EnsureUser>
       <GlassBlurProvider>
         <SignedInEffects />
+        <WelcomeSetup />
         <Tabs screenOptions={{ headerShown: false }} tabBar={renderTabBar}>
           <Tabs.Screen
             name="index"
