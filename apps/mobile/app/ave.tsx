@@ -31,7 +31,10 @@ import { chatTypers } from "@eva/shared/typingPresence";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { RoutedQuestionDock } from "@/routed/RoutedQuestionDock";
 import { formatDuration } from "@eva/shared/duration";
+import { chatCompletionContext, useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { useScheme } from "@/ui/theme";
+import { FieldCompletion } from "@/chat/ComposerSuggestions";
+import { useCompletionHint } from "@/chat/useCompletionHint";
 
 /**
  * Manager Ave's chat, the web `/ave` page: Ave starts and checks on sessions
@@ -46,6 +49,7 @@ export default function AveScreen() {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
   const chat = useAveChat();
+  const completion = useInlineSuggestion(chat.draft, useCompletionHint(chatCompletionContext(undefined)));
   useMarkAveRead(useIsFocused());
   const newestFirst = [...chat.messages].reverse();
   return (
@@ -90,6 +94,7 @@ export default function AveScreen() {
               ))}
             </View>
           ) : null}
+          <FieldCompletion completion={completion.suggestion} onUse={(rest) => chat.setDraft(`${chat.draft}${rest}`)} />
           <View className="px-3 pb-2">
             <PromptInput
               layout="inline"

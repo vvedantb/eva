@@ -75,6 +75,7 @@ import { openExternalUrl } from "@/openExternalUrl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AttachButton } from "@/chat/AttachButton";
 import { formatDuration } from "@eva/shared/duration";
+import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
@@ -131,6 +132,7 @@ import { useComposerPrediction } from "@/chat/useComposerPrediction";
 import { useQueueSwitchGuard } from "@/chat/useQueueSwitchGuard";
 import { PreviewCommentsSheet } from "@/chat/PreviewCommentsSheet";
 import { RoutedThreadsBanner } from "@/routed/RoutedThreadsBanner";
+import { useChatCompletionHint } from "@/chat/useCompletionHint";
 
 type PendingQuestion = NonNullable<FunctionReturnType<typeof api.pendingQuestions.getActive>>;
 
@@ -676,6 +678,7 @@ function ChatDock({
     composer.text,
     chat.parentId && !working && lastMessageId ? { parentId: chat.parentId, lastMessageId } : undefined,
   );
+  const completion = useInlineSuggestion(composer.text, useChatCompletionHint(chat.repoId));
   const modelPick = useChatModelPick(target, chat, me);
   const router = useRouter();
   const prNumber = chat.prUrl === undefined ? undefined : prNumberFromGithubUrl(chat.prUrl);
@@ -804,6 +807,8 @@ function ChatDock({
         }}
         prediction={prediction}
         onUsePrediction={composer.setText}
+        completion={completion.suggestion}
+        onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
       />
       <PromptInput
         layout="inline"

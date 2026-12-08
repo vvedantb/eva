@@ -1,3 +1,4 @@
+import { taskCompletionContext } from "@eva/shared/inlineSuggestion";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useState, useRef, type ReactNode } from "react";
 import {
@@ -851,7 +852,7 @@ export function QuickTaskModal({
                 className="rounded-none border-0 px-0 py-2 shadow-none focus-visible:ring-0"
                 initialMentionMap={initialDescMaps.mentionMap}
                 initialSkillMap={initialDescMaps.skillMap}
-                completionContext={`the description of a coding task for the repository ${repo.owner}/${repo.name}`}
+                completionContext={taskCompletionContext(repo)}
                 onImageFiles={attachments.add}
                 onLargeTextPaste={(text) =>
                   attachPastedTextIfLarge(
