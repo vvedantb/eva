@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
 import { api } from "@eva/backend";
-import { systemMessageLabel } from "@eva/shared";
+import { isEvaMessage, systemMessageLabel } from "@eva/shared";
 import {
   coordinatorExchangeTaskLabel,
   forwardedTaskMedia,
@@ -22,7 +22,7 @@ import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { ChatBodyMessage } from "./chatBodyUtils";
 import { CoordinatorMessageLine } from "./CoordinatorMessageLine";
-import { SentMessageLine } from "./SystemMessageLine";
+import { EvaMessage, SentMessageLine } from "./SystemMessageLine";
 
 type LineTask = CoordinatorExchangeTask & { _id: string; path?: string };
 
@@ -169,6 +169,7 @@ function MessagesFromLine({
 
 /** The line of one system-sent row: "Message from …" or its sender label. */
 export function SystemSentLine({ message }: { message: ChatBodyMessage }) {
+  if (isEvaMessage(message)) return <EvaMessage content={message.content} />;
   return message.coordinatorLink ? (
     <CoordinatorMessageLine link={message.coordinatorLink} />
   ) : (

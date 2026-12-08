@@ -7,7 +7,8 @@ import {
   DialogTitle,
   Markdown,
 } from "@vvedantb/ui";
-import { VIEW_MESSAGE_LABEL } from "@eva/shared";
+import { EVA_SENDER_NAME, VIEW_MESSAGE_LABEL } from "@eva/shared";
+import { EvaIcon } from "@/lib/components/EvaIcon";
 
 /**
  * The centered muted line that stands in for a message no person typed: who
@@ -46,6 +47,26 @@ export function SystemMessageLine({
           <DialogBody className="text-sm">{body}</DialogBody>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/**
+ * A message Eva wrote, laid out as a teammate's: the Eva mark and "Eva" in a
+ * row, then the text, with no bubble.
+ */
+export function EvaMessage({ content }: { content: string }) {
+  return (
+    <div className="flex min-w-0 max-w-full flex-col gap-1 self-start">
+      <div className="flex items-center gap-2">
+        <EvaIcon size={16} label={null} disc={false} />
+        <span className="text-2xs font-medium text-muted-foreground">
+          {EVA_SENDER_NAME}
+        </span>
+      </div>
+      <div className="min-w-0 pl-6 text-sm">
+        <Markdown>{content}</Markdown>
+      </div>
     </div>
   );
 }

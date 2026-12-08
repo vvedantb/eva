@@ -1,5 +1,5 @@
 import { api } from "@eva/backend";
-import { systemMessageLabel, type ResolvedMediaEntry } from "@eva/shared";
+import { isEvaMessage, systemMessageLabel, type ResolvedMediaEntry } from "@eva/shared";
 import {
   coordinatorExchangeTaskLabel,
   forwardedTaskMedia,
@@ -23,7 +23,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { CoordinatorMessageLine } from "@/chat/CoordinatorMessageLine";
 import { AgentMedia } from "@/chat/media/AgentMedia";
-import { SentMessageLine, SystemMessageLabel } from "@/chat/SystemMessageLine";
+import { EvaMessage, SentMessageLine, SystemMessageLabel } from "@/chat/SystemMessageLine";
 import { useScheme } from "@/ui/theme";
 
 type LineMessage = Pick<
@@ -161,6 +161,7 @@ function MessagesFromLine({ messages, tasks }: { messages: LineMessage[]; tasks:
 
 /** The line of one system-sent row: "Message from …" or its sender label. */
 export function SystemSentLine({ message }: { message: LineMessage }) {
+  if (isEvaMessage(message)) return <EvaMessage content={message.content} />;
   return message.coordinatorLink ? (
     <CoordinatorMessageLine link={message.coordinatorLink} />
   ) : (
