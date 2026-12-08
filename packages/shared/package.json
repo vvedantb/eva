@@ -87,6 +87,8 @@
     "./redactSecrets": "./src/redactSecrets.ts",
     "./resultEvent": "./src/resultEvent.ts",
     "./safeUrl": "./src/safeUrl.ts",
+    "./commentEmoji": "./src/commentEmoji.ts",
+    "./inlineSuggestion": "./src/inlineSuggestion.ts",
     "./skillSuggestions": "./src/skillSuggestions.ts",
     "./storageUpload": "./src/storageUpload.ts",
     "./artifactMeta": "./src/artifactMeta.ts",

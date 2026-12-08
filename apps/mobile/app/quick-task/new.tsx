@@ -32,10 +32,13 @@ import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, ReviewerChip, T
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
 import { newTaskSubmitLabels } from "@eva/shared/newWork";
 import dayjs from "@eva/shared/dates";
+import { taskCompletionContext, useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { rememberRepo, RepoPicker, useLastRepoId } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { useMentionComposer } from "@/chat/useMentionComposer";
+import { FieldCompletion } from "@/chat/ComposerSuggestions";
+import { useCompletionHint } from "@/chat/useCompletionHint";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
@@ -137,6 +140,7 @@ function NewQuickTaskForm({
   const model = pickedModel ?? normalizeAIModel(repo.defaultModel);
   const composer = useMentionComposer(repo._id, getAIModelProvider(model), undefined, [], initialDraft ? draftPrompt(initialDraft) : "");
   const prompt = composer.text;
+  const completion = useInlineSuggestion(composer.text, useCompletionHint(taskCompletionContext(repo)));
   const description = composer.tokenize(prompt).trim();
   const traits: StoredModelTraits = { ...storedTraitsFromRepoDefaults(repo), ...pickedTraits };
   const repoBranch = repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH;
@@ -242,6 +246,7 @@ function NewQuickTaskForm({
             className="font-instrument-sans min-h-40 py-2 text-base"
             style={{ color: theme.foreground }}
           />
+          <FieldCompletion completion={completion.suggestion} onUse={(rest) => composer.setText(`${composer.text}${rest}`)} />
           {attachments.items.length > 0 ? (
             <Attachments>
               {attachments.items.map((item) => (

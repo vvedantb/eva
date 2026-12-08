@@ -11,6 +11,7 @@ import {
 import { carriedAccountForProvider, defaultAccountForProvider, toPickerAccounts } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared/gitDefaults";
+import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { useUser } from "@clerk/expo";
 import { IconBrandGithub, IconChevronDown, IconStack2 } from "@tabler/icons-react-native";
 import { PromptInput } from "@vvedantb/native-ui/ai";
@@ -38,6 +39,7 @@ import { rememberRepo, repoName, useLastRepoId } from "@/ui/RepoPicker";
 import { CodebasesSheet, LinkedCodebaseChips, useCodebases } from "@/sessions/CodebasesSheet";
 import { useScheme } from "@/ui/theme";
 import { EvaAurora } from "@/ui/EvaAurora";
+import { useChatCompletionHint } from "@/chat/useCompletionHint";
 
 const newSessionDrafts = persistedStore<string | null>("newSessionDraft", null, jsonParser(z.string()));
 
@@ -92,6 +94,7 @@ export default function NewSessionScreen() {
   const composer = useMentionComposer(repo?._id, getAIModelProvider(model), (tokenized) => {
     if (repo) newSessionDrafts.set(repo._id, tokenized);
   });
+  const completion = useInlineSuggestion(composer.text, useChatCompletionHint(repo?._id));
   const suggestions = useSkillSuggestions(composer.skills, composer.text);
   const [shownDraft, setShownDraft] = useState<{ repoId: string; loaded: boolean } | null>(null);
   if (repo && (shownDraft?.repoId !== repo._id || (!shownDraft.loaded && savedDraft !== null && composer.text === ""))) {
@@ -192,6 +195,8 @@ export default function NewSessionScreen() {
               composer.insertSkill(item);
               suggestions.dismiss(item.id);
             }}
+            completion={completion.suggestion}
+            onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
           />
           <PromptInput
             layout="inline"

@@ -1,3 +1,4 @@
+import { chatCompletionContext } from "@eva/shared/inlineSuggestion";
 import {
   cn,
   BorderBeam,
@@ -266,11 +267,7 @@ export function ComposerInputChrome({
               onBlockedSubmit={handleBlockedSubmit}
               onDraftChange={onDraftChange}
               predictionTarget={predictionTarget}
-              completionContext={
-                repo
-                  ? `a message instructing an AI coding agent working on the repository ${repo.basePath.replace(/^\//, "")}`
-                  : "a message to Manager Ave, an assistant that runs and watches AI coding agents"
-              }
+              completionContext={chatCompletionContext(repo?.basePath)}
               className={compact ? COMPACT_EDITOR : EXPANDED_EDITOR}
             />
             {compact ? (
