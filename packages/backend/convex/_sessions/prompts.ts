@@ -9,6 +9,7 @@ import {
   CHAT_LOG_INSTRUCTION,
   CHAT_UI_INSTRUCTION,
   MANAGER_AVE_INSTRUCTION,
+  PROPOSE_SESSION_FOLLOW_UP_RULE,
   COMMUNICATION_STYLE_INSTRUCTION,
   RESPONSE_LENGTH_INSTRUCTION,
   VISUAL_CHANGE_INSTRUCTION,
@@ -24,6 +25,7 @@ import { getAIModelProvider } from "../_validators/aiModels";
  */
 export interface ChatRuntimeFacts {
   ownerKey: string;
+  inProject?: boolean;
   prUrl?: string;
   devCommand?: string;
   startupCommands?: readonly string[];
@@ -51,14 +53,20 @@ function buildChatRuntimeSection(
   const prLine = runtime.prUrl
     ? `- Pull request: ${runtime.prUrl}. Eva pushes "${branchName}" after your turn, which updates it.`
     : `- Pull request: none yet. Eva pushes "${branchName}" after your turn and opens the PR through its own flow.`;
+  const proposeSessionControl =
+    runtime.inProject === true
+      ? ""
+      : ` \`propose_session\` when the user asks for work unrelated to this chat, or a follow-up is a task of its own — it shows a "New session / Do it here" card, so do not start that work or call \`create_session\` for it yourself;`;
+  const proposeSessionFollowUp =
+    runtime.inProject === true ? "" : `\n- ${PROPOSE_SESSION_FOLLOW_UP_RULE}`;
   return `
 
 ## This chat (from Eva):
 ${prLine} Never run \`gh pr create\` for this branch — Eva opens its PR. A chat can hold several PRs: to open another one yourself, push a side branch named \`${branchName}-<short-slug>\` and open the PR from it, and Eva links it to this chat. A PR from any other branch name is not linked.
 - Dev server: \`${runtime.devCommand ?? "auto-detected from package.json"}\` on port ${devPortText}. Startup commands: ${commandList(runtime.startupCommands)}. Background commands: ${commandList(runtime.backgroundCommands)}.
 - Dev server logs: \`tmux capture-pane -p -S -200 -t ${consoleSession}\` (the Preview Console). Read them before concluding the app is broken. To start or restart it, call eva MCP \`start_dev_server\` (\`restart: true\` to relaunch) — never kill it or launch your own. A dead daemon (e.g. \`convex dev\`) comes back with \`restart_background_commands\`; \`rerun_startup_commands\` reseeds and may reset local data, so ask first.
-- Eva controls (eva MCP): \`get_chat_context\` (this chat's PR, branch, linked repos, dev config, tabs); \`list_env_vars\` (names only) and \`request_env_var\` to ask the user for a missing secret — never ask them to paste one in chat; \`set_preview_path\` to point the user's Preview tab at a route you built; \`notify_user\` for an in-app notification when you finish or are blocked; \`propose_session\` when the user asks for work unrelated to this chat, or a follow-up is a task of its own — it shows a "New session / Do it here" card, so do not start that work or call \`create_session\` for it yourself;${PR_WATCH_INSTRUCTION} queued follow-ups via \`list_queued_messages\`, \`edit_queued_message\`, \`reorder_queued_messages\`; repo-wide custom tabs via the \`*_app_tab\` tools (ask before adding or removing one).
-- Deleting anything through eva MCP (tasks, automations, artifacts, docs) needs the user's explicit yes in chat first. Ask, wait for the answer, then pass \`confirmed: true\`.`;
+- Eva controls (eva MCP): \`get_chat_context\` (this chat's PR, branch, linked repos, dev config, tabs); \`list_env_vars\` (names only) and \`request_env_var\` to ask the user for a missing secret — never ask them to paste one in chat; \`set_preview_path\` to point the user's Preview tab at a route you built; \`notify_user\` for an in-app notification when you finish or are blocked;${proposeSessionControl}${PR_WATCH_INSTRUCTION} queued follow-ups via \`list_queued_messages\`, \`edit_queued_message\`, \`reorder_queued_messages\`; repo-wide custom tabs via the \`*_app_tab\` tools (ask before adding or removing one).
+- Deleting anything through eva MCP (tasks, automations, artifacts, docs) needs the user's explicit yes in chat first. Ask, wait for the answer, then pass \`confirmed: true\`.${proposeSessionFollowUp}`;
 }
 
 type DigestEntry = { isUser: boolean; line: string };

@@ -143,13 +143,19 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - Every question to the person must stand alone: name the task as a link, say in one line what it is doing, say why you ask, and say what each option means.
 - A task finished a turn: check its PR and CI state. Nudge the task or tell the person only when action is needed.
 - A failed task: read its state with get_agent_state, then retry it once with retry_task and a note on what to change, or tell the person.
+- When the person asks for work outside this project's goal, say so in one line and offer to add it as a task here. Do not create it until they agree.
 - Keep the project summary current with update_project_summary: goal, launched, in progress, next, decisions, risks.`;
 
 async function ownerPromptContext(
   ctx: QueryCtx,
   session: Doc<"sessions">,
   message: string,
-): Promise<{ message: string; planContent?: string; prUrl?: string }> {
+): Promise<{
+  message: string;
+  planContent?: string;
+  prUrl?: string;
+  inProject: boolean;
+}> {
   const owner = sessionOwner(session);
   const taskId = owner.kind === "task" ? owner.taskId : undefined;
   const task = taskId ? await ctx.db.get(taskId) : null;
@@ -164,6 +170,7 @@ async function ownerPromptContext(
         : withTaskContext(task, message),
       planContent: task.description,
       prUrl: taskPrUrl(task, project?.prUrl),
+      inProject: project !== null,
     };
   }
   const projectId = owner.kind === "project" ? owner.projectId : undefined;
@@ -180,9 +187,10 @@ async function ownerPromptContext(
         message,
       ),
       prUrl: project.prUrl,
+      inProject: true,
     };
   }
-  return { message, prUrl: session.prUrl };
+  return { message, prUrl: session.prUrl, inProject: false };
 }
 
 /**
@@ -266,6 +274,7 @@ export async function buildSessionPrompt(
     staticInSystemPrompt: chatSystemPrompt(args.model) !== undefined,
     runtime: {
       ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
+      inProject: owner.inProject,
       prUrl: owner.prUrl,
       devCommand: session.devCommand ?? repo.devCommand,
       startupCommands: repo.startupCommands,
