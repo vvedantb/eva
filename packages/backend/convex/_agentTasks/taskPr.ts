@@ -41,20 +41,15 @@ export async function recordTaskPullRequest(
   });
 }
 
-/**
- * The one follow-up turn a project task gets when Eva opens its PR after the
- * run. The PR does not exist while the task's turn runs, so a "merge after CI"
- * brief cannot finish in that turn. The task merges only if its brief or the
- * coordinator said so.
- */
 function prOpenFollowUp(prUrl: string): string {
   return `PR ${prUrl} is open. If your brief or the coordinator told you to merge after CI, do it now (ready, watch checks, fix, merge). If not, end the turn.`;
 }
 
 /**
  * Links the PR the task chat or the Create PR action opened (`openTaskPr`).
- * For a project task, a PR not tracked before sends the follow-up once: a
- * tracked PR means Eva already sent it.
+ * For a project task, a PR not tracked before sends one follow-up turn: a
+ * tracked PR means Eva already sent it. The PR does not exist while the run's
+ * turn runs, so a "merge after CI" brief can only finish in this turn.
  */
 export const recordManualTaskPr = internalMutation({
   args: {
