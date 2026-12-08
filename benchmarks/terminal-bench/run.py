@@ -52,7 +52,9 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help=f"Whole {DATASET}, 5 trials per task, leaderboard rules.",
     )
-    parser.add_argument("--n-concurrent", type=int, default=1)
+    parser.add_argument(
+        "--n-concurrent", type=int, default=1, help="Trials at once per arm. All arms run at the same time."
+    )
     parser.add_argument(
         "--no-resource-limits",
         action="store_true",
@@ -113,12 +115,15 @@ def main() -> int:
     model = args.model or pins["defaultModel"].removeprefix("claude:")
     stamp = datetime.now().strftime("%Y-%m-%d__%H-%M-%S")
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(HERE), os.environ.get("PYTHONPATH")]))}
-    failed: list[str] = []
+    args.jobs_dir.mkdir(parents=True, exist_ok=True)
+    running: dict[str, subprocess.Popen[bytes]] = {}
     for arm in args.arms.split(","):
         command = harbor_command(args, arm, model, pins["claudeCodeVersion"], stamp)
-        print(f"\n== {arm}: {' '.join(command)}", flush=True)
-        if subprocess.run(command, cwd=HERE, env=env).returncode != 0:
-            failed.append(arm)
+        log = args.jobs_dir / f"{arm}__{stamp}.log"
+        print(f"== {arm}: log in {log}", flush=True)
+        with log.open("wb") as out:
+            running[arm] = subprocess.Popen(command, cwd=HERE, env=env, stdout=out, stderr=subprocess.STDOUT)
+    failed = [arm for arm, process in running.items() if process.wait() != 0]
     print(f"\nJobs in {args.jobs_dir}. Report: uv run python report.py {args.jobs_dir}")
     if failed:
         print(f"harbor failed for: {', '.join(failed)}", file=sys.stderr)

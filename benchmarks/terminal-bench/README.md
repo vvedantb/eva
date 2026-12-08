@@ -17,7 +17,7 @@ uv run python run.py --full               # all 89 tasks x 5 trials, leaderboard
 uv run python report.py                   # markdown table from ./jobs
 ```
 
-`run.py` builds `dist/` first. Flags: `--model` (default: Eva's `DEFAULT_AI_MODEL`), `--effort`, `--n-concurrent` (default 1), `--no-resource-limits` (for hosts where Docker cannot set CPU or memory limits; not valid for the leaderboard).
+`run.py` builds `dist/` first. Flags: `--model` (default: Eva's `DEFAULT_AI_MODEL`), `--effort`, `--n-concurrent` (trials at once per arm, default 1; all arms run at the same time, so total containers = arms × this), `--no-resource-limits` (for hosts where Docker cannot set CPU or memory limits; not valid for the leaderboard).
 
 ## Arms
 
