@@ -1,12 +1,7 @@
+import { WELCOME_STEPS } from "@eva/shared/welcomeSetup";
 import { cn } from "@vvedantb/ui";
 
-const STEP_LABELS = [
-  "How Eva works",
-  "Your role",
-  "Theme",
-  "Typography",
-  "Updates",
-] as const;
+const STEP_LABELS = WELCOME_STEPS.map((step) => step.label);
 
 interface WelcomeSetupStepIndicatorProps {
   currentStep: number;

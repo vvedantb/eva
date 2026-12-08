@@ -3,6 +3,7 @@ import {
   IconCamera,
   IconChartBar,
   IconFlask,
+  IconFolders,
   IconKey,
   IconLayoutDashboard,
   IconLayoutGrid,
@@ -50,8 +51,9 @@ export const APP_SETTINGS_PAGES: ReadonlyArray<{ title: string; href: Href; icon
   { title: "Usage", href: "/settings/usage", icon: IconChartBar },
 ];
 
-/** The web home sidebar's pages (`HOME_NAV`): Artifacts, What's New (with its unread dot) and Feedback. */
+/** The web home sidebar's pages (`HOME_NAV`): Codebases, Artifacts, What's New (with its unread dot) and Feedback. */
 export const HOME_PAGES = {
+  codebases: { title: "Codebases", href: "/settings/codebases", icon: IconFolders },
   artifacts: { title: "Artifacts", href: "/settings/artifacts", icon: IconLayoutDashboard },
   whatsNew: { title: "What's New", href: "/settings/whats-new", icon: IconSparkles },
   feedback: { title: "Feedback", href: "/settings/feedback", icon: IconThumbUp },
