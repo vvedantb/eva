@@ -36,6 +36,7 @@ import type * as _agentTasks_taskHref from "../_agentTasks/taskHref.js";
 import type * as _agentTasks_taskPr from "../_agentTasks/taskPr.js";
 import type * as _agentTasks_taskRunStatus from "../_agentTasks/taskRunStatus.js";
 import type * as _agentTasks_taskRunTurn from "../_agentTasks/taskRunTurn.js";
+import type * as _agentTasks_taskRuns from "../_agentTasks/taskRuns.js";
 import type * as _agentTasks_uiImplementationPrompt from "../_agentTasks/uiImplementationPrompt.js";
 import type * as _agentTasks_updateTask from "../_agentTasks/updateTask.js";
 import type * as _agentTasks_workflowQueries from "../_agentTasks/workflowQueries.js";
@@ -658,6 +659,7 @@ declare const fullApi: ApiFromModules<{
   "_agentTasks/taskPr": typeof _agentTasks_taskPr;
   "_agentTasks/taskRunStatus": typeof _agentTasks_taskRunStatus;
   "_agentTasks/taskRunTurn": typeof _agentTasks_taskRunTurn;
+  "_agentTasks/taskRuns": typeof _agentTasks_taskRuns;
   "_agentTasks/uiImplementationPrompt": typeof _agentTasks_uiImplementationPrompt;
   "_agentTasks/updateTask": typeof _agentTasks_updateTask;
   "_agentTasks/workflowQueries": typeof _agentTasks_workflowQueries;

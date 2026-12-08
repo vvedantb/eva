@@ -34,6 +34,7 @@ import { resolveNewTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { FALLBACK_GIT_BASE_BRANCH, MAX_CHAT_ATTACHMENTS } from "@eva/shared";
 import { logTaskActivity } from "../taskActivity";
 import { createTaskRunSummary, moveTaskRunSummary } from "./runSummary";
+import { deleteTaskRuns } from "./taskRuns";
 import { seedNewTaskChat } from "./taskChatSeed";
 import { cancelTaskRunSchedule } from "./runState";
 import {
@@ -106,6 +107,7 @@ export const update = authMutation({
     }
     if (taskMoveDetachesSession(task, args)) {
       await detachOwnedSession(ctx, task._id);
+      await deleteTaskRuns(ctx, task._id);
     }
     await ctx.db.patch(args.id, updates);
     await mirrorOwnerIntoSession(ctx, {
