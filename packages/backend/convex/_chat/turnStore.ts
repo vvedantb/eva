@@ -428,7 +428,7 @@ export async function closeTurn(
     ...(patch.error !== undefined ? { error: patch.error } : {}),
   });
   if (current.taskRun !== undefined) {
-    await onTaskRunTurnClosed(ctx, current, state);
+    await onTaskRunTurnClosed(ctx, current, state, finishedAt);
   }
   if (current.sessionId !== undefined) {
     await settleTaskOnTurnClose(ctx, current.sessionId);

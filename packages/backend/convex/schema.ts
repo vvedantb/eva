@@ -143,6 +143,7 @@ const schema = defineSchema({
     .index("by_task", ["owner.taskId"])
     .index("by_project", ["owner.projectId"])
     .index("by_repo_and_head_branch", ["repoId", "headBranch"])
+    .index("by_repo_and_createdAt", ["repoId", "createdAt"])
     .index("by_repo_base_and_watch", [
       "repoId",
       "baseBranch",
@@ -157,6 +158,23 @@ const schema = defineSchema({
   })
     .index("by_task", ["taskId"])
     .index("by_repo", ["repoId"]),
+
+  /**
+   * One finished task run (a closed task-mode turn), slim for the Stats page:
+   * `_agentTasks/taskRuns.ts` writes it when the turn closes.
+   */
+  taskRuns: defineTable({
+    taskId: v.id("agentTasks"),
+    repoId: v.id("githubRepos"),
+    turnId: v.id("turns"),
+    startedAt: v.number(),
+    finishedAt: v.number(),
+    succeeded: v.boolean(),
+  })
+    .index("by_turn", ["turnId"])
+    .index("by_task", ["taskId"])
+    .index("by_repo_and_startedAt", ["repoId", "startedAt"])
+    .index("by_repo_and_finishedAt", ["repoId", "finishedAt"]),
 
   githubRepos: defineTable(githubRepoFields)
     .index("by_github_id", ["githubId"])

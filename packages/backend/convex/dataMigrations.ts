@@ -18,6 +18,7 @@ import {
   taskRunPending,
 } from "./_agentTasks/settle";
 import { findOwnedSession } from "./_sessions/owner";
+import { recordTaskRun } from "./_agentTasks/taskRuns";
 import {
   listOwnerPullRequests,
   schedulePullRequestAction,
@@ -327,5 +328,35 @@ export const dropDisableAutoArchive = dataMigrations.define({
     if (flags?.disableAutoArchive === undefined) return;
     const { disableAutoArchive: _removed, ...rest } = flags;
     return { experimentalFlags: rest };
+  },
+});
+
+/**
+ * Writes a `taskRuns` row for every closed task-mode turn of a task's live
+ * session, as `closeTurn` now does for each new one. Turns carry prompts, so
+ * the batch is small. A turn that already has its row is skipped, so a
+ * second run changes nothing.
+ *
+ *   npx convex run dataMigrations:run '{fn: "dataMigrations:backfillTaskRuns"}' --prod
+ */
+export const backfillTaskRuns = dataMigrations.define({
+  table: "turns",
+  batchSize: 20,
+  migrateOne: async (ctx, turn) => {
+    if (turn.open || turn.taskRun === undefined) return;
+    if (turn.sessionId === undefined) return;
+    const session = await ctx.db.get(turn.sessionId);
+    if (session?.owner.kind !== "task" || session.deletedAt !== undefined) {
+      return;
+    }
+    const task = await ctx.db.get(session.owner.taskId);
+    if (!task) return;
+    await recordTaskRun(
+      ctx,
+      task,
+      turn,
+      turn.finishedAt ?? turn.turnStartedAt,
+      turn.state === "done",
+    );
   },
 });
