@@ -291,20 +291,6 @@ export async function onProjectTasksChanged(
 }
 
 /**
- * Reopens a project a person marked Done: every path that adds a task to a
- * project calls this, so new work never hides under Done.
- */
-export async function reopenProject(
-  ctx: Pick<MutationCtx, "db">,
-  projectId: Id<"projects">,
-): Promise<void> {
-  const project = await ctx.db.get(projectId);
-  if (project?.completedAt !== undefined) {
-    await ctx.db.patch(projectId, { completedAt: undefined });
-  }
-}
-
-/**
  * Refuses an edit to an archived project: it is read-only until unarchived.
  * Every mutation that edits a project (or approves its tasks) calls this.
  */

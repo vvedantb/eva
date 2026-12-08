@@ -1,3 +1,4 @@
+import { reopenProject } from "../_projects/completion";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
@@ -63,19 +64,33 @@ export async function unarchiveSession(
 }
 
 /**
- * A message to a done standalone session reopens it: it is live again, moves
- * to the top of the list, and its task record goes back to In progress or
- * Code review. Other sessions are returned as they are.
+ * A message to a done session reopens it: it is live again and moves to the
+ * top of the list. A standalone session's task record goes back to In
+ * progress or Code review; a Done project's coordinator session reopens its
+ * project (`reopenProject`). Other sessions are returned as they are.
  */
 export async function reopenDoneSession(
   ctx: MutationCtx,
   session: Doc<"sessions">,
 ): Promise<Doc<"sessions">> {
-  if (session.owner.kind !== "standalone" || !isSessionArchived(session)) {
+  if (!isSessionArchived(session) || !(await reopensOnMessage(ctx.db, session))) {
     return session;
+  }
+  if (session.owner.kind === "project") {
+    await reopenProject(ctx, session.owner.projectId);
   }
   await unarchiveSession(ctx, session._id, { touch: true });
   return { ...session, archive: undefined };
+}
+
+async function reopensOnMessage(
+  db: DatabaseReader,
+  session: Pick<Doc<"sessions">, "owner">,
+): Promise<boolean> {
+  if (session.owner.kind === "standalone") return true;
+  if (session.owner.kind !== "project") return false;
+  const project = await db.get(session.owner.projectId);
+  return project?.archivedAt === undefined && project?.completedAt !== undefined;
 }
 
 /**

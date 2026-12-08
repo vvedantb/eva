@@ -112,12 +112,19 @@ export async function ensureNewTaskSession(
   if (task) await ensureWorkSession(ctx, { kind: "task", task });
 }
 
+/** A deleted or Done project's coordinator session is retired. */
+export function projectRetiresSession(
+  project: Pick<Doc<"projects">, "archivedAt" | "completedAt">,
+): boolean {
+  return project.archivedAt !== undefined || project.completedAt !== undefined;
+}
+
 /**
  * A coordinator (project-owned) session that an old phase-based close
- * archived comes back live on use: a project has no closed state (decision
- * 19). `ensureWorkSession` and every chat send call it, until the
- * `convertProjects` migration revives the rest. Idempotent; leaves other
- * sessions and an archived project's session as they are.
+ * archived comes back live on use. `ensureWorkSession` and every chat send
+ * call it. Idempotent; leaves other sessions, and a deleted or Done
+ * project's session (`projectRetiresSession`), as they are: a message
+ * reopens a Done project through `reopenDoneSession`.
  */
 export async function reviveCoordinatorSession(
   ctx: MutationCtx,
@@ -126,7 +133,7 @@ export async function reviveCoordinatorSession(
   const projectId = sessionOwnerProjectId(session);
   if (projectId === undefined || !isSessionArchived(session)) return session;
   const project = await ctx.db.get(projectId);
-  if (!project || project.archivedAt !== undefined) return session;
+  if (!project || projectRetiresSession(project)) return session;
   await unarchiveSession(ctx, session._id, { touch: false });
   return { ...session, archive: undefined };
 }
@@ -575,12 +582,12 @@ export async function syncOwnedSessionWithTaskStatus(
 }
 
 /**
- * Project archive → its session. Reads the project's current state rather
- * than a transition, so it is safe to call after any write and to run late
- * (`syncProjectSessionLifecycle`): an archived project's session is retired,
- * any other is live. The stored phase plays no part: a project has no closed
- * state (decision 19), so its coordinator chat stays reachable when every
- * task is done, and a session an old phase-based close archived revives.
+ * Project delete or Done → its session. Reads the project's current state
+ * rather than a transition, so it is safe to call after any write and to run
+ * late (`syncProjectSessionLifecycle`): a deleted or Done project's session
+ * is retired (sandbox stopped, 48h delete grace), any other is live and its
+ * pending delete is cancelled. Finished tasks alone never retire it: only a
+ * person marks a project Done.
  */
 export async function syncProjectSession(
   ctx: MutationCtx,
@@ -591,7 +598,7 @@ export async function syncProjectSession(
     findOwnedSession(ctx.db, { kind: "project", projectId }),
   ]);
   if (!project || !session) return;
-  const retired = project.archivedAt !== undefined;
+  const retired = projectRetiresSession(project);
   await syncOwnedSessionWithTerminal(
     ctx,
     { kind: "project", projectId },

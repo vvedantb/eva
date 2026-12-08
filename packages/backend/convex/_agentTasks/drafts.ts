@@ -1,3 +1,4 @@
+import { reopenProject } from "../_projects/completion";
 import { v } from "convex/values";
 import { aiModelValidator } from "../validators";
 import { internal } from "../_generated/api";
@@ -10,7 +11,6 @@ import {
   hasRepoAccess,
   hasTaskAccess,
   onProjectTasksChanged,
-  reopenProject,
 } from "../functions";
 import { allocateNumId } from "../numId";
 import { createNotification } from "../notifications";
