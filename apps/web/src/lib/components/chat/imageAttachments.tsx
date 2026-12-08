@@ -17,7 +17,6 @@ import { UserMessageAttachments } from "@/lib/components/chat/UserMessageAttachm
 export {
   MAX_CHAT_ATTACHMENTS,
   MAX_CHAT_ATTACHMENT_BYTES,
-  IMAGE_ATTACHMENT_ACCEPT,
   chatAttachmentErrorMessage,
 } from "@/lib/components/attachments/attachmentMeta";
 

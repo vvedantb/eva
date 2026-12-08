@@ -13,7 +13,6 @@ import {
 } from "@vvedantb/ui";
 import {
   IconFile,
-  IconPhoto,
   IconSparkles,
   IconDatabase,
 } from "@tabler/icons-react";
@@ -24,7 +23,6 @@ import {
   type MentionKind,
   type SlashItem,
 } from "@/lib/components/mentions";
-import { IMAGE_ATTACHMENT_ACCEPT } from "@/lib/components/chat/imageAttachments";
 
 function matchesQuery(
   query: string,
@@ -64,14 +62,10 @@ function SubmenuSearch({
   );
 }
 
-/** Opens the OS file picker; `accept` narrows it (photos), else any file type. */
-function openFilePicker(
-  onFiles: (files: FileList) => void,
-  accept?: string,
-) {
+/** Opens the OS file picker for any file type, images included. */
+function openFilePicker(onFiles: (files: FileList) => void) {
   const input = document.createElement("input");
   input.type = "file";
-  if (accept) input.accept = accept;
   input.multiple = true;
   input.addEventListener("change", () => {
     if (input.files && input.files.length > 0) {
@@ -99,7 +93,7 @@ interface ComposerPlusMenuProps {
 }
 
 /**
- * Composer "+" action menu: attach/photos, and Skills / Data submenus that
+ * Composer "+" action menu: Attach files (any type), and Skills / Data submenus that
  * insert mention chips into the draft.
  */
 export function ComposerPlusMenu({
@@ -138,18 +132,6 @@ export function ComposerPlusMenu({
         >
           <IconFile className="mr-2 size-4" />
           Attach files
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={(e) => {
-            e.preventDefault();
-            openFilePicker(
-              (files) => attachments.add(files),
-              IMAGE_ATTACHMENT_ACCEPT,
-            );
-          }}
-        >
-          <IconPhoto className="mr-2 size-4" />
-          Add photos
         </DropdownMenuItem>
 
         <DropdownMenuSeparator />

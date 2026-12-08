@@ -28,9 +28,6 @@ export {
 /** Pasted plain text longer than this attaches as a `.txt` file instead. */
 export const PASTE_ATTACHMENT_THRESHOLD_CHARS = 2000;
 
-/** Images only — ComposerPlusMenu "Add photos" picker. */
-export const IMAGE_ATTACHMENT_ACCEPT = "image/*";
-
 /** Icon for a non-image attachment, keyed by MIME type or extension. */
 export function iconForAttachment(
   filename: string | undefined,

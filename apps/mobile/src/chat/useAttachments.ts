@@ -7,6 +7,7 @@ import { fetch as expoFetch } from "expo/fetch";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
+import { ActionSheetIOS, Platform } from "react-native";
 import {
   chatAttachmentErrorMessage,
   contentTypeForUpload,
@@ -20,8 +21,8 @@ import { takeClipboardImage } from "@/chat/clipboardImage";
 type Pending = AttachmentData & { storageId?: Id<"_storage"> };
 
 /**
- * Composer attachments, as the web composer's + menu and paste: pick images
- * or files of any type (as the web), paste images into the field, or
+ * Composer attachments, as the web composer's + menu and paste: attach files
+ * of any type, images included (as the web), paste images into the field, or
  * take the clipboard's from the chip; upload each to Convex storage
  * (`messages.generateUploadUrl`), and hand the storage ids to the send.
  * Uploads start on pick, so Send waits only for the last one. With
@@ -112,6 +113,20 @@ export function useAttachments({
     }
   };
 
+  /**
+   * The one "Attach files" entry. Android's system picker reaches the gallery
+   * too, so it opens at once; iOS's Files picker cannot browse Photos, so iOS
+   * first asks Photos or Files in the native action sheet.
+   */
+  const attach = async () => {
+    if (Platform.OS !== "ios") return pickFiles();
+    const choice = await new Promise<number>((resolve) =>
+      ActionSheetIOS.showActionSheetWithOptions({ options: ["Photos", "Files", "Cancel"], cancelButtonIndex: 2 }, resolve),
+    );
+    if (choice === 0) return pick();
+    if (choice === 1) return pickFiles();
+  };
+
   const paste = async () => {
     const image = await takeClipboardImage().catch(() => null);
     if (!image) {
@@ -132,8 +147,7 @@ export function useAttachments({
 
   return {
     items,
-    pick,
-    pickFiles,
+    attach,
     paste,
     pasteFiles,
     remove: (id: string) => setItems((current) => current.filter((item) => item.id !== id)),
