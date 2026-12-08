@@ -47,15 +47,18 @@ export interface McpCredentials {
 }
 
 /**
- * The queue a chat tool acts on. A session daemon's own session means its own
- * chat; any other id passes through (the server maps a session to Main).
+ * The queue a chat tool acts on, or undefined when the chat has no session
+ * yet (so nothing can be queued). A session daemon's own session means its own
+ * chat. A quick task or project queues on the main chat of the session it
+ * owns, so pass that session: the server maps a session id to its Main chat.
+ * The task or project id itself is not a queue parent and fails validation.
  */
 export function queueParentId(
-  target: { kind: string; targetId: string },
+  target: { kind: string; targetId: string; sandboxSessionId?: string },
   credentials: McpCredentials,
-): string {
-  const ownSession =
-    target.kind === "session" && target.targetId === credentials.entityId;
+): string | undefined {
+  if (target.kind !== "session") return target.sandboxSessionId;
+  const ownSession = target.targetId === credentials.entityId;
   return ownSession && credentials.chatId
     ? credentials.chatId
     : target.targetId;

@@ -5,7 +5,12 @@ import { normalizeAIModel } from "../validators";
 import { isEntityArchived } from "../numId";
 import { ensureOwnerChat } from "../_sessions/ownedSession";
 import { queueSystemChatMessage } from "../_sessions/execution";
-import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "../_shared/readLimits";
 import { batchWakeKey, undeliveredWakes } from "./coordinatorWake";
 
 type WakeRow = Pick<
@@ -71,15 +76,48 @@ async function pendingBatchTaskIds(
   return byKey;
 }
 
+const WAKE_HEADER = "[project-update] Automatic turn. Since your last turn:";
+const WAKE_FOOTER =
+  "Read the task table above, act on these, then update the project summary with update_project_summary if it changed. Do not message tasks that do not need it.";
+
 /** The message one delivery puts in the coordinator chat. */
-export function coordinatorWakeMessage(
-  rows: ReadonlyArray<Pick<Doc<"projectCoordinatorWakes">, "text">>,
-): string {
-  return [
-    "[project-update] Automatic turn. Since your last turn:",
-    ...rows.map((row) => `- ${row.text}`),
-    "Read the task table above, act on these, then update the project summary with update_project_summary if it changed. Do not message tasks that do not need it.",
-  ].join("\n");
+export function coordinatorWakeMessage(lines: ReadonlyArray<string>): string {
+  return [WAKE_HEADER, ...lines, WAKE_FOOTER].join("\n");
+}
+
+/** The update lines of an unedited wake message, or null for any other text. */
+function wakeMessageLines(content: string): string[] | null {
+  const lines = content.split("\n");
+  if (lines[0] !== WAKE_HEADER || lines.at(-1) !== WAKE_FOOTER) return null;
+  return lines.slice(1, -1);
+}
+
+/**
+ * Takes back the wake messages still waiting in the coordinator queue and
+ * returns their lines, so the new wake carries them. Without this, a wake
+ * queued before a Stop stays held (Stop holds older messages until Steer)
+ * while newer wakes run past it, and it looks pending long after the
+ * coordinator handled it. A wake the person edited stays as it is.
+ */
+async function takeQueuedWakeLines(
+  ctx: MutationCtx,
+  chatId: Id<"sessionChats">,
+): Promise<string[]> {
+  const queued = await ctx.db
+    .query("queuedMessages")
+    .withIndex("by_parent_and_reply_to_and_order", (q) =>
+      q.eq("parentId", chatId).eq("replyTo", undefined),
+    )
+    .take(LIST_LIMIT);
+  const carried: string[] = [];
+  for (const row of queued) {
+    if (row.systemSender?.kind !== "projectUpdate") continue;
+    const lines = wakeMessageLines(row.content);
+    if (lines === null) continue;
+    carried.push(...lines);
+    await ctx.db.delete(row._id);
+  }
+  return carried;
 }
 
 export type WakeDelivery = "none" | "sent";
@@ -108,10 +146,14 @@ export async function deliverPendingCoordinatorWakes(
   const pending = all.filter((row) => !covered.has(row._id));
   const context = await ensureOwnerChat(ctx, { kind: "project", project });
   const repo = await ctx.db.get(context.session.repoId);
+  const carried = await takeQueuedWakeLines(ctx, context.chat._id);
   await queueSystemChatMessage(ctx, {
     context,
     userId: project.userId,
-    content: coordinatorWakeMessage(pending),
+    content: coordinatorWakeMessage([
+      ...carried,
+      ...pending.map((row) => `- ${row.text}`),
+    ]),
     systemSender: { kind: "projectUpdate" },
     settings: {
       model: normalizeAIModel(context.chat.lastModel ?? repo?.defaultModel),
