@@ -28,7 +28,6 @@
     "./railView": "./src/railView.ts",
     "./newWork": "./src/newWork.ts",
     "./pagedColumns": "./src/pagedColumns.ts",
-    "./finishedSessions": "./src/finishedSessions.ts",
     "./queryCache": "./src/queryCache.ts",
     "./quickTaskColumns": "./src/quickTaskColumns.ts",
     "./standupTimeline": "./src/standupTimeline.ts",

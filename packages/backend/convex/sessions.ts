@@ -1,7 +1,6 @@
 export {
   list,
   listArchived,
-  listFinished,
   get,
   getByNumId,
   getFirstMessagePreview,
@@ -21,8 +20,8 @@ export {
 export {
   postSendError,
   update,
-  archive,
-  unarchive,
+  markDone,
+  reopen,
   updatePlanContent,
   ensureOwned,
 } from "./_sessions/mutations";

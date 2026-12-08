@@ -12,7 +12,6 @@ import {
   findStreamingTargetMessage,
   firstNameByUserId,
   forkThreadTitle,
-  getSessionReadOnlyMessage,
   formatForkPrompt,
   isChatTurnExecuting,
   isOtherUserChatMessage,
@@ -100,6 +99,7 @@ import { ComposerTasksPanel } from "@/chat/ComposerTasksPanel";
 import { RecapCard } from "@/chat/RecapCard";
 import { GoalBanner } from "@/chat/GoalBanner";
 import { PublishRecoveryBanner } from "@/chat/PublishRecoveryBanner";
+import { SettledPrBar } from "@/chat/SettledPrBar";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { useNow } from "@/ui/clock";
 import { useMessageMenu } from "@/chat/MessageHoldMenu";
@@ -186,7 +186,7 @@ export default function ChatScreen() {
   const simpleChatActivity = useSimpleViewPart("chatActivity");
   const hideGitDetails = useSimpleViewPart("gitDetails");
   const simpleSandboxControls = useSimpleViewPart("sandboxControls");
-  const sessionActions = useSessionActions({ onArchived: () => goBackOrReplace(router, "/sessions"), sessionId: chat?.session?.id });
+  const sessionActions = useSessionActions({ onMarkedDone: () => goBackOrReplace(router, "/sessions"), sessionId: chat?.session?.id });
 
   const liveReplyId = findStreamingTargetMessage(messages ?? [])?._id;
   const visible = visibleChatMessages(messages ?? [], simpleChatActivity).filter((message) =>
@@ -237,11 +237,7 @@ export default function ChatScreen() {
   });
   const emptyTitle = empty.title;
   const emptyDescription = sandboxAwake ? "" : empty.description;
-  const closedReason = chat.archived
-    ? archiveCopy(chat.archived).readOnly
-    : chat.session
-      ? getSessionReadOnlyMessage({ isArchived: chat.session.archived, prState: sessionRow?.prState })
-      : undefined;
+  const closedReason = chat.archived ? archiveCopy(chat.archived).readOnly : undefined;
   const streamingEntityId = parentId && !threadTurn ? chatStreamingEntityId(parentId) : undefined;
   const dayStarts = findDayBoundaryIds(visible);
   const newBoundaryId = findNewMessageIds(visible, newSinceAt, me ?? undefined)[0];
@@ -571,6 +567,15 @@ export default function ChatScreen() {
               <>
                 <GoalBanner chatId={chat.session?.chatId ?? chat.task?.sessionChatId ?? chat.project?.sessionChatId} target={chat.target} />
                 <RoutedThreadsBanner sessionId={chat.session?.id ?? chat.task?.sessionId ?? chat.project?.sessionId} />
+                {chat.session ? (
+                  <SettledPrBar
+                    archived={chat.session.archived}
+                    prState={sessionRow?.prState}
+                    onMarkDone={() => {
+                      if (chat.session) void sessionActions.markDone(chat.session.id);
+                    }}
+                  />
+                ) : null}
                 {chat.session && canReply ? (
                   <PublishRecoveryBanner sessionId={chat.session.id} newest={newestMessage} isSandboxActive={chat.sandboxActive} />
                 ) : null}

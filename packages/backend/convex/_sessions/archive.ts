@@ -2,26 +2,12 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/vercelSnapshotOptions";
-import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import { syncSessionTaskArchive } from "./sessionTask";
 
 type ArchiveFields = Pick<Doc<"sessions">, "archive">;
 
 export function isSessionArchived(session: ArchiveFields): boolean {
   return session.archive !== undefined;
-}
-
-/**
- * The session's owner turned off automatic archiving: a merged PR or a
- * finished task then leaves the session and its sandbox alone. A manual
- * archive still applies.
- */
-export async function ownerDisabledAutoArchive(
-  db: DatabaseReader,
-  session: Pick<Doc<"sessions">, "createdBy" | "userId">,
-): Promise<boolean> {
-  const owner = await db.get(session.createdBy ?? session.userId);
-  return resolveExperimentalFlags(owner).disableAutoArchive;
 }
 
 /** Earliest time the archived session's sandbox may be deleted. */
@@ -74,6 +60,22 @@ export async function unarchiveSession(
   });
   const session = await ctx.db.get(sessionId);
   if (session) await syncSessionTaskArchive(ctx, session, undefined);
+}
+
+/**
+ * A message to a done standalone session reopens it: it is live again, moves
+ * to the top of the list, and its task record goes back to In progress or
+ * Code review. Other sessions are returned as they are.
+ */
+export async function reopenDoneSession(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+): Promise<Doc<"sessions">> {
+  if (session.owner.kind !== "standalone" || !isSessionArchived(session)) {
+    return session;
+  }
+  await unarchiveSession(ctx, session._id, { touch: true });
+  return { ...session, archive: undefined };
 }
 
 /**

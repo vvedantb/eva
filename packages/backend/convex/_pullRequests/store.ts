@@ -644,18 +644,6 @@ export async function applyPrLifecycleTransition(
   }
 }
 
-/** Forgets archive bookkeeping once the owner is live again by other means. */
-export async function clearArchivedPrStates(
-  ctx: MutationCtx,
-  owner: PrOwnerRef,
-): Promise<void> {
-  for (const row of await listOwnerPullRequests(ctx.db, owner)) {
-    if (row.stateOnArchive !== undefined) {
-      await ctx.db.patch(row._id, { stateOnArchive: undefined });
-    }
-  }
-}
-
 const EVA_OWNER_BRANCH = new RegExp(
   `^${EVA_BRANCH_PREFIX}(session|task|project)-([^-/]+)(-.+)?$`,
 );

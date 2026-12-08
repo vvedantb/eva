@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
-import { archivedSessionTaskStatus } from "./sessionTask";
+import { finishedSessionTaskStatus } from "./sessionTask";
 import {
   mirrorOwnerIntoSession,
   retireOwnedSession,
@@ -32,9 +32,9 @@ export async function renameQuickTask(
 }
 
 /**
- * Archives a quick task's session from its Sessions list row. For a session,
- * archive means finished, so the task becomes Done (its PR merged) or
- * Cancelled and stays on the Board; a task's own Delete hides it instead.
+ * Marks a quick task's session done from its Sessions list row: the task
+ * becomes Done or Cancelled (`finishedSessionTaskStatus`) and stays on the
+ * Board; a task's own Delete hides it instead.
  */
 export async function archiveQuickTask(
   ctx: MutationCtx,
@@ -42,7 +42,7 @@ export async function archiveQuickTask(
 ): Promise<void> {
   if (task.status !== "done" && task.status !== "cancelled") {
     await ctx.db.patch(task._id, {
-      status: archivedSessionTaskStatus(task.prState),
+      status: finishedSessionTaskStatus(task.prState),
       updatedAt: Date.now(),
     });
     await reconcileTaskCloseTimes(ctx, task._id);
@@ -51,9 +51,8 @@ export async function archiveQuickTask(
 }
 
 /**
- * Restores a finished quick task from the Sessions list's Finished group: a
- * Done or Cancelled one goes back to In progress, and its session is live
- * again.
+ * Reopens a finished quick task (Undo on Mark done): a Done or Cancelled
+ * one goes back to In progress, and its session is live again.
  */
 export async function restoreQuickTask(
   ctx: MutationCtx,

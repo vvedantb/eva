@@ -15,7 +15,7 @@ import {
   recordPullRequest,
   setPullRequestState,
 } from "../_pullRequests/store";
-import { reconcileSessionArchiveState } from "./prArchive";
+import { notifyIfSessionPrsSettled } from "./prSettled";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
@@ -124,12 +124,11 @@ export const recordSessionPr = internalMutation({
       title: args.title,
     });
     await ctx.db.patch(args.sessionId, { updatedAt: Date.now() });
-    await reconcileSessionArchiveState(ctx, args.sessionId);
     return null;
   },
 });
 
-/** Sets one of the session's PRs to a new state, then re-checks the archive rule. */
+/** Sets one of the session's PRs to a new state; tells the owner when its last live PR settles. */
 export const setSessionPrState = internalMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -142,7 +141,7 @@ export const setSessionPrState = internalMutation({
     if (!row) return null;
     await setPullRequestState(ctx, row, { state: args.prState });
     await ctx.db.patch(args.sessionId, { updatedAt: Date.now() });
-    await reconcileSessionArchiveState(ctx, args.sessionId);
+    await notifyIfSessionPrsSettled(ctx, args.sessionId, row.state);
     return null;
   },
 });
@@ -161,7 +160,6 @@ export const detachForeignMergedPr = internalMutation({
     }
     await detachPullRequest(ctx, row);
     await ctx.db.patch(row.owner.sessionId, { updatedAt: Date.now() });
-    await reconcileSessionArchiveState(ctx, row.owner.sessionId);
     return null;
   },
 });
