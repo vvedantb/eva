@@ -1,39 +1,32 @@
 import { findAIModelOption, getReasoningLevelLabel } from "@eva/backend";
-import { formatClockTime } from "@eva/shared/dayLabel";
-import { formatDuration } from "@eva/shared/duration";
+import { formatMessageMeta } from "@eva/shared/dayLabel";
 import { MessageActionsBar, MessageMeta } from "@vvedantb/native-ui/ai";
 import { ProviderIcon } from "@vvedantb/native-ui/brand";
-import type { ReactNode } from "react";
 import { View } from "react-native";
 
 export type Sentiment = "positive" | "negative";
 
 /**
- * The row under a message: the provider mark of the turn's model on an agent
- * reply, then the clock ("10:21 PM · 1m" for a finished reply, the web
- * `formatDuration`, at the 12 caption size). The web footer's actions (copy,
- * copy link, fork, thumbs) are in the message's hold menu on the phone
- * (`MessageHoldMenu`, user choice), so this row only says when.
+ * A message's details, as the web footer: the provider mark of the turn's
+ * model on an agent reply, then the clock ("10:21 PM · 1m" for a finished
+ * reply). On the phone it sits off the right edge of the row and shows when
+ * the person swipes the transcript left (`SwipeDetailsRow`). The web footer's
+ * actions (copy, copy link, fork, thumbs) are in the message's hold menu
+ * (`MessageHoldMenu`, user choice).
  */
-export function MessageFooter({
+export function MessageDetails({
   at,
   finishedAt,
   turn,
-  className,
-  leading,
 }: {
   at: number;
   finishedAt?: number;
   turn?: { model?: string; reasoningLevel?: string; credentialSourceLabel?: string };
-  className?: string;
-  leading?: ReactNode;
 }) {
-  const meta = finishedAt ? `${formatClockTime(finishedAt)} · ${formatDuration(at, finishedAt)}` : formatClockTime(at);
   return (
-    <MessageActionsBar className={`gap-1.5 ${className ?? ""}`}>
-      {leading}
+    <MessageActionsBar className="gap-1.5">
       {turn?.model ? <ModelIcon {...turn} model={turn.model} /> : null}
-      <MessageMeta>{meta}</MessageMeta>
+      <MessageMeta>{formatMessageMeta(at, finishedAt)}</MessageMeta>
     </MessageActionsBar>
   );
 }

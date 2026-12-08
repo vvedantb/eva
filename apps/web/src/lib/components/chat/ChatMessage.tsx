@@ -17,8 +17,7 @@ import {
   deriveAgentSpawnSummary,
 } from "@/lib/components/chat/_components/AgentSpawnCtaRow";
 import { isSystemSentMessage, messageAttachments } from "@eva/shared";
-import { formatClockTime } from "@eva/shared/dayLabel";
-import { formatDuration } from "@eva/shared/duration";
+import { formatMessageMeta } from "@eva/shared/dayLabel";
 import { useMutation } from "convex/react";
 import {
   api,
@@ -95,10 +94,10 @@ function MessageMetaLine({
   reasoningLevel?: string;
   credentialSourceLabel?: string;
 }) {
-  const time =
-    message.role === "assistant" && message.finishedAt
-      ? `${formatClockTime(message.finishedAt)} · ${formatDuration(message.timestamp, message.finishedAt)}`
-      : formatClockTime(message.timestamp);
+  const time = formatMessageMeta(
+    message.timestamp,
+    message.role === "assistant" ? message.finishedAt : undefined,
+  );
   const option = model ? findAIModelOption(model) : undefined;
   const modelParts = option
     ? [

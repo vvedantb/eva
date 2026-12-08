@@ -106,7 +106,8 @@ import { useMessageMenu } from "@/chat/MessageHoldMenu";
 import { TurnChangesChip, useTurnRestore, type TurnChangesTarget } from "@/chat/TurnChangesChip";
 import { UsageLimitRecoveryCard } from "@/chat/UsageLimitRecovery";
 import { MentionMenu } from "@/chat/MentionMenu";
-import { MessageFooter, type Sentiment } from "@/chat/MessageFooter";
+import { MessageDetails, type Sentiment } from "@/chat/MessageDetails";
+import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
 import { type Quotes, useQuotes } from "@/chat/Quotes";
 import { ComposerSuggestions } from "@/chat/ComposerSuggestions";
 import { PendingReviewCommentChips } from "@/chat/PendingReviewCommentChips";
@@ -452,6 +453,7 @@ export default function ChatScreen() {
           />
         ) : null}
         <SeenRowsContext.Provider value={seenRows}>
+        <SwipeDetailsProvider>
         <ConversationList
           inverted
           onViewableItemsChanged={seenRows.onViewableItemsChanged}
@@ -545,6 +547,7 @@ export default function ChatScreen() {
             );
           }}
         />
+        </SwipeDetailsProvider>
       </SeenRowsContext.Provider>
         {restore.dialog}
         {quotes.sheet}
@@ -903,7 +906,7 @@ function ChatMessageRow({
   teammate: ComponentProps<typeof TeammateBubble>["sender"];
   live: string | undefined;
   onRetryTurn?: () => void;
-  turn: ComponentProps<typeof MessageFooter>["turn"];
+  turn: ComponentProps<typeof MessageDetails>["turn"];
   menuFor: (messageId: string) => MessageMenu;
   cards: readonly InlineCard[] | undefined;
   outputs: readonly TurnOutput[] | undefined;
@@ -917,22 +920,22 @@ function ChatMessageRow({
   const findBand = findActive ? { backgroundColor: withAlpha(EVA_THEME[scheme].primary, 0.1) } : undefined;
   if (message.isSystemAlert === true) {
     return (
-      <View className={`gap-3 ${THREAD_INSET}`}>
+      <SwipeDetailsRow className={`gap-3 ${THREAD_INSET}`}>
         {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
         <SystemAlertRow content={message.content} errorDetail={message.errorDetail} alertTone={message.alertTone} timestamp={message.timestamp} />
-      </View>
+      </SwipeDetailsRow>
     );
   }
   if (isSystemSentMessage(message)) {
     const firstRow = systemLines?.messages[0] ?? message;
     return (
-      <View className={`gap-3 ${THREAD_INSET}`} style={findBand}>
+      <SwipeDetailsRow className={`gap-3 ${THREAD_INSET}`} style={findBand}>
         {dayStart ? <DayDivider timestamp={firstRow.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
         {systemLines ? <SystemLineGroupLine group={systemLines} /> : <SystemSentLine message={message} />}
         {after}
-      </View>
+      </SwipeDetailsRow>
     );
   }
   const isUser = message.role === "user";
@@ -975,45 +978,45 @@ function ChatMessageRow({
       <ThreadSummary rootId={message._id} replyCount={message.replyCount ?? 0} onPress={() => onOpenThread(message._id)} />
     ) : null;
   return (
-              <View className={`gap-3 ${THREAD_INSET}${joinsPrevious ? " -mt-2" : ""}`} style={findBand}>
-                {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
-                {newStart ? <NewDivider /> : null}
-                <Message
-                  from={message.role}
-                  className={message.role === "user" ? (evaBubble ? "max-w-[70%] gap-0.5" : "gap-0.5") : "max-w-full gap-0.5"}
-                  style={fromTeammate ? TEAMMATE_SIDE : undefined}
-                  menu={() => menuFor(message._id)}
-                >
-                  {senderName ? <TeammateName name={senderName} /> : null}
-                  {fromTeammate ? (
-                    <TeammateBubble sender={teammate} joinsNext={joinsNext}>
-                      {userBody}
-                    </TeammateBubble>
-                  ) : evaReply ? (
-                    <EvaReply>{replyBody}</EvaReply>
-                  ) : (
-                    <MessageContent bubble="tint" className={isUser ? undefined : "px-1 py-2"}>
-                      {isUser ? userBody : replyBody}
-                    </MessageContent>
-                  )}
-                  {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
-                  {outputList}
-                  {!isUser && cardList && !tabbed ? <View className="mt-2">{cardList}</View> : null}
-                  {changes ? <View className="mt-1 px-1">{changes}</View> : null}
-                  {message.content.trim() !== "" && !joinsNext ? (
-                    <MessageFooter
-                      className={fromTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : undefined}
-                      at={message.timestamp}
-                      finishedAt={message.role === "assistant" ? message.finishedAt : undefined}
-                      turn={turn}
-                      leading={threadControl}
-                    />
-                  ) : threadControl ? (
-                    <View className={fromTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : "self-end"}>{threadControl}</View>
-                  ) : null}
-                </Message>
-                {after}
-              </View>
+    <SwipeDetailsRow
+      className={`gap-3 ${THREAD_INSET}${joinsPrevious ? " -mt-2" : ""}`}
+      style={findBand}
+      details={
+        message.content.trim() !== "" ? (
+          <MessageDetails at={message.timestamp} finishedAt={message.role === "assistant" ? message.finishedAt : undefined} turn={turn} />
+        ) : null
+      }
+    >
+      {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
+      {newStart ? <NewDivider /> : null}
+      <Message
+        from={message.role}
+        className={message.role === "user" ? (evaBubble ? "max-w-[70%] gap-0.5" : "gap-0.5") : "max-w-full gap-0.5"}
+        style={fromTeammate ? TEAMMATE_SIDE : undefined}
+        menu={() => menuFor(message._id)}
+      >
+        {senderName ? <TeammateName name={senderName} /> : null}
+        {fromTeammate ? (
+          <TeammateBubble sender={teammate} joinsNext={joinsNext}>
+            {userBody}
+          </TeammateBubble>
+        ) : evaReply ? (
+          <EvaReply>{replyBody}</EvaReply>
+        ) : (
+          <MessageContent bubble="tint" className={isUser ? undefined : "px-1 py-2"}>
+            {isUser ? userBody : replyBody}
+          </MessageContent>
+        )}
+        {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
+        {outputList}
+        {!isUser && cardList && !tabbed ? <View className="mt-2">{cardList}</View> : null}
+        {changes ? <View className="mt-1 px-1">{changes}</View> : null}
+        {threadControl ? (
+          <View className={fromTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : "self-end"}>{threadControl}</View>
+        ) : null}
+      </Message>
+      {after}
+    </SwipeDetailsRow>
   );
 }
 

@@ -23,7 +23,8 @@ import { useMarkAveRead } from "@/ave/aveUnread";
 import { useAveChat, type AveMessage } from "@/ave/useAveChat";
 import { AssistantMessage } from "@/chat/AssistantMessage";
 import { UserMessageText } from "@/chat/MentionChip";
-import { MessageFooter } from "@/chat/MessageFooter";
+import { MessageDetails } from "@/chat/MessageDetails";
+import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
 import { AveReply } from "@/chat/TeammateTurn";
 import { TypingBubble } from "@/chat/TypingIndicator";
 import { chatTypers } from "@eva/shared/typingPresence";
@@ -51,6 +52,7 @@ export default function AveScreen() {
     <View className="flex-1">
       <RouterStackPageHeader title={AVE_COPY.title} fallbackHref="/" />
       <Conversation>
+        <SwipeDetailsProvider>
         <ConversationList
           inverted
           data={newestFirst}
@@ -73,6 +75,7 @@ export default function AveScreen() {
           }
           renderItem={({ item }) => <AveRow message={item} live={item._id === chat.liveReplyId} />}
         />
+        </SwipeDetailsProvider>
         <ConversationDock style={{ backgroundColor: theme.background }}>
           <RoutedQuestionDock />
           {chat.followUps.length > 0 ? (
@@ -116,21 +119,26 @@ function AveEmptyIcon() {
 function AveRow({ message, live }: { message: AveMessage; live: boolean }) {
   if (message.isSystemAlert === true) {
     return (
-      <View className={INSET}>
+      <SwipeDetailsRow className={INSET}>
         <SystemAlertRow content={message.content} errorDetail={message.errorDetail} timestamp={message.timestamp} />
-      </View>
+      </SwipeDetailsRow>
     );
   }
   if (isSystemSentMessage(message)) {
     return (
-      <View className={INSET}>
+      <SwipeDetailsRow className={INSET}>
         <SentMessageLine label={systemMessageLabel(message)} content={message.content} />
-      </View>
+      </SwipeDetailsRow>
     );
   }
   const isUser = message.role === "user";
   return (
-    <View className={INSET}>
+    <SwipeDetailsRow
+      className={INSET}
+      details={
+        message.content.trim() !== "" ? <MessageDetails at={message.timestamp} finishedAt={isUser ? undefined : message.finishedAt} /> : null
+      }
+    >
       <Message from={message.role} className={isUser ? "gap-0.5" : "max-w-full gap-0.5"}>
         {isUser ? (
           <MessageContent bubble="tint">
@@ -149,11 +157,8 @@ function AveRow({ message, live }: { message: AveMessage; live: boolean }) {
             />
           </AveReply>
         )}
-        {message.content.trim() !== "" ? (
-          <MessageFooter at={message.timestamp} finishedAt={isUser ? undefined : message.finishedAt} />
-        ) : null}
       </Message>
-    </View>
+    </SwipeDetailsRow>
   );
 }
 
