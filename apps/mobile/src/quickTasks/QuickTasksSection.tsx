@@ -23,12 +23,11 @@ import {
 } from "@eva/shared/quickTaskColumns";
 import type { RailView } from "@eva/shared/railView";
 import type { PagedColumn } from "@eva/shared/pagedColumns";
-import { IconChecklist, IconPlayerPlay, IconPlus, IconSearch } from "@tabler/icons-react-native";
+import { IconChecklist, IconPlayerPlay, IconPlus } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { impactHaptic } from "@vvedantb/native-ui/haptics";
-import { Button, ConfirmDialog, EmptyState, HeaderIconButton, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
+import { Button, ConfirmDialog, EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
-import { SearchInput } from "@vvedantb/native-ui/search-input";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQueries, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -46,6 +45,7 @@ import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { BoardColumn, BoardScroller } from "@/ui/BoardColumns";
 import { CardGap, FoldFooter } from "@/ui/FoldHeader";
 import { appIds, useAppFilter, type App } from "@/ui/AppFilter";
+import { HeaderSearchButton, HeaderSearchField } from "@/ui/HeaderSearch";
 import { useScheme } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
@@ -105,7 +105,6 @@ export function QuickTasksSection({
   const [filters, setFilters] = useState<QuickTaskListFilters>(QUICK_TASK_LIST_DEFAULTS);
   const [importing, setImporting] = useState(false);
   const [searching, setSearching] = useState(false);
-  const foreground = EVA_THEME[useScheme()].foreground;
   const columns = useQuickTaskColumns(apps ? appIds(apps) : undefined, filters);
   const users = useQuery(api.users.listAll, {});
   const allTags = [...new Set([...TASK_TAGS, ...(columns.tasks ?? []).flatMap((task) => task.tags ?? [])])].sort();
@@ -115,9 +114,7 @@ export function QuickTasksSection({
     <>
       {header(
         <>
-          <HeaderIconButton label="Search tasks" onPress={() => setSearching(true)}>
-            <IconSearch size={18} color={foreground} />
-          </HeaderIconButton>
+          <HeaderSearchButton label="Search tasks" onPress={() => setSearching(true)} />
           <QuickTaskOptionsButton
             filters={filters}
             onChange={changeFilters}
@@ -271,23 +268,13 @@ function QuickTaskList({
 
   return (
     <View className="flex-1">
-      {searching || filters.q !== "" ? (
-        <View className="px-4 pb-2">
-          <SearchInput
-            size="md"
-            autoFocus
-            value={filters.q}
-            onChange={(q) => changeFilters({ q })}
-            onClear={() => onSearchingChange(false)}
-            onBlur={() => {
-              if (filters.q === "") onSearchingChange(false);
-            }}
-            label="Search tasks"
-            placeholder="Search tasks..."
-            returnKeyType="search"
-          />
-        </View>
-      ) : null}
+      <HeaderSearchField
+        value={filters.q}
+        onChange={(q) => changeFilters({ q })}
+        searching={searching}
+        onSearchingChange={onSearchingChange}
+        label="Search tasks"
+      />
       <ActiveFiltersBar filters={filters} onChange={changeFilters} users={users} />
       {tasks === undefined ? (
         <QuickTaskPlaceholders />
