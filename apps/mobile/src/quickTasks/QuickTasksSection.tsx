@@ -23,10 +23,10 @@ import {
 } from "@eva/shared/quickTaskColumns";
 import type { RailView } from "@eva/shared/railView";
 import type { PagedColumn } from "@eva/shared/pagedColumns";
-import { IconChecklist, IconPlayerPlay, IconPlus } from "@tabler/icons-react-native";
+import { IconChecklist, IconPlayerPlay, IconPlus, IconSearch } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { impactHaptic } from "@vvedantb/native-ui/haptics";
-import { Button, ConfirmDialog, EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
+import { Button, ConfirmDialog, EmptyState, HeaderIconButton, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { SearchInput } from "@vvedantb/native-ui/search-input";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -104,6 +104,8 @@ export function QuickTasksSection({
   const { repos, apps, selected: oneApp } = appFilter;
   const [filters, setFilters] = useState<QuickTaskListFilters>(QUICK_TASK_LIST_DEFAULTS);
   const [importing, setImporting] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const foreground = EVA_THEME[useScheme()].foreground;
   const columns = useQuickTaskColumns(apps ? appIds(apps) : undefined, filters);
   const users = useQuery(api.users.listAll, {});
   const allTags = [...new Set([...TASK_TAGS, ...(columns.tasks ?? []).flatMap((task) => task.tags ?? [])])].sort();
@@ -112,15 +114,20 @@ export function QuickTasksSection({
   return (
     <>
       {header(
-        <QuickTaskOptionsButton
-          filters={filters}
-          onChange={changeFilters}
-          users={users}
-          allTags={allTags}
-          apps={repos && repos.length > 0 ? { repos, selected: oneApp, onChange: appFilter.setValue } : undefined}
-          onImport={oneApp ? () => setImporting(true) : undefined}
-          onViewChange={onViewChange}
-        />,
+        <>
+          <HeaderIconButton label="Search tasks" onPress={() => setSearching(true)}>
+            <IconSearch size={18} color={foreground} />
+          </HeaderIconButton>
+          <QuickTaskOptionsButton
+            filters={filters}
+            onChange={changeFilters}
+            users={users}
+            allTags={allTags}
+            apps={repos && repos.length > 0 ? { repos, selected: oneApp, onChange: appFilter.setValue } : undefined}
+            onImport={oneApp ? () => setImporting(true) : undefined}
+            onViewChange={onViewChange}
+          />
+        </>,
       )}
       {oneApp ? <LinearImportSheet open={importing} onOpenChange={setImporting} repoId={oneApp._id} /> : null}
       {repos === undefined || apps === undefined ? (
@@ -137,6 +144,8 @@ export function QuickTasksSection({
             columns={columns}
             filters={filters}
             onFiltersChange={changeFilters}
+            searching={searching}
+            onSearchingChange={setSearching}
             users={users}
             allTags={allTags}
           />
@@ -154,6 +163,8 @@ function QuickTaskList({
   columns,
   filters,
   onFiltersChange: changeFilters,
+  searching,
+  onSearchingChange,
   users,
   allTags,
 }: {
@@ -164,6 +175,8 @@ function QuickTaskList({
   columns: QuickTaskColumns;
   filters: QuickTaskListFilters;
   onFiltersChange: (patch: Partial<QuickTaskListFilters>) => void;
+  searching: boolean;
+  onSearchingChange: (searching: boolean) => void;
   users: FunctionReturnType<typeof api.users.listAll> | undefined;
   allTags: string[];
 }) {
@@ -258,16 +271,23 @@ function QuickTaskList({
 
   return (
     <View className="flex-1">
-      <View className="px-4 pb-2">
-        <SearchInput
-          size="md"
-          value={filters.q}
-          onChange={(q) => changeFilters({ q })}
-          label="Search tasks"
-          placeholder="Search tasks..."
-          returnKeyType="search"
-        />
-      </View>
+      {searching || filters.q !== "" ? (
+        <View className="px-4 pb-2">
+          <SearchInput
+            size="md"
+            autoFocus
+            value={filters.q}
+            onChange={(q) => changeFilters({ q })}
+            onClear={() => onSearchingChange(false)}
+            onBlur={() => {
+              if (filters.q === "") onSearchingChange(false);
+            }}
+            label="Search tasks"
+            placeholder="Search tasks..."
+            returnKeyType="search"
+          />
+        </View>
+      ) : null}
       <ActiveFiltersBar filters={filters} onChange={changeFilters} users={users} />
       {tasks === undefined ? (
         <QuickTaskPlaceholders />
