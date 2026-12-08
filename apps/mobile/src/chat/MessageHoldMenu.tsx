@@ -18,7 +18,7 @@ import type { MessageMenu, MessageSheetAction } from "@vvedantb/native-ui/ai";
 import { toast } from "@vvedantb/native-ui/toast";
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
-import type { Sentiment } from "@/chat/MessageFooter";
+import type { Sentiment } from "@/chat/MessageDetails";
 import type { TurnChangesTarget } from "@/chat/TurnChangesChip";
 import { useScheme } from "@/ui/theme";
 
