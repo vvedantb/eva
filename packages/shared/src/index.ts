@@ -1,4 +1,4 @@
-export { getUserInitials } from "./components/getUserInitials";
+export { userInitials } from "./components/userInitials";
 export { FALLBACK_GIT_BASE_BRANCH } from "./gitDefaults";
 export {
   isThemeMode,

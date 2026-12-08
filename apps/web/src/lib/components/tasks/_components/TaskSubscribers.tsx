@@ -14,9 +14,7 @@ import {
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { IconBell, IconBellOff, IconUserPlus } from "@tabler/icons-react";
-import { getUserInitials } from "@eva/shared";
 import { UserInitials } from "@eva/shared/user-initials";
-import { Facehash } from "facehash";
 import { getUserDisplayName } from "@eva/shared/taskDetail";
 
 type Users = FunctionReturnType<typeof api.users.listAll>;
@@ -118,7 +116,12 @@ export function TaskSubscribers({
               }
             >
               <div className="flex items-center gap-1.5">
-                <Facehash size={16} name={getUserInitials(user)} enableBlink />
+                <UserInitials
+                  user={user}
+                  size="sm"
+                  hideLastSeen
+                  disableProfileCard
+                />
                 <span data-pii>{getUserDisplayName(user)}</span>
               </div>
             </DropdownMenuCheckboxItem>

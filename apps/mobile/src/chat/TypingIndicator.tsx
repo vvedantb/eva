@@ -8,6 +8,7 @@ import {
 import { Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import { EvaMark } from "@/ui/EvaMark";
+import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
 const DOT_FADE = { duration: 420 };
@@ -33,16 +34,10 @@ function TypingAvatar({ typer, index }: { typer: TypingUser; index: number }) {
         marginLeft: index > 0 ? -8 : 0,
         borderWidth: 2,
         borderColor: theme.background,
-        backgroundColor: isBot ? theme.secondary : theme.primary,
+        backgroundColor: isBot ? theme.secondary : undefined,
       }}
     >
-      {isBot ? (
-        <EvaMark size={12} />
-      ) : (
-        <Text className="font-instrument-sans-medium" style={{ fontSize: 10, fontWeight: "500", color: theme.primaryForeground }}>
-          {typer.firstName.charAt(0).toUpperCase()}
-        </Text>
-      )}
+      {isBot ? <EvaMark size={12} /> : <InitialsAvatar user={{ fullName: typer.firstName }} size={20} />}
     </View>
   );
 }
