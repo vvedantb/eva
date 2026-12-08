@@ -26,6 +26,8 @@ import {
 } from "@vvedantb/ui";
 import { IconPlus } from "@tabler/icons-react";
 import { AppLogo } from "@/lib/components/AppLogo";
+import { ProjectStageBadge } from "@/lib/components/projects/ProjectPhaseBadge";
+import { ProjectStageCounts } from "@/lib/components/projects/ProjectStageCounts";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import { ProjectRenameDialog } from "@/lib/components/projects/ProjectRenameDialog";
 import { ProjectCardMenuItems } from "@/lib/components/projects/_components/ProjectCardMenuItems";
@@ -38,6 +40,7 @@ import {
   showsSandboxStatusDot,
 } from "@/lib/components/sandbox/sandboxStatusStyles";
 import { SessionStatusLeading } from "@/lib/components/sidebar/SidebarSessionItem";
+import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
 import { RailViewTabs } from "@/lib/components/sidebar/_components/RailViewTabs";
 import {
   RepoSectionGroup,
@@ -278,6 +281,7 @@ function RepoProjects({
               repo={repo}
               pathname={pathname}
               onNavigate={onNavigate}
+              status={status}
               leading={<ProjectStatusLeading project={project} status={status} />}
             />
           </ListEnter>
@@ -345,6 +349,7 @@ function ProjectsStageGroups({
                     repo={repo}
                     pathname={pathname}
                     onNavigate={onNavigate}
+                    status={status}
                     leading={
                       <ProjectStatusLeading
                         project={project}
@@ -387,10 +392,12 @@ function SidebarProjectRow({
   repo,
   pathname,
   onNavigate,
+  status,
   leading,
 }: SidebarNavProps & {
   project: ProjectRow;
   repo: RepoWithLogo;
+  status: ProjectStatusRow | undefined;
   leading: ReactNode;
 }) {
   const href = projectHref(repo, project);
@@ -425,15 +432,30 @@ function SidebarProjectRow({
             isActive={isSelected}
             className="group"
           >
-            <Link
-              to={href}
-              onClick={onNavigate}
-              className={sidebarNavLinkClass(isSelected)}
+            <SidebarListHoverCard
+              title={project.title}
+              preview={project.description}
+              createdAt={project.updatedAt ?? project._creationTime}
+              userId={project.projectLead ?? project.userId}
+              details={
+                status ? (
+                  <div className="flex flex-col items-start gap-2">
+                    <ProjectStageBadge stage={status.stage} />
+                    <ProjectStageCounts status={status} />
+                  </div>
+                ) : null
+              }
             >
-              {leading}
-              <span className="min-w-0 flex-1 truncate">{project.title}</span>
-              <UnreadDot show={project.hasUnread} />
-            </Link>
+              <Link
+                to={href}
+                onClick={onNavigate}
+                className={sidebarNavLinkClass(isSelected)}
+              >
+                {leading}
+                <span className="min-w-0 flex-1 truncate">{project.title}</span>
+                <UnreadDot show={project.hasUnread} />
+              </Link>
+            </SidebarListHoverCard>
           </SharedLayoutNavSurface>
         </ContextMenuTrigger>
         <ContextMenuContent onClick={(event) => event.stopPropagation()}>
