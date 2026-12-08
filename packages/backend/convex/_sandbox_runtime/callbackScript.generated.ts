@@ -6263,29 +6263,56 @@ async function runClaudeSdkAttempt(sessionMode) {
 
 // callback-src/runtime/turnAttachments.ts
 import { writeFileSync as writeFileSync9 } from "fs";
-function attachmentExtensionForMimeType(mimeType) {
-  const type = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
-  switch (type) {
-    case "image/jpeg":
-      return ".jpg";
-    case "image/gif":
-      return ".gif";
-    case "image/webp":
-      return ".webp";
-    case "image/svg+xml":
-      return ".svg";
-    case "image/png":
-      return ".png";
-    case "text/html":
-      return ".html";
-    case "text/markdown":
-      return ".md";
-    case "text/plain":
-      return ".txt";
-    default:
-      return type.startsWith("image/") ? ".png" : ".bin";
-  }
+
+// ../shared/src/attachmentLabels.ts
+function normalizeContentType(contentType) {
+  return (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 }
+var MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+var SANDBOX_EXTENSIONS = {
+  "image/jpeg": ".jpg",
+  "image/gif": ".gif",
+  "image/webp": ".webp",
+  "image/svg+xml": ".svg",
+  "image/png": ".png",
+  "text/html": ".html",
+  "text/markdown": ".md",
+  "text/plain": ".txt",
+  "text/csv": ".csv",
+  "application/json": ".json",
+  "application/pdf": ".pdf",
+  "application/zip": ".zip",
+  "application/x-zip-compressed": ".zip",
+  "application/gzip": ".gz",
+  "application/x-tar": ".tar",
+  "application/msword": ".doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "application/vnd.ms-excel": ".xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+  "application/vnd.ms-powerpoint": ".ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+  "application/rtf": ".rtf"
+};
+function attachmentExtensionForMimeType(mimeType) {
+  const type = normalizeContentType(mimeType);
+  const known = SANDBOX_EXTENSIONS[type];
+  if (known) return known;
+  return type.startsWith("image/") ? ".png" : ".bin";
+}
+function attachmentSandboxPath(index, extension) {
+  return \`/tmp/eva-attachment-\${index}\${extension}\`;
+}
+function buildAttachmentPromptNote(paths2) {
+  if (paths2.length === 0) return "";
+  const list = paths2.map((p) => \`- \${p}\`).join("\\n");
+  return \`
+
+---
+The user attached the following file(s). Read them before responding; convert documents such as .docx or .pdf with a shell tool if your file-reading tool cannot open them:
+\${list}\`;
+}
+
+// callback-src/runtime/turnAttachments.ts
 async function materializeTurnAttachments(turn) {
   if (turn.attachmentUrls.length === 0) return;
   const paths2 = [];
@@ -6298,9 +6325,12 @@ async function materializeTurnAttachments(turn) {
         log(\`daemon: attachment download failed status=\${response.status}\`);
         continue;
       }
-      const path3 = \`/tmp/eva-attachment-\${index}\${attachmentExtensionForMimeType(
-        response.headers.get("content-type") ?? ""
-      )}\`;
+      const path3 = attachmentSandboxPath(
+        index,
+        attachmentExtensionForMimeType(
+          response.headers.get("content-type") ?? ""
+        )
+      );
       writeFileSync9(path3, new Uint8Array(await response.arrayBuffer()));
       paths2.push(path3);
     } catch (error) {
@@ -6310,7 +6340,7 @@ async function materializeTurnAttachments(turn) {
     }
   }
   if (paths2.length === 0) return;
-  turn.prompt += "\\n\\n---\\nThe user attached the following file(s). Read them with your file-reading tool before responding:\\n" + paths2.map((path3) => \`- \${path3}\`).join("\\n");
+  turn.prompt += buildAttachmentPromptNote(paths2);
 }
 
 // callback-src/runtime/steering.ts

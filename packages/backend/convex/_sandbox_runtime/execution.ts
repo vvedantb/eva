@@ -47,10 +47,8 @@ import {
   SESSION_DAEMON_MUTATIONS,
 } from "./daemonPaths";
 import { uploadCallbackScriptBundle } from "./launch";
-import {
-  materializeAttachmentsToSandbox,
-  buildAttachmentPromptNote,
-} from "./attachments";
+import { materializeAttachmentsToSandbox } from "./attachments";
+import { buildAttachmentPromptNote } from "@eva/shared/attachmentLabels";
 import { resolveProviderAccountCredentialRevision } from "../envVarResolver";
 import {
   buildConvexBackgroundScriptBody,

@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./activityTrace": "./src/activityTrace.ts",
+    "./attachmentLabels": "./src/attachmentLabels.ts",
     "./previewComments": "./src/previewComments.ts",
     "./chatTranscript": "./src/chatTranscript.ts",
     "./assistantCitation": "./src/assistantCitation.ts",

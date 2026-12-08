@@ -24,7 +24,6 @@ import { ComposerSpeechButton } from "@/lib/components/chat/_components/Composer
 import {
   MAX_CHAT_ATTACHMENTS,
   MAX_CHAT_ATTACHMENT_BYTES,
-  CHAT_ATTACHMENT_ACCEPT,
   chatAttachmentErrorMessage,
   ChatAttachmentPreview,
 } from "@/lib/components/chat/imageAttachments";
@@ -221,7 +220,6 @@ export function ComposerInputChrome({
           <PromptInput
             data-mention-popup-anchor=""
             onSubmit={onPromptSubmit}
-            accept={CHAT_ATTACHMENT_ACCEPT}
             multiple
             maxFiles={MAX_CHAT_ATTACHMENTS}
             maxFileSize={MAX_CHAT_ATTACHMENT_BYTES}
