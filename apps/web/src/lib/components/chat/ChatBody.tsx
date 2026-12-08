@@ -19,7 +19,6 @@ import { AnimatePresence, m } from "motion/react";
 import { ChatNewDivider } from "@/lib/components/chat/_components/ChatNewDivider";
 import { ChatRecapCard } from "@/lib/components/chat/_components/ChatRecapCard";
 import { ChatNewMessagesPill } from "@/lib/components/chat/_components/ChatNewMessagesPill";
-import { ChatLastTurnClear } from "@/lib/components/chat/_components/ChatLastTurnClear";
 import { ChatBottomPin } from "@/lib/components/chat/_components/ChatBottomPin";
 import {
   ChatEarlierTurnsLoader,
@@ -1012,15 +1011,13 @@ function ChatBodyInner({
                     .slice(windowStart, lastUserMessageIndex)
                     .map((message) => renderMessage(message, true))
                 : null}
-              <ChatLastTurnClear>
-                <div className={cn("flex flex-col", messageGap)}>
-                  {displayMessages
-                    .slice(lastUserMessageIndex)
-                    .map((message) => renderMessage(message))}
-                  {recapCard}
-                  {typingRow}
-                </div>
-              </ChatLastTurnClear>
+              <div className={cn("flex flex-col", messageGap)}>
+                {displayMessages
+                  .slice(lastUserMessageIndex)
+                  .map((message) => renderMessage(message))}
+                {recapCard}
+                {typingRow}
+              </div>
             </>
           )}
           {lastUserMessageIndex < 0 ? recapCard : null}
