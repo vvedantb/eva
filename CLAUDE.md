@@ -20,9 +20,10 @@ FOLLOW ALL OF THESE RULES
 - Communicate in ASD-STE100 Simplified Technical English, about 80%: short one-idea sentences, active voice, literal words; keep technical terms and reasons.
 - Only edit this file when the user explicitly asks. Entries: 1 sentence (~20 words max), not changelog paragraphs.
 - When you learn something is possible, or the user corrects a wrong "can't", propose a one-line rule here and ask before adding.
-- Parse external data at the boundary with Zod; when types get hard, rethink the design.
+- No `unknown` parameters or `isRecord(object: unknown)`: parse external data at the boundary with Zod; when types get hard, rethink the design.
 - Prefer simplicity, small diffs, co-location, explicit behavior, long-term maintainability. No premature abstractions. No new deps unless necessary.
 - Do not default to `useState`/`useRef` — pick the right state ownership first.
+- Never call a component as a function in render; name hook-calling helpers `use*` (the compiler memoises capitalised calls and skips them).
 - Do not run dev / lint / build unless the user asks.
 - After medium+ changes: `tsc` where relevant; `/changelog` (one file in `internal/changelog/<YYYY-MM-DD>/`).
 - Tests: default is no new test; a test must call real code and fail when behaviour breaks.
