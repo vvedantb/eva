@@ -1,5 +1,4 @@
-"use client";
-
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useNavigate } from "@tanstack/react-router";
 import { Tabs, TabsList, TabsTrigger, UnreadDot } from "@vvedantb/ui";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
@@ -7,7 +6,6 @@ import {
   SANDBOX_STATUS_STYLES,
   showsSandboxStatusDot,
 } from "@/lib/components/sandbox/sandboxStatusStyles";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 /**
  * Primary project tabs, in their on-screen order (the content slides by it):
@@ -30,23 +28,16 @@ export function ProjectMainTabs({
   isSandboxStopping = false,
   hasUnread = false,
 }: {
-  /** Project base path, e.g. `/owner/repo/projects/3` (pre-internal form). */
   projectHref: string;
   activeTab: ProjectMainTab;
   isSandboxActive?: boolean;
   isSandboxStarting?: boolean;
   isSandboxStopping?: boolean;
-  /**
-   * The coordinator chat has an unseen reply. The chat lives on the work
-   * tab, so the dot shows only while Project is open.
-   */
   hasUnread?: boolean;
 }) {
   const navigate = useNavigate();
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
 
-  // `stopping` outranks `starting` outranks `active`: a stale `isSandboxActive`
-  // can still read true while the sandbox is on its way up or down.
   const liveStatus = isSandboxStopping
     ? "stopping"
     : isSandboxStarting && !isSandboxActive
@@ -56,7 +47,7 @@ export function ProjectMainTabs({
         : null;
   const sandboxStatus =
     liveStatus &&
-    showsSandboxStatusDot(liveStatus, simpleView)
+    showsSandboxStatusDot(liveStatus, simpleSandboxControls)
       ? liveStatus
       : null;
 
@@ -70,9 +61,7 @@ export function ProjectMainTabs({
         navigate({ to: toInternalRepoHref(href) });
       }}
     >
-      {/* Centred in the page header — segmented so it matches other header
-          switchers (sessions, quick tasks) and needs no hairline of its own. */}
-      <TabsList size="sm" className="tabs-segmented" aria-label="Project view">
+      <TabsList size="sm" variant="segmented" aria-label="Project view">
         <TabsTrigger value="overview">Project</TabsTrigger>
         <TabsTrigger value="work" className="gap-1.5">
           Sandbox

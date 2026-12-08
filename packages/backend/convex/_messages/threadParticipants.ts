@@ -1,16 +1,8 @@
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { teamMentionRecipients } from "../_mentions/mentionRecipients";
+import { waitsForReply } from "@eva/shared/notificationRouting";
 
-/**
- * Who takes part in a reply thread (plan `notifications-v2-5.md`, part A):
- * the root's author, every person who replies, everyone mentioned in the
- * root or a reply, and the person Eva answers. Participants follow the
- * thread (its replies notify them) until they unfollow; an unfollow stays
- * when they join again, as a `taskSubscribers` opt-out does.
- */
-
-/** Most participants one thread's reply notifies. A team is smaller. */
 const MAX_THREAD_PARTICIPANTS = 200;
 
 /** Most new replies counted for the "N new" pill. */
@@ -65,7 +57,6 @@ export async function joinThreadOnReply(
     root: Doc<"messages">;
     reply: Doc<"messages">;
     replierId: Id<"users">;
-    /** People the reply mentions (their mention notification is sent). */
     mentionedIds: readonly Id<"users">[];
     repoId: Id<"githubRepos">;
   },
@@ -83,7 +74,6 @@ export async function joinThreadOnReply(
     ...params.mentionedIds,
   ]);
   others.delete(replierId);
-  // Read up to their own reply: what came before it is not new to them.
   await joinThread(ctx, root._id, replierId, params.reply._creationTime);
   await Promise.all(
     [...others].map((userId) => joinThread(ctx, root._id, userId)),
@@ -145,13 +135,16 @@ export async function newestReplyAt(
 /**
  * Opening a thread, or posting in it: the participant has read it up to its
  * newest reply, and the person's unread notifications about this thread
- * (replies, mentions, Eva's answers) are read. Notifications about the main
- * chat or other threads stay. Writes only what changed.
+ * (replies, Eva's answers) are read. A mention is read only when the person
+ * `answered` (posted in the thread): opening it leaves it waiting
+ * (`waitsForReply`). Notifications about the main chat or other threads stay.
+ * Writes only what changed.
  */
 export async function markThreadRead(
   ctx: MutationCtx,
   userId: Id<"users">,
   root: Doc<"messages">,
+  answered: boolean,
 ): Promise<void> {
   const [row, readAt, unread] = await Promise.all([
     findThreadParticipant(ctx.db, userId, root._id),
@@ -167,8 +160,8 @@ export async function markThreadRead(
     await ctx.db.patch(row._id, { lastReadAt: readAt });
   }
   await Promise.all(
-    unread.map((notification) =>
-      ctx.db.patch(notification._id, { read: true }),
-    ),
+    unread
+      .filter((notification) => answered || !waitsForReply(notification))
+      .map((notification) => ctx.db.patch(notification._id, { read: true })),
   );
 }

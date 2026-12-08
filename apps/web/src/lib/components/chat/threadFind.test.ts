@@ -68,6 +68,7 @@ describe("in-thread find", () => {
       shouldCaptureChatFindShortcut({
         inChatPane: true,
         inFindBar: false,
+        inComposer: false,
         inEditable: false,
         isDocumentRoot: false,
       }),
@@ -76,6 +77,7 @@ describe("in-thread find", () => {
       shouldCaptureChatFindShortcut({
         inChatPane: false,
         inFindBar: false,
+        inComposer: false,
         inEditable: true,
         isDocumentRoot: false,
       }),
@@ -84,28 +86,46 @@ describe("in-thread find", () => {
       shouldCaptureChatFindShortcut({
         inChatPane: false,
         inFindBar: false,
+        inComposer: false,
         inEditable: false,
         isDocumentRoot: true,
       }),
     ).toBe(true);
-    // The composer lives inside the chat pane: typing a prompt keeps the
-    // browser's own find.
     expect(
       shouldCaptureChatFindShortcut({
         inChatPane: true,
         inFindBar: false,
+        inComposer: false,
         inEditable: true,
         isDocumentRoot: false,
       }),
     ).toBe(false);
-    // The find bar's input is editable too, and it must still capture.
     expect(
       shouldCaptureChatFindShortcut({
         inChatPane: true,
         inFindBar: true,
+        inComposer: false,
         inEditable: true,
         isDocumentRoot: false,
       }),
     ).toBe(true);
+    expect(
+      shouldCaptureChatFindShortcut({
+        inChatPane: true,
+        inFindBar: false,
+        inComposer: true,
+        inEditable: true,
+        isDocumentRoot: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldCaptureChatFindShortcut({
+        inChatPane: false,
+        inFindBar: false,
+        inComposer: true,
+        inEditable: true,
+        isDocumentRoot: false,
+      }),
+    ).toBe(false);
   });
 });

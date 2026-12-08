@@ -1,0 +1,608 @@
+name: App CI (reusable)
+
+# Shared CI job for the apps. A caller passes the commands to run; this
+# workflow owns the checkout, Node, package manager, caching and install, and
+# runs every command even after an earlier one fails, so one run shows every
+# failure. It needs no secrets. Callers need only `contents: read`.
+#
+# It runs as one job on one runner: splitting it would mean another runner
+# pickup and another setup. Speed comes from inside the job instead -- optional
+# parallel commands and a node_modules cache -- all opt-in,
+# so callers keep today's behaviour until they turn them on.
+#
+# Two more opt-ins, both off by default:
+#   - bun_version installs that Bun (oven-sh/setup-bun, pinned) before the
+#     commands, so a command can run `bun test`.
+#   - affected_tests computes a test scope from the PR diff and exports
+#     VV_TEST_SCOPE (changed|full) and VV_TEST_CHANGED (--changed=origin/<base>
+#     or empty) to every command, including the parallel runner. A command
+#     appends $VV_TEST_CHANGED to its test runner to run only the tests the diff
+#     can reach; pushes to main and any non-source change run everything.
+#
+# Call it with:
+#   uses: ./.github/workflows/ci-app.yml
+# See ci.yml for a caller example.
+
+on:
+  workflow_call:
+    inputs:
+      commands:
+        description: "Commands to run after install, one per line (blank lines and lines starting with # are skipped). Each runs with bash in the working directory. All run even if one fails, unless keep_going is false."
+        type: string
+        required: true
+      package_manager:
+        description: "pnpm or npm. pnpm uses the packageManager field of package.json (pnpm/action-setup) and a pnpm store cache. npm uses npm ci and the setup-node npm cache."
+        type: string
+        default: pnpm
+      node_version:
+        description: "Node.js version for actions/setup-node."
+        type: string
+        default: "22"
+      runs_on:
+        description: "Runner label (a single label)."
+        type: string
+        default: boat
+      timeout_minutes:
+        description: "Job timeout in minutes."
+        type: number
+        default: 30
+      working_directory:
+        description: "Folder that holds package.json, relative to the repo root."
+        type: string
+        default: "."
+      fetch_depth:
+        description: "actions/checkout fetch-depth. Use 0 when a step diffs against the merge base or reads history. The checkout always includes blobs: a blobless clone fetched each old blob on demand, and a `git log -p` over history took 8 to 13 minutes that way."
+        type: number
+        default: 1
+      install_command:
+        description: "Replaces the default install (pnpm install --frozen-lockfile, or npm ci)."
+        type: string
+        default: ""
+      env:
+        description: "Non-secret environment for every step, as NAME=value lines. HUSKY=0 is always set."
+        type: string
+        default: ""
+      bun_version:
+        description: "When set, installs that Bun with oven-sh/setup-bun (pinned to a commit SHA) before the commands, so a command can run `bun test`. Empty (default) installs no Bun and leaves callers unchanged."
+        type: string
+        default: ""
+      affected_tests:
+        description: "When true, compute a test scope from the PR diff and export VV_TEST_SCOPE (changed or full) and VV_TEST_CHANGED (--changed=origin/<base> when changed, empty otherwise) to every command, including the parallel runner. A command appends $VV_TEST_CHANGED to its test runner. Scope is 'changed' only on a pull_request whose every changed file is an added or modified source file (.ts .tsx .js .jsx .mjs .cjs; .md/.mdx ignored) and none matches a full-run pattern; any delete, rename, config/package.json/lockfile/snapshot/generated/.d.ts/.github/patches change, or a push to main, gives 'full'. Requires fetch_depth: 0 (full history) for the merge-base. Default false leaves callers unchanged."
+        type: boolean
+        default: false
+      full_run_paths:
+        description: "Extra extended-regex lines (one per line), each matched against every changed path; a match forces a full test run. Only used when affected_tests is true."
+        type: string
+        default: ""
+      keep_going:
+        description: "Run every command and fail at the end (true), or stop at the first failure (false). Must be true when parallel is true."
+        type: boolean
+        default: true
+      parallel:
+        description: "Run every command line at once in the background, then report each as it finishes and fail if any failed. Requires keep_going: true. Default false keeps the serial behaviour."
+        type: boolean
+        default: false
+      max_parallel:
+        description: "Cap on commands running at once when parallel is true. 0 (default) runs them all at once."
+        type: number
+        default: 0
+      cache_node_modules:
+        description: "Cache **/node_modules on an exact key (os, arch, package manager, node version, lockfile hash). On an exact hit the pnpm store restore is skipped and, for npm, npm ci is skipped (it would delete node_modules). Use it for npm callers. Leave it off for pnpm: a warm pnpm store already installs in about 1 second, and restoring node_modules took longer than that when measured. Default false."
+        type: boolean
+        default: false
+      budget_seconds:
+        description: "Fail the job if setup plus Checks wall time (first step to end of Checks) is over this many seconds. 0 (default) is off. It never kills or shortens a command."
+        type: number
+        default: 0
+      playwright_browsers:
+        description: "Browsers to install before e2e_command, such as chromium (runs npx playwright install --with-deps). Empty skips the install."
+        type: string
+        default: ""
+      e2e_command:
+        description: "Optional end-to-end commands, one per line, run after commands (and after the Playwright install). Same rules as commands; always run serially."
+        type: string
+        default: ""
+      failure_artifact_paths:
+        description: "Paths to upload as an artifact when the job fails, one per line, such as playwright-report/. Empty uploads nothing."
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check
+    runs-on: ${{ inputs.runs_on }}
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.working_directory }}
+    env:
+      HUSKY: "0"
+    steps:
+      - name: Validate inputs
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package_manager }}
+          PARALLEL: ${{ inputs.parallel }}
+          KEEP_GOING: ${{ inputs.keep_going }}
+        run: |
+          # Record the job start so the budget step can measure wall time.
+          echo "CI_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+          case "$PACKAGE_MANAGER" in
+            pnpm|npm) ;;
+            *) echo "::error::package_manager must be pnpm or npm, got '$PACKAGE_MANAGER'"; exit 1 ;;
+          esac
+          # parallel always runs every command, so keep_going: false makes no
+          # sense with it. Reject the combination rather than silently ignore it.
+          if [ "$PARALLEL" = "true" ] && [ "$KEEP_GOING" != "true" ]; then
+            echo "::error::keep_going: false cannot be used with parallel: true (parallel runs every command)"; exit 1
+          fi
+
+      - uses: actions/checkout@v6
+        with:
+          # No blob:none filter. Lazy blob fetches are one network round trip
+          # per object: check-schema-narrowing's `git log -p` over the backend
+          # history took 500-800 s that way, and 1 s with the blobs local. The
+          # full clone (about 110 MB) adds seconds to the checkout.
+          fetch-depth: ${{ inputs.fetch_depth }}
+
+      - name: Set the environment
+        if: ${{ inputs.env != '' }}
+        env:
+          CALLER_ENV: ${{ inputs.env }}
+        run: |
+          while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            case "$line" in \#*) continue ;; esac
+            if ! [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+              echo "::error::env line is not NAME=value: ${line%%=*}"; exit 1
+            fi
+            echo "$line" >> "$GITHUB_ENV"
+          done <<< "$CALLER_ENV"
+
+      # pnpm reads the version from the packageManager field of package.json.
+      - uses: pnpm/action-setup@v6
+        if: ${{ inputs.package_manager == 'pnpm' }}
+        with:
+          package_json_file: ${{ inputs.working_directory }}/package.json
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: ${{ inputs.package_manager == 'npm' && 'npm' || '' }}
+          cache-dependency-path: ${{ inputs.package_manager == 'npm' && format('{0}/package-lock.json', inputs.working_directory) || '' }}
+
+      # Install Bun only when the caller asks for it, so a command can run
+      # `bun test`. Pinned to a commit SHA (v2.2.0) rather than a moving tag.
+      - name: Install Bun
+        if: ${{ inputs.bun_version != '' }}
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ inputs.bun_version }}
+
+      # node_modules itself, on an exact key only (no restore-keys): a partial
+      # node_modules is not safe to reuse. An exact hit means the lockfile is
+      # unchanged and a full, matching node_modules is already in place, so the
+      # pnpm store restore below is skipped. On a miss nothing is restored and
+      # actions/cache saves node_modules after a successful install.
+      - name: Restore node_modules
+        if: ${{ inputs.cache_node_modules }}
+        id: node-modules-cache
+        uses: actions/cache@v4
+        with:
+          path: "**/node_modules"
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ inputs.package_manager }}-node${{ inputs.node_version }}-${{ hashFiles('**/pnpm-lock.yaml', '**/package-lock.json') }}
+
+      # The pnpm store, with a fallback key: after a lockfile change the last
+      # store is restored and only the changed packages are downloaded. Skipped
+      # when node_modules was restored on an exact hit (nothing to download).
+      - name: Find the pnpm store
+        if: ${{ inputs.package_manager == 'pnpm' && steps.node-modules-cache.outputs.cache-hit != 'true' }}
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - name: Restore the pnpm store
+        if: ${{ inputs.package_manager == 'pnpm' && steps.node-modules-cache.outputs.cache-hit != 'true' }}
+        id: pnpm-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-store-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install
+        id: install
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package_manager }}
+          INSTALL_COMMAND: ${{ inputs.install_command }}
+          NODE_MODULES_HIT: ${{ steps.node-modules-cache.outputs.cache-hit }}
+        run: |
+          if [ -n "$INSTALL_COMMAND" ]; then
+            bash -e -o pipefail -c "$INSTALL_COMMAND"
+          elif [ "$PACKAGE_MANAGER" = "pnpm" ]; then
+            # Near-instant when node_modules already matches the frozen lockfile;
+            # a normal install otherwise.
+            pnpm install --frozen-lockfile
+          elif [ "$NODE_MODULES_HIT" = "true" ]; then
+            echo "node_modules restored on an exact cache hit; skipping 'npm ci' (it deletes node_modules and would discard the cache)."
+          else
+            npm ci
+          fi
+
+      # A store restored from the fallback key still holds packages the new
+      # lockfile dropped: remove them before the store is saved. Skipped on an
+      # exact store hit (nothing dropped) and when node_modules was restored
+      # (the store was not touched).
+      - name: Prune the pnpm store
+        if: ${{ inputs.package_manager == 'pnpm' && steps.node-modules-cache.outputs.cache-hit != 'true' && steps.pnpm-cache.outputs.cache-hit != 'true' }}
+        run: pnpm store prune
+
+      # Decide the test scope from the PR diff and export it to every later
+      # step (via GITHUB_ENV, so the command runner's `bash -c` children inherit
+      # it too). VV_TEST_SCOPE is `changed` or `full`; VV_TEST_CHANGED is
+      # `--changed=origin/<base>` when changed, empty otherwise. Skipped unless
+      # affected_tests is true, so default callers see neither variable and run
+      # everything. Needs full history (fetch_depth: 0) for a reliable
+      # merge-base; fails with a clear message when the checkout is shallow.
+      - name: Compute test scope
+        if: ${{ inputs.affected_tests }}
+        env:
+          FULL_RUN_PATHS: ${{ inputs.full_run_paths }}
+        run: |
+          set -euo pipefail
+
+          emit_full() { # $1 = reason
+            {
+              echo "VV_TEST_SCOPE=full"
+              echo "VV_TEST_CHANGED="
+            } >> "$GITHUB_ENV"
+            echo "Test scope: full -- $1"
+            {
+              echo "### Test scope"
+              echo
+              echo "**full** -- $1"
+              echo
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          emit_changed() { # $1 = base branch
+            {
+              echo "VV_TEST_SCOPE=changed"
+              echo "VV_TEST_CHANGED=--changed=origin/$1"
+            } >> "$GITHUB_ENV"
+            echo "Test scope: changed (--changed=origin/$1) -- every changed file is reachable source"
+            {
+              echo "### Test scope"
+              echo
+              echo "**changed** -- \`--changed=origin/$1\`; every changed file is reachable source"
+              echo
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          # Only a pull_request can be narrowed; pushes to main and everything
+          # else run the full suite.
+          if [ "${GITHUB_EVENT_NAME}" != "pull_request" ]; then
+            emit_full "event ${GITHUB_EVENT_NAME} is not a pull_request"
+            exit 0
+          fi
+
+          BASE="${GITHUB_BASE_REF:-}"
+          if [ -z "$BASE" ]; then
+            emit_full "no base branch ref on this event"
+            exit 0
+          fi
+
+          # A reliable merge-base needs the full history, not a shallow clone.
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            echo "::error::affected_tests needs the full history. Set fetch_depth: 0 on the caller so a merge-base with origin/$BASE can be found."
+            exit 1
+          fi
+
+          # Make sure origin/<base> exists locally (checkout of a PR ref does not
+          # always create it), then find the merge-base.
+          if ! git rev-parse --verify --quiet "refs/remotes/origin/$BASE" >/dev/null; then
+            git fetch --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+          fi
+          if ! MB="$(git merge-base "refs/remotes/origin/$BASE" HEAD)"; then
+            echo "::error::Could not find a merge-base between HEAD and origin/$BASE. Set fetch_depth: 0 on the caller."
+            exit 1
+          fi
+
+          # Full-run patterns (extended regex, matched against each path). A path
+          # that matches any of these forces a full run even when its extension
+          # looks like source. Each element is indented for YAML; the leading
+          # whitespace is part of the array-literal layout, not the pattern.
+          patterns=(
+            '(^|/)[^/]*\.config\.[^/]+$'
+            '(^|/)vitest[^/]*'
+            '(^|/)vite[^/]*'
+            '(^|/)bunfig[^/]*'
+            '(^|/)tsconfig[^/]*'
+            '(^|/)setup[^/]*'
+            '(^|/)tests/setup[^/]*'
+            '\.d\.ts$'
+            '(^|/)_generated/'
+            '\.snap$'
+            '^\.github/'
+            '(^|/)patches/'
+            '(^|/)package\.json$'
+            '(^|/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lock|bun\.lockb)$'
+          )
+          # Append any caller extras, one regex per line.
+          if [ -n "${FULL_RUN_PATHS:-}" ]; then
+            while IFS= read -r extra; do
+              [ -z "${extra//[[:space:]]/}" ] && continue
+              patterns+=("$extra")
+            done <<< "$FULL_RUN_PATHS"
+          fi
+
+          scope=changed
+          reason=
+          while IFS=$'\t' read -r status path _rest; do
+            [ -z "$status" ] && continue
+            # Only straight adds and modifies can be narrowed. A delete, rename,
+            # copy or type change (status not A/M) forces a full run.
+            case "$status" in
+              A|M) ;;
+              *) scope=full; reason="$path ($status: a delete, rename or other change)"; break ;;
+            esac
+            # Full-run pattern match wins over the extension check below.
+            matched=
+            for pat in "${patterns[@]}"; do
+              if printf '%s' "$path" | grep -Eq -- "$pat"; then matched="$pat"; break; fi
+            done
+            if [ -n "$matched" ]; then
+              scope=full; reason="$path (full-run pattern: $matched)"; break
+            fi
+            # .md/.mdx are ignored; source extensions are narrowable; anything
+            # else forces a full run.
+            case "$path" in
+              *.md|*.mdx) ;;
+              *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs) ;;
+              *) scope=full; reason="$path (not a source or markdown file)"; break ;;
+            esac
+          done < <(git diff --name-status "$MB"..HEAD)
+
+          if [ "$scope" = "changed" ]; then
+            emit_changed "$BASE"
+          else
+            emit_full "$reason"
+          fi
+
+      # Write the shared command runner once; the Checks and End-to-end
+      # steps both run it. It lives here (not as a repo file) because the
+      # checkout is the caller's repo, not this one.
+      - name: Write the command runner
+        run: |
+          cat > "$RUNNER_TEMP/run-commands.sh" <<'RUNNER_EOF'
+          #!/usr/bin/env bash
+          # run-commands.sh - run the caller's command lines with per-command timing.
+          #
+          # Reads these environment variables:
+          #   COMMANDS      newline-separated command lines; blank lines and lines whose
+          #                 first character is '#' are skipped (same rule as before).
+          #   PARALLEL      "true" runs every line at once; anything else runs in order.
+          #   MAX_PARALLEL  cap on concurrent lines when PARALLEL=true (0/empty = no cap).
+          #   KEEP_GOING    serial only: "true" runs every line and fails at the end;
+          #                 anything else stops at the first failure.
+          #   SECTION       label for the log lines and the step-summary section.
+          #   GITHUB_STEP_SUMMARY  file for the Markdown table (optional).
+          #
+          # Each line runs with `bash -e -o pipefail -c "<line>"`, as before. The script
+          # exits 1 if any line failed, 0 otherwise. It never retries or skips a line and
+          # never hides a failure.
+
+          section="${SECTION:-Checks}"
+          parallel="${PARALLEL:-false}"
+          keep_going="${KEEP_GOING:-true}"
+
+          # Split COMMANDS into lines, keeping order and the original skip rule:
+          # drop whitespace-only lines and lines whose first character is '#'.
+          cmds=()
+          while IFS= read -r line; do
+            [ -z "${line//[[:space:]]/}" ] && continue
+            case "$line" in \#*) continue ;; esac
+            cmds+=("$line")
+          done <<< "$COMMANDS"
+          n=${#cmds[@]}
+
+          res_cmd=()
+          res_dur=()
+          res_ok=()
+          failed=()
+
+          record() { # $1 index  $2 seconds  $3 rc
+            res_cmd+=("${cmds[$1]}")
+            res_dur+=("$2")
+            if [ "$3" = "0" ]; then
+              res_ok+=("ok")
+              echo "[$section] ${cmds[$1]} - ${2}s - ok"
+            else
+              res_ok+=("failed")
+              failed+=("${cmds[$1]}")
+              echo "::error::Failed: ${cmds[$1]}"
+              echo "[$section] ${cmds[$1]} - ${2}s - FAILED"
+            fi
+          }
+
+          if [ "$n" -eq 0 ]; then
+            echo "No commands to run in $section."
+          elif [ "$parallel" = "true" ]; then
+            workdir=$(mktemp -d)
+            cap="${MAX_PARALLEL:-0}"
+            case "$cap" in ''|*[!0-9]*) cap=0 ;; esac
+            [ "$cap" -le 0 ] && cap="$n"
+            [ "$cap" -gt "$n" ] && cap="$n"
+            echo "Running $n command(s) in parallel in $section (up to $cap at once)."
+
+            run_bg() { # $1 index -> writes <i>.log, <i>.rc, <i>.dur under $workdir
+              local i="$1" s e rc=0
+              s=$(date +%s)
+              bash -e -o pipefail -c "${cmds[$i]}" > "$workdir/$i.log" 2>&1 || rc=$?
+              e=$(date +%s)
+              printf '%s' "$rc" > "$workdir/$i.rc"
+              printf '%s' "$((e - s))" > "$workdir/$i.dur"
+            }
+
+            # Print a finished command's log in its own group, once. Called as each
+            # command ends, so a job that is cancelled or times out has already
+            # shown every command that finished.
+            printed=()
+            flush_done() {
+              local i
+              for i in $(seq 0 $((n - 1))); do
+                [ -n "${printed[$i]:-}" ] && continue
+                [ -f "$workdir/$i.dur" ] || continue
+                printed[$i]=1
+                echo "::group::${cmds[$i]}"
+                cat "$workdir/$i.log" 2>/dev/null || true
+                echo "::endgroup::"
+                record "$i" "$(cat "$workdir/$i.dur")" "$(cat "$workdir/$i.rc" 2>/dev/null || echo 1)"
+              done
+            }
+
+            # On cancel or job timeout, show what the unfinished commands had
+            # printed so far, then exit non-zero.
+            on_stop() {
+              local i
+              flush_done
+              for i in $(seq 0 $((next - 1))); do
+                [ -n "${printed[$i]:-}" ] && continue
+                echo "::group::${cmds[$i]} (stopped before it finished)"
+                cat "$workdir/$i.log" 2>/dev/null || true
+                echo "::endgroup::"
+                echo "::error::Stopped before it finished: ${cmds[$i]}"
+              done
+              exit 1
+            }
+            trap on_stop INT TERM
+
+            next=0
+            inflight=0
+            while [ "$next" -lt "$n" ] || [ "$inflight" -gt 0 ]; do
+              while [ "$next" -lt "$n" ] && [ "$inflight" -lt "$cap" ]; do
+                run_bg "$next" &
+                next=$((next + 1))
+                inflight=$((inflight + 1))
+              done
+              if [ "$inflight" -gt 0 ]; then
+                wait -n 2>/dev/null || true
+                inflight=$((inflight - 1))
+                flush_done
+              fi
+            done
+            wait
+            flush_done
+            trap - INT TERM
+          else
+            # Serial: run in order, streaming each command's output live inside its group.
+            for i in $(seq 0 $((n - 1))); do
+              echo "::group::${cmds[$i]}"
+              s=$(date +%s)
+              rc=0
+              bash -e -o pipefail -c "${cmds[$i]}" || rc=$?
+              e=$(date +%s)
+              echo "::endgroup::"
+              record "$i" "$((e - s))" "$rc"
+              if [ "$rc" != "0" ] && [ "$keep_going" != "true" ]; then
+                break
+              fi
+            done
+          fi
+
+          # Markdown step-summary table (both modes), one row per command that ran.
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ "${#res_cmd[@]}" -gt 0 ]; then
+            {
+              echo "### $section"
+              echo
+              echo "| Command | Seconds | Result |"
+              echo "| --- | ---: | --- |"
+              for j in $(seq 0 $((${#res_cmd[@]} - 1))); do
+                c=${res_cmd[$j]//|/\\|}
+                if [ "${res_ok[$j]}" = "ok" ]; then icon="ok"; else icon="**FAIL**"; fi
+                echo "| \`$c\` | ${res_dur[$j]} | $icon |"
+              done
+              echo
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "Failed commands in $section:"
+            printf '  %s\n' "${failed[@]}"
+            exit 1
+          fi
+          RUNNER_EOF
+
+      - name: Checks
+        env:
+          COMMANDS: ${{ inputs.commands }}
+          KEEP_GOING: ${{ inputs.keep_going }}
+          PARALLEL: ${{ inputs.parallel }}
+          MAX_PARALLEL: ${{ inputs.max_parallel }}
+          SECTION: Checks
+        run: |
+          bash "$RUNNER_TEMP/run-commands.sh"
+          # Mark the end of Checks for the budget step (not reached if a command
+          # failed, which already fails the job).
+          echo "CHECKS_END=$(date +%s)" >> "$GITHUB_ENV"
+
+      # The drift check. vvedantb-doctor comes from the @vvedantb/config version
+      # the caller has installed, so a new doctor rule reaches a repo only when
+      # that repo moves to the new config version. There is no input to turn
+      # this off: a repo records an exception as a waiver with a written reason
+      # in .vvedantb-doctor.json. It runs after Checks, even when a check
+      # failed, so one run shows every failure.
+      - name: Doctor
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          if [ ! -e node_modules/.bin/vvedantb-doctor ]; then
+            echo "::error::vvedantb-doctor is not installed. Add @vvedantb/config (0.10.0 or newer) as a devDependency of the root package.json."
+            exit 1
+          fi
+          ./node_modules/.bin/vvedantb-doctor
+
+      - name: Install Playwright browsers
+        if: ${{ inputs.playwright_browsers != '' && inputs.e2e_command != '' && !cancelled() }}
+        env:
+          PLAYWRIGHT_BROWSERS: ${{ inputs.playwright_browsers }}
+        run: npx playwright install --with-deps $PLAYWRIGHT_BROWSERS
+
+      - name: End-to-end
+        if: ${{ inputs.e2e_command != '' && !cancelled() }}
+        env:
+          COMMANDS: ${{ inputs.e2e_command }}
+          KEEP_GOING: ${{ inputs.keep_going }}
+          # e2e commands often depend on order, so they always run serially.
+          PARALLEL: "false"
+          SECTION: End-to-end
+        run: bash "$RUNNER_TEMP/run-commands.sh"
+
+      # Fail the job if setup plus Checks ran over budget. Runs even after an
+      # earlier failure so it never masks one; it only reads timestamps, so it
+      # kills nothing. If Checks did not finish there is nothing to judge.
+      - name: Check the time budget
+        if: ${{ inputs.budget_seconds != 0 && !cancelled() }}
+        env:
+          BUDGET: ${{ inputs.budget_seconds }}
+        run: |
+          if [ -z "${CHECKS_END:-}" ] || [ -z "${CI_JOB_START:-}" ]; then
+            echo "Checks did not complete; nothing to measure against the budget."
+            exit 0
+          fi
+          elapsed=$((CHECKS_END - CI_JOB_START))
+          echo "Setup + Checks wall time: ${elapsed}s (budget ${BUDGET}s)."
+          if [ "$elapsed" -gt "$BUDGET" ]; then
+            echo "::error::Time budget exceeded: setup + Checks took ${elapsed}s, budget is ${BUDGET}s."
+            exit 1
+          fi
+          echo "Within budget."
+
+      - name: Upload failure artifacts
+        if: ${{ failure() && inputs.failure_artifact_paths != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-failure-${{ github.run_id }}
+          path: ${{ inputs.failure_artifact_paths }}
+          retention-days: 7

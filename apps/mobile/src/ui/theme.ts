@@ -1,6 +1,7 @@
 import type { ThemeAppearance } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { DarkTheme, DefaultTheme, type Theme } from "expo-router";
+import { navigationTheme as kitNavigationTheme } from "@vvedantb/native-ui/expo-router";
+import type { Theme } from "expo-router";
 import { useColorScheme } from "nativewind";
 import { useThemeMode } from "@/settings/themeMode";
 
@@ -25,18 +26,15 @@ export function useScheme(): Scheme {
 
 /** Navigator colours from Eva's theme, as the native-ui tokens, so screens and cards match. */
 export function navigationTheme(scheme: Scheme): Theme {
-  const base = scheme === "light" ? DefaultTheme : DarkTheme;
   const theme = EVA_THEME[scheme];
-  return {
-    ...base,
+  return kitNavigationTheme(scheme === "light" ? "light" : "dark", {
     colors: {
-      ...base.colors,
       background: theme.background,
       card: theme.card,
       text: theme.foreground,
       border: theme.border,
     },
-  };
+  });
 }
 
 /** Text colours for app copy (native-ui README: colours as styles, not classes). */

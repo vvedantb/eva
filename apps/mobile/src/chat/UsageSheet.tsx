@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
@@ -7,6 +8,7 @@ import {
   contextUsedRatio,
 } from "@eva/shared/contextUsage";
 import {
+  chipSummary,
   emptyAccountUsageCopy,
   formatUtilization,
   newestCapturedAt,
@@ -28,7 +30,7 @@ import { useAction, useQuery } from "convex/react";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
-import { FooterSheet, useSimpleView } from "@/chat/ComposerFooter";
+import { FooterSheet } from "@/chat/ComposerFooter";
 import type { Chat } from "@/chat/useChatModelPick";
 import { useNow } from "@/ui/clock";
 import { useScheme } from "@/ui/theme";
@@ -37,7 +39,6 @@ type Aggregated = NonNullable<ReturnType<typeof aggregateUsage>>;
 
 const META = { fontSize: 12, lineHeight: 16 };
 
-/** The web `Intl` compact figures ("950", "1.2K", "110K", "1.5M"), without relying on Hermes `Intl`. */
 function compactTokens(value: number): string {
   const units: [number, string][] = [
     [1e9, "B"],
@@ -53,17 +54,35 @@ function compactTokens(value: number): string {
   return String(Math.round(value));
 }
 
-/** "45.3%", as the web `percent` format (at most one decimal). */
 function percent(ratio: number): string {
   return `${Number((ratio * 100).toFixed(1))}%`;
 }
 
-/** The logs a chat's context meter reads: the web session header reads the chat, a task's the task, a project's every project log. */
 function useChatUsage(chat: Chat, skip: boolean): Aggregated | null {
   const entityId = chat.task ? chat.task.id : chat.project ? undefined : chat.parentId;
   const entityLogs = useQuery(api.logs.getByEntityId, !skip && entityId ? { repoId: chat.repoId, entityId } : "skip");
   const projectLogs = useQuery(api.logs.getByProjectId, !skip && chat.project ? { repoId: chat.repoId, projectId: chat.project.id } : "skip");
   return aggregateUsage(chat.project ? projectLogs : entityLogs);
+}
+
+function useRefreshPlanUsage() {
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshAll = useAction(api.usageLimitsActions.refreshAll);
+  const refresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      const response = await refreshAll({});
+      for (const result of response.results) {
+        const failure = usageRefreshFailure(result);
+        if (failure) toast.error(failure);
+      }
+    } catch {
+      toast.error(USAGE_REFRESH_FAILED);
+    }
+    setRefreshing(false);
+  };
+  return { refreshing, refresh };
 }
 
 /**
@@ -75,28 +94,15 @@ function useChatUsage(chat: Chat, skip: boolean): Aggregated | null {
  */
 export function UsageButton({ chat }: { chat: Chat }) {
   const theme = EVA_THEME[useScheme()];
-  const simpleView = useSimpleView();
-  const usage = useChatUsage(chat, simpleView);
+  const hideUsageDetails = useSimpleViewPart("usageDetails");
+  const usage = useChatUsage(chat, hideUsageDetails);
   const [open, setOpen] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const refreshAll = useAction(api.usageLimitsActions.refreshAll);
-  // Opening reads every account again, as opening the web card does; a second open while one runs does not.
+  const { refreshing, refresh } = useRefreshPlanUsage();
   const openSheet = async () => {
     setOpen(true);
-    if (refreshing) return;
-    setRefreshing(true);
-    try {
-      const response = await refreshAll({ repoId: chat.repoId });
-      for (const result of response.results) {
-        const failure = usageRefreshFailure(result);
-        if (failure) toast.error(failure);
-      }
-    } catch {
-      toast.error(USAGE_REFRESH_FAILED);
-    }
-    setRefreshing(false);
+    await refresh();
   };
-  if (simpleView) return null;
+  if (hideUsageDetails) return null;
   const ratio = usage ? contextUsedRatio(usage.usedTokens, usage.maxTokens) : 0;
   const color = ratio > CONTEXT_OVERLOAD_RATIO ? theme.destructive : theme.mutedForeground;
   const label = usage && usage.maxTokens !== null ? percent(ratio) : "—";
@@ -108,7 +114,6 @@ export function UsageButton({ chat }: { chat: Chat }) {
         accessibilityHint="Opens context and plan usage"
         onPress={() => void openSheet()}
         hitSlop={4}
-        // Flat on the header rail (`HeaderRail`), as the web trough's buttons.
         className="h-11 flex-row items-center gap-1.5 rounded-full px-3 active:opacity-70"
       >
         <Text className="font-instrument-sans-medium" style={{ ...META, color, fontWeight: "500", fontVariant: ["tabular-nums"] }}>
@@ -121,7 +126,6 @@ export function UsageButton({ chat }: { chat: Chat }) {
   );
 }
 
-/** The web meter's ring: a 25% track and the used arc from 12 o'clock. */
 function ContextRing({ ratio, color }: { ratio: number; color: string }) {
   const radius = 10;
   const circumference = 2 * Math.PI * radius;
@@ -159,8 +163,7 @@ function UsageSheet({
   refreshing: boolean;
 }) {
   const now = useNow(60_000);
-  // Read only while the sheet is open.
-  const entries = useQuery(api.usageLimits.getForViewer, open ? { repoId: chat.repoId, now } : "skip");
+  const entries = useQuery(api.usageLimits.getForViewer, open ? { now } : "skip");
 
   return (
     <FooterSheet open={open} onOpenChange={onOpenChange} title="Usage">
@@ -177,6 +180,58 @@ function UsageSheet({
         </Section>
       </View>
     </FooterSheet>
+  );
+}
+
+/**
+ * The web rail's plan-usage tile (`UsageLimitsIndicator`) as a Settings row:
+ * the tightest window across your Claude credentials (`chipSummary`), its
+ * label and bar in the window's tone; a tap re-reads every credential and
+ * opens each one's windows. Hidden in simple view and with no Claude
+ * credential, as the web.
+ */
+export function PlanUsageRow() {
+  const theme = EVA_THEME[useScheme()];
+  const hideUsageDetails = useSimpleViewPart("usageDetails");
+  const toneColor = useToneColor();
+  const now = useNow(60_000);
+  const entries = useQuery(api.usageLimits.getForViewer, hideUsageDetails ? "skip" : { now });
+  const [open, setOpen] = useState(false);
+  const { refreshing, refresh } = useRefreshPlanUsage();
+  if (hideUsageDetails || entries === undefined || entries.length === 0) return null;
+  const summary = chipSummary(snapshotsOf(entries), now) ?? { label: "—", utilization: 0, tone: "neutral" };
+  const colors = toneColor(summary.tone);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Plan usage: ${summary.label}`}
+        accessibilityHint="Opens each account's plan usage"
+        onPress={() => {
+          setOpen(true);
+          void refresh();
+        }}
+        className="gap-2 rounded-2xl px-4 py-3 active:opacity-70"
+        style={{ backgroundColor: theme.card }}
+      >
+        <View className="flex-row items-center justify-between">
+          <Text className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
+            Plan usage
+          </Text>
+          <Text className="font-instrument-sans-medium text-sm" style={{ color: colors.text, fontWeight: "500", fontVariant: ["tabular-nums"] }}>
+            {summary.label}
+          </Text>
+        </View>
+        <UsageBar ratio={(summary.utilization ?? 0) / 100} color={colors.fill} />
+      </Pressable>
+      <FooterSheet open={open} onOpenChange={setOpen} title="Plan usage">
+        <View className="gap-5 px-2 pb-4">
+          <Section title="Plan usage" trailing={refreshing ? <Spinner size="sm" accessibilityLabel="Refreshing plan usage" /> : null}>
+            <PlanUsage entries={entries} now={now} />
+          </Section>
+        </View>
+      </FooterSheet>
+    </>
   );
 }
 
@@ -204,7 +259,6 @@ function Muted({ children }: { children: ReactNode }) {
   );
 }
 
-/** A row of label and figure, the figure in tabular numerals. */
 function Row({ label, value, color }: { label: string; value: string; color?: string }) {
   const theme = EVA_THEME[useScheme()];
   return (
@@ -239,7 +293,6 @@ export function useToneColor(): (tone: UsageTone) => { text: string; fill: strin
         : { text: theme.mutedForeground, fill: theme.primary };
 }
 
-/** The web context card: used of the window and its bar, the token rows, what is left, and the total cost. */
 function ContextCard({ usage }: { usage: Aggregated }) {
   const theme = EVA_THEME[useScheme()];
   const { maxTokens, usedTokens } = usage;
@@ -285,7 +338,6 @@ function ContextCard({ usage }: { usage: Aggregated }) {
   );
 }
 
-/** The web plan-usage card: per account its heading and windows (or why there are none), then when it was read. */
 function PlanUsage({ entries, now }: { entries: readonly UsageAccountEntry[]; now: number }) {
   const theme = EVA_THEME[useScheme()];
   const toneColor = useToneColor();

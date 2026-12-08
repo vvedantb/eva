@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useRef } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
@@ -26,7 +27,6 @@ import { TeamReposTab } from "./_components/TeamReposTab";
 import { TeamEnvVarsTab } from "./_components/TeamEnvVarsTab";
 import { TeamArtifactsTab } from "./_components/TeamArtifactsTab";
 import { useNavigate } from "@tanstack/react-router";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 export function TeamDetailClient({
   teamId,
@@ -36,23 +36,23 @@ export function TeamDetailClient({
   tab: TeamDetailTab;
 }) {
   const navigate = useNavigate();
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   const team = useQuery(api.teams.get, { id: teamId });
   const members =
     useQuery(api.teamMembers.list, team ? { teamId: team._id } : "skip") ?? [];
   const repos =
     useQuery(
       api.githubRepos.listByTeam,
-      team && !simpleView ? { teamId: team._id } : "skip",
+      team && !simpleNavigation ? { teamId: team._id } : "skip",
     ) ?? [];
   const allRepos =
     useQuery(
       api.githubRepos.list,
-      simpleView ? "skip" : { includeHidden: true },
+      simpleNavigation ? "skip" : { includeHidden: true },
     ) ?? [];
   const teamEnvVars = useQuery(
     api.teamEnvVars.list,
-    team && !simpleView ? { teamId: team._id } : "skip",
+    team && !simpleNavigation ? { teamId: team._id } : "skip",
   );
   const {
     uploadLogo,
@@ -67,9 +67,6 @@ export function TeamDetailClient({
   const logoInputRef = useRef<HTMLInputElement>(null);
   const backgroundInputRef = useRef<HTMLInputElement>(null);
 
-  // `useQuery` is `undefined` while the subscription is still in flight, so a
-  // single `!team` branch flashed "Team not found" on every cold load of a team
-  // that exists. Only `null` is a real miss.
   if (team === undefined) {
     return (
       <PageWrapper title="Team">
@@ -109,7 +106,7 @@ export function TeamDetailClient({
             logoUrl={team.logoUrl}
             size={28}
             fallback={
-              <div className="flex size-7 items-center justify-center rounded-md border border-border bg-muted">
+              <div className="flex size-7 items-center justify-center rounded-md border border-border bg-surface-secondary">
                 <IconUsers size={14} className="text-muted-foreground" />
               </div>
             }
@@ -117,7 +114,6 @@ export function TeamDetailClient({
           <span className="truncate">{displayName}</span>
         </span>
       }
-      comfortable
       headerRight={
         <div className="flex items-center gap-1">
           <Button
@@ -128,7 +124,6 @@ export function TeamDetailClient({
             aria-label={team.logoUrl ? "Change logo" : "Set logo"}
           >
             <IconPhoto size={14} className="sm:mr-1.5" />
-            {/* The label is noise next to the title on a phone. */}
             <span className="hidden sm:inline">
               {team.logoUrl ? "Change logo" : "Set logo"}
             </span>
@@ -168,7 +163,7 @@ export function TeamDetailClient({
           <TabsList>
             <TabsTrigger value="activity">Activity</TabsTrigger>
             <TabsTrigger value="members">Members</TabsTrigger>
-            {simpleView ? null : (
+            {simpleNavigation ? null : (
               <>
                 <TabsTrigger value="codebases">Codebases</TabsTrigger>
                 <TabsTrigger value="env">Env Variables</TabsTrigger>
@@ -179,16 +174,9 @@ export function TeamDetailClient({
         </Tabs>
       }
     >
-      {/* Stacks below `sm`: the copy plus two controls cannot share a phone
-          row without shredding the description into one word per line. */}
       <div className="mb-4 flex flex-col items-start gap-3 rounded-surface bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
-          {/* `size-10` is unconditional: it is this preview's only size, not a
-              mobile enlargement of a smaller desktop one. Gating it behind
-              `max-sm:` left the box unsized above 640px, and an indefinite
-              parent cannot resolve the `size-full` image inside — the banner
-              rendered at its intrinsic width and blew the row apart (f160d6423). */}
-          <div className="relative size-10 shrink-0 overflow-hidden rounded-md border border-border bg-muted">
+          <div className="relative size-10 shrink-0 overflow-hidden rounded-md border border-border bg-surface-secondary">
             {team.backgroundUrl ? (
               <img
                 src={team.backgroundUrl}
@@ -252,7 +240,7 @@ export function TeamDetailClient({
             isOwner={isOwner}
           />
         ) : null}
-        {simpleView ? null : tab === "codebases" ? (
+        {simpleNavigation ? null : tab === "codebases" ? (
           <TeamReposTab
             teamId={team._id}
             repos={repos}
@@ -260,7 +248,7 @@ export function TeamDetailClient({
             isOwner={isOwner}
           />
         ) : null}
-        {simpleView ? null : tab === "env" ? (
+        {simpleNavigation ? null : tab === "env" ? (
           <TeamEnvVarsTab teamId={team._id} teamEnvVars={teamEnvVars} />
         ) : null}
         {tab === "artifacts" ? <TeamArtifactsTab teamId={team._id} /> : null}

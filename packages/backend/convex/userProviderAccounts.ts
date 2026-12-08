@@ -25,12 +25,8 @@ const accountListItemValidator = v.object({
   label: v.string(),
   credentials: v.array(credentialValidator),
   shared: v.boolean(),
-  // Owned by the pool owner this list was built for (the viewer, or the task /
-  // session owner), as opposed to a teammate's shared account. Sharing is not
-  // enough to tell them apart: an own account can be shared too.
   isOwn: v.boolean(),
   lastUsedAt: v.optional(v.number()),
-  // First name of whoever last ran on it, omitted when that was the owner.
   lastUsedByName: v.optional(v.string()),
   updatedAt: v.number(),
 });
@@ -130,6 +126,26 @@ export const listForSessionOwner = authQuery({
       await listSelectableAccountsFor(ctx, session.createdBy ?? session.userId),
       project ? await projectAccount(ctx.db, project) : null,
     );
+  },
+});
+
+/**
+ * Lists the accounts an automation's creator can run on (masked), for its
+ * model picker. Runs use the creator's credentials whoever edits it, so
+ * teammates pick from the creator's accounts, shared ones included.
+ */
+export const listForAutomationOwner = authQuery({
+  args: { automationId: v.id("automations") },
+  returns: v.array(accountListItemValidator),
+  handler: async (ctx, args) => {
+    const automation = await ctx.db.get(args.automationId);
+    if (
+      !automation ||
+      !(await hasRepoAccess(ctx.db, automation.repoId, ctx.userId))
+    ) {
+      return [];
+    }
+    return await listSelectableAccountsFor(ctx, automation.createdBy);
   },
 });
 

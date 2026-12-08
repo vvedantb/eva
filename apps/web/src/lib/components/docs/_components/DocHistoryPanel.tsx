@@ -1,15 +1,8 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import {
-  Button,
-  RelativeDateTime,
-  ListEnter,
-  MarqueeOnHover,
-} from "@vvedantb/ui";
+import { cn, Button, RelativeDateTime, ListEnter } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { IconX } from "@tabler/icons-react";
 import { DOC_SIDE_PANEL_CLASS } from "./docSidePanel";
 

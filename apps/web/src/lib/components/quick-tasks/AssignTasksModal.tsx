@@ -1,12 +1,8 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { patchLoadedQuery } from "@vvedantb/server";
 import { useState } from "react";
-import { useRepo } from "@/lib/contexts/RepoContext";
 import {
   Dialog,
   DialogContent,
@@ -23,6 +19,7 @@ import {
   SelectValue,
 } from "@vvedantb/ui";
 import { withMutationToast } from "@/lib/utils/mutationToast";
+import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
 interface AssignTasksModalProps {
   isOpen: boolean;
@@ -39,16 +36,11 @@ export function AssignTasksModal({
   onSuccess,
   mode,
 }: AssignTasksModalProps) {
-  const { repoId } = useRepo();
   const updateTask = useMutation(api.agentTasks.update).withOptimisticUpdate(
     (localStore, args) => {
-      patchLoadedQuery(localStore, api.agentTasks.getAllTasks, { repoId }, (current) =>
-        current.map((task) =>
-          task._id === args.id
-            ? { ...task, assignedTo: args.assignedTo ?? undefined }
-            : task,
-        ),
-      );
+      patchQuickTask(localStore, args.id, {
+        assignedTo: args.assignedTo ?? undefined,
+      });
     },
   );
   const users = useQuery(api.users.listAll);
@@ -72,8 +64,6 @@ export function AssignTasksModal({
 
   const handleAssign = async (userId: Id<"users">) => {
     setIsLoading(true);
-    // Built out here: a ternary inside the `try` bails the React Compiler out
-    // of this whole file. See CLAUDE.md.
     const successMessage = `Assigned ${count} task${count === 1 ? "" : "s"}`;
     try {
       await withMutationToast(

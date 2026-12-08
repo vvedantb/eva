@@ -39,8 +39,6 @@
     <!-- Preconnect to critical third-party origins -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Convex + Clerk hints, generated per deployment by vite/originHints.ts -->
-    <!-- origin-hints -->
     <!-- Active Google Font is injected by the FOUC script (default Inter).
          Keep fontHrefs in sync with src/lib/contexts/googleFonts.ts. -->
     <noscript>
@@ -196,11 +194,15 @@
       (function () {
         // Stale HTML after a deploy requests hashed /assets/* that 404.
         // The entry module never runs, so this listener (not main.tsx) reloads.
-        // Key/param must match the @vvedantb/ui stale-deploy helpers and
-        // STALE_DEPLOY_RELOAD_PARAM in src/lib/utils/staleDeployReloadParam.ts.
-        var KEY = "deployment-reload-ts";
+        // Right after a deploy the edge can serve old HTML for a few seconds, so
+        // retry with backoff, then show a Reload screen instead of a blank page.
+        // PARAM must match STALE_DEPLOY_RELOAD_PARAM in
+        // src/lib/utils/staleDeployReloadParam.ts.
+        var KEY = "eva-boot-reload";
         var PARAM = "_eva_reload";
-        var COOLDOWN_MS = 10000;
+        var DELAYS_MS = [0, 2000, 5000, 10000];
+        var RESET_MS = 60000;
+        var fired = false;
         try {
           var boot = new URL(location.href);
           if (boot.searchParams.has(PARAM)) {
@@ -208,6 +210,41 @@
             history.replaceState(null, "", boot.pathname + boot.search + boot.hash);
           }
         } catch (e) {}
+        function reload() {
+          var next = new URL(location.href);
+          next.searchParams.set(PARAM, String(Date.now()));
+          location.replace(next.href);
+        }
+        function readAttempts() {
+          try {
+            var raw = sessionStorage.getItem(KEY);
+            var parts = raw ? raw.split(":") : [];
+            var n = Number(parts[0]);
+            var at = Number(parts[1]);
+            if (!n || Date.now() - at > RESET_MS) return 0;
+            return n;
+          } catch (e) {
+            return 0;
+          }
+        }
+        function showReloadScreen() {
+          var root = document.getElementById("root");
+          if (!root) {
+            document.addEventListener("DOMContentLoaded", showReloadScreen);
+            return;
+          }
+          root.innerHTML =
+            '<div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;font-family:system-ui,sans-serif">' +
+            '<p style="margin:0;font-size:15px">Eva was updated</p>' +
+            '<button type="button" style="font:inherit;font-size:14px;padding:8px 16px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer">Reload</button>' +
+            "</div>";
+          root.querySelector("button").addEventListener("click", function () {
+            try {
+              sessionStorage.removeItem(KEY);
+            } catch (e) {}
+            reload();
+          });
+        }
         window.addEventListener(
           "error",
           function (event) {
@@ -216,15 +253,18 @@
             var url = t.src || t.href || "";
             if (url.indexOf("/assets/") === -1) return;
             if (t.tagName === "SCRIPT" && t.type !== "module") return;
-            if (t.tagName === "LINK" && t.rel !== "modulepreload") return;
+            if (t.tagName === "LINK" && t.rel !== "modulepreload" && t.rel !== "stylesheet") return;
+            if (fired) return;
+            fired = true;
+            var n = readAttempts();
+            if (n >= DELAYS_MS.length) {
+              showReloadScreen();
+              return;
+            }
             try {
-              var last = sessionStorage.getItem(KEY);
-              if (last && Date.now() - Number(last) < COOLDOWN_MS) return;
-              sessionStorage.setItem(KEY, String(Date.now()));
+              sessionStorage.setItem(KEY, n + 1 + ":" + Date.now());
             } catch (e) {}
-            var next = new URL(location.href);
-            next.searchParams.set(PARAM, String(Date.now()));
-            location.replace(next.href);
+            setTimeout(reload, DELAYS_MS[n]);
           },
           true,
         );

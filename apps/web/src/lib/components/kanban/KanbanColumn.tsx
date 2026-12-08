@@ -1,8 +1,5 @@
-"use client";
-
-import { cn } from "@eva/ui";
-import { Badge, KanbanBoard } from "@vvedantb/ui";
-import { useCallback, type ReactNode, type RefCallback } from "react";
+import { cn, Badge, KanbanBoard } from "@vvedantb/ui";
+import type { ReactNode, RefCallback } from "react";
 
 import type { IconCircle } from "@tabler/icons-react";
 import { TASK_STATUSES } from "@/lib/components/tasks/TaskStatusBadge";
@@ -24,7 +21,6 @@ export const KANBAN_COLUMN_WIDTH_CLASS =
 
 interface ColumnConfig {
   bg: string;
-  /** Kept for callers; columns use a flat muted wash. */
   cardBg?: string;
   text: string;
   label: string;
@@ -35,6 +31,7 @@ interface KanbanColumnProps {
   id: string;
   config: ColumnConfig;
   count: number;
+  countLabel?: string;
   children: ReactNode;
   droppable?: boolean;
   headerExtra?: ReactNode;
@@ -47,6 +44,7 @@ export function KanbanColumn({
   id,
   config,
   count,
+  countLabel,
   children,
   droppable = true,
   headerExtra,
@@ -56,19 +54,12 @@ export function KanbanColumn({
 }: KanbanColumnProps) {
   const Icon = config.icon;
 
-  const ref = useCallback(
-    (node: HTMLDivElement | null) => {
-      scrollRef?.(node);
-    },
-    [scrollRef],
-  );
-
   return (
     <KanbanBoard
       id={id}
       disabled={!droppable}
       className={cn(
-        "flex min-h-0 min-w-0 flex-1 self-stretch flex-col overflow-clip bg-muted/40",
+        "flex min-h-0 min-w-0 flex-1 self-stretch flex-col overflow-clip bg-surface-secondary/40",
         className,
       )}
     >
@@ -79,12 +70,14 @@ export function KanbanColumn({
         >
           <Icon size={14} className={config.text} />
           {config.label}
-          <span className="tabular-nums text-foreground/50">{count}</span>
+          <span className="tabular-nums text-foreground/50">
+            {countLabel ?? count}
+          </span>
         </Badge>
         {headerExtra}
       </div>
       <div
-        ref={ref}
+        ref={scrollRef}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain p-1.5 pt-0 scrollbar scroll-fade md:p-1.5 md:pt-0"
       >
         {count === 0 ? (

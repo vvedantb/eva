@@ -1,5 +1,3 @@
-"use client";
-
 import { useLocalStorage } from "usehooks-ts";
 import {
   AUTOMATIONS_SIDEBAR_SETTINGS_KEY,
@@ -29,7 +27,6 @@ function parseSettings(
   return {
     appSortOrder,
     automationSortOrder,
-    // Same 2–10 window as the Sessions sidebar, so both panels clamp alike.
     automationPreviewCount: clampSessionPreviewCount(
       raw.automationPreviewCount,
     ),

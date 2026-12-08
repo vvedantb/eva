@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { PrAvatar } from "@/lib/components/reviews/_components/prReviewParts";
 import { relativeTime } from "@/lib/components/artifacts/_format";
@@ -77,4 +75,4 @@ export function LinkPreviewCard({
 
 /** A small muted chip for the card's bottom-right meta. */
 export const LINK_CARD_META_CHIP_CLASS =
-  "rounded-control bg-muted/60 px-1.5 py-0.5";
+  "rounded-control bg-surface-secondary/60 px-1.5 py-0.5";

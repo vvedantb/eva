@@ -1,12 +1,7 @@
-import { cn } from "@eva/ui";
+import { WELCOME_STEPS } from "@eva/shared/welcomeSetup";
+import { cn } from "@vvedantb/ui";
 
-const STEP_LABELS = [
-  "How Eva works",
-  "Your role",
-  "Theme",
-  "Typography",
-  "Updates",
-] as const;
+const STEP_LABELS = WELCOME_STEPS.map((step) => step.label);
 
 interface WelcomeSetupStepIndicatorProps {
   currentStep: number;
@@ -31,7 +26,7 @@ export function WelcomeSetupStepIndicator({
                   ? "bg-primary text-primary-foreground"
                   : isComplete
                     ? "bg-primary/15 text-primary"
-                    : "bg-muted/60 text-muted-foreground",
+                    : "bg-surface-secondary/60 text-muted-foreground",
               )}
             >
               {stepNumber}
@@ -41,9 +36,7 @@ export function WelcomeSetupStepIndicator({
                 "whitespace-nowrap text-xs",
                 isActive
                   ? "font-medium text-foreground"
-                  : // Five labelled chips wrap to five lines on a phone, so
-                    // below `sm` only the current step keeps its label.
-                    "hidden text-muted-foreground sm:inline",
+                  : "hidden text-muted-foreground sm:inline",
               )}
             >
               {label}
@@ -53,7 +46,7 @@ export function WelcomeSetupStepIndicator({
                 aria-hidden
                 className={cn(
                   "mx-1 hidden h-px w-6 sm:block",
-                  isComplete ? "bg-primary/30" : "bg-muted/60",
+                  isComplete ? "bg-primary/30" : "bg-surface-secondary/60",
                 )}
               />
             ) : null}

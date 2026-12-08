@@ -2,8 +2,14 @@ import { toolErrorResult, toolJsonResult } from "@vvedantb/server";
 import { z } from "zod";
 import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
-import { guarded, mcpGetContext, type McpCredentials } from "./toolShared";
+import {
+  guarded,
+  mcpGetContext,
+  mcpTaskModelArg,
+  type McpCredentials,
+} from "./toolShared";
 import { defineTool, type EvaTool } from "./registry";
+import { ASK_KIND_RULE, REPORT_KIND_RULE } from "../_sessions/sessionPrompt";
 import { projectCallerOf, type ProjectCaller } from "./projectScope";
 
 /**
@@ -120,8 +126,9 @@ export function projectTools(
           .string()
           .min(1)
           .describe("What went wrong and what the retry should do differently."),
+        model: mcpTaskModelArg,
       },
-      handler: async ({ note, ...ref }) =>
+      handler: async ({ note, model, ...ref }) =>
         guarded(async () => {
           if (caller.role !== "coordinator") {
             return toolErrorResult("Only the project coordinator retries tasks.");
@@ -133,12 +140,8 @@ export function projectTools(
           if (typeof taskId !== "string") return taskId;
           await ctx.runMutation(
             internal.buildWorkflow.retryFailedTaskAsCoordinator,
-            { projectId: caller.projectId, taskId, note },
+            { projectId: caller.projectId, taskId, note, model },
           );
-          await ctx.runMutation(internal._projects.chatTaskCards.linkTaskToTurn, {
-            projectId: caller.projectId,
-            taskId: taskId,
-          });
           return toolJsonResult({ taskId, status: "retry_started" });
         }),
     }),
@@ -149,8 +152,8 @@ export function projectTools(
       name: "start_task",
       description: `Start one task that was handed to you (coordinator only). It runs as its own task, with its own branch and PR. Use it for an item no open task covers; to add an item to an open task instead, use merge_task_into.`,
       mutating: true,
-      input: { ...projectTaskRefArgs },
-      handler: async (ref) =>
+      input: { ...projectTaskRefArgs, model: mcpTaskModelArg },
+      handler: async ({ model, ...ref }) =>
         guarded(async () => {
           if (caller.role !== "coordinator") {
             return toolErrorResult("Only the project coordinator starts handed tasks.");
@@ -163,10 +166,7 @@ export function projectTools(
           await ctx.runMutation(internal.buildWorkflow.startTaskAsCoordinator, {
             projectId: caller.projectId,
             taskId,
-          });
-          await ctx.runMutation(internal._projects.chatTaskCards.linkTaskToTurn, {
-            projectId: caller.projectId,
-            taskId: taskId,
+            model,
           });
           return toolJsonResult({ taskId, status: "started" });
         }),
@@ -176,7 +176,7 @@ export function projectTools(
   tools.push(
     defineTool({
       name: "merge_task_into",
-      description: `Close one task that was handed to you by adding it to an open task of this project (coordinator only). First give the open task the item with send_chat_message, then call this: the item is cancelled and shows "Added to #N". The target must be open: not done, cancelled or merged.`,
+      description: `Close one task that was handed to you by adding it to an open task of this project (coordinator only). First give the open task the item with send_chat_message, then call this: the item is cancelled and shows "Added to #N". The target must be open: not done or cancelled. A task whose PR merged reopens when send_chat_message gives it a small, related item.`,
       mutating: true,
       input: {
         ...projectTaskRefArgs,
@@ -214,10 +214,6 @@ export function projectTools(
             internal.buildWorkflow.mergeTaskIntoAsCoordinator,
             { projectId: caller.projectId, taskId, intoTaskId: into },
           );
-          await ctx.runMutation(internal._projects.chatTaskCards.linkTaskToTurn, {
-            projectId: caller.projectId,
-            taskId: into,
-          });
           return toolJsonResult({
             taskId,
             intoTaskId: into,
@@ -231,8 +227,8 @@ export function projectTools(
     defineTool({
       name: "report_to_coordinator",
       description: `Send a message up to this project's coordinator (project tasks only). Both kinds show on your task's row in the coordinator chat.
-- kind "report": a finding other tasks need (for example "the API shape changed") or a status note. Keep working after it; it does not wake the coordinator.
-- kind "ask": a question or blocker you cannot solve. It wakes the coordinator at once. After an ask, STOP: end your turn now and do not commit partial work. The answer starts your next run. Only one ask can be open at a time.`,
+- ${REPORT_KIND_RULE}
+- ${ASK_KIND_RULE} An ask wakes the coordinator at once; a report does not. Do not commit partial work after an ask. Only one ask can be open at a time.`,
       mutating: true,
       input: {
         kind: z.enum(["report", "ask"]).describe('"report" or "ask".'),

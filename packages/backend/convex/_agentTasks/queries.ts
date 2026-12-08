@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { quickTaskMatchesSearch } from "@eva/shared";
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
@@ -6,13 +7,8 @@ import { internalQuery } from "../_generated/server";
 import {
   NON_DRAFT_TASK_STATUSES,
   OPEN_TASK_STATUSES,
-  prStateValidator,
   taskStatusValidator,
 } from "../validators";
-import {
-  taskRepoPullRequests,
-  type TaskRepoPullRequest,
-} from "../_pullRequests/store";
 import {
   authQuery,
   hasRepoAccess,
@@ -26,10 +22,17 @@ import {
   filterUnarchived,
 } from "../numId";
 import { agentTaskValidator } from "./helpers";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "../_shared/readLimits";
 import { sessionStatusValidator } from "../_validators/enums";
 import { resolveStorageEntries } from "../_chat/storageUrls";
 import {
   chatTurnFlagsForRepos,
+  chatTurnFlagsForSessions,
   openChatEntityIdsForRepo,
   taskIsExecuting,
 } from "../_chat/turnProjection";
@@ -42,9 +45,11 @@ import { gatherAccessibleRepos } from "../_githubRepos/helpers";
 import { loadProjectTaskFacts } from "../_projects/taskTable";
 import { projectTaskFactsValidator } from "../_validators/projectTasks";
 import {
+  isLiveSandboxStatus,
   liveOwnedSessionStatuses,
   liveTaskSandboxStatuses,
 } from "../_sessions/ownedSession";
+import { findOwnedSession, sessionOwnerEntityId } from "../_sessions/owner";
 
 /**
  * A task list row enriched with its latest run, busy state and session
@@ -53,42 +58,16 @@ import {
 export const agentTaskWithLastRunValidator = v.object({
   ...agentTaskValidator.fields,
   lastRunStartedAt: v.optional(v.number()),
-  /** Main run or chat turn (synthetic turns too): `taskIsExecuting`. */
   isExecuting: v.boolean(),
-  /** The sandbox status of the session the task works on (`taskSandboxStatus`). */
   sandboxStatus: v.optional(sessionStatusValidator),
-  /** Unread chat reply for this user (`chatReads.ts`). Autonomous runs do not count. */
   hasUnread: v.boolean(),
-  /** A chat turn is paused on a blocking question for the user. */
   isAwaitingAnswer: v.boolean(),
-  /**
-   * A project task in a repo the caller cannot access (`listByProject`): only
-   * its number, status and PR state are kept, so project status still counts
-   * it. The title is empty.
-   */
   locked: v.optional(v.boolean()),
-  /**
-   * `listByProject` only: the task as the shared status rules read it
-   * (`@eva/shared/projectStatus`), with the usage limit, open ask and
-   * coordinator retries the row alone does not carry.
-   */
   facts: v.optional(projectTaskFactsValidator),
-  /**
-   * `listByProject` only: a multi-repo task's PRs, one per repo
-   * (`taskRepoPullRequests`). Absent for a single-repo task.
-   */
-  repoPrs: v.optional(
-    v.array(
-      v.object({
-        prUrl: v.string(),
-        prState: prStateValidator,
-        repoName: v.string(),
-      }),
-    ),
-  ),
+  sessionNumId: v.optional(v.number()),
+  isSessionRecord: v.optional(v.boolean()),
 });
 
-/** A locked `listByProject` row: what derived project status needs, nothing more. */
 function lockedTaskRow(
   task: Doc<"agentTasks">,
 ): Infer<typeof agentTaskWithLastRunValidator> {
@@ -120,7 +99,6 @@ function repoIdsOf(
   return repoIds;
 }
 
-/** Per-repo turn ids across every repo the tasks belong to, one query per repo. */
 async function turnIdsForRepos(
   db: QueryCtx["db"],
   tasks: ReadonlyArray<Doc<"agentTasks">>,
@@ -137,7 +115,6 @@ async function turnIdsForRepos(
 
 type RunSummary = Doc<"agentTaskRunSummaries">;
 
-/** Each task's run summary and unread flag, one point read per task. */
 async function pointReadLookups(
   db: QueryCtx["db"],
   userId: Id<"users">,
@@ -156,7 +133,6 @@ async function pointReadLookups(
   const summariesByTask = new Map<string, RunSummary>();
   tasks.forEach((task, i) => {
     const summary = summaries[i];
-    // The repo-wide path only sees summaries filed under the listed repos.
     if (summary && repoIds.has(summary.repoId)) {
       summariesByTask.set(String(task._id), summary);
     }
@@ -168,7 +144,6 @@ async function pointReadLookups(
   };
 }
 
-/** Run summaries and unread flags for every task, from one range per repo. */
 async function repoWideLookups(
   db: QueryCtx["db"],
   userId: Id<"users">,
@@ -180,10 +155,12 @@ async function repoWideLookups(
     ),
     Promise.all(
       repoIds.map((repoId) =>
-        db
-          .query("agentTaskRunSummaries")
-          .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-          .collect(),
+        readAllPages((cursor) =>
+          pagedReader(db)
+            .query("agentTaskRunSummaries")
+            .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        ),
       ),
     ),
   ]);
@@ -205,32 +182,76 @@ async function repoWideLookups(
   };
 }
 
-/** Enriches each task with its most recent run start and its busy state. */
-async function enrichTasksWithLastRun(
+async function sessionLookupsByPointRead(
+  db: QueryCtx["db"],
+  tasks: ReadonlyArray<Doc<"agentTasks">>,
+) {
+  const sessions = (
+    await Promise.all(
+      tasks.map((task) => findOwnedSession(db, { kind: "task", taskId: task._id })),
+    )
+  ).filter((session) => session !== null);
+  const flags = await chatTurnFlagsForSessions(
+    db,
+    sessions.map((session) => session._id),
+  );
+  const liveByTask = new Map<string, Doc<"sessions">["status"]>();
+  for (const session of sessions) {
+    const ownerId = sessionOwnerEntityId(session);
+    if (ownerId && isLiveSandboxStatus(session.status)) {
+      liveByTask.set(String(ownerId), session.status);
+    }
+  }
+  return {
+    flags,
+    sandboxStatus: (task: Doc<"agentTasks">) => liveByTask.get(String(task._id)),
+  };
+}
+
+async function sessionLookupsForRepos(
+  db: QueryCtx["db"],
+  repoIds: ReadonlySet<Id<"githubRepos">>,
+) {
+  const [flags, sandboxStatus] = await Promise.all([
+    chatTurnFlagsForRepos(db, repoIds),
+    liveTaskSandboxStatuses(db, repoIds),
+  ]);
+  return { flags, sandboxStatus };
+}
+
+export async function enrichTasksWithLastRun(
   db: QueryCtx["db"],
   userId: Id<"users">,
   tasks: Array<Doc<"agentTasks">>,
 ) {
   const repoIds = repoIdsOf(tasks);
+  const pointReads = tasks.length <= POINT_READ_LIMIT;
   const [
-    { openIds: openChatEntityIds, awaitingAnswerIds },
+    {
+      flags: { openIds: openChatEntityIds, awaitingAnswerIds },
+      sandboxStatus: taskSandboxStatus,
+    },
     { summariesByTask, hasUnread: unreadOf },
-    taskSandboxStatus,
   ] = await Promise.all([
-    chatTurnFlagsForRepos(db, repoIds),
-    tasks.length <= POINT_READ_LIMIT
+    pointReads
+      ? sessionLookupsByPointRead(db, tasks)
+      : sessionLookupsForRepos(db, repoIds),
+    pointReads
       ? pointReadLookups(db, userId, tasks, repoIds)
       : repoWideLookups(db, userId, [...repoIds]),
-    liveTaskSandboxStatuses(db, repoIds),
   ]);
 
   return Promise.all(
     tasks.map(async (task) => {
       const summary = summariesByTask.get(String(task._id));
       const isExecuting = taskIsExecuting(task, openChatEntityIds);
-      const hasUnread = await unreadOf(task);
+      const [hasUnread, session] = await Promise.all([
+        unreadOf(task),
+        task.projectId === undefined
+          ? findOwnedSession(db, { kind: "task", taskId: task._id })
+          : null,
+      ]);
       const isAwaitingAnswer = awaitingAnswerIds.has(String(task._id));
-      // The same session the task page reads (`liveTaskSandboxStatuses`).
       const row = { ...task, sandboxStatus: taskSandboxStatus(task) };
       return {
         ...row,
@@ -238,6 +259,8 @@ async function enrichTasksWithLastRun(
         isExecuting,
         hasUnread,
         isAwaitingAnswer,
+        ...(session?.numId !== undefined ? { sessionNumId: session.numId } : {}),
+        ...(session?.owner.kind === "standalone" ? { isSessionRecord: true } : {}),
       };
     }),
   );
@@ -256,7 +279,7 @@ export const listByProject = authQuery({
     const project = await ctx.db.get(args.projectId);
     if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
       return [];
-    const [listed, factsById] = await Promise.all([
+    const [listed, { byId: factsById }] = await Promise.all([
       listProjectTasksForUser(
         ctx.db,
         args.projectId,
@@ -280,30 +303,11 @@ export const listByProject = authQuery({
       rows.filter((row) => row.canAccess).map((row) => row.task),
     );
     const enrichedById = new Map(enriched.map((row) => [String(row._id), row]));
-    // Only a multi-repo task reads its PRs per repo.
-    const repoPrsByTask = new Map<string, TaskRepoPullRequest[]>(
-      await Promise.all(
-        rows
-          .filter(
-            ({ task, canAccess }) =>
-              canAccess && (task.linkedRepoIds?.length ?? 0) > 0,
-          )
-          .map(
-            async ({ task }): Promise<[string, TaskRepoPullRequest[]]> => [
-              String(task._id),
-              await taskRepoPullRequests(ctx.db, task._id),
-            ],
-          ),
-      ),
-    );
     return rows.flatMap<Infer<typeof agentTaskWithLastRunValidator>>(
       ({ task, canAccess }) => {
         if (!canAccess) return [withFacts(lockedTaskRow(task))];
         const row = enrichedById.get(String(task._id));
-        const repoPrs = repoPrsByTask.get(String(task._id));
-        return row
-          ? [withFacts(repoPrs !== undefined ? { ...row, repoPrs } : row)]
-          : [];
+        return row ? [withFacts(row)] : [];
       },
     );
   },
@@ -320,6 +324,34 @@ export const get = authQuery({
     const task = await ctx.db.get(args.id);
     if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId))) return null;
     return task;
+  },
+});
+
+/**
+ * The session page a quick task (or a developer session's task record) opens
+ * at: `/sessions/<numId>`. `isSessionRecord` marks a developer session, which
+ * keeps the session layout. Null for a project task or a task with no session
+ * yet (a draft).
+ */
+export const sessionPage = authQuery({
+  args: { taskId: v.id("agentTasks") },
+  returns: v.union(
+    v.object({ numId: v.number(), isSessionRecord: v.boolean() }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const task = await ctx.db.get(args.taskId);
+    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId))) return null;
+    if (task.projectId !== undefined) return null;
+    const session = await findOwnedSession(ctx.db, {
+      kind: "task",
+      taskId: task._id,
+    });
+    if (session?.numId === undefined) return null;
+    return {
+      numId: session.numId,
+      isSessionRecord: session.owner.kind === "standalone",
+    };
   },
 });
 
@@ -373,15 +405,10 @@ export const getByNumId = authQuery({
   },
 });
 
-/** Task statuses that count as active (not draft, done or cancelled). */
 const ACTIVE_TASK_STATUSES: ReadonlySet<Doc<"agentTasks">["status"]> = new Set(
   OPEN_TASK_STATUSES,
 );
 
-/**
- * Active tasks across every repo the user can reach, most recently updated
- * first. Scope rules: team repos plus connected repos, active statuses only.
- */
 async function activeTasksForUser(
   ctx: QueryCtx,
   userId: Id<"users">,
@@ -396,7 +423,7 @@ async function activeTasksForUser(
             .withIndex("by_repo_and_status", (q) =>
               q.eq("repoId", repo._id).eq("status", status),
             )
-            .collect(),
+            .take(LIST_LIMIT),
         ),
       ),
     ),
@@ -422,7 +449,6 @@ export const countSandboxTasks = authQuery({
   returns: v.number(),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return 0;
-    // A quick task's sandbox lives on its session.
     const sessionStatuses = await liveOwnedSessionStatuses(ctx.db, [
       args.repoId,
     ], "task");
@@ -442,14 +468,6 @@ export const countSandboxTasks = authQuery({
   },
 });
 
-/**
- * Fields the orchestrator's `list_agents` needs from a task — and nothing else.
- *
- * Whole task documents carry `backgroundAgents` and `description` that
- * measured up to 35KB and 8KB on real data; the fleet list keeps
- * eight small fields and drops the rest, so a supervision round was moving
- * hundreds of KB per call for no benefit.
- */
 const orchestratorTaskValidator = v.object({
   _id: v.id("agentTasks"),
   _creationTime: v.number(),
@@ -458,7 +476,6 @@ const orchestratorTaskValidator = v.object({
   title: v.string(),
   status: taskStatusValidator,
   updatedAt: v.number(),
-  /** Main run or chat turn: one sandbox-busy status (`taskIsExecuting`). */
   isExecuting: v.boolean(),
 });
 
@@ -488,11 +505,6 @@ export const getActiveTasksSlim = authQuery({
   },
 });
 
-/**
- * A repo's non-draft quick tasks (outside a project), live or archived. A
- * project task lives only in its project (`listByProject`), even when it
- * targets this repo; it archives with its project.
- */
 async function listQuickTasksByArchive(
   ctx: QueryCtx,
   repoId: Id<"githubRepos">,
@@ -500,18 +512,23 @@ async function listQuickTasksByArchive(
 ): Promise<Array<Doc<"agentTasks">>> {
   const taskArrays = await Promise.all(
     NON_DRAFT_TASK_STATUSES.map((status) =>
-      ctx.db
-        .query("agentTasks")
-        .withIndex("by_repo_status_and_archived", (q) => {
-          const inStatus = q.eq("repoId", repoId).eq("status", status);
-          return archived
-            ? inStatus.gte("archivedAt", 0)
-            : inStatus.eq("archivedAt", undefined);
-        })
-        .collect(),
+      readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("agentTasks")
+          .withIndex("by_repo_project_status_archived_and_updatedAt", (q) => {
+            const inStatus = q
+              .eq("repoId", repoId)
+              .eq("projectId", undefined)
+              .eq("status", status);
+            return archived
+              ? inStatus.gte("archivedAt", 0)
+              : inStatus.eq("archivedAt", undefined);
+          })
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      ),
     ),
   );
-  return taskArrays.flat().filter((task) => task.projectId === undefined);
+  return taskArrays.flat();
 }
 
 /**
@@ -526,6 +543,80 @@ export const getAllTasks = authQuery({
     const tasks = await listQuickTasksByArchive(ctx, args.repoId, false);
     tasks.sort((a, b) => a.createdAt - b.createdAt);
     return enrichTasksWithLastRun(ctx.db, ctx.userId, tasks);
+  },
+});
+
+/** Each task's latest run start, keyed by task id; tasks that never ran are absent. */
+export async function lastRunStarts(
+  ctx: QueryCtx,
+  tasks: readonly Doc<"agentTasks">[],
+): Promise<Map<string, number>> {
+  const summaries = await Promise.all(
+    tasks.map((task) =>
+      ctx.db
+        .query("agentTaskRunSummaries")
+        .withIndex("by_task", (q) => q.eq("taskId", task._id))
+        .order("desc")
+        .first(),
+    ),
+  );
+  const starts = new Map<string, number>();
+  summaries.forEach((summary) => {
+    if (summary?.lastRunStartedAt !== undefined) {
+      starts.set(String(summary.taskId), summary.lastRunStartedAt);
+    }
+  });
+  return starts;
+}
+
+const navFields = agentTaskWithLastRunValidator.fields;
+
+const quickTaskNavRowValidator = v.object({
+  _id: navFields._id,
+  numId: navFields.numId,
+  title: navFields.title,
+  status: navFields.status,
+  priority: navFields.priority,
+  tags: navFields.tags,
+  createdBy: navFields.createdBy,
+  assignedTo: navFields.assignedTo,
+  createdAt: navFields.createdAt,
+  updatedAt: navFields.updatedAt,
+  lastRunStartedAt: navFields.lastRunStartedAt,
+  matchesSearch: v.boolean(),
+});
+
+/**
+ * The repo's live quick tasks as lean rows for the task page's prev/next,
+ * switcher, title and tags: no description and no session enrichment, so the
+ * page does not wait on `getAllTasks`. `matchesSearch` applies the list
+ * search `q` here, as the description stays on the server. `withLastRun`
+ * reads run starts only when the list sorts by last run.
+ */
+export const listQuickTaskNav = authQuery({
+  args: { repoId: v.id("githubRepos"), q: v.string(), withLastRun: v.boolean() },
+  returns: v.array(quickTaskNavRowValidator),
+  handler: async (ctx, args) => {
+    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
+    const tasks = await listQuickTasksByArchive(ctx, args.repoId, false);
+    tasks.sort((a, b) => a.createdAt - b.createdAt);
+    const starts = args.withLastRun
+      ? await lastRunStarts(ctx, tasks)
+      : new Map<string, number>();
+    return tasks.map((task) => ({
+      _id: task._id,
+      numId: task.numId,
+      title: task.title,
+      status: task.status,
+      priority: task.priority,
+      tags: task.tags,
+      createdBy: task.createdBy,
+      assignedTo: task.assignedTo,
+      createdAt: task.createdAt,
+      updatedAt: task.updatedAt,
+      lastRunStartedAt: starts.get(String(task._id)),
+      matchesSearch: quickTaskMatchesSearch(task, args.q),
+    }));
   },
 });
 
@@ -556,8 +647,6 @@ export const getStatusesByIds = authQuery({
     }),
   ),
   handler: async (ctx, args) => {
-    // The Chrome extension polls ids it has seen; ids the caller cannot
-    // access are dropped exactly like deleted tasks.
     const statuses: TaskStatusRow[] = [];
     for (const id of args.ids) {
       const task = await ctx.db.get(id);
@@ -570,11 +659,6 @@ export const getStatusesByIds = authQuery({
 });
 
 
-/**
- * Cap on duplicate candidates handed to findings triage. Jev takes at most 255
- * choice options, and a longer list costs tokens without helping — the most
- * recently touched open tasks are the ones a fresh finding can duplicate.
- */
 const OPEN_TASK_TITLE_LIMIT = 150;
 
 /**

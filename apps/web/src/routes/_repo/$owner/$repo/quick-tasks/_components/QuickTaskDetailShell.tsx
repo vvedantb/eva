@@ -1,9 +1,6 @@
-"use client";
-
 import { type ReactNode } from "react";
-import { useRepo } from "@/lib/contexts/RepoContext";
-import { PageWrapper } from "@/lib/components/PageWrapper";
-import { Spinner } from "@vvedantb/ui";
+import { ChatHeaderRow } from "@/lib/components/ChatPageWrapper";
+import { usePageTitleSync } from "@/lib/contexts/PageTitleContext";
 import { useQuickTaskNeighbors } from "../_utils/useQuickTaskNeighbors";
 import type { TaskDetailTab } from "@/lib/components/tasks/_components/task-detail-constants";
 import type { TaskRouteSandboxTab } from "@/lib/search-params";
@@ -17,6 +14,7 @@ import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
 
 interface QuickTaskDetailShellProps {
   taskId: string;
+  taskNumId: number | undefined;
   detailTab: TaskDetailTab;
   navSurface: "detail" | "sandbox";
   sandboxTab?: TaskRouteSandboxTab;
@@ -26,11 +24,11 @@ interface QuickTaskDetailShellProps {
 /** Shared page chrome for quick task detail and sandbox routes. */
 export function QuickTaskDetailShell({
   taskId,
+  taskNumId,
   navSurface,
   sandboxTab,
   children,
 }: QuickTaskDetailShellProps) {
-  const { repo } = useRepo();
   const {
     tasks,
     selectedTask,
@@ -41,44 +39,32 @@ export function QuickTaskDetailShell({
     handleBack,
   } = useQuickTaskNeighbors({ taskId, navSurface, sandboxTab });
 
-  // Names the browser tab. Here rather than in the page contents: this shell
-  // wraps both the detail and sandbox surfaces, so one call covers both.
   useEntityDocumentTitle(selectedTask?.title);
-
-  if (tasks === undefined) {
-    return (
-      <div className="flex h-full flex-1 items-center justify-center">
-        <Spinner />
-      </div>
-    );
-  }
+  const breadcrumb = (
+    <QuickTaskBreadcrumb
+      onBack={handleBack}
+      taskId={taskId}
+      tasks={tasks ?? []}
+      taskNumId={taskNumId ?? selectedTask?.numId}
+    />
+  );
+  usePageTitleSync(breadcrumb);
 
   return (
     <QuickTaskHeaderActionsSlotProvider>
-      <PageWrapper
-        title={
-          <QuickTaskBreadcrumb
-            onBack={handleBack}
-            taskId={taskId}
-            tasks={tasks}
-            taskNumId={selectedTask?.numId}
-          />
-        }
-        titleAfter={<QuickTaskHeaderTitleSlot />}
-        headerRight={
-          <QuickTaskDetailHeaderActions
-            repoId={repo._id}
-            taskId={taskId}
-            prevTaskId={prevTaskId ?? undefined}
-            nextTaskId={nextTaskId ?? undefined}
-            onNavigatePrev={handleNavigatePrev}
-            onNavigateNext={handleNavigateNext}
-          />
-        }
-        fillHeight
-        childPadding={false}
-      >
-        {/* Detail keeps page gutters; sandbox is flush like sessions/projects. */}
+      <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+        <ChatHeaderRow
+          left={breadcrumb}
+          center={<QuickTaskHeaderTitleSlot />}
+          right={
+            <QuickTaskDetailHeaderActions
+              prevTaskId={prevTaskId ?? undefined}
+              nextTaskId={nextTaskId ?? undefined}
+              onNavigatePrev={handleNavigatePrev}
+              onNavigateNext={handleNavigateNext}
+            />
+          }
+        />
         <div
           className={
             navSurface === "detail"
@@ -96,7 +82,7 @@ export function QuickTaskDetailShell({
             {children}
           </div>
         </div>
-      </PageWrapper>
+      </div>
     </QuickTaskHeaderActionsSlotProvider>
   );
 }

@@ -1,3 +1,5 @@
+import { errorMessage } from "@vvedantb/server";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   MAX_COORDINATOR_RETRIES,
   projectTaskStage,
@@ -18,24 +20,10 @@ import {
   ownedSessionBusy,
   syncOwnedSessionWithTaskStatus,
 } from "../_sessions/ownedSession";
-import { requestCoordinatorWake } from "./coordinatorWake";
+import { batchWakeKey, requestCoordinatorWake } from "./coordinatorWake";
 import { evaChatSettings } from "./projectAccount";
 import { findWorkChat } from "../_sessions/ownerState";
 import { askFiledDuring, findOpenAsk } from "./reports";
-
-/**
- * The project scheduler: it replaces the old one-at-a-time build. It starts
- * every approved `todo` child task that is not halted and has no run
- * pending, in `taskNumber` order, with no cap on how many run at once. Each task runs like a quick
- * task: its own session, sandbox, branch and PR to main. The rules are the
- * shared ones (`@eva/shared/projectStatus`); this module only loads the facts
- * and starts runs.
- *
- * It runs on these events: the coordinator creates or starts tasks, a
- * person runs one, a child task's status changes (`onProjectTasksChanged`),
- * and a child PR merges (the PR webhook). It is
- * idempotent: a second call on the same state starts nothing.
- */
 
 /** A project's child tasks that are not deleted. */
 export async function listProjectTasks(
@@ -43,10 +31,12 @@ export async function listProjectTasks(
   projectId: Id<"projects">,
 ): Promise<Doc<"agentTasks">[]> {
   return filterUnarchived(
-    await db
-      .query("agentTasks")
-      .withIndex("by_project", (q) => q.eq("projectId", projectId))
-      .collect(),
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("agentTasks")
+        .withIndex("by_project", (q) => q.eq("projectId", projectId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
   );
 }
 
@@ -54,7 +44,7 @@ export async function listProjectTasks(
 export interface ProjectFactsContext {
   project: Doc<"projects">;
   now: number;
-  /** When the coordinator last finished a turn while it is idle now; undefined while it is busy or never ran. */
+  coordinatorBusy: boolean;
   coordinatorIdleSince?: number;
 }
 
@@ -72,14 +62,11 @@ export async function loadProjectFactsContext(
   return {
     project,
     now,
+    coordinatorBusy: busy,
     coordinatorIdleSince: busy ? undefined : session?.lastTurnFinishedAt,
   };
 }
 
-/**
- * Who must answer the task's open ask now: the coordinator, until it had a
- * turn after the ask and is idle again without answering; then a person.
- */
 function openAskHolder(
   ask: Pick<Doc<"projectTaskReports">, "createdAt"> | null,
   context: ProjectFactsContext,
@@ -91,15 +78,6 @@ function openAskHolder(
   return passed ? "person" : "coordinator";
 }
 
-/**
- * One child task as the shared rules read it. Only a `todo` task's latest
- * run matters (`lastTaskRunOutcome`): a failed or stopped run puts its task
- * back to `todo`. A task with an open ask is waiting, never halted: its run
- * ended on purpose. A `todo` task whose latest run filed an ask that is now
- * closed was stopped while it waited (`closeTaskReports`): it is halted as
- * stopped, so nothing restarts it.
- */
-/** Whether a task's chat already runs on the account Eva's chat runs on. */
 async function runsOnEvaAccount(
   db: DatabaseReader,
   project: Doc<"projects">,
@@ -123,10 +101,7 @@ export async function projectTaskFacts(
     findOpenAsk(db, task._id),
     hasActiveTaskRun(db, task),
   ]);
-  // `task.run` also covers a run started before runs became chat turns.
   const runPending = task.run !== undefined || active;
-  // The usage limit holds while its reset is ahead and the task would run
-  // on the same account again (it takes Eva's at its next start).
   const usageLimited =
     latest?.usageLimited === true &&
     (latest.limitResetAt === undefined || latest.limitResetAt > now) &&
@@ -171,7 +146,7 @@ export async function startProjectTask(
     return true;
   } catch (error) {
     console.error(
-      `[project-scheduler] task=${task._id} did not start: ${error instanceof Error ? error.message : String(error)}`,
+      `[project-scheduler] task=${task._id} did not start: ${errorMessage(error)}`,
     );
     return false;
   }
@@ -197,18 +172,10 @@ export async function scheduleReadyProjectTasks(
     const task = byId.get(id);
     if (task && (await startProjectTask(ctx, task))) started.push(task._id);
   }
-  // The same events can need the coordinator: a failure, a finished batch.
   await requestEventWakes(ctx, tasks, facts);
   return started;
 }
 
-/**
- * Asks for the coordinator wake-ups the task state calls for (decision 16):
- * a task whose run failed and that the coordinator may still retry (one
- * wake-up for each failed run), and a batch it created whose tasks have all
- * ended: launched, cancelled, or failed after its retry (one for each
- * batch). Idempotent by key, so calling it on every event is safe.
- */
 async function requestEventWakes(
   ctx: MutationCtx,
   tasks: readonly Doc<"agentTasks">[],
@@ -230,14 +197,17 @@ async function requestEventWakes(
     await requestCoordinatorWake(ctx, {
       projectId,
       reason: "failed",
+      taskId: task._id,
       key: `failed:${run.id}`,
       text: `Task ${taskLabel(task)} failed: ${(run.error ?? "no error text").slice(0, 300)}. You may retry it once with retry_task and a note on what to change.`,
     });
   }
-  const batches = await ctx.db
-    .query("projectTaskBatches")
-    .withIndex("by_project", (q) => q.eq("projectId", projectId))
-    .collect();
+  const batches = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("projectTaskBatches")
+      .withIndex("by_project", (q) => q.eq("projectId", projectId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   for (const batch of batches) {
     const batchFacts = batch.taskIds.flatMap((id) => {
       const fact = factsById.get(String(id));
@@ -247,7 +217,7 @@ async function requestEventWakes(
     await requestCoordinatorWake(ctx, {
       projectId,
       reason: "batch_done",
-      key: `batch:${batch._id}`,
+      key: batchWakeKey(batch._id),
       text: `Every task of the batch you created at ${new Date(batch.createdAt).toISOString()} has ended. Update the summary and create the next tasks if the work goes on.`,
     });
   }
@@ -329,7 +299,6 @@ export async function handTasksToCoordinator(
   return handed;
 }
 
-/** A todo task of `projectId`, or an error the coordinator can read. */
 async function coordinatorTodoTask(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -370,8 +339,8 @@ export async function startHandedTask(
  * The coordinator adds a handed task to an open task of the same
  * project (`merge_task_into`): the item is cancelled and remembers the task
  * it went to ("Added to #N"). The coordinator gives the target task the item
- * itself (`send_chat_message`). Refuses a finished, cancelled or merged
- * target, the item itself, and a task of another project.
+ * itself (`send_chat_message`; a launched target reopens on it first).
+ * Refuses a finished or cancelled target, the item itself, and a task of another project.
  */
 export async function mergeHandedTask(
   ctx: MutationCtx,
@@ -390,7 +359,6 @@ export async function mergeHandedTask(
   if (
     into.status === "done" ||
     into.status === "cancelled" ||
-    into.prState === "merged" ||
     into.prState === "closed"
   ) {
     throw new Error(

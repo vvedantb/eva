@@ -30,6 +30,7 @@ import type {
   TableNames,
 } from "./_generated/dataModel";
 import { isEntityArchived } from "./numId";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 import { cancelTaskRunSchedule } from "./_agentTasks/runState";
 
 /** Checks a loaded repo against connector ownership or team membership. */
@@ -187,10 +188,12 @@ export async function listProjectTasksForUser(
   archived = false,
 ): Promise<Array<{ task: Doc<"agentTasks">; canAccess: boolean }>> {
   const tasks = (
-    await db
-      .query("agentTasks")
-      .withIndex("by_project", (q) => q.eq("projectId", projectId))
-      .collect()
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("agentTasks")
+        .withIndex("by_project", (q) => q.eq("projectId", projectId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    )
   ).filter(
     (task) =>
       isEntityArchived(task) === archived && isTaskVisibleTo(task, userId),
@@ -275,8 +278,8 @@ export async function assertMessageParentAccess(
  * The hook every child task status change, run end and child PR merge calls:
  * it schedules the project's next ready tasks (`scheduleReadyTasks`).
  * Scheduled, as this module stays a leaf; idempotent, so a call with nothing
- * new starts nothing. A project's status is derived from its tasks
- * (`projectStatus`), never stored.
+ * new starts nothing. A project's stage comes from its tasks and its Done
+ * mark (`projectStage`).
  */
 export async function onProjectTasksChanged(
   ctx: MutationCtx,
@@ -293,7 +296,7 @@ export async function onProjectTasksChanged(
  */
 export function assertProjectNotArchived(project: { archivedAt?: number }): void {
   if (isEntityArchived(project)) {
-    throw new ConvexError(archiveCopy("project").unarchiveFirst);
+    throw new ConvexError(archiveCopy("project").readOnly);
   }
 }
 
@@ -306,7 +309,7 @@ export async function assertTaskNotArchived(
   task: Pick<Doc<"agentTasks">, "archivedAt" | "projectId">,
 ): Promise<void> {
   if (isEntityArchived(task)) {
-    throw new ConvexError(archiveCopy("task").unarchiveFirst);
+    throw new ConvexError(archiveCopy("task").readOnly);
   }
   const project = task.projectId ? await db.get(task.projectId) : null;
   if (project) assertProjectNotArchived(project);
@@ -358,7 +361,6 @@ const getUserIdFromIdentityRef = makeFunctionReference<
   Id<"users"> | null
 >("auth:getUserIdFromIdentity");
 
-/** Resolves the authenticated user's ID from within an action context by running a query. */
 async function resolveActionUserId(ctx: ActionCtx): Promise<Id<"users">> {
   const userId = await ctx.runQuery(getUserIdFromIdentityRef);
   if (!userId) {

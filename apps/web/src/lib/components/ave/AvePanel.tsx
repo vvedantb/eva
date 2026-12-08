@@ -1,11 +1,9 @@
-"use client";
-
 import { lazy } from "react";
 import { Link } from "@tanstack/react-router";
 import { m } from "motion/react";
 import { IconArrowsDiagonal, IconMinus } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Tooltip,
   TooltipContent,
   TooltipTrigger,

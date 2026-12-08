@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, type MouseEventHandler } from "react";
 import { api, type Id } from "@eva/backend";
 import {
@@ -39,11 +37,6 @@ interface PublishRecoveryBannerProps {
   isSandboxActive: boolean;
 }
 
-/**
- * Compact per-repo recovery action for a multi-repo session's linked clones.
- * Divergence is only detected for the session branch as a whole, so a linked
- * repo is offered on the same refusal, gated on it having a published PR.
- */
 function LinkedRepoRecoveryRow({
   label,
   requested,
@@ -56,7 +49,7 @@ function LinkedRepoRecoveryRow({
   onRequest: MouseEventHandler<HTMLButtonElement>;
 }) {
   return (
-    <div className="mb-2 flex flex-wrap items-center gap-2 rounded-surface bg-muted/30 px-3 py-1.5">
+    <div className="mb-2 flex flex-wrap items-center gap-2 rounded-surface bg-surface-secondary/30 px-3 py-1.5">
       <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
         {linkedRepoRecoveryText(label, requested)}
       </span>
@@ -102,8 +95,6 @@ export function PublishRecoveryBanner({
   const { request: requestConfirm } = useRequestConfirm();
 
   const newest = messages.length > 0 ? messages[messages.length - 1] : null;
-  // Not an early return: the banner animates out, so it has to stay mounted
-  // inside AnimatePresence for one more frame after the refusal is superseded.
   const visible = needsPublishRecovery(newest);
   const newestId = newest?._id;
   const isRequested = (target: ForcePushTarget) =>
@@ -116,9 +107,6 @@ export function PublishRecoveryBanner({
     setConfirmTarget(null);
     if (newestId === undefined) return;
     const key = forcePushOfferKey(newestId, target);
-    // Marked requested before the mutation settles: the button unmounts at
-    // once, so an alt-click double-click cannot send a second force-push.
-    // A failure takes the mark back so the user can retry.
     if (requestedOffers.includes(key)) return;
     setRequestedOffers((keys) => [...keys, key]);
     void catchMutationError(
@@ -135,7 +123,6 @@ export function PublishRecoveryBanner({
     );
   };
 
-  /** Alt-click skips the dialog, as everywhere else confirmation is offered. */
   const requestForcePush = (
     target: ForcePushTarget,
     event: { altKey?: boolean },
@@ -157,7 +144,7 @@ export function PublishRecoveryBanner({
             exit={{ opacity: 0, y: 8 }}
             transition={tokenTransition.fast}
           >
-            <div className="mb-2 flex flex-wrap items-center gap-2 rounded-surface border border-border bg-muted/30 px-3 py-2.5">
+            <div className="mb-2 flex flex-wrap items-center gap-2 rounded-surface border border-border bg-surface-secondary/30 px-3 py-2.5">
               <Badge
                 variant="destructive"
                 className="shrink-0 rounded-md px-1.5 py-0 text-3xs font-semibold tracking-wide uppercase"

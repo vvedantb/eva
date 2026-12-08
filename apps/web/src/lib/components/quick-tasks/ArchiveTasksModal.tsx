@@ -1,5 +1,3 @@
-"use client";
-
 import type { Id } from "@eva/backend";
 import { archiveCopy } from "@eva/shared";
 import { useState } from "react";
@@ -59,7 +57,7 @@ export function ArchiveTasksModal({
           </Button>
           <Button onClick={handleArchive} disabled={isLoading}>
             {isLoading && <Spinner size="sm" />}
-            Archive
+            {archiveCopy("task", count).label}
           </Button>
         </DialogFooter>
       </DialogContent>

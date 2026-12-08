@@ -87,6 +87,18 @@ export function pullRequestRepoLabel(
     : undefined;
 }
 
+/** The PR menu item that turns the agent's watch on or off. */
+export function prWatchActionLabel(watching: boolean): string {
+  return watching ? "Stop watching" : "Watch for updates";
+}
+
+/** The toast when turning the watch on (`watching`) or off fails. */
+export function prWatchErrorMessage(watching: boolean): string {
+  return watching
+    ? "Could not watch this pull request"
+    : "Could not stop watching this pull request";
+}
+
 /** The menu entry that holds a chat's PRs when it has more than one. */
 export function pullRequestsMenuLabel(count: number): string {
   return `Pull requests (${count})`;

@@ -1,5 +1,4 @@
-"use client";
-
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocalStorage } from "usehooks-ts";
 import {
@@ -25,7 +24,6 @@ import {
   type SharedTerminalPane,
 } from "./useSandboxPanes";
 import { SandboxTerminalPanel } from "./SandboxTerminalPanel";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 /**
  * Imperative surface for the bottom terminal panel, shared by the Mod+J
@@ -33,15 +31,12 @@ import { useSimpleView } from "@/lib/hooks/useSimpleView";
  */
 export interface TerminalPanelApi {
   expanded: boolean;
-  /** Expands (creating the first terminal when none exist) or collapses. */
   toggle: () => void;
-  /** Creates a terminal pane and reveals the panel. */
   newTerminal: () => void;
   newTerminalDisabled: boolean;
 }
 
 interface SandboxWorkspaceProps {
-  /** Keys the panes, preview and PTYs (a quick task's is its session). */
   owner: SandboxOwner;
   storageScope: string;
   sandboxId: string | undefined;
@@ -68,7 +63,7 @@ export function SandboxWorkspace({
   hotkeyEnabled = true,
   children,
 }: SandboxWorkspaceProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const panes = useSandboxPanes({
     owner,
     storageScope,
@@ -95,14 +90,6 @@ export function SandboxWorkspace({
   const setPanelExpanded = (next: boolean) => {
     setExpanded(next);
   };
-
-  // Imperative resize/collapse runs after the state commit rather than inside
-  // setPanelExpanded: its closure flows through the children() render call
-  // (terminalPanel), and a ref read reachable from render bails the whole file
-  // out of React Compiler memoization. The collapsedRef guard skips the sync
-  // when the change originated from a drag (handleResize already saw it), so
-  // no resize fires mid-drag. This also covers `expanded` flips from other
-  // tabs via the shared localStorage key.
   useEffect(() => {
     if (collapsedRef.current === !expanded) return;
     collapsedRef.current = !expanded;
@@ -114,9 +101,6 @@ export function SandboxWorkspace({
   }, [expanded, savedBottomSize, bottomPanelRef]);
 
   const handleResize = (size: PanelSize) => {
-    // A hidden panel reports NaN, not a collapse — see `isMeasuredPanelSize`.
-    // Reading it as expanded flipped the stored open flag on every session
-    // switch, leaving the Mod+J toggle a click behind the real panel.
     if (!isMeasuredPanelSize(size)) return;
     const collapsed = size.asPercentage === 0;
     if (collapsedRef.current === collapsed) return;
@@ -149,7 +133,7 @@ export function SandboxWorkspace({
       event.preventDefault();
       terminalPanel.toggle();
     },
-    { enabled: hotkeyEnabled && !simpleView },
+    { enabled: hotkeyEnabled && !simpleSandboxTabs },
   );
 
   const bottomDefaultSize = initialExpanded ? initialBottomSize : "0%";
@@ -157,7 +141,7 @@ export function SandboxWorkspace({
     ? complementaryPercentage(initialBottomSize, DEFAULT_TOP_SIZE)
     : "100%";
 
-  if (simpleView) {
+  if (simpleSandboxTabs) {
     return <>{children(panes, owner, terminalPanel)}</>;
   }
 

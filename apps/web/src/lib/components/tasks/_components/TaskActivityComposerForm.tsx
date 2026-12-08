@@ -1,5 +1,3 @@
-"use client";
-
 import { taskTypingRoom } from "@eva/shared/typingPresence";
 import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
@@ -15,7 +13,7 @@ import { CommentSendButton } from "./CommentSendButton";
 import { useDraftAutosave } from "@/lib/hooks/useDraftAutosave";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useTypingPresence } from "@/lib/hooks/useTypingPresence";
-import { TypingIndicator } from "@/lib/components/chat/TypingIndicator";
+import { TypingBubble } from "@/lib/components/chat/TypingIndicator";
 
 export interface TaskActivityComposerFormProps {
   taskId: Id<"agentTasks">;
@@ -25,13 +23,10 @@ export interface TaskActivityComposerFormProps {
 const COMMENT_EDITOR_CLASS =
   "min-h-14 max-h-44 rounded-none border-0 bg-transparent px-3.5 py-3 shadow-none focus-visible:ring-0 transition-[background-color]";
 
-// Inner form — mounts only once the draft has resolved. Seeds text and maps
-// from the draft initializer so there is no hydration useEffect.
 export function TaskActivityComposerForm({
   taskId,
   initialContent,
 }: TaskActivityComposerFormProps) {
-  // Seed text + maps from draft once, via useState initializer.
   const [
     {
       displayText: initialText,
@@ -80,20 +75,17 @@ export function TaskActivityComposerForm({
       await createComment({ taskId, content });
     } catch (err) {
       console.error("Failed to add comment:", err);
-      toast.error("Could not post the comment. Try again.");
+      toast.error("Could not post the comment.");
     }
     setIsSubmitting(false);
   };
 
   return (
     <div className="relative space-y-3">
-      <TypingIndicator
-        users={typingUsers}
-        className="absolute bottom-full left-0 mb-1"
+      <TypingBubble
+        typers={typingUsers}
+        className="pointer-events-none absolute bottom-full left-0 mb-1"
       />
-      {/* Focus is a single hairline, not a halo: the ring stays at width 1 and
-          the border darkens, so the active box weighs the same as the resting
-          one. A 2px ring read as a heavy blue slab around the card. */}
       <div className="overflow-hidden rounded-surface border border-input bg-card transition-[border-color,box-shadow] hover:border-ring/25 focus-within:border-ring/45 focus-within:ring-1 focus-within:ring-ring/20">
         <CommentMentionInput
           ref={mentionRef}

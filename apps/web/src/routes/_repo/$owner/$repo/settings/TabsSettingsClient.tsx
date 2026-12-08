@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -15,7 +13,8 @@ import {
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
 import {
-  RESERVED_APP_TAB_SLUGS,
+  appTabNameError,
+  parseAppTabPort,
   slugifyAppTabName,
 } from "@eva/shared/appTabSlug";
 import { TablerIconByName } from "@/lib/components/TablerIconByName";
@@ -30,23 +29,6 @@ function TabIconPreview({ icon }: { icon: string }) {
       className="h-4 w-4 shrink-0 text-muted-foreground"
     />
   );
-}
-
-function nameError(
-  name: string,
-  takenSlugs: ReadonlySet<string>,
-): string | null {
-  const trimmed = name.trim();
-  if (!trimmed) return null;
-  const slug = slugifyAppTabName(trimmed);
-  if (!slug) return "Name must contain letters or numbers";
-  if (RESERVED_APP_TAB_SLUGS.has(slug)) {
-    return `"${trimmed}" is reserved for a built-in tab`;
-  }
-  if (takenSlugs.has(slug)) {
-    return "A tab with this name already exists";
-  }
-  return null;
 }
 
 export function TabsSettingsClient() {
@@ -67,19 +49,17 @@ export function TabsSettingsClient() {
     return set;
   })();
 
-  const parsedPort = parseInt(port.trim(), 10);
-  const portValid =
-    !Number.isNaN(parsedPort) && parsedPort > 0 && parsedPort <= 65535;
-  const validationError = nameError(name, takenSlugs);
+  const parsedPort = parseAppTabPort(port);
+  const validationError = appTabNameError(name, takenSlugs);
   const slug = slugifyAppTabName(name);
   const canAdd =
     name.trim() !== "" &&
     icon.trim() !== "" &&
-    portValid &&
+    parsedPort !== null &&
     validationError === null;
 
   async function handleAdd() {
-    if (!canAdd) return;
+    if (!canAdd || parsedPort === null) return;
     setSubmitError(null);
     try {
       await create({

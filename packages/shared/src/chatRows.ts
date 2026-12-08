@@ -1,8 +1,4 @@
-import type { PrState } from "./prState";
 import { isSandboxPausedAlert } from "./sandboxStopReason";
-
-// Which transcript rows a chat draws, and the session's read-only banner: one
-// rule for the web `ChatBody` and the phone chat.
 
 const SANDBOX_LIFECYCLE_ALERTS = new Set(["Sandbox started", "Sandbox stopped", "Sandbox reconnected"]);
 
@@ -11,9 +7,22 @@ export function isSandboxLifecycleAlert(message: { isSystemAlert?: boolean; cont
   return (
     message.isSystemAlert === true &&
     (SANDBOX_LIFECYCLE_ALERTS.has(message.content) ||
-      // "Sandbox paused after N min idle" carries a number, so it cannot sit in the exact-match set.
       isSandboxPausedAlert(message.content))
   );
+}
+
+/**
+ * A real user or assistant message, as an agent reads a chat: not a system
+ * alert (sandbox start, pause, reconnect, startup warning, error banner).
+ */
+export function isAgentTranscriptMessage(message: { isSystemAlert?: boolean }): boolean {
+  return message.isSystemAlert !== true;
+}
+
+/** The last `count` real messages (`isAgentTranscriptMessage`), oldest first. */
+export function agentTranscriptTail<M extends { isSystemAlert?: boolean }>(messages: readonly M[], count: number): M[] {
+  if (count <= 0) return [];
+  return messages.filter(isAgentTranscriptMessage).slice(-count);
 }
 
 /**
@@ -69,16 +78,4 @@ export function splitStepsAtQuestions<S extends QuestionStepLike>(steps: S[]): Q
   }
   chunks.push({ steps: run, question: null });
   return chunks;
-}
-
-/**
- * Banner copy for an archived session. A merged or closed PR names the reason
- * the session locked (reopening it on GitHub unlocks again); a live session
- * has none.
- */
-export function getSessionReadOnlyMessage(args: { isArchived: boolean; prState: PrState | undefined }): string | undefined {
-  if (!args.isArchived) return undefined;
-  if (args.prState === "merged") return "This PR has been merged, so this session is now read-only.";
-  if (args.prState === "closed") return "This PR has been closed, so this session is now read-only.";
-  return "This session is archived and read-only";
 }

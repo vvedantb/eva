@@ -1,5 +1,4 @@
-"use client";
-
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "convex/react";
 import { IconBrain } from "@tabler/icons-react";
@@ -30,7 +29,6 @@ import {
 import { formatDuration } from "@eva/shared/duration";
 import { splitStepsAtQuestions, type QuestionSplitChunk } from "@eva/shared";
 import { AssistantQuestionRecord } from "@/lib/components/chat/_components/AssistantQuestionCards";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { useActivityLayout } from "@/lib/hooks/useActivityLayout";
 import { SandboxStartupIndicator } from "@/lib/components/sandbox/SandboxStartupIndicator";
 import { SandboxStartupSteps } from "@/lib/components/sandbox/SandboxStartupSteps";
@@ -41,12 +39,6 @@ import {
   visibleActivityKey,
 } from "@/lib/components/streamingActivityHeartbeat";
 
-/**
- * How long an empty-but-live activity payload is treated as ordinary startup
- * lag before the placeholder admits it is receiving nothing. Every turn opens
- * with a few empty writes, so a shorter grace period would cry wolf on healthy
- * runs; past a minute the silence is the story.
- */
 const SILENT_STREAM_NOTICE_AFTER_SECONDS = 60;
 
 function SimpleViewWorkingStatus({ startedAt }: { startedAt?: number }) {
@@ -117,10 +109,6 @@ function useSilentStreamNotice(
   return silent;
 }
 
-/**
- * Clock of last *visible* work. Reasoning-token updates leave this alone so
- * a long think still heartbeats instead of looking like a hang.
- */
 function useLastVisibleOutputAt(
   activity: string | undefined,
   isStreaming: boolean,
@@ -171,14 +159,9 @@ export function StreamingActivityDisplay({
   thinkingLabel?: string;
   startedAt?: number;
   onOpenFile?: (path: string) => void;
-  /**
-   * The stream is a sandbox startup run. Set it where the caller already knows
-   * (the session chat reads the startup stream directly); elsewhere the steps
-   * themselves give it away.
-   */
   isSandboxStartup?: boolean;
 }) {
-  const simpleView = useSimpleView();
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
   const layout = useActivityLayout();
   const lastOutputAt = useLastVisibleOutputAt(activity, isStreaming, startedAt);
   const streamIsSilent = useSilentStreamNotice(
@@ -189,7 +172,7 @@ export function StreamingActivityDisplay({
   const startingSandbox =
     isSandboxStartup || isSandboxStartupActivity(activity);
 
-  if (simpleView) {
+  if (simpleChatActivity) {
     if (!isStreaming) return null;
     if (startingSandbox) return <SandboxStartupIndicator />;
     return (
@@ -245,10 +228,6 @@ interface ActivityTimelineProps {
   layout: ActivityLayout;
 }
 
-/**
- * The step timeline with each answered question placed where the agent asked
- * it, between the steps before and after, not under the whole trace.
- */
 function ActivityTimeline(props: ActivityTimelineProps) {
   const chunks = splitStepsAtQuestions(props.steps);
   if (chunks.length === 1) return <ActivityTasks {...props} />;
@@ -277,7 +256,6 @@ function QuestionChunks({
   chunks: QuestionSplitChunk<ActivityStep>[];
 }) {
   return chunks.map((chunk, index) => {
-    // Only the last run is still live; earlier runs ended at their question.
     const isLast = index === chunks.length - 1;
     return (
       <div key={chunk.question?.toolUseId ?? index}>
@@ -299,11 +277,6 @@ function QuestionChunks({
   });
 }
 
-/**
- * The settled "Worked for" fold, as `ActivityTasks` draws it, with the
- * questions inside at their place. While closed the questions show under the
- * one-line header, so the answers stay visible without opening the trace.
- */
 function FoldedQuestionTimeline({
   duration,
   onRequestFullDetail,
@@ -365,16 +338,6 @@ export function sandboxStartupTail(
   ) : null;
 }
 
-/**
- * The untrimmed activity payload for a transcript message, fetched only once a
- * reader opens a fold that could show the stripped step detail.
- *
- * `messages.listByParent` ships steps without their `output`/`edits`/
- * `contentPreview` — roughly half the activity bytes on a heavy session, none
- * of it on screen until a disclosure opens. Deliberately the uncached
- * `useQuery`: the subscription should die with the chat rather than keep the
- * bytes this whole change exists to avoid.
- */
 function useFullActivityLog(messageId: string | undefined) {
   const [requested, setRequested] = useState(false);
   const fullLog = useQuery(
@@ -397,11 +360,6 @@ export function ActivityLogDisplay({
   onOpenFile,
 }: {
   activityLog: string;
-  /**
-   * Transcript messages only. Enables on-demand loading of the step detail
-   * `messages.listByParent` trimmed; surfaces with an inline log (project and
-   * doc interviews) leave it unset and render what they were given.
-   */
   messageId?: string;
   name?: string;
   icon?: ReactNode;
@@ -409,13 +367,13 @@ export function ActivityLogDisplay({
   finishedAt?: number;
   onOpenFile?: (path: string) => void;
 }) {
-  const simpleView = useSimpleView();
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
   const layout = useActivityLayout();
   const { fullLog, request } = useFullActivityLog(messageId);
   const duration =
     startedAt && finishedAt ? formatDuration(startedAt, finishedAt) : undefined;
 
-  if (simpleView) {
+  if (simpleChatActivity) {
     return null;
   }
 
@@ -435,10 +393,6 @@ export function ActivityLogDisplay({
     );
   }
 
-  // No parseable steps: a text-only reply (no tools) has an empty activity log
-  // ("[]"). Render nothing rather than a "View logs" accordion wrapping a bare
-  // "[]". The raw fallback below is only for a genuinely non-empty, unparseable
-  // log (kept for debugging odd payloads).
   const trimmedLog = activityLog.trim();
   if (trimmedLog === "" || trimmedLog === "[]") {
     return null;

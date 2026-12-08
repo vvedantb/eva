@@ -1,11 +1,13 @@
-"use client";
-
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import { AppTag } from "@/lib/components/AppLogo";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import type { Id } from "@eva/backend";
 import type { MouseEvent } from "react";
 import { UserInitials } from "@eva/shared/user-initials";
+import { compactRelativeTime } from "@eva/shared/dates";
 import { IconDots } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   AvatarStack,
   ContextMenu,
   ContextMenuTrigger,
@@ -19,9 +21,9 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  MarqueeOnHover,
   UnreadDot,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import {
@@ -35,12 +37,9 @@ import {
   showsSandboxStatusDot,
   type SandboxStatus,
 } from "@/lib/components/sandbox/sandboxStatusStyles";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { AwaitingAnswerMark } from "@/lib/components/ui/AwaitingAnswerMark";
 import { NeedsYouMark } from "@/lib/components/ui/NeedsYouMark";
 import { EntityNumLabel } from "@/lib/components/ui/EntityNumLabel";
-import { ProjectProgressBar } from "./ProjectProgressBar";
-import { ProjectStageCounts } from "./ProjectStageCounts";
 import { CARD_KEBAB_CLASS } from "@/lib/components/ui/cardKebab";
 
 interface ProjectCardProps {
@@ -55,31 +54,25 @@ interface ProjectCardProps {
   accentColor: string;
   members?: Array<Id<"users">>;
   projectLead?: Id<"users">;
-  /** Derived from the child tasks (`useProjectListStatuses`). */
   status?: ProjectListStatus;
   sandboxStatus?: SandboxStatus;
-  /** Finished project chat reply the user has not seen (`api.projects.list`). */
   hasUnread?: boolean;
-  /** The project chat waits on a blocking question; the "?" mark replaces the status dot. */
   isAwaitingAnswer?: boolean;
   isActive?: boolean;
   isSelecting?: boolean;
   isSelected?: boolean;
-  /** `shiftKey` asks the owner for a range selection from its anchor. */
   onToggleSelect?: (event: { shiftKey: boolean }) => void;
-  /** Public (slash) path; rendered via router Link so rewrites own the href. */
   href?: string;
-  /**
-   * Plain-click handler. Call `event.preventDefault()` to cancel Link
-   * navigation (e.g. while a dialog is open).
-   */
   onClick?: (event: MouseEvent<HTMLElement>) => void;
-  /** In the Archived list: the menu offers Unarchive. */
   archived?: boolean;
+  completed?: boolean;
   onArchive: () => void;
+  repoId: Id<"githubRepos">;
+  app?: RepoWithLogo;
 }
 
 export function ProjectCard({
+  app,
   projectId,
   userId,
   title,
@@ -87,6 +80,7 @@ export function ProjectCard({
   rawInput,
   branchName,
   numId,
+  createdAt,
   accentColor,
   members,
   projectLead,
@@ -101,10 +95,13 @@ export function ProjectCard({
   href,
   onClick,
   archived,
+  completed,
   onArchive,
+  repoId,
 }: ProjectCardProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const { menuProps, dialogs, isEditOpen } = useProjectMenu({
+    repoId,
     projectId,
     title,
     description,
@@ -113,6 +110,7 @@ export function ProjectCard({
     showOpenInNewTab: true,
     branchName,
     archived,
+    completed,
     onArchive,
   });
   const memberIds = [
@@ -147,8 +145,6 @@ export function ProjectCard({
                 event.preventDefault();
                 return;
               }
-              // While selecting, the whole card is a selection target — the
-              // stretched link would otherwise navigate away mid-selection.
               if (isSelecting) {
                 event.preventDefault();
                 onToggleSelect?.({ shiftKey: event.shiftKey });
@@ -165,10 +161,6 @@ export function ProjectCard({
         {isSelecting ? (
           <Checkbox
             checked={isSelected}
-            // One handler, not `onClick` + `onCheckedChange`: Radix composes
-            // its own toggle after ours and skips it once the event is
-            // default-prevented, so this reads the shift modifier without
-            // toggling twice.
             onClick={(event) => {
               event.stopPropagation();
               event.preventDefault();
@@ -178,6 +170,11 @@ export function ProjectCard({
           />
         ) : null}
         <div className="min-w-0 flex-1">
+          {app ? (
+            <div className="mb-1">
+              <AppTag repo={app} />
+            </div>
+          ) : null}
           <div className="flex min-w-0 items-baseline gap-1.5">
             <EntityNumLabel numId={numId} />
             <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 tracking-[-0.01em] text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
@@ -216,7 +213,7 @@ export function ProjectCard({
             <TooltipContent>{needsYouLabel}</TooltipContent>
           </Tooltip>
         ) : sandboxStatus &&
-          showsSandboxStatusDot(sandboxStatus, simpleView) ? (
+          showsSandboxStatusDot(sandboxStatus, simpleSandboxControls) ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <span
@@ -231,14 +228,11 @@ export function ProjectCard({
             </TooltipContent>
           </Tooltip>
         ) : null}
-        {/* `mt-[7px]` centres the 6px dot on the 20px title line. */}
         <UnreadDot show={hasUnread} className="mt-[7px]" />
       </div>
 
       <div className="mt-0.5 pt-0.5">
-        <ProjectProgressBar status={status} className="h-1 bg-secondary/80" />
-        <ProjectStageCounts status={status} className="mt-1.5" />
-        <div className="mt-2 flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <AvatarStack size={18} className="-space-x-0.5">
               {shownAvatarIds.map((id) => (
@@ -251,9 +245,10 @@ export function ProjectCard({
               </span>
             ) : null}
           </div>
-          {/* Touch has no right-click, so below `sm` the same items get a
-              visible kebab. `LIST_ROW_CONTROL_CLASS` lifts it above the row's
-              stretched link overlay, which is at z-1. */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="shrink-0 text-2xs tabular-nums text-muted-foreground/70">
+              {compactRelativeTime(createdAt)}
+            </span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -261,7 +256,6 @@ export function ProjectCard({
                 aria-label="Project actions"
                 onClick={(e) => e.stopPropagation()}
                 className={cn(
-                  "ml-auto max-sm:shrink-0",
                   CARD_KEBAB_CLASS,
                   LIST_ROW_CONTROL_CLASS,
                 )}
@@ -276,6 +270,7 @@ export function ProjectCard({
               <ProjectCardMenuItems variant="dropdown" {...menuProps} />
             </DropdownMenuContent>
           </DropdownMenu>
+          </div>
         </div>
       </div>
 

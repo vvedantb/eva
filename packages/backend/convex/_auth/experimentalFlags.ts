@@ -5,7 +5,6 @@ import type {
   resolvedExperimentalFlagsValidator,
 } from "../_validators/shapes";
 
-// Derived from the validators so a new flag is declared once, in shapes.ts.
 export type ExperimentalFlagKey = Infer<typeof experimentalFlagKeyValidator>;
 
 export type ResolvedExperimentalFlags = Infer<
@@ -23,21 +22,28 @@ export function resolveExperimentalFlags(
     voiceDictation: flags?.voiceDictation ?? false,
     composerAutocomplete: flags?.composerAutocomplete ?? false,
     composerPredictions: flags?.composerPredictions ?? false,
-    simpleView: flags?.simpleView ?? false,
+    simpleViewSandboxControls: flags?.simpleViewSandboxControls ?? false,
+    simpleViewSandboxTabs: flags?.simpleViewSandboxTabs ?? false,
+    simpleViewModelPicker: flags?.simpleViewModelPicker ?? false,
+    simpleViewUsageDetails: flags?.simpleViewUsageDetails ?? false,
+    simpleViewGitDetails: flags?.simpleViewGitDetails ?? false,
+    simpleViewChatActivity: flags?.simpleViewChatActivity ?? false,
+    simpleViewBackgroundChips: flags?.simpleViewBackgroundChips ?? false,
+    simpleViewNavigation: flags?.simpleViewNavigation ?? false,
     replyChime: flags?.replyChime ?? false,
     notificationBell: flags?.notificationBell ?? false,
     disablePageMotion: flags?.disablePageMotion ?? false,
     viewVercelDeployment: flags?.viewVercelDeployment ?? false,
-    disableAutoArchive: flags?.disableAutoArchive ?? false,
     askTeammates: flags?.askTeammates ?? false,
     claudeStyleActivity: flags?.claudeStyleActivity ?? false,
     openPrsOnGithub: flags?.openPrsOnGithub ?? false,
     scopeCheck: flags?.scopeCheck ?? false,
     manualSideBranchPublish: flags?.manualSideBranchPublish ?? false,
-    prWatch: flags?.prWatch ?? false,
     draftReadiness: flags?.draftReadiness ?? false,
     skillSuggestions: flags?.skillSuggestions ?? false,
     workspaceTabs: flags?.workspaceTabs ?? false,
     viewPrsChip: flags?.viewPrsChip ?? false,
+    popOutPreview: flags?.popOutPreview ?? false,
+    hideChatJumpRail: flags?.hideChatJumpRail ?? false,
   };
 }

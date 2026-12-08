@@ -48,7 +48,7 @@
     "@tiptap/pm": "^3.20.1",
     "@tiptap/starter-kit": "^3.20.1",
     "@vercel/sandbox": "^3.8.0",
-    "@vvedantb/server": "0.17.0",
+    "@vvedantb/server": "0.23.0",
     "ai": "^7.0.159",
     "convex": "^1.40.0",
     "convex-helpers": "0.1.114",
@@ -69,6 +69,7 @@
     "convex-test": "^0.0.41",
     "cross-env": "^7.0.3",
     "esbuild": "^0.25.0",
+    "fast-check": "^4.11.0",
     "html2canvas": "^1.4.1",
     "typescript": "7.0.1-rc"
   }

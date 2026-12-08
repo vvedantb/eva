@@ -1,12 +1,9 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { CenteredSpinner } from "@vvedantb/ui";
+import { cn, CenteredSpinner } from "@vvedantb/ui";
 import { mutationError } from "@/lib/utils/mutationToast";
 import {
   SessionSourceDetail,
@@ -26,7 +23,6 @@ export function SourceDocumentEditor({
 }: {
   doc: { _id: Id<"docs">; title: string };
   onBack: () => void;
-  /** Above the body: a project summary's live task counts. */
   header?: ReactNode;
 }) {
   return (
@@ -41,7 +37,6 @@ export function SourceDocumentEditor({
   );
 }
 
-/** Uncontrolled so typing never fights the live query; saves on blur. */
 function DocTitleInput({ id, title }: { id: Id<"docs">; title: string }) {
   const updateDoc = useMutation(api.docs.update);
 
@@ -59,7 +54,7 @@ function DocTitleInput({ id, title }: { id: Id<"docs">; title: string }) {
       aria-label="Document title"
       className={cn(
         sessionSourceDetailTitleClass,
-        "rounded-md bg-transparent outline-hidden hover:bg-muted focus:bg-muted",
+        "rounded-md bg-transparent outline-hidden hover:bg-surface-secondary focus:bg-surface-secondary",
       )}
       onBlur={(event) => save(event.target.value)}
       onKeyDown={(event) => {

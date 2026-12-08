@@ -1,17 +1,16 @@
-﻿"use client";
-
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
   LoadingState,
   RelativeDateTime,
-  MarqueeOnHover,
   UnreadDot,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import {
   IconGitFork,
   IconGitPullRequest,
@@ -32,63 +31,41 @@ import {
 import { AwaitingAnswerMark } from "@/lib/components/ui/AwaitingAnswerMark";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import type { RepoPathParts } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
-import { RepoAppMark, type RepoAppMarkRepo } from "@/lib/components/RepoLogo";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
+import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
+import { AppLogo } from "@/lib/components/AppLogo";
 import {
   SESSIONS_LEADING_SLOT,
   SESSIONS_ROW_X,
   SESSIONS_TEXT_INDENT,
 } from "@/lib/components/sidebar/_utils/sessionsSidebarLayout";
 
-/** Identity of a session's actual primary repo, for a row linked in from it. */
 type SessionLinkedFrom = RepoPathParts;
-
 
 interface SidebarSessionItemProps {
   href: string;
   title: string;
-  /** "Regenerate title" is running — a muted hint sits beside the title. */
   isRegeneratingTitle?: boolean;
   sessionId: Id<"sessions">;
   userId: Id<"users">;
   createdAt: number;
   updatedAt?: number;
   status: SandboxStatus;
-  /** Reason the last wake attempt failed — turns the dot red on a closed row. */
   sandboxError?: string;
-  /** When true, Drive grid replaces the sandbox status dot (agent turn in flight). */
   isExecuting?: boolean;
-  /** The open turn waits on a blocking question; the "?" mark replaces the grid. */
   isAwaitingAnswer?: boolean;
-  /** A finished reply the user has not seen; the trailing dot. A turn in flight hides it. */
   hasUnread?: boolean;
-  /** The user has an unsent message in this session; a pencil in the unread slot. */
   hasDraft?: boolean;
   isSelected: boolean;
   onNavigate?: () => void;
   prUrl?: string;
   prState?: PrState;
-  /** Branch chosen at session creation, shown in the hover card. */
   baseBranch?: string;
-  /** Multi-repo session: how many repos are cloned alongside the primary. */
   linkedRepoCount?: number;
-  /**
-   * Set when this row is shown here only because the session links this repo
-   * in — its actual primary repo (and href) is `linkedFrom`, not the repo
-   * whose sidebar this row lives in.
-   */
   linkedFrom?: SessionLinkedFrom;
-  /** Set on sessions made by "Fork session"; shows the fork glyph. */
   forkedFromSessionId?: Id<"sessions">;
-  /**
-   * The session's own app on rows in a cross-repo linked group: its mark sits
-   * left of the title, and the hover card names it.
-   */
-  app?: RepoAppMarkRepo;
+  app?: RepoWithLogo;
 }
 
-/** Fork glyph on rows made by "Fork session"; the hover card names the source. */
 function ForkedGlyph({ show }: { show: boolean }) {
   if (!show) return null;
   return (
@@ -100,7 +77,6 @@ function ForkedGlyph({ show }: { show: boolean }) {
   );
 }
 
-/** Multi-repo session: `+N` badge for how many repos clone alongside it. */
 function LinkedRepoCountBadge({ count }: { count?: number }) {
   if (!count) return null;
   return (
@@ -113,7 +89,6 @@ function LinkedRepoCountBadge({ count }: { count?: number }) {
   );
 }
 
-/** Muted hint on a row linked in from another repo's session. */
 function LinkedFromHint({ linkedFrom }: { linkedFrom?: SessionLinkedFrom }) {
   if (!linkedFrom) return null;
   return (
@@ -130,8 +105,8 @@ function SessionPrIcon({
   prUrl?: string;
   prState?: PrState;
 }) {
-  const simpleView = useSimpleView();
-  if (simpleView || !prUrl) return null;
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  if (hideGitDetails || !prUrl) return null;
   return (
     <IconGitPullRequest
       size={12}
@@ -141,13 +116,8 @@ function SessionPrIcon({
   );
 }
 
-/**
- * Leading mark: the "?" mark while the turn waits on the user's answer, the
- * Drive pixel grid while it runs (both replace sandbox status — an open turn
- * already implies an active sandbox). Otherwise the sandbox status color dot
- * (simple view: error only).
- */
-function SessionStatusLeading({
+/** A sidebar row's leading slot: question mark, working grid, else the sandbox dot. */
+export function SessionStatusLeading({
   label,
   dotClassName,
   isExecuting,
@@ -220,12 +190,11 @@ export function SidebarSessionItem({
   app,
 }: SidebarSessionItemProps) {
   const isFork = forkedFromSessionId !== undefined;
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const { settings } = useSessionsSidebarSettings();
   const isFolder = settings.layout === "folder";
   const displayStatus = sandboxDisplayStatus({ status, sandboxError });
   const statusStyle = SANDBOX_STATUS_STYLES[displayStatus];
-  // The row has no room for the reason, so the hover title carries it.
   const statusLabel =
     displayStatus === "error" && sandboxError
       ? `${statusStyle.label} — ${sandboxError}`
@@ -240,11 +209,10 @@ export function SidebarSessionItem({
   );
 
   const showLeading =
+    app !== undefined ||
     isAwaitingAnswer ||
     isExecuting ||
-    showsSandboxStatusDot(displayStatus, simpleView);
-  // Executing wins: the leading "Working" grid says more than the dot would.
-  // One trailing mark: unread wins over the unsent-message pencil.
+    showsSandboxStatusDot(displayStatus, simpleSandboxControls);
   const showUnread = hasUnread && !isExecuting;
   const trailingMark =
     hasDraft && !showUnread ? (
@@ -257,19 +225,18 @@ export function SidebarSessionItem({
     ) : (
       <UnreadDot show={showUnread} />
     );
-  const statusLeading = showLeading ? (
+  const statusLeading =
+    app !== undefined && !isAwaitingAnswer && !isExecuting ? (
+      <span className={SESSIONS_LEADING_SLOT} title={repoDisplayLabel(app)}>
+        <AppLogo repo={app} size={14} />
+      </span>
+    ) : showLeading ? (
     <SessionStatusLeading
       label={statusLabel}
       dotClassName={statusStyle.dot}
       isExecuting={isExecuting}
       isAwaitingAnswer={isAwaitingAnswer}
     />
-  ) : null;
-
-  const appMark = app ? (
-    <span className="flex shrink-0" title={repoDisplayLabel(app)}>
-      <RepoAppMark repo={app} />
-    </span>
   ) : null;
 
   const link = (
@@ -285,7 +252,6 @@ export function SidebarSessionItem({
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex min-w-0 items-center gap-2">
             {statusLeading}
-            {appMark}
             <MarqueeOnHover className={titleClass}>{title}</MarqueeOnHover>
             <TitleRegeneratingHint show={isRegeneratingTitle} />
             <ForkedGlyph show={isFork} />
@@ -317,7 +283,6 @@ export function SidebarSessionItem({
       ) : (
         <div className="flex min-w-0 items-center gap-2">
           {statusLeading}
-          {appMark}
           <MarqueeOnHover className={titleClass}>{title}</MarqueeOnHover>
           <TitleRegeneratingHint show={isRegeneratingTitle} />
           <ForkedGlyph show={isFork} />
@@ -351,7 +316,6 @@ export function SidebarSessionItem({
           createdAt={createdAt}
           userId={userId}
           baseBranch={baseBranch}
-          app={app}
         />
       </HoverCardContent>
     </HoverCard>

@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id } from "@eva/backend";
 import {
   MID_TURN_SLEEP_HINT,
@@ -14,7 +15,6 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useSimpleView } from "@/chat/ComposerFooter";
 import { useScheme } from "@/ui/theme";
 
 /**
@@ -26,8 +26,6 @@ import { useScheme } from "@/ui/theme";
 export function useSessionSandbox(sessionId: Id<"sessions"> | undefined) {
   const session = useQuery(api.sessions.get, sessionId ? { id: sessionId } : "skip");
   const start = useMutation(api.sessions.startSandbox);
-  // The shared Stop (`stopWorkSandbox`): refused while an agent, run, build
-  // or interview holds the session, as on the web.
   const stop = useMutation(api.sessions.stopWorkSandbox);
   const [pending, setPending] = useState<"start" | "stop" | null>(null);
   const display = session ? sandboxDisplayStatus(session) : undefined;
@@ -47,7 +45,6 @@ export function useSessionSandbox(sessionId: Id<"sessions"> | undefined) {
     loaded: session !== undefined && session !== null,
     isActive: display === "active",
     isToggling: pending !== null || display === "starting" || display === "stopping",
-    /** Going to sleep: the empty chat says so, as the web. */
     isStopping: pending === "stop" || display === "stopping",
     startError: display === "error" ? (session?.sandboxError ?? undefined) : undefined,
     toggle: (action: "start" | "stop") => void run(action),
@@ -66,11 +63,11 @@ type SessionSandbox = ReturnType<typeof useSessionSandbox>;
  */
 export function SandboxControl({ sandbox, working }: { sandbox: SessionSandbox; working: boolean }) {
   const theme = EVA_THEME[useScheme()];
-  const simpleView = useSimpleView();
-  const idlePause = useQuery(api.sandboxIdlePause.getSandboxIdlePauseSettings, simpleView ? {} : "skip");
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
+  const idlePause = useQuery(api.sandboxIdlePause.getSandboxIdlePauseSettings, simpleSandboxControls ? {} : "skip");
   if (!sandbox.loaded) return null;
   const autoWakes = idlePause === undefined || idlePause.mode === "on";
-  if (simpleView && (sandbox.isActive || (sandbox.startError === undefined && autoWakes))) return null;
+  if (simpleSandboxControls && (sandbox.isActive || (sandbox.startError === undefined && autoWakes))) return null;
   const blockedMidTurn = sandbox.isActive && working;
   const label = sandbox.isActive ? SLEEP_EVA_LABEL : sandbox.startError !== undefined ? WAKE_EVA_RETRY_LABEL : WAKE_EVA_LABEL;
   return (
@@ -89,7 +86,6 @@ export function SandboxControl({ sandbox, working }: { sandbox: SessionSandbox; 
       }}
       hitSlop={4}
       className="h-11 w-11 items-center justify-center rounded-full active:opacity-70"
-      // Flat on the header rail, as the web (#1410): no red fill; a red stop awake, a green play asleep.
       style={{ opacity: blockedMidTurn ? 0.45 : 1 }}
     >
       {sandbox.isToggling ? (

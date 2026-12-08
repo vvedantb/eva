@@ -1,20 +1,12 @@
-"use client";
-
 import { IconArchive } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { buttonTrackClass, tokenTransition } from "@vvedantb/ui";
+import { cn, buttonTrackClass, tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 
 interface ChatPageWrapperProps {
   title: string;
   headerLeft?: React.ReactNode;
   headerRight?: React.ReactNode;
-  /**
-   * When set, replaces the header with a read-only banner (archived session,
-   * or session whose PR is merged/closed).
-   */
   readOnlyMessage?: string;
-  /** Design sessions still pass this; prefer `readOnlyMessage` for custom copy. */
   isArchived?: boolean;
   children: React.ReactNode;
 }
@@ -29,6 +21,49 @@ export const CHAT_HEADER_ACTIONS_CLASS = cn(
   buttonTrackClass,
   "flex-wrap justify-end",
 );
+
+/**
+ * The compact header row of every chat page (session, quick task, project):
+ * left title, an optional centre (below the row on phones), right actions.
+ * One row so the pages keep the same height and inset.
+ */
+export function ChatHeaderRow({
+  left,
+  center,
+  right,
+}: {
+  left?: React.ReactNode;
+  center?: React.ReactNode;
+  right?: React.ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "relative flex w-full items-center justify-between gap-1 p-2 sm:gap-2 sm:px-3 sm:py-2",
+        center ? "max-sm:flex-wrap" : undefined,
+      )}
+    >
+      {left ? (
+        <div
+          className={cn(
+            "flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden sm:gap-2",
+            center ? "sm:max-w-[calc(50%-6rem)]" : undefined,
+          )}
+        >
+          {left}
+        </div>
+      ) : (
+        <div />
+      )}
+      {center ? (
+        <div className="max-sm:order-last max-sm:w-full sm:absolute sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2">
+          {center}
+        </div>
+      ) : null}
+      {right}
+    </div>
+  );
+}
 
 export function ChatPageWrapper({
   title: _title,
@@ -47,7 +82,7 @@ export function ChatPageWrapper({
         {bannerMessage ? (
           <m.div
             key="banner"
-            className="w-full flex items-center gap-2 px-3 py-3 bg-muted/50 sm:px-4 sm:py-5"
+            className="w-full flex items-center gap-2 px-3 py-3 bg-surface-secondary/50 sm:px-4 sm:py-5"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -61,24 +96,20 @@ export function ChatPageWrapper({
         ) : (
           <m.div
             key="session-header"
-            // `sm:py-2` matches the side panel's `md:my-2`: the tallest
-            // header control starts on the panel's top edge.
-            className="w-full flex items-center justify-between gap-1 p-2 sm:gap-2 sm:px-3 sm:py-2"
+            className="w-full"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={tokenTransition.base}
           >
-            {headerLeft ? (
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden sm:gap-2">
-                {headerLeft}
-              </div>
-            ) : (
-              <div />
-            )}
-            {headerRight && (
-              <div className={CHAT_HEADER_ACTIONS_CLASS}>{headerRight}</div>
-            )}
+            <ChatHeaderRow
+              left={headerLeft}
+              right={
+                headerRight ? (
+                  <div className={CHAT_HEADER_ACTIONS_CLASS}>{headerRight}</div>
+                ) : null
+              }
+            />
           </m.div>
         )}
       </AnimatePresence>

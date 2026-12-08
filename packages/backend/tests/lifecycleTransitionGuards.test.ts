@@ -5,13 +5,7 @@ import type { Doc } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { requestSessionSandboxStart } from "../convex/_sessions/sandbox";
 import { modules } from "./_helpers/convexModules";
-
-/**
- * Behaviour of the sandbox lifecycle: a start never overrides a stop in
- * flight, and a start failure only closes a sandbox that is still
- * `starting`. (A project's status is derived from its tasks; see
- * `projectStatus.test.ts`.)
- */
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 
@@ -30,8 +24,7 @@ async function sessionWithStatus(
       installationId: 1,
       connectedBy: userId,
     });
-    return ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    return insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Fix the login bug",
@@ -52,8 +45,6 @@ async function sessionWithStatus(
 }
 
 describe("sandbox lifecycle guards", () => {
-  // Ready and start schedule follow-up jobs; fake timers keep them from
-  // running after the test's transaction has closed.
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -139,7 +130,6 @@ describe("sandbox lifecycle guards", () => {
         startAttempt: 1,
       });
       expect(await s.status()).toBe("starting");
-      // The stale attempt's own VM is not tracked by the row, so it is deleted.
       expect(await s.scheduledNames()).toContain("sandbox:deleteSandbox");
     },
     TIMEOUT_MS,

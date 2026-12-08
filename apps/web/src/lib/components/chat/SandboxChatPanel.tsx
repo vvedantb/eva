@@ -1,6 +1,3 @@
-"use client";
-
-import type { ProjectChatTaskCards } from "@/lib/components/projects/ProjectChatTaskCard";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
 import { sandboxChatEmptyState, sandboxComposerState } from "@eva/shared";
@@ -16,7 +13,6 @@ import { ChatBody, type ChatBodyProps } from "./ChatBody";
 import { SandboxBranchChip } from "./SandboxBranchChip";
 import {
   sandboxTurnSettings,
-  usageAccountLabel,
   useSandboxChatTranscript,
   type SandboxChatBinding,
 } from "./sandboxChatBinding";
@@ -29,7 +25,9 @@ import {
   startSandboxHandler,
 } from "./sandboxChatSurface";
 import { sandboxChatKeys } from "./sandboxChatTurn";
+import type { BubbleChat } from "./chatBodyUtils";
 import { SubagentThreadLayer } from "./SubagentThreadLayer";
+import { OwnerContextUsage } from "@/lib/components/context-usage";
 import { ViewPrsChip } from "./ViewPrsChip";
 import { useQueryState } from "nuqs";
 import type { ReactNode } from "react";
@@ -38,35 +36,25 @@ import { ThreadTurnStatus } from "@/lib/components/chat/replies/ThreadTurnStatus
 import { useChatQueueGate } from "./useChatQueueGate";
 import { useChatSend, type ChatTurnSendOptions } from "./useChatSend";
 import { useSandboxChatDraft } from "./useSandboxChatDraft";
+import { sendsInstantly } from "@eva/shared/instantSend";
 
 /** What the page around a sandbox chat hands it. */
 export interface SandboxChatPanelProps {
   isSandboxActive: boolean;
-  /** Starting or stopping. */
   isSandboxToggling?: boolean;
-  /** Stopping (not a start): the empty state says so. */
   isSandboxStopping?: boolean;
-  /** Startup steps while the preview sandbox wakes; undefined otherwise. */
   sandboxStartupActivity?: string;
-  /** Opens the Files tab and loads this sandbox path in the file viewer. */
   onOpenFile?: (path: string) => void;
-  /** Opens Review diffs; optional repo-relative path scrolls to that file. */
   onViewDiff?: (repoRelativePath?: string) => void;
-  /** Opens the Agents sandbox tab (used by the sub-agent CTA row in the chat). */
   onOpenAgentsTab?: () => void;
-  /** A project's coordinator chat: task cards under Eva's replies (`ChatBody`). */
-  projectTaskCards?: ProjectChatTaskCards;
   onSandboxToggle?: (action: "start" | "stop") => void;
-  /** The owner is archived: the chat is read-only (no composer, no wake). */
   isArchived?: boolean;
-  /** A row above the chat (a project's chat tabs). */
   headerLeft?: ReactNode;
 }
 
 /** The live chat state a host's slots read. */
 export interface SandboxChatState {
   isExecuting: boolean;
-  /** The live transcript; undefined while it loads. */
   messages: TranscriptMessage[] | undefined;
   queuedCount: number;
   handleSend: (
@@ -74,24 +62,13 @@ export interface SandboxChatState {
     attachmentStorageIds?: Id<"_storage">[],
     options?: ChatTurnSendOptions,
   ) => Promise<void>;
-  /** The usage chip's account name. */
-  usageAccountLabel: string;
 }
 
-/** Owner-only parts a host adds around and inside the shared chat. */
 interface SandboxChatSlots {
-  /**
-   * Wraps the chat in the host's own page header (a session's header, tabs
-   * and read-only banner). Default: `headerLeft` above the chat.
-   */
   frame?: (chat: ReactNode, state: SandboxChatState) => ReactNode;
-  /** Rows above the usage-limit card (a session's publish recovery). */
   beforeBanner?: (state: SandboxChatState) => ReactNode;
-  /** Chips after the agents chip (a session's background processes). */
   statusChips?: ReactNode;
-  /** In place of the startup block when set (a session's slot wait). */
   transcriptTail?: (state: SandboxChatState) => ReactNode;
-  /** Under a message (a session's proposed plans). */
   afterMessage?: (messageId: string, state: SandboxChatState) => ReactNode;
   onForkTranscript?: ChatBodyProps["onForkTranscript"];
   turnCheckpoint?: ChatBodyProps["turnCheckpoint"];
@@ -118,11 +95,10 @@ export function SandboxChatPanel({
   onOpenFile,
   onViewDiff,
   onOpenAgentsTab,
-  projectTaskCards,
   onSandboxToggle,
   isArchived = false,
   headerLeft,
-  assistantBubbles = false,
+  bubbleChat,
   replyThreads = false,
   onThreadOpen,
   emptyState,
@@ -136,33 +112,17 @@ export function SandboxChatPanel({
 }: SandboxChatPanelProps &
   SandboxChatSlots & {
     binding: SandboxChatBinding;
-    /** Eva's replies in a bubble with her mark (the project coordinator). */
-    assistantBubbles?: boolean;
-    /**
-     * Messages take replies in threads (the project coordinator). The open
-     * thread is the `?thread=` param; the page shows it beside the chat.
-     */
+    bubbleChat?: BubbleChat;
     replyThreads?: boolean;
-    /**
-     * Opens a thread the page's way (the project rail's Replies tab). Without
-     * it, opening only sets `?thread=`.
-     */
     onThreadOpen?: (messageId: string) => void;
-    /** In place of the empty chat (`ChatBody` `emptyState`). */
     emptyState?: ReactNode;
   }) {
   const { repo, basePath } = useRepo();
   const [, setThreadId] = useQueryState("thread", replyThreadParser);
   const { entity, doc, model, ownerLabel, active } = binding;
-  // All undefined until the owner's session exists: nothing to read yet, and
-  // the first send creates it.
   const { parentId, streamingEntityId, draftTarget } = sandboxChatKeys(entity);
-  // A hidden cached session shell reads nothing live; held reads keep what
-  // it last painted.
   const liveParentId = active ? parentId : undefined;
   const { messages, isExecuting } = useSandboxChatTranscript(binding);
-  // `messages` is the live part; the rendered transcript adds the history
-  // above it once the reader goes there.
   const history = useOlderTranscript({
     parentId: liveParentId ?? "skip",
     live: messages,
@@ -176,8 +136,6 @@ export function SandboxChatPanel({
     api.streaming.get,
     active && streamingEntityId ? { entityId: streamingEntityId } : "skip",
   );
-  // Eva's open turn answers in a reply thread: the main chat shows no running
-  // bubble for it, only a status line that opens the thread.
   const threadTurn = useHeldQuery(
     api.messages.openThreadTurn,
     replyThreads && liveParentId ? { parentId: liveParentId } : "skip",
@@ -187,12 +145,16 @@ export function SandboxChatPanel({
     if (onThreadOpen) onThreadOpen(messageId);
     else void setThreadId(messageId);
   };
-  // Same entityId the sandbox posts with (the entity id, not the stream key).
   const blockingQuestion = useHeldQuery(
     api.pendingQuestions.getActive,
     liveParentId ? { entityId: liveParentId } : "skip",
   );
   const answerPendingQuestion = useMutation(api.pendingQuestions.answer);
+  const pinnedQuestion = useHeldQuery(
+    api.pendingQuestions.getPinned,
+    liveParentId ? { entityId: liveParentId } : "skip",
+  );
+  const closePinnedQuestion = useMutation(api.pendingQuestions.closePinned);
   const { draftBundle, isDraftLoading } = useSandboxChatDraft(draftTarget);
   const accountId = binding.providerAccountId ?? null;
 
@@ -247,6 +209,15 @@ export function SandboxChatPanel({
     );
   };
 
+  const handleClosePinnedQuestion = async (askedAt: number) => {
+    if (!parentId) return;
+    await catchMutationError(
+      closePinnedQuestion({ entityId: parentId, askedAt }),
+      "Couldn't close the question",
+      "sandbox-pinned-question",
+    );
+  };
+
   const chatSurface = buildSandboxChatSurface({
     entity,
     repoId: repo._id,
@@ -254,10 +225,9 @@ export function SandboxChatPanel({
     isExecuting,
     isReadOnly: isArchived,
     doc,
-    // A stopped sandbox still gets the offer: sending wakes it. Until the
-    // sticky account loads there is no account to exclude, so no offer.
     canSwitchAccount: !isArchived && binding.providerAccountId !== undefined,
     messages,
+    queuedMessages,
     accounts: binding.accounts,
     resolveAccountId: binding.resolveAccountId,
     switchProviderAccount: binding.switchProviderAccount,
@@ -273,7 +243,6 @@ export function SandboxChatPanel({
     messages,
     queuedCount: queuedMessages?.length ?? 0,
     handleSend,
-    usageAccountLabel: usageAccountLabel(binding),
   };
   const chatMessages = history.messages ?? messages ?? [];
   const isSandboxStarting = isSandboxToggling && !isSandboxStopping;
@@ -293,7 +262,6 @@ export function SandboxChatPanel({
         chatParentId={parentId}
         isRouteActive={active}
         messages={chatMessages}
-        // No chat yet (the first send or run creates it): nothing loads.
         isLoadingMessages={parentId !== undefined && messages === undefined}
         hasOlderHistory={history.hasOlder}
         onLoadOlderHistory={history.loadOlder}
@@ -304,9 +272,10 @@ export function SandboxChatPanel({
         streamingActivity={streaming?.currentActivity}
         streamingContent={streaming?.currentContent}
         streamingPendingQuestion={streaming?.pendingQuestion}
-        // A thread turn's question is answered in its thread.
         blockingQuestion={threadTurn ? undefined : (blockingQuestion ?? undefined)}
         onAnswerBlockingQuestion={handleAnswerBlockingQuestion}
+        pinnedQuestion={pinnedQuestion ?? undefined}
+        onClosePinnedQuestion={handleClosePinnedQuestion}
         isExecuting={isExecuting}
         isInputDisabled={composer.isInputDisabled}
         isArchived={isArchived}
@@ -332,6 +301,7 @@ export function SandboxChatPanel({
         }}
         onSend={handleSend}
         onCancel={handleCancel}
+        sendsInstantly={sendsInstantly(ownerLabel)}
         onForkTranscript={onForkTranscript}
         afterMessage={
           afterMessage
@@ -360,6 +330,13 @@ export function SandboxChatPanel({
             {statusChips}
           </SandboxChatStatusChips>
         }
+        usageMeter={
+          <OwnerContextUsage
+            repoId={repo._id}
+            owner={binding.prOwner}
+            chatId={entity?.chatId}
+          />
+        }
         underCardLeading={
           <SandboxBranchChip
             branch={doc?.sandboxBranch}
@@ -373,15 +350,12 @@ export function SandboxChatPanel({
         onViewDiff={onViewDiff}
         hasPendingContext={hasPendingReviewComments}
         onOpenAgentsTab={onOpenAgentsTab}
-        projectTaskCards={projectTaskCards}
-        assistantBubbles={assistantBubbles}
+        bubbleChat={bubbleChat}
         onOpenThread={replyThreads ? openThread : undefined}
         backgroundAgents={doc?.backgroundAgents}
         sandboxRunning={isSandboxActive}
         transcriptTail={
           transcriptTail?.(state) ??
-          // A running turn shows its own bubble; the startup block is for a
-          // wake with nothing else on screen.
           sandboxStartupTail(
             sandboxStartupActivity,
             isSandboxStarting && !isSandboxActive && !isExecuting,

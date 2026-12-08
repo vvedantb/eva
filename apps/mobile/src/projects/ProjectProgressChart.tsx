@@ -1,12 +1,17 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { PROJECT_PROGRESS_DAYS, progressDayDetail } from "@eva/shared/projectProgress";
+import {
+  PROJECT_PROGRESS_CLOCK_MS,
+  PROJECT_PROGRESS_DAYS,
+  progressDayDetail,
+} from "@eva/shared/projectProgress";
 import { useQuery } from "convex/react";
 import dayjs from "dayjs";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import Svg, { G, Line, Polyline, Rect } from "react-native-svg";
+import { useNow } from "@/ui/clock";
 import { useScheme } from "@/ui/theme";
 
 const CHART_HEIGHT = 140;
@@ -23,7 +28,8 @@ export function ProjectProgressChart({ projectId }: { projectId: Id<"projects"> 
   const theme = EVA_THEME[scheme];
   const router = useRouter();
   const [tzOffsetMinutes] = useState(() => new Date().getTimezoneOffset());
-  const chart = useQuery(api.projects.progressChart, { projectId, tzOffsetMinutes });
+  const nowMs = useNow(PROJECT_PROGRESS_CLOCK_MS);
+  const chart = useQuery(api.projects.progressChart, { projectId, tzOffsetMinutes, nowMs });
   const [width, setWidth] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   if (!chart) return null;
@@ -82,7 +88,6 @@ export function ProjectProgressChart({ projectId }: { projectId: Id<"projects"> 
                       <Rect x={x} y={shippedTop} width={BAR_WIDTH} height={CHART_HEIGHT - shippedTop} rx={2} fill={theme.success} opacity={dim} />
                     ) : null}
                     {d.archived.length > 0 ? (
-                      // 2px gap above the shipped segment, as the web bars.
                       <Rect x={x} y={archivedTop} width={BAR_WIDTH} height={Math.max(0, shippedTop - archivedTop - 2)} rx={2} fill={theme.mutedForeground} opacity={dim} />
                     ) : null}
                   </G>
@@ -95,7 +100,6 @@ export function ProjectProgressChart({ projectId }: { projectId: Id<"projects"> 
                 strokeWidth={2}
               />
               {chart.days.map((d, i) => (
-                // A full-height hit target per day, wider than its bar.
                 <Rect
                   key={`hit-${d.start}`}
                   x={i * step}

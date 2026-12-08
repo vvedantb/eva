@@ -1,19 +1,18 @@
-"use client";
-
 import { Suspense, use, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useNavigate } from "@tanstack/react-router";
 import { api, type Id } from "@eva/backend";
 import dayjs from "@eva/shared/dates";
 import {
+  PROJECT_PROGRESS_CLOCK_MS,
   PROJECT_PROGRESS_DAYS,
   progressDayDetail,
   type ProgressTaskName,
 } from "@eva/shared/projectProgress";
 import { hrefToNavigateOptions, toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { useChartAnimation } from "@/lib/components/analytics/chartMotion";
+import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
 
-/** Lazy chart.js, as the Stats charts: the Project page does not pay for it up front. */
 const chartModules = Promise.all([
   import("react-chartjs-2"),
   import("chart.js"),
@@ -31,7 +30,6 @@ const chartModules = Promise.all([
   return { Chart: reactChart.Chart };
 });
 
-/** A theme token's colour, read when the chart draws (canvas cannot take `var()`). */
 function token(name: string): string {
   if (typeof document === "undefined") return "transparent";
   return getComputedStyle(document.documentElement)
@@ -39,10 +37,8 @@ function token(name: string): string {
     .trim();
 }
 
-/** The three series: one colour each, the same in the legend, bars and line. */
 const SERIES = {
   shipped: { label: "Shipped", color: "success" },
-  // Tailwind v4 names the grey text token `--color-muted-foreground`.
   archived: { label: "Archived", color: "color-muted-foreground" },
   open: { label: "Open", color: "cat-2" },
 } as const;
@@ -65,7 +61,6 @@ function ProgressCanvas({
   const open = token(SERIES.open.color);
   const grid = token("border");
   const ink = token("color-muted-foreground");
-  // The picked day stays full colour; the rest dim, so the list below reads as its own.
   const dimmed = (color: string, index: number) =>
     selected === null || selected === index
       ? color
@@ -155,12 +150,16 @@ export function ProjectProgressChart({
   projectHref,
 }: {
   projectId: Id<"projects">;
-  /** The project's work page; a listed task opens as a chat tab there. */
   projectHref: string | undefined;
 }) {
   const navigate = useNavigate();
   const [tzOffsetMinutes] = useState(() => new Date().getTimezoneOffset());
-  const chart = useQuery(api.projects.progressChart, { projectId, tzOffsetMinutes });
+  const nowMs = useQuantizedNow(PROJECT_PROGRESS_CLOCK_MS);
+  const chart = useQuery(api.projects.progressChart, {
+    projectId,
+    tzOffsetMinutes,
+    nowMs,
+  });
   const [selected, setSelected] = useState<number | null>(null);
   if (!chart) return null;
   const day = selected === null ? undefined : chart.days[selected];
@@ -177,7 +176,7 @@ export function ProjectProgressChart({
     chart.totals.shipped === 0 && chart.totals.archived === 0 && chart.totals.open === 0;
 
   return (
-    <section aria-label="Progress" className="rounded-surface bg-muted/40 p-4">
+    <section aria-label="Progress" className="rounded-surface bg-surface-secondary/40 p-4">
       <div className="mb-2 flex items-center gap-4 text-xs text-muted-foreground">
         {(["shipped", "archived", "open"] as const).map((key) => (
           <span key={key} className="flex items-center gap-1.5">
@@ -225,7 +224,7 @@ export function ProjectProgressChart({
               key={task.id}
               type="button"
               onClick={() => openTask(task)}
-              className="flex w-full items-center gap-2 rounded-control px-1 py-1 text-left hover:bg-muted/60 focus-visible:outline-hidden"
+              className="flex w-full items-center gap-2 rounded-control px-1 py-1 text-left hover:bg-surface-secondary/60 focus-visible:outline-hidden"
             >
               <span
                 aria-hidden

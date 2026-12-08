@@ -67,7 +67,19 @@ export function taskBranchName(
   return task.branchName ?? buildTaskBranchName(task._id);
 }
 
-/** Converts text to a URL-safe lowercase slug, truncated to 50 characters. */
+/**
+ * The branch a reopened task moves to once its PR merged: `eva/task-<id>-2`,
+ * then `-3` and on. A new name, so the next PR starts fresh from the base.
+ */
+export function nextTaskBranchName(
+  task: Pick<Doc<"agentTasks">, "_id" | "branchName">,
+): string {
+  const base = buildTaskBranchName(task._id);
+  const match = new RegExp(`^${base}-(\\d+)$`).exec(taskBranchName(task));
+  const version = match ? Number(match[1]) + 1 : 2;
+  return `${base}-${version}`;
+}
+
 function slugify(text: string): string {
   const slug = text
     .toLowerCase()

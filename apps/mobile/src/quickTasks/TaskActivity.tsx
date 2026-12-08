@@ -1,6 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { mentionTokensToEditableText } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { useCommentEmoji } from "@eva/shared/commentEmoji";
 import {
   buildRepliesByParentId,
   buildTaskTimeline,
@@ -21,7 +22,7 @@ import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, Text, View, type TextStyle } from "react-native";
 import { UserMessageText } from "@/chat/MentionChip";
 import {
@@ -102,15 +103,13 @@ export function TaskActivity({
   onReply: (comment: TaskComment) => void;
   onEdit: (comment: TaskComment) => void;
   onDelete: (id: Id<"taskComments">) => void;
-  /** An archived task (or one in an archived project): the hold menu keeps reactions and Copy only. */
   readOnly: boolean;
 }) {
   const theme = EVA_THEME[useScheme()];
-  // The held comment and where it is on screen, for the hold menu.
   const [held, setHeld] = useState<{ comment: TaskComment; anchor: HeldRect } | null>(null);
   const menuFor = held?.comment ?? null;
+  const commentEmoji = useCommentEmoji(menuFor ? mentionTokensToEditableText(menuFor.content) : "");
   const [deleting, setDeleting] = useState<TaskComment | null>(null);
-  // "More reactions" outlives the menu it opens from, so it lives here.
   const [pickingFor, setPickingFor] = useState<TaskComment | null>(null);
   const pickingReactions = pickingFor
     ? reactionsFor("comment", pickingFor._id)
@@ -135,14 +134,16 @@ export function TaskActivity({
           onMenu={
             isCommentDeleted(comment)
               ? undefined
-              : (anchor) => setHeld({ comment, anchor })
+              : (anchor) => {
+                  commentEmoji.request(mentionTokensToEditableText(comment.content));
+                  setHeld({ comment, anchor });
+                }
           }
         />
         {reaction.groups.length > 0 ? (
           <ReactionChips groups={reaction.groups} onToggle={reaction.toggle} />
         ) : null}
         {(replies.get(comment._id) ?? []).length > 0 ? (
-          // Replies indent under their parent with a hairline, as the web thread.
           <View
             className="gap-3 pl-3"
             style={{
@@ -170,13 +171,13 @@ export function TaskActivity({
         <ReactableMenu
           anchor={held.anchor}
           onClose={() => setHeld(null)}
-          // The held comment, drawn again on the card colour: the measured box is the comment, not its padded card.
           preview={
             <View style={{ backgroundColor: theme.card }}>
               <CommentBody comment={menuFor} users={users} onMenu={undefined} />
             </View>
           }
           groups={menuReactions.groups}
+          quickReactions={commentEmoji.emoji}
           onToggleReaction={menuReactions.toggle}
           onMoreReactions={() => setPickingFor(menuFor)}
           onReply={readOnly ? undefined : () => onReply(menuFor)}
@@ -233,7 +234,6 @@ export function TaskActivity({
   );
 }
 
-/** One rail event: the actor's initials (or a dot), the sentence, and how long ago. */
 function RailRow({
   item,
   creator,
@@ -316,10 +316,6 @@ function RailRow({
   );
 }
 
-/**
- * A comment's author, age and text; a deleted one reads the web placeholder.
- * Its "…" (or a long press) opens the comment menu.
- */
 function CommentBody({
   comment,
   users,
@@ -327,14 +323,12 @@ function CommentBody({
 }: {
   comment: TaskComment;
   users: User[] | undefined;
-  /** Opens the comment's hold menu at where the comment is on screen. */
   onMenu: ((anchor: HeldRect) => void) | undefined;
 }) {
   const theme = EVA_THEME[useScheme()];
   const author = users?.find((user) => user._id === comment.authorId);
   const deleted = isCommentDeleted(comment);
-  // Measured at the hold (imperative), so the menu draws the comment where it is.
-  const box = useRef<View>(null);
+  const box = useRef<ComponentRef<typeof View>>(null);
   const openMenu = () => {
     if (onMenu) measureHeld(box.current, onMenu);
   };

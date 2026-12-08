@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { bucketProjectProgress } from "@eva/shared/projectProgress";
 import { authQuery, hasRepoAccess } from "../functions";
@@ -9,11 +10,9 @@ const chartTaskValidator = v.object({
 });
 
 const chartDayValidator = v.object({
-  /** The day's local midnight. */
   start: v.number(),
   shipped: v.array(v.id("agentTasks")),
   archived: v.array(v.id("agentTasks")),
-  /** Tasks still open at the end of the day (now, for today). */
   open: v.number(),
 });
 
@@ -27,8 +26,8 @@ const chartDayValidator = v.object({
 export const progressChart = authQuery({
   args: {
     projectId: v.id("projects"),
-    /** The reader's `Date.getTimezoneOffset()`, for local days. */
     tzOffsetMinutes: v.number(),
+    nowMs: v.number(),
   },
   returns: v.union(
     v.null(),
@@ -48,10 +47,12 @@ export const progressChart = authQuery({
       return null;
     }
     const tasks = (
-      await ctx.db
-        .query("agentTasks")
-        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-        .collect()
+      await readAllPages((cursor) =>
+        pagedReader(ctx.db)
+          .query("agentTasks")
+          .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      )
     ).filter((task) => task.status !== "draft");
     const progress = bucketProjectProgress(
       tasks.map((task) => ({
@@ -60,7 +61,7 @@ export const progressChart = authQuery({
         shippedAt: task.shippedAt,
         closedAt: task.closedAt,
       })),
-      Date.now(),
+      args.nowMs,
       args.tzOffsetMinutes,
     );
     const listed = new Set(

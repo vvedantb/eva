@@ -5,6 +5,19 @@
     }
   },
   "installCommand": "cd ../.. && HUSKY=0 pnpm install --frozen-lockfile --filter @eva/web...",
+  "buildCommand": "if [ \"$VERCEL_ENV\" = production ] && [ -n \"$CONVEX_DEPLOY_KEY\" ]; then (cd ../../packages/backend && pnpm exec convex deploy -y); fi && vite build",
+  "redirects": [
+    {
+      "source": "/slides",
+      "destination": "https://vedantb.com/slides",
+      "permanent": true
+    },
+    {
+      "source": "/slides/:path*",
+      "destination": "https://vedantb.com/slides/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/preview-auth",
@@ -16,6 +29,15 @@
     }
   ],
   "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
     {
       "source": "/((?!assets/).*)",
       "headers": [

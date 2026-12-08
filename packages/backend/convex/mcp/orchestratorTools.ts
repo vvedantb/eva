@@ -4,6 +4,7 @@ import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { entityHref } from "@eva/shared";
 import {
+  APP_PARAM_DESCRIPTION,
   matchRepoByName,
   mcpGetContext,
   mcpListUserRepos,
@@ -11,6 +12,7 @@ import {
   resolveAveThreadId,
   MCP_CLAUDE_MODELS,
   mcpAccountArg,
+  mcpCallerSender,
   type McpCredentials,
   type RepoInfo,
 } from "./toolShared";
@@ -34,13 +36,6 @@ const modelArg = z
     'Claude model ("opus", "sonnet", "haiku", or "fable"). Sessions are locked to the provider they were created with, so omit this to reuse the agent\'s own model — passing a model from another provider is rejected.',
   );
 
-/**
- * Shared by the user-MCP fleet tools and the master-only send_agent_message.
- * Each backing action runs as the user against authQuery/authMutation, and
- * those hasRepoAccess checks are the enforcement — the tools skip the sandbox
- * token's single-repo pin so an OAuth connector can reach every agent the
- * user can already reach in Eva.
- */
 function fleetHelpers(credentials: McpCredentials, ctx: ActionCtx) {
   const { clerkUserId, aveThreadId } = credentials;
 
@@ -56,11 +51,6 @@ function fleetHelpers(credentials: McpCredentials, ctx: ActionCtx) {
     return { repos: [matched.repo] };
   }
 
-  /**
-   * Watch needs a live Manager Ave thread to wake. Ave's own run carries its
-   * id; any other MCP caller registers against the user's live thread. There
-   * is no way to wake an OAuth MCP client itself.
-   */
   async function resolveWatchThreadId(): Promise<
     string | ReturnType<typeof toolErrorResult>
   > {
@@ -96,10 +86,6 @@ export function fleetTools(
   const { entityId } = credentials;
   const caller = projectCallerOf(credentials.owner);
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // list_agents
-  // ───────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "list_agents",
@@ -116,9 +102,7 @@ export function fleetTools(
         app: z
           .string()
           .optional()
-          .describe(
-            'App name within a monorepo (e.g. "web"). Used with repoName when a repo has multiple apps.',
-          ),
+          .describe(APP_PARAM_DESCRIPTION),
         includeIdle: z
           .boolean()
           .default(false)
@@ -157,8 +141,6 @@ export function fleetTools(
             clerkUserId,
             repos: repoScope.repos.map((repo) => ({
               id: repo.id,
-              // App-qualified so a monorepo's app rows are distinguishable in
-              // the fleet table (they are separate repo records sharing a name).
               fullName: repoRefLabel(repo),
             })),
             includeIdle,
@@ -171,15 +153,11 @@ export function fleetTools(
     }),
   );
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // get_agent_state
-  // ───────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "get_agent_state",
       description:
-        'Inspect one agent in depth: status, whether a turn is in flight, what it is doing right now (live activity), the tail of its transcript, how many messages are queued behind it, its preview deployment, and every pull request it holds ("pullRequests", primary first). Long messages are truncated. For a project, "status" is its derived stage (todo, in_progress, done), and the transcript is its sandbox chat. A session in a linked-session group also returns "sessionGroup": its name and every member across repos.',
+        'Inspect one agent in depth: status, whether a turn is in flight, what it is doing right now (live activity), the tail of its transcript, how many messages are queued behind it, its preview deployment, and every pull request it holds ("pullRequests", primary first). Long messages are truncated. For a project, "status" is its stage (todo, in_progress; done only once a person marked it Done), and the transcript is its sandbox chat.',
       mutating: false,
       input: {
         kind: agentKindArg,
@@ -189,7 +167,9 @@ export function fleetTools(
           .min(0)
           .max(50)
           .default(10)
-          .describe("How many of the most recent messages to return."),
+          .describe(
+            "How many of the most recent user and assistant messages to return. Sandbox and status alerts are left out.",
+          ),
       },
       handler: async ({ kind, id, transcriptTail }) => {
         await mcpGetContext(ctx, clerkUserId);
@@ -201,10 +181,6 @@ export function fleetTools(
       },
     }),
   );
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // stop_agent
-  // ───────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -218,7 +194,6 @@ export function fleetTools(
       },
       handler: async ({ kind, id }) => {
         await mcpGetContext(ctx, clerkUserId);
-        // A coordinator stops only its own project's tasks.
         if (caller?.role === "coordinator") {
           const projectId =
             kind === "task"
@@ -242,15 +217,11 @@ export function fleetTools(
     }),
   );
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // create_session
-  // ───────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "create_session",
       description:
-        "Start a new interactive session in any repo you can access and send it a first message. The session boots its own sandbox and runs the message as soon as that sandbox is ready. Manager Ave is notified when it finishes; other callers use watch_agent. Called from a session, the new session joins your linked-session group (see add_to_session_group, rename_session_group and remove_from_session_group).",
+        "Start a new interactive session in any repo you can access and send it a first message. The session boots its own sandbox and runs the message as soon as that sandbox is ready. Manager Ave is notified when it finishes; other callers use watch_agent. Called from a session, the new session joins your project; a standalone caller and the new session become a new project.",
       mutating: true,
       input: {
         repoName: z
@@ -261,9 +232,7 @@ export function fleetTools(
         app: z
           .string()
           .optional()
-          .describe(
-            'App name within a monorepo (e.g. "web"). Required when a repo has multiple apps.',
-          ),
+          .describe(APP_PARAM_DESCRIPTION),
         title: z
           .string()
           .optional()
@@ -271,7 +240,6 @@ export function fleetTools(
         message: z
           .string()
           .describe("The first message to run in the session."),
-        // No `model`: the session runs on the repo's configured default model.
         baseBranch: z
           .string()
           .optional()
@@ -389,7 +357,6 @@ export function fleetTools(
             repoGroupId,
             installDependencies,
             providerAccountId,
-            // A session's agent links what it spins up, so the UI can group them.
             ...(credentials.entityKind === "session" && entityId
               ? { fromSessionId: entityId }
               : {}),
@@ -415,113 +382,6 @@ export function fleetTools(
       },
     }),
   );
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // add_to_session_group / rename_session_group / remove_from_session_group
-  // ───────────────────────────────────────────────────────────────────────────
-
-  const sessionGroupTargetArg = z
-    .string()
-    .optional()
-    .describe(
-      "Session id of any member of the group. Omit to use your own session.",
-    );
-
-  /** The session a group tool acts on: the given id, or the caller's own. */
-  const groupTargetSessionId = (sessionId: string | undefined) =>
-    sessionId ?? (credentials.entityKind === "session" ? entityId : undefined);
-
-  tools.push(
-    defineTool({
-      name: "add_to_session_group",
-      description:
-        'Put an existing session into a linked-session group, the same group create_session joins. The target group is "groupSessionId"\'s group; a target in no group starts a new one with both sessions. A session already in another group moves, and a group left with one session dissolves. Returns the group afterwards.',
-      mutating: true,
-      input: {
-        sessionId: z.string().describe("Session id of the session to add."),
-        groupSessionId: sessionGroupTargetArg,
-      },
-      handler: async ({ sessionId, groupSessionId }) => {
-        await mcpGetContext(ctx, clerkUserId);
-        const target = groupTargetSessionId(groupSessionId);
-        if (!target) {
-          return toolErrorResult(
-            'Pass "groupSessionId": you are not running in a session.',
-          );
-        }
-        const result = await ctx.runAction(
-          internal.mcp.nodeActions.orchestratorUpdateSessionGroup,
-          {
-            clerkUserId,
-            sessionId,
-            change: { kind: "add", groupSessionId: target },
-          },
-        );
-        return toolJsonResult({ sessionId, ...result });
-      },
-    }),
-  );
-
-  tools.push(
-    defineTool({
-      name: "rename_session_group",
-      description:
-        "Name the linked-session group a session belongs to (sessions spun up from one another with create_session). The name shows in the Eva sidebar and session header. Pass an empty name to clear it; the group then shows its oldest session's title. get_agent_state returns a session's group as \"sessionGroup\".",
-      mutating: true,
-      input: {
-        sessionId: sessionGroupTargetArg,
-        name: z.string().describe("The new group name. Empty clears it."),
-      },
-      handler: async ({ sessionId, name }) => {
-        await mcpGetContext(ctx, clerkUserId);
-        const target = groupTargetSessionId(sessionId);
-        if (!target) {
-          return toolErrorResult(
-            'Pass "sessionId": you are not running in a session.',
-          );
-        }
-        const result = await ctx.runAction(
-          internal.mcp.nodeActions.orchestratorUpdateSessionGroup,
-          {
-            clerkUserId,
-            sessionId: target,
-            change: { kind: "rename", name },
-          },
-        );
-        return toolJsonResult({ sessionId: target, ...result });
-      },
-    }),
-  );
-
-  tools.push(
-    defineTool({
-      name: "remove_from_session_group",
-      description:
-        "Take a session out of its linked-session group. The session itself keeps running. A group left with one session dissolves, so removing the second-last member ends the group.",
-      mutating: true,
-      input: {
-        sessionId: sessionGroupTargetArg,
-      },
-      handler: async ({ sessionId }) => {
-        await mcpGetContext(ctx, clerkUserId);
-        const target = groupTargetSessionId(sessionId);
-        if (!target) {
-          return toolErrorResult(
-            'Pass "sessionId": you are not running in a session.',
-          );
-        }
-        await ctx.runAction(
-          internal.mcp.nodeActions.orchestratorUpdateSessionGroup,
-          { clerkUserId, sessionId: target, change: { kind: "remove" } },
-        );
-        return toolJsonResult({ sessionId: target, status: "removed" });
-      },
-    }),
-  );
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // watch_agent / unwatch_agent
-  // ───────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -584,10 +444,6 @@ export function orchestratorTools(
   const tools: EvaTool[] = [];
   const { clerkUserId, aveThreadId } = fleetHelpers(credentials, ctx);
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // send_agent_message
-  // ───────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "send_agent_message",
@@ -613,6 +469,7 @@ The message is marked as sent via MCP. When Manager Ave sends it, the agent is r
             model,
             aveThreadId,
             sentViaOrchestrator: true,
+            systemSender: await mcpCallerSender(ctx, credentials),
           },
         );
         return toolJsonResult({ kind, id, ...result });

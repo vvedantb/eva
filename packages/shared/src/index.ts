@@ -1,7 +1,3 @@
-// `UserInitials` / `UserProfileHoverCardBody` are deliberately NOT re-exported
-// here. This barrel is imported by `@eva/backend`'s Convex functions, and those
-// components pull in React, `@vvedantb/ui` and `convex-helpers/react` — which the
-// Convex bundler cannot resolve. Import them from `@eva/shared/user-initials`.
 export { getUserInitials } from "./components/getUserInitials";
 export { FALLBACK_GIT_BASE_BRANCH } from "./gitDefaults";
 export {
@@ -156,11 +152,17 @@ export {
   threadTurnStatusText,
 } from "./replyThreads";
 export {
+  BUBBLE_CHAT_NAME,
   findBubbleGroups,
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
+  isSystemSentMessage,
   otherUserIdsInChat,
+  PROJECT_UPDATE_LABEL,
+  systemMessageLabel,
+  VIEW_MESSAGE_LABEL,
+  type BubbleChat,
   type ChatUserAttribution,
 } from "./teammateMessages";
 export {
@@ -168,6 +170,8 @@ export {
   isLivePrState,
   orderPrsLiveFirst,
   prStateLabel,
+  prWatchActionLabel,
+  prWatchErrorMessage,
   prStateTone,
   pullRequestRepoLabel,
   pullRequestsMenuLabel,
@@ -177,24 +181,27 @@ export {
 } from "./prState";
 export {
   canSendSessionForReview,
-  sessionCountLabel,
+  sessionForkBlockedReason,
   sessionMenuActions,
   type SessionMenuAction,
 } from "./sessionMenu";
+export { DONE_LABELS, sessionDoneCopy, settledPrLabel } from "./sessionDone";
+export {
+  PROJECT_MENU_LABELS,
+  projectCompletedCopy,
+  projectCopyActions,
+  projectMenuActions,
+  type ProjectCopyAction,
+  type ProjectMenuAction,
+} from "./projectMenu";
 export {
   draftCountAfterRemove,
   draftPrompt,
   draftsAfterRemove,
 } from "./draftVisibility";
 export {
-  ARCHIVE_LABEL,
-  ARCHIVE_LIST_MODES,
-  ARCHIVE_LIST_MODE_LABELS,
-  UNARCHIVE_LABEL,
   archiveCopy,
-  isArchiveListMode,
   type ArchivableKind,
-  type ArchiveListMode,
 } from "./archive";
 export {
   chatSourceKindLabel,
@@ -205,17 +212,26 @@ export {
   type ChatSourceLabelFields,
   type OwnerLabelKind,
 } from "./chatSourceLabel";
-export { standupEntryHeading, standupEntryTime } from "./standup";
+export {
+  standupEntryHeading,
+  standupEntryTime,
+} from "./standup";
 export {
   QUICK_TASK_FILTER_DEFAULTS,
   QUICK_TASK_LIST_DEFAULTS,
   QUICK_TASK_SORT_DEFAULTS,
+  QUICK_TASK_COUNT_CAP,
   QUICK_TASK_SORT_FIELDS,
   QUICK_TASK_SORT_FIELD_LABELS,
   QUICK_TASK_TIME_RANGES,
   QUICK_TASK_TIME_RANGE_LABELS,
   activeQuickTaskFilterKeys,
+  QUICK_TASK_SORT_DIRS,
   applyQuickTaskFilters,
+  quickTaskMatches,
+  quickTaskMatchesSearch,
+  quickTaskQueryFilters,
+  quickTaskQueryNow,
   quickTaskTodoDrafts,
   clearedQuickTaskFilter,
   clearedQuickTaskFilters,
@@ -228,6 +244,7 @@ export {
   type QuickTaskFilterChip,
   type QuickTaskFilterKey,
   type QuickTaskListFilters,
+  type QuickTaskQueryFilters,
   type QuickTaskSortDir,
   type QuickTaskSortField,
   type QuickTaskTimeRange,
@@ -237,6 +254,7 @@ export {
   entityHref,
   parseEvaEntityLink,
   repoBasePath,
+  REPO_SECTIONS,
   type EvaEntityLink,
   type EvaLinkSection,
 } from "./repoPath";
@@ -365,8 +383,10 @@ export {
   clearedProjectFilter,
   clearedProjectFilters,
   searchAndSortProjects,
+  searchProjects,
   newProjectSubmitBlocker,
   projectFilterChips,
+  sameHiddenPhases,
   projectProgressSegments,
   projectTaskSections,
   toggleHiddenProjectPhase,
@@ -390,16 +410,22 @@ export {
   MIN_SESSION_PREVIEW_COUNT,
   SESSION_SORT_LABELS,
   SESSION_SORT_ORDERS,
-  linkedSessionGroups,
   perRepoQueryCache,
   sessionActivityAt,
   sessionListEntries,
   sortAppsForSidebar,
   sortSessionsForSidebar,
   type AppSortOrder,
-  type LinkedSessionGroup,
   type SessionListEntry,
   type SessionSortOrder,
+  isSessionListGrouping,
+  SESSION_LIST_GROUPING_LABELS,
+  SESSION_LIST_GROUPINGS,
+  SESSION_LIST_STATUS_LABELS,
+  SESSION_LIST_STATUSES,
+  sessionListStatus,
+  type SessionListGrouping,
+  type SessionListStatus,
 } from "./sessionList";
 export {
   OLDER_TRANSCRIPT_FIRST_PAGE,
@@ -419,12 +445,12 @@ export {
   attachmentFileKind,
   chatAttachmentErrorMessage,
   contentTypeForUpload,
-  isAllowedAttachmentFile,
   MAX_CHAT_ATTACHMENT_BYTES,
   MAX_CHAT_ATTACHMENTS,
   type AttachmentFileMeta,
   filenameExtension,
   isImageContentType,
+  isTextAttachment,
   labelForAttachment,
   messageAttachments,
   normalizeContentType,
@@ -441,7 +467,9 @@ export {
 } from "./chatDraftPull";
 export {
   MID_TURN_SLEEP_HINT,
+  projectSandboxDisplayStatus,
   sandboxDisplayStatus,
+  showsSandboxStatusDot,
   SLEEP_EVA_LABEL,
   WAKE_EVA_LABEL,
   WAKE_EVA_RETRY_LABEL,
@@ -458,8 +486,9 @@ export {
   taskPrUrl,
 } from "./ownedSandboxRules";
 export {
+  agentTranscriptTail,
   collectQuestionSteps,
-  getSessionReadOnlyMessage,
+  isAgentTranscriptMessage,
   isSandboxLifecycleAlert,
   splitStepsAtQuestions,
   visibleChatMessages,

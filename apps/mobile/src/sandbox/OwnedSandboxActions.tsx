@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id } from "@eva/backend";
 import {
   MID_TURN_SLEEP_HINT,
@@ -21,7 +22,6 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { useSimpleView } from "@/chat/ComposerFooter";
 import { useSessionSandbox } from "@/chat/SandboxControl";
 import { useOwnerPrRow } from "@/reviews/PullRequestsSheet";
 
@@ -31,12 +31,6 @@ type Owner =
 type Project = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 type Task = NonNullable<FunctionReturnType<typeof api.agentTasks.get>>;
 
-/**
- * A task's or project's own sandbox, as the web pages drive it
- * (`useOwnedSession`, `useTaskDetailControls`): its session (made on the first
- * wake, `sessions.ensureOwned`), awake or not, a wake or sleep in flight, and
- * work it has not pushed (Commit & push, `sandbox.commitAndPushSandbox`).
- */
 function useOwnedSandbox(owner: Owner | null) {
   const owned = useQuery(api.sessions.getOwnedWithSeed, owner ? { owner } : "skip")
     ?.session;
@@ -48,7 +42,7 @@ function useOwnedSandbox(owner: Owner | null) {
   const ensureOwned = useMutation(api.sessions.ensureOwned);
   const startSandbox = useMutation(api.sessions.startSandbox);
   const commitAndPush = useAction(api.sandbox.commitAndPushSandbox);
-  const simpleView = useSimpleView();
+  const hideGitDetails = useSimpleViewPart("gitDetails");
   const [waking, setWaking] = useState(false);
   const sync = session?.sandboxGitSync;
   return {
@@ -59,7 +53,6 @@ function useOwnedSandbox(owner: Owner | null) {
       sandbox.isActive &&
       ((sync?.uncommittedFiles ?? 0) > 0 || (sync?.unpushedCommits ?? 0) > 0),
     wake: async () => {
-      // A task or project that never had a session gets one first, as the web's `ensureOwned`.
       if (owned) {
         sandbox.toggle("start");
         return;
@@ -81,15 +74,13 @@ function useOwnedSandbox(owner: Owner | null) {
         target: { kind: "session", sessionId: owned.sessionId },
       }).then(
         () =>
-          toast.success(simpleView ? "Saved to GitHub" : "Pushed to GitHub"),
+          toast.success(hideGitDetails ? "Saved to GitHub" : "Pushed to GitHub"),
         () => toast.error("Couldn't push the branch"),
       );
     },
   };
 }
 
-/** Opens a PR on the phone's PR screen in `repoId` when the URL names one, else in the browser. */
-/** The sandbox rows both pages share: wake (or retry) or sleep. */
 function SandboxRows({
   sandbox,
   canWake,
@@ -110,7 +101,6 @@ function SandboxRows({
           disabled={sandbox.isToggling}
           onPress={() => {
             close();
-            // Sleeping mid-turn leaves the turn hanging, as the web warns.
             if (agentActive) toast(MID_TURN_SLEEP_HINT);
             else sandbox.sleep();
           }}
@@ -130,7 +120,6 @@ function SandboxRows({
   );
 }
 
-/** The web `ResolveConfirmDialog`. */
 function ResolveDialog({
   open,
   onOpenChange,
@@ -166,22 +155,20 @@ export function useTaskGitActions({
   hasActiveRun,
 }: {
   task: Pick<Task, "_id" | "status" | "prUrl" | "projectId" | "repoId">;
-  /** The task's project's PR, the fallback link when the task has none. */
   projectPrUrl: string | undefined;
   hasRuns: boolean;
   hasActiveRun: boolean;
 }) {
   const prUrl = taskPrUrl(task, projectPrUrl);
   const sandbox = useOwnedSandbox({ kind: "task", taskId: task._id });
-  const simpleView = useSimpleView();
+  const hideGitDetails = useSimpleViewPart("gitDetails");
   const prRow = useOwnerPrRow({ kind: "task", taskId: task._id }, prUrl, task.repoId);
   const createTaskPr = useAction(api.taskWorkflowActions.createTaskPr);
   const startExecution = useMutation(api.agentTasks.startExecution);
   const [resolving, setResolving] = useState(false);
-  // Every task opens its own PR, a project's task included, as on the web.
   const canCreatePr = taskCanCreatePr({ latestPrUrl: prUrl, hasRuns, hasActiveRun });
   const canResolve =
-    !simpleView &&
+    !hideGitDetails &&
     taskCanResolveConflicts(
       task.status === "draft" ? undefined : task.status,
       hasActiveRun,
@@ -197,7 +184,7 @@ export function useTaskGitActions({
       {sandbox.hasUnpushedWork ? (
         <SheetRow
           icon={IconCloudUpload}
-          title={simpleView ? "Save to GitHub" : "Commit & push"}
+          title={hideGitDetails ? "Save to GitHub" : "Commit & push"}
           onPress={() => {
             close();
             sandbox.commitPush();

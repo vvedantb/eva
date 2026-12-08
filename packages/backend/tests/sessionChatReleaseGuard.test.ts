@@ -4,15 +4,7 @@ import schema from "../convex/schema";
 import { sessionChatAdapter } from "../convex/_chat/surfaceAdapters";
 import type { Doc } from "../convex/_generated/dataModel";
 import { modules } from "./_helpers/convexModules";
-
-/**
- * A turn torn down with `sandboxStopped` closes its session, because the VM
- * that session was running is gone. Only an `active` session was running
- * that VM: a newer start (`starting`) or a stop in flight (`stopping`) owns
- * the status, and a late release must not close it. When the release does
- * close the session, its background processes are marked exited too, or the
- * chat panel keeps listing processes on a dead VM.
- */
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 
@@ -28,8 +20,7 @@ async function sessionChatWithProcess(status: SessionStatus) {
       installationId: 1,
       connectedBy: userId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Fix the login bug",

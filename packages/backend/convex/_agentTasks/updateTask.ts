@@ -2,6 +2,7 @@ import { v, type ObjectType } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { priorityValidator } from "../validators";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { createNotification } from "../notifications";
 import { ensureSubscribed } from "../taskSubscribers";
 import { logTaskActivity } from "../taskActivity";
@@ -46,7 +47,6 @@ export async function buildTaskUpdates(
 ): Promise<TaskUpdates> {
   const updates: TaskUpdates = { updatedAt: Date.now() };
   await applyProjectUpdate(ctx, task, args, updates);
-  // After the project move, so an explicit taskNumber still wins.
   applyPlainFieldUpdates(args, updates);
   return updates;
 }
@@ -60,14 +60,13 @@ async function applyProjectUpdate(
   if (args.projectId === undefined) return;
   const newProjectId = args.projectId ?? undefined;
   updates.projectId = newProjectId;
-  // Position the task at the end when moving it into a different project
-  // by computing taskNumber as max(existing) + 1. Mirrors createQuickTask
-  // and assignToProject.
   if (newProjectId && newProjectId !== task.projectId) {
-    const existingTasks = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_project", (q) => q.eq("projectId", newProjectId))
-      .collect();
+    const existingTasks = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("agentTasks")
+        .withIndex("by_project", (q) => q.eq("projectId", newProjectId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     updates.taskNumber = maxTaskNumberOf(existingTasks) + 1;
   }
 }
@@ -113,7 +112,6 @@ async function logTitleChange(
     task.title,
     args.title,
   );
-  // Every task owns its PR, so the PR follows the task's title.
   const primaryPr = await findPrimaryPullRequest(ctx.db, {
     kind: "task",
     taskId: args.id,

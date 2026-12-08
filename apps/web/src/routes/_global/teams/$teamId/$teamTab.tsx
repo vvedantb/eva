@@ -1,14 +1,13 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { createFileRoute, Navigate, redirect } from "@tanstack/react-router";
 import { TeamDetailClient } from "../TeamDetailClient";
 import { isTeamDetailTab } from "@/lib/search-params";
 import {
   isSimpleViewHiddenTeamTab,
-  useSimpleView,
-} from "@/lib/hooks/useSimpleView";
+} from "@/lib/hooks/simpleViewHidden";
 
 export const Route = createFileRoute("/_global/teams/$teamId/$teamTab")({
   beforeLoad: ({ params }) => {
-    // Legacy bookmark: /teams/:id/repos → /teams/:id/codebases
     if (params.teamTab === "repos") {
       throw redirect({
         to: "/teams/$teamId/$teamTab",
@@ -34,11 +33,11 @@ export const Route = createFileRoute("/_global/teams/$teamId/$teamTab")({
 
 function TeamDetailTabRoute() {
   const { teamId, teamTab } = Route.useParams();
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   if (!isTeamDetailTab(teamTab)) {
     return null;
   }
-  if (simpleView && isSimpleViewHiddenTeamTab(teamTab)) {
+  if (simpleNavigation && isSimpleViewHiddenTeamTab(teamTab)) {
     return (
       <Navigate
         to="/teams/$teamId/$teamTab"

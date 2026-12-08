@@ -51,6 +51,22 @@ export async function findOpenPullRequestForBranch(
   return { url: pr.html_url, number: pr.number, body: pr.body };
 }
 
+/** The URL of a merged PR from this branch, or null. A squash merge leaves the
+ * branch "ahead" of base, so the ahead check alone would open a second PR. */
+export async function findMergedPullRequestUrlForBranch(
+  params: PullRequestWriteTarget,
+): Promise<string | null> {
+  const octokit = await getInstallationOctokit(params.installationId);
+  const pulls = await octokit.rest.pulls.list({
+    owner: params.repoOwner,
+    repo: params.repoName,
+    state: "closed",
+    head: `${params.repoOwner}:${params.branchName}`,
+    per_page: 10,
+  });
+  return pulls.data.find((pr) => pr.merged_at !== null)?.html_url ?? null;
+}
+
 export async function waitForPullRequestHead(params: {
   octokit: InstallationOctokit;
   repoOwner: string;
@@ -74,8 +90,6 @@ export async function waitForPullRequestHead(params: {
       if (comparison.data.ahead_by > 0) {
         return;
       }
-      // Compare succeeded: GitHub sees both tips and head is not ahead.
-      // Retrying won't create commits — fail immediately (plan-only turns).
       throw new Error(
         `${params.branchName} is not ahead of ${params.baseBranch}: every commit on it is already in ${params.baseBranch}, or the run committed locally and its push to GitHub failed`,
       );
@@ -83,7 +97,6 @@ export async function waitForPullRequestHead(params: {
       if (error instanceof Error && error.message.includes("is not ahead of")) {
         throw error;
       }
-      // Branch may not be visible yet right after push — keep retrying.
       lastError =
         error instanceof Error ? error.message : "GitHub compare failed";
     }
@@ -96,7 +109,6 @@ export async function waitForPullRequestHead(params: {
 export async function createPullRequestWithGitHub(
   args: PullRequestCreateParams,
 ): Promise<string> {
-  // Mint first: the lookup then reuses the cached installation token.
   const octokit = await getInstallationOctokit(args.installationId);
   const existingPr = await findOpenPullRequestForBranch(args);
   const baseBranch = args.baseBranch ?? FALLBACK_GIT_BASE_BRANCH;
@@ -135,7 +147,6 @@ export async function createPullRequestWithGitHub(
     prNumber = pr.data.number;
     prUrl = pr.data.html_url;
   } catch (error) {
-    // Concurrent create or list lag: adopt the existing PR instead of failing.
     if (isPullRequestAlreadyExistsError(error)) {
       for (const delayMs of [0, 1000, 2000]) {
         if (delayMs > 0) {
@@ -171,7 +182,6 @@ export async function createPullRequestWithGitHub(
 export async function refreshPullRequestBodyWithGitHub(
   args: PullRequestRefreshParams,
 ): Promise<string> {
-  // Mint first: the lookup then reuses the cached installation token.
   const octokit = await getInstallationOctokit(args.installationId);
   const pr = await findOpenPullRequestForBranch(args);
   if (!pr) {

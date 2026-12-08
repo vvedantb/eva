@@ -1,8 +1,6 @@
-"use client";
-
 import type { ComponentProps, ReactNode } from "react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   LoadingState,
   Tooltip,
   TooltipContent,
@@ -16,7 +14,6 @@ export function ChatTabStrip({
   className,
   children,
 }: {
-  /** The tab list's accessible name. */
   label: string;
   className?: string;
   children: ReactNode;
@@ -24,8 +21,6 @@ export function ChatTabStrip({
   return (
     <div
       className={cn(
-        // min-w-0: in a narrow chat column the row scrolls instead of
-        // spilling under the panel beside it.
         "flex min-w-0 max-w-full shrink-0 items-center gap-1 overflow-x-auto px-2 pb-1.5 scrollbar-thin",
         className,
       )}
@@ -57,12 +52,10 @@ export function ChatTab({
   selected: boolean;
   running: boolean;
   label: ReactNode;
-  /** Native tooltip on the tab (a full title the pill truncates). */
   hint?: string;
   onSelect: () => void;
   onClose?: () => void;
   closeLabel?: string;
-  /** A tighter label cap, for tab rows in a narrow column (project task tabs). */
   narrow?: boolean;
 }) {
   return (
@@ -70,7 +63,7 @@ export function ChatTab({
       {...root}
       className={cn(
         "flex h-8 shrink-0 items-center rounded-lg motion-base",
-        selected ? "bg-card" : "hover:bg-muted/80",
+        selected ? "bg-card" : "hover:bg-surface-secondary/80",
         className,
       )}
     >
@@ -79,12 +72,9 @@ export function ChatTab({
         role="tab"
         aria-selected={selected}
         title={hint}
-        // The selected tab scrolls into view (a tab just opened at the end
-        // of a long row).
         ref={
           selected
             ? (el) => {
-                // The whole pill (label and ✕), not just the label button.
                 el?.parentElement?.scrollIntoView({
                   block: "nearest",
                   inline: "nearest",
@@ -113,7 +103,7 @@ export function ChatTab({
         <button
           type="button"
           aria-label={closeLabel}
-          className="motion-press mr-1 flex size-5 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground active:scale-[0.92]"
+          className="motion-press mr-1 flex size-5 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-surface-secondary hover:text-foreground active:scale-[0.92]"
           onClick={onClose}
         >
           <IconX className="size-3.5" />
@@ -142,7 +132,7 @@ export function ChatTabAddButton({
           type="button"
           aria-label={label}
           disabled={disabled}
-          className="motion-press flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/80 hover:text-foreground active:scale-[0.92] disabled:opacity-50"
+          className="motion-press flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-surface-secondary/80 hover:text-foreground active:scale-[0.92] disabled:opacity-50"
           onClick={onClick}
         >
           <IconPlus className="size-4" />

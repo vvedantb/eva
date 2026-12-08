@@ -5,7 +5,8 @@ import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { archiveCopy, readableServerError } from "@eva/shared";
 import { mutationError } from "@/lib/utils/mutationToast";
-import { toast, useRequestConfirm } from "@vvedantb/ui";
+import { useRequestConfirm } from "@vvedantb/ui";
+import { undoToast } from "@/lib/utils/undoToast";
 import { useProjectUnarchive } from "@/lib/components/projects/useProjectUnarchive";
 import type { ProjectArchiveTarget } from "./ProjectArchiveDialog";
 
@@ -15,7 +16,6 @@ interface PendingArchive {
 }
 
 export interface ProjectArchiveController {
-  /** Non-null while the confirm dialog is open. */
   target: ProjectArchiveTarget | null;
   isArchiving: boolean;
   close: () => void;
@@ -31,17 +31,19 @@ export interface ProjectArchiveController {
  * shows its reason and the dialog stays.
  */
 export function useProjectArchive(
-  repoId: Id<"githubRepos">,
+  repoIdOf: (id: Id<"projects">) => Id<"githubRepos"> | undefined,
   onArchived: () => void,
 ): ProjectArchiveController {
   const archiveProject = useMutation(
     api.projects.archive,
   ).withOptimisticUpdate((localStore, args) => {
+    const repoId = repoIdOf(args.id);
+    if (repoId === undefined) return;
     patchLoadedQuery(localStore, api.projects.list, { repoId }, (list) =>
       list.filter((p) => p._id !== args.id),
     );
   });
-  const unarchive = useProjectUnarchive(repoId);
+  const unarchive = useProjectUnarchive(repoIdOf);
   const [pending, setPending] = useState<PendingArchive | null>(null);
   const [isArchiving, setIsArchiving] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
@@ -63,15 +65,13 @@ export function useProjectArchive(
     );
     setIsArchiving(false);
     if (!archived) return;
-    toast.success(copy.archived, {
-      id: "project-archive",
-      action: {
-        label: "Undo",
-        onClick: () => {
-          void unarchive(next.ids);
-        },
+    undoToast(
+      copy.archived,
+      () => {
+        void unarchive(next.ids);
       },
-    });
+      { id: "project-archive" },
+    );
     setPending(null);
     onArchived();
   };

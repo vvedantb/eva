@@ -2,39 +2,45 @@ import { api } from "@eva/backend";
 import { repoDisplayLabel } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
+  PROJECT_TASK_DISPLAY_STATUSES,
   PROJECT_TASK_DISPLAY_STATUS_LABELS,
+  PROJECT_TASK_LAYOUTS,
+  PROJECT_TASK_LAYOUT_LABELS,
   projectStatusCountsLine,
   projectStatusFromRows,
-  projectTaskPullRequests,
+  projectPullRequestsNewestFirst,
   projectTaskStatusSections,
   projectTaskSummaryLine,
+  type ProjectTaskLayout,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
-import { IconLayoutList, IconPlus } from "@tabler/icons-react-native";
-import { Button, EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
+import { IconLayoutList } from "@tabler/icons-react-native";
+import { EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useRouter } from "expo-router";
-import { Pressable, SectionList, Text, View } from "react-native";
+import { FlatList, SectionList, Text, View } from "react-native";
+import { z } from "zod";
 import { ProjectProgress } from "@/projects/ProjectProgress";
 import { ProjectTaskPrRow, ProjectTaskRow } from "@/projects/ProjectTaskRow";
 import { useProjectTaskNotes, type ProjectTaskListRow } from "@/projects/useProjectStatus";
-import { persistedIdSet } from "@/storage/persistedStore";
+import { jsonParser, persistedIdSet, persistedStore } from "@/storage/persistedStore";
 import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
+import { BoardColumn, BoardScroller } from "@/ui/BoardColumns";
 import { FoldBandHeader, FoldFooter } from "@/ui/FoldHeader";
+import { SegmentedTabs } from "@/ui/SegmentedTabs";
+import { taskDisplayStatusAppearance } from "@/projects/phaseAppearance";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
 
-/** A project's task status groups folded away from their default, kept on the device. */
 const toggledProjectTaskStatuses = persistedIdSet("projectTaskDisplayStatusesToggled");
+const projectTaskLayout = persistedStore<ProjectTaskLayout>("projectTaskLayout", "list", jsonParser(z.enum(PROJECT_TASK_LAYOUTS)));
 
 type Project = NonNullable<FunctionReturnType<typeof api.projects.get>>;
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 type User = FunctionReturnType<typeof api.users.listAll>[number];
-/** One list row: a task under its display status, or a task's PR. */
-type Item = { kind: "task"; row: ProjectTaskListRow; view: ProjectTaskView } | { kind: "pr"; row: ProjectTaskListRow & { prUrl: string; repoName?: string } };
+type ProjectPr = FunctionReturnType<typeof api.pullRequests.listForProject>[number];
+type Item = { kind: "task"; row: ProjectTaskListRow; view: ProjectTaskView } | { kind: "pr"; pr: ProjectPr };
 
-/** The Pull requests group's key, beside the display statuses (web `PULL_REQUESTS`). */
 const PULL_REQUESTS = "pull_requests";
 
 /**
@@ -43,10 +49,12 @@ const PULL_REQUESTS = "pull_requests";
  * that has tasks, Needs you, Working, Idle, Archived
  * (`projectTaskStatusSections`; Archived starts folded, and holds the tasks
  * archived on their own, whose menu offers Unarchive), and the tasks'
- * Pull requests. Rows are flat (`ProjectTaskRow`, `ProjectTaskPrRow`).
- * The first group carries "+" (New task: Eva's chat, as the web "+"; work
- * goes in through her chat), or the empty state does when there are no
- * tasks. An archived project's list is read-only: no "+", no row menu.
+ * Pull requests: every task's PRs, one row each, newest first. Rows are flat (`ProjectTaskRow`, `ProjectTaskPrRow`).
+ * A List / Board switch (kept on the device, as the web `?taskView=`) shows
+ * the same groups as board columns instead: one per display status, paged
+ * sideways, each scrolling on its own; the board has no Pull requests.
+ * No "+": people ask Eva in her chat for new tasks. An archived project's
+ * list is read-only: no row menu.
  */
 export function ProjectTasks({
   project,
@@ -58,20 +66,19 @@ export function ProjectTasks({
   project: Project;
   repo: Repo;
   users: User[] | undefined;
-  /** `agentTasks.listByProject`, undefined while it loads (`useProjectTaskStatus`). */
   tasks: ProjectTaskListRow[] | undefined;
   failedTaskIds: ReadonlySet<string>;
 }) {
-  const router = useRouter();
   const scheme = useScheme();
   const muted = EVA_THEME[scheme].mutedForeground;
   const projects = useQuery(api.projects.list, { repoId: repo._id });
   const repos = useQuery(api.githubRepos.list, {});
   const notesByTask = useProjectTaskNotes(project._id);
   const archivedTasks = useQuery(api.agentTasks.listByProject, { projectId: project._id, archived: true });
-  const actions = useQuickTaskActions({ repo, users, projects });
-  // Sections the user folded or unfolded, against each one's `defaultOpen`.
+  const projectPrs = useQuery(api.pullRequests.listForProject, { projectId: project._id });
+  const actions = useQuickTaskActions({ repos: [repo], users, projects });
   const [toggled, toggle] = toggledProjectTaskStatuses.useSet("all");
+  const layout = projectTaskLayout.useValue("all");
   const sections = tasks === undefined ? [] : projectTaskStatusSections(tasks, failedTaskIds, archivedTasks ?? []);
 
   if (tasks === undefined) {
@@ -85,12 +92,10 @@ export function ProjectTasks({
     );
   }
   const live = project.archivedAt === undefined;
-  // The web "+": Eva's chat (the coordinator's), where work goes in.
-  const openNewTask = () => router.push({ pathname: "/chat/[target]", params: { target: project._id } });
   const reposById = new Map((repos ?? []).map((entry) => [String(entry._id), entry]));
   const numIdById = new Map([...tasks, ...(archivedTasks ?? [])].map((task) => [String(task._id), task.numId]));
-  const pullRequests = projectTaskPullRequests(tasks);
-  const status = projectStatusFromRows(tasks, failedTaskIds);
+  const pullRequests = projectPullRequestsNewestFirst(projectPrs ?? []);
+  const status = projectStatusFromRows(tasks, failedTaskIds, project.completedAt);
   const groups = [
     ...sections.map((section) => ({
       key: section.status,
@@ -100,9 +105,26 @@ export function ProjectTasks({
       items: section.tasks.map(({ row, view }): Item => ({ kind: "task", row, view })),
     })),
     ...(pullRequests.length > 0
-      ? [{ key: PULL_REQUESTS, label: "Pull requests", noun: "PR", defaultOpen: true, items: pullRequests.map((row): Item => ({ kind: "pr", row })) }]
+      ? [{ key: PULL_REQUESTS, label: "Pull requests", noun: "PR", defaultOpen: true, items: pullRequests.map((pr): Item => ({ kind: "pr", pr })) }]
       : []),
   ];
+  const summary =
+    sections.length > 0 ? (
+      <View className="gap-2 px-1 pb-3 pt-1">
+        <ProjectProgress status={status} thin />
+        <Text
+          className="font-instrument-sans"
+          style={{ fontSize: 12, lineHeight: 16, letterSpacing: XS_TRACKING, color: muted, fontVariant: ["tabular-nums"] }}
+        >
+          {projectStatusCountsLine(status.counts)}
+        </Text>
+        <SegmentedTabs
+          value={layout}
+          options={PROJECT_TASK_LAYOUTS.map((value) => ({ value, label: PROJECT_TASK_LAYOUT_LABELS[value] }))}
+          onChange={(value) => projectTaskLayout.set("all", value)}
+        />
+      </View>
+    ) : undefined;
   const lineFor = (row: ProjectTaskListRow, view: ProjectTaskView) => {
     const otherRepo = row.repoId !== undefined && row.repoId !== project.repoId ? reposById.get(String(row.repoId)) : undefined;
     return projectTaskSummaryLine(row, view, {
@@ -113,29 +135,56 @@ export function ProjectTasks({
     });
   };
 
+  const renderTask = (row: ProjectTaskListRow, view: ProjectTaskView) => (
+    <ProjectTaskRow task={row} view={view} line={lineFor(row, view)} onLongPress={live ? () => actions.openSheet(row) : undefined} />
+  );
+
+  if (layout === "board" && sections.length > 0) {
+    return (
+      <>
+        <View className="flex-1">
+          <View className="px-3">{summary}</View>
+          <BoardScroller>
+            {PROJECT_TASK_DISPLAY_STATUSES.map((columnStatus) => {
+              const items = sections.find((section) => section.status === columnStatus)?.tasks ?? [];
+              const label = PROJECT_TASK_DISPLAY_STATUS_LABELS[columnStatus];
+              return (
+                <BoardColumn
+                  key={columnStatus}
+                  label={label}
+                  appearance={taskDisplayStatusAppearance(columnStatus, scheme)}
+                  count={String(items.length)}
+                  accessibilityLabel={`${label}, ${items.length} ${items.length === 1 ? "task" : "tasks"}`}
+                >
+                  <FlatList
+                    {...LIST_WINDOW}
+                    nestedScrollEnabled
+                    data={items}
+                    keyExtractor={(item) => `task:${item.row._id}`}
+                    renderItem={({ item }) => renderTask(item.row, item.view)}
+                    contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: 8 }}
+                  />
+                </BoardColumn>
+              );
+            })}
+          </BoardScroller>
+        </View>
+        {actions.dialogs}
+      </>
+    );
+  }
+
   return (
     <>
       <SectionList
         {...LIST_WINDOW}
-        sections={groups.map((group, index) => {
+        sections={groups.map((group) => {
           const open = group.defaultOpen !== toggled.has(group.key);
-          return { ...group, first: index === 0, count: group.items.length, open, data: open ? group.items : [] };
+          return { ...group, count: group.items.length, open, data: open ? group.items : [] };
         })}
-        keyExtractor={(item) => (item.kind === "pr" ? `pr:${item.row._id}:${item.row.prUrl}` : `task:${item.row._id}`)}
+        keyExtractor={(item) => (item.kind === "pr" ? `pr:${item.pr._id}` : `task:${item.row._id}`)}
         stickySectionHeadersEnabled={false}
-        ListHeaderComponent={
-          sections.length > 0 ? (
-            <View className="gap-2 px-1 pb-3 pt-1">
-              <ProjectProgress status={status} thin />
-              <Text
-                className="font-instrument-sans"
-                style={{ fontSize: 12, lineHeight: 16, letterSpacing: XS_TRACKING, color: muted, fontVariant: ["tabular-nums"] }}
-              >
-                {projectStatusCountsLine(status.counts)}
-              </Text>
-            </View>
-          ) : null
-        }
+        ListHeaderComponent={summary}
         renderSectionHeader={({ section }) => {
           return (
             <FoldBandHeader
@@ -144,54 +193,13 @@ export function ProjectTasks({
               noun={section.noun}
               open={section.open}
               onToggle={() => toggle(section.key)}
-              trailing={
-                live && section.first ? (
-                  <View className="mr-1 flex-row items-center gap-1">
-                    {/* The web outline "+": a 44 square here, in place of the web 24. */}
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="New task"
-                      onPress={openNewTask}
-                      className="h-11 w-11 items-center justify-center rounded-lg active:opacity-70"
-                    >
-                      <IconPlus size={14} color={muted} />
-                    </Pressable>
-                  </View>
-                ) : undefined
-              }
             />
           );
         }}
         renderItem={({ item }) =>
-          item.kind === "pr" ? (
-            <ProjectTaskPrRow task={item.row} />
-          ) : (
-            <ProjectTaskRow
-              task={item.row}
-              view={item.view}
-              line={lineFor(item.row, item.view)}
-              onLongPress={live ? () => actions.openSheet(item.row) : undefined}
-            />
-          )
+          item.kind === "pr" ? <ProjectTaskPrRow pr={item.pr} /> : renderTask(item.row, item.view)
         }
-        ListEmptyComponent={
-          <EmptyState
-            icon={IconLayoutList}
-            title="No tasks"
-            action={
-              live ? (
-                <Button
-                  size="sm"
-                  fullWidth={false}
-                  leftIcon={<IconPlus size={16} color={EVA_THEME[scheme].primaryForeground} />}
-                  onPress={openNewTask}
-                >
-                  New task
-                </Button>
-              ) : undefined
-            }
-          />
-        }
+        ListEmptyComponent={<EmptyState icon={IconLayoutList} title="No tasks" />}
         renderSectionFooter={({ section }) => <FoldFooter open={section.open} count={section.count} empty="No tasks" />}
         contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 24 }}
       />

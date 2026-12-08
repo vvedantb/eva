@@ -7,27 +7,16 @@ import { useState } from "react";
 import {
   contentTypeForUpload,
   iconForAttachment,
-  isAllowedAttachmentFile,
+  isTextAttachment,
   labelForAttachment,
 } from "@/lib/components/attachments/attachmentMeta";
 import { TextAttachmentModal } from "@/lib/components/attachments/TextAttachmentModal";
 import { useUploadBlobs } from "@/lib/components/attachments/useUploadBlobs";
 import { UserMessageAttachments } from "@/lib/components/chat/UserMessageAttachments";
 
-/**
- * Chat-specific attachment pieces. Files are pasted/dropped into the
- * prompt-input attachment context, uploaded to Convex storage on send,
- * materialized into the sandbox as `/tmp/eva-attachment-*`, and shown back on
- * the user message. The accept lists, limits, and labelling live in
- * `@/lib/components/attachments/attachmentMeta` and are re-exported here for
- * existing callers.
- */
-
 export {
   MAX_CHAT_ATTACHMENTS,
   MAX_CHAT_ATTACHMENT_BYTES,
-  IMAGE_ATTACHMENT_ACCEPT,
-  CHAT_ATTACHMENT_ACCEPT,
   chatAttachmentErrorMessage,
 } from "@/lib/components/attachments/attachmentMeta";
 
@@ -36,7 +25,6 @@ export { UserMessageAttachments };
 /** What came back from an upload attempt: the ids that stuck, and what did not. */
 export interface ChatAttachmentUploads {
   ids: Id<"_storage">[];
-  /** Files the agent will never see — disallowed kinds and failed uploads. */
   failed: Array<{ name: string }>;
 }
 
@@ -52,17 +40,9 @@ export function useUploadChatAttachments() {
   return async (
     files: PromptInputMessage["files"],
   ): Promise<ChatAttachmentUploads> => {
-    const allowed: PromptInputMessage["files"] = [];
     const failed: Array<{ name: string }> = [];
-    for (const file of files) {
-      if (isAllowedAttachmentFile(file)) {
-        allowed.push(file);
-        continue;
-      }
-      failed.push({ name: labelForAttachment(file.filename, file.mediaType) });
-    }
     const items = await Promise.all(
-      allowed.map(async (file) => {
+      files.map(async (file) => {
         const blob = await (await fetch(file.url)).blob();
         return { blob, contentType: contentTypeForUpload(file, blob.type) };
       }),
@@ -74,7 +54,7 @@ export function useUploadChatAttachments() {
         ids.push(id);
         continue;
       }
-      const file = allowed[index];
+      const file = files[index];
       failed.push({
         name: labelForAttachment(file?.filename, file?.mediaType),
       });
@@ -93,11 +73,6 @@ export function describeFailedAttachments(
   return rest > 0 ? `${shown} +${rest} more` : shown;
 }
 
-/**
- * Chips grow in and shrink back out along the same path. Attaching or removing
- * a file used to be a hard cut in the busiest control in the app. Critically
- * damped — picking a file carries no momentum, so there is nothing to overshoot.
- */
 const CHIP_MOTION = {
   initial: { opacity: 0, scale: 0.9 },
   animate: { opacity: 1, scale: 1 },
@@ -114,9 +89,9 @@ type OpenTextAttachment = {
 };
 
 /**
- * Composer attachment strip: image thumbnails + file chips for text/HTML.
- * Must be inside <PromptInput>. Clicking a non-image chip opens an editable
- * text modal; Save replaces the attachment in place.
+ * Composer attachment strip: image thumbnails + file chips. Must be inside
+ * <PromptInput>. Clicking a text chip opens an editable text modal; Save
+ * replaces the attachment in place. Other files have no viewer.
  */
 export function ChatAttachmentPreview() {
   const attachments = usePromptInputAttachments();
@@ -133,13 +108,14 @@ export function ChatAttachmentPreview() {
               const isImage = file.mediaType?.startsWith("image/");
               const FileIcon = iconForAttachment(file.filename, file.mediaType);
               const label = labelForAttachment(file.filename, file.mediaType);
+              const isText = isTextAttachment(file.filename, file.mediaType);
 
               if (isImage) {
                 return (
                   <m.div
                     key={file.id}
                     {...CHIP_MOTION}
-                    className="group relative size-16 overflow-hidden rounded-surface border border-border bg-muted"
+                    className="group relative size-16 overflow-hidden rounded-surface border border-border bg-surface-secondary"
                   >
                     <img
                       src={file.url}
@@ -162,15 +138,13 @@ export function ChatAttachmentPreview() {
                 <m.div
                   key={file.id}
                   {...CHIP_MOTION}
-                  className="group relative flex max-w-48 items-center gap-2 rounded-surface border border-border bg-muted px-2 py-1.5"
+                  className="group relative flex max-w-48 items-center gap-2 rounded-surface border border-border bg-surface-secondary px-2 py-1.5"
                 >
                   <button
                     type="button"
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    disabled={!isText}
                     onClick={() => {
-                      // Computed outside the try/catch — the React Compiler
-                      // bails on value blocks (??, ||) inside try/catch and
-                      // drops memoization for the whole file.
                       const filename = file.filename ?? "pasted-text.txt";
                       const mediaType = file.mediaType || "text/plain";
                       void (async () => {

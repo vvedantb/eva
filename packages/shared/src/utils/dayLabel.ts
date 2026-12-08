@@ -1,9 +1,5 @@
 import dayjs from "dayjs";
-
-/**
- * Chat day and clock labels, shared by the web and mobile chats. Only dayjs
- * here: `./dates` also pulls in `@vvedantb/ui`, which the mobile app cannot load.
- */
+import { formatDuration } from "./duration";
 
 /** Today / Yesterday / weekday (this week) / full date — day section headers. */
 export function formatDayLabel(date: number | string | Date): string {
@@ -18,6 +14,14 @@ export function formatDayLabel(date: number | string | Date): string {
 /** A message's clock time: "10:21 PM". */
 export function formatClockTime(date: number | string | Date): string {
   return dayjs(date).format("h:mm A");
+}
+
+/**
+ * A message's time line: "10:21 PM", or "10:21 PM · 1m" for a finished agent
+ * reply (its end time, then how long the turn took).
+ */
+export function formatMessageMeta(at: number, finishedAt?: number): string {
+  return finishedAt ? `${formatClockTime(finishedAt)} · ${formatDuration(at, finishedAt)}` : formatClockTime(at);
 }
 
 /**

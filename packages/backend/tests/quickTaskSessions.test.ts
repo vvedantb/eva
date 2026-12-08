@@ -6,13 +6,6 @@ import { DEFAULT_AI_MODEL } from "../convex/validators";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { modules } from "./_helpers/convexModules";
 
-/**
- * PR 1b: a quick task runs on one owned session. Guards the rules that keep
- * that session a single, hidden engine: one session per task, never listed
- * as a session, chat sends queue behind the task's run, and the migration
- * moves the task's sandbox and transcript onto it (and waits on busy tasks).
- */
-
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|quick-task-sessions";
 
@@ -42,7 +35,6 @@ async function fixture() {
 }
 
 describe("quick tasks on sessions", () => {
-  // Scheduled stops and drains stay queued instead of running after a test.
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -50,7 +42,7 @@ describe("quick tasks on sessions", () => {
     vi.useRealTimers();
   });
   test(
-    "a quick task owns exactly one session, hidden from the Sessions list",
+    "a quick task owns exactly one session, listed in the Sessions list once started",
     async () => {
       const f = await fixture();
       const first = await f.asUser.mutation(api.sessions.ensureOwned, {
@@ -76,10 +68,15 @@ describe("quick tasks on sessions", () => {
       expect(owned).toHaveLength(1);
       expect(owned[0]?.numId).toBeDefined();
 
+      const listedTodo = await f.asUser.query(api.sessions.list, {
+        repoId: f.repoId,
+      });
+      expect(listedTodo.map((row) => row._id)).not.toContain(first.sessionId);
+      await f.t.run((ctx) => ctx.db.patch(f.taskId, { status: "in_progress" }));
       const listed = await f.asUser.query(api.sessions.list, {
         repoId: f.repoId,
       });
-      expect(listed.map((row) => row._id)).not.toContain(first.sessionId);
+      expect(listed.map((row) => row._id)).toContain(first.sessionId);
       expect(
         await f.asUser.query(api.sessions.countActive, { repoId: f.repoId }),
       ).toBe(0);
@@ -88,24 +85,32 @@ describe("quick tasks on sessions", () => {
   );
 
   test(
-    "moving a quick task to another repo retires its session; the next use creates a fresh one there",
+    "moving a quick task to another repo gives it that repo's next numId and retires its session",
     async () => {
       const f = await fixture();
       const first = await f.asUser.mutation(api.sessions.ensureOwned, {
         owner: { kind: "task", taskId: f.taskId },
       });
-      const otherRepoId = await f.t.run((ctx) =>
-        ctx.db.insert("githubRepos", {
+      const otherRepoId = await f.t.run(async (ctx) => {
+        const repoId = await ctx.db.insert("githubRepos", {
           owner: "vvedantb",
           name: "other",
           installationId: 1,
           connectedBy: f.userId,
-        }),
-      );
+        });
+        await ctx.db.insert("repoEntityCounters", {
+          repoId,
+          entityType: "agentTasks",
+          nextNumId: 7,
+        });
+        return repoId;
+      });
       await f.asUser.mutation(api.agentTasks.update, {
         id: f.taskId,
         repoId: otherRepoId,
       });
+      const moved = await f.t.run((ctx) => ctx.db.get(f.taskId));
+      expect(moved?.numId).toBe(7);
       const old = await f.t.run((ctx) => ctx.db.get(first.sessionId));
       expect(old?.deletedAt).toBeDefined();
       expect(old?.archive).toBeDefined();
@@ -130,7 +135,6 @@ describe("quick tasks on sessions", () => {
         api.sessions.ensureOwned,
         { owner: { kind: "task", taskId: f.taskId } },
       );
-      // The task's run is a task-mode turn in its chat.
       await f.t.run((ctx) =>
         openSessionChatTurn(ctx, {
           chatId,
@@ -160,6 +164,26 @@ describe("quick tasks on sessions", () => {
           .collect(),
       );
       expect(queued.map((row) => row.content)).toEqual(["follow-up"]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "marking a quick task's session done finishes the task, keeps it on the Board and reopens it",
+    async () => {
+      const f = await fixture();
+      const { sessionId } = await f.asUser.mutation(api.sessions.ensureOwned, {
+        owner: { kind: "task", taskId: f.taskId },
+      });
+      await f.t.run((ctx) => ctx.db.patch(f.taskId, { status: "in_progress" }));
+
+      await f.asUser.mutation(api.sessions.markDone, { id: sessionId });
+      const finished = await f.t.run((ctx) => ctx.db.get(f.taskId));
+      expect(finished?.status).toBe("cancelled");
+      expect(finished?.archivedAt).toBeUndefined();
+
+      await f.asUser.mutation(api.sessions.reopen, { id: sessionId });
+      expect((await f.t.run((ctx) => ctx.db.get(f.taskId)))?.status).toBe("in_progress");
     },
     TIMEOUT_MS,
   );

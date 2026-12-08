@@ -1,7 +1,5 @@
-"use client";
-
-import { Badge, ListRow, MarqueeOnHover } from "@vvedantb/ui";
-import { cn } from "@eva/ui";
+import { cn, Badge, ListRow } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import type { Id } from "@eva/backend";
 import { tokenizedToDisplayText } from "@eva/shared";
 import { useNavigate } from "@tanstack/react-router";
@@ -33,7 +31,6 @@ export function QuickTaskDraftRow({
     <ListRow
       accentClassName={draftStyle.bar}
       onClick={() =>
-        // Keeps the list's filters; QuickTasksClient opens the modal on `draft`.
         void navigate({ to: ".", search: (prev) => ({ ...prev, draft: id }) })
       }
       aria-label={`Draft: ${label}`}

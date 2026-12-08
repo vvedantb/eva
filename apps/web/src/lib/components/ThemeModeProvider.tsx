@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useConvexAuth, useMutation } from "convex/react";
+import {
+  createThemeProvider,
+  createThemedToaster,
+  neutralThemePreset,
+} from "@vvedantb/ui";
 import { api } from "@eva/backend";
 import { isThemeMode, themeAppearance } from "@eva/shared";
 import {
   ThemeModeContext,
   appearanceToResolvedTheme,
-  type ThemeAppearance,
   type ThemeMode,
 } from "@/lib/hooks/useThemeMode";
 import {
@@ -15,38 +19,11 @@ import {
 } from "@/lib/contexts/themeHint";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
-function getSystemAppearance(): "light" | "dark" {
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
-}
+const themeKit = createThemeProvider();
 
-/**
- * Apply DOM classes for the resolved appearance.
- * Neutral is dark-family: `class="dark neutral"` so Tailwind `dark:` keeps working
- * while `.dark.neutral` surface tokens lift the near-black Dark palette.
- */
-function applyAppearance(appearance: ThemeAppearance, mode: ThemeMode) {
-  const root = document.documentElement;
-  root.classList.toggle(
-    "dark",
-    appearance === "dark" || appearance === "neutral",
-  );
-  root.classList.toggle("neutral", appearance === "neutral");
-  writeThemeAppearanceHint(appearance, mode);
-}
+export const ThemedToaster = createThemedToaster(themeKit.useTheme);
 
-/**
- * Seed the pre-sync theme from the FOUC hint (or legacy `theme` key) so the
- * first client render matches index.html. Convex is the source of truth once
- * it loads — we no longer persist preference to localStorage `"theme"`.
- *
- * The hint's `mode` is the preference, so System boots as System. Hints written
- * before `mode` existed only carry a resolved appearance, which is the best
- * available guess for them.
- */
 function readInitialTheme(): ThemeMode {
-  // readThemeHintSeed swallows its own parse / private-mode failures.
   const { mode, appearance } = readThemeHintSeed();
   if (mode) return mode;
   if (appearance) return appearance;
@@ -54,15 +31,12 @@ function readInitialTheme(): ThemeMode {
     const legacy = localStorage.getItem("theme");
     if (legacy && isThemeMode(legacy)) return legacy;
   } catch {
-    // Ignore.
   }
   return "light";
 }
 
 export function ThemeModeProvider({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useConvexAuth();
-  // The saved preference owns the theme. `null` = never set, `undefined` =
-  // loading or signed out; both fall back to the boot hint.
   const syncedTheme = useQuery(
     api.auth.getTheme,
     isAuthenticated ? {} : "skip",
@@ -72,52 +46,69 @@ export function ThemeModeProvider({ children }: { children: React.ReactNode }) {
       localStore.setQuery(api.auth.getTheme, {}, args.theme);
     },
   );
-  // First paint (and signed-out pages) only: what index.html already painted.
-  const [hintTheme, setHintTheme] = useState<ThemeMode>(readInitialTheme);
-  // A page that pins a theme without saving it (the dev UI gallery's
-  // `?theme=`). That page clears it on unmount.
+  const [initialTheme] = useState(readInitialTheme);
   const [previewTheme, setPreviewTheme] = useState<ThemeMode | null>(null);
-  const theme: ThemeMode = previewTheme ?? syncedTheme ?? hintTheme;
-  // The OS preference lives in React state, not just the DOM: `appearance` and
-  // `resolvedTheme` feed Sonner and the diff viewer, and they went stale when a
-  // System user flipped their OS theme mid-session.
-  const [systemAppearance, setSystemAppearance] = useState(getSystemAppearance);
-  const appearance: ThemeAppearance = themeAppearance(theme, systemAppearance);
-  const resolvedTheme = appearanceToResolvedTheme(appearance);
 
-  // Every mode persists, System included — it is a preference ("follow the
-  // OS"), not a resolved appearance. The optimistic update moves `syncedTheme`
-  // in the same tick, so there is no flash while the write is in flight.
-  const setTheme = (t: ThemeMode) => {
-    applyAppearance(themeAppearance(t, systemAppearance), t);
-    if (!isAuthenticated) {
-      setHintTheme(t);
-      return;
-    }
+  const saveTheme = (theme: string) => {
+    if (!isAuthenticated || !isThemeMode(theme)) return;
     void catchMutationError(
-      setThemeMutation({ theme: t }),
+      setThemeMutation({ theme }),
       "Couldn't save theme",
       "theme-mode",
     );
   };
 
-  useEffect(() => {
-    applyAppearance(appearance, theme);
-  }, [appearance, theme]);
+  return (
+    <themeKit.ThemeProvider
+      {...neutralThemePreset}
+      storageKey="eva-theme"
+      defaultTheme={initialTheme}
+      enableColorScheme={false}
+      forcedTheme={previewTheme ?? undefined}
+      syncedTheme={syncedTheme}
+      onThemeChange={saveTheme}
+    >
+      <ThemeModeBridge
+        previewTheme={previewTheme}
+        setPreviewTheme={setPreviewTheme}
+      >
+        {children}
+      </ThemeModeBridge>
+    </themeKit.ThemeProvider>
+  );
+}
 
-  // matchMedia is a genuine external system, so it is read through an effect.
+function ThemeModeBridge({
+  previewTheme,
+  setPreviewTheme,
+  children,
+}: {
+  previewTheme: ThemeMode | null;
+  setPreviewTheme: (theme: ThemeMode | null) => void;
+  children: React.ReactNode;
+}) {
+  const kit = themeKit.useTheme();
+  const savedTheme: ThemeMode =
+    kit.theme && isThemeMode(kit.theme) ? kit.theme : "light";
+  const theme = previewTheme ?? savedTheme;
+  const appearance = themeAppearance(
+    theme,
+    kit.systemTheme === "dark" ? "dark" : "light",
+  );
+
   useEffect(() => {
-    const mql = window.matchMedia("(prefers-color-scheme: dark)");
-    const handler = () => {
-      setSystemAppearance(getSystemAppearance());
-    };
-    mql.addEventListener("change", handler);
-    return () => mql.removeEventListener("change", handler);
-  }, []);
+    writeThemeAppearanceHint(appearance, theme);
+  }, [appearance, theme]);
 
   return (
     <ThemeModeContext.Provider
-      value={{ theme, appearance, resolvedTheme, setTheme, setPreviewTheme }}
+      value={{
+        theme,
+        appearance,
+        resolvedTheme: appearanceToResolvedTheme(appearance),
+        setTheme: kit.setTheme,
+        setPreviewTheme,
+      }}
     >
       {children}
     </ThemeModeContext.Provider>

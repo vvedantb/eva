@@ -2,9 +2,10 @@ import type { Id, api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { Button, Spinner, SettingsSection } from "@vvedantb/ui";
 import { IconCheck, IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react";
-import { describeCron } from "@/lib/components/CronScheduleCard";
+import { describeCron } from "@eva/shared/automations";
 import { BuildStatusBadge } from "./BuildRow";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
+import { snapshotBuildStatus } from "@eva/shared/snapshotStatus";
 import { useRepo } from "@/lib/contexts/RepoContext";
 
 type Snapshot = NonNullable<
@@ -16,40 +17,6 @@ type SeededApps = FunctionReturnType<
   typeof api.repoSnapshots.getSeededAppStatus
 >;
 
-/** Derives the build/seed state shown on the Status tab. */
-function getSnapshotBuildStatus(
-  snapshot: Snapshot,
-  builds: Builds | undefined,
-  seededApps: SeededApps | undefined,
-) {
-  const isRunning =
-    builds && builds.length > 0 && builds[0].status === "running";
-  const lastBuild = builds && builds.length > 0 ? builds[0] : null;
-  // Base image is marked success before Step 5 seeding runs, so "in progress"
-  // must also cover an ongoing seed (any app still in the "running" state).
-  const isSeeding = (lastBuild?.seededApps ?? []).some(
-    (a) => a.status === "running",
-  );
-  // The build now produces a single seeded snapshot shared by every app in the
-  // repo, so the per-app rows all carry the same seededSnapshotName. Take the
-  // first seeded entry as the one shared snapshot.
-  const sharedSeededSnapshotName =
-    seededApps?.find((app) => app.seededSnapshotName !== null)
-      ?.seededSnapshotName ?? null;
-  const hasSeedableApps = (seededApps?.length ?? 0) > 0;
-  const activeBaseSnapshotId = snapshot.baseSnapshotId ?? null;
-  const baseImageReady =
-    lastBuild?.status === "success" && !isRunning && !isSeeding;
-  return {
-    isRunning,
-    lastBuild,
-    isSeeding,
-    sharedSeededSnapshotName,
-    hasSeedableApps,
-    activeBaseSnapshotId,
-    baseImageReady,
-  };
-}
 
 function formatSchedule(schedule: string) {
   if (schedule === "manual") return "Manual";
@@ -83,7 +50,7 @@ export function SnapshotStatusTab({
     hasSeedableApps,
     activeBaseSnapshotId,
     baseImageReady,
-  } = getSnapshotBuildStatus(snapshot, builds, seededApps);
+  } = snapshotBuildStatus(snapshot, builds, seededApps);
 
   return (
     <>
@@ -163,7 +130,6 @@ function CurrentStatusGrid({
   snapshot: Snapshot;
   lastBuild: Build | null;
 }) {
-  // Snapshots build from the repo's default branch (the branch `.eva/` syncs from).
   const { repo } = useRepo();
   return (
     <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 sm:gap-4">

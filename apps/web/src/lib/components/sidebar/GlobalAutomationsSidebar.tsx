@@ -1,10 +1,7 @@
-"use client";
-
-import { useQueries } from "convex/react";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useQueries, useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
+import { perRepoQueries } from "@/lib/components/sidebar/_utils/perRepoQueries";
 import type { FunctionReturnType } from "convex/server";
-import { useMemo } from "react";
 import { CenteredSpinner } from "@vvedantb/ui";
 import { GlobalAutomationGroup } from "@/lib/components/sidebar/_components/GlobalAutomationGroup";
 import { sortAppsForSidebar } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
@@ -37,24 +34,9 @@ export function GlobalAutomationsSidebar({
     repos,
   });
 
-  // Stable identity required by useQueries.
-  const automationListQueries = useMemo(() => {
-    if (repos === undefined) return {};
-    return Object.fromEntries(
-      repos.map((repo) => [
-        repo._id,
-        {
-          query: api.automations.list,
-          args: { repoId: repo._id },
-        },
-      ]),
-    );
-  }, [repos]);
+  const automationListQueries = perRepoQueries(repos, api.automations.list);
   const automationsByRepoId = useQueries(automationListQueries);
 
-  // A monorepo parent's `shared` automations surface in every child app, so
-  // claim each one for the app that owns it; anything whose owner is not in
-  // the accessible set falls back to the first app that surfaced it.
   const ownedByRepoId = new Map<string, AutomationListItem[]>();
   const loadingByRepoId = new Map<string, boolean>();
   const claimed = new Set<string>();

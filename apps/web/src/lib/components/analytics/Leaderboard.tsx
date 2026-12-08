@@ -1,8 +1,7 @@
-"use client";
-
 import { IconStar, IconUser } from "@tabler/icons-react";
 import { m } from "motion/react";
-import { tokenTransition, staggerDelay, MarqueeOnHover } from "@vvedantb/ui";
+import { tokenTransition, staggerDelay } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { Widget } from "@/lib/components/Widget";
 import type { FunctionReturnType } from "convex/server";
 import { type api } from "@eva/backend";
@@ -17,8 +16,6 @@ interface LeaderboardProps {
   entries: LeaderboardEntry[];
 }
 
-// Combined PR + task activity drives the relative score bar — real data,
-// not an invented score. Each bar is sized against the top contributor.
 function activityOf(entry: LeaderboardEntry): number {
   return entry.prsCreated + entry.tasksCompleted;
 }

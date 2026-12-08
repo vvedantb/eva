@@ -1,5 +1,3 @@
-"use client";
-
 import { taskCanResolveConflicts } from "@eva/shared";
 import type { ReactNode } from "react";
 import {
@@ -21,23 +19,21 @@ export interface MoreMenuVisibility {
   showMoreMenu: boolean;
 }
 
-// Simple view hides the git plumbing: conflict resolution. The footer menu then has nothing
-// left and drops out entirely; the header menu stays for Copy link.
 export function getMoreMenuVisibility({
-  simpleView,
+  hideGitDetails,
   hasActiveRun,
   status,
   isHeader,
   hasPrItems,
 }: {
-  simpleView: boolean;
+  hideGitDetails: boolean;
   hasActiveRun: boolean;
   status: TaskStatus | undefined;
   isHeader: boolean;
   hasPrItems: boolean;
 }): MoreMenuVisibility {
   const showResolveConflicts =
-    !simpleView && taskCanResolveConflicts(status, hasActiveRun);
+    !hideGitDetails && taskCanResolveConflicts(status, hasActiveRun);
   const showMoreMenu = isHeader || showResolveConflicts || hasPrItems;
   return { showResolveConflicts, showMoreMenu };
 }
@@ -112,7 +108,6 @@ export function TaskSandboxMenuItems({
   ) : null;
 }
 
-/** Spinner while the item's action runs, else its own icon. */
 function BusyMenuIcon({
   busy,
   children,

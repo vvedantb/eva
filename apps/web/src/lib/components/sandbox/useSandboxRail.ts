@@ -1,5 +1,3 @@
-"use client";
-
 import { useMutation } from "convex/react";
 import { api, type Id, type SandboxOwner } from "@eva/backend";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
@@ -12,6 +10,8 @@ import { sandboxChatKeys } from "@/lib/components/chat/sandboxChatTurn";
 import { useSandboxPreview } from "./useSandboxPreview";
 import { useSubagentRoster } from "./useSubagentRoster";
 
+const APP_PREVIEW_TABS: ReadonlySet<string> = new Set(["preview", "designs"]);
+
 /**
  * What every sandbox rail reads (session, quick task, project, a project's
  * task pane): the owner's view state, the preview, the chat its preview
@@ -21,6 +21,9 @@ import { useSubagentRoster } from "./useSubagentRoster";
  *
  * `active` false (a hidden cached session shell) skips the live reads and
  * holds what was last painted.
+ *
+ * The preview (and so the dev server, which Eva starts on demand) only loads
+ * while the rail is expanded on a tab that shows the app.
  */
 export function useSandboxRail({
   owner,
@@ -30,6 +33,8 @@ export function useSandboxRail({
   devPort,
   devCommand,
   binding,
+  activeTab,
+  collapsed,
   active = true,
 }: {
   owner: SandboxOwner;
@@ -38,8 +43,9 @@ export function useSandboxRail({
   repoId: Id<"githubRepos">;
   devPort: number | undefined;
   devCommand: string | undefined;
-  /** The chat this sandbox belongs to. */
   binding: SandboxChatBinding;
+  activeTab: string;
+  collapsed: boolean;
   active?: boolean;
 }) {
   const viewState = useHeldQuery(
@@ -52,6 +58,7 @@ export function useSandboxRail({
     sandboxId,
     isActive,
     isRouteActive: active,
+    previewOpen: !collapsed && APP_PREVIEW_TABS.has(activeTab),
     repoId,
     devPort,
   });
@@ -62,7 +69,6 @@ export function useSandboxRail({
   return {
     preview,
     roster,
-    /** Review comments go to this chat's draft (`ReviewChatTargetProvider`). */
     reviewTarget: draftTarget ?? null,
     agentBrowsingAt: viewState?.agentBrowsingAt,
     paneSlots: {
@@ -81,7 +87,6 @@ export function useSandboxRail({
           "Couldn't unlock browser",
           "sandbox-browser-unlock",
         ).catch(() => undefined),
-      // The backend starts the app in the Console tmux session after startup.
       runConsoleDevCommandOnConnect: false,
       onScreen: active,
     },

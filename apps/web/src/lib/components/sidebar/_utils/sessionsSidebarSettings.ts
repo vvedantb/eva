@@ -1,4 +1,6 @@
 import {
+  isSessionListGrouping,
+  type SessionListGrouping,
   APP_SORT_ORDERS,
   clampSessionPreviewCount,
   DEFAULT_SESSION_PREVIEW_COUNT,
@@ -13,12 +15,6 @@ export const SESSIONS_SIDEBAR_SETTINGS_KEY = "eva:sessions-sidebar-settings:v1";
 /** Per-app expand/collapse in global Sessions sidebar + chrome tabs. */
 export const SESSIONS_APP_GROUPS_OPEN_KEY = "eva:sessions-app-groups-open:v1";
 
-/** Per-group expand/collapse for linked-session groups in the Sessions sidebar. */
-export const LINKED_SESSION_GROUPS_OPEN_KEY =
-  "eva:linked-session-groups-open:v1";
-
-// The sort orders and sort helpers live in `@eva/shared`, which the phone
-// Sessions tab shares; this module stays the web's one import for them.
 export {
   APP_SORT_ORDERS,
   SESSION_SORT_ORDERS,
@@ -54,8 +50,8 @@ export interface SessionsSidebarSettings {
   sessionSortOrder: SessionSortOrder;
   sessionPreviewCount: number;
   layout: SessionLayout;
-  /** Hide sessions another teammate started. */
-  onlyMine: boolean;
+  showAll: boolean;
+  grouping: SessionListGrouping;
 }
 
 export const DEFAULT_SESSIONS_SIDEBAR_SETTINGS: SessionsSidebarSettings = {
@@ -63,7 +59,8 @@ export const DEFAULT_SESSIONS_SIDEBAR_SETTINGS: SessionsSidebarSettings = {
   sessionSortOrder: "updated_at",
   sessionPreviewCount: DEFAULT_SESSION_PREVIEW_COUNT,
   layout: "list",
-  onlyMine: false,
+  showAll: false,
+  grouping: "app",
 };
 
 export function isAppSortOrder(value: string): value is AppSortOrder {
@@ -94,7 +91,6 @@ export function isSessionLayout(value: string): value is SessionLayout {
   return false;
 }
 
-
 /**
  * Normalises stored prefs. Builds a fresh object so stale keys from older
  * versions (for example `listMode`, which is no longer persisted) drop out.
@@ -114,6 +110,10 @@ export function parseSessionsSidebarSettings(
       typeof raw.layout === "string" && isSessionLayout(raw.layout)
         ? raw.layout
         : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.layout,
-    onlyMine: raw.onlyMine === true,
+    showAll: raw.showAll === true,
+    grouping:
+      typeof raw.grouping === "string" && isSessionListGrouping(raw.grouping)
+        ? raw.grouping
+        : DEFAULT_SESSIONS_SIDEBAR_SETTINGS.grouping,
   };
 }

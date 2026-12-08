@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
@@ -19,12 +20,6 @@ import {
 } from "../_pullRequests/store";
 import { sessionOwnerTaskId } from "./owner";
 import { buildSessionBranchName } from "../_git/branchNames";
-
-/**
- * The repos checked out in one session's sandbox: the primary (`sessions.repoId`,
- * always at `/tmp/repo`) plus every `sessionRepos` row cloned beside it under
- * `/tmp/workspace`.
- */
 
 /**
  * Inserts the session's linked repos: one `sessionRepos` row each, checked
@@ -74,14 +69,8 @@ export const sessionRepoValidator = v.object({
   ...sessionRepoFields,
 });
 
-/**
- * One checked-out repo, primary or linked. A single shape for both so the UI
- * renders one list; the fields only a clone has (`installDependencies`,
- * `clonedAt`, `devPort`, `sessionRepoId`) are absent on the primary row.
- */
 const sessionRepoListItemValidator = v.object({
   kind: v.union(v.literal("primary"), v.literal("linked")),
-  /** The `sessionRepos` row this came from. Absent on the primary. */
   sessionRepoId: v.optional(v.id("sessionRepos")),
   repoId: v.id("githubRepos"),
   owner: v.string(),
@@ -115,7 +104,6 @@ export const listRepos = authQuery({
       kind: "session",
       sessionId: session._id,
     });
-    // A task's session: the task owns the primary repo's PR.
     const ownerTaskId = sessionOwnerTaskId(session);
     const primaryPr =
       ownerTaskId === undefined
@@ -141,14 +129,14 @@ export const listRepos = authQuery({
       prState: primaryPr?.state,
     };
 
-    const links = await ctx.db
-      .query("sessionRepos")
-      .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
-      .collect();
+    const links = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessionRepos")
+        .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const linked = await Promise.all(
       links.map(async (link) => {
-        // The repo row may have been deleted under the session; the link still
-        // knows its own owner/name, so only presentation fields are lost.
         const linkedRepo = await ctx.db.get(link.repoId);
         const linkedPr = sessionRepoPullRequest(prs, link._id);
         return {
@@ -190,10 +178,12 @@ export const listLinkedReposInternal = internalQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.array(sessionRepoValidator),
   handler: async (ctx, args) =>
-    await ctx.db
-      .query("sessionRepos")
-      .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
-      .collect(),
+    await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessionRepos")
+        .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
 });
 
 /** Records clone completion for one linked repo. */

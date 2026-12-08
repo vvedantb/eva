@@ -1,11 +1,10 @@
-"use client";
-
 import { useRef, useState } from "react";
 import { IconPaperclip } from "@tabler/icons-react";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import {
+  Button,
   tokenTransition,
   useRequestConfirm,
   ListEnter,
@@ -13,10 +12,7 @@ import {
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { AttachmentCard } from "@/lib/components/attachments/AttachmentCard";
-import {
-  CHAT_ATTACHMENT_ACCEPT,
-  labelForAttachment,
-} from "@/lib/components/attachments/attachmentMeta";
+import { labelForAttachment } from "@/lib/components/attachments/attachmentMeta";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 import { useAddTaskFiles } from "./useAddTaskFiles";
 
@@ -36,7 +32,6 @@ export function TaskAttachments({
 }) {
   const attachments = useQuery(api.agentTasks.listAttachments, { taskId });
   const removeAttachment = useMutation(api.agentTasks.removeAttachment);
-  // The file awaiting confirmation, held until the user confirms or cancels.
   const [pending, setPending] = useState<{
     storageId: Id<"_storage">;
     label: string;
@@ -51,8 +46,6 @@ export function TaskAttachments({
     label: string;
   }) {
     setIsRemoving(true);
-    // Reset is duplicated into the catch instead of using `finally`: React
-    // Compiler bails on the whole file when it meets a `finally` clause.
     try {
       await withMutationToast(
         removeAttachment({ taskId, storageId: file.storageId }),
@@ -135,24 +128,23 @@ export function TaskAttachments({
       </AnimatePresence>
       {readOnly ? null : (
         <div>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={addFiles.isUploading}
             onClick={() => inputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 -mx-2 text-xs text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
+            className="-mx-2 h-auto gap-1.5 rounded-control px-2 py-1 text-xs font-normal text-muted-foreground hover:bg-surface-secondary/80 hover:text-foreground disabled:opacity-60"
           >
             <IconPaperclip size={14} />
             <span>{addFiles.isUploading ? "Uploading…" : "Attach files"}</span>
-          </button>
+          </Button>
           <input
             ref={inputRef}
             type="file"
             multiple
-            accept={CHAT_ATTACHMENT_ACCEPT}
             className="hidden"
             onChange={(e) => {
               void addFiles.add(Array.from(e.target.files ?? []));
-              // Reset so picking the same file again still fires onChange.
               e.target.value = "";
             }}
           />

@@ -2,13 +2,17 @@ export {
   listByProject,
   get,
   getByNumId,
+  sessionPage,
   countSandboxTasks,
   getAllTasks,
+  listQuickTaskNav,
   listArchived,
   getStatusesByIds,
   listAttachments,
   listOpenTaskTitles,
 } from "./_agentTasks/queries";
+
+export { listQuickTaskPage, countQuickTasks } from "./_agentTasks/listPage";
 
 export {
   update,

@@ -1,10 +1,3 @@
-/**
- * How a user-attached file is named and drawn, for every surface that shows
- * one (the web composer, chat, quick tasks and task detail, and the phone
- * chat). Stored attachments are only storage ids, so once uploaded the
- * original filename is gone and the content type is the fallback.
- */
-
 /** The file name's extension, lower case with its dot (`.md`), or "". */
 export function filenameExtension(name: string): string {
   const lower = name.toLowerCase();
@@ -27,14 +20,12 @@ export function isImageContentType(
 }
 
 /**
- * The rules every composer (web and phone) applies to a user-attached file,
- * so each rejects the same files with the same wording: images, plus design
- * and spec text files (Claude Design HTML exports, Markdown and text specs).
+ * The limits every composer (web and phone) and every task applies to a
+ * user-attached file. Any file type is allowed: each attachment is written
+ * into the sandbox and the prompt names its path (`buildAttachmentPromptNote`).
  */
 export const MAX_CHAT_ATTACHMENTS = 5;
-export const MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MB
-
-const SESSION_TEXT_EXTENSIONS: readonly string[] = [".html", ".htm", ".md", ".txt"];
+export const MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 /** The subset of file metadata the attachment rules need, from any source. */
 export type AttachmentFileMeta = {
@@ -42,6 +33,10 @@ export type AttachmentFileMeta = {
   filename?: string;
 };
 
+/**
+ * Toast copy for a rejected attachment. `accept` comes only from a picker
+ * given an accept list (the image-only ones).
+ */
 export function chatAttachmentErrorMessage(err: {
   code: "max_files" | "max_file_size" | "accept";
 }): string {
@@ -51,26 +46,8 @@ export function chatAttachmentErrorMessage(err: {
     case "max_file_size":
       return "Attachments must be 10 MB or smaller.";
     case "accept":
-      return "Only images, HTML, Markdown, or plain text can be attached.";
+      return "Only images can be attached here.";
   }
-}
-
-function isSessionTextAttachment(file: AttachmentFileMeta): boolean {
-  const type = normalizeContentType(file.mediaType);
-  if (
-    type === "text/html" ||
-    type === "text/markdown" ||
-    type === "text/plain"
-  ) {
-    return true;
-  }
-  const ext = filenameExtension(file.filename ?? "");
-  return SESSION_TEXT_EXTENSIONS.some((allowed) => allowed === ext);
-}
-
-export function isAllowedAttachmentFile(file: AttachmentFileMeta): boolean {
-  if (isImageContentType(file.mediaType)) return true;
-  return isSessionTextAttachment(file);
 }
 
 /**
@@ -84,17 +61,59 @@ export function contentTypeForUpload(
   const declared = file.mediaType?.trim();
   if (declared) return declared;
   if (blobType) return blobType;
-  switch (filenameExtension(file.filename ?? "")) {
-    case ".html":
-    case ".htm":
-      return "text/html";
-    case ".md":
-      return "text/markdown";
-    case ".txt":
-      return "text/plain";
-    default:
-      return "application/octet-stream";
-  }
+  const ext = filenameExtension(file.filename ?? "");
+  if (ext === ".htm") return "text/html";
+  const match = Object.entries(SANDBOX_EXTENSIONS).find(
+    ([, known]) => known === ext,
+  );
+  return match?.[0] ?? "application/octet-stream";
+}
+
+const SANDBOX_EXTENSIONS: Readonly<Record<string, string>> = {
+  "image/jpeg": ".jpg",
+  "image/gif": ".gif",
+  "image/webp": ".webp",
+  "image/svg+xml": ".svg",
+  "image/png": ".png",
+  "text/html": ".html",
+  "text/markdown": ".md",
+  "text/plain": ".txt",
+  "text/csv": ".csv",
+  "application/json": ".json",
+  "application/pdf": ".pdf",
+  "application/zip": ".zip",
+  "application/x-zip-compressed": ".zip",
+  "application/gzip": ".gz",
+  "application/x-tar": ".tar",
+  "application/msword": ".doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+    ".docx",
+  "application/vnd.ms-excel": ".xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+  "application/vnd.ms-powerpoint": ".ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+    ".pptx",
+  "application/rtf": ".rtf",
+};
+
+/** The sandbox file extension for an attachment's content type; `.bin` when unknown. */
+export function attachmentExtensionForMimeType(mimeType: string): string {
+  const type = normalizeContentType(mimeType);
+  const known = SANDBOX_EXTENSIONS[type];
+  if (known) return known;
+  return type.startsWith("image/") ? ".png" : ".bin";
+}
+
+/** Absolute sandbox path for the nth attachment of a turn. */
+export function attachmentSandboxPath(index: number, extension: string): string {
+  return `/tmp/eva-attachment-${index}${extension}`;
+}
+
+/** The prompt suffix that tells the agent where the attached files live. */
+export function buildAttachmentPromptNote(paths: readonly string[]): string {
+  if (paths.length === 0) return "";
+  const list = paths.map((p) => `- ${p}`).join("\n");
+  return `\n\n---\nThe user attached the following file(s). Read them before responding; convert documents such as .docx or .pdf with a shell tool if your file-reading tool cannot open them:\n${list}`;
 }
 
 /** The kind of a non-image attachment, for its icon. */
@@ -120,6 +139,14 @@ export function attachmentFileKind(
   return "file";
 }
 
+/** True for the text kinds Eva can open in its text viewer (not images or other files). */
+export function isTextAttachment(
+  filename: string | undefined,
+  contentType: string | null | undefined,
+): boolean {
+  return attachmentFileKind(filename, contentType) !== "file";
+}
+
 /** Display name for an attachment: its file name, else a name from its content type. */
 export function labelForAttachment(
   filename: string | undefined,
@@ -138,7 +165,6 @@ export function labelForAttachment(
 export type ResolvedMediaEntry = {
   url: string | null;
   contentType: string | null;
-  /** Agent captures only: the sandbox file name, the source of the caption. */
   name?: string | null;
 };
 

@@ -18,6 +18,7 @@ export function FoldHeader({
   color,
   label,
   count,
+  capped = false,
   noun,
   open,
   onToggle,
@@ -27,7 +28,7 @@ export function FoldHeader({
   color: string;
   label: string;
   count: number;
-  /** What the count counts, for the screen reader: "task" or "project". */
+  capped?: boolean;
   noun: string;
   open: boolean;
   onToggle: () => void;
@@ -38,7 +39,7 @@ export function FoldHeader({
     <View className="flex-row items-center">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${label}, ${count} ${count === 1 ? noun : `${noun}s`}`}
+        accessibilityLabel={`${label}, ${capped ? `more than ${count}` : count} ${count === 1 && !capped ? noun : `${noun}s`}`}
         accessibilityState={{ expanded: open }}
         onPress={onToggle}
         className="min-h-12 flex-1 flex-row items-center gap-2 rounded-lg px-2 active:opacity-70"
@@ -51,7 +52,7 @@ export function FoldHeader({
           {label}
         </Text>
         <Text className="font-instrument-sans text-xs" style={{ color: withAlpha(muted, 0.6), fontVariant: ["tabular-nums"] }}>
-          {count}
+          {capped ? `${count}+` : count}
         </Text>
       </Pressable>
       {trailing}
@@ -74,7 +75,6 @@ export function FoldBandHeader({
 }: {
   label: string;
   count: number;
-  /** What the count counts, for the screen reader: "task" or "PR". */
   noun: string;
   open: boolean;
   onToggle: () => void;

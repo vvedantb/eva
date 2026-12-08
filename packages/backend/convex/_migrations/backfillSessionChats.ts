@@ -11,17 +11,14 @@ import {
   moveLegacyTranscriptPage,
 } from "../_sessionChats/helpers";
 import { closeTurn } from "../_chat/turnStore";
+import {
+  pagedReader,
+  READ_PAGE_SIZE,
+  readAllPages,
+} from "../_shared/readLimits";
 
-/**
- * One action run stops after this long and reschedules itself, well inside
- * the 10 minute action limit.
- */
 const BATCH_TIME_BUDGET_MS = 4 * 60 * 1000;
 
-/**
- * Page cap for one session. Each page moves at least one row, so this only
- * trips on a runaway loop; the session is logged and skipped.
- */
 const MAX_PAGES_PER_SESSION = 10_000;
 
 /**
@@ -134,12 +131,14 @@ export const backfillSessionStep = internalMutation({
       return false;
     }
 
-    const legacyTurns = await ctx.db
-      .query("turns")
-      .withIndex("by_entity_open", (q) =>
-        q.eq("entityId", session._id).eq("open", true),
-      )
-      .collect();
+    const legacyTurns = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("turns")
+        .withIndex("by_entity_open", (q) =>
+          q.eq("entityId", session._id).eq("open", true),
+        )
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const turn of legacyTurns) {
       await closeTurn(ctx, turn, "error", {
         error: "Closed by the session chats migration",

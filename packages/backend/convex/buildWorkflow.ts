@@ -7,14 +7,7 @@ import {
   scheduleReadyProjectTasks,
   startHandedTask,
 } from "./_projects/scheduler";
-
-// A project's child tasks run in parallel, each like a quick task, started by
-// the scheduler (`_projects/scheduler.ts`) once approved: the coordinator's
-// at creation; a person's asks go to the coordinator, which starts each or
-// adds it to an open task. There is no project build to start, schedule or
-// cancel.
-
-// --- Scheduler ---
+import { setTaskChatModel } from "./_agentTasks/taskChatSeed";
 
 /**
  * Starts the project's ready child tasks: approved `todo` tasks, not halted
@@ -38,32 +31,48 @@ export const scheduleReadyTasks = internalMutation({
  */
 export const retryFailedTaskAsCoordinator = internalMutation({
   args: {
-    /** The coordinator's project: the task must belong to it. */
     projectId: v.string(),
     taskId: v.string(),
     note: v.string(),
+    model: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const taskId = normalizeIdOrThrow(ctx.db, "agentTasks", args.taskId, "Task");
     const task = await ctx.db.get(taskId);
-    if (String(task?.projectId) !== args.projectId) {
+    if (!task || String(task.projectId) !== args.projectId) {
       throw new Error("That task is not part of this project.");
     }
+    if (args.model !== undefined) await setTaskChatModel(ctx, task, args.model);
     await retryFailedTask(ctx, taskId, args.note);
     return null;
   },
 });
 
-/** The coordinator's `start_task`: starts a handed task (`startHandedTask`). */
+/**
+ * The coordinator's `start_task`: starts a handed task (`startHandedTask`).
+ * A picked `model` goes on the task's chat first, so its run starts on it.
+ */
 export const startTaskAsCoordinator = internalMutation({
-  args: { projectId: v.string(), taskId: v.string() },
+  args: {
+    projectId: v.string(),
+    taskId: v.string(),
+    model: v.optional(v.string()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const taskId = normalizeIdOrThrow(ctx.db, "agentTasks", args.taskId, "Task");
+    if (args.model !== undefined) {
+      const task = await ctx.db.get(taskId);
+      if (!task || String(task.projectId) !== args.projectId) {
+        throw new Error("That task is not part of this project.");
+      }
+      await setTaskChatModel(ctx, task, args.model);
+    }
     await startHandedTask(
       ctx,
       normalizeIdOrThrow(ctx.db, "projects", args.projectId, "Project"),
-      normalizeIdOrThrow(ctx.db, "agentTasks", args.taskId, "Task"),
+      taskId,
     );
     return null;
   },

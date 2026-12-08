@@ -4,6 +4,13 @@ import type { QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { authMutation, authQuery, hasTeamAccess } from "./functions";
 import { roleUserValidator, type RoleUser } from "./validators";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  SMALL_SET_LIMIT,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
 
 const profileReturn = v.object({
   role: v.union(roleUserValidator, v.null()),
@@ -57,7 +64,7 @@ async function firstMembershipTeamId(
   const memberships = await ctx.db
     .query("teamMembers")
     .withIndex("by_user", (q) => q.eq("userId", userId))
-    .collect();
+    .take(SMALL_SET_LIMIT);
   if (memberships.length === 0) return null;
   for (const row of memberships) {
     if (await teamHasOtherMembers(ctx, row.teamId, userId)) return row.teamId;
@@ -108,10 +115,12 @@ export const upsertMine = authMutation({
     if (args.role !== undefined) {
       await ctx.db.patch(ctx.userId, { role: args.role ?? undefined });
     }
-    const memberships = await ctx.db
-      .query("teamMembers")
-      .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .collect();
+    const memberships = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("teamMembers")
+        .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const now = Date.now();
     const role =
       args.role === undefined
@@ -176,7 +185,7 @@ export async function listDirectoryForTeam(
   const members = await ctx.db
     .query("teamMembers")
     .withIndex("by_team", (q) => q.eq("teamId", teamId))
-    .collect();
+    .take(LIST_LIMIT);
   const rows = await Promise.all(
     members.map(async (member) => {
       const [user, profile] = await Promise.all([
@@ -222,7 +231,7 @@ export const listForAgent = internalQuery({
     const memberships = await ctx.db
       .query("teamMembers")
       .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect();
+      .take(SMALL_SET_LIMIT);
     const teams = await Promise.all(
       memberships.map(async (membership) => {
         const team = await ctx.db.get(membership.teamId);

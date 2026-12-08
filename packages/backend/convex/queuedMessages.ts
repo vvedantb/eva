@@ -6,14 +6,16 @@ import { drainChatQueueQuietly } from "./_queues/helpers";
 import { steerQueuedMessage } from "./_chat/steer";
 import { findMainChat } from "./_sessionChats/helpers";
 import type { DatabaseReader } from "./_generated/server";
+import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
 
 const parentIdValidator = queuedMessageFields.parentId;
 type QueueParentId = Infer<typeof parentIdValidator>;
 
-/**
- * A session's queue lives on its chats. A bare session id (an MCP caller
- * naming the session) reads its Main chat's queue.
- */
 async function resolveQueueParent(
   db: DatabaseReader,
   parentId: QueueParentId,
@@ -32,6 +34,7 @@ const queuedMessageValidator = v.object({
 /**
  * Lists queued messages for a parent entity, ordered by run order. Queued
  * thread replies are left out: they answer in their thread, not the chat.
+ * Instant sends are left out too: they already show as sent bubbles.
  */
 export const listByParent = authQuery({
   args: { parentId: parentIdValidator },
@@ -45,13 +48,14 @@ export const listByParent = authQuery({
     if (!(await hasRepoAccess(ctx.db, parent.repoId, ctx.userId))) {
       return [];
     }
-    return await ctx.db
+    const rows = await ctx.db
       .query("queuedMessages")
       .withIndex("by_parent_and_reply_to_and_order", (q) =>
         q.eq("parentId", parentId).eq("replyTo", undefined),
       )
       .order("asc")
-      .collect();
+      .take(LIST_LIMIT);
+    return rows.filter((row) => row.shownAsSent !== true);
   },
 });
 
@@ -80,11 +84,9 @@ export const update = authMutation({
       throw new Error("Queued message cannot be empty");
     }
 
-    // Editing a queued annotation degrades it to a plain message.
     await ctx.db.patch(args.id, {
       content,
       displayContent: undefined,
-      // The edit replaces the prompt that carried the element context.
       annotation: undefined,
     });
     await ctx.db.patch(queuedMessage.parentId, { updatedAt: Date.now() });
@@ -175,10 +177,12 @@ export const switchCredential = authMutation({
       throw new Error("Not authorized");
     }
 
-    const queued = await ctx.db
-      .query("queuedMessages")
-      .withIndex("by_parent_and_order", (q) => q.eq("parentId", parentId))
-      .collect();
+    const queued = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("queuedMessages")
+        .withIndex("by_parent_and_order", (q) => q.eq("parentId", parentId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const message of queued) {
       await ctx.db.patch(message._id, {
         model: args.model,

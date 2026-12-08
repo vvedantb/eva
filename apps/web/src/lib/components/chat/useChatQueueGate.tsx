@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { queuePanelLabel } from "@eva/shared";
 import { useMutation } from "convex/react";
@@ -22,18 +20,15 @@ import {
 import type { ModelAccount } from "@vvedantb/ui";
 import { formatResetDistanceMs } from "@eva/shared/usageLimits";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
-import { resolveCredentialSourceLabel } from "@eva/shared/usageLimitRecovery";
+import {
+  QUEUE_SWITCH_COPY,
+  queueSwitchAccountLabel,
+  queueSwitchDescription,
+  resolveCredentialSourceLabel,
+} from "@eva/shared/usageLimitRecovery";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import type { ChatBodyMessage, ChatBodyQueuedMessage } from "./chatBodyUtils";
 
-/** "the Team account" or "Ana's account", as the usage-limit banner names it. */
-function accountLabel(credentialLabel: string): string {
-  return credentialLabel === "Team"
-    ? "the Team account"
-    : `${credentialLabel}'s account`;
-}
-
-/** A picker change that would send the held queue now, waiting on a confirm. */
 type PendingSwitch =
   | { kind: "model"; model: AIModel }
   | { kind: "account"; accountId: string | null };
@@ -63,12 +58,10 @@ export function useChatQueueGate({
   setModel,
   setAccount,
 }: {
-  /** Undefined for a chat not created yet: nothing is queued on it. */
   parentId: Id<"sessionChats"> | undefined;
   messages: ReadonlyArray<ChatBodyMessage>;
   queuedMessages: ReadonlyArray<ChatBodyQueuedMessage>;
   model: AIModel;
-  /** The composer's account; null = Team. */
   accountId: string | null;
   accounts: ReadonlyArray<Pick<ModelAccount, "id" | "label">>;
   resolveAccountId: (
@@ -76,7 +69,6 @@ export function useChatQueueGate({
   ) => Id<"userProviderAccounts"> | undefined;
   isSandboxActive: boolean;
   setModel: (model: AIModel) => void;
-  /** Persists the pick; resolves once the replacement daemon is warm. */
   setAccount: (accountId: string | null) => Promise<void>;
 }) {
   const now = useQuantizedNow(60_000);
@@ -94,11 +86,9 @@ export function useChatQueueGate({
       message.providerAccountId ?? null,
     ),
   ).length;
-  /** Whether a picker change moves the held queue off the exhausted credential. */
   const releasesQueue = (nextModel: AIModel, nextAccountId: string | null) =>
     heldCount > 0 && !isHeldByUsageLimit(hold, nextModel, nextAccountId);
 
-  /** The queue panel's heading: why the queued messages have not sent. */
   const queueLabel = (isExecuting: boolean): string | undefined =>
     queuePanelLabel({
       isExecuting,
@@ -130,13 +120,9 @@ export function useChatQueueGate({
     setIsSwitching(true);
     const nextModel = next.kind === "model" ? next.model : model;
     const nextAccountId = next.kind === "account" ? next.accountId : accountId;
-    // An account switch waits for the replacement daemon first, so the queue
-    // cannot send on the exhausted credential's warm daemon.
     const ready =
       next.kind === "account" ? setAccount(next.accountId) : Promise.resolve();
     const queueParentId = parentId;
-    // Cleanup is duplicated across `then`/`catch` rather than written once in a
-    // `finally`: React Compiler cannot compile a `finally`.
     void catchMutationError(
       ready.then(() =>
         queueParentId === undefined
@@ -147,7 +133,7 @@ export function useChatQueueGate({
               providerAccountId: resolveAccountId(nextAccountId),
             }),
       ),
-      "Couldn't send the queued messages",
+      QUEUE_SWITCH_COPY.failed,
       "chat-queue-switch-credential",
     )
       .then(() => {
@@ -161,7 +147,7 @@ export function useChatQueueGate({
   const heldLabel =
     hold?.model === undefined
       ? ""
-      : `${getProviderLabel(getAIModelProvider(normalizeAIModel(hold.model)))} `;
+      : getProviderLabel(getAIModelProvider(normalizeAIModel(hold.model)));
   const pendingLabel =
     pending === null
       ? ""
@@ -170,7 +156,7 @@ export function useChatQueueGate({
             getAIModelProvider(pending.model),
             findAIModelOption(pending.model).label,
           )
-        : accountLabel(
+        : queueSwitchAccountLabel(
             resolveCredentialSourceLabel(pending.accountId, accounts),
           );
   const switchDialog = (
@@ -180,9 +166,9 @@ export function useChatQueueGate({
       onOpenChange={(open) => {
         if (!open) setPending(null);
       }}
-      title="Send queued messages now?"
-      description={`${heldCount} ${heldCount === 1 ? "message is" : "messages are"} waiting for the ${heldLabel}usage limit to reset. Switching to ${pendingLabel} sends ${heldCount === 1 ? "it" : "them"} now.`}
-      confirmLabel="Switch and send"
+      title={QUEUE_SWITCH_COPY.title}
+      description={queueSwitchDescription(heldCount, heldLabel, pendingLabel)}
+      confirmLabel={QUEUE_SWITCH_COPY.confirm}
       onConfirm={() => {
         if (pending !== null) confirmSwitch(pending);
       }}

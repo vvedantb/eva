@@ -1,5 +1,3 @@
-﻿"use client";
-
 import type { ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
@@ -10,8 +8,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
 import { IconGitBranch, IconGitFork } from "@tabler/icons-react";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { sessionHrefForRow } from "@/lib/components/sidebar/_utils/repoSessionPaths";
-import { repoDisplayLabel } from "@/lib/utils/repoGrouping";
-import { RepoAppMark, type RepoAppMarkRepo } from "@/lib/components/RepoLogo";
+import { TaskStatusBadge } from "@/lib/components/tasks/TaskStatusBadge";
 
 function authorDisplayName(user: {
   firstName?: string | null;
@@ -26,7 +23,6 @@ function authorDisplayName(user: {
   return "Unknown";
 }
 
-/** Folder rows are tight â€” first name only (or first token of fullName / email). */
 function authorFirstName(user: {
   firstName?: string | null;
   fullName?: string | null;
@@ -41,7 +37,6 @@ function authorFirstName(user: {
   return "Unknown";
 }
 
-/** Avatar + display name for sidebar hover footers (sessions, docs, automations). */
 function HoverCardAuthor({ userId }: { userId: Id<"users"> }) {
   const user = useQuery(api.users.get, { id: userId });
   if (!user) {
@@ -98,7 +93,6 @@ interface ForkLink {
   repo: { owner: string; name: string; rootDirectory?: string };
 }
 
-/** One "Forked from" / "Forked into" line linking to the other session. */
 function ForkLinkRow({ label, link }: { label: string; link: ForkLink }) {
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -114,7 +108,6 @@ function ForkLinkRow({ label, link }: { label: string; link: ForkLink }) {
   );
 }
 
-/** Fork lineage, loaded on hover so session lists stay join-free. */
 function SessionForkLinks({ sessionId }: { sessionId: Id<"sessions"> }) {
   const links = useQuery(api.sessions.getForkLinks, { id: sessionId });
   if (!links || (!links.forkedFrom && links.forks.length === 0)) return null;
@@ -132,16 +125,11 @@ function SessionForkLinks({ sessionId }: { sessionId: Id<"sessions"> }) {
 
 interface SessionHoverCardBodyProps {
   title: string;
-  /** When set, loads the first user-message preview from messages (SoT). */
   sessionId?: Id<"sessions">;
-  /** Precomputed preview â€” prefer sessionId so list queries stay join-free. */
   preview?: string | null;
   createdAt: number;
   userId: Id<"users">;
-  /** Branch chosen at session creation. Absent on sessions predating the field. */
   baseBranch?: string;
-  /** The session's app, named above the title (rows in a linked group). */
-  app?: RepoAppMarkRepo;
 }
 
 /**
@@ -155,7 +143,6 @@ export function SessionHoverCardBody({
   createdAt,
   userId,
   baseBranch,
-  app,
 }: SessionHoverCardBodyProps) {
   const fetchedPreview = useQuery(
     api.sessions.getFirstMessagePreview,
@@ -163,18 +150,19 @@ export function SessionHoverCardBody({
   );
   const preview =
     sessionId !== undefined ? (fetchedPreview ?? null) : (previewProp ?? null);
+  const status = useQuery(
+    api.sessions.recordStatus,
+    sessionId ? { id: sessionId } : "skip",
+  );
 
   return (
     <>
-      {app ? (
-        <div className="mb-1.5 flex min-w-0 items-center gap-1.5">
-          <RepoAppMark repo={app} />
-          <span className="truncate text-xs text-muted-foreground">
-            {repoDisplayLabel(app)}
-          </span>
+      <p className="text-sm font-medium text-foreground">{title}</p>
+      {status ? (
+        <div className="mt-2">
+          <TaskStatusBadge status={status} />
         </div>
       ) : null}
-      <p className="text-sm font-medium text-foreground">{title}</p>
       {preview ? (
         <p className="mt-1 line-clamp-3 text-xs text-muted-foreground">
           {preview}
@@ -206,9 +194,7 @@ interface SidebarListHoverCardProps {
   title: string;
   preview?: string | null;
   createdAt: number;
-  /** Author when known (new docs / automations). Omitted for legacy docs. */
   userId?: Id<"users">;
-  /** Extra lines under the preview (e.g. quick task tags). */
   details?: ReactNode;
   children: ReactNode;
 }

@@ -18,6 +18,7 @@ import {
   type SandboxOwner,
 } from "./_sandbox/owner";
 import { findDocWithAccess } from "./_docs/access";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 
 /**
  * Finalize an in-flight assistant message after the user hits stop.
@@ -135,16 +136,17 @@ export async function clearStreamingActivity(
   ctx: MutationCtx,
   entityId: string,
 ): Promise<void> {
-  const streamingRows = await ctx.db
-    .query("streamingActivity")
-    .withIndex("by_entity", (q) => q.eq("entityId", entityId))
-    .collect();
+  const streamingRows = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("streamingActivity")
+      .withIndex("by_entity", (q) => q.eq("entityId", entityId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   for (const streaming of streamingRows) {
     await ctx.db.delete(streaming._id);
   }
 }
 
-/** Whose live output a streaming row carries, by its entity id. */
 type StreamOwner =
   | { kind: "sandboxOwner"; owner: SandboxOwner }
   | { kind: "sessionChat"; chatId: Id<"sessionChats"> }
@@ -152,12 +154,6 @@ type StreamOwner =
   | { kind: "report"; reportId: Id<"evaluationReports"> }
   | { kind: "automationRun"; runId: Id<"automationRuns"> };
 
-/**
- * Maps every streaming entity id the app reads to its owner: the prefixed
- * ids (`_chat/agentStreamIds.ts`, sandbox startup rows)
- * and the bare row ids of session chats, sessions, docs (interview, test
- * gen) and evaluation reports. Unknown ids map to null.
- */
 function parseStreamOwner(
   db: QueryCtx["db"],
   entityId: string,
@@ -191,7 +187,6 @@ function parseStreamOwner(
   return null;
 }
 
-/** The read rule of the entity that owns a streaming row. */
 async function canReadStream(
   db: QueryCtx["db"],
   userId: Id<"users">,
@@ -207,7 +202,6 @@ async function canReadStream(
     case "doc":
       return (await findDocWithAccess(db, owner.docId, userId)) !== null;
     case "report": {
-      // Same rule as `evaluationReports.listByDoc`, where the id comes from.
       const report = await db.get(owner.reportId);
       const doc = report ? await db.get(report.docId) : null;
       return doc !== null && (await hasRepoAccess(db, doc.repoId, userId));

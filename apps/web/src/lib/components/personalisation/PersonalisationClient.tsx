@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery, useMutation } from "convex/react";
 import { api, PERSONALISATION_PRESETS } from "@eva/backend";
 import { patchLoadedQuery } from "@vvedantb/server";
@@ -48,9 +46,6 @@ export function PersonalisationClient() {
   const [seenSaved, setSeenSaved] = useState(savedValue);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Adopt a new saved value during render rather than in an effect, and only
-  // when the draft is untouched. Picking a role preset (optimistic update) or a
-  // save from another tab used to wipe whatever the user was typing.
   if (savedValue !== seenSaved) {
     setSeenSaved(savedValue);
     if (draft === seenSaved) {
@@ -70,10 +65,7 @@ export function PersonalisationClient() {
         "personalisation-instructions",
       );
     } catch {
-      // Toast already shown.
     }
-    // No `finally`: the catch swallows, so this always runs (and `finally`
-    // bails the React Compiler out of the whole file).
     setIsSaving(false);
   };
 
@@ -113,7 +105,7 @@ export function PersonalisationClient() {
                 <IconChevronDown className="size-3.5" />
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <pre className="mt-2 whitespace-pre-wrap max-sm:wrap-break-word rounded-control bg-muted p-3 font-mono text-xs leading-relaxed text-foreground/80">
+                <pre className="mt-2 whitespace-pre-wrap max-sm:wrap-break-word rounded-control bg-surface-secondary p-3 font-mono text-xs leading-relaxed text-foreground/80">
                   {PERSONALISATION_PRESETS[activeRole].prompt}
                 </pre>
               </CollapsibleContent>

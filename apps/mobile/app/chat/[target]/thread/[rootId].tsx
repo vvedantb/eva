@@ -16,7 +16,7 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { IconMessages } from "@tabler/icons-react-native";
 import { useMutation, useQuery } from "convex/react";
 import { useIsFocused, useLocalSearchParams } from "expo-router";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
@@ -25,6 +25,8 @@ import { UserMessageText } from "@/chat/MentionChip";
 import { EvaReply, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { NewDivider } from "@/chat/DayDivider";
+import { MessageDetails } from "@/chat/MessageDetails";
+import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
 import { ThreadFollowButton } from "@/chat/ThreadFollowButton";
 import { useAppActive } from "@/ui/appState";
 
@@ -42,7 +44,6 @@ export default function ReplyThreadScreen() {
   const users = useQuery(api.users.listAll, {});
   const addReply = useMutation(api.sessionWorkflow.addReply);
   const answerBlocking = useMutation(api.pendingQuestions.answer);
-  // Eva's question from a turn in this thread is answered here, not in the chat (the web `ThreadDock`).
   const parentId = chat?.parentId;
   const threadTurn = useQuery(api.messages.openThreadTurn, parentId ? { parentId } : "skip");
   const isTurnThread = threadTurn?.rootId === rootId;
@@ -51,11 +52,9 @@ export default function ReplyThreadScreen() {
     api.streaming.get,
     parentId && isTurnThread ? { entityId: chatStreamingEntityId(parentId) } : "skip",
   );
-  // The saved question just answered: hidden until Eva's reply moves on.
   const [answeredSaved, setAnsweredSaved] = useState<string | null>(null);
   const composer = useMentionComposer(chat?.repoId, undefined, undefined, [EVA_MENTION_ITEM]);
   const [sending, setSending] = useState(false);
-  // Read while on screen (as the chat): a "New" line above the first reply you had not seen.
   const focused = useIsFocused();
   const appActive = useAppActive();
   const { state: readState, newSinceAt } = useThreadReadState({ rootId, active: focused && appActive });
@@ -84,7 +83,6 @@ export default function ReplyThreadScreen() {
     );
   }
 
-  // Eva's turn in this thread streams on the chat's row, as a turn of the chat itself.
   const liveId = findStreamingTargetMessage(thread.replies)?._id;
   const firstNewId = findNewMessageIds(thread.replies, newSinceAt, me ?? undefined)[0];
   const streamingEntityId = chat.parentId ? chatStreamingEntityId(chat.parentId) : undefined;
@@ -107,11 +105,9 @@ export default function ReplyThreadScreen() {
       .finally(() => setSending(false));
   };
 
-  // One row of the thread: Eva's bubble, yours, or a teammate's.
   const replyBubble = (message: (typeof thread.replies)[number]) => {
     if (message.role === "assistant") {
       return (
-        // Full width, as in the main chat (#1538).
         <View>
           <EvaReply>
             {message._id === liveId && streamingEntityId ? (
@@ -153,15 +149,24 @@ export default function ReplyThreadScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }}>
       {header}
-      <ScrollView className="flex-1" contentContainerClassName="gap-3 px-4 py-3">
-        {[thread.root, ...thread.replies].map((message) => (
-          <Fragment key={message._id}>
-            {message._id === firstNewId ? <NewDivider /> : null}
-            {replyBubble(message)}
-          </Fragment>
-        ))}
-      </ScrollView>
-      {/* The chat's question dock: a blocking question wins and resumes her turn; a saved one goes as an @Eva reply. */}
+      <SwipeDetailsProvider>
+        <ScrollView className="flex-1" contentContainerClassName="gap-3 px-4 py-3">
+          {[thread.root, ...thread.replies].map((message) => (
+            <SwipeDetailsRow
+              key={message._id}
+              className="gap-3"
+              details={
+                message.content.trim() !== "" ? (
+                  <MessageDetails at={message.timestamp} finishedAt={message.role === "assistant" ? message.finishedAt : undefined} />
+                ) : null
+              }
+            >
+              {message._id === firstNewId ? <NewDivider /> : null}
+              {replyBubble(message)}
+            </SwipeDetailsRow>
+          ))}
+        </ScrollView>
+      </SwipeDetailsProvider>
       {blocking && blockingQuestions ? (
         <View className="p-3" style={{ paddingBottom: insets.bottom + 12 }}>
           <ChoiceQuestion

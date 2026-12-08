@@ -1,26 +1,29 @@
 import { v } from "convex/values";
+import { paginationOptsValidator, paginationResultValidator } from "convex/server";
+import { mergedStream, stream } from "convex-helpers/server/stream";
+import schema from "./schema";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { DatabaseReader } from "./_generated/server";
 import { authMutation, authQuery, hasRepoAccess } from "./functions";
 import { filterActiveEntities } from "./numId";
 import { DAILY_STANDUP_KEY } from "./_automations/systemAutomations";
+import { pagedReader, readAllPages, READ_PAGE_SIZE } from "./_shared/readLimits";
 
-/** A month of a daily automation — deep enough to never need paging. */
 const ENTRY_LIMIT = 31;
+const PAGE_LIMIT = 20;
+const MAX_REPOS = 100;
 
-/**
- * This repo's active "Daily standup" install, matched by system key (unlike
- * the global changelog, which is title-matched across every repo).
- */
 async function findStandupAutomation(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
 ): Promise<Doc<"automations"> | null> {
   const rows = filterActiveEntities(
-    await db
-      .query("automations")
-      .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-      .collect(),
+    await readAllPages((cursor) =>
+      pagedReader(db)
+        .query("automations")
+        .withIndex("by_repo", (q) => q.eq("repoId", repoId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
   );
   return rows.find((row) => row.systemKey === DAILY_STANDUP_KEY) ?? null;
 }
@@ -31,11 +34,6 @@ type StandupEntry = {
   publishedAt: number;
 };
 
-/**
- * Published standups, newest first. A successful run can still finish without
- * a summary; those have nothing to render, so they are dropped rather than
- * shown as blank cards.
- */
 async function publishedStandups(
   db: DatabaseReader,
   automationId: Id<"automations">,
@@ -84,8 +82,10 @@ export const standupStatus = authQuery({
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return off;
     const automation = await findStandupAutomation(ctx.db, args.repoId);
     if (automation?.enabled !== true) return off;
-    const [latest] = await publishedStandups(ctx.db, automation._id);
-    const read = await getStandupRead(ctx.db, ctx.userId, args.repoId);
+    const [[latest], read] = await Promise.all([
+      publishedStandups(ctx.db, automation._id),
+      getStandupRead(ctx.db, ctx.userId, args.repoId),
+    ]);
     const unread =
       latest !== undefined && latest.publishedAt > (read?.lastReadAt ?? 0);
     return { enabled: true, unreadAt: unread ? latest.publishedAt : null };
@@ -135,5 +135,76 @@ export const listStandups = authQuery({
     if (!automation) return [];
 
     return publishedStandups(ctx.db, automation._id);
+  },
+});
+
+/**
+ * One page of published standups across the given apps, newest first, for
+ * the Today page's "Load older". "All apps" passes every app; the merge
+ * orders posts across them. Ignores `enabled`, as `listStandups` does.
+ */
+export const listStandupPage = authQuery({
+  args: {
+    repoIds: v.array(v.id("githubRepos")),
+    paginationOpts: paginationOptsValidator,
+  },
+  returns: paginationResultValidator(
+    v.object({
+      id: v.id("automationRuns"),
+      repoId: v.id("githubRepos"),
+      content: v.string(),
+      publishedAt: v.number(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const repoIds = [...new Set(args.repoIds)].slice(0, MAX_REPOS);
+    const automations = await Promise.all(
+      repoIds.map(async (repoId) =>
+        (await hasRepoAccess(ctx.db, repoId, ctx.userId))
+          ? await findStandupAutomation(ctx.db, repoId)
+          : null,
+      ),
+    );
+    const repoByAutomation = new Map<string, Id<"githubRepos">>();
+    automations.forEach((automation, i) => {
+      if (automation) repoByAutomation.set(String(automation._id), repoIds[i]);
+    });
+    const live = automations.filter((automation) => automation !== null);
+    if (live.length === 0) return { page: [], isDone: true, continueCursor: "" };
+    const runs = await mergedStream(
+      live.map((automation) =>
+        stream(ctx.db, schema)
+          .query("automationRuns")
+          .withIndex("by_automation_and_status", (q) =>
+            q.eq("automationId", automation._id).eq("status", "success"),
+          )
+          .order("desc"),
+      ),
+      ["_creationTime"],
+    )
+      .filterWith(
+        async (run) =>
+          run.resultSummary !== undefined && run.finishedAt !== undefined,
+      )
+      .paginate({
+        ...args.paginationOpts,
+        numItems: Math.min(args.paginationOpts.numItems, PAGE_LIMIT),
+      });
+    return {
+      ...runs,
+      page: runs.page.flatMap((run) => {
+        const repoId = repoByAutomation.get(String(run.automationId));
+        return repoId && run.resultSummary && run.finishedAt
+          ? [
+              {
+                id: run._id,
+                repoId,
+                content: run.resultSummary,
+                publishedAt: run.finishedAt,
+              },
+            ]
+          : [];
+      }),
+    };
   },
 });

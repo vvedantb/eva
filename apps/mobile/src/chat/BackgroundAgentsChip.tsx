@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id } from "@eva/backend";
 import {
   BACKGROUND_AGENT_STOP_FAILED,
@@ -15,7 +16,7 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { FOOTER_CHIP, FooterSheet, useFooterChipColor, useSimpleView } from "@/chat/ComposerFooter";
+import { FOOTER_CHIP, FooterSheet, useFooterChipColor } from "@/chat/ComposerFooter";
 import { useScheme } from "@/ui/theme";
 
 /**
@@ -29,14 +30,13 @@ import { useScheme } from "@/ui/theme";
 export function BackgroundAgentsChip({ chatId, readOnly }: { chatId: Id<"sessionChats"> | undefined; readOnly: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const color = useFooterChipColor();
-  const simpleView = useSimpleView();
-  const chat = useQuery(api.sessionChats.get, chatId && !simpleView ? { chatId } : "skip");
+  const hideBackgroundChips = useSimpleViewPart("backgroundChips");
+  const chat = useQuery(api.sessionChats.get, chatId && !hideBackgroundChips ? { chatId } : "skip");
   const requestStop = useMutation(api.sessionWorkflow.requestStopBackgroundAgent);
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<{ toolUseId: string; title: string } | null>(null);
   const agents = (chat?.backgroundAgents ?? []).filter(isVisibleBackgroundAgent);
 
-  // The confirm closes on either button; a failed stop toasts.
   const copy = backgroundAgentStopCopy(target?.title);
   const stopDialog = (
     <ConfirmDialog
@@ -53,14 +53,12 @@ export function BackgroundAgentsChip({ chatId, readOnly }: { chatId: Id<"session
       }}
     />
   );
-  // The dialog outlives the chip: the agent may finish while it is open.
   if (!chatId || agents.length === 0) return stopDialog;
 
   return (
     <>
       <PromptInputChip
         icon={<IconRobot size={PROMPT_INPUT_CHIP.iconSize} color={color} />}
-        // As the Stash chip: a label that gives way when squeezed, and a count that stays.
         label={agents.length === 1 ? "Agent" : "Agents"}
         count={agents.length}
         chevron={false}
@@ -69,7 +67,6 @@ export function BackgroundAgentsChip({ chatId, readOnly }: { chatId: Id<"session
         accessibilityLabel={`Background: ${backgroundAgentsLabel(agents.length)}`}
         onPress={() => setOpen(true)}
       />
-      {/* Shut when the last agent leaves, so it never shows an empty list. */}
       <FooterSheet open={open && agents.length > 0} onOpenChange={setOpen} title="Background agents">
         {agents.map((agent) => {
           const title = backgroundAgentTitle(agent);
@@ -91,7 +88,6 @@ export function BackgroundAgentsChip({ chatId, readOnly }: { chatId: Id<"session
                   variant="outline"
                   leftIcon={<IconPlayerStop size={14} color={theme.foreground} />}
                   onPress={() => {
-                    // The confirm opens over the composer, not over this sheet.
                     setOpen(false);
                     setTarget({ toolUseId: agent.toolUseId, title });
                   }}

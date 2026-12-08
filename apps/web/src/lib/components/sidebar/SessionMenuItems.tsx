@@ -1,8 +1,11 @@
-"use client";
-
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { Id } from "@eva/backend";
 import { api } from "@eva/backend";
-import { isTitleRegenerating } from "@eva/shared";
+import {
+  DONE_LABELS,
+  isTitleRegenerating,
+  sessionForkBlockedReason,
+} from "@eva/shared";
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -20,8 +23,8 @@ import {
   convexErrorMessage,
 } from "@vvedantb/ui";
 import {
-  IconArchive,
-  IconArchiveOff,
+  IconArrowBackUp,
+  IconCheck,
   IconClipboard,
   IconCopy,
   IconExternalLink,
@@ -29,13 +32,18 @@ import {
   IconGitBranch,
   IconGitFork,
   IconLink,
-  IconLinkOff,
+  IconFolder,
+  IconFolderPlus,
+  IconFolders,
   IconPencil,
   IconSparkles,
 } from "@tabler/icons-react";
-import { useAction } from "convex/react";
+import { useAction, useMutation } from "convex/react";
+import { useQuery } from "convex-helpers/react/cache/hooks";
+import { useNavigate } from "@tanstack/react-router";
+import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
+import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
@@ -46,9 +54,7 @@ export interface SessionMenuSession {
   branchName?: string;
   prUrl?: string;
   titleRegeneration?: { startedAt: number };
-  /** Unset before the first boot and after an archived sandbox is deleted — nothing to fork. */
   sandboxId?: string;
-  /** Mid-turn sessions cannot fork: the fork stops the source sandbox. */
   isExecuting?: boolean;
 }
 
@@ -64,27 +70,18 @@ export function useIsRegeneratingTitle(session: SessionMenuSession): boolean {
 }
 
 interface SessionMenuItemsProps {
-  /** Right-click menu (sidebar row, session tab) or the chat header "…" menu. */
   variant: "context" | "dropdown";
   session: SessionMenuSession;
   href: string;
   isRegeneratingTitle: boolean;
-  /** Rows and tabs that link elsewhere; the chat header is already the session. */
   showOpenInNewTab?: boolean;
-  /** Active list only — omitting hides Rename and Regenerate title. */
   onRenameRequest?: () => void;
-  /** Shows Fork session; called with the fork's path segment once it exists. */
   onForkNavigate?: (pathSegment: string) => void;
-  /** Sessions with a branch and no open PR yet — opens the review dialog. */
   onSendForReview?: () => void;
-  /** Active list: archive. Omit in archived list. */
-  onArchiveRequest?: () => void;
-  /** Archived list: unarchive. */
-  onUnarchive?: () => Promise<void>;
-  /** Rows in a linked-session group: take the session out of the group. */
-  onRemoveFromGroup?: () => void;
-  /** Chat header only: a recap of the open chat (`useRecapChat`). */
+  onMarkDoneRequest?: () => void;
+  onReopen?: () => Promise<void>;
   onRecapRequest?: () => void;
+  onGroupIntoProject?: () => void;
 }
 
 /**
@@ -102,10 +99,10 @@ export function SessionMenuItems({
   onRenameRequest,
   onForkNavigate,
   onSendForReview,
-  onArchiveRequest,
-  onUnarchive,
-  onRemoveFromGroup,
+  onMarkDoneRequest,
+  onReopen,
   onRecapRequest,
+  onGroupIntoProject,
 }: SessionMenuItemsProps) {
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
   const Separator =
@@ -118,23 +115,14 @@ export function SessionMenuItems({
   const iconSize = variant === "context" ? 16 : 14;
   const regenerateTitle = useAction(api.textGen.regenerateSessionTitle);
   const forkSession = useAction(api.sandbox.forkSession);
-  // Simple view hides branch/PR actions, matching the hidden PR chip on the
-  // row: dropping the values here drops Copy branch name, Open PR and Review.
-  const simpleView = useSimpleView();
-  const branchName = simpleView ? undefined : session.branchName;
-  const prUrl = simpleView ? undefined : session.prUrl;
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  const branchName = hideGitDetails ? undefined : session.branchName;
+  const prUrl = hideGitDetails ? undefined : session.prUrl;
   const prs = useOwnerPullRequests({ kind: "session", sessionId: session._id });
-  const forkBlockedReason =
-    session.sandboxId === undefined
-      ? "No sandbox"
-      : session.isExecuting === true
-        ? "Agent working"
-        : null;
+  const forkBlockedReason = sessionForkBlockedReason(session);
 
-  // Groups: session actions (Copy is a submenu there), PR actions, then
-  // Archive. A divider opens a group only when the group has items.
   const showOpenPr = prs.length === 0 && prUrl !== undefined;
-  const showSendForReview = onSendForReview !== undefined && !simpleView;
+  const showSendForReview = onSendForReview !== undefined && !hideGitDetails;
   const hasPrGroup = prs.length > 0 || showOpenPr || showSendForReview;
 
   return (
@@ -184,8 +172,6 @@ export function SessionMenuItems({
         <Item
           disabled={forkBlockedReason !== null}
           onSelect={() => {
-            // Can take a minute: a running source sandbox is stopped first so
-            // its disk (DBs included) is snapshotted for the fork to boot from.
             const toastId = "session-fork";
             toast.loading("Forking session…", { id: toastId });
             forkSession({ sessionId: session._id }).then(
@@ -204,7 +190,6 @@ export function SessionMenuItems({
         >
           <IconGitFork size={iconSize} />
           Fork session
-          {/* Disabled items drop pointer events, so a title tooltip never shows. */}
           {forkBlockedReason === null ? null : (
             <span className="ml-auto shrink-0 text-xs text-muted-foreground">
               {forkBlockedReason}
@@ -250,7 +235,6 @@ export function SessionMenuItems({
       </Sub>
       {hasPrGroup ? <Separator /> : null}
       <PrActionsSubmenus variant={variant} prs={prs} />
-      {/* A session whose PR predates the `pullRequests` rows has only a URL. */}
       {showOpenPr ? (
         <Item
           onSelect={() => {
@@ -271,42 +255,109 @@ export function SessionMenuItems({
           <ConfirmSkipHint />
         </Item>
       ) : null}
-      {onRemoveFromGroup ? (
+      {onGroupIntoProject ? (
         <>
           <Separator />
-          <Item onSelect={onRemoveFromGroup}>
-            <IconLinkOff size={iconSize} />
-            Remove from group
+          <Sub>
+            <SubTrigger>
+              <IconFolderPlus size={iconSize} />
+              Add to project
+            </SubTrigger>
+            <SubContent>
+              <AddToProjectItems
+                Item={Item}
+                iconSize={iconSize}
+                sessionId={session._id}
+              />
+            </SubContent>
+          </Sub>
+          <Item onSelect={onGroupIntoProject}>
+            <IconFolders size={iconSize} />
+            Group into project
           </Item>
         </>
       ) : null}
-      {onUnarchive ? (
+      {onReopen ? (
         <>
           <Separator />
           <Item
             onSelect={() => {
-              void onUnarchive();
+              void onReopen();
             }}
           >
-            <IconArchiveOff size={iconSize} />
-            Unarchive
+            <IconArrowBackUp size={iconSize} />
+            {DONE_LABELS.reopen}
           </Item>
         </>
       ) : null}
-      {onArchiveRequest ? (
+      {onMarkDoneRequest ? (
         <>
           <Separator />
           <Item
-            className="text-warning"
-            onSelect={onArchiveRequest}
-            title={skipConfirmTitle("Archive")}
+            onSelect={onMarkDoneRequest}
+            title={skipConfirmTitle(DONE_LABELS.markDone)}
           >
-            <IconArchive size={iconSize} />
-            Archive
+            <IconCheck size={iconSize} />
+            {DONE_LABELS.markDone}
             <ConfirmSkipHint />
           </Item>
         </>
       ) : null}
+    </>
+  );
+}
+
+function AddToProjectItems({
+  Item,
+  iconSize,
+  sessionId,
+}: {
+  Item: typeof ContextMenuItem | typeof DropdownMenuItem;
+  iconSize: number;
+  sessionId: Id<"sessions">;
+}) {
+  const projects = useQuery(api.sessions.moveTargets, { sessionId })?.projects;
+  const addToProject = useMutation(api.sessions.addToProject);
+  const navigate = useNavigate();
+  if (projects === undefined) {
+    return <Item disabled>Loading projects…</Item>;
+  }
+  if (projects.length === 0) {
+    return <Item disabled>No projects</Item>;
+  }
+  return (
+    <>
+      {projects.map((project) => (
+        <Item
+          key={project._id}
+          onSelect={() => {
+            const toastId = "session-add-to-project";
+            toast.loading("Adding to project…", { id: toastId });
+            addToProject({ sessionId, projectId: project._id }).then(
+              ({ href }) => {
+                toast.success(`Added to ${project.title}`, { id: toastId });
+                if (href && isInternalAppHref(href)) {
+                  void navigate(hrefToNavigateOptions(href));
+                }
+              },
+              (error) => {
+                toast.error(
+                  convexErrorMessage(error, "Couldn't add the session"),
+                  { id: toastId },
+                );
+              },
+            );
+          }}
+        >
+          <IconFolder size={iconSize} />
+          {project.title}
+          {project.sameRepo ? null : (
+            <span className="ml-auto pl-3 text-xs text-muted-foreground">
+              {project.repoLabel}
+            </span>
+          )}
+        </Item>
+      ))}
     </>
   );
 }

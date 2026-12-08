@@ -1,6 +1,6 @@
-"use client";
-
-import { useState, useRef } from "react";
+import { taskCompletionContext } from "@eva/shared/inlineSuggestion";
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import { useState, useRef, type ReactNode } from "react";
 import {
   Dialog,
   DialogContent,
@@ -48,7 +48,6 @@ import {
 } from "@/lib/utils/defaultProviderAccount";
 import { BranchSelect } from "@/lib/components/BranchSelect";
 import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   IconFileText,
   IconTrash,
@@ -80,6 +79,8 @@ import { ProjectPicker } from "./_components/ProjectPicker";
 import { TaskFilesSection } from "./_components/TaskFilesSection";
 import { useTaskAttachments } from "./useTaskAttachments";
 import { QUICK_TASK_OPTION_BADGE_CLASS } from "./_utils/optionBadge";
+import { ScheduleChip } from "./_components/ScheduleChip";
+import { newTaskSubmitLabels } from "@eva/shared/newWork";
 import {
   draftCountAfterRemove,
   draftPrompt,
@@ -97,12 +98,6 @@ type QuickTaskDraft = FunctionReturnType<
   typeof api.agentTasks.listDrafts
 >[number];
 
-/**
- * Convex treats an empty array and an absent field differently, so empty lists
- * are sent as undefined. Written as a helper rather than an inline ternary
- * because React Compiler bails on a whole file when a conditional expression
- * sits inside a try/catch, and one of the call sites has to run post-await.
- */
 function undefinedIfEmpty<T>(items: T[]): T[] | undefined {
   return items.length > 0 ? items : undefined;
 }
@@ -113,17 +108,13 @@ interface QuickTaskModalProps {
   users?: User[];
   projects?: Project[];
   allTags?: string[];
-  /** Pre-load this draft when the modal opens via a deep link. */
   initialDraft?: QuickTaskDraft;
+  appPicker?: ReactNode;
 }
 
 type Repo = ReturnType<typeof useRepo>["repo"];
 type RequestConfirm = ReturnType<typeof useRequestConfirm>["request"];
 
-/**
- * Seed the mention/skill maps from the initial draft's tokenized prompt
- * so that @-mention and /skill chips render correctly on deep-link open.
- */
 function initialDescriptionMaps(initialDraft: QuickTaskDraft | undefined) {
   return initialDraft
     ? tokenizedToEditable(draftPrompt(initialDraft))
@@ -133,7 +124,6 @@ function initialDescriptionMaps(initialDraft: QuickTaskDraft | undefined) {
       };
 }
 
-/** The repo's saved drafts, and a delete that drops them optimistically. */
 function useQuickTaskDrafts(repoId: Repo["_id"]) {
   const removeDraft = useMutation(api.agentTasks.deleteDraft).withOptimisticUpdate(
     (localStore, args) => {
@@ -156,10 +146,6 @@ function useQuickTaskDrafts(repoId: Repo["_id"]) {
   return { removeDraft, drafts };
 }
 
-/**
- * Loads the files already saved on the open draft, so reopening it keeps them.
- * Returns the setter so a form reset can forget which draft was hydrated.
- */
 function useDraftAttachmentHydration(
   activeDraftId: Id<"agentTasks"> | null,
   attachments: ReturnType<typeof useTaskAttachments>,
@@ -172,23 +158,15 @@ function useDraftAttachmentHydration(
     useState<Id<"agentTasks"> | null>(null);
   if (activeDraftId && draftAttachments && hydratedDraftId !== activeDraftId) {
     setHydratedDraftId(activeDraftId);
-    // An empty draft never clears files the user just attached.
     if (draftAttachments.length > 0) attachments.hydrate(draftAttachments);
   }
   return setHydratedDraftId;
 }
 
-/**
- * Model, traits and provider account picks. Unpicked fields follow the repo
- * defaults live (like useNewSessionComposerState), so a repo switch or a
- * default change never leaves a stale copy behind.
- */
 function useModelAndAccount(repo: Repo) {
   const defaultModel = normalizeAIModel(repo.defaultModel ?? DEFAULT_AI_MODEL);
   const defaultTraits = storedTraitsFromRepoDefaults(repo);
   const [pickedModel, setPickedModel] = useState<AIModel | null>(null);
-  // Absent traits fall back to each model's own defaults, so an untouched menu
-  // sends nothing and the task runs exactly as it does today.
   const [pickedTraits, setPickedTraits] = useState<Partial<StoredModelTraits>>(
     {},
   );
@@ -205,9 +183,6 @@ function useModelAndAccount(repo: Repo) {
     ready: accountsReady,
   } = useProviderAccounts();
 
-  // Once accounts load, default to the creator's own account for the selected
-  // model provider (Team when none match), leaving an existing pick that still
-  // resolves alone. Adjust during render.
   if (accountsReady && !accountDefaulted) {
     if (!accounts.some((account) => account.id === providerAccountId)) {
       setProviderAccountId(defaultProviderAccountId(accounts, model));
@@ -230,7 +205,6 @@ function useModelAndAccount(repo: Repo) {
   };
 }
 
-/** A task inside a project inherits the project's base branch. */
 function useEffectiveProject(
   effectiveProjectId: Id<"projects"> | undefined,
   defaultBranch: string | undefined,
@@ -265,7 +239,6 @@ function VoiceInputButton({
           size="icon"
           variant={isListening && !isConnecting ? "destructive" : "secondary"}
           onClick={onToggle}
-          // Clickable while connecting: the click cancels.
           disabled={isLoading || isPolishing}
           className="h-8 w-8"
           aria-label={
@@ -399,7 +372,7 @@ function TagsPicker({
                 {tagSearch.trim() ? (
                   <button
                     type="button"
-                    className="w-full px-2 py-1.5 text-sm text-left hover:bg-muted rounded-sm"
+                    className="w-full px-2 py-1.5 text-sm text-left hover:bg-surface-secondary rounded-sm"
                     onClick={() => addCustomTag(tagSearch)}
                   >
                     Create &quot;{tagSearch.trim()}&quot;
@@ -496,12 +469,8 @@ function DraftRow({
       </div>
     );
   }
-  // A row with its own delete control cannot be one big `<button>`, and
-  // `role="button"` on a div means hand-rolled key handling — so this follows
-  // `<ListRow>`: a stretched native button supplies the role and the keyboard,
-  // and the delete control sits above it.
   return (
-    <div className="group relative flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-muted">
+    <div className="group relative flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-surface-secondary">
       <button
         type="button"
         className="absolute inset-0 z-1 cursor-pointer focus-visible:outline-hidden"
@@ -581,16 +550,15 @@ export function QuickTaskModal({
   projects,
   allTags,
   initialDraft,
+  appPicker,
 }: QuickTaskModalProps) {
   const { repo } = useRepo();
-  const simpleView = useSimpleView();
+  const simpleModelPicker = useSimpleViewPart("modelPicker");
   const {
     baseBranch,
     setBaseBranch,
     repoDefaultBranch: defaultBranch,
   } = useBaseBranchState(initialDraft?.baseBranch);
-  // The one prompt: the task's description, and its title once the server
-  // takes the first line (`createQuickTask`).
   const [description, setDescription] = useState(() =>
     initialDraft ? tokenizedToEditable(draftPrompt(initialDraft)).displayText : "",
   );
@@ -614,6 +582,12 @@ export function QuickTaskModal({
   const [priority, setPriority] = useState<Priority | undefined>(undefined);
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+  const [formRepoId, setFormRepoId] = useState(repo._id);
+  if (repo._id !== formRepoId) {
+    setFormRepoId(repo._id);
+    setSelectedProjectId(undefined);
+    setActiveDraftId(null);
+  }
 
   const editorRef = useRef<DescriptionMentionEditorHandle>(null);
   const flags = useQuery(api.auth.getExperimentalFlags);
@@ -631,6 +605,9 @@ export function QuickTaskModal({
   const createQuickTask = useMutation(api.agentTasks.createQuickTask);
   const saveDraft = useMutation(api.agentTasks.saveDraft);
   const activateDraft = useMutation(api.agentTasks.activateDraft);
+  const scheduleExecution = useMutation(api.agentTasks.scheduleExecution);
+  const [scheduledAt, setScheduledAt] = useState<number | null>(null);
+  const submitLabels = newTaskSubmitLabels(scheduledAt);
   const { removeDraft, drafts } = useQuickTaskDrafts(repo._id);
 
   const attachments = useTaskAttachments();
@@ -653,8 +630,6 @@ export function QuickTaskModal({
     resolveAccountId,
   } = useModelAndAccount(repo);
 
-  // Drop-target highlight for the description pane. Depth-counted because
-  // dragleave also fires when the pointer crosses onto a child of the pane.
   const [isDragOver, setIsDragOver] = useState(false);
   const dragEnterDepth = useRef(0);
 
@@ -681,6 +656,7 @@ export function QuickTaskModal({
     setSelectedTags([]);
     setTagSearch("");
     setPriority(undefined);
+    setScheduledAt(null);
     setHydratedDraftId(null);
     attachments.reset();
     readiness.reset();
@@ -704,26 +680,20 @@ export function QuickTaskModal({
     onClose();
   };
 
-  /**
-   * "Save" files the task in To Do, or hands a project task to the project's
-   * coordinator; "Save and Run" (`run`) starts it, or approves a project
-   * task for its scheduler.
-   */
   const handleSubmit = async (run: boolean) => {
     if (!canSubmit) return;
 
     const taskDescription = getDescription();
     const taskBaseBranch = branchLockedToProject ? undefined : baseBranch;
-    // Built before the try, and the post-await one via undefinedIfEmpty: React
-    // Compiler bails on the whole file when a conditional, logical or
-    // nullish-coalescing expression sits inside a try/catch.
     const taskAccountId = resolveAccountId(providerAccountId) ?? null;
     const taskTags = undefinedIfEmpty(selectedTags);
     const taskTraits = toRunTraitArgs(traits);
     setIsLoading(true);
+    const scheduleAfterSave = run ? null : scheduledAt;
     try {
       const attachmentStorageIds = await attachments.upload();
       const taskAttachmentIds = undefinedIfEmpty(attachmentStorageIds);
+      let taskId = activeDraftId;
       if (activeDraftId) {
         await catchMutationError(
           activateDraft({
@@ -742,7 +712,7 @@ export function QuickTaskModal({
           "task-create",
         );
       } else {
-        await catchMutationError(
+        taskId = await catchMutationError(
           createQuickTask({
             repoId: repo._id,
             description: taskDescription,
@@ -761,6 +731,15 @@ export function QuickTaskModal({
           "task-create",
         );
       }
+      if (taskId) {
+        if (scheduleAfterSave !== null) {
+          await catchMutationError(
+            scheduleExecution({ id: taskId, scheduledAt: scheduleAfterSave }),
+            "Task saved, but couldn't schedule it",
+            "task-schedule",
+          );
+        }
+      }
       resetForm();
       onClose();
     } catch {
@@ -776,8 +755,6 @@ export function QuickTaskModal({
     setActiveDraftId(draft._id);
     setSelectedProjectId(draft.projectId);
     setSelectedTags(draft.tags ?? []);
-    // The loaded text has not been judged; the previous draft's verdict must
-    // not carry over onto it.
     readiness.reset();
   };
 
@@ -832,8 +809,6 @@ export function QuickTaskModal({
       >
         <DialogContent
           className="max-w-3xl gap-0 p-0"
-          // Radix focuses the first focusable element (a header button); the
-          // prompt is what the person types into, so it takes focus instead.
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             editorRef.current?.focus();
@@ -863,8 +838,6 @@ export function QuickTaskModal({
               attachments.add(dropped);
             }}
           >
-            {/* `dvh`, not `vh`: mobile browser chrome makes `50vh` taller than
-                half the visible area, which pushes the modal footer offscreen. */}
             <div className="scrollbar px-5 min-h-[160px] max-h-[50dvh] overflow-y-auto">
               <DescriptionMentionEditor
                 ref={editorRef}
@@ -879,7 +852,7 @@ export function QuickTaskModal({
                 className="rounded-none border-0 px-0 py-2 shadow-none focus-visible:ring-0"
                 initialMentionMap={initialDescMaps.mentionMap}
                 initialSkillMap={initialDescMaps.skillMap}
-                completionContext={`the description of a coding task for the repository ${repo.owner}/${repo.name}`}
+                completionContext={taskCompletionContext(repo)}
                 onImageFiles={attachments.add}
                 onLargeTextPaste={(text) =>
                   attachPastedTextIfLarge(
@@ -916,6 +889,7 @@ export function QuickTaskModal({
                 onToggle={() => handleToggle({ isListening, toggle })}
               />
             ) : null}
+            {appPicker}
             <PriorityPicker
               value={priority}
               onChange={setPriority}
@@ -928,7 +902,7 @@ export function QuickTaskModal({
               setAssignedTo={setAssignedTo}
             />
 
-            {simpleView ? null : (
+            {simpleModelPicker ? null : (
               <ModelSelectWithTraits
                 value={model}
                 options={modelOptions}
@@ -976,6 +950,7 @@ export function QuickTaskModal({
               setOpen={setProjectPickerOpen}
               onCreateProject={() => setIsCreatingProject(true)}
             />
+            <ScheduleChip value={scheduledAt} onChange={setScheduledAt} />
           </div>
 
           <DialogFooter className="flex-col-reverse gap-2 px-5 py-3 sm:flex-row sm:justify-between">
@@ -990,19 +965,21 @@ export function QuickTaskModal({
               />
             </div>
             <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                onClick={() => void handleSubmit(true)}
-                disabled={!canSubmit}
-              >
-                Save and Run
-              </Button>
+              {submitLabels.showRun ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => void handleSubmit(true)}
+                  disabled={!canSubmit}
+                >
+                  Save and Run
+                </Button>
+              ) : null}
               <Button
                 onClick={() => void handleSubmit(false)}
                 disabled={!canSubmit}
               >
                 {isLoading && <Spinner size="sm" />}
-                Save
+                {submitLabels.save}
                 <ShortcutKbd
                   id="submitComposerForm"
                   className="ml-1.5 border-0 bg-transparent p-0 text-current opacity-60"

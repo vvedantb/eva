@@ -1,18 +1,33 @@
-"use client";
-
 import { useState } from "react";
-import { api, getAIModelProvider, type Id } from "@eva/backend";
+import {
+  api,
+  findUsageLimitHold,
+  getAIModelProvider,
+  isHeldByUsageLimit,
+  type Id,
+} from "@eva/backend";
+import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { getProviderLabel, tokenTransition } from "@vvedantb/ui";
+import {
+  Button,
+  getProviderLabel,
+  Spinner,
+  tokenTransition,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconClock, IconX } from "@tabler/icons-react";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import {
+  findAutoResumeMessage,
   isUsageLimitFailure,
   resolveCredentialSourceLabel,
+  USAGE_LIMIT_CANCEL_RESUME_FAILED,
+  USAGE_LIMIT_RESUME_PROMPT,
   USAGE_LIMIT_RETRY_FAILED,
   USAGE_LIMIT_RETRY_HINT,
   USAGE_LIMIT_WAKE_HINT,
+  usageLimitAutoResumeLabel,
+  usageLimitAutoResumeSubtitle,
   usageLimitNoAccountCopy,
   usageLimitRecoverySubtitle,
   usageLimitHeadroom,
@@ -24,13 +39,11 @@ import { UsageLimitAccountOption } from "./UsageLimitAccountOption";
 import type { SandboxChatSurface } from "./sandboxChatSurface";
 import { useRetryLastTurnWithAccount } from "./useRetryLastTurnWithAccount";
 
-/** A candidate whose id has been checked against the live account docs. */
 interface ResolvedCandidate {
   key: string;
   name: string;
   isTeam: boolean;
   isOwn: boolean;
-  /** null = the team credential. */
   accountId: Id<"userProviderAccounts"> | null;
 }
 
@@ -39,6 +52,10 @@ interface ResolvedCandidate {
  * any sandbox chat. Shown only while that failed reply is the newest message:
  * the retry stages a fresh assistant placeholder, which becomes the newest
  * message and dismisses the card without any extra state.
+ *
+ * "Resume at reset" queues `USAGE_LIMIT_RESUME_PROMPT` on the same credential.
+ * The server holds it until just after the reset, then sends it — the t3code
+ * auto-resume. The queued message is the only state: removing it cancels.
  *
  * Each account is a row with its own headroom, because the choice between them
  * is exactly the number the rows carry — switching to an account that is also
@@ -51,33 +68,25 @@ export function UsageLimitRecoveryBanner({
 }) {
   const recovery = surface.usageLimitRecovery;
   const [inFlightKey, setInFlightKey] = useState<string | null>(null);
+  const [isTogglingResume, setIsTogglingResume] = useState(false);
+  const removeQueued = useMutation(api.queuedMessages.remove);
   const retryLastTurn = useRetryLastTurnWithAccount(surface.entity);
   const now = useQuantizedNow(60_000);
   const newest = recovery?.messages.at(-1);
-  // Its own const so the narrowing below survives: `undefined` here is either
-  // "no recovery" or "entity still loading", and `showsCard` rules out both.
   const currentAccountId = recovery?.currentAccountId;
-  // Whether the card renders at all, decided before the query so a chat that
-  // never hit a limit does not subscribe to usage readings it will not show.
   const showsCard =
     recovery !== undefined &&
     isUsageLimitFailure(newest) &&
-    // Until the entity lands we do not know which account to exclude, and
-    // offering a switch to the account already in use is worse than waiting.
     currentAccountId !== undefined;
-  // Same query and same quantised clock as the composer's usage chip, so the
-  // cache serves both and the two surfaces cannot disagree by a tick.
   const entries = useQuery(
     api.usageLimits.getForViewer,
-    showsCard ? { repoId: surface.repoId, now } : "skip",
+    showsCard ? { now } : "skip",
   );
 
   let card = null;
   if (showsCard) {
     const { accounts, resolveAccountId, onSwitchAccount, isSandboxActive } =
       recovery;
-    // Every provider can run out, so the card names the one that did rather
-    // than saying "Claude" at a Cursor or Codex limit.
     const provider = getAIModelProvider(surface.model);
     const providerLabel = getProviderLabel(provider);
     const candidates = usageLimitRetryCandidates({
@@ -89,8 +98,6 @@ export function UsageLimitRecoveryBanner({
         return [{ ...candidate, isTeam: true, accountId: null }];
       }
       const accountId = resolveAccountId(candidate.accountId);
-      // A deleted account is still in a stale picker snapshot; retrying on it
-      // would fail server-side, so leave it out rather than offer a dead row.
       if (accountId === undefined) return [];
       return [{ ...candidate, isTeam: false, accountId }];
     });
@@ -100,7 +107,33 @@ export function UsageLimitRecoveryBanner({
       accounts,
     );
     const title = usageLimitRecoveryTitle(currentLabel, providerLabel);
-    const subtitle = usageLimitRecoverySubtitle(newest.content, now);
+    const hold = findUsageLimitHold(recovery.messages.toReversed(), now);
+    const resumeAt =
+      hold !== null &&
+      isHeldByUsageLimit(hold, surface.model, currentAccountId)
+        ? hold.resumeAt
+        : undefined;
+    const autoResume = findAutoResumeMessage(recovery.queuedMessages);
+    const sendCommand = surface.sendCommand;
+    const subtitle =
+      resumeAt !== undefined && autoResume !== undefined
+        ? usageLimitAutoResumeSubtitle(resumeAt, now)
+        : usageLimitRecoverySubtitle(newest.content, now);
+
+    const handleToggleResume = (send: (command: string) => Promise<void>) => {
+      setIsTogglingResume(true);
+      const toggle =
+        autoResume === undefined
+          ? send(USAGE_LIMIT_RESUME_PROMPT)
+          : catchMutationError(
+              removeQueued({ id: autoResume._id }),
+              USAGE_LIMIT_CANCEL_RESUME_FAILED,
+              "chat-usage-limit-auto-resume",
+            );
+      void toggle
+        .then(() => setIsTogglingResume(false))
+        .catch(() => setIsTogglingResume(false));
+    };
 
     const entryFor = (accountId: Id<"userProviderAccounts"> | null) =>
       entries?.find(
@@ -109,10 +142,6 @@ export function UsageLimitRecoveryBanner({
 
     const handleRetry = (candidate: ResolvedCandidate) => {
       setInFlightKey(candidate.key);
-      // The switch has to complete before the retry stages the turn, or the
-      // replacement daemon would still be running the exhausted credential.
-      // Cleanup is duplicated across `then`/`catch` rather than written once in a
-      // `finally`: React Compiler cannot compile a `finally`.
       void catchMutationError(
         onSwitchAccount(candidate.accountId).then(() =>
           retryLastTurn(candidate.accountId),
@@ -127,7 +156,7 @@ export function UsageLimitRecoveryBanner({
     card = (
       <m.div
         key={newest._id}
-        className="mb-2 flex flex-col gap-3 rounded-surface bg-muted p-3"
+        className="mb-2 flex flex-col gap-3 rounded-surface bg-surface-secondary p-3"
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 8 }}
@@ -148,6 +177,25 @@ export function UsageLimitRecoveryBanner({
             <span className="hidden max-w-56 shrink-0 text-right text-xs text-muted-foreground sm:block">
               {USAGE_LIMIT_RETRY_HINT}
             </span>
+          ) : null}
+          {resumeAt !== undefined && sendCommand ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              disabled={isTogglingResume}
+              onClick={() => handleToggleResume(sendCommand)}
+            >
+              {isTogglingResume ? (
+                <Spinner variant="circle" size="sm" className="size-3.5" />
+              ) : autoResume === undefined ? (
+                <IconClock className="size-3.5" />
+              ) : (
+                <IconX className="size-3.5" />
+              )}
+              {usageLimitAutoResumeLabel(autoResume !== undefined)}
+            </Button>
           ) : null}
         </div>
         {candidates.length === 0 ? (

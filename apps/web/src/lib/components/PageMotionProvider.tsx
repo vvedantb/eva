@@ -1,5 +1,3 @@
-"use client";
-
 import { MotionConfig, MotionGlobalConfig } from "motion/react";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "@eva/backend";
@@ -24,7 +22,6 @@ export function PageMotionProvider({ children }: { children: ReactNode }) {
   );
   const disabled = flags?.disablePageMotion === true;
 
-  // Syncs Motion's module-level config (an external system) with the flag.
   useLayoutEffect(() => {
     MotionGlobalConfig.instantAnimations = disabled;
   }, [disabled]);

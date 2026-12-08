@@ -3,11 +3,6 @@ import {
   type TaskRouteSandboxTab,
 } from "@/lib/search-params";
 
-/**
- * The panel tabs of the selected task tab (`?task=`), in rail order. Its chat
- * is in the chat column. Prefixed so they never clash with the coordinator's
- * own tabs.
- */
 const PROJECT_TASK_TABS = [
   "task-preview",
   "task-browser",
@@ -58,9 +53,16 @@ export function visibleProjectTaskTabs(task: {
 }
 
 /**
+ * The panel path a task opens on: its Review tab, which the panel reads as the
+ * task's default (`defaultProjectTaskTab`) when the task has no PR. A selected
+ * task on `tasks` shows the project's Tasks list.
+ */
+export const PROJECT_TASK_OPEN_TAB = "task-review" satisfies ProjectTaskTab;
+
+/**
  * The panel tab a selected task shows when the URL names none of its tabs:
  * Review once it has a PR, else Preview while its sandbox runs, else the
- * coordinator's Tasks (a task with no tabs; an old `task-details` link).
+ * project's Tasks (a task with no tabs; an old `task-details` link).
  */
 export function defaultProjectTaskTab(task: {
   sandboxStatus?: string;

@@ -23,8 +23,9 @@ import { useScheme } from "@/ui/theme";
  * step through the matches. Each match brings its message to the top of
  * the inverted list (`scrollToIndex`, which reaches rows the list has not
  * drawn yet), and `onActiveChange` names that message so its row can show it
- * is the one. It searches the loaded messages; older pages load as the reader
- * scrolls up, as the transcript does. It owns the query, so a keystroke
+ * is the one. As the web, a query also loads older history down to its oldest
+ * match (`onQueryChange`, the transcript's `reachSearch`), so the count covers
+ * the whole chat. It owns the query, so a keystroke
  * redraws the bar, not the transcript. Render it inside `Conversation`.
  */
 export function ThreadFindBar({
@@ -32,14 +33,13 @@ export function ThreadFindBar({
   rowIndex,
   onActiveChange,
   onClose,
+  onQueryChange,
 }: {
-  /** Each message's text (`collectThreadFindDocuments`), oldest first. */
   documents: readonly ThreadFindDocument[];
-  /** A message's index in the list's `data` (newest first), or -1. */
   rowIndex: (messageId: string) => number;
-  /** The message of the active match, or null when nothing matches. */
   onActiveChange: (messageId: string | null) => void;
   onClose: () => void;
+  onQueryChange?: (query: string) => void;
 }) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
@@ -51,8 +51,6 @@ export function ThreadFindBar({
   const matchCount = matches.length;
   const safeIndex = matchCount === 0 ? -1 : Math.min(Math.max(activeIndex, 0), matchCount - 1);
   const hasQuery = normalizeFindQuery(query).length > 0;
-  // Android back closes the bar before it leaves the chat, as it closes a sheet first. An effect:
-  // the hardware back button is a subscription outside React.
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       onClose();
@@ -61,12 +59,10 @@ export function ThreadFindBar({
     return () => subscription.remove();
   }, [onClose]);
 
-  /** Marks the match at `index` and brings its message into view. */
   const jumpTo = (list: readonly ThreadFindMatch[], index: number) => {
     const match = resolveThreadFindJump(list, index);
     onActiveChange(match?.messageId ?? null);
     const row = match ? rowIndex(match.messageId) : -1;
-    // The message's top at the top of the list (the inverted list's far edge), so a long reply opens at its text, not its cards.
     if (row >= 0) scrollRef.current?.scrollToIndex?.({ index: row, animated: !reduceMotion, viewPosition: 1 });
   };
 
@@ -88,6 +84,7 @@ export function ThreadFindBar({
         onChange={(next) => {
           setQuery(next);
           setActiveIndex(0);
+          onQueryChange?.(normalizeFindQuery(next));
           jumpTo(findThreadMatches(documents, next), 0);
         }}
         label="Find in thread"
@@ -95,7 +92,6 @@ export function ThreadFindBar({
         autoFocus
         autoCorrect={false}
         autoCapitalize="none"
-        // Return steps to the next match and keeps the keyboard, as the web Enter.
         submitBehavior="submit"
         onSubmitEditing={() => step("next")}
         maxLength={FIND_QUERY_MAX_LENGTH}
@@ -114,12 +110,18 @@ export function ThreadFindBar({
           <FindButton icon={IconChevronDown} label="Next match" disabled={matchCount === 0} onPress={() => step("next")} />
         </>
       ) : null}
-      <FindButton icon={IconX} label="Close find" onPress={onClose} />
+      <FindButton
+        icon={IconX}
+        label="Close find"
+        onPress={() => {
+          onQueryChange?.("");
+          onClose();
+        }}
+      />
     </View>
   );
 }
 
-/** The web `size-7` ghost icon button, at the phone's 44 target. */
 function FindButton({
   icon: Icon,
   label,

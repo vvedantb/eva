@@ -1,6 +1,7 @@
 import { toolErrorResult, toolJsonResult } from "@vvedantb/server";
 import { z } from "zod";
 import type { ActionCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { repoBasePath } from "../_githubRepos/helpers";
 import { getEvaBaseUrl } from "../_env/webAppUrl";
@@ -23,13 +24,11 @@ import type { ChatDetails } from "./chatSelfQueries";
 const DEFAULT_LOG_LINES = 200;
 const MAX_LOG_LINES = 2000;
 
-/** Sandbox states in which the VM is not safe to exec on or relaunch into. */
 const UNSETTLED_SANDBOX_STATUSES = new Set(["starting", "stopping", "closed"]);
 
 const envVarScope = z.enum(["repo", "team"]);
 type EnvVarScope = z.infer<typeof envVarScope>;
 
-/** Only the name and flag survive: the UI's list also carries a masked value. */
 const envVarNames = z.array(
   z.object({
     key: z.string(),
@@ -38,16 +37,23 @@ const envVarNames = z.array(
   }),
 );
 
-/** Eva's settings page for one scope's env vars, as a path and, when configured, a full link. */
+interface EnvVarRepo {
+  repoId: Id<"githubRepos">;
+  owner: string;
+  name: string;
+  rootDirectory?: string;
+  teamId?: Id<"teams">;
+  other: boolean;
+}
+
+const ENV_VAR_REPO_NOTE =
+  "Pass repoId or repoName (with app in a monorepo) and no chat to use another repo's env vars; the chat stays your own.";
+
 function envSettingsLink(
-  target: EntityTarget,
+  repo: EnvVarRepo,
   scope: EnvVarScope,
 ): { path: string; url?: string } {
-  const path = `${repoBasePath({
-    owner: target.repoOwner,
-    name: target.repoName,
-    rootDirectory: target.repoRootDirectory,
-  })}/settings/env-variables/${scope}`;
+  const path = `${repoBasePath(repo)}/settings/env-variables/${scope}`;
   try {
     return { path, url: `${getEvaBaseUrl()}${path}` };
   } catch {
@@ -55,17 +61,11 @@ function envSettingsLink(
   }
 }
 
-/** PR number parsed off a GitHub pull request link. */
 function prNumber(prUrl: string | undefined): number | undefined {
   const match = prUrl?.match(/\/pull\/(\d+)/);
   return match ? Number(match[1]) : undefined;
 }
 
-/**
- * The `{ kind: "session", sessionId }` owner shape `sandboxPanes` mutations
- * take: the session itself, or the one a task or project works on. Null for
- * a task or project with no session yet.
- */
 function sandboxOwner(target: EntityTarget): Record<string, string> | null {
   const sessionId =
     target.kind === "session" ? target.targetId : target.sandboxSessionId;
@@ -84,12 +84,13 @@ export function chatSelfTools(
 ): EvaTool[] {
   const tools: EvaTool[] = [];
   const { clerkUserId } = credentials;
-  const { resolveEntityTarget, resolveChat } = entityAccess(ctx, credentials);
+  const {
+    resolveEntityTarget,
+    resolveChat,
+    resolveRepoRef,
+    assertUserRepoAccess,
+  } = entityAccess(ctx, credentials);
 
-  /**
-   * The sandbox id when the chat's sandbox is active and its VM is running
-   * right now, otherwise an error naming why. Read without waking the VM.
-   */
   async function runningSandboxId(
     target: EntityTarget,
     action: string,
@@ -111,7 +112,6 @@ export function chatSelfTools(
     return target.sandboxId;
   }
 
-  /** The session that holds the target's sandbox (its own, or its owner's). */
   async function sessionRow(target: EntityTarget) {
     const sessionId =
       target.kind === "session" ? target.targetId : target.sandboxSessionId;
@@ -120,7 +120,6 @@ export function chatSelfTools(
       : await ctx.runQuery(internal.sessions.getInternal, { id: sessionId });
   }
 
-  /** Resolves the named chat (or the caller's own) plus its details row. */
   async function resolveChatDetails(
     ref: EntityRef,
   ): Promise<
@@ -140,9 +139,41 @@ export function chatSelfTools(
     return { target, details };
   }
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // get_chat_context
-  // ───────────────────────────────────────────────────────────────────────────
+  async function resolveEnvVarTarget(
+    ref: EntityRef,
+  ): Promise<
+    | { target: EntityTarget; repo: EnvVarRepo }
+    | ReturnType<typeof toolErrorResult>
+  > {
+    const chat = await resolveChatDetails(ref);
+    if ("content" in chat) return chat;
+    const { target, details } = chat;
+    const own: EnvVarRepo = {
+      repoId: target.repoId,
+      owner: target.repoOwner,
+      name: target.repoName,
+      rootDirectory: target.repoRootDirectory,
+      teamId: details.repoTeamId,
+      other: false,
+    };
+    const namesChat =
+      ref.id !== undefined || ref.prUrl !== undefined || ref.numId !== undefined;
+    if (namesChat || (ref.repoId === undefined && ref.repoName === undefined)) {
+      return { target, repo: own };
+    }
+
+    const { userId } = await mcpGetContext(ctx, clerkUserId);
+    const named = await resolveRepoRef(ref, userId);
+    if ("content" in named) return named;
+    if (named.repoId === target.repoId) return { target, repo: own };
+    await assertUserRepoAccess(named.repoId, userId);
+    const repo = await ctx.runQuery(
+      internal.mcp.chatSelfQueries.getEnvVarRepo,
+      { repoId: named.repoId },
+    );
+    if (!repo) return toolErrorResult("That repo no longer exists.");
+    return { target, repo: { ...repo, other: true } };
+  }
 
   tools.push(
     defineTool({
@@ -188,16 +219,12 @@ Name no chat and it answers for your own. Use it before guessing at ports, branc
     }),
   );
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // get_dev_server_logs
-  // ───────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "get_dev_server_logs",
       description: `The last lines of the chat's Preview Console — the tmux pane Eva runs the app dev server in — plus whether anything is listening on the app port. Use it when the preview is blank, erroring or stuck compiling, before deciding to restart.
 
-Name no chat and it reads your own. "lines" defaults to ${DEFAULT_LOG_LINES} (max ${MAX_LOG_LINES}). It never wakes a stopped sandbox: when the VM is not running you get a note instead of logs. "portListening" false with a quiet log usually means the server crashed; restart_dev_server brings it back.`,
+Name no chat and it reads your own. "lines" defaults to ${DEFAULT_LOG_LINES} (max ${MAX_LOG_LINES}). It never wakes a stopped sandbox: when the VM is not running you get a note instead of logs. "portListening" false with a quiet log means the server is not started or crashed; start_dev_server brings it up.`,
       mutating: false,
       input: {
         ...entityRefArgs,
@@ -265,26 +292,30 @@ Name no chat and it reads your own. "lines" defaults to ${DEFAULT_LOG_LINES} (ma
           ...(result.consoleSessionExists
             ? {}
             : {
-                note: "The Preview Console tmux session does not exist, so no dev server was launched through Eva. Use restart_dev_server to start it.",
+                note: "The Preview Console tmux session does not exist, so no dev server was launched through Eva. Use start_dev_server to start it.",
               }),
         });
       },
     }),
   );
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // restart_dev_server
-  // ───────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
-      name: "restart_dev_server",
-      description: `Stop whatever is serving the chat's app port and relaunch the dev server in the Preview Console, with the chat's own dev command and port — the same launch Eva does at sandbox start. Use this instead of ever starting your own dev server (no \`pnpm dev &\`, no second server on another port): a server you start yourself is invisible in the Console and fights Eva's for the port.
+      name: "start_dev_server",
+      description: `Start the app dev server in the Preview Console, with the chat's own dev command and port. Eva does not start it at sandbox start: it starts when the user opens the Preview tab or preview link, when get_preview_url runs, or when you call this. Use this instead of ever starting your own dev server (no \`pnpm dev &\`, no second server on another port): a server you start yourself is invisible in the Console and fights Eva's for the port.
 
-Name no chat and it restarts your own. Refused while the sandbox is starting, stopping or closed, and it never wakes a stopped VM. The reply means the launch was sent, not that the app is up: a cold compile takes 1-2 minutes, so follow with get_dev_server_logs or get_preview_url.`,
+Name no chat and it starts your own. A server that already listens is left alone ("alreadyRunning": true); pass "restart": true to stop it and relaunch. Refused while the sandbox is starting, stopping or closed, and it never wakes a stopped VM. The reply means the launch was sent, not that the app is up: a cold compile takes 1-2 minutes, so follow with get_dev_server_logs or get_preview_url.`,
       mutating: true,
-      input: entityRefArgs,
-      handler: async (ref) => {
+      input: {
+        ...entityRefArgs,
+        restart: z
+          .boolean()
+          .default(false)
+          .describe(
+            "Stop whatever serves the app port first, then relaunch. Default false.",
+          ),
+      },
+      handler: async ({ restart, ...ref }) => {
         const chat = await resolveChatDetails(ref);
         if ("content" in chat) return chat;
         const { target, details } = chat;
@@ -294,17 +325,17 @@ Name no chat and it restarts your own. Refused while the sandbox is starting, st
           UNSETTLED_SANDBOX_STATUSES.has(target.sandboxStatus)
         ) {
           return toolErrorResult(
-            `This ${target.kind}'s sandbox is "${target.sandboxStatus}". Restart only runs on an active sandbox; while it is starting, Eva launches the dev server itself.`,
+            `This ${target.kind}'s sandbox is "${target.sandboxStatus}". The dev server only starts on an active sandbox: call start_sandbox, or wait until it is active.`,
           );
         }
         if (details.devPort === undefined || details.devCommand === undefined) {
           return toolErrorResult(
-            "No dev command or port is recorded for this chat or its repo, so there is nothing to relaunch. Set them in the repo's app settings.",
+            "No dev command or port is recorded for this chat or its repo, so there is nothing to start. Set them in the repo's app settings.",
           );
         }
 
         const result = await ctx.runAction(
-          internal.mcp.chatSelfNodeActions.restartDevServer,
+          internal.mcp.chatSelfNodeActions.startDevServer,
           {
             repoId: target.repoId,
             sandboxId: target.sandboxId,
@@ -312,41 +343,40 @@ Name no chat and it restarts your own. Refused while the sandbox is starting, st
             devPort: details.devPort,
             devCommand: details.devCommand,
             rootDirectory: target.repoRootDirectory ?? "",
+            restart,
           },
         );
-        if (!result.restarted) {
+        if (!result.started) {
           return toolErrorResult(
-            `The VM is "${result.vmState}", not running, so nothing was restarted. Call start_sandbox first.`,
+            `The VM is "${result.vmState}", not running, so nothing was started. Call start_sandbox first.`,
           );
         }
         return toolJsonResult({
           ...entitySummary(target),
-          restarted: true,
+          alreadyRunning: result.alreadyRunning,
           devPort: details.devPort,
           listenPort: result.listenPort,
           devCommand: details.devCommand,
-          note: "Launch sent. Give it a minute to compile, then check get_dev_server_logs.",
+          note: result.alreadyRunning
+            ? "Something already listens on the app port. Pass restart: true to relaunch it."
+            : "Launch sent. Give it a minute to compile, then check get_dev_server_logs.",
         });
       },
     }),
   );
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // list_env_vars
-  // ───────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "list_env_vars",
-      description: `The names of the environment variables configured for the chat's repo and its team — names only, never values. Each row says its scope ("repo" or "team") and whether it is excluded from the sandbox (an excluded var exists in Eva but is not in your environment).
+      description: `The names of the environment variables configured for a repo and its team — names only, never values. Each row says its scope ("repo" or "team") and whether it is excluded from the sandbox (an excluded var exists in Eva but is not in your environment). "envVarRepo" names the repo they belong to.
 
-Name no chat and it lists for your own. Use it to check whether a secret you need exists before asking for it; if it is missing, use request_env_var. The reply includes the Eva settings page where the user manages them.`,
+Name no chat and it lists for your own chat's repo. ${ENV_VAR_REPO_NOTE} Use it to check whether a secret you need exists before asking for it; if it is missing, use request_env_var. The reply includes the Eva settings page where the user manages them.`,
       mutating: false,
       input: entityRefArgs,
       handler: async (ref) => {
-        const chat = await resolveChatDetails(ref);
-        if ("content" in chat) return chat;
-        const { target, details } = chat;
+        const resolved = await resolveEnvVarTarget(ref);
+        if ("content" in resolved) return resolved;
+        const { target, repo } = resolved;
 
         const repoVars = await mcpCallAsUser(
           ctx,
@@ -354,12 +384,12 @@ Name no chat and it lists for your own. Use it to check whether a secret you nee
           {
             type: "query",
             path: "repoEnvVars:list",
-            args: { repoId: target.repoId },
+            args: { repoId: repo.repoId },
           },
           envVarNames,
         );
         const teamVars =
-          details.repoTeamId === undefined
+          repo.teamId === undefined
             ? []
             : await mcpCallAsUser(
                 ctx,
@@ -367,7 +397,7 @@ Name no chat and it lists for your own. Use it to check whether a secret you nee
                 {
                   type: "query",
                   path: "teamEnvVars:list",
-                  args: { teamId: details.repoTeamId },
+                  args: { teamId: repo.teamId },
                 },
                 envVarNames,
               );
@@ -379,35 +409,31 @@ Name no chat and it lists for your own. Use it to check whether a secret you nee
           name: row.key,
           scope: row.scope,
           excludedFromSandbox: row.sandboxExclude,
-          // Only snapshot seed runs get it; reference it in seed commands.
           seedOnly: row.seedOnly ?? false,
         }));
 
         return toolJsonResult({
           ...entitySummary(target),
+          envVarRepo: `${repo.owner}/${repo.name}`,
           envVars,
           count: envVars.length,
           settings: {
-            repo: envSettingsLink(target, "repo"),
-            ...(details.repoTeamId === undefined
+            repo: envSettingsLink(repo, "repo"),
+            ...(repo.teamId === undefined
               ? {}
-              : { team: envSettingsLink(target, "team") }),
+              : { team: envSettingsLink(repo, "team") }),
           },
         });
       },
     }),
   );
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // request_env_var
-  // ───────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "request_env_var",
       description: `Ask the user for a secret through a private card in the chat. The card names the key and why you need it, and has a masked field: the value the user types is saved encrypted to Eva's env vars and written into the running sandbox's env file. You never see the value in chat. When the user saves or declines, a chat message tells you; saved vars are in new shells, and \`. /vercel/sandbox/.eva-env.sh\` loads them into an open one.
 
-Use it when list_env_vars shows a secret is missing. Never ask the user to paste a secret into chat, and never put a value here: this tool takes the name only. Name no chat and it posts into your own.`,
+Use it when list_env_vars shows a secret is missing. Never ask the user to paste a secret into chat, and never put a value here: this tool takes the name only. Name no chat and it posts into your own and saves to its repo. ${ENV_VAR_REPO_NOTE} The card then names that repo, and the value is not written into your sandbox.`,
       mutating: true,
       input: {
         ...entityRefArgs,
@@ -428,14 +454,14 @@ Use it when list_env_vars shows a secret is missing. Never ask the user to paste
         scope: envVarScope
           .default("repo")
           .describe(
-            'Where it should live: "repo" (this repo only, the default) or "team" (every repo on the team).',
+            'Where it should live: "repo" (that repo only, the default) or "team" (every repo on that repo\'s team).',
           ),
       },
       handler: async ({ key, reason, scope, ...ref }) => {
-        const chat = await resolveChatDetails(ref);
-        if ("content" in chat) return chat;
-        const { target, details } = chat;
-        if (scope === "team" && details.repoTeamId === undefined) {
+        const resolved = await resolveEnvVarTarget(ref);
+        if ("content" in resolved) return resolved;
+        const { target, repo } = resolved;
+        if (scope === "team" && repo.teamId === undefined) {
           return toolErrorResult(
             'This repo has no team, so a "team" var has nowhere to live. Use scope "repo".',
           );
@@ -445,8 +471,6 @@ Use it when list_env_vars shows a secret is missing. Never ask the user to paste
           internal.envVarRequests.create,
           {
             entityKind: target.kind,
-            // The caller's own session: the card lands in the chat it runs
-            // in, not the session's Main chat.
             entityId:
               target.targetId === credentials.entityId
                 ? (credentials.chatId ?? target.targetId)
@@ -454,9 +478,10 @@ Use it when list_env_vars shows a secret is missing. Never ask the user to paste
             key,
             reason,
             scope,
-            repoId: target.repoId,
-            ...(scope === "team" ? { teamId: details.repoTeamId } : {}),
-            ...(target.sandboxId !== undefined
+            repoId: repo.repoId,
+            ...(repo.other ? { otherRepo: `${repo.owner}/${repo.name}` } : {}),
+            ...(scope === "team" ? { teamId: repo.teamId } : {}),
+            ...(target.sandboxId !== undefined && !repo.other
               ? { sandboxId: target.sandboxId }
               : {}),
           },
@@ -470,16 +495,13 @@ Use it when list_env_vars shows a secret is missing. Never ask the user to paste
           status: "requested",
           key,
           scope,
-          settings: envSettingsLink(target, scope),
+          envVarRepo: `${repo.owner}/${repo.name}`,
+          settings: envSettingsLink(repo, scope),
           note: "The user has been asked. End your turn or continue with other work; their answer arrives as a chat message.",
         });
       },
     }),
   );
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // propose_session
-  // ───────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -523,8 +545,6 @@ The new session knows nothing about this chat, so the brief must stand alone. Na
           internal.sessionProposals.create,
           {
             entityKind: target.kind,
-            // The caller's own session: the card lands in the chat it runs
-            // in, not the session's Main chat.
             entityId:
               target.targetId === credentials.entityId
                 ? (credentials.chatId ?? target.targetId)
@@ -548,16 +568,12 @@ The new session knows nothing about this chat, so the brief must stand alone. Na
     }),
   );
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // set_preview_path
-  // ───────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "set_preview_path",
       description: `Point the user's main (first) Preview pane at a route and/or port, the same as typing it into its address bar. Use it to show the user the page you just built ("/settings/billing") or an app on another port.
 
-Name no chat and it steers your own. Pass "path", "port" or both. The choice sticks for that chat. Changing "port" also changes which port Eva treats as the app port for that chat (get_preview_url, restart_dev_server), so only set it to a port something is serving.`,
+Name no chat and it steers your own. Pass "path", "port" or both. The choice sticks for that chat. Changing "port" also changes which port Eva treats as the app port for that chat (get_preview_url, start_dev_server), so only set it to a port something is serving.`,
       mutating: true,
       input: {
         ...entityRefArgs,
@@ -565,7 +581,7 @@ Name no chat and it steers your own. Pass "path", "port" or both. The choice sti
           .string()
           .max(2000)
           .optional()
-          .describe('Route to show, e.g. "/dashboard?tab=usage".'),
+          .describe('Route to show, e.g. "/dashboard/usage".'),
         port: z
           .number()
           .int()
@@ -622,10 +638,6 @@ Name no chat and it steers your own. Pass "path", "port" or both. The choice sti
     }),
   );
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // restart_background_commands
-  // ───────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "restart_background_commands",
@@ -656,8 +668,6 @@ Name no chat and it relaunches your own. Refused unless the sandbox is active an
           ...entitySummary(target),
           backgroundCommands: details.backgroundCommands,
         };
-        // Sessions have no public mutation for this; resolveChat has already
-        // access-checked the chat, so the launcher is called directly.
         const session = await sessionRow(target);
         const result = await ctx.runAction(
           internal.sandbox.runBackgroundCommands,
@@ -679,10 +689,6 @@ Name no chat and it relaunches your own. Refused unless the sandbox is active an
       },
     }),
   );
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // rerun_startup_commands
-  // ───────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -715,9 +721,6 @@ Name no chat and it runs for your own. Only on an active sandbox with a running 
         );
         if (typeof sandboxId !== "string") return sandboxId;
 
-        // Sessions have no startup workflow to restart, so the forced run is
-        // scheduled on its own (the action is too long to await in-line).
-        // resolveChat has already access-checked the chat.
         await ctx.scheduler.runAfter(0, internal.sandbox.runStartupCommands, {
           sandboxId,
           repoId: target.repoId,
@@ -732,11 +735,6 @@ Name no chat and it runs for your own. Only on an active sandbox with a running 
     }),
   );
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // watch_pull_request / unwatch_pull_request
-  // ───────────────────────────────────────────────────────────────────────────
-
-  /** The chat this agent runs in. Watches always wake the chat that asked. */
   async function ownChat(): Promise<
     EntityTarget | ReturnType<typeof toolErrorResult>
   > {
@@ -754,7 +752,6 @@ Name no chat and it runs for your own. Only on an active sandbox with a running 
     return "content" in resolved ? resolved : resolved.target;
   }
 
-  /** The canonical link, undefined for "default", or null when malformed. */
   function watchPrUrl(prUrl: string | undefined): string | undefined | null {
     return prUrl === undefined ? undefined : canonicalPrUrl(prUrl);
   }
@@ -773,14 +770,14 @@ Name no chat and it runs for your own. Only on an active sandbox with a running 
   tools.push(
     defineTool({
       name: "watch_pull_request",
-      description: `Watch one of this chat's pull requests after you open or update it. Eva wakes this chat with a message when something needs you:
+      description: `Watch one of this chat's pull requests. Eva starts this watch by itself when a PR is linked to this chat, so call it only to restart a watch that ended. Eva wakes this chat with a message when something needs you:
 - a check newly fails on the PR's head commit,
 - all required checks pass (all checks when none is required),
-- a reviewer with write access comments or reviews (your own and other bots' comments never wake you),
+- a person with write access, a review bot (Codex, CodeRabbit and the like) or an Eva automation comments or reviews (your own comments never wake you),
 - the branch starts to conflict with its base branch.
 Several changes close together arrive as one message, queued after any turn already running. Act on it, then end your turn; Eva keeps watching.
 
-The watch ends when the PR merges or closes, when you call unwatch_pull_request, after 10 comment-only wakes in a row, or when GitHub cannot read the PR for 15 minutes. It does not report the current state: run \`gh pr checks\` now if you need it. Only pull requests linked to this chat can be watched.`,
+The watch ends when the PR merges or closes, when you call unwatch_pull_request, after 10 comment-only wakes in a row, after 5 wakes with bot comments and none from a person, or when GitHub cannot read the PR for 15 minutes. It does not report the current state: run \`gh pr checks\` now if you need it. Only pull requests linked to this chat can be watched.`,
       mutating: true,
       input: watchPrArgs,
       handler: async ({ prUrl }) => {

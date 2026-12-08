@@ -2,7 +2,6 @@ import {
   createFileRoute,
   Outlet,
   redirect,
-  useLocation,
 } from "@tanstack/react-router";
 import { isGlobalSettingsPath } from "@/lib/components/sidebar/homePaths";
 import { SessionChromeTabsBar } from "@/lib/components/sidebar/session-tabs/SessionChromeTabsBar";
@@ -11,7 +10,13 @@ import {
   SHELL_DOCUMENT_ROUTE_CLASS,
   SHELL_VIEWPORT_ROUTE_CLASS,
 } from "@/lib/components/sidebar/shellLayout";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
+import { useRenderedPathname } from "@/lib/hooks/useRenderedPathname";
+import {
+  PROJECTS_BOARD_PATH,
+  PROJECTS_TIMELINE_PATH,
+  SESSIONS_BOARD_PATH,
+} from "@/lib/components/sidebar/railViewPaths";
 
 export const Route = createFileRoute("/_global")({
   beforeLoad: ({ context }) => {
@@ -23,36 +28,36 @@ export const Route = createFileRoute("/_global")({
   component: GlobalMainContent,
 });
 
+const FULL_HEIGHT_BOARD_PAGES = [
+  PROJECTS_BOARD_PATH,
+  PROJECTS_TIMELINE_PATH,
+  "/quick-tasks",
+  SESSIONS_BOARD_PATH,
+];
+
 function GlobalMainContent() {
-  const { pathname } = useLocation();
+  const pathname = useRenderedPathname();
   const isSessionsLanding =
     pathname === "/sessions" || pathname === "/sessions/";
   const chromeSessionTabs = useChromeSessionTabsActive(pathname);
-  // Manager Ave's chat is a virtualized session surface: it needs a
-  // viewport-clamped shell (like `_repo/$owner/$repo.tsx`'s `h-dvh
-  // overflow-hidden`), not this layout's content-sized `min-h-dvh` column —
-  // an unclamped ancestor makes the chat virtualizer's measure loop diverge,
-  // growing the page by hundreds of px per second.
   const isAvePath = pathname === "/ave" || pathname.startsWith("/ave/");
-  // The two-pane inbox is an app surface (viewport-bound, full-bleed) like the
-  // repo shell, not a scrolling document page like the rest of _global.
   const isInbox = pathname === "/inbox" || pathname.startsWith("/inbox/");
+  const isBoardPage = FULL_HEIGHT_BOARD_PAGES.some(
+    (page) => pathname === page || pathname === `${page}/`,
+  );
+  const fillsViewport = isInbox || isAvePath || isBoardPage;
 
   return (
     <div
       className={cn(
         "relative flex flex-col",
-        // Ave's chat is a virtualized session surface like the inbox: both need
-        // a viewport-clamped shell, not a content-sized scrolling column.
-        isInbox || isAvePath
-          ? SHELL_VIEWPORT_ROUTE_CLASS
-          : SHELL_DOCUMENT_ROUTE_CLASS,
+        fillsViewport ? SHELL_VIEWPORT_ROUTE_CLASS : SHELL_DOCUMENT_ROUTE_CLASS,
       )}
     >
       <div
         className={cn(
           "relative flex flex-1 flex-col bg-background",
-          (isInbox || isAvePath) && "min-h-0 overflow-hidden",
+          fillsViewport && "min-h-0 overflow-hidden",
         )}
       >
         {chromeSessionTabs && isSessionsLanding ? (
@@ -61,7 +66,7 @@ function GlobalMainContent() {
         <div
           className={cn(
             "vt-page",
-            isInbox || isAvePath
+            fillsViewport
               ? "relative z-10 flex w-full min-h-0 flex-1 flex-col overflow-hidden"
               : isGlobalSettingsPath(pathname)
                 ? "relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col"

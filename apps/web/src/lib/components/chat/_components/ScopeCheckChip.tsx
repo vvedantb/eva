@@ -1,5 +1,9 @@
-import { cn } from "@eva/ui";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
+import {
+  cn,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@vvedantb/ui";
 import { IconAlertTriangle, IconShieldCheck } from "@tabler/icons-react";
 import {
   formatPercent,
@@ -17,14 +21,8 @@ import {
   type ScopeCheckTone,
 } from "@/lib/components/chat/_components/scopeCheckSummary";
 
-/**
- * Opaque tint plus its darkened text partner. The earlier pairing put
- * `--warning` / `--destructive` on a 12% wash of themselves, which measures
- * around 2:1 in light mode — the score was the least readable thing in the
- * turn. The `-strong` tokens clear WCAG AA on these backgrounds in both themes.
- */
 const TONE_CLASS: Record<ScopeCheckTone, string> = {
-  clear: "bg-muted text-foreground",
+  clear: "bg-surface-secondary text-foreground",
   review: "bg-warning-bg text-warning-strong",
   flagged: "bg-destructive-bg text-destructive-strong",
 };
@@ -50,9 +48,6 @@ export function ScopeCheckChip({
       <HoverCardTrigger asChild>
         <span
           className={cn(
-            // 10px was below the size at which these hues stay legible even
-            // once the contrast is fixed, so the chip reads at 11px like the
-            // hunk rows it opens.
             "inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-2xs font-medium leading-none tabular-nums",
             TONE_CLASS[tone],
           )}
@@ -106,10 +101,6 @@ function FlaggedHunkRow({
   hunk: ScopeCheckHunk;
   onViewDiff?: (repoRelativePath?: string) => void;
 }) {
-  // What changed, then where — a file path and an `@@` header are unreadable
-  // to the designer or PM this row exists for. The path stays as the title so
-  // a developer can still get at it, and as the fallback for rows judged
-  // before the plain-English pass existed.
   const body = (
     <>
       <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
@@ -140,7 +131,7 @@ function FlaggedHunkRow({
       title={title}
       className={cn(
         ROW_CLASS,
-        "motion-press hover:bg-muted active:scale-[0.99]",
+        "motion-press hover:bg-surface-secondary active:scale-[0.99]",
       )}
       onClick={() => onViewDiff(hunk.file)}
     >

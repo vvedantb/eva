@@ -24,7 +24,6 @@ export interface SandboxCommandTab {
   value: SandboxTab;
   label: string;
   icon: ComponentType<{ className?: string }>;
-  /** Filled variant for the active tab chip, when Tabler ships one. */
   activeIcon?: ComponentType<{ className?: string }>;
 }
 
@@ -43,11 +42,9 @@ interface BuildSandboxPaletteCommandsArgs {
   consoleDock: ConsoleDockApi;
   terminalPanel: TerminalPanelApi;
   onTabChange: (tab: string) => void;
-  /** Absent where the sandbox runs no dev server (a project coordinator). */
   onNewPreview?: () => void;
   newPreviewDisabled: boolean;
-  simpleView?: boolean;
-  /** Desktop rail: tab labels under the icons. */
+  simpleSandboxTabs?: boolean;
   showRailLabels: boolean;
   onToggleRailLabels: () => void;
 }
@@ -70,7 +67,7 @@ export function buildSandboxPaletteCommands({
   onTabChange,
   onNewPreview,
   newPreviewDisabled,
-  simpleView = false,
+  simpleSandboxTabs = false,
   showRailLabels,
   onToggleRailLabels,
 }: BuildSandboxPaletteCommandsArgs): SandboxPaletteCommand[] {
@@ -164,8 +161,6 @@ export function buildSandboxPaletteCommands({
     });
   }
 
-  // Outside the `simpleView` gate: the rail is there either way, and this is
-  // how a reader who cannot place the icons finds out the labels exist.
   commands.push({
     id: "toggle-rail-labels",
     label: showRailLabels ? "Hide tab labels" : "Show tab labels",
@@ -174,7 +169,7 @@ export function buildSandboxPaletteCommands({
     run: onToggleRailLabels,
   });
 
-  if (!simpleView && onNewPreview) {
+  if (!simpleSandboxTabs && onNewPreview) {
     commands.push({
       id: "new-preview",
       label: "New Preview",
@@ -199,7 +194,7 @@ export function buildSandboxPaletteCommands({
     });
   }
 
-  if (!simpleView) {
+  if (!simpleSandboxTabs) {
     commands.push(
       {
         id: "toggle-terminal-panel",

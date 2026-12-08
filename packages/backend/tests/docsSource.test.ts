@@ -3,13 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
-
-/**
- * Docs created from a sandbox token are stored against that session / task /
- * project so the chat Documents tab and the repo Documents sidebar share one
- * row. Plan → Save as document still uses `sessionId` (getBySession); MCP
- * create_eva_doc uses source* fields so it cannot steal the Plan save target.
- */
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|doc-source";
@@ -29,8 +23,7 @@ async function fixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Build the documents tab",

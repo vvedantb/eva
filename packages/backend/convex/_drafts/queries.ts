@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { authQuery, hasRepoAccess } from "../functions";
 import { draftFields, draftTarget } from "../validators";
 import { resolveTarget } from "./helpers";
+import { LIST_LIMIT } from "../_shared/readLimits";
 import type { Id, Doc } from "../_generated/dataModel";
 
 /** Returns the stored draft content for a given surface target, or null if none. */
@@ -42,13 +43,12 @@ export const listForRepo = authQuery({
       .withIndex("by_user_and_repo", (q) =>
         q.eq("userId", ctx.userId).eq("repoId", args.repoId),
       )
-      .collect();
+      .take(LIST_LIMIT);
 
     type DraftListItem = Doc<"drafts"> & {
       contextTitle: string;
       taskProjectId: Id<"projects"> | undefined;
     };
-    // Surfaces are independent reads; a gone surface yields null (skipped).
     const items = await Promise.all(
       rows.map(async (draft): Promise<DraftListItem | null> => {
         if (draft.kind === "taskComment" && draft.taskId) {
@@ -76,7 +76,6 @@ export const listForRepo = authQuery({
       (item): item is DraftListItem => item !== null,
     );
 
-    // Sort newest draft first.
     return results.sort((a, b) => b.updatedAt - a.updatedAt);
   },
 });
@@ -100,7 +99,7 @@ export const listMarks = authQuery({
       .withIndex("by_user_and_repo", (q) =>
         q.eq("userId", ctx.userId).eq("repoId", args.repoId),
       )
-      .collect();
+      .take(LIST_LIMIT);
     const sessionIds = new Set<Id<"sessions">>();
     const taskIds = new Set<Id<"agentTasks">>();
     for (const row of rows) {

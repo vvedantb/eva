@@ -1,11 +1,7 @@
-﻿"use client";
-
-import { prStateLabel, type PrState } from "@eva/shared";
-import { useMutation } from "convex/react";
-import { api } from "@eva/backend";
+import { DONE_LABELS, prStateLabel, type PrState } from "@eva/shared";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -14,7 +10,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
-import { IconArchive, IconArchiveOff } from "@tabler/icons-react";
+import { IconArchive, IconArrowBackUp } from "@tabler/icons-react";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { RepoLogo } from "@/lib/components/RepoLogo";
 import {
@@ -23,7 +19,7 @@ import {
   type RepoPathParts,
 } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import { repoDisplayLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 
 interface ArchivedMenuSession {
   _id: Id<"sessions">;
@@ -33,7 +29,6 @@ interface ArchivedMenuSession {
   prState?: PrState;
   updatedAt?: number;
   _creationTime: number;
-  /** Linked-in row: the session's primary repo owns its URL. */
   linkedFrom?: RepoPathParts;
 }
 
@@ -48,14 +43,14 @@ interface SessionTabsArchivedMenuProps {
 }
 
 /**
- * Archived button: manually archived sessions plus PR merged/closed fold-ins.
- * Unarchive only applies to manually archived rows.
+ * Done button: sessions marked done plus PR merged/closed fold-ins. Reopen
+ * only applies to sessions marked done.
  */
 export function SessionTabsArchivedMenu({
   groups,
   pathname,
 }: SessionTabsArchivedMenuProps) {
-  const unarchiveSession = useMutation(api.sessions.unarchive);
+  const { reopen } = useMarkSessionDone();
   const nonEmpty = groups.filter((g) => g.sessions.length > 0);
   const total = nonEmpty.reduce((sum, g) => sum + g.sessions.length, 0);
 
@@ -64,8 +59,8 @@ export function SessionTabsArchivedMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          title="Archived sessions"
-          aria-label="Archived sessions"
+          title="Done sessions"
+          aria-label="Done sessions"
           className="flex h-full shrink-0 items-center gap-2 border-l border-border px-3.5 text-xs text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground"
         >
           <IconArchive size={14} />
@@ -78,7 +73,7 @@ export function SessionTabsArchivedMenu({
       >
         {nonEmpty.length === 0 ? (
           <p className="px-2 py-3 text-center text-xs text-muted-foreground">
-            No archived sessions
+            No done sessions
           </p>
         ) : (
           nonEmpty.map((group) => {
@@ -90,7 +85,7 @@ export function SessionTabsArchivedMenu({
                     logoUrl={group.repo.logoUrl}
                     size={16}
                     fallback={
-                      <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[9px] font-semibold text-muted-foreground">
+                      <span className="flex size-4 shrink-0 items-center justify-center rounded-sm bg-surface-secondary text-[9px] font-semibold text-muted-foreground">
                         {label.charAt(0).toUpperCase()}
                       </span>
                     }
@@ -108,12 +103,12 @@ export function SessionTabsArchivedMenu({
                       session,
                       pathname,
                     );
-                    const canUnarchive = session.archived === true;
+                    const canReopen = session.archived === true;
                     const subtitle =
                       session.prState === "merged" ||
                       session.prState === "closed"
                         ? prStateLabel(session.prState)
-                        : "Archived";
+                        : "Done";
                     return (
                       <div
                         key={session._id}
@@ -135,30 +130,17 @@ export function SessionTabsArchivedMenu({
                             </span>
                           </DynamicLink>
                         </DropdownMenuItem>
-                        {canUnarchive ? (
+                        {canReopen ? (
                           <button
                             type="button"
-                            title="Unarchive"
-                            aria-label={`Unarchive ${session.title}`}
-                            className="flex size-7 max-sm:size-10 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+                            title={DONE_LABELS.reopen}
+                            aria-label={`${DONE_LABELS.reopen} ${session.title}`}
+                            className="flex size-7 max-sm:size-10 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-surface-secondary hover:text-foreground"
                             onClick={() => {
-                              void (async () => {
-                                try {
-                                  await unarchiveSession({ id: session._id });
-                                  mutationSuccess(
-                                    "Session restored",
-                                    "session-unarchive",
-                                  );
-                                } catch {
-                                  mutationError(
-                                    "Couldn't restore session",
-                                    "session-unarchive",
-                                  );
-                                }
-                              })();
+                              void reopen(session._id);
                             }}
                           >
-                            <IconArchiveOff size={14} />
+                            <IconArrowBackUp size={14} />
                           </button>
                         ) : null}
                       </div>

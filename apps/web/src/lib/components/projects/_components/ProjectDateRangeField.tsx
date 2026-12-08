@@ -1,19 +1,16 @@
-"use client";
-
-import {
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-  Calendar,
-} from "@vvedantb/ui";
+import { Suspense } from "react";
+import { Popover, PopoverTrigger, PopoverContent } from "@vvedantb/ui";
 import { IconCalendarEvent } from "@tabler/icons-react";
 import dayjs from "@eva/shared/dates";
 import {
   FIELD_ROW_CLASS,
   FIELD_TEXT_CLASS,
 } from "@/lib/components/fields/FieldsSection";
+import {
+  LazyCalendar,
+  preloadCalendar,
+} from "@/lib/components/LazyCalendar";
 
-/** One end of the range: its date (or placeholder) behind a calendar popover. */
 function DateEnd({
   value,
   placeholder,
@@ -34,17 +31,21 @@ function DateEnd({
       <PopoverTrigger asChild>
         <button
           disabled={disabled}
+          onPointerEnter={preloadCalendar}
+          onFocus={preloadCalendar}
           className={`rounded px-0.5 transition-colors hover:text-foreground ${selected ? "" : "text-muted-foreground"}`}
         >
           {selected ? dayjs(selected).format(format) : placeholder}
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
-        <Calendar
-          mode="single"
-          selected={selected}
-          onSelect={(date) => onChange(date ? date.getTime() : null)}
-        />
+        <Suspense fallback={null}>
+          <LazyCalendar
+            mode="single"
+            selected={selected}
+            onSelect={(date) => onChange(date ? date.getTime() : null)}
+          />
+        </Suspense>
       </PopoverContent>
     </Popover>
   );

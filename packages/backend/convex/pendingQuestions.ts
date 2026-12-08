@@ -8,31 +8,21 @@ import { recordAnsweredQuestion } from "./chatLog";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { resolveMobileChat } from "./_mobile/chatTarget";
 import { schedulePush } from "./push";
-
-/**
- * Blocking AskUserQuestion round-trip. A sandbox turn paused inside canUseTool
- * `post`s the question, the UI `getActive`s the unanswered one and writes the
- * user's choice via `answer`, and the sandbox `claimAnswer`s it to resume the
- * turn. `entityId` is the chat id, matching how `streaming.ts` keys a chat
- * turn's state.
- *
- * Auth: the sandbox (CONVEX_TOKEN, the launching user) posts and claims, the
- * signed-in user reads and answers — each checked against the repo behind
- * `entityId` (see `questionEntityAccess`), so nobody can read, replace or
- * answer another team's question.
- */
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
+import { pinnedQuestionValidator } from "./_validators/tableFields";
 
 async function listEntityQuestions(
   db: GenericDatabaseReader<DataModel>,
   entityId: string,
 ): Promise<Doc<"pendingQuestions">[]> {
-  return await db
-    .query("pendingQuestions")
-    .withIndex("by_entity", (q) => q.eq("entityId", entityId))
-    .collect();
+  return await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("pendingQuestions")
+      .withIndex("by_entity", (q) => q.eq("entityId", entityId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
 }
 
-/** The `messages.parentId` a question's `entityId` names, if it is a chat. */
 function chatMessageParentId(
   db: GenericDatabaseReader<DataModel>,
   entityId: string,
@@ -109,12 +99,6 @@ export const clearForEntity = internalMutation({
   },
 });
 
-/**
- * The repo behind a question's `entityId`. Only a chat turn posts a question
- * (`BLOCKING_QUESTIONS_ENABLED` in the callback), so this is a session chat;
- * a session id is a pre-chat session's transcript, which a chat view may
- * still read with. Undefined for ids of any other shape, which no UI reads.
- */
 async function repoIdForQuestionEntity(
   db: GenericDatabaseReader<DataModel>,
   entityId: string,
@@ -126,12 +110,6 @@ async function repoIdForQuestionEntity(
   return undefined;
 }
 
-/**
- * "allowed" / "denied" for an entity with a repo; "unknown" for an id that
- * resolves to none. The sandbox (CONVEX_TOKEN = the launching user, who has
- * access) may still post and claim on unknown ids so no agent kind wedges
- * mid-turn; the UI's read and answer require "allowed".
- */
 async function questionEntityAccess(
   db: GenericDatabaseReader<DataModel>,
   entityId: string,
@@ -147,14 +125,44 @@ const activeQuestionValidator = v.union(
   v.null(),
 );
 
+async function nonBlockingCoordinatorChatId(
+  db: GenericDatabaseReader<DataModel>,
+  entityId: string,
+): Promise<Id<"sessionChats"> | null> {
+  const chatId = db.normalizeId("sessionChats", entityId);
+  const chat = chatId ? await db.get(chatId) : null;
+  const session = chat ? await db.get(chat.sessionId) : null;
+  return chatId && session?.owner.kind === "project" ? chatId : null;
+}
+
+async function pushQuestion(
+  ctx: MutationCtx & { userId: Id<"users"> },
+  entityId: string,
+  payload: string,
+): Promise<void> {
+  const resolved = await resolveMobileChat(ctx.db, entityId);
+  if (!resolved) return;
+  await schedulePush(ctx, {
+    userId: ctx.userId,
+    title: resolved.chat.title,
+    body: parsePendingQuestion(payload)?.[0]?.question,
+    data: { target: entityId },
+  });
+}
+
 /**
- * Publishes a question for the UI (sandbox token). Clears any prior rows for the
- * entity first — only one turn runs at a time per entity, so a leftover row
- * (e.g. from a cancelled turn) must never shadow the current question.
+ * Publishes a question for the UI (sandbox token). `blocks` tells the sandbox
+ * whether to wait for the answer.
+ *
+ * A coordinator chat pins the question on the chat and returns
+ * `blocks: false`: the turn ends at once, and the answer comes back as a new
+ * user turn. Every other chat blocks: it clears any prior rows for the entity
+ * first — only one turn runs at a time per entity, so a leftover row (e.g. from
+ * a cancelled turn) must never shadow the current question.
  */
 export const post = authMutation({
   args: { entityId: v.string(), toolUseId: v.string(), payload: v.string() },
-  returns: v.null(),
+  returns: v.object({ blocks: v.boolean() }),
   handler: async (ctx, args) => {
     const access = await questionEntityAccess(
       ctx.db,
@@ -162,10 +170,18 @@ export const post = authMutation({
       ctx.userId,
     );
     if (access === "denied") throw new Error("Not authorized");
-    const stale = await ctx.db
-      .query("pendingQuestions")
-      .withIndex("by_entity", (q) => q.eq("entityId", args.entityId))
-      .collect();
+    const pinChatId = await nonBlockingCoordinatorChatId(ctx.db, args.entityId);
+    if (pinChatId) {
+      const previous = (await ctx.db.get(pinChatId))?.pinnedQuestion;
+      await ctx.db.patch(pinChatId, {
+        pinnedQuestion: { payload: args.payload, askedAt: Date.now() },
+      });
+      if (previous?.payload !== args.payload) {
+        await pushQuestion(ctx, args.entityId, args.payload);
+      }
+      return { blocks: false };
+    }
+    const stale = await listEntityQuestions(ctx.db, args.entityId);
     const isRepost = stale.some((row) => row.toolUseId === args.toolUseId);
     for (const row of stale) {
       await ctx.db.delete(row._id);
@@ -176,18 +192,47 @@ export const post = authMutation({
       payload: args.payload,
       createdAt: Date.now(),
     });
-    // The sandbox posts as the user who launched the turn: tell their phone.
-    // A re-post of the same question (a retried call) does not push again.
-    if (!isRepost) {
-      const resolved = await resolveMobileChat(ctx.db, args.entityId);
-      if (resolved) {
-        await schedulePush(ctx, {
-          userId: ctx.userId,
-          title: resolved.chat.title,
-          body: parsePendingQuestion(args.payload)?.[0]?.question,
-          data: { target: args.entityId },
-        });
-      }
+    if (!isRepost) await pushQuestion(ctx, args.entityId, args.payload);
+    return { blocks: true };
+  },
+});
+
+/** A coordinator chat's pinned question, open until the person answers it. */
+export const getPinned = authQuery({
+  args: { entityId: v.string() },
+  returns: v.union(pinnedQuestionValidator, v.null()),
+  handler: async (ctx, args) => {
+    const access = await questionEntityAccess(
+      ctx.db,
+      args.entityId,
+      ctx.userId,
+    );
+    if (access !== "allowed") return null;
+    const chatId = ctx.db.normalizeId("sessionChats", args.entityId);
+    const chat = chatId ? await ctx.db.get(chatId) : null;
+    return chat?.pinnedQuestion ?? null;
+  },
+});
+
+/**
+ * Unpins an answered question (signed-in user), after the client sent the
+ * answer as a chat message. `askedAt` names the question answered, so a late
+ * call cannot clear a newer one.
+ */
+export const closePinned = authMutation({
+  args: { entityId: v.string(), askedAt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const access = await questionEntityAccess(
+      ctx.db,
+      args.entityId,
+      ctx.userId,
+    );
+    if (access !== "allowed") throw new Error("Not authorized");
+    const chatId = ctx.db.normalizeId("sessionChats", args.entityId);
+    const chat = chatId ? await ctx.db.get(chatId) : null;
+    if (chatId && chat?.pinnedQuestion?.askedAt === args.askedAt) {
+      await ctx.db.patch(chatId, { pinnedQuestion: undefined });
     }
     return null;
   },
@@ -204,10 +249,7 @@ export const getActive = authQuery({
       ctx.userId,
     );
     if (access !== "allowed") return null;
-    const rows = await ctx.db
-      .query("pendingQuestions")
-      .withIndex("by_entity", (q) => q.eq("entityId", args.entityId))
-      .collect();
+    const rows = await listEntityQuestions(ctx.db, args.entityId);
     const pending = rows
       .filter((row) => row.answer === undefined)
       .sort((a, b) => a.createdAt - b.createdAt)[0];
@@ -245,12 +287,6 @@ export const answer = authMutation({
 const claimArgs = { entityId: v.string(), toolUseId: v.string() };
 const claimResult = v.object({ answer: v.union(v.string(), v.null()) });
 
-/**
- * Takes the user's answer for the sandbox: deletes the row once taken. With
- * `release`, the waiting turn is giving up, so an unanswered row is deleted
- * too — in the same mutation, so an answer that lands at the deadline is
- * still claimed rather than lost.
- */
 async function claimQuestion(
   ctx: MutationCtx & { userId: Id<"users"> },
   args: { entityId: string; toolUseId: string },
@@ -270,7 +306,6 @@ async function claimQuestion(
     return { answer: null };
   }
   const claimed = existing.answer;
-  // The row is deleted next; the Log keeps the question and answer.
   await recordAnsweredQuestion(ctx, args.entityId, existing.payload, claimed);
   await ctx.db.delete(existing._id);
   return { answer: claimed };

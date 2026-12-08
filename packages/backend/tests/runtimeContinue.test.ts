@@ -8,10 +8,10 @@ import { describe, expect, test } from "bun:test";
 import { queueRuntimeContinue } from "../convex/_chat/runtimeContinue";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 
-/** A session chat whose newest turn is `prompt` → `reply`; returns its queue after one continue pass. */
 async function queueAfterTurn(prompt: string, reply: string, passes = 1) {
   const t = convexTest(schema, modules);
   return await t.run(async (ctx) => {
@@ -23,8 +23,7 @@ async function queueAfterTurn(prompt: string, reply: string, passes = 1) {
       connectedBy: userId,
     });
     const now = Date.now();
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: userId,
       title: "Long load test",

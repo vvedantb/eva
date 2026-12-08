@@ -20,6 +20,7 @@ import {
   type ConnectorProvider,
 } from "./_connectors/providers";
 import { OAUTH_STATE_TTL_MS } from "./_connectors/tokens";
+import { SMALL_SET_LIMIT } from "./_shared/readLimits";
 
 const STATE_PATH_PREFIX = "/settings";
 
@@ -60,7 +61,7 @@ async function envFallbackForUser(
   const memberships = await ctx.db
     .query("teamMembers")
     .withIndex("by_user", (q) => q.eq("userId", userId))
-    .collect();
+    .take(SMALL_SET_LIMIT);
   const keys = CONNECTOR_ENV_KEYS[provider];
   for (const membership of memberships) {
     const doc = await findTeamEnvVarDoc(ctx.db, membership.teamId);

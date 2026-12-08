@@ -12,15 +12,9 @@ import {
 } from "../functions";
 import { previewToolCallFields } from "../validators";
 import { resolveChatParent } from "../_chat/chatParent";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { chatEntityKindValidator } from "../_validators/enums";
 import { findMainChat } from "../_sessionChats/helpers";
-
-/**
- * Relay for agent → live-preview WebMCP tool calls. The sandbox cannot reach
- * the user's browser, so the MCP tool `create`s a row and polls `get`; every
- * open Eva tab on the chat watches `listPending`, races to `claim` a row, and
- * the winner runs it inside the preview iframe and `complete`s it.
- */
 
 /** Result text is page-controlled and lands in the agent's context verbatim. */
 export const RESULT_JSON_MAX_CHARS = 32_000;
@@ -221,10 +215,12 @@ export async function clearPreviewToolCallsForParent(
   db: DatabaseWriter,
   parentId: Doc<"previewToolCalls">["parentId"],
 ): Promise<void> {
-  const rows = await db
-    .query("previewToolCalls")
-    .withIndex("by_parent_status", (q) => q.eq("parentId", parentId))
-    .collect();
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("previewToolCalls")
+      .withIndex("by_parent_status", (q) => q.eq("parentId", parentId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   for (const row of rows) {
     await db.delete(row._id);
   }

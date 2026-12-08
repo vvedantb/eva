@@ -49,7 +49,6 @@ export function ReposClient() {
   const [syncConfirmOpen, setSyncConfirmOpen] = useState(false);
   const [newApps, setNewApps] = useState<ReadonlyArray<NewApp>>([]);
   const { request: requestConfirm } = useRequestConfirm();
-  // Reads storage in the first render (initializeWithValue), so no banner flash.
   const [welcomeDismissed, setWelcomeDismissed] = useLocalStorage(
     WELCOME_STORAGE_KEY,
     false,
@@ -64,7 +63,7 @@ export function ReposClient() {
       else toast.success("Repos synced. No new apps found.");
     } catch (err) {
       console.error("Sync failed:", err);
-      toast.error("Could not sync your repositories. Try again.");
+      toast.error("Could not sync your repositories.");
     }
     setSyncing(false);
   };
@@ -99,7 +98,6 @@ export function ReposClient() {
   return (
     <PageWrapper
       title="Codebases"
-      insetHeader
       headerRight={
         <div className="flex min-w-44 items-center justify-end gap-2">
           {(repos === undefined || hasRepos) && (

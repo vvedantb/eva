@@ -3,6 +3,7 @@ import type { Doc } from "../_generated/dataModel";
 import { type MutationCtx, internalMutation } from "../_generated/server";
 import { hasRepoReferences, normalizePath } from "../repoUtils";
 import { findReposByOwnerAndName } from "./helpers";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
 const upsertArgs = {
   owner: v.string(),
@@ -15,7 +16,6 @@ const upsertArgs = {
 };
 type UpsertArgs = ObjectType<typeof upsertArgs>;
 
-/** The row for this repo (or monorepo app), matched by GitHub id, then owner/name. */
 async function findExistingRow(
   ctx: MutationCtx,
   args: UpsertArgs,
@@ -27,10 +27,12 @@ async function findExistingRow(
     r.rootDirectory === normalizedRoot;
 
   if (args.githubId !== undefined) {
-    const byGithubId = await ctx.db
-      .query("githubRepos")
-      .withIndex("by_github_id", (q) => q.eq("githubId", args.githubId))
-      .collect();
+    const byGithubId = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .withIndex("by_github_id", (q) => q.eq("githubId", args.githubId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const match = byGithubId.find(matchesRoot);
     if (match) return match;
   }
@@ -80,7 +82,6 @@ export const syncDetectedApp = internalMutation({
   },
 });
 
-/** Marks a synced row connected and fills in identity GitHub now reports. */
 async function refreshRow(
   ctx: MutationCtx,
   existing: Doc<"githubRepos">,
@@ -108,7 +109,11 @@ export const syncConnectedStatus = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const connectedSet = new Set(args.connectedIds);
-    const all = await ctx.db.query("githubRepos").collect();
+    const all = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("githubRepos")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
 
     for (const repo of all) {
       const shouldBeConnected = connectedSet.has(repo._id);

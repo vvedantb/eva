@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useAction, useMutation } from "convex/react";
@@ -20,10 +18,11 @@ import {
   withMutationToast,
 } from "@/lib/utils/mutationToast";
 import {
+  connectorSourceLabel,
   statusDetail,
   type ConnectorProviderId,
   type ConnectorStatus,
-} from "./connectorStatus";
+} from "@eva/shared/connectorStatus";
 import { useEnvConnectorStatuses } from "./useEnvConnectorStatuses";
 
 const LOGOS: Record<ConnectorProviderId, typeof LinearLogo> = {
@@ -35,13 +34,13 @@ function sourceBadge(source: ConnectorStatus["source"]): {
   label: string;
   variant: "default" | "secondary" | "outline";
 } {
-  if (source === "oauth") return { label: "Connected", variant: "default" };
-  if (source === "env") return { label: "Env key", variant: "secondary" };
-  return { label: "Not connected", variant: "outline" };
+  const label = connectorSourceLabel(source);
+  if (source === "oauth") return { label, variant: "default" };
+  if (source === "env") return { label, variant: "secondary" };
+  return { label, variant: "outline" };
 }
 
 interface ConnectionsClientProps {
-  /** Test / screenshot override. Omit in production. */
   statusesOverride?: ReadonlyArray<ConnectorStatus>;
 }
 

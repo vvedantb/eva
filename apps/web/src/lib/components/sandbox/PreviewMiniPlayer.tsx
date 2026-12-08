@@ -1,12 +1,9 @@
-"use client";
-
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
 import { AnimatePresence, m } from "motion/react";
-import { cn } from "@eva/ui";
-import { springTransition, useMediaQuery } from "@vvedantb/ui";
+import { cn, springTransition, useMediaQuery } from "@vvedantb/ui";
 import { PreviewMiniPlayerChrome } from "./_components/PreviewMiniPlayerChrome";
 import { dropPreviewGroup, PreviewAnchor } from "./previewIframeHost";
 import { DEFAULT_MINI_PLAYER_LOGICAL_SIZE } from "./previewContain";
@@ -87,9 +84,7 @@ function PreviewMiniPlayerWindow({ entry }: { entry: PreviewMiniPlayerEntry }) {
           role="miniPlayer"
         />
       </div>
-      {/* A footer, not a corner overlay: the hosted iframe is rectangular and
-          would poke through rounded bottom corners drawn over it. */}
-      <div className="relative h-2.5 shrink-0 bg-muted">
+      <div className="relative h-2.5 shrink-0 bg-surface-secondary">
         <div
           {...resizeHandlers}
           role="separator"
@@ -105,11 +100,6 @@ function PreviewMiniPlayerWindow({ entry }: { entry: PreviewMiniPlayerEntry }) {
   );
 }
 
-/**
- * The owner doc is the truth about whether this iframe still shows a live
- * sandbox; the pane that would normally notice has been unmounted.
- * Blob/data guests are local fixtures (no sandbox doc to reconcile).
- */
 function useOwnerSandboxStale(entry: PreviewMiniPlayerEntry): boolean {
   const { owner } = entry;
   const fixture =
@@ -128,11 +118,6 @@ function useOwnerSandboxStale(entry: PreviewMiniPlayerEntry): boolean {
   );
 }
 
-/**
- * Commit-phase side effect without an effect: mounting this runs the ref
- * callback once, which drops the sandbox's iframes and thereby closes the
- * window (the store listens to `dropPreviewGroup`).
- */
 function StalePreviewSweeper({ sandboxId }: { sandboxId: string }) {
   return (
     <span

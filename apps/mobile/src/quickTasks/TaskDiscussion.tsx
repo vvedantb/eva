@@ -26,7 +26,7 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import * as Clipboard from "expo-clipboard";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type ComponentRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
@@ -67,13 +67,10 @@ export function CommentModeChip({
   );
 }
 
-/** As the web picker: suggest after 400 ms without a keystroke, for at least 2 characters. */
 const SUGGEST_IDLE_MS = 400;
 const SUGGEST_MIN_CHARS = 2;
-/** One emoji, with its variation selector, skin tone and joined parts. */
 const EMOJI_SOURCE =
   "\\p{Extended_Pictographic}(?:\\uFE0F|\\u200D\\p{Extended_Pictographic}|[\\u{1F3FB}-\\u{1F3FF}])*";
-/** The pictograph planes, for an engine without Unicode property escapes (a crash at load would take the screen down). */
 const EMOJI_FALLBACK =
   "(?:[\\u2600-\\u27BF]|\\uD83C[\\uDC00-\\uDFFF]|\\uD83D[\\uDC00-\\uDFFF]|\\uD83E[\\uDC00-\\uDFFF])(?:\\uFE0F|\\u200D(?:[\\u2600-\\u27BF]|\\uD83C[\\uDC00-\\uDFFF]|\\uD83D[\\uDC00-\\uDFFF]|\\uD83E[\\uDC00-\\uDFFF]))*";
 function emojiPattern(flags: string): RegExp {
@@ -107,7 +104,6 @@ export function EmojiPickerSheet({
   const theme = EVA_THEME[scheme];
   const suggest = useAction(api.emojiSuggestions.suggest);
   const [search, setSearch] = useState("");
-  // Answers are keyed by the query they answer, so a stale one never shows against newer text.
   const [answered, setAnswered] = useState<{
     query: string;
     emoji: string[];
@@ -123,7 +119,6 @@ export function EmojiPickerSheet({
     timer.current = setTimeout(() => {
       suggest({ query: next })
         .then((emoji) => setAnswered({ query: next, emoji }))
-        // A failed lookup just leaves the box as it is.
         .catch(() => undefined);
     }, SUGGEST_IDLE_MS);
   };
@@ -209,7 +204,7 @@ export function EmojiPickerSheet({
 export type HeldRect = MessageMenuRect;
 
 /** Reads where a held view is on screen (`measureInWindow`), for the hold menu. Call it from a handler. */
-export function measureHeld(view: View | null, then: (rect: HeldRect) => void) {
+export function measureHeld(view: ComponentRef<typeof View> | null, then: (rect: HeldRect) => void) {
   view?.measureInWindow((x, y, width, height) => then({ x, y, width, height }));
 }
 
@@ -226,6 +221,7 @@ export function ReactableMenu({
   preview,
   onClose,
   groups,
+  quickReactions = QUICK_REACTIONS,
   onToggleReaction,
   onMoreReactions,
   onReply,
@@ -233,14 +229,12 @@ export function ReactableMenu({
   copyText,
   onDelete,
 }: {
-  /** Where the held item is; the menu is shut while it is null. */
   anchor: HeldRect | null;
-  /** The held item, drawn again over the chat. */
   preview: ReactNode;
   onClose: () => void;
   groups: ReactionGroup[];
+  quickReactions?: readonly string[] | null;
   onToggleReaction: (emoji: string) => void;
-  /** Opens `EmojiPickerSheet`; the caller renders it, since this menu closes first. */
   onMoreReactions?: () => void;
   onReply?: () => void;
   onEdit?: () => void;
@@ -256,13 +250,19 @@ export function ReactableMenu({
     actions.push({ key: "copy", label: "Copy text", icon: IconClipboard, onPress: () => void Clipboard.setStringAsync(copyText) });
   }
   if (onDelete) actions.push({ key: "delete", label: "Delete", icon: IconTrash, destructive: true, onPress: onDelete });
-  const items: ReactionRowItem[] = QUICK_REACTIONS.map((emoji) => ({
-    key: emoji,
-    label: `${mine.has(emoji) ? "Remove" : "Add"} ${emoji} reaction`,
-    selected: mine.has(emoji),
-    render: () => <Text style={{ fontSize: 22 }}>{emoji}</Text>,
-  }));
-  // The web picker's trigger icon, last in the pill: every other emoji, by search.
+  const items: ReactionRowItem[] =
+    quickReactions === null
+      ? QUICK_REACTIONS.map((emoji) => ({
+          key: `${PICKING}${emoji}`,
+          label: "Jev is picking reactions",
+          render: () => <View className="size-[26px] rounded-md" style={{ backgroundColor: theme.muted, opacity: 0.6 }} />,
+        }))
+      : quickReactions.map((emoji) => ({
+          key: emoji,
+          label: `${mine.has(emoji) ? "Remove" : "Add"} ${emoji} reaction`,
+          selected: mine.has(emoji),
+          render: () => <Text style={{ fontSize: 22 }}>{emoji}</Text>,
+        }));
   if (onMoreReactions) {
     items.push({ key: MORE_REACTIONS, label: "More reactions", render: () => <IconMoodSmile size={22} color={theme.mutedForeground} /> });
   }
@@ -276,7 +276,11 @@ export function ReactableMenu({
       menu={{
         reactions: {
           items,
-          onPress: (key) => (key === MORE_REACTIONS ? onMoreReactions?.() : onToggleReaction(key)),
+          onPress: (key) => {
+            if (key.startsWith(PICKING)) return;
+            if (key === MORE_REACTIONS) onMoreReactions?.();
+            else onToggleReaction(key);
+          },
         },
         actions,
       }}
@@ -284,8 +288,8 @@ export function ReactableMenu({
   );
 }
 
-/** The pill's "More reactions" key: no emoji uses it. */
 const MORE_REACTIONS = "more";
+const PICKING = "picking:";
 
 /** The web delete dialog for a comment. */
 export function DeleteCommentDialog({
@@ -302,7 +306,7 @@ export function DeleteCommentDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Delete Comment"
-      description="Are you sure you want to delete this comment? This action cannot be undone."
+      description="This cannot be undone."
       confirmLabel="Delete"
       variant="destructive"
       onConfirm={onConfirm}

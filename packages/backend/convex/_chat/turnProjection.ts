@@ -2,6 +2,13 @@ import type { DatabaseReader, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { findOpenTurn, type TurnEntityId } from "./turnStore";
 import {
+  LIST_LIMIT,
+  READ_PAGE_SIZE,
+  SMALL_SET_LIMIT,
+  pagedReader,
+  readAllPages,
+} from "../_shared/readLimits";
+import {
   sessionOwnerEntityId,
   findOwnedSession,
 } from "../_sessions/owner";
@@ -55,16 +62,51 @@ export async function chatTurnFlagsForRepos(
   };
 }
 
+/**
+ * Both list flags for the given sessions' chats, from one open-turn read per
+ * session: a page of rows reads its own sessions instead of every open turn
+ * in the repo (`chatTurnFlagsForRepos`). Same id shape.
+ */
+export async function chatTurnFlagsForSessions(
+  db: DatabaseReader,
+  sessionIds: ReadonlyArray<Id<"sessions">>,
+): Promise<{
+  openIds: ReadonlySet<string>;
+  awaitingAnswerIds: ReadonlySet<string>;
+}> {
+  const turns = (
+    await Promise.all(
+      sessionIds.map((sessionId) =>
+        db
+          .query("turns")
+          .withIndex("by_session_open", (q) =>
+            q.eq("sessionId", sessionId).eq("open", true),
+          )
+          .take(SMALL_SET_LIMIT),
+      ),
+    )
+  ).flat();
+  const [openIds, awaitingAnswerIds] = await Promise.all([
+    idsOfTurns(db, turns),
+    awaitingAnswerIdsOf(db, turns),
+  ]);
+  return { openIds, awaitingAnswerIds };
+}
+
 async function awaitingAnswerIdsOf(
   db: DatabaseReader,
   turns: ReadonlyArray<Doc<"turns">>,
 ): Promise<ReadonlySet<string>> {
   const asking = await Promise.all(
     turns.map(async (turn) => {
-      const rows = await db
-        .query("pendingQuestions")
-        .withIndex("by_entity", (q) => q.eq("entityId", String(turn.entityId)))
-        .collect();
+      const rows = await readAllPages((cursor) =>
+        pagedReader(db)
+          .query("pendingQuestions")
+          .withIndex("by_entity", (q) =>
+            q.eq("entityId", String(turn.entityId)),
+          )
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      );
       return rows.some((row) => row.answer === undefined) ? turn : null;
     }),
   );
@@ -74,7 +116,6 @@ async function awaitingAnswerIdsOf(
   );
 }
 
-/** Open chat turns in one repo. */
 async function openChatTurnsForRepo(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
@@ -82,16 +123,9 @@ async function openChatTurnsForRepo(
   return await db
     .query("turns")
     .withIndex("by_repo_open", (q) => q.eq("repoId", repoId).eq("open", true))
-    .collect();
+    .take(LIST_LIMIT);
 }
 
-/**
- * A turn lights up its entity and its session. A task's or project's session
- * also lights up its owner (its card is where that chat lives), and a project
- * task's own chat lights up that task. One point read per distinct open-turn
- * session (and per open chat turn in a project's session), never one per
- * list row.
- */
 async function idsOfTurns(
   db: DatabaseReader,
   turns: ReadonlyArray<Doc<"turns">>,
@@ -110,7 +144,6 @@ async function idsOfTurns(
       .filter((session) => session !== null)
       .map((session) => [String(session._id), session]),
   );
-  // Only an owned session's chats can speak for an owner (`sessionOwner`).
   const ownedTurns = turns.filter((turn) => {
     const session = sessions.get(String(turn.sessionId));
     return session !== undefined && sessionOwnerEntityId(session) !== undefined;
@@ -118,7 +151,6 @@ async function idsOfTurns(
   ownedTurns.forEach((turn) => {
     const session = sessions.get(String(turn.sessionId));
     if (!session) return;
-    // A chat's or a run's turn lights up the session's owner.
     const ownerId = sessionOwnerEntityId(session);
     if (ownerId) ids.add(String(ownerId));
   });
@@ -130,8 +162,6 @@ export async function hasOpenChatTurn(
   db: DatabaseReader,
   entityId: Doc<"turns">["entityId"] | Id<"agentTasks"> | Id<"projects">,
 ): Promise<boolean> {
-  // A task or a project chats (and runs) through its own session: those
-  // turns count too.
   const taskId = db.normalizeId("agentTasks", entityId);
   const projectId = db.normalizeId("projects", entityId);
   const ownedSession = taskId
@@ -141,7 +171,6 @@ export async function hasOpenChatTurn(
       : null;
   const sessionId = ownedSession?._id ?? db.normalizeId("sessions", entityId);
   if (sessionId) {
-    // A session runs through its chats: any chat's open turn counts.
     const chatTurn = await db
       .query("turns")
       .withIndex("by_session_open", (q) =>
@@ -150,8 +179,6 @@ export async function hasOpenChatTurn(
       .first();
     if (chatTurn !== null) return true;
   }
-  // A task or project owns no turn of its own: its session's turns are
-  // covered above.
   const turnEntityId = taskId || projectId ? null : turnOwnerId(db, entityId);
   if (turnEntityId === null) return false;
   const turn = await db
@@ -163,7 +190,6 @@ export async function hasOpenChatTurn(
   return turn !== null;
 }
 
-/** `id` as a turn owner, or null for an id of another table. */
 function turnOwnerId(
   db: DatabaseReader,
   id: string,

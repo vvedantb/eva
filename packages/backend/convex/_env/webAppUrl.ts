@@ -12,7 +12,6 @@ export function tryGetEvaBaseUrl(): string | null {
   return url ? url.replace(/\/$/, "") : null;
 }
 
-/** Absolute web URL of a repo: Eva's base URL plus `repoBasePath`. */
 function repoUrl(owner: string, name: string, rootDirectory?: string): string {
   return `${getEvaBaseUrl()}${repoBasePath({ owner, name, rootDirectory })}`;
 }
@@ -75,6 +74,17 @@ export function buildEvaArenaUrl(
   rootDirectory?: string,
 ): string {
   return `${repoUrl(repoOwner, repoName, rootDirectory)}/testing-arena/${docNumId}/${arenaTab}`;
+}
+
+/** Builds a link to an automation's tab (path uses per-repo numId). */
+export function buildEvaAutomationUrl(
+  repoOwner: string,
+  repoName: string,
+  automationNumId: number,
+  automationTab: "latest" | "run-history" | "settings",
+  rootDirectory?: string,
+): string {
+  return `${repoUrl(repoOwner, repoName, rootDirectory)}/automations/${automationNumId}/${automationTab}`;
 }
 
 /** Builds a link to a PR under Reviews (keyed by GitHub PR number). */

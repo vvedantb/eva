@@ -1,5 +1,3 @@
-"use client";
-
 import { createContext, useContext, type ReactNode } from "react";
 
 type OpenSandboxFile = (path: string) => void;

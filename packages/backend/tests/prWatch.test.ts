@@ -3,6 +3,7 @@ import {
   buildPrWatchMessage,
   evaluatePrWatch,
   newPrWatch,
+  PR_WATCH_BOT_WAKE_LIMIT,
   PR_WATCH_COMMENT_WAKE_LIMIT,
   prWatchUrls,
   type PrSnapshot,
@@ -42,13 +43,13 @@ function snapshot(extra: Partial<PrSnapshot> = {}): PrSnapshot {
 
 const remark: FeedbackItem = {
   author: "alice",
+  bot: false,
   body: "Please rename this.",
   url: `${PR_URL}#discussion_r1`,
   path: "src/a.ts",
   line: 3,
 };
 
-/** A watch that has already seen `abc1234def`. */
 function seen(extra: Partial<PrWatch> = {}): PrWatch {
   return { ...newPrWatch(1_000), headSha: "abc1234def", ...extra };
 }
@@ -60,7 +61,7 @@ describe("evaluatePrWatch", () => {
       snapshot({ checks: [check("build", "pending")] }),
     );
     expect(report.changes).toEqual([]);
-    expect(report.exhausted).toBe(false);
+    expect(report.ended).toBeNull();
   });
 
   test("a newly failed check wakes once, even while others still run", () => {
@@ -97,43 +98,18 @@ describe("evaluatePrWatch", () => {
     ]);
   });
 
-  test("all checks passing is reported once", () => {
+  test("passing checks wake nobody", () => {
     const report = evaluatePrWatch(
-      seen(),
+      seen({ failedChecks: ["build"] }),
       snapshot({ checks: [check("build", "passed"), check("lint", "passed")] }),
     );
-    expect(report.changes).toEqual([
-      { kind: "checks_passed", count: 2, required: false },
-    ]);
-    expect(report.next.passed).toBe(true);
-    expect(
-      evaluatePrWatch(
-        report.next,
-        snapshot({
-          checks: [check("build", "passed"), check("lint", "passed")],
-        }),
-      ).changes,
-    ).toEqual([]);
-  });
-
-  test("only required checks gate 'passed' when some are required", () => {
-    const report = evaluatePrWatch(
-      seen(),
-      snapshot({
-        checks: [
-          check("build", "passed", { required: true }),
-          check("preview", "pending"),
-        ],
-      }),
-    );
-    expect(report.changes).toEqual([
-      { kind: "checks_passed", count: 1, required: true },
-    ]);
+    expect(report.changes).toEqual([]);
+    expect(report.next.failedChecks).toEqual([]);
   });
 
   test("a new head commit starts the check record over", () => {
     const report = evaluatePrWatch(
-      seen({ failedChecks: ["build"], passed: true }),
+      seen({ failedChecks: ["build"] }),
       snapshot({ headSha: "fff0000", checks: [check("build", "failed")] }),
     );
     expect(report.changes.map((change) => change.kind)).toEqual([
@@ -173,7 +149,7 @@ describe("evaluatePrWatch", () => {
       seen({ commentWakes: PR_WATCH_COMMENT_WAKE_LIMIT - 1 }),
       snapshot({ remarks: [remark], remarksNewestAt: 5_000 }),
     );
-    expect(report.exhausted).toBe(true);
+    expect(report.ended).toBe("comment_limit");
   });
 
   test("the first read records the baseline without reporting old state", () => {
@@ -188,16 +164,8 @@ describe("evaluatePrWatch", () => {
     expect(baseline.next).toMatchObject({
       headSha: "abc1234def",
       failedChecks: ["build"],
-      passed: false,
       conflicting: true,
     });
-    const passedBaseline = evaluatePrWatch(
-      newPrWatch(1_000),
-      snapshot({ checks: [check("build", "passed")] }),
-    );
-    expect(passedBaseline.changes).toEqual([]);
-    expect(passedBaseline.next.passed).toBe(true);
-    // Later news is still reported against that baseline.
     const later = evaluatePrWatch(
       baseline.next,
       snapshot({
@@ -232,7 +200,7 @@ describe("evaluatePrWatch", () => {
         remarksNewestAt: 5_000,
       }),
     );
-    expect(report.exhausted).toBe(false);
+    expect(report.ended).toBeNull();
     expect(report.next.commentWakes).toBe(0);
   });
 });
@@ -251,15 +219,18 @@ describe("buildPrWatchMessage", () => {
         remarksNewestAt: 5_000,
       }),
     );
-    expect(
-      buildPrWatchMessage({
-        prNumber: 12,
-        prUrl: PR_URL,
-        baseBranch: "main",
-        headSha: "abc1234def",
-        report,
-      }),
-    ).toBe(
+    const message = buildPrWatchMessage({
+      prNumber: 12,
+      prUrl: PR_URL,
+      baseBranch: "main",
+      headSha: "abc1234def",
+      report,
+    });
+    expect(message).toContain("Investigate each comment before you act.");
+    expect(message).toEndWith(
+      "end your turn when you are done. Call `unwatch_pull_request` when you no longer need updates.",
+    );
+    expect(message).toStartWith(
       [
         `**Update on #12** (${PR_URL}), which Eva is watching for you:`,
         "- Checks failed on `abc1234`:",
@@ -270,8 +241,6 @@ describe("buildPrWatchMessage", () => {
         "",
         `**@alice** on \`src/a.ts:3\` ([link](${PR_URL}#discussion_r1)):`,
         "> Please rename this.",
-        "",
-        "Look into each item and act on it as your task requires. Eva keeps watching and wakes you on the next change, so end your turn when you are done. Call `unwatch_pull_request` when you no longer need updates.",
       ].join("\n"),
     );
   });
@@ -293,25 +262,56 @@ describe("buildPrWatchMessage", () => {
   });
 });
 
+describe("bot remarks", () => {
+  const codex: FeedbackItem = {
+    ...remark,
+    author: "chatgpt-codex-connector[bot]",
+    bot: true,
+  };
+
+  test("a bot and pushes cannot keep the watch alive; a person resets it", () => {
+    const pushWithBotRemark = (watch: PrWatch, sha: string) =>
+      evaluatePrWatch(
+        watch,
+        snapshot({
+          headSha: sha,
+          checks: [check("ci", "passed")],
+          remarks: [codex],
+          remarksNewestAt: 2_000,
+        }),
+      );
+    let report = pushWithBotRemark(
+      seen({ botWakes: PR_WATCH_BOT_WAKE_LIMIT - 2 }),
+      "new1",
+    );
+    expect(report.ended).toBeNull();
+    report = pushWithBotRemark(report.next, "new2");
+    expect(report.ended).toBe("bot_limit");
+
+    const withPerson = evaluatePrWatch(
+      seen({ botWakes: PR_WATCH_BOT_WAKE_LIMIT - 1 }),
+      snapshot({ remarks: [codex, remark], remarksNewestAt: 2_000 }),
+    );
+    expect(withPerson.next.botWakes).toBe(0);
+    expect(withPerson.ended).toBeNull();
+  });
+});
+
 describe("prWatchUrls", () => {
-  const base = { owner: "acme", name: "app", prUrl: PR_URL, prNumber: 12 };
   const OTHER_URL = "https://github.com/acme/app/pull/13";
 
-  test("completed suites and trusted feedback name their PR once each", () => {
+  test("a comment and completed suites name their PR once each", () => {
     expect(
-      prWatchUrls(
-        [
-          { kind: "pr_feedback", ...base },
-          { kind: "pr_opened", ...base, title: "x" },
-        ],
-        { kind: "check_suite", prUrls: [PR_URL, OTHER_URL] },
-      ),
+      prWatchUrls(PR_URL, {
+        kind: "check_suite",
+        prUrls: [PR_URL, OTHER_URL],
+      }),
     ).toEqual([PR_URL, OTHER_URL]);
   });
 
   test("a commit status names no PR", () => {
     expect(
-      prWatchUrls([], {
+      prWatchUrls(null, {
         kind: "status",
         owner: "acme",
         name: "app",

@@ -1,9 +1,8 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation, useAction } from "convex/react";
 import { patchLoadedQuery } from "@vvedantb/server";
 import { api } from "@eva/backend";
+import { ENV_VAR_SCOPE_DESCRIPTIONS } from "@eva/shared/envVars";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { EnvVarsTable } from "@/lib/components/EnvVarsTable";
 
@@ -43,7 +42,7 @@ export function EnvVariablesClient() {
       onToggleSandboxExclude={async (key, sandboxExclude, seedOnly) => {
         await toggleSandboxExclude({ repoId, key, sandboxExclude, seedOnly });
       }}
-      description="Repo variables injected into this repository's sandboxes. Use known slots for agent credentials."
+      description={ENV_VAR_SCOPE_DESCRIPTIONS.repo}
     />
   );
 }

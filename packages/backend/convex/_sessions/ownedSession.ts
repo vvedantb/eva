@@ -1,3 +1,4 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -25,7 +26,11 @@ import {
 } from "../_sessionChats/helpers";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import { insertSessionRepos } from "./repos";
-import { archiveSession, isSessionArchived, unarchiveSession } from "./archive";
+import {
+  archiveSession,
+  isSessionArchived,
+  unarchiveSession,
+} from "./archive";
 import {
   findOwnedSession,
   findWorkSession,
@@ -37,22 +42,11 @@ import {
   type OwnerEntity,
 } from "./owner";
 import { requestSessionSandboxStop } from "./sandbox";
+import { isTerminalTaskStatus } from "./finishedTaskSession";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { markAllRunningExited } from "../backgroundProcesses";
 import { nextSandboxStartAttempt } from "../_sandbox/transitions";
 import { evaChatSettings } from "../_projects/projectAccount";
-
-/**
- * The hidden session behind a task (`owner: { kind: "task" }`, a quick task
- * or a project's child task) or a project's coordinator
- * (`owner: { kind: "project" }`). The owner stays the product surface; its
- * session runs the sandbox and the chat.
- *
- *   owner created ──first need──▶ ensureWorkSession (one session, never two)
- *   task done / cancelled / archived,
- *   project archived ──▶ retireOwnedSession (stop + archive)
- *   reopened / unarchived ──▶ reviveOwnedSession (unarchive)
- */
 
 /** A task's or project's session and its Main chat. */
 export type OwnedSessionContext = {
@@ -60,8 +54,6 @@ export type OwnedSessionContext = {
   mainChat: Doc<"sessionChats">;
 };
 
-// The lookups (`workSessionOwner`, `findWorkSession`, `findWorkChat`) live
-// in the leaf `owner.ts` and `ownerState.ts` so low-level modules can use them.
 export type { OwnerChat, OwnerEntity };
 
 /** Loads the task or project behind an owner, or null when it is gone. */
@@ -88,7 +80,6 @@ export async function loadOwnerEntity(
 export async function ensureWorkSession(
   ctx: MutationCtx,
   target: OwnerEntity,
-  /** The new Main chat's picks; absent: `chatSeedSettings`. Ignored when the chat exists. */
   seed?: ChatSettingsSource,
 ): Promise<OwnedSessionContext> {
   const found = await findWorkSession(ctx.db, target);
@@ -110,11 +101,30 @@ export async function ensureWorkSession(
 }
 
 /**
+ * Gives a new quick task its session at once, so it has a session number and
+ * page (`/sessions/N`) before it first runs.
+ */
+export async function ensureNewTaskSession(
+  ctx: MutationCtx,
+  taskId: Id<"agentTasks">,
+): Promise<void> {
+  const task = await ctx.db.get(taskId);
+  if (task) await ensureWorkSession(ctx, { kind: "task", task });
+}
+
+/** A deleted or Done project's coordinator session is retired. */
+export function projectRetiresSession(
+  project: Pick<Doc<"projects">, "archivedAt" | "completedAt">,
+): boolean {
+  return project.archivedAt !== undefined || project.completedAt !== undefined;
+}
+
+/**
  * A coordinator (project-owned) session that an old phase-based close
- * archived comes back live on use: a project has no closed state (decision
- * 19). `ensureWorkSession` and every chat send call it, until the
- * `convertProjects` migration revives the rest. Idempotent; leaves other
- * sessions and an archived project's session as they are.
+ * archived comes back live on use. `ensureWorkSession` and every chat send
+ * call it. Idempotent; leaves other sessions, and a deleted or Done
+ * project's session (`projectRetiresSession`), as they are: a message
+ * reopens a Done project through `reopenDoneSession`.
  */
 export async function reviveCoordinatorSession(
   ctx: MutationCtx,
@@ -123,7 +133,7 @@ export async function reviveCoordinatorSession(
   const projectId = sessionOwnerProjectId(session);
   if (projectId === undefined || !isSessionArchived(session)) return session;
   const project = await ctx.db.get(projectId);
-  if (!project || project.archivedAt !== undefined) return session;
+  if (!project || projectRetiresSession(project)) return session;
   await unarchiveSession(ctx, session._id, { touch: false });
   return { ...session, archive: undefined };
 }
@@ -153,8 +163,6 @@ export async function insertWorkSession(
     baseBranch: resolveSessionBaseBranch({ baseBranch: seed.baseBranch }, repo),
     updatedAt: Date.now(),
   });
-  // A multi-repo task's repos, cloned beside its own exactly as a multi-repo
-  // session's are; from here the session path clones, pushes and opens PRs.
   await insertSessionRepos(
     ctx,
     { sessionId, branchName: seed.branchName },
@@ -166,11 +174,6 @@ export async function insertWorkSession(
   return session;
 }
 
-/**
- * The repos a task's session links (`agentTasks.linkedRepoIds`), checked when
- * the task was created (`createCoordinatorTasks`). A repo deleted since, or
- * one that became the task's own repo by a move, is left out.
- */
 async function taskLinkedRepos(
   db: DatabaseReader,
   target: OwnerEntity,
@@ -220,7 +223,6 @@ export const chatSeedValidator = v.object({
     use1mContext: v.optional(v.boolean()),
     fastMode: v.optional(v.boolean()),
   }),
-  /** Absent is Team. */
   providerAccountId: v.optional(v.id("userProviderAccounts")),
 });
 
@@ -280,7 +282,6 @@ export function chatSeedFields(seed: ChatSeed): ChatSettingsSource {
   };
 }
 
-/** The fields an owner gives its new session. */
 function ownedSessionSeed(entity: OwnerEntity) {
   if (entity.kind === "task") {
     const { task } = entity;
@@ -289,8 +290,6 @@ function ownedSessionSeed(entity: OwnerEntity) {
       repoId: task.repoId,
       userId: task.createdBy,
       title: task.title,
-      // The task's own branch: its PRs stay owned by the task
-      // (`resolvePrOwnerFromBranch`).
       branchName: taskBranchName(task),
       baseBranch: task.baseBranch,
     };
@@ -300,7 +299,6 @@ function ownedSessionSeed(entity: OwnerEntity) {
     repoId: project.repoId,
     userId: project.userId,
     title: project.title,
-    // The project's branch: its PRs stay owned by the project.
     branchName: resolveProjectBranchName(project._id, project),
     baseBranch: project.baseBranch,
   };
@@ -348,7 +346,6 @@ export async function mirrorOwnerIntoSession(
   await ctx.db.patch(session._id, { title: seed.title, baseBranch });
 }
 
-/** How long a branch move waits for the project's session to go idle. */
 const BRANCH_SYNC_RETRY_MS = 60_000;
 
 /**
@@ -449,6 +446,11 @@ export async function liveTaskSandboxStatuses(
 
 const LIVE_SANDBOX_STATUSES = ["active", "starting", "stopping"] as const;
 
+/** Whether a session's sandbox counts as live for list rows (`liveOwnedSessionStatuses`). */
+export function isLiveSandboxStatus(status: Doc<"sessions">["status"]): boolean {
+  return LIVE_SANDBOX_STATUSES.some((live) => live === status);
+}
+
 /**
  * Live sandbox status of every task or project session in these repos, keyed
  * by owner id. Lists show it as the owner's sandbox status: one indexed read
@@ -463,23 +465,23 @@ export async function liveOwnedSessionStatuses(
   const rows = await Promise.all(
     [...new Set(repoIds)].flatMap((repoId) =>
       LIVE_SANDBOX_STATUSES.map((status) =>
-        db
-          .query("sessions")
-          .withIndex("by_repo_and_status", (q) =>
-            q.eq("repoId", repoId).eq("status", status),
-          )
-          .filter((q) =>
-            q.and(
-              q.eq(q.field("owner.kind"), kind),
-              q.eq(q.field("deletedAt"), undefined),
-            ),
-          )
-          .collect(),
+        readAllPages((cursor) =>
+          pagedReader(db)
+            .query("sessions")
+            .withIndex("by_repo_and_status", (q) =>
+              q.eq("repoId", repoId).eq("status", status),
+            )
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        ),
       ),
     ),
   );
   const byOwner = new Map<string, Doc<"sessions">["status"]>();
-  for (const session of rows.flat()) {
+  for (const session of rows
+    .flat()
+    .filter(
+      (row) => row.owner.kind === kind && row.deletedAt === undefined,
+    )) {
     const ownerId = sessionOwnerEntityId(session);
     if (ownerId) byOwner.set(String(ownerId), session.status);
   }
@@ -497,9 +499,6 @@ export async function retireOwnedSession(
 ): Promise<void> {
   const session = await findOwnedSession(ctx.db, owner);
   if (!session) return;
-  // A `closed` row's VM is stopped: every path that runs it (a start or a
-  // task run's claim) moves the row off `closed` first. Silent, like the
-  // run's own stop.
   if (session.status !== "closed") {
     await requestSessionSandboxStop(ctx, session._id, {
       stopReason: { kind: "task" },
@@ -514,7 +513,7 @@ export async function retireOwnedSession(
  * chat are bound to the old repo) retires and stops belonging to the task
  * (soft delete), so the next use creates a fresh session in the new repo.
  * The one place a task move touches its session; called by every move
- * mutation.
+ * mutation. A developer session's record cannot move: its session is the work.
  */
 export async function detachOwnedSession(
   ctx: MutationCtx,
@@ -523,6 +522,9 @@ export async function detachOwnedSession(
   const owner: OwnedSessionOwner = { kind: "task", taskId };
   const session = await findOwnedSession(ctx.db, owner);
   if (!session) return;
+  if (session.owner.kind === "standalone") {
+    throw new Error("A session cannot move to another app.");
+  }
   await retireOwnedSession(ctx, owner);
   await ctx.db.patch(session._id, { deletedAt: Date.now() });
 }
@@ -548,16 +550,7 @@ export async function reviveOwnedSession(
   await unarchiveSession(ctx, session._id, { touch: false });
 }
 
-/** Task statuses that retire the task's session. */
-export function isTerminalTaskStatus(status: Doc<"agentTasks">["status"]) {
-  return status === "done" || status === "cancelled";
-}
 
-/**
- * The one lifecycle mapping: an owner entering a terminal state retires its
- * session, one leaving it revives it. A task: done/cancelled. A project:
- * archived.
- */
 async function syncOwnedSessionWithTerminal(
   ctx: MutationCtx,
   owner: OwnedSessionOwner,
@@ -568,28 +561,33 @@ async function syncOwnedSessionWithTerminal(
   if (wasTerminal && !isTerminal) await reviveOwnedSession(ctx, owner);
 }
 
-/** Task status change → its session (`syncOwnedSessionWithTerminal`). */
+/**
+ * Task status change → its session (`syncOwnedSessionWithTerminal`). Done or
+ * Cancelled stops the sandbox and starts the 48h delete grace; the task's
+ * status and place on the board stay.
+ */
 export async function syncOwnedSessionWithTaskStatus(
   ctx: MutationCtx,
   task: Pick<Doc<"agentTasks">, "_id">,
   previous: Doc<"agentTasks">["status"],
   next: Doc<"agentTasks">["status"],
 ): Promise<void> {
+  const owner: OwnedSessionOwner = { kind: "task", taskId: task._id };
   await syncOwnedSessionWithTerminal(
     ctx,
-    { kind: "task", taskId: task._id },
+    owner,
     isTerminalTaskStatus(previous),
     isTerminalTaskStatus(next),
   );
 }
 
 /**
- * Project archive → its session. Reads the project's current state rather
- * than a transition, so it is safe to call after any write and to run late
- * (`syncProjectSessionLifecycle`): an archived project's session is retired,
- * any other is live. The stored phase plays no part: a project has no closed
- * state (decision 19), so its coordinator chat stays reachable when every
- * task is done, and a session an old phase-based close archived revives.
+ * Project delete or Done → its session. Reads the project's current state
+ * rather than a transition, so it is safe to call after any write and to run
+ * late (`syncProjectSessionLifecycle`): a deleted or Done project's session
+ * is retired (sandbox stopped, 48h delete grace), any other is live and its
+ * pending delete is cancelled. Finished tasks alone never retire it: only a
+ * person marks a project Done.
  */
 export async function syncProjectSession(
   ctx: MutationCtx,
@@ -600,7 +598,7 @@ export async function syncProjectSession(
     findOwnedSession(ctx.db, { kind: "project", projectId }),
   ]);
   if (!project || !session) return;
-  const retired = project.archivedAt !== undefined;
+  const retired = projectRetiresSession(project);
   await syncOwnedSessionWithTerminal(
     ctx,
     { kind: "project", projectId },

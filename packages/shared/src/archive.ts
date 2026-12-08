@@ -1,55 +1,36 @@
-/**
- * Archive copy and list modes for quick tasks and projects, shared by the web
- * and the phone. Tasks and projects are never deleted: archive hides them
- * from the lists, and an Active / Archived switch shows them again (the
- * sessions list pattern).
- */
-
 export type ArchivableKind = "task" | "project";
 
-export const ARCHIVE_LIST_MODES = ["active", "archived"] as const;
-export type ArchiveListMode = (typeof ARCHIVE_LIST_MODES)[number];
-
-export const ARCHIVE_LIST_MODE_LABELS: Record<ArchiveListMode, string> = {
-  active: "Active",
-  archived: "Archived",
-};
-
-export function isArchiveListMode(value: string): value is ArchiveListMode {
-  return value === "active" || value === "archived";
-}
-
-/** The menu labels. */
-export const ARCHIVE_LABEL = "Archive";
-export const UNARCHIVE_LABEL = "Unarchive";
-
-/** "task", "3 tasks". */
 function countedNoun(kind: ArchivableKind, count: number): string {
   return count === 1 ? kind : `${count} ${kind}s`;
 }
 
-/** "Task", "3 tasks". */
-function subject(kind: ArchivableKind, count: number): string {
-  const noun = countedNoun(kind, count);
-  return noun.charAt(0).toUpperCase() + noun.slice(1);
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+const VERBS = {
+  task: { act: "delete", done: "deleted", undo: "restore", undone: "restored" },
+  project: { act: "delete", done: "deleted", undo: "restore", undone: "restored" },
+} as const satisfies Record<ArchivableKind, Record<string, string>>;
+
 /**
- * Confirm, toast and empty-list copy for archiving `count` tasks or projects,
- * in the session archive toast's wording ("Session archived", Undo).
+ * Menu, confirm, toast and page-state copy for archiving `count` tasks or
+ * projects. For both, archive is delete: it hides them, and Undo brings them
+ * back. A session's archive means finished; its words live with the session
+ * actions.
  */
 export function archiveCopy(kind: ArchivableKind, count = 1) {
   const plural = count === 1 ? kind : `${kind}s`;
+  const verb = VERBS[kind];
+  const subject = capitalise(countedNoun(kind, count));
   return {
-    confirmTitle: `Archive ${countedNoun(kind, count)}?`,
-    archived: `${subject(kind, count)} archived`,
-    unarchived: `${subject(kind, count)} unarchived`,
-    archiveFailed: `Couldn't archive ${plural}`,
-    unarchiveFailed: `Couldn't unarchive ${plural}`,
-    emptyArchived: `No archived ${kind}s`,
-    /** The server's refusal to edit an archived item, and its UI hint. */
-    unarchiveFirst: `Unarchive the ${kind} first`,
-    /** The phone composer's line on an archived item's chat. */
-    readOnly: `This ${kind} is archived and read-only`,
+    label: capitalise(verb.act),
+    state: capitalise(verb.done),
+    confirmTitle: `${capitalise(verb.act)} ${countedNoun(kind, count)}?`,
+    archived: `${subject} ${verb.done}`,
+    unarchived: `${subject} ${verb.undone}`,
+    archiveFailed: `Couldn't ${verb.act} ${plural}`,
+    unarchiveFailed: `Couldn't ${verb.undo} ${plural}`,
+    readOnly: `This ${kind} is ${verb.done} and read-only`,
   };
 }

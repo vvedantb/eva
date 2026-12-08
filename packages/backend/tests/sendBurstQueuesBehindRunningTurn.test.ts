@@ -5,13 +5,7 @@ import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { findOpenTurn } from "../convex/_chat/turnStore";
 import { modules } from "./_helpers/convexModules";
-
-/**
- * MCP's send once picked send or queue from its own read, so a burst of sends
- * could all start before any saw the first turn, and two turns ran at once.
- * Now the server decides (`sendSessionChatMessage`): a send that lands behind
- * a running turn queues, and stores no user row of its own.
- */
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|send-burst";
@@ -35,11 +29,9 @@ async function baseFixture() {
 type Fixture = Awaited<ReturnType<typeof baseFixture>>;
 type Row = { role: "user" | "assistant"; content: string; finished?: true };
 
-/** A session chat with a running turn and `rows` stored oldest first. */
 function busySessionChat(f: Fixture, rows: Row[]) {
   return f.t.run(async (ctx) => {
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId: f.repoId,
       userId: f.userId,
       title: "Send burst",
@@ -120,7 +112,6 @@ describe("a send that lands behind a running turn", () => {
         },
       );
 
-      // Queued, with no user row yet: the dequeue writes it when it starts.
       expect(outcome).toBe("queued");
       expect(await chatState(f.t, chatId)).toEqual({
         queued: [BURST_MESSAGE],

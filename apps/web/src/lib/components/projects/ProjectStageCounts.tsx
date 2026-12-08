@@ -1,4 +1,4 @@
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import type { ProjectStatus } from "@eva/shared/projectStatus";
 import { PROJECT_TASK_DISPLAY_STATUSES } from "@eva/shared/projectView";
 import { projectTaskDisplayStatusConfig } from "./ProjectPhaseBadge";

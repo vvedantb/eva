@@ -1,5 +1,3 @@
-"use client";
-
 import usePresence from "@convex-dev/presence/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";

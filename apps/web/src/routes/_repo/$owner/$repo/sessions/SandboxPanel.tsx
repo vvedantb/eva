@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useEffect } from "react";
 import { useQueryState } from "nuqs";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
@@ -16,9 +17,9 @@ import { useSessionPlanDocument } from "./_components/useSessionPlanDocument";
 import { useSessionChatBinding } from "./_components/useSessionChatBinding";
 import type { ProposedPlanRow } from "@eva/shared/proposedPlan";
 import { DesignVariationsPanel } from "./_components/DesignVariationsPanel";
-import { useSourceArtifacts } from "@/lib/components/artifacts/SessionArtifactsPanel";
-import { useSourceDocuments } from "@/lib/components/docs/SessionDocumentsPanel";
-import { FilesPanel } from "./FilesPanel";
+import { useSourceArtifacts } from "@/lib/components/artifacts/useSourceArtifacts";
+import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
+import { LazyFilesPanel } from "@/lib/components/sandbox/lazySandboxPanes";
 import { KeepAlivePane } from "@/lib/components/sandbox/KeepAlivePane";
 import { ReviewChatTargetProvider } from "@/lib/contexts/ReviewChatTargetContext";
 import { SandboxPaneSlots } from "@/lib/components/sandbox/SandboxPaneSlots";
@@ -32,37 +33,27 @@ import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
 import { useSandboxChatTranscript } from "@/lib/components/chat/sandboxChatBinding";
 import { useSeedChatDraft } from "@/lib/components/chat/useSeedChatDraft";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { getLatestVariations } from "./_utils/designVariations";
 import { previewPortOptions } from "./_utils";
 import { designVariationPrompt } from "./_utils/composerPrompts";
 
 interface SandboxPanelProps {
   session: Doc<"sessions">;
-  /** The active chat tab; annotations, plan sends and agent stops route to it. */
   chat: Doc<"sessionChats">;
   isActive: boolean;
-  /**
-   * False while another session is shown but this shell stays mounted.
-   * Preview freezes instead of clearing on shared URL search churn.
-   */
   isRouteActive: boolean;
   devPort?: number;
   devCommand?: string;
   owner: SandboxOwner;
   panes: SandboxPanesApi;
   terminalPanel: TerminalPanelApi;
-  isArchived: boolean;
-  /** Builtin tab id (SandboxTab) or a custom tab's name slug. */
   activeTab: string;
   onTabChange: (tab: string) => void;
   onStartSandbox?: () => void;
   isSandboxStarting?: boolean;
-  /** `sandboxAutoWakeEligible`; combined in SandboxPaneSlots with the setting. */
   autoWakeEligible?: boolean;
   collapsed?: boolean;
   onToggle?: () => void;
-  /** Lets the visible Preview float into the mini-player (Expand → returnTo). */
   miniPlayer: { returnTo: string; title: string } | undefined;
 }
 export function SandboxPanel({
@@ -75,7 +66,6 @@ export function SandboxPanel({
   owner,
   panes,
   terminalPanel,
-  isArchived,
   activeTab,
   onTabChange,
   onStartSandbox,
@@ -85,7 +75,7 @@ export function SandboxPanel({
   onToggle,
   miniPlayer,
 }: SandboxPanelProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const sessionId = session._id;
   const { sandboxId, repoId, planContent } = session;
   const binding = useSessionChatBinding({ session, chat, isRouteActive });
@@ -97,6 +87,8 @@ export function SandboxPanel({
     devPort,
     devCommand,
     binding,
+    activeTab,
+    collapsed,
     active: isRouteActive,
   });
   const seedChatDraft = useSeedChatDraft({
@@ -104,7 +96,6 @@ export function SandboxPanel({
     sessionId,
     chatId: chat._id,
   });
-  // The Plan tab seeds the composer rather than sending.
   const seedDraft = (content: string) => {
     void seedChatDraft(content);
   };
@@ -121,12 +112,9 @@ export function SandboxPanel({
     isSaving,
     isSavingDoc,
   } = useSessionPlanDocument(sessionId);
-  // The chat's own reads (`SandboxChatPanel`), so both read one turn status.
   const { messages, isExecuting: isDesignExecuting } =
     useSandboxChatTranscript(binding);
   const latestVariations = getLatestVariations(messages ?? []);
-  // Both tabs are content-keyed: they appear once the session has produced the
-  // artefact they show, whatever prompt or skill produced it.
   const hasPlanContent =
     typeof planContent === "string" && planContent.trim().length > 0;
   const capturedPlan = hasPlanContent
@@ -138,8 +126,6 @@ export function SandboxPanel({
   const { artifactCount } = useSourceArtifacts(artifactSource);
   const { documentCount } = useSourceDocuments(artifactSource);
   const { agents, hasAgents, hasRunningAgents } = rail.roster;
-  // Multi-repo sessions: which checkout the Files tab browses. "" is the
-  // primary repo; a linked repo's `sessionRepos.path` otherwise.
   const [filesRoot, setFilesRoot] = useQueryState("filesRoot", filesRootParser);
   const sessionRepos = useHeldQuery(api.sessions.listRepos, { sessionId });
   const fileList = useSandboxFileList({
@@ -148,14 +134,11 @@ export function SandboxPanel({
     isActive,
     rootPath: filesRoot || undefined,
   });
-  // User-defined tabs for this app, in display order, enabled only.
   const allCustomTabs = useHeldQuery(
     api.appTabs.list,
     isRouteActive ? { repoId } : "skip",
   );
   const customTabs = (allCustomTabs ?? []).filter((tab) => tab.enabled);
-  // If the URL points at a custom tab that no longer exists (deleted / disabled /
-  // renamed), fall back to preview. Wait for the query to load before deciding.
   useEffect(() => {
     const tabId = sandboxTabIdFromParam(activeTab);
     if (tabId === "terminal") {
@@ -195,7 +178,7 @@ export function SandboxPanel({
           showFilesTab
           showAgentsTab={hasAgents}
           hasRunningAgents={hasRunningAgents}
-          customTabs={simpleView ? undefined : customTabs}
+          customTabs={simpleSandboxTabs ? undefined : customTabs}
           agentBrowsingAt={rail.agentBrowsingAt}
           hotkeysEnabled={isRouteActive}
           fileList={fileList}
@@ -215,7 +198,7 @@ export function SandboxPanel({
                 planMarkdown={planContent}
                 implemented={planImplemented}
                 onImplement={
-                  isArchived || planImplemented
+                  planImplemented
                     ? undefined
                     : () => {
                         if (capturedPlan) {
@@ -226,7 +209,7 @@ export function SandboxPanel({
                       }
                 }
                 onImplementInNewSession={
-                  isArchived || planImplemented
+                  planImplemented
                     ? undefined
                     : () =>
                         void implementInNewSession(
@@ -234,12 +217,11 @@ export function SandboxPanel({
                           capturedPlan ?? undefined,
                         )
                 }
-                onSave={isArchived ? undefined : savePlan}
-                onSaveAsDocument={isArchived ? undefined : saveAsDocument}
+                onSave={savePlan}
+                onSaveAsDocument={saveAsDocument}
                 saveAsDocumentLabel={saveAsDocumentLabel}
                 isSaving={isSaving}
                 isSavingDoc={isSavingDoc}
-                isArchived={isArchived}
               />
             </div>
           ) : (
@@ -249,8 +231,7 @@ export function SandboxPanel({
                 <p className="text-sm font-medium">No plan yet</p>
                 <p className="text-sm text-muted-foreground">
                   Run <span className="font-mono">/eva-plan</span> in the
-                  composer and describe what you want to build — the plan will
-                  appear here once generated.
+                  composer and describe what you want to build.
                 </p>
               </div>
             </div>
@@ -263,7 +244,6 @@ export function SandboxPanel({
           <DesignVariationsPanel
             previewUrl={previewUrl}
             sandboxRunning={isActive}
-            isArchived={isArchived}
             isExecuting={isDesignExecuting}
             latestVariations={latestVariations}
             isSandboxStarting={isSandboxStarting === true}
@@ -277,7 +257,7 @@ export function SandboxPanel({
           activeTab={activeTab}
           artifactSource={artifactSource}
           files={
-            <FilesPanel
+            <LazyFilesPanel
               sandboxId={sandboxId}
               repoId={repoId}
               isActive={isActive}
@@ -291,7 +271,7 @@ export function SandboxPanel({
           agents={{
             entity: binding.entity,
             list: agents,
-            isReadOnly: isArchived,
+            isReadOnly: false,
           }}
         />
         <ReviewChatTargetProvider value={rail.reviewTarget}>
@@ -301,21 +281,15 @@ export function SandboxPanel({
             panes={panes}
             cacheKey={String(sessionId)}
             prUrl={session.prUrl}
-            customTabs={simpleView ? undefined : customTabs}
+            customTabs={simpleSandboxTabs ? undefined : customTabs}
             onStartSandbox={onStartSandbox}
             isSandboxStarting={isSandboxStarting}
-            // Only the session on screen holds the idle-pause presence beacon;
-            // cached siblings and a collapsed rail must not keep a VM awake.
             presenceEnabled={isRouteActive && !collapsed}
             autoWakeEligible={autoWakeEligible}
-            // Multi-repo sessions run a dev server per repo; the Preview port
-            // control offers each one instead of only the primary's.
             previewPortOptions={previewPortOptions(
               sessionRepos,
               devPort ?? DEFAULT_PREVIEW_PORT,
             )}
-            // Only the session on screen may float; cached siblings and a
-            // collapsed rail keep their preview parked.
             miniPlayer={
               miniPlayer !== undefined && isRouteActive && !collapsed
                 ? { ...miniPlayer, owner: { kind: "session", sessionId } }

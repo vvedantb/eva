@@ -1,8 +1,6 @@
-"use client";
-
 import type { ReactNode } from "react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Button,
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -36,9 +34,7 @@ const KIND_LABEL: Record<DiffFileKind, string> = {
 };
 
 interface DiffsToolbarProps {
-  /** Line totals of the files on screen; null while the diff is not loaded. */
   size: DiffSize | null;
-  /** The commit Code is scoped to, shown as a clearable chip; null for all. */
   scopedCommit: { sha: string; headline: string } | null;
   onClearScope: () => void;
   diffView: DiffView;
@@ -87,7 +83,7 @@ export function DiffsToolbar({
         <DiffSizeSplit size={size} />
       )}
       {scopedCommit === null ? null : (
-        <span className="mr-1 flex max-w-64 min-w-0 items-center gap-1 rounded-full bg-muted py-0.5 pr-0.5 pl-2.5 text-xs">
+        <span className="mr-1 flex max-w-64 min-w-0 items-center gap-1 rounded-full bg-surface-secondary py-0.5 pr-0.5 pl-2.5 text-xs">
           <span className="truncate" title={scopedCommit.headline}>
             <span className="font-mono text-muted-foreground">
               {scopedCommit.sha.slice(0, 7)}
@@ -174,11 +170,6 @@ export function DiffsToolbar({
   );
 }
 
-/**
- * The diff's `+n −m`, and beside it how much of that is code — so a "+2,000"
- * that is mostly lockfile and tests reads as the 300 lines it really is. The
- * tooltip breaks it down by kind.
- */
 function DiffSizeSplit({
   size,
 }: {
@@ -254,9 +245,8 @@ function IconToggle({
           variant="ghost"
           size="icon-sm"
           aria-pressed={pressed}
-          // Radix wires TooltipContent as a description, not a name.
           aria-label={label}
-          className={cn(pressed && "bg-muted text-foreground", className)}
+          className={cn(pressed && "bg-surface-secondary text-foreground", className)}
           onClick={onPress}
         >
           {children}

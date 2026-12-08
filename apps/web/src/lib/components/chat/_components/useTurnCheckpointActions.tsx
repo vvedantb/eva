@@ -1,13 +1,12 @@
-"use client";
-
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import { toast, ConfirmDialog } from "@vvedantb/ui";
 import { IconArrowBackUp, IconGitCompare } from "@tabler/icons-react";
-import type { ChatMessageActionItem } from "@/lib/components/chat/ChatMessageActions";
+import type { ChatMessageActionItem } from "@/lib/components/chat/ChatMessageContextMenu";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { lazyWithPreload } from "@/lib/lazyWithPreload";
 import {
   DIFF_TURN_LABEL,
   restoreTurnLabel,
@@ -17,7 +16,10 @@ import {
   turnCheckpoint,
   turnRestoredLabel,
 } from "@eva/shared/turnCheckpoint";
-import { TurnDiffDialog } from "./TurnDiffDialog";
+
+const TurnDiffDialog = lazyWithPreload(() =>
+  import("./TurnDiffDialog").then((m) => m.TurnDiffDialog),
+);
 
 /** Session-side context a message row needs to diff or restore a turn. */
 export interface TurnCheckpointContext {
@@ -33,11 +35,6 @@ type RevertAction = ReturnType<
   typeof useAction<typeof api.sandbox.revertSessionToTurn>
 >;
 
-/**
- * Runs the restore and toasts the outcome. Lives outside the hook so the
- * `try`/`catch` never sits in a React Compiler-compiled function body.
- * Returns null when the call itself failed (the dialog stays open).
- */
 async function runRevert(
   revert: RevertAction,
   sessionId: Id<"sessions">,
@@ -81,8 +78,6 @@ export function useTurnCheckpointActions({
 }): { items: ChatMessageActionItem[]; dialogs: ReactNode } {
   const [diffOpen, setDiffOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
-  // Latches on first open and never clears, so closing keeps its exit
-  // animation. See `dialogs` below for why they are not mounted up front.
   const [dialogsMounted, setDialogsMounted] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const revert = useAction(api.sandbox.revertSessionToTurn);
@@ -110,6 +105,7 @@ export function useTurnCheckpointActions({
         setDialogsMounted(true);
         setDiffOpen(true);
       },
+      onIntent: () => void TurnDiffDialog.preload(),
     },
     {
       key: "turn-restore",
@@ -123,18 +119,17 @@ export function useTurnCheckpointActions({
     },
   ];
 
-  // Every code-changing turn owns two Radix dialog roots, so opening a long
-  // transcript mounted hundreds of them to show none. Built on first open
-  // instead; the row's actions are what pay for them.
   const dialogs = !dialogsMounted ? null : (
     <>
-      <TurnDiffDialog
-        open={diffOpen}
-        onOpenChange={setDiffOpen}
-        repoId={context.repoId}
-        beforeSha={beforeSha}
-        afterSha={afterSha}
-      />
+      <Suspense fallback={null}>
+        <TurnDiffDialog
+          open={diffOpen}
+          onOpenChange={setDiffOpen}
+          repoId={context.repoId}
+          beforeSha={beforeSha}
+          afterSha={afterSha}
+        />
+      </Suspense>
       <ConfirmDialog
         size="md"
         open={restoreOpen}

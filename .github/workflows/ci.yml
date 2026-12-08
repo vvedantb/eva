@@ -3,8 +3,8 @@
 # since the source-text tests (regex over source files) were deleted: those
 # broke on every refactor and were the reason tests were once excluded.
 #
-# The job now runs through the shared reusable workflow (vvedantb/packages). Its
-# status check is named "CI / check / Check" (it was "CI / typecheck / lint /
+# The job runs through the local reusable workflow .github/workflows/ci-app.yml. Its
+# status check is still named "CI / check / Check" (it was "CI / typecheck / lint /
 # compiler / design / schema"). Make that the required status check in branch
 # protection so the automerge bot cannot bypass it.
 
@@ -33,7 +33,7 @@ permissions:
 
 jobs:
   check:
-    uses: vvedantb/workflows/.github/workflows/ci-app.yml@main
+    uses: ./.github/workflows/ci-app.yml
     with:
       runs_on: ubuntu-latest
       node_version: "24"
@@ -45,10 +45,14 @@ jobs:
       # 8-core runner 2 and 4 both ran the Checks step in 25 s while all-at-once
       # took 30 s: the heavy commands (tsrs, oxlint, bun test) are each
       # multi-threaded, so too many at once contend for cores. 2 is the lowest
-      # peak load, so it fits 4 vCPUs best. Run ids: PR body. Under Bun the tests
-      # take seconds, so typecheck and build are now the long lines.
+      # peak load, so it fits 4 vCPUs best. Run ids: PR body. The long lines are
+      # lint, typecheck and the backend tests, at 10-15 s each. There is no web
+      # build: Vercel preview builds catch bundling errors.
       parallel: true
       max_parallel: 2
+      # Hard cap for pull requests: the job fails when setup plus Checks takes
+      # over 120 s. Pushes to main run the full test suite and have no cap.
+      budget_seconds: ${{ github.event_name == 'pull_request' && 120 || 0 }}
       # Pull requests run only the tests the diff can reach; pushes to main run
       # everything. The workflow exports VV_TEST_SCOPE and VV_TEST_CHANGED to
       # every command; scripts/test-affected.sh reads VV_TEST_CHANGED. Bun's
@@ -65,26 +69,22 @@ jobs:
         # so the convex project resolves without it.
         pnpm typecheck
         pnpm lint
-        pnpm build
         # Each package's arguments are the paths its tests reach but Bun's
         # --changed cannot see: workspace packages, and for the backend the
         # convex/ functions that convex-test loads through a runtime file scan.
-        scripts/test-affected.sh apps/web packages/shared packages/backend packages/ui
+        scripts/test-affected.sh apps/web packages/shared packages/backend
         scripts/test-affected.sh packages/backend packages/shared packages/backend/convex packages/backend/tests/_helpers
         # sourceEncoding scans every git-tracked text file for control bytes. It
         # imports nothing from the repo, so --changed never selects it, and
         # narrowing would hide a bad byte added to any file. It runs on every PR.
         cd packages/backend && bun test tests/sourceEncoding.test.ts
         # The schema-gate node test is not bun test and reads the schema from
-        # disk, so --changed cannot select it; it always runs (fast, one file).
-        pnpm test:schema-narrowing
+        # disk, so --changed cannot select it. On a PR it and the check below
+        # skip when no schema, migration or schema-gate script file changed.
+        node scripts/check-schema-narrowing.mjs --test
         # One backend for both apps: fails when the phone calls a Convex
         # function the web never calls, unless it is allowed with a reason.
         node scripts/check-shared-backend.mjs
-        # Installed APKs keep their code: warns (never fails) when this backend
-        # change would break the newest published APK, so the merge can say
-        # what old phones lose. Skips when the backend did not change.
-        ./scripts/check-apk-compat.sh
         # Fails on a new React Compiler bailout that is not in the baseline.
         node scripts/compiler-check.mjs
         # Fails on new Tailwind/JSX design-system drift that is not in the baseline.
@@ -93,11 +93,47 @@ jobs:
         # live rows may still hold it. See docs/eva-convex.md > Migrations.
         node scripts/check-schema-narrowing.mjs
 
+  # Installed APKs keep their code: warns (never fails) when this backend change
+  # would break the newest published APK, so the merge can say what old phones
+  # lose. Skips when the backend did not change. It runs beside check, not in it,
+  # so its second install (about 40 s on a backend change) stays out of the
+  # 120 s Check budget. It is a plain job, not ci-app.yml: a second "<job> / Check"
+  # would also match release's wait_for_check_job. The script installs its own
+  # worktree, so this job restores the pnpm store and skips the root install.
+  apk-compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HUSKY: "0"
+      BASE_REF: origin/${{ github.base_ref || 'main' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      # Restore only, on the key ci-app.yml saves, so the two jobs never race to
+      # save the same store.
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-store-${{ runner.os }}-${{ runner.arch }}-
+      - name: APK compatibility
+        run: ./scripts/check-apk-compat.sh
+
   # Push releases. The release build starts at once, in parallel with check, so the APK
-  # is ready when check ends. It does not need check: the shared workflow waits for the
+  # is ready when check ends. It does not need check: release-android-apk.yml waits for the
   # check job before publish (wait_for_check_job), so a failed check publishes nothing.
-  # Its pathspecs input is the path gate: a push that changes none of them skips the
-  # release cleanly. A pull request never runs this job.
+  # Its pathspecs input is the path gate: a push skips the release cleanly when no file
+  # changed since the last published eva-apk-* release matches. So a cancelled pending
+  # release is safe: the next push that releases ships its changes. A pull request
+  # never runs this job.
   release:
     if: github.event_name == 'push'
     permissions:
@@ -106,7 +142,7 @@ jobs:
     concurrency:
       group: release-android
       cancel-in-progress: false
-    uses: vvedantb/workflows/.github/workflows/release-android-apk.yml@main
+    uses: ./.github/workflows/release-android-apk.yml
     with:
       app_name: eva
       release_title: Eva
@@ -140,7 +176,7 @@ jobs:
         :(glob)patches/**
         :(glob)scripts/build-android-release.sh
         :(glob)scripts/check-clerk-native-api.sh
-      # A boat.dev runner. It has no Android SDK: the shared workflow installs
+      # A boat.dev runner. It has no Android SDK: release-android-apk.yml installs
       # the command line tools and sdk_packages when it finds none.
       runs_on: boat-large
       upload_dry_run_artifact: true # artifact eva-android-dry-run

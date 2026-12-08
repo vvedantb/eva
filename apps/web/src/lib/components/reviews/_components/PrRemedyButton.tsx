@@ -1,11 +1,13 @@
-"use client";
-
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { CrossfadeIconSlot, Spinner, toast } from "@vvedantb/ui";
+import {
+  cn,
+  CrossfadeIconSlot,
+  Spinner,
+  toast,
+} from "@vvedantb/ui";
 import { IconArrowUpRight } from "@tabler/icons-react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
@@ -67,7 +69,6 @@ export function PrRemedyButton({
       className={cn(
         "max-sm:hit-target motion-press inline-flex shrink-0 items-center gap-1 text-xs font-medium underline-offset-4 hover:underline active:scale-[0.98] disabled:no-underline disabled:opacity-70",
         TONE_TEXT_CLASS[tone],
-        // A muted link brightens on hover, so it still reads as a link.
         (tone === "pending" || tone === "neutral") && "hover:text-foreground",
       )}
     >

@@ -2,7 +2,7 @@ import { api, type Id } from "@eva/backend";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { buildArtifactSrcDoc, loadArtifactHtml, useArtifactBridge } from "@eva/shared/artifactBridge";
-import { IconExternalLink, IconLayoutDashboard, IconMaximize, IconThumbDown, IconThumbUp, IconTrash, IconX } from "@tabler/icons-react-native";
+import { IconExternalLink, IconFileText, IconLayoutDashboard, IconMaximize, IconThumbDown, IconThumbUp, IconTrash, IconX } from "@tabler/icons-react-native";
 import { MessageAction } from "@vvedantb/native-ui/ai";
 import { CenteredSpinner, MediaCard, Text } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
@@ -10,9 +10,12 @@ import { HtmlView, type HtmlViewHandle } from "@vvedantb/native-ui/webview";
 import { useMutation, useQuery } from "convex/react";
 import * as WebBrowser from "expo-web-browser";
 import { Suspense, use, useRef, useState } from "react";
-import { Modal, View } from "react-native";
+import { Modal, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Markdown } from "@vvedantb/native-ui/markdown";
+import { useRouter } from "expo-router";
 import { WEB_URL } from "@/config";
+import { copyText } from "@/ui/copyText";
 import { useScheme } from "@/ui/theme";
 
 /**
@@ -60,12 +63,70 @@ export function ChatArtifactCard({ artifact }: { artifact: { _id: Id<"artifacts"
   );
 }
 
-/** The web preview's `h-[480px]`. */
 const ARTIFACT_PREVIEW_HEIGHT = 480;
-/** The web frame's `bg-white`: artifacts are written for a white page. */
+
+/** A doc the agent wrote in a turn (`docs.listForChat`). */
+export type ChatDocCardDoc = { _id: Id<"docs">; title: string; contentPreview: string | null };
+
+/**
+ * The web `ChatDocCard`: a doc the agent wrote in this turn (`create_eva_doc`)
+ * under its reply, its title and first line. A tap ("Read") loads the body
+ * inline, as markdown up to 480 high; the open button opens the doc screen.
+ */
+export function ChatDocCard({ doc, repoId }: { doc: ChatDocCardDoc; repoId: Id<"githubRepos"> | undefined }) {
+  const theme = EVA_THEME[useScheme()];
+  const router = useRouter();
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <View className="gap-2">
+      <MediaCard
+        icon={IconFileText}
+        title={doc.title}
+        description={expanded ? undefined : (doc.contentPreview ?? undefined)}
+        onPress={() => setExpanded(!expanded)}
+        accessibilityHint={expanded ? "Hides the document" : "Reads the document here"}
+        backgroundColor={theme.card}
+        color={theme.foreground}
+        mutedColor={theme.mutedForeground}
+        action={
+          repoId ? (
+            <MessageAction
+              icon={IconExternalLink}
+              size="touch"
+              label="Open document"
+              onPress={() => router.push({ pathname: "/doc/[docId]", params: { docId: doc._id, repo: repoId } })}
+            />
+          ) : undefined
+        }
+      />
+      {expanded ? <ChatDocBody docId={doc._id} /> : null}
+    </View>
+  );
+}
+
+function ChatDocBody({ docId }: { docId: Id<"docs"> }) {
+  const theme = EVA_THEME[useScheme()];
+  const doc = useQuery(api.docs.get, { id: docId });
+  if (doc === undefined) return <CenteredSpinner label="Loading document" />;
+  if (doc === null || doc.content.trim().length === 0) {
+    return (
+      <Text className="text-sm" style={{ color: theme.mutedForeground }}>
+        {doc === null ? "This document was deleted." : "This document is empty."}
+      </Text>
+    );
+  }
+  return (
+    <ScrollView style={{ maxHeight: CHAT_DOC_MAX_HEIGHT }} nestedScrollEnabled>
+      <Markdown onCopyCode={copyText} onCopyTable={copyText}>
+        {doc.content}
+      </Markdown>
+    </ScrollView>
+  );
+}
+
+const CHAT_DOC_MAX_HEIGHT = 480;
 const ARTIFACT_PAGE_FILL = "#ffffff";
 
-/** The artifact on the whole screen: its name and Close above it, as the web's fullscreen card. */
 function ArtifactFullscreen({ artifact, onClose }: { artifact: { _id: Id<"artifacts">; name: string }; onClose: () => void }) {
   const theme = EVA_THEME[useScheme()];
   const insets = useSafeAreaInsets();
@@ -91,7 +152,6 @@ function ArtifactFullscreen({ artifact, onClose }: { artifact: { _id: Id<"artifa
   );
 }
 
-/** The live artifact: its signed URL (`artifacts.get`, resolved on first preview, as the web), then its page. */
 function ArtifactPreview({ artifact, height }: { artifact: { _id: Id<"artifacts">; name: string }; height: number }) {
   const withUrl = useQuery(api.artifacts.get, { id: artifact._id });
   if (withUrl === undefined) return <CenteredSpinner label="Loading artifact" />;
@@ -103,11 +163,6 @@ function ArtifactPreview({ artifact, height }: { artifact: { _id: Id<"artifacts"
   );
 }
 
-/**
- * The artifact's HTML in the sandboxed WebView, with the cowork bridge: the
- * shared shim (`buildArtifactSrcDoc`) and host (`useArtifactBridge`), so its
- * tool calls and saved state work as on the web.
- */
 function ArtifactPage({ artifactId, url, title, height }: { artifactId: Id<"artifacts">; url: string; title: string; height: number }) {
   const result = use(loadArtifactHtml(url));
   const page = useRef<HtmlViewHandle>(null);
@@ -156,7 +211,6 @@ export function AgentFeedbackCard({
       color={theme.foreground}
       mutedColor={theme.mutedForeground}
       action={
-        // A whole 44 square, as the message actions; the web's is a desktop `size-8`.
         <MessageAction
           icon={IconTrash}
           size="touch"

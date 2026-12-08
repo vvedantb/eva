@@ -25,14 +25,6 @@ import { getEvaBaseUrl } from "../_env/webAppUrl";
 import { PREVIEW_GRANT_PARAM } from "../previewGrantConfig";
 import { DEFAULT_PREVIEW_PORT, previewWakePath } from "@eva/shared";
 
-/**
- * Turns a live preview URL into one that is safe to hand a person: the grant
- * param is a five-minute bearer token, so it must never be persisted or shared
- * (same rule the web app's "open in new tab" follows). Without it the proxy
- * bounces the opener through Eva sign-in and back.
- *
- * `path` replaces the route while keeping any query the proxy put there.
- */
 function shareablePreviewUrl(rawUrl: string, path?: string): string {
   const url = new URL(rawUrl);
   url.searchParams.delete(PREVIEW_GRANT_PARAM);
@@ -51,12 +43,6 @@ function shareablePreviewUrl(rawUrl: string, path?: string): string {
   return url.toString();
 }
 
-/**
- * The permanent Eva page for a chat's Preview tab, for a caller who would
- * rather open it in Eva than hit the sandbox directly. Omitted rather than
- * thrown when the chat has no number yet or the deployment has no web app
- * configured — a missing second link must not cost the caller the first one.
- */
 function evaPreviewUrl(location: EntityLocation): { evaUrl?: string } {
   const previewPath = entityPreviewPath(location);
   if (previewPath === undefined) return {};
@@ -67,12 +53,6 @@ function evaPreviewUrl(location: EntityLocation): { evaUrl?: string } {
   }
 }
 
-/**
- * The stable wake link (`/p/<kind>/<id>`), only while idle pause is fully on:
- * it wakes a paused sandbox on open, so it is the right thing to hand a person
- * once sandboxes can pause underneath them. Undefined otherwise, so the tool's
- * output is unchanged when the setting is off.
- */
 function wakePreviewUrl(
   target: EntityTarget,
   mode: string,
@@ -106,14 +86,12 @@ export function entityTools(
 ): EvaTool[] {
   const tools: EvaTool[] = [];
   const { clerkUserId } = credentials;
-  // Chat tools use the per-user check only: every chat the user can open in
-  // Eva is reachable, whichever repo minted the token (see entityAccess).
-  const { assertUserRepoAccess, resolveRepoRef, resolveEntityTarget } =
-    entityAccess(ctx, credentials);
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // list_entities
-  // ───────────────────────────────────────────────────────────────────────────
+  const {
+    assertUserRepoAccess,
+    resolveRepoRef,
+    resolveEntityTarget,
+    resolveChat,
+  } = entityAccess(ctx, credentials);
 
   tools.push(
     defineTool({
@@ -148,8 +126,6 @@ Only entities you could already open in Eva are returned. The page is capped; "t
       handler: async ({ kind, status, limit, repoId, repoName, app }) => {
         const { userId } = await mcpGetContext(ctx, clerkUserId);
 
-        // Naming a repo narrows the scan; naming none lists across every repo
-        // the caller can reach, which is the same set either way.
         let repos = await mcpListUserRepos(ctx, userId);
         if (repoId !== undefined || repoName !== undefined) {
           const ref = await resolveRepoRef({ repoId, repoName, app }, userId);
@@ -179,13 +155,11 @@ Only entities you could already open in Eva are returned. The page is capped; "t
           isExecuting: entity.isExecuting,
           archived: entity.archived,
           prUrl: entity.prUrl,
-          // Only when the entity holds more than one PR.
           ...(entity.prUrls ? { prUrls: entity.prUrls } : {}),
           branch: entity.branchName,
           updatedAt: entity.updatedAt,
           repo: `${entity.repoOwner}/${entity.repoName}`,
           path: entityPath(entity),
-          // Only sessions carry this, and only when they have linked repos.
           ...(entity.linkedRepoCount
             ? { linkedRepoCount: entity.linkedRepoCount }
             : {}),
@@ -199,10 +173,6 @@ Only entities you could already open in Eva are returned. The page is capped; "t
       },
     }),
   );
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // start_sandbox / stop_sandbox
-  // ───────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -259,10 +229,6 @@ If an agent is working in the sandbox (a turn in flight or a task run) this is R
       },
     }),
   );
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // get_preview_url
-  // ───────────────────────────────────────────────────────────────────────────
 
   tools.push(
     defineTool({
@@ -325,7 +291,6 @@ The returned "previewUrl" opens the app and requires an Eva login — it is for 
           },
         );
 
-        // An unreachable dev server comes back as an empty url, not an error.
         if (preview.url.length === 0) {
           return toolJsonResult({
             ...summary,
@@ -354,14 +319,10 @@ The returned "previewUrl" opens the app and requires an Eva login — it is for 
     }),
   );
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // cancel_queued_message
-  // ───────────────────────────────────────────────────────────────────────────
-
   tools.push(
     defineTool({
       name: "cancel_queued_message",
-      description: `Drop a follow-up that is still waiting in a chat's queue and has not started running. Use it to take back a message send_chat_message queued behind a busy turn.
+      description: `Drop a follow-up that is still waiting in a chat's queue and has not started running. Use it to take back a message send_chat_message queued behind a busy turn. Name no chat and it acts on the one you are running in.
 
 This only removes queued messages. A turn that is already running is cancelled with stop_agent instead — this tool never interrupts one. Pass "queuedMessageId" for one message, or "all" to clear the whole pending queue; passing both is rejected.
 
@@ -373,7 +334,7 @@ A message the chat dequeued in the same instant is already running and cannot be
           .string()
           .optional()
           .describe(
-            "The queued message to cancel, as listed by get_agent_state. Omit only when passing all.",
+            "The queued message to cancel, as listed by list_queued_messages. Omit only when passing all.",
           ),
         all: z
           .boolean()
@@ -394,19 +355,19 @@ A message the chat dequeued in the same instant is already running and cannot be
           );
         }
 
-        const { userId } = await mcpGetContext(ctx, clerkUserId);
-        const resolved = await resolveEntityTarget(ref, userId);
+        const resolved = await resolveChat(ref);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
 
+        const parentId = queueParentId(target, credentials);
+        if (parentId === undefined) {
+          return toolErrorResult(
+            "Nothing is queued on this chat. A turn already running is cancelled with stop_agent, not here.",
+          );
+        }
         const result = await ctx.runAction(
           internal.mcp.nodeActions.mcpCancelQueuedMessages,
-          {
-            clerkUserId,
-            id: queueParentId(target, credentials),
-            queuedMessageId,
-            all,
-          },
+          { clerkUserId, id: parentId, queuedMessageId, all },
         );
 
         return toolJsonResult({

@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { Spinner } from "@vvedantb/ui";
@@ -36,9 +34,7 @@ export function ProjectTaskView({
   projectId: Id<"projects">;
   repoId: Id<"githubRepos">;
   projectNumId: number | undefined;
-  /** The coordinator's Tasks tab (pre-internal form). */
   coordinatorHref: string;
-  /** The project's Documents tab (pre-internal form), or undefined without a numId. */
   documentsHref: string | undefined;
   taskId: Id<"agentTasks"> | undefined;
   taskStatus: EntityResolveStatus | undefined;

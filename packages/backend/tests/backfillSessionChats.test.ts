@@ -5,16 +5,10 @@ import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { ensureMainChat } from "../convex/_sessionChats/helpers";
 import { modules } from "./_helpers/convexModules";
-
-/**
- * Heavy sessions hold transcripts over the 16 MiB per-function read limit.
- * The Main chat backfill moves them in bounded pages across mutations, runs
- * sessions one at a time, and costs little on a rerun.
- */
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 
-/** ~0.9 MB per message, so a few of them exceed one 2 MiB page. */
 const BIG_CONTENT = "x".repeat(900_000);
 const HEAVY_MESSAGES = 6;
 
@@ -29,8 +23,7 @@ async function fixture() {
       connectedBy: userId,
     });
     const insertSession = async (title: string, messages: number) => {
-      const sessionId = await ctx.db.insert("sessions", {
-        owner: { kind: "standalone" },
+      const sessionId = await insertStandaloneSession(ctx.db, {
         repoId,
         userId,
         title,

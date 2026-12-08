@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -35,7 +33,6 @@ export function ChatDocCard({
   basePath,
 }: {
   doc: ChatDocCardDoc;
-  /** The chat's repo route prefix; without it there is no doc page to open. */
   basePath: string | undefined;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -59,7 +56,7 @@ export function ChatDocCard({
         className="flex min-w-0 max-w-full flex-col gap-3"
       >
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-surface bg-muted text-muted-foreground">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-surface bg-surface-secondary text-muted-foreground">
             <IconFileText size={18} />
           </div>
           <div className="flex min-w-0 flex-1 flex-col">
@@ -99,7 +96,6 @@ export function ChatDocCard({
   );
 }
 
-/** The doc body, loaded on first open; the card rows carry only a preview. */
 function DocBody({ docId }: { docId: Id<"docs"> }) {
   const doc = useQuery(api.docs.get, { id: docId });
   if (doc === undefined) {

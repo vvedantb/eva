@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
 import { showsProjectTaskPrompt } from "@eva/shared/projectView";
@@ -8,7 +6,6 @@ import {
   type SandboxChatPanelProps,
 } from "@/lib/components/chat/SandboxChatPanel";
 import type { SandboxChatBinding } from "@/lib/components/chat/sandboxChatBinding";
-import { SandboxChatUsageLimits } from "@/lib/components/chat/SandboxChatUsageLimits";
 import { useOwnedChatBinding } from "@/lib/components/chat/useOwnedChatBinding";
 import { useTaskOwnerProviderAccounts } from "@/lib/hooks/useAvailableAiModels";
 import { ProjectTaskPromptCard } from "@/lib/components/projects/ProjectTaskPromptCard";
@@ -37,11 +34,6 @@ export function TaskSandboxChatPanel({
   );
 }
 
-/** The task chat's plan usage, for the quick task page header. */
-export function TaskChatUsageLimits({ taskId }: { taskId: Id<"agentTasks"> }) {
-  return <SandboxChatUsageLimits binding={useTaskChatBinding(taskId)} />;
-}
-
 /**
  * The task side of the sandbox chat: the Main chat of the task's own
  * session, whose sticky model, traits and account drive the composer. Every
@@ -63,8 +55,6 @@ export function useTaskChatBinding(
       accounts: accounts.options,
       resolveAccountId: accounts.resolveId,
     },
-    // A run can start before the task's chat exists; naming the task reaches
-    // it then.
     stopTarget: { taskId },
   });
 }

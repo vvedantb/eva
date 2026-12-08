@@ -1,3 +1,5 @@
+import { errorMessage } from "@vvedantb/server";
+import { LIST_LIMIT, READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
 import {
   internalMutation,
@@ -16,53 +18,42 @@ import { isEntityArchived } from "../numId";
 import { sessionOwner, findOwnedSession } from "../_sessions/owner";
 import type { SessionChatContext } from "../_sessionChats/helpers";
 import { requestCoordinatorWake } from "./coordinatorWake";
+import {
+  coordinatorLinkToTask,
+  postTaskReportInCoordinatorChat,
+  type CoordinatorLink,
+} from "./exchange";
 import { taskLabel } from "./scheduler";
 import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
 import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
+import { reopenMergedTask } from "../_agentTasks/reopen";
 import { chatMessageRoute, mentionsEva } from "@eva/shared";
 import { extractMentionedUserIds } from "../_mentions/extractMentionedUserIds";
 
-/**
- * Hub awareness between a project's coordinator and its child tasks
- * (decision 14, plan step 6.6). A child task reports up with
- * `report_to_coordinator`: a `report` is a note and the task keeps working;
- * an `ask` is a question.
- *
- * The ask rules:
- * 1. The task's turn ends (the tool tells the agent to stop). A run that
- *    ended on its ask is a normal outcome, never an error: the task stays
- *    `in_progress` (`onTaskRunTurnClosed`) and reads as waiting, not failed
- *    (`projectTaskFacts`).
- * 2. An ask wakes the coordinator at once (`requestCoordinatorWake`).
- * 3. The coordinator answers with `send_chat_message`
- *    (`answerAskAsCoordinator`): the answer is the task's next run's chat
- *    message (`resumeWithAnswer`), and the agent gets it in its prompt. If it cannot answer, the task shows "needs you"
- *    once its turn ended (`openAskHolder` in the scheduler) and a person
- *    answers. An answer is taken only when the run can start, so a refused
- *    answer leaves the ask open.
- * 4. A person can always answer in the task chat (`routePersonChatMessage`).
- *    The first answer wins: it marks the ask answered, so a late coordinator
- *    answer is refused and starts no second run.
- * 5. One open ask for each task: a second is refused.
- * 6. No timeout: an unanswered ask stays open.
- * 7. Stopping or cancelling the task closes it (`closeTaskReports`).
- * 8. Asks and reports are rows, so the card state comes from data.
- */
-
 /** Longest report or ask text kept; the rest is cut. */
 export const MAX_TASK_REPORT_CHARS = 4_000;
+
+export async function readTaskReportsInState(
+  db: DatabaseReader,
+  taskId: Id<"agentTasks">,
+  state: Doc<"projectTaskReports">["state"],
+): Promise<Doc<"projectTaskReports">[]> {
+  return await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("projectTaskReports")
+      .withIndex("by_task_and_state", (q) =>
+        q.eq("taskId", taskId).eq("state", state),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+}
 
 /** The task's open ask, or null. */
 export async function findOpenAsk(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
 ): Promise<Doc<"projectTaskReports"> | null> {
-  const open = await db
-    .query("projectTaskReports")
-    .withIndex("by_task_and_state", (q) =>
-      q.eq("taskId", taskId).eq("state", "open"),
-    )
-    .collect();
+  const open = await readTaskReportsInState(db, taskId, "open");
   return open.find((row) => row.kind === "ask") ?? null;
 }
 
@@ -75,10 +66,12 @@ export async function askFiledDuring(
   taskId: Id<"agentTasks">,
   since: number,
 ): Promise<boolean> {
-  const rows = await db
-    .query("projectTaskReports")
-    .withIndex("by_task_and_state", (q) => q.eq("taskId", taskId))
-    .collect();
+  const rows = await readAllPages((cursor) =>
+    pagedReader(db)
+      .query("projectTaskReports")
+      .withIndex("by_task_and_state", (q) => q.eq("taskId", taskId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return rows.some((row) => row.kind === "ask" && row.createdAt >= since);
 }
 
@@ -114,10 +107,16 @@ export async function fileTaskReport(
     state: "open",
     createdAt: Date.now(),
   });
+  await postTaskReportInCoordinatorChat(ctx, {
+    task,
+    projectId: task.projectId,
+    text,
+  });
   if (kind === "ask") {
     await requestCoordinatorWake(ctx, {
       projectId: task.projectId,
       reason: "ask",
+      taskId: task._id,
       key: `ask:${reportId}`,
       text: `Task ${taskLabel(task)} (id ${task._id}) asks: ${text}\nAnswer it with send_chat_message to that task. If you cannot, say so here so a person answers.`,
     });
@@ -125,7 +124,6 @@ export async function fileTaskReport(
   return reportId;
 }
 
-/** Marks the task's open ask answered (rule 4); null when none is open. */
 async function answerOpenAsk(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
@@ -146,16 +144,10 @@ export async function closeTaskReports(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
 ): Promise<void> {
-  const open = await ctx.db
-    .query("projectTaskReports")
-    .withIndex("by_task_and_state", (q) =>
-      q.eq("taskId", taskId).eq("state", "open"),
-    )
-    .collect();
+  const open = await readTaskReportsInState(ctx.db, taskId, "open");
   for (const row of open) await ctx.db.patch(row._id, { state: "closed" });
 }
 
-/** The prompt note that hands an answer to the task's next run. */
 function answerNote(
   ask: Pick<Doc<"projectTaskReports">, "text">,
   from: string,
@@ -164,12 +156,6 @@ function answerNote(
   return `You asked: ${ask.text}\nThe answer from ${from}:\n${answer.trim()}\nGo on with the task.`;
 }
 
-/**
- * Whether the task's next run can be asked for now: the task is live and no
- * run is going or queued. A chat turn still replying just runs first: the
- * run waits behind it in the queue. Checked before an answer is taken, so a
- * refused answer changes nothing.
- */
 async function canResumeAskingTask(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
@@ -178,11 +164,6 @@ async function canResumeAskingTask(
   return !(await hasActiveTaskRun(ctx.db, task));
 }
 
-/**
- * Starts the task's next run with an answer: the answer is the run's chat
- * message, and the agent gets the task prompt with the answer note. A start
- * that fails is logged; the ask stays answered and a person can run the task.
- */
 async function resumeWithAnswer(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
@@ -190,7 +171,7 @@ async function resumeWithAnswer(
     userId: Id<"users">;
     answer: string;
     note: string;
-    sentViaOrchestrator?: boolean;
+    coordinatorLink?: CoordinatorLink;
   },
 ): Promise<void> {
   try {
@@ -198,29 +179,30 @@ async function resumeWithAnswer(
       userId: p.userId,
       note: p.note,
       displayContent: p.answer,
-      sentViaOrchestrator: p.sentViaOrchestrator,
+      sentViaOrchestrator: p.coordinatorLink !== undefined,
+      coordinatorLink: p.coordinatorLink,
     });
   } catch (error) {
     console.error(
-      `[project-reports] task=${task._id} did not resume: ${error instanceof Error ? error.message : String(error)}`,
+      `[project-reports] task=${task._id} did not resume: ${errorMessage(error)}`,
     );
   }
 }
 
 /**
  * What happened to a person's chat message (`routePersonChatMessage`).
- * - `answered`: it answered a project task's open ask; that task's next run
- *   starts with it.
+ * - `started`: a project task's run starts with it: it answered the task's
+ *   open ask, or it reopened the launched task (`reopenMergedTask`).
  * - `posted`: a quiet comment in a coordinator chat (it `@`-mentions only
  *   teammates): stored, no Eva turn.
  * - `continue`: neither; the caller runs or queues the turn as usual.
  */
-export type PersonChatRoute = "answered" | "posted" | "continue";
+export type PersonChatRoute = "started" | "posted" | "continue";
 
 /**
  * A person sent `message` in a session chat. In a child task's chat with an
  * open ask, the message is the answer: the ask closes and the task's next run
- * starts with it. In a coordinator's chat, a message for teammates only stays
+ * starts with it. In a launched child task's chat, it reopens the task. In a coordinator's chat, a message for teammates only stays
  * a quiet comment (`chatMessageRoute`); any other message wakes Eva.
  * `userRow`: what the chat shows for the message when it is stored here (a
  * quiet comment).
@@ -266,23 +248,31 @@ export async function routePersonChatMessage(
   if (owner.kind !== "task") return "continue";
   const task = await ctx.db.get(owner.taskId);
   if (!task?.projectId) return "continue";
+  if (
+    await reopenMergedTask(ctx, task, {
+      userId: params.userId,
+      message: params.message,
+    })
+  ) {
+    return "started";
+  }
   const ask = await findOpenAsk(ctx.db, task._id);
   if (!ask || !(await canResumeAskingTask(ctx, task))) return "continue";
-  // The answer is the run's own chat message: the queue writes its row when
-  // the run starts.
   await answerOpenAsk(ctx, task._id, params.userId);
   await resumeWithAnswer(ctx, task, {
     userId: params.userId,
     answer: params.message,
     note: answerNote(ask, "a person", params.message),
   });
-  return "answered";
+  return "started";
 }
 
 /**
  * The coordinator's `send_chat_message` to one of its tasks.
  * - `answered`: the task had an open ask; this message answered it and the
  *   task's next run started (or will, on its next event).
+ * - `reopened`: the task's PR had merged; this message reopened it on a new
+ *   branch and its next run started (`reopenMergedTask`).
  * - `answered_by_person`: a person answered the task's question after the
  *   coordinator's last finished turn. The message is not sent, so it starts
  *   no second run (rule 4).
@@ -297,16 +287,19 @@ export const answerAskAsCoordinator = internalMutation({
   },
   returns: v.union(
     v.literal("answered"),
+    v.literal("reopened"),
     v.literal("answered_by_person"),
     v.literal("none"),
   ),
   handler: async (ctx, args) => {
     const taskId = normalizeIdOrThrow(ctx.db, "agentTasks", args.taskId, "Task");
     const userId = normalizeIdOrThrow(ctx.db, "users", args.userId, "User");
+    const coordinatorLink = await coordinatorLinkToTask(ctx.db, {
+      projectId: args.projectId,
+      taskId: args.taskId,
+    });
     const task = await ctx.db.get(taskId);
-    if (!task || String(task.projectId) !== args.projectId) {
-      throw new Error("That task is not part of this project.");
-    }
+    if (!task) throw new Error("That task is not part of this project.");
     const open = await findOpenAsk(ctx.db, task._id);
     if (open && !(await canResumeAskingTask(ctx, task))) {
       throw new Error(
@@ -319,17 +312,21 @@ export const answerAskAsCoordinator = internalMutation({
         userId,
         answer: args.message,
         note: answerNote(ask, "the project coordinator", args.message),
-        sentViaOrchestrator: true,
+        coordinatorLink,
       });
       return "answered";
     }
+    if (
+      await reopenMergedTask(ctx, task, {
+        userId,
+        message: args.message,
+        coordinatorLink,
+      })
+    ) {
+      return "reopened";
+    }
     const latestAsk = (
-      await ctx.db
-        .query("projectTaskReports")
-        .withIndex("by_task_and_state", (q) =>
-          q.eq("taskId", task._id).eq("state", "answered"),
-        )
-        .collect()
+      await readTaskReportsInState(ctx.db, task._id, "answered")
     )
       .filter((row) => row.kind === "ask")
       .sort((a, b) => (b.answeredAt ?? 0) - (a.answeredAt ?? 0))[0];
@@ -393,7 +390,7 @@ export const listTaskReports = authQuery({
       .query("projectTaskReports")
       .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
       .order("desc")
-      .collect();
+      .take(LIST_LIMIT);
     return rows.filter((row) => visible.has(String(row.taskId)));
   },
 });

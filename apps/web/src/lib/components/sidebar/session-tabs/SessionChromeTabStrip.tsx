@@ -1,5 +1,3 @@
-"use client";
-
 import { useNavigate } from "@tanstack/react-router";
 import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
@@ -26,13 +24,11 @@ export interface ChromeTabEntry {
 interface SessionChromeTabStripProps {
   baseUrl: string;
   groupColor: TabGroupColor;
-  /** Every tab in the group, including the closed ones, in strip order. */
   tabs: ChromeTabEntry[];
-  /** The subset actually drawn: open tabs, or just the selected one. */
   visibleTabs: ChromeTabEntry[];
   onReorder: (orderedSessionIds: string[]) => void;
   onRenameRequest: (session: SessionListItem) => void;
-  onArchiveRequest: (session: SessionListItem) => void;
+  onMarkDoneRequest: (session: SessionListItem) => void;
   onClose: (entry: ChromeTabEntry) => void;
 }
 
@@ -51,7 +47,7 @@ export function SessionChromeTabStrip({
   visibleTabs,
   onReorder,
   onRenameRequest,
-  onArchiveRequest,
+  onMarkDoneRequest,
   onClose,
 }: SessionChromeTabStripProps) {
   const navigate = useNavigate();
@@ -60,8 +56,6 @@ export function SessionChromeTabStrip({
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
-    // Ordered over every tab in the group rather than the visible ones, so a
-    // reopened tab returns to the position the user left it in.
     const ids: string[] = tabs.map((tab) => tab.session._id);
     const from = ids.indexOf(String(active.id));
     const to = ids.indexOf(String(over.id));
@@ -83,9 +77,6 @@ export function SessionChromeTabStrip({
           items={visibleTabs.map((tab) => tab.session._id)}
           strategy={horizontalListSortingStrategy}
         >
-          {/* Enter/exit only. Movement belongs to dnd-kit, which runs its own
-              transition on drop — a `layout` animation here would play the same
-              reorder a second time. */}
           <AnimatePresence initial={false}>
             {visibleTabs.map((entry, index) => (
               <m.div
@@ -112,7 +103,7 @@ export function SessionChromeTabStrip({
                   }
                   groupColor={groupColor}
                   onRenameRequest={() => onRenameRequest(entry.session)}
-                  onArchiveRequest={() => onArchiveRequest(entry.session)}
+                  onMarkDoneRequest={() => onMarkDoneRequest(entry.session)}
                   onClose={() => onClose(entry)}
                   onForkNavigate={(segment) => {
                     navigate({ to: `${baseUrl}/${segment}` });

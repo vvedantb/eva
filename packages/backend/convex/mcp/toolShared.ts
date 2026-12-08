@@ -5,11 +5,7 @@ import { internal } from "../_generated/api";
 import { z } from "zod";
 import type { JsonValue } from "../_jev/jsonValue";
 import type { McpCallerOwner } from "./projectScope";
-
-// Leaf module shared by tools.ts and orchestratorTools.ts. Lives apart from
-// tools.ts so the orchestrator registration does not close an import cycle
-// (tools -> orchestratorTools -> tools), which would land in the "use node"
-// action chunk and break the prod push.
+import type { SystemSender } from "../validators";
 
 /**
  * Short Claude names the MCP tools advertise. `fable` is Eva's Fable model
@@ -18,6 +14,14 @@ import type { McpCallerOwner } from "./projectScope";
  */
 export const MCP_CLAUDE_MODELS = ["opus", "sonnet", "haiku", "fable"] as const;
 export type McpClaudeModel = (typeof MCP_CLAUDE_MODELS)[number];
+
+/** The project coordinator's model pick for a task, with the routing rule it reads where it decides. */
+export const mcpTaskModelArg = z
+  .enum(MCP_CLAUDE_MODELS)
+  .optional()
+  .describe(
+    "Project coordinator only: the Claude model this task runs on, for this run and every later one. sonnet: small, clear, low-risk changes (copy, a flag, one component); opus: multi-file, backend + UI, or risky changes; fable: planning-heavy or design work with open questions. Omit for the default.",
+  );
 
 /**
  * Which AI account runs a turn: the caller's own, a teammate's shared one, or
@@ -36,39 +40,25 @@ export interface McpCredentials {
   clerkUserId: string;
   scopedRepoId?: string;
   entityId?: string;
-  /** Set when `entityId` is a session; a one-shot agent's token has none. */
   entityKind?: "session";
-  /**
-   * The session chat a session daemon runs in. Chat content (panels, HTML,
-   * preview tool calls, env var cards) lands here; `entityId` is the session.
-   */
   chatId?: string;
-  /**
-   * Set only by Manager Ave's own server-side run (`mcp/aveRun.ts`) — no token
-   * path can carry it. Unlocks `send_agent_message` and makes the tools that
-   * start or message agents register a watch on this thread.
-   */
   aveThreadId?: string;
-  /**
-   * The task or project the sandbox chat speaks for (`chatOwner`), resolved
-   * once for each request (`mcp.projectQueries.resolveCallerOwner`). "This
-   * chat" means this owner (`withSelfDefault`), and the project tool rules
-   * read it (`mcp/projectScope.ts`). Absent for a standalone session and for
-   * callers with no sandbox chat.
-   */
   owner?: McpCallerOwner;
 }
 
 /**
- * The queue a chat tool acts on. A session daemon's own session means its own
- * chat; any other id passes through (the server maps a session to Main).
+ * The queue a chat tool acts on, or undefined when the chat has no session
+ * yet (so nothing can be queued). A session daemon's own session means its own
+ * chat. A quick task or project queues on the main chat of the session it
+ * owns, so pass that session: the server maps a session id to its Main chat.
+ * The task or project id itself is not a queue parent and fails validation.
  */
 export function queueParentId(
-  target: { kind: string; targetId: string },
+  target: { kind: string; targetId: string; sandboxSessionId?: string },
   credentials: McpCredentials,
-): string {
-  const ownSession =
-    target.kind === "session" && target.targetId === credentials.entityId;
+): string | undefined {
+  if (target.kind !== "session") return target.sandboxSessionId;
+  const ownSession = target.targetId === credentials.entityId;
   return ownSession && credentials.chatId
     ? credentials.chatId
     : target.targetId;
@@ -80,9 +70,9 @@ export interface RepoInfo {
   name: string;
   rootDirectory: string | null;
   mcpRootPrompt: string | null;
+  hidden: boolean;
 }
 
-/** Strips the HTTP client's request-id and stack noise from a Convex error. */
 function cleanErrorMessage(error: Error): string {
   const uncaught = /Uncaught Error: ([^\n]*)/.exec(error.message);
   return uncaught ? uncaught[1] : error.message;
@@ -201,10 +191,28 @@ export function repoRefLabel(repo: {
   return `${repo.owner}/${repo.name}/${app}`;
 }
 
+const ROOT_APP_LABEL = "(root)";
+const ROOT_APP_ALIASES = new Set([ROOT_APP_LABEL, "root", ".", "/"]);
+
+/** Shared `.describe()` text for every MCP tool's `app` parameter. */
+export const APP_PARAM_DESCRIPTION = `App within a monorepo: its rootDirectory or last segment (e.g. "web"), or "${ROOT_APP_LABEL}" when the repo root is listed. Required when a repo has multiple apps.`;
+
+function selectableAppValue(repo: RepoInfo): string {
+  return repo.rootDirectory ?? ROOT_APP_LABEL;
+}
+
+function appMatches(repo: RepoInfo, normalizedApp: string): boolean {
+  if (!repo.rootDirectory) return ROOT_APP_ALIASES.has(normalizedApp);
+  const rootDir = repo.rootDirectory.toLowerCase();
+  return rootDir === normalizedApp || rootDir.endsWith(`/${normalizedApp}`);
+}
+
 /**
- * Picks one repo out of the user's repos by name, disambiguating monorepo apps
- * by `rootDirectory`. Pure so both the repo-scoped and orchestrator tools can
- * share it.
+ * Picks one visible repo out of the user's repos by name, disambiguating
+ * monorepo apps by `rootDirectory` (`(root)` selects a visible entry without
+ * one). Hidden repos are never matched or listed, so tasks land only where the
+ * user works in Eva. Never guesses when `app` is omitted. Pure so both the
+ * repo-scoped and orchestrator tools can share it.
  */
 export function matchRepoByName(
   repos: RepoInfo[],
@@ -213,8 +221,9 @@ export function matchRepoByName(
 ): { repo: RepoInfo } | ReturnType<typeof toolErrorResult> {
   const normalizedInput = repoName.toLowerCase();
   const normalizedApp = app?.toLowerCase();
+  const visible = repos.filter((r) => !r.hidden);
 
-  const nameMatches = repos.filter((r) => {
+  const nameMatches = visible.filter((r) => {
     const fullName = `${r.owner}/${r.name}`.toLowerCase();
     return (
       fullName === normalizedInput || r.name.toLowerCase() === normalizedInput
@@ -227,35 +236,39 @@ export function matchRepoByName(
   } else if (nameMatches.length === 1) {
     repo = nameMatches[0];
   } else if (normalizedApp) {
-    repo = nameMatches.find((r) => {
-      if (!r.rootDirectory) return false;
-      const rootDir = r.rootDirectory.toLowerCase();
-      return rootDir === normalizedApp || rootDir.endsWith(`/${normalizedApp}`);
-    });
+    repo = nameMatches.find((r) => appMatches(r, normalizedApp));
     if (!repo) {
-      const apps = nameMatches
-        .map((r) => r.rootDirectory ?? "(root)")
-        .join(", ");
+      const apps = nameMatches.map(selectableAppValue).join(", ");
       return toolErrorResult(
         `Multiple apps found for "${repoName}" but none matched app "${app}". Available apps: ${apps}`,
       );
     }
   } else {
-    const apps = nameMatches.map((r) => r.rootDirectory ?? "(root)").join(", ");
+    const apps = nameMatches.map(selectableAppValue).join(", ");
     return toolErrorResult(
       `Multiple apps found for "${repoName}". Specify the "app" parameter to disambiguate. Available apps: ${apps}`,
     );
   }
 
   if (!repo) {
-    // App-qualified: a monorepo is several repo rows sharing one name, so the
-    // bare `owner/name` list repeated the same string a dozen times and told
-    // the caller nothing about which app to ask for.
-    const available = repos.map(repoRefLabel).join(", ");
+    const available = visible.map(repoRefLabel).join(", ");
     return toolErrorResult(
       `Repo "${repoName}" not found. Your repos: ${available}`,
     );
   }
 
   return { repo };
+}
+
+/** The sender an MCP send stores, so the chat's system line can name it. */
+export async function mcpCallerSender(
+  ctx: ActionCtx,
+  credentials: McpCredentials,
+): Promise<SystemSender | undefined> {
+  const sender = await ctx.runQuery(internal.mcp.queries.mcpCallerSender, {
+    aveThreadId: credentials.aveThreadId,
+    chatId: credentials.chatId,
+    sessionId: credentials.entityId,
+  });
+  return sender ?? undefined;
 }

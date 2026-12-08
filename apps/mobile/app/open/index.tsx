@@ -6,7 +6,8 @@ import { StackPageHeader } from "@vvedantb/native-ui/layout";
 import { Button, CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { WEB_URL } from "@/config";
 
 /**
@@ -21,7 +22,6 @@ export default function OpenLinkScreen() {
   const params = useLocalSearchParams<{ href: string; repo?: string }>();
   const href = params.href ?? "";
   const target = parseAppHref(href);
-  // The repo resolves through the user's list, so its id keeps its table type.
   const repos = useQuery(api.githubRepos.list, {});
   const repo = repos?.find((candidate) => candidate._id === params.repo);
   const args = (kind: string) => (repo && target?.kind === kind && "numId" in target ? { repoId: repo._id, numId: target.numId } : "skip");
@@ -35,7 +35,6 @@ export default function OpenLinkScreen() {
   if (session) return <Redirect href={{ pathname: "/chat/[target]", params: { target: session._id } }} />;
   if (repo && doc) return <Redirect href={{ pathname: "/doc/[docId]", params: { docId: doc._id, repo: repo._id } }} />;
 
-  // The lookup for this link's kind: undefined while it loads, null when the item is gone.
   const looked =
     target?.kind === "task" ? task : target?.kind === "project" ? project : target?.kind === "session" ? session : target?.kind === "doc" ? doc : null;
   const loading = repos === undefined || (repo !== undefined && target !== null && looked === undefined);
@@ -48,7 +47,7 @@ export default function OpenLinkScreen() {
         <View className="flex-1 justify-center gap-4 px-6">
           <EmptyState icon={IconLinkOff} title="Not found" description="It was deleted, or you no longer have access." />
           {href ? (
-            <Button variant="outline" leftIcon={<IconExternalLink size={16} />} onPress={() => void Linking.openURL(`${WEB_URL}${href}`)}>
+            <Button variant="outline" leftIcon={<IconExternalLink size={16} />} onPress={() => void openExternalUrl(`${WEB_URL}${href}`)}>
               Open on the web
             </Button>
           ) : null}

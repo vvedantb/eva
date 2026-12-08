@@ -1,6 +1,8 @@
+import { readTaskReportsInState } from "./reports";
 import type { Infer } from "convex/values";
+import { isAgentTranscriptMessage } from "@eva/shared";
 import {
-  projectStatus,
+  projectStage,
   projectTaskNeedsYou,
   projectTaskStage,
   projectTaskWaitsForCoordinator,
@@ -10,6 +12,7 @@ import {
 import type { DatabaseReader } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { hasTaskAccess } from "../functions";
+import { findWorkChat } from "../_sessions/ownerState";
 import {
   projectTaskFactsValidator,
   projectTaskRowValidator,
@@ -22,20 +25,16 @@ import {
 } from "./scheduler";
 
 /**
- * One table of a project's child tasks with their derived state, shared by
- * the coordinator's prompt (`formatProjectTaskTable`) and the coordinator's
- * `list_agents` project scope. The rules are the shared ones
- * (`@eva/shared/projectStatus`).
- */
-
-/**
- * Every child task's facts for the project, in no set order. The one loader
- * the list queries share.
+ * Every child task's facts for the project (by task id, in no set order) and
+ * whether its coordinator has a turn open. The one loader the list queries share.
  */
 export async function loadProjectTaskFacts(
   db: DatabaseReader,
   project: Doc<"projects">,
-): Promise<Map<string, ProjectTaskFacts>> {
+): Promise<{
+  byId: Map<string, ProjectTaskFacts>;
+  coordinatorBusy: boolean;
+}> {
   const [tasks, context] = await Promise.all([
     listProjectTasks(db, project._id),
     loadProjectFactsContext(db, project, Date.now()),
@@ -43,22 +42,24 @@ export async function loadProjectTaskFacts(
   const facts = await Promise.all(
     tasks.map((task) => projectTaskFacts(db, context, task)),
   );
-  return new Map(facts.map((fact) => [fact.id, fact]));
+  return {
+    byId: new Map(facts.map((fact) => [fact.id, fact])),
+    coordinatorBusy: context.coordinatorBusy,
+  };
 }
 
-/** The project's derived stage (`projectStatus`): what lists and MCP report as its status. */
+/** The project's stage (`projectStage`): what lists and MCP report as its status. */
 export async function derivedProjectStage(
   db: DatabaseReader,
   project: Doc<"projects">,
 ): Promise<ProjectStage> {
-  return projectStatus([...(await loadProjectTaskFacts(db, project)).values()])
-    .stage;
+  const tasks = await listProjectTasks(db, project._id);
+  return projectStage(tasks, project.completedAt);
 }
 
 /** At most this many tasks go into the coordinator's prompt table. */
 export const PROJECT_TASK_TABLE_PROMPT_LIMIT = 60;
 
-/** Longest ask or report text one table row carries. */
 const ROW_TEXT_MAX = 300;
 
 export { projectTaskFactsValidator, projectTaskRowValidator };
@@ -69,30 +70,58 @@ function clip(text: string): string {
   return text.length > ROW_TEXT_MAX ? `${text.slice(0, ROW_TEXT_MAX)}…` : text;
 }
 
-/** One task's row, from its facts plus what only the table shows. */
+const ASSISTANT_ROWS_SCANNED_FOR_LATEST_REPLY = 20;
+
+async function latestRealAssistantReply(
+  db: DatabaseReader,
+  task: Doc<"agentTasks">,
+): Promise<string | undefined> {
+  const work = await findWorkChat(db, { kind: "task", task });
+  if (!work) return undefined;
+  const recent = await db
+    .query("messages")
+    .withIndex("by_parent_and_role", (q) =>
+      q.eq("parentId", work.chat._id).eq("role", "assistant"),
+    )
+    .order("desc")
+    .take(ASSISTANT_ROWS_SCANNED_FOR_LATEST_REPLY);
+  return recent
+    .find((row) => isAgentTranscriptMessage(row) && row.content.trim() !== "")
+    ?.content.trim();
+}
+
 async function taskRow(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
   facts: ProjectTaskFacts,
   coordinatorLastTurnAt: number,
 ): Promise<ProjectTaskRow> {
+  const stage = projectTaskStage(facts);
   const [reports, repo] = await Promise.all([
-    db
-      .query("projectTaskReports")
-      .withIndex("by_task_and_state", (q) =>
-        q.eq("taskId", task._id).eq("state", "open"),
-      )
-      .collect(),
+    readTaskReportsInState(db, task._id, "open"),
     task.repoId ? db.get(task.repoId) : null,
   ]);
   const ask = reports.find((row) => row.kind === "ask");
+  const newReports = reports
+    .filter(
+      (row) => row.kind === "report" && row.createdAt > coordinatorLastTurnAt,
+    )
+    .map((row) => clip(row.text));
+  const showLatestReply =
+    !ask &&
+    newReports.length === 0 &&
+    stage !== "launched" &&
+    stage !== "cancelled";
+  const latestReply = showLatestReply
+    ? await latestRealAssistantReply(db, task)
+    : undefined;
   return {
     locked: false,
     taskId: task._id,
     taskNumber: task.taskNumber,
     title: task.title,
     status: task.status,
-    stage: projectTaskStage(facts),
+    stage,
     withCoordinator: facts.withCoordinator === true,
     phaseLabel: task.phaseLabel,
     repoId: task.repoId,
@@ -102,26 +131,30 @@ async function taskRow(
     needsYou: projectTaskNeedsYou(facts),
     waitingForCoordinator: projectTaskWaitsForCoordinator(facts),
     openAsk: ask ? clip(ask.text) : undefined,
-    newReports: reports
-      .filter(
-        (row) => row.kind === "report" && row.createdAt > coordinatorLastTurnAt,
-      )
-      .map((row) => clip(row.text)),
+    newReports,
+    latestReply: latestReply === undefined ? undefined : clip(latestReply),
     coordinatorRetries: task.coordinatorRetries ?? 0,
   };
 }
 
 /**
  * The project's task rows in `taskNumber` order. With `userId`, a task in a
- * repo that user cannot open is a locked row.
+ * repo that user cannot open is a locked row. With `include`, only the tasks
+ * it keeps get a row, so a caller that needs a few rows skips the facts of
+ * the rest.
  */
 export async function loadProjectTaskRows(
   db: DatabaseReader,
   project: Doc<"projects">,
   userId: Id<"users"> | undefined,
+  include?: (task: Doc<"agentTasks">) => Promise<boolean>,
 ): Promise<ProjectTaskRow[]> {
   const [tasks, context, coordinator] = await Promise.all([
-    listProjectTasks(db, project._id),
+    listProjectTasks(db, project._id).then(async (all) => {
+      if (!include) return all;
+      const kept = await Promise.all(all.map(include));
+      return all.filter((_, index) => kept[index]);
+    }),
     loadProjectFactsContext(db, project, Date.now()),
     db
       .query("sessions")
@@ -143,7 +176,6 @@ export async function loadProjectTaskRows(
   );
 }
 
-/** One line of the prompt table. */
 function formatRow(row: ProjectTaskRow): string {
   if (row.locked) return `| (a task in a repo you cannot open) | | | | | |`;
   const state = row.waitingForCoordinator
@@ -156,6 +188,7 @@ function formatRow(row: ProjectTaskRow): string {
   const notes = [
     row.openAsk ? `asks: ${row.openAsk}` : "",
     ...row.newReports.map((text) => `report: ${text}`),
+    row.latestReply ? `latest reply: ${row.latestReply}` : "",
   ]
     .filter((text) => text !== "")
     .join(" / ")
@@ -166,7 +199,8 @@ function formatRow(row: ProjectTaskRow): string {
 
 /**
  * The coordinator's task table: number, title and id, state, phase, repo, PR
- * state, and open asks or new reports. At most
+ * state, and open asks or new reports; an open task with neither shows its
+ * latest real assistant reply. At most
  * `PROJECT_TASK_TABLE_PROMPT_LIMIT` rows; tasks still open come first when
  * the table is cut. Empty when the project has no tasks.
  */

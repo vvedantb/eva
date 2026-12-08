@@ -11,8 +11,8 @@ import { RepoLabelDialog } from "@/lib/components/RepoLabelDialog";
 import { useRepoLogoUpload } from "@/lib/hooks/useRepoLogoUpload";
 import { appLeafName, repoDisplayLabel } from "@/lib/utils/repoGrouping";
 import { catchMutationError } from "@/lib/utils/mutationToast";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Card,
   CardContent,
   ContextMenu,
@@ -88,8 +88,6 @@ export function RepoCard({
               className="block rounded-surface focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/35"
             >
               <Card className="motion-emphasized ui-surface-interactive cursor-pointer">
-                {/* `max-sm:pr-10` reserves the lane the touch kebab sits in, so
-                    the label and the disconnected pill never run under it. */}
                 <CardContent className="flex items-center gap-3 p-4 max-sm:pr-10">
                   <RepoLogo
                     logoUrl={repo.logoUrl}
@@ -109,9 +107,6 @@ export function RepoCard({
                     <p className="truncate text-sm font-medium text-foreground">
                       {repoDisplayLabel(repo)}
                     </p>
-                    <p className="mt-0.5 max-sm:truncate text-xs text-muted-foreground">
-                      {repo.owner}/{repo.name}
-                    </p>
                   </div>
                   {repo.connected === false && (
                     <div className="flex max-sm:shrink-0 items-center gap-1 rounded-md bg-destructive/10 px-1.5 py-0.5 text-destructive">
@@ -122,9 +117,6 @@ export function RepoCard({
                 </CardContent>
               </Card>
             </Link>
-            {/* Touch has no right-click, so below `sm` the same items get a
-                visible kebab. It is a sibling of the <Link> rather than a child
-                (a button may not nest in an anchor) and sits above it at z-2. */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button

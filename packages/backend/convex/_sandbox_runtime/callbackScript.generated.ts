@@ -97,14 +97,11 @@ var CLAUDE_PRICING_PER_MILLION = {
   "claude-haiku-4-5": anthropicRow(1, 0.1, 1.25, 5)
 };
 var CODEX_PRICING_PER_MILLION = {
-  // OpenAI API list prices (per 1M tokens).
-  // GPT-6 Astra — third-party report of the OpenAI pricing page, read
   // 2026-09-11; verify against https://developers.openai.com/api/docs/pricing.
   "gpt-6-astra": { input: 10, cached: 1, output: 50 },
   "gpt-5.6-sol": { input: 5, cached: 0.5, output: 30 },
   "gpt-5.6-terra": { input: 2, cached: 0.2, output: 12 },
   "gpt-5.6-luna": { input: 0.2, cached: 0.02, output: 1.2 },
-  // Legacy — kept so in-flight sandboxes still cost-account correctly.
   "gpt-5.5": { input: 5, cached: 0.5, output: 30 },
   "gpt-5.5-pro": { input: 30, cached: 30, output: 180 },
   "gpt-5.4": { input: 1.25, cached: 0.125, output: 10 },
@@ -280,8 +277,6 @@ var AI_FAST_MODE = process.env.AI_FAST_MODE || "";
 var CLAUDE_EFFORT_LEVELS = /* @__PURE__ */ new Set(["low", "medium", "high", "xhigh", "max"]);
 var claudeEffort = PROVIDER === "claude" && CLAUDE_EFFORT_LEVELS.has(REASONING_EFFORT) ? REASONING_EFFORT : "";
 var CODEX_REASONING_EFFORT = {
-  // GPT-5.6 Sol/Terra/Luna: none through \`max\`. GPT-6 Astra accepts
-  // low through \`max\` — the picker never offers "off" for it.
   off: "none",
   low: "low",
   medium: "medium",
@@ -396,16 +391,14 @@ import {
 } from "fs";
 
 // ../shared/src/redactSecrets.ts
+var TOKEN_START = String.raw\`(?:(?<![A-Za-z0-9_])|(?<=%[0-9A-Fa-f]{2}))\`;
 var SECRET_PATTERNS = [
   [/gh[spour]_[A-Za-z0-9_]+/g, "***"],
-  [/\\bgithub_pat_[A-Za-z0-9_]+/g, "***"],
-  [/\\bsk-[A-Za-z0-9_-]{10,}\\b/g, "***"],
-  [/\\bAKIA[0-9A-Z]{16}\\b/g, "***"],
-  // Length floor keeps prose ("the bearer of bad news") intact in chat text.
+  [new RegExp(String.raw\`\${TOKEN_START}github_pat_[A-Za-z0-9_]+\`, "g"), "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}sk-[A-Za-z0-9_-]{10,}\\b\`, "g"), "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}AKIA[0-9A-Z]{16}\\b\`, "g"), "***"],
   [/(?<=\\bBearer\\s+)[A-Za-z0-9._~+/=-]{20,}/gi, "***"],
-  [/\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9._-]+/g, "***"],
-  // URL userinfo: \`https://user:secret@host\` keeps the user, drops the secret.
-  // The secret stops at \`/\`, so \`//localhost:5173/@fs/x\` is not userinfo.
+  [new RegExp(String.raw\`\${TOKEN_START}eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9._-]+\`, "g"), "***"],
   [/\\/\\/([^/\\s:@]+):[^@\\s/]+@/g, "//\$1:***@"]
 ];
 function redactSecrets(text) {
@@ -1436,19 +1429,14 @@ async function callStreamingHeartbeatTouch(entityId) {
 // callback-src/parse/stepBudget.ts
 var STEP_FIELD_CAPS = {
   command: 600,
-  /** One-line bash \`detail\` on the step row (the full text rides \`command\`). */
   commandDetail: 300,
   output: 1200,
   editSide: 1e3,
   editsMax: 4,
   filesMax: 10,
   contentPreview: 1e3,
-  /** Reasoning prose per burst; head-capped so one turn's thinking cannot
-   * dominate the payload. Prose rides \`detail\` (see applyReasoningSnapshot). */
   reasoning: 6e3,
-  /** Reply text the agent writes between tool runs, per run; head-capped. */
   response: 4e3,
-  /** Soft ceiling for the whole steps JSON payload (under Convex 1 MiB). */
   jsonBytes: 600 * 1024
 };
 function headCap(text, max) {
@@ -1883,7 +1871,6 @@ var CURSOR_HEURISTIC_TOOL_STEPS = [
     matches: (tool) => tool.includes("glob") || tool.includes("list"),
     toStep: (f) => searchStep("files", f.query || f.path || void 0)
   },
-  // Before grep/search: every web-search name also contains "search".
   {
     matches: (tool) => tool.includes("websearch") || tool.includes("web_search"),
     toStep: (f) => webStep("search", f.query || void 0)
@@ -1972,9 +1959,6 @@ function toolCallToStep(name, input) {
         status: "active"
       };
     }
-    // Subagent spawn. Named \`Agent\` since claude-code v2.1.63; older CLIs emit
-    // \`Task\`. Match both so subagent runs are always recognised (a bare \`Task\`
-    // previously fell through to the generic "Using Task..." row).
     case "Agent":
     case "Task": {
       const prompt = trimmedString(input.prompt);
@@ -2119,7 +2103,6 @@ var CODEX_ITEM_STEPS = [
   },
   {
     matches: (type) => type.includes("command") || type.includes("shell") || type.includes("bash") || type.includes("exec"),
-    // The row detail is capped like every other provider's bash step.
     toStep: (f) => bashStep(
       f.commandValue,
       "Running command...",
@@ -2904,9 +2887,6 @@ function buildUsageLimitReportArgs(repoId, provider, providerAccountId, snapshot
   return {
     repoId,
     provider,
-    // Stored on the row so the UI can say why a reading has no windows. The
-    // server also reads it for merge-vs-replace, and still accepts the older
-    // \`snapshotComplete\` boolean from callback bundles baked before this.
     completeness: snapshot.completeness,
     ...providerAccountId ? { providerAccountId } : {},
     ...snapshot.subscriptionType === void 0 ? {} : { subscriptionType: snapshot.subscriptionType },
@@ -3647,9 +3627,7 @@ function buildCodexRuntimeConfig(rawValue, encodedValue, fastMode = codexFastMod
   const configuredValue = rawValue || (encodedValue ? decodeBase64(encodedValue) : "");
   const preservedLines = configuredValue ? configuredValue.split(/\\r?\\n/).filter((line) => {
     const trimmed = line.trim().toLowerCase();
-    return !trimmed.startsWith("sandbox_mode") && !trimmed.startsWith("approval_policy") && // Eva owns the Fast toggle; account config must not silently opt in.
-    !trimmed.startsWith("service_tier") && // Drop any configured reasoning effort; the session lever wins when set.
-    !(codexReasoningEffort && trimmed.startsWith("model_reasoning_effort"));
+    return !trimmed.startsWith("sandbox_mode") && !trimmed.startsWith("approval_policy") && !trimmed.startsWith("service_tier") && !(codexReasoningEffort && trimmed.startsWith("model_reasoning_effort"));
   }) : [];
   const normalizedPreservedLines = preservedLines.filter((line) => line.trim());
   const runtimeLines = [
@@ -4799,6 +4777,20 @@ var flushInterval = null;
 var heartbeatInterval = null;
 var activeFlush = null;
 var flushRequested = false;
+var forceRequested = false;
+var lastSentShape = "";
+var TEXT_ONLY_SEND_INTERVAL_MS = 1e3;
+function streamingShape() {
+  const complete = callbackState.accumulatedSteps.filter(
+    (step) => step.status === "complete"
+  ).length;
+  return [
+    callbackState.accumulatedSteps.length,
+    complete,
+    callbackState.transientThinkingStep?.label ?? "",
+    callbackState.pendingQuestionData
+  ].join("|");
+}
 function ownsHeartbeatLease() {
   return canSendTurnHeartbeat(getTurnOwnership());
 }
@@ -4809,6 +4801,7 @@ function buildStreamingPayload() {
 }
 function markHeartbeatSuccess(payload) {
   callbackState.lastSentPayload = payload;
+  lastSentShape = streamingShape();
   callbackState.lastSentContent = callbackState.currentStreamedContent;
   callbackState.lastStreamingSentAt = Date.now();
   if (callbackState.consecutiveHeartbeatFailures > 0) {
@@ -4861,7 +4854,7 @@ async function sendStreamingHeartbeatUpdate(payload) {
     return false;
   }
 }
-async function flushStreamingPass() {
+async function flushStreamingPass(force) {
   if (!ownsHeartbeatLease()) {
     void flushBackgroundShellQueue();
     return;
@@ -4886,7 +4879,9 @@ async function flushStreamingPass() {
   const contentChanged = callbackState.currentStreamedContent !== callbackState.lastSentContent;
   const activityChanged = payload !== callbackState.lastSentPayload;
   if (hasNew || contentChanged || activityChanged) {
-    await sendStreamingHeartbeatUpdate(payload);
+    if (force || streamingShape() !== lastSentShape || Date.now() - callbackState.lastStreamingSentAt >= TEXT_ONLY_SEND_INTERVAL_MS) {
+      await sendStreamingHeartbeatUpdate(payload);
+    }
   } else if (callbackState.inFlightToolUses > 0 && Date.now() - callbackState.lastStreamingSentAt > 15e3) {
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (entityId) {
@@ -4900,15 +4895,18 @@ async function drainRequestedFlushes() {
   callbackState.flushInProgress = true;
   try {
     do {
+      const force = forceRequested;
       flushRequested = false;
-      await flushStreamingPass();
+      forceRequested = false;
+      await flushStreamingPass(force);
     } while (flushRequested);
   } finally {
     callbackState.flushInProgress = false;
   }
 }
-function flushStreaming() {
+function flushStreaming(options = {}) {
   flushRequested = true;
+  if (options.force) forceRequested = true;
   if (activeFlush) return activeFlush;
   const flush = drainRequestedFlushes();
   activeFlush = flush;
@@ -5017,7 +5015,7 @@ async function stopStreamingLoops() {
   callbackState.streamingLoopsStopped = true;
   if (flushInterval) clearInterval(flushInterval);
   if (heartbeatInterval) clearInterval(heartbeatInterval);
-  await flushStreaming();
+  await flushStreaming({ force: true });
 }
 var LEASE_EXIT_GRACE_MS = 500;
 var leaseExitScheduled = false;
@@ -5074,9 +5072,6 @@ var DAEMON_CLAIM_POLL_TIMING = {
   idleExitMs: 45 * 60 * 1e3,
   fencePollIntervalMs: 5e3,
   fastPollIntervalMs: 50,
-  // Mid-turn the claim only drains cancel/stop-task flags (no turn can be
-  // handed over), so 250ms keeps Stop instant while cutting the busiest
-  // phase's claim reads ~5x versus the 50ms handoff cadence.
   busyPollIntervalMs: 250,
   idlePollIntervalMs: 1e3,
   fastPollWindowMs: 3e4
@@ -5383,8 +5378,6 @@ function extractResultEvent(output) {
           outputTokens: found.outputTokens,
           cacheReadInputTokens: found.cacheReadTokens,
           cacheCreationInputTokens: found.cacheWriteTokens,
-          // OpenCode reports the model the server actually served the turn
-          // with; Cursor's runner does not, so fall back to the configured id.
           model: found.model || (PROVIDER === "opencode" ? normalizedOpencodeModel : normalizedCursorModel)
         })
       };
@@ -5527,7 +5520,7 @@ function resolveProviderAttemptOutcome(attempt, resultEvent) {
   return { success: runSucceededWithResult, error: null };
 }
 async function drainStreamingAndCompleteSteps() {
-  await flushStreaming();
+  await flushStreaming({ force: true });
   for (const step of callbackState.accumulatedSteps) step.status = "complete";
 }
 async function reconcileStreamingAndPersist() {
@@ -5608,7 +5601,6 @@ async function attachChatMediaIfAny(uploaded, target2) {
   const mediaArgs = {
     parentId: ENTITY_ID ?? "",
     mediaStorageIds: uploaded.map((item) => item.storageId),
-    // Chat captions each capture with its file name.
     mediaNames: Object.fromEntries(
       uploaded.map((item) => [item.storageId, item.fileName])
     )
@@ -5815,12 +5807,14 @@ function readClaimedAnswer(result) {
   const answer = payload.answer;
   return typeof answer === "string" ? answer : null;
 }
-async function postQuestion(toolUseId, payload) {
-  await callConvexWithRetry("mutation", "pendingQuestions:post", {
+var QUESTION_PINNED_MESSAGE = "Eva pinned this question in the chat. The person's answer arrives later as a new user message. End your turn now with one short line, and keep other work moving: do not ask again and do not wait.";
+async function postQuestionBlocks(toolUseId, payload) {
+  const result = await callConvexWithRetry("mutation", "pendingQuestions:post", {
     entityId: ENTITY_ID ?? "",
     toolUseId,
     payload
   });
+  return unwrapConvexMutationPayload(result)?.blocks !== false;
 }
 async function pollForAnswer(toolUseId, signal) {
   const args = { entityId: ENTITY_ID ?? "", toolUseId };
@@ -5865,7 +5859,9 @@ function buildCanUseTool() {
     log("canUseTool: AskUserQuestion \\u2014 posting question, awaiting user answer");
     try {
       const payload = JSON.stringify(input);
-      await postQuestion(toolUseId, payload);
+      if (!await postQuestionBlocks(toolUseId, payload)) {
+        return { behavior: "deny", message: QUESTION_PINNED_MESSAGE };
+      }
       const outcome = await pollForAnswer(toolUseId, options.signal);
       if (outcome.kind === "cancelled") {
         return { behavior: "deny", message: "The question was cancelled." };
@@ -6093,18 +6089,7 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     DISABLE_TELEMETRY: "1",
     DISABLE_AUTOUPDATER: "1",
     DISABLE_ERROR_REPORTING: "1",
-    // Always defer MCP/tool schemas (agent turns only). "auto" made the CLI
-    // await a count_tokens API call before the first request to test a ~10%
-    // threshold: one more API round trip (≥0.12s measured) before every
-    // daemon's first token. With MCP servers still connecting (see below) that
-    // count saw only built-ins, so the first request also went out without
-    // ToolSearch.
     ENABLE_TOOL_SEARCH: "true",
-    // Do not hold the first turn until every HTTP MCP server (eva, linear,
-    // figma) connects. Measured on a warm daemon: init 1.8–2.9s → ~0.1s and
-    // first token ~3s sooner. The servers still join mid-turn; ToolSearch
-    // reaches them and the CLI tells the model a pending server "is still
-    // connecting" instead of reporting its tools missing.
     CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "0"
   };
   if (CLAIM_MUTATION || ENTITY_ID_FIELD === "chatId") {
@@ -6114,8 +6099,6 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
   const thinkingOption = claudeThinkingDisabled ? {} : { thinking: { type: "adaptive", display: "summarized" } };
   return {
     cwd: WORK_DIR,
-    // Multi-repo sessions only: lets Claude read/edit linked repo clones
-    // under the workspace root without moving cwd off the primary repo.
     ...WORKSPACE_ROOT ? { additionalDirectories: [WORKSPACE_ROOT] } : {},
     model: normalizedClaudeModel,
     pathToClaudeCodeExecutable: claudeExecutablePath(),
@@ -6131,21 +6114,13 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
       append: EVA_SDK_SYSTEM_APPEND
     },
     ...permissionOption,
-    // Emit token-level partial (\`stream_event\`) messages so claudeParseLine can
-    // stream text deltas into the reply live (dedup guards the final message).
     includePartialMessages: true,
-    // Forward each subagent's text too (not only its tool calls), so its child
-    // thread view can show the whole transcript. claudeParseLine keeps it out
-    // of the parent's reply.
     forwardSubagentText: true,
     ...allowedToolsOption,
     env,
     ...sessionMode.mode === "session" && sessionMode.sessionId ? { sessionId: sessionMode.sessionId } : {},
     ...sessionMode.mode === "resume" && sessionMode.sessionId ? { resume: sessionMode.sessionId } : {},
     extraArgs,
-    // A repo with \`.eva/mcp.json\` gets the merged set from Eva; its own
-    // \`.mcp.json\` would then add duplicates, such as a second \`eva\`. Repos
-    // without one keep loading \`.mcp.json\` as before.
     ...hasRepoMcpFile ? { strictMcpConfig: true } : {},
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {},
     ...effortOption,
@@ -6288,29 +6263,56 @@ async function runClaudeSdkAttempt(sessionMode) {
 
 // callback-src/runtime/turnAttachments.ts
 import { writeFileSync as writeFileSync9 } from "fs";
-function attachmentExtensionForMimeType(mimeType) {
-  const type = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
-  switch (type) {
-    case "image/jpeg":
-      return ".jpg";
-    case "image/gif":
-      return ".gif";
-    case "image/webp":
-      return ".webp";
-    case "image/svg+xml":
-      return ".svg";
-    case "image/png":
-      return ".png";
-    case "text/html":
-      return ".html";
-    case "text/markdown":
-      return ".md";
-    case "text/plain":
-      return ".txt";
-    default:
-      return type.startsWith("image/") ? ".png" : ".bin";
-  }
+
+// ../shared/src/attachmentLabels.ts
+function normalizeContentType(contentType) {
+  return (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 }
+var MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+var SANDBOX_EXTENSIONS = {
+  "image/jpeg": ".jpg",
+  "image/gif": ".gif",
+  "image/webp": ".webp",
+  "image/svg+xml": ".svg",
+  "image/png": ".png",
+  "text/html": ".html",
+  "text/markdown": ".md",
+  "text/plain": ".txt",
+  "text/csv": ".csv",
+  "application/json": ".json",
+  "application/pdf": ".pdf",
+  "application/zip": ".zip",
+  "application/x-zip-compressed": ".zip",
+  "application/gzip": ".gz",
+  "application/x-tar": ".tar",
+  "application/msword": ".doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "application/vnd.ms-excel": ".xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+  "application/vnd.ms-powerpoint": ".ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+  "application/rtf": ".rtf"
+};
+function attachmentExtensionForMimeType(mimeType) {
+  const type = normalizeContentType(mimeType);
+  const known = SANDBOX_EXTENSIONS[type];
+  if (known) return known;
+  return type.startsWith("image/") ? ".png" : ".bin";
+}
+function attachmentSandboxPath(index, extension) {
+  return \`/tmp/eva-attachment-\${index}\${extension}\`;
+}
+function buildAttachmentPromptNote(paths2) {
+  if (paths2.length === 0) return "";
+  const list = paths2.map((p) => \`- \${p}\`).join("\\n");
+  return \`
+
+---
+The user attached the following file(s). Read them before responding; convert documents such as .docx or .pdf with a shell tool if your file-reading tool cannot open them:
+\${list}\`;
+}
+
+// callback-src/runtime/turnAttachments.ts
 async function materializeTurnAttachments(turn) {
   if (turn.attachmentUrls.length === 0) return;
   const paths2 = [];
@@ -6323,9 +6325,12 @@ async function materializeTurnAttachments(turn) {
         log(\`daemon: attachment download failed status=\${response.status}\`);
         continue;
       }
-      const path3 = \`/tmp/eva-attachment-\${index}\${attachmentExtensionForMimeType(
-        response.headers.get("content-type") ?? ""
-      )}\`;
+      const path3 = attachmentSandboxPath(
+        index,
+        attachmentExtensionForMimeType(
+          response.headers.get("content-type") ?? ""
+        )
+      );
       writeFileSync9(path3, new Uint8Array(await response.arrayBuffer()));
       paths2.push(path3);
     } catch (error) {
@@ -6335,7 +6340,7 @@ async function materializeTurnAttachments(turn) {
     }
   }
   if (paths2.length === 0) return;
-  turn.prompt += "\\n\\n---\\nThe user attached the following file(s). Read them with your file-reading tool before responding:\\n" + paths2.map((path3) => \`- \${path3}\`).join("\\n");
+  turn.prompt += buildAttachmentPromptNote(paths2);
 }
 
 // callback-src/runtime/steering.ts
@@ -7148,9 +7153,6 @@ async function ensureSyntheticTurn() {
     const result = await callConvexWithRetry(
       "mutation",
       OPEN_SYNTHETIC_TURN_MUTATION ?? "",
-      // This daemon's own model, so the server stamps the synthetic reply's
-      // provider checkpoint from what actually ran the turn — the sticky
-      // composer pick can move to another provider while this turn is open.
       entityMutationArgs({ model: MODEL })
     );
     const messageId = readSyntheticTurnMessageId(result);
@@ -9147,19 +9149,12 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
   const sqlite = await loadCursorSdkSqlite();
   mkdirSync7(CURSOR_SDK_STORE_DIR, { recursive: true });
   const store4 = await sqlite.SqliteLocalAgentStore.open({
-    // Same directory the agent runs in, so stored agents stay keyed to the
-    // workspace they were created against (AGENT_CWD is WORK_DIR unless a
-    // multi-repo session roots the harness at the workspace instead).
     workspaceRef: AGENT_CWD,
     stateRoot: CURSOR_SDK_STORE_DIR
   });
   const options = {
     apiKey: (process.env.CURSOR_API_KEY || "").trim(),
     model: await resolveCursorModelSelection(sdk),
-    // Manual smoke test (tests/linkedReposHarness.manual.md) decides whether
-    // Cursor can edit outside cwd in a multi-repo session; if not, set
-    // EVA_LINKED_REPOS_CWD_ROOT=1 to root cwd at the workspace instead — no
-    // rebuild needed.
     local: { cwd: AGENT_CWD, store: store4 },
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {}
   };
@@ -9359,7 +9354,6 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
       is_error: outcome.isError,
       result: outcome.resultText,
       duration_ms: outcome.durationMs,
-      // Omitted when Cursor reported no cost; the parser then defaults to 0.
       ...outcome.costUsd === void 0 ? {} : { total_cost_usd: outcome.costUsd },
       usage: {
         input_tokens: outcome.usage.inputTokens,
@@ -10083,14 +10077,8 @@ function spawnServer() {
         "--port=" + String(OPENCODE_SERVER_PORT)
       ],
       {
-        // Manual smoke test (tests/linkedReposHarness.manual.md) decides
-        // whether Opencode can edit outside cwd in a multi-repo session; if
-        // not, set EVA_LINKED_REPOS_CWD_ROOT=1 to root cwd at the workspace
-        // instead — no rebuild needed.
         cwd: AGENT_CWD,
         env: { ...process.env },
-        // Detached: the server must outlive this turn's callback process so the
-        // next turn reuses it instead of paying a cold start.
         detached: true,
         stdio: ["ignore", logFd, logFd]
       }
@@ -10340,10 +10328,6 @@ async function runOpencodeSdkAttempt(sessionMode) {
   ]);
   const client = sdk.createOpencodeClient({
     baseUrl,
-    // Manual smoke test (tests/linkedReposHarness.manual.md) decides whether
-    // Opencode can edit outside cwd in a multi-repo session; if not, set
-    // EVA_LINKED_REPOS_CWD_ROOT=1 to root cwd at the workspace instead — no
-    // rebuild needed.
     directory: AGENT_CWD
   });
   const mcpRegistered = ensureEvaMcpServers(client);
@@ -10691,7 +10675,7 @@ try {
   }
   const initialSessionMode = prepareProviderSessionState();
   const firstAttempt = await runProviderAttempt(initialSessionMode);
-  await flushStreaming();
+  await flushStreaming({ force: true });
   let finalCode = firstAttempt.code;
   let finalTimedOutForNoOutput = Boolean(firstAttempt.timedOutForNoOutput);
   let finalTimedOutForMaxRuntime = Boolean(firstAttempt.timedOutForMaxRuntime);

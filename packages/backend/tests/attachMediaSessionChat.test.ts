@@ -4,17 +4,7 @@ import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { modules } from "./_helpers/convexModules";
-
-/**
- * Session turns write their transcript under a `sessionChats` id, and the
- * sandbox callback sends that id to `attachMedia`. The action's validator once
- * accepted only session/project/task ids, so every session screenshot and
- * recording was rejected and never reached the chat message.
- *
- * `attachMedia` is public, so it must also check that the caller can access
- * the message's parent. Without that check, any signed-in user could attach
- * media to another team's chat.
- */
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|attach-media-session-chat";
@@ -31,8 +21,7 @@ async function fixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Screenshots",
@@ -91,7 +80,6 @@ describe("attachMedia", () => {
           model: "claude:sonnet",
           repoId: chat.repoId,
         });
-        // Completion drained the queue while the upload ran.
         await ctx.db.insert("messages", {
           parentId: f.chatId,
           role: "user",

@@ -1,5 +1,3 @@
-"use client";
-
 import { Badge } from "@vvedantb/ui";
 import {
   PROJECT_STAGE_TONE,
@@ -24,17 +22,12 @@ export interface PhaseStyle {
   bg: string;
   cardBg: string;
   bar: string;
-  /** CSS colour of `bar`, for the timeline's Gantt status. */
   barColor: string;
   text: string;
   label: string;
   icon: typeof IconCircle;
 }
 
-/**
- * Each shared tone's classes (`ProjectTone`); the phone maps the same tones in
- * `phaseAppearance.ts`. To Do matches the quick-task To Do column.
- */
 const TONE_STYLE: Record<ProjectTone, Omit<PhaseStyle, "label">> = {
   todo: {
     bg: "bg-secondary",
@@ -107,7 +100,7 @@ export const projectTaskDisplayStatusConfig: Record<
 };
 
 /**
- * A project's derived stage (`projectStatus`): kanban columns, list
+ * A project's stage (`projectStage`): kanban columns, list
  * sections, badges.
  */
 export const projectStageConfig: Record<ProjectStage, PhaseStyle> = {
@@ -116,7 +109,7 @@ export const projectStageConfig: Record<ProjectStage, PhaseStyle> = {
   done: stageStyle("done"),
 };
 
-/** The project's derived stage, in the phase badge's look. */
+/** The project's stage, in the phase badge's look. */
 export function ProjectStageBadge({ stage }: { stage: ProjectStage }) {
   const config = projectStageConfig[stage];
   const Icon = config.icon;

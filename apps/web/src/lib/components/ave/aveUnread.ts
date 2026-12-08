@@ -2,23 +2,10 @@ import { useEffect } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { useDocumentVisible } from "@vvedantb/ui";
+import { aveHasUnread } from "@eva/shared/ave";
 
-/**
- * Ave replied after the user last had the chat on screen (`readAt`). A run in
- * flight is not unread: the launcher face already shows it working.
- */
-export function aveHasUnread(
-  thread: { status: "idle" | "running"; readAt?: number } | null | undefined,
-  messages:
-    | readonly { role: "user" | "assistant"; timestamp: number; finishedAt?: number }[]
-    | undefined,
-): boolean {
-  if (!thread || thread.status !== "idle") return false;
-  const last = messages?.[messages.length - 1];
-  if (last?.role !== "assistant") return false;
-  return (last.finishedAt ?? last.timestamp) > (thread.readAt ?? 0);
-}
+export { aveHasUnread };
+import { useDocumentVisible } from "@vvedantb/ui";
 
 /** Both queries are shared with the launcher face and the chat through the cache. */
 export function useAveUnread(): boolean {
