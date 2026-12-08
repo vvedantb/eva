@@ -41,6 +41,7 @@ import { ActiveFiltersBar, QuickTaskOptionsButton } from "@/quickTasks/QuickTask
 import { QuickTaskBulkBar } from "@/quickTasks/QuickTaskBulk";
 import type { QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { QuickTaskDraftRow, QuickTaskRow } from "@/quickTasks/QuickTaskRow";
+import { statusAppearance } from "@/quickTasks/statusAppearance";
 import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { BoardColumn, BoardScroller } from "@/ui/BoardColumns";
 import { CardGap, FoldFooter } from "@/ui/FoldHeader";
@@ -307,6 +308,7 @@ function QuickTaskList({
               <BoardColumn
                 key={status}
                 label={label}
+                appearance={statusAppearance(status, scheme)}
                 count={quickTaskCountLabel(size)}
                 accessibilityLabel={`${label}, ${quickTaskCountLabel(size)} ${size.count === 1 && !size.capped ? "task" : "tasks"}`}
                 trailing={
