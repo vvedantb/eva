@@ -19,6 +19,7 @@ import { AnimatePresence, m } from "motion/react";
 import { ChatNewDivider } from "@/lib/components/chat/_components/ChatNewDivider";
 import { ChatRecapCard } from "@/lib/components/chat/_components/ChatRecapCard";
 import { ChatNewMessagesPill } from "@/lib/components/chat/_components/ChatNewMessagesPill";
+import { ChatLastTurnClear } from "@/lib/components/chat/_components/ChatLastTurnClear";
 import { ChatBottomPin } from "@/lib/components/chat/_components/ChatBottomPin";
 import {
   ChatEarlierTurnsLoader,
@@ -1011,8 +1012,7 @@ function ChatBodyInner({
                     .slice(windowStart, lastUserMessageIndex)
                     .map((message) => renderMessage(message, true))
                 : null}
-              {/* ChatLastTurn's min-height assumes p-3 padding; the content has pb-12 for the floating chips, so subtract 3rem to keep the total scroll height unchanged. */}
-              <div className="flex min-h-[calc(100cqh-3rem)] flex-col gap-3">
+              <ChatLastTurnClear>
                 <div className={cn("flex flex-col", messageGap)}>
                   {displayMessages
                     .slice(lastUserMessageIndex)
@@ -1020,7 +1020,7 @@ function ChatBodyInner({
                   {recapCard}
                   {typingRow}
                 </div>
-              </div>
+              </ChatLastTurnClear>
             </>
           )}
           {lastUserMessageIndex < 0 ? recapCard : null}
