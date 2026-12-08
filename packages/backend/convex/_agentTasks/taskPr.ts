@@ -2,6 +2,9 @@ import { v } from "convex/values";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { taskBranchName } from "../_git/branchNames";
+import { normalizeAIModel } from "../validators";
+import { ensureOwnerChat } from "../_sessions/ownedSession";
+import { queueSystemChatMessage } from "../_sessions/execution";
 import {
   findPullRequestByUrl,
   recordPullRequest,
@@ -38,7 +41,21 @@ export async function recordTaskPullRequest(
   });
 }
 
-/** Links the PR the task chat or the Create PR action opened (`openTaskPr`). */
+/**
+ * The one follow-up turn a project task gets when Eva opens its PR after the
+ * run. The PR does not exist while the task's turn runs, so a "merge after CI"
+ * brief cannot finish in that turn. The task merges only if its brief or the
+ * coordinator said so.
+ */
+function prOpenFollowUp(prUrl: string): string {
+  return `PR ${prUrl} is open. If your brief or the coordinator told you to merge after CI, do it now (ready, watch checks, fix, merge). If not, end the turn.`;
+}
+
+/**
+ * Links the PR the task chat or the Create PR action opened (`openTaskPr`).
+ * For a project task, a PR not tracked before sends the follow-up once: a
+ * tracked PR means Eva already sent it.
+ */
 export const recordManualTaskPr = internalMutation({
   args: {
     taskId: v.id("agentTasks"),
@@ -47,10 +64,26 @@ export const recordManualTaskPr = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const alreadyTracked =
+      (await findPullRequestByUrl(ctx.db, args.prUrl)) !== null;
     await recordTaskPullRequest(ctx, {
       taskId: args.taskId,
       prUrl: args.prUrl,
       state: args.draft ? "draft" : "open",
+    });
+    const task = await ctx.db.get(args.taskId);
+    if (alreadyTracked || task?.projectId === undefined) return null;
+    const context = await ensureOwnerChat(ctx, { kind: "task", task });
+    const repo = await ctx.db.get(context.session.repoId);
+    await queueSystemChatMessage(ctx, {
+      context,
+      userId: task.createdBy,
+      content: prOpenFollowUp(args.prUrl),
+      systemSender: { kind: "agent", name: "Eva" },
+      settings: {
+        model: normalizeAIModel(context.chat.lastModel ?? repo?.defaultModel),
+        providerAccountId: context.chat.providerAccountId,
+      },
     });
     return null;
   },
