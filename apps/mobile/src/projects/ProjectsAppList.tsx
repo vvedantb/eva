@@ -24,6 +24,7 @@ import { AppGroupHeader } from "@/ui/AppGroupHeader";
 import type { App } from "@/ui/AppFilter";
 import { FoldFooter, FoldHeader } from "@/ui/FoldHeader";
 import { displayTitle } from "@/ui/format";
+import { LIST_ROW_CLASS } from "@/ui/listRow";
 import { LIST_WINDOW } from "@/ui/listWindow";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { RowStatus } from "@/ui/RowStatus";
@@ -174,7 +175,7 @@ function ProjectListItem({
       accessibilityLabel={[displayTitle(project.title), project.hasUnread ? "Unread" : undefined].filter(Boolean).join(", ")}
       onPress={() => router.push({ pathname: "/project/[projectId]", params: { projectId: project._id, repo: project.repoId } })}
       onLongPress={onLongPress}
-      className="min-h-11 flex-row items-center gap-2 px-4 active:opacity-70"
+      className={LIST_ROW_CLASS}
     >
       <View className="w-[18px] items-center">{leading}</View>
       <Text numberOfLines={1} className="font-instrument-sans min-w-0 flex-1 text-sm" style={{ color: theme.foreground }}>
