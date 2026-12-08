@@ -1,3 +1,4 @@
+import { reopenProject } from "../_projects/completion";
 import { ConvexError, v, type ObjectType } from "convex/values";
 import { reconcileTaskCloseTimes } from "./closeTimes";
 import type { Id } from "../_generated/dataModel";
@@ -21,7 +22,6 @@ import {
   archiveAgentTask,
   normalizeIdOrThrow,
   onProjectTasksChanged,
-  reopenProject,
 } from "../functions";
 import { allocateNumId } from "../numId";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";

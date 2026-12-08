@@ -1,3 +1,4 @@
+import { reopenProject } from "../_projects/completion";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
@@ -10,7 +11,6 @@ import {
   hasRepoAccess,
   getSessionWithAccess,
   onProjectTasksChanged,
-  reopenProject,
 } from "../functions";
 import { allocateNumId, isEntityArchived, isEntityDeleted } from "../numId";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
