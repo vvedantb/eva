@@ -10,6 +10,7 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { SandboxChatPanel } from "@/lib/components/chat/SandboxChatPanel";
 import { newSessionSettings } from "@/lib/components/chat/sandboxChatBinding";
 import { BackgroundProcessesChip } from "./_components/BackgroundProcessesChip";
+import { SettledPrBar } from "./_components/SettledPrBar";
 import { PublishRecoveryBanner } from "./_components/PublishRecoveryBanner";
 import { ProposedPlanCard } from "./_components/ProposedPlanCard";
 import { SessionChatFrame } from "./_components/SessionChatFrame";
@@ -25,7 +26,6 @@ interface ChatPanelProps {
   isSandboxToggling: boolean;
   isSandboxStopping: boolean;
   onSandboxToggle: (action: "start" | "stop") => void;
-  isArchived: boolean;
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
   onOpenAgentsTab?: () => void;
@@ -46,7 +46,6 @@ export function ChatPanel({
   isSandboxToggling,
   isSandboxStopping,
   onSandboxToggle,
-  isArchived,
   onOpenFile,
   onViewDiff,
   onOpenAgentsTab,
@@ -106,12 +105,11 @@ export function ChatPanel({
       isSandboxStopping={isSandboxStopping}
       sandboxStartupActivity={sandboxStartupActivity}
       onSandboxToggle={onSandboxToggle}
-      isArchived={isArchived}
       onOpenFile={onOpenFile}
       onViewDiff={onViewDiff}
       onOpenAgentsTab={onOpenAgentsTab}
       onForkTranscript={handleForkTranscript}
-      turnCheckpoint={isArchived ? undefined : { sessionId, repoId: repo._id }}
+      turnCheckpoint={{ sessionId, repoId: repo._id }}
       frame={(body, state) => (
         <SessionChatFrame
           session={session}
@@ -120,20 +118,20 @@ export function ChatPanel({
           isSandboxActive={isSandboxActive}
           isSandboxToggling={isSandboxToggling}
           onSandboxToggle={onSandboxToggle}
-          isArchived={isArchived}
         >
           {body}
         </SessionChatFrame>
       )}
-      beforeBanner={(state) =>
-        isArchived ? null : (
+      beforeBanner={(state) => (
+        <>
+          <SettledPrBar session={session} />
           <PublishRecoveryBanner
             sessionId={sessionId}
             messages={state.messages ?? []}
             isSandboxActive={isSandboxActive}
           />
-        )
-      }
+        </>
+      )}
       statusChips={
         hideBackgroundChips ? null : (
           <BackgroundProcessesChip
@@ -145,7 +143,7 @@ export function ChatPanel({
       afterMessage={(messageId, state) => {
         const plan = proposedPlanForMessage(capturedPlans, messageId);
         if (!plan) return null;
-        const canImplement = !isArchived && plan.implementedAt === undefined;
+        const canImplement = plan.implementedAt === undefined;
         return (
           <ProposedPlanCard
             planMarkdown={plan.planMarkdown}
@@ -160,12 +158,11 @@ export function ChatPanel({
                 ? () => void implementInNewSession(plan.planMarkdown, plan)
                 : undefined
             }
-            onSave={isArchived ? undefined : savePlan}
-            onSaveAsDocument={isArchived ? undefined : saveAsDocument}
+            onSave={savePlan}
+            onSaveAsDocument={saveAsDocument}
             saveAsDocumentLabel={saveAsDocumentLabel}
             isSaving={isSaving}
             isSavingDoc={isSavingDoc}
-            isArchived={isArchived}
           />
         );
       }}

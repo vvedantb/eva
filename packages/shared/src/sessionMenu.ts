@@ -16,18 +16,18 @@ export type SessionMenuAction =
   | "sendForReview"
   | "addToProject"
   | "groupIntoProject"
-  | "unarchive"
-  | "archive";
+  | "reopen"
+  | "markDone";
 
 /**
  * The actions in the web order and groups: the menu draws a divider between
  * two groups, as the web `ContextMenuSeparator`s do (the main block, then the
  * git group: Commit & push, the web header button, while there is work to
  * push, Open PR and Send for Review; then Add to project and Group into
- * project on a live session, then Unarchive or Archive on its own). An archived
- * session drops Rename, Regenerate title and Send for Review and has Unarchive
- * in place of Archive; `hideGit` (Simple view's PR and git part) drops the branch and PR items, as the web
- * does. Fork follows Regenerate title on a live session. The PR submenus are web-only.
+ * project on a live session, then Mark as Done or Reopen on its own). A done
+ * session drops the project moves and has Reopen in place of Mark as Done;
+ * `hideGit` (Simple view's PR and git part) drops the branch and PR items, as
+ * the web does. The PR submenus are web-only.
  */
 export function sessionMenuActions(session: {
   archived: boolean;
@@ -38,14 +38,13 @@ export function sessionMenuActions(session: {
   hasUnpushedWork?: boolean;
 }): SessionMenuAction[][] {
   const showGit = !session.hideGit;
-  const main: SessionMenuAction[] = session.archived ? [] : ["rename", "regenerateTitle", "fork"];
-  main.push("copyTitle", "copyLink");
+  const main: SessionMenuAction[] = ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink"];
   if (showGit && session.branchName) main.push("copyBranchName");
   const pr: SessionMenuAction[] = [];
-  if (!session.archived && session.hasUnpushedWork) pr.push("commitPush");
+  if (session.hasUnpushedWork) pr.push("commitPush");
   if (showGit && session.prUrl) pr.push("openPr");
-  if (showGit && !session.archived && canSendSessionForReview(session)) pr.push("sendForReview");
-  const lastAction = session.archived ? "unarchive" : "archive";
+  if (showGit && canSendSessionForReview(session)) pr.push("sendForReview");
+  const lastAction = session.archived ? "reopen" : "markDone";
   const move: SessionMenuAction[] = session.archived ? [] : ["addToProject", "groupIntoProject"];
   const groups: SessionMenuAction[][] = [main, pr, move, [lastAction]];
   return groups.filter((group) => group.length > 0);

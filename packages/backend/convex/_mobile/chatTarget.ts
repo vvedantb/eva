@@ -141,7 +141,7 @@ export async function resolveMobileChat(
         repoId: repo._id,
         parentId: chat._id,
         target: chat._id,
-        canReply: !isSessionArchived(session) && session.deletedAt === undefined,
+        canReply: session.deletedAt === undefined,
         model: chat.lastModel,
         providerAccountId: chat.providerAccountId,
         traits: storedComposerTraits(chat),

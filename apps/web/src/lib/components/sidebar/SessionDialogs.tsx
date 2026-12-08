@@ -10,18 +10,19 @@ import {
   DialogTitle,
   Input,
 } from "@vvedantb/ui";
+import { DONE_LABELS } from "@eva/shared";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 import {
-  useArchiveSession,
-  type ArchiveSessionTarget,
-} from "@/lib/components/sidebar/useArchiveSession";
+  useMarkSessionDone,
+  type MarkDoneTarget,
+} from "@/lib/components/sidebar/useMarkSessionDone";
 
 export interface SessionRenameTarget {
   session: { _id: Id<"sessions"> };
 }
 
-export interface SessionArchiveTarget extends ArchiveSessionTarget {
-  session: ArchiveSessionTarget["session"] & { title: string };
+export interface SessionMarkDoneTarget extends MarkDoneTarget {
+  session: MarkDoneTarget["session"] & { title: string };
 }
 
 interface SessionDialogsProps {
@@ -30,13 +31,13 @@ interface SessionDialogsProps {
   renameValue: string;
   onRenameValueChange: (value: string) => void;
   onCloseRename: () => void;
-  archiveTarget: SessionArchiveTarget | null;
-  onCloseArchive: () => void;
-  onArchived?: () => void;
+  markDoneTarget: SessionMarkDoneTarget | null;
+  onCloseMarkDone: () => void;
+  onMarkedDone?: () => void;
 }
 
 /**
- * Rename and archive confirm dialogs shared by every session menu: the
+ * Rename and Mark as Done confirm dialogs shared by every session menu: the
  * sessions sidebar, the Chrome session tab strip and the chat header.
  */
 export function SessionDialogs({
@@ -45,12 +46,12 @@ export function SessionDialogs({
   renameValue,
   onRenameValueChange,
   onCloseRename,
-  archiveTarget,
-  onCloseArchive,
-  onArchived,
+  markDoneTarget,
+  onCloseMarkDone,
+  onMarkedDone,
 }: SessionDialogsProps) {
   const [isRenaming, setIsRenaming] = useState(false);
-  const { archive, isArchiving } = useArchiveSession();
+  const { markDone, isMarkingDone } = useMarkSessionDone();
   const updateSession = useMutation(api.sessions.update);
 
   const saveRename = () => {
@@ -115,43 +116,41 @@ export function SessionDialogs({
       </Dialog>
 
       <Dialog
-        open={archiveTarget !== null}
+        open={markDoneTarget !== null}
         onOpenChange={(open) => {
-          if (!open) onCloseArchive();
+          if (!open) onCloseMarkDone();
         }}
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Archive Session</DialogTitle>
+            <DialogTitle>{DONE_LABELS.markDone}</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            This will stop the sandbox and remove{" "}
+            This stops the sandbox for{" "}
             <span className="font-medium text-foreground">
-              {archiveTarget?.session.title}
-            </span>{" "}
-            from the active list. An open or draft PR will be closed, and
-            reopened if you unarchive.
+              {markDoneTarget?.session.title}
+            </span>
+            . Open pull requests stay open. A new message reopens it.
           </p>
           <DialogFooter>
             <Button
               variant="ghost"
-              onClick={onCloseArchive}
-              disabled={isArchiving}
+              onClick={onCloseMarkDone}
+              disabled={isMarkingDone}
             >
               Cancel
             </Button>
             <Button
-              variant="destructive"
-              disabled={isArchiving}
+              disabled={isMarkingDone}
               onClick={() => {
-                if (!archiveTarget) return;
-                void archive(archiveTarget, pathname, () => {
-                  onCloseArchive();
-                  if (onArchived) onArchived();
+                if (!markDoneTarget) return;
+                void markDone(markDoneTarget, pathname, () => {
+                  onCloseMarkDone();
+                  if (onMarkedDone) onMarkedDone();
                 });
               }}
             >
-              {isArchiving ? "Archiving…" : "Archive"}
+              {isMarkingDone ? "Marking as Done…" : DONE_LABELS.markDone}
             </Button>
           </DialogFooter>
         </DialogContent>

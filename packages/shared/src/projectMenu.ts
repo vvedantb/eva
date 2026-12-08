@@ -1,4 +1,5 @@
 import { archiveCopy } from "./archive";
+import { DONE_LABELS } from "./sessionDone";
 
 /**
  * The project row menu, as data, for both apps: the web project menu
@@ -22,8 +23,8 @@ export const PROJECT_MENU_LABELS: Record<ProjectMenuAction | ProjectCopyAction, 
   rename: "Rename",
   regenerateTitle: "Regenerate title",
   projectLead: "Project Lead",
-  markDone: "Mark as Done",
-  reopen: "Reopen",
+  markDone: DONE_LABELS.markDone,
+  reopen: DONE_LABELS.reopen,
   copy: "Copy",
   copyTitle: "Title",
   copyLink: "Link",

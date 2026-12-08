@@ -3,7 +3,6 @@ import { useState, type ReactNode } from "react";
 import { toast, useRequestConfirm } from "@vvedantb/ui";
 import { ChatPageWrapper } from "@/lib/components/ChatPageWrapper";
 import type { SandboxChatState } from "@/lib/components/chat/SandboxChatPanel";
-import { getSessionReadOnlyMessage } from "../_utils/sessionReadOnly";
 import { useSessionChatHeader } from "./SessionChatHeader";
 import {
   SessionReviewModal,
@@ -12,9 +11,8 @@ import {
 
 /**
  * The session page around its chat (`SandboxChatPanel` `frame`): header
- * (switcher, commit & push, wake / sleep, menu) and the read-only
- * banner. A component, not a helper, because its header hook reads
- * the session's start error.
+ * (switcher, commit & push, wake / sleep, menu). A component, not a
+ * helper, because its header hook reads the session's start error.
  */
 export function SessionChatFrame({
   session,
@@ -23,7 +21,6 @@ export function SessionChatFrame({
   isSandboxActive,
   isSandboxToggling,
   onSandboxToggle,
-  isArchived,
   children,
 }: {
   session: Doc<"sessions">;
@@ -32,7 +29,6 @@ export function SessionChatFrame({
   isSandboxActive: boolean;
   isSandboxToggling: boolean;
   onSandboxToggle: (action: "start" | "stop") => void;
-  isArchived: boolean;
   children: ReactNode;
 }) {
   const sessionId = session._id;
@@ -63,10 +59,6 @@ export function SessionChatFrame({
   return (
     <ChatPageWrapper
       title={session.title}
-      readOnlyMessage={getSessionReadOnlyMessage({
-        isArchived,
-        prState: session.prState,
-      })}
       headerLeft={headerLeft}
       headerRight={headerRight}
     >

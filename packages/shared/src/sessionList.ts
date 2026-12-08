@@ -175,7 +175,6 @@ export const SESSION_LIST_STATUSES = [
   "working",
   "in_review",
   "idle",
-  "finished",
 ] as const;
 export type SessionListStatus = (typeof SESSION_LIST_STATUSES)[number];
 
@@ -184,13 +183,12 @@ export const SESSION_LIST_STATUS_LABELS: Record<SessionListStatus, string> = {
   working: "Working",
   in_review: "In review",
   idle: "Idle",
-  finished: "Finished",
 };
 
 /**
  * Needs you while Eva waits for an answer, Working while a turn runs, In
- * review while its PR is open, Finished once the PR is merged or closed,
- * else Idle (no PR, or a draft one).
+ * review while its PR is open, else Idle (no PR, a draft one, or one merged
+ * or closed: the session stays live until someone marks it done).
  */
 export function sessionListStatus(session: {
   isAwaitingAnswer?: boolean;
@@ -200,8 +198,5 @@ export function sessionListStatus(session: {
   if (session.isAwaitingAnswer === true) return "needs_you";
   if (session.isExecuting === true) return "working";
   if (session.prState === "open") return "in_review";
-  if (session.prState === "merged" || session.prState === "closed") {
-    return "finished";
-  }
   return "idle";
 }

@@ -293,3 +293,19 @@ export const splitSimpleViewFlag = dataMigrations.define({
     };
   },
 });
+
+/**
+ * Clears the retired `disableAutoArchive` flag: sessions no longer archive on
+ * their own, so the flag does nothing. A user without the key is skipped.
+ *
+ *   npx convex run dataMigrations:run '{fn: "dataMigrations:dropDisableAutoArchive"}' --prod
+ */
+export const dropDisableAutoArchive = dataMigrations.define({
+  table: "users",
+  migrateOne: async (_ctx, user) => {
+    const flags = user.experimentalFlags;
+    if (flags?.disableAutoArchive === undefined) return;
+    const { disableAutoArchive: _removed, ...rest } = flags;
+    return { experimentalFlags: rest };
+  },
+});

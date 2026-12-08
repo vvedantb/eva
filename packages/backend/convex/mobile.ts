@@ -16,7 +16,6 @@ import { prStateValidator, sessionStatusValidator } from "./validators";
  * `src/update/UpdateDialog.tsx`).
  */
 export {
-  archive as archiveSession,
   get as getChat,
   send as sendMessage,
   setModel as setChatModel,

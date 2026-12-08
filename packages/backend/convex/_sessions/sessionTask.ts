@@ -12,13 +12,14 @@ function isFinished(status: TaskStatus): boolean {
 }
 
 /**
- * The status an archived standalone session's task record takes: Done when a
- * PR merged, Cancelled when its PR closed or it had none.
+ * The status a session's task record takes when it is marked done: Done when
+ * its PR merged or is still open, Cancelled when it had no PR or its PR
+ * closed without merging.
  */
-export function archivedSessionTaskStatus(
+export function finishedSessionTaskStatus(
   prState: Doc<"sessions">["prState"],
 ): TaskStatus {
-  return prState === "merged" ? "done" : "cancelled";
+  return prState === undefined || prState === "closed" ? "cancelled" : "done";
 }
 
 function liveSessionTaskStatus(prState: Doc<"sessions">["prState"]): TaskStatus {
@@ -92,7 +93,7 @@ export async function syncSessionTaskTitle(
 
 /**
  * Follows a standalone session's archive onto its task record's status:
- * archived means finished, so Done or Cancelled (`archivedSessionTaskStatus`);
+ * archived means finished, so Done or Cancelled (`finishedSessionTaskStatus`);
  * live means In progress or Code review. A status someone already set to Done
  * or Cancelled stays. The record is never hidden: a task's `archivedAt` means
  * deleted, and a finished session stays on the Board.
@@ -112,7 +113,7 @@ export async function syncSessionTaskArchive(
         : task.status
       : isFinished(task.status)
         ? task.status
-        : archivedSessionTaskStatus(session.prState);
+        : finishedSessionTaskStatus(session.prState);
   if (task.status === status) return;
   await ctx.db.patch(task._id, { status, updatedAt: Date.now() });
   await reconcileTaskCloseTimes(ctx, task._id);

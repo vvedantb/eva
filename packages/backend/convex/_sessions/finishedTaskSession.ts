@@ -3,7 +3,6 @@ import type { MutationCtx } from "../_generated/server";
 import {
   archiveSession,
   isSessionArchived,
-  ownerDisabledAutoArchive,
   unarchiveSession,
 } from "./archive";
 import { sessionOwnerTaskId } from "./owner";
@@ -50,6 +49,5 @@ export async function releaseFinishedTaskSession(
   const session = await ctx.db.get(sessionId);
   if (!session || isSessionArchived(session)) return;
   if (!(await finishedSessionTask(ctx, session))) return;
-  if (await ownerDisabledAutoArchive(ctx.db, session)) return;
   await archiveSession(ctx, session);
 }

@@ -37,7 +37,7 @@ interface GlobalSessionGroupProps {
   onOpenChange: (open: boolean) => void;
   onNavigate?: () => void;
   onRenameRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
-  onArchiveRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
+  onMarkDoneRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
   sessionSortOrder: SessionSortOrder;
   sessionPreviewCount: number;
   listMode: SessionListMode;
@@ -56,7 +56,7 @@ export function GlobalSessionGroup({
   onOpenChange,
   onNavigate,
   onRenameRequest,
-  onArchiveRequest,
+  onMarkDoneRequest,
   sessionSortOrder,
   sessionPreviewCount,
   listMode,
@@ -135,7 +135,7 @@ export function GlobalSessionGroup({
         <div className="px-2.5 py-3 text-center">
           <p className="text-xs font-medium text-foreground">
             {listMode === "archived"
-              ? "No archived sessions"
+              ? "No done sessions"
               : "No sessions yet"}
           </p>
           <p className="mt-0.5 text-2xs text-muted-foreground">
@@ -160,7 +160,7 @@ export function GlobalSessionGroup({
                 onNavigate={onNavigate}
                 onForkNavigate={openFork}
                 onRenameRequest={onRenameRequest}
-                onArchiveRequest={onArchiveRequest}
+                onMarkDoneRequest={onMarkDoneRequest}
               />
             ))}
           </AnimatePresence>

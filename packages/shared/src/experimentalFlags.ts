@@ -169,12 +169,6 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
           "Eva auto-commits and auto-pushes only the chat's own branch at the end of your turns. Side branches the agent creates are left to the agent, or to Commit & push on the branch chip.",
       },
       {
-        key: "disableAutoArchive",
-        title: "Disable auto-archive",
-        description:
-          "Keep sessions you create open when every pull request they hold is merged or closed. You can still archive them yourself.",
-      },
-      {
         key: "openPrsOnGithub",
         title: "Open pull requests on GitHub",
         description:

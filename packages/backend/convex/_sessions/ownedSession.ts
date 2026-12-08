@@ -29,7 +29,6 @@ import { insertSessionRepos } from "./repos";
 import {
   archiveSession,
   isSessionArchived,
-  ownerDisabledAutoArchive,
   unarchiveSession,
 } from "./archive";
 import {
@@ -558,8 +557,7 @@ async function syncOwnedSessionWithTerminal(
 /**
  * Task status change → its session (`syncOwnedSessionWithTerminal`). Done or
  * Cancelled stops the sandbox and starts the 48h delete grace; the task's
- * status and place on the board stay. An owner who turned off automatic
- * archiving keeps the sandbox, as for a session whose PRs all closed.
+ * status and place on the board stay.
  */
 export async function syncOwnedSessionWithTaskStatus(
   ctx: MutationCtx,
@@ -568,13 +566,12 @@ export async function syncOwnedSessionWithTaskStatus(
   next: Doc<"agentTasks">["status"],
 ): Promise<void> {
   const owner: OwnedSessionOwner = { kind: "task", taskId: task._id };
-  const wasTerminal = isTerminalTaskStatus(previous);
-  const isTerminal = isTerminalTaskStatus(next);
-  if (isTerminal && !wasTerminal) {
-    const session = await findOwnedSession(ctx.db, owner);
-    if (session && (await ownerDisabledAutoArchive(ctx.db, session))) return;
-  }
-  await syncOwnedSessionWithTerminal(ctx, owner, wasTerminal, isTerminal);
+  await syncOwnedSessionWithTerminal(
+    ctx,
+    owner,
+    isTerminalTaskStatus(previous),
+    isTerminalTaskStatus(next),
+  );
 }
 
 /**

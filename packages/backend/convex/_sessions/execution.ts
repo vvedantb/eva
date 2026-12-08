@@ -52,6 +52,7 @@ import {
   type OwnerEntity,
 } from "./ownedSession";
 import { sessionAccountHolder } from "../_projects/projectAccount";
+import { reopenDoneSession } from "./archive";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
   notifyChatMentions,
@@ -719,7 +720,10 @@ export async function sendSessionChatMessage(
   },
 ): Promise<Infer<typeof sendOutcomeValidator>> {
   const { chat } = params.context;
-  const session = await reviveCoordinatorSession(ctx, params.context.session);
+  const session = await reopenDoneSession(
+    ctx,
+    await reviveCoordinatorSession(ctx, params.context.session),
+  );
   await touchUserActivity(ctx, sessionActivityRef(session), {
     source: "chat",
     userId: params.userId,

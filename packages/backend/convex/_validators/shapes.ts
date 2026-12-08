@@ -282,7 +282,6 @@ export const experimentalFlagKeyValidator = v.union(
   v.literal("notificationBell"),
   v.literal("disablePageMotion"),
   v.literal("viewVercelDeployment"),
-  v.literal("disableAutoArchive"),
   v.literal("askTeammates"),
   v.literal("claudeStyleActivity"),
   v.literal("openPrsOnGithub"),
@@ -311,6 +310,8 @@ export const sandboxGitSyncValidator = v.object({
  * Stored shape on `users.experimentalFlags` — missing key means off.
  * `simpleView` is retired: `dataMigrations:splitSimpleViewFlag` moves it to
  * the `simpleView*` parts. Drop it once that has run in prod.
+ * `disableAutoArchive` is retired too: `dataMigrations:dropDisableAutoArchive`
+ * clears it. Drop it and that migration once it has run in prod.
  */
 export const experimentalFlagsFields = {
   sessionTabs: v.optional(v.boolean()),
@@ -368,7 +369,6 @@ export const resolvedExperimentalFlagsValidator = v.object({
   notificationBell: v.boolean(),
   disablePageMotion: v.boolean(),
   viewVercelDeployment: v.boolean(),
-  disableAutoArchive: v.boolean(),
   askTeammates: v.boolean(),
   claudeStyleActivity: v.boolean(),
   openPrsOnGithub: v.boolean(),

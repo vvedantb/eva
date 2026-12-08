@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useMutation } from "convex/react";
-import { api, type Doc, type Id } from "@eva/backend";
+import type { Doc, Id } from "@eva/backend";
 import {
   Button,
   DropdownMenu,
@@ -13,7 +12,6 @@ import { IconDots } from "@tabler/icons-react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 import { sessionHrefForRow } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import {
   SessionMenuItems,
@@ -21,10 +19,10 @@ import {
 } from "@/lib/components/sidebar/SessionMenuItems";
 import {
   SessionDialogs,
-  type SessionArchiveTarget,
+  type SessionMarkDoneTarget,
   type SessionRenameTarget,
 } from "@/lib/components/sidebar/SessionDialogs";
-import { useArchiveSession } from "@/lib/components/sidebar/useArchiveSession";
+import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 import { useRecapChat } from "@/lib/components/chat/useRecapChat";
 import { useGroupIntoProjectDialog } from "@/lib/components/sidebar/GroupIntoProjectDialog";
 
@@ -52,15 +50,14 @@ export function SessionHeaderMenu({
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { request: requestConfirm } = useRequestConfirm();
-  const { archive } = useArchiveSession();
-  const unarchiveSession = useMutation(api.sessions.unarchive);
+  const { markDone, reopen } = useMarkSessionDone();
   const isRegeneratingTitle = useIsRegeneratingTitle(session);
   const [renameTarget, setRenameTarget] = useState<SessionRenameTarget | null>(
     null,
   );
   const [renameValue, setRenameValue] = useState("");
-  const [archiveTarget, setArchiveTarget] =
-    useState<SessionArchiveTarget | null>(null);
+  const [markDoneTarget, setMarkDoneTarget] =
+    useState<SessionMarkDoneTarget | null>(null);
   const isArchived = session.archive !== undefined;
   const pathSegment = entityPathSegment(session);
   const groupDialog = useGroupIntoProjectDialog(session);
@@ -80,14 +77,10 @@ export function SessionHeaderMenu({
             href={sessionHrefForRow(repo, session)}
             isRegeneratingTitle={isRegeneratingTitle}
             onRecapRequest={canRecap ? recapChat : undefined}
-            onRenameRequest={
-              isArchived
-                ? undefined
-                : () => {
-                    setRenameTarget({ session });
-                    setRenameValue(session.title);
-                  }
-            }
+            onRenameRequest={() => {
+              setRenameTarget({ session });
+              setRenameValue(session.title);
+            }}
             onForkNavigate={(segment) => {
               void navigate({
                 to: toInternalRepoHref(`${basePath}/sessions/${segment}`),
@@ -95,32 +88,22 @@ export function SessionHeaderMenu({
             }}
             onSendForReview={onOpenReviewModal}
             onGroupIntoProject={isArchived ? undefined : groupDialog.open}
-            onArchiveRequest={
+            onMarkDoneRequest={
               isArchived || pathSegment === null
                 ? undefined
                 : () => {
                     const target = { session, repo, pathSegment };
                     requestConfirm(
-                      () => setArchiveTarget(target),
+                      () => setMarkDoneTarget(target),
                       () => {
-                        void archive(target, pathname);
+                        void markDone(target, pathname);
                       },
                     );
                   }
             }
-            onUnarchive={
+            onReopen={
               isArchived
-                ? async () => {
-                    try {
-                      await unarchiveSession({ id: session._id });
-                      mutationSuccess("Session restored", "session-unarchive");
-                    } catch {
-                      mutationError(
-                        "Couldn't restore session",
-                        "session-unarchive",
-                      );
-                    }
-                  }
+                ? () => reopen(session._id)
                 : undefined
             }
           />
@@ -133,8 +116,8 @@ export function SessionHeaderMenu({
         renameValue={renameValue}
         onRenameValueChange={setRenameValue}
         onCloseRename={() => setRenameTarget(null)}
-        archiveTarget={archiveTarget}
-        onCloseArchive={() => setArchiveTarget(null)}
+        markDoneTarget={markDoneTarget}
+        onCloseMarkDone={() => setMarkDoneTarget(null)}
       />
     </>
   );

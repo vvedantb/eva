@@ -47,7 +47,6 @@ interface SandboxPanelProps {
   owner: SandboxOwner;
   panes: SandboxPanesApi;
   terminalPanel: TerminalPanelApi;
-  isArchived: boolean;
   activeTab: string;
   onTabChange: (tab: string) => void;
   onStartSandbox?: () => void;
@@ -67,7 +66,6 @@ export function SandboxPanel({
   owner,
   panes,
   terminalPanel,
-  isArchived,
   activeTab,
   onTabChange,
   onStartSandbox,
@@ -200,7 +198,7 @@ export function SandboxPanel({
                 planMarkdown={planContent}
                 implemented={planImplemented}
                 onImplement={
-                  isArchived || planImplemented
+                  planImplemented
                     ? undefined
                     : () => {
                         if (capturedPlan) {
@@ -211,7 +209,7 @@ export function SandboxPanel({
                       }
                 }
                 onImplementInNewSession={
-                  isArchived || planImplemented
+                  planImplemented
                     ? undefined
                     : () =>
                         void implementInNewSession(
@@ -219,12 +217,11 @@ export function SandboxPanel({
                           capturedPlan ?? undefined,
                         )
                 }
-                onSave={isArchived ? undefined : savePlan}
-                onSaveAsDocument={isArchived ? undefined : saveAsDocument}
+                onSave={savePlan}
+                onSaveAsDocument={saveAsDocument}
                 saveAsDocumentLabel={saveAsDocumentLabel}
                 isSaving={isSaving}
                 isSavingDoc={isSavingDoc}
-                isArchived={isArchived}
               />
             </div>
           ) : (
@@ -247,7 +244,6 @@ export function SandboxPanel({
           <DesignVariationsPanel
             previewUrl={previewUrl}
             sandboxRunning={isActive}
-            isArchived={isArchived}
             isExecuting={isDesignExecuting}
             latestVariations={latestVariations}
             isSandboxStarting={isSandboxStarting === true}
@@ -275,7 +271,7 @@ export function SandboxPanel({
           agents={{
             entity: binding.entity,
             list: agents,
-            isReadOnly: isArchived,
+            isReadOnly: false,
           }}
         />
         <ReviewChatTargetProvider value={rail.reviewTarget}>

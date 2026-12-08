@@ -60,8 +60,8 @@ interface SidebarSessionRowProps<T extends SessionItem> {
   repo: RepoPathParts;
   onNavigate?: () => void;
   onRename?: (session: T, newTitle: string) => Promise<void>;
-  onArchiveRequest?: (session: T) => void;
-  onUnarchive?: (session: T) => Promise<void>;
+  onMarkDoneRequest?: (session: T) => void;
+  onReopen?: (session: T) => Promise<void>;
   onForkNavigate?: (pathSegment: string) => void;
   onRenameRequest?: (session: T) => void;
   app?: RepoWithLogo;
@@ -77,14 +77,14 @@ export function SidebarSessionRow<T extends SessionItem>({
   repo,
   onNavigate,
   onRename,
-  onArchiveRequest,
-  onUnarchive,
+  onMarkDoneRequest,
+  onReopen,
   onForkNavigate,
   onRenameRequest,
   app,
 }: SidebarSessionRowProps<T>) {
   const href = sessionHrefForRow(repo, session);
-  const isArchivedList = onUnarchive !== undefined;
+  const isArchivedList = onReopen !== undefined;
   const isRegeneratingTitle = useIsRegeneratingTitle(session);
   const canSendForReview = !isArchivedList && canSendSessionForReview(session);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
@@ -159,14 +159,14 @@ export function SidebarSessionRow<T extends SessionItem>({
                     )
                 : undefined
             }
-            onUnarchive={
-              isArchivedList && onUnarchive
-                ? () => onUnarchive(session)
+            onReopen={
+              isArchivedList && onReopen
+                ? () => onReopen(session)
                 : undefined
             }
-            onArchiveRequest={
-              !isArchivedList && onArchiveRequest
-                ? () => onArchiveRequest(session)
+            onMarkDoneRequest={
+              !isArchivedList && onMarkDoneRequest
+                ? () => onMarkDoneRequest(session)
                 : undefined
             }
             onGroupIntoProject={isArchivedList ? undefined : groupDialog.open}

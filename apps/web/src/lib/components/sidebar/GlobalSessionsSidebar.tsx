@@ -1,12 +1,11 @@
 import { useQueries, useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { perRepoQueryCache, sessionListEntries, sessionListStatus } from "@eva/shared";
+import { perRepoQueryCache, sessionListEntries } from "@eva/shared";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
 import { GlobalSessionGroup } from "@/lib/components/sidebar/_components/GlobalSessionGroup";
 import { GlobalSessionStatusGroups } from "@/lib/components/sidebar/_components/GlobalSessionStatusGroups";
-import { FinishedSessionsGroup } from "@/lib/components/sidebar/_components/FinishedSessionsGroup";
 import { RailViewTabs } from "@/lib/components/sidebar/_components/RailViewTabs";
 import {
   filterSessionsStartedBy,
@@ -15,10 +14,10 @@ import {
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
 import { entityPathSegment } from "@/lib/numId";
-import { useArchiveSession } from "@/lib/components/sidebar/useArchiveSession";
+import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 import {
   SessionDialogs,
-  type SessionArchiveTarget,
+  type SessionMarkDoneTarget,
   type SessionRenameTarget,
 } from "@/lib/components/sidebar/SessionDialogs";
 
@@ -44,8 +43,8 @@ function listedSessions(
 /**
  * Cross-repo Sessions list for the rail entry point: started work, every
  * accessible app as a collapsible group (or one group per status, from the
- * options menu), then the folded, paged Finished group. To do lives on the
- * Board only.
+ * options menu). Done sessions leave the list; To do lives on the Board
+ * only.
  */
 export function GlobalSessionsSidebar({
   pathname,
@@ -53,7 +52,7 @@ export function GlobalSessionsSidebar({
 }: GlobalSessionsSidebarProps) {
   const { settings } = useSessionsSidebarSettings();
   const { request: requestConfirm } = useRequestConfirm();
-  const { archive } = useArchiveSession();
+  const { markDone } = useMarkSessionDone();
   const repos = useQuery(api.githubRepos.list, {});
   const { isGroupOpen, setGroupOpen } = useSidebarAppGroupOpen(pathname, {
     storageKey: SESSIONS_APP_GROUPS_OPEN_KEY,
@@ -63,8 +62,8 @@ export function GlobalSessionsSidebar({
   const [sessionToRename, setSessionToRename] =
     useState<SessionRenameTarget | null>(null);
   const [renameValue, setRenameValue] = useState("");
-  const [sessionToArchive, setSessionToArchive] =
-    useState<SessionArchiveTarget | null>(null);
+  const [sessionToMarkDone, setSessionToMarkDone] =
+    useState<SessionMarkDoneTarget | null>(null);
 
   const sessionsByRepoId = useQueries(
     sessionListQueries(
@@ -91,32 +90,19 @@ export function GlobalSessionsSidebar({
           })),
           settings.appSortOrder,
         );
-  const statusEntries = (orderedEntries ?? []).map((entry) => ({
-    repo: entry.repo,
-    sessions: (entry.sessions ?? []).filter(
-      (session) => sessionListStatus(session) !== "finished",
-    ),
-  }));
-  const liveFinishedRows = (orderedEntries ?? []).flatMap((entry) =>
-    (entry.sessions ?? []).flatMap((session) =>
-      sessionListStatus(session) === "finished"
-        ? [{ session, repo: entry.repo }]
-        : [],
-    ),
-  );
   const onRenameRequest = (session: SessionListItem) => {
     setSessionToRename({ session });
     setRenameValue(session.title);
   };
-  const onArchiveRequest = (session: SessionListItem, groupRepo: RepoRow) => {
+  const onMarkDoneRequest = (session: SessionListItem, groupRepo: RepoRow) => {
     const pathSegment = entityPathSegment(session);
     if (!pathSegment) return;
     const target = { session, repo: groupRepo, pathSegment };
     requestConfirm(
-      () => setSessionToArchive(target),
+      () => setSessionToMarkDone(target),
       () => {
-        void archive(target, pathname, () => {
-          setSessionToArchive(null);
+        void markDone(target, pathname, () => {
+          setSessionToMarkDone(null);
           if (onNavigate) onNavigate();
         });
       },
@@ -146,13 +132,16 @@ export function GlobalSessionsSidebar({
           <div className="space-y-2">
             {settings.grouping === "status" ? (
               <GlobalSessionStatusGroups
-                entries={statusEntries}
+                entries={orderedEntries.map((entry) => ({
+                  repo: entry.repo,
+                  sessions: entry.sessions ?? [],
+                }))}
                 pathname={pathname}
                 onNavigate={onNavigate}
                 sessionSortOrder={settings.sessionSortOrder}
                 sessionPreviewCount={settings.sessionPreviewCount}
                 onRenameRequest={onRenameRequest}
-                onArchiveRequest={onArchiveRequest}
+                onMarkDoneRequest={onMarkDoneRequest}
               />
             ) : (
               orderedEntries.map((entry) => (
@@ -170,19 +159,10 @@ export function GlobalSessionsSidebar({
                   sessionPreviewCount={settings.sessionPreviewCount}
                   listMode="active"
                   onRenameRequest={onRenameRequest}
-                  onArchiveRequest={onArchiveRequest}
+                  onMarkDoneRequest={onMarkDoneRequest}
                 />
               ))
             )}
-            <FinishedSessionsGroup
-              repos={orderedEntries.map((entry) => entry.repo)}
-              onlyMine={!settings.showAll}
-              liveRows={settings.grouping === "status" ? liveFinishedRows : []}
-              pathname={pathname}
-              onNavigate={onNavigate}
-              onRenameRequest={onRenameRequest}
-              onArchiveRequest={onArchiveRequest}
-            />
           </div>
         )}
       </div>
@@ -193,9 +173,9 @@ export function GlobalSessionsSidebar({
         renameValue={renameValue}
         onRenameValueChange={setRenameValue}
         onCloseRename={() => setSessionToRename(null)}
-        archiveTarget={sessionToArchive}
-        onCloseArchive={() => setSessionToArchive(null)}
-        onArchived={onNavigate}
+        markDoneTarget={sessionToMarkDone}
+        onCloseMarkDone={() => setSessionToMarkDone(null)}
+        onMarkedDone={onNavigate}
       />
     </>
   );

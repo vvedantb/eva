@@ -1,7 +1,11 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { Id } from "@eva/backend";
 import { api } from "@eva/backend";
-import { isTitleRegenerating, sessionForkBlockedReason } from "@eva/shared";
+import {
+  DONE_LABELS,
+  isTitleRegenerating,
+  sessionForkBlockedReason,
+} from "@eva/shared";
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -19,8 +23,8 @@ import {
   convexErrorMessage,
 } from "@vvedantb/ui";
 import {
-  IconArchive,
-  IconArchiveOff,
+  IconArrowBackUp,
+  IconCheck,
   IconClipboard,
   IconCopy,
   IconExternalLink,
@@ -74,8 +78,8 @@ interface SessionMenuItemsProps {
   onRenameRequest?: () => void;
   onForkNavigate?: (pathSegment: string) => void;
   onSendForReview?: () => void;
-  onArchiveRequest?: () => void;
-  onUnarchive?: () => Promise<void>;
+  onMarkDoneRequest?: () => void;
+  onReopen?: () => Promise<void>;
   onRecapRequest?: () => void;
   onGroupIntoProject?: () => void;
 }
@@ -95,8 +99,8 @@ export function SessionMenuItems({
   onRenameRequest,
   onForkNavigate,
   onSendForReview,
-  onArchiveRequest,
-  onUnarchive,
+  onMarkDoneRequest,
+  onReopen,
   onRecapRequest,
   onGroupIntoProject,
 }: SessionMenuItemsProps) {
@@ -273,29 +277,28 @@ export function SessionMenuItems({
           </Item>
         </>
       ) : null}
-      {onUnarchive ? (
+      {onReopen ? (
         <>
           <Separator />
           <Item
             onSelect={() => {
-              void onUnarchive();
+              void onReopen();
             }}
           >
-            <IconArchiveOff size={iconSize} />
-            Unarchive
+            <IconArrowBackUp size={iconSize} />
+            {DONE_LABELS.reopen}
           </Item>
         </>
       ) : null}
-      {onArchiveRequest ? (
+      {onMarkDoneRequest ? (
         <>
           <Separator />
           <Item
-            className="text-warning"
-            onSelect={onArchiveRequest}
-            title={skipConfirmTitle("Archive")}
+            onSelect={onMarkDoneRequest}
+            title={skipConfirmTitle(DONE_LABELS.markDone)}
           >
-            <IconArchive size={iconSize} />
-            Archive
+            <IconCheck size={iconSize} />
+            {DONE_LABELS.markDone}
             <ConfirmSkipHint />
           </Item>
         </>
