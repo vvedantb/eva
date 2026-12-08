@@ -486,7 +486,9 @@ export {
   taskPrUrl,
 } from "./ownedSandboxRules";
 export {
+  agentTranscriptTail,
   collectQuestionSteps,
+  isAgentTranscriptMessage,
   isSandboxLifecycleAlert,
   splitStepsAtQuestions,
   visibleChatMessages,
