@@ -61,6 +61,8 @@ def parse_args() -> argparse.Namespace:
         help="Do not enforce task CPU and memory limits (hosts without cgroup limits). Breaks leaderboard rules.",
     )
     parser.add_argument("--jobs-dir", type=Path, default=HERE / "jobs")
+    parser.add_argument("--trials", type=int, help="Trials per task. Default: 5 with --full, else 3.")
+    parser.add_argument("--tasks", help="Comma list of task names. Default: subset.txt (ignored with --full).")
     args = parser.parse_args()
     unknown = set(args.arms.split(",")) - ARMS.keys()
     if unknown:
@@ -85,7 +87,7 @@ def harbor_command(
         "-a", agent,
         "-m", f"anthropic/{model}",
         "--ak", f"version={cli_version}",
-        "-k", "5" if args.full else "3",
+        "-k", str(args.trials or (5 if args.full else 3)),
         "-n", str(args.n_concurrent),
         "-o", str(args.jobs_dir),
         "--job-name", f"{arm}__{stamp}",
@@ -97,7 +99,7 @@ def harbor_command(
     if args.no_resource_limits:
         command += ["--cpus", "ignore", "--memory", "ignore"]
     if not args.full:
-        for task in subset_tasks():
+        for task in args.tasks.split(",") if args.tasks else subset_tasks():
             command += ["-i", task]
     return command
 

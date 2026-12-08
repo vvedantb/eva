@@ -184,6 +184,18 @@ Eva logs answered questions, and adds each turn's commit range to your change en
 Good: title "Transit billed at Essentials: Sussex + Frimley max $112/month", body "- No traffic-aware routing, so not Pro.\\n- 10,000 free elements a month.\\n- Confirm on the first bill."
 Bad: title "I checked the pricing again and found that I was wrong last time", body of four paragraphs.`;
 
+/** Asks the agent to check every requirement against the real result before it ends a coding turn. */
+export const VERIFY_BEFORE_FINISH_INSTRUCTION = `
+
+## Finishing coding work
+Before you end a turn that changed code, files or system state:
+1. Re-read the request. List every concrete requirement: paths, names, formats, ports, outputs, edge cases.
+2. Check each one against the real result. Run the tests, the program or a command that shows the output. Reading your own code is not a check.
+3. If no test covers a requirement, write a quick check and run it. Remove it afterwards if it should not stay.
+4. If a check fails, fix the cause and check again. Report done only when every check passes; otherwise say what still fails.
+5. Run builds, servers and slow jobs in the background with a timeout and poll their output. Never block on a command that may not finish.
+Skip a check only when the repo's own instructions forbid running it, and say so.`;
+
 /** One linked repo, as the prompt needs to describe it to the agent. */
 export type LinkedRepoPromptRow = {
   owner: string;
