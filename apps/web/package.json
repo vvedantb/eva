@@ -75,7 +75,6 @@
     "dayjs": "^1.11.13",
     "diff": "^9.0.0",
     "embla-carousel-react": "^8.6.0",
-    "facehash": "^0.0.7",
     "frimousse": "^0.3.0",
     "motion": "^12.33.0",
     "nanoid": "^5.1.16",

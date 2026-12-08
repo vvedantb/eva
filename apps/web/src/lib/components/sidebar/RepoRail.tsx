@@ -11,7 +11,6 @@ import { IconSearch } from "@tabler/icons-react";
 import {
   cn,
   AutomationIcon,
-  ClerkSidebarAccountMenu,
   DropdownMenuItem,
   IconEva,
   InboxArrowIcon,
@@ -28,6 +27,7 @@ import {
   Sidebar,
 } from "@vvedantb/ui";
 import { RailAppHotkeys } from "@/lib/components/sidebar/RailAppHotkeys";
+import { RailAccountMenu } from "@/lib/components/sidebar/RailAccountMenu";
 import { RailMentionsHoverCard } from "@/lib/components/sidebar/RailMentionsHoverCard";
 import { RailSettingsMenu } from "@/lib/components/sidebar/RailSettingsMenu";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
@@ -401,7 +401,7 @@ function RepoRailView({
               {simpleNavigation ? null : <ShortcutKbd id="openSearch" />}
             </TooltipContent>
           </Tooltip>
-          <ClerkSidebarAccountMenu
+          <RailAccountMenu
             theme={theme === "system" ? appearance : theme}
             onThemeChange={setTheme}
             signOutDescription="You'll need to sign back in to continue."
@@ -413,7 +413,7 @@ function RepoRailView({
                 Search
               </DropdownMenuItem>
             ) : null}
-          </ClerkSidebarAccountMenu>
+          </RailAccountMenu>
           <RailSettingsMenu
             href={
               simpleNavigation || settingsApp === undefined
