@@ -3,7 +3,6 @@ import {
   cn,
   ChatDayDivider,
   ChatJumpRail,
-  ChatLastTurn,
   Conversation,
   ConversationContent,
   ConversationScrollButton,
@@ -961,7 +960,7 @@ function ChatBodyInner({
         >
           {displayMessages.length === 0 ? (
             transcriptTail ? (
-              <div className="flex min-h-[calc(100cqh-1.5rem)] flex-col justify-end">
+              <div className="flex min-h-[calc(100cqh-3.75rem)] flex-col justify-end">
                 {transcriptTail}
               </div>
             ) : isLoadingMessages ? (
@@ -1012,7 +1011,8 @@ function ChatBodyInner({
                     .slice(windowStart, lastUserMessageIndex)
                     .map((message) => renderMessage(message, true))
                 : null}
-              <ChatLastTurn>
+              {/* ChatLastTurn's min-height assumes p-3 padding; the content has pb-12 for the floating chips, so subtract 3rem to keep the total scroll height unchanged. */}
+              <div className="flex min-h-[calc(100cqh-3rem)] flex-col gap-3">
                 <div className={cn("flex flex-col", messageGap)}>
                   {displayMessages
                     .slice(lastUserMessageIndex)
@@ -1020,7 +1020,7 @@ function ChatBodyInner({
                   {recapCard}
                   {typingRow}
                 </div>
-              </ChatLastTurn>
+              </div>
             </>
           )}
           {lastUserMessageIndex < 0 ? recapCard : null}
