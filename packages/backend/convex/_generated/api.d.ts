@@ -376,7 +376,7 @@ import type * as _sessions_ownedSession from "../_sessions/ownedSession.js";
 import type * as _sessions_owner from "../_sessions/owner.js";
 import type * as _sessions_ownerState from "../_sessions/ownerState.js";
 import type * as _sessions_pendingTurnRecovery from "../_sessions/pendingTurnRecovery.js";
-import type * as _sessions_prArchive from "../_sessions/prArchive.js";
+import type * as _sessions_prSettled from "../_sessions/prSettled.js";
 import type * as _sessions_prompts from "../_sessions/prompts.js";
 import type * as _sessions_proposedPlans from "../_sessions/proposedPlans.js";
 import type * as _sessions_queries from "../_sessions/queries.js";
@@ -997,7 +997,7 @@ declare const fullApi: ApiFromModules<{
   "_sessions/owner": typeof _sessions_owner;
   "_sessions/ownerState": typeof _sessions_ownerState;
   "_sessions/pendingTurnRecovery": typeof _sessions_pendingTurnRecovery;
-  "_sessions/prArchive": typeof _sessions_prArchive;
+  "_sessions/prSettled": typeof _sessions_prSettled;
   "_sessions/prompts": typeof _sessions_prompts;
   "_sessions/proposedPlans": typeof _sessions_proposedPlans;
   "_sessions/queries": typeof _sessions_queries;
