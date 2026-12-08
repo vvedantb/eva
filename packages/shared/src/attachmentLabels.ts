@@ -69,10 +69,6 @@ export function contentTypeForUpload(
   return match?.[0] ?? "application/octet-stream";
 }
 
-/**
- * Sandbox file extension per stored content type. Convex storage keeps only
- * the type, not the name, so this is how the agent sees what a file is.
- */
 const SANDBOX_EXTENSIONS: Readonly<Record<string, string>> = {
   "image/jpeg": ".jpg",
   "image/gif": ".gif",

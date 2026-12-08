@@ -113,13 +113,9 @@ export function useAttachments({
     }
   };
 
-  /**
-   * The one "Attach files" entry. Android's system picker reaches the gallery
-   * too, so it opens at once; iOS's Files picker cannot browse Photos, so iOS
-   * first asks Photos or Files in the native action sheet.
-   */
   const attach = async () => {
-    if (Platform.OS !== "ios") return pickFiles();
+    const filesPickerReachesPhotos = Platform.OS !== "ios";
+    if (filesPickerReachesPhotos) return pickFiles();
     const choice = await new Promise<number>((resolve) =>
       ActionSheetIOS.showActionSheetWithOptions({ options: ["Photos", "Files", "Cancel"], cancelButtonIndex: 2 }, resolve),
     );

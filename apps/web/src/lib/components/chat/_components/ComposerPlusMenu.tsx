@@ -62,7 +62,6 @@ function SubmenuSearch({
   );
 }
 
-/** Opens the OS file picker for any file type, images included. */
 function openFilePicker(onFiles: (files: FileList) => void) {
   const input = document.createElement("input");
   input.type = "file";
