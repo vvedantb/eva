@@ -156,6 +156,8 @@ export {
   findBubbleGroups,
   firstNameByUserId,
   firstNameFromUser,
+  EVA_SENDER_NAME,
+  isEvaMessage,
   isOtherUserChatMessage,
   isSystemSentMessage,
   otherUserIdsInChat,

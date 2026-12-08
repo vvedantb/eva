@@ -1,9 +1,10 @@
-import { VIEW_MESSAGE_LABEL } from "@eva/shared";
+import { EVA_SENDER_NAME, VIEW_MESSAGE_LABEL } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { Markdown } from "@vvedantb/native-ui/markdown";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
+import { EvaMark } from "@/ui/EvaMark";
 import { useScheme } from "@/ui/theme";
 
 /**
@@ -55,6 +56,28 @@ export function SystemMessageLabel({ children, strong = false }: { children: Rea
     >
       {children}
     </Text>
+  );
+}
+
+/** A message Eva wrote, as the web `EvaMessage`: the Eva mark and "Eva" in a row, then plain text. */
+export function EvaMessage({ content }: { content: string }) {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <View className="min-w-0 max-w-full gap-1 self-start">
+      <View className="flex-row items-center gap-2">
+        <EvaMark size={16} />
+        <Text
+          numberOfLines={1}
+          className="font-instrument-sans-medium"
+          style={{ fontSize: 11, lineHeight: 16, letterSpacing: 0.11, fontWeight: "500", color: theme.mutedForeground }}
+        >
+          {EVA_SENDER_NAME}
+        </Text>
+      </View>
+      <View className="min-w-0 pl-6">
+        <Markdown>{content}</Markdown>
+      </View>
+    </View>
   );
 }
 
