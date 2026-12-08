@@ -952,7 +952,7 @@ function ChatBodyInner({
         resize={streamingTargetId ? "smooth" : "instant"}
       >
         <ConversationContent
-          className={cn("p-3 max-w-3xl mx-auto w-full", messageGap)}
+          className={cn("p-3 pb-12 max-w-3xl mx-auto w-full", messageGap)}
           scrollClassName={
             displayMessages.length > 0 && !backlogReady
               ? "[container-type:size] [overflow-anchor:none] [scrollbar-color:transparent_transparent]"
