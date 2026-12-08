@@ -5,6 +5,7 @@ import { api } from "@eva/backend";
 import { systemMessageLabel } from "@eva/shared";
 import {
   coordinatorExchangeTaskLabel,
+  forwardedTaskMedia,
   MESSAGED_LABEL,
   OPEN_TASK_LABEL,
   SYSTEM_LINE_COLLAPSE_LABEL,
@@ -16,6 +17,7 @@ import {
   type CoordinatorExchangeTask,
   type SystemLineGroup,
 } from "@eva/shared/coordinatorExchange";
+import { AgentMedia } from "@/lib/components/AgentMedia";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { ChatBodyMessage } from "./chatBodyUtils";
@@ -175,4 +177,39 @@ export function SystemSentLine({ message }: { message: ChatBodyMessage }) {
       content={message.content}
     />
   );
+}
+
+/**
+ * The screenshots and recordings tasks shared on these rows, each under a
+ * link to its task, in the renderer a task's own reply uses.
+ */
+export function ForwardedTaskMedia({
+  messages,
+}: {
+  messages: ChatBodyMessage[];
+}) {
+  const shared = forwardedTaskMedia(messages);
+  const taskIds = [...new Set(shared.map((row) => row.taskId))];
+  const tasks = useQuery(
+    api.projects.coordinatorExchangeTasks,
+    taskIds.length > 0 ? { taskIds } : "skip",
+  );
+  if (shared.length === 0 || tasks === undefined) return null;
+  const taskById = new Map(tasks.map((task) => [task._id, task]));
+  return shared.map((row) => {
+    const task = taskById.get(row.taskId);
+    return (
+      <div key={row.messageId} className="flex w-full flex-col gap-2 px-1">
+        {task?.path ? (
+          <DynamicLink
+            to={toInternalRepoHref(task.path)}
+            className="w-fit max-w-full truncate text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            {coordinatorExchangeTaskLabel(task)}
+          </DynamicLink>
+        ) : null}
+        <AgentMedia entries={row.media} />
+      </div>
+    );
+  });
 }

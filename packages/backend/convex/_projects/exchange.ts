@@ -34,9 +34,9 @@ export async function coordinatorLinkToTask(
 }
 
 /**
- * Posts a task's report or question in its coordinator's chat as a row of
- * its own, stamped so the chat shows who sent it. No turn: the coordinator
- * reads it through its wake-up or its next turn's task table.
+ * Posts a task's report, question or captures in its coordinator's chat as a
+ * row of its own, stamped so the chat shows who sent it. No turn: the
+ * coordinator reads it through its wake-up or its next turn's task table.
  */
 export async function postTaskReportInCoordinatorChat(
   ctx: MutationCtx,
@@ -44,6 +44,7 @@ export async function postTaskReportInCoordinatorChat(
     task: Doc<"agentTasks">;
     projectId: Id<"projects">;
     text: string;
+    media?: Pick<Doc<"messages">, "mediaStorageIds" | "mediaNames">;
   },
 ): Promise<void> {
   const project = await ctx.db.get(params.projectId);
@@ -61,6 +62,7 @@ export async function postTaskReportInCoordinatorChat(
       taskId: params.task._id,
       direction: "to_coordinator",
     },
+    ...params.media,
   });
 }
 
