@@ -10,8 +10,7 @@ import {
 } from "@eva/shared/projectView";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { SurfaceRow } from "@vvedantb/native-ui/primitives";
-import { useLargerText } from "@vvedantb/native-ui/theme";
-import { withAlpha } from "@vvedantb/native-ui/theme";
+import { useLargerText, withAlpha } from "@vvedantb/native-ui/theme";
 import { useRouter } from "expo-router";
 import { FlatList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
