@@ -3,12 +3,10 @@ import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
 /**
- * A task's finished runs as slim `taskRuns` rows: one per closed task-mode
- * turn. The Stats page reads them by repo and time, so it never loads a
- * task's session or its turns (prompts and all) per task.
+ * Records a closed task-mode turn of the task's own session as one slim
+ * `taskRuns` row. The Stats page reads these by repo and time, so it never
+ * loads a task's session or its turns (prompts and all). Idempotent per turn.
  */
-
-/** Records a closed task-mode turn of the task's own session. Idempotent per turn. */
 export async function recordTaskRun(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
@@ -70,7 +68,10 @@ export function readRepoTaskRuns(
   });
 }
 
-/** The task's run count, capped at `cap`: enough to tell none, one or more. */
+/**
+ * The task's run count over all time, capped at `cap`: enough for first try
+ * to tell none, one or more when the Stats window holds only recent runs.
+ */
 export async function countTaskRuns(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,

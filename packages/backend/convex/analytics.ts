@@ -123,10 +123,6 @@ function prTaskId(pr: Doc<"pullRequests">): Id<"agentTasks"> | undefined {
   return pr.owner.kind === "session" ? undefined : pr.owner.taskId;
 }
 
-/**
- * The repo's task PRs opened at or after `since` (all without it): one index
- * range per repo, never one read per task.
- */
 async function readRepoTaskPrs(
   db: DatabaseReader,
   repoId: RepoId,
@@ -267,9 +263,6 @@ export const getImpactStats = authQuery({
       ),
     ]);
 
-    // Runs and PRs come by repo and time from slim rows. First try needs a
-    // done task's run count over all time: with a window, that is one capped
-    // `by_task` read per done task in it.
     const doneTasks = allTasks.filter((task) => task.status === "done");
     const [runs, prs, doneRunCounts] = await Promise.all([
       readEachApp(repoIds, (repoId) =>
@@ -512,7 +505,6 @@ export const getActivityTimeline = authQuery({
         args.startTime;
       return bucketStart;
     };
-    // A task created in the window was also updated in it.
     const [tasks, runs, prs] = await Promise.all([
       readEachApp(repoIds, (repoId) =>
         readTasksUpdatedSince(ctx.db, repoId, args.startTime),
