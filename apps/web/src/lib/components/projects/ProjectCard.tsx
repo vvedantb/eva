@@ -4,6 +4,7 @@ import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import type { Id } from "@eva/backend";
 import type { MouseEvent } from "react";
 import { UserInitials } from "@eva/shared/user-initials";
+import { compactRelativeTime } from "@eva/shared/dates";
 import { IconDots } from "@tabler/icons-react";
 import {
   cn,
@@ -39,8 +40,6 @@ import {
 import { AwaitingAnswerMark } from "@/lib/components/ui/AwaitingAnswerMark";
 import { NeedsYouMark } from "@/lib/components/ui/NeedsYouMark";
 import { EntityNumLabel } from "@/lib/components/ui/EntityNumLabel";
-import { ProjectProgressBar } from "./ProjectProgressBar";
-import { ProjectStageCounts } from "./ProjectStageCounts";
 import { CARD_KEBAB_CLASS } from "@/lib/components/ui/cardKebab";
 
 interface ProjectCardProps {
@@ -81,6 +80,7 @@ export function ProjectCard({
   rawInput,
   branchName,
   numId,
+  createdAt,
   accentColor,
   members,
   projectLead,
@@ -232,9 +232,7 @@ export function ProjectCard({
       </div>
 
       <div className="mt-0.5 pt-0.5">
-        <ProjectProgressBar status={status} className="h-1 bg-secondary/80" />
-        <ProjectStageCounts status={status} className="mt-1.5" />
-        <div className="mt-2 flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <AvatarStack size={18} className="-space-x-0.5">
               {shownAvatarIds.map((id) => (
@@ -247,6 +245,10 @@ export function ProjectCard({
               </span>
             ) : null}
           </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="shrink-0 text-2xs tabular-nums text-muted-foreground/70">
+              {compactRelativeTime(createdAt)}
+            </span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -254,7 +256,6 @@ export function ProjectCard({
                 aria-label="Project actions"
                 onClick={(e) => e.stopPropagation()}
                 className={cn(
-                  "ml-auto max-sm:shrink-0",
                   CARD_KEBAB_CLASS,
                   LIST_ROW_CONTROL_CLASS,
                 )}
@@ -269,6 +270,7 @@ export function ProjectCard({
               <ProjectCardMenuItems variant="dropdown" {...menuProps} />
             </DropdownMenuContent>
           </DropdownMenu>
+          </div>
         </div>
       </div>
 
