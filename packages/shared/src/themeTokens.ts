@@ -103,6 +103,11 @@ export const FONT_FAMILIES: Record<
     variable: "--font-figtree",
     stack: "Figtree, ui-sans-serif, system-ui, sans-serif",
   },
+  "instrument-sans": {
+    label: "Instrument Sans",
+    variable: "--font-instrument-sans",
+    stack: "'Instrument Sans', ui-sans-serif, system-ui, sans-serif",
+  },
 };
 
 /**
