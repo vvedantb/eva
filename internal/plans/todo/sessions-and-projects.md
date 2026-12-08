@@ -168,7 +168,7 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | B4 | Moved to a separate plan with B3. Admin read access to private sessions | Needs B3 | 7 |
 | B5 | Shipped (#1765, #1766): grouping creates a project; agents create one for cross-repo sessions; grouped sessions leave the List | Existing session groups → projects; remove the groups table | 8 |
 | B6 | Jev intent with Undo (A1 said go): sets In review and the reviewer, cancels, reassigns, sends changes back | None itself, but it acts on B2/B3, so it goes after them | 6 |
-| B7 | Sessions list part shipped in #1829: no Active / Archived switch, started work only, a paged Finished group. Tasks in #1834: for tasks and projects archive means delete, for sessions it means finished (decided 7 December 2026), so task Archive became Delete and a finished session's record stays on the Board. Projects in #1835: Archive became Delete, the Finished projects group went, and deleting a session's card deletes the session. Left: reopen a finished session on the first new message. Parked: Done and Cancelled for projects | None: a task's or project's `archivedAt` now means deleted and stays | 2, 3 |
+| B7 | Sessions list part shipped in #1829: no Active / Archived switch, started work only, a paged Finished group. Tasks in #1834: for tasks and projects archive means delete, for sessions it means finished (decided 7 December 2026), so task Archive became Delete and a finished session's record stays on the Board. Projects in #1835: Archive became Delete, the Finished projects group went, and deleting a session's card deletes the session. Reopen on the first new message shipped with B9 (#1837). Parked: Done and Cancelled for projects | None: a task's or project's `archivedAt` now means deleted and stays | 2, 3 |
 | B8 | Sessions sidebar "Group by": App (today) or Status (To do, In progress, In review, Done, Cancelled), in the sidebar options menu, web and phone; then remove the Board's Rows view. Projects got the same option on 7 December 2026 (mock: `projects-group-by-mock.html`) | None; needs B1 (one record) and B2 (the statuses) | 2 |
 
 **Suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses), then B8 (needs B1 and B2). A2 and A3 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
@@ -210,7 +210,7 @@ Agreed 7 December 2026: B1 ships whole, now. Private sessions (B3, B4) move to a
 **Open questions.**
 - How many developer sessions land on the Board on day one, and do the Board's per-column pages stay fast?
 
-### B9 plan: Mark done replaces auto-archive (draft, 7 December 2026)
+### B9 plan: Mark done replaces auto-archive (shipped in #1837, 8 December 2026)
 
 Agreed 7 December 2026: a developer session finishes only when someone marks it done. No auto-archive, no "Disable auto-archive" flag, no Finished group.
 
@@ -228,8 +228,7 @@ Agreed 7 December 2026: a developer session finishes only when someone marks it 
 4. Chat: the Mark done bar; `getSessionReadOnlyMessage` stops blocking done sessions, and the first message unarchives (as `holdFinishedTaskSession` does for tasks, but it stays live).
 5. Migration: unset `disableAutoArchive` on every user. Archived sessions are already done; the 8 live merged sessions in prod stay live.
 
-**Open questions.**
-- Does a "PR merged" notification stay (without "archived"), or does the chat bar replace it?
+**Shipped in #1837.** The merge notification stays, without "archived": it asks the owner to mark the session done (agreed 7 December 2026). The label is "Mark as Done", as on projects. `sessions.unarchive` became `sessions.reopen`. Migration after the backend deploy: `dataMigrations:dropDisableAutoArchive`.
 
 ## Part 3. Multi-repo, the rest
 
