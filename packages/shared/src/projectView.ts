@@ -24,6 +24,16 @@ import {
   type ProjectTaskStage,
 } from "./projectStatus";
 
+/**
+ * The fixed tabs that lead a project page, in this order: the project
+ * overview, then the coordinator. The web chat tab row and the phone
+ * segments both start with them.
+ */
+export const PROJECT_FIXED_TAB_LABEL = {
+  overview: "Project",
+  eva: "Eva",
+} as const;
+
 /** Project stages in workflow order: kanban columns and list sections. */
 export const PROJECT_STAGES = [
   "todo",
