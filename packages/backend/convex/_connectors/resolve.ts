@@ -22,14 +22,11 @@ import {
   type ConnectorMcpEntry,
 } from "./launchEntry";
 
-async function envTokenForRepo(
+async function repoEnvVars(
   ctx: ActionCtx,
-  provider: ConnectorProvider,
   repoId: Id<"githubRepos"> | null,
-): Promise<string | null> {
-  if (!repoId) return null;
-  const envVars = await resolveAllEnvVars(ctx, repoId);
-  return pickEnvToken(envVars, provider);
+): Promise<Record<string, string>> {
+  return repoId ? await resolveAllEnvVars(ctx, repoId) : {};
 }
 
 async function accessTokenOrNull(
@@ -42,17 +39,17 @@ async function accessTokenOrNull(
   );
 }
 
-/** Own sign-in, then a teammate's shared sign-in, then a team or repo env key. */
-export async function resolveConnectorToken(
+async function pickToken(
   ctx: ActionCtx,
   userId: Id<"users">,
   provider: ConnectorProvider,
-  repoId: Id<"githubRepos"> | null,
+  envVars: Promise<Record<string, string>>,
 ): Promise<PickedConnectorToken | null> {
-  const [ownToken, envToken] = await Promise.all([
+  const [ownToken, vars] = await Promise.all([
     accessTokenOrNull(ctx, userId, provider),
-    envTokenForRepo(ctx, provider, repoId),
+    envVars,
   ]);
+  const envToken = pickEnvToken(vars, provider);
   if (ownToken) return pickConnectorToken(ownToken, envToken);
   const sharedOwnerId = await ctx.runQuery(
     internal._connectors.tokens.getSharedConnectionOwner,
@@ -62,6 +59,16 @@ export async function resolveConnectorToken(
     ? await accessTokenOrNull(ctx, sharedOwnerId, provider)
     : null;
   return pickConnectorToken(sharedToken, envToken);
+}
+
+/** Own sign-in, then a teammate's shared sign-in, then a team or repo env key. */
+export async function resolveConnectorToken(
+  ctx: ActionCtx,
+  userId: Id<"users">,
+  provider: ConnectorProvider,
+  repoId: Id<"githubRepos"> | null,
+): Promise<PickedConnectorToken | null> {
+  return await pickToken(ctx, userId, provider, repoEnvVars(ctx, repoId));
 }
 
 export const resolveAccessToken = internalAction({
@@ -91,6 +98,8 @@ export async function resolveConnectorLaunchEnv(
   userId: Id<"users">,
   repoId: Id<"githubRepos">,
 ): Promise<Record<string, string>> {
+  const envVars = repoEnvVars(ctx, repoId);
+  envVars.catch(() => undefined);
   const settings = await ctx.runQuery(
     internal._connectors.repoSettings.getRepoConnectorSettings,
     { repoId },
@@ -101,7 +110,7 @@ export async function resolveConnectorLaunchEnv(
   const picked = await Promise.all(
     enabled.map(async (provider) => ({
       provider,
-      token: await resolveConnectorToken(ctx, userId, provider, repoId),
+      token: await pickToken(ctx, userId, provider, envVars),
     })),
   );
   const env: Record<string, string> = {};
