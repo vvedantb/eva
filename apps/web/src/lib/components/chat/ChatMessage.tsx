@@ -27,6 +27,7 @@ import {
   type Id,
 } from "@eva/backend";
 import { AgentMedia } from "@/lib/components/AgentMedia";
+import { EvaSenderRow } from "@/lib/components/chat/EvaSenderRow";
 import { ReviewCommentMessage } from "@/lib/components/chat/ReviewCommentMessage";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
@@ -127,6 +128,7 @@ interface ChatMessageProps {
   senderFirstName?: string;
   bubbleChat?: BubbleChat;
   joinsNext?: boolean;
+  joinsPrevious?: boolean;
   isHandoffBoundary?: boolean;
   turnModel?: string;
   turnReasoningLevel?: string;
@@ -168,6 +170,7 @@ export const ChatMessage = memo(function ChatMessage({
   senderFirstName,
   bubbleChat,
   joinsNext = false,
+  joinsPrevious = false,
   isHandoffBoundary = false,
   turnModel,
   turnReasoningLevel,
@@ -304,6 +307,7 @@ export const ChatMessage = memo(function ChatMessage({
                   turnState={turnState}
                   showScopeCheck={showScopeCheck}
                   bubble={bubbleChat}
+                  joinsPrevious={joinsPrevious}
                   turnModel={turnModel}
                   streamingActivity={streamingActivity}
                   streamingContent={streamingContent}
@@ -521,6 +525,7 @@ interface AssistantTurnProps {
   turnState: ReturnType<typeof getAssistantTurnState>;
   showScopeCheck: boolean;
   bubble: BubbleChat | undefined;
+  joinsPrevious: boolean;
   turnModel?: string;
   streamingActivity?: string;
   streamingContent?: string;
@@ -540,6 +545,7 @@ function AssistantTurn({
   turnState,
   showScopeCheck,
   bubble,
+  joinsPrevious,
   turnModel,
   streamingActivity,
   streamingContent,
@@ -568,6 +574,7 @@ function AssistantTurn({
     <>
       <AssistantTurnContent
         bubble={bubble}
+        joinsPrevious={joinsPrevious}
         message={message}
         turnState={turnState}
         streamingActivity={streamingActivity}
@@ -615,6 +622,7 @@ function AssistantTurnContent({
   turnErrorTitle,
   panelTabs,
   bubble,
+  joinsPrevious,
 }: Omit<
   AssistantTurnProps,
   "showScopeCheck" | "turnModel" | "artifacts"
@@ -713,6 +721,9 @@ function AssistantTurnContent({
 
   return bubble ? (
     <div className="w-full min-w-0">
+      {bubble === "coordinator" && !joinsPrevious ? (
+        <EvaSenderRow />
+      ) : null}
       <div
         className={cn(
           "min-w-0",

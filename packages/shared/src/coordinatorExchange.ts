@@ -48,11 +48,11 @@ export interface SystemLineRow {
 }
 
 /**
- * - `toTasks`: copies of the coordinator's sends to its tasks ("Messaged").
- * - `fromTasks`: task reports and questions in the coordinator chat, with the
- *   wake-up turn they cause ("Messages from").
+ * - `toTasks`: only copies of the coordinator's sends to its tasks ("Messaged").
+ * - `updates`: a run with any task report, question or wake-up turn. It also
+ *   holds the sends and wake-ups next to them, so one row stands for the run.
  */
-export type SystemLineKind = "toTasks" | "fromTasks";
+export type SystemLineKind = "toTasks" | "updates";
 
 /** One grouped line: a run of rows of one kind, oldest first. */
 export interface SystemLineGroup<TMessage> {
@@ -60,23 +60,24 @@ export interface SystemLineGroup<TMessage> {
   messages: TMessage[];
 }
 
-function systemLineKind(row: SystemLineRow): SystemLineKind | undefined {
+/** What a grouped row is: a send to a task, a report from one, or a wake-up turn. */
+export type SystemLineRowKind = "toTask" | "fromTask" | "projectUpdate";
+
+export function systemLineRowKind(
+  row: SystemLineRow,
+): SystemLineRowKind | undefined {
   if (row.role !== "user") return undefined;
-  if (row.sentToTask !== undefined) return "toTasks";
-  if (
-    row.coordinatorLink?.direction === "to_coordinator" ||
-    row.systemSender?.kind === "projectUpdate"
-  ) {
-    return "fromTasks";
-  }
+  if (row.sentToTask !== undefined) return "toTask";
+  if (row.coordinatorLink?.direction === "to_coordinator") return "fromTask";
+  if (row.systemSender?.kind === "projectUpdate") return "projectUpdate";
   return undefined;
 }
 
 /**
- * Runs of consecutive rows that show as one grouped line. A divider above a
- * row (`breaksBefore`: a new day, the "NEW" line) ends the run. Every "Messaged"
- * row is on a line, even alone; "Messages from" needs two or more rows, else
- * the row keeps its own line.
+ * Runs of consecutive rows that show as one grouped line, whatever their
+ * mix of sends, reports and wake-ups. A divider above a row (`breaksBefore`:
+ * a new day, the "NEW" line) ends the run. A run of sends is a line even
+ * alone; any other run needs two or more rows, else the row keeps its own line.
  *
  * The last row of a run shows the line (`byLastId`); the others are `hidden`.
  * The last row is the one a split transcript (older turns not loaded yet)
@@ -91,30 +92,32 @@ export function findSystemLineGroups<
 ): { byLastId: Map<TId, SystemLineGroup<TMessage>>; hidden: Set<TId> } {
   const byLastId = new Map<TId, SystemLineGroup<TMessage>>();
   const hidden = new Set<TId>();
-  let run: SystemLineGroup<TMessage> | undefined;
+  let run: TMessage[] = [];
   const close = () => {
-    if (!run) return;
-    const last = run.messages[run.messages.length - 1];
-    if (last && (run.kind === "toTasks" || run.messages.length > 1)) {
-      byLastId.set(last._id, run);
-      for (const message of run.messages) {
-        if (message._id !== last._id) hidden.add(message._id);
+    const last = run[run.length - 1];
+    if (last) {
+      const onlySends = run.every(
+        (message) => systemLineRowKind(message) === "toTask",
+      );
+      if (onlySends || run.length > 1) {
+        byLastId.set(last._id, {
+          kind: onlySends ? "toTasks" : "updates",
+          messages: run,
+        });
+        for (const message of run) {
+          if (message._id !== last._id) hidden.add(message._id);
+        }
       }
     }
-    run = undefined;
+    run = [];
   };
   for (const message of messages) {
-    const kind = systemLineKind(message);
-    if (
-      run === undefined ||
-      kind !== run.kind ||
-      options.breaksBefore.has(message._id)
-    ) {
+    if (options.breaksBefore.has(message._id)) close();
+    if (systemLineRowKind(message) === undefined) {
       close();
+      continue;
     }
-    if (kind === undefined) continue;
-    if (run === undefined) run = { kind, messages: [] };
-    run.messages.push(message);
+    run.push(message);
   }
   close();
   return { byLastId, hidden };
@@ -145,10 +148,15 @@ export function systemLineTaskIds<TTaskId extends string>(
 
 const NAMED_TASK_LIMIT = 3;
 
-/** "#20, #22", or "4 tasks" past the limit. A task without a number shows its title. */
+/**
+ * "#20 Fix login" for one task; "#20, #22" for a few, "4 tasks" past the
+ * limit. A task without a number shows its title.
+ */
 export function taskRefsLabel(
   tasks: ReadonlyArray<CoordinatorExchangeTask>,
 ): string {
+  const [only] = tasks;
+  if (tasks.length === 1 && only) return coordinatorExchangeTaskLabel(only);
   if (tasks.length > NAMED_TASK_LIMIT) return `${tasks.length} tasks`;
   return tasks
     .map((task) =>
@@ -159,27 +167,49 @@ export function taskRefsLabel(
 
 export const MESSAGED_LABEL = "Messaged";
 
-/** The text of a grouped line, after its avatars ("Messaged" only before them). */
+/** The tasks that rows of one kind name, once each. */
+function tasksOfRows(
+  rows: ReadonlyArray<SystemLineRow & SystemLineTaskRef<string>>,
+  tasks: ReadonlyArray<CoordinatorExchangeTask & { _id: string }>,
+  kind: SystemLineRowKind,
+) {
+  const ids = new Set(
+    rows.flatMap((row) => {
+      const taskId = systemLineRowKind(row) === kind ? systemLineTaskId(row) : undefined;
+      return taskId === undefined ? [] : [taskId];
+    }),
+  );
+  return tasks.filter((task) => ids.has(task._id));
+}
+
+/**
+ * The text of a grouped line. A run of sends reads "#20 Fix login" (the
+ * "Messaged" word sits before it); a mixed run reads in full, for example
+ * "Messaged #20 Fix login · Messages from #21 Add search · 2 project updates".
+ */
 export function systemLineLabel(
-  kind: SystemLineKind,
-  tasks: ReadonlyArray<CoordinatorExchangeTask>,
+  group: SystemLineGroup<SystemLineRow & SystemLineTaskRef<string>>,
+  tasks: ReadonlyArray<CoordinatorExchangeTask & { _id: string }>,
 ): string {
-  if (kind === "toTasks") return taskRefsLabel(tasks);
-  return tasks.length === 0
-    ? "Project updates"
-    : `Messages from ${taskRefsLabel(tasks)}`;
+  if (group.kind === "toTasks") return taskRefsLabel(tasks);
+  const sent = tasksOfRows(group.messages, tasks, "toTask");
+  const received = tasksOfRows(group.messages, tasks, "fromTask");
+  const updates = group.messages.filter(
+    (row) => systemLineRowKind(row) === "projectUpdate",
+  ).length;
+  const parts = [
+    ...(sent.length > 0 ? [`${MESSAGED_LABEL} ${taskRefsLabel(sent)}`] : []),
+    ...(received.length > 0 ? [`Messages from ${taskRefsLabel(received)}`] : []),
+    ...(updates > 0
+      ? [updates === 1 ? "Project update" : `${updates} project updates`]
+      : []),
+  ];
+  return parts.join(" · ");
 }
 
 export const SYSTEM_LINE_EXPAND_LABEL = "View";
 export const SYSTEM_LINE_COLLAPSE_LABEL = "Hide";
 export const OPEN_TASK_LABEL = "Open task";
-
-/** The text on a task's avatar chip: its number, or the title's first letter. */
-export function taskChipText(task: CoordinatorExchangeTask): string {
-  return task.taskNumber !== undefined
-    ? String(task.taskNumber)
-    : (task.title.trim()[0] ?? "?").toUpperCase();
-}
 
 /** A task's captures on one coordinator-chat row. */
 export interface ForwardedTaskMedia<TMedia, TTaskId extends string> {

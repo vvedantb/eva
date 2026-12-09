@@ -1,5 +1,5 @@
 import { api } from "@eva/backend";
-import { isEvaMessage, systemMessageLabel, type ResolvedMediaEntry } from "@eva/shared";
+import { systemMessageLabel, type ResolvedMediaEntry } from "@eva/shared";
 import {
   coordinatorExchangeTaskLabel,
   forwardedTaskMedia,
@@ -8,9 +8,9 @@ import {
   SYSTEM_LINE_COLLAPSE_LABEL,
   SYSTEM_LINE_EXPAND_LABEL,
   systemLineLabel,
+  systemLineRowKind,
   systemLineTaskId,
   systemLineTaskIds,
-  taskChipText,
   type CoordinatorExchangeTask,
   type SystemLineGroup,
 } from "@eva/shared/coordinatorExchange";
@@ -23,7 +23,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { CoordinatorMessageLine } from "@/chat/CoordinatorMessageLine";
 import { AgentMedia } from "@/chat/media/AgentMedia";
-import { EvaMessage, SentMessageLine, SystemMessageLabel } from "@/chat/SystemMessageLine";
+import { SentMessageLine, SystemMessageLabel } from "@/chat/SystemMessageLine";
 import { useScheme } from "@/ui/theme";
 
 type LineMessage = Pick<
@@ -35,9 +35,9 @@ type LineTask = CoordinatorExchangeTask & { _id: Id<"agentTasks"> };
 
 /**
  * One centered line for a run of coordinator ↔ task rows, as the web
- * `SystemLineGroupLine`: "Messaged [chips] #20, #22" (tap: a sheet with each
- * task, the text sent and a link) or "Messages from #21, #22 · View" (tap:
- * each message's own line below).
+ * `SystemLineGroupLine`: "Messaged #20 Fix login" (tap: a sheet with each
+ * task, the text sent and a link) or "Messages from #21 Add search · 2 project
+ * updates · View" (tap: each message's own line below).
  */
 export function SystemLineGroupLine({ group }: { group: SystemLineGroup<LineMessage> }) {
   const taskIds = systemLineTaskIds(group.messages);
@@ -45,17 +45,18 @@ export function SystemLineGroupLine({ group }: { group: SystemLineGroup<LineMess
   if (taskIds.length > 0 && tasks === undefined) return null;
   const lineTasks = tasks ?? [];
   return group.kind === "toTasks" ? (
-    <MessagedLine messages={group.messages} tasks={lineTasks} />
+    <MessagedLine group={group} tasks={lineTasks} />
   ) : (
-    <MessagesFromLine messages={group.messages} tasks={lineTasks} />
+    <UpdatesLine group={group} tasks={lineTasks} />
   );
 }
 
-function MessagedLine({ messages, tasks }: { messages: LineMessage[]; tasks: LineTask[] }) {
+function MessagedLine({ group, tasks }: { group: SystemLineGroup<LineMessage>; tasks: LineTask[] }) {
+  const { messages } = group;
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const label = systemLineLabel("toTasks", tasks);
+  const label = systemLineLabel(group, tasks);
   const taskById = new Map(tasks.map((task) => [task._id, task]));
   return (
     <>
@@ -67,24 +68,6 @@ function MessagedLine({ messages, tasks }: { messages: LineMessage[]; tasks: Lin
         className="max-w-full flex-row items-center gap-1.5 self-center px-2 py-1"
       >
         <SystemMessageLabel>{MESSAGED_LABEL}</SystemMessageLabel>
-        <View className="flex-row items-center">
-          {tasks.slice(0, 3).map((task, index) => (
-            <View
-              key={task._id}
-              className="h-4 min-w-4 items-center justify-center rounded-full px-1"
-              style={{
-                backgroundColor: theme.secondary,
-                borderColor: theme.background,
-                borderWidth: 1.5,
-                marginLeft: index === 0 ? 0 : -4,
-              }}
-            >
-              <Text className="font-mono text-[10px]" style={{ color: theme.mutedForeground }}>
-                {taskChipText(task)}
-              </Text>
-            </View>
-          ))}
-        </View>
         <SystemMessageLabel strong>{label}</SystemMessageLabel>
       </Pressable>
       <Sheet open={open} onOpenChange={setOpen}>
@@ -134,9 +117,10 @@ function MessagedLine({ messages, tasks }: { messages: LineMessage[]; tasks: Lin
   );
 }
 
-function MessagesFromLine({ messages, tasks }: { messages: LineMessage[]; tasks: LineTask[] }) {
+function UpdatesLine({ group, tasks }: { group: SystemLineGroup<LineMessage>; tasks: LineTask[] }) {
   const theme = EVA_THEME[useScheme()];
   const [expanded, setExpanded] = useState(false);
+  const taskById = new Map(tasks.map((task) => [task._id, task]));
   return (
     <View className="items-center gap-1">
       <Pressable
@@ -146,7 +130,7 @@ function MessagesFromLine({ messages, tasks }: { messages: LineMessage[]; tasks:
         hitSlop={8}
         className="max-w-full flex-row items-center gap-1.5 self-center px-2 py-1"
       >
-        <SystemMessageLabel>{systemLineLabel("fromTasks", tasks)}</SystemMessageLabel>
+        <SystemMessageLabel>{systemLineLabel(group, tasks)}</SystemMessageLabel>
         <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
           ·
         </Text>
@@ -154,14 +138,27 @@ function MessagesFromLine({ messages, tasks }: { messages: LineMessage[]; tasks:
           {expanded ? SYSTEM_LINE_COLLAPSE_LABEL : SYSTEM_LINE_EXPAND_LABEL}
         </Text>
       </Pressable>
-      {expanded ? messages.map((message) => <SystemSentLine key={message._id} message={message} />) : null}
+      {expanded
+        ? group.messages.map((message) => {
+            const taskId = systemLineTaskId(message);
+            const task = taskId === undefined ? undefined : taskById.get(taskId);
+            return systemLineRowKind(message) === "toTask" && task ? (
+              <SentMessageLine
+                key={message._id}
+                label={`${MESSAGED_LABEL} ${coordinatorExchangeTaskLabel(task)}`}
+                content={message.content}
+              />
+            ) : (
+              <SystemSentLine key={message._id} message={message} />
+            );
+          })
+        : null}
     </View>
   );
 }
 
 /** The line of one system-sent row: "Message from …" or its sender label. */
 export function SystemSentLine({ message }: { message: LineMessage }) {
-  if (isEvaMessage(message)) return <EvaMessage content={message.content} />;
   return message.coordinatorLink ? (
     <CoordinatorMessageLine link={message.coordinatorLink} />
   ) : (
