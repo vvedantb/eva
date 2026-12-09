@@ -12,7 +12,11 @@ import {
   SettingsSection,
   ErrorBoundary,
 } from "@vvedantb/ui";
-import { FigmaLogo, LinearLogo } from "@/lib/components/ui/providerLogos";
+import {
+  FigmaLogo,
+  LinearLogo,
+  PaperLogo,
+} from "@/lib/components/ui/providerLogos";
 import {
   catchMutationError,
   withMutationToast,
@@ -28,6 +32,7 @@ import { useEnvConnectorStatuses } from "./useEnvConnectorStatuses";
 const LOGOS: Record<ConnectorProviderId, typeof LinearLogo> = {
   linear: LinearLogo,
   figma: FigmaLogo,
+  paper: PaperLogo,
 };
 
 function sourceBadge(source: ConnectorStatus["source"]): {
@@ -54,7 +59,7 @@ function ConnectionsView({
   const setShared = useMutation(api.connectedAccounts.setShared);
   const [busy, setBusy] = useState<ConnectorProviderId | null>(null);
 
-  const connect = async (provider: ConnectorProviderId) => {
+  const connect = async (provider: ConnectorProviderId, label: string) => {
     if (busy) return;
     setBusy(provider);
     try {
@@ -64,10 +69,9 @@ function ConnectionsView({
       });
       window.location.assign(url);
     } catch {
-      toast.error(
-        `Couldn't start ${provider === "linear" ? "Linear" : "Figma"} sign-in`,
-        { id: `connector-connect-${provider}` },
-      );
+      toast.error(`Couldn't start ${label} sign-in`, {
+        id: `connector-connect-${provider}`,
+      });
       setBusy(null);
     }
   };
@@ -114,8 +118,7 @@ function ConnectionsView({
                     </p>
                     {!status.oauthConfigured && status.source !== "oauth" ? (
                       <p className="text-xs text-muted-foreground">
-                        Eva {status.label} app is not configured yet. Env key
-                        still works.
+                        Eva {status.label} app is not configured yet.
                       </p>
                     ) : null}
                   </div>
@@ -155,7 +158,7 @@ function ConnectionsView({
                       disabled={
                         !status.oauthConfigured || busy === status.provider
                       }
-                      onClick={() => void connect(status.provider)}
+                      onClick={() => void connect(status.provider, status.label)}
                     >
                       {busy === status.provider ? "Connecting…" : "Connect"}
                     </Button>

@@ -23,10 +23,13 @@ type EvaMcpEnvironment = {
   LINEAR_MCP_URL?: string;
   FIGMA_MCP_AUTH?: string;
   FIGMA_MCP_URL?: string;
+  PAPER_MCP_AUTH?: string;
+  PAPER_MCP_URL?: string;
 };
 
 const LINEAR_MCP_DEFAULT_URL = "https://mcp.linear.app/mcp";
 const FIGMA_MCP_DEFAULT_URL = "https://mcp.figma.com/mcp";
+const PAPER_MCP_DEFAULT_URL = "https://mcp.paper.design";
 
 export function buildEvaMcpServers({
   auth,
@@ -101,20 +104,33 @@ export function consumeEvaMcpEnvironment(
     "FIGMA_MCP_URL",
     FIGMA_MCP_DEFAULT_URL,
   );
+  const paper = takeBearerServer(
+    env,
+    "paper",
+    "PAPER_MCP_AUTH",
+    "PAPER_MCP_URL",
+    PAPER_MCP_DEFAULT_URL,
+  );
 
   return {
-    servers: { ...eva, ...linear.servers, ...figma.servers },
+    servers: {
+      ...eva,
+      ...linear.servers,
+      ...figma.servers,
+      ...paper.servers,
+    },
     workerHandoffEnv: {
       ...(evaAuth && evaBase
         ? { EVA_MCP_AUTH: evaAuth, EVA_MCP_BASE_URL: evaBase }
         : {}),
       ...linear.handoff,
       ...figma.handoff,
+      ...paper.handoff,
     },
   };
 }
 
-const RESERVED_MCP_SERVER_NAMES = new Set(["eva", "linear", "figma"]);
+const RESERVED_MCP_SERVER_NAMES = new Set(["eva", "linear", "figma", "paper"]);
 
 function isJsonObject(value: JsonValue | undefined): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);

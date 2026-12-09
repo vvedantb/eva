@@ -882,6 +882,7 @@ function elapsedAttemptMs() {
 // callback-src/evaMcp.ts
 var LINEAR_MCP_DEFAULT_URL = "https://mcp.linear.app/mcp";
 var FIGMA_MCP_DEFAULT_URL = "https://mcp.figma.com/mcp";
+var PAPER_MCP_DEFAULT_URL = "https://mcp.paper.design";
 function buildEvaMcpServers({
   auth,
   baseUrl
@@ -938,16 +939,29 @@ function consumeEvaMcpEnvironment(env) {
     "FIGMA_MCP_URL",
     FIGMA_MCP_DEFAULT_URL
   );
+  const paper = takeBearerServer(
+    env,
+    "paper",
+    "PAPER_MCP_AUTH",
+    "PAPER_MCP_URL",
+    PAPER_MCP_DEFAULT_URL
+  );
   return {
-    servers: { ...eva, ...linear.servers, ...figma.servers },
+    servers: {
+      ...eva,
+      ...linear.servers,
+      ...figma.servers,
+      ...paper.servers
+    },
     workerHandoffEnv: {
       ...evaAuth && evaBase ? { EVA_MCP_AUTH: evaAuth, EVA_MCP_BASE_URL: evaBase } : {},
       ...linear.handoff,
-      ...figma.handoff
+      ...figma.handoff,
+      ...paper.handoff
     }
   };
 }
-var RESERVED_MCP_SERVER_NAMES = /* @__PURE__ */ new Set(["eva", "linear", "figma"]);
+var RESERVED_MCP_SERVER_NAMES = /* @__PURE__ */ new Set(["eva", "linear", "figma", "paper"]);
 function isJsonObject2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

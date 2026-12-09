@@ -157,6 +157,7 @@ export const githubOauthStateFields = {
 export const connectorProviderValidator = v.union(
   v.literal("linear"),
   v.literal("figma"),
+  v.literal("paper"),
 );
 
 export const connectorActorValidator = v.union(
@@ -165,7 +166,7 @@ export const connectorActorValidator = v.union(
 );
 
 /**
- * A user's (or team-shared) OAuth connection to Linear or Figma. Tokens are
+ * A user's (or team-shared) OAuth connection to Linear, Figma or Paper. Tokens are
  * ciphertext (`encryption.ts`); plaintext exists only inside a node action.
  * Env-var API keys are not stored here — those stay on team/repo env vars and
  * are the fallback when no row exists.
@@ -187,7 +188,7 @@ export const connectedAccountFields = {
   updatedAt: v.number(),
 };
 
-/** CSRF nonce for Linear/Figma OAuth. Consumed on first use, like GitHub. */
+/** CSRF nonce for connector OAuth. Consumed on first use, like GitHub. */
 export const connectorOauthStateFields = {
   nonce: v.string(),
   userId: v.id("users"),
