@@ -1,6 +1,6 @@
 import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { PROJECT_FIXED_TAB_LABEL } from "@eva/shared/projectView";
+import { PROJECT_DOCUMENT_PARAM, PROJECT_DOCUMENTS_TAB, PROJECT_FIXED_TAB_LABEL } from "@eva/shared/projectView";
 import { IconLayoutKanban, IconMessage } from "@tabler/icons-react-native";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
@@ -46,7 +46,7 @@ type Tab = "overview" | "coordinator" | "documents" | "replies";
  */
 export default function ProjectScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ projectId: string; repo?: string; tab?: string }>();
+  const params = useLocalSearchParams<{ projectId: string; repo?: string; tab?: string; doc?: string }>();
   const leave = () => goBackOrReplace(router, "/projects");
   const repos = useQuery(api.githubRepos.list, {});
   const repo = repos?.find((candidate) => candidate._id === params.repo);
@@ -59,7 +59,7 @@ export default function ProjectScreen() {
   const listed = live ?? archivedProjects?.find((candidate) => candidate._id === params.projectId);
   const project = useQuery(api.projects.get, listed ? { id: listed._id } : "skip");
   const users = useQuery(api.users.listAll, {});
-  const tab: Tab = params.tab === "overview" || params.tab === "documents" || params.tab === "replies" ? params.tab : "coordinator";
+  const tab: Tab = params.tab === "overview" || params.tab === PROJECT_DOCUMENTS_TAB || params.tab === "replies" ? params.tab : "coordinator";
   const git = useProjectGitActions(project);
   const actions = useProjectActions({ repos: repo ? [repo] : [], users, onArchived: leave, extraRows: git.rows });
 
@@ -107,6 +107,7 @@ export default function ProjectScreen() {
         project={project}
         repo={repo}
         users={users}
+        openDocId={params[PROJECT_DOCUMENT_PARAM]}
       />
       <ProjectDock project={project} />
       {actions.dialogs}
@@ -123,7 +124,9 @@ function ProjectTab({
   project,
   repo,
   users,
+  openDocId,
 }: {
+  openDocId: string | undefined;
   tab: Tab;
   project: Project;
   repo: Repo;
@@ -134,7 +137,7 @@ function ProjectTab({
     return <ProjectOverview project={project} repo={repo} users={users} status={status} />;
   }
   if (tab === "replies") return <ProjectReplies projectId={project._id} users={users} />;
-  if (tab === "documents") return <ProjectDocuments projectId={project._id} repoId={repo._id} tasks={tasks} />;
+  if (tab === "documents") return <ProjectDocuments projectId={project._id} repoId={repo._id} tasks={tasks} openDocId={openDocId} />;
   return (
     <ProjectTasks
       project={project}

@@ -112,6 +112,12 @@ export function QuickTaskTaskPageContent({
               search: (prev) => ({ ...prev, file: path }),
             });
           },
+          onOpenDocument: (docId: string) => {
+            void navigate({
+              to: toInternalRepoHref(paths.sandbox("documents")),
+              search: (prev) => ({ ...prev, panelItem: docId }),
+            });
+          },
           onViewDiff: (repoRelativePath?: string) => {
             if (simpleSandboxTabs) return;
             void navigate({

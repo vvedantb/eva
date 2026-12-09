@@ -34,7 +34,7 @@ export type TurnOutput = {
   output:
     | { kind: "artifact"; artifact: { _id: Id<"artifacts">; name: string; description?: string } }
     | { kind: "report"; report: ChatFeedbackRow }
-    | { kind: "doc"; doc: ChatDocCardDoc; repoId: Id<"githubRepos"> | undefined };
+    | { kind: "doc"; doc: ChatDocCardDoc; repoId: Id<"githubRepos"> | undefined; projectId: Id<"projects"> | undefined };
 };
 
 /**
@@ -53,6 +53,7 @@ export function useChatCards(
   agentReports: readonly ChatFeedbackRow[],
   hasOlderHistory: boolean,
   repoId?: Id<"githubRepos">,
+  projectId?: Id<"projects">,
 ) {
   const panels = useQuery(api.chatUi.listByParent, parentId ? { parentId } : "skip");
   const htmlRenders = useQuery(api.chatHtml.listByParent, parentId ? { parentId } : "skip");
@@ -107,7 +108,7 @@ export function useChatCards(
           _id: doc._id,
           messageId: doc.messageId,
           createdAt: doc.createdAt,
-          output: { kind: "doc", doc, repoId },
+          output: { kind: "doc", doc, repoId, projectId },
         }),
       ),
       ...agentReports.map((report) => ({
@@ -173,7 +174,7 @@ export function TurnOutputs({ outputs }: { outputs: readonly TurnOutput[] }) {
           case "report":
             return <AgentFeedbackCard key={_id} feedback={output.report} />;
           case "doc":
-            return <ChatDocCard key={_id} doc={output.doc} repoId={output.repoId} />;
+            return <ChatDocCard key={_id} doc={output.doc} repoId={output.repoId} projectId={output.projectId} />;
         }
       })}
     </View>

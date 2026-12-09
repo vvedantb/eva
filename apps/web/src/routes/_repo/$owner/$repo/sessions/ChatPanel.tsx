@@ -29,6 +29,7 @@ interface ChatPanelProps {
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
   onOpenAgentsTab?: () => void;
+  onOpenDocument?: (docId: string) => void;
   isRouteActive: boolean;
 }
 
@@ -49,6 +50,7 @@ export function ChatPanel({
   onOpenFile,
   onViewDiff,
   onOpenAgentsTab,
+  onOpenDocument,
   isRouteActive,
 }: ChatPanelProps) {
   const { repo, basePath } = useRepo();
@@ -108,6 +110,7 @@ export function ChatPanel({
       onOpenFile={onOpenFile}
       onViewDiff={onViewDiff}
       onOpenAgentsTab={onOpenAgentsTab}
+      onOpenDocument={onOpenDocument}
       onForkTranscript={handleForkTranscript}
       turnCheckpoint={{ sessionId, repoId: repo._id }}
       frame={(body, state) => (

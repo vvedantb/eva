@@ -25,15 +25,19 @@ export interface ChatDocCardDoc {
 
 /**
  * A doc the agent wrote in this turn (`create_eva_doc`), shown under its
- * reply. Collapsed to its title and first line; "Read" loads the body inline,
- * and the link opens the full editor.
+ * reply. Collapsed to its title and first line; "Read" opens the doc in the
+ * side panel's Documents tab (or loads the body inline where the chat has no
+ * such tab), and the link opens the full editor.
  */
 export function ChatDocCard({
   doc,
   basePath,
+  onOpenDocument,
 }: {
   doc: ChatDocCardDoc;
   basePath: string | undefined;
+  /** Opens the doc in the side panel's Documents tab; absent where the chat has none. */
+  onOpenDocument: ((docId: string) => void) | undefined;
 }) {
   const [expanded, setExpanded] = useState(false);
   const segment = entityPathSegment(doc);
@@ -72,8 +76,12 @@ export function ChatDocCard({
           <Button
             size="sm"
             variant="secondary"
-            aria-expanded={expanded}
-            onClick={() => setExpanded((open) => !open)}
+            aria-expanded={onOpenDocument ? undefined : expanded}
+            onClick={() =>
+              onOpenDocument
+                ? onOpenDocument(doc._id)
+                : setExpanded((open) => !open)
+            }
           >
             {expanded ? "Hide" : "Read"}
           </Button>
