@@ -24,7 +24,7 @@ function SessionsCodebasePicker() {
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center">
       <div className="w-full max-w-md">
-        <h1 className="mb-4 text-lg font-medium tracking-[-0.02em] text-foreground">
+        <h1 className="mb-4 text-lg font-medium tracking-tight text-foreground">
           Select a codebase
         </h1>
         {repos === undefined ? (

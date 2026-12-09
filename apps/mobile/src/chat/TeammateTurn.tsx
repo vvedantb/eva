@@ -23,7 +23,7 @@ export function TeammateName({ name }: { name: string }) {
     <Text
       numberOfLines={1}
       className="font-instrument-sans-medium pl-9"
-      style={{ fontSize: 11, lineHeight: 16, letterSpacing: 0.11, fontWeight: "500", color: theme.mutedForeground }}
+      style={{ fontSize: 11, lineHeight: 16, fontWeight: "500", color: theme.mutedForeground }}
     >
       {name}
     </Text>
@@ -60,7 +60,7 @@ export function EvaSenderRow() {
       <Text
         numberOfLines={1}
         className="font-instrument-sans-medium"
-        style={{ fontSize: 11, lineHeight: 16, letterSpacing: 0.11, fontWeight: "500", color: theme.mutedForeground }}
+        style={{ fontSize: 11, lineHeight: 16, fontWeight: "500", color: theme.mutedForeground }}
       >
         {BUBBLE_CHAT_NAME.coordinator}
       </Text>

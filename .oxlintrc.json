@@ -57,6 +57,7 @@
     "vvedantb/no-value-block-in-try": "off",
     "vvedantb/no-source-text-in-tests": "error",
     "vvedantb/font-weight": "error",
+    "vvedantb/tracking": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error",
     "typescript/consistent-type-assertions": [
@@ -98,7 +99,8 @@
         "vvedantb/convex-no-collect-in-query": "off",
         "vvedantb/convex-no-filter-in-query": "off",
         "vvedantb/convex-no-time-or-random-in-queries": "off",
-        "vvedantb/font-weight": "off"
+        "vvedantb/font-weight": "off",
+        "vvedantb/tracking": "off"
       }
     },
     {

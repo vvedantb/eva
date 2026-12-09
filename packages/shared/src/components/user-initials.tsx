@@ -274,7 +274,7 @@ export function UserProfileHoverCardBody({ userId }: { userId: string }) {
 
         <p
           data-pii
-          className="truncate text-[15px] font-medium leading-tight tracking-tight text-foreground"
+          className="truncate text-[15px] font-medium leading-tight text-foreground"
         >
           {name}
         </p>

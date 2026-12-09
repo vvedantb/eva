@@ -183,7 +183,7 @@ export function MultipleChoiceQuestion({
                     <span
                       className={`
                     w-6 h-6 rounded-md flex items-center justify-center shrink-0 mt-0.5
-                    text-2xs font-medium tracking-wide transition-[background-color,border-color,box-shadow] duration-[var(--motion-fast)]
+                    text-2xs font-medium transition-[background-color,border-color,box-shadow] duration-[var(--motion-fast)]
                     ${
                       isSelected
                         ? "bg-primary text-primary-foreground"

@@ -5,7 +5,7 @@ export function LandingBrand({ href }: { href?: string }) {
   const mark = (
     <>
       <EvaIcon size={24} label={null} className="size-6 rounded-full" />
-      <span className="text-base font-medium tracking-tight text-foreground">
+      <span className="text-base font-medium text-foreground">
         Eva
       </span>
     </>

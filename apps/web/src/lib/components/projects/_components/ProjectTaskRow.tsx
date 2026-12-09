@@ -41,7 +41,7 @@ export function ProjectFlatRowBody({
     <div className="flex items-start gap-2.5">
       <span className="flex h-5 shrink-0 items-center">{icon}</span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-2sm font-medium leading-5 tracking-[-0.01em] text-foreground">
+        <p className="truncate text-2sm font-medium leading-5 text-foreground">
           {title}
         </p>
         <p className="truncate text-xs leading-4 text-muted-foreground">

@@ -145,7 +145,7 @@ export default function NewSessionScreen() {
         <KeyboardAvoidingView style={{ flex: 1 }}>
         <View className="flex-1 justify-center gap-3 pl-4 pr-[26px]">
           <View className="flex-row flex-wrap items-center justify-center gap-x-2 gap-y-1">
-            <Text className="font-instrument-sans-medium text-xl" style={{ color: foreground, fontWeight: "500", letterSpacing: -0.5 }}>
+            <Text className="font-instrument-sans-medium text-xl" style={{ color: foreground, fontWeight: "500" }}>
               {firstName ? `${firstName}, what are we building for` : "What are we building for"}
             </Text>
             <Pressable
@@ -163,7 +163,7 @@ export default function NewSessionScreen() {
                 style={{
                   color: foreground,
                   fontWeight: "500",
-                  letterSpacing: -0.5,
+                 
                   textDecorationLine: "underline",
                   textDecorationColor: withAlpha(foreground, 0.3),
                 }}
@@ -183,7 +183,7 @@ export default function NewSessionScreen() {
                 rememberRepo(repoId);
               }}
             />
-            <Text className="font-instrument-sans-medium text-xl" style={{ color: foreground, fontWeight: "500", letterSpacing: -0.5 }}>
+            <Text className="font-instrument-sans-medium text-xl" style={{ color: foreground, fontWeight: "500" }}>
               ?
             </Text>
           </View>
