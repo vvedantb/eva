@@ -5,7 +5,7 @@ import {
   coordinatorMessageSender,
   type CoordinatorLink,
 } from "@eva/shared/coordinatorExchange";
-import { EvaIcon } from "@/lib/components/EvaIcon";
+import { IconEva } from "@vvedantb/ui/brand";
 import { SystemMessageLine } from "./SystemMessageLine";
 import { CoordinatorExchangeMessages } from "./_components/CoordinatorExchangeMessages";
 
@@ -28,7 +28,7 @@ export function CoordinatorMessageLine({ link }: { link: CoordinatorLink }) {
     >
       <span>Message from</span>
       {coordinatorLineShowsEva(link.direction) ? (
-        <EvaIcon size={14} label={null} />
+        <IconEva title="Eva" size={14} />
       ) : null}
       <span className="min-w-0 truncate font-medium">{sender}</span>
     </SystemMessageLine>

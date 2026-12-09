@@ -31,7 +31,7 @@ import { Pressable, Text, View } from "react-native";
 import { AccentSwatches, AppearanceTiles } from "@/settings/AppearanceTiles";
 import { RolePresetRows } from "@/settings/RolePresetRows";
 import { SettingsSwitch } from "@/settings/SettingsSwitch";
-import { EvaMark } from "@/ui/EvaMark";
+import { IconEva } from "@vvedantb/native-ui/brand";
 import { useScheme } from "@/ui/theme";
 
 const STEPS = WELCOME_STEPS.filter((step) => step.key !== "typography");
@@ -71,7 +71,7 @@ export function WelcomeSetup() {
       <DialogContent dismissible={false}>
         <DialogHeader>
           <View className="flex-row items-center gap-3">
-            <EvaMark size={28} />
+            <IconEva title="Eva" size={28} />
             <View className="min-w-0 flex-1">
               <DialogTitle>Welcome to Eva!</DialogTitle>
               <DialogDescription>{step.description}</DialogDescription>

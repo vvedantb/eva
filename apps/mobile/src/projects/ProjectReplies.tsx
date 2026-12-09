@@ -7,7 +7,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { ThreadSummary } from "@/chat/ThreadSummary";
-import { EvaMark } from "@/ui/EvaMark";
+import { IconEva } from "@vvedantb/native-ui/brand";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { TimeAgo } from "@/ui/TimeAgo";
 import { useScheme } from "@/ui/theme";
@@ -51,7 +51,7 @@ export function ProjectReplies({ projectId, users }: { projectId: Id<"projects">
             style={{ backgroundColor: theme.secondary }}
           >
             <View className="flex-row items-center gap-2 pb-1">
-              {thread.authorId ? <InitialsAvatar user={author} size={16} /> : <EvaMark size={16} />}
+              {thread.authorId ? <InitialsAvatar user={author} size={16} /> : <IconEva title="Eva" size={16} />}
               {thread.authorId ? null : (
                 <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground, fontWeight: "500" }}>
                   Eva
