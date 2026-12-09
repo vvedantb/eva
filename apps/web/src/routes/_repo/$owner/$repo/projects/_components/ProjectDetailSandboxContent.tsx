@@ -43,6 +43,7 @@ interface ProjectDetailSandboxContentProps {
   onCloseThread: () => void;
   taskTabs: ProjectTaskTabs;
   taskTabRows: ProjectTaskTabRows;
+  header: ReactNode;
   chatTabs: ReactNode;
   openFile: (path: string) => void;
   openDiffs: (repoRelativePath?: string) => void;
@@ -64,6 +65,7 @@ export function ProjectDetailSandboxContent({
   onCloseThread,
   taskTabs,
   taskTabRows,
+  header,
   chatTabs,
   openFile,
   openDiffs,
@@ -145,35 +147,39 @@ export function ProjectDetailSandboxContent({
     />
   );
 
-  const chatColumn = () =>
-    sandbox.sandbox.owner ? (
-      <div className="flex h-full min-h-0 flex-col">
-        {!onEva && selectedRow === undefined ? chatTabs : null}
-        <Activity mode={onEva ? "visible" : "hidden"}>
-          <div className="flex min-h-0 flex-1 flex-col">{evaChat}</div>
-        </Activity>
-        {projectPathSegment
-          ? rows.map(({ numId, row }) => (
-              <Activity
-                key={row._id}
-                mode={row._id === selectedRow?._id ? "visible" : "hidden"}
-              >
-                <div className="flex min-h-0 flex-1 flex-col">
-                  <ProjectTaskChat
-                    taskId={row._id}
-                    prUrl={row.prUrl}
-                    fullPageHref={`${basePath}/projects/${projectPathSegment}/${numId}`}
-                    onShowReview={() => taskTabs.showTab("task-review")}
-                    headerLeft={chatTabs}
-                  />
-                </div>
-              </Activity>
-            ))
-          : null}
-      </div>
-    ) : (
-      evaChat
-    );
+  const chatColumn = () => (
+    <div className="flex h-full min-h-0 flex-col">
+      {header}
+      {sandbox.sandbox.owner ? (
+        <>
+          {!onEva && selectedRow === undefined ? chatTabs : null}
+          <Activity mode={onEva ? "visible" : "hidden"}>
+            <div className="flex min-h-0 flex-1 flex-col">{evaChat}</div>
+          </Activity>
+          {projectPathSegment
+            ? rows.map(({ numId, row }) => (
+                <Activity
+                  key={row._id}
+                  mode={row._id === selectedRow?._id ? "visible" : "hidden"}
+                >
+                  <div className="flex min-h-0 flex-1 flex-col">
+                    <ProjectTaskChat
+                      taskId={row._id}
+                      prUrl={row.prUrl}
+                      fullPageHref={`${basePath}/projects/${projectPathSegment}/${numId}`}
+                      onShowReview={() => taskTabs.showTab("task-review")}
+                      headerLeft={chatTabs}
+                    />
+                  </div>
+                </Activity>
+              ))
+            : null}
+        </>
+      ) : (
+        evaChat
+      )}
+    </div>
+  );
 
   const layout = (rightPanel: (ctx: SandboxPanelContext) => ReactNode) => (
     <ResizablePanelLayout

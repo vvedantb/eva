@@ -199,26 +199,30 @@ export function ProjectDetailClient({
     );
   }
 
+  const header = (
+    <ChatHeaderRow
+      left={breadcrumb}
+      right={
+        <ProjectDetailHeaderActions
+          projectId={projectId}
+          project={project}
+          repoId={repo._id}
+          sandbox={sandbox}
+          chatId={chatId}
+          chatTurnOpen={chatTurnOpen}
+          shownChat={shownChat}
+        />
+      }
+    />
+  );
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
-      <ChatHeaderRow
-        left={breadcrumb}
-        right={
-          <ProjectDetailHeaderActions
-            projectId={projectId}
-            project={project}
-            repoId={repo._id}
-            sandbox={sandbox}
-            chatId={chatId}
-            chatTurnOpen={chatTurnOpen}
-            shownChat={shownChat}
-          />
-        }
-      />
       <ProjectDetailMainContent
         projectId={projectId}
         project={project}
         view={view}
+        header={header}
         chatTabs={chatTabs}
         coordinatorContent={
           <ProjectDetailSandboxContent
@@ -236,6 +240,7 @@ export function ProjectDetailClient({
             onCloseThread={closeThread}
             taskTabs={taskTabs}
             taskTabRows={taskTabRows}
+            header={header}
             chatTabs={chatTabs}
             openFile={openFile}
             openDiffs={openDiffs}

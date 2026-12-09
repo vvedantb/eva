@@ -10,6 +10,7 @@ interface ProjectDetailMainContentProps {
   projectId: Id<"projects">;
   project: ProjectDetailProject;
   view: ProjectView;
+  header: ReactNode;
   chatTabs: ReactNode;
   coordinatorContent: ReactNode;
   basePath: string;
@@ -18,14 +19,15 @@ interface ProjectDetailMainContentProps {
 }
 
 /**
- * The project body: the coordinator (kept alive while hidden, its tab row in
- * its chat header), else the tab row over the overview (the Project tab) or
- * a task's full page.
+ * The project body: the coordinator (kept alive while hidden; the header and
+ * tab row top its chat column, as on a session page), else the header and
+ * tab row over the overview (the Project tab) or a task's full page.
  */
 export function ProjectDetailMainContent({
   projectId,
   project,
   view,
+  header,
   chatTabs,
   coordinatorContent,
   basePath,
@@ -49,6 +51,7 @@ export function ProjectDetailMainContent({
       </Activity>
       {view === "coordinator" ? null : (
         <>
+          {header}
           {chatTabs}
           {view === "overview" ? (
             <ProjectOverviewTab

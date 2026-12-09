@@ -8,3 +8,4 @@
 - The unread dot moved to the Eva tab (`ChatTab` `unread`). The sandbox status dot is dropped: the header Start/Stop button already shows the state, as on sessions and quick tasks.
 - `useProjectTaskTabs` takes the `ProjectView` (`overview` | `coordinator` | `task`) and adds `selectOverview`, which keeps `?tasks=`.
 - Phone: the project segments read Project | Eva | Documents | Replies (Eva was "Sandbox"). Labels and order come from `PROJECT_FIXED_TAB_LABEL` in `@eva/shared/projectView`.
+- The project page has no top bar now. The breadcrumb, "⋯" menu and Start/Stop button sit in a `ChatHeaderRow` at the top of the chat column, above the tab row, as on a session page. The sandbox side panel (Tasks, Replies, …) takes the full height. On Project and a task's full page, the same header spans the full width.
