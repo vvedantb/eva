@@ -3,7 +3,6 @@ import { formatEntityNumLabel } from "@eva/shared";
 import { PROJECT_FIXED_TAB_LABEL } from "@eva/shared/projectView";
 import {
   Button,
-  IconEva,
   LoadingState,
   Tabs,
   TabsList,
@@ -13,6 +12,7 @@ import {
   TooltipTrigger,
   UnreadDot,
 } from "@vvedantb/ui";
+import { IconEva } from "@vvedantb/ui/brand";
 import { IconPlus, IconX } from "@tabler/icons-react";
 import type { ProjectTaskTabRow } from "./useProjectTaskTabs";
 

@@ -9,7 +9,7 @@ import { IconMessages } from "@tabler/icons-react-native";
 import { useQuery } from "convex/react";
 import { Text, View } from "react-native";
 import { EvaReply } from "@/chat/TeammateTurn";
-import { EvaMark } from "@/ui/EvaMark";
+import { IconEva } from "@vvedantb/native-ui/brand";
 import { useScheme } from "@/ui/theme";
 
 /**
@@ -32,7 +32,7 @@ export function CoordinatorExchangeMessages({ taskId }: { taskId: string }) {
         return (
           <View key={message._id} className={fromCoordinator ? "gap-1 self-start" : "gap-1 self-end"} style={{ maxWidth: "95%" }}>
             <View className={fromCoordinator ? "flex-row items-center gap-1.5" : "flex-row items-center gap-1.5 self-end"}>
-              {fromCoordinator ? <EvaMark size={14} /> : null}
+              {fromCoordinator ? <IconEva title="Eva" size={14} /> : null}
               <Text numberOfLines={1} className="font-instrument-sans-medium shrink text-xs" style={{ color: theme.foreground }}>
                 {coordinatorMessageSender(message.direction, exchange.task)}
               </Text>
