@@ -1441,7 +1441,6 @@ export const resolveSupabaseCredentials = internalAction({
 
 const initializeRequestSchema = z.object({ method: z.literal("initialize") });
 
-/** Repo routing rules cost a query, and clients read `instructions` only from `initialize`. */
 function isInitializeRequest(body: string): boolean {
   try {
     return initializeRequestSchema.safeParse(JSON.parse(body)).success;
