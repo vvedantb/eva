@@ -134,8 +134,8 @@ function StepIndicator({ current }: { current: number }) {
               style={{ backgroundColor: active ? theme.primary : done ? withAlpha(theme.primary, 0.15) : theme.secondary }}
             >
               <Text
-                className="font-instrument-sans-semibold text-xs"
-                style={{ fontWeight: "600", fontVariant: ["tabular-nums"], color: active ? theme.primaryForeground : done ? theme.primary : theme.mutedForeground }}
+                className="font-instrument-sans-medium text-xs"
+                style={{ fontWeight: "500", fontVariant: ["tabular-nums"], color: active ? theme.primaryForeground : done ? theme.primary : theme.mutedForeground }}
               >
                 {index + 1}
               </Text>

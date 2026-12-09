@@ -97,7 +97,7 @@ export function ProjectOverview({
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }}
     >
-      <Text accessibilityRole="header" className="font-instrument-sans-semibold text-lg" style={{ fontWeight: "600", color: theme.foreground }}>
+      <Text accessibilityRole="header" className="font-instrument-sans-medium text-lg" style={{ fontWeight: "500", color: theme.foreground }}>
         {project.title}
       </Text>
       <View className="mt-4 gap-1">

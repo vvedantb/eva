@@ -42,7 +42,7 @@
 .st .st-value {
   color: var(--ss-text-strong);
   font-size: 32px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.15;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;

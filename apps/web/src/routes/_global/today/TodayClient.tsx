@@ -157,7 +157,7 @@ export function TodayClient() {
                 />
                 <article className="rounded-surface bg-card">
                   <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-                    <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+                    <h2 className="flex min-w-0 items-center gap-2 text-sm font-medium">
                       {showAppOnEntries && entryRepo ? (
                         <>
                           <AppLogo repo={entryRepo} size={16} />

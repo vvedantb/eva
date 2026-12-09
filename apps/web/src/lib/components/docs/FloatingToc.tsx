@@ -140,7 +140,7 @@ export function FloatingToc({
           exit={{ opacity: 0 }}
           transition={tokenTransition.fast}
         >
-          <p className="mb-2 px-3 text-2xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+          <p className="mb-2 px-3 text-2xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
             On this page
           </p>
           <FloatingTocItems

@@ -356,7 +356,7 @@ export function useProjectActions({
         }}
         title={archiveText.confirmTitle}
         description={
-          <Text className="font-instrument-sans-semibold" style={{ fontWeight: "600", color: theme.foreground }}>
+          <Text className="font-instrument-sans-medium" style={{ fontWeight: "500", color: theme.foreground }}>
             {archiveTarget?.title}
           </Text>
         }

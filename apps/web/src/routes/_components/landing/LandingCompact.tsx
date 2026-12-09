@@ -53,10 +53,10 @@ export function LandingCompact() {
           {LANDING_PILLARS.map((pillar) => (
             <li key={pillar.id} className={cn(LANDING_CARD, "p-6")}>
               <div className="flex items-baseline gap-3">
-                <span className="landing-display text-3xl font-semibold tabular-nums text-foreground/20">
+                <span className="landing-display text-3xl font-medium tabular-nums text-foreground/20">
                   {pillar.step}
                 </span>
-                <span className="text-lg font-semibold tracking-tight text-foreground">
+                <span className="text-lg font-medium tracking-tight text-foreground">
                   {pillar.label}
                 </span>
               </div>

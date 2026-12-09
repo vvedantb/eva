@@ -146,7 +146,7 @@ export function InboxClient({
             ) : selected ? (
               <div className="min-h-0 flex-1 overflow-y-auto scrollbar">
                 <div className="mx-auto w-full max-w-2xl space-y-2 px-6 py-6">
-                  <h2 className="text-lg font-semibold tracking-[-0.01em] text-balance text-foreground">
+                  <h2 className="text-lg font-medium tracking-[-0.01em] text-balance text-foreground">
                     {selected.title}
                   </h2>
                   {selected.preview ? (

@@ -24,7 +24,7 @@ export function InitialsAvatar({ user, size }: { user: Parameters<typeof userIni
       style={{ backgroundColor: theme.muted }}
       aria-hidden
     >
-      {user ? <Text style={{ ...text, fontWeight: "600", color: theme.mutedForeground }}>{userInitials(user)}</Text> : null}
+      {user ? <Text style={{ ...text, fontWeight: "500", color: theme.mutedForeground }}>{userInitials(user)}</Text> : null}
     </View>
   );
 }

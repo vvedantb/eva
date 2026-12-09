@@ -21,7 +21,7 @@ export function EmptyOnboarding({ connectUrl }: { connectUrl: string }) {
         {steps.map((step, i) => (
           <div key={step.num} className="flex items-center gap-2">
             <div
-              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-[background-color,color,box-shadow] ${
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-medium transition-[background-color,color,box-shadow] ${
                 step.active
                   ? "bg-primary text-background ring-2 ring-primary/25 ring-offset-1 ring-offset-background"
                   : "bg-secondary text-muted-foreground"
@@ -59,7 +59,7 @@ export function EmptyOnboarding({ connectUrl }: { connectUrl: string }) {
             <IconBrandGithub size={26} className="text-primary" />
           </div>
         </div>
-        <h2 className="mb-2 text-xl font-semibold tracking-tight text-foreground text-balance">
+        <h2 className="mb-2 text-xl font-medium tracking-tight text-foreground text-balance">
           Connect your GitHub
         </h2>
         <p className="mb-6 text-sm leading-relaxed text-muted-foreground">

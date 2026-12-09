@@ -446,7 +446,7 @@ export function CommentCard({ comment, scheme, framed }: { comment: SummaryComme
         </View>
         <View className="min-w-0 flex-1">
           <View className="flex-row flex-wrap items-center gap-x-1.5">
-            <Text className="font-instrument-sans-semibold" style={[TEXT_SM, { color: theme.foreground, fontWeight: "600" }]}>
+            <Text className="font-instrument-sans-medium" style={[TEXT_SM, { color: theme.foreground, fontWeight: "500" }]}>
               {comment.authorLogin ?? "ghost"}
             </Text>
             <Text style={[TEXT_SM, { color: muted }]}>{comment.action}</Text>

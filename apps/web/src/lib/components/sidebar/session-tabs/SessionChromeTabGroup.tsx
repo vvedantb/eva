@@ -112,7 +112,7 @@ export function SessionChromeTabGroup({
           aria-expanded={isOpen}
           title={isOpen ? `Collapse ${label}` : `Expand ${label}`}
           className={cn(
-            "flex max-w-44 shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-opacity hover:opacity-85",
+            "flex max-w-44 shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-opacity hover:opacity-85",
             colors.pill,
           )}
           onClick={() => {
@@ -124,7 +124,7 @@ export function SessionChromeTabGroup({
             size={14}
             className="border-0"
             fallback={
-              <span className="flex size-3.5 shrink-0 items-center justify-center rounded-sm bg-background/40 text-[8px] font-semibold">
+              <span className="flex size-3.5 shrink-0 items-center justify-center rounded-sm bg-background/40 text-[8px] font-medium">
                 {label.charAt(0).toUpperCase()}
               </span>
             }

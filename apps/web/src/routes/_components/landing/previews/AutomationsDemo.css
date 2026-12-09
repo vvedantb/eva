@@ -48,7 +48,7 @@
 .aut .aut-title {
   color: var(--ss-text-strong);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .aut .aut-clock {
@@ -68,7 +68,7 @@
   background: var(--ss-accent);
   color: var(--accent-foreground);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .aut .aut-list {

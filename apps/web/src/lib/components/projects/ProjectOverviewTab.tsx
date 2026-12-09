@@ -31,7 +31,7 @@ export function ProjectOverviewTab({
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar md:overflow-hidden">
       <div className="flex min-h-0 flex-1 flex-col md:grid md:grid-cols-[14fr_6fr] md:grid-rows-1 md:overflow-hidden">
         <div className="min-w-0 space-y-4 px-4 pt-4 md:overflow-y-auto md:scrollbar md:px-6 md:pt-5">
-          <h1 className="text-lg font-semibold text-foreground md:text-xl">
+          <h1 className="text-lg font-medium text-foreground md:text-xl">
             {title}
           </h1>
           <ProjectDescription

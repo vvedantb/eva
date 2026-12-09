@@ -312,7 +312,7 @@ function PinComponent({
 
   return (
     <div
-      className="absolute flex items-center justify-center rounded-full text-white font-semibold border-2 border-white cursor-pointer select-none"
+      className="absolute flex items-center justify-center rounded-full text-white font-medium border-2 border-white cursor-pointer select-none"
       style={{
         left: x - 15,
         top: y - 15,

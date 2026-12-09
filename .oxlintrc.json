@@ -56,6 +56,7 @@
     "vvedantb/no-double-cast": "warn",
     "vvedantb/no-value-block-in-try": "off",
     "vvedantb/no-source-text-in-tests": "error",
+    "vvedantb/font-weight": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error",
     "typescript/consistent-type-assertions": [
@@ -96,7 +97,8 @@
         "vvedantb/no-tab-search-param": "off",
         "vvedantb/convex-no-collect-in-query": "off",
         "vvedantb/convex-no-filter-in-query": "off",
-        "vvedantb/convex-no-time-or-random-in-queries": "off"
+        "vvedantb/convex-no-time-or-random-in-queries": "off",
+        "vvedantb/font-weight": "off"
       }
     },
     {

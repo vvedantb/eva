@@ -46,7 +46,7 @@ export function InitialsAvatar({
     <span
       aria-hidden
       className={cn(
-        "flex shrink-0 select-none items-center justify-center rounded-full bg-accent-soft font-semibold leading-none text-accent-soft-foreground",
+        "flex shrink-0 select-none items-center justify-center rounded-full bg-accent-soft font-medium leading-none text-accent-soft-foreground",
         AVATAR_SIZE_CLASS[size],
         className,
       )}
@@ -274,7 +274,7 @@ export function UserProfileHoverCardBody({ userId }: { userId: string }) {
 
         <p
           data-pii
-          className="truncate text-[15px] font-semibold leading-tight tracking-tight text-foreground"
+          className="truncate text-[15px] font-medium leading-tight tracking-tight text-foreground"
         >
           {name}
         </p>
