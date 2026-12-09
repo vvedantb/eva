@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { formatEntityNumLabel } from "@eva/shared";
 import { PROJECT_FIXED_TAB_LABEL } from "@eva/shared/projectView";
 import {
+  Button,
   LoadingState,
   Tabs,
   TabsList,
@@ -103,14 +104,15 @@ export function ProjectChatTabs({
                 </span>
                 <span aria-hidden className="w-4 shrink-0" />
               </ProjectTab>
-              <button
-                type="button"
+              <Button
+                size="icon-xs"
+                variant="ghost"
                 aria-label={`Close ${numLabel ?? "task"}`}
-                className="motion-press absolute right-1 flex size-5 items-center justify-center rounded-control text-muted-foreground hover:bg-surface-secondary hover:text-foreground active:scale-[0.92]"
+                className="absolute right-1"
                 onClick={() => onClose(numId)}
               >
-                <IconX className="size-3.5" />
-              </button>
+                <IconX aria-hidden className="size-3.5" />
+              </Button>
             </div>
           );
         })}
@@ -118,14 +120,15 @@ export function ProjectChatTabs({
       {isArchived ? null : (
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
-              type="button"
+            <Button
+              size="icon-sm"
+              variant="ghost"
               aria-label="New task"
-              className="motion-press flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-secondary/80 hover:text-foreground active:scale-[0.92]"
+              className="shrink-0"
               onClick={onAskEva}
             >
-              <IconPlus className="size-4" />
-            </button>
+              <IconPlus aria-hidden className="size-4" />
+            </Button>
           </TooltipTrigger>
           <TooltipContent>New task</TooltipContent>
         </Tooltip>
@@ -134,7 +137,6 @@ export function ProjectChatTabs({
   );
 }
 
-/** One kit pill tab, with the Drive mark while its chat works. */
 function ProjectTab({
   value,
   selected,
