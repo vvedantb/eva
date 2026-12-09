@@ -5,23 +5,19 @@ const FALLBACK_WEB_APP_URL = "https://eva.vedantb.com";
 
 /**
  * MCP `instructions`, sent once on `initialize`. Clients put this in every
- * session's system prompt and may cut it at about 2,000 characters, so it
- * holds only short rules; repo routing text stays in list_repos, uncut.
+ * session's system prompt, so agents know when to reach for Eva unprompted
+ * and which tool reads which database without calling list_repos first.
  */
 export function evaMcpInstructions({
   hasSupabase,
+  repoPrompts,
 }: {
   hasSupabase: boolean;
+  repoPrompts: ReadonlyArray<{ repo: string; prompt: string }>;
 }): string {
-  return [
+  const lines = [
     "Eva runs coding agents in remote sandboxes against the user's GitHub repos. It also gives read access to each repo's app data.",
-    "",
-    "Rules:",
-    "- Use Eva tools without being asked when the user asks about their app's data (records, counts, users, prod or staging), or about Eva sessions, tasks, projects, automations or previews.",
-    "- Call list_repos first. It returns repo ids and each repo's routing rules for which tool and database to use. Follow them.",
-    "- Default to production. Use staging only when the user or the routing rules say so.",
-    "- Never write to production data. The data tools below are read-only; do not look for deploy keys or connection strings to get around that.",
-    "- Ask the user when the rules or the request are unclear.",
+    "Use Eva tools without being asked when the user asks about their app's data (records, counts, users, prod or staging), or about Eva sessions, tasks, projects, automations or previews.",
     "",
     "Data tools (all read-only):",
     '- run_query, query_table, list_tables, get_document, count_table: a repo\'s Convex database. Default is prod; pass environment "staging" for staging.',
@@ -31,7 +27,17 @@ export function evaMcpInstructions({
           "- supabase_*: a repo's Supabase project. supabase_execute_sql runs as a read-only Postgres role.",
         ]
       : []),
-  ].join("\n");
+    "",
+    "Call list_repos for repo ids. Follow each repo's routing rules for which tool and database to use, and ask the user when the rules or the request are unclear.",
+  ];
+  if (repoPrompts.length > 0) {
+    lines.push(
+      "",
+      "Repo routing rules:",
+      ...repoPrompts.map(({ repo, prompt }) => `[${repo}]: ${prompt}`),
+    );
+  }
+  return lines.join("\n");
 }
 
 /** MCP `serverInfo` for Eva's hosted /mcp; branding follows the deployment's WEB_APP_URL. */

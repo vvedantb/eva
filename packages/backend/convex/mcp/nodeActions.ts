@@ -46,7 +46,11 @@ import {
   type ChatEntityKind,
 } from "../validators";
 import { mcpPullRequestValidator, type McpLinkedRepo } from "./queries";
-import { chatSourceArg, type McpCredentials } from "./toolShared";
+import {
+  chatSourceArg,
+  repoRefLabel,
+  type McpCredentials,
+} from "./toolShared";
 import {
   customerConvexOrigin,
   resolvePublicConvexCloudUrl,
@@ -1435,6 +1439,16 @@ export const resolveSupabaseCredentials = internalAction({
   },
 });
 
+const initializeRequestSchema = z.object({ method: z.literal("initialize") });
+
+function isInitializeRequest(body: string): boolean {
+  try {
+    return initializeRequestSchema.safeParse(JSON.parse(body)).success;
+  } catch {
+    return false;
+  }
+}
+
 export const handleMcpRequest = internalAction({
   args: {
     clerkUserId: v.string(),
@@ -1489,11 +1503,24 @@ export const handleMcpRequest = internalAction({
           );
         }
         const allTools = [...tools, ...supabase];
+        const repos =
+          user !== null && isInitializeRequest(body)
+            ? await ctx.runQuery(internal.mcp.queries.listUserRepos, {
+                userId: user._id,
+              })
+            : [];
         const server = new McpServer(
           evaMcpServerInfo(process.env.WEB_APP_URL),
           {
             instructions: evaMcpInstructions({
               hasSupabase: supabase.length > 0,
+              repoPrompts: repos.flatMap((repo) =>
+                !repo.hidden &&
+                repo.mcpRootPrompt !== null &&
+                (scopedRepoId === undefined || repo.id === scopedRepoId)
+                  ? [{ repo: repoRefLabel(repo), prompt: repo.mcpRootPrompt }]
+                  : [],
+              ),
             }),
           },
         );

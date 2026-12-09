@@ -1,5 +1,5 @@
 # Eva MCP tells agents when to use it
 
-- Eva's MCP server now sends short `instructions` on connect: when to use Eva unprompted, call `list_repos` first, default to production, never write to production, and which data tool reads which database.
-- Repo routing text stays in `list_repos`, so clients that cut instructions at about 2,000 characters keep the rules.
+- Eva's MCP server now sends `instructions` on connect: what Eva is, when to call it unprompted, and which data tool reads which database.
+- The instructions include each repo's routing rules, so agents no longer need to call `list_repos` first to see them.
 - `supabase_execute_sql` now states that it runs as a read-only role. The upstream text about destructive statements needing confirmation is gone.

@@ -56,3 +56,25 @@ export const VercelLogo = brandLogo(
 export const LinearLogo = brandLogo(LinearIcon, "Linear");
 export const FigmaLogo = brandLogo(FigmaIcon, "Figma");
 export const ConvexLogo = brandLogo(ConvexIcon, "Convex");
+
+function PaperIcon({ size = 16, title, className }: LogoProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 21 21"
+      fill="currentColor"
+      role="img"
+      aria-label={title}
+      className={className}
+    >
+      <path d="M3 0H21V13H13V3H3ZM0 3H3V13H13V21H0Z" />
+    </svg>
+  );
+}
+
+export const PaperLogo = brandLogo(
+  PaperIcon,
+  "Paper",
+  "text-black dark:text-white",
+);

@@ -1,4 +1,4 @@
-export type ConnectorProviderId = "linear" | "figma";
+export type ConnectorProviderId = "linear" | "figma" | "paper";
 
 type ConnectorSource = "oauth" | "env" | "none";
 

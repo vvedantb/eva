@@ -6,6 +6,7 @@ import {
   parseRepoMcpConfig,
   type McpServers,
 } from "../evaMcp.js";
+import { ReadOnlyToolGate } from "../paperMcpProxy.js";
 
 test("buildEvaMcpServers creates the authenticated HTTP descriptor", () => {
   expect(
@@ -81,6 +82,47 @@ test("consumeEvaMcpEnvironment merges Figma MCP only when a bearer is set", () =
     url: "https://mcp.figma.com/mcp",
     headers: { Authorization: "Bearer fig-oauth" },
   });
+});
+
+test("Paper MCP runs through the read-only proxy unless writes are allowed", () => {
+  Object.assign(globalThis, { EVA_PAPER_MCP_PROXY_SOURCE: "" });
+  const readOnly = consumeEvaMcpEnvironment({ PAPER_MCP_AUTH: "pap" }).servers;
+  expect(readOnly.paper).toMatchObject({
+    type: "stdio",
+    env: { PAPER_MCP_URL: "https://mcp.paper.design", PAPER_MCP_AUTH: "pap" },
+  });
+
+  const writable = consumeEvaMcpEnvironment({
+    PAPER_MCP_AUTH: "pap",
+    PAPER_MCP_ALLOW_WRITES: "1",
+  }).servers;
+  expect(writable.paper).toEqual({
+    type: "http",
+    url: "https://mcp.paper.design",
+    headers: { Authorization: "Bearer pap" },
+  });
+});
+
+test("ReadOnlyToolGate hides and blocks tools Paper does not mark read-only", () => {
+  const gate = new ReadOnlyToolGate();
+  const page = gate.filterToolsList({
+    jsonrpc: "2.0",
+    id: 1,
+    result: {
+      tools: [
+        { name: "get_file", annotations: { readOnlyHint: true } },
+        { name: "create_file", annotations: { readOnlyHint: false } },
+        { name: "rename_file" },
+      ],
+    },
+  });
+  expect(page.result).toEqual({
+    tools: [{ name: "get_file", annotations: { readOnlyHint: true } }],
+  });
+  expect(gate.known).toBe(true);
+  expect(gate.allows("get_file")).toBe(true);
+  expect(gate.allows("create_file")).toBe(false);
+  expect(gate.allows("rename_file")).toBe(false);
 });
 
 test("parseRepoMcpConfig substitutes env vars into http and stdio servers", () => {

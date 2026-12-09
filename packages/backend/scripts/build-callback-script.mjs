@@ -29,8 +29,21 @@ if (typecheck.status !== 0) {
 mkdirSync(dirname(outJs), { recursive: true });
 mkdirSync(dirname(outTs), { recursive: true });
 
+const paperProxy = await esbuild.build({
+  entryPoints: [join(backendRoot, "callback-src/paperMcpProxyMain.ts")],
+  bundle: true,
+  platform: "node",
+  target: "node20",
+  format: "esm",
+  write: false,
+  logLevel: "info",
+});
+
 await esbuild.build({
   entryPoints: [entry],
+  define: {
+    EVA_PAPER_MCP_PROXY_SOURCE: JSON.stringify(paperProxy.outputFiles[0].text),
+  },
   bundle: true,
   platform: "node",
   target: "node20",
