@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { UserMessageText } from "@/chat/MentionChip";
-import { EvaReply, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
+import { EvaReply, EvaSenderRow, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { NewDivider } from "@/chat/DayDivider";
 import { MessageDetails } from "@/chat/MessageDetails";
@@ -108,7 +108,8 @@ export default function ReplyThreadScreen() {
   const replyBubble = (message: (typeof thread.replies)[number]) => {
     if (message.role === "assistant") {
       return (
-        <View>
+        <View className="gap-1">
+          <EvaSenderRow />
           <EvaReply>
             {message._id === liveId && streamingEntityId ? (
               <LiveAssistantMessage streamingEntityId={streamingEntityId} messageId={message._id} />

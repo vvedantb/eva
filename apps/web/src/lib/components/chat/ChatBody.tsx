@@ -891,6 +891,7 @@ function ChatBodyInner({
           animateIn={!isBacklog && rowsAnimateIn}
           repo={repo}
           joinsNext={joinsNext}
+          joinsPrevious={joinsPrevious}
           showScopeCheck={showScopeCheck}
           isOtherUser={isOtherUser}
           senderFirstName={senderFirstName}

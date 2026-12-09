@@ -31,24 +31,6 @@ export function isSystemSentMessage(message: ChatUserAttribution): boolean {
   );
 }
 
-export const EVA_SENDER_NAME = "Eva";
-
-/**
- * A user-role row Eva itself wrote: a task's report relayed to the coordinator,
- * the coordinator's wake-up turn, an agent update, or a message from the agent
- * named Eva. It shows as Eva's avatar and name over plain text, not a system line.
- */
-export function isEvaMessage(message: ChatUserAttribution): boolean {
-  if (message.role !== "user") return false;
-  const sender = message.systemSender;
-  return (
-    message.coordinatorLink?.direction === "to_coordinator" ||
-    message.orchestratorNotification === true ||
-    sender?.kind === "projectUpdate" ||
-    (sender?.kind === "agent" && sender.name === EVA_SENDER_NAME)
-  );
-}
-
 /** The line a system-sent message shows when no coordinator link names it. */
 export function systemMessageLabel(
   message: Pick<ChatUserAttribution, "orchestratorNotification" | "systemSender">,

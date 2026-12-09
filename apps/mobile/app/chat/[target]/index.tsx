@@ -82,7 +82,7 @@ import { ThreadSummary } from "@/chat/ThreadSummary";
 import { ForwardedTaskMedia, SystemLineGroupLine, SystemSentLine } from "@/chat/SystemLineGroupLine";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
-import { EvaReply, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
+import { EvaReply, EvaSenderRow, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
 import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutput } from "@/chat/cards/ChatCards";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { createSeenRows, SeenRowsContext } from "@/chat/cards/seenRows";
@@ -1007,6 +1007,7 @@ function ChatMessageRow({
         menu={() => menuFor(message._id)}
       >
         {senderName ? <TeammateName name={senderName} /> : null}
+        {evaReply && !joinsPrevious ? <EvaSenderRow /> : null}
         {fromTeammate ? (
           <TeammateBubble sender={teammate} joinsNext={joinsNext}>
             {userBody}
