@@ -1,13 +1,5 @@
 import type { JsonObject, JsonValue } from "./types.js";
 
-export const PAPER_ALLOW_WRITES_ENV = "PAPER_MCP_ALLOW_WRITES";
-
-export function paperWritesAllowed(
-  env: Record<string, string | undefined>,
-): boolean {
-  return env[PAPER_ALLOW_WRITES_ENV] === "1";
-}
-
 export function isJsonObject(value: JsonValue | undefined): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -54,7 +46,7 @@ function isReadOnlyTool(tool: JsonValue): tool is JsonObject {
 }
 
 /**
- * Paper tools pass only when Paper marks them `readOnlyHint`. Names are
+ * Tools pass only when the server marks them `readOnlyHint`. Names are
  * learnt from `tools/list` pages; the gate knows them all after the last page.
  */
 export class ReadOnlyToolGate {
@@ -81,8 +73,12 @@ export class ReadOnlyToolGate {
   }
 }
 
-/** The tool result an agent sees when it calls a Paper write tool. */
-export function blockedToolResult(id: JsonValue, name: string): JsonObject {
+/** The tool result an agent sees when it calls a blocked write tool. */
+export function blockedToolResult(
+  id: JsonValue,
+  name: string,
+  serverName: string,
+): JsonObject {
   return {
     jsonrpc: "2.0",
     id,
@@ -91,7 +87,7 @@ export function blockedToolResult(id: JsonValue, name: string): JsonObject {
       content: [
         {
           type: "text",
-          text: `Paper is read-only in Eva, so ${name} is blocked. Set ${PAPER_ALLOW_WRITES_ENV}=1 in the repo or team env vars to allow Paper write tools.`,
+          text: `${serverName} is read-only in Eva, so ${name} is blocked. Turn on "Allow writes" for ${serverName} in the repo's MCP Config settings to allow it.`,
         },
       ],
     },

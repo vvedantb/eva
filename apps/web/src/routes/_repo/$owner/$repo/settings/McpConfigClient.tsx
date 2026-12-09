@@ -20,6 +20,7 @@ import {
 } from "@vvedantb/ui";
 import { IconPencil, IconPlug } from "@tabler/icons-react";
 import { withMutationToast } from "@/lib/utils/mutationToast";
+import { RepoConnectionsSection } from "./_components/RepoConnectionsSection";
 
 export function McpConfigClient() {
   const { repo, repoId } = useRepo();
@@ -125,6 +126,8 @@ export function McpConfigClient() {
           </p>
         )}
       </SettingsSection>
+
+      <RepoConnectionsSection repoId={repoId} />
 
       <SettingsSection
         title="Repo MCP servers (.eva/mcp.json)"

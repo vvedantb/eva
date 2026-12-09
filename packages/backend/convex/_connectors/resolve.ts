@@ -1,6 +1,7 @@
 "use node";
 
 import { v } from "convex/values";
+import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
@@ -8,12 +9,18 @@ import { resolveAllEnvVars } from "../envVarResolver";
 import { connectorProviderValidator } from "../validators";
 import { pickConnectorToken, type PickedConnectorToken } from "./pick";
 import {
-  CONNECTORS,
   CONNECTOR_PROVIDERS,
+  CONNECTORS,
   pickEnvToken,
   type ConnectorProvider,
 } from "./providers";
 import { resolveUserAccessToken } from "./oauth";
+import {
+  connectorMcpEntry,
+  EVA_CONNECTOR_MCP_ENV,
+  isConnectorEnabled,
+  type ConnectorMcpEntry,
+} from "./launchEntry";
 
 async function envTokenForRepo(
   ctx: ActionCtx,
@@ -25,19 +32,36 @@ async function envTokenForRepo(
   return pickEnvToken(envVars, provider);
 }
 
+async function accessTokenOrNull(
+  ctx: ActionCtx,
+  userId: Id<"users">,
+  provider: ConnectorProvider,
+): Promise<string | null> {
+  return await resolveUserAccessToken(ctx, userId, provider).catch(
+    (): string | null => null,
+  );
+}
+
+/** Own sign-in, then a teammate's shared sign-in, then a team or repo env key. */
 export async function resolveConnectorToken(
   ctx: ActionCtx,
   userId: Id<"users">,
   provider: ConnectorProvider,
   repoId: Id<"githubRepos"> | null,
 ): Promise<PickedConnectorToken | null> {
-  const [oauthToken, envToken] = await Promise.all([
-    resolveUserAccessToken(ctx, userId, provider).catch(
-      (): string | null => null,
-    ),
+  const [ownToken, envToken] = await Promise.all([
+    accessTokenOrNull(ctx, userId, provider),
     envTokenForRepo(ctx, provider, repoId),
   ]);
-  return pickConnectorToken(oauthToken, envToken);
+  if (ownToken) return pickConnectorToken(ownToken, envToken);
+  const sharedOwnerId = await ctx.runQuery(
+    internal._connectors.tokens.getSharedConnectionOwner,
+    { userId, provider },
+  );
+  const sharedToken = sharedOwnerId
+    ? await accessTokenOrNull(ctx, sharedOwnerId, provider)
+    : null;
+  return pickConnectorToken(sharedToken, envToken);
 }
 
 export const resolveAccessToken = internalAction({
@@ -58,33 +82,38 @@ export const resolveAccessToken = internalAction({
 });
 
 /**
- * Env injected at sandbox launch: each official MCP gets a bearer when an
- * OAuth token exists, or an env key the MCP accepts (Linear only; Figma
- * rejects PATs and Paper has none).
+ * Env injected at sandbox launch: the repo's enabled connectors as one
+ * `EVA_CONNECTOR_MCP` list, plus the raw OAuth token for CLI use where the
+ * connector has one (`LINEAR_API_KEY`, `FIGMA_API_KEY`).
  */
 export async function resolveConnectorLaunchEnv(
   ctx: ActionCtx,
   userId: Id<"users">,
   repoId: Id<"githubRepos">,
 ): Promise<Record<string, string>> {
-  const env: Record<string, string> = {};
-  const pickedByProvider = await Promise.all(
-    CONNECTOR_PROVIDERS.map(async (provider) => ({
+  const settings = await ctx.runQuery(
+    internal._connectors.repoSettings.getRepoConnectorSettings,
+    { repoId },
+  );
+  const enabled = CONNECTOR_PROVIDERS.filter((provider) =>
+    isConnectorEnabled(provider, settings),
+  );
+  const picked = await Promise.all(
+    enabled.map(async (provider) => ({
       provider,
-      picked: await resolveConnectorToken(ctx, userId, provider, repoId),
+      token: await resolveConnectorToken(ctx, userId, provider, repoId),
     })),
   );
-  for (const { provider, picked } of pickedByProvider) {
-    if (!picked) continue;
-    const spec = CONNECTORS[provider];
-    if (picked.source === "oauth" && spec.apiKeyEnv) {
-      env[spec.apiKeyEnv] = picked.token;
-    }
-    if (picked.source === "oauth" || spec.mcpAcceptsEnvKey) {
-      env[`${spec.mcpEnvPrefix}_AUTH`] = picked.token;
-      env[`${spec.mcpEnvPrefix}_URL`] = spec.mcpUrl;
-    }
+  const env: Record<string, string> = {};
+  const entries: ConnectorMcpEntry[] = [];
+  for (const { provider, token } of picked) {
+    if (!token) continue;
+    const apiKeyEnv = CONNECTORS[provider].apiKeyEnv;
+    if (token.source === "oauth" && apiKeyEnv) env[apiKeyEnv] = token.token;
+    const entry = connectorMcpEntry(provider, token, settings);
+    if (entry) entries.push(entry);
   }
+  if (entries.length > 0) env[EVA_CONNECTOR_MCP_ENV] = JSON.stringify(entries);
   return env;
 }
 

@@ -1,0 +1,211 @@
+import { convexTest } from "convex-test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { api, internal } from "../convex/_generated/api";
+import { encryptValue } from "../convex/encryption";
+import schema from "../convex/schema";
+import { connectorMcpEntry } from "../convex/_connectors/launchEntry";
+import { modules } from "./_helpers/convexModules";
+import { stubEnv, unstubAllEnvs } from "./_helpers/env";
+
+const TIMEOUT_MS = 30_000;
+const ALICE = "clerk|repo-connectors-alice";
+const BOB = "clerk|repo-connectors-bob";
+const oauth = { token: "tok", source: "oauth" } as const;
+
+async function fixture() {
+  const t = convexTest(schema, modules);
+  const repoId = await t.run(async (ctx) => {
+    const now = Date.now();
+    const alice = await ctx.db.insert("users", { clerkId: ALICE });
+    const bob = await ctx.db.insert("users", { clerkId: BOB });
+    const teamId = await ctx.db.insert("teams", {
+      name: "Evalucom",
+      createdBy: alice,
+      createdAt: now,
+    });
+    for (const userId of [alice, bob]) {
+      await ctx.db.insert("teamMembers", {
+        teamId,
+        userId,
+        role: "member",
+        joinedAt: now,
+      });
+    }
+    await ctx.db.insert("connectedAccounts", {
+      userId: bob,
+      provider: "sentry",
+      actor: "user",
+      accessToken: "cipher",
+      accessTokenExpiresAt: now + 60_000,
+      accountLabel: "bob@evalucom.co.uk",
+      shared: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return await ctx.db.insert("githubRepos", {
+      owner: "evalucom",
+      name: "carepulse-ts",
+      installationId: 1,
+      connectedBy: alice,
+      teamId,
+    });
+  });
+  return { t, repoId, alice: t.withIdentity({ subject: ALICE }) };
+}
+
+describe("connector launch entries", () => {
+  test("defaults: Paper read-only proxy, Sentry and PostHog off", () => {
+    expect(connectorMcpEntry("paper", oauth, [])).toMatchObject({
+      url: "https://mcp.paper.design",
+      readOnlyProxy: true,
+    });
+    expect(connectorMcpEntry("sentry", oauth, [])).toBeNull();
+    expect(connectorMcpEntry("posthog", oauth, [])).toBeNull();
+  });
+
+  test("repo scope, writes and env keys shape the entry", () => {
+    expect(
+      connectorMcpEntry("sentry", oauth, [
+        { provider: "sentry", enabled: true, scope: "evalucom/web" },
+      ]),
+    ).toMatchObject({
+      url: "https://mcp.sentry.dev/mcp/evalucom/web",
+      readOnlyProxy: true,
+    });
+    expect(
+      connectorMcpEntry("sentry", oauth, [
+        { provider: "sentry", enabled: true, allowWrites: true },
+      ])?.readOnlyProxy,
+    ).toBe(false);
+    expect(
+      connectorMcpEntry("posthog", oauth, [
+        { provider: "posthog", enabled: true, scope: "123" },
+      ]),
+    ).toMatchObject({
+      url: "https://mcp.posthog.com/mcp?readonly=true&project_id=123",
+      readOnlyProxy: false,
+    });
+    expect(
+      connectorMcpEntry("paper", oauth, [{ provider: "paper", enabled: false }]),
+    ).toBeNull();
+    const envKey = { token: "key", source: "env" } as const;
+    expect(connectorMcpEntry("linear", envKey, [])).not.toBeNull();
+    expect(connectorMcpEntry("figma", envKey, [])).toBeNull();
+  });
+});
+
+describe("repo connectors", () => {
+  test(
+    "a repo turns Sentry on with a scope and sees the teammate's shared sign-in",
+    async () => {
+      const { alice, repoId } = await fixture();
+      await alice.mutation(api.connectedAccounts.setRepoConnector, {
+        repoId,
+        provider: "sentry",
+        enabled: true,
+        scope: " /evalucom/carepulse-web/ ",
+      });
+      const rows = await alice.query(api.connectedAccounts.listRepoConnectors, {
+        repoId,
+      });
+      const sentry = rows.find((row) => row.status.provider === "sentry");
+      expect(sentry).toMatchObject({
+        enabled: true,
+        readOnly: true,
+        scope: "evalucom/carepulse-web",
+        status: { source: "team", accountLabel: "bob@evalucom.co.uk" },
+      });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "rejects a bad scope and writes on a read-only connector",
+    async () => {
+      const { alice, repoId } = await fixture();
+      await expect(
+        alice.mutation(api.connectedAccounts.setRepoConnector, {
+          repoId,
+          provider: "posthog",
+          scope: "not-a-number",
+        }),
+      ).rejects.toThrow("Project ID");
+      await expect(
+        alice.mutation(api.connectedAccounts.setRepoConnector, {
+          repoId,
+          provider: "posthog",
+          allowWrites: true,
+        }),
+      ).rejects.toThrow("writes cannot be changed");
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("sandbox launch env", () => {
+  afterEach(() => unstubAllEnvs());
+
+  test(
+    "injects the repo's enabled connectors with a teammate's shared token",
+    async () => {
+      stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
+      const t = convexTest(schema, modules);
+      const { alice, repoId } = await t.run(async (ctx) => {
+        const now = Date.now();
+        const alice = await ctx.db.insert("users", { clerkId: ALICE });
+        const bob = await ctx.db.insert("users", { clerkId: BOB });
+        const teamId = await ctx.db.insert("teams", {
+          name: "Evalucom",
+          createdBy: alice,
+          createdAt: now,
+        });
+        for (const userId of [alice, bob]) {
+          await ctx.db.insert("teamMembers", {
+            teamId,
+            userId,
+            role: "member",
+            joinedAt: now,
+          });
+        }
+        for (const provider of ["sentry", "posthog", "paper"] as const) {
+          await ctx.db.insert("connectedAccounts", {
+            userId: bob,
+            provider,
+            actor: "user",
+            accessToken: encryptValue(`bob-${provider}`),
+            accessTokenExpiresAt: now + 60 * 60_000,
+            shared: provider !== "paper",
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+        const repoId = await ctx.db.insert("githubRepos", {
+          owner: "evalucom",
+          name: "carepulse-ts",
+          installationId: 1,
+          connectedBy: alice,
+          teamId,
+          connectors: [
+            { provider: "sentry", enabled: true, scope: "evalucom/web" },
+          ],
+        });
+        return { alice, repoId };
+      });
+
+      const env = await t.action(internal._connectors.resolve.resolveLaunchEnv, {
+        userId: alice,
+        repoId,
+      });
+      expect(JSON.parse(env.EVA_CONNECTOR_MCP ?? "[]")).toEqual([
+        {
+          name: "sentry",
+          label: "Sentry",
+          url: "https://mcp.sentry.dev/mcp/evalucom/web",
+          auth: "bob-sentry",
+          readOnlyProxy: true,
+        },
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+});

@@ -3,16 +3,43 @@ import type { connectorProviderValidator } from "../_validators/tableFields";
 
 export type ConnectorProvider = Infer<typeof connectorProviderValidator>;
 
-export const CONNECTOR_PROVIDERS = ["linear", "figma", "paper"] as const;
+export const CONNECTOR_PROVIDERS = [
+  "linear",
+  "figma",
+  "paper",
+  "sentry",
+  "posthog",
+] as const;
 
 type ConnectorClient =
   | { kind: "registeredApp"; idEnv: string; secretEnv: string }
   | { kind: "clientMetadataDocument" };
 
+type ConnectorWrites = "allowed" | "optIn" | "never";
+
+type ConnectorScope =
+  | { kind: "urlPath"; label: string; placeholder: string; pattern: RegExp }
+  | {
+      kind: "urlQuery";
+      param: string;
+      label: string;
+      placeholder: string;
+      pattern: RegExp;
+    };
+
+type ConnectorProfile =
+  | { kind: "linear" }
+  | { kind: "figma" }
+  | { kind: "userInfo"; url: string }
+  | { kind: "none" };
+
 interface ConnectorSpec {
   label: string;
   mcpUrl: string;
-  mcpEnvPrefix: string;
+  defaultEnabled: boolean;
+  writes: ConnectorWrites;
+  scope: ConnectorScope | null;
+  profile: ConnectorProfile;
   apiKeyEnv: string | null;
   envKeys: readonly string[];
   mcpAcceptsEnvKey: boolean;
@@ -30,16 +57,40 @@ export const CONNECTOR_ENV_KEYS = {
   linear: ["LINEAR_API_KEY", "LINEAR_TOKEN"],
   figma: ["FIGMA_API_KEY", "FIGMA_TOKEN"],
   paper: [],
+  sentry: [],
+  posthog: [],
 } as const satisfies Record<ConnectorProvider, readonly string[]>;
 
 const PAPER_MCP_URL = "https://mcp.paper.design";
 const PAPER_LOGIN = "https://login.paper.design/oauth2";
+const POSTHOG_OAUTH = "https://oauth.posthog.com/oauth";
+const POSTHOG_READ_SCOPES = [
+  "query",
+  "insight",
+  "dashboard",
+  "event_definition",
+  "property_definition",
+  "feature_flag",
+  "experiment",
+  "cohort",
+  "project",
+  "organization",
+  "error_tracking",
+  "logs",
+  "survey",
+  "annotation",
+  "action",
+  "user",
+].map((name) => `${name}:read`);
 
 export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
   linear: {
     label: "Linear",
     mcpUrl: "https://mcp.linear.app/mcp",
-    mcpEnvPrefix: "LINEAR_MCP",
+    defaultEnabled: true,
+    writes: "allowed",
+    scope: null,
+    profile: { kind: "linear" },
     apiKeyEnv: "LINEAR_API_KEY",
     envKeys: CONNECTOR_ENV_KEYS.linear,
     mcpAcceptsEnvKey: true,
@@ -58,7 +109,10 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
   figma: {
     label: "Figma",
     mcpUrl: "https://mcp.figma.com/mcp",
-    mcpEnvPrefix: "FIGMA_MCP",
+    defaultEnabled: true,
+    writes: "allowed",
+    scope: null,
+    profile: { kind: "figma" },
     apiKeyEnv: "FIGMA_API_KEY",
     envKeys: CONNECTOR_ENV_KEYS.figma,
     mcpAcceptsEnvKey: false,
@@ -77,7 +131,10 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
   paper: {
     label: "Paper",
     mcpUrl: PAPER_MCP_URL,
-    mcpEnvPrefix: "PAPER_MCP",
+    defaultEnabled: true,
+    writes: "optIn",
+    scope: null,
+    profile: { kind: "userInfo", url: `${PAPER_LOGIN}/userinfo` },
     apiKeyEnv: null,
     envKeys: CONNECTOR_ENV_KEYS.paper,
     mcpAcceptsEnvKey: false,
@@ -89,7 +146,85 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
     scopes: "openid profile email offline_access",
     extraParams: { resource: PAPER_MCP_URL },
   },
+  sentry: {
+    label: "Sentry",
+    mcpUrl: "https://mcp.sentry.dev/mcp",
+    defaultEnabled: false,
+    writes: "optIn",
+    scope: {
+      kind: "urlPath",
+      label: "Organization or organization/project",
+      placeholder: "evalucom/carepulse-web",
+      pattern: /^[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)?$/i,
+    },
+    profile: { kind: "none" },
+    apiKeyEnv: null,
+    envKeys: CONNECTOR_ENV_KEYS.sentry,
+    mcpAcceptsEnvKey: false,
+    client: { kind: "clientMetadataDocument" },
+    authorizeUrl: "https://mcp.sentry.dev/oauth/authorize",
+    tokenUrl: "https://mcp.sentry.dev/oauth/token",
+    refreshUrl: "https://mcp.sentry.dev/oauth/token",
+    revokeUrl: "https://mcp.sentry.dev/oauth/token",
+    scopes: "org:read project:write team:write event:write",
+    extraParams: {},
+  },
+  posthog: {
+    label: "PostHog",
+    mcpUrl: "https://mcp.posthog.com/mcp?readonly=true",
+    defaultEnabled: false,
+    writes: "never",
+    scope: {
+      kind: "urlQuery",
+      param: "project_id",
+      label: "Project ID",
+      placeholder: "12345",
+      pattern: /^\d+$/,
+    },
+    profile: { kind: "userInfo", url: `${POSTHOG_OAUTH}/userinfo/` },
+    apiKeyEnv: null,
+    envKeys: CONNECTOR_ENV_KEYS.posthog,
+    mcpAcceptsEnvKey: false,
+    client: { kind: "clientMetadataDocument" },
+    authorizeUrl: `${POSTHOG_OAUTH}/authorize/`,
+    tokenUrl: `${POSTHOG_OAUTH}/token/`,
+    refreshUrl: `${POSTHOG_OAUTH}/token/`,
+    revokeUrl: `${POSTHOG_OAUTH}/revoke/`,
+    scopes: ["openid", "profile", "email", ...POSTHOG_READ_SCOPES].join(" "),
+    extraParams: { resource: "https://mcp.posthog.com/mcp" },
+  },
 };
+
+/** Null when the scope is empty; throws when it does not fit the connector. */
+export function normalizeConnectorScope(
+  provider: ConnectorProvider,
+  raw: string,
+): string | null {
+  const scope = CONNECTORS[provider].scope;
+  const value = raw.trim().replace(/^\/+|\/+$/g, "");
+  if (!value) return null;
+  if (!scope) throw new Error(`${CONNECTORS[provider].label} has no scope`);
+  if (!scope.pattern.test(value)) {
+    throw new Error(`${scope.label} must look like ${scope.placeholder}`);
+  }
+  return value;
+}
+
+/** The connector's MCP URL with the repo's scope applied. */
+export function connectorMcpUrl(
+  provider: ConnectorProvider,
+  scopeValue: string | null,
+): string {
+  const spec = CONNECTORS[provider];
+  if (!scopeValue || !spec.scope) return spec.mcpUrl;
+  const url = new URL(spec.mcpUrl);
+  if (spec.scope.kind === "urlPath") {
+    url.pathname = `${url.pathname.replace(/\/$/, "")}/${scopeValue}`;
+  } else {
+    url.searchParams.set(spec.scope.param, scopeValue);
+  }
+  return url.toString();
+}
 
 export const CONNECTOR_CLIENT_METADATA_PATH =
   "/api/connectors/oauth/client-metadata.json";
