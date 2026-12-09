@@ -213,7 +213,6 @@ export interface ChatBodyProps {
   onViewDiff?: (repoRelativePath?: string) => void;
   hasPendingContext?: boolean;
   onOpenAgentsTab?: () => void;
-  /** Opens a chat doc in the side panel's Documents tab. */
   onOpenDocument?: (docId: string) => void;
   backgroundAgents?: ReadonlyArray<BackgroundAgentEntry>;
   sandboxRunning?: boolean;

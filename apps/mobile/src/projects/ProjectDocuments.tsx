@@ -130,7 +130,6 @@ function LogEntryRow({ entry, task }: { entry: LogEntry; task: ChatSourceLabelFi
   );
 }
 
-/** A chat-linked doc open inside the Documents tab: Back to the list, its title, then the body. */
 function OpenDocument({ doc, onBack }: { doc: { _id: Id<"docs">; title: string }; onBack: () => void }) {
   const theme = EVA_THEME[useScheme()];
   return (

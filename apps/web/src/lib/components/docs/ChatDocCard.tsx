@@ -36,7 +36,6 @@ export function ChatDocCard({
 }: {
   doc: ChatDocCardDoc;
   basePath: string | undefined;
-  /** Opens the doc in the side panel's Documents tab; absent where the chat has none. */
   onOpenDocument: ((docId: string) => void) | undefined;
 }) {
   const [expanded, setExpanded] = useState(false);
