@@ -3,6 +3,7 @@ import { formatEntityNumLabel } from "@eva/shared";
 import { PROJECT_FIXED_TAB_LABEL } from "@eva/shared/projectView";
 import {
   Button,
+  IconEva,
   LoadingState,
   Tabs,
   TabsList,
@@ -74,7 +75,6 @@ export function ProjectChatTabs({
       className="flex min-w-0 shrink-0 items-center gap-1 px-2 pb-1.5"
     >
       <TabsList
-        size="sm"
         aria-label="Project tabs"
         className="min-w-0 flex-nowrap justify-start overflow-x-auto scrollbar-thin"
       >
@@ -82,6 +82,7 @@ export function ProjectChatTabs({
           {PROJECT_FIXED_TAB_LABEL.overview}
         </ProjectTab>
         <ProjectTab value={EVA_VALUE} selected={value} running={evaRunning}>
+          <IconEva size={16} aria-hidden className="shrink-0" />
           {PROJECT_FIXED_TAB_LABEL.eva}
           <UnreadDot show={evaUnread && selected !== "eva"} />
         </ProjectTab>
@@ -94,7 +95,7 @@ export function ProjectChatTabs({
                 selected={value}
                 running={running}
                 title={row.title}
-                className="max-w-44"
+                className="max-w-52"
               >
                 <span className="truncate">
                   <span className="font-mono tabular-nums text-muted-foreground">
@@ -102,16 +103,16 @@ export function ProjectChatTabs({
                   </span>{" "}
                   {row.title}
                 </span>
-                <span aria-hidden className="w-4 shrink-0" />
+                <span aria-hidden className="w-5 shrink-0" />
               </ProjectTab>
               <Button
                 size="icon-xs"
                 variant="ghost"
                 aria-label={`Close ${numLabel ?? "task"}`}
-                className="absolute right-1 size-5 after:inset-0"
+                className="absolute right-1 size-6 after:inset-0"
                 onClick={() => onClose(numId)}
               >
-                <IconX aria-hidden className="size-3.5" />
+                <IconX aria-hidden className="size-4" />
               </Button>
             </div>
           );
@@ -127,7 +128,7 @@ export function ProjectChatTabs({
               className="shrink-0"
               onClick={onAskEva}
             >
-              <IconPlus aria-hidden className="size-4" />
+              <IconPlus aria-hidden className="size-4.5" />
             </Button>
           </TooltipTrigger>
           <TooltipContent>New task</TooltipContent>
