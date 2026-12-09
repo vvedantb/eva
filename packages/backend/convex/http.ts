@@ -779,7 +779,6 @@ function connectorAuthReturnUrl(returnPath: string | null): string {
   return `${webAppUrl}${path}`;
 }
 
-/** Paper (and any metadata-document client) reads this as Eva's client id. */
 http.route({
   path: CONNECTOR_CLIENT_METADATA_PATH,
   method: "GET",

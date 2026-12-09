@@ -90,7 +90,6 @@ function scopeString(scope: string | string[] | undefined): string | null {
   return scope ?? null;
 }
 
-/** Public clients (no secret) send only `client_id` in the body. */
 function clientHeaders(
   clientId: string,
   clientSecret: string | null,

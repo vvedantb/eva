@@ -57,7 +57,6 @@ export const LinearLogo = brandLogo(LinearIcon, "Linear");
 export const FigmaLogo = brandLogo(FigmaIcon, "Figma");
 export const ConvexLogo = brandLogo(ConvexIcon, "Convex");
 
-/** Paper's mark from paper.design. Monochrome, like Vercel. */
 function PaperIcon({ size = 16, title, className }: LogoProps) {
   return (
     <svg

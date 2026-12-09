@@ -5,25 +5,16 @@ export type ConnectorProvider = Infer<typeof connectorProviderValidator>;
 
 export const CONNECTOR_PROVIDERS = ["linear", "figma", "paper"] as const;
 
-/**
- * How Eva identifies itself to the provider's OAuth server.
- * - `secret`: a registered app; client id and secret live in Convex env.
- * - `metadata`: a public client whose id is the URL of Eva's client metadata
- *   document (MCP "client ID metadata document"). Nothing to register.
- */
 type ConnectorClient =
-  | { kind: "secret"; idEnv: string; secretEnv: string }
-  | { kind: "metadata" };
+  | { kind: "registeredApp"; idEnv: string; secretEnv: string }
+  | { kind: "clientMetadataDocument" };
 
 interface ConnectorSpec {
   label: string;
   mcpUrl: string;
-  /** Prefix of the `<PREFIX>_AUTH` / `<PREFIX>_URL` sandbox env pair. */
   mcpEnvPrefix: string;
-  /** Sandbox env var that also gets the OAuth token for CLI/REST use. */
   apiKeyEnv: string | null;
   envKeys: readonly string[];
-  /** Whether the official MCP accepts an env key (PAT) as its bearer. */
   mcpAcceptsEnvKey: boolean;
   client: ConnectorClient;
   authorizeUrl: string;
@@ -31,7 +22,6 @@ interface ConnectorSpec {
   refreshUrl: string;
   revokeUrl: string | null;
   scopes: string;
-  /** Extra params on authorize, token and refresh requests. */
   extraParams: Record<string, string>;
 }
 
@@ -54,7 +44,7 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
     envKeys: CONNECTOR_ENV_KEYS.linear,
     mcpAcceptsEnvKey: true,
     client: {
-      kind: "secret",
+      kind: "registeredApp",
       idEnv: "LINEAR_CLIENT_ID",
       secretEnv: "LINEAR_CLIENT_SECRET",
     },
@@ -73,7 +63,7 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
     envKeys: CONNECTOR_ENV_KEYS.figma,
     mcpAcceptsEnvKey: false,
     client: {
-      kind: "secret",
+      kind: "registeredApp",
       idEnv: "FIGMA_CLIENT_ID",
       secretEnv: "FIGMA_CLIENT_SECRET",
     },
@@ -91,7 +81,7 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
     apiKeyEnv: null,
     envKeys: CONNECTOR_ENV_KEYS.paper,
     mcpAcceptsEnvKey: false,
-    client: { kind: "metadata" },
+    client: { kind: "clientMetadataDocument" },
     authorizeUrl: `${PAPER_LOGIN}/authorize`,
     tokenUrl: `${PAPER_LOGIN}/token`,
     refreshUrl: `${PAPER_LOGIN}/token`,
@@ -134,7 +124,7 @@ export function pickEnvToken(
 
 export function isOAuthConfigured(provider: ConnectorProvider): boolean {
   const client = CONNECTORS[provider].client;
-  if (client.kind === "metadata") return metadataClientId() !== null;
+  if (client.kind === "clientMetadataDocument") return metadataClientId() !== null;
   return Boolean(process.env[client.idEnv] && process.env[client.secretEnv]);
 }
 
@@ -144,7 +134,7 @@ export function readOAuthClient(provider: ConnectorProvider): {
   clientSecret: string | null;
 } {
   const spec = CONNECTORS[provider];
-  if (spec.client.kind === "metadata") {
+  if (spec.client.kind === "clientMetadataDocument") {
     const clientId = metadataClientId();
     if (!clientId) {
       throw new Error(

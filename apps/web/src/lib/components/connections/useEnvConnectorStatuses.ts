@@ -46,7 +46,7 @@ export function useEnvConnectorStatuses(): ConnectorStatus[] | undefined {
     { teamName: second?.displayName ?? second?.name ?? "Team", vars: secondVars },
   ];
 
-  return (Object.keys(LABELS) as ConnectorProviderId[]).map((provider) => {
+  return (["linear", "figma", "paper"] as const).map((provider) => {
     const keys: readonly string[] = CONNECTOR_ENV_KEYS[provider];
     let envKey: string | null = null;
     let envTeamName: string | null = null;
