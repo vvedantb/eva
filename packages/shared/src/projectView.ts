@@ -30,7 +30,7 @@ import {
  * segments both start with them.
  */
 export const PROJECT_FIXED_TAB_LABEL = {
-  overview: "Project",
+  overview: "Details",
   eva: "Eva",
 } as const;
 
