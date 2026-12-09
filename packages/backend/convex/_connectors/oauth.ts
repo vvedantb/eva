@@ -12,11 +12,8 @@ import {
   connectorProviderValidator,
 } from "../validators";
 import {
-  CONNECTOR_LABEL,
+  CONNECTORS,
   readOAuthClient,
-  refreshUrl,
-  revokeUrl,
-  tokenUrl,
   type ConnectorProvider,
 } from "./providers";
 
@@ -61,6 +58,12 @@ const figmaProfileSchema = z.object({
   handle: z.string().nullish(),
 });
 
+const oidcUserInfoSchema = z.object({
+  sub: z.string().nullish(),
+  email: z.string().nullish(),
+  name: z.string().nullish(),
+});
+
 interface Profile {
   workspaceId: string | null;
   workspaceName: string | null;
@@ -87,19 +90,31 @@ function scopeString(scope: string | string[] | undefined): string | null {
   return scope ?? null;
 }
 
-async function postToken(
-  url: string,
+function clientHeaders(
   clientId: string,
-  clientSecret: string,
+  clientSecret: string | null,
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/x-www-form-urlencoded",
+  };
+  if (clientSecret) headers.Authorization = basicAuth(clientId, clientSecret);
+  return headers;
+}
+
+async function postToken(
+  provider: ConnectorProvider,
+  url: string,
   body: Record<string, string>,
 ): Promise<TokenResponse> {
+  const { clientId, clientSecret } = readOAuthClient(provider);
   const response = await fetch(url, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Authorization: basicAuth(clientId, clientSecret),
-    },
-    body: formBody(body),
+    headers: clientHeaders(clientId, clientSecret),
+    body: formBody({
+      ...body,
+      client_id: clientId,
+      ...CONNECTORS[provider].extraParams,
+    }),
   });
   const text = await response.text();
   if (!response.ok) {
@@ -132,6 +147,18 @@ async function fetchProfile(
       workspaceId: org?.id ?? viewer?.id ?? null,
       workspaceName: org?.name ?? null,
       accountLabel: viewer?.email ?? viewer?.name ?? null,
+    };
+  }
+
+  if (provider === "paper") {
+    const response = await fetch("https://login.paper.design/oauth2/userinfo", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const json = oidcUserInfoSchema.parse(await response.json());
+    return {
+      workspaceId: json.sub ?? null,
+      workspaceName: null,
+      accountLabel: json.email ?? json.name ?? null,
     };
   }
 
@@ -189,24 +216,16 @@ export const completeAuthorization = internalAction({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { clientId, clientSecret } = readOAuthClient(args.provider);
+    const spec = CONNECTORS[args.provider];
     const body: Record<string, string> = {
       code: args.code,
       redirect_uri: args.redirectUri,
-      client_id: clientId,
       grant_type: "authorization_code",
     };
     if (args.codeVerifier) body.code_verifier = args.codeVerifier;
-    const token = await postToken(
-      tokenUrl(args.provider),
-      clientId,
-      clientSecret,
-      body,
-    );
+    const token = await postToken(args.provider, spec.tokenUrl, body);
     if (!token.access_token) {
-      throw new Error(
-        `${CONNECTOR_LABEL[args.provider]} token response had no access_token`,
-      );
+      throw new Error(`${spec.label} token response had no access_token`);
     }
     const profile = await fetchProfile(args.provider, token.access_token);
     await storeToken(ctx, {
@@ -247,11 +266,9 @@ export async function resolveUserAccessToken(
 
   if (!stored.refreshToken) return null;
 
-  const { clientId, clientSecret } = readOAuthClient(provider);
-  const token = await postToken(refreshUrl(provider), clientId, clientSecret, {
+  const token = await postToken(provider, CONNECTORS[provider].refreshUrl, {
     refresh_token: decryptValue(stored.refreshToken),
     grant_type: "refresh_token",
-    client_id: clientId,
   });
   if (!token.access_token) return null;
 
@@ -286,17 +303,17 @@ export const revokeAndDelete = internalAction({
       { userId: args.userId, provider: args.provider },
     );
     if (!stored) return null;
-    const endpoint = revokeUrl(args.provider);
+    const endpoint = CONNECTORS[args.provider].revokeUrl;
     if (endpoint) {
       try {
         const { clientId, clientSecret } = readOAuthClient(args.provider);
         await fetch(endpoint, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/x-www-form-urlencoded",
-            Authorization: basicAuth(clientId, clientSecret),
-          },
-          body: formBody({ token: decryptValue(stored.accessToken) }),
+          headers: clientHeaders(clientId, clientSecret),
+          body: formBody({
+            token: decryptValue(stored.accessToken),
+            client_id: clientId,
+          }),
         });
       } catch {
       }

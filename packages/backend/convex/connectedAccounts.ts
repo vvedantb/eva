@@ -10,12 +10,10 @@ import {
   connectorProviderValidator,
 } from "./validators";
 import {
-  CONNECTOR_ENV_KEYS,
-  CONNECTOR_LABEL,
+  CONNECTORS,
   CONNECTOR_PROVIDERS,
-  authorizeUrl,
+  connectorRedirectUri,
   isOAuthConfigured,
-  oauthScopes,
   readOAuthClient,
   type ConnectorProvider,
 } from "./_connectors/providers";
@@ -58,11 +56,12 @@ async function envFallbackForUser(
   userId: Id<"users">,
   provider: ConnectorProvider,
 ): Promise<{ key: string; teamName: string } | null> {
+  const keys: readonly string[] = CONNECTORS[provider].envKeys;
+  if (keys.length === 0) return null;
   const memberships = await ctx.db
     .query("teamMembers")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .take(SMALL_SET_LIMIT);
-  const keys = CONNECTOR_ENV_KEYS[provider];
   for (const membership of memberships) {
     const doc = await findTeamEnvVarDoc(ctx.db, membership.teamId);
     const hit = doc?.vars.find((entry) => keys.includes(entry.key));
@@ -97,7 +96,7 @@ export const listStatuses = authQuery({
           : ("none" as const);
       statuses.push({
         provider,
-        label: CONNECTOR_LABEL[provider],
+        label: CONNECTORS[provider].label,
         oauthConfigured: isOAuthConfigured(provider),
         source,
         workspaceName: row?.workspaceName ?? null,
@@ -120,8 +119,9 @@ export const startOAuth = authMutation({
   },
   returns: v.string(),
   handler: async (ctx, args) => {
+    const spec = CONNECTORS[args.provider];
     const { clientId } = readOAuthClient(args.provider);
-    const siteUrl = requiredEnv("CONVEX_SITE_URL");
+    requiredEnv("CONVEX_SITE_URL");
     const actor = args.actor ?? "user";
     const { verifier, challenge } = await createPkce();
     const nonce = crypto.randomUUID();
@@ -134,20 +134,20 @@ export const startOAuth = authMutation({
       codeVerifier: verifier,
       expiresAt: Date.now() + OAUTH_STATE_TTL_MS,
     });
-    const redirectUri = `${siteUrl.replace(/\/$/, "")}/api/connectors/oauth/callback`;
     const params = new URLSearchParams({
       client_id: clientId,
-      redirect_uri: redirectUri,
+      redirect_uri: connectorRedirectUri(),
       response_type: "code",
       state: nonce,
-      scope: oauthScopes(args.provider),
+      scope: spec.scopes,
       code_challenge: challenge,
       code_challenge_method: "S256",
+      ...spec.extraParams,
     });
     if (args.provider === "linear") {
       params.set("actor", actor);
     }
-    return `${authorizeUrl(args.provider)}?${params.toString()}`;
+    return `${spec.authorizeUrl}?${params.toString()}`;
   },
 });
 
