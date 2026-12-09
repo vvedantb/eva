@@ -167,7 +167,6 @@ export function taskRefsLabel(
 
 export const MESSAGED_LABEL = "Messaged";
 
-/** The tasks that rows of one kind name, once each. */
 function tasksOfRows(
   rows: ReadonlyArray<SystemLineRow & SystemLineTaskRef<string>>,
   tasks: ReadonlyArray<CoordinatorExchangeTask & { _id: string }>,
