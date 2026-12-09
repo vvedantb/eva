@@ -60,12 +60,19 @@ function tasksSearchValue(list: ReadonlyArray<number>) {
   return list.length === 1 ? list[0] : list.join(",");
 }
 
+/**
+ * What the project page body shows: the overview (`/overview`), the
+ * coordinator (Eva or a task tab beside the sandbox), or a task's full page.
+ */
+export type ProjectView = "overview" | "coordinator" | "task";
+
 export interface ProjectTaskTabs {
   numIds: number[];
   selected: number | null;
   open: (numId: number) => void;
   openKeepingPanelTab: (numId: number) => void;
   select: (numId: number | null) => void;
+  selectOverview: () => void;
   close: (numId: number) => void;
   showTab: (tab: ProjectTaskTab) => void;
   askEva: () => void;
@@ -77,16 +84,19 @@ export interface ProjectTaskTabs {
  * segment: a task tab opens on `PROJECT_TASK_OPEN_TAB` (its Review, else its
  * default tab), except from the panel's Tasks list, which keeps the panel tab
  * (`openKeepingPanelTab`); Eva's tab returns to the coordinator tab it left.
+ * The Project tab is `/overview`, which keeps the open task tabs.
  */
 export function useProjectTaskTabs({
   basePath,
   projectPathSegment,
   sandboxTab,
+  view,
   onShowPanel,
 }: {
   basePath: string;
   projectPathSegment: string | null;
   sandboxTab: ProjectSandboxTab;
+  view: ProjectView;
   onShowPanel: () => void;
 }): ProjectTaskTabs {
   const navigate = useNavigate();
@@ -100,6 +110,11 @@ export function useProjectTaskTabs({
     PROJECT_DEFAULT_SANDBOX_TAB,
   );
 
+  const onEva = view === "coordinator" && selected === null;
+  const keepCoordinatorTab = () => {
+    if (onEva && !isProjectTaskTab(sandboxTab)) setCoordinatorTab(sandboxTab);
+  };
+
   const go = async (
     list: ReadonlyArray<number>,
     next: number | null,
@@ -107,9 +122,7 @@ export function useProjectTaskTabs({
     taskTab: ProjectSandboxTab = PROJECT_TASK_OPEN_TAB,
   ) => {
     if (!projectPathSegment) return;
-    if (selected === null && !isProjectTaskTab(sandboxTab)) {
-      setCoordinatorTab(sandboxTab);
-    }
+    keepCoordinatorTab();
     const tab = next === null ? coordinatorTab : taskTab;
     await navigate({
       to: toInternalRepoHref(
@@ -139,12 +152,27 @@ export function useProjectTaskTabs({
   };
 
   const select = (numId: number | null) => {
-    if (numId === selected) return;
+    if (view === "coordinator" && numId === selected) return;
     void go(numIds, numId);
   };
 
+  const selectOverview = () => {
+    if (!projectPathSegment || view === "overview") return;
+    keepCoordinatorTab();
+    void navigate({
+      to: toInternalRepoHref(
+        `${basePath}/projects/${projectPathSegment}/overview`,
+      ),
+      search: (prev) => ({
+        ...prev,
+        tasks: tasksSearchValue(numIds),
+        task: undefined,
+      }),
+    });
+  };
+
   const askEva = () => {
-    if (selected === null) {
+    if (onEva) {
       requestComposerFocus();
       return;
     }
@@ -178,6 +206,7 @@ export function useProjectTaskTabs({
     open,
     openKeepingPanelTab,
     select,
+    selectOverview,
     close,
     showTab,
     askEva,

@@ -14,10 +14,6 @@ import type { Id } from "@eva/backend";
 import { ChatHeaderRow } from "@/lib/components/ChatPageWrapper";
 import { usePageTitleSync } from "@/lib/contexts/PageTitleContext";
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
-import {
-  ProjectMainTabs,
-  type ProjectMainTab,
-} from "@/lib/components/projects/ProjectMainTabs";
 import { useProjectSandbox } from "@/lib/components/projects/useProjectSandbox";
 import { useAgentBrowsingAutoSwitch } from "@/lib/components/sandbox/useSandboxLifecycle";
 import { useSandboxRailWidthPx } from "@/lib/components/sandbox/useSandboxRailLabels";
@@ -28,7 +24,9 @@ import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandbox
 import {
   useProjectTaskTabRows,
   useProjectTaskTabs,
+  type ProjectView,
 } from "@/lib/components/projects/useProjectTaskTabs";
+import { ProjectChatTabs } from "@/lib/components/projects/ProjectChatTabs";
 import {
   ProjectDetailHeaderActions,
   type ProjectShownChat,
@@ -42,12 +40,12 @@ export function ProjectDetailClient({
   sandboxTab,
   selectedTaskId,
   selectedTaskStatus,
-  mainTab = "work",
+  view,
 }: {
   projectId: Id<"projects">;
   projectNumId?: number;
   sandboxTab: ProjectSandboxTab;
-  mainTab?: ProjectMainTab;
+  view: ProjectView;
   selectedTaskId?: Id<"agentTasks">;
   selectedTaskStatus?: EntityResolveStatus;
 }) {
@@ -64,12 +62,7 @@ export function ProjectDetailClient({
   usePageTitleSync(breadcrumb);
 
   const sandbox = useProjectSandbox(projectId);
-  const {
-    isSandboxActive,
-    isSandboxStarting,
-    isSandboxStopping,
-    sandboxId: projectSandboxId,
-  } = sandbox;
+  const { isSandboxActive, sandboxId: projectSandboxId } = sandbox;
   const chatId = sandbox.projectSession.owned?.chatId;
   const chatTurnOpen = useChatTurnOpen(chatId);
   const chatUnread = useChatUnread(chatId);
@@ -111,13 +104,12 @@ export function ProjectDetailClient({
     basePath,
     projectPathSegment,
     sandboxTab,
+    view,
     onShowPanel: () => setExpandRightSignal((n) => n + 1),
   });
   const taskTabRows = useProjectTaskTabRows(projectId, repo._id, taskTabs);
   const onCoordinatorChat =
-    mainTab === "work" &&
-    selectedTaskStatus === undefined &&
-    sandbox.sandbox.owner !== undefined;
+    view === "coordinator" && sandbox.sandbox.owner !== undefined;
   const shownChat: ProjectShownChat = !onCoordinatorChat
     ? { kind: "eva" }
     : taskTabRows.selectedRow
@@ -174,6 +166,29 @@ export function ProjectDetailClient({
     setExpandRightSignal((n) => n + 1);
   };
 
+  const { selectedRow, selectedLoading } = taskTabRows;
+  const chatTabs = (
+    <ProjectChatTabs
+      rows={taskTabRows.rows}
+      selected={
+        view === "overview"
+          ? "overview"
+          : view === "task"
+            ? null
+            : selectedRow === undefined && !selectedLoading
+              ? "eva"
+              : taskTabs.selected
+      }
+      evaRunning={chatTurnOpen === true}
+      evaUnread={chatUnread && chatTurnOpen !== true}
+      isArchived={project?.archivedAt !== undefined}
+      onSelectOverview={taskTabs.selectOverview}
+      onSelect={taskTabs.select}
+      onClose={taskTabs.close}
+      onAskEva={taskTabs.askEva}
+    />
+  );
+
   if (project === undefined) {
     return <CenteredSpinner label="Loading project" />;
   }
@@ -188,18 +203,6 @@ export function ProjectDetailClient({
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
       <ChatHeaderRow
         left={breadcrumb}
-        center={
-          projectPathSegment ? (
-            <ProjectMainTabs
-              projectHref={`${basePath}/projects/${projectPathSegment}`}
-              activeTab={mainTab}
-              isSandboxActive={isSandboxActive}
-              isSandboxStarting={isSandboxStarting}
-              isSandboxStopping={isSandboxStopping}
-              hasUnread={chatUnread && chatTurnOpen !== true}
-            />
-          ) : null
-        }
         right={
           <ProjectDetailHeaderActions
             projectId={projectId}
@@ -215,7 +218,8 @@ export function ProjectDetailClient({
       <ProjectDetailMainContent
         projectId={projectId}
         project={project}
-        mainTab={mainTab}
+        view={view}
+        chatTabs={chatTabs}
         coordinatorContent={
           <ProjectDetailSandboxContent
             projectId={projectId}
@@ -232,13 +236,13 @@ export function ProjectDetailClient({
             onCloseThread={closeThread}
             taskTabs={taskTabs}
             taskTabRows={taskTabRows}
+            chatTabs={chatTabs}
             openFile={openFile}
             openDiffs={openDiffs}
             openAgentsTab={openAgentsTab}
           />
         }
         basePath={basePath}
-        isTaskOpen={selectedTaskStatus !== undefined}
         selectedTaskId={selectedTaskId}
         selectedTaskStatus={selectedTaskStatus}
       />

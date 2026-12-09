@@ -1,5 +1,6 @@
 import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { PROJECT_FIXED_TAB_LABEL } from "@eva/shared/projectView";
 import { IconLayoutKanban, IconMessage } from "@tabler/icons-react-native";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
@@ -27,10 +28,10 @@ type Tab = "overview" | "coordinator" | "documents" | "replies";
 /**
  * One project, as the web project page (`ProjectDetailClient`) on a phone:
  * the header (back, the title, the web "…" project menu as a sheet), the
- * web Overview | Coordinator switch under it with Documents (the web
+ * web's fixed Project | Eva tabs under it with Documents (the web
  * sandbox Documents and Artifacts tabs, `ProjectDocuments`), kept in
- * `?tab=` and set in place (no history), Coordinator by default, and the
- * tab below. Coordinator is
+ * `?tab=` and set in place (no history), Eva by default, and the
+ * tab below. Eva is
  * the project's task list (`ProjectTasks`); the coordinator chat itself is
  * the phone chat screen (`/chat/<projectId>`), as embedding it would fork
  * the chat screen: "Chat" in the bottom bar opens it, with the web unread
@@ -93,8 +94,8 @@ export default function ProjectScreen() {
         <SegmentedTabs
           value={tab}
           options={[
-            { value: "overview", label: "Project" },
-            { value: "coordinator", label: "Sandbox" },
+            { value: "overview", label: PROJECT_FIXED_TAB_LABEL.overview },
+            { value: "coordinator", label: PROJECT_FIXED_TAB_LABEL.eva },
             { value: "documents", label: "Documents" },
             { value: "replies", label: "Replies" },
           ]}

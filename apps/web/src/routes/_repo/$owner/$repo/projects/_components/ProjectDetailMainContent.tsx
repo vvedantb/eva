@@ -1,37 +1,34 @@
-import type { ReactNode } from "react";
-import { TabsTransition } from "@vvedantb/ui";
+import { Activity, type ReactNode } from "react";
 import type { Id } from "@eva/backend";
-import {
-  PROJECT_MAIN_TABS,
-  type ProjectMainTab,
-} from "@/lib/components/projects/ProjectMainTabs";
 import { ProjectOverviewTab } from "@/lib/components/projects/ProjectOverviewTab";
 import { ProjectTaskView } from "@/lib/components/projects/ProjectTaskView";
+import type { ProjectView } from "@/lib/components/projects/useProjectTaskTabs";
 import { entityPathSegment, type EntityResolveStatus } from "@/lib/numId";
 import type { ProjectDetailProject } from "./projectDetailHelpers";
 
 interface ProjectDetailMainContentProps {
   projectId: Id<"projects">;
   project: ProjectDetailProject;
-  mainTab: ProjectMainTab;
+  view: ProjectView;
+  chatTabs: ReactNode;
   coordinatorContent: ReactNode;
   basePath: string;
-  isTaskOpen: boolean;
   selectedTaskId?: Id<"agentTasks">;
   selectedTaskStatus?: EntityResolveStatus;
 }
 
 /**
- * The project body: Overview, else the coordinator — or, with a task open,
- * that task's own chat and sandbox.
+ * The project body: the coordinator (kept alive while hidden, its tab row in
+ * its chat header), else the tab row over the overview (the Project tab) or
+ * a task's full page.
  */
 export function ProjectDetailMainContent({
   projectId,
   project,
-  mainTab,
+  view,
+  chatTabs,
   coordinatorContent,
   basePath,
-  isTaskOpen,
   selectedTaskId,
   selectedTaskStatus,
 }: ProjectDetailMainContentProps) {
@@ -39,53 +36,43 @@ export function ProjectDetailMainContent({
   const projectHref = projectSegment
     ? `${basePath}/projects/${projectSegment}`
     : `${basePath}/projects`;
-  const view =
-    mainTab === "overview"
-      ? "overview"
-      : isTaskOpen
-        ? "task"
-        : "coordinator";
+  const documentsHref = projectSegment
+    ? `${projectHref}/sandbox/documents`
+    : undefined;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <TabsTransition
-        value={mainTab}
-        order={PROJECT_MAIN_TABS}
-        className="flex min-h-0 flex-1 flex-col"
-        panelClassName="flex min-h-0 flex-1 flex-col overflow-hidden"
-      >
-        {view === "overview" ? (
-          <ProjectOverviewTab
-            projectId={projectId}
-            repoId={project.repoId}
-            title={project.title}
-            description={project.description}
-            readOnly={project.archivedAt !== undefined}
-            projectHref={projectHref}
-            documentsHref={
-              projectSegment
-                ? `${projectHref}/sandbox/documents`
-                : undefined
-            }
-          />
-        ) : view === "task" ? (
-          <ProjectTaskView
-            projectId={projectId}
-            repoId={project.repoId}
-            projectNumId={project.numId}
-            coordinatorHref={`${projectHref}/sandbox/tasks`}
-            documentsHref={
-              projectSegment
-                ? `${projectHref}/sandbox/documents`
-                : undefined
-            }
-            taskId={selectedTaskId}
-            taskStatus={selectedTaskStatus}
-          />
-        ) : (
-          coordinatorContent
-        )}
-      </TabsTransition>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <Activity mode={view === "coordinator" ? "visible" : "hidden"}>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {coordinatorContent}
+        </div>
+      </Activity>
+      {view === "coordinator" ? null : (
+        <>
+          {chatTabs}
+          {view === "overview" ? (
+            <ProjectOverviewTab
+              projectId={projectId}
+              repoId={project.repoId}
+              title={project.title}
+              description={project.description}
+              readOnly={project.archivedAt !== undefined}
+              projectHref={projectHref}
+              documentsHref={documentsHref}
+            />
+          ) : (
+            <ProjectTaskView
+              projectId={projectId}
+              repoId={project.repoId}
+              projectNumId={project.numId}
+              coordinatorHref={`${projectHref}/sandbox/tasks`}
+              documentsHref={documentsHref}
+              taskId={selectedTaskId}
+              taskStatus={selectedTaskStatus}
+            />
+          )}
+        </>
+      )}
     </div>
   );
 }

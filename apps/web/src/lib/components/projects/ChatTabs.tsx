@@ -5,6 +5,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  UnreadDot,
 } from "@vvedantb/ui";
 import { IconPlus, IconX } from "@tabler/icons-react";
 
@@ -34,7 +35,8 @@ export function ChatTabStrip({
 
 /**
  * One chat tab: tone-only selected fill, and the sidebar's Drive grid while
- * the chat works. `onClose` adds a ✕ after the label. The rest of the props
+ * the chat works. `unread` adds the unread dot after the label, `onClose` a
+ * ✕. The rest of the props
  * land on the tab's root, so a context menu trigger can wrap it.
  */
 export function ChatTab({
@@ -46,6 +48,7 @@ export function ChatTab({
   onClose,
   closeLabel,
   narrow = false,
+  unread = false,
   className,
   ...root
 }: ComponentProps<"div"> & {
@@ -57,6 +60,7 @@ export function ChatTab({
   onClose?: () => void;
   closeLabel?: string;
   narrow?: boolean;
+  unread?: boolean;
 }) {
   return (
     <div
@@ -98,6 +102,7 @@ export function ChatTab({
           </span>
         ) : null}
         <span className="truncate">{label}</span>
+        <UnreadDot show={unread} />
       </button>
       {onClose ? (
         <button

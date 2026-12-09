@@ -6,7 +6,6 @@ import { ProjectSandboxChatPanel } from "@/lib/components/projects/ProjectSandbo
 import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
 import { ProjectTasksPanel } from "@/lib/components/projects/ProjectTasksPanel";
-import { ProjectChatTabs } from "@/lib/components/projects/ProjectChatTabs";
 import { ProjectTaskChat } from "@/lib/components/projects/ProjectTaskChat";
 import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandboxTabs";
 import type {
@@ -44,6 +43,7 @@ interface ProjectDetailSandboxContentProps {
   onCloseThread: () => void;
   taskTabs: ProjectTaskTabs;
   taskTabRows: ProjectTaskTabRows;
+  chatTabs: ReactNode;
   openFile: (path: string) => void;
   openDiffs: (repoRelativePath?: string) => void;
   openAgentsTab: () => void;
@@ -64,6 +64,7 @@ export function ProjectDetailSandboxContent({
   onCloseThread,
   taskTabs,
   taskTabRows,
+  chatTabs,
   openFile,
   openDiffs,
   openAgentsTab,
@@ -125,18 +126,6 @@ export function ProjectDetailSandboxContent({
       onOpenTask={taskTabs.openKeepingPanelTab}
     />
   );
-
-  const chatTabs = sandbox.sandbox.owner ? (
-    <ProjectChatTabs
-      rows={rows}
-      selected={onEva ? null : taskTabs.selected}
-      evaRunning={chatTurnOpen === true}
-      isArchived={isArchived}
-      onSelect={taskTabs.select}
-      onClose={taskTabs.close}
-      onAskEva={taskTabs.askEva}
-    />
-  ) : undefined;
 
   const evaChat = (
     <ProjectSandboxChatPanel
