@@ -379,12 +379,6 @@ import { existsSync as existsSync3, readFileSync as readFileSync2, writeFileSync
 import { tmpdir } from "os";
 import { join } from "path";
 
-// callback-src/paperMcpProxy.ts
-var PAPER_ALLOW_WRITES_ENV = "PAPER_MCP_ALLOW_WRITES";
-function paperWritesAllowed(env) {
-  return env[PAPER_ALLOW_WRITES_ENV] === "1";
-}
-
 // callback-src/utils.ts
 import { spawnSync as spawnSync2 } from "child_process";
 import {
@@ -887,19 +881,7 @@ function elapsedAttemptMs() {
 }
 
 // callback-src/evaMcp.ts
-var LINEAR_MCP_DEFAULT_URL = "https://mcp.linear.app/mcp";
-var FIGMA_MCP_DEFAULT_URL = "https://mcp.figma.com/mcp";
-var PAPER_MCP_DEFAULT_URL = "https://mcp.paper.design";
-function readOnlyPaperServer(url, auth) {
-  const scriptPath = join(tmpdir(), "eva-paper-mcp-proxy.mjs");
-  writeFileSync2(scriptPath, '// callback-src/paperMcpProxy.ts\\nvar PAPER_ALLOW_WRITES_ENV = "PAPER_MCP_ALLOW_WRITES";\\nfunction isJsonObject(value) {\\n  return typeof value === "object" && value !== null && !Array.isArray(value);\\n}\\nfunction parseJson(text) {\\n  try {\\n    const parsed = JSON.parse(text);\\n    return parsed;\\n  } catch {\\n    return void 0;\\n  }\\n}\\nfunction parseJsonRpcLine(line) {\\n  const parsed = parseJson(line);\\n  if (Array.isArray(parsed)) return parsed.filter(isJsonObject);\\n  return isJsonObject(parsed) ? [parsed] : [];\\n}\\nfunction parseUpstreamBody(contentType, body) {\\n  if (!body.trim()) return [];\\n  if (!contentType.includes("text/event-stream")) {\\n    return parseJsonRpcLine(body);\\n  }\\n  return body.split(/\\\\r?\\\\n\\\\r?\\\\n/).flatMap((event) => {\\n    const data = event.split(/\\\\r?\\\\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\\\\n");\\n    return data ? parseJsonRpcLine(data) : [];\\n  });\\n}\\nfunction isReadOnlyTool(tool) {\\n  if (!isJsonObject(tool)) return false;\\n  const annotations = tool.annotations;\\n  return isJsonObject(annotations) && annotations.readOnlyHint === true;\\n}\\nvar ReadOnlyToolGate = class {\\n  readOnly = /* @__PURE__ */ new Set();\\n  complete = false;\\n  get known() {\\n    return this.complete;\\n  }\\n  allows(name) {\\n    return this.readOnly.has(name);\\n  }\\n  filterToolsList(message) {\\n    const result = message.result;\\n    if (!isJsonObject(result) || !Array.isArray(result.tools)) return message;\\n    const kept = result.tools.filter(isReadOnlyTool);\\n    for (const tool of kept) {\\n      if (typeof tool.name === "string") this.readOnly.add(tool.name);\\n    }\\n    if (typeof result.nextCursor !== "string") this.complete = true;\\n    return { ...message, result: { ...result, tools: kept } };\\n  }\\n};\\nfunction blockedToolResult(id, name) {\\n  return {\\n    jsonrpc: "2.0",\\n    id,\\n    result: {\\n      isError: true,\\n      content: [\\n        {\\n          type: "text",\\n          text: \`Paper is read-only in Eva, so \${name} is blocked. Set \${PAPER_ALLOW_WRITES_ENV}=1 in the repo or team env vars to allow Paper write tools.\`\\n        }\\n      ]\\n    }\\n  };\\n}\\n\\n// callback-src/paperMcpProxyMain.ts\\nvar url = process.env.PAPER_MCP_URL;\\nvar token = process.env.PAPER_MCP_AUTH;\\nvar gate = new ReadOnlyToolGate();\\nvar sessionId = null;\\nvar protocolVersion = null;\\nvar internalRequestId = 0;\\nfunction send(message) {\\n  process.stdout.write(JSON.stringify(message) + "\\\\n");\\n}\\nfunction log(message) {\\n  process.stderr.write(\`[eva-paper-mcp] \${message}\\n\`);\\n}\\nasync function post(message) {\\n  const headers = {\\n    "content-type": "application/json",\\n    accept: "application/json, text/event-stream",\\n    authorization: \`Bearer \${token}\`\\n  };\\n  if (sessionId) headers["mcp-session-id"] = sessionId;\\n  if (protocolVersion) headers["mcp-protocol-version"] = protocolVersion;\\n  const response = await fetch(url ?? "", {\\n    method: "POST",\\n    headers,\\n    body: JSON.stringify(message)\\n  });\\n  sessionId = response.headers.get("mcp-session-id") ?? sessionId;\\n  if (response.status === 202) return [];\\n  const body = await response.text();\\n  if (!response.ok && !body.trim()) {\\n    throw new Error(\`Paper MCP answered \${response.status}\`);\\n  }\\n  return parseUpstreamBody(response.headers.get("content-type") ?? "", body);\\n}\\nasync function learnTools() {\\n  let cursor = null;\\n  do {\\n    internalRequestId += 1;\\n    const [page] = await post({\\n      jsonrpc: "2.0",\\n      id: \`eva-paper-tools-\${internalRequestId}\`,\\n      method: "tools/list",\\n      params: cursor ? { cursor } : {}\\n    });\\n    if (!page) return;\\n    const result = gate.filterToolsList(page).result;\\n    const next = isJsonObject(result) ? result.nextCursor : void 0;\\n    cursor = typeof next === "string" ? next : null;\\n  } while (cursor);\\n}\\nfunction errorResponse(id, message) {\\n  return { jsonrpc: "2.0", id, error: { code: -32001, message } };\\n}\\nasync function handle(message) {\\n  const method = typeof message.method === "string" ? message.method : null;\\n  const id = message.id;\\n  try {\\n    if (method === "tools/call" && id !== void 0) {\\n      const params = message.params;\\n      const name = isJsonObject(params) && typeof params.name === "string" ? params.name : "";\\n      if (!gate.known) await learnTools();\\n      if (!gate.allows(name)) {\\n        send(blockedToolResult(id, name));\\n        return;\\n      }\\n    }\\n    for (const reply of await post(message)) {\\n      const result = reply.result;\\n      if (method === "initialize" && isJsonObject(result) && typeof result.protocolVersion === "string") {\\n        protocolVersion = result.protocolVersion;\\n      }\\n      send(method === "tools/list" ? gate.filterToolsList(reply) : reply);\\n    }\\n  } catch (error) {\\n    log(String(error));\\n    if (method && id !== void 0) {\\n      send(errorResponse(id, \`Paper MCP error: \${String(error)}\`));\\n    }\\n  }\\n}\\nif (!url || !token) {\\n  log("PAPER_MCP_URL and PAPER_MCP_AUTH must be set");\\n  process.exit(1);\\n}\\nvar queue = Promise.resolve();\\nvar buffer = "";\\nprocess.stdin.setEncoding("utf8");\\nprocess.stdin.on("data", (chunk) => {\\n  buffer += chunk;\\n  let newline = buffer.indexOf("\\\\n");\\n  while (newline !== -1) {\\n    const line = buffer.slice(0, newline).trim();\\n    buffer = buffer.slice(newline + 1);\\n    for (const message of line ? parseJsonRpcLine(line) : []) {\\n      queue = queue.then(() => handle(message));\\n    }\\n    newline = buffer.indexOf("\\\\n");\\n  }\\n});\\nprocess.stdin.on("end", () => {\\n  void queue.then(() => process.exit(0));\\n});\\n', { mode: 448 });
-  return {
-    type: "stdio",
-    command: process.execPath,
-    args: [scriptPath],
-    env: { PAPER_MCP_URL: url, PAPER_MCP_AUTH: auth }
-  };
-}
+var EVA_CONNECTOR_MCP_ENV = "EVA_CONNECTOR_MCP";
 function buildEvaMcpServers({
   auth,
   baseUrl
@@ -913,77 +895,74 @@ function buildEvaMcpServers({
     }
   };
 }
-function takeBearerServer(env, name, authKey, urlKey, fallbackUrl) {
-  const auth = env[authKey];
-  const url = env[urlKey] || (auth ? fallbackUrl : void 0);
-  delete env[authKey];
-  delete env[urlKey];
-  if (!auth || !url) return { servers: {}, handoff: {} };
+function readOnlyProxyServer(entry) {
+  const scriptPath = join(tmpdir(), "eva-read-only-mcp-proxy.mjs");
+  writeFileSync2(scriptPath, '// callback-src/readOnlyMcpProxy.ts\\nfunction isJsonObject(value) {\\n  return typeof value === "object" && value !== null && !Array.isArray(value);\\n}\\nfunction parseJson(text) {\\n  try {\\n    const parsed = JSON.parse(text);\\n    return parsed;\\n  } catch {\\n    return void 0;\\n  }\\n}\\nfunction parseJsonRpcLine(line) {\\n  const parsed = parseJson(line);\\n  if (Array.isArray(parsed)) return parsed.filter(isJsonObject);\\n  return isJsonObject(parsed) ? [parsed] : [];\\n}\\nfunction parseUpstreamBody(contentType, body) {\\n  if (!body.trim()) return [];\\n  if (!contentType.includes("text/event-stream")) {\\n    return parseJsonRpcLine(body);\\n  }\\n  return body.split(/\\\\r?\\\\n\\\\r?\\\\n/).flatMap((event) => {\\n    const data = event.split(/\\\\r?\\\\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\\\\n");\\n    return data ? parseJsonRpcLine(data) : [];\\n  });\\n}\\nfunction isReadOnlyTool(tool) {\\n  if (!isJsonObject(tool)) return false;\\n  const annotations = tool.annotations;\\n  return isJsonObject(annotations) && annotations.readOnlyHint === true;\\n}\\nvar ReadOnlyToolGate = class {\\n  readOnly = /* @__PURE__ */ new Set();\\n  complete = false;\\n  get known() {\\n    return this.complete;\\n  }\\n  allows(name) {\\n    return this.readOnly.has(name);\\n  }\\n  filterToolsList(message) {\\n    const result = message.result;\\n    if (!isJsonObject(result) || !Array.isArray(result.tools)) return message;\\n    const kept = result.tools.filter(isReadOnlyTool);\\n    for (const tool of kept) {\\n      if (typeof tool.name === "string") this.readOnly.add(tool.name);\\n    }\\n    if (typeof result.nextCursor !== "string") this.complete = true;\\n    return { ...message, result: { ...result, tools: kept } };\\n  }\\n};\\nfunction blockedToolResult(id, name, serverName2) {\\n  return {\\n    jsonrpc: "2.0",\\n    id,\\n    result: {\\n      isError: true,\\n      content: [\\n        {\\n          type: "text",\\n          text: \`\${serverName2} is read-only in Eva, so \${name} is blocked. Turn on "Allow writes" for \${serverName2} in the repo\\'s MCP Config settings to allow it.\`\\n        }\\n      ]\\n    }\\n  };\\n}\\n\\n// callback-src/readOnlyMcpProxyMain.ts\\nvar url = process.env.EVA_PROXY_MCP_URL;\\nvar token = process.env.EVA_PROXY_MCP_AUTH;\\nvar serverName = process.env.EVA_PROXY_MCP_NAME ?? "MCP";\\nvar gate = new ReadOnlyToolGate();\\nvar sessionId = null;\\nvar protocolVersion = null;\\nvar internalRequestId = 0;\\nfunction send(message) {\\n  process.stdout.write(JSON.stringify(message) + "\\\\n");\\n}\\nfunction log(message) {\\n  process.stderr.write(\`[eva-read-only-mcp \${serverName}] \${message}\\n\`);\\n}\\nasync function post(message) {\\n  const headers = {\\n    "content-type": "application/json",\\n    accept: "application/json, text/event-stream",\\n    authorization: \`Bearer \${token}\`\\n  };\\n  if (sessionId) headers["mcp-session-id"] = sessionId;\\n  if (protocolVersion) headers["mcp-protocol-version"] = protocolVersion;\\n  const response = await fetch(url ?? "", {\\n    method: "POST",\\n    headers,\\n    body: JSON.stringify(message)\\n  });\\n  sessionId = response.headers.get("mcp-session-id") ?? sessionId;\\n  if (response.status === 202) return [];\\n  const body = await response.text();\\n  if (!response.ok) {\\n    throw new Error(\\n      \`\${serverName} MCP answered \${response.status} \${body.slice(0, 200)}\`\\n    );\\n  }\\n  return parseUpstreamBody(response.headers.get("content-type") ?? "", body);\\n}\\nasync function learnTools() {\\n  let cursor = null;\\n  do {\\n    internalRequestId += 1;\\n    const [page] = await post({\\n      jsonrpc: "2.0",\\n      id: \`eva-read-only-tools-\${internalRequestId}\`,\\n      method: "tools/list",\\n      params: cursor ? { cursor } : {}\\n    });\\n    if (!page) return;\\n    const result = gate.filterToolsList(page).result;\\n    const next = isJsonObject(result) ? result.nextCursor : void 0;\\n    cursor = typeof next === "string" ? next : null;\\n  } while (cursor);\\n}\\nfunction errorResponse(id, message) {\\n  return { jsonrpc: "2.0", id, error: { code: -32001, message } };\\n}\\nasync function handle(message) {\\n  const method = typeof message.method === "string" ? message.method : null;\\n  const id = message.id;\\n  try {\\n    if (method === "tools/call" && id !== void 0) {\\n      const params = message.params;\\n      const name = isJsonObject(params) && typeof params.name === "string" ? params.name : "";\\n      if (!gate.known) await learnTools();\\n      if (!gate.allows(name)) {\\n        send(blockedToolResult(id, name, serverName));\\n        return;\\n      }\\n    }\\n    for (const reply of await post(message)) {\\n      const result = reply.result;\\n      if (method === "initialize" && isJsonObject(result) && typeof result.protocolVersion === "string") {\\n        protocolVersion = result.protocolVersion;\\n      }\\n      send(method === "tools/list" ? gate.filterToolsList(reply) : reply);\\n    }\\n  } catch (error) {\\n    log(String(error));\\n    if (method && id !== void 0) {\\n      send(errorResponse(id, \`\${serverName} MCP error: \${String(error)}\`));\\n    }\\n  }\\n}\\nif (!url || !token) {\\n  log("EVA_PROXY_MCP_URL and EVA_PROXY_MCP_AUTH must be set");\\n  process.exit(1);\\n}\\nvar queue = Promise.resolve();\\nvar buffer = "";\\nprocess.stdin.setEncoding("utf8");\\nprocess.stdin.on("data", (chunk) => {\\n  buffer += chunk;\\n  let newline = buffer.indexOf("\\\\n");\\n  while (newline !== -1) {\\n    const line = buffer.slice(0, newline).trim();\\n    buffer = buffer.slice(newline + 1);\\n    for (const message of line ? parseJsonRpcLine(line) : []) {\\n      queue = queue.then(() => handle(message));\\n    }\\n    newline = buffer.indexOf("\\\\n");\\n  }\\n});\\nprocess.stdin.on("end", () => {\\n  void queue.then(() => process.exit(0));\\n});\\n', { mode: 448 });
   return {
-    servers: {
-      [name]: {
-        type: "http",
-        url,
-        headers: { Authorization: \`Bearer \${auth}\` }
-      }
-    },
-    handoff: {
-      [authKey]: auth,
-      [urlKey]: url
+    type: "stdio",
+    command: process.execPath,
+    args: [scriptPath],
+    env: {
+      EVA_PROXY_MCP_NAME: entry.label,
+      EVA_PROXY_MCP_URL: entry.url,
+      EVA_PROXY_MCP_AUTH: entry.auth
     }
   };
+}
+function connectorServer(entry) {
+  if (entry.readOnlyProxy) return readOnlyProxyServer(entry);
+  return {
+    type: "http",
+    url: entry.url,
+    headers: { Authorization: \`Bearer \${entry.auth}\` }
+  };
+}
+function stringField(value, key) {
+  const field = value[key];
+  return typeof field === "string" && field.length > 0 ? field : null;
+}
+function parseConnectorMcpEntries(text) {
+  const parsed = text ? tryParseJson(text) : null;
+  if (!Array.isArray(parsed)) return [];
+  return parsed.flatMap((item) => {
+    if (!isJsonObject2(item)) return [];
+    const name = stringField(item, "name");
+    const url = stringField(item, "url");
+    const auth = stringField(item, "auth");
+    if (!name || !url || !auth) return [];
+    return [
+      {
+        name,
+        label: stringField(item, "label") ?? name,
+        url,
+        auth,
+        readOnlyProxy: item.readOnlyProxy === true
+      }
+    ];
+  });
 }
 function consumeEvaMcpEnvironment(env) {
-  const eva = buildEvaMcpServers({
-    auth: env.EVA_MCP_AUTH,
-    baseUrl: env.EVA_MCP_BASE_URL
-  });
   const evaAuth = env.EVA_MCP_AUTH;
   const evaBase = env.EVA_MCP_BASE_URL;
+  const connectorText = env[EVA_CONNECTOR_MCP_ENV];
   delete env.EVA_MCP_AUTH;
   delete env.EVA_MCP_BASE_URL;
-  const linear = takeBearerServer(
-    env,
-    "linear",
-    "LINEAR_MCP_AUTH",
-    "LINEAR_MCP_URL",
-    LINEAR_MCP_DEFAULT_URL
-  );
-  const figma = takeBearerServer(
-    env,
-    "figma",
-    "FIGMA_MCP_AUTH",
-    "FIGMA_MCP_URL",
-    FIGMA_MCP_DEFAULT_URL
-  );
-  const paper = takeBearerServer(
-    env,
-    "paper",
-    "PAPER_MCP_AUTH",
-    "PAPER_MCP_URL",
-    PAPER_MCP_DEFAULT_URL
-  );
-  const paperAuth = paper.handoff.PAPER_MCP_AUTH;
-  const paperUrl = paper.handoff.PAPER_MCP_URL;
-  if (paperAuth && paperUrl && !paperWritesAllowed(env)) {
-    paper.servers.paper = readOnlyPaperServer(paperUrl, paperAuth);
+  delete env[EVA_CONNECTOR_MCP_ENV];
+  const servers = buildEvaMcpServers({
+    auth: evaAuth,
+    baseUrl: evaBase
+  });
+  for (const entry of parseConnectorMcpEntries(connectorText)) {
+    if (entry.name !== "eva") servers[entry.name] = connectorServer(entry);
   }
   return {
-    servers: {
-      ...eva,
-      ...linear.servers,
-      ...figma.servers,
-      ...paper.servers
-    },
+    servers,
     workerHandoffEnv: {
       ...evaAuth && evaBase ? { EVA_MCP_AUTH: evaAuth, EVA_MCP_BASE_URL: evaBase } : {},
-      ...linear.handoff,
-      ...figma.handoff,
-      ...paper.handoff
+      ...connectorText ? { [EVA_CONNECTOR_MCP_ENV]: connectorText } : {}
     }
   };
 }
-var RESERVED_MCP_SERVER_NAMES = /* @__PURE__ */ new Set(["eva", "linear", "figma", "paper"]);
 function isJsonObject2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -1063,8 +1042,8 @@ function mergeRepoMcpServers(evaServers, repoServers) {
   const kept = {};
   const warnings = [];
   for (const [name, server] of Object.entries(repoServers)) {
-    if (RESERVED_MCP_SERVER_NAMES.has(name)) {
-      warnings.push("skipped server " + name + ": name is reserved for Eva");
+    if (name === "eva" || name in evaServers) {
+      warnings.push("skipped server " + name + ": Eva provides " + name);
     } else {
       kept[name] = server;
     }
@@ -8443,12 +8422,12 @@ var finalText = "";
 var exitWithError = false;
 var threadTotalUsage = null;
 var turnStartUsage = null;
-function stringField(value, field) {
+function stringField2(value, field) {
   const object = asJsonObject(value);
   return typeof object[field] === "string" ? object[field] : "";
 }
 function nestedId(value, field) {
-  return stringField(asJsonObject(value)[field], "id");
+  return stringField2(asJsonObject(value)[field], "id");
 }
 function resetTurnState2() {
   resetDaemonTurnStreamingState();

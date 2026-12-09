@@ -9,6 +9,8 @@ const LABELS: Record<ConnectorProviderId, string> = {
   linear: "Linear",
   figma: "Figma",
   paper: "Paper",
+  sentry: "Sentry",
+  posthog: "PostHog",
 };
 
 function envHit(
@@ -46,7 +48,7 @@ export function useEnvConnectorStatuses(): ConnectorStatus[] | undefined {
     { teamName: second?.displayName ?? second?.name ?? "Team", vars: secondVars },
   ];
 
-  return (["linear", "figma", "paper"] as const).map((provider) => {
+  return (["linear", "figma", "paper", "sentry", "posthog"] as const).map((provider) => {
     const keys: readonly string[] = CONNECTOR_ENV_KEYS[provider];
     let envKey: string | null = null;
     let envTeamName: string | null = null;

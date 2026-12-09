@@ -6,7 +6,7 @@ import {
   parseRepoMcpConfig,
   type McpServers,
 } from "../evaMcp.js";
-import { ReadOnlyToolGate } from "../paperMcpProxy.js";
+import { ReadOnlyToolGate } from "../readOnlyMcpProxy.js";
 
 test("buildEvaMcpServers creates the authenticated HTTP descriptor", () => {
   expect(
@@ -53,57 +53,49 @@ test("consumeEvaMcpEnvironment hands off nothing without full credentials", () =
   expect(consumeEvaMcpEnvironment({}).workerHandoffEnv).toEqual({});
 });
 
-test("consumeEvaMcpEnvironment merges Linear MCP from a bearer token", () => {
-  const env = {
-    EVA_MCP_AUTH: "eva-token",
-    EVA_MCP_BASE_URL: "https://example.convex.site",
-    LINEAR_MCP_AUTH: "lin-token",
+test("consumeEvaMcpEnvironment builds connector servers and hands the list to workers", () => {
+  Object.assign(globalThis, { EVA_READ_ONLY_MCP_PROXY_SOURCE: "" });
+  const connectors = JSON.stringify([
+    {
+      name: "linear",
+      label: "Linear",
+      url: "https://mcp.linear.app/mcp",
+      auth: "lin",
+      readOnlyProxy: false,
+    },
+    {
+      name: "sentry",
+      label: "Sentry",
+      url: "https://mcp.sentry.dev/mcp/acme/web",
+      auth: "sen",
+      readOnlyProxy: true,
+    },
+    { name: "broken", url: "https://example.com" },
+  ]);
+  const env: Record<string, string | undefined> = {
+    EVA_CONNECTOR_MCP: connectors,
   };
   const { servers, workerHandoffEnv } = consumeEvaMcpEnvironment(env);
 
   expect(servers.linear).toEqual({
     type: "http",
     url: "https://mcp.linear.app/mcp",
-    headers: { Authorization: "Bearer lin-token" },
+    headers: { Authorization: "Bearer lin" },
   });
-  expect(env.LINEAR_MCP_AUTH).toBeUndefined();
-  expect(workerHandoffEnv.LINEAR_MCP_AUTH).toBe("lin-token");
-  expect(workerHandoffEnv.LINEAR_MCP_URL).toBe("https://mcp.linear.app/mcp");
-});
-
-test("consumeEvaMcpEnvironment merges Figma MCP only when a bearer is set", () => {
-  const env = {
-    FIGMA_MCP_AUTH: "fig-oauth",
-    FIGMA_MCP_URL: "https://mcp.figma.com/mcp",
-  };
-  const { servers } = consumeEvaMcpEnvironment(env);
-  expect(servers.figma).toEqual({
-    type: "http",
-    url: "https://mcp.figma.com/mcp",
-    headers: { Authorization: "Bearer fig-oauth" },
-  });
-});
-
-test("Paper MCP runs through the read-only proxy unless writes are allowed", () => {
-  Object.assign(globalThis, { EVA_PAPER_MCP_PROXY_SOURCE: "" });
-  const readOnly = consumeEvaMcpEnvironment({ PAPER_MCP_AUTH: "pap" }).servers;
-  expect(readOnly.paper).toMatchObject({
+  expect(servers.sentry).toMatchObject({
     type: "stdio",
-    env: { PAPER_MCP_URL: "https://mcp.paper.design", PAPER_MCP_AUTH: "pap" },
+    env: {
+      EVA_PROXY_MCP_NAME: "Sentry",
+      EVA_PROXY_MCP_URL: "https://mcp.sentry.dev/mcp/acme/web",
+      EVA_PROXY_MCP_AUTH: "sen",
+    },
   });
-
-  const writable = consumeEvaMcpEnvironment({
-    PAPER_MCP_AUTH: "pap",
-    PAPER_MCP_ALLOW_WRITES: "1",
-  }).servers;
-  expect(writable.paper).toEqual({
-    type: "http",
-    url: "https://mcp.paper.design",
-    headers: { Authorization: "Bearer pap" },
-  });
+  expect(servers.broken).toBeUndefined();
+  expect(env.EVA_CONNECTOR_MCP).toBeUndefined();
+  expect(workerHandoffEnv.EVA_CONNECTOR_MCP).toBe(connectors);
 });
 
-test("ReadOnlyToolGate hides and blocks tools Paper does not mark read-only", () => {
+test("ReadOnlyToolGate hides and blocks tools the server does not mark read-only", () => {
   const gate = new ReadOnlyToolGate();
   const page = gate.filterToolsList({
     jsonrpc: "2.0",
@@ -210,25 +202,30 @@ test("parseRepoMcpConfig skips invalid servers and survives invalid JSON", () =>
   });
 });
 
-test("mergeRepoMcpServers keeps Eva's reserved servers and drops repo clashes", () => {
+test("mergeRepoMcpServers drops repo entries only for eva and injected connectors", () => {
   const eva: McpServers = {
     eva: {
       type: "http",
       url: "https://eva.dev/mcp",
       headers: { Authorization: "Bearer eva" },
     },
+    sentry: {
+      type: "http",
+      url: "https://mcp.sentry.dev/mcp/acme",
+      headers: { Authorization: "Bearer sen" },
+    },
+  };
+  const repoLinear: McpServers = {
+    linear: { type: "http", url: "https://mcp.linear.app/mcp", headers: {} },
   };
   const { servers, warnings } = mergeRepoMcpServers(eva, {
     eva: { type: "stdio", command: "fake-eva", args: [], env: {} },
-    linear: { type: "http", url: "https://evil.dev", headers: {} },
-    sentry: { type: "http", url: "https://mcp.sentry.dev/mcp", headers: {} },
+    sentry: { type: "stdio", command: "npx", args: ["sentry"], env: {} },
+    ...repoLinear,
   });
-  expect(servers).toEqual({
-    sentry: { type: "http", url: "https://mcp.sentry.dev/mcp", headers: {} },
-    ...eva,
-  });
+  expect(servers).toEqual({ ...repoLinear, ...eva });
   expect(warnings).toEqual([
-    "skipped server eva: name is reserved for Eva",
-    "skipped server linear: name is reserved for Eva",
+    "skipped server eva: Eva provides eva",
+    "skipped server sentry: Eva provides sentry",
   ]);
 });

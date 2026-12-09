@@ -4,11 +4,12 @@ import {
   parseJsonRpcLine,
   parseUpstreamBody,
   ReadOnlyToolGate,
-} from "./paperMcpProxy.js";
+} from "./readOnlyMcpProxy.js";
 import type { JsonObject, JsonValue } from "./types.js";
 
-const url = process.env.PAPER_MCP_URL;
-const token = process.env.PAPER_MCP_AUTH;
+const url = process.env.EVA_PROXY_MCP_URL;
+const token = process.env.EVA_PROXY_MCP_AUTH;
+const serverName = process.env.EVA_PROXY_MCP_NAME ?? "MCP";
 const gate = new ReadOnlyToolGate();
 let sessionId: string | null = null;
 let protocolVersion: string | null = null;
@@ -19,7 +20,7 @@ function send(message: JsonObject): void {
 }
 
 function log(message: string): void {
-  process.stderr.write(`[eva-paper-mcp] ${message}\n`);
+  process.stderr.write(`[eva-read-only-mcp ${serverName}] ${message}\n`);
 }
 
 async function post(message: JsonObject): Promise<JsonObject[]> {
@@ -38,8 +39,10 @@ async function post(message: JsonObject): Promise<JsonObject[]> {
   sessionId = response.headers.get("mcp-session-id") ?? sessionId;
   if (response.status === 202) return [];
   const body = await response.text();
-  if (!response.ok && !body.trim()) {
-    throw new Error(`Paper MCP answered ${response.status}`);
+  if (!response.ok) {
+    throw new Error(
+      `${serverName} MCP answered ${response.status} ${body.slice(0, 200)}`,
+    );
   }
   return parseUpstreamBody(response.headers.get("content-type") ?? "", body);
 }
@@ -50,7 +53,7 @@ async function learnTools(): Promise<void> {
     internalRequestId += 1;
     const [page] = await post({
       jsonrpc: "2.0",
-      id: `eva-paper-tools-${internalRequestId}`,
+      id: `eva-read-only-tools-${internalRequestId}`,
       method: "tools/list",
       params: cursor ? { cursor } : {},
     });
@@ -77,7 +80,7 @@ async function handle(message: JsonObject): Promise<void> {
           : "";
       if (!gate.known) await learnTools();
       if (!gate.allows(name)) {
-        send(blockedToolResult(id, name));
+        send(blockedToolResult(id, name, serverName));
         return;
       }
     }
@@ -95,13 +98,13 @@ async function handle(message: JsonObject): Promise<void> {
   } catch (error) {
     log(String(error));
     if (method && id !== undefined) {
-      send(errorResponse(id, `Paper MCP error: ${String(error)}`));
+      send(errorResponse(id, `${serverName} MCP error: ${String(error)}`));
     }
   }
 }
 
 if (!url || !token) {
-  log("PAPER_MCP_URL and PAPER_MCP_AUTH must be set");
+  log("EVA_PROXY_MCP_URL and EVA_PROXY_MCP_AUTH must be set");
   process.exit(1);
 }
 

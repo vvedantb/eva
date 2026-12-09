@@ -29,8 +29,8 @@ if (typecheck.status !== 0) {
 mkdirSync(dirname(outJs), { recursive: true });
 mkdirSync(dirname(outTs), { recursive: true });
 
-const paperProxy = await esbuild.build({
-  entryPoints: [join(backendRoot, "callback-src/paperMcpProxyMain.ts")],
+const readOnlyProxy = await esbuild.build({
+  entryPoints: [join(backendRoot, "callback-src/readOnlyMcpProxyMain.ts")],
   bundle: true,
   platform: "node",
   target: "node20",
@@ -42,7 +42,9 @@ const paperProxy = await esbuild.build({
 await esbuild.build({
   entryPoints: [entry],
   define: {
-    EVA_PAPER_MCP_PROXY_SOURCE: JSON.stringify(paperProxy.outputFiles[0].text),
+    EVA_READ_ONLY_MCP_PROXY_SOURCE: JSON.stringify(
+      readOnlyProxy.outputFiles[0].text,
+    ),
   },
   bundle: true,
   platform: "node",
