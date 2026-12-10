@@ -40,43 +40,61 @@ function connectorMcpEntry(
 
 async function fixture() {
   const t = convexTest(schema, modules);
-  const repoId = await t.run(async (ctx) => {
+  const { repoId, teamId } = await t.run(async (ctx) => {
     const now = Date.now();
     const alice = await ctx.db.insert("users", { clerkId: ALICE });
     const bob = await ctx.db.insert("users", { clerkId: BOB });
     const teamId = await ctx.db.insert("teams", {
       name: "Evalucom",
-      createdBy: alice,
+      createdBy: bob,
       createdAt: now,
     });
-    for (const userId of [alice, bob]) {
+    for (const [userId, role] of [
+      [alice, "member"],
+      [bob, "owner"],
+    ] as const) {
       await ctx.db.insert("teamMembers", {
         teamId,
         userId,
-        role: "member",
+        role,
         joinedAt: now,
       });
     }
-    await ctx.db.insert("connectedAccounts", {
-      userId: bob,
+    const sentry = {
       provider: "sentry",
       actor: "user",
       accessToken: "cipher",
       accessTokenExpiresAt: now + 60_000,
-      accountLabel: "bob@evalucom.co.uk",
-      shared: true,
       createdAt: now,
       updatedAt: now,
+    } as const;
+    await ctx.db.insert("connectedAccounts", {
+      ...sentry,
+      userId: bob,
+      accountLabel: "bob@evalucom.co.uk",
     });
-    return await ctx.db.insert("githubRepos", {
+    await ctx.db.insert("connectedAccounts", {
+      ...sentry,
+      userId: bob,
+      teamId,
+      accountLabel: "ops@evalucom.co.uk",
+    });
+    const repoId = await ctx.db.insert("githubRepos", {
       owner: "evalucom",
       name: "carepulse-ts",
       installationId: 1,
       connectedBy: alice,
       teamId,
     });
+    return { repoId, teamId };
   });
-  return { t, repoId, alice: t.withIdentity({ subject: ALICE }) };
+  return {
+    t,
+    repoId,
+    teamId,
+    alice: t.withIdentity({ subject: ALICE }),
+    bob: t.withIdentity({ subject: BOB }),
+  };
 }
 
 describe("connector launch entries", () => {
@@ -188,7 +206,7 @@ describe("read-only gate", () => {
 
 describe("repo connectors", () => {
   test(
-    "a repo turns Sentry on with a scope and sees the teammate's shared sign-in",
+    "a repo turns Sentry on with a scope and sees its team's connection",
     async () => {
       const { alice, repoId } = await fixture();
       await alice.mutation(api.connectedAccounts.setRepoConnector, {
@@ -205,8 +223,49 @@ describe("repo connectors", () => {
         enabled: true,
         readOnly: true,
         scope: "evalucom/carepulse-web",
-        status: { source: "team", accountLabel: "bob@evalucom.co.uk" },
+        status: {
+          source: "team",
+          teamName: "Evalucom",
+          accountLabel: "ops@evalucom.co.uk",
+        },
       });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "only team owners connect or disconnect a team; members see its connections",
+    async () => {
+      stubEnv("CONVEX_SITE_URL", "https://eva.example");
+      const { alice, bob, teamId } = await fixture();
+      await expect(
+        alice.mutation(api.connectedAccounts.startOAuth, {
+          provider: "sentry",
+          teamId,
+        }),
+      ).rejects.toThrow("Only team owners");
+      await expect(
+        alice.action(api.connectedAccounts.disconnect, {
+          provider: "sentry",
+          teamId,
+        }),
+      ).rejects.toThrow("Only team owners");
+      expect(
+        await bob.mutation(api.connectedAccounts.startOAuth, {
+          provider: "sentry",
+          teamId,
+          returnPath: `/teams/${teamId}/connections`,
+        }),
+      ).toStartWith("https://mcp.sentry.dev/oauth/authorize?");
+      const seen = await alice.query(
+        api.connectedAccounts.listTeamConnections,
+        { teamId },
+      );
+      expect(seen?.canManage).toBe(false);
+      expect(
+        seen?.statuses.find((status) => status.provider === "sentry"),
+      ).toMatchObject({ source: "oauth", accountLabel: "ops@evalucom.co.uk" });
+      unstubAllEnvs();
     },
     TIMEOUT_MS,
   );
@@ -241,7 +300,7 @@ describe("sandbox launch env", () => {
   });
 
   test(
-    "injects the repo's enabled connectors with a teammate's shared token",
+    "uses the repo team's connection, never another team's or a teammate's own sign-in",
     async () => {
       stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
       const t = convexTest(schema, modules);
@@ -262,18 +321,35 @@ describe("sandbox launch env", () => {
             joinedAt: now,
           });
         }
-        for (const provider of ["sentry", "posthog", "paper"] as const) {
-          await ctx.db.insert("connectedAccounts", {
-            userId: bob,
-            provider,
-            actor: "user",
-            accessToken: encryptValue(`bob-${provider}`),
-            accessTokenExpiresAt: now + 60 * 60_000,
-            shared: provider !== "paper",
-            createdAt: now,
-            updatedAt: now,
-          });
-        }
+        const otherTeamId = await ctx.db.insert("teams", {
+          name: "Side project",
+          createdBy: alice,
+          createdAt: now,
+        });
+        const token = (value: string) => ({
+          actor: "user" as const,
+          accessToken: encryptValue(value),
+          accessTokenExpiresAt: now + 60 * 60_000,
+          createdAt: now,
+          updatedAt: now,
+        });
+        await ctx.db.insert("connectedAccounts", {
+          ...token("evalucom-sentry"),
+          userId: bob,
+          teamId,
+          provider: "sentry",
+        });
+        await ctx.db.insert("connectedAccounts", {
+          ...token("side-posthog"),
+          userId: alice,
+          teamId: otherTeamId,
+          provider: "posthog",
+        });
+        await ctx.db.insert("connectedAccounts", {
+          ...token("bob-own-paper"),
+          userId: bob,
+          provider: "paper",
+        });
         const repoId = await ctx.db.insert("githubRepos", {
           owner: "evalucom",
           name: "carepulse-ts",
@@ -282,6 +358,7 @@ describe("sandbox launch env", () => {
           teamId,
           connectors: [
             { provider: "sentry", enabled: true, scope: "evalucom/web" },
+            { provider: "posthog", enabled: true },
           ],
         });
         return { alice, repoId };
@@ -312,9 +389,32 @@ describe("sandbox launch env", () => {
         }),
       ).toEqual({
         url: "https://mcp.sentry.dev/mcp/evalucom/web",
-        auth: "bob-sentry",
+        auth: "evalucom-sentry",
         readTools: [],
       });
+
+      await t.run(async (ctx) => {
+        const now = Date.now();
+        await ctx.db.insert("connectedAccounts", {
+          userId: alice,
+          provider: "sentry",
+          actor: "user",
+          accessToken: encryptValue("alice-own-sentry"),
+          accessTokenExpiresAt: now + 60 * 60_000,
+          createdAt: now,
+          updatedAt: now,
+        });
+      });
+      expect(
+        (
+          await t.action(internal._connectors.resolve.resolveGatewayTarget, {
+            clerkUserId: ALICE,
+            repoId,
+            provider: "sentry",
+            rejected: null,
+          })
+        )?.auth,
+      ).toBe("alice-own-sentry");
     },
     TIMEOUT_MS,
   );

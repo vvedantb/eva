@@ -374,6 +374,20 @@ export const CONNECTOR_CLIENT_METADATA_PATH =
   "/api/connectors/oauth/client-metadata.json";
 export const CONNECTOR_CALLBACK_PATH = "/api/connectors/oauth/callback";
 
+const RETURN_PATH_PREFIXES = ["/settings", "/teams/"];
+
+/** Where the browser lands after a connector sign-in: a settings or team page only. */
+export function safeConnectorReturnPath(path: string | null | undefined): string {
+  if (
+    !path ||
+    !RETURN_PATH_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
+    path.includes("//")
+  ) {
+    return "/settings/connections";
+  }
+  return path;
+}
+
 function siteUrl(): string | null {
   const url = process.env.CONVEX_SITE_URL;
   return url ? url.replace(/\/$/, "") : null;

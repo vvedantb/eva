@@ -1,8 +1,8 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
-import type { DataModel, Id } from "../_generated/dataModel";
+import type { DataModel, Doc } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
-import { listTeammateUserIds } from "../_userProviderAccounts/sharing";
+import { getTeamMembership } from "../functions";
 import type { ConnectorProvider } from "./providers";
 import {
   connectorActorValidator,
@@ -12,8 +12,16 @@ import {
 /** How long an OAuth authorize-hop nonce stays redeemable (connectors and GitHub). */
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 
+/** Whose sign-in: a person's own, or a team's connection. */
+export const connectionOwnerValidator = v.union(
+  v.object({ kind: v.literal("user"), userId: v.id("users") }),
+  v.object({ kind: v.literal("team"), teamId: v.id("teams") }),
+);
+export type ConnectionOwner = Infer<typeof connectionOwnerValidator>;
+
 const storedTokenValidator = v.object({
   _id: v.id("connectedAccounts"),
+  connectedBy: v.id("users"),
   accessToken: v.string(),
   accessTokenExpiresAt: v.number(),
   refreshToken: v.union(v.string(), v.null()),
@@ -25,53 +33,43 @@ const storedTokenValidator = v.object({
   scopes: v.union(v.string(), v.null()),
 });
 
-/** A teammate's connection for `provider` that they shared with the team. */
-export async function findSharedConnection(
+/** The owner's sign-in for `provider`; a personal lookup never returns a team's row. */
+export async function findConnection(
   db: GenericDatabaseReader<DataModel>,
-  userId: Id<"users">,
+  owner: ConnectionOwner,
   provider: ConnectorProvider,
-): Promise<{ ownerId: Id<"users">; accountLabel: string | null } | null> {
-  for (const teammateId of await listTeammateUserIds(db, userId)) {
-    const row = await db
+): Promise<Doc<"connectedAccounts"> | null> {
+  if (owner.kind === "team") {
+    return await db
       .query("connectedAccounts")
-      .withIndex("by_user_and_provider", (q) =>
-        q.eq("userId", teammateId).eq("provider", provider),
+      .withIndex("by_team_and_provider", (q) =>
+        q.eq("teamId", owner.teamId).eq("provider", provider),
       )
       .first();
-    if (row?.shared === true) {
-      return { ownerId: teammateId, accountLabel: row.accountLabel ?? null };
-    }
   }
-  return null;
+  return await db
+    .query("connectedAccounts")
+    .withIndex("by_user_provider_team", (q) =>
+      q
+        .eq("userId", owner.userId)
+        .eq("provider", provider)
+        .eq("teamId", undefined),
+    )
+    .first();
 }
-
-export const getSharedConnectionOwner = internalQuery({
-  args: {
-    userId: v.id("users"),
-    provider: connectorProviderValidator,
-  },
-  returns: v.union(v.id("users"), v.null()),
-  handler: async (ctx, args) =>
-    (await findSharedConnection(ctx.db, args.userId, args.provider))
-      ?.ownerId ?? null,
-});
 
 export const getStoredToken = internalQuery({
   args: {
-    userId: v.id("users"),
+    owner: connectionOwnerValidator,
     provider: connectorProviderValidator,
   },
   returns: v.union(storedTokenValidator, v.null()),
   handler: async (ctx, args) => {
-    const row = await ctx.db
-      .query("connectedAccounts")
-      .withIndex("by_user_and_provider", (q) =>
-        q.eq("userId", args.userId).eq("provider", args.provider),
-      )
-      .first();
+    const row = await findConnection(ctx.db, args.owner, args.provider);
     if (!row) return null;
     return {
       _id: row._id,
+      connectedBy: row.userId,
       accessToken: row.accessToken,
       accessTokenExpiresAt: row.accessTokenExpiresAt,
       refreshToken: row.refreshToken ?? null,
@@ -87,7 +85,8 @@ export const getStoredToken = internalQuery({
 
 export const putStoredToken = internalMutation({
   args: {
-    userId: v.id("users"),
+    owner: connectionOwnerValidator,
+    connectedBy: v.id("users"),
     provider: connectorProviderValidator,
     actor: connectorActorValidator,
     accessToken: v.string(),
@@ -102,13 +101,9 @@ export const putStoredToken = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const now = Date.now();
-    const existing = await ctx.db
-      .query("connectedAccounts")
-      .withIndex("by_user_and_provider", (q) =>
-        q.eq("userId", args.userId).eq("provider", args.provider),
-      )
-      .first();
+    const existing = await findConnection(ctx.db, args.owner, args.provider);
     const fields = {
+      userId: args.connectedBy,
       actor: args.actor,
       accessToken: args.accessToken,
       accessTokenExpiresAt: args.accessTokenExpiresAt,
@@ -125,36 +120,12 @@ export const putStoredToken = internalMutation({
       return null;
     }
     await ctx.db.insert("connectedAccounts", {
-      userId: args.userId,
       provider: args.provider,
+      teamId: args.owner.kind === "team" ? args.owner.teamId : undefined,
       createdAt: now,
       ...fields,
     });
     return null;
-  },
-});
-
-export const insertOauthState = internalMutation({
-  args: {
-    userId: v.id("users"),
-    provider: connectorProviderValidator,
-    actor: connectorActorValidator,
-    returnPath: v.optional(v.string()),
-    codeVerifier: v.optional(v.string()),
-  },
-  returns: v.string(),
-  handler: async (ctx, args) => {
-    const nonce = crypto.randomUUID();
-    await ctx.db.insert("connectorOauthStates", {
-      nonce,
-      userId: args.userId,
-      provider: args.provider,
-      actor: args.actor,
-      returnPath: args.returnPath,
-      codeVerifier: args.codeVerifier,
-      expiresAt: Date.now() + OAUTH_STATE_TTL_MS,
-    });
-    return nonce;
   },
 });
 
@@ -163,6 +134,7 @@ export const consumeOauthState = internalMutation({
   returns: v.union(
     v.object({
       userId: v.id("users"),
+      owner: connectionOwnerValidator,
       provider: connectorProviderValidator,
       actor: connectorActorValidator,
       returnPath: v.union(v.string(), v.null()),
@@ -180,6 +152,9 @@ export const consumeOauthState = internalMutation({
     if (row.expiresAt < Date.now()) return null;
     return {
       userId: row.userId,
+      owner: row.teamId
+        ? { kind: "team" as const, teamId: row.teamId }
+        : { kind: "user" as const, userId: row.userId },
       provider: row.provider,
       actor: row.actor,
       returnPath: row.returnPath ?? null,
@@ -190,20 +165,24 @@ export const consumeOauthState = internalMutation({
 
 export const deleteStoredToken = internalMutation({
   args: {
-    userId: v.id("users"),
+    owner: connectionOwnerValidator,
     provider: connectorProviderValidator,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const row = await ctx.db
-      .query("connectedAccounts")
-      .withIndex("by_user_and_provider", (q) =>
-        q.eq("userId", args.userId).eq("provider", args.provider),
-      )
-      .first();
+    const row = await findConnection(ctx.db, args.owner, args.provider);
     if (row) await ctx.db.delete(row._id);
     return null;
   },
+});
+
+/** Team connections are managed by team owners only. */
+export const isTeamOwner = internalQuery({
+  args: { teamId: v.id("teams"), userId: v.id("users") },
+  returns: v.boolean(),
+  handler: async (ctx, args) =>
+    (await getTeamMembership(ctx.db, args.teamId, args.userId))?.role ===
+    "owner",
 });
 
 export const purgeExpiredOauthStates = internalMutation({
