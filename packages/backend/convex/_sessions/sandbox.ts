@@ -54,7 +54,7 @@ import {
   scheduleStuckStartExpiry,
   shouldApplySandboxStartFailure,
 } from "../_sandbox/transitions";
-import { isEvaOwnedBranch } from "../_sandbox_runtime/divergedPublish";
+import { isEvaOwnedBranch } from "@eva/shared/branchPublish";
 import { buildSessionBranchName } from "../_git/branchNames";
 import { errorMessage } from "@vvedantb/server";
 import { sessionOwnerTaskId } from "./owner";

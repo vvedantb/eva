@@ -102,7 +102,7 @@ import {
   isTransientTransportError,
   pushBranchToOrigin,
   commitAndPushCheckedOutBranch,
-  writeAutoPublishPolicy,
+  writeBranchPublishPolicy,
   EPHEMERAL_LIFECYCLE,
   SESSION_LIFECYCLE,
 } from "./git";
@@ -1131,10 +1131,10 @@ export const readSandboxHead = internalAction({
 });
 
 /**
- * Per-turn auto-publish policy, written before the agent runs. With the
- * sender's `manualSideBranchPublish` flag on, only `branchName` (the chat
- * branch) is auto-committed and auto-pushed at turn end; side branches the
- * agent creates are left for it, or the user's "Commit & push", to publish.
+ * Per-turn branch policy, written before the agent runs: names the chat
+ * branch for both publishers. With the sender's `manualSideBranchPublish` flag
+ * on, only the chat branch is auto-committed and auto-pushed at turn end; side
+ * branches are left for the agent, or the user's "Commit & push", to publish.
  * Best-effort: a failed write keeps the previous turn's policy, never fails
  * the turn.
  */
@@ -1154,10 +1154,10 @@ export const applyBranchPublishPolicy = internalAction({
         }),
         getSandboxHandle(ctx, args.repoId, args.sandboxId),
       ]);
-      await writeAutoPublishPolicy(
-        sandbox,
-        flags.manualSideBranchPublish ? args.branchName : null,
-      );
+      await writeBranchPublishPolicy(sandbox, {
+        chatBranch: args.branchName,
+        pinned: flags.manualSideBranchPublish === true,
+      });
     } catch (error) {
       console.error(
         `[sandbox][execution] applyBranchPublishPolicy failed sandbox=${args.sandboxId} branch=${args.branchName}: ${errorMessage(error, "unknown error")}`,
