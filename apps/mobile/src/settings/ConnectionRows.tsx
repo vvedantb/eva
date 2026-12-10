@@ -57,9 +57,11 @@ export function ConnectionRows({
           </Text>
           <Badge variant={connectorBadgeVariant(status.source)}>{connectorSourceLabel(status.source)}</Badge>
         </View>
-        <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-          {statusDetail(status)}
-        </Text>
+        {status.source === "none" ? null : (
+          <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+            {statusDetail(status)}
+          </Text>
+        )}
         {!status.oauthConfigured && status.source !== "oauth" ? (
           <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
             {`Eva ${status.label} app is not configured yet.`}

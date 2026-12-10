@@ -80,9 +80,11 @@ export function ConnectionRows({
                   {connectorSourceLabel(status.source)}
                 </Badge>
               </div>
-              <p className="text-xs text-muted-foreground">
-                {statusDetail(status)}
-              </p>
+              {status.source === "none" ? null : (
+                <p className="text-xs text-muted-foreground">
+                  {statusDetail(status)}
+                </p>
+              )}
               {!status.oauthConfigured && status.source !== "oauth" ? (
                 <p className="text-xs text-muted-foreground">
                   Eva {status.label} app is not configured yet.
