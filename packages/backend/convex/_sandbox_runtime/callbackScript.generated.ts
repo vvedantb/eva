@@ -6088,6 +6088,7 @@ function buildSdkOptions(sessionMode) {
   return buildSdkOptionsFromParts(sessionMode, extraArgs);
 }
 var EVA_SDK_SYSTEM_APPEND = "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
+var UNSUPPORTED_TOOLS = ["EnterPlanMode", "ExitPlanMode"];
 function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
   const allowedToolsOption = tools === "agent" && ALLOWED_TOOLS ? { allowedTools: ALLOWED_TOOLS.split(",") } : { allowedTools: [] };
   const permissionOption = tools === "agent" ? {
@@ -6134,6 +6135,7 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     includePartialMessages: true,
     forwardSubagentText: true,
     ...allowedToolsOption,
+    disallowedTools: UNSUPPORTED_TOOLS,
     env,
     ...sessionMode.mode === "session" && sessionMode.sessionId ? { sessionId: sessionMode.sessionId } : {},
     ...sessionMode.mode === "resume" && sessionMode.sessionId ? { resume: sessionMode.sessionId } : {},
