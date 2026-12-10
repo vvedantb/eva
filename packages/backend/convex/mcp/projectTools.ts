@@ -300,7 +300,6 @@ const routineIdInput = z
   .string()
   .describe("The routine's id, from list_routines or create_routine.");
 
-/** The coordinator's routine tools (`_projects/routines.ts`); none for a child task. */
 function routineTools(
   caller: ProjectCaller,
   ctx: ActionCtx,

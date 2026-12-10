@@ -102,11 +102,6 @@ async function assertUnderCap(
   }
 }
 
-/**
- * Registers the routine's cron when it is on and runs on a schedule, else
- * removes it. A fresh `nextRunAt` from now, so a routine switched back on
- * never keeps a past due time.
- */
 async function syncRoutineSchedule(
   ctx: MutationCtx,
   routine: Doc<"projectRoutines">,
@@ -139,7 +134,6 @@ async function saveRoutine(
   });
 }
 
-/** A warning line in the project's chat. It starts no turn. */
 async function postRoutineNote(
   ctx: MutationCtx,
   projectId: Id<"projects">,
@@ -170,7 +164,6 @@ export async function turnRoutineOff(
   if (note !== undefined) await postRoutineNote(ctx, routine.projectId, note);
 }
 
-/** On: under the cap, cron registered again, failures reset. Off: cron removed. */
 async function setEnabled(
   ctx: MutationCtx,
   routine: Doc<"projectRoutines">,
@@ -281,8 +274,6 @@ export const deleteRoutine = authMutation({
   },
 });
 
-// ── Coordinator MCP tools (`mcp/projectTools.ts`) ──
-
 const coordinatorArgs = { projectId: v.string(), userId: v.string() };
 
 async function coordinatorProject(
@@ -311,7 +302,6 @@ async function coordinatorRoutine(
   return routine;
 }
 
-/** Builds a trigger from tool input: a cron (in `timeZone`) or events. */
 function triggerFromInput(
   input: {
     cron?: string;
