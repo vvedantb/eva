@@ -73,7 +73,6 @@ interface PreviewInfo {
 
 interface WebPreviewPanelProps {
   isActive: boolean;
-  /** This pane is the visible preview, so its keyboard shortcuts apply. */
   isShown: boolean;
   sandboxId: string | undefined;
   previewInfo: PreviewInfo | null;
