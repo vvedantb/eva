@@ -215,6 +215,55 @@ Agreed 7 December 2026: B1 ships whole, now. Private sessions (B3, B4) move to a
 **Open questions.**
 - How many developer sessions land on the Board on day one, and do the Board's per-column pages stay fast?
 
+### B2 plan: three statuses, review by mention, one "Needs you" (draft, 10 December 2026)
+
+Agreed 10 December 2026: statuses are **To do, In progress, Done** (plus the hidden Draft). No Code review, Business review or Cancelled; no Code Reviewer field (`agentTasks.assignedTo`). A review is a mention. "Needs you" is one signal. PRs are built before the business walkthrough; the walkthrough checks the result.
+
+**Prod today (10 December 2026, not deleted).** 1,950 task records. Cancelled 578 (234 sessions, 149 quick tasks, 195 project tasks). Code review 76, Business review 7. `assignedTo` set on 67, of which 4 are open. In the last 30 days: 4 `task_assigned` and 4 `status_changed` notifications. Projects have no Cancelled (Done is `completedAt`), so projects do not change.
+
+**What replaces each old status's behaviour.**
+- **Code review → PR ready.** Entering `code_review` marks the PR ready and writes its description (`_agentTasks/mutations.ts:169-211`, `selectPrLifecycleTransition`). Send for Review does this instead: it already opens or un-drafts the PR (`github.createSessionPr`). It also writes the description.
+- **Business review → nothing new.** A successful run set it (`_agentTasks/taskRunStatus.ts:198-201`). The task now stays In progress; the existing `task_complete` notification (136 in 30 days) already tells the creator. A failed run still goes back to To do.
+- **Cancelled → Done.** Done without a merged PR is what Cancelled meant; the PR badge shows Closed or none.
+  - `settleTaskPrs` (`_agentTasks/settle.ts`): every PR closed unmerged → Done.
+  - The coordinator's `mergeHandedTask` (`_projects/scheduler.ts:375`) → Done.
+  - `cancelScheduledProjectTask` (`_projects/scheduledTasks.ts:29`): see open questions.
+  - `finishedSessionTaskStatus` and `liveSessionTaskStatus` (`_sessions/sessionTask.ts`) collapse to Done and In progress.
+- **Cancel closes PRs → gone.** Un-cancel reopening them goes too. `applyPrLifecycleTransition` keeps only ready/draft for Send for Review. `closeTaskReports` runs on Done.
+- **Edit lock.** The prompt is editable in Draft, To do and Business review (`packages/shared/src/taskDetail.ts`). New rule: editable when no run is running.
+- **Preview gate.** `_agentTasks/previewGate.ts` and `ownedSandboxRules.ts` read the review statuses. New rule: the task has a branch.
+- **Derived "In review" stays a display stage.** `projectTaskStage` (`packages/shared/src/projectStatus.ts`) shows In review while a PR is open. That is the PR, not a stored status. Its `cancelled` stage becomes Done.
+- **Metrics.** Ship rate (`analytics.ts`) becomes Done with a merged PR ÷ Done. `taskClosed` (`_agentTasks/closeTimes.ts`) becomes Done or deleted. Project progress (`computeTaskProgress`, `projectProgressSegments`) counts To do, In progress, Done and merged.
+
+**Review by mention (replaces `assignedTo`).**
+- Send for Review gets a person picker (web and phone). Sending posts "@Priya can you review this?" in the chat. The mention notification carries `review: true`.
+- An unread review mention is the review request. It already waits until Priya replies or presses Done (`waitsForReply`). The daily reminder already raises unread mentions after 3 days (`_notifications/reminders.ts`), so its separate review pass, which reads `assignedTo`, goes.
+- B6 later lets Eva read the same intent from a plain message.
+- Removed: `assignedTo` (`updateTask`, `createTask`, drafts, queries), `task_assigned` (four producers, routing, appearance), the assignee filter (`quickTaskFilters`, `listPage`, `search-params`), the reviewer pickers and chips (web `ReviewerSelectField`, `AssigneeSelector`, `AssignTasksModal`, card menu; phone `ReviewerChip`, quick task pages, bulk bar).
+
+**One "Needs you".**
+- Inbox: "Holding up work" and "Waiting on you" become one **Needs you** group (`packages/shared/src/inbox.ts`); "New since you looked" stays.
+- Sidebar and cards: the Needs you group and badge show a session when Eva waits for your answer (`isAwaitingAnswer`) or you have an unread mention or review mention in it. One read of your unread waiting notifications per list, not per row.
+- `collectNeedsYou` (`needsYou.ts`) drops its status-based "review" rows (quick tasks in a review status with an open PR); a review mention replaces them.
+- Filters: "Needs me" and "Waiting on review" (an unread review mention exists).
+
+**Migration (`dataMigrations:b2Statuses`, safe to re-run).**
+- Code review and Business review → In progress. Cancelled → Done. Close times stay.
+- An open task with `assignedTo` and an open PR gets a review mention notification for that person (4 in prod); then `assignedTo` is cleared on all 67.
+- Remove `task_assigned` notification rows, or keep them readable until the type goes in PR 4.
+
+**PRs (deploy in order).**
+1. **Statuses.** One reader helper maps old values (Code review, Business review → In progress; Cancelled → Done) so every screen shows three statuses before the data moves. Every writer above moves to the new rules. Pickers, columns, filters, labels, colours, MCP text (`mcp/entityTools.ts`) and the phone follow. The migration's status part.
+2. **Review by mention.** The Send for Review picker, `review: true` mentions, the reminder change, and removing the Code Reviewer UI on web and phone. The migration's `assignedTo` part.
+3. **One Needs you.** Inbox group, sidebar group and badge, filters.
+4. **Narrow** (with the phone release, after the migration ran). Drop `code_review`, `business_review` and `cancelled` from `ALL_TASK_STATUSES`, the reader helper, `assignedTo`, `task_assigned`, and the dead `PROJECT_PHASES`. Old phone builds that set those statuses or a reviewer break here.
+
+No index changes: the `status` indexes keep working with fewer values.
+
+**Open questions.**
+1. A cancelled schedule on a project task that never ran (`cancelScheduledProjectTask`, also run when a project is marked Done): Done, or delete the task? Recommended: delete, as it never started.
+2. Does Send for Review require a person, or can it go to "the team" with no one named, as today ("Sent to the team for review")? Recommended: optional; with no one named there is no Needs you entry.
+
 ### B9 plan: Mark done replaces auto-archive (shipped in #1837, 8 December 2026)
 
 Agreed 7 December 2026: a developer session finishes only when someone marks it done. No auto-archive, no "Disable auto-archive" flag, no Finished group.
