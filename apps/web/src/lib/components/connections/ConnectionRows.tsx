@@ -5,7 +5,6 @@ import { Badge, Button, Spinner, toast } from "@vvedantb/ui";
 import {
   connectorBadgeVariant,
   connectorSourceLabel,
-  statusDetail,
   type ConnectorProviderId,
   type ConnectorStatus,
 } from "@eva/shared/connectorStatus";
@@ -73,23 +72,11 @@ export function ConnectionRows({
             className="flex max-sm:flex-wrap items-center gap-3 px-4 py-3"
           >
             <Logo size={20} className="shrink-0" />
-            <div className="min-w-0 flex-1 basis-full sm:basis-auto">
-              <div className="flex items-center gap-2">
-                <p className="truncate text-sm font-medium">{status.label}</p>
-                <Badge variant={connectorBadgeVariant(status.source)}>
-                  {connectorSourceLabel(status.source)}
-                </Badge>
-              </div>
-              {status.source === "none" ? null : (
-                <p className="text-xs text-muted-foreground">
-                  {statusDetail(status)}
-                </p>
-              )}
-              {!status.oauthConfigured && status.source !== "oauth" ? (
-                <p className="text-xs text-muted-foreground">
-                  Eva {status.label} app is not configured yet.
-                </p>
-              ) : null}
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <p className="truncate text-sm font-medium">{status.label}</p>
+              <Badge variant={connectorBadgeVariant(status.source)}>
+                {connectorSourceLabel(status.source)}
+              </Badge>
             </div>
             {!canManage ? null : status.source === "oauth" ? (
               <Button
