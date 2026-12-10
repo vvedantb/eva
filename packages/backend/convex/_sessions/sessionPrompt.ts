@@ -18,6 +18,7 @@ import {
 import { buildSessionBranchName } from "../_git/branchNames";
 import { sandboxOwnerKey, taskPrUrl } from "@eva/shared";
 import { sessionOwner } from "./owner";
+import { lastTurnPublishFailure } from "./resultTarget";
 import { formatInTimeZone } from "@eva/shared/timeZone";
 import {
   formatProjectTaskTable,
@@ -295,6 +296,10 @@ export async function buildSessionPrompt(
   });
   if (prefixBlock) {
     prompt = `${prefixBlock}\n\n${prompt}`;
+  }
+  const publishFailure = lastTurnPublishFailure(history);
+  if (publishFailure !== undefined) {
+    prompt = `Eva could not publish your branch ${branchName} after the last turn, so that work is not on GitHub yet. Fix the sandbox checkout first, then continue. Error: ${publishFailure}\n\n${prompt}`;
   }
   prompt = await prependModelHandoffContext(ctx, chat._id, handoff, prompt);
   return { prompt, branchName };
