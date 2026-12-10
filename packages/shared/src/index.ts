@@ -255,6 +255,7 @@ export {
   entityHref,
   parseEvaDocLink,
   parseEvaEntityLink,
+  parseEvaTaskLink,
   repoBasePath,
   REPO_SECTIONS,
   type EvaEntityLink,

@@ -5,6 +5,7 @@ import { useQuery as useConvexQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import {
   parseEvaEntityLink,
+  parseEvaTaskLink,
   parseGithubItemLink,
   type EvaEntityLink,
   type GithubItemLink,
@@ -32,12 +33,18 @@ import {
 } from "@/lib/components/mentions/LinkPreviewCard";
 import { DataMentionHoverCardBody } from "@/lib/components/mentions";
 import { useChatDocumentLinks } from "@/lib/components/chat/ChatDocumentLinkContext";
+import {
+  isModifiedClick,
+  useChatTaskLinks,
+  useTaskTabLinkClick,
+} from "@/lib/components/chat/ChatTaskLinkContext";
 import { MentionContentPreview } from "@/lib/components/mentions/MentionContentPreview";
 
 /**
  * The `a` renderer for chat markdown. A GitHub pull request or issue link gets a
  * card with its state, title and author; a link to an Eva session, quick
- * task, project or doc gets the same card its `@` mention chip shows. Every
+ * task, project or doc gets the same card its `@` mention chip shows. In a
+ * project chat, a link to one of its tasks opens that task's chat tab. Every
  * other link renders as the shared `MarkdownLink`.
  */
 export function ChatMarkdownLink(props: ComponentProps<typeof MarkdownLink>) {
@@ -59,6 +66,9 @@ export function ChatMarkdownLink(props: ComponentProps<typeof MarkdownLink>) {
   const docLink =
     href === null ? null : parseEvaDocLink(href, window.location.origin);
   if (docLink !== null) return <DocLink link={props} entity={docLink} />;
+  const taskLink =
+    href === null ? null : parseEvaTaskLink(href, window.location.origin);
+  if (taskLink !== null) return <TaskLink link={props} entity={taskLink} />;
   if (entity !== null) {
     return (
       <LinkHoverCard
@@ -71,13 +81,6 @@ export function ChatMarkdownLink(props: ComponentProps<typeof MarkdownLink>) {
   }
   return <MarkdownLink {...props} />;
 }
-
-const MODIFIER_OR_AUX_CLICK = (event: MouseEvent) =>
-  event.button !== 0 ||
-  event.metaKey ||
-  event.ctrlKey ||
-  event.shiftKey ||
-  event.altKey;
 
 function DocLink({
   link,
@@ -102,12 +105,41 @@ function DocLink({
           if (
             !opensInPanel ||
             event.defaultPrevented ||
-            MODIFIER_OR_AUX_CLICK(event.nativeEvent)
+            isModifiedClick(event)
           ) {
             return;
           }
           event.preventDefault();
           documentLinks.openDocument(target.entityId);
+        },
+      }}
+      contentClassName="w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none"
+    >
+      <EvaEntityCardBody link={entity} />
+    </LinkHoverCard>
+  );
+}
+
+function TaskLink({
+  link,
+  entity,
+}: {
+  link: ComponentProps<typeof MarkdownLink>;
+  entity: EvaEntityLink;
+}) {
+  const taskLinks = useChatTaskLinks();
+  const target = useConvexQuery(
+    api.mentions.getEntityByPath,
+    taskLinks === null ? "skip" : entity,
+  );
+  const openTaskTab = useTaskTabLinkClick(target?.entityId);
+  return (
+    <LinkHoverCard
+      link={{
+        ...link,
+        onClick: (event) => {
+          link.onClick?.(event);
+          openTaskTab(event);
         },
       }}
       contentClassName="w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none"

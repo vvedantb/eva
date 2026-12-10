@@ -111,3 +111,16 @@ export function parseEvaDocLink(
   const link = parseEvaEntityLink(href, appOrigin);
   return link?.section === "docs" ? link : null;
 }
+
+/**
+ * A link to one quick task (`/owner/name[/app]/quick-tasks/<numId>[/…]`),
+ * which a project chat opens as a task tab when the task is in its project.
+ * Null for every other link.
+ */
+export function parseEvaTaskLink(
+  href: string,
+  appOrigin: string,
+): EvaEntityLink | null {
+  const link = parseEvaEntityLink(href, appOrigin);
+  return link?.section === "quick-tasks" ? link : null;
+}
