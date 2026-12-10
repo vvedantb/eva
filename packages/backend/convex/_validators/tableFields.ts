@@ -165,10 +165,29 @@ export const connectorProviderValidator = v.union(
   v.literal("supabase"),
 );
 
-/** A repo's choice for one connector; absent rows use the connector default. */
-export const repoConnectorSettingValidator = v.object({
+/** A team's choice for one connector, for all its apps; absent rows use the connector default. */
+export const teamConnectorSettingValidator = v.object({
   provider: connectorProviderValidator,
   enabled: v.boolean(),
+  allowWrites: v.optional(v.boolean()),
+});
+
+/**
+ * An app's project for one connector (Sentry project, Vercel project, ...).
+ * `enabled` and `allowWrites` are legacy, unused, until
+ * `migrations:moveConnectorSettingsToTeams` clears them.
+ */
+export const repoConnectorSettingValidator = v.object({
+  provider: connectorProviderValidator,
+  scope: v.optional(v.string()),
+  enabled: v.optional(v.boolean()),
+  allowWrites: v.optional(v.boolean()),
+});
+
+/** One connector's effective choice for an app: the team's on/off and writes, the app's scope. */
+export const appConnectorSettingValidator = v.object({
+  provider: connectorProviderValidator,
+  enabled: v.optional(v.boolean()),
   allowWrites: v.optional(v.boolean()),
   scope: v.optional(v.string()),
 });
@@ -865,6 +884,7 @@ export const githubRepoFields = {
 /** Eva team (personal or shared). Logo/background resolve to URLs in list/get. */
 export const teamFields = {
   name: v.string(),
+  connectors: v.optional(v.array(teamConnectorSettingValidator)),
   createdBy: v.id("users"),
   createdAt: v.number(),
   isPersonal: v.optional(v.boolean()),

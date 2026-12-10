@@ -1,13 +1,36 @@
 import type { Infer } from "convex/values";
-import type { repoConnectorSettingValidator } from "../_validators/tableFields";
+import type {
+  appConnectorSettingValidator,
+  repoConnectorSettingValidator,
+  teamConnectorSettingValidator,
+} from "../_validators/tableFields";
 import type { PickedConnectorToken } from "./pick";
 import {
+  CONNECTOR_PROVIDERS,
   CONNECTORS,
   connectorMcpUrl,
   type ConnectorProvider,
 } from "./providers";
 
-export type RepoConnectorSetting = Infer<typeof repoConnectorSettingValidator>;
+export type AppConnectorSetting = Infer<typeof appConnectorSettingValidator>;
+type TeamConnectorSetting = Infer<typeof teamConnectorSettingValidator>;
+type RepoConnectorSetting = Infer<typeof repoConnectorSettingValidator>;
+
+/** The team decides which connectors its apps get and whether they write; each app sets only its scope. */
+export function appConnectorSettings(
+  team: readonly TeamConnectorSetting[],
+  repo: readonly RepoConnectorSetting[],
+): AppConnectorSetting[] {
+  return CONNECTOR_PROVIDERS.map((provider) => {
+    const teamSetting = team.find((setting) => setting.provider === provider);
+    return {
+      provider,
+      enabled: teamSetting?.enabled,
+      allowWrites: teamSetting?.allowWrites,
+      scope: repo.find((setting) => setting.provider === provider)?.scope,
+    };
+  });
+}
 
 /** Sandbox env var holding the connector MCP list (read by `callback-src/evaMcp.ts`). */
 export const EVA_CONNECTOR_MCP_ENV = "EVA_CONNECTOR_MCP";
@@ -32,14 +55,14 @@ export interface ConnectorUpstream {
 
 function settingFor(
   provider: ConnectorProvider,
-  settings: readonly RepoConnectorSetting[],
-): RepoConnectorSetting | undefined {
+  settings: readonly AppConnectorSetting[],
+): AppConnectorSetting | undefined {
   return settings.find((setting) => setting.provider === provider);
 }
 
 export function isConnectorEnabled(
   provider: ConnectorProvider,
-  settings: readonly RepoConnectorSetting[],
+  settings: readonly AppConnectorSetting[],
 ): boolean {
   return (
     settingFor(provider, settings)?.enabled ??
@@ -50,7 +73,7 @@ export function isConnectorEnabled(
 /** Writes stay blocked unless the connector allows them or the repo opted in. */
 export function isConnectorReadOnly(
   provider: ConnectorProvider,
-  settings: readonly RepoConnectorSetting[],
+  settings: readonly AppConnectorSetting[],
 ): boolean {
   const writes = CONNECTORS[provider].writes.kind;
   if (writes === "allowed") return false;
@@ -68,7 +91,7 @@ export const CONNECTOR_GATEWAY_PATH_PREFIX = "/api/connector-mcp/";
 export function connectorUpstream(
   provider: ConnectorProvider,
   token: PickedConnectorToken,
-  settings: readonly RepoConnectorSetting[],
+  settings: readonly AppConnectorSetting[],
 ): ConnectorUpstream | null {
   const spec = CONNECTORS[provider];
   if (!isConnectorEnabled(provider, settings)) return null;
@@ -95,7 +118,7 @@ export function connectorUpstream(
 export function connectorMcpEntry(
   provider: ConnectorProvider,
   token: PickedConnectorToken,
-  settings: readonly RepoConnectorSetting[],
+  settings: readonly AppConnectorSetting[],
   gateway: { baseUrl: string; auth: string },
 ): ConnectorMcpEntry | null {
   if (!connectorUpstream(provider, token, settings)) return null;

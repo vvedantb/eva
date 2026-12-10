@@ -1,18 +1,33 @@
 import { v } from "convex/values";
-import { internalQuery } from "../_generated/server";
+import { internalQuery, type QueryCtx } from "../_generated/server";
+import type { Doc } from "../_generated/dataModel";
 import { userAuth } from "../_auth/currentUser";
-import { repoConnectorSettingValidator } from "../validators";
+import { appConnectorSettingValidator } from "../validators";
+import { appConnectorSettings, type AppConnectorSetting } from "./launchEntry";
+
+/** The repo's effective connector choices: its team's switches plus its own scopes. */
+export async function repoConnectorSettings(
+  ctx: QueryCtx,
+  repo: Doc<"githubRepos">,
+): Promise<AppConnectorSetting[]> {
+  const team = repo.teamId ? await ctx.db.get(repo.teamId) : null;
+  return appConnectorSettings(team?.connectors ?? [], repo.connectors ?? []);
+}
 
 /** The repo's connector choices and the team whose connections it may use. */
 export const getRepoConnectorSettings = internalQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.object({
-    settings: v.array(repoConnectorSettingValidator),
+    settings: v.array(appConnectorSettingValidator),
     teamId: v.union(v.id("teams"), v.null()),
   }),
   handler: async (ctx, args) => {
     const repo = await ctx.db.get(args.repoId);
-    return { settings: repo?.connectors ?? [], teamId: repo?.teamId ?? null };
+    if (!repo) return { settings: [], teamId: null };
+    return {
+      settings: await repoConnectorSettings(ctx, repo),
+      teamId: repo.teamId ?? null,
+    };
   },
 });
 
@@ -24,7 +39,7 @@ export const getGatewayCaller = internalQuery({
       userId: v.id("users"),
       repoId: v.id("githubRepos"),
       teamId: v.union(v.id("teams"), v.null()),
-      settings: v.array(repoConnectorSettingValidator),
+      settings: v.array(appConnectorSettingValidator),
     }),
     v.null(),
   ),
@@ -39,7 +54,7 @@ export const getGatewayCaller = internalQuery({
       userId: user._id,
       repoId: repo._id,
       teamId: repo.teamId ?? null,
-      settings: repo.connectors ?? [],
+      settings: await repoConnectorSettings(ctx, repo),
     };
   },
 });

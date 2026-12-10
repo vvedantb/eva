@@ -127,7 +127,7 @@ export function McpConfigClient() {
         )}
       </SettingsSection>
 
-      <RepoConnectionsSection repoId={repoId} />
+      <RepoConnectionsSection repoId={repoId} teamId={repo.teamId} />
 
       <SettingsSection
         title="Repo MCP servers (.eva/mcp.json)"
