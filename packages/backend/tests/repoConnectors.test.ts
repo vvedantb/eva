@@ -206,13 +206,24 @@ describe("read-only gate", () => {
 
 describe("repo connectors", () => {
   test(
-    "a repo turns Sentry on with a scope and sees its team's connection",
+    "the team owner turns Sentry on for all apps; an app sets its project",
     async () => {
-      const { alice, repoId } = await fixture();
-      await alice.mutation(api.connectedAccounts.setRepoConnector, {
-        repoId,
+      const { alice, bob, repoId, teamId } = await fixture();
+      await expect(
+        alice.mutation(api.connectedAccounts.setTeamConnector, {
+          teamId,
+          provider: "sentry",
+          enabled: true,
+        }),
+      ).rejects.toThrow("Only team owners");
+      await bob.mutation(api.connectedAccounts.setTeamConnector, {
+        teamId,
         provider: "sentry",
         enabled: true,
+      });
+      await alice.mutation(api.connectedAccounts.setRepoConnectorScope, {
+        repoId,
+        provider: "sentry",
         scope: " /evalucom/carepulse-web/ ",
       });
       const rows = await alice.query(api.connectedAccounts.listRepoConnectors, {
@@ -273,17 +284,17 @@ describe("repo connectors", () => {
   test(
     "rejects a bad scope and writes on a read-only connector",
     async () => {
-      const { alice, repoId } = await fixture();
+      const { alice, bob, repoId, teamId } = await fixture();
       await expect(
-        alice.mutation(api.connectedAccounts.setRepoConnector, {
+        alice.mutation(api.connectedAccounts.setRepoConnectorScope, {
           repoId,
           provider: "posthog",
           scope: "not-a-number",
         }),
       ).rejects.toThrow("Project ID");
       await expect(
-        alice.mutation(api.connectedAccounts.setRepoConnector, {
-          repoId,
+        bob.mutation(api.connectedAccounts.setTeamConnector, {
+          teamId,
           provider: "posthog",
           allowWrites: true,
         }),
@@ -356,6 +367,10 @@ describe("sandbox launch env", () => {
           name: "Evalucom",
           createdBy: alice,
           createdAt: now,
+          connectors: [
+            { provider: "sentry", enabled: true },
+            { provider: "posthog", enabled: true },
+          ],
         });
         for (const userId of [alice, bob]) {
           await ctx.db.insert("teamMembers", {
@@ -400,10 +415,7 @@ describe("sandbox launch env", () => {
           installationId: 1,
           connectedBy: alice,
           teamId,
-          connectors: [
-            { provider: "sentry", enabled: true, scope: "evalucom/web" },
-            { provider: "posthog", enabled: true },
-          ],
+          connectors: [{ provider: "sentry", scope: "evalucom/web" }],
         });
         return { alice, repoId };
       });
@@ -707,6 +719,39 @@ describe("sign-in lifecycle", () => {
         workspaceName: "Evalucom",
         needsReconnect: false,
       });
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("moveConnectorSettingsToTeams", () => {
+  test(
+    "moves an app's switches to its team and keeps only its scope",
+    async () => {
+      const { t, repoId, teamId } = await fixture();
+      await t.run((ctx) =>
+        ctx.db.patch(repoId, {
+          connectors: [
+            { provider: "paper", enabled: true, allowWrites: true },
+            { provider: "sentry", enabled: true, scope: "evalucom/web" },
+          ],
+        }),
+      );
+      expect(
+        await t.mutation(internal.migrations.moveConnectorSettingsToTeams, {}),
+      ).toEqual({ reposPatched: 1, teamsPatched: 1 });
+      const [repo, team] = await t.run(async (ctx) => [
+        await ctx.db.get(repoId),
+        await ctx.db.get(teamId),
+      ]);
+      expect(repo?.connectors).toEqual([
+        { provider: "paper" },
+        { provider: "sentry", scope: "evalucom/web" },
+      ]);
+      expect(team?.connectors).toEqual([
+        { provider: "paper", enabled: true, allowWrites: true },
+        { provider: "sentry", enabled: true },
+      ]);
     },
     TIMEOUT_MS,
   );
