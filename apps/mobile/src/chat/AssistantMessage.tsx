@@ -57,6 +57,7 @@ import {
   Shimmer,
 } from "@vvedantb/native-ui/ai";
 import { Markdown } from "@vvedantb/native-ui/markdown";
+import { renderChatLink } from "@/chat/DocLinkText";
 import { Button, Spinner, Text } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useQuery } from "convex/react";
@@ -401,7 +402,7 @@ export function AssistantMessage({
   const traceShowsQuestions = !hideTrace && segments.length > 0 && (duration === undefined || foldOpen);
   const foldedQuestions = traceShowsQuestions ? [] : chunks.flatMap((chunk) => (chunk.question ? [chunk.question] : []));
   const prose = (
-    <Markdown onCopyCode={copyText} onCopyTable={copyText}>
+    <Markdown onCopyCode={copyText} onCopyTable={copyText} renderLink={renderChatLink}>
       {content}
     </Markdown>
   );

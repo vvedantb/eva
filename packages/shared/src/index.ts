@@ -252,6 +252,7 @@ export {
 export {
   ENTITY_SECTION,
   entityHref,
+  parseEvaDocLink,
   parseEvaEntityLink,
   repoBasePath,
   REPO_SECTIONS,
