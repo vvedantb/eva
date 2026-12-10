@@ -1,44 +1,4 @@
-import type { Id } from "@eva/backend";
-
-export type ProposedPlanRow = {
-  _id: Id<"proposedPlans">;
-  turnId?: Id<"turns">;
-  messageId?: Id<"messages">;
-  planMarkdown: string;
-  implementedAt?: number;
-  implementationSessionId?: Id<"sessions">;
-  createdAt: number;
-  updatedAt: number;
-};
-
-export function findLatestProposedPlan(
-  proposedPlans: ReadonlyArray<ProposedPlanRow>,
-): ProposedPlanRow | null {
-  if (proposedPlans.length === 0) return null;
-  return [...proposedPlans].sort(
-    (left, right) =>
-      right.updatedAt - left.updatedAt ||
-      right.createdAt - left.createdAt ||
-      left._id.localeCompare(right._id),
-  )[0];
-}
-
-export function hasActionableProposedPlan(
-  proposedPlan: Pick<ProposedPlanRow, "implementedAt"> | null,
-): boolean {
-  return proposedPlan !== null && proposedPlan.implementedAt === undefined;
-}
-
-export function proposedPlanForMessage(
-  proposedPlans: ReadonlyArray<ProposedPlanRow>,
-  messageId: string,
-): ProposedPlanRow | null {
-  return (
-    proposedPlans.find((plan) => plan.messageId === messageId) ?? null
-  );
-}
-
-export function proposedPlanTitle(planMarkdown: string): string | null {
+export function planTitle(planMarkdown: string): string | null {
   const heading = planMarkdown.match(/^\s{0,3}#{1,6}\s+(.+)$/m)?.[1]?.trim();
   return heading && heading.length > 0 ? heading : null;
 }
@@ -52,10 +12,10 @@ function sanitizePlanFileSegment(input: string): string {
   return sanitized.length > 0 ? sanitized : "plan";
 }
 
-export function buildProposedPlanMarkdownFilename(
+export function buildPlanMarkdownFilename(
   planMarkdown: string,
 ): string {
-  const title = proposedPlanTitle(planMarkdown);
+  const title = planTitle(planMarkdown);
   return `${sanitizePlanFileSegment(title ?? "plan")}.md`;
 }
 
@@ -80,7 +40,7 @@ export function stripDisplayedPlanMarkdown(planMarkdown: string): string {
   return sourceLines.join("\n");
 }
 
-export function buildCollapsedProposedPlanPreviewMarkdown(
+export function buildCollapsedPlanPreviewMarkdown(
   planMarkdown: string,
   options?: { maxLines?: number },
 ): string {
@@ -110,7 +70,7 @@ export function buildCollapsedProposedPlanPreviewMarkdown(
   }
 
   if (previewLines.length === 0) {
-    return proposedPlanTitle(planMarkdown) ?? "Plan preview unavailable.";
+    return planTitle(planMarkdown) ?? "Plan preview unavailable.";
   }
 
   if (hasMoreContent) {
@@ -125,7 +85,7 @@ export function buildPlanImplementationPrompt(planMarkdown: string): string {
 }
 
 export function buildPlanImplementationThreadTitle(planMarkdown: string): string {
-  const title = proposedPlanTitle(planMarkdown);
+  const title = planTitle(planMarkdown);
   if (!title) return "Implement plan";
   return `Implement ${title}`;
 }

@@ -1,11 +1,12 @@
 import type { Doc } from "@eva/backend";
+import dayjs from "./utils/dayjs";
 import { prStateLabel, type PrState } from "./prState";
 import { repoDisplayLabel } from "./repoTile";
 import { prNumberFromGithubUrl } from "./prReview";
 import { archiveCopy } from "./archive";
+import { routineTriggerText, type RoutineTrigger } from "./projectRoutines";
 import {
   APP_SORT_ORDERS,
-  sessionActivityAt,
   sortAppsForSidebar,
   type AppSortOrder,
 } from "./sessionList";
@@ -33,6 +34,50 @@ export const PROJECT_FIXED_TAB_LABEL = {
   overview: "Details",
   eva: "Eva",
 } as const;
+
+/**
+ * The phone project screen's `?tab=` value for Documents, and the `?doc=`
+ * param that opens one doc in it. A chat doc card's "Read" sets both.
+ */
+export const PROJECT_DOCUMENTS_TAB = "documents";
+export const PROJECT_DOCUMENT_PARAM = "doc";
+
+/**
+ * The project panel's Routines tab (`?tab=` on the phone, the sandbox path on
+ * the web): the project's scheduled tasks (Cancel), then its recurring
+ * routines (on/off switch, Delete in the ⋯ menu).
+ */
+export const PROJECT_ROUTINES_TAB = "routines";
+export const PROJECT_ROUTINES_TAB_LABEL = "Routines";
+export const ROUTINES_EMPTY_LABEL = "No routines";
+export const ROUTINE_LAST_RUN_FAILED_LABEL = "Last run failed";
+
+const ROUTINE_TIME_FORMAT = "MMM D, h:mm A";
+
+/** A routine row's start line in local time: "Starts Dec 12, 9:00 AM". */
+export function routineStartLabel(scheduledAt: number): string {
+  return `Starts ${dayjs(scheduledAt).format(ROUTINE_TIME_FORMAT)}`;
+}
+
+/**
+ * A recurring routine row's line: when it runs, then its next run in local
+ * time for a cron routine that is on: "Weekdays 09:00 · Next Dec 12, 9:00 AM",
+ * "When a project PR merges".
+ */
+export function recurringRoutineLabel(row: {
+  trigger: RoutineTrigger;
+  nextRunAt?: number;
+}): string {
+  const when = routineTriggerText(row.trigger);
+  return row.nextRunAt === undefined
+    ? when
+    : `${when} · Next ${dayjs(row.nextRunAt).format(ROUTINE_TIME_FORMAT)}`;
+}
+
+/** A routine row's title: "#4 Title", or the title alone without a number. */
+export function routineTitle(row: { taskNumber?: number; title: string }): string {
+  return row.taskNumber !== undefined ? `#${row.taskNumber} ${row.title}` : row.title;
+}
 
 /** Project stages in workflow order: kanban columns and list sections. */
 export const PROJECT_STAGES = [
@@ -125,7 +170,7 @@ export function projectTaskFactsFromRow(
   failed: boolean,
 ): ProjectTaskFacts {
   if (row.facts !== undefined) return row.facts;
-  const runPending = row.run !== undefined;
+  const scheduled = row.run !== undefined;
   return {
     id: row._id,
     taskNumber: row.taskNumber,
@@ -134,9 +179,10 @@ export function projectTaskFactsFromRow(
     approved: row.locked === true || row.approvedAt !== undefined,
     withCoordinator:
       row.status === "todo" && row.handedToCoordinatorAt !== undefined,
-    halted: failed && !runPending ? "failed" : undefined,
+    halted: failed && !scheduled ? "failed" : undefined,
     usageLimited: false,
-    runPending,
+    runPending: false,
+    scheduled,
     coordinatorRetries: row.coordinatorRetries,
   };
 }
@@ -702,65 +748,102 @@ export const PROJECT_APP_SORT_LABELS: Record<AppSortOrder, string> = {
   manual: "App order",
 };
 
-export interface ProjectListSort {
+/** The Projects list options saved per device: sort orders and "Show all projects". */
+export interface ProjectListSettings {
   appSortOrder: AppSortOrder;
   projectSortOrder: ProjectListSortOrder;
+  showAll: boolean;
 }
 
-/** Apps keep the rail's order; projects show the latest change first. */
-export const DEFAULT_PROJECT_LIST_SORT: ProjectListSort = {
+/** Apps keep the rail's order; projects show the latest change first; only mine. */
+export const DEFAULT_PROJECT_LIST_SETTINGS: ProjectListSettings = {
   appSortOrder: "manual",
   projectSortOrder: "updated_at",
+  showAll: false,
 };
 
-/** The saved sort, with any unknown value back at its default. */
-export function parseProjectListSort(raw: {
+export const SHOW_ALL_PROJECTS_LABEL = "Show all projects";
+
+/** The saved settings, with any unknown value back at its default. */
+export function parseProjectListSettings(raw: {
   appSortOrder?: string;
   projectSortOrder?: string;
-}): ProjectListSort {
+  showAll?: boolean;
+}): ProjectListSettings {
   return {
     appSortOrder:
       APP_SORT_ORDERS.find((order) => order === raw.appSortOrder) ??
-      DEFAULT_PROJECT_LIST_SORT.appSortOrder,
+      DEFAULT_PROJECT_LIST_SETTINGS.appSortOrder,
     projectSortOrder:
       PROJECT_LIST_SORT_ORDERS.find((order) => order === raw.projectSortOrder) ??
-      DEFAULT_PROJECT_LIST_SORT.projectSortOrder,
+      DEFAULT_PROJECT_LIST_SETTINGS.projectSortOrder,
+    showAll: raw.showAll ?? DEFAULT_PROJECT_LIST_SETTINGS.showAll,
   };
 }
 
-interface SortableProject {
-  title: string;
-  updatedAt?: number;
-  _creationTime: number;
+/**
+ * Keeps only the projects `userId` created or leads (Projects list with "Show
+ * all projects" off). Stays `undefined` (loading) while the rows or the
+ * current user are still loading.
+ */
+export function filterProjectsOwnedBy<
+  T extends { userId: string; projectLead?: string },
+>(projects: T[] | undefined, userId: string | undefined): T[] | undefined {
+  if (projects === undefined || userId === undefined) return undefined;
+  return projects.filter(
+    (project) => project.userId === userId || project.projectLead === userId,
+  );
 }
 
-export function sortProjectsForList<T extends SortableProject>(
-  projects: readonly T[],
-  order: ProjectListSortOrder,
-): T[] {
+interface ProjectActivity {
+  _creationTime: number;
+  updatedAt?: number;
+  lastPersonMessageAt?: number;
+  lastTurnFinishedAt?: number;
+}
+
+/**
+ * When a project last moved, for "Recently updated": an edit, a person's
+ * message in its chat, or a finished coordinator turn. Chat activity stamps
+ * its own fields and leaves `updatedAt` alone.
+ */
+export function projectActivityAt(project: ProjectActivity): number {
+  return Math.max(
+    project._creationTime,
+    project.updatedAt ?? 0,
+    project.lastPersonMessageAt ?? 0,
+    project.lastTurnFinishedAt ?? 0,
+  );
+}
+
+export function sortProjectsForList<
+  T extends ProjectActivity & { title: string },
+>(projects: readonly T[], order: ProjectListSortOrder): T[] {
   return [...projects].sort((a, b) =>
     order === "title"
       ? a.title.localeCompare(b.title)
       : order === "updated_at"
-        ? sessionActivityAt(b) - sessionActivityAt(a)
+        ? projectActivityAt(b) - projectActivityAt(a)
         : b._creationTime - a._creationTime,
   );
 }
 
-/** The apps in `order`; "Recently updated" ranks each app by its latest project change. */
+/** The apps in `order`; "Recently updated" ranks each app by its latest project activity. */
 export function sortProjectAppsForList<
   A extends { _id: string; _creationTime: number },
 >(
   apps: A[],
-  projects: ReadonlyArray<{ repoId: string; updatedAt?: number; _creationTime: number }>,
+  projects: ReadonlyArray<ProjectActivity & { repoId: string }>,
   order: AppSortOrder,
 ): A[] {
   const latestByAppId = new Map<string, number>();
   for (const project of projects) {
-    const at = sessionActivityAt(project);
     latestByAppId.set(
       project.repoId,
-      Math.max(latestByAppId.get(project.repoId) ?? 0, at),
+      Math.max(
+        latestByAppId.get(project.repoId) ?? 0,
+        projectActivityAt(project),
+      ),
     );
   }
   return sortAppsForSidebar(apps, order, latestByAppId);

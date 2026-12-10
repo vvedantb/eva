@@ -18,6 +18,11 @@ import {
   connectorRedirectUri,
   metadataClientId,
 } from "./_connectors/providers";
+import { CONNECTOR_GATEWAY_PATH_PREFIX } from "./_connectors/launchEntry";
+import {
+  connectorGateway,
+  connectorGatewayGet,
+} from "./_connectors/gateway";
 import { parseHarnessCatalogReport } from "./_harnessSkills/report";
 import {
   previewActivityHmacMessage,
@@ -841,6 +846,19 @@ http.route({
 
     return Response.redirect(connectorAuthReturnUrl(claim.returnPath), 302);
   }),
+});
+
+for (const method of ["POST", "DELETE"] as const) {
+  http.route({
+    pathPrefix: CONNECTOR_GATEWAY_PATH_PREFIX,
+    method,
+    handler: connectorGateway,
+  });
+}
+http.route({
+  pathPrefix: CONNECTOR_GATEWAY_PATH_PREFIX,
+  method: "GET",
+  handler: connectorGatewayGet,
 });
 
 registerMcpRoutes(http, {

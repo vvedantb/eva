@@ -83,9 +83,11 @@ import { ForwardedTaskMedia, SystemLineGroupLine, SystemSentLine } from "@/chat/
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { EvaReply, EvaSenderRow, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
+import { ProjectChatProvider } from "@/chat/DocLinkText";
 import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutput } from "@/chat/cards/ChatCards";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { createSeenRows, SeenRowsContext } from "@/chat/cards/seenRows";
+import { useChatSend } from "@/chat/useChatSend";
 import { SandboxBranchChip } from "@/chat/BranchChips";
 import { ComposerFooter, composerHeader } from "@/chat/ComposerFooter";
 import { ModelChip } from "@/chat/ModelChip";
@@ -93,7 +95,6 @@ import { ChatHeader, type MenuEntry } from "@/chat/ChatHeader";
 import { ThreadFindBar } from "@/chat/ThreadFindBar";
 import { SandboxControl, SandboxErrorBanner, useSessionSandbox } from "@/chat/SandboxControl";
 import { UsageButton } from "@/chat/UsageSheet";
-import { useProposedPlans } from "@/chat/ProposedPlanCard";
 import { BackgroundAgentsChip } from "@/chat/BackgroundAgentsChip";
 import { QueuedMessagesPanel } from "@/chat/QueuedMessagesPanel";
 import { ComposerTasksPanel } from "@/chat/ComposerTasksPanel";
@@ -185,7 +186,7 @@ export default function ChatScreen() {
   const stop = useMutation(api.chats.stop);
   const startSession = useMutation(api.chats.start);
   const rate = useMutation(api.feedback.rateTurn);
-  const send = useMutation(api.chats.send);
+  const send = useChatSend();
   const simpleChatActivity = useSimpleViewPart("chatActivity");
   const hideGitDetails = useSimpleViewPart("gitDetails");
   const simpleSandboxControls = useSimpleViewPart("sandboxControls");
@@ -201,8 +202,7 @@ export default function ChatScreen() {
         message._id === liveReplyId,
   );
   const { mineByMessageId: mine, agentReports } = groupChatFeedback(feedbackRows ?? [], me ?? undefined);
-  const { cards, outputs } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chat?.repoId);
-  const planAfter = useProposedPlans(chat, sessionRow?.planContent);
+  const { cards, outputs } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chat?.repoId, chat?.project?.id);
   const [seenRows] = useState(createSeenRows);
   const restore = useTurnRestore();
   const messageMenu = useMessageMenu(restore.request);
@@ -408,6 +408,7 @@ export default function ChatScreen() {
       : undefined;
 
   return (
+    <ProjectChatProvider value={chat.project && chat.repoId ? { projectId: chat.project.id, repoId: chat.repoId } : null}>
     <View className="flex-1">
       <ChatHeader
         repoId={chat.repoId}
@@ -539,7 +540,6 @@ export default function ChatScreen() {
                 menuFor={menuFor}
                 cards={cards.byMessageId.get(message._id)}
                 outputs={outputs.byMessageId.get(message._id)}
-                after={planAfter(message._id)}
                 changes={changesFor(message)}
                 onPanelReply={panelReply}
                 onRetryTurn={message.errorType !== undefined ? retryFor(message._id) : undefined}
@@ -609,6 +609,7 @@ export default function ChatScreen() {
         <ConversationScrollButton label="Scroll to end" icon={IconChevronDown} showLabel insets={{ right: 10 }} />
       </Conversation>
     </View>
+    </ProjectChatProvider>
   );
 }
 
@@ -651,7 +652,7 @@ function ChatDock({
 }) {
   const scheme = useScheme();
   const insets = useSafeAreaInsets();
-  const send = useMutation(api.chats.send);
+  const send = useChatSend();
   const answer = useMutation(api.pendingQuestions.answer);
   const pinned = useQuery(api.pendingQuestions.getPinned, chat.parentId ? { entityId: chat.parentId } : "skip");
   const closePinned = useMutation(api.pendingQuestions.closePinned);
@@ -679,7 +680,7 @@ function ChatDock({
     chat.parentId && !working && lastMessageId ? { parentId: chat.parentId, lastMessageId } : undefined,
   );
   const completion = useInlineSuggestion(composer.text, useChatCompletionHint(chat.repoId));
-  const modelPick = useChatModelPick(target, chat, me);
+  const modelPick = useChatModelPick(target, chat);
   const router = useRouter();
   const prNumber = chat.prUrl === undefined ? undefined : prNumberFromGithubUrl(chat.prUrl);
   const review = usePendingLineComments(chat.repoId === undefined || prNumber === undefined ? null : { repoId: chat.repoId, prNumber });
@@ -900,7 +901,6 @@ function ChatMessageRow({
   onRetryTurn,
   onOpenWebChat,
   onOpenThread,
-  after,
   changes,
 }: {
   message: ChatMessage;
@@ -923,7 +923,6 @@ function ChatMessageRow({
   onPanelReply: ((message: string) => void) | undefined;
   onOpenWebChat: () => void;
   onOpenThread?: (rootId: string) => void;
-  after?: ReactNode;
   changes?: ReactNode;
 }) {
   const scheme = useScheme();
@@ -945,7 +944,6 @@ function ChatMessageRow({
         {newStart ? <NewDivider /> : null}
         {systemLines ? <SystemLineGroupLine group={systemLines} /> : <SystemSentLine message={message} />}
         <ForwardedTaskMedia messages={systemLines?.messages ?? [message]} />
-        {after}
       </SwipeDetailsRow>
     );
   }
@@ -1027,7 +1025,6 @@ function ChatMessageRow({
           <View className={fromTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : "self-end"}>{threadControl}</View>
         ) : null}
       </Message>
-      {after}
     </SwipeDetailsRow>
   );
 }

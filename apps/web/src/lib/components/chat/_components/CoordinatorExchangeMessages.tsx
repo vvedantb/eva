@@ -12,7 +12,7 @@ import {
   coordinatorMessageSender,
 } from "@eva/shared/coordinatorExchange";
 import { compactRelativeTime } from "@eva/shared/dates";
-import { EvaIcon } from "@/lib/components/EvaIcon";
+import { IconEva } from "@vvedantb/ui/brand";
 
 /**
  * Every message between a project's coordinator and one task, read-only. The
@@ -48,7 +48,7 @@ export function CoordinatorExchangeMessages({ taskId }: { taskId: string }) {
               }
             >
               <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                {fromCoordinator ? <EvaIcon size={14} label={null} /> : null}
+                {fromCoordinator ? <IconEva title="Eva" size={14} /> : null}
                 <span className="font-medium text-foreground">
                   {coordinatorMessageSender(message.direction, exchange.task)}
                 </span>

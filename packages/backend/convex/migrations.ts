@@ -22,3 +22,4 @@ export { backfillEvaPrRecapOrigin } from "./_migrations/backfillEvaPrRecapOrigin
 export { excludeConvexUrlFromSandbox } from "./_migrations/excludeConvexUrlFromSandbox";
 export { backfillExperimentalFlags } from "./_migrations/backfillExperimentalFlags";
 export { convertLegacyProjectThreads } from "./_migrations/legacyProjectThreads";
+export { moveProjectsOffSeededTeam } from "./_migrations/projectPersonalAccounts";

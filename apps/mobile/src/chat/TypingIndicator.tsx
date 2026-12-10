@@ -7,7 +7,7 @@ import {
 } from "@eva/shared/typingPresence";
 import { Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
-import { EvaMark } from "@/ui/EvaMark";
+import { IconEva } from "@vvedantb/native-ui/brand";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
@@ -37,7 +37,7 @@ function TypingAvatar({ typer, index }: { typer: TypingUser; index: number }) {
         backgroundColor: isBot ? theme.secondary : undefined,
       }}
     >
-      {isBot ? <EvaMark size={12} /> : <InitialsAvatar user={{ fullName: typer.firstName }} size={20} />}
+      {isBot ? <IconEva title="Eva" size={12} /> : <InitialsAvatar user={{ fullName: typer.firstName }} size={20} />}
     </View>
   );
 }

@@ -3,7 +3,7 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import { MessageContent } from "@vvedantb/native-ui/ai";
 import type { ReactNode } from "react";
 import { Text, View, type ViewStyle } from "react-native";
-import { EvaMark } from "@/ui/EvaMark";
+import { IconEva } from "@vvedantb/native-ui/brand";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
@@ -56,7 +56,7 @@ export function EvaSenderRow() {
   const theme = EVA_THEME[useScheme()];
   return (
     <View className="flex-row items-center gap-2 px-1">
-      <EvaMark size={16} />
+      <IconEva title="Eva" size={16} />
       <Text
         numberOfLines={1}
         className="font-instrument-sans-medium"

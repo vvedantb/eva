@@ -37,6 +37,11 @@ import { useQueryState } from "nuqs";
 import { api, type Id } from "@eva/backend";
 import { messageLinkParser } from "@/lib/search-params";
 import { MESSAGE_LINK_PARAM } from "@eva/shared/messageLink";
+import {
+  nextPreviewSelectMode,
+  type PreviewSelectEvent,
+  type PreviewSelectMode,
+} from "@eva/shared/previewComments";
 import { usePreviewScreenshot } from "./_components/usePreviewScreenshot";
 import { usePreviewToolbarBridge } from "./_components/usePreviewToolbarBridge";
 import { PreviewAnnotationLayer } from "./_components/PreviewAnnotationLayer";
@@ -73,6 +78,7 @@ interface PreviewInfo {
 
 interface WebPreviewPanelProps {
   isActive: boolean;
+  isShown: boolean;
   sandboxId: string | undefined;
   previewInfo: PreviewInfo | null;
   isLoading: boolean;
@@ -95,6 +101,7 @@ interface WebPreviewPanelProps {
 
 export function WebPreviewPanel({
   isActive,
+  isShown,
   sandboxId,
   previewInfo,
   isLoading,
@@ -115,7 +122,9 @@ export function WebPreviewPanel({
   externalHrefForPath,
 }: WebPreviewPanelProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [annotationMode, setAnnotationMode] = useState(false);
+  const [selectMode, setSelectMode] = useState<PreviewSelectMode>("off");
+  const changeSelect = (event: PreviewSelectEvent) =>
+    setSelectMode((mode) => nextPreviewSelectMode(mode, event));
   const [commentsOpen, setCommentsOpen] = useState(false);
   const comments =
     useQuery(
@@ -143,7 +152,9 @@ export function WebPreviewPanel({
   const screenshot = usePreviewScreenshot(iframeElement);
   usePreviewToolbarBridge({
     iframeElement,
+    shown: isShown && isActive && sandboxId !== undefined && !isFloating,
     state: {
+      selectMode,
       selectEnabled: annotation !== undefined,
       commentsEnabled: annotation !== undefined,
       commentsActive: commentsOpen,
@@ -152,11 +163,11 @@ export function WebPreviewPanel({
       sketchActive: sketchMode,
     },
     actions: {
-      select: () => setAnnotationMode(!annotationMode),
+      select: changeSelect,
       comments: () => setCommentsOpen(!commentsOpen),
       sketch: () => {
         setSketchMode(!sketchMode);
-        setAnnotationMode(false);
+        changeSelect("exit");
       },
       screenshot: screenshot.capture,
     },
@@ -427,8 +438,8 @@ export function WebPreviewPanel({
           ) : null}
           {annotation ? (
             <PreviewAnnotationLayer
-              mode={annotationMode}
-              onModeChange={setAnnotationMode}
+              mode={selectMode !== "off"}
+              onCommentSent={() => changeSelect("commentSent")}
               onSubmit={annotation.submit}
             />
           ) : null}
@@ -438,6 +449,7 @@ export function WebPreviewPanel({
               comments={comments}
               previewPath={previewPath}
               onViewInChat={viewInChat}
+              onSelectElement={() => changeSelect("drawer")}
               onClose={() => setCommentsOpen(false)}
             />
           ) : null}

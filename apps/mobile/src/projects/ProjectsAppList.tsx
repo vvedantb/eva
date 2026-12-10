@@ -6,6 +6,7 @@ import type { ProjectStage } from "@eva/shared/projectStatus";
 import {
   PROJECT_STAGE_LABELS,
   PROJECT_STAGES,
+  projectActivityAt,
   projectListLeadingMark,
   projectListStage,
   type ProjectListGrouping,
@@ -28,6 +29,7 @@ import { LIST_ROW_CLASS } from "@/ui/listRow";
 import { LIST_WINDOW } from "@/ui/listWindow";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { RowStatus } from "@/ui/RowStatus";
+import { RowTime } from "@/ui/RowTime";
 import { useScheme } from "@/ui/theme";
 
 /** A `projects.list` row. */
@@ -182,6 +184,7 @@ function ProjectListItem({
         {displayTitle(project.title)}
       </Text>
       {project.hasUnread ? <View className="size-1.5 rounded-full" style={{ backgroundColor: theme.primary }} /> : null}
+      <RowTime at={projectActivityAt(project)} />
     </Pressable>
   );
 }

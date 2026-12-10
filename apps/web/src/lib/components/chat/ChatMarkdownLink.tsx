@@ -8,6 +8,7 @@ import {
   parseGithubItemLink,
   type EvaEntityLink,
   type GithubItemLink,
+  parseEvaDocLink,
 } from "@eva/shared";
 import {
   HoverCard,
@@ -30,6 +31,7 @@ import {
   LinkPreviewCard,
 } from "@/lib/components/mentions/LinkPreviewCard";
 import { DataMentionHoverCardBody } from "@/lib/components/mentions";
+import { useChatDocumentLinks } from "@/lib/components/chat/ChatDocumentLinkContext";
 import { MentionContentPreview } from "@/lib/components/mentions/MentionContentPreview";
 
 /**
@@ -54,6 +56,9 @@ export function ChatMarkdownLink(props: ComponentProps<typeof MarkdownLink>) {
   }
   const entity =
     href === null ? null : parseEvaEntityLink(href, window.location.origin);
+  const docLink =
+    href === null ? null : parseEvaDocLink(href, window.location.origin);
+  if (docLink !== null) return <DocLink link={props} entity={docLink} />;
   if (entity !== null) {
     return (
       <LinkHoverCard
@@ -65,6 +70,51 @@ export function ChatMarkdownLink(props: ComponentProps<typeof MarkdownLink>) {
     );
   }
   return <MarkdownLink {...props} />;
+}
+
+const MODIFIER_OR_AUX_CLICK = (event: MouseEvent) =>
+  event.button !== 0 ||
+  event.metaKey ||
+  event.ctrlKey ||
+  event.shiftKey ||
+  event.altKey;
+
+function DocLink({
+  link,
+  entity,
+}: {
+  link: ComponentProps<typeof MarkdownLink>;
+  entity: EvaEntityLink;
+}) {
+  const documentLinks = useChatDocumentLinks();
+  const target = useConvexQuery(api.mentions.getEntityByPath, entity);
+  const opensInPanel =
+    documentLinks !== null &&
+    target !== undefined &&
+    target !== null &&
+    target.repoId === documentLinks.repoId;
+  return (
+    <LinkHoverCard
+      link={{
+        ...link,
+        onClick: (event) => {
+          link.onClick?.(event);
+          if (
+            !opensInPanel ||
+            event.defaultPrevented ||
+            MODIFIER_OR_AUX_CLICK(event.nativeEvent)
+          ) {
+            return;
+          }
+          event.preventDefault();
+          documentLinks.openDocument(target.entityId);
+        },
+      }}
+      contentClassName="w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none"
+    >
+      <EvaEntityCardBody link={entity} />
+    </LinkHoverCard>
+  );
 }
 
 function LinkHoverCard({

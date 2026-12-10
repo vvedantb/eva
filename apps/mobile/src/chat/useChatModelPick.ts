@@ -36,14 +36,15 @@ function mergeTraits(
  * when missing), then waits for the new daemon (the web
  * `useProviderAccountHandoff`), and `switching` holds sends until then. The
  * account rows list what the web picker lists (the session's or task's
- * owner's accounts, the viewer's own for a project) and only for whoever the
- * web lets change it.
+ * owner's accounts, the project owner's for a project, each with teammates'
+ * shared ones) to anyone in the chat, as the web: the backend
+ * (`sessionChats.setProviderAccountId`) checks the pick against that pool.
  */
-export function useChatModelPick(target: string, chat: Chat | null | undefined, me: Id<"users"> | undefined) {
+export function useChatModelPick(target: string, chat: Chat | null | undefined) {
   const [switching, setSwitching] = useState(false);
   const sessionAccounts = useQuery(api.userProviderAccounts.listForSessionOwner, chat?.session ? { sessionId: chat.session.id } : "skip");
   const taskAccounts = useQuery(api.userProviderAccounts.listForTaskOwner, chat?.task ? { taskId: chat.task.id } : "skip");
-  const ownAccounts = useQuery(api.userProviderAccounts.listSelectable, chat?.project ? {} : "skip");
+  const projectAccounts = useQuery(api.userProviderAccounts.listForProjectOwner, chat?.project ? { projectId: chat.project.id } : "skip");
   const setChatModel = useMutation(api.chats.setModel).withOptimisticUpdate((store, pick) =>
     patchChat(store, target, (current) => ({ model: pick.model ?? current.model, traits: mergeTraits(current.traits, pick) })),
   );
@@ -93,8 +94,7 @@ export function useChatModelPick(target: string, chat: Chat | null | undefined, 
   const changeAccount = (providerAccountId: Id<"userProviderAccounts"> | null) => {
     switchAccount(providerAccountId).catch(() => toast.error("Couldn't switch the account"));
   };
-  const accounts = sessionAccounts ?? taskAccounts ?? ownAccounts;
-  const canChangeAccount = chat.accountOwnerId === undefined || chat.accountOwnerId === me;
+  const accounts = sessionAccounts ?? taskAccounts ?? projectAccounts;
 
   const pick: Omit<ModelPick, "repoId"> = {
     model: normalizeAIModel(chat.model),
@@ -104,7 +104,7 @@ export function useChatModelPick(target: string, chat: Chat | null | undefined, 
     },
     onTraitsChange: pickTraits,
     account:
-      accounts && canChangeAccount
+      accounts
         ? { accounts: toPickerAccounts(accounts), value: chat.providerAccountId ?? null, onChange: changeAccount }
         : undefined,
   };

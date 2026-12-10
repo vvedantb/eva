@@ -47,6 +47,7 @@ export interface SandboxChatPanelProps {
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
   onOpenAgentsTab?: () => void;
+  onOpenDocument?: (docId: string) => void;
   onSandboxToggle?: (action: "start" | "stop") => void;
   isArchived?: boolean;
   headerLeft?: ReactNode;
@@ -69,7 +70,6 @@ interface SandboxChatSlots {
   beforeBanner?: (state: SandboxChatState) => ReactNode;
   statusChips?: ReactNode;
   transcriptTail?: (state: SandboxChatState) => ReactNode;
-  afterMessage?: (messageId: string, state: SandboxChatState) => ReactNode;
   onForkTranscript?: ChatBodyProps["onForkTranscript"];
   turnCheckpoint?: ChatBodyProps["turnCheckpoint"];
 }
@@ -95,6 +95,7 @@ export function SandboxChatPanel({
   onOpenFile,
   onViewDiff,
   onOpenAgentsTab,
+  onOpenDocument,
   onSandboxToggle,
   isArchived = false,
   headerLeft,
@@ -106,7 +107,6 @@ export function SandboxChatPanel({
   beforeBanner,
   statusChips,
   transcriptTail,
-  afterMessage,
   onForkTranscript,
   turnCheckpoint,
 }: SandboxChatPanelProps &
@@ -303,11 +303,6 @@ export function SandboxChatPanel({
         onCancel={handleCancel}
         sendsInstantly={sendsInstantly(ownerLabel)}
         onForkTranscript={onForkTranscript}
-        afterMessage={
-          afterMessage
-            ? (messageId) => afterMessage(messageId, state)
-            : undefined
-        }
         turnCheckpoint={turnCheckpoint}
         preInputContent={
           <>
@@ -350,6 +345,7 @@ export function SandboxChatPanel({
         onViewDiff={onViewDiff}
         hasPendingContext={hasPendingReviewComments}
         onOpenAgentsTab={onOpenAgentsTab}
+        onOpenDocument={onOpenDocument}
         bubbleChat={bubbleChat}
         onOpenThread={replyThreads ? openThread : undefined}
         backgroundAgents={doc?.backgroundAgents}

@@ -37,6 +37,7 @@ import { isTerminalRunStatus } from "../_automations/runStatus";
 import { syncCheckRunLater } from "../_automations/checkRun";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
 import { chatEntityKindValidator } from "../_validators/enums";
+import { fireProjectRoutineEvents } from "../_projects/routineRun";
 
 function headShaList(headSha: string | undefined): string[] | undefined {
   return headSha === undefined ? undefined : [headSha];
@@ -122,11 +123,13 @@ async function shouldQueue(
  * Fans one repo event out to every enabled automation it triggers, across all
  * app rows of the repo, keeping one install per preset. Each pick gets a
  * queued run that the flush action handles after the event's debounce.
+ * First, a project task's PR event runs its project's event routines.
  */
 export const dispatch = internalMutation({
   args: { event: repoEventValidator },
   returns: v.null(),
   handler: async (ctx, { event }) => {
+    await fireProjectRoutineEvents(ctx, event);
     const repos = await findReposByOwnerAndName(ctx.db, event);
 
     const matched: Array<{

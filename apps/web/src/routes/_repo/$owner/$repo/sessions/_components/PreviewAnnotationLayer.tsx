@@ -17,11 +17,11 @@ const CARD_GAP = 8;
 
 export function PreviewAnnotationLayer({
   mode,
-  onModeChange,
+  onCommentSent,
   onSubmit,
 }: {
   mode: boolean;
-  onModeChange: (active: boolean) => void;
+  onCommentSent: () => void;
   onSubmit: AnnotationSubmit;
 }) {
   const { iframeRef } = useWebPreview();
@@ -107,7 +107,7 @@ export function PreviewAnnotationLayer({
                     )
                       .then(() => {
                         clearPending();
-                        onModeChange(false);
+                        onCommentSent();
                       })
                       .finally(() => {
                         setIsSubmitting(false);

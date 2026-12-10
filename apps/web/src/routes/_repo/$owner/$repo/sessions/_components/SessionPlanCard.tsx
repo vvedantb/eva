@@ -19,12 +19,12 @@ import {
 } from "@tabler/icons-react";
 import { lazyWithPreload } from "@/lib/lazyWithPreload";
 import {
-  buildCollapsedProposedPlanPreviewMarkdown,
-  buildProposedPlanMarkdownFilename,
+  buildCollapsedPlanPreviewMarkdown,
+  buildPlanMarkdownFilename,
   normalizePlanMarkdownForExport,
-  proposedPlanTitle,
+  planTitle,
   stripDisplayedPlanMarkdown,
-} from "@eva/shared/proposedPlan";
+} from "@eva/shared/sessionPlan";
 
 const MarkdownEditor = lazyWithPreload(() =>
   import("@/lib/components/editor/MarkdownEditor").then(
@@ -32,9 +32,9 @@ const MarkdownEditor = lazyWithPreload(() =>
   ),
 );
 
-export function ProposedPlanCard({
+/** The session plan (`planContent`) in the Plan tab, with its actions. */
+export function SessionPlanCard({
   planMarkdown,
-  implemented,
   onImplement,
   onImplementInNewSession,
   onSave,
@@ -46,7 +46,6 @@ export function ProposedPlanCard({
   className,
 }: {
   planMarkdown: string;
-  implemented: boolean;
   onImplement?: () => void;
   onImplementInNewSession?: () => void;
   onSave?: (markdown: string) => Promise<void>;
@@ -62,12 +61,12 @@ export function ProposedPlanCard({
   const [editing, setEditing] = useState(false);
   const [editKey, setEditKey] = useState(0);
   const getMarkdownRef = useRef<() => string | null>(() => null);
-  const title = proposedPlanTitle(planMarkdown) ?? "Proposed plan";
+  const title = planTitle(planMarkdown) ?? "Plan";
   const lineCount = planMarkdown.split("\n").length;
   const canCollapse = !editing && (planMarkdown.length > 900 || lineCount > 20);
   const displayed = stripDisplayedPlanMarkdown(planMarkdown);
   const collapsedPreview = canCollapse
-    ? buildCollapsedProposedPlanPreviewMarkdown(planMarkdown, { maxLines: 10 })
+    ? buildCollapsedPlanPreviewMarkdown(planMarkdown, { maxLines: 10 })
     : null;
   const exportContents = normalizePlanMarkdownForExport(planMarkdown);
   const canEdit = onSave !== undefined && !isArchived;
@@ -80,7 +79,7 @@ export function ProposedPlanCard({
 
   const handleDownload = () => {
     downloadMarkdownFile(
-      buildProposedPlanMarkdownFilename(planMarkdown),
+      buildPlanMarkdownFilename(planMarkdown),
       exportContents,
     );
   };
@@ -124,7 +123,7 @@ export function ProposedPlanCard({
               variant="secondary"
               className="shrink-0 rounded-md px-1.5 py-0 text-3xs font-medium tracking-wide uppercase"
             >
-              {implemented ? "Implemented" : "Plan"}
+              Plan
             </Badge>
             <p className="truncate text-sm font-medium">{title}</p>
           </div>
@@ -204,9 +203,7 @@ export function ProposedPlanCard({
         {editing ||
         canEdit ||
         (onSaveAsDocument !== undefined && !isArchived) ||
-        (!implemented &&
-          !isArchived &&
-          (onImplement || onImplementInNewSession)) ? (
+        (!isArchived && (onImplement || onImplementInNewSession)) ? (
           <div className="mt-4 flex flex-wrap gap-2">
             {editing ? (
               <>
@@ -253,7 +250,7 @@ export function ProposedPlanCard({
                     {saveAsDocumentLabel}
                   </Button>
                 ) : null}
-                {!implemented && !isArchived && onImplement ? (
+                {!isArchived && onImplement ? (
                   <Button
                     size="sm"
                     className="bg-success text-success-foreground hover:bg-success/90"
@@ -263,7 +260,7 @@ export function ProposedPlanCard({
                     Implement
                   </Button>
                 ) : null}
-                {!implemented && !isArchived && onImplementInNewSession ? (
+                {!isArchived && onImplementInNewSession ? (
                   <Button
                     size="sm"
                     variant="secondary"

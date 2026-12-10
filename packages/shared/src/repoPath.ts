@@ -99,3 +99,15 @@ export function parseEvaEntityLink(
     numId: Number(numText),
   };
 }
+
+/**
+ * A link to one Eva doc (`/owner/name[/app]/docs/<numId>[/…]`), the only
+ * link a chat opens in its Documents tab. Null for every other link.
+ */
+export function parseEvaDocLink(
+  href: string,
+  appOrigin: string,
+): EvaEntityLink | null {
+  const link = parseEvaEntityLink(href, appOrigin);
+  return link?.section === "docs" ? link : null;
+}

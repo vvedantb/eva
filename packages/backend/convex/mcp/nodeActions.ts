@@ -18,10 +18,7 @@ import {
 } from "@vvedantb/server";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import {
-  ASK_TEAMMATE_TOOL_NAMES,
-  buildTools,
-} from "./tools";
+import { buildVisibleTools } from "./tools";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import {
   supabaseProjects,
@@ -46,11 +43,7 @@ import {
   type ChatEntityKind,
 } from "../validators";
 import { mcpPullRequestValidator, type McpLinkedRepo } from "./queries";
-import {
-  chatSourceArg,
-  repoRefLabel,
-  type McpCredentials,
-} from "./toolShared";
+import { chatSourceArg, type McpCredentials } from "./toolShared";
 import {
   customerConvexOrigin,
   resolvePublicConvexCloudUrl,
@@ -1439,16 +1432,6 @@ export const resolveSupabaseCredentials = internalAction({
   },
 });
 
-const initializeRequestSchema = z.object({ method: z.literal("initialize") });
-
-function isInitializeRequest(body: string): boolean {
-  try {
-    return initializeRequestSchema.safeParse(JSON.parse(body)).success;
-  } catch {
-    return false;
-  }
-}
-
 export const handleMcpRequest = internalAction({
   args: {
     clerkUserId: v.string(),
@@ -1489,10 +1472,7 @@ export const handleMcpRequest = internalAction({
           clerkId: clerkUserId,
         });
         const flags = resolveExperimentalFlags(user);
-        const tools = buildTools(credentials, ctx).filter(
-          (tool) =>
-            flags.askTeammates || !ASK_TEAMMATE_TOOL_NAMES.has(tool.name),
-        );
+        const tools = buildVisibleTools(credentials, ctx, flags.askTeammates);
         let supabase: EvaTool[] = [];
         try {
           supabase = await supabaseTools(credentials, ctx);
@@ -1503,24 +1483,11 @@ export const handleMcpRequest = internalAction({
           );
         }
         const allTools = [...tools, ...supabase];
-        const repos =
-          user !== null && isInitializeRequest(body)
-            ? await ctx.runQuery(internal.mcp.queries.listUserRepos, {
-                userId: user._id,
-              })
-            : [];
         const server = new McpServer(
           evaMcpServerInfo(process.env.WEB_APP_URL),
           {
             instructions: evaMcpInstructions({
               hasSupabase: supabase.length > 0,
-              repoPrompts: repos.flatMap((repo) =>
-                !repo.hidden &&
-                repo.mcpRootPrompt !== null &&
-                (scopedRepoId === undefined || repo.id === scopedRepoId)
-                  ? [{ repo: repoRefLabel(repo), prompt: repo.mcpRootPrompt }]
-                  : [],
-              ),
             }),
           },
         );

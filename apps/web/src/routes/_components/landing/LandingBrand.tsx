@@ -1,10 +1,10 @@
-import { EvaIcon } from "@/lib/components/EvaIcon";
+import { IconEva } from "@vvedantb/ui/brand";
 
 /** Logo + wordmark, shared by both pages' navs and the footer. */
 export function LandingBrand({ href }: { href?: string }) {
   const mark = (
     <>
-      <EvaIcon size={24} label={null} className="size-6 rounded-full" />
+      <IconEva size={24} className="size-6" />
       <span className="text-base font-medium text-foreground">
         Eva
       </span>

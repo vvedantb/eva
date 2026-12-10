@@ -1,3 +1,4 @@
+import { PROJECT_ROUTINES_TAB } from "@eva/shared/projectView";
 import {
   isTaskRouteSandboxTab,
   type TaskRouteSandboxTab,
@@ -82,6 +83,7 @@ export function defaultProjectTaskTab(task: {
 export type ProjectSandboxTab =
   | "tasks"
   | "replies"
+  | typeof PROJECT_ROUTINES_TAB
   | ProjectTaskTab
   | TaskRouteSandboxTab;
 
@@ -92,6 +94,7 @@ export function isProjectSandboxTab(value: string): value is ProjectSandboxTab {
   return (
     value === "tasks" ||
     value === "replies" ||
+    value === PROJECT_ROUTINES_TAB ||
     isProjectTaskTab(value) ||
     isTaskRouteSandboxTab(value)
   );
