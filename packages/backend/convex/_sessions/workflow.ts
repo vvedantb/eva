@@ -32,7 +32,10 @@ import {
   scheduleQueueDrainAfterBackgroundAgents,
 } from "../_queues/helpers";
 import { z } from "zod";
-import { formatDelayedPublishFailureError } from "./resultTarget";
+import {
+  formatDelayedPublishFailureError,
+  PUBLISH_FAILURE_ALERT_TITLE,
+} from "./resultTarget";
 import {
   applyChatTurnResult,
   insertAssistantPlaceholderIfNeeded,
@@ -939,7 +942,7 @@ export const saveResult = internalMutation({
       result: args.result,
       error: args.error,
       activityLog: args.activityLog,
-      alertTitle: "Failed to publish session branch",
+      alertTitle: PUBLISH_FAILURE_ALERT_TITLE,
       pendingQuestion: args.pendingQuestion,
       model: args.model,
       content:
