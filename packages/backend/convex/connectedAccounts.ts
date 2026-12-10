@@ -66,8 +66,9 @@ async function envFallbackForUser(
   userId: Id<"users">,
   provider: ConnectorProvider,
 ): Promise<{ key: string; teamName: string } | null> {
-  const keys: readonly string[] = CONNECTORS[provider].envKeys;
-  if (keys.length === 0) return null;
+  const spec = CONNECTORS[provider];
+  if (!spec.mcpAcceptsEnvKey) return null;
+  const keys: readonly string[] = spec.envKeys;
   const memberships = await ctx.db
     .query("teamMembers")
     .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -237,7 +238,6 @@ const TEAM_OWNER_ONLY = "Only team owners can manage team connections";
 export const startOAuth = authMutation({
   args: {
     provider: connectorProviderValidator,
-    actor: v.optional(connectorActorValidator),
     returnPath: v.optional(v.string()),
     teamId: v.optional(v.id("teams")),
   },
@@ -246,17 +246,15 @@ export const startOAuth = authMutation({
     if (args.teamId) {
       await requireTeamOwner(ctx.db, args.teamId, ctx.userId, TEAM_OWNER_ONLY);
     }
-    const spec = CONNECTORS[args.provider];
-    const { clientId } = readOAuthClient(args.provider);
+    const { oauth, clientId } = readOAuthClient(args.provider);
     requiredEnv("CONVEX_SITE_URL");
-    const actor = args.actor ?? "user";
     const { verifier, challenge } = await createPkce();
     const nonce = crypto.randomUUID();
     await ctx.db.insert("connectorOauthStates", {
       nonce,
       userId: ctx.userId,
       provider: args.provider,
-      actor,
+      actor: "user",
       returnPath: safeConnectorReturnPath(args.returnPath),
       teamId: args.teamId,
       codeVerifier: verifier,
@@ -267,15 +265,12 @@ export const startOAuth = authMutation({
       redirect_uri: connectorRedirectUri(),
       response_type: "code",
       state: nonce,
-      scope: spec.scopes,
+      scope: oauth.scopes,
       code_challenge: challenge,
       code_challenge_method: "S256",
-      ...spec.extraParams,
+      ...oauth.extraParams,
     });
-    if (args.provider === "linear") {
-      params.set("actor", actor);
-    }
-    return `${spec.authorizeUrl}?${params.toString()}`;
+    return `${oauth.authorizeUrl}?${params.toString()}`;
   },
 });
 

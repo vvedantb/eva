@@ -66,10 +66,10 @@ export function ConnectionRows({
     <div className="divide-y divide-border/50">
       {statuses.map((status) => {
         const Logo = CONNECTOR_LOGOS[status.provider];
-        const connectButton = (
+        const connectButton = status.oauthConfigured ? (
           <Button
             size="sm"
-            disabled={!status.oauthConfigured || busy === status.provider}
+            disabled={busy === status.provider}
             onClick={() => void connect(status.provider, status.label)}
           >
             {busy === status.provider
@@ -78,7 +78,7 @@ export function ConnectionRows({
                 ? "Reconnect"
                 : "Connect"}
           </Button>
-        );
+        ) : null;
         return (
           <div
             key={status.provider}

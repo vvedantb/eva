@@ -307,7 +307,7 @@ describe("sandbox launch env", () => {
       const { alice, repoId } = await t.run(async (ctx) => {
         const now = Date.now();
         const alice = await ctx.db.insert("users", { clerkId: ALICE });
-        for (const provider of ["linear", "figma", "paper"] as const) {
+        for (const provider of ["linear", "paper"] as const) {
           await ctx.db.insert("connectedAccounts", {
             userId: alice,
             provider,
@@ -338,7 +338,7 @@ describe("sandbox launch env", () => {
         JSON.parse(env.EVA_CONNECTOR_MCP ?? "[]").map(
           (entry: { name: string }) => entry.name,
         ),
-      ).toEqual(["linear", "figma", "paper"]);
+      ).toEqual(["linear", "paper"]);
     },
     TIMEOUT_MS,
   );
