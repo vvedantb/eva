@@ -11,7 +11,8 @@ import {
 import type { ProjectStage } from "@eva/shared/projectStatus";
 import { RAIL_SECTION_VIEWS, type RailView } from "@eva/shared/railView";
 import {
-  DEFAULT_PROJECT_LIST_SORT,
+  DEFAULT_PROJECT_LIST_SETTINGS,
+  filterProjectsOwnedBy,
   PROJECT_APP_SORT_LABELS,
   PROJECT_LIST_GROUPINGS,
   PROJECT_LIST_GROUPING_LABELS,
@@ -21,14 +22,15 @@ import {
   PROJECT_STAGES,
   PROJECT_STAGE_LABELS,
   projectListStage,
+  SHOW_ALL_PROJECTS_LABEL,
   sortProjectAppsForList,
   sortProjectsForList,
   type ProjectListGrouping,
-  type ProjectListSort,
+  type ProjectListSettings,
 } from "@eva/shared/projectView";
 import { z } from "zod";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconCategory, IconFilter, IconLayoutKanban, IconList, IconPlus, IconSortDescending, IconX } from "@tabler/icons-react-native";
+import { IconCategory, IconFilter, IconLayoutKanban, IconList, IconPlus, IconSortDescending, IconUser, IconX } from "@tabler/icons-react-native";
 import { Button, EmptyState, SheetRow, SkeletonList, SkeletonRow, MenuDivider, MenuSheet, SubmenuRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
@@ -55,13 +57,14 @@ const PROJECT_VIEWS: readonly RailView[] = RAIL_SECTION_VIEWS.projects.filter((v
 
 export const projectsView = persistedStore<RailView>("projectsView", "list", jsonParser(z.enum(["list", "board"])));
 
-const projectsSort = persistedStore<ProjectListSort>(
+const projectsSort = persistedStore<ProjectListSettings>(
   "projectsSort",
-  DEFAULT_PROJECT_LIST_SORT,
+  DEFAULT_PROJECT_LIST_SETTINGS,
   jsonParser(
     z.object({
-      appSortOrder: z.enum(APP_SORT_ORDERS).catch(DEFAULT_PROJECT_LIST_SORT.appSortOrder),
-      projectSortOrder: z.enum(PROJECT_LIST_SORT_ORDERS).catch(DEFAULT_PROJECT_LIST_SORT.projectSortOrder),
+      appSortOrder: z.enum(APP_SORT_ORDERS).catch(DEFAULT_PROJECT_LIST_SETTINGS.appSortOrder),
+      projectSortOrder: z.enum(PROJECT_LIST_SORT_ORDERS).catch(DEFAULT_PROJECT_LIST_SETTINGS.projectSortOrder),
+      showAll: z.boolean().catch(DEFAULT_PROJECT_LIST_SETTINGS.showAll),
     }),
   ),
 );
@@ -75,7 +78,8 @@ export function useProjectRepo() {
 /**
  * The phone Projects section, as the web Projects sidebar, over every app (no
  * app filter). The header holds the search button and the Options button
- * (`ProjectsOptionsButton`: Group by, Sort apps, Sort projects, stages); the
+ * (`ProjectsOptionsButton`: Group by, Sort apps, Sort projects, Show all
+ * projects, stages; only the person's own projects by default); the
  * filters and the search state live in the screen. Below: the search field
  * when open, "Filtered by" chips, then the compact project list grouped by app or stage (`ProjectsAppList`). A long
  * press on a row opens the project menu (`useProjectActions`).
@@ -123,12 +127,14 @@ function ProjectsList({
   const { openNew } = useProjectRepo();
   const scheme = useScheme();
   const repoIds = appIds(apps);
-  const projects = usePerAppRows<ProjectListRow>(api.projects.list, "projects", repoIds);
+  const allProjects = usePerAppRows<ProjectListRow>(api.projects.list, "projects", repoIds);
   const statusRows = usePerAppRows<ProjectStatusRow>(api.projects.listStatusesForRepo, "project-statuses", repoIds);
   const statuses = new Map((statusRows ?? []).map((row) => [String(row.projectId), row]));
   const users = useQuery(api.users.listAll, {});
   const grouping = projectsGrouping.useValue("projects");
   const sort = projectsSort.useValue("projects");
+  const me = useQuery(api.auth.me, sort.showAll ? "skip" : {});
+  const projects = sort.showAll ? allProjects : filterProjectsOwnedBy(allProjects, me);
   const view = projectsView.useValue("projects");
   const actions = useProjectActions({ repos: apps, users });
 
@@ -233,7 +239,7 @@ export function ProjectsOptionsButton({
   };
   const visibleCount = PROJECT_STAGES.length - filters.hiddenPhases.length;
   const phasesLabel = visibleCount === PROJECT_STAGES.length ? "All Phases" : `${visibleCount} Phases`;
-  const pickSort = (patch: Partial<ProjectListSort>) => {
+  const pickSort = (patch: Partial<ProjectListSettings>) => {
     projectsSort.set("projects", { ...sort, ...patch });
     setPage(null);
   };
@@ -259,6 +265,13 @@ export function ProjectsOptionsButton({
             ) : null}
             {view === "list" && grouping === "app" ? <SubmenuRow icon={IconSortDescending} title={appsLabel} onPress={() => setPage("apps")} /> : null}
             <SubmenuRow icon={IconList} title={projectsLabel} onPress={() => setPage("projects")} />
+            <SheetRow
+              icon={IconUser}
+              title={SHOW_ALL_PROJECTS_LABEL}
+              multiple
+              active={sort.showAll}
+              onPress={() => projectsSort.set("projects", { ...sort, showAll: !sort.showAll })}
+            />
             <MenuDivider />
             <SubmenuRow icon={IconFilter} title={phasesLabel} onPress={() => setPage("phases")} />
             {hasActiveFilters ? (
