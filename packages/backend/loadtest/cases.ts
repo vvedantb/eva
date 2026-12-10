@@ -101,7 +101,6 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("artifacts.listForChat", "session open", api.artifacts.listForChat, (r) => ({ parentId: r.mainChatId })),
   q("feedback.listForChat", "session open", api.feedback.listForChat, (r) => ({ parentId: r.mainChatId })),
   q("pendingQuestions.getActive", "session open", api.pendingQuestions.getActive, (r) => ({ entityId: r.mainChatId })),
-  q("proposedPlans.listBySession", "session open", api.proposedPlans.listBySession, (r) => ({ sessionId: r.sessionId })),
   q("chatReads.isUnread", "session open", api.chatReads.isUnread, (r) => ({ parentId: r.mainChatId })),
   q("messages.listByParent.tail", "session open", api.messages.listByParent, (r) => transcriptTailArgs(r.mainChatId)),
   q("pullRequests.listForOwner", "session PR chrome", api.pullRequests.listForOwner, (r) => ({ owner: sessionOwner(r.sessionId) })),

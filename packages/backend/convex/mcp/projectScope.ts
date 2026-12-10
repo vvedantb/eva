@@ -43,10 +43,7 @@ const COORDINATOR_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "schedule_task",
 ]);
 
-const SESSION_ONLY_TOOLS: ReadonlySet<string> = new Set([
-  "update_plan",
-  "mark_plan_implemented",
-]);
+const SESSION_ONLY_TOOLS: ReadonlySet<string> = new Set(["update_plan"]);
 
 export type ToolAccess =
   | { kind: "allow" }

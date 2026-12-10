@@ -69,7 +69,6 @@ export interface SandboxTurnInput {
   displayContent?: string;
   annotation?: PreviewAnnotation;
   attachmentStorageIds?: Id<"_storage">[];
-  sourceProposedPlanId?: Id<"proposedPlans">;
 }
 
 /**
@@ -91,7 +90,6 @@ export async function sendSandboxTurn(
       displayContent: input.displayContent,
       annotation: input.annotation,
       attachmentStorageIds: input.attachmentStorageIds,
-      sourceProposedPlanId: input.sourceProposedPlanId,
       settings: {
         model,
         ...executionTraits,
