@@ -5,6 +5,7 @@ import {
   type EvaSession,
 } from "./evaApi";
 import { messageLinkHref } from "@eva/shared/messageLink";
+import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 import { applyTheme, getTheme } from "./theme";
 
 export interface CommentsDrawer {
@@ -54,12 +55,15 @@ button.secondary { background: var(--active-bg); color: var(--secondary-text); }
 button.secondary:hover { opacity: 0.9; }
 button:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 button.icon { width: 24px; height: 24px; padding: 0; }
+.actions { display: flex; align-items: center; gap: 4px; }
 svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 `;
 
 const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></svg>';
 const UNDO =
   '<svg viewBox="0 0 24 24"><path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg>';
+const CLICK =
+  '<svg viewBox="0 0 24 24"><path d="M3 12l3 0"/><path d="M12 3l0 3"/><path d="M7.8 7.8l-2.2 -2.2"/><path d="M16.2 7.8l2.2 -2.2"/><path d="M7.8 16.2l-2.2 2.2"/><path d="M12 12l9 3l-4 2l-2 4l-3 -9"/></svg>';
 const ARROW_UP_RIGHT =
   '<svg viewBox="0 0 24 24"><path d="M17 7l-10 10"/><path d="M8 7l9 0l0 9"/></svg>';
 
@@ -92,10 +96,14 @@ export function openCommentsDrawer({
   session,
   onClose,
   onCount,
+  onSelectElement,
+  selectShortcutLabel,
 }: {
   session: EvaSession;
   onClose: () => void;
   onCount: (count: number) => void;
+  onSelectElement: () => void;
+  selectShortcutLabel: string;
 }): CommentsDrawer {
   const host = document.createElement("div");
   host.setAttribute("data-eva-annotate-overlay", "1");
@@ -117,13 +125,21 @@ export function openCommentsDrawer({
 
   const drawer = el("div", "drawer");
   const head = el("div", "head");
-  head.appendChild(el("span", "", "Comments"));
+  head.appendChild(el("span", "", PREVIEW_COMMENTS_COPY.title));
   const closeButton = el("button", "icon");
   closeButton.type = "button";
   closeButton.setAttribute("aria-label", "Close comments");
   closeButton.innerHTML =
     '<svg viewBox="0 0 24 24"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>';
-  head.appendChild(closeButton);
+  const selectButton = el("button", "icon");
+  selectButton.type = "button";
+  selectButton.setAttribute("aria-label", PREVIEW_COMMENTS_COPY.selectElement);
+  selectButton.title = `${PREVIEW_COMMENTS_COPY.selectElement} (${selectShortcutLabel})`;
+  selectButton.innerHTML = CLICK;
+  selectButton.addEventListener("click", onSelectElement);
+  const actions = el("div", "actions");
+  actions.append(selectButton, closeButton);
+  head.appendChild(actions);
   const filters = el("div", "filters");
   const list = el("div", "list");
   drawer.append(head, filters, list);

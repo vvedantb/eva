@@ -1,4 +1,8 @@
-import type { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
+import {
+  PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
+  type PREVIEW_FRAME_MESSAGE,
+  type PreviewHotkey,
+} from "@eva/shared/previewFrameMessages";
 import { openSelectionCard, type SelectionCard } from "./commentCard";
 import { openCommentsDrawer, type CommentsDrawer } from "./commentsDrawer";
 import {
@@ -901,19 +905,54 @@ function evaPreviewAnnotationScript(): void {
     });
   }
 
+  function matchesHotkey(event: KeyboardEvent, hotkey: PreviewHotkey): boolean {
+    if (
+      event.ctrlKey !== hotkey.ctrl ||
+      event.shiftKey !== hotkey.shift ||
+      event.altKey !== hotkey.alt ||
+      event.metaKey !== hotkey.meta
+    ) {
+      return false;
+    }
+    const key = hotkey.key.toLowerCase();
+    const code = event.code.toLowerCase();
+    return (
+      event.key.toLowerCase() === key ||
+      code === "key" + key ||
+      code === "digit" + key
+    );
+  }
+
   function onKeyDown(event: KeyboardEvent): void {
+    const origin = event.composedPath()[0];
+    const typing =
+      origin instanceof HTMLElement &&
+      (origin.isContentEditable ||
+        origin.tagName === "INPUT" ||
+        origin.tagName === "TEXTAREA" ||
+        origin.tagName === "SELECT");
+    if (
+      selectShortcut &&
+      !typing &&
+      !event.repeat &&
+      !event.isComposing &&
+      matchesHotkey(event, selectShortcut)
+    ) {
+      event.preventDefault();
+      toggleSelect();
+      return;
+    }
     if (!modeActive) return;
     if (event.key === "Escape") {
       event.preventDefault();
-      clearAll();
-      post({ type: "eva-preview-annotate-dismissed" });
+      if (selectedEl) {
+        clearAll();
+        post({ type: "eva-preview-annotate-dismissed" });
+        return;
+      }
+      toggleSelect();
       return;
     }
-    const typing =
-      event.target instanceof HTMLElement &&
-      (event.target.isContentEditable ||
-        event.target.tagName === "INPUT" ||
-        event.target.tagName === "TEXTAREA");
     if (
       (event.key === "f" || event.key === "F") &&
       !event.metaKey &&
@@ -1583,6 +1622,38 @@ function evaPreviewAnnotationScript(): void {
 
   const embedded = window !== window.top;
 
+  let selectShortcut: PreviewHotkey | null = embedded
+    ? null
+    : {
+        key: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+      };
+
+  function toggleSelect(): void {
+    if (embedded) {
+      post({ type: "eva-preview-toolbar-action", action: "select" });
+    } else {
+      setMode(!modeActive);
+    }
+  }
+
+  function parseSelectHotkey(data: object): PreviewHotkey | null {
+    const value = Reflect.get(data, "selectHotkey");
+    if (!value || typeof value !== "object") return null;
+    const key = Reflect.get(value, "key");
+    if (typeof key !== "string" || key === "") return null;
+    return {
+      key,
+      ctrl: Reflect.get(value, "ctrl") === true,
+      shift: Reflect.get(value, "shift") === true,
+      alt: Reflect.get(value, "alt") === true,
+      meta: Reflect.get(value, "meta") === true,
+    };
+  }
+
   function copyToClipboard(text: string): Promise<boolean> {
     return navigator.clipboard.writeText(text).then(
       () => true,
@@ -1658,8 +1729,16 @@ function evaPreviewAnnotationScript(): void {
       const theme = parseToolbarTheme(Reflect.get(data, "theme"));
       if (theme) toolbar?.setTheme(theme);
       const count = Reflect.get(data, "commentCount");
+      const selectEnabled = Reflect.get(data, "selectEnabled") === true;
+      selectShortcut =
+        selectEnabled && ownsToolbar
+          ? parseSelectHotkey(data)
+          : null;
+      const label = Reflect.get(data, "selectHotkeyLabel");
       toolbar?.update({
-        selectEnabled: Reflect.get(data, "selectEnabled") === true,
+        selectEnabled,
+        selectShortcutLabel:
+          selectShortcut && typeof label === "string" ? label : "",
         commentsEnabled: Reflect.get(data, "commentsEnabled") === true,
         commentsActive: Reflect.get(data, "commentsActive") === true,
         commentCount: typeof count === "number" ? count : 0,
@@ -1780,13 +1859,7 @@ function evaPreviewAnnotationScript(): void {
   if (ownsToolbar) {
     toolbar = mountToolbar(
       {
-        select: () => {
-          if (embedded) {
-            post({ type: "eva-preview-toolbar-action", action: "select" });
-          } else {
-            setMode(!modeActive);
-          }
-        },
+        select: toggleSelect,
         comments: () => {
           if (embedded) {
             post({ type: "eva-preview-toolbar-action", action: "comments" });
@@ -1806,6 +1879,8 @@ function evaPreviewAnnotationScript(): void {
               toolbar?.update({ commentsActive: false });
             },
             onCount: (commentCount) => toolbar?.update({ commentCount }),
+            onSelectElement: () => setMode(true),
+            selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
           });
           toolbar?.update({ commentsActive: true });
         },
@@ -1820,7 +1895,12 @@ function evaPreviewAnnotationScript(): void {
           }
         },
       },
-      { selectEnabled: !embedded },
+      {
+        selectEnabled: !embedded,
+        selectShortcutLabel: embedded
+          ? ""
+          : PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
+      },
     );
   }
 
