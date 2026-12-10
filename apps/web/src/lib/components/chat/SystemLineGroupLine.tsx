@@ -215,10 +215,6 @@ export function ForwardedTaskMedia({
   });
 }
 
-/**
- * A link to a task's page; in its project's chat it opens the task's chat tab
- * (`useTaskTabLinkClick`).
- */
 function TaskLink({
   taskId,
   path,
