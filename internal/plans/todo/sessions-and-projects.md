@@ -52,11 +52,12 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 - **Phone:** the Sessions tab gets the same List | Board switch. Board shows one status at a time (swipe between them) or Rows.
 
 #### Statuses
-- **To do, In progress, In review, Done.** No Cancelled (decided 10 December 2026): it only repeated the PR's outcome. The card's PR badge shows Merged, Closed or no PR, as GitHub's one "closed" state with a reason. This applies to sessions, quick tasks, project tasks and projects.
+- **To do, In progress, Done.** A status says only where the work is: not started, started, finished. No Cancelled and no In review (decided 10 December 2026): each repeated something stored elsewhere. Cancelled repeated the PR's outcome. The card's PR badge shows Merged, Closed or no PR, as GitHub's one "closed" state with a reason. This applies to sessions, quick tasks, project tasks and projects.
 - Choosing Cancelled no longer closes a task's open PRs; close a PR from its menu or on GitHub, as Mark as Done already does (B9).
 - Counts that read `status === "cancelled"` (project progress, reports, close times) read "Done without a merged PR" instead; `taskShipped` already counts the merge. The coordinator's duplicate merge (`_projects/scheduler.ts`) sets Done.
-- Code review and Business review become **In review**, keeping their reviewer.
-- A merged PR moves a session to **Done**. A session with no PR goes to Done when its review is approved.
+- In review repeated the reviewer and the PR. A waiting review request is the reviewer field plus the reviewer's "Needs you"; the PR badge shows Draft or Open. The Board's In review column becomes a "Waiting on review" filter, and the card shows the reviewer's avatar.
+- Code review and Business review become **In progress**. Their reviewer stays, as a waiting review request.
+- A merged PR moves a session to **Done**. A session with no PR goes to Done by hand, usually by the reviewer.
 
 #### Private by default
 - Every new session is **private** to its maker, including sessions business creates. A private session shows only in its maker's List.
@@ -68,21 +69,21 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 - Not a status and not a column. It means "you need to act here", shown only to that person: their Inbox "Needs you" group, a "Needs you" badge on the card, the sidebar's "Needs you" group and the "Needs me" filter. It replaces the separate "Waiting for you" signal: Eva waiting for an answer and a teammate waiting on you are the same thing.
 - **Eva asks a question** (`isAwaitingAnswer`): the session needs the person who started the turn until they answer.
 - **A mention** puts the session in the mentioned person's "Needs you" until they reply in it. It does not change the status.
-- **A review request** (a mention Jev reads as one) sets In review and puts it in the reviewer's "Needs you".
+- **A review request** (a mention Jev reads as one) sets the reviewer and puts the session in the reviewer's "Needs you". The status does not change.
 - **Reminder:** a review waiting 3 days comes back to the top of the reviewer's Inbox as unread, with a push and email per their settings; then every 3 days.
 
 eview
 - **Mention-first, no review buttons** (decided 7 December 2026; A7's Approve / Request changes / Reassign buttons were dropped).
-- **One reviewer.** A session cannot be In review without a named reviewer.
+- **One reviewer.** A review request always names one; one request waits at a time.
 - **Jev reads intent from messages** with an @mention, or in sessions already in review:
-  - "@Priya can you review this?" → In review, Priya is the reviewer and it is in her "Needs you".
+  - "@Priya can you review this?" → Priya is the reviewer and it is in her "Needs you".
   - "@Priya does the rating look right?" → a question: mention only, no status change.
-  - "Never mind, I'll fix it first" → review cancelled, back to In progress.
+  - "Never mind, I'll fix it first" → review request cleared; it leaves Priya's "Needs you".
   - "@Sam can you take this review?" (by the reviewer) → Sam is the reviewer.
-  - The reviewer asks for changes in chat ("@Ana the CTA is too small") → back to In progress, in the author's "Needs you".
+  - The reviewer asks for changes in chat ("@Ana the CTA is too small") → the request is cleared and the session is in the author's "Needs you".
   - What Jev did shows under the message with one-tap **Undo** ("Sent to Priya for review · Undo"). No line is added to the chat.
 - **Done** when the PR merges. A session with no PR is moved to Done by hand.
-- **By hand:** status and reviewer stay editable in the Properties panel.
+- **By hand:** status, reviewer and the review request stay editable in the Properties panel.
 
 #### Session page
 - The chat and right panel as today.
@@ -117,7 +118,7 @@ eview
 - What archives a session today becomes a status: all its PRs merged or closed → Done if any PR merged, else Cancelled; archiving by hand → Cancel. Junk or test sessions are Cancelled.
 - **Sandbox:** when a session goes Done or Cancelled, its sandbox stops at once and is deleted after today's 48-hour grace period (`SANDBOX_DELETE_GRACE_MS`). The status never changes because of this. `disableAutoArchive` becomes "keep the sandbox after Done".
 - **Reopen on the first message:** a finished session shows a thin bar above the composer ("Done · sending a message reopens it"); sending moves it back to In progress and wakes the sandbox (resumed within 48 hours, a fresh one from the branch after). No read-only state, no Reopen button.
-- **List:** no Active / Archived tabs. It shows work that has started (In progress, In review); To do lives on the Board only (decided 7 December 2026), and a To do item joins the List when it first runs. Open sessions load in full, as today; a collapsed **Finished** group (Done, Cancelled) is its own paginated query, newest first, loading more as you scroll. (`sessions.list` reads every non-archived session today, so without this it would grow without limit.)
+- **List:** no Active / Archived tabs. It shows work that has started (In progress); To do lives on the Board only (decided 7 December 2026), and a To do item joins the List when it first runs. Open sessions load in full, as today; a collapsed **Finished** group (Done, Cancelled) is its own paginated query, newest first, loading more as you scroll. (`sessions.list` reads every non-archived session today, so without this it would grow without limit.)
 - **Board:** keeps its per-column infinite scroll; the Done and Cancelled columns show newest first. No time window.
 
 #### Kept as today
@@ -135,7 +136,7 @@ eview
 | # | Phase | What it delivers |
 |---|---|---|
 | 1 | Jev check | API, speed, cost per message, and where message text goes (sessions become private). Test on a few dozen real messages. Go or no-go for phase 6. |
-| 2 | Data and migration | A task record for every session; numbering (sessions keep theirs, quick tasks renumbered after them, `/quick-tasks/N` redirects); statuses To do, In progress, In review, Done, Cancelled; private and shared; the migration above. Mark v3 "Adopt a session into a project" as replaced. |
+| 2 | Data and migration | A task record for every session; numbering (sessions keep theirs, quick tasks renumbered after them, `/quick-tasks/N` redirects); statuses To do, In progress, Done (revised 10 December 2026); private and shared; the migration above. Mark v3 "Adopt a session into a project" as replaced. |
 | 3 | Sessions rail List and Board (web and phone) | List (today's sidebar, minus sessions in a project); Board for one app with Columns and Rows, plus your own private sessions; switch choices in local storage. Reuse #1734 layouts and #1736/#1738 speed work. Remove the Quick Tasks page. |
 | 4 | Session header and "+ New" | Status and reviewer in the header; the Properties panel stays as today; one composer in page and form shapes. |
 | 5 | Review flow | Mention-first review read by Jev (request, cancel, reassign, changes); "Needs you" (Inbox, badge, filter); 3-day reminder; Done on merge. |
@@ -166,13 +167,13 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | # | Item | Migration | From phase |
 |---|---|---|---|
 | B1 | Shipped in #1825 (migration run 7 December 2026); follow-ups shipped in #1832 (direct links, record status on the hover card, PRs on records, required `taskId`): a task record for every session (`owner.taskId`); quick tasks open at `/sessions/N` in their own layout, developer sessions keep the session page; `/quick-tasks/N` redirects; the Quick Tasks list stays | `dataMigrations:b1SessionRecords` | 2, 3 |
-| B2 | Statuses become To do, In progress, In review, Done (no Cancelled, decided 10 December 2026) | Code review and Business review → In review; Cancelled → Done; drop the Cancel → close PRs action | 2, 5 |
+| B2 | Statuses become To do, In progress, Done (no Cancelled, no In review; decided 10 December 2026) | Code review and Business review → In progress, reviewer kept as a waiting review request; Cancelled → Done; drop the Cancel → close PRs action | 2, 5 |
 | B3 | Moved to a separate plan (7 December 2026). Private by default; shared on mention or review request; the Board shows your own private sessions | New fields; backfill (quick tasks shared, sessions private unless someone else posted) | 2 |
 | B4 | Moved to a separate plan with B3. Admin read access to private sessions | Needs B3 | 7 |
 | B5 | Shipped (#1765, #1766): grouping creates a project; agents create one for cross-repo sessions; grouped sessions leave the List | Existing session groups → projects; remove the groups table | 8 |
-| B6 | Jev intent with Undo (A1 said go): sets In review and the reviewer, cancels, reassigns, sends changes back | None itself, but it acts on B2/B3, so it goes after them | 6 |
+| B6 | Jev intent with Undo (A1 said go): sets the reviewer and their "Needs you", cancels, reassigns, sends changes back | None itself, but it acts on B2/B3, so it goes after them | 6 |
 | B7 | Sessions list part shipped in #1829: no Active / Archived switch, started work only, a paged Finished group. Tasks in #1834: for tasks and projects archive means delete, for sessions it means finished (decided 7 December 2026), so task Archive became Delete and a finished session's record stays on the Board. Projects in #1835: Archive became Delete, the Finished projects group went, and deleting a session's card deletes the session. Reopen on the first new message shipped with B9 (#1837). Parked: Done for projects (Cancelled goes with B2) | None: a task's or project's `archivedAt` now means deleted and stays | 2, 3 |
-| B8 | Sessions sidebar "Group by": App (today) or Status (To do, In progress, In review, Done), in the sidebar options menu, web and phone; then remove the Board's Rows view. Projects got the same option on 7 December 2026 (mock: `projects-group-by-mock.html`) | None; needs B1 (one record) and B2 (the statuses) | 2 |
+| B8 | Sessions sidebar "Group by": App (today) or Status (decided 10 December 2026: with three statuses this is Needs you, Working, In review (PR open), Idle, as today's status grouping), in the sidebar options menu, web and phone; then remove the Board's Rows view. Projects got the same option on 7 December 2026 (mock: `projects-group-by-mock.html`) | None; needs B1 (one record) and B2 (the statuses) | 2 |
 
 **Suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses), then B8 (needs B1 and B2). A2 and A3 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
 
