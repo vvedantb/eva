@@ -37,9 +37,10 @@ function mergeTraits(
  * `useProviderAccountHandoff`), and `switching` holds sends until then. The
  * account rows list what the web picker lists (the session's or task's
  * owner's accounts, the project owner's for a project, each with teammates'
- * shared ones) and only for whoever the web lets change it.
+ * shared ones) to anyone in the chat, as the web: the backend
+ * (`sessionChats.setProviderAccountId`) checks the pick against that pool.
  */
-export function useChatModelPick(target: string, chat: Chat | null | undefined, me: Id<"users"> | undefined) {
+export function useChatModelPick(target: string, chat: Chat | null | undefined) {
   const [switching, setSwitching] = useState(false);
   const sessionAccounts = useQuery(api.userProviderAccounts.listForSessionOwner, chat?.session ? { sessionId: chat.session.id } : "skip");
   const taskAccounts = useQuery(api.userProviderAccounts.listForTaskOwner, chat?.task ? { taskId: chat.task.id } : "skip");
@@ -94,7 +95,6 @@ export function useChatModelPick(target: string, chat: Chat | null | undefined, 
     switchAccount(providerAccountId).catch(() => toast.error("Couldn't switch the account"));
   };
   const accounts = sessionAccounts ?? taskAccounts ?? projectAccounts;
-  const canChangeAccount = chat.accountOwnerId === undefined || chat.accountOwnerId === me;
 
   const pick: Omit<ModelPick, "repoId"> = {
     model: normalizeAIModel(chat.model),
@@ -104,7 +104,7 @@ export function useChatModelPick(target: string, chat: Chat | null | undefined, 
     },
     onTraitsChange: pickTraits,
     account:
-      accounts && canChangeAccount
+      accounts
         ? { accounts: toPickerAccounts(accounts), value: chat.providerAccountId ?? null, onChange: changeAccount }
         : undefined,
   };

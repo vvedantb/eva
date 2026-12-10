@@ -471,7 +471,6 @@ describe("mobile api", () => {
         kind: "task",
         parentId: chatId,
         model: "claude:opus",
-        accountOwnerId: ids.userId,
         task: { id: ids.taskId, sessionChatId: chatId },
       });
       await asUser.mutation(api.chats.setModel, { target: ids.taskId, model: "claude:sonnet", reasoningLevel: "low" });
@@ -503,9 +502,7 @@ describe("mobile api", () => {
       await asUser.mutation(api.sessionChats.setProviderAccountId, { chatId: ids.chatId, providerAccountId: accountId });
       const chat = await asUser.query(api.chats.get, { target: ids.sessionId });
       expect(chat).toMatchObject({ providerAccountId: accountId, session: { chatId: ids.chatId } });
-      expect(chat).not.toHaveProperty("accountOwnerId");
       expect(await asUser.query(api.chats.get, { target: ids.projectId })).toMatchObject({
-        accountOwnerId: ids.userId,
         project: { id: ids.projectId },
       });
     },
