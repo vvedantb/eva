@@ -17,6 +17,7 @@ import {
   CONNECTOR_CLIENT_METADATA_PATH,
   connectorRedirectUri,
   metadataClientId,
+  safeConnectorReturnPath,
 } from "./_connectors/providers";
 import { CONNECTOR_GATEWAY_PATH_PREFIX } from "./_connectors/launchEntry";
 import {
@@ -775,13 +776,7 @@ http.route({
 
 function connectorAuthReturnUrl(returnPath: string | null): string {
   const webAppUrl = tryGetEvaBaseUrl() ?? "";
-  const path =
-    returnPath &&
-    returnPath.startsWith("/settings") &&
-    !returnPath.includes("//")
-      ? returnPath
-      : "/settings/connections";
-  return `${webAppUrl}${path}`;
+  return `${webAppUrl}${safeConnectorReturnPath(returnPath)}`;
 }
 
 http.route({
@@ -834,6 +829,7 @@ http.route({
     try {
       await ctx.runAction(internal._connectors.oauth.completeAuthorization, {
         userId: claim.userId,
+        owner: claim.owner,
         provider: claim.provider,
         actor: claim.actor,
         code,

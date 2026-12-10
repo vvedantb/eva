@@ -1,31 +1,10 @@
-import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useAction, useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
-import {
-  Badge,
-  Button,
-  Spinner,
-  Switch,
-  toast,
-  SettingsSection,
-  ErrorBoundary,
-} from "@vvedantb/ui";
-import { CONNECTOR_LOGOS } from "./connectorLogos";
-import {
-  catchMutationError,
-  withMutationToast,
-} from "@/lib/utils/mutationToast";
-import {
-  connectorBadgeVariant,
-  connectorSourceLabel,
-  statusDetail,
-  type ConnectorProviderId,
-  type ConnectorStatus,
-} from "@eva/shared/connectorStatus";
+import { SettingsSection, ErrorBoundary } from "@vvedantb/ui";
+import type { ConnectorStatus } from "@eva/shared/connectorStatus";
+import { ConnectionRows } from "./ConnectionRows";
 import { useEnvConnectorStatuses } from "./useEnvConnectorStatuses";
-
 
 interface ConnectionsClientProps {
   statusesOverride?: ReadonlyArray<ConnectorStatus>;
@@ -36,126 +15,17 @@ function ConnectionsView({
 }: {
   statuses: ReadonlyArray<ConnectorStatus> | undefined;
 }) {
-  const startOAuth = useMutation(api.connectedAccounts.startOAuth);
-  const disconnect = useAction(api.connectedAccounts.disconnect);
-  const setShared = useMutation(api.connectedAccounts.setShared);
-  const [busy, setBusy] = useState<ConnectorProviderId | null>(null);
-
-  const connect = async (provider: ConnectorProviderId, label: string) => {
-    if (busy) return;
-    setBusy(provider);
-    try {
-      const url = await startOAuth({
-        provider,
-        returnPath: "/settings/connections",
-      });
-      window.location.assign(url);
-    } catch {
-      toast.error(`Couldn't start ${label} sign-in`, {
-        id: `connector-connect-${provider}`,
-      });
-      setBusy(null);
-    }
-  };
-
-  const remove = (provider: ConnectorProviderId) => {
-    void withMutationToast(
-      disconnect({ provider }),
-      "Disconnected",
-      "Couldn't disconnect",
-      `connector-disconnect-${provider}`,
-    );
-  };
-
   return (
     <SettingsPage title="Connections">
-      <SettingsSection
-        title="Apps"
-        bodyVariant="list"
-      >
-        {statuses === undefined ? (
-          <div className="flex items-center justify-center py-12">
-            <Spinner size="lg" />
-          </div>
-        ) : (
-          <div className="divide-y divide-border/50">
-            {statuses.map((status) => {
-              const Logo = CONNECTOR_LOGOS[status.provider];
-              return (
-                <div
-                  key={status.provider}
-                  className="flex max-sm:flex-wrap items-center gap-3 px-4 py-3"
-                >
-                  <Logo size={20} className="shrink-0" />
-                  <div className="min-w-0 flex-1 basis-full sm:basis-auto">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-medium">
-                        {status.label}
-                      </p>
-                      <Badge variant={connectorBadgeVariant(status.source)}>
-                        {connectorSourceLabel(status.source)}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {statusDetail(status)}
-                    </p>
-                    {!status.oauthConfigured && status.source !== "oauth" ? (
-                      <p className="text-xs text-muted-foreground">
-                        Eva {status.label} app is not configured yet.
-                      </p>
-                    ) : null}
-                  </div>
-                  {status.source === "oauth" ? (
-                    <>
-                      <div
-                        className="flex items-center gap-2 text-xs text-muted-foreground"
-                        title="Teammates can use this connection. They never see the tokens."
-                      >
-                        Share with team
-                        <Switch
-                          checked={status.shared}
-                          onCheckedChange={(shared) =>
-                            catchMutationError(
-                              setShared({
-                                provider: status.provider,
-                                shared,
-                              }),
-                              "Couldn't update sharing",
-                              `connector-share-${status.provider}`,
-                            )
-                          }
-                          aria-label={`Share ${status.label} connection with team`}
-                        />
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => remove(status.provider)}
-                      >
-                        Disconnect
-                      </Button>
-                    </>
-                  ) : (
-                    <Button
-                      size="sm"
-                      disabled={
-                        !status.oauthConfigured || busy === status.provider
-                      }
-                      onClick={() => void connect(status.provider, status.label)}
-                    >
-                      {busy === status.provider ? "Connecting…" : "Connect"}
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+      <SettingsSection title="Apps" bodyVariant="list">
+        <ConnectionRows
+          statuses={statuses}
+          returnPath="/settings/connections"
+        />
       </SettingsSection>
       <p className="px-4 text-xs text-muted-foreground">
-        Paste a shared <span className="font-mono">LINEAR_API_KEY</span> or{" "}
-        <span className="font-mono">FIGMA_API_KEY</span> on a repo&apos;s
-        Environment Variables team tab if you do not want to sign in.
+        These sign-ins are yours only. Team owners connect shared accounts on
+        the team&apos;s Connections tab.
       </p>
     </SettingsPage>
   );

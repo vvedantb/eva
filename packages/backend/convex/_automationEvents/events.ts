@@ -1,5 +1,6 @@
 import { v, type Infer } from "convex/values";
 import { z } from "zod";
+import { isDeployPreviewBot } from "@eva/shared/deployBots";
 import {
   DEFAULT_ISSUE_LABEL,
   type AutomationTrigger,
@@ -252,7 +253,10 @@ const repositorySchema = z.object({
 });
 
 const senderSchema = z
-  .object({ type: z.string().nullable().catch(null) })
+  .object({
+    type: z.string().nullable().catch(null),
+    login: z.string().nullable().catch(null),
+  })
   .nullable()
   .catch(null);
 
@@ -423,7 +427,8 @@ function pullUrl(owner: string, name: string, prNumber: number): string {
 /**
  * The PR a new comment or review landed on, for the agent's PR watch. Unlike
  * `parseRepoEvents`, bots count here: the watch reads the PR and decides which
- * remarks to report (`collectFeedback` with `bots`). Untrusted people do not.
+ * remarks to report (`collectFeedback` with `bots`). Untrusted people and
+ * deploy-preview bots (`isDeployPreviewBot`) do not.
  */
 export function parsePrCommentActivity(
   githubEvent: string,
@@ -433,7 +438,10 @@ export function parsePrCommentActivity(
     const counts = (
       sender: z.infer<typeof senderSchema>,
       association: string,
-    ) => isBot(sender) || TRUSTED_ASSOCIATIONS.has(association);
+    ) =>
+      isBot(sender)
+        ? !isDeployPreviewBot(sender?.login)
+        : TRUSTED_ASSOCIATIONS.has(association);
     if (githubEvent === "issue_comment") {
       const parsed = issueCommentSchema.safeParse(JSON.parse(body));
       if (!parsed.success || parsed.data.action !== "created") return null;

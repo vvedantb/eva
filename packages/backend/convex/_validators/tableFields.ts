@@ -184,8 +184,14 @@ export const connectorActorValidator = v.union(
  * Env-var API keys are not stored here — those stay on team/repo env vars and
  * are the fallback when no row exists.
  */
+/**
+ * One sign-in to a connector. Without `teamId` it is the user's own; with
+ * `teamId` it is that team's connection and `userId` is the owner who made it.
+ * `shared` is unused and waits for a migration that clears it.
+ */
 export const connectedAccountFields = {
   userId: v.id("users"),
+  teamId: v.optional(v.id("teams")),
   provider: connectorProviderValidator,
   actor: connectorActorValidator,
   workspaceId: v.optional(v.string()),
@@ -208,6 +214,7 @@ export const connectorOauthStateFields = {
   provider: connectorProviderValidator,
   actor: connectorActorValidator,
   returnPath: v.optional(v.string()),
+  teamId: v.optional(v.id("teams")),
   codeVerifier: v.optional(v.string()),
   expiresAt: v.number(),
 };
@@ -1079,6 +1086,8 @@ export const messageFields = {
   coordinatorLink: v.optional(coordinatorLinkValidator),
   sentToTask: v.optional(sentToTaskValidator),
   orchestratorNotification: v.optional(v.boolean()),
+  /** A coordinator wake reply that needs nothing from the person (`quiet_reply`). */
+  quietReply: v.optional(v.literal(true)),
   beforeSha: v.optional(v.string()),
   afterSha: v.optional(v.string()),
   beforeShas: v.optional(v.array(repoShaValidator)),

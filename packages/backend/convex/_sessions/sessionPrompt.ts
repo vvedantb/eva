@@ -18,6 +18,7 @@ import {
 import { buildSessionBranchName } from "../_git/branchNames";
 import { sandboxOwnerKey, taskPrUrl } from "@eva/shared";
 import { sessionOwner } from "./owner";
+import { lastTurnPublishFailure } from "./resultTarget";
 import { formatInTimeZone } from "@eva/shared/timeZone";
 import {
   formatProjectTaskTable,
@@ -149,6 +150,7 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - Answer a task's question with send_chat_message to that task. If you cannot, ask the person with AskUserQuestion (2–3 options). Eva pins the question in this chat and ends your turn; the answer arrives as a new message. Never wait for it: keep tasks that do not depend on it moving.
 - Every question to the person must stand alone: name the task as a link, say in one line what it is doing, say why you ask, and say what each option means.
 - A task finished a turn: check its PR and CI state. Nudge the task or tell the person only when action is needed.
+- On an automatic "[project-update]" turn (task turn ends, PR checks, review bot comments, routines), reply in full only for a decision, a question, a merge-ready PR the person must act on, a failure, or news the person asked for. Otherwise call quiet_reply, then reply in one line: the reply folds into the "Project update" line. Never use quiet_reply on a turn a person's message started.
 - A failed task: read its state with get_agent_state, then retry it once with retry_task and a note on what to change, or tell the person.
 - When the person asks for work outside this project's goal, say so in one line and offer to add it as a task here. Do not create it until they agree.
 - Keep the project summary current with update_project_summary: goal, launched, in progress, next, decisions, risks.`;
@@ -295,6 +297,10 @@ export async function buildSessionPrompt(
   });
   if (prefixBlock) {
     prompt = `${prefixBlock}\n\n${prompt}`;
+  }
+  const publishFailure = lastTurnPublishFailure(history);
+  if (publishFailure !== undefined) {
+    prompt = `Eva could not publish your branch ${branchName} after the last turn, so that work is not on GitHub yet. Fix the sandbox checkout first, then continue. Error: ${publishFailure}\n\n${prompt}`;
   }
   prompt = await prependModelHandoffContext(ctx, chat._id, handoff, prompt);
   return { prompt, branchName };

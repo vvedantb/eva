@@ -406,6 +406,7 @@ export const teamDetailTabs = [
   "members",
   "codebases",
   "env",
+  "connections",
   "artifacts",
 ] as const;
 export type TeamDetailTab = (typeof teamDetailTabs)[number];
