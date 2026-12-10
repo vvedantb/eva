@@ -54,22 +54,41 @@ export function ConnectionRows({
         <Text className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
           {status.label}
         </Text>
-        <Badge variant={connectorBadgeVariant(status.source)}>{connectorSourceLabel(status.source)}</Badge>
+        <Badge variant={connectorBadgeVariant(status)}>{connectorSourceLabel(status)}</Badge>
       </View>
       {!canManage ? null : status.source === "oauth" ? (
-        <Button size="sm" variant="outline" fullWidth={false} onPress={() => remove(status.provider)}>
-          Disconnect
-        </Button>
+        <View className="flex-row items-center gap-2">
+          {status.needsReconnect ? (
+            <ConnectButton status={status} busy={busy === status.provider} onPress={connect} />
+          ) : null}
+          <Button size="sm" variant="outline" fullWidth={false} onPress={() => remove(status.provider)}>
+            Disconnect
+          </Button>
+        </View>
       ) : (
-        <Button
-          size="sm"
-          fullWidth={false}
-          disabled={!status.oauthConfigured || busy === status.provider}
-          onPress={() => connect(status.provider, status.label)}
-        >
-          {busy === status.provider ? "Connecting…" : "Connect"}
-        </Button>
+        <ConnectButton status={status} busy={busy === status.provider} onPress={connect} />
       )}
     </View>
   ));
+}
+
+function ConnectButton({
+  status,
+  busy,
+  onPress,
+}: {
+  status: ConnectorStatus;
+  busy: boolean;
+  onPress: (provider: ConnectorProviderId, label: string) => void;
+}) {
+  return (
+    <Button
+      size="sm"
+      fullWidth={false}
+      disabled={!status.oauthConfigured || busy}
+      onPress={() => onPress(status.provider, status.label)}
+    >
+      {busy ? "Connecting…" : status.needsReconnect ? "Reconnect" : "Connect"}
+    </Button>
+  );
 }

@@ -1,0 +1,5 @@
+# Broken connector sign-ins show "Reconnect needed", and refreshes no longer undo a disconnect
+
+- Settings → Connections and a team's Connections tab (web and phone) show a red "Reconnect needed" badge and a Reconnect button next to Disconnect when a provider refuses to refresh a sign-in. Before, the badge still said "Connected". The repo connector list says "Sign-in expired".
+- `connectedAccounts.status` (`active` | `needsReconnect`) makes this explicit. A refused refresh (HTTP 400 or 401 from the token endpoint), or an expired token with no refresh token, sets `needsReconnect`; Eva then stops retrying that sign-in until someone reconnects it. A new sign-in sets `active`.
+- Refresh writes are guarded: `saveRefreshedToken` and `markNeedsReconnect` write only while the row still holds the refresh token that was read. A disconnect, a reconnect or another request's refresh during a slow refresh is no longer overwritten, and a disconnected row is no longer re-created. Edits to other fields do not block the write.

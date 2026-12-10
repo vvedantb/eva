@@ -73,6 +73,7 @@ export function useEnvConnectorStatuses(): ConnectorStatus[] | undefined {
       actor: null,
       envKey,
       teamName: envTeamName,
+      needsReconnect: false,
     } satisfies ConnectorStatus;
   });
 }

@@ -105,6 +105,20 @@ function clientHeaders(
   return headers;
 }
 
+/** A non-2xx token endpoint reply. 400 and 401 mean the grant itself is dead. */
+export class TokenEndpointError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+
+  get grantRejected(): boolean {
+    return this.status === 400 || this.status === 401;
+  }
+}
+
 async function postToken(
   provider: ConnectorProvider,
   url: string,
@@ -122,7 +136,8 @@ async function postToken(
   });
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(
+    throw new TokenEndpointError(
+      response.status,
       `${url} failed (${response.status}): ${text.slice(0, 400)}`,
     );
   }
@@ -260,7 +275,8 @@ export const completeAuthorization = internalAction({
 /**
  * The owner's live access token, refreshed when it is near expiry. `rejected`
  * is a token the provider just refused before its stored expiry: it is
- * refreshed even when the clock says it is still valid.
+ * refreshed even when the clock says it is still valid. A sign-in the
+ * provider will not refresh becomes `needsReconnect` and is not retried.
  */
 export async function resolveAccessToken(
   ctx: ActionCtx,
@@ -273,14 +289,26 @@ export async function resolveAccessToken(
       owner,
       provider,
     });
-  const stored = await readStored();
-  if (!stored) return null;
+  const liveAfterRace = async (): Promise<string | null> => {
+    const after = await readStored();
+    if (!after || after.status === "needsReconnect") return null;
+    const token = decryptValue(after.accessToken);
+    const fresh = after.accessTokenExpiresAt - EXPIRY_SKEW_MS > Date.now();
+    return fresh && token !== rejected ? token : null;
+  };
 
+  const stored = await readStored();
+  if (!stored || stored.status === "needsReconnect") return null;
   const current = decryptValue(stored.accessToken);
   const fresh = stored.accessTokenExpiresAt - EXPIRY_SKEW_MS > Date.now();
   if (fresh && current !== rejected) return current;
 
-  if (!stored.refreshToken) return null;
+  const guard = { id: stored._id, expectedRefreshToken: stored.refreshToken };
+  const markNeedsReconnect = () =>
+    ctx.runMutation(internal._connectors.tokens.markNeedsReconnect, guard);
+  if (!stored.refreshToken) {
+    return (await markNeedsReconnect()) ? null : await liveAfterRace();
+  }
 
   let token: TokenResponse;
   try {
@@ -289,37 +317,30 @@ export async function resolveAccessToken(
       grant_type: "refresh_token",
     });
   } catch (error) {
-    const after = await readStored();
-    const refreshedElsewhere = after ? decryptValue(after.accessToken) : null;
-    if (
-      refreshedElsewhere !== null &&
-      refreshedElsewhere !== current &&
-      refreshedElsewhere !== rejected
-    ) {
-      return refreshedElsewhere;
+    if (!(error instanceof TokenEndpointError) || !error.grantRejected) {
+      throw error;
     }
+    if (!(await markNeedsReconnect())) return await liveAfterRace();
     throw error;
   }
-  if (!token.access_token) return null;
+  if (!token.access_token) {
+    throw new Error(`${CONNECTORS[provider].label} refresh had no access_token`);
+  }
 
-  const nextRefresh = token.refresh_token
-    ? token.refresh_token
-    : decryptValue(stored.refreshToken);
-  await storeToken(ctx, {
-    owner,
-    connectedBy: stored.connectedBy,
-    provider,
-    actor: stored.actor,
-    accessToken: token.access_token,
-    accessTokenExpiresAt: parseExpiryMs(token.expires_in),
-    refreshToken: nextRefresh,
-    refreshTokenExpiresAt: stored.refreshTokenExpiresAt,
-    workspaceId: stored.workspaceId,
-    workspaceName: stored.workspaceName,
-    accountLabel: stored.accountLabel,
-    scopes: scopeString(token.scope) ?? stored.scopes,
-  });
-  return token.access_token;
+  const saved = await ctx.runMutation(
+    internal._connectors.tokens.saveRefreshedToken,
+    {
+      id: stored._id,
+      expectedRefreshToken: stored.refreshToken,
+      accessToken: encryptValue(token.access_token),
+      accessTokenExpiresAt: parseExpiryMs(token.expires_in),
+      refreshToken: token.refresh_token
+        ? encryptValue(token.refresh_token)
+        : stored.refreshToken,
+      scopes: scopeString(token.scope),
+    },
+  );
+  return saved ? token.access_token : await liveAfterRace();
 }
 
 export const revokeAndDelete = internalAction({

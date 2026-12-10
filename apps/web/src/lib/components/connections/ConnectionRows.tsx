@@ -66,6 +66,19 @@ export function ConnectionRows({
     <div className="divide-y divide-border/50">
       {statuses.map((status) => {
         const Logo = CONNECTOR_LOGOS[status.provider];
+        const connectButton = (
+          <Button
+            size="sm"
+            disabled={!status.oauthConfigured || busy === status.provider}
+            onClick={() => void connect(status.provider, status.label)}
+          >
+            {busy === status.provider
+              ? "Connecting…"
+              : status.needsReconnect
+                ? "Reconnect"
+                : "Connect"}
+          </Button>
+        );
         return (
           <div
             key={status.provider}
@@ -74,26 +87,23 @@ export function ConnectionRows({
             <Logo size={20} className="shrink-0" />
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <p className="truncate text-sm font-medium">{status.label}</p>
-              <Badge variant={connectorBadgeVariant(status.source)}>
-                {connectorSourceLabel(status.source)}
+              <Badge variant={connectorBadgeVariant(status)}>
+                {connectorSourceLabel(status)}
               </Badge>
             </div>
             {!canManage ? null : status.source === "oauth" ? (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => remove(status.provider)}
-              >
-                Disconnect
-              </Button>
+              <div className="flex items-center gap-2">
+                {status.needsReconnect ? connectButton : null}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => remove(status.provider)}
+                >
+                  Disconnect
+                </Button>
+              </div>
             ) : (
-              <Button
-                size="sm"
-                disabled={!status.oauthConfigured || busy === status.provider}
-                onClick={() => void connect(status.provider, status.label)}
-              >
-                {busy === status.provider ? "Connecting…" : "Connect"}
-              </Button>
+              connectButton
             )}
           </div>
         );
