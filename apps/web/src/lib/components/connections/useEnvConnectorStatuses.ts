@@ -71,9 +71,8 @@ export function useEnvConnectorStatuses(): ConnectorStatus[] | undefined {
       workspaceName: null,
       accountLabel: null,
       actor: null,
-      shared: false,
       envKey,
-      envTeamName,
+      teamName: envTeamName,
     } satisfies ConnectorStatus;
   });
 }

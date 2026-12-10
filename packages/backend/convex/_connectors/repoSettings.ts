@@ -3,11 +3,17 @@ import { internalQuery } from "../_generated/server";
 import { userAuth } from "../_auth/currentUser";
 import { repoConnectorSettingValidator } from "../validators";
 
+/** The repo's connector choices and the team whose connections it may use. */
 export const getRepoConnectorSettings = internalQuery({
   args: { repoId: v.id("githubRepos") },
-  returns: v.array(repoConnectorSettingValidator),
-  handler: async (ctx, args) =>
-    (await ctx.db.get(args.repoId))?.connectors ?? [],
+  returns: v.object({
+    settings: v.array(repoConnectorSettingValidator),
+    teamId: v.union(v.id("teams"), v.null()),
+  }),
+  handler: async (ctx, args) => {
+    const repo = await ctx.db.get(args.repoId);
+    return { settings: repo?.connectors ?? [], teamId: repo?.teamId ?? null };
+  },
 });
 
 /** The Eva user and repo behind a sandbox MCP token, for the connector gateway. */
@@ -17,6 +23,7 @@ export const getGatewayCaller = internalQuery({
     v.object({
       userId: v.id("users"),
       repoId: v.id("githubRepos"),
+      teamId: v.union(v.id("teams"), v.null()),
       settings: v.array(repoConnectorSettingValidator),
     }),
     v.null(),
@@ -28,6 +35,11 @@ export const getGatewayCaller = internalQuery({
       repoId ? ctx.db.get(repoId) : null,
     ]);
     if (!user || !repo) return null;
-    return { userId: user._id, repoId: repo._id, settings: repo.connectors ?? [] };
+    return {
+      userId: user._id,
+      repoId: repo._id,
+      teamId: repo.teamId ?? null,
+      settings: repo.connectors ?? [],
+    };
   },
 });

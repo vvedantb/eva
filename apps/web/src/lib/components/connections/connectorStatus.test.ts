@@ -9,9 +9,8 @@ const base: ConnectorStatus = {
   workspaceName: null,
   accountLabel: null,
   actor: null,
-  shared: false,
   envKey: null,
-  envTeamName: null,
+  teamName: null,
 };
 
 describe("statusDetail", () => {
@@ -32,9 +31,20 @@ describe("statusDetail", () => {
         ...base,
         source: "env",
         envKey: "LINEAR_API_KEY",
-        envTeamName: "Evalucom",
+        teamName: "Evalucom",
       }),
     ).toBe("Using Evalucom LINEAR_API_KEY");
+  });
+
+  it("describes the app team's connection", () => {
+    expect(
+      statusDetail({
+        ...base,
+        source: "team",
+        teamName: "Evalucom",
+        accountLabel: "ops@evalucom.com",
+      }),
+    ).toBe("Using team connection (Evalucom) · ops@evalucom.com");
   });
 
   it("describes a missing connection", () => {
