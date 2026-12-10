@@ -223,9 +223,9 @@ describe("mobile api", () => {
     "sendMessage delivers to each chat kind with its sticky model",
     async () => {
       const { t, ids, asUser } = await fixture();
-      await asUser.mutation(api.chats.send, { target: ids.sessionId, message: " hi session " });
-      await asUser.mutation(api.chats.send, { target: ids.taskId, message: "hi task" });
-      await asUser.mutation(api.chats.send, { target: ids.projectId, message: "hi project" });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.sessionId, message: " hi session " });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.taskId, message: "hi task" });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.projectId, message: "hi project" });
       expect(await sent(t, ids.chatId)).toEqual([
         { content: "hi session", model: "codex:gpt-5.6-sol", userId: ids.userId },
       ]);
@@ -258,7 +258,7 @@ describe("mobile api", () => {
           taskRun: { mode: "implementation" },
         }),
       );
-      await asUser.mutation(api.chats.send, { target: ids.taskId, message: "next" });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.taskId, message: "next" });
       const queued = await t.run((ctx) =>
         ctx.db
           .query("queuedMessages")
@@ -275,12 +275,12 @@ describe("mobile api", () => {
     async () => {
       const { ids, asUser } = await fixture();
       await expect(
-        asUser.mutation(api.chats.send, { target: ids.closedChatId, message: "hi" }),
+        asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.closedChatId, message: "hi" }),
       ).rejects.toThrow("This chat is closed");
       await expect(
-        asUser.mutation(api.chats.send, { target: ids.strangerTaskId, message: "hi" }),
+        asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.strangerTaskId, message: "hi" }),
       ).rejects.toThrow("Not authorized");
-      await expect(asUser.mutation(api.chats.send, { target: "nope", message: "hi" })).rejects.toThrow(
+      await expect(asUser.mutation(api.chats.send, { timeZone: "UTC", target: "nope", message: "hi" })).rejects.toThrow(
         "Chat not found",
       );
     },
@@ -450,7 +450,7 @@ describe("mobile api", () => {
         model: "claude:opus",
         traits: { effortLevel: "low" },
       });
-      await asUser.mutation(api.chats.send, { target: ids.sessionId, message: "hi" });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.sessionId, message: "hi" });
       expect(await sent(t, ids.chatId)).toEqual([{ content: "hi", model: "claude:opus", userId: ids.userId }]);
       await expect(
         asUser.mutation(api.chats.setModel, { target: ids.closedChatId, model: "claude:opus" }),
@@ -480,7 +480,7 @@ describe("mobile api", () => {
         model: "claude:sonnet",
         traits: { effortLevel: "low" },
       });
-      await asUser.mutation(api.chats.send, { target: ids.taskId, message: "hi" });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.taskId, message: "hi" });
       expect(await sent(t, chatId)).toEqual([{ content: "hi", model: "claude:sonnet", userId: ids.userId }]);
     },
     TIMEOUT_MS,
@@ -706,7 +706,7 @@ describe("mobile api", () => {
       expect([...message.matchAll(SKILL_TOKEN_REGEX)].map((match) => [match[1], match[2]])).toEqual([
         ["eva-capture", skillId],
       ]);
-      await asUser.mutation(api.chats.send, { target: ids.sessionId, message });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.sessionId, message });
       expect(await sent(t, ids.chatId)).toEqual([expect.objectContaining({ content: message })]);
       const { sessionId } = await asUser.mutation(api.chats.start, { repoId: ids.repoId, prompt: message });
       const chat = await asUser.query(api.chats.get, { target: sessionId });
@@ -752,7 +752,7 @@ describe("mobile api", () => {
       expect((await asUser.query(api.mobile.listChats, {})).map((r) => r.sessionId)).toContain(ids.sessionId);
 
       await asUser.mutation(api.sessions.markDone, { id: ids.sessionId });
-      await asUser.mutation(api.chats.send, { target: ids.sessionId, message: "one more thing" });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.sessionId, message: "one more thing" });
       expect(await t.run((ctx) => ctx.db.get(ids.sessionId))).not.toHaveProperty("archive");
     },
     TIMEOUT_MS,

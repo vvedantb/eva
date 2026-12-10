@@ -16,6 +16,7 @@
     "./automationFindings": "./src/automationFindings.ts",
     "./codebases": "./src/codebases.ts",
     "./scheduleTasks": "./src/scheduleTasks.ts",
+    "./timeZone": "./src/timeZone.ts",
     "./platformSections": "./src/platformSections.ts",
     "./statsRange": "./src/statsRange.ts",
     "./welcomeSetup": "./src/welcomeSetup.ts",

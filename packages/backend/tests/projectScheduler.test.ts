@@ -266,6 +266,85 @@ describe("who starts project tasks", () => {
   );
 
   test(
+    "a scheduled task waits in its own batch, starts when it fires and wakes the coordinator",
+    async () => {
+      const f = await fixture(0);
+      const startAt = Date.now() + 86_400_000;
+      await expect(
+        f.t.mutation(internal._projects.batches.createTasksFromCoordinator, {
+          projectId: f.projectId,
+          userId: f.userId,
+          tasks: [{ title: "Past", startAt: Date.now() - 1 }],
+        }),
+      ).rejects.toThrow("is not in the future");
+      const created = await f.t.mutation(
+        internal._projects.batches.createTasksFromCoordinator,
+        {
+          projectId: f.projectId,
+          userId: f.userId,
+          tasks: [{ title: "Now" }, { title: "Later", startAt }],
+        },
+      );
+      const [nowId, laterId] = created.taskIds;
+      const batches = await f.t.run((ctx) =>
+        ctx.db.query("projectTaskBatches").collect(),
+      );
+      expect(batches.map((batch) => batch.taskIds)).toEqual([[nowId], [laterId]]);
+      await schedule(f);
+      expect(await statuses(f, [nowId, laterId])).toEqual(["in_progress", "todo"]);
+      expect((await factsOf(f, laterId)).runPending).toBe(false);
+
+      const due = Date.now() - 1;
+      await f.t.run(async (ctx) => {
+        const task = await ctx.db.get(laterId);
+        if (task?.run?.state !== "scheduled") throw new Error("not scheduled");
+        await ctx.db.patch(laterId, { run: { ...task.run, at: due } });
+      });
+      await f.t.mutation(internal.taskWorkflow.executeScheduledTask, {
+        taskId: laterId,
+        scheduledAt: due,
+      });
+      expect((await taskDoc(f, laterId)).status).toBe("in_progress");
+      const wakes = await f.t.run((ctx) =>
+        ctx.db.query("projectCoordinatorWakes").collect(),
+      );
+      expect(
+        wakes.filter((row) => row.reason === "scheduled_start").map((row) => row.text),
+      ).toEqual(['Scheduled task #2 "Later" started.']);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "marking the project Done cancels its scheduled tasks",
+    async () => {
+      const f = await fixture(0);
+      const { taskIds } = await f.t.mutation(
+        internal._projects.batches.createTasksFromCoordinator,
+        {
+          projectId: f.projectId,
+          userId: f.userId,
+          tasks: [{ title: "Later", startAt: Date.now() + 86_400_000 }],
+        },
+      );
+      expect(
+        await f.asUser.query(api.projects.listScheduledTasks, { projectId: f.projectId }),
+      ).toHaveLength(1);
+      await f.asUser.mutation(api.projects.setCompleted, {
+        id: f.projectId,
+        completed: true,
+      });
+      const task = await taskDoc(f, taskIds[0]);
+      expect(task.status).toBe("cancelled");
+      expect(task.run).toBeUndefined();
+      expect(
+        await f.asUser.query(api.projects.listScheduledTasks, { projectId: f.projectId }),
+      ).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "the coordinator cannot create a task in a repo the user has no access to",
     async () => {
       const f = await fixture(0);

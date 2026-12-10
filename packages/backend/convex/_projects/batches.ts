@@ -9,6 +9,7 @@ import {
 import { validateRepoGroupMembers } from "../_repoGroups/validate";
 import { createTodoTask } from "../_agentTasks/mutations";
 import { setTaskChatModel } from "../_agentTasks/taskChatSeed";
+import { scheduleTaskRun } from "../_agentTasks/runState";
 
 const coordinatorTaskInput = v.object({
   title: v.optional(v.string()),
@@ -17,6 +18,8 @@ const coordinatorTaskInput = v.object({
   linkedRepoIds: v.optional(v.array(v.id("githubRepos"))),
   phaseLabel: v.optional(v.string()),
   model: v.optional(v.string()),
+  /** Starts the task at this time (ms) instead of at once. Must be in the future. */
+  startAt: v.optional(v.number()),
 });
 
 type CoordinatorTask = Infer<typeof coordinatorTaskInput>;
@@ -46,7 +49,12 @@ async function linkedReposError(
   return validateRepoGroupMembers(home, linked);
 }
 
-/** Creates the coordinator's tasks and their batch row. */
+/**
+ * Creates the coordinator's tasks and their batch rows: one batch for the
+ * tasks that start at once, and one for each task with a `startAt`. A
+ * scheduled task is approved like the others; its schedule keeps the project
+ * scheduler off it until it fires (`_projects/scheduledTasks.ts`).
+ */
 export async function createCoordinatorTasks(
   ctx: MutationCtx,
   params: {
@@ -54,9 +62,20 @@ export async function createCoordinatorTasks(
     userId: Id<"users">;
     tasks: ReadonlyArray<CoordinatorTask>;
   },
-): Promise<{ taskIds: Id<"agentTasks">[]; batchId: Id<"projectTaskBatches"> }> {
+): Promise<{
+  taskIds: Id<"agentTasks">[];
+  batchIds: Id<"projectTaskBatches">[];
+}> {
   const { projectId, userId, tasks } = params;
   if (tasks.length === 0) throw new Error("Create at least one task.");
+  const now = Date.now();
+  for (const task of tasks) {
+    if (task.startAt !== undefined && task.startAt <= now) {
+      throw new ConvexError(
+        `Cannot schedule "${taskLabel(task)}": ${new Date(task.startAt).toISOString()} is not in the future. Pick a later startAt.`,
+      );
+    }
+  }
   const project = await getProjectWithAccess(ctx.db, projectId, userId);
   const access = await Promise.all(
     tasks.map(async (task) => {
@@ -91,6 +110,8 @@ export async function createCoordinatorTasks(
   }
   const userCtx = { ...ctx, userId };
   const taskIds: Id<"agentTasks">[] = [];
+  const batchIds: Id<"projectTaskBatches">[] = [];
+  const startNow: Id<"agentTasks">[] = [];
   for (const task of tasks) {
     const taskId = await createTodoTask(
       userCtx,
@@ -109,13 +130,35 @@ export async function createCoordinatorTasks(
       if (created) await setTaskChatModel(ctx, created, task.model);
     }
     taskIds.push(taskId);
+    if (task.startAt === undefined) {
+      startNow.push(taskId);
+      continue;
+    }
+    const scheduled = await scheduleTaskRun(
+      ctx,
+      taskId,
+      "schedule",
+      task.startAt,
+    );
+    if (!scheduled.ok) throw new ConvexError(scheduled.reason);
+    batchIds.push(
+      await ctx.db.insert("projectTaskBatches", {
+        projectId,
+        taskIds: [taskId],
+        createdAt: now,
+      }),
+    );
   }
-  const batchId = await ctx.db.insert("projectTaskBatches", {
-    projectId,
-    taskIds,
-    createdAt: Date.now(),
-  });
-  return { taskIds, batchId };
+  if (startNow.length > 0) {
+    batchIds.unshift(
+      await ctx.db.insert("projectTaskBatches", {
+        projectId,
+        taskIds: startNow,
+        createdAt: now,
+      }),
+    );
+  }
+  return { taskIds, batchIds };
 }
 
 /** The coordinator's `create_task` / `create_tasks_batch` (`mcp/tools.ts`). */
@@ -133,7 +176,7 @@ export const createTasksFromCoordinator = internalMutation({
   },
   returns: v.object({
     taskIds: v.array(v.id("agentTasks")),
-    batchId: v.id("projectTaskBatches"),
+    batchIds: v.array(v.id("projectTaskBatches")),
   }),
   handler: async (ctx, args) =>
     await createCoordinatorTasks(ctx, {

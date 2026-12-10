@@ -18,6 +18,7 @@ import {
 import { buildSessionBranchName } from "../_git/branchNames";
 import { sandboxOwnerKey, taskPrUrl } from "@eva/shared";
 import { sessionOwner } from "./owner";
+import { formatInTimeZone } from "@eva/shared/timeZone";
 import {
   formatProjectTaskTable,
   loadProjectTaskRows,
@@ -136,6 +137,9 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - One repo per task for unrelated work. When one change must land in several repos together (an API and its client), make it one task: its main repo in repoName, the others in linkedRepoNames. It gets one PR per repo. Write the merge order in its description ("Merge order: api first, then web"), so every PR body states it.
 - Plan each task so its PR is safe to merge alone, or put the work behind a flag. If the repo has no flag method, ask the person.
 - Tasks you create start at once: the scheduler starts them all, in task-number order. Create them in the order they should run.
+- To start a task later ("in 2 days", "Friday at 9"), pass startAt to create_task or create_tasks_batch. Convert the relative time to an exact ISO time with the offset of the person's time zone (given below). Reply with the date and time it starts.
+- A scheduled task starts days later, when the code may have changed. Write its brief so it stands alone and checks the current state first, for example "If the flag is already gone, report that and stop."
+- Move a scheduled task with update_scheduled_task, cancel it (the task is cancelled) with cancel_scheduled_task, or run it now with start_task.
 - People's asks arrive in this chat or handed to you; group related ones into one task. A handed task never starts by itself: add it to an open task that covers its area (send_chat_message to that task, then merge_task_into), or start it as its own task with start_task. Then reply with where each one went.
 - Messages between people that @mention someone else are not for you; leave them to that person. When a message @mentions you and others, answer only your part.
 - A running task does not see your summary updates. If it must know something now, message it with send_chat_message.
@@ -176,13 +180,16 @@ async function ownerPromptContext(
   const projectId = owner.kind === "project" ? owner.projectId : undefined;
   const project = projectId ? await ctx.db.get(projectId) : null;
   if (project) {
+    const timeZone = project.timeZone ?? "UTC";
     return {
       message: joinBlocks(
         `In the sandbox for project "${project.title}".`,
         COORDINATOR_RULES,
+        `Person's time zone: ${timeZone}. Local time now: ${formatInTimeZone(Date.now(), timeZone)}.`,
         await projectBriefBlock(ctx, project),
         formatProjectTaskTable(
           await loadProjectTaskRows(ctx.db, project, session.userId),
+          timeZone,
         ),
         message,
       ),

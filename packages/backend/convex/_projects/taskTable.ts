@@ -9,7 +9,9 @@ import {
   type ProjectStage,
   type ProjectTaskFacts,
 } from "@eva/shared/projectStatus";
+import { formatInTimeZone } from "@eva/shared/timeZone";
 import type { DatabaseReader } from "../_generated/server";
+import { taskScheduledAt } from "../_agentTasks/runState";
 import type { Doc, Id } from "../_generated/dataModel";
 import { hasTaskAccess } from "../functions";
 import { findWorkChat } from "../_sessions/ownerState";
@@ -130,6 +132,7 @@ async function taskRow(
     prUrl: task.prUrl,
     needsYou: projectTaskNeedsYou(facts),
     waitingForCoordinator: projectTaskWaitsForCoordinator(facts),
+    scheduledAt: taskScheduledAt(task),
     openAsk: ask ? clip(ask.text) : undefined,
     newReports,
     latestReply: latestReply === undefined ? undefined : clip(latestReply),
@@ -176,15 +179,18 @@ export async function loadProjectTaskRows(
   );
 }
 
-function formatRow(row: ProjectTaskRow): string {
+function formatRow(row: ProjectTaskRow, timeZone: string): string {
   if (row.locked) return `| (a task in a repo you cannot open) | | | | | |`;
-  const state = row.waitingForCoordinator
-    ? "waiting for you (it asked)"
-    : row.needsYou
-      ? `${row.stage}, needs a person: ${row.needsYou}`
-      : row.withCoordinator
-        ? "todo, handed to you (start_task or merge_task_into)"
-        : row.stage;
+  const state =
+    row.scheduledAt !== undefined
+      ? `scheduled · ${formatInTimeZone(row.scheduledAt, timeZone)}`
+      : row.waitingForCoordinator
+        ? "waiting for you (it asked)"
+        : row.needsYou
+          ? `${row.stage}, needs a person: ${row.needsYou}`
+          : row.withCoordinator
+            ? "todo, handed to you (start_task or merge_task_into)"
+            : row.stage;
   const notes = [
     row.openAsk ? `asks: ${row.openAsk}` : "",
     ...row.newReports.map((text) => `report: ${text}`),
@@ -199,12 +205,16 @@ function formatRow(row: ProjectTaskRow): string {
 
 /**
  * The coordinator's task table: number, title and id, state, phase, repo, PR
- * state, and open asks or new reports; an open task with neither shows its
- * latest real assistant reply. At most
+ * state (a scheduled task's start in the person's `timeZone`), and open asks
+ * or new reports; an open task with neither shows its latest real assistant
+ * reply. At most
  * `PROJECT_TASK_TABLE_PROMPT_LIMIT` rows; tasks still open come first when
  * the table is cut. Empty when the project has no tasks.
  */
-export function formatProjectTaskTable(rows: readonly ProjectTaskRow[]): string {
+export function formatProjectTaskTable(
+  rows: readonly ProjectTaskRow[],
+  timeZone: string,
+): string {
   if (rows.length === 0) return "";
   const open = rows.filter(
     (row) => row.locked || (row.stage !== "launched" && row.stage !== "cancelled"),
@@ -219,6 +229,6 @@ export function formatProjectTaskTable(rows: readonly ProjectTaskRow[]): string 
     `Project tasks (live when this turn started):`,
     `| Task | State | Phase | Repo | PR | Asks and reports |`,
     `|---|---|---|---|---|---|`,
-    ...shown.map(formatRow),
+    ...shown.map((row) => formatRow(row, timeZone)),
   ].join("\n") + cut;
 }

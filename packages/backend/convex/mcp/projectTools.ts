@@ -150,7 +150,7 @@ export function projectTools(
   tools.push(
     defineTool({
       name: "start_task",
-      description: `Start one task that was handed to you (coordinator only). It runs as its own task, with its own branch and PR. Use it for an item no open task covers; to add an item to an open task instead, use merge_task_into.`,
+      description: `Start one task that was handed to you, or a scheduled task now (coordinator only). It runs as its own task, with its own branch and PR. Use it for an item no open task covers; to add an item to an open task instead, use merge_task_into.`,
       mutating: true,
       input: { ...projectTaskRefArgs, model: mcpTaskModelArg },
       handler: async ({ model, ...ref }) =>

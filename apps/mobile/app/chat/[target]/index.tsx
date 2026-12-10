@@ -86,6 +86,7 @@ import { EvaReply, EvaSenderRow, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateB
 import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutput } from "@/chat/cards/ChatCards";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { createSeenRows, SeenRowsContext } from "@/chat/cards/seenRows";
+import { useChatSend } from "@/chat/useChatSend";
 import { SandboxBranchChip } from "@/chat/BranchChips";
 import { ComposerFooter, composerHeader } from "@/chat/ComposerFooter";
 import { ModelChip } from "@/chat/ModelChip";
@@ -185,7 +186,7 @@ export default function ChatScreen() {
   const stop = useMutation(api.chats.stop);
   const startSession = useMutation(api.chats.start);
   const rate = useMutation(api.feedback.rateTurn);
-  const send = useMutation(api.chats.send);
+  const send = useChatSend();
   const simpleChatActivity = useSimpleViewPart("chatActivity");
   const hideGitDetails = useSimpleViewPart("gitDetails");
   const simpleSandboxControls = useSimpleViewPart("sandboxControls");
@@ -651,7 +652,7 @@ function ChatDock({
 }) {
   const scheme = useScheme();
   const insets = useSafeAreaInsets();
-  const send = useMutation(api.chats.send);
+  const send = useChatSend();
   const answer = useMutation(api.pendingQuestions.answer);
   const pinned = useQuery(api.pendingQuestions.getPinned, chat.parentId ? { entityId: chat.parentId } : "skip");
   const closePinned = useMutation(api.pendingQuestions.closePinned);

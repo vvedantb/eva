@@ -24,6 +24,11 @@ export { getSummaryDoc } from "./_projects/summary";
 export { listTaskReports } from "./_projects/reports";
 
 export {
+  listScheduledTasks,
+  cancelScheduledTask,
+} from "./_projects/scheduledTasks";
+
+export {
   coordinatorExchange,
   coordinatorExchangeTask,
   coordinatorExchangeTasks,

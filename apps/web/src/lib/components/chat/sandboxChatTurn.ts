@@ -34,10 +34,10 @@ export function withSessionChat<T>(
   return typeof chat === "string" ? run(chat) : chat().then(run);
 }
 
-/** `chats.send`, with the chat bound by the ports. */
+/** `chats.send`, with the chat and the sender's time zone bound by the ports. */
 export type SandboxTurnSendArgs = Omit<
   FunctionArgs<typeof api.chats.send>,
-  "target"
+  "target" | "timeZone"
 >;
 
 /**

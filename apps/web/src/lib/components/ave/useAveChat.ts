@@ -13,6 +13,7 @@ import { tokenizedToEditable } from "@/lib/components/mentions";
 import { splitAveFollowUps } from "@/lib/components/ave/aveFollowUps";
 import { takePageSelection } from "@/lib/components/ave/pageSelection";
 import { catchMutationError } from "@/lib/utils/mutationToast";
+import { browserTimeZone } from "@eva/shared/timeZone";
 
 const DRAFT_STORAGE_KEY = "eva:ave-draft";
 
@@ -103,7 +104,7 @@ export function useAveChat() {
           pageContext: {
             path: `${window.location.pathname}${window.location.search}`,
             title: document.title,
-            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            timeZone: browserTimeZone(),
             selection: takePageSelection(),
           },
         }),

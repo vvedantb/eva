@@ -41,7 +41,6 @@ const CHILD_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
 const COORDINATOR_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "create_and_run_task",
   "schedule_task",
-  "update_scheduled_task",
 ]);
 
 const SESSION_ONLY_TOOLS: ReadonlySet<string> = new Set([
