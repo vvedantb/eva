@@ -27,6 +27,11 @@ const COORDINATOR_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "retry_task",
   "start_task",
   "merge_task_into",
+  "create_routine",
+  "update_routine",
+  "set_routine_enabled",
+  "delete_routine",
+  "list_routines",
 ]);
 
 const CHILD_ONLY_TOOLS: ReadonlySet<string> = new Set(["report_to_coordinator"]);
