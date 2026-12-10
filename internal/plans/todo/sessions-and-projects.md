@@ -36,7 +36,7 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 ### Decisions
 
 #### One record
-- Every piece of work is a **session**. Every session has a task record (`agentTasks`, one to one) that holds status, prompt, reviewer, priority, labels, schedule and drafts. The session keeps the runtime: sandbox, branch, PR, the one chat.
+- Every piece of work is a **session**. Every session has a task record (`agentTasks`, one to one) that holds status, prompt, priority, labels, schedule and drafts. No reviewer field (decided 10 December 2026): a review is a mention. The session keeps the runtime: sandbox, branch, PR, the one chat.
 - The Quick Tasks page stays until the business team is walked through the change (agreed 7 December 2026); it shows the same items as the Sessions Board. It goes in a later PR, and then `/quick-tasks/N` redirects to the session.
 - One numbering scheme: sessions keep their numbers; each quick task gets a new number after the highest session number in its repo or app, and `/quick-tasks/N` redirects to it. #1740 already renumbers tasks moved between apps; reuse that.
 - Project tasks are the same record with `projectId` set. "Add to project" from any session replaces the v3 items "group quick tasks into a project" and "promote a session".
@@ -47,7 +47,7 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 - **Board:** the team view for one app.
   - An app filter at the top, saved with the switch; "All apps" is an option.
   - Two layouts, **Columns** (kanban) and **Rows** (today's Quick Tasks list: rows grouped by status, sort, filters, bulk select). Reuse the List/Board layout code from #1734 (`PROJECT_TASK_LAYOUTS`, the board columns in `ProjectTaskListPanel`).
-  - Filters as today: creator, reviewer, status, labels, time; plus "Needs me".
+  - Filters as today: creator, status, labels, time; plus "Needs me" and "Waiting on review" (a review request is waiting on someone).
   - Keep the query and caching work from #1736 and #1738 so the Board loads as fast as Quick Tasks does now.
 - **Phone:** the Sessions tab gets the same List | Board switch. Board shows one status at a time (swipe between them) or Rows.
 
@@ -55,8 +55,9 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 - **To do, In progress, Done.** A status says only where the work is: not started, started, finished. No Cancelled and no In review (decided 10 December 2026): each repeated something stored elsewhere. Cancelled repeated the PR's outcome. The card's PR badge shows Merged, Closed or no PR, as GitHub's one "closed" state with a reason. This applies to sessions, quick tasks, project tasks and projects.
 - Choosing Cancelled no longer closes a task's open PRs; close a PR from its menu or on GitHub, as Mark as Done already does (B9).
 - Counts that read `status === "cancelled"` (project progress, reports, close times) read "Done without a merged PR" instead; `taskShipped` already counts the merge. The coordinator's duplicate merge (`_projects/scheduler.ts`) sets Done.
-- In review repeated the reviewer and the PR. A waiting review request is the reviewer field plus the reviewer's "Needs you"; the PR badge shows Draft or Open. The Board's In review column becomes a "Waiting on review" filter, and the card shows the reviewer's avatar.
-- Code review and Business review become **In progress**. Their reviewer stays, as a waiting review request.
+- In review repeated the review request and the PR. A waiting review request is an entry in the reviewer's "Needs you"; the PR badge shows Draft or Open. The Board's In review column becomes a "Waiting on review" filter, and the card shows the avatar of the person it needs.
+- The Code Reviewer field (`agentTasks.assignedTo`, a developer picked by hand) goes too (decided 10 December 2026): the person a review request mentions is the reviewer, for as long as the request waits.
+- Code review and Business review become **In progress**. A Code review task's `assignedTo` becomes a waiting review request for that person; then the field is removed.
 - A merged PR moves a session to **Done**. A session with no PR goes to Done by hand, usually by the reviewer.
 
 #### Private by default
@@ -69,12 +70,12 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 - Not a status and not a column. It means "you need to act here", shown only to that person: their Inbox "Needs you" group, a "Needs you" badge on the card, the sidebar's "Needs you" group and the "Needs me" filter. It replaces the separate "Waiting for you" signal: Eva waiting for an answer and a teammate waiting on you are the same thing.
 - **Eva asks a question** (`isAwaitingAnswer`): the session needs the person who started the turn until they answer.
 - **A mention** puts the session in the mentioned person's "Needs you" until they reply in it. It does not change the status.
-- **A review request** (a mention Jev reads as one) sets the reviewer and puts the session in the reviewer's "Needs you". The status does not change.
+- **A review request** (a mention Jev reads as one) puts the session in the mentioned person's "Needs you" as a review, with the time it was asked. That entry is the only record of the reviewer. The status does not change.
 - **Reminder:** a review waiting 3 days comes back to the top of the reviewer's Inbox as unread, with a push and email per their settings; then every 3 days.
 
 eview
 - **Mention-first, no review buttons** (decided 7 December 2026; A7's Approve / Request changes / Reassign buttons were dropped).
-- **One reviewer.** A review request always names one; one request waits at a time.
+- **One reviewer.** A review request names one person; one request waits at a time.
 - **Jev reads intent from messages** with an @mention, or in sessions already in review:
   - "@Priya can you review this?" → Priya is the reviewer and it is in her "Needs you".
   - "@Priya does the rating look right?" → a question: mention only, no status change.
@@ -83,11 +84,11 @@ eview
   - The reviewer asks for changes in chat ("@Ana the CTA is too small") → the request is cleared and the session is in the author's "Needs you".
   - What Jev did shows under the message with one-tap **Undo** ("Sent to Priya for review · Undo"). No line is added to the chat.
 - **Done** when the PR merges. A session with no PR is moved to Done by hand.
-- **By hand:** status, reviewer and the review request stay editable in the Properties panel.
+- **By hand:** status stays editable in the Properties panel; a review is asked for, moved or cleared with a message.
 
 #### Session page
 - The chat and right panel as today.
-- **Task fields stay as today:** the quick task page keeps its Task | Sandbox tab switch and its Properties panel (status, reviewer, priority, labels, schedule, model). The header Properties menu (A4) was dropped on 7 December 2026; revisit where these fields go when B1 gives every session a task record. Private sessions show "Private" in place of the status chip until shared.
+- **Task fields stay as today:** the quick task page keeps its Task | Sandbox tab switch and its Properties panel (status, priority, labels, schedule, model; the Code Reviewer row goes with B2). The header Properties menu (A4) was dropped on 7 December 2026; revisit where these fields go when B1 gives every session a task record. Private sessions show "Private" in place of the status chip until shared.
 
 #### Priority and labels
 - On the task record, so every session can have them.
@@ -98,9 +99,9 @@ eview
 
 #### "+ New"
 - One composer component, two shapes:
-  - **Page** (from the Sessions rail): today's new-session page. The footer adds chips for status, reviewer, priority, labels and schedule. Send = Save and Run; "Save" keeps a draft.
+  - **Page** (from the Sessions rail): today's new-session page. The footer adds chips for status, priority, labels and schedule. Send = Save and Run; "Save" keeps a draft.
   - **Form** (from the Board): today's New Task form, with the same chips; Save or Save and Run.
-- Both write the same fields: app, branch, model, status, reviewer, priority, labels, schedule, prompt.
+- Both write the same fields: app, branch, model, status, priority, labels, schedule, prompt.
 - The form stays open when the app changes (#1740).
 - Drafts, scheduling and bulk run work as on Quick Tasks today.
 
@@ -167,11 +168,11 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | # | Item | Migration | From phase |
 |---|---|---|---|
 | B1 | Shipped in #1825 (migration run 7 December 2026); follow-ups shipped in #1832 (direct links, record status on the hover card, PRs on records, required `taskId`): a task record for every session (`owner.taskId`); quick tasks open at `/sessions/N` in their own layout, developer sessions keep the session page; `/quick-tasks/N` redirects; the Quick Tasks list stays | `dataMigrations:b1SessionRecords` | 2, 3 |
-| B2 | Statuses become To do, In progress, Done (no Cancelled, no In review; decided 10 December 2026) | Code review and Business review → In progress, reviewer kept as a waiting review request; Cancelled → Done; drop the Cancel → close PRs action | 2, 5 |
+| B2 | Statuses become To do, In progress, Done (no Cancelled, no In review); the Code Reviewer field goes (all decided 10 December 2026) | Code review and Business review → In progress; a Code review task's `assignedTo` → a waiting review request in that person's "Needs you", then `assignedTo` is removed (picker on web and phone, `updateTask` arg, the review reminder in `_notifications/reminders.ts` moves to review requests); Cancelled → Done; drop the Cancel → close PRs action | 2, 5 |
 | B3 | Moved to a separate plan (7 December 2026). Private by default; shared on mention or review request; the Board shows your own private sessions | New fields; backfill (quick tasks shared, sessions private unless someone else posted) | 2 |
 | B4 | Moved to a separate plan with B3. Admin read access to private sessions | Needs B3 | 7 |
 | B5 | Shipped (#1765, #1766): grouping creates a project; agents create one for cross-repo sessions; grouped sessions leave the List | Existing session groups → projects; remove the groups table | 8 |
-| B6 | Jev intent with Undo (A1 said go): sets the reviewer and their "Needs you", cancels, reassigns, sends changes back | None itself, but it acts on B2/B3, so it goes after them | 6 |
+| B6 | Jev intent with Undo (A1 said go): turns a mention into a review request in that person's "Needs you", cancels, reassigns, sends changes back | None itself, but it acts on B2/B3, so it goes after them | 6 |
 | B7 | Sessions list part shipped in #1829: no Active / Archived switch, started work only, a paged Finished group. Tasks in #1834: for tasks and projects archive means delete, for sessions it means finished (decided 7 December 2026), so task Archive became Delete and a finished session's record stays on the Board. Projects in #1835: Archive became Delete, the Finished projects group went, and deleting a session's card deletes the session. Reopen on the first new message shipped with B9 (#1837). Parked: Done for projects (Cancelled goes with B2) | None: a task's or project's `archivedAt` now means deleted and stays | 2, 3 |
 | B8 | Sessions sidebar "Group by": App (today) or Status (decided 10 December 2026: with three statuses this is Needs you, Working, In review (PR open), Idle, as today's status grouping), in the sidebar options menu, web and phone; then remove the Board's Rows view. Projects got the same option on 7 December 2026 (mock: `projects-group-by-mock.html`) | None; needs B1 (one record) and B2 (the statuses) | 2 |
 
