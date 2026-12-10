@@ -31,6 +31,7 @@ export const PREVIEW_FRAME_MESSAGE = {
   webMcpList: "eva-preview-webmcp-list",
   webMcpInvoke: "eva-preview-webmcp-invoke",
   toolbarState: "eva-preview-toolbar-state",
+  toolbarNotice: "eva-preview-toolbar-notice",
 } as const;
 
 /**

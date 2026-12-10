@@ -6,10 +6,45 @@
  */
 export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
 (() => {
-  // ../shared/src/previewFrameMessages.ts
+  // packages/shared/src/previewFrameMessages.ts
   var PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY = "C";
 
-  // preview-annotation-src/themeFallback.generated.ts
+  // packages/shared/src/previewComments.ts
+  var PREVIEW_COMMENTS_COPY = {
+    title: "Comments",
+    selectElement: "Select element",
+    commentModeOn: (key) => \`Comment mode on \\xB7 \${key} to stop\`,
+    commentModeOff: "Comment mode off",
+    noResolved: "No resolved comments.",
+    noOpenOnPage: "No open comments on this page. Use Select element to add one.",
+    noOpen: "No open comments. Use Select element to add one.",
+    queued: "Queued, sends when Eva finishes",
+    working: "Working\\u2026",
+    resolve: "Resolve",
+    reopen: "Reopen",
+    viewInChat: "View in chat",
+    resolveFailed: "Could not resolve the comment",
+    reopenFailed: "Could not reopen the comment"
+  };
+  function previewCommentModeNotice(next, key) {
+    return next === "sticky" ? PREVIEW_COMMENTS_COPY.commentModeOn(key) : PREVIEW_COMMENTS_COPY.commentModeOff;
+  }
+  function nextPreviewSelectMode(mode, event) {
+    switch (event) {
+      case "button":
+        return mode === "off" ? "once" : "off";
+      case "shortcut":
+        return mode === "sticky" ? "off" : "sticky";
+      case "drawer":
+        return mode === "off" ? "once" : mode;
+      case "commentSent":
+        return mode === "sticky" ? "sticky" : "off";
+      case "exit":
+        return "off";
+    }
+  }
+
+  // packages/backend/preview-annotation-src/themeFallback.generated.ts
   var LIGHT_THEME = {
     fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
     surface: "oklab(1 0 0 / 0.95)",
@@ -69,7 +104,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     tabPill: "rgb(68, 69, 72)"
   };
 
-  // preview-annotation-src/theme.ts
+  // packages/backend/preview-annotation-src/theme.ts
   var current = null;
   function getTheme() {
     if (current) return current;
@@ -113,7 +148,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     }
   }
 
-  // preview-annotation-src/commentCard.ts
+  // packages/backend/preview-annotation-src/commentCard.ts
   var CARD_WIDTH_PX = 320;
   var GUTTER_PX = 16;
   var GAP_PX = 8;
@@ -327,7 +362,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     };
   }
 
-  // preview-annotation-src/evaApi.ts
+  // packages/backend/preview-annotation-src/evaApi.ts
   var SESSION_PATH = "/__eva_preview_proxy/eva-comments";
   function str(value, key) {
     if (typeof value !== "object" || value === null) return "";
@@ -400,7 +435,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     await call(session, "resolve", { id, resolved });
   }
 
-  // ../shared/src/messageLink.ts
+  // packages/shared/src/messageLink.ts
   var MESSAGE_LINK_PARAM = "message";
   var PATH_BASE = "http://eva.invalid";
   function messageLinkHref(href, messageId) {
@@ -409,23 +444,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     return url.origin === PATH_BASE ? \`\${url.pathname}\${url.search}\${url.hash}\` : url.href;
   }
 
-  // ../shared/src/previewComments.ts
-  var PREVIEW_COMMENTS_COPY = {
-    title: "Comments",
-    selectElement: "Select element",
-    noResolved: "No resolved comments.",
-    noOpenOnPage: "No open comments on this page. Use Select element to add one.",
-    noOpen: "No open comments. Use Select element to add one.",
-    queued: "Queued, sends when Eva finishes",
-    working: "Working\\u2026",
-    resolve: "Resolve",
-    reopen: "Reopen",
-    viewInChat: "View in chat",
-    resolveFailed: "Could not resolve the comment",
-    reopenFailed: "Could not reopen the comment"
-  };
-
-  // preview-annotation-src/commentsDrawer.ts
+  // packages/backend/preview-annotation-src/commentsDrawer.ts
   var POLL_MS = 3e3;
   var MAX_WIDTH_PX = 320;
   var MAX_SHARE = 0.62;
@@ -719,13 +738,13 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     };
   }
 
-  // ../shared/src/evaMark.ts
+  // packages/shared/src/evaMark.ts
   var EVA_MARK_TOP_POINTS = "0,256 217,237 256,64 295,237 512,256";
   var EVA_MARK_BOTTOM_POINTS = "0,256 217,275 256,449 295,275 512,256";
   var EVA_MARK_PURPLE = "#8B3FB8";
   var EVA_MARK_BLUE = "#3B7DD8";
 
-  // preview-annotation-src/toolbar.ts
+  // packages/backend/preview-annotation-src/toolbar.ts
   var STORAGE_KEY = "eva-preview-toolbar";
   var DRAG_THRESHOLD_PX = 4;
   var TIP_DELAY_MS = 300;
@@ -1063,7 +1082,7 @@ svg.mark { width: 44px; height: 44px; }
     };
   }
 
-  // preview-annotation-src/index.ts
+  // packages/backend/preview-annotation-src/index.ts
   function evaPreviewAnnotationScript() {
     const ATTR = "data-eva-annotate";
     const STYLE_DEFAULTS = [
@@ -1644,7 +1663,7 @@ svg.mark { width: 44px; height: 44px; }
     }
     function finishSelection(notice) {
       clearAll();
-      setMode(false);
+      changeSelect("commentSent");
       toolbar?.update({ notice });
     }
     function onClick(event) {
@@ -1720,7 +1739,7 @@ svg.mark { width: 44px; height: 44px; }
       const typing = origin instanceof HTMLElement && (origin.isContentEditable || origin.tagName === "INPUT" || origin.tagName === "TEXTAREA" || origin.tagName === "SELECT");
       if (selectShortcut && !typing && !event.repeat && !event.isComposing && matchesHotkey(event, selectShortcut)) {
         event.preventDefault();
-        toggleSelect();
+        changeSelect("shortcut");
         return;
       }
       if (!modeActive) return;
@@ -1731,7 +1750,7 @@ svg.mark { width: 44px; height: 44px; }
           post({ type: "eva-preview-annotate-dismissed" });
           return;
         }
-        toggleSelect();
+        changeSelect("exit");
         return;
       }
       if ((event.key === "f" || event.key === "F") && !event.metaKey && !event.ctrlKey && !event.altKey && !typing) {
@@ -2268,11 +2287,21 @@ svg.mark { width: 44px; height: 44px; }
       alt: false,
       meta: false
     };
-    function toggleSelect() {
+    let selectMode = "off";
+    function changeSelect(event) {
       if (embedded) {
-        post({ type: "eva-preview-toolbar-action", action: "select" });
-      } else {
-        setMode(!modeActive);
+        post({ type: "eva-preview-toolbar-action", action: "select", event });
+        return;
+      }
+      selectMode = nextPreviewSelectMode(selectMode, event);
+      setMode(selectMode !== "off");
+      if (event === "shortcut") {
+        toolbar?.update({
+          notice: previewCommentModeNotice(
+            selectMode,
+            PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY
+          )
+        });
       }
     }
     function parseSelectHotkey(data) {
@@ -2339,6 +2368,13 @@ svg.mark { width: 44px; height: 44px; }
       if (type === "eva-preview-annotate-mode") {
         const active = Reflect.get(data, "active") === true;
         setMode(active);
+        return;
+      }
+      if (type === "eva-preview-toolbar-notice") {
+        const notice = Reflect.get(data, "notice");
+        if (typeof notice === "string" && notice !== "") {
+          toolbar?.update({ notice });
+        }
         return;
       }
       if (type === "eva-preview-annotate-clear") {
@@ -2453,7 +2489,7 @@ svg.mark { width: 44px; height: 44px; }
     if (ownsToolbar) {
       toolbar = mountToolbar(
         {
-          select: toggleSelect,
+          select: () => changeSelect("button"),
           comments: () => {
             if (embedded) {
               post({ type: "eva-preview-toolbar-action", action: "comments" });
@@ -2473,7 +2509,7 @@ svg.mark { width: 44px; height: 44px; }
                 toolbar?.update({ commentsActive: false });
               },
               onCount: (commentCount) => toolbar?.update({ commentCount }),
-              onSelectElement: () => setMode(true),
+              onSelectElement: () => changeSelect("drawer"),
               selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY
             });
             toolbar?.update({ commentsActive: true });

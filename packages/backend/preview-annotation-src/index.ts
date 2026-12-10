@@ -3,6 +3,12 @@ import {
   type PREVIEW_FRAME_MESSAGE,
   type PreviewHotkey,
 } from "@eva/shared/previewFrameMessages";
+import {
+  nextPreviewSelectMode,
+  previewCommentModeNotice,
+  type PreviewSelectEvent,
+  type PreviewSelectMode,
+} from "@eva/shared/previewComments";
 import { openSelectionCard, type SelectionCard } from "./commentCard";
 import { openCommentsDrawer, type CommentsDrawer } from "./commentsDrawer";
 import {
@@ -23,7 +29,8 @@ type InboundType = Msg[
   | "snapshotCapture"
   | "webMcpList"
   | "webMcpInvoke"
-  | "toolbarState"];
+  | "toolbarState"
+  | "toolbarNotice"];
 
 interface EvaAnnotationContext {
   tagName: string;
@@ -356,7 +363,12 @@ function evaPreviewAnnotationScript(): void {
       | { type: Msg["annotateDismissed"] }
       | {
           type: Msg["toolbarAction"];
-          action: "select" | "comments" | "sketch" | "screenshot";
+          action: "comments" | "sketch" | "screenshot";
+        }
+      | {
+          type: Msg["toolbarAction"];
+          action: "select";
+          event: PreviewSelectEvent;
         }
       | {
           type: Msg["screenshot"];
@@ -836,7 +848,7 @@ function evaPreviewAnnotationScript(): void {
 
   function finishSelection(notice: string): void {
     clearAll();
-    setMode(false);
+    changeSelect("commentSent");
     toolbar?.update({ notice });
   }
 
@@ -939,7 +951,7 @@ function evaPreviewAnnotationScript(): void {
       matchesHotkey(event, selectShortcut)
     ) {
       event.preventDefault();
-      toggleSelect();
+      changeSelect("shortcut");
       return;
     }
     if (!modeActive) return;
@@ -950,7 +962,7 @@ function evaPreviewAnnotationScript(): void {
         post({ type: "eva-preview-annotate-dismissed" });
         return;
       }
-      toggleSelect();
+      changeSelect("exit");
       return;
     }
     if (
@@ -1632,11 +1644,22 @@ function evaPreviewAnnotationScript(): void {
         meta: false,
       };
 
-  function toggleSelect(): void {
+  let selectMode: PreviewSelectMode = "off";
+
+  function changeSelect(event: PreviewSelectEvent): void {
     if (embedded) {
-      post({ type: "eva-preview-toolbar-action", action: "select" });
-    } else {
-      setMode(!modeActive);
+      post({ type: "eva-preview-toolbar-action", action: "select", event });
+      return;
+    }
+    selectMode = nextPreviewSelectMode(selectMode, event);
+    setMode(selectMode !== "off");
+    if (event === "shortcut") {
+      toolbar?.update({
+        notice: previewCommentModeNotice(
+          selectMode,
+          PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
+        ),
+      });
     }
   }
 
@@ -1719,6 +1742,13 @@ function evaPreviewAnnotationScript(): void {
     if (type === ("eva-preview-annotate-mode" satisfies InboundType)) {
       const active = Reflect.get(data, "active") === true;
       setMode(active);
+      return;
+    }
+    if (type === ("eva-preview-toolbar-notice" satisfies InboundType)) {
+      const notice = Reflect.get(data, "notice");
+      if (typeof notice === "string" && notice !== "") {
+        toolbar?.update({ notice });
+      }
       return;
     }
     if (type === ("eva-preview-annotate-clear" satisfies InboundType)) {
@@ -1859,7 +1889,7 @@ function evaPreviewAnnotationScript(): void {
   if (ownsToolbar) {
     toolbar = mountToolbar(
       {
-        select: toggleSelect,
+        select: () => changeSelect("button"),
         comments: () => {
           if (embedded) {
             post({ type: "eva-preview-toolbar-action", action: "comments" });
@@ -1879,7 +1909,7 @@ function evaPreviewAnnotationScript(): void {
               toolbar?.update({ commentsActive: false });
             },
             onCount: (commentCount) => toolbar?.update({ commentCount }),
-            onSelectElement: () => setMode(true),
+            onSelectElement: () => changeSelect("drawer"),
             selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
           });
           toolbar?.update({ commentsActive: true });
