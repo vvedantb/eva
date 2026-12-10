@@ -18,9 +18,8 @@ export interface ConnectorStatus {
   workspaceName: string | null;
   accountLabel: string | null;
   actor: "user" | "app" | null;
-  shared: boolean;
   envKey: string | null;
-  envTeamName: string | null;
+  teamName: string | null;
 }
 
 /** A connection's line under its name (Settings → Connections, web and phone). */
@@ -33,10 +32,12 @@ export function statusDetail(status: ConnectorStatus): string {
     return `Signed in as ${who}${workspace}`;
   }
   if (status.source === "team") {
-    return `Using ${status.accountLabel ?? "a teammate"}'s shared connection`;
+    const account = status.accountLabel ? ` · ${status.accountLabel}` : "";
+    const team = status.teamName ? ` (${status.teamName})` : "";
+    return `Using team connection${team}${account}`;
   }
   if (status.source === "env") {
-    const team = status.envTeamName ?? "team";
+    const team = status.teamName ?? "team";
     const key = status.envKey ?? "API key";
     return `Using ${team} ${key}`;
   }

@@ -14,7 +14,8 @@ import {
   pickEnvToken,
   type ConnectorProvider,
 } from "./providers";
-import { resolveUserAccessToken } from "./oauth";
+import { resolveAccessToken } from "./oauth";
+import type { ConnectionOwner } from "./tokens";
 import {
   connectorMcpEntry,
   connectorUpstream,
@@ -28,6 +29,7 @@ import {
 interface GatewayCaller {
   userId: Id<"users">;
   repoId: Id<"githubRepos">;
+  teamId: Id<"teams"> | null;
   settings: RepoConnectorSetting[];
 }
 
@@ -40,51 +42,65 @@ async function repoEnvVars(
 
 async function accessTokenOrNull(
   ctx: ActionCtx,
-  userId: Id<"users">,
+  owner: ConnectionOwner,
   provider: ConnectorProvider,
   rejected: string | null,
 ): Promise<string | null> {
-  return await resolveUserAccessToken(ctx, userId, provider, rejected).catch(
+  return await resolveAccessToken(ctx, owner, provider, rejected).catch(
     (error: Error): string | null => {
+      const who = owner.kind === "team" ? `teamId=${owner.teamId}` : `userId=${owner.userId}`;
       console.warn(
-        `[connectors] ${provider} token refresh failed userId=${userId}: ${error.message}`,
+        `[connectors] ${provider} token refresh failed ${who}: ${error.message}`,
       );
       return null;
     },
   );
 }
 
+interface TokenCaller {
+  userId: Id<"users">;
+  teamId: Id<"teams"> | null;
+}
+
 async function pickToken(
   ctx: ActionCtx,
-  userId: Id<"users">,
+  caller: TokenCaller,
   provider: ConnectorProvider,
   envVars: Promise<Record<string, string>>,
   rejected: string | null = null,
 ): Promise<PickedConnectorToken | null> {
-  const [ownToken, vars] = await Promise.all([
-    accessTokenOrNull(ctx, userId, provider, rejected),
+  const { userId, teamId } = caller;
+  const [ownToken, teamToken, vars] = await Promise.all([
+    accessTokenOrNull(ctx, { kind: "user", userId }, provider, rejected),
+    teamId
+      ? accessTokenOrNull(ctx, { kind: "team", teamId }, provider, rejected)
+      : null,
     envVars,
   ]);
-  const envToken = pickEnvToken(vars, provider);
-  if (ownToken) return pickConnectorToken(ownToken, envToken);
-  const sharedOwnerId = await ctx.runQuery(
-    internal._connectors.tokens.getSharedConnectionOwner,
-    { userId, provider },
-  );
-  const sharedToken = sharedOwnerId
-    ? await accessTokenOrNull(ctx, sharedOwnerId, provider, rejected)
-    : null;
-  return pickConnectorToken(sharedToken, envToken);
+  return pickConnectorToken(ownToken ?? teamToken, pickEnvToken(vars, provider));
 }
 
-/** Own sign-in, then a teammate's shared sign-in, then a team or repo env key. */
+/** Own sign-in, then the repo team's connection, then a team or repo env key. */
 export async function resolveConnectorToken(
   ctx: ActionCtx,
   userId: Id<"users">,
   provider: ConnectorProvider,
   repoId: Id<"githubRepos"> | null,
 ): Promise<PickedConnectorToken | null> {
-  return await pickToken(ctx, userId, provider, repoEnvVars(ctx, repoId));
+  const teamId = repoId
+    ? (
+        await ctx.runQuery(
+          internal._connectors.repoSettings.getRepoConnectorSettings,
+          { repoId },
+        )
+      ).teamId
+    : null;
+  return await pickToken(
+    ctx,
+    { userId, teamId },
+    provider,
+    repoEnvVars(ctx, repoId),
+  );
 }
 
 /**
@@ -115,7 +131,7 @@ export const resolveGatewayTarget = internalAction({
     if (!caller) return null;
     const token = await pickToken(
       ctx,
-      caller.userId,
+      caller,
       args.provider,
       repoEnvVars(ctx, caller.repoId),
       args.rejected,
@@ -139,7 +155,7 @@ export async function resolveConnectorLaunchEnv(
 ): Promise<Record<string, string>> {
   const envVars = repoEnvVars(ctx, repoId);
   envVars.catch(() => undefined);
-  const settings = await ctx.runQuery(
+  const { settings, teamId } = await ctx.runQuery(
     internal._connectors.repoSettings.getRepoConnectorSettings,
     { repoId },
   );
@@ -149,7 +165,7 @@ export async function resolveConnectorLaunchEnv(
   const picked = await Promise.all(
     enabled.map(async (provider) => ({
       provider,
-      token: await pickToken(ctx, userId, provider, envVars),
+      token: await pickToken(ctx, { userId, teamId }, provider, envVars),
     })),
   );
   const env: Record<string, string> = {};

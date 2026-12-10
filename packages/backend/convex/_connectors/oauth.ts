@@ -8,6 +8,10 @@ import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { decryptValue, encryptValue } from "../encryption";
 import {
+  connectionOwnerValidator,
+  type ConnectionOwner,
+} from "./tokens";
+import {
   connectorActorValidator,
   connectorProviderValidator,
 } from "../validators";
@@ -180,7 +184,8 @@ async function fetchProfile(
 async function storeToken(
   ctx: ActionCtx,
   args: {
-    userId: Id<"users">;
+    owner: ConnectionOwner;
+    connectedBy: Id<"users">;
     provider: ConnectorProvider;
     actor: "user" | "app";
     accessToken: string;
@@ -194,7 +199,8 @@ async function storeToken(
   },
 ): Promise<void> {
   await ctx.runMutation(internal._connectors.tokens.putStoredToken, {
-    userId: args.userId,
+    owner: args.owner,
+    connectedBy: args.connectedBy,
     provider: args.provider,
     actor: args.actor,
     accessToken: encryptValue(args.accessToken),
@@ -212,6 +218,7 @@ async function storeToken(
 export const completeAuthorization = internalAction({
   args: {
     userId: v.id("users"),
+    owner: connectionOwnerValidator,
     provider: connectorProviderValidator,
     actor: connectorActorValidator,
     code: v.string(),
@@ -233,7 +240,8 @@ export const completeAuthorization = internalAction({
     }
     const profile = await fetchProfile(args.provider, token.access_token);
     await storeToken(ctx, {
-      userId: args.userId,
+      owner: args.owner,
+      connectedBy: args.userId,
       provider: args.provider,
       actor: args.actor,
       accessToken: token.access_token,
@@ -250,19 +258,19 @@ export const completeAuthorization = internalAction({
 });
 
 /**
- * The user's live access token, refreshed when it is near expiry. `rejected`
+ * The owner's live access token, refreshed when it is near expiry. `rejected`
  * is a token the provider just refused before its stored expiry: it is
  * refreshed even when the clock says it is still valid.
  */
-export async function resolveUserAccessToken(
+export async function resolveAccessToken(
   ctx: ActionCtx,
-  userId: Id<"users">,
+  owner: ConnectionOwner,
   provider: ConnectorProvider,
   rejected: string | null = null,
 ): Promise<string | null> {
   const readStored = () =>
     ctx.runQuery(internal._connectors.tokens.getStoredToken, {
-      userId,
+      owner,
       provider,
     });
   const stored = await readStored();
@@ -298,7 +306,8 @@ export async function resolveUserAccessToken(
     ? token.refresh_token
     : decryptValue(stored.refreshToken);
   await storeToken(ctx, {
-    userId,
+    owner,
+    connectedBy: stored.connectedBy,
     provider,
     actor: stored.actor,
     accessToken: token.access_token,
@@ -315,14 +324,14 @@ export async function resolveUserAccessToken(
 
 export const revokeAndDelete = internalAction({
   args: {
-    userId: v.id("users"),
+    owner: connectionOwnerValidator,
     provider: connectorProviderValidator,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const stored = await ctx.runQuery(
       internal._connectors.tokens.getStoredToken,
-      { userId: args.userId, provider: args.provider },
+      { owner: args.owner, provider: args.provider },
     );
     if (!stored) return null;
     const endpoint = CONNECTORS[args.provider].revokeUrl;
@@ -341,7 +350,7 @@ export const revokeAndDelete = internalAction({
       }
     }
     await ctx.runMutation(internal._connectors.tokens.deleteStoredToken, {
-      userId: args.userId,
+      owner: args.owner,
       provider: args.provider,
     });
     return null;
