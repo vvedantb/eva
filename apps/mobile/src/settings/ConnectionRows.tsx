@@ -81,11 +81,12 @@ function ConnectButton({
   busy: boolean;
   onPress: (provider: ConnectorProviderId, label: string) => void;
 }) {
+  if (!status.oauthConfigured) return null;
   return (
     <Button
       size="sm"
       fullWidth={false}
-      disabled={!status.oauthConfigured || busy}
+      disabled={busy}
       onPress={() => onPress(status.provider, status.label)}
     >
       {busy ? "Connecting…" : status.needsReconnect ? "Reconnect" : "Connect"}

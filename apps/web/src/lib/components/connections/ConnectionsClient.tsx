@@ -1,10 +1,9 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
-import { SettingsSection, ErrorBoundary } from "@vvedantb/ui";
+import { SettingsSection } from "@vvedantb/ui";
 import type { ConnectorStatus } from "@eva/shared/connectorStatus";
 import { ConnectionRows } from "./ConnectionRows";
-import { useEnvConnectorStatuses } from "./useEnvConnectorStatuses";
 
 interface ConnectionsClientProps {
   statusesOverride?: ReadonlyArray<ConnectorStatus>;
@@ -36,20 +35,11 @@ function ConnectionsFromServer() {
   return <ConnectionsView statuses={statuses} />;
 }
 
-function ConnectionsFromEnv() {
-  const statuses = useEnvConnectorStatuses();
-  return <ConnectionsView statuses={statuses} />;
-}
-
 export function ConnectionsClient({
   statusesOverride,
 }: ConnectionsClientProps) {
   if (statusesOverride) {
     return <ConnectionsView statuses={statusesOverride} />;
   }
-  return (
-    <ErrorBoundary fallback={<ConnectionsFromEnv />}>
-      <ConnectionsFromServer />
-    </ErrorBoundary>
-  );
+  return <ConnectionsFromServer />;
 }

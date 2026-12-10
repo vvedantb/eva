@@ -39,29 +39,6 @@ const tokenResponseSchema = z.object({
 });
 type TokenResponse = z.infer<typeof tokenResponseSchema>;
 
-const linearProfileSchema = z.object({
-  data: z
-    .object({
-      viewer: z
-        .object({
-          id: z.string().nullish(),
-          name: z.string().nullish(),
-          email: z.string().nullish(),
-        })
-        .nullish(),
-      organization: z
-        .object({ id: z.string().nullish(), name: z.string().nullish() })
-        .nullish(),
-    })
-    .nullish(),
-});
-
-const figmaProfileSchema = z.object({
-  id: z.string().nullish(),
-  email: z.string().nullish(),
-  handle: z.string().nullish(),
-});
-
 const oidcUserInfoSchema = z.object({
   sub: z.string().nullish(),
   email: z.string().nullish(),
@@ -121,17 +98,18 @@ export class TokenEndpointError extends Error {
 
 async function postToken(
   provider: ConnectorProvider,
-  url: string,
+  endpoint: "tokenUrl" | "refreshUrl",
   body: Record<string, string>,
 ): Promise<TokenResponse> {
-  const { clientId, clientSecret } = readOAuthClient(provider);
+  const { oauth, clientId, clientSecret } = readOAuthClient(provider);
+  const url = oauth[endpoint];
   const response = await fetch(url, {
     method: "POST",
     headers: clientHeaders(clientId, clientSecret),
     body: formBody({
       ...body,
       client_id: clientId,
-      ...CONNECTORS[provider].extraParams,
+      ...oauth.extraParams,
     }),
   });
   const text = await response.text();
@@ -148,51 +126,20 @@ async function fetchProfile(
   provider: ConnectorProvider,
   accessToken: string,
 ): Promise<Profile> {
-  const profile = CONNECTORS[provider].profile;
-  const auth = { Authorization: `Bearer ${accessToken}` };
-  if (profile.kind === "none") {
-    return { workspaceId: null, workspaceName: null, accountLabel: null };
-  }
-  if (profile.kind === "linear") {
-    const response = await fetch("https://api.linear.app/graphql", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...auth },
-      body: JSON.stringify({
-        query: "{ viewer { id name email } organization { id name } }",
-      }),
-    });
-    const json = linearProfileSchema.parse(await response.json());
-    const org = json.data?.organization;
-    const viewer = json.data?.viewer;
-    return {
-      workspaceId: org?.id ?? viewer?.id ?? null,
-      workspaceName: org?.name ?? null,
-      accountLabel: viewer?.email ?? viewer?.name ?? null,
-    };
-  }
-  if (profile.kind === "userInfo") {
-    const response = await fetch(profile.url, { headers: auth });
-    const json = oidcUserInfoSchema.safeParse(
-      await response.json().catch(() => null),
-    );
-    if (!response.ok || !json.success) {
-      return { workspaceId: null, workspaceName: null, accountLabel: null };
-    }
-    return {
-      workspaceId: json.data.sub ?? null,
-      workspaceName: null,
-      accountLabel: json.data.email ?? json.data.name ?? null,
-    };
-  }
-
-  const response = await fetch("https://api.figma.com/v1/me", {
-    headers: auth,
+  const none = { workspaceId: null, workspaceName: null, accountLabel: null };
+  const profile = CONNECTORS[provider].oauth?.profile;
+  if (profile?.kind !== "userInfo") return none;
+  const response = await fetch(profile.url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
   });
-  const json = figmaProfileSchema.parse(await response.json());
+  const json = oidcUserInfoSchema.safeParse(
+    await response.json().catch(() => null),
+  );
+  if (!response.ok || !json.success) return none;
   return {
-    workspaceId: json.id ?? null,
+    workspaceId: json.data.sub ?? null,
     workspaceName: null,
-    accountLabel: json.email ?? json.handle ?? null,
+    accountLabel: json.data.email ?? json.data.name ?? null,
   };
 }
 
@@ -249,7 +196,7 @@ export const completeAuthorization = internalAction({
       grant_type: "authorization_code",
     };
     if (args.codeVerifier) body.code_verifier = args.codeVerifier;
-    const token = await postToken(args.provider, spec.tokenUrl, body);
+    const token = await postToken(args.provider, "tokenUrl", body);
     if (!token.access_token) {
       throw new Error(`${spec.label} token response had no access_token`);
     }
@@ -312,7 +259,7 @@ export async function resolveAccessToken(
 
   let token: TokenResponse;
   try {
-    token = await postToken(provider, CONNECTORS[provider].refreshUrl, {
+    token = await postToken(provider, "refreshUrl", {
       refresh_token: decryptValue(stored.refreshToken),
       grant_type: "refresh_token",
     });
@@ -355,7 +302,7 @@ export const revokeAndDelete = internalAction({
       { owner: args.owner, provider: args.provider },
     );
     if (!stored) return null;
-    const endpoint = CONNECTORS[args.provider].revokeUrl;
+    const endpoint = CONNECTORS[args.provider].oauth?.revokeUrl;
     if (endpoint) {
       try {
         const { clientId, clientSecret } = readOAuthClient(args.provider);

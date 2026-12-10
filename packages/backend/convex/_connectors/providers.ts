@@ -42,11 +42,18 @@ type ConnectorScope =
       pattern: RegExp;
     };
 
-type ConnectorProfile =
-  | { kind: "linear" }
-  | { kind: "figma" }
-  | { kind: "userInfo"; url: string }
-  | { kind: "none" };
+type ConnectorProfile = { kind: "userInfo"; url: string } | { kind: "none" };
+
+interface ConnectorOAuth {
+  client: ConnectorClient;
+  profile: ConnectorProfile;
+  authorizeUrl: string;
+  tokenUrl: string;
+  refreshUrl: string;
+  revokeUrl: string | null;
+  scopes: string;
+  extraParams: Record<string, string>;
+}
 
 interface ConnectorSpec {
   label: string;
@@ -54,16 +61,9 @@ interface ConnectorSpec {
   defaultEnabled: boolean;
   writes: ConnectorWrites;
   scope: ConnectorScope | null;
-  profile: ConnectorProfile;
   envKeys: readonly string[];
   mcpAcceptsEnvKey: boolean;
-  client: ConnectorClient;
-  authorizeUrl: string;
-  tokenUrl: string;
-  refreshUrl: string;
-  revokeUrl: string | null;
-  scopes: string;
-  extraParams: Record<string, string>;
+  oauth: ConnectorOAuth | null;
 }
 
 /** Team/repo env keys that satisfy the env-var fallback, first key wins. */
@@ -78,6 +78,8 @@ export const CONNECTOR_ENV_KEYS = {
   supabase: ["SUPABASE_ACCESS_TOKEN"],
 } as const satisfies Record<ConnectorProvider, readonly string[]>;
 
+const LINEAR_MCP_ORIGIN = "https://mcp.linear.app";
+export const LINEAR_MCP_URL = `${LINEAR_MCP_ORIGIN}/mcp`;
 const PAPER_MCP_URL = "https://mcp.paper.design";
 const PAPER_LOGIN = "https://login.paper.design/oauth2";
 const POSTHOG_OAUTH = "https://oauth.posthog.com/oauth";
@@ -121,45 +123,32 @@ const SUPABASE_SCOPES = [
 export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
   linear: {
     label: "Linear",
-    mcpUrl: "https://mcp.linear.app/mcp",
+    mcpUrl: LINEAR_MCP_URL,
     defaultEnabled: true,
     writes: { kind: "allowed" },
     scope: null,
-    profile: { kind: "linear" },
     envKeys: CONNECTOR_ENV_KEYS.linear,
     mcpAcceptsEnvKey: true,
-    client: {
-      kind: "registeredApp",
-      idEnv: "LINEAR_CLIENT_ID",
-      secretEnv: "LINEAR_CLIENT_SECRET",
+    oauth: {
+      client: { kind: "clientMetadataDocument" },
+      profile: { kind: "none" },
+      authorizeUrl: `${LINEAR_MCP_ORIGIN}/authorize`,
+      tokenUrl: `${LINEAR_MCP_ORIGIN}/token`,
+      refreshUrl: `${LINEAR_MCP_ORIGIN}/token`,
+      revokeUrl: `${LINEAR_MCP_ORIGIN}/token`,
+      scopes: "read write",
+      extraParams: { resource: LINEAR_MCP_URL },
     },
-    authorizeUrl: "https://linear.app/oauth/authorize",
-    tokenUrl: "https://api.linear.app/oauth/token",
-    refreshUrl: "https://api.linear.app/oauth/token",
-    revokeUrl: "https://api.linear.app/oauth/revoke",
-    scopes: "read,write,issues:create,comments:create",
-    extraParams: {},
   },
   figma: {
     label: "Figma",
     mcpUrl: "https://mcp.figma.com/mcp",
-    defaultEnabled: true,
+    defaultEnabled: false,
     writes: { kind: "allowed" },
     scope: null,
-    profile: { kind: "figma" },
     envKeys: CONNECTOR_ENV_KEYS.figma,
     mcpAcceptsEnvKey: false,
-    client: {
-      kind: "registeredApp",
-      idEnv: "FIGMA_CLIENT_ID",
-      secretEnv: "FIGMA_CLIENT_SECRET",
-    },
-    authorizeUrl: "https://www.figma.com/oauth",
-    tokenUrl: "https://api.figma.com/v1/oauth/token",
-    refreshUrl: "https://api.figma.com/v1/oauth/refresh",
-    revokeUrl: null,
-    scopes: "file_content:read,current_user:read,file_comments:read",
-    extraParams: {},
+    oauth: null,
   },
   paper: {
     label: "Paper",
@@ -167,16 +156,18 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
     defaultEnabled: true,
     writes: PROXY_READ_ONLY,
     scope: null,
-    profile: { kind: "userInfo", url: `${PAPER_LOGIN}/userinfo` },
     envKeys: CONNECTOR_ENV_KEYS.paper,
     mcpAcceptsEnvKey: false,
-    client: { kind: "clientMetadataDocument" },
-    authorizeUrl: `${PAPER_LOGIN}/authorize`,
-    tokenUrl: `${PAPER_LOGIN}/token`,
-    refreshUrl: `${PAPER_LOGIN}/token`,
-    revokeUrl: `${PAPER_LOGIN}/revoke`,
-    scopes: "openid profile email offline_access",
-    extraParams: { resource: PAPER_MCP_URL },
+    oauth: {
+      profile: { kind: "userInfo", url: `${PAPER_LOGIN}/userinfo` },
+      client: { kind: "clientMetadataDocument" },
+      authorizeUrl: `${PAPER_LOGIN}/authorize`,
+      tokenUrl: `${PAPER_LOGIN}/token`,
+      refreshUrl: `${PAPER_LOGIN}/token`,
+      revokeUrl: `${PAPER_LOGIN}/revoke`,
+      scopes: "openid profile email offline_access",
+      extraParams: { resource: PAPER_MCP_URL },
+    },
   },
   sentry: {
     label: "Sentry",
@@ -189,16 +180,18 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
       placeholder: "evalucom/carepulse-web",
       pattern: /^[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)?$/i,
     },
-    profile: { kind: "none" },
     envKeys: CONNECTOR_ENV_KEYS.sentry,
     mcpAcceptsEnvKey: false,
-    client: { kind: "clientMetadataDocument" },
-    authorizeUrl: "https://mcp.sentry.dev/oauth/authorize",
-    tokenUrl: "https://mcp.sentry.dev/oauth/token",
-    refreshUrl: "https://mcp.sentry.dev/oauth/token",
-    revokeUrl: "https://mcp.sentry.dev/oauth/token",
-    scopes: "org:read project:write team:write event:write",
-    extraParams: {},
+    oauth: {
+      profile: { kind: "none" },
+      client: { kind: "clientMetadataDocument" },
+      authorizeUrl: "https://mcp.sentry.dev/oauth/authorize",
+      tokenUrl: "https://mcp.sentry.dev/oauth/token",
+      refreshUrl: "https://mcp.sentry.dev/oauth/token",
+      revokeUrl: "https://mcp.sentry.dev/oauth/token",
+      scopes: "org:read project:write team:write event:write",
+      extraParams: {},
+    },
   },
   posthog: {
     label: "PostHog",
@@ -212,16 +205,18 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
       placeholder: "12345",
       pattern: /^\d+$/,
     },
-    profile: { kind: "userInfo", url: `${POSTHOG_OAUTH}/userinfo/` },
     envKeys: CONNECTOR_ENV_KEYS.posthog,
     mcpAcceptsEnvKey: false,
-    client: { kind: "clientMetadataDocument" },
-    authorizeUrl: `${POSTHOG_OAUTH}/authorize/`,
-    tokenUrl: `${POSTHOG_OAUTH}/token/`,
-    refreshUrl: `${POSTHOG_OAUTH}/token/`,
-    revokeUrl: `${POSTHOG_OAUTH}/revoke/`,
-    scopes: ["openid", "profile", "email", ...POSTHOG_READ_SCOPES].join(" "),
-    extraParams: { resource: "https://mcp.posthog.com/mcp" },
+    oauth: {
+      profile: { kind: "userInfo", url: `${POSTHOG_OAUTH}/userinfo/` },
+      client: { kind: "clientMetadataDocument" },
+      authorizeUrl: `${POSTHOG_OAUTH}/authorize/`,
+      tokenUrl: `${POSTHOG_OAUTH}/token/`,
+      refreshUrl: `${POSTHOG_OAUTH}/token/`,
+      revokeUrl: `${POSTHOG_OAUTH}/revoke/`,
+      scopes: ["openid", "profile", "email", ...POSTHOG_READ_SCOPES].join(" "),
+      extraParams: { resource: "https://mcp.posthog.com/mcp" },
+    },
   },
   vercel: {
     label: "Vercel",
@@ -251,19 +246,21 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
       placeholder: "evalucom/carepulse-web",
       pattern: /^[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9._-]*$/i,
     },
-    profile: {
-      kind: "userInfo",
-      url: "https://api.vercel.com/login/oauth/userinfo",
-    },
     envKeys: CONNECTOR_ENV_KEYS.vercel,
     mcpAcceptsEnvKey: false,
-    client: { kind: "clientMetadataDocument" },
-    authorizeUrl: "https://vercel.com/oauth/authorize",
-    tokenUrl: "https://vercel.com/api/login/oauth/token",
-    refreshUrl: "https://vercel.com/api/login/oauth/token",
-    revokeUrl: "https://vercel.com/api/login/oauth/token/revoke",
-    scopes: "openid email profile offline_access",
-    extraParams: { resource: `${VERCEL_MCP_URL}/` },
+    oauth: {
+      profile: {
+        kind: "userInfo",
+        url: "https://api.vercel.com/login/oauth/userinfo",
+      },
+      client: { kind: "clientMetadataDocument" },
+      authorizeUrl: "https://vercel.com/oauth/authorize",
+      tokenUrl: "https://vercel.com/api/login/oauth/token",
+      refreshUrl: "https://vercel.com/api/login/oauth/token",
+      revokeUrl: "https://vercel.com/api/login/oauth/token/revoke",
+      scopes: "openid email profile offline_access",
+      extraParams: { resource: `${VERCEL_MCP_URL}/` },
+    },
   },
   axiom: {
     label: "Axiom",
@@ -277,16 +274,18 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
       },
     },
     scope: null,
-    profile: { kind: "userInfo", url: `${AXIOM_OAUTH}/userinfo` },
     envKeys: CONNECTOR_ENV_KEYS.axiom,
     mcpAcceptsEnvKey: false,
-    client: { kind: "clientMetadataDocument" },
-    authorizeUrl: `${AXIOM_OAUTH}/authorize`,
-    tokenUrl: `${AXIOM_OAUTH}/token`,
-    refreshUrl: `${AXIOM_OAUTH}/token`,
-    revokeUrl: `${AXIOM_OAUTH}/revoke`,
-    scopes: "openid email profile offline_access",
-    extraParams: { resource: AXIOM_MCP_URL },
+    oauth: {
+      profile: { kind: "userInfo", url: `${AXIOM_OAUTH}/userinfo` },
+      client: { kind: "clientMetadataDocument" },
+      authorizeUrl: `${AXIOM_OAUTH}/authorize`,
+      tokenUrl: `${AXIOM_OAUTH}/token`,
+      refreshUrl: `${AXIOM_OAUTH}/token`,
+      revokeUrl: `${AXIOM_OAUTH}/revoke`,
+      scopes: "openid email profile offline_access",
+      extraParams: { resource: AXIOM_MCP_URL },
+    },
   },
   supabase: {
     label: "Supabase",
@@ -303,20 +302,22 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
       placeholder: "abcdefghijklmnopqrst",
       pattern: /^[a-z]{20}$/,
     },
-    profile: { kind: "none" },
     envKeys: CONNECTOR_ENV_KEYS.supabase,
     mcpAcceptsEnvKey: true,
-    client: {
-      kind: "registeredApp",
-      idEnv: "SUPABASE_CLIENT_ID",
-      secretEnv: "SUPABASE_CLIENT_SECRET",
+    oauth: {
+      profile: { kind: "none" },
+      client: {
+        kind: "registeredApp",
+        idEnv: "SUPABASE_CLIENT_ID",
+        secretEnv: "SUPABASE_CLIENT_SECRET",
+      },
+      authorizeUrl: `${SUPABASE_API}/authorize`,
+      tokenUrl: `${SUPABASE_API}/token`,
+      refreshUrl: `${SUPABASE_API}/token`,
+      revokeUrl: null,
+      scopes: SUPABASE_SCOPES.join(" "),
+      extraParams: { resource: SUPABASE_MCP_URL },
     },
-    authorizeUrl: `${SUPABASE_API}/authorize`,
-    tokenUrl: `${SUPABASE_API}/token`,
-    refreshUrl: `${SUPABASE_API}/token`,
-    revokeUrl: null,
-    scopes: SUPABASE_SCOPES.join(" "),
-    extraParams: { resource: SUPABASE_MCP_URL },
   },
 };
 
@@ -407,32 +408,35 @@ export function pickEnvToken(
 }
 
 export function isOAuthConfigured(provider: ConnectorProvider): boolean {
-  const client = CONNECTORS[provider].client;
+  const client = CONNECTORS[provider].oauth?.client;
+  if (!client) return false;
   if (client.kind === "clientMetadataDocument") return metadataClientId() !== null;
   return Boolean(process.env[client.idEnv] && process.env[client.secretEnv]);
 }
 
-/** `clientSecret` is null for public (metadata-document) clients. */
+/** The connector's sign-in settings and client. `clientSecret` is null for public (metadata-document) clients. */
 export function readOAuthClient(provider: ConnectorProvider): {
+  oauth: ConnectorOAuth;
   clientId: string;
   clientSecret: string | null;
 } {
-  const spec = CONNECTORS[provider];
-  if (spec.client.kind === "clientMetadataDocument") {
+  const { label, oauth } = CONNECTORS[provider];
+  if (!oauth) throw new Error(`${label} does not support sign-in from Eva.`);
+  if (oauth.client.kind === "clientMetadataDocument") {
     const clientId = metadataClientId();
     if (!clientId) {
       throw new Error(
-        `${spec.label} sign-in needs CONVEX_SITE_URL on HTTPS, so ${spec.label} can read Eva's client metadata.`,
+        `${label} sign-in needs CONVEX_SITE_URL on HTTPS, so ${label} can read Eva's client metadata.`,
       );
     }
-    return { clientId, clientSecret: null };
+    return { oauth, clientId, clientSecret: null };
   }
-  const clientId = process.env[spec.client.idEnv];
-  const clientSecret = process.env[spec.client.secretEnv];
+  const clientId = process.env[oauth.client.idEnv];
+  const clientSecret = process.env[oauth.client.secretEnv];
   if (!clientId || !clientSecret) {
     throw new Error(
-      `${spec.label} OAuth is not configured. Set ${spec.client.idEnv} and ${spec.client.secretEnv} in Convex env.`,
+      `${label} OAuth is not configured. Set ${oauth.client.idEnv} and ${oauth.client.secretEnv} in Convex env.`,
     );
   }
-  return { clientId, clientSecret };
+  return { oauth, clientId, clientSecret };
 }
