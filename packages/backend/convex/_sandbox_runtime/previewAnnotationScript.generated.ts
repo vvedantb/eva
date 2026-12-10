@@ -446,6 +446,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
 
   // packages/backend/preview-annotation-src/commentsDrawer.ts
   var POLL_MS = 3e3;
+  var REOPEN_KEY = "eva-preview-comments-reopen";
   var MAX_WIDTH_PX = 320;
   var MAX_SHARE = 0.62;
   var INSET_PX = 8;
@@ -460,6 +461,8 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
 .seg button[aria-pressed="true"] { background: var(--tab-pill); color: var(--surface-text); }
 .list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
 .group { display: flex; flex-direction: column; gap: 8px; }
+.group h3 button { all: unset; max-width: 100%; overflow: hidden; text-overflow: ellipsis; cursor: pointer; text-underline-offset: 2px; }
+.group h3 button:hover { background: none; color: var(--surface-text); text-decoration: underline; }
 .group h3 { margin: 0; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11px/16px Menlo, ui-monospace, SFMono-Regular, monospace; letter-spacing: 0.01em; color: var(--idle-text); }
 .empty { margin: 0; padding: 24px 12px; text-align: center; font-size: 14px; line-height: 20px; color: var(--idle-text); }
 .item { padding: 10px; border-radius: var(--tip-radius); background: var(--disc); box-shadow: var(--tip-shadow); opacity: 1; animation: enter 200ms ease-out both; }
@@ -505,6 +508,22 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     const pathname = path.split(/[?#]/)[0] ?? "/";
     return pathname.length > 1 ? pathname.replace(/\\/+\$/, "") : pathname;
   }
+  function takeReopenScope() {
+    try {
+      const saved = window.sessionStorage.getItem(REOPEN_KEY);
+      window.sessionStorage.removeItem(REOPEN_KEY);
+      return saved === "page" || saved === "all" ? saved : null;
+    } catch {
+      return null;
+    }
+  }
+  function openPage(path, scope) {
+    try {
+      window.sessionStorage.setItem(REOPEN_KEY, scope);
+    } catch {
+    }
+    window.location.assign(path);
+  }
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -513,6 +532,7 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
   }
   function openCommentsDrawer({
     session,
+    scope: initialScope,
     onClose,
     onCount,
     onSelectElement,
@@ -532,7 +552,7 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     style.textContent = STYLES2;
     let comments = [];
     let loaded = false;
-    let scope = "page";
+    let scope = initialScope;
     let status = "open";
     const drawer = el("div", "drawer");
     const head = el("div", "head");
@@ -679,7 +699,16 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
           list.replaceChildren(
             ...[...groups].map(([path, group]) => {
               const section = el("section", "group");
-              section.append(el("h3", "", path), ...group.map(card));
+              const heading = el("h3", "");
+              if (path === here) {
+                heading.textContent = path;
+              } else {
+                const link = el("button", "", path);
+                link.type = "button";
+                link.addEventListener("click", () => openPage(path, scope));
+                heading.appendChild(link);
+              }
+              section.append(heading, ...group.map(card));
               return section;
             })
           );
@@ -2501,18 +2530,7 @@ svg.mark { width: 44px; height: 44px; }
               toolbar?.update({ commentsActive: false });
               return;
             }
-            if (!evaSession) return;
-            commentsDrawer = openCommentsDrawer({
-              session: evaSession,
-              onClose: () => {
-                commentsDrawer = null;
-                toolbar?.update({ commentsActive: false });
-              },
-              onCount: (commentCount) => toolbar?.update({ commentCount }),
-              onSelectElement: () => changeSelect("drawer"),
-              selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY
-            });
-            toolbar?.update({ commentsActive: true });
+            openDrawer("page");
           },
           freeze: () => setFrozen(!frozen),
           sketch: () => post({ type: "eva-preview-toolbar-action", action: "sketch" }),
@@ -2530,11 +2548,28 @@ svg.mark { width: 44px; height: 44px; }
         }
       );
     }
+    function openDrawer(scope) {
+      if (!evaSession) return;
+      commentsDrawer = openCommentsDrawer({
+        session: evaSession,
+        scope,
+        onClose: () => {
+          commentsDrawer = null;
+          toolbar?.update({ commentsActive: false });
+        },
+        onCount: (commentCount) => toolbar?.update({ commentCount }),
+        onSelectElement: () => changeSelect("drawer"),
+        selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY
+      });
+      toolbar?.update({ commentsActive: true });
+    }
     if (ownsToolbar && !embedded) {
       void loadEvaSession().then(async (session) => {
         if (!session) return;
         evaSession = session;
         toolbar?.update({ commentsEnabled: true });
+        const reopenScope = takeReopenScope();
+        if (reopenScope) openDrawer(reopenScope);
         try {
           const existing = await listComments(session);
           toolbar?.update({

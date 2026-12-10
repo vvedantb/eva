@@ -10,7 +10,12 @@ import {
   type PreviewSelectMode,
 } from "@eva/shared/previewComments";
 import { openSelectionCard, type SelectionCard } from "./commentCard";
-import { openCommentsDrawer, type CommentsDrawer } from "./commentsDrawer";
+import {
+  openCommentsDrawer,
+  takeReopenScope,
+  type CommentsDrawer,
+  type DrawerScope,
+} from "./commentsDrawer";
 import {
   listComments,
   loadEvaSession,
@@ -1901,18 +1906,7 @@ function evaPreviewAnnotationScript(): void {
             toolbar?.update({ commentsActive: false });
             return;
           }
-          if (!evaSession) return;
-          commentsDrawer = openCommentsDrawer({
-            session: evaSession,
-            onClose: () => {
-              commentsDrawer = null;
-              toolbar?.update({ commentsActive: false });
-            },
-            onCount: (commentCount) => toolbar?.update({ commentCount }),
-            onSelectElement: () => changeSelect("drawer"),
-            selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
-          });
-          toolbar?.update({ commentsActive: true });
+          openDrawer("page");
         },
         freeze: () => setFrozen(!frozen),
         sketch: () =>
@@ -1934,11 +1928,29 @@ function evaPreviewAnnotationScript(): void {
     );
   }
 
+  function openDrawer(scope: DrawerScope): void {
+    if (!evaSession) return;
+    commentsDrawer = openCommentsDrawer({
+      session: evaSession,
+      scope,
+      onClose: () => {
+        commentsDrawer = null;
+        toolbar?.update({ commentsActive: false });
+      },
+      onCount: (commentCount) => toolbar?.update({ commentCount }),
+      onSelectElement: () => changeSelect("drawer"),
+      selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
+    });
+    toolbar?.update({ commentsActive: true });
+  }
+
   if (ownsToolbar && !embedded) {
     void loadEvaSession().then(async (session) => {
       if (!session) return;
       evaSession = session;
       toolbar?.update({ commentsEnabled: true });
+      const reopenScope = takeReopenScope();
+      if (reopenScope) openDrawer(reopenScope);
       try {
         const existing = await listComments(session);
         toolbar?.update({

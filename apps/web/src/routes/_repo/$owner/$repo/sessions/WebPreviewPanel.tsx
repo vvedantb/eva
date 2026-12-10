@@ -12,6 +12,7 @@ import { SandboxAsleepState } from "@/lib/components/sandbox/SandboxAsleepState"
 import { IconRefresh, IconWorld } from "@tabler/icons-react";
 import {
   buildUrlWithPath,
+  navigatePreviewIframe,
   normalizePreviewPath,
   type PreviewPortOption,
 } from "@/lib/components/PreviewNavBar";
@@ -256,6 +257,13 @@ export function WebPreviewPanel({
     onPathChange(normalizePreviewPath(next));
   }
 
+  function openPreviewPage(pagePath: string) {
+    if (!iframeElement || !previewInfo) return;
+    const next = normalizePreviewPath(pagePath);
+    onPathChange(next);
+    navigatePreviewIframe(iframeElement, previewInfo.url, next);
+  }
+
   function viewInChat(messageId: Id<"messages">) {
     if (isFullscreen) toggleFullscreen();
     if (linkedMessageId === messageId) {
@@ -449,6 +457,7 @@ export function WebPreviewPanel({
               comments={comments}
               previewPath={previewPath}
               onViewInChat={viewInChat}
+              onOpenPage={openPreviewPage}
               onSelectElement={() => changeSelect("drawer")}
               onClose={() => setCommentsOpen(false)}
             />
