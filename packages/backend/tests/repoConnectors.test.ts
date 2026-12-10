@@ -86,9 +86,42 @@ describe("connector launch entries", () => {
       readOnlyProxy: false,
     });
     expect(
-      connectorMcpEntry("paper", oauth, [{ provider: "paper", enabled: false }]),
+      connectorMcpEntry("paper", oauth, [
+        { provider: "paper", enabled: false },
+      ]),
     ).toBeNull();
+    expect(
+      connectorMcpEntry("axiom", oauth, [{ provider: "axiom", enabled: true }]),
+    ).toMatchObject({
+      url: "https://mcp.axiom.co/mcp",
+      readOnlyProxy: true,
+      readTools: ["queryDataset", "queryMetrics"],
+    });
+    expect(
+      connectorMcpEntry("vercel", oauth, [
+        { provider: "vercel", enabled: true, scope: "evalucom/web" },
+      ]),
+    ).toMatchObject({
+      url: "https://mcp.vercel.com/evalucom/web",
+      readOnlyProxy: true,
+    });
+    const supabase = {
+      provider: "supabase",
+      enabled: true,
+      scope: "abcdefghijklmnopqrst",
+    } as const;
+    expect(connectorMcpEntry("supabase", oauth, [supabase])).toMatchObject({
+      url: "https://mcp.supabase.com/mcp?project_ref=abcdefghijklmnopqrst&read_only=true",
+      readOnlyProxy: false,
+    });
+    expect(
+      connectorMcpEntry("supabase", oauth, [{ ...supabase, allowWrites: true }])
+        ?.url,
+    ).toBe("https://mcp.supabase.com/mcp?project_ref=abcdefghijklmnopqrst");
     const envKey = { token: "key", source: "env" } as const;
+    expect(connectorMcpEntry("supabase", envKey, [supabase])?.url).toContain(
+      "read_only=true",
+    );
     expect(connectorMcpEntry("linear", envKey, [])).not.toBeNull();
     expect(connectorMcpEntry("figma", envKey, [])).toBeNull();
   });
@@ -192,10 +225,13 @@ describe("sandbox launch env", () => {
         return { alice, repoId };
       });
 
-      const env = await t.action(internal._connectors.resolve.resolveLaunchEnv, {
-        userId: alice,
-        repoId,
-      });
+      const env = await t.action(
+        internal._connectors.resolve.resolveLaunchEnv,
+        {
+          userId: alice,
+          repoId,
+        },
+      );
       expect(JSON.parse(env.EVA_CONNECTOR_MCP ?? "[]")).toEqual([
         {
           name: "sentry",
@@ -203,6 +239,7 @@ describe("sandbox launch env", () => {
           url: "https://mcp.sentry.dev/mcp/evalucom/web",
           auth: "bob-sentry",
           readOnlyProxy: true,
+          readTools: [],
         },
       ]);
     },

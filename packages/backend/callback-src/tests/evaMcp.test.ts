@@ -64,11 +64,12 @@ test("consumeEvaMcpEnvironment builds connector servers and hands the list to wo
       readOnlyProxy: false,
     },
     {
-      name: "sentry",
-      label: "Sentry",
-      url: "https://mcp.sentry.dev/mcp/acme/web",
-      auth: "sen",
+      name: "axiom",
+      label: "Axiom",
+      url: "https://mcp.axiom.co/mcp",
+      auth: "axi",
       readOnlyProxy: true,
+      readTools: ["queryDataset", "queryMetrics"],
     },
     { name: "broken", url: "https://example.com" },
   ]);
@@ -82,12 +83,13 @@ test("consumeEvaMcpEnvironment builds connector servers and hands the list to wo
     url: "https://mcp.linear.app/mcp",
     headers: { Authorization: "Bearer lin" },
   });
-  expect(servers.sentry).toMatchObject({
+  expect(servers.axiom).toMatchObject({
     type: "stdio",
     env: {
-      EVA_PROXY_MCP_NAME: "Sentry",
-      EVA_PROXY_MCP_URL: "https://mcp.sentry.dev/mcp/acme/web",
-      EVA_PROXY_MCP_AUTH: "sen",
+      EVA_PROXY_MCP_NAME: "Axiom",
+      EVA_PROXY_MCP_URL: "https://mcp.axiom.co/mcp",
+      EVA_PROXY_MCP_AUTH: "axi",
+      EVA_PROXY_MCP_READ_TOOLS: "queryDataset,queryMetrics",
     },
   });
   expect(servers.broken).toBeUndefined();
@@ -95,8 +97,8 @@ test("consumeEvaMcpEnvironment builds connector servers and hands the list to wo
   expect(workerHandoffEnv.EVA_CONNECTOR_MCP).toBe(connectors);
 });
 
-test("ReadOnlyToolGate hides and blocks tools the server does not mark read-only", () => {
-  const gate = new ReadOnlyToolGate();
+test("ReadOnlyToolGate hides and blocks tools that are not marked or listed as reads", () => {
+  const gate = new ReadOnlyToolGate(["queryDataset"]);
   const page = gate.filterToolsList({
     jsonrpc: "2.0",
     id: 1,
@@ -105,16 +107,21 @@ test("ReadOnlyToolGate hides and blocks tools the server does not mark read-only
         { name: "get_file", annotations: { readOnlyHint: true } },
         { name: "create_file", annotations: { readOnlyHint: false } },
         { name: "rename_file" },
+        { name: "queryDataset", annotations: { readOnlyHint: false } },
       ],
     },
   });
   expect(page.result).toEqual({
-    tools: [{ name: "get_file", annotations: { readOnlyHint: true } }],
+    tools: [
+      { name: "get_file", annotations: { readOnlyHint: true } },
+      { name: "queryDataset", annotations: { readOnlyHint: false } },
+    ],
   });
   expect(gate.known).toBe(true);
   expect(gate.allows("get_file")).toBe(true);
   expect(gate.allows("create_file")).toBe(false);
   expect(gate.allows("rename_file")).toBe(false);
+  expect(gate.allows("queryDataset")).toBe(true);
 });
 
 test("parseRepoMcpConfig substitutes env vars into http and stdio servers", () => {

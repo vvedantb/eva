@@ -39,19 +39,32 @@ export function parseUpstreamBody(
   });
 }
 
-function isReadOnlyTool(tool: JsonValue): tool is JsonObject {
-  if (!isJsonObject(tool)) return false;
+function hasReadOnlyHint(tool: JsonObject): boolean {
   const annotations = tool.annotations;
   return isJsonObject(annotations) && annotations.readOnlyHint === true;
 }
 
 /**
- * Tools pass only when the server marks them `readOnlyHint`. Names are
- * learnt from `tools/list` pages; the gate knows them all after the last page.
+ * Tools pass when the server marks them `readOnlyHint`, or when Eva lists
+ * them as reads the server does not mark. Names are learnt from `tools/list`
+ * pages; the gate knows them all after the last page.
  */
 export class ReadOnlyToolGate {
   private readonly readOnly = new Set<string>();
+  private readonly readTools: ReadonlySet<string>;
   private complete = false;
+
+  constructor(readTools: Iterable<string> = []) {
+    this.readTools = new Set(readTools);
+  }
+
+  private isReadOnly(tool: JsonValue): tool is JsonObject {
+    if (!isJsonObject(tool)) return false;
+    if (typeof tool.name === "string" && this.readTools.has(tool.name)) {
+      return true;
+    }
+    return hasReadOnlyHint(tool);
+  }
 
   get known(): boolean {
     return this.complete;
@@ -64,7 +77,7 @@ export class ReadOnlyToolGate {
   filterToolsList(message: JsonObject): JsonObject {
     const result = message.result;
     if (!isJsonObject(result) || !Array.isArray(result.tools)) return message;
-    const kept = result.tools.filter(isReadOnlyTool);
+    const kept = result.tools.filter((tool) => this.isReadOnly(tool));
     for (const tool of kept) {
       if (typeof tool.name === "string") this.readOnly.add(tool.name);
     }
