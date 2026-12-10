@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@vvedantb/ui";
 import { api } from "@eva/backend";
@@ -21,6 +21,7 @@ import { AgentMedia } from "@/lib/components/AgentMedia";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { ChatBodyMessage } from "./chatBodyUtils";
+import { useTaskTabLinkClick } from "./ChatTaskLinkContext";
 import { CoordinatorMessageLine } from "./CoordinatorMessageLine";
 import { SentMessageLine } from "./SystemMessageLine";
 
@@ -98,12 +99,13 @@ function MessagedLine({
                       {task ? coordinatorExchangeTaskLabel(task) : null}
                     </span>
                     {task?.path ? (
-                      <DynamicLink
-                        to={toInternalRepoHref(task.path)}
+                      <TaskLink
+                        taskId={task._id}
+                        path={task.path}
                         className="shrink-0 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                       >
                         {OPEN_TASK_LABEL}
-                      </DynamicLink>
+                      </TaskLink>
                     ) : null}
                   </div>
                   <p className="line-clamp-4 whitespace-pre-wrap break-words text-xs text-muted-foreground">
@@ -199,15 +201,43 @@ export function ForwardedTaskMedia({
     return (
       <div key={row.messageId} className="flex w-full flex-col gap-2 px-1">
         {task?.path ? (
-          <DynamicLink
-            to={toInternalRepoHref(task.path)}
+          <TaskLink
+            taskId={task._id}
+            path={task.path}
             className="w-fit max-w-full truncate text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
             {coordinatorExchangeTaskLabel(task)}
-          </DynamicLink>
+          </TaskLink>
         ) : null}
         <AgentMedia entries={row.media} />
       </div>
     );
   });
+}
+
+/**
+ * A link to a task's page; in its project's chat it opens the task's chat tab
+ * (`useTaskTabLinkClick`).
+ */
+function TaskLink({
+  taskId,
+  path,
+  className,
+  children,
+}: {
+  taskId: string;
+  path: string;
+  className: string;
+  children: ReactNode;
+}) {
+  const openTaskTab = useTaskTabLinkClick(taskId);
+  return (
+    <DynamicLink
+      to={toInternalRepoHref(path)}
+      onClick={openTaskTab}
+      className={className}
+    >
+      {children}
+    </DynamicLink>
+  );
 }

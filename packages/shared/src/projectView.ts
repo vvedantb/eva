@@ -43,6 +43,18 @@ export const PROJECT_DOCUMENTS_TAB = "documents";
 export const PROJECT_DOCUMENT_PARAM = "doc";
 
 /**
+ * The numId of the project task a chat link to `taskId` opens: one of `tasks`
+ * (the project's tasks, archived ones too) that the reader can open.
+ * Undefined for a task of another project, so its link keeps its own page.
+ */
+export function projectLinkedTaskNumId(
+  tasks: ReadonlyArray<{ _id: string; numId?: number; locked?: boolean }>,
+  taskId: string,
+): number | undefined {
+  return tasks.find((row) => row._id === taskId && row.locked !== true)?.numId;
+}
+
+/**
  * The project panel's Routines tab (`?tab=` on the phone, the sandbox path on
  * the web): the project's scheduled tasks (Cancel), then its recurring
  * routines (on/off switch, Delete in the ⋯ menu).
