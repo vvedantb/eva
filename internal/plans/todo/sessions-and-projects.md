@@ -47,7 +47,7 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 - **Board:** the team view for one app.
   - An app filter at the top, saved with the switch; "All apps" is an option.
   - Two layouts, **Columns** (kanban) and **Rows** (today's Quick Tasks list: rows grouped by status, sort, filters, bulk select). Reuse the List/Board layout code from #1734 (`PROJECT_TASK_LAYOUTS`, the board columns in `ProjectTaskListPanel`).
-  - Filters as today: creator, reviewer, status, labels, time; plus "Waiting for me".
+  - Filters as today: creator, reviewer, status, labels, time; plus "Needs me".
   - Keep the query and caching work from #1736 and #1738 so the Board loads as fast as Quick Tasks does now.
 - **Phone:** the Sessions tab gets the same List | Board switch. Board shows one status at a time (swipe between them) or Rows.
 
@@ -64,21 +64,22 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 - Solo developer work stays private: Private → PR merged → Done.
 - **Admins** can open a private session read-only, through search or a link. Nothing is posted in the chat, and no access log is kept.
 
-#### "Waiting for you"
-- Not a status and not a column. It is how a session shows to the one person it waits on: their Inbox "Waiting on you" group, a "Waiting for you" badge on the card (only to them), and the "Waiting for me" filter.
-- **A mention** puts the session in the mentioned person's "Waiting for you" until they reply in it. It does not change the status.
-- **A review request** (a mention Jev reads as one) sets In review and puts it in the reviewer's "Waiting for you".
+#### "#### "Needs you" (one signal, decided 10 December 2026)
+- Not a status and not a column. It means "you need to act here", shown only to that person: their Inbox "Needs you" group, a "Needs you" badge on the card, the sidebar's "Needs you" group and the "Needs me" filter. It replaces the separate "Waiting for you" signal: Eva waiting for an answer and a teammate waiting on you are the same thing.
+- **Eva asks a question** (`isAwaitingAnswer`): the session needs the person who started the turn until they answer.
+- **A mention** puts the session in the mentioned person's "Needs you" until they reply in it. It does not change the status.
+- **A review request** (a mention Jev reads as one) sets In review and puts it in the reviewer's "Needs you".
 - **Reminder:** a review waiting 3 days comes back to the top of the reviewer's Inbox as unread, with a push and email per their settings; then every 3 days.
 
-#### Review
+eview
 - **Mention-first, no review buttons** (decided 7 December 2026; A7's Approve / Request changes / Reassign buttons were dropped).
 - **One reviewer.** A session cannot be In review without a named reviewer.
 - **Jev reads intent from messages** with an @mention, or in sessions already in review:
-  - "@Priya can you review this?" → In review, Priya is the reviewer and it is in her "Waiting for you".
+  - "@Priya can you review this?" → In review, Priya is the reviewer and it is in her "Needs you".
   - "@Priya does the rating look right?" → a question: mention only, no status change.
   - "Never mind, I'll fix it first" → review cancelled, back to In progress.
   - "@Sam can you take this review?" (by the reviewer) → Sam is the reviewer.
-  - The reviewer asks for changes in chat ("@Ana the CTA is too small") → back to In progress, in the author's "Waiting for you".
+  - The reviewer asks for changes in chat ("@Ana the CTA is too small") → back to In progress, in the author's "Needs you".
   - What Jev did shows under the message with one-tap **Undo** ("Sent to Priya for review · Undo"). No line is added to the chat.
 - **Done** when the PR merges. A session with no PR is moved to Done by hand.
 - **By hand:** status and reviewer stay editable in the Properties panel.
@@ -137,7 +138,7 @@ Since #1557–#1561 a quick task's run is a turn in its session's chat, and sinc
 | 2 | Data and migration | A task record for every session; numbering (sessions keep theirs, quick tasks renumbered after them, `/quick-tasks/N` redirects); statuses To do, In progress, In review, Done, Cancelled; private and shared; the migration above. Mark v3 "Adopt a session into a project" as replaced. |
 | 3 | Sessions rail List and Board (web and phone) | List (today's sidebar, minus sessions in a project); Board for one app with Columns and Rows, plus your own private sessions; switch choices in local storage. Reuse #1734 layouts and #1736/#1738 speed work. Remove the Quick Tasks page. |
 | 4 | Session header and "+ New" | Status and reviewer in the header; the Properties panel stays as today; one composer in page and form shapes. |
-| 5 | Review flow | Mention-first review read by Jev (request, cancel, reassign, changes); "Waiting for you" (Inbox, badge, filter); 3-day reminder; Done on merge. |
+| 5 | Review flow | Mention-first review read by Jev (request, cancel, reassign, changes); "Needs you" (Inbox, badge, filter); 3-day reminder; Done on merge. |
 | 6 | Jev intent (if phase 1 says go) | Mentions, review requests, cancels and reassigns understood from plain messages, with Undo. |
 | 7 | Admin read access | Admins open private sessions read-only; nothing posted, no log. |
 | 8 | Group and "Add to project" | Grouping sessions creates a project; agents create one for sessions they start in other repos; grouped sessions move under their project; existing session groups become projects. |
@@ -154,7 +155,7 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | A2 | Sessions rail List \| Board switch. Board shows the app's existing quick tasks (Columns and Rows, reusing the Quick Tasks list and kanban and #1734 layouts); switch choices in local storage. The Quick Tasks page stays for now | Reads today's quick task data | 3 |
 | A3 | One "+ New" composer (page and form shapes) with chips for status, reviewer, priority, labels, schedule. From the Board it makes a quick task; from the rail, a session | Writes today's records | 4 |
 | A4 | Dropped on 7 December 2026: keep the Task \| Sandbox tab switch and the Properties panel (#1749 not merged) | None | 4 |
-| A5 | Mention = "Waiting for you" until the person replies (Inbox rule) | Worked out from messages | 5 |
+| A5 | Mention = "Needs you" until the person replies (Inbox rule) | Worked out from messages | 5 |
 | A6 | 3-day reminders for waiting reviews and mentions | A scheduled job | 5 |
 | A7 | Dropped on 7 December 2026: no review buttons; review is mention-first through Jev (B6). #1755 not merged | None | 5 |
 | A8 | Sandbox cleanup on Done or Cancelled: the sandbox stops at once and is deleted after the 48-hour grace period; the status and Board place stay | Uses today's sandbox stop and grace-delete; changes no stored status | 5 |
