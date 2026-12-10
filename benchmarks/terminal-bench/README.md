@@ -31,9 +31,10 @@ uv run python report.py                   # markdown table from ./jobs
 | `eva-no-skills` | Eva without the always-installed system skill stub (`eva-setup`). |
 | `eva-sdk-only` | Eva's SDK options and hook only, with all four layers off. |
 | `eva-verify` | `eva` plus the candidate "verify before finishing" prompt (`VERIFY_BEFORE_FINISH_INSTRUCTION`). Not in production. |
+| `eva-plan` | `eva` plus the candidate "plan multi-step tasks first" prompt (`PLAN_STEP_INSTRUCTION`). Not in production. |
 
 Placeholder repo, branch and port values are in `packages/backend/callback-src/bench/placeholders.ts`.
 
 ## Cost
 
-The subset is 8 arms x 20 tasks x 3 trials = 480 agent runs. The full set is 8 x 89 x 5 = 3,560 runs. Every run spends model tokens. A subscription token can hit its usage limits. Start with `--arms vanilla,eva`.
+The subset is 9 arms x 20 tasks x 3 trials = 540 agent runs. The full set is 9 x 89 x 5 = 4,005 runs. Every run spends model tokens. A subscription token can hit its usage limits. Start with `--arms vanilla,eva`.

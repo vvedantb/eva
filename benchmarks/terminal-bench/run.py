@@ -29,6 +29,7 @@ ARMS: dict[str, tuple[str, str | None]] = {
     "eva-no-skills": (EVA_AGENT, without("skills")),
     "eva-sdk-only": (EVA_AGENT, ""),
     "eva-verify": (EVA_AGENT, f"{ALL_LAYERS},verify"),
+    "eva-plan": (EVA_AGENT, f"{ALL_LAYERS},plan"),
 }
 
 

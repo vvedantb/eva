@@ -176,6 +176,12 @@ The user catches up by skimming this chat's Log. Before you finish a turn, call 
 Title: a headline of ${CHAT_LOG_AGENT_TITLE_MAX} characters or fewer that keeps the key fact or number, no markdown. Body: at most 3 short bullets, no narration.
 Skip routine turns, housekeeping (branch syncs, merges with main, sandbox or dev-server state, test runs) and anything already logged. Eva logs answered questions itself. When an entry changes, log the new one with the old id as "supersedes" (\`read_chat_log\` lists entries and what was agreed earlier).`;
 
+/** Asks the agent to write a short checklist before it edits on a multi-step coding task. */
+export const PLAN_STEP_INSTRUCTION = `
+
+## Multi-step tasks
+When a task needs several steps or touches more than one file, write a short checklist with your todo tool before you edit: the steps, the files, and how you will check the result. Keep it to a few lines, update it as you go, and finish every item.`;
+
 /** Asks the agent to check every requirement against the real result before it ends a coding turn. */
 export const VERIFY_BEFORE_FINISH_INSTRUCTION = `
 

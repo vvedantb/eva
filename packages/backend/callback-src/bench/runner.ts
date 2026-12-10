@@ -20,10 +20,13 @@ import {
   listSystemSkills,
 } from "../../convex/_systemSkills/registry";
 import { buildCustomInstructionsBlock } from "../../convex/prompts";
-import { VERIFY_BEFORE_FINISH_INSTRUCTION } from "../../convex/prompts/shared";
+import {
+  PLAN_STEP_INSTRUCTION,
+  VERIFY_BEFORE_FINISH_INSTRUCTION,
+} from "../../convex/prompts/shared";
 import { BENCH_FACTS } from "./placeholders";
 
-const LAYERS = ["system", "wrapper", "mcp", "skills", "verify"] as const;
+const LAYERS = ["system", "wrapper", "mcp", "skills", "verify", "plan"] as const;
 type Layer = (typeof LAYERS)[number];
 
 const MCP_STUB_FILE = "eva-mcp-stub.mjs";
@@ -107,9 +110,11 @@ async function main(): Promise<boolean> {
   const systemPrompt = layers.has("system")
     ? (chatSystemPrompt(env.AI_MODEL) ?? "")
     : "";
-  process.env.SYSTEM_PROMPT = layers.has("verify")
-    ? (systemPrompt + VERIFY_BEFORE_FINISH_INSTRUCTION).trim()
-    : systemPrompt;
+  const candidates = [
+    layers.has("plan") ? PLAN_STEP_INSTRUCTION : "",
+    layers.has("verify") ? VERIFY_BEFORE_FINISH_INSTRUCTION : "",
+  ].join("");
+  process.env.SYSTEM_PROMPT = (systemPrompt + candidates).trim();
 
   const { WORK_DIR } = await import("../config.js");
   linkCheckout(WORK_DIR, taskDir);
