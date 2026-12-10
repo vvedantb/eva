@@ -31,6 +31,7 @@ export const create = internalMutation({
     reason: envVarRequestFields.reason,
     scope: envVarRequestFields.scope,
     repoId: envVarRequestFields.repoId,
+    otherRepo: envVarRequestFields.otherRepo,
     teamId: envVarRequestFields.teamId,
     sandboxId: envVarRequestFields.sandboxId,
   },

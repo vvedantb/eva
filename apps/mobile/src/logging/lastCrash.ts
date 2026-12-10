@@ -59,16 +59,16 @@ async function nativeExitCrash(): Promise<LastCrash | null> {
   };
 }
 
-/** Reads the saved crash once at start (`app/_layout.tsx`): a JS fatal first, else Android's record. */
+/**
+ * Reads the saved crash once at start (`app/_layout.tsx`): a JS fatal first, else Android's record.
+ * Android's record is always read, so it is marked seen: a JS fatal also leaves one, and it must not show again on the next launch.
+ */
 export async function loadLastCrash(): Promise<void> {
   try {
+    const native = await nativeExitCrash().catch(() => null);
     const text = await SecureStore.getItemAsync(KEY);
     const parsed = text ? crashSchema.safeParse(JSON.parse(text)) : null;
-    if (parsed?.success) {
-      publish(parsed.data);
-      return;
-    }
-    publish(await nativeExitCrash());
+    publish(parsed?.success ? parsed.data : native);
   } catch {
   }
 }

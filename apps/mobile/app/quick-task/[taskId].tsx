@@ -55,7 +55,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ComposerMentionChips } from "@/chat/MentionChip";
 import { MentionMenu } from "@/chat/MentionMenu";
-import { TypingIndicator } from "@/chat/TypingIndicator";
+import { TypingBubble } from "@/chat/TypingIndicator";
 import { useDraftSync, type DraftTarget } from "@/chat/useDraftSync";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
@@ -228,7 +228,7 @@ function TaskOverview({
         onBack={onLeave}
         headerRight={<HeaderMoreButton label="Task actions" onPress={() => actions.openSheet(task)} />}
       />
-      {archived ? <ArchivedBar onUnarchive={() => actions.unarchive(task._id)} /> : null}
+      {archived ? <ArchivedBar kind="task" /> : null}
       <KeyboardAwareScrollView
         ref={scroll}
         bottomOffset={16}
@@ -579,7 +579,7 @@ function CommentComposer({
   };
   return (
     <View>
-      <TypingIndicator users={typing.typingUsers} />
+      <TypingBubble typers={typing.typingUsers} />
       <PromptInput
         value={composer.text}
         onChangeText={composer.setText}

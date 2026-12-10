@@ -28,8 +28,7 @@ const standupProseClass =
   "text-sm " +
   "[&_h1]:text-xs [&_h2]:text-xs [&_h3]:text-xs [&_h4]:text-xs " +
   "[&_h1]:font-medium [&_h2]:font-medium [&_h3]:font-medium [&_h4]:font-medium " +
-  "[&_h1]:uppercase [&_h2]:uppercase [&_h3]:uppercase [&_h4]:uppercase " +
-  "[&_h1]:tracking-wide [&_h2]:tracking-wide [&_h3]:tracking-wide [&_h4]:tracking-wide " +
+  "[&_h1]:uppercase [&_h2]:uppercase [&_h3]:uppercase [&_h4]:uppercase [&_h1]:tracking-wide [&_h2]:tracking-wide [&_h3]:tracking-wide [&_h4]:tracking-wide " +
   "[&_h1]:text-muted-foreground [&_h2]:text-muted-foreground [&_h3]:text-muted-foreground [&_h4]:text-muted-foreground " +
   "[&_h1]:mt-4 [&_h2]:mt-4 [&_h3]:mt-4 [&_h4]:mt-4 " +
   "[&_h1]:mb-1.5 [&_h2]:mb-1.5 [&_h3]:mb-1.5 [&_h4]:mb-1.5 " +
@@ -79,7 +78,7 @@ export function TodayClient() {
   return (
     <PageWrapper
       title="Today"
-      comfortable
+      layout="wide"
       headerRight={
         <AppFilter
           value={appFilter.value}
@@ -157,7 +156,7 @@ export function TodayClient() {
                 />
                 <article className="rounded-surface bg-card">
                   <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-                    <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+                    <h2 className="flex min-w-0 items-center gap-2 text-sm font-medium">
                       {showAppOnEntries && entryRepo ? (
                         <>
                           <AppLogo repo={entryRepo} size={16} />

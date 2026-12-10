@@ -2,12 +2,13 @@ import { useState, type FormEvent } from "react";
 import { useAction, useMutation } from "convex/react";
 import { m } from "motion/react";
 import { api, type Doc } from "@eva/backend";
+import { envVarRequestDestination } from "@eva/shared/envVars";
 import { Button, Input, tokenTransition, Surface } from "@vvedantb/ui";
 import { IconCheck, IconMinus, IconShieldCheck } from "@tabler/icons-react";
 
 type EnvVarRequest = Pick<
   Doc<"envVarRequests">,
-  "_id" | "key" | "reason" | "scope" | "status"
+  "_id" | "key" | "reason" | "scope" | "status" | "otherRepo"
 >;
 
 /**
@@ -30,7 +31,7 @@ export function EnvVarRequestCard({
         <Icon size={14} className="shrink-0" aria-hidden />
         <span className="truncate">
           <span className="font-mono">{request.key}</span> ·{" "}
-          {saved ? `saved to ${request.scope} env vars` : "declined"}
+          {saved ? `saved to ${envVarRequestDestination(request)}` : "declined"}
         </span>
       </div>
     );
@@ -141,7 +142,7 @@ function PendingEnvVarRequestForm({
               className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
             >
               <IconShieldCheck size={14} className="shrink-0" aria-hidden />
-              Saved encrypted to {request.scope} env vars, never to this chat.
+              Saved encrypted to {envVarRequestDestination(request)}, never to this chat.
             </p>
             <Button
               type="button"

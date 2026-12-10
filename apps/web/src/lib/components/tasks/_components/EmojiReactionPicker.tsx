@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { QUICK_REACTIONS } from "@eva/shared/taskDetail";
+import { useCommentEmoji } from "@eva/shared/commentEmoji";
 import { useAction } from "convex/react";
-import { EmojiPicker } from "frimousse";
 import { api } from "@eva/backend";
 import {
   cn,
@@ -12,9 +12,14 @@ import {
   PopoverContent,
   PopoverTrigger,
   useIdleCallback,
-  fieldFocusClass,
 } from "@vvedantb/ui";
 import { IconMoodSmile } from "@tabler/icons-react";
+import { lazyWithPreload } from "@/lib/lazyWithPreload";
+
+const EmojiPickerPanel = lazyWithPreload(() =>
+  import("./EmojiPickerPanel").then((m) => m.EmojiPickerPanel),
+);
+const preloadEmojiPicker = () => void EmojiPickerPanel.preload();
 
 const SUGGEST_IDLE_MS = 400;
 const SUGGEST_MIN_CHARS = 2;
@@ -45,36 +50,6 @@ function useEmojiSuggestions(): {
   return { search, setSearch, suggestions };
 }
 
-function useCommentEmoji(text: string): {
-  emoji: string[] | null;
-  request: () => void;
-} {
-  const forComment = useAction(api.emojiSuggestions.forComment);
-  const [answered, setAnswered] = useState<{
-    text: string;
-    emoji: string[];
-  } | null>(null);
-  const [pendingFor, setPendingFor] = useState<string | null>(null);
-
-  const request = () => {
-    if (answered?.text === text || pendingFor === text) return;
-    setPendingFor(text);
-    void forComment({ text })
-      .then((picks) => setAnswered({ text, emoji: picks }))
-      .catch(() => setAnswered({ text, emoji: [] }))
-      .finally(() => setPendingFor(null));
-  };
-
-  if (answered?.text !== text) {
-    return { emoji: pendingFor === text ? null : QUICK_REACTIONS, request };
-  }
-  const padded = [...answered.emoji];
-  for (const emoji of QUICK_REACTIONS) {
-    if (padded.length >= QUICK_REACTIONS.length) break;
-    if (!padded.includes(emoji)) padded.push(emoji);
-  }
-  return { emoji: padded, request };
-}
 
 function EmojiRow({
   emoji,
@@ -162,6 +137,8 @@ export function EmojiReactionPicker({
         type="button"
         aria-label="Add reaction"
         className={triggerClassName}
+        onPointerEnter={preloadEmojiPicker}
+        onFocus={preloadEmojiPicker}
       >
         <IconMoodSmile className="size-3.5" />
       </button>
@@ -212,53 +189,19 @@ export function EmojiReactionPicker({
           onChoose={choose}
           className="border-b border-border"
         />
-        <EmojiPicker.Root
-          onEmojiSelect={({ emoji }) => choose(emoji)}
-          className="isolate flex h-75 w-72 flex-col bg-popover/95 text-popover-foreground backdrop-blur-md"
-        >
-          <EmojiPicker.Search
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            className={cn(
-              "z-10 mx-2 mt-2 appearance-none rounded-field border border-border bg-field-background px-2.5 py-2 text-sm",
-              fieldFocusClass,
-            )}
-          />
-          <EmojiPicker.Viewport className="relative flex-1 outline-hidden">
-            <EmojiPicker.Loading className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
+        <Suspense
+          fallback={
+            <div className="flex h-75 w-72 items-center justify-center text-sm text-muted-foreground">
               Loading…
-            </EmojiPicker.Loading>
-            <EmojiPicker.Empty className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-              No emoji found.
-            </EmojiPicker.Empty>
-            <EmojiPicker.List
-              className="select-none pb-1.5"
-              components={{
-                CategoryHeader: ({ category, ...props }) => (
-                  <div
-                    className="bg-popover px-3 pb-1.5 pt-3 text-xs font-medium text-muted-foreground"
-                    {...props}
-                  >
-                    {category.label}
-                  </div>
-                ),
-                Row: ({ children, ...props }) => (
-                  <div className="scroll-my-1.5 px-1.5" {...props}>
-                    {children}
-                  </div>
-                ),
-                Emoji: ({ emoji, ...props }) => (
-                  <button
-                    className="flex size-8 items-center justify-center rounded-md text-lg transition-colors data-active:bg-surface-secondary"
-                    {...props}
-                  >
-                    {emoji.emoji}
-                  </button>
-                ),
-              }}
-            />
-          </EmojiPicker.Viewport>
-        </EmojiPicker.Root>
+            </div>
+          }
+        >
+          <EmojiPickerPanel
+            search={search}
+            onSearchChange={setSearch}
+            onChoose={choose}
+          />
+        </Suspense>
       </PopoverContent>
     </Popover>
   );

@@ -146,7 +146,10 @@ export const MANAGER_AVE_INSTRUCTION = `
 ## Manager Ave
 Manager Ave is the user's orchestrator in Eva. It starts sessions and quick tasks in any repo the user can reach, watches them, passes results between them and reports back. The user opens it with the Manager Ave button in Eva.
 - A message in this chat can come from Manager Ave instead of the user. Treat it the same way. Ave reads your reply and relays it.
-- When the user wants work in several repos at once, or wants to keep track of several agents, tell them that Manager Ave can run it. For one follow-up of your own, still use \`propose_session\`.`;
+- When the user wants work in several repos at once, or wants to keep track of several agents, tell them that Manager Ave can run it.`;
+
+export const PROPOSE_SESSION_FOLLOW_UP_RULE =
+  "For one follow-up of your own, use `propose_session`.";
 
 /**
  * Chat markdown shows a hover card for a GitHub PR or issue link and for an Eva

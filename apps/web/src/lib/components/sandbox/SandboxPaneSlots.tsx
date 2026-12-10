@@ -1,3 +1,5 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import { Suspense } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api, type Doc, type Id, type SandboxOwner } from "@eva/backend";
@@ -9,11 +11,10 @@ import { SandboxPresenceBeacon } from "./SandboxPresenceBeacon";
 import { SandboxAutoWake } from "./SandboxAutoWake";
 import type { PreviewPortOption } from "@/lib/components/PreviewNavBar";
 import { CustomTabPanel } from "./CustomTabPanel";
-import { TerminalPanel } from "@/routes/_repo/$owner/$repo/sessions/TerminalPanel";
 import { WebPreviewPanel } from "@/routes/_repo/$owner/$repo/sessions/WebPreviewPanel";
 import { EditorPanel } from "@/routes/_repo/$owner/$repo/sessions/EditorPanel";
 import { DesktopPanel } from "@/routes/_repo/$owner/$repo/sessions/DesktopPanel";
-import { PrPanel } from "./PrPanel";
+import { LazyPrPanel, LazyTerminalPanel } from "./lazySandboxPanes";
 import { SandboxPaneBoundary } from "./SandboxPaneBoundary";
 import { PreviewPaneTabs } from "@/routes/_repo/$owner/$repo/sessions/_components/PreviewPaneTabs";
 import { ConsoleDock } from "./ConsoleDock";
@@ -25,8 +26,7 @@ import type { PreviewMiniPlayerSource } from "./previewMiniPlayerStore";
 import type { PreviewAnnotationTarget } from "./annotationSend";
 import {
   useIsHiddenSandboxTab,
-  useSimpleView,
-} from "@/lib/hooks/useSimpleView";
+} from "@/lib/hooks/simpleViewHidden";
 import { useUserEngaged } from "@/lib/hooks/useUserEngaged";
 
 interface SandboxPaneSlotsProps {
@@ -114,7 +114,7 @@ export function SandboxPaneSlots({
   onScreen = true,
   autoWakeEligible,
 }: SandboxPaneSlotsProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const wake = { onStartSandbox, isSandboxStarting };
   const isHiddenTab = useIsHiddenSandboxTab();
   const resolvedTab = isHiddenTab(activeTab) ? "preview" : activeTab;
@@ -263,7 +263,7 @@ export function SandboxPaneSlots({
         }
       >
         <SandboxPaneBoundary label="Preview">
-          {simpleView ? (
+          {simpleSandboxTabs ? (
             previewRegion
           ) : (
             <ConsoleDock
@@ -272,23 +272,25 @@ export function SandboxPaneSlots({
               renderConsole={(visible) =>
                 consolePane ? (
                   <div className="flex h-full min-h-0 flex-col overflow-hidden">
-                    <TerminalPanel
-                      owner={owner}
-                      sandboxId={sandboxId}
-                      isActive={isActive}
-                      ptyInstanceId={consolePane.id}
-                      isForeground={resolvedTab === "preview" && visible}
-                      runDevCommandOnConnect={runConsoleDevCommandOnConnect}
-                      devCommand={devCommand}
-                      stickyHistoryTail={
-                        viewState === undefined
-                          ? undefined
-                          : (viewState?.terminalHistoryTail ?? "")
-                      }
-                      onStickyHistoryTailChange={(tail) => {
-                        void setTerminalHistoryTail({ owner, tail });
-                      }}
-                    />
+                    <Suspense fallback={null}>
+                      <LazyTerminalPanel
+                        owner={owner}
+                        sandboxId={sandboxId}
+                        isActive={isActive}
+                        ptyInstanceId={consolePane.id}
+                        isForeground={resolvedTab === "preview" && visible}
+                        runDevCommandOnConnect={runConsoleDevCommandOnConnect}
+                        devCommand={devCommand}
+                        stickyHistoryTail={
+                          viewState === undefined
+                            ? undefined
+                            : (viewState?.terminalHistoryTail ?? "")
+                        }
+                        onStickyHistoryTailChange={(tail) => {
+                          void setTerminalHistoryTail({ owner, tail });
+                        }}
+                      />
+                    </Suspense>
                   </div>
                 ) : null
               }
@@ -335,7 +337,7 @@ export function SandboxPaneSlots({
       </KeepAlivePane>
       <KeepAlivePane active={resolvedTab === "review"} className="h-full">
         <SandboxPaneBoundary label="Review">
-          <PrPanel
+          <LazyPrPanel
             owner={owner}
             prUrl={prUrl}
             repoId={repoId}
@@ -343,7 +345,7 @@ export function SandboxPaneSlots({
           />
         </SandboxPaneBoundary>
       </KeepAlivePane>
-      {simpleView
+      {simpleSandboxTabs
         ? null
         : customTabs?.map((tab) => {
             const slug = slugifyAppTabName(tab.name);

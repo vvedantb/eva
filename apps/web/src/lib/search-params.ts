@@ -12,7 +12,9 @@ import {
   TASK_STATUSES,
 } from "@eva/shared";
 import { SANDBOX_TABS, type SandboxTab } from "@eva/shared/appTabSlug";
-import { PROJECT_STAGES } from "@eva/shared/projectView";
+import {
+  PROJECT_STAGES,
+} from "@eva/shared/projectView";
 import {
   parseAsBoolean,
   parseAsString,

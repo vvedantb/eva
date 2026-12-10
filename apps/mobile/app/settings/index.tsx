@@ -1,3 +1,4 @@
+import { clearLastResults } from "@eva/shared/pagedColumns";
 import { api } from "@eva/backend";
 import { useAuth, useUser } from "@clerk/expo";
 import { Button } from "@vvedantb/native-ui/button";
@@ -9,7 +10,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { clearAppBadge, getPushToken } from "@/push/push";
-import { AppearanceTiles } from "@/settings/AppearanceTiles";
+import { AccentSwatches, AppearanceTiles } from "@/settings/AppearanceTiles";
 import { SettingsSwitch } from "@/settings/SettingsSwitch";
 import { PlanUsageRow } from "@/chat/UsageSheet";
 import { APP_SETTINGS_PAGES, HOME_PAGES, SETTINGS_PAGES } from "@/settings/settingsPages";
@@ -18,11 +19,11 @@ import { UnreadIcon } from "@/settings/UnreadIcon";
 /**
  * The web settings a phone needs, with the web section names and copy:
  * Appearance (Theme), the web rail's plan usage, the web's other pages as rows
- * (`SETTINGS_PAGES`), the web home pages (Artifacts, What's New with its unread
+ * (`SETTINGS_PAGES`), the web home pages (Codebases, Artifacts, What's New with its unread
  * dot, Feedback), Email
  * (Notifications), the Push switch in place of the web's desktop pop-ups, and
  * the account. A stack screen, opened by the gear
- * in each root tab header (`SettingsButton`), so it has Back and no tab bar.
+ * in the Inbox tab header (`SettingsButton`), so it has Back and no tab bar.
  */
 export default function SettingsScreen() {
   const router = useRouter();
@@ -47,6 +48,7 @@ export default function SettingsScreen() {
     const token = await getPushToken({ ask: false });
     if (token) await unregister({ token });
     await clearAppBadge();
+    clearLastResults();
     await signOut();
   };
 
@@ -57,6 +59,9 @@ export default function SettingsScreen() {
         <View className="gap-8">
           <SettingsSection title="Appearance">
             <AppearanceTiles />
+          </SettingsSection>
+          <SettingsSection title="Customize">
+            <AccentSwatches />
           </SettingsSection>
           <PlanUsageRow />
           <SettingsSection title={null} bodyVariant="list">
@@ -70,6 +75,11 @@ export default function SettingsScreen() {
             ))}
           </SettingsSection>
           <SettingsSection title={null} bodyVariant="list">
+            <SubmenuRow
+              icon={HOME_PAGES.codebases.icon}
+              title={HOME_PAGES.codebases.title}
+              onPress={() => router.push(HOME_PAGES.codebases.href)}
+            />
             <SubmenuRow
               icon={HOME_PAGES.artifacts.icon}
               title={HOME_PAGES.artifacts.title}

@@ -8,6 +8,7 @@ import {
   INCOMPLETE_PR_RECAP_MESSAGE,
   hasStoredRecap,
   isIncompleteReadyRecap,
+  recapRevisionCount,
 } from "@eva/backend";
 import { entityPathSegment } from "@/lib/numId";
 import { useRepo } from "@/lib/contexts/RepoContext";
@@ -85,11 +86,8 @@ export function DocRecapViewer({
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reviseRecap = useMutation(api.docs.reviseRecapFromFeedback);
 
-  const pendingAgentFeedbackCount = doc.pendingAgentCommentIds?.length ?? 0;
-  const canReviseRecap =
-    pendingAgentFeedbackCount > 0 &&
-    !doc.activeWorkflowId &&
-    doc.prRecapStatus !== "pending";
+  const pendingAgentFeedbackCount = recapRevisionCount(doc);
+  const canReviseRecap = pendingAgentFeedbackCount > 0;
 
   const toggleComments = () => {
     setCommentsOpen((v) => !v);
@@ -171,7 +169,7 @@ export function DocRecapViewer({
   return (
     <div className="h-full flex flex-col overflow-hidden">
       <div className="flex max-sm:flex-wrap items-center gap-1.5 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
-        <h1 className="min-w-0 truncate text-balance text-lg font-semibold">
+        <h1 className="min-w-0 truncate text-balance text-lg font-medium">
           {doc.title}
         </h1>
         <div className="ml-auto flex items-center gap-2 shrink-0">

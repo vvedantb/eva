@@ -4,7 +4,6 @@ import {
   PASTE_ATTACHMENT_THRESHOLD_CHARS,
   attachPastedTextIfLarge,
   buildPastedTextFile,
-  isAllowedAttachmentFile,
 } from "./attachmentMeta";
 import { messageAttachments, splitAgentMedia } from "@eva/shared";
 
@@ -48,32 +47,6 @@ describe("buildPastedTextFile", () => {
     expect(file.name).toBe("pasted-text.txt");
     expect(file.type).toStartWith("text/plain");
     expect(await file.text()).toBe("hello world");
-  });
-});
-
-describe("isAllowedAttachmentFile", () => {
-  test("accepts images by content type", () => {
-    expect(isAllowedAttachmentFile({ mediaType: "image/png" })).toBe(true);
-  });
-
-  test("accepts design and spec text across every composer", () => {
-    expect(isAllowedAttachmentFile({ mediaType: "text/plain" })).toBe(true);
-    expect(isAllowedAttachmentFile({ mediaType: "text/html" })).toBe(true);
-    expect(isAllowedAttachmentFile({ mediaType: "text/markdown" })).toBe(true);
-  });
-
-  test("accepts text files by extension when the type is missing", () => {
-    expect(isAllowedAttachmentFile({ filename: "spec.md" })).toBe(true);
-    expect(isAllowedAttachmentFile({ filename: "notes.txt" })).toBe(true);
-    expect(isAllowedAttachmentFile({ filename: "design.html" })).toBe(true);
-  });
-
-  test("rejects everything else", () => {
-    expect(isAllowedAttachmentFile({ mediaType: "application/pdf" })).toBe(
-      false,
-    );
-    expect(isAllowedAttachmentFile({ filename: "archive.zip" })).toBe(false);
-    expect(isAllowedAttachmentFile({})).toBe(false);
   });
 });
 

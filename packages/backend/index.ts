@@ -4,6 +4,7 @@ export type {
   BackgroundAgentEntry,
 } from "./convex/_validators/tableFields";
 export type { SandboxOwner } from "./convex/_sandbox/owner";
+export type { DesktopStreamer } from "./convex/_sandbox/desktopStreamer";
 export type { PrOwnerRef } from "./convex/_pullRequests/store";
 export type { ChatEntityKind } from "./convex/_validators/enums";
 export { api } from "./convex/_generated/api";
@@ -33,6 +34,7 @@ export {
   hasStoredRecap,
   isIncompleteReadyRecap,
   isViewableRecap,
+  recapRevisionCount,
 } from "./convex/_prRecapWorkflow/recapState";
 export { type RecapWalkthroughStep } from "./convex/_prRecapWorkflow/walkthrough";
 export { CONNECTOR_ENV_KEYS } from "./convex/_connectors/providers";
@@ -44,7 +46,6 @@ export {
   PROJECT_PHASES,
   COMMENT_ANCHOR_PARAM,
   withCommentAnchor,
-  AI_MODEL_OPTIONS,
   DEFAULT_AI_MODEL,
   ARTIFACT_STATE_SCOPES,
   CLAUDE_AUTH_ENV_KEYS,
@@ -81,4 +82,3 @@ export {
   type ShortcutDef,
   type ShortcutId,
 } from "./convex/validators";
-export { buildAutomationEmailHtml } from "./convex/emailTemplates";

@@ -53,9 +53,16 @@ export function visibleProjectTaskTabs(task: {
 }
 
 /**
+ * The panel path a task opens on: its Review tab, which the panel reads as the
+ * task's default (`defaultProjectTaskTab`) when the task has no PR. A selected
+ * task on `tasks` shows the project's Tasks list.
+ */
+export const PROJECT_TASK_OPEN_TAB = "task-review" satisfies ProjectTaskTab;
+
+/**
  * The panel tab a selected task shows when the URL names none of its tabs:
  * Review once it has a PR, else Preview while its sandbox runs, else the
- * coordinator's Tasks (a task with no tabs; an old `task-details` link).
+ * project's Tasks (a task with no tabs; an old `task-details` link).
  */
 export function defaultProjectTaskTab(task: {
   sandboxStatus?: string;

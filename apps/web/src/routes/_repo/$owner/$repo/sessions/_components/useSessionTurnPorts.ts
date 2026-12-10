@@ -1,4 +1,6 @@
 import { api } from "@eva/backend";
+import { sendsInstantly, type ChatOwnerKind } from "@eva/shared/instantSend";
+import { browserTimeZone } from "@eva/shared/timeZone";
 import type { ModelAccount } from "@vvedantb/ui";
 import { useMutation } from "convex/react";
 import {
@@ -15,27 +17,52 @@ import { openChatTurnOptimistically } from "@/lib/components/chat/useChatTurnOpe
  * (a running turn, a free parallel-chat slot, a usage limit, Eva asleep), so
  * the composer never has to know the session-wide cap. A send the client
  * expects to start paints the user bubble and opens the turn at once; the
- * server's rows replace that paint when the mutation lands. `accounts` labels
- * the optimistic user bubble's credential. A quick task's chat passes a
- * resolver until its session exists (`useTaskSession`).
+ * server's rows replace that paint when the mutation lands. In an owner's
+ * chat that sends instantly (`@eva/shared/instantSend`), a send that would
+ * queue paints the user bubble too. `accounts` labels the optimistic user
+ * bubble's credential. A quick task's chat passes a resolver until its
+ * session exists (`useTaskSession`). Every send carries the browser's time
+ * zone, which a project keeps for its coordinator.
  */
 export function useSessionTurnPorts(
   chat: SessionChatSource,
   accounts: ReadonlyArray<ModelAccount>,
+  ownerKind: ChatOwnerKind,
 ): SandboxTurnPorts {
   const send = useMutation(api.chats.send);
   const postSendError = useMutation(api.sessions.postSendError);
+  const instant = sendsInstantly(ownerKind);
   return {
     send: (args, expected) =>
       withSessionChat(chat, (chatId) => {
         const sendToChat =
           expected === "start"
             ? send.withOptimisticUpdate((localStore) => {
-                insertSentTurnOptimistically(localStore, chatId, args, accounts);
+                insertSentTurnOptimistically(
+                  localStore,
+                  chatId,
+                  args,
+                  accounts,
+                  true,
+                );
                 openChatTurnOptimistically(localStore, chatId);
               })
-            : send;
-        return sendToChat({ target: chatId, ...args });
+            : instant
+              ? send.withOptimisticUpdate((localStore) =>
+                  insertSentTurnOptimistically(
+                    localStore,
+                    chatId,
+                    args,
+                    accounts,
+                    false,
+                  ),
+                )
+              : send;
+        return sendToChat({
+          target: chatId,
+          ...args,
+          timeZone: browserTimeZone(),
+        });
       }),
     postError: (content) =>
       withSessionChat(chat, (chatId) =>

@@ -144,7 +144,7 @@ export type EvaMcpServerSummary = {
   target: string;
 };
 
-const RESERVED_MCP_SERVER_NAMES = new Set(["eva", "linear", "figma"]);
+const RESERVED_MCP_SERVER_NAMES = new Set(["eva", "linear", "figma", "paper"]);
 
 /** Parses `.eva/mcp.json` into display summaries (no secrets resolved). */
 export function parseEvaMcpSummary(

@@ -1,21 +1,16 @@
 import { api, PERSONALISATION_PRESETS } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconBriefcase, IconBrush, IconChevronDown, IconChevronUp, IconCode } from "@tabler/icons-react-native";
-import { Button } from "@vvedantb/native-ui/button";
+import { IconChevronDown, IconChevronUp } from "@tabler/icons-react-native";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
 import { ScreenContainer, SettingsField, SettingsSection } from "@vvedantb/native-ui/layout";
-import { CenteredSpinner, Input, SheetRow, Textarea } from "@vvedantb/native-ui/primitives";
+import { CenteredSpinner, Input, Textarea } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { RolePresetRows } from "@/settings/RolePresetRows";
+import { SaveFooter } from "@/settings/SaveFooter";
 import { useScheme } from "@/ui/theme";
-
-type RolePresetKey = keyof typeof PERSONALISATION_PRESETS;
-
-const PRESET_KEYS: RolePresetKey[] = ["business", "dev", "designer"];
-
-const PRESET_ICONS: Record<RolePresetKey, typeof IconBriefcase> = { business: IconBriefcase, dev: IconCode, designer: IconBrush };
 
 /**
  * Settings → Personalisation, as the web page: the role preset (a tap picks
@@ -27,10 +22,6 @@ const PRESET_ICONS: Record<RolePresetKey, typeof IconBriefcase> = { business: Ic
 export default function PersonalisationSettingsScreen() {
   const personalisation = useQuery(api.auth.getPersonalisation, {});
   const askTeammates = useQuery(api.auth.getExperimentalFlags, {})?.askTeammates === true;
-  const setRole = useMutation(api.auth.setRole).withOptimisticUpdate((store, args) => {
-    const current = store.getQuery(api.auth.getPersonalisation, {});
-    if (current) store.setQuery(api.auth.getPersonalisation, {}, { ...current, role: args.role });
-  });
   const [showPrompt, setShowPrompt] = useState(false);
   const muted = EVA_THEME[useScheme()].mutedForeground;
 
@@ -43,19 +34,7 @@ export default function PersonalisationSettingsScreen() {
         <ScreenContainer>
           <View className="gap-8">
             <SettingsSection title="Role preset" bodyVariant="list">
-              {PRESET_KEYS.map((key) => (
-                <SheetRow
-                  key={key}
-                  icon={PRESET_ICONS[key]}
-                  title={PERSONALISATION_PRESETS[key].label}
-                  detail={PERSONALISATION_PRESETS[key].description}
-                  active={personalisation.role === key}
-                  onPress={() => {
-                    const next: RolePresetKey | null = personalisation.role === key ? null : key;
-                    setRole({ role: next }).catch(() => toast.error("Couldn't update role preset", { id: "personalisation-role" }));
-                  }}
-                />
-              ))}
+              <RolePresetRows role={personalisation.role} />
             </SettingsSection>
             {personalisation.role ? (
               <View className="-mt-4 gap-2 px-1">
@@ -195,21 +174,5 @@ function WorkProfileSection() {
         </SettingsField>
       </View>
     </SettingsSection>
-  );
-}
-
-function SaveFooter({ dirty, saving, label, onSave }: { dirty: boolean; saving: boolean; label: string; onSave: () => void }) {
-  const muted = EVA_THEME[useScheme()].mutedForeground;
-  return (
-    <View className="flex-row items-center justify-end gap-3">
-      {dirty ? (
-        <Text className="font-instrument-sans text-xs" style={{ color: muted }}>
-          Unsaved changes
-        </Text>
-      ) : null}
-      <Button size="sm" fullWidth={false} loading={saving} disabled={saving || !dirty} onPress={onSave}>
-        {label}
-      </Button>
-    </View>
   );
 }

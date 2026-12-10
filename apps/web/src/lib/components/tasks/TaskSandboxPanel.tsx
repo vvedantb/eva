@@ -11,10 +11,10 @@ import { useSandboxFileList } from "@/lib/components/sandbox/useSandboxFileList"
 import { useSandboxRail } from "@/lib/components/sandbox/useSandboxRail";
 import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
-import { FilesPanel } from "@/routes/_repo/$owner/$repo/sessions/FilesPanel";
+import { LazyFilesPanel } from "@/lib/components/sandbox/lazySandboxPanes";
 import { useTaskChatBinding } from "./TaskSandboxChatPanel";
-import { useSourceArtifacts } from "@/lib/components/artifacts/SessionArtifactsPanel";
-import { useSourceDocuments } from "@/lib/components/docs/SessionDocumentsPanel";
+import { useSourceArtifacts } from "@/lib/components/artifacts/useSourceArtifacts";
+import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
 
 interface TaskSandboxPanelProps {
   taskId: Id<"agentTasks">;
@@ -68,6 +68,7 @@ export function TaskSandboxPanel({
   miniPlayer,
 }: TaskSandboxPanelProps) {
   const chatBinding = useTaskChatBinding(taskId);
+  const tabBarValue = activeTab === "prd" ? "preview" : activeTab;
   const rail = useSandboxRail({
     owner,
     sandboxId,
@@ -76,6 +77,8 @@ export function TaskSandboxPanel({
     devPort,
     devCommand,
     binding: chatBinding,
+    activeTab: tabBarValue,
+    collapsed,
   });
 
   const artifactSource = { kind: "task" as const, taskId };
@@ -93,8 +96,6 @@ export function TaskSandboxPanel({
     onTabChange("preview");
   }, [activeTab, onTabChange]);
   /* eslint-enable no-effect/no-event-handler */
-
-  const tabBarValue = activeTab === "prd" ? "preview" : activeTab;
 
   const handleTabChange = (tab: string) => {
     if (!isSessionSandboxTab(tab) || tab === "prd") return;
@@ -135,7 +136,7 @@ export function TaskSandboxPanel({
           activeTab={tabBarValue}
           artifactSource={artifactSource}
           files={
-            <FilesPanel
+            <LazyFilesPanel
               sandboxId={sandboxId}
               repoId={repoId}
               isActive={isActive}

@@ -41,7 +41,7 @@ export function UsageOverview({
 
   return (
     <section className="flex flex-col gap-3 px-4">
-      <h3 className="text-balance text-sm font-semibold text-foreground">
+      <h3 className="text-balance text-sm font-medium text-foreground">
         {title}
       </h3>
       <KpiGroup className="lg:grid-cols-3">

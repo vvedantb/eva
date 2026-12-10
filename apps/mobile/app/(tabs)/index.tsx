@@ -25,8 +25,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { InboxRowItem, type InboxRepo, type InboxRow } from "@/inbox/InboxRowItem";
 import { TodaySection, useMarkStandupsRead } from "@/today/TodaySection";
 import { AveButton } from "@/ave/AveButton";
+import { SearchButton } from "@/ui/SearchButton";
 import { SettingsButton } from "@/ui/SettingsButton";
-import { TabScreen } from "@/ui/TabScreen";
+import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 import { LIST_WINDOW } from "@/ui/listWindow";
@@ -42,7 +43,7 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
  * The Inbox tab: the Inbox and Today (always there, as the web rail's Today;
  * its off state turns the Daily standup on), switched by pills under the
  * title (`?section=`) or a sideways swipe (`Pager`), as the other tabs. The
- * gear opens Settings.
+ * header has global search and the gear, the one way to Settings.
  * The Inbox page is the web Inbox at phone width: one list grouped by urgency
  * (`@eva/shared/inbox`), a tap opens the chat, a swipe left is Done with Undo.
  */
@@ -64,6 +65,7 @@ export default function InboxScreen() {
       <PageHeader title={section.label} action={
           <View className="flex-row items-center gap-2">
             <AveButton />
+            <SearchButton />
             <SettingsButton />
           </View>
         } />

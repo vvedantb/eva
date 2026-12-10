@@ -20,16 +20,22 @@ const light = {
   destructiveForeground: "#fcfcfc",
   success: "#15c964",
   warning: "#f5a523",
+  warningBg: "#fff7ed",
   statusCodeReview: "#7e22ce",
   statusCodeReviewBar: "#c084fc",
+  statusCodeReviewBg: "#e9d5ff",
   statusProgress: "#a16207",
   statusProgressBar: "#facc15",
+  statusProgressBg: "#fef08a",
   statusBusinessReview: "#c2410c",
   statusBusinessReviewBar: "#fb923c",
+  statusBusinessReviewBg: "#fed7aa",
   statusDone: "#15803d",
   statusDoneBar: "#4ade80",
+  statusDoneBg: "#bbf7d0",
   statusCancelled: "#6b7280",
   statusCancelledBar: "#9ca3af",
+  statusCancelledBg: "#e5e7eb",
   border: "#dddedf",
   input: "#dddedf",
   ring: "#09090b",
@@ -65,16 +71,22 @@ const dark = {
   destructiveForeground: "#fcfcfc",
   success: "#15c964",
   warning: "#f7b750",
+  warningBg: "#2f2314",
   statusCodeReview: "#c084fc",
   statusCodeReviewBar: "#a855f7",
+  statusCodeReviewBg: "#3b1a59",
   statusProgress: "#facc15",
   statusProgressBar: "#f59e0b",
+  statusProgressBg: "#47320c",
   statusBusinessReview: "#fb923c",
   statusBusinessReviewBar: "#f97316",
+  statusBusinessReviewBg: "#4e270e",
   statusDone: "#4ade80",
   statusDoneBar: "#22c55e",
+  statusDoneBg: "#173a24",
   statusCancelled: "#9ca3af",
   statusCancelledBar: "#6b7280",
+  statusCancelledBg: "#374151",
   border: "#242424",
   input: "#242424",
   ring: "#fafafa",
@@ -111,9 +123,42 @@ const neutral = {
  * values. Neutral is dark-family: the web sets `class="dark neutral"`. Keep in
  * step with globals.css; the names follow its CSS variables.
  */
-export const EVA_THEME = { light, dark, neutral } as const;
+export type EvaThemeScheme = "light" | "dark" | "neutral";
 
-export type EvaThemeScheme = keyof typeof EVA_THEME;
+/** One scheme's colours, by the web's CSS variable names. */
+export type EvaThemeColors = { -readonly [Key in keyof typeof light]: string };
+
+const BASE_THEME: Record<EvaThemeScheme, EvaThemeColors> = { light, dark, neutral };
+
+export const EVA_THEME: Record<EvaThemeScheme, EvaThemeColors> = {
+  light: { ...light },
+  dark: { ...dark },
+  neutral: { ...neutral },
+};
+
+/** An accent for one family: the web `ACCENT_COLORS` entry's `light` or `dark` half. */
+export type EvaAccentColors = { primary: string; foreground: string; accent: string; accentFg: string };
+
+/**
+ * The user's custom accent (the web `applyCustomThemeVars`): its brand fill
+ * and text become `primary`, `primaryForeground` and `ring`, its soft fill and
+ * text `accent` and `accentForeground`; the light half paints light, the dark
+ * half dark and neutral. `undefined` (the zinc default) restores the base
+ * colours. It changes `EVA_THEME` in place, so readers repaint on their next
+ * render.
+ */
+export function applyEvaAccent(accent: { light: EvaAccentColors; dark: EvaAccentColors } | undefined): void {
+  for (const scheme of ["light", "dark", "neutral"] satisfies EvaThemeScheme[]) {
+    const base = BASE_THEME[scheme];
+    const half = accent === undefined ? undefined : scheme === "light" ? accent.light : accent.dark;
+    const colors = EVA_THEME[scheme];
+    colors.primary = half?.primary ?? base.primary;
+    colors.primaryForeground = half?.foreground ?? base.primaryForeground;
+    colors.ring = half?.primary ?? base.ring;
+    colors.accent = half?.accent ?? base.accent;
+    colors.accentForeground = half?.accentFg ?? base.accentForeground;
+  }
+}
 
 /**
  * The new session composer's aurora (web `eva-blob`, globals.css): Eva's brand

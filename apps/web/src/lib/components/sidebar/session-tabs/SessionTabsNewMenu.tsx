@@ -57,7 +57,7 @@ export function SessionTabsNewMenu({ repos }: SessionTabsNewMenuProps) {
                   fallback={
                     <span
                       className={cn(
-                        "flex size-5 items-center justify-center rounded text-3xs font-semibold",
+                        "flex size-5 items-center justify-center rounded text-3xs font-medium",
                         tile.bg,
                         tile.text,
                       )}

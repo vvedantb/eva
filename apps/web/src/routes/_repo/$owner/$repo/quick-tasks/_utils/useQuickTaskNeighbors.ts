@@ -9,6 +9,26 @@ import { useQuickTaskFilters } from "../_utils";
 import type { TaskRouteSandboxTab } from "@/lib/search-params";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 
+/**
+ * The open task's lean repo task list (`agentTasks.listQuickTaskNav`) with the
+ * list search applied, and every tag on it (`[]` while loading). The shell
+ * and the page content call it with the same args, so they share one
+ * subscription.
+ */
+export function useQuickTaskNav() {
+  const { repo } = useRepo();
+  const [filters] = useQuickTaskFilters();
+  const tasks = useQuery(api.agentTasks.listQuickTaskNav, {
+    repoId: repo._id,
+    q: filters.q,
+    withLastRun: filters.sortField === "lastRun",
+  });
+  const allTags = [
+    ...new Set((tasks ?? []).flatMap((task) => task.tags ?? [])),
+  ].sort();
+  return { tasks, allTags, filters };
+}
+
 interface UseQuickTaskNeighborsArgs {
   taskId: string;
   navSurface: "detail" | "sandbox";
@@ -27,15 +47,16 @@ export function useQuickTaskNeighbors({
   sandboxTab,
 }: UseQuickTaskNeighborsArgs) {
   const navigate = useNavigate();
-  const { basePath, repo } = useRepo();
-  const [filters] = useQuickTaskFilters();
-
-  const tasks = useQuery(api.agentTasks.getAllTasks, { repoId: repo._id });
+  const { basePath } = useRepo();
+  const { tasks, allTags, filters } = useQuickTaskNav();
 
   const selectedTask = tasks?.find((t) => t._id === taskId);
 
   const orderedTasks = groupByTaskStatus(
-    applyQuickTaskFilters(tasks ?? [], filters),
+    applyQuickTaskFilters(
+      (tasks ?? []).filter((task) => task.matchesSearch),
+      { ...filters, q: "" },
+    ),
   ).flatMap((section) => section.tasks);
 
   const neighborIds = (() => {
@@ -82,6 +103,7 @@ export function useQuickTaskNeighbors({
 
   return {
     tasks,
+    allTags,
     selectedTask,
     prevTaskId,
     nextTaskId,

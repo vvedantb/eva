@@ -375,8 +375,15 @@ var completedLabels = {
 };
 
 // callback-src/evaMcp.ts
-import { existsSync as existsSync3, readFileSync as readFileSync2 } from "fs";
+import { existsSync as existsSync3, readFileSync as readFileSync2, writeFileSync as writeFileSync2 } from "fs";
+import { tmpdir } from "os";
 import { join } from "path";
+
+// callback-src/paperMcpProxy.ts
+var PAPER_ALLOW_WRITES_ENV = "PAPER_MCP_ALLOW_WRITES";
+function paperWritesAllowed(env) {
+  return env[PAPER_ALLOW_WRITES_ENV] === "1";
+}
 
 // callback-src/utils.ts
 import { spawnSync as spawnSync2 } from "child_process";
@@ -391,13 +398,14 @@ import {
 } from "fs";
 
 // ../shared/src/redactSecrets.ts
+var TOKEN_START = String.raw\`(?:(?<![A-Za-z0-9_])|(?<=%[0-9A-Fa-f]{2}))\`;
 var SECRET_PATTERNS = [
   [/gh[spour]_[A-Za-z0-9_]+/g, "***"],
-  [/\\bgithub_pat_[A-Za-z0-9_]+/g, "***"],
-  [/\\bsk-[A-Za-z0-9_-]{10,}\\b/g, "***"],
-  [/\\bAKIA[0-9A-Z]{16}\\b/g, "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}github_pat_[A-Za-z0-9_]+\`, "g"), "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}sk-[A-Za-z0-9_-]{10,}\\b\`, "g"), "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}AKIA[0-9A-Z]{16}\\b\`, "g"), "***"],
   [/(?<=\\bBearer\\s+)[A-Za-z0-9._~+/=-]{20,}/gi, "***"],
-  [/\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9._-]+/g, "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9._-]+\`, "g"), "***"],
   [/\\/\\/([^/\\s:@]+):[^@\\s/]+@/g, "//\$1:***@"]
 ];
 function redactSecrets(text) {
@@ -881,6 +889,17 @@ function elapsedAttemptMs() {
 // callback-src/evaMcp.ts
 var LINEAR_MCP_DEFAULT_URL = "https://mcp.linear.app/mcp";
 var FIGMA_MCP_DEFAULT_URL = "https://mcp.figma.com/mcp";
+var PAPER_MCP_DEFAULT_URL = "https://mcp.paper.design";
+function readOnlyPaperServer(url, auth) {
+  const scriptPath = join(tmpdir(), "eva-paper-mcp-proxy.mjs");
+  writeFileSync2(scriptPath, '// callback-src/paperMcpProxy.ts\\nvar PAPER_ALLOW_WRITES_ENV = "PAPER_MCP_ALLOW_WRITES";\\nfunction isJsonObject(value) {\\n  return typeof value === "object" && value !== null && !Array.isArray(value);\\n}\\nfunction parseJson(text) {\\n  try {\\n    const parsed = JSON.parse(text);\\n    return parsed;\\n  } catch {\\n    return void 0;\\n  }\\n}\\nfunction parseJsonRpcLine(line) {\\n  const parsed = parseJson(line);\\n  if (Array.isArray(parsed)) return parsed.filter(isJsonObject);\\n  return isJsonObject(parsed) ? [parsed] : [];\\n}\\nfunction parseUpstreamBody(contentType, body) {\\n  if (!body.trim()) return [];\\n  if (!contentType.includes("text/event-stream")) {\\n    return parseJsonRpcLine(body);\\n  }\\n  return body.split(/\\\\r?\\\\n\\\\r?\\\\n/).flatMap((event) => {\\n    const data = event.split(/\\\\r?\\\\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\\\\n");\\n    return data ? parseJsonRpcLine(data) : [];\\n  });\\n}\\nfunction isReadOnlyTool(tool) {\\n  if (!isJsonObject(tool)) return false;\\n  const annotations = tool.annotations;\\n  return isJsonObject(annotations) && annotations.readOnlyHint === true;\\n}\\nvar ReadOnlyToolGate = class {\\n  readOnly = /* @__PURE__ */ new Set();\\n  complete = false;\\n  get known() {\\n    return this.complete;\\n  }\\n  allows(name) {\\n    return this.readOnly.has(name);\\n  }\\n  filterToolsList(message) {\\n    const result = message.result;\\n    if (!isJsonObject(result) || !Array.isArray(result.tools)) return message;\\n    const kept = result.tools.filter(isReadOnlyTool);\\n    for (const tool of kept) {\\n      if (typeof tool.name === "string") this.readOnly.add(tool.name);\\n    }\\n    if (typeof result.nextCursor !== "string") this.complete = true;\\n    return { ...message, result: { ...result, tools: kept } };\\n  }\\n};\\nfunction blockedToolResult(id, name) {\\n  return {\\n    jsonrpc: "2.0",\\n    id,\\n    result: {\\n      isError: true,\\n      content: [\\n        {\\n          type: "text",\\n          text: \`Paper is read-only in Eva, so \${name} is blocked. Set \${PAPER_ALLOW_WRITES_ENV}=1 in the repo or team env vars to allow Paper write tools.\`\\n        }\\n      ]\\n    }\\n  };\\n}\\n\\n// callback-src/paperMcpProxyMain.ts\\nvar url = process.env.PAPER_MCP_URL;\\nvar token = process.env.PAPER_MCP_AUTH;\\nvar gate = new ReadOnlyToolGate();\\nvar sessionId = null;\\nvar protocolVersion = null;\\nvar internalRequestId = 0;\\nfunction send(message) {\\n  process.stdout.write(JSON.stringify(message) + "\\\\n");\\n}\\nfunction log(message) {\\n  process.stderr.write(\`[eva-paper-mcp] \${message}\\n\`);\\n}\\nasync function post(message) {\\n  const headers = {\\n    "content-type": "application/json",\\n    accept: "application/json, text/event-stream",\\n    authorization: \`Bearer \${token}\`\\n  };\\n  if (sessionId) headers["mcp-session-id"] = sessionId;\\n  if (protocolVersion) headers["mcp-protocol-version"] = protocolVersion;\\n  const response = await fetch(url ?? "", {\\n    method: "POST",\\n    headers,\\n    body: JSON.stringify(message)\\n  });\\n  sessionId = response.headers.get("mcp-session-id") ?? sessionId;\\n  if (response.status === 202) return [];\\n  const body = await response.text();\\n  if (!response.ok && !body.trim()) {\\n    throw new Error(\`Paper MCP answered \${response.status}\`);\\n  }\\n  return parseUpstreamBody(response.headers.get("content-type") ?? "", body);\\n}\\nasync function learnTools() {\\n  let cursor = null;\\n  do {\\n    internalRequestId += 1;\\n    const [page] = await post({\\n      jsonrpc: "2.0",\\n      id: \`eva-paper-tools-\${internalRequestId}\`,\\n      method: "tools/list",\\n      params: cursor ? { cursor } : {}\\n    });\\n    if (!page) return;\\n    const result = gate.filterToolsList(page).result;\\n    const next = isJsonObject(result) ? result.nextCursor : void 0;\\n    cursor = typeof next === "string" ? next : null;\\n  } while (cursor);\\n}\\nfunction errorResponse(id, message) {\\n  return { jsonrpc: "2.0", id, error: { code: -32001, message } };\\n}\\nasync function handle(message) {\\n  const method = typeof message.method === "string" ? message.method : null;\\n  const id = message.id;\\n  try {\\n    if (method === "tools/call" && id !== void 0) {\\n      const params = message.params;\\n      const name = isJsonObject(params) && typeof params.name === "string" ? params.name : "";\\n      if (!gate.known) await learnTools();\\n      if (!gate.allows(name)) {\\n        send(blockedToolResult(id, name));\\n        return;\\n      }\\n    }\\n    for (const reply of await post(message)) {\\n      const result = reply.result;\\n      if (method === "initialize" && isJsonObject(result) && typeof result.protocolVersion === "string") {\\n        protocolVersion = result.protocolVersion;\\n      }\\n      send(method === "tools/list" ? gate.filterToolsList(reply) : reply);\\n    }\\n  } catch (error) {\\n    log(String(error));\\n    if (method && id !== void 0) {\\n      send(errorResponse(id, \`Paper MCP error: \${String(error)}\`));\\n    }\\n  }\\n}\\nif (!url || !token) {\\n  log("PAPER_MCP_URL and PAPER_MCP_AUTH must be set");\\n  process.exit(1);\\n}\\nvar queue = Promise.resolve();\\nvar buffer = "";\\nprocess.stdin.setEncoding("utf8");\\nprocess.stdin.on("data", (chunk) => {\\n  buffer += chunk;\\n  let newline = buffer.indexOf("\\\\n");\\n  while (newline !== -1) {\\n    const line = buffer.slice(0, newline).trim();\\n    buffer = buffer.slice(newline + 1);\\n    for (const message of line ? parseJsonRpcLine(line) : []) {\\n      queue = queue.then(() => handle(message));\\n    }\\n    newline = buffer.indexOf("\\\\n");\\n  }\\n});\\nprocess.stdin.on("end", () => {\\n  void queue.then(() => process.exit(0));\\n});\\n', { mode: 448 });
+  return {
+    type: "stdio",
+    command: process.execPath,
+    args: [scriptPath],
+    env: { PAPER_MCP_URL: url, PAPER_MCP_AUTH: auth }
+  };
+}
 function buildEvaMcpServers({
   auth,
   baseUrl
@@ -937,16 +956,34 @@ function consumeEvaMcpEnvironment(env) {
     "FIGMA_MCP_URL",
     FIGMA_MCP_DEFAULT_URL
   );
+  const paper = takeBearerServer(
+    env,
+    "paper",
+    "PAPER_MCP_AUTH",
+    "PAPER_MCP_URL",
+    PAPER_MCP_DEFAULT_URL
+  );
+  const paperAuth = paper.handoff.PAPER_MCP_AUTH;
+  const paperUrl = paper.handoff.PAPER_MCP_URL;
+  if (paperAuth && paperUrl && !paperWritesAllowed(env)) {
+    paper.servers.paper = readOnlyPaperServer(paperUrl, paperAuth);
+  }
   return {
-    servers: { ...eva, ...linear.servers, ...figma.servers },
+    servers: {
+      ...eva,
+      ...linear.servers,
+      ...figma.servers,
+      ...paper.servers
+    },
     workerHandoffEnv: {
       ...evaAuth && evaBase ? { EVA_MCP_AUTH: evaAuth, EVA_MCP_BASE_URL: evaBase } : {},
       ...linear.handoff,
-      ...figma.handoff
+      ...figma.handoff,
+      ...paper.handoff
     }
   };
 }
-var RESERVED_MCP_SERVER_NAMES = /* @__PURE__ */ new Set(["eva", "linear", "figma"]);
+var RESERVED_MCP_SERVER_NAMES = /* @__PURE__ */ new Set(["eva", "linear", "figma", "paper"]);
 function isJsonObject2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -2275,7 +2312,7 @@ function routeClaimedTurn(input) {
 }
 
 // callback-src/runtime/daemonProcess.ts
-import { readFileSync as readFileSync6, unlinkSync, writeFileSync as writeFileSync7 } from "fs";
+import { readFileSync as readFileSync6, unlinkSync, writeFileSync as writeFileSync8 } from "fs";
 
 // callback-src/providers/githubToken.ts
 function tokenFromActionResponse(data) {
@@ -2338,7 +2375,7 @@ async function refreshDaemonGithubTokenFromEnv() {
 }
 
 // callback-src/session/claudeSession.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "fs";
+import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync3 } from "fs";
 function buildClaudeStartupStep() {
   if (callbackState.waitingForFirstAssistantEvent && callbackState.claudeInitAt > 0) {
     const elapsedSeconds = Math.max(
@@ -2384,7 +2421,7 @@ function writeClaudeSessionState() {
     return;
   }
   mkdirSync2(CLAUDE_RUNTIME_CONFIG_DIR, { recursive: true });
-  writeFileSync2(
+  writeFileSync3(
     CLAUDE_LOCAL_STATE_FILE,
     JSON.stringify(
       {
@@ -2455,7 +2492,7 @@ function ensureClaudeWorkspaceTrust() {
   projectEntry.hasTrustDialogAccepted = true;
   projects[WORK_DIR] = projectEntry;
   config.projects = projects;
-  writeFileSync2(configPath, JSON.stringify(config, null, 2));
+  writeFileSync3(configPath, JSON.stringify(config, null, 2));
 }
 function resolveClaudeSessionMode() {
   const configuredSessionId = process.env.CLAUDE_SESSION_ID;
@@ -3506,10 +3543,10 @@ var claudeAdapter = {
 };
 
 // callback-src/session/codexSession.ts
-import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync4 } from "fs";
+import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync5 } from "fs";
 
 // callback-src/session/createSessionStore.ts
-import { existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync3 } from "fs";
+import { existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync4 } from "fs";
 function createSessionStore(config) {
   const readSessionState = () => {
     const statePath = existsSync5(config.localStateFile) ? config.localStateFile : existsSync5(config.persistStateFile) ? config.persistStateFile : "";
@@ -3546,7 +3583,7 @@ function createSessionStore(config) {
       [config.resumeField]: activeId,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
-    writeFileSync3(config.localStateFile, JSON.stringify(payload, null, 2));
+    writeFileSync4(config.localStateFile, JSON.stringify(payload, null, 2));
   };
   const hydratePersistedState = (label) => {
     mkdirSync3(config.runtimeHomeDir, { recursive: true });
@@ -3598,7 +3635,7 @@ function writeCodexFileIfConfigured(fileName, rawValue, encodedValue) {
     return;
   }
   mkdirSync4(CODEX_RUNTIME_HOME_DIR, { recursive: true });
-  writeFileSync4(CODEX_RUNTIME_HOME_DIR + "/" + fileName, value);
+  writeFileSync5(CODEX_RUNTIME_HOME_DIR + "/" + fileName, value);
 }
 function tomlInlineTable(record) {
   const entries = Object.entries(record).map(([key, value]) => \`\${JSON.stringify(key)} = \${JSON.stringify(value)}\`).join(", ");
@@ -3660,7 +3697,7 @@ function hydratePersistedCodexState() {
     CODEX_AUTH_JSON_BASE64
   );
   mkdirSync4(CODEX_RUNTIME_HOME_DIR, { recursive: true });
-  writeFileSync4(
+  writeFileSync5(
     CODEX_RUNTIME_HOME_DIR + "/config.toml",
     buildCodexRuntimeConfig(CODEX_CONFIG_TOML, CODEX_CONFIG_TOML_BASE64)
   );
@@ -4019,7 +4056,7 @@ var cursorAdapter = {
 };
 
 // callback-src/session/opencodeSession.ts
-import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync5 } from "fs";
+import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync6 } from "fs";
 var store3 = createSessionStore({
   runtimeHomeDir: OPENCODE_RUNTIME_HOME_DIR,
   persistDir: OPENCODE_PERSIST_DIR,
@@ -4048,7 +4085,7 @@ function hydratePersistedOpencodeState() {
   mkdirSync5(OPENCODE_AUTH_DIR, { recursive: true });
   const authJson = OPENCODE_AUTH_JSON || (OPENCODE_AUTH_JSON_BASE64 ? decodeBase64(OPENCODE_AUTH_JSON_BASE64) : "");
   if (authJson) {
-    writeFileSync5(OPENCODE_AUTH_FILE, authJson);
+    writeFileSync6(OPENCODE_AUTH_FILE, authJson);
   } else {
     copyFileIfPresent(
       OPENCODE_PERSIST_AUTH_FILE,
@@ -4434,7 +4471,7 @@ function writeStreamedContent(text, isBlockBoundary) {
 }
 
 // callback-src/runtime/heartbeats.ts
-import { writeFileSync as writeFileSync6 } from "fs";
+import { writeFileSync as writeFileSync7 } from "fs";
 import { freemem, loadavg } from "os";
 
 // callback-src/runtime/eventLoopStall.ts
@@ -5052,7 +5089,7 @@ async function runPreflightHeartbeat() {
   try {
     await initialHeartbeat();
     try {
-      writeFileSync6(READY_FILE, String(Date.now()));
+      writeFileSync7(READY_FILE, String(Date.now()));
       log(
         "ready file written after " + String(Date.now() - SCRIPT_STARTED_AT) + "ms"
       );
@@ -5108,7 +5145,7 @@ function writeOomScoreAdj(target2, score) {
   if (target2 !== "self" && !target2) return;
   const path3 = target2 === "self" ? "/proc/self/oom_score_adj" : \`/proc/\${target2}/oom_score_adj\`;
   try {
-    writeFileSync7(path3, score);
+    writeFileSync8(path3, score);
   } catch {
   }
 }
@@ -5145,9 +5182,9 @@ function claimDaemonPidfileBoot(params) {
   if (!Number.isNaN(rivalPid) && rivalPid !== currentPid && isCallbackRunnerPid(rivalPid)) {
     return { status: "rival_alive", rivalPid };
   }
-  writeFileSync7(params.paths.pid, String(currentPid));
-  writeFileSync7(params.paths.entity, params.entityId);
-  writeFileSync7(params.paths.opts, params.optsSig);
+  writeFileSync8(params.paths.pid, String(currentPid));
+  writeFileSync8(params.paths.entity, params.entityId);
+  writeFileSync8(params.paths.opts, params.optsSig);
   return { status: "claimed" };
 }
 function cleanOwnedDaemonMarkers(params) {
@@ -5233,7 +5270,7 @@ import {
   readFileSync as readFileSync7,
   readdirSync as readdirSync2,
   renameSync,
-  writeFileSync as writeFileSync8
+  writeFileSync as writeFileSync9
 } from "fs";
 import { createHash } from "crypto";
 function writeDoneFile(status, extras) {
@@ -5254,7 +5291,7 @@ function writeDoneFile(status, extras) {
       rawLogBytesWritten: callbackState.rawLogBytesWritten,
       ...extras
     };
-    writeFileSync8(DONE_FILE, JSON.stringify(payload));
+    writeFileSync9(DONE_FILE, JSON.stringify(payload));
   } catch (err) {
     console.error(
       "Failed to write done file: " + String(err instanceof Error ? err.message : err)
@@ -5806,12 +5843,14 @@ function readClaimedAnswer(result) {
   const answer = payload.answer;
   return typeof answer === "string" ? answer : null;
 }
-async function postQuestion(toolUseId, payload) {
-  await callConvexWithRetry("mutation", "pendingQuestions:post", {
+var QUESTION_PINNED_MESSAGE = "Eva pinned this question in the chat. The person's answer arrives later as a new user message. End your turn now with one short line, and keep other work moving: do not ask again and do not wait.";
+async function postQuestionBlocks(toolUseId, payload) {
+  const result = await callConvexWithRetry("mutation", "pendingQuestions:post", {
     entityId: ENTITY_ID ?? "",
     toolUseId,
     payload
   });
+  return unwrapConvexMutationPayload(result)?.blocks !== false;
 }
 async function pollForAnswer(toolUseId, signal) {
   const args = { entityId: ENTITY_ID ?? "", toolUseId };
@@ -5856,7 +5895,9 @@ function buildCanUseTool() {
     log("canUseTool: AskUserQuestion \\u2014 posting question, awaiting user answer");
     try {
       const payload = JSON.stringify(input);
-      await postQuestion(toolUseId, payload);
+      if (!await postQuestionBlocks(toolUseId, payload)) {
+        return { behavior: "deny", message: QUESTION_PINNED_MESSAGE };
+      }
       const outcome = await pollForAnswer(toolUseId, options.signal);
       if (outcome.kind === "cancelled") {
         return { behavior: "deny", message: "The question was cancelled." };
@@ -6257,30 +6298,57 @@ async function runClaudeSdkAttempt(sessionMode) {
 }
 
 // callback-src/runtime/turnAttachments.ts
-import { writeFileSync as writeFileSync9 } from "fs";
-function attachmentExtensionForMimeType(mimeType) {
-  const type = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
-  switch (type) {
-    case "image/jpeg":
-      return ".jpg";
-    case "image/gif":
-      return ".gif";
-    case "image/webp":
-      return ".webp";
-    case "image/svg+xml":
-      return ".svg";
-    case "image/png":
-      return ".png";
-    case "text/html":
-      return ".html";
-    case "text/markdown":
-      return ".md";
-    case "text/plain":
-      return ".txt";
-    default:
-      return type.startsWith("image/") ? ".png" : ".bin";
-  }
+import { writeFileSync as writeFileSync10 } from "fs";
+
+// ../shared/src/attachmentLabels.ts
+function normalizeContentType(contentType) {
+  return (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 }
+var MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+var SANDBOX_EXTENSIONS = {
+  "image/jpeg": ".jpg",
+  "image/gif": ".gif",
+  "image/webp": ".webp",
+  "image/svg+xml": ".svg",
+  "image/png": ".png",
+  "text/html": ".html",
+  "text/markdown": ".md",
+  "text/plain": ".txt",
+  "text/csv": ".csv",
+  "application/json": ".json",
+  "application/pdf": ".pdf",
+  "application/zip": ".zip",
+  "application/x-zip-compressed": ".zip",
+  "application/gzip": ".gz",
+  "application/x-tar": ".tar",
+  "application/msword": ".doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "application/vnd.ms-excel": ".xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+  "application/vnd.ms-powerpoint": ".ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+  "application/rtf": ".rtf"
+};
+function attachmentExtensionForMimeType(mimeType) {
+  const type = normalizeContentType(mimeType);
+  const known = SANDBOX_EXTENSIONS[type];
+  if (known) return known;
+  return type.startsWith("image/") ? ".png" : ".bin";
+}
+function attachmentSandboxPath(index, extension) {
+  return \`/tmp/eva-attachment-\${index}\${extension}\`;
+}
+function buildAttachmentPromptNote(paths2) {
+  if (paths2.length === 0) return "";
+  const list = paths2.map((p) => \`- \${p}\`).join("\\n");
+  return \`
+
+---
+The user attached the following file(s). Read them before responding; convert documents such as .docx or .pdf with a shell tool if your file-reading tool cannot open them:
+\${list}\`;
+}
+
+// callback-src/runtime/turnAttachments.ts
 async function materializeTurnAttachments(turn) {
   if (turn.attachmentUrls.length === 0) return;
   const paths2 = [];
@@ -6293,10 +6361,13 @@ async function materializeTurnAttachments(turn) {
         log(\`daemon: attachment download failed status=\${response.status}\`);
         continue;
       }
-      const path3 = \`/tmp/eva-attachment-\${index}\${attachmentExtensionForMimeType(
-        response.headers.get("content-type") ?? ""
-      )}\`;
-      writeFileSync9(path3, new Uint8Array(await response.arrayBuffer()));
+      const path3 = attachmentSandboxPath(
+        index,
+        attachmentExtensionForMimeType(
+          response.headers.get("content-type") ?? ""
+        )
+      );
+      writeFileSync10(path3, new Uint8Array(await response.arrayBuffer()));
       paths2.push(path3);
     } catch (error) {
       log(
@@ -6305,7 +6376,7 @@ async function materializeTurnAttachments(turn) {
     }
   }
   if (paths2.length === 0) return;
-  turn.prompt += "\\n\\n---\\nThe user attached the following file(s). Read them with your file-reading tool before responding:\\n" + paths2.map((path3) => \`- \${path3}\`).join("\\n");
+  turn.prompt += buildAttachmentPromptNote(paths2);
 }
 
 // callback-src/runtime/steering.ts
@@ -8669,7 +8740,7 @@ async function runCodexAppServerDaemon() {
 
 // callback-src/providers/cursorSdkDaemon.ts
 import { spawn as spawn3 } from "child_process";
-import { readFileSync as readFileSync10, unlinkSync as unlinkSync2, writeFileSync as writeFileSync11 } from "fs";
+import { readFileSync as readFileSync10, unlinkSync as unlinkSync2, writeFileSync as writeFileSync12 } from "fs";
 
 // callback-src/providers/cursorSdk.ts
 import {
@@ -8677,7 +8748,7 @@ import {
   readFileSync as readFileSync9,
   renameSync as renameSync2,
   statSync as statSync4,
-  writeFileSync as writeFileSync10
+  writeFileSync as writeFileSync11
 } from "fs";
 import * as nodeModule from "node:module";
 var SDK_PACKAGE2 = "@cursor/sdk";
@@ -8875,7 +8946,7 @@ function writeCachedCursorModelResolution(resolution) {
   try {
     mkdirSync7(CURSOR_RUNTIME_HOME_DIR, { recursive: true });
     const tmpFile = CURSOR_MODEL_RESOLUTION_CACHE_FILE + "." + String(process.pid);
-    writeFileSync10(
+    writeFileSync11(
       tmpFile,
       JSON.stringify({ key: cursorModelResolutionKey(), ...resolution })
     );
@@ -9742,7 +9813,7 @@ async function runClaimedTurn(turn) {
   turnStartedAtMs2 = Date.now();
   log("cursor daemon: starting isolated turn worker");
   try {
-    writeFileSync11(promptFile, turn.prompt);
+    writeFileSync12(promptFile, turn.prompt);
     startClaimedTurn(turn);
     const child = spawnCursorTurnWorker(turn, promptFile);
     abortActiveTurn = () => {
@@ -9823,7 +9894,7 @@ import {
   readdirSync as readdirSync4,
   readFileSync as readFileSync11,
   rmSync,
-  writeFileSync as writeFileSync12
+  writeFileSync as writeFileSync13
 } from "fs";
 var SYSTEM_SKILLS_STATE_FILE = "/tmp/eva-system-skills.json";
 var SYSTEM_SKILL_MARKER = "<!-- eva:system-skill -->";
@@ -9899,7 +9970,7 @@ function writeStub(skill) {
   }
   for (const directory of directories) {
     mkdirSync8(directory, { recursive: true });
-    writeFileSync12(\`\${directory}/SKILL.md\`, skill.stub);
+    writeFileSync13(\`\${directory}/SKILL.md\`, skill.stub);
   }
   return true;
 }
@@ -9929,7 +10000,7 @@ function updateGitExclude(names) {
   const next = renderExcludeContent(existing, names);
   if (next === existing) return;
   mkdirSync8(infoDir, { recursive: true });
-  writeFileSync12(excludeFile, next);
+  writeFileSync13(excludeFile, next);
 }
 function reconcileSystemSkills(skills) {
   const written = [];
@@ -9976,7 +10047,7 @@ import {
   readFileSync as readFileSync12,
   rmSync as rmSync2,
   statSync as statSync5,
-  writeFileSync as writeFileSync13
+  writeFileSync as writeFileSync14
 } from "fs";
 var SERVER_STATE_FILE = OPENCODE_RUNTIME_HOME_DIR + "/server.json";
 var SERVER_LOCK_DIR = OPENCODE_RUNTIME_HOME_DIR + "/server.lock";
@@ -10051,7 +10122,7 @@ function spawnServer() {
     child.unref();
     const pid = child.pid ?? 0;
     writeOomScoreAdj(pid, "300");
-    writeFileSync13(
+    writeFileSync14(
       SERVER_STATE_FILE,
       JSON.stringify({ pid, port: OPENCODE_SERVER_PORT })
     );

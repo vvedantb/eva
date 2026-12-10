@@ -1,15 +1,16 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Doc } from "@eva/backend";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { toast } from "@vvedantb/ui";
 import { proposedPlanForMessage } from "@eva/shared/proposedPlan";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { SandboxChatPanel } from "@/lib/components/chat/SandboxChatPanel";
 import { newSessionSettings } from "@/lib/components/chat/sandboxChatBinding";
 import { BackgroundProcessesChip } from "./_components/BackgroundProcessesChip";
+import { SettledPrChip } from "./_components/SettledPrChip";
 import { PublishRecoveryBanner } from "./_components/PublishRecoveryBanner";
 import { ProposedPlanCard } from "./_components/ProposedPlanCard";
 import { SessionChatFrame } from "./_components/SessionChatFrame";
@@ -25,10 +26,10 @@ interface ChatPanelProps {
   isSandboxToggling: boolean;
   isSandboxStopping: boolean;
   onSandboxToggle: (action: "start" | "stop") => void;
-  isArchived: boolean;
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
   onOpenAgentsTab?: () => void;
+  onOpenDocument?: (docId: string) => void;
   isRouteActive: boolean;
 }
 
@@ -46,17 +47,17 @@ export function ChatPanel({
   isSandboxToggling,
   isSandboxStopping,
   onSandboxToggle,
-  isArchived,
   onOpenFile,
   onViewDiff,
   onOpenAgentsTab,
+  onOpenDocument,
   isRouteActive,
 }: ChatPanelProps) {
   const { repo, basePath } = useRepo();
   const sessionId = session._id;
   const navigate = useNavigate();
   const createSession = useMutation(api.chats.start);
-  const simpleView = useSimpleView();
+  const hideBackgroundChips = useSimpleViewPart("backgroundChips");
   const binding = useSessionChatBinding({ session, chat, isRouteActive });
 
   const handleForkTranscript = async (input: {
@@ -106,12 +107,12 @@ export function ChatPanel({
       isSandboxStopping={isSandboxStopping}
       sandboxStartupActivity={sandboxStartupActivity}
       onSandboxToggle={onSandboxToggle}
-      isArchived={isArchived}
       onOpenFile={onOpenFile}
       onViewDiff={onViewDiff}
       onOpenAgentsTab={onOpenAgentsTab}
+      onOpenDocument={onOpenDocument}
       onForkTranscript={handleForkTranscript}
-      turnCheckpoint={isArchived ? undefined : { sessionId, repoId: repo._id }}
+      turnCheckpoint={{ sessionId, repoId: repo._id }}
       frame={(body, state) => (
         <SessionChatFrame
           session={session}
@@ -120,32 +121,32 @@ export function ChatPanel({
           isSandboxActive={isSandboxActive}
           isSandboxToggling={isSandboxToggling}
           onSandboxToggle={onSandboxToggle}
-          isArchived={isArchived}
         >
           {body}
         </SessionChatFrame>
       )}
-      beforeBanner={(state) =>
-        isArchived ? null : (
-          <PublishRecoveryBanner
-            sessionId={sessionId}
-            messages={state.messages ?? []}
-            isSandboxActive={isSandboxActive}
-          />
-        )
-      }
+      beforeBanner={(state) => (
+        <PublishRecoveryBanner
+          sessionId={sessionId}
+          messages={state.messages ?? []}
+          isSandboxActive={isSandboxActive}
+        />
+      )}
       statusChips={
-        simpleView ? null : (
-          <BackgroundProcessesChip
-            sessionId={sessionId}
-            isRouteActive={isRouteActive}
-          />
-        )
+        <>
+          <SettledPrChip session={session} />
+          {hideBackgroundChips ? null : (
+            <BackgroundProcessesChip
+              sessionId={sessionId}
+              isRouteActive={isRouteActive}
+            />
+          )}
+        </>
       }
       afterMessage={(messageId, state) => {
         const plan = proposedPlanForMessage(capturedPlans, messageId);
         if (!plan) return null;
-        const canImplement = !isArchived && plan.implementedAt === undefined;
+        const canImplement = plan.implementedAt === undefined;
         return (
           <ProposedPlanCard
             planMarkdown={plan.planMarkdown}
@@ -160,12 +161,11 @@ export function ChatPanel({
                 ? () => void implementInNewSession(plan.planMarkdown, plan)
                 : undefined
             }
-            onSave={isArchived ? undefined : savePlan}
-            onSaveAsDocument={isArchived ? undefined : saveAsDocument}
+            onSave={savePlan}
+            onSaveAsDocument={saveAsDocument}
             saveAsDocumentLabel={saveAsDocumentLabel}
             isSaving={isSaving}
             isSavingDoc={isSavingDoc}
-            isArchived={isArchived}
           />
         );
       }}

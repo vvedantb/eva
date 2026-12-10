@@ -251,7 +251,8 @@ export type RoleUser = Infer<typeof roleUserValidator>;
  * person or an agent made it. `feedback`: stored on project tasks filed with
  * the old Feedback form; nothing writes it now. Add new origins to this union.
  */
-export const taskOriginValidator = v.union(v.literal("feedback"));
+/** Where a task came from. "session": a standalone session's task record (`_sessions/sessionTask.ts`). */
+export const taskOriginValidator = v.union(v.literal("feedback"), v.literal("session"));
 
 export const snapshotScheduleValidator = v.string();
 
@@ -345,6 +346,7 @@ export const fontFamilyValidator = v.union(
   v.literal("nunito"),
   v.literal("ibm-plex"),
   v.literal("figtree"),
+  v.literal("instrument-sans"),
 );
 
 export const letterSpacingValidator = v.union(
@@ -445,11 +447,6 @@ export const notificationPrefsValidator = v.object({
   push: v.optional(v.boolean()),
   productUpdates: v.optional(v.boolean()),
 });
-
-export const presentationStatusValidator = v.union(
-  v.literal("live"),
-  v.literal("ended"),
-);
 
 /**
  * Artifact state scope (`window.cowork.state`). "user" is private to the

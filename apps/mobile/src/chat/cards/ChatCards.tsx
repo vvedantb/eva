@@ -8,7 +8,6 @@ import { MediaCard } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import * as WebBrowser from "expo-web-browser";
 import { View } from "react-native";
-import { ProjectChatTaskCard } from "@/projects/ProjectChatTaskCard";
 import { copyText } from "@/ui/copyText";
 import { useScheme } from "@/ui/theme";
 import { EnvVarRequestCard, SessionProposalCard } from "./AgentRequestCards";
@@ -35,18 +34,13 @@ export type TurnOutput = {
   output:
     | { kind: "artifact"; artifact: { _id: Id<"artifacts">; name: string; description?: string } }
     | { kind: "report"; report: ChatFeedbackRow }
-    | { kind: "doc"; doc: ChatDocCardDoc; repoId: Id<"githubRepos"> | undefined }
-    | { kind: "task"; taskId: Id<"agentTasks">; project: ChatProject };
+    | { kind: "doc"; doc: ChatDocCardDoc; repoId: Id<"githubRepos"> | undefined; projectId: Id<"projects"> | undefined };
 };
-
-/** A project's coordinator chat: what its task cards read (`ProjectChatTaskCard`). */
-export type ChatProject = { projectId: Id<"projects">; repoId: Id<"githubRepos"> };
 
 /**
  * The chat's agent-posted cards (`render_ui` panels, `render_html` pages, a
  * secret the agent asked for, a session it proposes) and
- * turn outputs (`create_artifact` artifacts, `create_eva_doc` docs, `submit_feedback` reports, and
- * in a project's coordinator chat the tasks Eva created or gave work to), each
+ * turn outputs (`create_artifact` artifacts, `create_eva_doc` docs, `submit_feedback` reports), each
  * placed under its turn, else under the newest row before it, else after the
  * last message, as the web `ChatBody`. One query each per chat. The
  * transcript loads in pages: while `hasOlderHistory`, a card whose turn is
@@ -58,8 +52,8 @@ export function useChatCards(
   rows: readonly PlacementMessage[],
   agentReports: readonly ChatFeedbackRow[],
   hasOlderHistory: boolean,
-  project?: ChatProject,
   repoId?: Id<"githubRepos">,
+  projectId?: Id<"projects">,
 ) {
   const panels = useQuery(api.chatUi.listByParent, parentId ? { parentId } : "skip");
   const htmlRenders = useQuery(api.chatHtml.listByParent, parentId ? { parentId } : "skip");
@@ -67,7 +61,6 @@ export function useChatCards(
   const sessionProposals = useQuery(api.sessionProposals.listByParent, parentId ? { parentId } : "skip");
   const artifacts = useQuery(api.artifacts.listForChat, parentId ? { parentId } : "skip");
   const docs = useQuery(api.docs.listForChat, parentId ? { parentId } : "skip");
-  const taskCards = useQuery(api.projects.listChatTaskCards, project ? { projectId: project.projectId } : "skip");
   const cards = placeChatUiPanels<InlineCard>(
     [
       ...(panels ?? []).map((panel) => ({
@@ -102,14 +95,6 @@ export function useChatCards(
     rows,
     hasOlderHistory,
   );
-  const taskOutputs: TurnOutput[] = project
-    ? (taskCards ?? []).map((card) => ({
-        _id: card.key,
-        messageId: card.messageId,
-        createdAt: card.createdAt,
-        output: { kind: "task", taskId: card.taskId, project },
-      }))
-    : [];
   const outputs = placeChatUiPanels<TurnOutput>(
     [
       ...(artifacts ?? []).map((artifact) => ({
@@ -123,10 +108,9 @@ export function useChatCards(
           _id: doc._id,
           messageId: doc.messageId,
           createdAt: doc.createdAt,
-          output: { kind: "doc", doc, repoId },
+          output: { kind: "doc", doc, repoId, projectId },
         }),
       ),
-      ...taskOutputs,
       ...agentReports.map((report) => ({
         _id: report._id,
         messageId: report.messageId,
@@ -179,7 +163,7 @@ export function InlineCards({
   );
 }
 
-/** A turn's artifacts, reports and task cards, `mt-1 gap-2`, as the web's `artifacts`. */
+/** A turn's artifacts, docs and reports, `mt-1 gap-2`, as the web's `artifacts`. */
 export function TurnOutputs({ outputs }: { outputs: readonly TurnOutput[] }) {
   return (
     <View className="mt-1 gap-2">
@@ -190,16 +174,7 @@ export function TurnOutputs({ outputs }: { outputs: readonly TurnOutput[] }) {
           case "report":
             return <AgentFeedbackCard key={_id} feedback={output.report} />;
           case "doc":
-            return <ChatDocCard key={_id} doc={output.doc} repoId={output.repoId} />;
-          case "task":
-            return (
-              <ProjectChatTaskCard
-                key={_id}
-                taskId={output.taskId}
-                projectId={output.project.projectId}
-                repoId={output.project.repoId}
-              />
-            );
+            return <ChatDocCard key={_id} doc={output.doc} repoId={output.repoId} projectId={output.projectId} />;
         }
       })}
     </View>

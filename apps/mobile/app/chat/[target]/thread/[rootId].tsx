@@ -16,15 +16,17 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { IconMessages } from "@tabler/icons-react-native";
 import { useMutation, useQuery } from "convex/react";
 import { useIsFocused, useLocalSearchParams } from "expo-router";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { UserMessageText } from "@/chat/MentionChip";
-import { EvaReply, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
+import { EvaReply, EvaSenderRow, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { NewDivider } from "@/chat/DayDivider";
+import { MessageDetails } from "@/chat/MessageDetails";
+import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
 import { ThreadFollowButton } from "@/chat/ThreadFollowButton";
 import { useAppActive } from "@/ui/appState";
 
@@ -106,7 +108,8 @@ export default function ReplyThreadScreen() {
   const replyBubble = (message: (typeof thread.replies)[number]) => {
     if (message.role === "assistant") {
       return (
-        <View>
+        <View className="gap-1">
+          <EvaSenderRow />
           <EvaReply>
             {message._id === liveId && streamingEntityId ? (
               <LiveAssistantMessage streamingEntityId={streamingEntityId} messageId={message._id} />
@@ -147,14 +150,24 @@ export default function ReplyThreadScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }}>
       {header}
-      <ScrollView className="flex-1" contentContainerClassName="gap-3 px-4 py-3">
-        {[thread.root, ...thread.replies].map((message) => (
-          <Fragment key={message._id}>
-            {message._id === firstNewId ? <NewDivider /> : null}
-            {replyBubble(message)}
-          </Fragment>
-        ))}
-      </ScrollView>
+      <SwipeDetailsProvider>
+        <ScrollView className="flex-1" contentContainerClassName="gap-3 px-4 py-3">
+          {[thread.root, ...thread.replies].map((message) => (
+            <SwipeDetailsRow
+              key={message._id}
+              className="gap-3"
+              details={
+                message.content.trim() !== "" ? (
+                  <MessageDetails at={message.timestamp} finishedAt={message.role === "assistant" ? message.finishedAt : undefined} />
+                ) : null
+              }
+            >
+              {message._id === firstNewId ? <NewDivider /> : null}
+              {replyBubble(message)}
+            </SwipeDetailsRow>
+          ))}
+        </ScrollView>
+      </SwipeDetailsProvider>
       {blocking && blockingQuestions ? (
         <View className="p-3" style={{ paddingBottom: insets.bottom + 12 }}>
           <ChoiceQuestion

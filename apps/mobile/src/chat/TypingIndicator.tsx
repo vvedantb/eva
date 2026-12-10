@@ -1,60 +1,89 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { typingLabelParts, type TypingUser } from "@eva/shared/typingPresence";
+import {
+  BOT_TYPER_ID,
+  typingAnnouncement,
+  typingBubbleAvatars,
+  type TypingUser,
+} from "@eva/shared/typingPresence";
 import { Text, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
+import { IconEva } from "@vvedantb/native-ui/brand";
+import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
-/**
- * The web `TypingIndicator` on the phone: the first typer's initial in a
- * primary circle, then "Ada is typing…" (or "Ada and Bo are typing…", "Ada and
- * 2 others are typing…") in muted 12. Nothing while nobody types.
- */
-export function TypingIndicator({ users }: { users: readonly TypingUser[] }) {
+const DOT_FADE = { duration: 420 };
+const AVATAR = 24;
+
+function TypingDot({ index, color }: { index: number; color: string }) {
+  const opacity = useSharedValue(0.35);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  const start = () =>
+    opacity.set(withDelay(index * 200, withRepeat(withSequence(withTiming(1, DOT_FADE), withTiming(0.35, DOT_FADE)), -1)));
+  return <Animated.View onLayout={start} style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }, style]} />;
+}
+
+function TypingAvatar({ typer, index }: { typer: TypingUser; index: number }) {
   const theme = EVA_THEME[useScheme()];
-  if (users.length === 0) return null;
-  const label = `${typingLabelParts(users)
-    .map((part) => ("name" in part ? part.name : part.text))
-    .join("")}…`;
+  const isBot = typer.userId === BOT_TYPER_ID;
   return (
     <View
-      accessibilityLiveRegion="polite"
-      accessibilityLabel={label}
-      className="flex-row items-center gap-1.5 px-1 pb-1.5"
+      className="items-center justify-center rounded-full"
+      style={{
+        width: AVATAR,
+        height: AVATAR,
+        marginLeft: index > 0 ? -8 : 0,
+        borderWidth: 2,
+        borderColor: theme.background,
+        backgroundColor: isBot ? theme.secondary : undefined,
+      }}
     >
-      <View
-        className="size-5 items-center justify-center rounded-full"
-        style={{ backgroundColor: theme.primary }}
-      >
-        <Text
-          className="font-instrument-sans-medium"
-          style={{
-            fontSize: 9,
-            fontWeight: "500",
-            color: theme.primaryForeground,
-          }}
-        >
-          {(users[0]?.firstName ?? "?").charAt(0).toUpperCase()}
-        </Text>
-      </View>
-      <Text
-        className="font-instrument-sans"
-        style={{ fontSize: 12, lineHeight: 16, color: theme.mutedForeground }}
-      >
-        {label}
-      </Text>
+      {isBot ? <IconEva title="Eva" size={12} /> : <InitialsAvatar user={{ fullName: typer.firstName }} size={20} />}
     </View>
   );
 }
 
-/** The coordinator's live turn in its bubble, as the web `EvaTypingLine`: "Eva is typing…" in muted 12. */
-export function EvaTypingText() {
+/**
+ * The web `TypingBubble` on the phone: a grey bubble with three dots that
+ * fade in turn and a two-dot tail, with the typers' avatars beside it when a
+ * teammate types (`typingBubbleAvatars`). Screen readers hear "Ada and Eva
+ * are typing". Nothing while nobody types.
+ */
+export function TypingBubble({ typers }: { typers: readonly TypingUser[] }) {
   const theme = EVA_THEME[useScheme()];
+  if (typers.length === 0) return null;
+  const { shown, more } = typingBubbleAvatars(typers);
   return (
-    <Text
+    <View
       accessibilityLiveRegion="polite"
-      className="font-instrument-sans"
-      style={{ fontSize: 12, lineHeight: 16, color: theme.mutedForeground }}
+      accessibilityLabel={typingAnnouncement(typers)}
+      className="flex-row items-end gap-2 self-start px-1 pb-1.5"
     >
-      Eva is typing…
-    </Text>
+      {shown.length > 0 ? (
+        <View className="flex-row pb-1">
+          {shown.map((typer, index) => (
+            <TypingAvatar key={typer.userId} typer={typer} index={index} />
+          ))}
+          {more > 0 ? (
+            <View
+              className="items-center justify-center rounded-full"
+              style={{ width: AVATAR, height: AVATAR, marginLeft: -8, borderWidth: 2, borderColor: theme.background, backgroundColor: theme.secondary }}
+            >
+              <Text className="font-instrument-sans-medium" style={{ fontSize: 9, fontWeight: "500", color: theme.mutedForeground }}>
+                {`+${more}`}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+      <View className="mb-2 ml-2">
+        <View className="flex-row items-center gap-1 rounded-full px-3.5 py-3" style={{ backgroundColor: theme.secondary }}>
+          {[0, 1, 2].map((index) => (
+            <TypingDot key={index} index={index} color={theme.mutedForeground} />
+          ))}
+        </View>
+        <View className="absolute rounded-full" style={{ left: -4, bottom: -4, width: 12, height: 12, backgroundColor: theme.secondary }} />
+        <View className="absolute rounded-full" style={{ left: -10, bottom: -10, width: 6, height: 6, backgroundColor: theme.secondary }} />
+      </View>
+    </View>
   );
 }

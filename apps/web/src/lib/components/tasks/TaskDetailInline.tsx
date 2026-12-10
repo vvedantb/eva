@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQueryState } from "nuqs";
@@ -44,8 +45,7 @@ import { useQuickTaskHeaderActionsSlot } from "@/lib/components/quick-tasks/Quic
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import {
   useIsHiddenSandboxTab,
-  useSimpleView,
-} from "@/lib/hooks/useSimpleView";
+} from "@/lib/hooks/simpleViewHidden";
 import { useRepo } from "@/lib/contexts/RepoContext";
 
 interface TaskDetailInlineProps {
@@ -68,7 +68,7 @@ export function TaskDetailInline({
   );
   const { diffFile } = useDiffSearchParams();
   const quickTaskHeaderActionsSlot = useQuickTaskHeaderActionsSlot();
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const isHiddenTab = useIsHiddenSandboxTab();
   const [pickedSandboxTab, setEmbeddedSandboxTab] = useState<SandboxTab | null>(
     null,
@@ -112,7 +112,7 @@ export function TaskDetailInline({
     taskSession,
   } = detail;
   const { sandbox } = taskSession;
-  const urlSandboxTab: SandboxTab = simpleView
+  const urlSandboxTab: SandboxTab = simpleSandboxTabs
     ? "preview"
     : fileViewerPath && !isHiddenTab("files")
       ? "files"
@@ -145,7 +145,7 @@ export function TaskDetailInline({
   };
 
   const openDiffs = (repoRelativePath?: string) => {
-    if (simpleView) return;
+    if (simpleSandboxTabs) return;
     if (routing?.mode === "quick-sandbox") {
       routing.quick.onViewDiff(repoRelativePath);
       setExpandRightSignal((n) => n + 1);
@@ -171,6 +171,11 @@ export function TaskDetailInline({
       return;
     }
     setEmbeddedSandboxTab(tab);
+  };
+  const openDocument = (docId: string) => {
+    if (routing?.mode !== "quick-sandbox") return;
+    routing.quick.onOpenDocument(docId);
+    setExpandRightSignal((n) => n + 1);
   };
   const openAgentsTab = () => {
     handleSandboxTabChange("agents");
@@ -303,6 +308,9 @@ export function TaskDetailInline({
           onOpenFile={openFile}
           onViewDiff={openDiffs}
           onOpenAgentsTab={openAgentsTab}
+          onOpenDocument={
+            routing?.mode === "quick-sandbox" ? openDocument : undefined
+          }
           isArchived={isArchived}
           onSandboxToggle={
             canStartSandbox || isSandboxActive

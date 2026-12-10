@@ -1,4 +1,4 @@
-import { PageHeaderBar } from "@vvedantb/ui";
+import { PageHeaderBar, type PageLayout } from "@vvedantb/ui";
 
 export interface PageHeaderProps {
   title?: React.ReactNode;
@@ -7,10 +7,9 @@ export interface PageHeaderProps {
   headerRight?: React.ReactNode;
   toolbar?: React.ReactNode;
   tabs?: React.ReactNode;
-  insetHeader?: boolean;
   showBack?: boolean;
   onBack?: () => void;
-  comfortable?: boolean;
+  layout?: PageLayout;
 }
 
 /**

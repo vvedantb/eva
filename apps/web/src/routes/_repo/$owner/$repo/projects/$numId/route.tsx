@@ -17,7 +17,7 @@ import {
   PROJECT_DEFAULT_SANDBOX_TAB,
   type ProjectSandboxTab,
 } from "@/lib/components/projects/projectSandboxTabs";
-import type { ProjectMainTab } from "@/lib/components/projects/ProjectMainTabs";
+import type { ProjectView } from "@/lib/components/projects/useProjectTaskTabs";
 import { ProjectDetailClient } from "../ProjectDetailClient";
 
 const SANDBOX_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/sandbox";
@@ -26,8 +26,8 @@ const SANDBOX_REVIEW_ROUTE_ID =
 const OVERVIEW_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/overview";
 
 /**
- * Project shell. Owns the whole detail page — header tabs and body — so
- * switching Overview/Coordinator, a coordinator rail tab, or opening a task
+ * Project shell. Owns the whole detail page — header and body — so
+ * switching Project/Eva, a coordinator rail tab, or opening a task
  * swaps the body only and leaves the header mounted. Every child route
  * renders `null`; they exist for their params and `beforeLoad` redirects.
  */
@@ -57,7 +57,11 @@ function ProjectDetailShell() {
   const sandboxTabParam =
     typeof params.sandboxTab === "string" ? params.sandboxTab : undefined;
 
-  const mainTab: ProjectMainTab = isOverviewTab ? "overview" : "work";
+  const view: ProjectView = isOverviewTab
+    ? "overview"
+    : taskNumId !== undefined
+      ? "task"
+      : "coordinator";
 
   if (task.redirectTo !== null) {
     return <Navigate to={task.redirectTo} search={true} replace />;
@@ -73,7 +77,7 @@ function ProjectDetailShell() {
         <ProjectDetailClient
           projectId={projectDoc._id}
           projectNumId={project.numId ?? undefined}
-          mainTab={mainTab}
+          view={view}
           sandboxTab={
             isSandboxSurface
               ? sandboxTabFrom(sandboxTabParam, isSandboxReview)

@@ -18,15 +18,14 @@ import {
 } from "@tanstack/react-router";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { PageWrapper } from "@/lib/components/PageWrapper";
-import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import {
   QuickTaskModal,
   ImportLinearModal,
 } from "@/lib/components/quick-tasks";
 import { QuickTasksKanbanBoard } from "@/lib/components/quick-tasks/QuickTasksKanbanBoard";
 import { QuickTasksListSplit } from "./_components/QuickTasksListSplit";
-import { QuickTaskDetailShell } from "./_components/QuickTaskDetailShell";
-import { QuickTaskTaskPageContent } from "./_components/QuickTaskTaskPageContent";
+import { QuickTaskFullPage } from "./_components/QuickTaskFullPage";
+import { QuickTaskSessionRedirect } from "./_components/QuickTaskSessionRedirect";
 import { useQuickTaskRouteState } from "./_utils/useQuickTaskRouteState";
 import { IconChecklist, IconPlus } from "@tabler/icons-react";
 import { QuickTasksToolbar } from "./_components/QuickTasksToolbar";
@@ -69,10 +68,16 @@ export function QuickTasksClient() {
   if (typeof params.numId !== "string") {
     return <RedirectToCrossAppPage path="/quick-tasks" />;
   }
-  return <RepoQuickTasksClient />;
+  return <RepoQuickTasksClient numIdParam={params.numId} />;
 }
 
-function RepoQuickTasksClient() {
+function RepoQuickTasksClient({ numIdParam }: { numIdParam: string }) {
+  const [{ view }] = useQuickTaskFilters();
+  if (view !== "list") return <QuickTaskFullPage numIdParam={numIdParam} />;
+  return <RepoQuickTasksListSplit />;
+}
+
+function RepoQuickTasksListSplit() {
   const navigate = useNavigate();
   const params = useParams({ strict: false });
   const routeState = useQuickTaskRouteState();
@@ -241,58 +246,12 @@ function RepoQuickTasksClient() {
     return <Navigate to={taskResolve.redirectTo} search={true} replace />;
   }
 
-  if (
-    numIdParam !== undefined &&
-    taskResolve.status === "loading" &&
-    view !== "list"
-  ) {
-    return (
-      <PageWrapper title="Quick Tasks" fillHeight childPadding={false}>
-        <CenteredSpinner label="Loading task" />
-      </PageWrapper>
-    );
-  }
-
-  if (
-    numIdParam !== undefined &&
-    taskResolve.status === "not-found" &&
-    view !== "list"
-  ) {
-    return (
-      <PageWrapper title="Quick Tasks" fillHeight childPadding={false}>
-        <EntityNotFound
-          entityLabel="task"
-          backTo={`${basePath}/quick-tasks`}
-          backLabel="Back to Quick Tasks"
-        />
-      </PageWrapper>
-    );
-  }
-
-  if (selectedTaskId && routeState && view !== "list") {
-    return (
-      <QuickTaskDetailShell
-        taskId={selectedTaskId}
-        detailTab={routeState.detailTab}
-        navSurface={routeState.surface}
-        sandboxTab={
-          routeState.surface === "sandbox" ? routeState.sandboxTab : undefined
-        }
-      >
-        <QuickTaskTaskPageContent
-          taskId={selectedTaskId}
-          routeState={routeState}
-        />
-      </QuickTaskDetailShell>
-    );
-  }
-
   return (
     <>
       <PageWrapper
         title="Quick Tasks"
         fillHeight
-        childPadding={false}
+        layout="flush"
         headerRight={
           <QuickTasksToolbar
             view={view}
@@ -399,24 +358,30 @@ function RepoQuickTasksClient() {
                       onToggleSelect={toggleSelect}
                     />
                   ) : (
-                    <QuickTasksListSplit
-                      placement={placement}
-                      columns={columns}
-                      isSelecting={isSelecting}
-                      selectedIds={selectedIds}
-                      onToggleSelect={toggleSelect}
-                      selectedTaskId={selectedTaskId}
-                      selectedTaskStatus={
-                        numIdParam !== undefined ? taskResolve.status : undefined
-                      }
-                      detailTab={routeState?.detailTab}
-                      sandboxTab={
-                        routeState?.surface === "sandbox"
-                          ? routeState.sandboxTab
-                          : undefined
-                      }
-                      navSurface={routeState?.surface ?? "detail"}
-                    />
+                    <QuickTaskSessionRedirect
+                      taskId={selectedTaskId}
+                      sandboxTab={routeState?.sandboxTab}
+                      sessionRecordsOnly
+                    >
+                      <QuickTasksListSplit
+                        placement={placement}
+                        columns={columns}
+                        isSelecting={isSelecting}
+                        selectedIds={selectedIds}
+                        onToggleSelect={toggleSelect}
+                        selectedTaskId={selectedTaskId}
+                        selectedTaskStatus={
+                          numIdParam !== undefined ? taskResolve.status : undefined
+                        }
+                        detailTab={routeState?.detailTab}
+                        sandboxTab={
+                          routeState?.surface === "sandbox"
+                            ? routeState.sandboxTab
+                            : undefined
+                        }
+                        navSurface={routeState?.surface ?? "detail"}
+                      />
+                    </QuickTaskSessionRedirect>
                   )}
                 </TabsTransition>
               </m.div>

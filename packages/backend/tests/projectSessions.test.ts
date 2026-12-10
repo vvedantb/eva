@@ -170,6 +170,29 @@ describe("projects on sessions", () => {
   );
 
   test(
+    "Mark as Done retires the coordinator session; Reopen revives it",
+    async () => {
+      const f = await fixture();
+      const { sessionId } = await ensureProjectSession(f);
+      await f.asUser.mutation(api.projects.setCompleted, {
+        id: f.projectId,
+        completed: true,
+      });
+      const retired = await f.t.run((ctx) => ctx.db.get(sessionId));
+      expect(retired?.archive).toBeDefined();
+      await f.asUser.mutation(api.projects.setCompleted, {
+        id: f.projectId,
+        completed: false,
+      });
+      vi.advanceTimersByTime(1);
+      await f.t.finishInProgressScheduledFunctions();
+      const revived = await f.t.run((ctx) => ctx.db.get(sessionId));
+      expect(revived?.archive).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "a contributor reaches the coordinator: the project's sandbox starts",
     async () => {
       const f = await fixture();

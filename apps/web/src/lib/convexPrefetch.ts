@@ -6,13 +6,16 @@ import { resolveAppFilter } from "@eva/shared/appFilter";
 import { initialAppFilterValue } from "@/lib/hooks/useAppFilter";
 import { QUICK_TASK_LIST_DEFAULTS } from "@eva/shared";
 import { quickTaskFirstQueries } from "@eva/shared/quickTaskColumns";
+import { clearLastResults } from "@eva/shared/pagedColumns";
 
 const PREFETCH_HOLD_MS = 30_000;
 
 let convexAuthenticated = false;
 
+/** Tracks the Convex session; its end drops the last query results, as they belong to the signed-out user. */
 export function setConvexAuthenticated(value: boolean) {
   convexAuthenticated = value;
+  if (!value) clearLastResults();
 }
 
 /**

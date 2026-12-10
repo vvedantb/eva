@@ -1,5 +1,6 @@
 import { httpRouter } from "convex/server";
 import {
+  extractBearerToken,
   registerMcpRoutes,
   sha256Hex,
   timingSafeEqual,
@@ -11,6 +12,12 @@ import { registerPreviewCommentRoutes } from "./previewCommentsHttp";
 import { internal } from "./_generated/api";
 import { SANDBOX_JWT_ISSUER } from "./sandboxAuthConfig";
 import { tryGetEvaBaseUrl } from "./_env/webAppUrl";
+import {
+  CONNECTOR_CALLBACK_PATH,
+  CONNECTOR_CLIENT_METADATA_PATH,
+  connectorRedirectUri,
+  metadataClientId,
+} from "./_connectors/providers";
 import { parseHarnessCatalogReport } from "./_harnessSkills/report";
 import {
   previewActivityHmacMessage,
@@ -245,15 +252,6 @@ http.route({
   }),
 });
 
-function extractBearerSecret(request: Request): string | null {
-  const auth = request.headers.get("Authorization");
-  if (!auth) return null;
-  const prefix = "Bearer ";
-  if (!auth.startsWith(prefix)) return null;
-  const secret = auth.slice(prefix.length).trim();
-  return secret.length > 0 ? secret : null;
-}
-
 const gitCredentialsBodySchema = z.object({ path: z.string().optional() });
 
 function parseGitCredentialsPath(body: unknown): string | undefined {
@@ -265,7 +263,7 @@ http.route({
   path: "/api/git-credentials",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const secret = extractBearerSecret(request);
+    const secret = extractBearerToken(request.headers.get("Authorization"));
     if (!secret) {
       return new Response("Unauthorized", { status: 401 });
     }
@@ -513,8 +511,7 @@ http.route({
     if (body.length > MAX_ALERT_BODY_BYTES) {
       return new Response("Alert body too large", { status: 413 });
     }
-    const auth = request.headers.get("Authorization") ?? "";
-    const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+    const token = extractBearerToken(request.headers.get("Authorization")) ?? "";
 
     const parsed = parseAxiomAlert(body);
     if (parsed.kind === "invalid") {
@@ -783,7 +780,28 @@ function connectorAuthReturnUrl(returnPath: string | null): string {
 }
 
 http.route({
-  path: "/api/connectors/oauth/callback",
+  path: CONNECTOR_CLIENT_METADATA_PATH,
+  method: "GET",
+  handler: httpAction(async () => {
+    const clientId = metadataClientId();
+    if (!clientId) return new Response("Not found", { status: 404 });
+    return Response.json(
+      {
+        client_id: clientId,
+        client_name: "Eva",
+        client_uri: tryGetEvaBaseUrl() ?? undefined,
+        redirect_uris: [connectorRedirectUri()],
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+      },
+      { headers: { "Cache-Control": "public, max-age=3600" } },
+    );
+  }),
+});
+
+http.route({
+  path: CONNECTOR_CALLBACK_PATH,
   method: "GET",
   handler: httpAction(async (ctx, request) => {
     const requestUrl = new URL(request.url);
@@ -808,14 +826,13 @@ http.route({
       return Response.redirect(connectorAuthReturnUrl(claim.returnPath), 302);
     }
 
-    const siteUrl = (process.env.CONVEX_SITE_URL ?? "").replace(/\/$/, "");
     try {
       await ctx.runAction(internal._connectors.oauth.completeAuthorization, {
         userId: claim.userId,
         provider: claim.provider,
         actor: claim.actor,
         code,
-        redirectUri: `${siteUrl}/api/connectors/oauth/callback`,
+        redirectUri: connectorRedirectUri(),
         codeVerifier: claim.codeVerifier,
       });
     } catch {

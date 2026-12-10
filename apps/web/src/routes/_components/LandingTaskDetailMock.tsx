@@ -82,7 +82,7 @@ export function LandingTaskDetailMock() {
       <div className="landing-mock-body space-y-4 rounded-lg bg-background p-4 sm:p-5">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-balance text-base font-semibold tracking-tight text-foreground sm:text-lg">
+            <h2 className="text-balance text-base font-medium text-foreground sm:text-lg sm:tracking-tight">
               {LANDING_MOCK_TASK_TITLE}
             </h2>
             <TaskStatusBadge status="code_review" />

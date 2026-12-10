@@ -45,6 +45,7 @@ export function QuickTaskBreadcrumb({
 
   return (
     <RepoSectionBreadcrumb
+      size="sm"
       sectionLabel="Quick Tasks"
       onSectionClick={onBack}
       entityLabel={`#${taskNumId}`}

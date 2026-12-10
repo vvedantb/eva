@@ -33,6 +33,11 @@ export function groupEnvVars<Row extends EnvVarRow>(rows: readonly Row[]): { san
   };
 }
 
+/** Where an agent's env var request saves, e.g. "repo env vars" or "acme/api repo env vars" when it targets another repo. */
+export function envVarRequestDestination(request: { scope: "repo" | "team"; otherRepo?: string }): string {
+  return request.otherRepo === undefined ? `${request.scope} env vars` : `${request.otherRepo} ${request.scope} env vars`;
+}
+
 /** The env var page's line for each scope, web and phone. */
 export const ENV_VAR_SCOPE_DESCRIPTIONS = {
   repo: "Repo variables injected into this repository's sandboxes. Use known slots for agent credentials.",

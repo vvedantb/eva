@@ -1,9 +1,9 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { AppTag } from "@/lib/components/AppLogo";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
   cn,
   Badge,
-  BorderBeam,
   Checkbox,
   LIST_ROW_CONTROL_CLASS,
   ListRow,
@@ -23,7 +23,6 @@ import {
   showsSandboxStatusDot,
   type SandboxStatus,
 } from "@/lib/components/sandbox/sandboxStatusStyles";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   IconClock,
   IconDots,
@@ -111,7 +110,7 @@ export function QuickTaskCard({
   const accentClass = showError ? "bg-destructive" : statusMeta.bar;
   const isInProgress = !hasError && status === "in_progress";
   const showAgentPulse = !hasError && !isInProgress && isAgentActive;
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const [armed, setArmed] = useState(false);
 
   const draftMarks = useQuery(
@@ -182,7 +181,7 @@ export function QuickTaskCard({
         </span>
       ) : null}
       <EntityNumLabel numId={numId} />
-      <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 tracking-[-0.01em] text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
+      <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
         {title}
       </MarqueeOnHover>
     </div>
@@ -221,7 +220,7 @@ export function QuickTaskCard({
             <LoadingState label="Working" variant="Drive" size="sm" iconOnly />
           </span>
         </CardHint>
-      ) : sandboxStatus && showsSandboxStatusDot(sandboxStatus, simpleView) ? (
+      ) : sandboxStatus && showsSandboxStatusDot(sandboxStatus, simpleSandboxControls) ? (
         <CardHint armed={armed} hint={SANDBOX_STATUS_STYLES[sandboxStatus].label}>
           <span
             className={cn(
@@ -341,14 +340,6 @@ export function QuickTaskCard({
     </ListRow>
   );
 
-  const beamedCard = isInProgress ? (
-    <BorderBeam active colorVariant="progress" className="rounded-surface">
-      {card}
-    </BorderBeam>
-  ) : (
-    card
-  );
-
   const wrappedCard = isRow ? (
     <SidebarListHoverCard
       title={title}
@@ -361,10 +352,10 @@ export function QuickTaskCard({
         ) : undefined
       }
     >
-      {beamedCard}
+      {card}
     </SidebarListHoverCard>
   ) : (
-    beamedCard
+    card
   );
 
   return wrappedCard;

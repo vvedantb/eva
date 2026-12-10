@@ -14,7 +14,7 @@ export function LandingCta() {
       <LandingReveal className="landing-atmosphere landing-grain relative overflow-hidden rounded-surface px-6 py-20 text-center ring-1 ring-border/70 sm:px-12 sm:py-28">
         <div aria-hidden className="landing-grid" />
         <div className="relative z-10 flex flex-col items-center">
-          <h2 className="landing-display max-w-3xl text-balance text-4xl font-semibold leading-[1.02] text-foreground sm:text-6xl">
+          <h2 className="landing-display max-w-3xl text-balance text-4xl font-medium leading-[1.02] text-foreground sm:text-6xl">
             Point Eva at a{" "}
             <span className="landing-headline-tail">repository.</span>
           </h2>

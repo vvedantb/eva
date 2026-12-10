@@ -8,7 +8,6 @@ import {
   InstrumentSans_400Regular,
   InstrumentSans_500Medium,
   InstrumentSans_600SemiBold,
-  InstrumentSans_700Bold,
 } from "@expo-google-fonts/instrument-sans";
 import { AuthProviders } from "@vvedantb/native-ui/auth";
 import { GestureHandlerProvider } from "@vvedantb/native-ui/gesture-handler";
@@ -29,6 +28,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { CONVEX_URL, PUBLISHABLE_KEY } from "@/config";
 import { StableConvexClient } from "@/convex/StableConvexClient";
+import { AccentRepaint } from "@/settings/customTheme";
 import { restoreThemeMode } from "@/settings/themeMode";
 import {
   isClerkNativeApiEnabled,
@@ -46,6 +46,8 @@ installUnhandledRejectionLogging(globalThis, { onFatal: saveLastCrash });
 void loadLastCrash();
 
 void restoreThemeMode();
+
+const accentRepaintLayout = ({ children }: { children: ReactNode }) => <AccentRepaint>{children}</AccentRepaint>;
 
 const convex = new StableConvexClient(CONVEX_URL, { unsavedChangesWarning: false });
 
@@ -117,7 +119,6 @@ export default function RootLayout() {
     InstrumentSans_400Regular,
     InstrumentSans_500Medium,
     InstrumentSans_600SemiBold,
-    InstrumentSans_700Bold,
   });
   if (!fontsLoaded && !fontError && !fontsTimedOut) return null;
 
@@ -135,7 +136,7 @@ export default function RootLayout() {
                     <MaintenanceGate>
                       <ClerkGate>
                         <WindowLayerHost>
-                          <Stack screenOptions={stackOptions} />
+                          <Stack screenOptions={stackOptions} screenLayout={accentRepaintLayout} />
                         </WindowLayerHost>
                       </ClerkGate>
                     </MaintenanceGate>

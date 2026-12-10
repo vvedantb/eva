@@ -51,7 +51,7 @@ export function LandingOpenSource() {
                     <dt className="text-xs text-muted-foreground">
                       {fact.label}
                     </dt>
-                    <dd className="landing-display mt-6 text-xl font-semibold text-foreground">
+                    <dd className="landing-display mt-6 text-xl font-medium text-foreground">
                       {fact.value}
                     </dd>
                   </div>

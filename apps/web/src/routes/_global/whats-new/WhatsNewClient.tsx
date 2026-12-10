@@ -22,7 +22,7 @@ export function WhatsNewClient() {
   const entries = useQuery(api.changelog.listChangelog);
 
   return (
-    <PageWrapper title="What's New" comfortable>
+    <PageWrapper title="What's New">
       {entries === undefined ? (
         <CenteredSpinner label="Loading updates" />
       ) : entries.length === 0 ? (
@@ -52,7 +52,7 @@ export function WhatsNewClient() {
               />
               <article className="rounded-surface bg-card">
                 <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-                  <h2 className="text-sm font-semibold">
+                  <h2 className="text-sm font-medium">
                     Week of {dayjs(entry.publishedAt).format("MMM D, YYYY")}
                   </h2>
                   {index === 0 ? (

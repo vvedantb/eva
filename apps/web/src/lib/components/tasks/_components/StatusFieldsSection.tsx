@@ -50,18 +50,10 @@ export function StatusFieldsSection({
   readOnly,
 }: StatusFieldsSectionProps) {
   const viewVercelDeployment = useViewVercelDeployment();
-  const updateTask = useTaskUpdate(task);
+  const updateTask = useTaskUpdate();
   const updateStatus = useMutation(
     api.agentTasks.updateStatus,
   ).withOptimisticUpdate((localStore, args) => {
-    if (!task?.repoId) return;
-    patchLoadedQuery(
-      localStore,
-      api.agentTasks.getAllTasks,
-      { repoId: task.repoId },
-      (list) =>
-        list.map((t) => (t._id === args.id ? { ...t, status: args.status } : t)),
-    );
     patchLoadedQuery(
       localStore,
       api.agentTasks.get,
@@ -173,10 +165,9 @@ function TaskModelRow({
   );
 }
 
-function useTaskUpdate(task: Doc<"agentTasks"> | undefined) {
+function useTaskUpdate() {
   return useMutation(api.agentTasks.update).withOptimisticUpdate(
     (localStore, args) => {
-      if (!task?.repoId) return;
       const {
         id: _id,
         repoId: _repoId,
@@ -195,13 +186,6 @@ function useTaskUpdate(task: Doc<"agentTasks"> | undefined) {
           ? { assignedTo: assignedTo ?? undefined }
           : {}),
       };
-      patchLoadedQuery(
-        localStore,
-        api.agentTasks.getAllTasks,
-        { repoId: task.repoId },
-        (list) =>
-          list.map((t) => (t._id === args.id ? { ...t, ...nullSafe } : t)),
-      );
       patchLoadedQuery(
         localStore,
         api.agentTasks.get,

@@ -48,7 +48,7 @@ export function LandingMcp() {
                   <div className="flex size-10 items-center justify-center rounded-full bg-primary/10">
                     <Icon size={18} className="text-primary" aria-hidden />
                   </div>
-                  <h3 className="text-lg font-semibold tracking-tight text-foreground">
+                  <h3 className="text-lg font-medium tracking-tight text-foreground">
                     {card.name}
                   </h3>
                 </div>
@@ -77,7 +77,7 @@ export function LandingMcp() {
             <IconBrowser size={18} className="text-primary" aria-hidden />
           </div>
           <div className="space-y-1.5">
-            <h3 className="text-lg font-semibold tracking-tight text-foreground">
+            <h3 className="text-lg font-medium tracking-tight text-foreground">
               Chrome extension
             </h3>
             <p className="text-pretty text-sm leading-relaxed text-muted-foreground">

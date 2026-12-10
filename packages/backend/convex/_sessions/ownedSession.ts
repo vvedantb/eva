@@ -26,7 +26,11 @@ import {
 } from "../_sessionChats/helpers";
 import { resolveSessionBaseBranch } from "./baseBranch";
 import { insertSessionRepos } from "./repos";
-import { archiveSession, isSessionArchived, unarchiveSession } from "./archive";
+import {
+  archiveSession,
+  isSessionArchived,
+  unarchiveSession,
+} from "./archive";
 import {
   findOwnedSession,
   findWorkSession,
@@ -38,6 +42,7 @@ import {
   type OwnerEntity,
 } from "./owner";
 import { requestSessionSandboxStop } from "./sandbox";
+import { isTerminalTaskStatus } from "./finishedTaskSession";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { markAllRunningExited } from "../backgroundProcesses";
 import { nextSandboxStartAttempt } from "../_sandbox/transitions";
@@ -96,11 +101,30 @@ export async function ensureWorkSession(
 }
 
 /**
+ * Gives a new quick task its session at once, so it has a session number and
+ * page (`/sessions/N`) before it first runs.
+ */
+export async function ensureNewTaskSession(
+  ctx: MutationCtx,
+  taskId: Id<"agentTasks">,
+): Promise<void> {
+  const task = await ctx.db.get(taskId);
+  if (task) await ensureWorkSession(ctx, { kind: "task", task });
+}
+
+/** A deleted or Done project's coordinator session is retired. */
+export function projectRetiresSession(
+  project: Pick<Doc<"projects">, "archivedAt" | "completedAt">,
+): boolean {
+  return project.archivedAt !== undefined || project.completedAt !== undefined;
+}
+
+/**
  * A coordinator (project-owned) session that an old phase-based close
- * archived comes back live on use: a project has no closed state (decision
- * 19). `ensureWorkSession` and every chat send call it, until the
- * `convertProjects` migration revives the rest. Idempotent; leaves other
- * sessions and an archived project's session as they are.
+ * archived comes back live on use. `ensureWorkSession` and every chat send
+ * call it. Idempotent; leaves other sessions, and a deleted or Done
+ * project's session (`projectRetiresSession`), as they are: a message
+ * reopens a Done project through `reopenDoneSession`.
  */
 export async function reviveCoordinatorSession(
   ctx: MutationCtx,
@@ -109,7 +133,7 @@ export async function reviveCoordinatorSession(
   const projectId = sessionOwnerProjectId(session);
   if (projectId === undefined || !isSessionArchived(session)) return session;
   const project = await ctx.db.get(projectId);
-  if (!project || project.archivedAt !== undefined) return session;
+  if (!project || projectRetiresSession(project)) return session;
   await unarchiveSession(ctx, session._id, { touch: false });
   return { ...session, archive: undefined };
 }
@@ -489,7 +513,7 @@ export async function retireOwnedSession(
  * chat are bound to the old repo) retires and stops belonging to the task
  * (soft delete), so the next use creates a fresh session in the new repo.
  * The one place a task move touches its session; called by every move
- * mutation.
+ * mutation. A developer session's record cannot move: its session is the work.
  */
 export async function detachOwnedSession(
   ctx: MutationCtx,
@@ -498,6 +522,9 @@ export async function detachOwnedSession(
   const owner: OwnedSessionOwner = { kind: "task", taskId };
   const session = await findOwnedSession(ctx.db, owner);
   if (!session) return;
+  if (session.owner.kind === "standalone") {
+    throw new Error("A session cannot move to another app.");
+  }
   await retireOwnedSession(ctx, owner);
   await ctx.db.patch(session._id, { deletedAt: Date.now() });
 }
@@ -523,10 +550,6 @@ export async function reviveOwnedSession(
   await unarchiveSession(ctx, session._id, { touch: false });
 }
 
-/** Task statuses that retire the task's session. */
-export function isTerminalTaskStatus(status: Doc<"agentTasks">["status"]) {
-  return status === "done" || status === "cancelled";
-}
 
 async function syncOwnedSessionWithTerminal(
   ctx: MutationCtx,
@@ -538,28 +561,33 @@ async function syncOwnedSessionWithTerminal(
   if (wasTerminal && !isTerminal) await reviveOwnedSession(ctx, owner);
 }
 
-/** Task status change → its session (`syncOwnedSessionWithTerminal`). */
+/**
+ * Task status change → its session (`syncOwnedSessionWithTerminal`). Done or
+ * Cancelled stops the sandbox and starts the 48h delete grace; the task's
+ * status and place on the board stay.
+ */
 export async function syncOwnedSessionWithTaskStatus(
   ctx: MutationCtx,
   task: Pick<Doc<"agentTasks">, "_id">,
   previous: Doc<"agentTasks">["status"],
   next: Doc<"agentTasks">["status"],
 ): Promise<void> {
+  const owner: OwnedSessionOwner = { kind: "task", taskId: task._id };
   await syncOwnedSessionWithTerminal(
     ctx,
-    { kind: "task", taskId: task._id },
+    owner,
     isTerminalTaskStatus(previous),
     isTerminalTaskStatus(next),
   );
 }
 
 /**
- * Project archive → its session. Reads the project's current state rather
- * than a transition, so it is safe to call after any write and to run late
- * (`syncProjectSessionLifecycle`): an archived project's session is retired,
- * any other is live. The stored phase plays no part: a project has no closed
- * state (decision 19), so its coordinator chat stays reachable when every
- * task is done, and a session an old phase-based close archived revives.
+ * Project delete or Done → its session. Reads the project's current state
+ * rather than a transition, so it is safe to call after any write and to run
+ * late (`syncProjectSessionLifecycle`): a deleted or Done project's session
+ * is retired (sandbox stopped, 48h delete grace), any other is live and its
+ * pending delete is cancelled. Finished tasks alone never retire it: only a
+ * person marks a project Done.
  */
 export async function syncProjectSession(
   ctx: MutationCtx,
@@ -570,7 +598,7 @@ export async function syncProjectSession(
     findOwnedSession(ctx.db, { kind: "project", projectId }),
   ]);
   if (!project || !session) return;
-  const retired = project.archivedAt !== undefined;
+  const retired = projectRetiresSession(project);
   await syncOwnedSessionWithTerminal(
     ctx,
     { kind: "project", projectId },

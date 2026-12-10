@@ -1,11 +1,13 @@
 import type { ThemeMode } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { ACCENT_COLOR_KEYS, ACCENT_COLORS } from "@eva/shared/themeTokens";
 import { IconCheck, IconCircleHalf, IconDeviceDesktop, IconMoon, IconSun, type IconProps } from "@tabler/icons-react-native";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { ComponentType } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useScheme } from "@/ui/theme";
+import { useCustomAccent } from "./customTheme";
 import { useSetThemeMode, useThemeMode } from "./themeMode";
 
 const ZINC_900 = "#18181b";
@@ -87,6 +89,44 @@ export function AppearanceTiles() {
               }}
             >
               {label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * The web Theme page's accent swatches (Customize): each accent's dot and
+ * name in a wrapping row, the picked one ringed and checked. A pick paints at
+ * once and saves to the account, as the web.
+ */
+export function AccentSwatches() {
+  const theme = EVA_THEME[useScheme()];
+  const { accentColor, setAccent } = useCustomAccent();
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      {ACCENT_COLOR_KEYS.map((key) => {
+        const color = ACCENT_COLORS[key];
+        const active = key === accentColor;
+        const dot = key === "zinc" ? theme.foreground : color.preview;
+        const check = key === "zinc" ? theme.background : color.checkDark ? "#18181b" : "#ffffff";
+        return (
+          <Pressable
+            key={key}
+            accessibilityRole="radio"
+            accessibilityLabel={color.label}
+            accessibilityState={{ checked: active }}
+            onPress={() => setAccent(key)}
+            className="h-11 flex-row items-center gap-2 rounded-full border px-3 active:opacity-70"
+            style={{ borderColor: active ? theme.foreground : theme.border, backgroundColor: theme.card }}
+          >
+            <View className="h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: dot }}>
+              {active ? <IconCheck size={11} color={check} strokeWidth={3} /> : null}
+            </View>
+            <Text className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
+              {color.label}
             </Text>
           </Pressable>
         );

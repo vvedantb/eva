@@ -42,6 +42,7 @@ export function ProjectBreadcrumb({
 
   return (
     <RepoSectionBreadcrumb
+      size="sm"
       sectionLabel="Projects"
       onSectionClick={() => navigate({ to: toInternalRepoHref(`${basePath}/projects`) })}
       entityLabel={title}

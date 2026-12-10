@@ -4,6 +4,7 @@ import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { BG_HEAL_MIN_INTERVAL_MS } from "../convex/sandboxHeal";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 const TIMEOUT_MS = 30_000;
@@ -22,8 +23,7 @@ async function seedSession(
       name: "preview-heal-gate-test",
       installationId: 1,
     });
-    return ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    return insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Preview heal gate",

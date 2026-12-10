@@ -5,6 +5,7 @@ import schema from "../convex/schema";
 import { openSessionChatTurn } from "../convex/_chat/turnStore";
 import { TURN_RUNNING_LEASE_MS } from "../convex/_chat/turnLease";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 const TIMEOUT_MS = 30_000;
@@ -21,8 +22,7 @@ async function createStagedTurnFixture() {
       name: "claim-accept-turn-test",
       installationId: 1,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Claim gate test",
@@ -202,8 +202,7 @@ describe("a daemon that predates session chats", () => {
           name: "claim-legacy-test",
           installationId: 1,
         });
-        return await ctx.db.insert("sessions", {
-          owner: { kind: "standalone" },
+        return await insertStandaloneSession(ctx.db, {
           repoId,
           userId,
           title: "Not backfilled",

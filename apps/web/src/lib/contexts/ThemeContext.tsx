@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { useThemeMode, type ThemeMode } from "@/lib/hooks/useThemeMode";
+import { nextThemeInCycle } from "@vvedantb/ui";
+import { useThemeMode } from "@/lib/hooks/useThemeMode";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { DEFAULT_ACCENT_COLOR, api } from "@eva/backend";
@@ -22,16 +23,6 @@ export type {
   LetterSpacing,
   CustomTheme,
 } from "@/lib/contexts/themeTokens";
-
-function nextCycledTheme(
-  theme: ThemeMode,
-  appearance: "light" | "neutral" | "dark",
-): "light" | "neutral" | "dark" {
-  const current = theme === "system" ? appearance : theme;
-  if (current === "light") return "neutral";
-  if (current === "neutral") return "dark";
-  return "light";
-}
 
 function clearAccentOverride() {
   const el = document.getElementById("custom-theme-accent");
@@ -123,7 +114,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [syncedCustomTheme, appearance]);
 
   const toggleTheme = () => {
-    setTheme(nextCycledTheme(theme, appearance));
+    setTheme(nextThemeInCycle(theme === "system" ? appearance : theme));
   };
 
   const setCustomTheme = (customTheme: CustomTheme) => {

@@ -12,7 +12,6 @@ import {
   pullRequestFields,
   sessionFields,
   sessionRepoFields,
-  sessionGroupFields,
   repoGroupFields,
   githubRepoFields,
   teamFields,
@@ -72,14 +71,12 @@ import {
   workProfileFields,
   projectTaskReportFields,
   projectTaskBatchFields,
-  projectChatTaskLinkFields,
   projectCoordinatorWakeFields,
   notificationFields,
   repoEnvVarFields,
   repoSnapshotFields,
   teamMemberFields,
   teamEnvVarFields,
-  presentationStatusValidator,
   routedThreadFields,
   routedParticipantFields,
   routedMessageFields,
@@ -122,14 +119,16 @@ const schema = defineSchema({
       "createdBy",
     ])
     .index("by_repo_and_updatedAt", ["repoId", "updatedAt"])
-    .index("by_repo_status_archived_and_updatedAt", [
+    .index("by_repo_project_status_archived_and_updatedAt", [
       "repoId",
+      "projectId",
       "status",
       "archivedAt",
       "updatedAt",
     ])
-    .index("by_repo_status_archived_and_createdAt", [
+    .index("by_repo_project_status_archived_and_createdAt", [
       "repoId",
+      "projectId",
       "status",
       "archivedAt",
       "createdAt",
@@ -144,6 +143,7 @@ const schema = defineSchema({
     .index("by_task", ["owner.taskId"])
     .index("by_project", ["owner.projectId"])
     .index("by_repo_and_head_branch", ["repoId", "headBranch"])
+    .index("by_repo_and_createdAt", ["repoId", "createdAt"])
     .index("by_repo_base_and_watch", [
       "repoId",
       "baseBranch",
@@ -158,6 +158,23 @@ const schema = defineSchema({
   })
     .index("by_task", ["taskId"])
     .index("by_repo", ["repoId"]),
+
+  /**
+   * One finished task run (a closed task-mode turn), slim for the Stats page:
+   * `_agentTasks/taskRuns.ts` writes it when the turn closes.
+   */
+  taskRuns: defineTable({
+    taskId: v.id("agentTasks"),
+    repoId: v.id("githubRepos"),
+    turnId: v.id("turns"),
+    startedAt: v.number(),
+    finishedAt: v.number(),
+    succeeded: v.boolean(),
+  })
+    .index("by_turn", ["turnId"])
+    .index("by_task", ["taskId"])
+    .index("by_repo_and_startedAt", ["repoId", "startedAt"])
+    .index("by_repo_and_finishedAt", ["repoId", "finishedAt"]),
 
   githubRepos: defineTable(githubRepoFields)
     .index("by_github_id", ["githubId"])
@@ -203,10 +220,6 @@ const schema = defineSchema({
   projectTaskBatches: defineTable(projectTaskBatchFields).index("by_project", [
     "projectId",
   ]),
-  projectChatTaskLinks: defineTable(projectChatTaskLinkFields).index(
-    "by_project_and_message",
-    ["projectId", "messageId"],
-  ),
   projectCoordinatorWakes: defineTable(projectCoordinatorWakeFields)
     .index("by_project_and_key", ["projectId", "key"])
     .index("by_project_and_sent", ["projectId", "sentAt"]),
@@ -218,6 +231,7 @@ const schema = defineSchema({
     .index("by_reply_to", ["replyTo"])
     .index("by_parent_and_last_reply_at", ["parentId", "lastReplyAt"])
     .index("by_parent_and_annotation_page", ["parentId", "annotation.pagePath"])
+    .index("by_coordinator_task", ["coordinatorLink.taskId", "timestamp"])
     .searchIndex("search_content", {
       searchField: "content",
       filterFields: ["parentId"],
@@ -247,7 +261,6 @@ const schema = defineSchema({
     .index("by_repo_and_numId", ["repoId", "numId"])
     .index("by_sandbox", ["sandboxId"])
     .index("by_forked_from", ["forkedFromSessionId"])
-    .index("by_session_group", ["sessionGroupId"])
     .index("by_owner_task", ["owner.taskId", "deletedAt"])
     .index("by_owner_project", ["owner.projectId"]),
   sessionChats: defineTable(sessionChatFields)
@@ -256,7 +269,6 @@ const schema = defineSchema({
   sessionRepos: defineTable(sessionRepoFields)
     .index("by_session", ["sessionId"])
     .index("by_repo", ["repoId"]),
-  sessionGroups: defineTable(sessionGroupFields),
   repoGroups: defineTable(repoGroupFields)
     .index("by_created_by", ["createdBy"])
     .index("by_team", ["teamId"]),
@@ -393,7 +405,9 @@ const schema = defineSchema({
       "threadRootId",
       "read",
     ])
-    .index("by_repo", ["repoId"]),
+    .index("by_repo", ["repoId"])
+    // The 3-day reminder sweep: unread mentions of one age window.
+    .index("by_type_and_read_and_createdAt", ["type", "read", "createdAt"]),
   pushTokens: defineTable({
     userId: v.id("users"),
     token: v.string(),
@@ -517,29 +531,6 @@ const schema = defineSchema({
     "userId",
     "repoId",
   ]),
-
-  presentationSessions: defineTable({
-    code: v.string(),
-    hostKey: v.string(),
-    slide: v.number(),
-    status: presentationStatusValidator,
-    lastActiveAt: v.number(),
-  }).index("by_code", ["code"]),
-
-  presentationVotes: defineTable({
-    code: v.string(),
-    pollId: v.string(),
-    participantKey: v.string(),
-    optionId: v.string(),
-  })
-    .index("by_code_poll", ["code", "pollId"])
-    .index("by_code_poll_participant", ["code", "pollId", "participantKey"])
-    .index("by_code_poll_participant_option", [
-      "code",
-      "pollId",
-      "participantKey",
-      "optionId",
-    ]),
 });
 
 export default schema;

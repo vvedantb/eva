@@ -143,7 +143,7 @@ function Interview({ doc, readOnly }: { doc: Doc; readOnly: boolean }) {
   return (
     <View className="flex-1" onLayout={kickOff}>
       <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}>
-        <Text className="font-instrument-sans-semibold text-base" style={{ color: theme.foreground, fontWeight: "600" }}>
+        <Text className="font-instrument-sans-medium text-base" style={{ color: theme.foreground, fontWeight: "500" }}>
           {doc.title}
         </Text>
         {messages.length === 0 && readOnly ? (

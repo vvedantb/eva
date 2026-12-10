@@ -50,7 +50,7 @@ export function FeedbackClient() {
   );
 
   return (
-    <PageWrapper title="Feedback" comfortable>
+    <PageWrapper title="Feedback">
       {rows === undefined ? (
         <CenteredSpinner label="Loading feedback" />
       ) : rows.length === 0 ? (

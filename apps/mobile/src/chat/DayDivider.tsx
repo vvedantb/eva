@@ -41,7 +41,7 @@ export function NewDivider() {
   return (
     <View accessibilityRole="text" accessibilityLabel="New messages" className="flex-row items-center gap-3 py-1">
       <View className="h-px flex-1" style={{ backgroundColor: withAlpha(primary, 0.3) }} />
-      <Text className="font-instrument-sans-medium" style={[META_TEXT_STYLE, { color: primary, fontWeight: "500", letterSpacing: 0.4 }]}>
+      <Text className="font-instrument-sans-medium" style={[META_TEXT_STYLE, { color: primary, fontWeight: "500" }]}>
         NEW
       </Text>
       <View className="h-px flex-1" style={{ backgroundColor: withAlpha(primary, 0.3) }} />

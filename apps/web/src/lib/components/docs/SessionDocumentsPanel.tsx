@@ -1,6 +1,4 @@
 import { useState, type ReactNode } from "react";
-import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api } from "@eva/backend";
 import { IconPlus } from "@tabler/icons-react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
@@ -18,16 +16,11 @@ import { DocumentList } from "./DocumentList";
 import { NewDocumentDialog } from "./NewDocumentDialog";
 import { SourceDocumentEditor } from "./SourceDocumentEditor";
 import { useCreateDoc } from "./useCreateDoc";
+import { useSourceDocuments } from "./useSourceDocuments";
 import { CHAT_LOG_PANEL_ITEM } from "@/lib/search-params";
 import { ChatLogRow } from "./chatLog/ChatLogRow";
 import { ChatLogView } from "./chatLog/ChatLogView";
 import { useChatLog } from "./chatLog/useChatLog";
-
-/** Documents created from this session / task / project chat. */
-export function useSourceDocuments(source: ChatSourceArg) {
-  const docs = useQuery(api.docs.listForSource, { source });
-  return { docs, documentCount: docs?.length };
-}
 
 /** A project's Documents tab: its summary and the child tasks it rolls up. */
 export interface ProjectDocumentsContext {

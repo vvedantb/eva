@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   SIMPLE_VIEW_MODEL_LADDER,
   snapToSimpleViewLadder,
@@ -7,7 +8,6 @@ import {
 import { ModelPicker } from "@vvedantb/ui";
 import type { ModelPickerProps } from "@vvedantb/ui";
 import { modelPickerTraits } from "@/lib/components/ModelTraitsMenu";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 type ModelSelectWithTraitsProps = Omit<
   ModelPickerProps<AIModel>,
@@ -28,14 +28,14 @@ export function ModelSelectWithTraits({
   onTraitsChange,
   ...selectProps
 }: ModelSelectWithTraitsProps) {
-  const simpleView = useSimpleView();
+  const simpleModelPicker = useSimpleViewPart("modelPicker");
   return (
     <ModelPicker
       {...selectProps}
       value={value}
-      traits={simpleView ? null : modelPickerTraits(value, traits, onTraitsChange)}
-      simpleLadder={simpleView ? SIMPLE_VIEW_MODEL_LADDER : undefined}
-      simpleLadderSnap={simpleView ? snapToSimpleViewLadder(value) : undefined}
+      traits={simpleModelPicker ? null : modelPickerTraits(value, traits, onTraitsChange)}
+      simpleLadder={simpleModelPicker ? SIMPLE_VIEW_MODEL_LADDER : undefined}
+      simpleLadderSnap={simpleModelPicker ? snapToSimpleViewLadder(value) : undefined}
     />
   );
 }

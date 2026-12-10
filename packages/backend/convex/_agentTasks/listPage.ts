@@ -19,7 +19,11 @@ import { authQuery, hasRepoAccess } from "../functions";
 import { literalUnion } from "../_validators/enums";
 import { LIST_LIMIT } from "../_shared/readLimits";
 import { POINT_READ_LIMIT } from "../chatReads";
-import { agentTaskWithLastRunValidator, enrichTasksWithLastRun } from "./queries";
+import {
+  agentTaskWithLastRunValidator,
+  enrichTasksWithLastRun,
+  lastRunStarts,
+} from "./queries";
 import { taskRunFailure } from "./taskRunStatus";
 
 const displayStatusValidator = literalUnion([
@@ -78,10 +82,7 @@ async function accessibleRepoIds(
 }
 
 function shows(task: Task, args: ColumnArgs, now: number): boolean {
-  return (
-    task.projectId === undefined &&
-    quickTaskMatches(task, { ...args, statuses: [args.status] }, now)
-  );
+  return quickTaskMatches(task, { ...args, statuses: [args.status] }, now);
 }
 
 function indexedSort(
@@ -103,13 +104,17 @@ function columnStream(
 ) {
   const index =
     sort.field === "updatedAt"
-      ? "by_repo_status_archived_and_updatedAt"
-      : "by_repo_status_archived_and_createdAt";
+      ? "by_repo_project_status_archived_and_updatedAt"
+      : "by_repo_project_status_archived_and_createdAt";
   const perRepo = repoIds.map((repoId) =>
     stream(ctx.db, schema)
       .query("agentTasks")
       .withIndex(index, (q) =>
-        q.eq("repoId", repoId).eq("status", args.status).eq("archivedAt", undefined),
+        q
+          .eq("repoId", repoId)
+          .eq("projectId", undefined)
+          .eq("status", args.status)
+          .eq("archivedAt", undefined),
       )
       .order(sort.order),
   );
@@ -127,36 +132,18 @@ async function readColumn(
     repoIds.map((repoId) =>
       ctx.db
         .query("agentTasks")
-        .withIndex("by_repo_status_archived_and_updatedAt", (q) =>
-          q.eq("repoId", repoId).eq("status", status).eq("archivedAt", undefined),
+        .withIndex("by_repo_project_status_archived_and_updatedAt", (q) =>
+          q
+            .eq("repoId", repoId)
+            .eq("projectId", undefined)
+            .eq("status", status)
+            .eq("archivedAt", undefined),
         )
         .order("desc")
         .take(LIST_LIMIT),
     ),
   );
   return perRepo.flat();
-}
-
-async function lastRunStarts(
-  ctx: QueryCtx,
-  tasks: readonly Task[],
-): Promise<Map<string, number>> {
-  const summaries = await Promise.all(
-    tasks.map((task) =>
-      ctx.db
-        .query("agentTaskRunSummaries")
-        .withIndex("by_task", (q) => q.eq("taskId", task._id))
-        .order("desc")
-        .first(),
-    ),
-  );
-  const starts = new Map<string, number>();
-  summaries.forEach((summary) => {
-    if (summary?.lastRunStartedAt !== undefined) {
-      starts.set(String(summary.taskId), summary.lastRunStartedAt);
-    }
-  });
-  return starts;
 }
 
 async function columnInMemory(
@@ -166,9 +153,7 @@ async function columnInMemory(
   opts: PaginationOptions,
   now: number,
 ): Promise<PaginationResult<Task>> {
-  const candidates = (await readColumn(ctx, repoIds, args.status)).filter(
-    (task) => task.projectId === undefined,
-  );
+  const candidates = await readColumn(ctx, repoIds, args.status);
   const starts =
     args.sortField === "lastRun"
       ? await lastRunStarts(ctx, candidates)

@@ -1,14 +1,16 @@
 import { api } from "@eva/backend";
 import type { ThemeMode } from "@eva/shared";
-import { createThemeModeStore } from "@vvedantb/native-ui/theme";
+import {
+  createThemeModeStore,
+  secureStoreStorage,
+  useAccountThemeSync,
+} from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
-import * as SecureStore from "expo-secure-store";
-import { useEffect } from "react";
 
 const themeModeStore = createThemeModeStore({
   key: "eva.colorScheme",
-  storage: { getItem: SecureStore.getItemAsync, setItem: SecureStore.setItemAsync },
+  storage: secureStoreStorage,
 });
 
 /** Applies this phone's last mode once at start. Defaults to the system setting. */
@@ -22,10 +24,7 @@ export const useThemeMode: () => ThemeMode = themeModeStore.useMode;
  * `null` means never saved: the phone's mode stays. Mount once, signed in.
  */
 export function AccountThemeSync() {
-  const saved = useQuery(api.auth.getTheme, {});
-  useEffect(() => {
-    if (saved) themeModeStore.set(saved);
-  }, [saved]);
+  useAccountThemeSync({ store: themeModeStore, saved: useQuery(api.auth.getTheme, {}) });
   return null;
 }
 

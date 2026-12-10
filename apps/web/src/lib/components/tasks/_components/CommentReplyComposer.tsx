@@ -14,7 +14,7 @@ import {
 import { CommentSendButton } from "./CommentSendButton";
 import { useDraftAutosave } from "@/lib/hooks/useDraftAutosave";
 import { useTypingPresence } from "@/lib/hooks/useTypingPresence";
-import { TypingIndicator } from "@/lib/components/chat/TypingIndicator";
+import { TypingBubble } from "@/lib/components/chat/TypingIndicator";
 
 interface CommentReplyComposerProps {
   taskId: Id<"agentTasks">;
@@ -89,9 +89,9 @@ function CommentReplyComposerForm({
 
   return (
     <div className="relative flex items-start gap-2">
-      <TypingIndicator
-        users={typingUsers}
-        className="absolute bottom-full left-0 mb-1"
+      <TypingBubble
+        typers={typingUsers}
+        className="pointer-events-none absolute bottom-full left-0 mb-1"
       />
       <span className="flex h-8 w-4 shrink-0 items-center justify-center">
         {currentUserId ? (

@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id } from "@eva/backend";
 import {
   MID_TURN_SLEEP_HINT,
@@ -14,7 +15,6 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useSimpleView } from "@/chat/ComposerFooter";
 import { useScheme } from "@/ui/theme";
 
 /**
@@ -63,11 +63,11 @@ type SessionSandbox = ReturnType<typeof useSessionSandbox>;
  */
 export function SandboxControl({ sandbox, working }: { sandbox: SessionSandbox; working: boolean }) {
   const theme = EVA_THEME[useScheme()];
-  const simpleView = useSimpleView();
-  const idlePause = useQuery(api.sandboxIdlePause.getSandboxIdlePauseSettings, simpleView ? {} : "skip");
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
+  const idlePause = useQuery(api.sandboxIdlePause.getSandboxIdlePauseSettings, simpleSandboxControls ? {} : "skip");
   if (!sandbox.loaded) return null;
   const autoWakes = idlePause === undefined || idlePause.mode === "on";
-  if (simpleView && (sandbox.isActive || (sandbox.startError === undefined && autoWakes))) return null;
+  if (simpleSandboxControls && (sandbox.isActive || (sandbox.startError === undefined && autoWakes))) return null;
   const blockedMidTurn = sandbox.isActive && working;
   const label = sandbox.isActive ? SLEEP_EVA_LABEL : sandbox.startError !== undefined ? WAKE_EVA_RETRY_LABEL : WAKE_EVA_LABEL;
   return (

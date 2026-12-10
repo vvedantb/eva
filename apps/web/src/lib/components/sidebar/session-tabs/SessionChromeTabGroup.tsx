@@ -29,7 +29,7 @@ interface SessionChromeTabGroupProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   onRenameRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
-  onArchiveRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
+  onMarkDoneRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
   hideWhenEmpty?: boolean;
 }
 
@@ -50,7 +50,7 @@ export function SessionChromeTabGroup({
   isOpen,
   onOpenChange,
   onRenameRequest,
-  onArchiveRequest,
+  onMarkDoneRequest,
   hideWhenEmpty = true,
 }: SessionChromeTabGroupProps) {
   const navigate = useNavigate();
@@ -112,7 +112,7 @@ export function SessionChromeTabGroup({
           aria-expanded={isOpen}
           title={isOpen ? `Collapse ${label}` : `Expand ${label}`}
           className={cn(
-            "flex max-w-44 shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-opacity hover:opacity-85",
+            "flex max-w-44 shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-opacity hover:opacity-85",
             colors.pill,
           )}
           onClick={() => {
@@ -124,7 +124,7 @@ export function SessionChromeTabGroup({
             size={14}
             className="border-0"
             fallback={
-              <span className="flex size-3.5 shrink-0 items-center justify-center rounded-sm bg-background/40 text-[8px] font-semibold">
+              <span className="flex size-3.5 shrink-0 items-center justify-center rounded-sm bg-background/40 text-[8px] font-medium">
                 {label.charAt(0).toUpperCase()}
               </span>
             }
@@ -144,7 +144,7 @@ export function SessionChromeTabGroup({
           visibleTabs={visibleTabs}
           onReorder={(orderedIds) => setOrderFor(repo._id, orderedIds)}
           onRenameRequest={(session) => onRenameRequest(session, repo)}
-          onArchiveRequest={(session) => onArchiveRequest(session, repo)}
+          onMarkDoneRequest={(session) => onMarkDoneRequest(session, repo)}
           onClose={handleClose}
         />
       )}

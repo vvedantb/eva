@@ -33,6 +33,7 @@ interface UseSandboxPreviewArgs {
   sandboxId: string | undefined;
   isActive: boolean;
   isRouteActive?: boolean;
+  previewOpen: boolean;
   repoId: Id<"githubRepos">;
   devPort?: number;
 }
@@ -55,12 +56,17 @@ function clearLegacyPreviewUrlCache(): void {
  * Drives the WebPreview pane: resolves a sandbox+port to a live URL and polls
  * until the dev server is reachable. Signed Vercel preview URLs are kept in
  * memory only because persisting them can resurrect stale iframe targets.
+ *
+ * Polls only while `previewOpen`: each poll asks the backend to start the dev
+ * server, and Eva starts it on demand, not with the sandbox. Closing the tab
+ * pauses polling and keeps the loaded preview.
  */
 export function useSandboxPreview({
   owner,
   sandboxId,
   isActive,
   isRouteActive = true,
+  previewOpen,
   repoId,
   devPort,
 }: UseSandboxPreviewArgs): SandboxPreviewApi {
@@ -166,7 +172,8 @@ export function useSandboxPreview({
      Starts and stops a polling loop against the sandbox and drops cached
      preview grants; all of that is external work, not derivable state. */
   useEffect(() => {
-    if (!isRouteActive) {
+    if (!isRouteActive || (isActive && !previewOpen)) {
+      generationRef.current++;
       stopPolling();
       return stopPolling;
     }
@@ -194,7 +201,7 @@ export function useSandboxPreview({
     }
     void fetchPreview();
     return stopPolling;
-  }, [isRouteActive, isActive, sandboxId, configKey]);
+  }, [isRouteActive, previewOpen, isActive, sandboxId, configKey]);
   /* eslint-enable no-effect/no-adjust-state-on-prop-change */
 
   return {

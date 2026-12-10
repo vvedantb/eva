@@ -2,8 +2,6 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useNavigate } from "@tanstack/react-router";
 import { api, type Id } from "@eva/backend";
 import { projectStatusCountsLine } from "@eva/shared/projectView";
-import { Button } from "@vvedantb/ui";
-import { IconPlus } from "@tabler/icons-react";
 import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { ProjectProgressBar } from "./ProjectProgressBar";
@@ -11,11 +9,10 @@ import { ProjectTaskListPanel } from "./ProjectTaskListPanel";
 import { useProjectTaskStatus } from "./useProjectStatus";
 
 /**
- * The coordinator rail's Tasks tab: the title with "+" (Eva's tab with her
- * composer focused, `onAskEva`), a thin progress bar
- * and the counts as one muted line, then the tasks grouped Needs you,
- * Working, Idle, Archived (with the tasks archived on their own), and their
- * Pull requests. A row opens the task as a chat tab beside Eva
+ * The coordinator rail's Tasks tab: the title (no "+": people ask Eva in
+ * chat for new tasks), a thin progress bar and the counts as one muted line,
+ * then the tasks grouped Needs you, Working, Idle, Archived (with the tasks
+ * archived on their own) as list sections. A row opens the task as a chat tab beside Eva
  * (`onOpenTask`), else its full page; rows open as tabs are marked. An
  * archived project's list is read-only.
  */
@@ -26,7 +23,6 @@ export function ProjectTasksPanel({
   basePath,
   openTaskIds,
   onOpenTask,
-  onAskEva,
 }: {
   projectId: Id<"projects">;
   projectNumId: number | undefined;
@@ -34,7 +30,6 @@ export function ProjectTasksPanel({
   basePath: string;
   openTaskIds?: ReadonlySet<string>;
   onOpenTask?: (taskNumId: number) => void;
-  onAskEva: () => void;
 }) {
   const navigate = useNavigate();
   const { tasks, failedTaskIds, status } = useProjectTaskStatus(
@@ -69,18 +64,8 @@ export function ProjectTasksPanel({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 flex-col gap-2 px-4 pt-3 pb-2">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-medium text-foreground">Tasks</h2>
-          {isArchived ? null : (
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="New task"
-              onClick={onAskEva}
-            >
-              <IconPlus size={14} />
-            </Button>
-          )}
+        <div className="flex items-center gap-2">
+          <h2 className="mr-auto text-sm font-medium text-foreground">Tasks</h2>
         </div>
         <ProjectProgressBar status={status} className="h-1" />
         {status ? (

@@ -1,3 +1,4 @@
+import { reopenProject } from "../_projects/completion";
 import { ConvexError, v, type ObjectType } from "convex/values";
 import { reconcileTaskCloseTimes } from "./closeTimes";
 import type { Id } from "../_generated/dataModel";
@@ -33,17 +34,25 @@ import { resolveNewTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { FALLBACK_GIT_BASE_BRANCH, MAX_CHAT_ATTACHMENTS } from "@eva/shared";
 import { logTaskActivity } from "../taskActivity";
 import { createTaskRunSummary, moveTaskRunSummary } from "./runSummary";
+import { deleteTaskRuns } from "./taskRuns";
 import { seedNewTaskChat } from "./taskChatSeed";
 import { cancelTaskRunSchedule } from "./runState";
 import {
   detachOwnedSession,
-  isTerminalTaskStatus,
+  ensureNewTaskSession,
   mirrorOwnerIntoSession,
   retireOwnedSession,
   reviveOwnedSession,
   syncOwnedSessionWithTaskStatus,
   taskMoveDetachesSession,
 } from "../_sessions/ownedSession";
+import { isTerminalTaskStatus } from "../_sessions/finishedTaskSession";
+import { isSessionRecord } from "../_sessions/sessionTask";
+import {
+  deleteRecordSession,
+  restoreRecordSession,
+} from "../_sessions/recordSession";
+import { moveSessionIntoProject } from "../_sessions/addToProject";
 import { findOwnedSession } from "../_sessions/owner";
 import {
   applyPrLifecycleTransition,
@@ -80,8 +89,12 @@ export const update = authMutation({
     if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
       throw new Error("Task not found");
     await assertTaskNotArchived(ctx.db, task);
-    if (args.repoId !== undefined && args.repoId !== task.repoId) {
-      await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
+    const targetRepoId =
+      args.repoId !== undefined && args.repoId !== task.repoId
+        ? args.repoId
+        : undefined;
+    if (targetRepoId) {
+      await getRepoWithAccess(ctx.db, targetRepoId, ctx.userId);
     }
     if (args.projectId && args.projectId !== task.projectId) {
       assertProjectNotArchived(
@@ -89,16 +102,20 @@ export const update = authMutation({
       );
     }
     const updates = await buildTaskUpdates(ctx, task, args);
+    if (targetRepoId) {
+      updates.numId = await allocateNumId(ctx.db, targetRepoId, "agentTasks");
+    }
     if (taskMoveDetachesSession(task, args)) {
       await detachOwnedSession(ctx, task._id);
+      await deleteTaskRuns(ctx, task._id);
     }
     await ctx.db.patch(args.id, updates);
     await mirrorOwnerIntoSession(ctx, {
       kind: "task",
       task: { ...task, ...updates },
     });
-    if (args.repoId !== undefined && args.repoId !== task.repoId) {
-      await moveTaskRunSummary(ctx, args.id, args.repoId);
+    if (targetRepoId) {
+      await moveTaskRunSummary(ctx, args.id, targetRepoId);
     }
     if (args.projectId && args.projectId !== task.projectId) {
       await handTasksToCoordinator(ctx, args.projectId, [task._id]);
@@ -301,7 +318,8 @@ export const archive = authMutation({
       throw new Error("Task not found");
     if (task.status === "draft") throw new ConvexError("Delete the draft instead");
     await archiveAgentTask(ctx, args.id);
-    await retireOwnedSession(ctx, { kind: "task", taskId: args.id });
+    if (isSessionRecord(task)) await deleteRecordSession(ctx, task);
+    else await retireOwnedSession(ctx, { kind: "task", taskId: args.id });
     if (task.projectId) await onProjectTasksChanged(ctx, task.projectId);
     return null;
   },
@@ -325,6 +343,7 @@ export const unarchive = authMutation({
       updatedAt: Date.now(),
     });
     await reconcileTaskCloseTimes(ctx, args.id);
+    if (isSessionRecord(task)) await restoreRecordSession(ctx, task);
     if (!isTerminalTaskStatus(task.status)) {
       await reviveOwnedSession(ctx, { kind: "task", taskId: task._id });
     }
@@ -415,6 +434,7 @@ export async function createTodoTask(
       args.projectId !== undefined && options.start ? now : undefined,
     numId,
   });
+  if (args.projectId !== undefined) await reopenProject(ctx, args.projectId);
   await createTaskRunSummary(ctx, taskId, args.repoId);
   await seedNewTaskChat(ctx, taskId, repo, args);
   await ensureSubscribed(ctx, taskId, ctx.userId);
@@ -559,6 +579,7 @@ export const createQuickTasksBatch = authMutation({
         numId,
       });
       await createTaskRunSummary(ctx, taskId, args.repoId);
+      await ensureNewTaskSession(ctx, taskId);
       await ensureSubscribed(ctx, taskId, ctx.userId);
       taskIds.push(taskId);
     }
@@ -574,9 +595,12 @@ export const assignToProject = authMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    assertProjectNotArchived(
-      await getProjectWithAccess(ctx.db, args.projectId, ctx.userId),
+    const project = await getProjectWithAccess(
+      ctx.db,
+      args.projectId,
+      ctx.userId,
     );
+    assertProjectNotArchived(project);
     if (args.taskIds.length === 0) {
       throw new Error("At least one task is required");
     }
@@ -601,6 +625,15 @@ export const assignToProject = authMutation({
       if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
         throw new Error(`Task ${taskId} not found`);
       await assertTaskNotArchived(ctx.db, task);
+      const session = await findOwnedSession(ctx.db, { kind: "task", taskId });
+      if (session?.owner.kind === "standalone") {
+        await moveSessionIntoProject(ctx, {
+          session,
+          project,
+          creator: session.createdBy ?? session.userId,
+        });
+        continue;
+      }
       moved.push(taskId);
       await ctx.db.patch(taskId, {
         projectId: args.projectId,
@@ -608,6 +641,7 @@ export const assignToProject = authMutation({
         updatedAt: Date.now(),
       });
     }
+    if (moved.length > 0) await reopenProject(ctx, args.projectId);
     await handTasksToCoordinator(ctx, args.projectId, moved);
     return null;
   },

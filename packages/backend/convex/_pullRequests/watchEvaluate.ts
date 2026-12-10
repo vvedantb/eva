@@ -8,6 +8,15 @@ import {
 } from "../_automationEvents/messages";
 
 export type PrWatch = Infer<typeof prWatchValidator>;
+export type PrCiState = NonNullable<PrWatch["ciState"]>;
+
+/** One word for a set of checks: any failed is red, else any pending is pending. */
+export function prCiState(checks: ReadonlyArray<WatchedCheck>): PrCiState {
+  if (checks.length === 0) return "none";
+  if (checks.some((check) => check.state === "failed")) return "red";
+  if (checks.some((check) => check.state === "pending")) return "pending";
+  return "green";
+}
 
 /** Why a watch ended by itself; the chat gets a record of it. */
 export const prWatchEndValidator = v.union(
@@ -57,7 +66,6 @@ export interface PrSnapshot {
 
 export type PrWatchChange =
   | { kind: "checks_failed"; failed: ReadonlyArray<WatchedCheck> }
-  | { kind: "checks_passed"; count: number; required: boolean }
   | { kind: "remarks"; remarks: ReadonlyArray<FeedbackItem> }
   | { kind: "conflicting" };
 
@@ -89,7 +97,6 @@ export function newPrWatch(now: number): PrWatch {
   return {
     startedAt: now,
     failedChecks: [],
-    passed: false,
     conflicting: false,
     remarksThrough: now,
     commentWakes: 0,
@@ -99,10 +106,10 @@ export function newPrWatch(now: number): PrWatch {
 
 /**
  * Compares the PR with what the agent was last told. Each check is reported as
- * soon as it fails, so one slow check cannot hold the news back. "Passed" is
- * reported once the required checks all passed, or every check when none is
- * required. A new head commit starts the check record over. The first read
- * (no `headSha` yet) only records the baseline, plus any new comments.
+ * soon as it fails, so one slow check cannot hold the news back. Passing
+ * checks never wake the agent: there is nothing for it to do. A new head
+ * commit starts the check record over. The first read (no `headSha` yet) only
+ * records the baseline, plus any new comments.
  */
 export function evaluatePrWatch(
   watch: PrWatch,
@@ -111,29 +118,13 @@ export function evaluatePrWatch(
   const changes: PrWatchChange[] = [];
   const headMoved = snapshot.headSha !== watch.headSha;
 
-  let failedChecks = headMoved ? [] : watch.failedChecks;
-  let passed = headMoved ? false : watch.passed;
-  if (snapshot.checks.length > 0) {
-    const failed = snapshot.checks.filter((check) => check.state === "failed");
-    const newlyFailed = failed.filter(
-      (check) => !failedChecks.includes(check.name),
-    );
-    if (newlyFailed.length > 0) {
-      changes.push({ kind: "checks_failed", failed: newlyFailed });
-    }
-    failedChecks = failed.map((check) => check.name);
-
-    const required = snapshot.checks.filter((check) => check.required);
-    const gate = required.length > 0 ? required : snapshot.checks;
-    const passedNow = gate.every((check) => check.state === "passed");
-    if (passedNow && !passed) {
-      changes.push({
-        kind: "checks_passed",
-        count: gate.length,
-        required: required.length > 0,
-      });
-    }
-    passed = passedNow;
+  const seenFailed = headMoved ? [] : watch.failedChecks;
+  const failed = snapshot.checks.filter((check) => check.state === "failed");
+  const newlyFailed = failed.filter(
+    (check) => !seenFailed.includes(check.name),
+  );
+  if (newlyFailed.length > 0) {
+    changes.push({ kind: "checks_failed", failed: newlyFailed });
   }
 
   if (snapshot.remarks.length > 0) {
@@ -171,8 +162,11 @@ export function evaluatePrWatch(
     next: {
       startedAt: watch.startedAt,
       headSha: snapshot.headSha,
-      failedChecks,
-      passed,
+      failedChecks:
+        snapshot.checks.length > 0
+          ? failed.map((check) => check.name)
+          : seenFailed,
+      ciState: prCiState(snapshot.checks),
       conflicting,
       remarksThrough: Math.max(
         watch.remarksThrough,
@@ -211,13 +205,6 @@ function changeLines(
         lines.push(`  - and ${change.failed.length - LISTED_CHECKS} more`);
       }
       return [`- Checks failed${context.commit}:`, ...lines];
-    }
-    case "checks_passed": {
-      const noun = change.count === 1 ? "check" : "checks";
-      const which = change.required ? "required " : "";
-      return [
-        `- All ${change.count} ${which}${noun} passed${context.commit}.`,
-      ];
     }
     case "remarks":
       return [

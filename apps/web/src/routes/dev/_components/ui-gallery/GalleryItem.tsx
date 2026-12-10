@@ -33,7 +33,7 @@ export function GalleryGroup({
 }) {
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+      <h2 className="text-sm font-medium text-foreground">{title}</h2>
       <div className={cn("flex flex-wrap items-start gap-6", className)}>
         {children}
       </div>

@@ -3,7 +3,6 @@ import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { useState } from "react";
-import { useRepo } from "@/lib/contexts/RepoContext";
 import {
   Dialog,
   DialogContent,
@@ -37,10 +36,9 @@ export function AssignTasksModal({
   onSuccess,
   mode,
 }: AssignTasksModalProps) {
-  const { repoId } = useRepo();
   const updateTask = useMutation(api.agentTasks.update).withOptimisticUpdate(
     (localStore, args) => {
-      patchQuickTask(localStore, repoId, args.id, {
+      patchQuickTask(localStore, args.id, {
         assignedTo: args.assignedTo ?? undefined,
       });
     },

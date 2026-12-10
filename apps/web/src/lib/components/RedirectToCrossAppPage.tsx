@@ -7,7 +7,7 @@ import { hrefToNavigateOptions } from "@/lib/utils/repoUrl";
  * app picked (`/stats?app=<id>`). Other query params (`?range=7d`) carry over.
  */
 export function RedirectToCrossAppPage({ path }: {
-  path: "/stats" | "/today" | "/projects" | "/quick-tasks";
+  path: "/stats" | "/today" | "/projects/board" | "/quick-tasks";
 }) {
   const { repo } = useRepo();
   const { searchStr } = useLocation();

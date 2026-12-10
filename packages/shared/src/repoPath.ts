@@ -2,11 +2,32 @@ import type { ChatEntityKind } from "@eva/backend";
 
 export type RepoPathFields = { owner: string; name: string; rootDirectory?: string };
 
-/** Web path prefix for a githubRepos row (a monorepo app adds its folder name: `/owner/name/app`). */
+/** Path segments that are repo sections, not monorepo app names. */
+export const REPO_SECTIONS: ReadonlySet<string> = new Set([
+  "projects",
+  "docs",
+  "reviews",
+  "sessions",
+  "quick-tasks",
+  "settings",
+  "testing-arena",
+  "stats",
+  "today",
+  "automations",
+  "inbox",
+  "drafts",
+]);
+
+/**
+ * Web path prefix for a githubRepos row. A monorepo app adds its folder name
+ * (`/owner/name/app`). An app named like a repo section keeps the router form
+ * (`/owner/name--app`), because `/owner/name/docs` is the repo's Docs page.
+ */
 export function repoBasePath(repo: RepoPathFields): string {
   if (!repo.rootDirectory) return `/${repo.owner}/${repo.name}`;
   const appName = repo.rootDirectory.split("/").pop();
   if (!appName) return `/${repo.owner}/${repo.name}`;
+  if (REPO_SECTIONS.has(appName)) return `/${repo.owner}/${repo.name}--${appName}`;
   return `/${repo.owner}/${repo.name}/${appName}`;
 }
 

@@ -1,6 +1,8 @@
 import { taskRunFailure } from "./_agentTasks/taskRunStatus";
 import { v } from "convex/values";
 import { entityHref, repoBasePath } from "@eva/shared";
+import { taskHref } from "./_agentTasks/taskHref";
+import { isSessionRecord } from "./_sessions/sessionTask";
 import {
   needsYouGroupForProjectTask,
   needsYouGroupForQuickTask,
@@ -144,7 +146,7 @@ async function notificationRows(
         chatKey: chatTarget,
         notificationId: row._id,
         repoId,
-        at: row.createdAt,
+        at: row.remindedAt ?? row.createdAt,
       };
     }),
   );
@@ -276,7 +278,7 @@ async function quickTaskRows(
     byStatus("todo"),
   ]);
   const quick = (tasks: Doc<"agentTasks">[]) =>
-    tasks.filter((task) => task.projectId === undefined);
+    tasks.filter((task) => task.projectId === undefined && !isSessionRecord(task));
   const todoTasks = quick(todo);
   const failures = await Promise.all(
     todoTasks.map((task) => taskRunFailure(db, task)),
@@ -298,7 +300,10 @@ async function quickTaskRows(
       };
     }),
   ];
-  return candidates.flatMap(({ task, lastRunFailed, runError, at }): NeedsYouRow[] => {
+  const hrefs = await Promise.all(
+    candidates.map(({ task }) => taskHref(db, repo, task)),
+  );
+  return candidates.flatMap(({ task, lastRunFailed, runError, at }, index): NeedsYouRow[] => {
     const group = needsYouGroupForQuickTask({
       status: task.status,
       prState: task.prState,
@@ -319,7 +324,7 @@ async function quickTaskRows(
         source: "quick_task",
         taskId: task._id,
         prUrl: group === "review" ? task.prUrl : undefined,
-        href: entityHref("task", repo, task.numId),
+        href: hrefs[index],
         chatTarget: String(task._id),
         chatKey: String(task._id),
         numId: task.numId,
@@ -446,7 +451,7 @@ async function questionRows(
           taskId: task._id,
           chatKey: String(task._id),
           numId: task.numId,
-          href: entityHref("task", repo, task.numId),
+          href: entityHref("session", repo, session.numId),
         };
       }
       const project = await db.get(task.projectId);

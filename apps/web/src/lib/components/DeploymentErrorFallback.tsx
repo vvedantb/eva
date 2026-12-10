@@ -44,7 +44,7 @@ export function DeploymentErrorFallback({ error }: { error: Error }) {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background p-4">
       <div className="w-full max-w-md rounded-lg bg-card p-6 text-center">
-        <h1 className="text-balance text-lg font-semibold text-foreground">
+        <h1 className="text-balance text-lg font-medium text-foreground">
           Something went wrong
         </h1>
         <p className="mt-2 text-pretty text-sm text-muted-foreground">

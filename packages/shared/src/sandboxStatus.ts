@@ -15,6 +15,20 @@ export function sandboxDisplayStatus(session: { status: SandboxStatus; sandboxEr
   return session.status;
 }
 
+/** A project's sandbox for its status dot: no sandbox reads as asleep. */
+export function projectSandboxDisplayStatus(project: { sandboxStatus?: SandboxStatus }): SandboxDisplayStatus {
+  return project.sandboxStatus ?? "closed";
+}
+
+/**
+ * With Simple view's sandbox controls part on, the sandbox wakes from the
+ * Preview tab, so the dot only shows when the user must act: a failed wake.
+ * Otherwise it always shows.
+ */
+export function showsSandboxStatusDot(status: SandboxDisplayStatus, hideSandboxControls: boolean): boolean {
+  return !hideSandboxControls || status === "error";
+}
+
 /** The sandbox control's labels, web and phone. */
 export const SLEEP_EVA_LABEL = "Put Eva to sleep";
 export const WAKE_EVA_LABEL = "Wake up Eva";

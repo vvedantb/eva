@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   IconWorld,
   IconWorldFilled,
@@ -22,8 +23,7 @@ import {
 } from "@/lib/components/sandbox/sandboxPaletteCommands";
 import {
   useIsHiddenSandboxTab,
-  useSimpleView,
-} from "@/lib/hooks/useSimpleView";
+} from "@/lib/hooks/simpleViewHidden";
 import { useSandboxRailLabels } from "@/lib/components/sandbox/useSandboxRailLabels";
 import {
   cn,
@@ -109,7 +109,7 @@ export function SandboxTabBar({
   collapsed = false,
   onToggle,
 }: SandboxTabBarProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const isHiddenTab = useIsHiddenSandboxTab();
   const isMobile = useMediaQuery("(max-width: 767px)");
   const { showLabels, setShowLabels } = useSandboxRailLabels();
@@ -124,8 +124,8 @@ export function SandboxTabBar({
   const resolvedTab = isHiddenTab(activeTab) ? "preview" : activeTab;
 
   const showFiles = showFilesTab && !isHiddenTab("files");
-  const showAgents = showAgentsTab && !simpleView;
-  const visibleCustomTabs = simpleView ? [] : (customTabs ?? []);
+  const showAgents = showAgentsTab && !simpleSandboxTabs;
+  const visibleCustomTabs = simpleSandboxTabs ? [] : (customTabs ?? []);
   const customTabSlugs = visibleCustomTabs.map((tab) =>
     slugifyAppTabName(tab.name),
   );
@@ -226,7 +226,7 @@ export function SandboxTabBar({
     onTabChange: handleTabChange,
     onNewPreview: handleNewPreview,
     newPreviewDisabled,
-    simpleView,
+    simpleSandboxTabs,
     showRailLabels: showLabels,
     onToggleRailLabels: toggleRailLabels,
   });
@@ -260,7 +260,7 @@ export function SandboxTabBar({
             </ListEnter>
           ))}
         </SidePanelTabs.List>
-        {simpleView ? null : (
+        {simpleSandboxTabs ? null : (
           <SandboxTabBarTools
             onNewPreview={handleNewPreview}
             newPreviewDisabled={newPreviewDisabled}

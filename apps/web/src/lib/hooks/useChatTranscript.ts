@@ -20,8 +20,6 @@ export type TranscriptMessage = FunctionReturnType<
   typeof api.messages.listByParent
 >[number];
 
-export { transcriptLiveArgs, transcriptTailArgs };
-
 /**
  * The newest part of a chat's transcript, kept live.
  *

@@ -8,9 +8,8 @@ import { resolveAllEnvVars } from "../envVarResolver";
 import { connectorProviderValidator } from "../validators";
 import { pickConnectorToken, type PickedConnectorToken } from "./pick";
 import {
-  CONNECTOR_MCP_URL,
+  CONNECTORS,
   CONNECTOR_PROVIDERS,
-  injectOfficialMcp,
   pickEnvToken,
   type ConnectorProvider,
 } from "./providers";
@@ -59,8 +58,9 @@ export const resolveAccessToken = internalAction({
 });
 
 /**
- * Env injected at sandbox launch. Linear MCP always gets a bearer when any
- * token exists. Figma official MCP only gets an OAuth token — PATs are rejected.
+ * Env injected at sandbox launch: each official MCP gets a bearer when an
+ * OAuth token exists, or an env key the MCP accepts (Linear only; Figma
+ * rejects PATs and Paper has none).
  */
 export async function resolveConnectorLaunchEnv(
   ctx: ActionCtx,
@@ -76,15 +76,13 @@ export async function resolveConnectorLaunchEnv(
   );
   for (const { provider, picked } of pickedByProvider) {
     if (!picked) continue;
-    if (picked.source === "oauth") {
-      const apiKey =
-        provider === "linear" ? "LINEAR_API_KEY" : "FIGMA_API_KEY";
-      env[apiKey] = picked.token;
+    const spec = CONNECTORS[provider];
+    if (picked.source === "oauth" && spec.apiKeyEnv) {
+      env[spec.apiKeyEnv] = picked.token;
     }
-    if (injectOfficialMcp(provider, picked.source)) {
-      const prefix = provider === "linear" ? "LINEAR_MCP" : "FIGMA_MCP";
-      env[`${prefix}_AUTH`] = picked.token;
-      env[`${prefix}_URL`] = CONNECTOR_MCP_URL[provider];
+    if (picked.source === "oauth" || spec.mcpAcceptsEnvKey) {
+      env[`${spec.mcpEnvPrefix}_AUTH`] = picked.token;
+      env[`${spec.mcpEnvPrefix}_URL`] = spec.mcpUrl;
     }
   }
   return env;

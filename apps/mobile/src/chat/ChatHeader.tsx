@@ -47,7 +47,7 @@ export type MenuEntry = {
  * takes the repo's web colour (`repoTileSlot`, the `--cat-*` ramp) once the
  * repo loads, grey until then. A back button
  * leads, as phones expect; the web's drawer has no back. In a session the
- * menu also has the session's Rename and Archive / Unarchive, which the web
+ * menu also has the session's Rename and Mark as Done / Reopen, which the web
  * puts on the session's own tab; the phone has no tab strip. The menu keeps
  * the web groups, a divider between each.
  */
@@ -122,7 +122,7 @@ export function ChatHeader({
                 className="h-4 w-4 items-center justify-center rounded"
                 style={{ backgroundColor: tileColor ? withAlpha(tileColor, 0.12) : EVA_THEME[scheme].muted }}
               >
-                <Text className="font-instrument-sans-semibold" style={{ fontSize: 9, color: tileColor ?? muted, fontWeight: "600" }}>
+                <Text className="font-instrument-sans-medium" style={{ fontSize: 9, color: tileColor ?? muted, fontWeight: "500" }}>
                   {repoLabel.charAt(0).toUpperCase()}
                 </Text>
               </View>
@@ -134,7 +134,7 @@ export function ChatHeader({
           <Text className="font-instrument-sans text-sm" style={{ color: withAlpha(muted, 0.5) }}>
             /
           </Text>
-          <Text numberOfLines={1} className="font-instrument-sans-semibold min-w-0 flex-1 text-sm" style={{ color: foreground, fontWeight: "600" }}>
+          <Text numberOfLines={1} className="font-instrument-sans-medium min-w-0 flex-1 text-sm" style={{ color: foreground, fontWeight: "500" }}>
             {displayTitle(title)}
           </Text>
         </View>

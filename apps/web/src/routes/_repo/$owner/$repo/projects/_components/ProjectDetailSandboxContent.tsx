@@ -6,7 +6,6 @@ import { ProjectSandboxChatPanel } from "@/lib/components/projects/ProjectSandbo
 import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
 import { ProjectTasksPanel } from "@/lib/components/projects/ProjectTasksPanel";
-import { ProjectChatTabs } from "@/lib/components/projects/ProjectChatTabs";
 import { ProjectTaskChat } from "@/lib/components/projects/ProjectTaskChat";
 import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandboxTabs";
 import type {
@@ -44,9 +43,12 @@ interface ProjectDetailSandboxContentProps {
   onCloseThread: () => void;
   taskTabs: ProjectTaskTabs;
   taskTabRows: ProjectTaskTabRows;
+  header: ReactNode;
+  chatTabs: ReactNode;
   openFile: (path: string) => void;
   openDiffs: (repoRelativePath?: string) => void;
   openAgentsTab: () => void;
+  openDocument: (docId: string) => void;
 }
 
 export function ProjectDetailSandboxContent({
@@ -64,9 +66,12 @@ export function ProjectDetailSandboxContent({
   onCloseThread,
   taskTabs,
   taskTabRows,
+  header,
+  chatTabs,
   openFile,
   openDiffs,
   openAgentsTab,
+  openDocument,
 }: ProjectDetailSandboxContentProps) {
   const {
     isSandboxActive,
@@ -122,22 +127,9 @@ export function ProjectDetailSandboxContent({
       selectedTask={selectedRow}
       selectedTaskLoading={selectedLoading}
       openTaskIds={new Set(rows.map(({ row }) => row._id))}
-      onOpenTask={taskTabs.open}
-      onAskEva={taskTabs.askEva}
+      onOpenTask={taskTabs.openKeepingPanelTab}
     />
   );
-
-  const chatTabs = sandbox.sandbox.owner ? (
-    <ProjectChatTabs
-      rows={rows}
-      selected={onEva ? null : taskTabs.selected}
-      evaRunning={chatTurnOpen === true}
-      isArchived={isArchived}
-      onSelect={taskTabs.select}
-      onClose={taskTabs.close}
-      onAskEva={taskTabs.askEva}
-    />
-  ) : undefined;
 
   const evaChat = (
     <ProjectSandboxChatPanel
@@ -151,46 +143,46 @@ export function ProjectDetailSandboxContent({
       onOpenFile={openFile}
       onViewDiff={openDiffs}
       onOpenAgentsTab={openAgentsTab}
-      projectTaskCards={{
-        projectId,
-        repoId,
-        onOpenTask: taskTabs.open,
-      }}
+      onOpenDocument={openDocument}
       onThreadOpen={onThreadOpen}
       isArchived={isArchived}
       onSandboxToggle={handleSandboxToggle}
     />
   );
 
-  const chatColumn = () =>
-    sandbox.sandbox.owner ? (
-      <div className="flex h-full min-h-0 flex-col">
-        {!onEva && selectedRow === undefined ? chatTabs : null}
-        <Activity mode={onEva ? "visible" : "hidden"}>
-          <div className="flex min-h-0 flex-1 flex-col">{evaChat}</div>
-        </Activity>
-        {projectPathSegment
-          ? rows.map(({ numId, row }) => (
-              <Activity
-                key={row._id}
-                mode={row._id === selectedRow?._id ? "visible" : "hidden"}
-              >
-                <div className="flex min-h-0 flex-1 flex-col">
-                  <ProjectTaskChat
-                    taskId={row._id}
-                    prUrl={row.prUrl}
-                    fullPageHref={`${basePath}/projects/${projectPathSegment}/${numId}`}
-                    onShowReview={() => taskTabs.showTab("task-review")}
-                    headerLeft={chatTabs}
-                  />
-                </div>
-              </Activity>
-            ))
-          : null}
-      </div>
-    ) : (
-      evaChat
-    );
+  const chatColumn = () => (
+    <div className="flex h-full min-h-0 flex-col">
+      {header}
+      {sandbox.sandbox.owner ? (
+        <>
+          {!onEva && selectedRow === undefined ? chatTabs : null}
+          <Activity mode={onEva ? "visible" : "hidden"}>
+            <div className="flex min-h-0 flex-1 flex-col">{evaChat}</div>
+          </Activity>
+          {projectPathSegment
+            ? rows.map(({ numId, row }) => (
+                <Activity
+                  key={row._id}
+                  mode={row._id === selectedRow?._id ? "visible" : "hidden"}
+                >
+                  <div className="flex min-h-0 flex-1 flex-col">
+                    <ProjectTaskChat
+                      taskId={row._id}
+                      prUrl={row.prUrl}
+                      fullPageHref={`${basePath}/projects/${projectPathSegment}/${numId}`}
+                      onShowReview={() => taskTabs.showTab("task-review")}
+                      headerLeft={chatTabs}
+                    />
+                  </div>
+                </Activity>
+              ))
+            : null}
+        </>
+      ) : (
+        evaChat
+      )}
+    </div>
+  );
 
   const layout = (rightPanel: (ctx: SandboxPanelContext) => ReactNode) => (
     <ResizablePanelLayout
@@ -245,7 +237,6 @@ export function ProjectDetailSandboxContent({
               projectNumId={projectNumId}
               repoId={repoId}
               basePath={basePath}
-              onAskEva={taskTabs.askEva}
             />
           </div>
         ))

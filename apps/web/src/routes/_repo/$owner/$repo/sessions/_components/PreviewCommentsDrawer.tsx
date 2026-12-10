@@ -13,6 +13,12 @@ import {
   type PreviewComment,
 } from "./PreviewCommentCard";
 import type { Id } from "@eva/backend";
+import {
+  groupPreviewCommentsByPage,
+  isPreviewCommentResolved,
+  PREVIEW_COMMENTS_COPY,
+  previewPagePathname,
+} from "@eva/shared/previewComments";
 import { useIframeBox, type IframeBox } from "./useIframeBox";
 
 const DRAWER_MAX_WIDTH = 320;
@@ -25,31 +31,11 @@ export function previewCommentsDrawerWidth(box: IframeBox): number {
 
 const DRAWER_INSET = 8;
 
-function pagePathname(path: string): string {
-  const pathname = path.split(/[?#]/)[0] ?? "/";
-  return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-}
+const pagePathname = previewPagePathname;
+const groupByPage = groupPreviewCommentsByPage<PreviewComment>;
 
 /** Done: someone marked it resolved. Queued comments are always open. */
-export function isResolved(comment: PreviewComment): boolean {
-  return comment.kind === "message" && comment.resolved !== undefined;
-}
-
-function groupByPage(
-  comments: readonly PreviewComment[],
-): { pagePath: string; comments: PreviewComment[] }[] {
-  const groups = new Map<string, PreviewComment[]>();
-  for (const comment of comments) {
-    const key = pagePathname(comment.pagePath);
-    const group = groups.get(key);
-    if (group) group.push(comment);
-    else groups.set(key, [comment]);
-  }
-  return [...groups].map(([pagePath, group]) => ({
-    pagePath,
-    comments: group,
-  }));
-}
+export const isResolved = isPreviewCommentResolved;
 
 /**
  * Lists the chat's preview annotations over the right of the preview. A body
@@ -130,7 +116,7 @@ function DrawerPanel({
       }}
     >
       <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-1">
-        <span className="text-sm font-medium">Comments</span>
+        <span className="text-sm font-medium">{PREVIEW_COMMENTS_COPY.title}</span>
         <Button
           size="icon-sm"
           variant="ghost"
@@ -181,10 +167,10 @@ function DrawerPanel({
         {shown.length === 0 ? (
           <p className="px-3 py-6 text-center text-sm text-muted-foreground">
             {status === "resolved"
-              ? "No resolved comments."
+              ? PREVIEW_COMMENTS_COPY.noResolved
               : scope === "page"
-                ? "No open comments on this page. Use Select element to add one."
-                : "No open comments. Use Select element to add one."}
+                ? PREVIEW_COMMENTS_COPY.noOpenOnPage
+                : PREVIEW_COMMENTS_COPY.noOpen}
           </p>
         ) : (
           <div className="flex flex-col gap-3">

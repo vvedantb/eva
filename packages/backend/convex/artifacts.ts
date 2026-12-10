@@ -29,6 +29,7 @@ import {
 } from "./_chatSource/helpers";
 import { errorMessage } from "@vvedantb/server";
 import { LIST_LIMIT, SMALL_SET_LIMIT } from "./_shared/readLimits";
+import type { RepoInfo } from "./mcp/toolShared";
 
 const artifactDoc = v.object({
   _id: v.id("artifacts"),
@@ -360,15 +361,11 @@ export const callTool = authAction({
     try {
       switch (name) {
         case "list_repos": {
-          const repos: Array<{
-            id: string;
-            owner: string;
-            name: string;
-            rootDirectory: string | null;
-            mcpRootPrompt: string | null;
-          }> = await ctx.runQuery(internal.mcp.queries.listUserRepos, {
-            userId,
-          });
+          const reachable: RepoInfo[] = await ctx.runQuery(
+            internal.mcp.queries.listUserRepos,
+            { userId },
+          );
+          const repos = reachable.filter((r) => !r.hidden);
           const replicaIds = new Set(
             await ctx.runQuery(internal.mcp.queries.reposWithPostgresReplica, {
               repoIds: repos.map((r) => r.id),

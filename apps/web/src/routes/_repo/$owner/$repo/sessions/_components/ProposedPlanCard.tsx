@@ -1,5 +1,5 @@
 import { downloadMarkdownFile } from "@/lib/utils/downloadMarkdownFile";
-import { useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import {
   cn,
   Badge,
@@ -17,7 +17,7 @@ import {
   IconPencil,
   IconX,
 } from "@tabler/icons-react";
-import { MarkdownEditor } from "@/lib/components/editor/MarkdownEditor";
+import { lazyWithPreload } from "@/lib/lazyWithPreload";
 import {
   buildCollapsedProposedPlanPreviewMarkdown,
   buildProposedPlanMarkdownFilename,
@@ -25,6 +25,12 @@ import {
   proposedPlanTitle,
   stripDisplayedPlanMarkdown,
 } from "@eva/shared/proposedPlan";
+
+const MarkdownEditor = lazyWithPreload(() =>
+  import("@/lib/components/editor/MarkdownEditor").then(
+    (m) => m.MarkdownEditor,
+  ),
+);
 
 export function ProposedPlanCard({
   planMarkdown,
@@ -116,7 +122,7 @@ export function ProposedPlanCard({
           <div className="flex min-w-0 items-center gap-2">
             <Badge
               variant="secondary"
-              className="shrink-0 rounded-md px-1.5 py-0 text-3xs font-semibold tracking-wide uppercase"
+              className="shrink-0 rounded-md px-1.5 py-0 text-3xs font-medium tracking-wide uppercase"
             >
               {implemented ? "Implemented" : "Plan"}
             </Badge>
@@ -149,13 +155,15 @@ export function ProposedPlanCard({
         </div>
         <div className="mt-4">
           {editing ? (
-            <MarkdownEditor
-              key={editKey}
-              initialMarkdown={planMarkdown}
-              onEditorReady={(getMarkdown) => {
-                getMarkdownRef.current = getMarkdown;
-              }}
-            />
+            <Suspense fallback={null}>
+              <MarkdownEditor
+                key={editKey}
+                initialMarkdown={planMarkdown}
+                onEditorReady={(getMarkdown) => {
+                  getMarkdownRef.current = getMarkdown;
+                }}
+              />
+            </Suspense>
           ) : (
             <>
               <div
@@ -227,6 +235,8 @@ export function ProposedPlanCard({
                     size="sm"
                     variant="secondary"
                     onClick={handleStartEdit}
+                    onPointerEnter={() => void MarkdownEditor.preload()}
+                    onFocus={() => void MarkdownEditor.preload()}
                   >
                     <IconPencil className="size-3.5" />
                     Edit

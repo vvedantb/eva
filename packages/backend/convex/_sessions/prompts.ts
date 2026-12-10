@@ -9,6 +9,7 @@ import {
   CHAT_LOG_INSTRUCTION,
   CHAT_UI_INSTRUCTION,
   MANAGER_AVE_INSTRUCTION,
+  PROPOSE_SESSION_FOLLOW_UP_RULE,
   COMMUNICATION_STYLE_INSTRUCTION,
   RESPONSE_LENGTH_INSTRUCTION,
   VISUAL_CHANGE_INSTRUCTION,
@@ -24,6 +25,7 @@ import { getAIModelProvider } from "../_validators/aiModels";
  */
 export interface ChatRuntimeFacts {
   ownerKey: string;
+  inProject?: boolean;
   prUrl?: string;
   devCommand?: string;
   startupCommands?: readonly string[];
@@ -32,7 +34,7 @@ export interface ChatRuntimeFacts {
   askTeammatesEnabled?: boolean;
 }
 
-const PR_WATCH_INSTRUCTION = ` Eva watches each PR linked to this chat from the moment it opens and wakes this chat when its checks fail or pass, a reviewer or review bot comments, or it conflicts; \`watch_pull_request\` restarts an ended watch and \`unwatch_pull_request\` stops it;`;
+const PR_WATCH_INSTRUCTION = ` Eva watches each PR linked to this chat from the moment it opens and wakes this chat when its checks fail, a reviewer or review bot comments, or it conflicts; \`watch_pull_request\` restarts an ended watch and \`unwatch_pull_request\` stops it;`;
 
 const ASK_TEAMMATES_INSTRUCTION = `
 - Design / product / role questions: call \`list_work_profiles\` then \`ask_teammate\` with \`context\` (what we are building, why this call matters, constraints). Do not dump those only in this chat. The tool is non-blocking — finish the turn after asking.`;
@@ -51,14 +53,20 @@ function buildChatRuntimeSection(
   const prLine = runtime.prUrl
     ? `- Pull request: ${runtime.prUrl}. Eva pushes "${branchName}" after your turn, which updates it.`
     : `- Pull request: none yet. Eva pushes "${branchName}" after your turn and opens the PR through its own flow.`;
+  const proposeSessionControl =
+    runtime.inProject === true
+      ? ""
+      : ` \`propose_session\` when the user asks for work unrelated to this chat, or a follow-up is a task of its own — it shows a "New session / Do it here" card, so do not start that work or call \`create_session\` for it yourself;`;
+  const proposeSessionFollowUp =
+    runtime.inProject === true ? "" : `\n- ${PROPOSE_SESSION_FOLLOW_UP_RULE}`;
   return `
 
 ## This chat (from Eva):
 ${prLine} Never run \`gh pr create\` for this branch — Eva opens its PR. A chat can hold several PRs: to open another one yourself, push a side branch named \`${branchName}-<short-slug>\` and open the PR from it, and Eva links it to this chat. A PR from any other branch name is not linked.
 - Dev server: \`${runtime.devCommand ?? "auto-detected from package.json"}\` on port ${devPortText}. Startup commands: ${commandList(runtime.startupCommands)}. Background commands: ${commandList(runtime.backgroundCommands)}.
-- Dev server logs: \`tmux capture-pane -p -S -200 -t ${consoleSession}\` (the Preview Console). Read them before concluding the app is broken. To restart it, call eva MCP \`restart_dev_server\` — never kill it or launch your own. A dead daemon (e.g. \`convex dev\`) comes back with \`restart_background_commands\`; \`rerun_startup_commands\` reseeds and may reset local data, so ask first.
-- Eva controls (eva MCP): \`get_chat_context\` (this chat's PR, branch, linked repos, dev config, tabs); \`list_env_vars\` (names only) and \`request_env_var\` to ask the user for a missing secret — never ask them to paste one in chat; \`set_preview_path\` to point the user's Preview tab at a route you built; \`notify_user\` for an in-app notification when you finish or are blocked; \`propose_session\` when the user asks for work unrelated to this chat, or a follow-up is a task of its own — it shows a "New session / Do it here" card, so do not start that work or call \`create_session\` for it yourself;${PR_WATCH_INSTRUCTION} queued follow-ups via \`list_queued_messages\`, \`edit_queued_message\`, \`reorder_queued_messages\`; repo-wide custom tabs via the \`*_app_tab\` tools (ask before adding or removing one).
-- Deleting anything through eva MCP (tasks, automations, artifacts, docs) needs the user's explicit yes in chat first. Ask, wait for the answer, then pass \`confirmed: true\`.`;
+- Dev server logs: \`tmux capture-pane -p -S -200 -t ${consoleSession}\` (the Preview Console). Read them before concluding the app is broken. To start or restart it, call eva MCP \`start_dev_server\` (\`restart: true\` to relaunch) — never kill it or launch your own. A dead daemon (e.g. \`convex dev\`) comes back with \`restart_background_commands\`; \`rerun_startup_commands\` reseeds and may reset local data, so ask first.
+- Eva controls (eva MCP): \`get_chat_context\` (this chat's PR, branch, linked repos, dev config, tabs); \`list_env_vars\` (names only) and \`request_env_var\` to ask the user for a missing secret — never ask them to paste one in chat; \`set_preview_path\` to point the user's Preview tab at a route you built; \`notify_user\` for an in-app notification when you finish or are blocked;${proposeSessionControl}${PR_WATCH_INSTRUCTION} queued follow-ups via \`list_queued_messages\`, \`edit_queued_message\`, \`reorder_queued_messages\`; repo-wide custom tabs via the \`*_app_tab\` tools (ask before adding or removing one).
+- Deleting anything through eva MCP (tasks, automations, artifacts, docs) needs the user's explicit yes in chat first. Ask, wait for the answer, then pass \`confirmed: true\`.${proposeSessionFollowUp}`;
 }
 
 type DigestEntry = { isUser: boolean; line: string };
@@ -184,10 +192,10 @@ export function buildEditPrompt({
   const devServerSection = `
 
 ## App dev server (managed by Eva):
-Eva auto-starts the app dev server in the Preview Console (tmux) on port ${devPortText} after every sandbox start, including the one that launched this turn. A cold compile takes 1-2 minutes, so an immediate check can look "down" while it is still warming up. To verify it, retry \`curl -sf http://localhost:${devPortText}\` for up to ~2 minutes before concluding anything. NEVER start your own dev server — a second instance has caused out-of-memory crashes on this VM. If the port still serves nothing after ~2 minutes, say so in your reply; Eva restarts it automatically.
+Eva runs the app dev server in the Preview Console (tmux) on port ${devPortText}, but it does not start it with the sandbox. It starts when the user opens the Preview tab or preview link, or when you call eva MCP \`start_dev_server\` or \`get_preview_url\`. You may start it at any time. When the user's message implies the running app (a UI change to check, a screenshot or recording, "show me", "test it", a bug to reproduce in the app), call \`start_dev_server\` at the start of your turn so it compiles while you work. Before you run, curl or browse the app, call \`start_dev_server\` (it does nothing if the server already runs). A cold compile takes 1-2 minutes, so retry \`curl -sf http://localhost:${devPortText}\` for up to ~2 minutes before concluding anything. NEVER start your own dev server — a second instance has caused out-of-memory crashes on this VM. If the port still serves nothing after ~2 minutes, read \`get_dev_server_logs\` and say so in your reply.
 
-## Preview link (the running app has one):
-That dev server is reachable from outside the sandbox. When the user asks for "the link", "the preview", "the URL", or to open something you built, call eva MCP \`get_preview_url\` — with no arguments it answers for this chat, and \`path\` points it at a route ("/demo/referral-portal"). Paste the \`previewUrl\` it returns. Never reply that no link exists, and never guess a staging or production address for unmerged work: the branch is not deployed, but this sandbox is serving it right now. The link needs an Eva login and dies with the sandbox, so say that rather than presenting it as a public address.`;
+## Preview link (the app has one):
+The dev server is reachable from outside the sandbox, and opening the link starts it. When the user asks for "the link", "the preview", "the URL", or to open something you built, call eva MCP \`get_preview_url\` — with no arguments it answers for this chat, and \`path\` points it at a route ("/demo/referral-portal"). Paste the \`previewUrl\` it returns. Never reply that no link exists, and never guess a staging or production address for unmerged work: the branch is not deployed, but this sandbox serves it. The link needs an Eva login and dies with the sandbox, so say that rather than presenting it as a public address.`;
   const guardRails = `Eva session (${repo.owner}/${repo.name}, branch "${branchName}"):
 - Do all work on "${branchName}". Do not commit or push to "${baseBranch}" or main unless the user asks for that explicitly. Fetching/merging/rebasing/pulling from "${baseBranch}" into this branch is allowed when the user asks.
 - If you change code: \`git add -A -- ':!*.png' ... ':!recordings/' ':!plan.md' && git diff --cached --quiet || git commit -m "task: ${commitMessage}"\``;

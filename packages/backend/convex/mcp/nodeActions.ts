@@ -5,8 +5,10 @@ import { internalAction } from "../_generated/server";
 import { createClerkClient } from "@clerk/backend";
 import { jwtVerify } from "jose";
 import { z } from "zod";
+import { agentTranscriptTail } from "@eva/shared";
 import { internal } from "../_generated/api";
 import {
+  errorMessage,
   consoleClerkVerifyLogger,
   formatConvexQueryError,
   getClerkClient,
@@ -35,22 +37,20 @@ import {
 } from "./orchestratorDelivery";
 import {
   chatEntityKindValidator,
+  coordinatorTaskArgValidator,
+  systemSenderValidator,
   prStateValidator,
   type ChatEntityKind,
 } from "../validators";
 import { mcpPullRequestValidator, type McpLinkedRepo } from "./queries";
-import {
-  chatSourceArg,
-  repoRefLabel,
-  type McpCredentials,
-} from "./toolShared";
+import { chatSourceArg, type McpCredentials } from "./toolShared";
 import {
   customerConvexOrigin,
   resolvePublicConvexCloudUrl,
 } from "../_env/publicConvexUrls";
 import { getEvaBaseUrl } from "../_env/webAppUrl";
 import { signSandboxUserJwt } from "../sandboxJwt";
-import { evaMcpServerInfo } from "./serverInfo";
+import { evaMcpInstructions, evaMcpServerInfo } from "./serverInfo";
 import { sleep } from "../_shared/async";
 
 const internalTokenClaims = z.object({
@@ -474,7 +474,7 @@ export const runTestQuery = internalAction({
       const result = await runTestQueryRemote(convexUrl, deployKey, source);
       return { ok: true, value: result.value, logLines: result.logLines };
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       return { ok: false, error: formatConvexQueryError(message) };
     }
   },
@@ -709,6 +709,7 @@ const transcriptMessageSchema = z.object({
   role: z.string(),
   content: z.string(),
   timestamp: z.number().optional(),
+  isSystemAlert: z.boolean().optional(),
 });
 
 const createdSessionSchema = z.object({
@@ -760,7 +761,7 @@ export const orchestratorListAgents = internalAction({
   ): Promise<OrchestratorAgent[]> => {
     const repoNameById = new Map(repos.map((r) => [r.id, r.fullName]));
 
-    const [sessionGroups, rawTasks] = await Promise.all([
+    const [sessionLists, rawTasks] = await Promise.all([
       Promise.all(
         repos.map((repo) =>
           runAsUser("query", clerkUserId, "_sessions/queries:list", {
@@ -777,8 +778,8 @@ export const orchestratorListAgents = internalAction({
     ]);
 
     const agents: OrchestratorAgent[] = [];
-    for (const group of sessionGroups) {
-      for (const item of z.array(sessionListItemSchema).parse(group)) {
+    for (const list of sessionLists) {
+      for (const item of z.array(sessionListItemSchema).parse(list)) {
         agents.push({
           kind: "session",
           id: item._id,
@@ -813,63 +814,6 @@ export const orchestratorListAgents = internalAction({
       .sort((a, b) => b.updatedAt - a.updatedAt);
   },
 });
-
-const mcpSessionGroupValidator = v.object({
-  id: v.string(),
-  name: v.optional(v.string()),
-  members: v.array(
-    v.object({
-      id: v.string(),
-      numId: v.optional(v.number()),
-      title: v.string(),
-      repo: v.string(),
-      archived: v.boolean(),
-    }),
-  ),
-});
-
-const sessionGroupSchema = z
-  .object({
-    _id: z.string(),
-    name: z.string().optional(),
-    members: z.array(
-      z.object({
-        _id: z.string(),
-        numId: z.number().optional(),
-        title: z.string(),
-        archived: z.boolean(),
-        repo: z.object({
-          owner: z.string(),
-          name: z.string(),
-          rootDirectory: z.string().optional(),
-        }),
-      }),
-    ),
-  })
-  .nullable();
-
-async function readSessionGroup(
-  clerkUserId: string,
-  sessionId: string,
-): Promise<Infer<typeof mcpSessionGroupValidator> | undefined> {
-  const group = sessionGroupSchema.parse(
-    await runAsUser("query", clerkUserId, "sessions:listGroup", {
-      id: sessionId,
-    }),
-  );
-  if (!group) return undefined;
-  return {
-    id: group._id,
-    name: group.name,
-    members: group.members.map((member) => ({
-      id: member._id,
-      numId: member.numId,
-      title: member.title,
-      repo: repoRefLabel(member.repo),
-      archived: member.archived,
-    })),
-  };
-}
 
 const orchestratorAgentStateValidator = v.object({
   kind: chatEntityKindValidator,
@@ -906,7 +850,6 @@ const orchestratorAgentStateValidator = v.object({
       }),
     ),
   ),
-  sessionGroup: v.optional(mcpSessionGroupValidator),
 });
 
 export const orchestratorGetAgentState = internalAction({
@@ -954,8 +897,7 @@ export const orchestratorGetAgentState = internalAction({
     const streaming = streamingStateSchema.parse(rawStreaming);
     const queuedMessageCount = queued.length;
     const messages = z.array(transcriptMessageSchema).parse(rawMessages);
-    const tail = transcriptTail > 0 ? messages.slice(-transcriptTail) : [];
-    const transcript = tail.map((message) => ({
+    const transcript = agentTranscriptTail(messages, transcriptTail).map((message) => ({
       role: message.role,
       content: message.content.slice(0, TRANSCRIPT_CHAR_LIMIT),
       timestamp: message.timestamp ?? message._creationTime,
@@ -976,14 +918,12 @@ export const orchestratorGetAgentState = internalAction({
 
     if (kind === "session") {
       const session = sessionDocSchema.parse(rawDoc);
-      const [linkedRepos, sessionGroup] = await Promise.all([
+      const linkedRepos =
         session.linkedRepoCount !== undefined && session.linkedRepoCount > 0
-          ? ctx.runQuery(internal.mcp.queries.sessionLinkedRepos, {
+          ? await ctx.runQuery(internal.mcp.queries.sessionLinkedRepos, {
               sessionId: id,
             })
-          : undefined,
-        readSessionGroup(clerkUserId, id),
-      ]);
+          : undefined;
       return {
         ...common,
         numId: session.numId,
@@ -994,7 +934,6 @@ export const orchestratorGetAgentState = internalAction({
         deploymentUrl: session.deploymentUrl,
         deploymentStatus: session.deploymentStatus,
         linkedRepos,
-        sessionGroup,
       };
     }
 
@@ -1025,44 +964,6 @@ export const orchestratorGetAgentState = internalAction({
       updatedAt: task.updatedAt,
       deploymentUrl: undefined,
       deploymentStatus: undefined,
-    };
-  },
-});
-
-/**
- * Joins, renames or leaves a session's linked-session group as the calling
- * user, through the same mutations the sidebar and header chip use. Returns
- * the group as it stands afterwards (undefined once the session is out of it).
- */
-export const orchestratorUpdateSessionGroup = internalAction({
-  args: {
-    clerkUserId: v.string(),
-    sessionId: v.string(),
-    change: v.union(
-      v.object({ kind: v.literal("add"), groupSessionId: v.string() }),
-      v.object({ kind: v.literal("rename"), name: v.string() }),
-      v.object({ kind: v.literal("remove") }),
-    ),
-  },
-  returns: v.object({ sessionGroup: v.optional(mcpSessionGroupValidator) }),
-  handler: async (_ctx, { clerkUserId, sessionId, change }) => {
-    if (change.kind === "add") {
-      await runAsUser("mutation", clerkUserId, "sessions:addToGroup", {
-        sessionId,
-        groupSessionId: change.groupSessionId,
-      });
-    } else if (change.kind === "rename") {
-      await runAsUser("mutation", clerkUserId, "sessions:renameGroup", {
-        sessionId,
-        name: change.name,
-      });
-    } else {
-      await runAsUser("mutation", clerkUserId, "sessions:removeFromGroup", {
-        sessionId,
-      });
-    }
-    return {
-      sessionGroup: await readSessionGroup(clerkUserId, sessionId),
     };
   },
 });
@@ -1169,6 +1070,8 @@ export const orchestratorSendMessage = internalAction({
     excludeChatId: v.optional(v.string()),
     aveThreadId: v.optional(v.string()),
     sentViaOrchestrator: v.boolean(),
+    systemSender: v.optional(systemSenderValidator),
+    coordinatorTask: v.optional(coordinatorTaskArgValidator),
     account: v.optional(v.string()),
   },
   returns: v.object({
@@ -1190,6 +1093,8 @@ export const orchestratorSendMessage = internalAction({
       excludeChatId,
       aveThreadId,
       sentViaOrchestrator,
+      systemSender,
+      coordinatorTask,
       account,
     },
   ): Promise<{
@@ -1232,6 +1137,8 @@ export const orchestratorSendMessage = internalAction({
         model: sendModel,
         providerAccountId: resolvedAccount.providerAccountId ?? undefined,
         sentViaOrchestrator,
+        systemSender,
+        coordinatorTask,
       },
     );
 
@@ -1546,7 +1453,6 @@ export const handleMcpRequest = internalAction({
       body,
       Transport: WebStandardStreamableHTTPServerTransport,
       createServer: async () => {
-        const server = new McpServer(evaMcpServerInfo(process.env.WEB_APP_URL));
         const owner =
           entityId !== undefined || chatId !== undefined
             ? await ctx.runQuery(
@@ -1577,6 +1483,14 @@ export const handleMcpRequest = internalAction({
           );
         }
         const allTools = [...tools, ...supabase];
+        const server = new McpServer(
+          evaMcpServerInfo(process.env.WEB_APP_URL),
+          {
+            instructions: evaMcpInstructions({
+              hasSupabase: supabase.length > 0,
+            }),
+          },
+        );
         mountFlat(server, [...allTools, ...codeModeTools(allTools)]);
         return server;
       },

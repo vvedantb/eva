@@ -1,3 +1,4 @@
+import { reopenProject } from "../_projects/completion";
 import { v } from "convex/values";
 import { aiModelValidator } from "../validators";
 import { internal } from "../_generated/api";
@@ -127,6 +128,7 @@ export const saveDraft = authMutation({
       projectId: args.projectId,
       numId: await allocateNumId(ctx.db, args.repoId, "agentTasks"),
     });
+    if (args.projectId !== undefined) await reopenProject(ctx, args.projectId);
     await createTaskRunSummary(ctx, draftId, args.repoId);
     await ensureSubscribed(ctx, draftId, ctx.userId);
     return draftId;

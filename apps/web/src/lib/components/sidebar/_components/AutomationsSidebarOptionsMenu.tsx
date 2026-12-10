@@ -9,13 +9,8 @@ import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
 } from "@vvedantb/ui";
 import {
-  IconAdjustmentsHorizontal,
   IconList,
   IconMinus,
   IconPlus,
@@ -33,6 +28,7 @@ import {
   MAX_SESSION_PREVIEW_COUNT,
   MIN_SESSION_PREVIEW_COUNT,
 } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
+import { SidebarOptionsTrigger } from "@/lib/components/sidebar/_components/SidebarOptionsTrigger";
 import { useAutomationsSidebarSettings } from "@/lib/components/sidebar/useAutomationsSidebarSettings";
 
 /**
@@ -49,22 +45,7 @@ export function AutomationsSidebarOptionsMenu() {
 
   return (
     <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              shape="rounded"
-              size="icon-sm"
-              variant="ghost"
-              className="h-8 w-8 shrink-0 text-muted-foreground"
-              aria-label="Sidebar options"
-            >
-              <IconAdjustmentsHorizontal size={16} />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Sidebar options</TooltipContent>
-      </Tooltip>
+      <SidebarOptionsTrigger />
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
