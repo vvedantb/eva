@@ -18,7 +18,6 @@ export interface ProjectTaskFacts extends TaskStageFacts {
   halted?: "failed" | "cancelled";
   usageLimited: boolean;
   runPending: boolean;
-  /** A one-time schedule waits to start it (`agentTasks.run`); it is not running. */
   scheduled?: boolean;
   coordinatorRetries?: number;
   openAsk?: "coordinator" | "person";

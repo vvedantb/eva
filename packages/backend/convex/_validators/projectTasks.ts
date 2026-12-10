@@ -57,7 +57,6 @@ export const projectTaskRowValidator = v.union(
     prUrl: v.optional(v.string()),
     needsYou: v.optional(needsYouValidator),
     waitingForCoordinator: v.boolean(),
-    /** When a one-time schedule starts the task, if one waits. */
     scheduledAt: v.optional(v.number()),
     openAsk: v.optional(v.string()),
     newReports: v.array(v.string()),

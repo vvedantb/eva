@@ -18,7 +18,6 @@ const coordinatorTaskInput = v.object({
   linkedRepoIds: v.optional(v.array(v.id("githubRepos"))),
   phaseLabel: v.optional(v.string()),
   model: v.optional(v.string()),
-  /** Starts the task at this time (ms) instead of at once. Must be in the future. */
   startAt: v.optional(v.number()),
 });
 

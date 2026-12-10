@@ -70,13 +70,11 @@ const sendArgs = {
     }),
   ),
   sourceProposedPlanId: v.optional(v.id("proposedPlans")),
-  /** The sender's IANA zone (`browserTimeZone`); a project keeps it for its coordinator. */
   timeZone: v.string(),
 };
 
 const sendArgsValidator = v.object(sendArgs);
 
-/** Keeps the latest sender's zone on the project, for the coordinator's times. */
 async function rememberProjectTimeZone(
   ctx: AuthMutationCtx,
   project: Doc<"projects">,

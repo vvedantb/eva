@@ -22,14 +22,6 @@ import { requestCoordinatorWake } from "./coordinatorWake";
 import { listProjectTasks, startProjectTask, taskLabel } from "./scheduler";
 
 /**
- * Scheduled project tasks: a coordinator task created with `startAt`. It is
- * approved like any coordinator task, but its schedule (`agentTasks.run`)
- * keeps the project scheduler off it (`ProjectTaskFacts.scheduled`) until
- * `executeScheduledTask` fires. Each sits in its own batch, so a task that
- * waits for days never holds back another batch's "batch done" wake.
- */
-
-/**
  * Cancels a project task's schedule and the task with it: a project task
  * without a schedule is started by the scheduler, so "cancel" cannot leave
  * it in To do.
@@ -60,7 +52,12 @@ export async function cancelProjectSchedules(
 }
 
 /**
- * A project task's schedule fired (its `run` is already consumed): starts it
+ * A scheduled project task is a coordinator task created with `startAt`: it
+ * is approved, and its schedule (`agentTasks.run`) keeps the project
+ * scheduler off it (`ProjectTaskFacts.scheduled`) until it fires here, in a
+ * batch of its own.
+ *
+ * Its schedule fired (its `run` is already consumed): starts it
  * as the project scheduler does (`startProjectTask`, same model and account)
  * and wakes the coordinator once. Skipped for a Done or deleted project. A
  * task that does not start stays approved in To do, so the scheduler starts
@@ -92,7 +89,6 @@ export async function startScheduledProjectTask(
   });
 }
 
-/** One pending scheduled task, for the project's Tasks panel. */
 const scheduledProjectTaskValidator = v.object({
   taskId: v.id("agentTasks"),
   taskNumber: v.optional(v.number()),
