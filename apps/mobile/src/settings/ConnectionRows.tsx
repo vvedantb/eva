@@ -1,5 +1,5 @@
 import { api, type Id } from "@eva/backend";
-import { connectorBadgeVariant, connectorSourceLabel, statusDetail, type ConnectorProviderId, type ConnectorStatus } from "@eva/shared/connectorStatus";
+import { connectorBadgeVariant, connectorSourceLabel, type ConnectorProviderId, type ConnectorStatus } from "@eva/shared/connectorStatus";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { Button } from "@vvedantb/native-ui/button";
 import { Badge, CenteredSpinner } from "@vvedantb/native-ui/primitives";
@@ -50,21 +50,11 @@ export function ConnectionRows({
   if (statuses === undefined) return <CenteredSpinner label="Loading connections" />;
   return statuses.map((status) => (
     <View key={status.provider} className="gap-3 px-4 py-3">
-      <View className="gap-1">
-        <View className="flex-row items-center gap-2">
-          <Text className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
-            {status.label}
-          </Text>
-          <Badge variant={connectorBadgeVariant(status.source)}>{connectorSourceLabel(status.source)}</Badge>
-        </View>
-        <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-          {statusDetail(status)}
+      <View className="flex-row items-center gap-2">
+        <Text className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
+          {status.label}
         </Text>
-        {!status.oauthConfigured && status.source !== "oauth" ? (
-          <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-            {`Eva ${status.label} app is not configured yet.`}
-          </Text>
-        ) : null}
+        <Badge variant={connectorBadgeVariant(status.source)}>{connectorSourceLabel(status.source)}</Badge>
       </View>
       {!canManage ? null : status.source === "oauth" ? (
         <Button size="sm" variant="outline" fullWidth={false} onPress={() => remove(status.provider)}>
