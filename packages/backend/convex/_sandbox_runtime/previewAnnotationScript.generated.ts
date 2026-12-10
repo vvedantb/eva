@@ -6,7 +6,10 @@
  */
 export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
 (() => {
-  // preview-annotation-src/themeFallback.generated.ts
+  // packages/shared/src/previewFrameMessages.ts
+  var PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY = "C";
+
+  // packages/backend/preview-annotation-src/themeFallback.generated.ts
   var LIGHT_THEME = {
     fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
     surface: "oklab(1 0 0 / 0.95)",
@@ -66,7 +69,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     tabPill: "rgb(68, 69, 72)"
   };
 
-  // preview-annotation-src/theme.ts
+  // packages/backend/preview-annotation-src/theme.ts
   var current = null;
   function getTheme() {
     if (current) return current;
@@ -110,7 +113,7 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     }
   }
 
-  // preview-annotation-src/commentCard.ts
+  // packages/backend/preview-annotation-src/commentCard.ts
   var CARD_WIDTH_PX = 320;
   var GUTTER_PX = 16;
   var GAP_PX = 8;
@@ -324,7 +327,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     };
   }
 
-  // preview-annotation-src/evaApi.ts
+  // packages/backend/preview-annotation-src/evaApi.ts
   var SESSION_PATH = "/__eva_preview_proxy/eva-comments";
   function str(value, key) {
     if (typeof value !== "object" || value === null) return "";
@@ -397,7 +400,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     await call(session, "resolve", { id, resolved });
   }
 
-  // ../shared/src/messageLink.ts
+  // packages/shared/src/messageLink.ts
   var MESSAGE_LINK_PARAM = "message";
   var PATH_BASE = "http://eva.invalid";
   function messageLinkHref(href, messageId) {
@@ -406,7 +409,7 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     return url.origin === PATH_BASE ? \`\${url.pathname}\${url.search}\${url.hash}\` : url.href;
   }
 
-  // preview-annotation-src/commentsDrawer.ts
+  // packages/backend/preview-annotation-src/commentsDrawer.ts
   var POLL_MS = 3e3;
   var MAX_WIDTH_PX = 320;
   var MAX_SHARE = 0.62;
@@ -463,7 +466,7 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
   }
   function pathOnly(path) {
     const pathname = path.split(/[?#]/)[0] ?? "/";
-    return pathname.length > 1 ? pathname.replace(/\\/+$/, "") : pathname;
+    return pathname.length > 1 ? pathname.replace(/\\/+\$/, "") : pathname;
   }
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -688,13 +691,13 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     };
   }
 
-  // ../shared/src/evaMark.ts
+  // packages/shared/src/evaMark.ts
   var EVA_MARK_TOP_POINTS = "0,256 217,237 256,64 295,237 512,256";
   var EVA_MARK_BOTTOM_POINTS = "0,256 217,275 256,449 295,275 512,256";
   var EVA_MARK_PURPLE = "#8B3FB8";
   var EVA_MARK_BLUE = "#3B7DD8";
 
-  // preview-annotation-src/toolbar.ts
+  // packages/backend/preview-annotation-src/toolbar.ts
   var STORAGE_KEY = "eva-preview-toolbar";
   var DRAG_THRESHOLD_PX = 4;
   var TIP_DELAY_MS = 300;
@@ -819,6 +822,7 @@ svg.mark { width: 44px; height: 44px; }
       selecting: false,
       frozen: false,
       selectEnabled: true,
+      selectShortcutLabel: "",
       commentsEnabled: false,
       commentsActive: false,
       commentCount: 0,
@@ -877,7 +881,10 @@ svg.mark { width: 44px; height: 44px; }
     for (const tool of TOOL_ORDER) {
       const button = document.createElement("button");
       button.type = "button";
-      withTip(button, () => TOOL_LABELS[tool]);
+      withTip(
+        button,
+        () => tool === "select" && view.selectShortcutLabel ? \`\${TOOL_LABELS.select} (\${view.selectShortcutLabel})\` : TOOL_LABELS[tool]
+      );
       button.setAttribute("aria-label", TOOL_LABELS[tool]);
       button.appendChild(toolIcon(tool));
       if (tool === "comments") {
@@ -1028,7 +1035,7 @@ svg.mark { width: 44px; height: 44px; }
     };
   }
 
-  // preview-annotation-src/index.ts
+  // packages/backend/preview-annotation-src/index.ts
   function evaPreviewAnnotationScript() {
     const ATTR = "data-eva-annotate";
     const STYLE_DEFAULTS = [
@@ -1085,7 +1092,7 @@ svg.mark { width: 44px; height: 44px; }
     function normalizeToolName(value) {
       if (typeof value !== "string") return null;
       const name = value.trim();
-      return /^[A-Za-z0-9_.-]{1,128}$/.test(name) ? name : null;
+      return /^[A-Za-z0-9_.-]{1,128}\$/.test(name) ? name : null;
     }
     function modelContextOn(host) {
       const value = Reflect.get(host, "modelContext");
@@ -1238,7 +1245,7 @@ svg.mark { width: 44px; height: 44px; }
       if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
         return CSS.escape(value);
       }
-      return value.replace(/[^a-zA-Z0-9_-]/g, "\\\\$&");
+      return value.replace(/[^a-zA-Z0-9_-]/g, "\\\\\$&");
     }
     function generateSelector(element) {
       const parts = [];
@@ -1283,7 +1290,7 @@ svg.mark { width: 44px; height: 44px; }
       for (let i = 0; i < keys.length; i++) {
         const key = keys[i];
         if (!key) continue;
-        if (!key.startsWith("__reactFiber$") && !key.startsWith("__reactInternalInstance$")) {
+        if (!key.startsWith("__reactFiber\$") && !key.startsWith("__reactInternalInstance\$")) {
           continue;
         }
         const value = Reflect.get(element, key);
@@ -1308,7 +1315,7 @@ svg.mark { width: 44px; height: 44px; }
       return names;
     }
     function stripClassHash(className) {
-      return className.replace(/_[a-zA-Z0-9]{5,}$/, "");
+      return className.replace(/_[a-zA-Z0-9]{5,}\$/, "");
     }
     function firstMeaningfulClass(element) {
       for (let i = 0; i < element.classList.length; i++) {
@@ -1672,15 +1679,33 @@ svg.mark { width: 44px; height: 44px; }
         }
       });
     }
+    function matchesHotkey(event, hotkey) {
+      if (event.ctrlKey !== hotkey.ctrl || event.shiftKey !== hotkey.shift || event.altKey !== hotkey.alt || event.metaKey !== hotkey.meta) {
+        return false;
+      }
+      const key = hotkey.key.toLowerCase();
+      const code = event.code.toLowerCase();
+      return event.key.toLowerCase() === key || code === "key" + key || code === "digit" + key;
+    }
     function onKeyDown(event) {
+      const origin = event.composedPath()[0];
+      const typing = origin instanceof HTMLElement && (origin.isContentEditable || origin.tagName === "INPUT" || origin.tagName === "TEXTAREA" || origin.tagName === "SELECT");
+      if (selectShortcut && !typing && !event.repeat && !event.isComposing && matchesHotkey(event, selectShortcut)) {
+        event.preventDefault();
+        toggleSelect();
+        return;
+      }
       if (!modeActive) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        clearAll();
-        post({ type: "eva-preview-annotate-dismissed" });
+        if (selectedEl) {
+          clearAll();
+          post({ type: "eva-preview-annotate-dismissed" });
+          return;
+        }
+        toggleSelect();
         return;
       }
-      const typing = event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.tagName === "INPUT" || event.target.tagName === "TEXTAREA");
       if ((event.key === "f" || event.key === "F") && !event.metaKey && !event.ctrlKey && !event.altKey && !typing) {
         event.preventDefault();
         setFrozen(!frozen);
@@ -2208,6 +2233,33 @@ svg.mark { width: 44px; height: 44px; }
       return Object.values(theme).some((entry) => entry === "") ? null : theme;
     }
     const embedded = window !== window.top;
+    let selectShortcut = embedded ? null : {
+      key: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
+      ctrl: false,
+      shift: false,
+      alt: false,
+      meta: false
+    };
+    function toggleSelect() {
+      if (embedded) {
+        post({ type: "eva-preview-toolbar-action", action: "select" });
+      } else {
+        setMode(!modeActive);
+      }
+    }
+    function parseSelectHotkey(data) {
+      const value = Reflect.get(data, "selectHotkey");
+      if (!value || typeof value !== "object") return null;
+      const key = Reflect.get(value, "key");
+      if (typeof key !== "string" || key === "") return null;
+      return {
+        key,
+        ctrl: Reflect.get(value, "ctrl") === true,
+        shift: Reflect.get(value, "shift") === true,
+        alt: Reflect.get(value, "alt") === true,
+        meta: Reflect.get(value, "meta") === true
+      };
+    }
     function copyToClipboard(text) {
       return navigator.clipboard.writeText(text).then(
         () => true,
@@ -2269,8 +2321,12 @@ svg.mark { width: 44px; height: 44px; }
         const theme = parseToolbarTheme(Reflect.get(data, "theme"));
         if (theme) toolbar?.setTheme(theme);
         const count = Reflect.get(data, "commentCount");
+        const selectEnabled = Reflect.get(data, "selectEnabled") === true;
+        selectShortcut = selectEnabled && ownsToolbar ? parseSelectHotkey(data) : null;
+        const label = Reflect.get(data, "selectHotkeyLabel");
         toolbar?.update({
-          selectEnabled: Reflect.get(data, "selectEnabled") === true,
+          selectEnabled,
+          selectShortcutLabel: selectShortcut && typeof label === "string" ? label : "",
           commentsEnabled: Reflect.get(data, "commentsEnabled") === true,
           commentsActive: Reflect.get(data, "commentsActive") === true,
           commentCount: typeof count === "number" ? count : 0,
@@ -2369,13 +2425,7 @@ svg.mark { width: 44px; height: 44px; }
     if (ownsToolbar) {
       toolbar = mountToolbar(
         {
-          select: () => {
-            if (embedded) {
-              post({ type: "eva-preview-toolbar-action", action: "select" });
-            } else {
-              setMode(!modeActive);
-            }
-          },
+          select: toggleSelect,
           comments: () => {
             if (embedded) {
               post({ type: "eva-preview-toolbar-action", action: "comments" });
@@ -2408,9 +2458,10 @@ svg.mark { width: 44px; height: 44px; }
             }
           }
         },
-        // Embedded, Eva's state message turns the tools on; until it arrives
-        // only the ones that need no parent are shown.
-        { selectEnabled: !embedded }
+        {
+          selectEnabled: !embedded,
+          selectShortcutLabel: embedded ? "" : PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY
+        }
       );
     }
     if (ownsToolbar && !embedded) {

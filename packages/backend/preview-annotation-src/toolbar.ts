@@ -15,6 +15,7 @@ export interface ToolbarView {
   selecting: boolean;
   frozen: boolean;
   selectEnabled: boolean;
+  selectShortcutLabel: string;
   commentsEnabled: boolean;
   commentsActive: boolean;
   commentCount: number;
@@ -187,6 +188,7 @@ export function mountToolbar(
     selecting: false,
     frozen: false,
     selectEnabled: true,
+    selectShortcutLabel: "",
     commentsEnabled: false,
     commentsActive: false,
     commentCount: 0,
@@ -250,7 +252,11 @@ export function mountToolbar(
   for (const tool of TOOL_ORDER) {
     const button = document.createElement("button");
     button.type = "button";
-    withTip(button, () => TOOL_LABELS[tool]);
+    withTip(button, () =>
+      tool === "select" && view.selectShortcutLabel
+        ? `${TOOL_LABELS.select} (${view.selectShortcutLabel})`
+        : TOOL_LABELS[tool],
+    );
     button.setAttribute("aria-label", TOOL_LABELS[tool]);
     button.appendChild(toolIcon(tool));
     if (tool === "comments") {

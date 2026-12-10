@@ -1,5 +1,14 @@
 import { useEffect } from "react";
-import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
+import {
+  formatForDisplay,
+  parseHotkey,
+  useHotkey,
+} from "@tanstack/react-hotkeys";
+import {
+  PREVIEW_FRAME_MESSAGE,
+  type PreviewHotkey,
+} from "@eva/shared/previewFrameMessages";
+import { useShortcut, useShortcutBinding } from "@/lib/hotkeys/useShortcut";
 import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
 import { readPreviewToolbarTheme } from "../_utils/previewToolbarTheme";
 
@@ -33,15 +42,21 @@ function isToolbarAction(value: unknown): value is keyof PreviewToolbarActions {
  * page draws the buttons and reports clicks; Eva owns what select, comments,
  * sketch and screenshot do, and tells the page which of them to show and
  * whether they are on. Freeze lives wholly in the page.
+ *
+ * The Select element shortcut works on both sides: here while focus is in
+ * Eva, and in the page (which gets the binding with the state) while focus is
+ * in the preview. Esc leaves select mode from Eva; the page handles its own.
  */
 export function usePreviewToolbarBridge({
   iframeElement,
+  shown,
   state,
   actions,
 }: {
   iframeElement: HTMLIFrameElement | null;
-  state: PreviewToolbarState;
-  actions: PreviewToolbarActions;
+  shown: boolean;
+  state: PreviewToolbarState & { selecting: boolean };
+  actions: PreviewToolbarActions & { exitSelect: () => void };
 }) {
   const {
     selectEnabled,
@@ -51,9 +66,19 @@ export function usePreviewToolbarBridge({
     sketchEnabled,
     sketchActive,
   } = state;
+  const selectBinding = useShortcutBinding("previewSelectElement");
+
+  useShortcut("previewSelectElement", () => actions.select(), {
+    enabled: shown && selectEnabled,
+  });
+  useHotkey("Escape", () => actions.exitSelect(), {
+    enabled: shown && state.selecting,
+    ignoreInputs: true,
+  });
 
   useEffect(() => {
     function sendState() {
+      const selectHotkey = parseHotkey(selectBinding);
       postToFrame(iframeElement, {
         type: PREVIEW_FRAME_MESSAGE.toolbarState,
         selectEnabled,
@@ -62,6 +87,14 @@ export function usePreviewToolbarBridge({
         commentCount,
         sketchEnabled,
         sketchActive,
+        selectHotkey: {
+          key: selectHotkey.key,
+          ctrl: selectHotkey.ctrl,
+          shift: selectHotkey.shift,
+          alt: selectHotkey.alt,
+          meta: selectHotkey.meta,
+        } satisfies PreviewHotkey,
+        selectHotkeyLabel: formatForDisplay(selectBinding),
         theme: readPreviewToolbarTheme(),
       });
     }
@@ -98,5 +131,6 @@ export function usePreviewToolbarBridge({
     commentCount,
     sketchEnabled,
     sketchActive,
+    selectBinding,
   ]);
 }

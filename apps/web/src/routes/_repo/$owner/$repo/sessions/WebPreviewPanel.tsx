@@ -73,6 +73,8 @@ interface PreviewInfo {
 
 interface WebPreviewPanelProps {
   isActive: boolean;
+  /** This pane is the visible preview, so its keyboard shortcuts apply. */
+  isShown: boolean;
   sandboxId: string | undefined;
   previewInfo: PreviewInfo | null;
   isLoading: boolean;
@@ -95,6 +97,7 @@ interface WebPreviewPanelProps {
 
 export function WebPreviewPanel({
   isActive,
+  isShown,
   sandboxId,
   previewInfo,
   isLoading,
@@ -143,7 +146,9 @@ export function WebPreviewPanel({
   const screenshot = usePreviewScreenshot(iframeElement);
   usePreviewToolbarBridge({
     iframeElement,
+    shown: isShown && isActive && sandboxId !== undefined && !isFloating,
     state: {
+      selecting: annotationMode,
       selectEnabled: annotation !== undefined,
       commentsEnabled: annotation !== undefined,
       commentsActive: commentsOpen,
@@ -153,6 +158,7 @@ export function WebPreviewPanel({
     },
     actions: {
       select: () => setAnnotationMode(!annotationMode),
+      exitSelect: () => setAnnotationMode(false),
       comments: () => setCommentsOpen(!commentsOpen),
       sketch: () => {
         setSketchMode(!sketchMode);
