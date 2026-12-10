@@ -28,7 +28,7 @@ import { useScheme } from "@/ui/theme";
 
 type LineMessage = Pick<
   Doc<"messages">,
-  "role" | "content" | "sentToTask" | "coordinatorLink" | "orchestratorNotification" | "systemSender"
+  "role" | "content" | "sentToTask" | "coordinatorLink" | "orchestratorNotification" | "systemSender" | "quietReply"
 > & { _id: string };
 
 type LineTask = CoordinatorExchangeTask & { _id: Id<"agentTasks"> };

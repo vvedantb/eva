@@ -82,6 +82,16 @@ export async function siblingRowRefusal(
   );
 }
 
+const QUIET_REPLY_REFUSALS: Record<
+  "not_coordinator_chat" | "no_turn" | "not_a_wake" | "person_message",
+  string
+> = {
+  not_coordinator_chat: "quiet_reply works only in this project's coordinator chat.",
+  no_turn: "No turn is running in this chat.",
+  not_a_wake: "Only an automatic [project-update] turn can be quiet. Reply in full.",
+  person_message: "A person's message reached this turn. Reply to it in full.",
+};
+
 /**
  * Tools that exist only inside a project (`projectToolAccess` hides each
  * from every other caller): the coordinator's summary, retry, and its start
@@ -94,7 +104,7 @@ export function projectTools(
 ): EvaTool[] {
   const caller = projectCallerOf(credentials.owner);
   if (caller === undefined) return [];
-  const { clerkUserId } = credentials;
+  const { clerkUserId, chatId } = credentials;
   const tools: EvaTool[] = [];
 
   tools.push(
@@ -224,6 +234,31 @@ export function projectTools(
             intoTaskId: into,
             status: number !== undefined ? `added_to_#${number}` : "merged",
           });
+        }),
+    }),
+  );
+
+  tools.push(
+    defineTool({
+      name: "quiet_reply",
+      description: `Mark this turn's reply as needing nothing from the person (coordinator only). Use it only on an automatic "[project-update]" turn (task turn ends, PR checks, review bots, routines) when there is no decision, question, merge-ready report, failure or asked-for news for the person. The reply then folds into the "Project update" line; the person can still open it. Call it, then reply in one line. It is refused on a turn a person's message started or reached.`,
+      mutating: true,
+      input: {},
+      handler: async () =>
+        guarded(async () => {
+          if (caller.role !== "coordinator") {
+            return toolErrorResult("Only the project coordinator replies quietly.");
+          }
+          if (chatId === undefined) {
+            return toolErrorResult("This call has no coordinator chat.");
+          }
+          await mcpGetContext(ctx, clerkUserId);
+          const status = await ctx.runMutation(
+            internal._projects.quietReply.markQuietReply,
+            { projectId: caller.projectId, chatId },
+          );
+          if (status === "quiet") return toolJsonResult({ status });
+          return toolErrorResult(QUIET_REPLY_REFUSALS[status]);
         }),
     }),
   );

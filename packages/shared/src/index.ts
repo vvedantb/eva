@@ -157,6 +157,7 @@ export {
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
+  isQuietReply,
   isSystemSentMessage,
   otherUserIdsInChat,
   PROJECT_UPDATE_LABEL,
