@@ -748,30 +748,51 @@ export const PROJECT_APP_SORT_LABELS: Record<AppSortOrder, string> = {
   manual: "App order",
 };
 
-export interface ProjectListSort {
+/** The Projects list options saved per device: sort orders and "Show all projects". */
+export interface ProjectListSettings {
   appSortOrder: AppSortOrder;
   projectSortOrder: ProjectListSortOrder;
+  showAll: boolean;
 }
 
-/** Apps keep the rail's order; projects show the latest change first. */
-export const DEFAULT_PROJECT_LIST_SORT: ProjectListSort = {
+/** Apps keep the rail's order; projects show the latest change first; only mine. */
+export const DEFAULT_PROJECT_LIST_SETTINGS: ProjectListSettings = {
   appSortOrder: "manual",
   projectSortOrder: "updated_at",
+  showAll: false,
 };
 
-/** The saved sort, with any unknown value back at its default. */
-export function parseProjectListSort(raw: {
+export const SHOW_ALL_PROJECTS_LABEL = "Show all projects";
+
+/** The saved settings, with any unknown value back at its default. */
+export function parseProjectListSettings(raw: {
   appSortOrder?: string;
   projectSortOrder?: string;
-}): ProjectListSort {
+  showAll?: boolean;
+}): ProjectListSettings {
   return {
     appSortOrder:
       APP_SORT_ORDERS.find((order) => order === raw.appSortOrder) ??
-      DEFAULT_PROJECT_LIST_SORT.appSortOrder,
+      DEFAULT_PROJECT_LIST_SETTINGS.appSortOrder,
     projectSortOrder:
       PROJECT_LIST_SORT_ORDERS.find((order) => order === raw.projectSortOrder) ??
-      DEFAULT_PROJECT_LIST_SORT.projectSortOrder,
+      DEFAULT_PROJECT_LIST_SETTINGS.projectSortOrder,
+    showAll: raw.showAll ?? DEFAULT_PROJECT_LIST_SETTINGS.showAll,
   };
+}
+
+/**
+ * Keeps only the projects `userId` created or leads (Projects list with "Show
+ * all projects" off). Stays `undefined` (loading) while the rows or the
+ * current user are still loading.
+ */
+export function filterProjectsOwnedBy<
+  T extends { userId: string; projectLead?: string },
+>(projects: T[] | undefined, userId: string | undefined): T[] | undefined {
+  if (projects === undefined || userId === undefined) return undefined;
+  return projects.filter(
+    (project) => project.userId === userId || project.projectLead === userId,
+  );
 }
 
 interface ProjectActivity {
