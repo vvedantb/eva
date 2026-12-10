@@ -153,11 +153,16 @@ async function fetchProfile(
   }
   if (profile.kind === "userInfo") {
     const response = await fetch(profile.url, { headers: auth });
-    const json = oidcUserInfoSchema.parse(await response.json());
+    const json = oidcUserInfoSchema.safeParse(
+      await response.json().catch(() => null),
+    );
+    if (!response.ok || !json.success) {
+      return { workspaceId: null, workspaceName: null, accountLabel: null };
+    }
     return {
-      workspaceId: json.sub ?? null,
+      workspaceId: json.data.sub ?? null,
       workspaceName: null,
-      accountLabel: json.email ?? json.name ?? null,
+      accountLabel: json.data.email ?? json.data.name ?? null,
     };
   }
 

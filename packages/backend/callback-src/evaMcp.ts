@@ -27,6 +27,7 @@ export interface ConnectorMcpEntry {
   url: string;
   auth: string;
   readOnlyProxy: boolean;
+  readTools: string[];
 }
 
 export function buildEvaMcpServers({
@@ -57,6 +58,7 @@ function readOnlyProxyServer(entry: ConnectorMcpEntry): McpServerDefinition {
       EVA_PROXY_MCP_NAME: entry.label,
       EVA_PROXY_MCP_URL: entry.url,
       EVA_PROXY_MCP_AUTH: entry.auth,
+      EVA_PROXY_MCP_READ_TOOLS: entry.readTools.join(","),
     },
   };
 }
@@ -94,6 +96,9 @@ export function parseConnectorMcpEntries(
         url,
         auth,
         readOnlyProxy: item.readOnlyProxy === true,
+        readTools: Array.isArray(item.readTools)
+          ? item.readTools.filter((tool) => typeof tool === "string")
+          : [],
       },
     ];
   });

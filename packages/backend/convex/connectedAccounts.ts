@@ -165,7 +165,7 @@ export const listRepoConnectors = authQuery({
         return {
           status: await connectorStatus(ctx, ctx.userId, provider),
           enabled: isConnectorEnabled(provider, settings),
-          writes: spec.writes,
+          writes: spec.writes.kind,
           readOnly: isConnectorReadOnly(provider, settings),
           scope:
             settings.find((setting) => setting.provider === provider)?.scope ??
@@ -197,7 +197,7 @@ export const setRepoConnector = authMutation({
     );
     if (
       args.allowWrites !== undefined &&
-      CONNECTORS[args.provider].writes !== "optIn"
+      CONNECTORS[args.provider].writes.kind !== "optIn"
     ) {
       throw new Error(
         `${CONNECTORS[args.provider].label} writes cannot be changed`,

@@ -37,7 +37,10 @@ export {
   recapRevisionCount,
 } from "./convex/_prRecapWorkflow/recapState";
 export { type RecapWalkthroughStep } from "./convex/_prRecapWorkflow/walkthrough";
-export { CONNECTOR_ENV_KEYS } from "./convex/_connectors/providers";
+export {
+  CONNECTOR_ENV_KEYS,
+  CONNECTOR_PROVIDERS,
+} from "./convex/_connectors/providers";
 export {
   CHAT_LOG_ENTRY_KINDS,
   DEFAULT_ACCENT_COLOR,

@@ -10,7 +10,9 @@ import type { JsonObject, JsonValue } from "./types.js";
 const url = process.env.EVA_PROXY_MCP_URL;
 const token = process.env.EVA_PROXY_MCP_AUTH;
 const serverName = process.env.EVA_PROXY_MCP_NAME ?? "MCP";
-const gate = new ReadOnlyToolGate();
+const gate = new ReadOnlyToolGate(
+  (process.env.EVA_PROXY_MCP_READ_TOOLS ?? "").split(",").filter(Boolean),
+);
 let sessionId: string | null = null;
 let protocolVersion: string | null = null;
 let internalRequestId = 0;
