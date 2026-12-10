@@ -1622,8 +1622,6 @@ function evaPreviewAnnotationScript(): void {
 
   const embedded = window !== window.top;
 
-  // Eva sends the person's binding with the toolbar state. A direct link has
-  // no Eva settings, so it uses the default key.
   let selectShortcut: PreviewHotkey | null = embedded
     ? null
     : {
