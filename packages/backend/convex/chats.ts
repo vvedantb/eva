@@ -2,14 +2,8 @@ import { v, type Infer } from "convex/values";
 import {
   authMutation,
   authQuery,
-  getSessionWithAccess,
   hasRepoAccess,
 } from "./functions";
-import { assertStandaloneSession } from "./_sessions/owner";
-import {
-  archiveQuickTask,
-  quickTaskOfSession,
-} from "./_sessions/quickTaskSession";
 import { stopChat, stopTask } from "./_sessions/stop";
 import { ensureOwnerChat } from "./_sessions/ownedSession";
 import { mobileChatValidator, resolveMobileChat } from "./_mobile/chatTarget";
@@ -19,14 +13,14 @@ import {
 } from "./_sessions/execution";
 import {
   createSession,
-  stopAndArchiveSession,
   type AuthMutationCtx,
 } from "./_sessions/mutations";
 import {
   setSessionChatModel,
   setSessionChatTraits,
 } from "./_sessionChats/mutations";
-import type { Id } from "./_generated/dataModel";
+import type { Doc } from "./_generated/dataModel";
+import { isValidTimeZone } from "@eva/shared/timeZone";
 import {
   aiModelValidator,
   normalizeAIModel,
@@ -75,10 +69,20 @@ const sendArgs = {
       providerAccountId: v.optional(v.id("userProviderAccounts")),
     }),
   ),
-  sourceProposedPlanId: v.optional(v.id("proposedPlans")),
+  timeZone: v.string(),
 };
 
 const sendArgsValidator = v.object(sendArgs);
+
+async function rememberProjectTimeZone(
+  ctx: AuthMutationCtx,
+  project: Doc<"projects">,
+  timeZone: string | undefined,
+): Promise<void> {
+  if (timeZone === undefined || timeZone === project.timeZone) return;
+  if (!isValidTimeZone(timeZone)) return;
+  await ctx.db.patch(project._id, { timeZone });
+}
 
 /**
  * The whole decision of `send` for one caller. The web and phone mutation and
@@ -87,23 +91,21 @@ const sendArgsValidator = v.object(sendArgs);
  */
 export async function sendChatMessage(
   ctx: AuthMutationCtx,
-  args: Infer<typeof sendArgsValidator>,
+  args: Omit<Infer<typeof sendArgsValidator>, "timeZone"> & {
+    timeZone: string | undefined;
+  },
 ): Promise<null> {
   const message = args.message.trim();
   if (!message) return null;
   const { chat, entity } = await resolveWritableChat(ctx, args.target);
   if (!chat.canReply) throw new Error("This chat is closed");
+  if (entity.kind === "project") {
+    await rememberProjectTimeZone(ctx, entity.project, args.timeZone);
+  }
   const context =
     entity.kind === "session"
       ? entity.context
       : await ensureOwnerChat(ctx, entity);
-  if (args.sourceProposedPlanId !== undefined) {
-    await markPlanImplementedIn(
-      ctx,
-      args.sourceProposedPlanId,
-      context.session._id,
-    );
-  }
   const { attachmentStorageIds } = args;
   await sendSessionChatMessage(ctx, {
     context,
@@ -135,21 +137,6 @@ export const send = authMutation({
   returns: v.null(),
   handler: (ctx, args) => sendChatMessage(ctx, args),
 });
-
-async function markPlanImplementedIn(
-  ctx: AuthMutationCtx,
-  planId: Id<"proposedPlans">,
-  sessionId: Id<"sessions">,
-): Promise<void> {
-  const plan = await ctx.db.get(planId);
-  if (!plan || plan.sessionId !== sessionId) return;
-  const now = Date.now();
-  await ctx.db.patch(planId, {
-    implementedAt: now,
-    implementationSessionId: sessionId,
-    updatedAt: now,
-  });
-}
 
 /**
  * The composer model picker on the web and the phone: sets a chat's sticky
@@ -251,28 +238,3 @@ export const start = authMutation({
   },
 });
 
-/**
- * Archives a session as the web Archive does (`useArchiveSession`): stops the
- * sandbox when one is up, then `sessions.archive` (cold storage, open PRs
- * closed). One call, because the phone does not know the sandbox id.
- * Rename and Unarchive are the web `sessions.update` and `sessions.unarchive`.
- */
-export const archive = authMutation({
-  args: { sessionId: v.id("sessions") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const session = await getSessionWithAccess(
-      ctx.db,
-      args.sessionId,
-      ctx.userId,
-    );
-    const quickTask = await quickTaskOfSession(ctx, session);
-    if (quickTask) {
-      await archiveQuickTask(ctx, quickTask);
-      return null;
-    }
-    assertStandaloneSession(session, "be archived on its own");
-    await stopAndArchiveSession(ctx, session);
-    return null;
-  },
-});

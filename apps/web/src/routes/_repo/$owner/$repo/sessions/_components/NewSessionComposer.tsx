@@ -142,7 +142,7 @@ export function NewSessionComposer() {
       </div>
       <div className="flex w-full max-w-2xl flex-col gap-3">
         <EvaSetupCard />
-        <h1 className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+        <h1 className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xl font-medium tracking-tight text-foreground sm:text-2xl">
           <span>
             {firstName ? (
               <>

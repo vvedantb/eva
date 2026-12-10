@@ -38,7 +38,7 @@ export function QuickTaskDraftRow({
     >
       <MarqueeOnHover
         className={cn(
-          "min-w-0 text-2sm font-medium leading-5 tracking-[-0.01em] transition-colors duration-[var(--motion-base)] group-hover:text-primary",
+          "min-w-0 text-2sm font-medium leading-5 transition-colors duration-[var(--motion-base)] group-hover:text-primary",
           title ? "text-foreground" : "italic text-muted-foreground",
         )}
       >

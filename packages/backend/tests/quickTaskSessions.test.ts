@@ -169,7 +169,7 @@ describe("quick tasks on sessions", () => {
   );
 
   test(
-    "archiving a quick task's session finishes the task, keeps it on the Board and restores it",
+    "marking a quick task's session done finishes the task, keeps it on the Board and reopens it",
     async () => {
       const f = await fixture();
       const { sessionId } = await f.asUser.mutation(api.sessions.ensureOwned, {
@@ -177,12 +177,12 @@ describe("quick tasks on sessions", () => {
       });
       await f.t.run((ctx) => ctx.db.patch(f.taskId, { status: "in_progress" }));
 
-      await f.asUser.mutation(api.sessions.archive, { id: sessionId });
+      await f.asUser.mutation(api.sessions.markDone, { id: sessionId });
       const finished = await f.t.run((ctx) => ctx.db.get(f.taskId));
       expect(finished?.status).toBe("cancelled");
       expect(finished?.archivedAt).toBeUndefined();
 
-      await f.asUser.mutation(api.sessions.unarchive, { id: sessionId });
+      await f.asUser.mutation(api.sessions.reopen, { id: sessionId });
       expect((await f.t.run((ctx) => ctx.db.get(f.taskId)))?.status).toBe("in_progress");
     },
     TIMEOUT_MS,

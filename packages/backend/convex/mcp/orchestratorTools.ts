@@ -4,6 +4,7 @@ import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { entityHref } from "@eva/shared";
 import {
+  APP_PARAM_DESCRIPTION,
   matchRepoByName,
   mcpGetContext,
   mcpListUserRepos,
@@ -101,9 +102,7 @@ export function fleetTools(
         app: z
           .string()
           .optional()
-          .describe(
-            'App name within a monorepo (e.g. "web"). Used with repoName when a repo has multiple apps.',
-          ),
+          .describe(APP_PARAM_DESCRIPTION),
         includeIdle: z
           .boolean()
           .default(false)
@@ -158,7 +157,7 @@ export function fleetTools(
     defineTool({
       name: "get_agent_state",
       description:
-        'Inspect one agent in depth: status, whether a turn is in flight, what it is doing right now (live activity), the tail of its transcript, how many messages are queued behind it, its preview deployment, and every pull request it holds ("pullRequests", primary first). Long messages are truncated. For a project, "status" is its derived stage (todo, in_progress, done), and the transcript is its sandbox chat.',
+        'Inspect one agent in depth: status, whether a turn is in flight, what it is doing right now (live activity), the tail of its transcript, how many messages are queued behind it, its preview deployment, and every pull request it holds ("pullRequests", primary first). Long messages are truncated. For a project, "status" is its stage (todo, in_progress; done only once a person marked it Done), and the transcript is its sandbox chat.',
       mutating: false,
       input: {
         kind: agentKindArg,
@@ -168,7 +167,9 @@ export function fleetTools(
           .min(0)
           .max(50)
           .default(10)
-          .describe("How many of the most recent messages to return."),
+          .describe(
+            "How many of the most recent user and assistant messages to return. Sandbox and status alerts are left out.",
+          ),
       },
       handler: async ({ kind, id, transcriptTail }) => {
         await mcpGetContext(ctx, clerkUserId);
@@ -231,9 +232,7 @@ export function fleetTools(
         app: z
           .string()
           .optional()
-          .describe(
-            'App name within a monorepo (e.g. "web"). Required when a repo has multiple apps.',
-          ),
+          .describe(APP_PARAM_DESCRIPTION),
         title: z
           .string()
           .optional()

@@ -1,16 +1,20 @@
 import { readTaskReportsInState } from "./reports";
 import type { Infer } from "convex/values";
+import { isAgentTranscriptMessage } from "@eva/shared";
 import {
-  projectStatus,
+  projectStage,
   projectTaskNeedsYou,
   projectTaskStage,
   projectTaskWaitsForCoordinator,
   type ProjectStage,
   type ProjectTaskFacts,
 } from "@eva/shared/projectStatus";
+import { formatInTimeZone } from "@eva/shared/timeZone";
 import type { DatabaseReader } from "../_generated/server";
+import { taskScheduledAt } from "../_agentTasks/runState";
 import type { Doc, Id } from "../_generated/dataModel";
 import { hasTaskAccess } from "../functions";
+import { findWorkChat } from "../_sessions/ownerState";
 import {
   projectTaskFactsValidator,
   projectTaskRowValidator,
@@ -46,13 +50,13 @@ export async function loadProjectTaskFacts(
   };
 }
 
-/** The project's derived stage (`projectStatus`): what lists and MCP report as its status. */
+/** The project's stage (`projectStage`): what lists and MCP report as its status. */
 export async function derivedProjectStage(
   db: DatabaseReader,
   project: Doc<"projects">,
 ): Promise<ProjectStage> {
-  const { byId } = await loadProjectTaskFacts(db, project);
-  return projectStatus([...byId.values()]).stage;
+  const tasks = await listProjectTasks(db, project._id);
+  return projectStage(tasks, project.completedAt);
 }
 
 /** At most this many tasks go into the coordinator's prompt table. */
@@ -68,24 +72,58 @@ function clip(text: string): string {
   return text.length > ROW_TEXT_MAX ? `${text.slice(0, ROW_TEXT_MAX)}…` : text;
 }
 
+const ASSISTANT_ROWS_SCANNED_FOR_LATEST_REPLY = 20;
+
+async function latestRealAssistantReply(
+  db: DatabaseReader,
+  task: Doc<"agentTasks">,
+): Promise<string | undefined> {
+  const work = await findWorkChat(db, { kind: "task", task });
+  if (!work) return undefined;
+  const recent = await db
+    .query("messages")
+    .withIndex("by_parent_and_role", (q) =>
+      q.eq("parentId", work.chat._id).eq("role", "assistant"),
+    )
+    .order("desc")
+    .take(ASSISTANT_ROWS_SCANNED_FOR_LATEST_REPLY);
+  return recent
+    .find((row) => isAgentTranscriptMessage(row) && row.content.trim() !== "")
+    ?.content.trim();
+}
+
 async function taskRow(
   db: DatabaseReader,
   task: Doc<"agentTasks">,
   facts: ProjectTaskFacts,
   coordinatorLastTurnAt: number,
 ): Promise<ProjectTaskRow> {
+  const stage = projectTaskStage(facts);
   const [reports, repo] = await Promise.all([
     readTaskReportsInState(db, task._id, "open"),
     task.repoId ? db.get(task.repoId) : null,
   ]);
   const ask = reports.find((row) => row.kind === "ask");
+  const newReports = reports
+    .filter(
+      (row) => row.kind === "report" && row.createdAt > coordinatorLastTurnAt,
+    )
+    .map((row) => clip(row.text));
+  const showLatestReply =
+    !ask &&
+    newReports.length === 0 &&
+    stage !== "launched" &&
+    stage !== "cancelled";
+  const latestReply = showLatestReply
+    ? await latestRealAssistantReply(db, task)
+    : undefined;
   return {
     locked: false,
     taskId: task._id,
     taskNumber: task.taskNumber,
     title: task.title,
     status: task.status,
-    stage: projectTaskStage(facts),
+    stage,
     withCoordinator: facts.withCoordinator === true,
     phaseLabel: task.phaseLabel,
     repoId: task.repoId,
@@ -94,12 +132,10 @@ async function taskRow(
     prUrl: task.prUrl,
     needsYou: projectTaskNeedsYou(facts),
     waitingForCoordinator: projectTaskWaitsForCoordinator(facts),
+    scheduledAt: taskScheduledAt(task),
     openAsk: ask ? clip(ask.text) : undefined,
-    newReports: reports
-      .filter(
-        (row) => row.kind === "report" && row.createdAt > coordinatorLastTurnAt,
-      )
-      .map((row) => clip(row.text)),
+    newReports,
+    latestReply: latestReply === undefined ? undefined : clip(latestReply),
     coordinatorRetries: task.coordinatorRetries ?? 0,
   };
 }
@@ -143,18 +179,22 @@ export async function loadProjectTaskRows(
   );
 }
 
-function formatRow(row: ProjectTaskRow): string {
+function formatRow(row: ProjectTaskRow, timeZone: string): string {
   if (row.locked) return `| (a task in a repo you cannot open) | | | | | |`;
-  const state = row.waitingForCoordinator
-    ? "waiting for you (it asked)"
-    : row.needsYou
-      ? `${row.stage}, needs a person: ${row.needsYou}`
-      : row.withCoordinator
-        ? "todo, handed to you (start_task or merge_task_into)"
-        : row.stage;
+  const state =
+    row.scheduledAt !== undefined
+      ? `scheduled · ${formatInTimeZone(row.scheduledAt, timeZone)}`
+      : row.waitingForCoordinator
+        ? "waiting for you (it asked)"
+        : row.needsYou
+          ? `${row.stage}, needs a person: ${row.needsYou}`
+          : row.withCoordinator
+            ? "todo, handed to you (start_task or merge_task_into)"
+            : row.stage;
   const notes = [
     row.openAsk ? `asks: ${row.openAsk}` : "",
     ...row.newReports.map((text) => `report: ${text}`),
+    row.latestReply ? `latest reply: ${row.latestReply}` : "",
   ]
     .filter((text) => text !== "")
     .join(" / ")
@@ -165,11 +205,16 @@ function formatRow(row: ProjectTaskRow): string {
 
 /**
  * The coordinator's task table: number, title and id, state, phase, repo, PR
- * state, and open asks or new reports. At most
+ * state (a scheduled task's start in the person's `timeZone`), and open asks
+ * or new reports; an open task with neither shows its latest real assistant
+ * reply. At most
  * `PROJECT_TASK_TABLE_PROMPT_LIMIT` rows; tasks still open come first when
  * the table is cut. Empty when the project has no tasks.
  */
-export function formatProjectTaskTable(rows: readonly ProjectTaskRow[]): string {
+export function formatProjectTaskTable(
+  rows: readonly ProjectTaskRow[],
+  timeZone: string,
+): string {
   if (rows.length === 0) return "";
   const open = rows.filter(
     (row) => row.locked || (row.stage !== "launched" && row.stage !== "cancelled"),
@@ -184,6 +229,6 @@ export function formatProjectTaskTable(rows: readonly ProjectTaskRow[]): string 
     `Project tasks (live when this turn started):`,
     `| Task | State | Phase | Repo | PR | Asks and reports |`,
     `|---|---|---|---|---|---|`,
-    ...shown.map(formatRow),
+    ...shown.map((row) => formatRow(row, timeZone)),
   ].join("\n") + cut;
 }

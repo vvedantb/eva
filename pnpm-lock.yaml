@@ -45,8 +45,8 @@ importers:
   .:
     devDependencies:
       '@vvedantb/config':
-        specifier: ^0.22.0
-        version: 0.22.0(@expo/config-plugins@58.0.13(typescript@5.9.3))(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.12.2)(happy-dom@18.0.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))
+        specifier: ^0.24.0
+        version: 0.24.0(@expo/config-plugins@58.0.13(typescript@5.9.3))(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.12.2)(happy-dom@18.0.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))
       husky:
         specifier: ^9.1.7
         version: 9.1.7
@@ -120,8 +120,8 @@ importers:
         specifier: ^3.36.1
         version: 3.41.1(react@19.3.0)
       '@vvedantb/ui':
-        specifier: 0.90.0
-        version: 0.90.0(94a91f1c42941f55c209fd34e584839d)
+        specifier: 0.94.0
+        version: 0.94.0(94a91f1c42941f55c209fd34e584839d)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -247,8 +247,8 @@ importers:
         specifier: ^3.52.0
         version: 3.52.0(react-native-svg@15.16.0(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7)(bufferutil@4.1.0))(@types/react@19.3.0)(bufferutil@4.1.0)(react@19.3.0))(react@19.3.0))(react@19.3.0)
       '@vvedantb/native-ui':
-        specifier: 0.45.0
-        version: 0.45.0(56774bfe225463507b4df20b8e2f2ec7)
+        specifier: 0.46.0
+        version: 0.46.0(56774bfe225463507b4df20b8e2f2ec7)
       '@vvedantb/server':
         specifier: 0.23.0
         version: 0.23.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.29.0(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0))(hono@4.12.25)(react@19.3.0)(typescript@5.9.3)(zod@4.6.7))(convex@1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
@@ -410,8 +410,8 @@ importers:
         specifier: 19.3.0
         version: 19.3.0
       '@vvedantb/config':
-        specifier: ^0.22.0
-        version: 0.22.0(@expo/config-plugins@58.0.13(typescript@5.9.3))(vitest@3.2.7(@types/debug@4.1.13)(@types/node@22.19.17)(happy-dom@18.0.1)(jiti@1.21.7)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))
+        specifier: ^0.24.0
+        version: 0.24.0(@expo/config-plugins@58.0.13(typescript@5.9.3))(vitest@3.2.7(@types/debug@4.1.13)(@types/node@22.19.17)(happy-dom@18.0.1)(jiti@1.21.7)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))
       babel-preset-expo:
         specifier: ~57.0.16
         version: 57.0.16(@babel/core@7.29.7)(@babel/runtime@7.29.7)(expo@58.0.26)(react-refresh@0.14.2)
@@ -560,8 +560,8 @@ importers:
         specifier: 0.23.0
         version: 0.23.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.29.0(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0)(utf-8-validate@6.0.6))(hono@4.12.25)(react@19.3.0)(typescript@7.0.1-rc)(zod@4.6.7))(convex@1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0)(utf-8-validate@6.0.6))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
       '@vvedantb/ui':
-        specifier: ^0.90.0
-        version: 0.90.0(e376f20a76b421368a1461d57774e4e5)
+        specifier: ^0.94.0
+        version: 0.94.0(e376f20a76b421368a1461d57774e4e5)
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0
@@ -610,9 +610,6 @@ importers:
       embla-carousel-react:
         specifier: ^8.6.0
         version: 8.6.0(react@19.3.0)
-      facehash:
-        specifier: ^0.0.7
-        version: 0.0.7(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       frimousse:
         specifier: ^0.3.0
         version: 0.3.0(react@19.3.0)(typescript@7.0.1-rc)
@@ -696,8 +693,8 @@ importers:
         specifier: ^6.1.0
         version: 6.1.0(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7)(@babel/plugin-transform-runtime@7.29.7(@babel/core@7.29.7))(@babel/runtime@7.29.7)(rolldown@1.2.2)(vite@8.2.0(@types/node@24.12.2)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0)))(babel-plugin-react-compiler@1.0.0)(oxc-transform-react@0.145.0)(vite@8.2.0(@types/node@24.12.2)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))
       '@vvedantb/config':
-        specifier: ^0.22.0
-        version: 0.22.0(@expo/config-plugins@58.0.13(typescript@7.0.1-rc))(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.12.2)(happy-dom@18.0.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))
+        specifier: ^0.24.0
+        version: 0.24.0(@expo/config-plugins@58.0.13(typescript@7.0.1-rc))(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.12.2)(happy-dom@18.0.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))
       '@vvedantb/redline':
         specifier: 0.1.1
         version: 0.1.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vite@8.2.0(@types/node@24.12.2)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))
@@ -806,6 +803,9 @@ importers:
       convex-helpers:
         specifier: 0.1.114
         version: 0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0)(utf-8-validate@6.0.6))(hono@4.12.25)(react@19.3.0)(typescript@7.0.1-rc)(zod@4.6.7)
+      cron-parser:
+        specifier: ^5.5.0
+        version: 5.5.0
       jose:
         specifier: ^6.0.11
         version: 6.2.2
@@ -876,9 +876,6 @@ importers:
       dayjs:
         specifier: '>=1.0.0'
         version: 1.11.20
-      facehash:
-        specifier: '>=0.0.7'
-        version: 0.0.7(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react:
         specifier: 19.3.0
         version: 19.3.0
@@ -893,8 +890,8 @@ importers:
         specifier: 19.3.0
         version: 19.3.0
       '@vvedantb/ui':
-        specifier: 0.90.0
-        version: 0.90.0(313413ea4fefd5555f711d205b275726)
+        specifier: 0.94.0
+        version: 0.94.0(313413ea4fefd5555f711d205b275726)
       cron-parser:
         specifier: ^5.5.0
         version: 5.5.0
@@ -6580,8 +6577,8 @@ packages:
   '@vitest/utils@3.2.7':
     resolution: {integrity: sha512-x6BDOd7dyo3PFLY3I9/HJ25X/6OurhGXk2/B9gOZNPF7XDVjeBK4k01lQE5uvDpbuheErh91qYuE1E2OEjK3Rw==}
 
-  '@vvedantb/config@0.22.0':
-    resolution: {integrity: sha512-0w/Su+t+98IY3hbnMVJB+Ha3S4Fuy/8cRf9TU0HgxIvmLOCSJyesQ1YawzP6BXQPKl6dWnBSRcxSG+Ti/MoZFw==}
+  '@vvedantb/config@0.24.0':
+    resolution: {integrity: sha512-tU6MTIlOyZyTv1oxUpFXMFMwSnWoR7zIjdSrsCUDw8+orqNuGvCu3u2jorMChRFhKvgrIa5GuabnQLVRKIoV0Q==}
     hasBin: true
     peerDependencies:
       '@electron/asar': ^3.2.0 || ^4.0.0
@@ -6595,8 +6592,8 @@ packages:
       vitest:
         optional: true
 
-  '@vvedantb/native-ui@0.45.0':
-    resolution: {integrity: sha512-48LArqFEHf89biNfr19gQwXmf+Fcbq2CQX4QDZ/aLag2NNbpe0WNyD5/Cu/6evyXNYIwZjR+Q34wipnyzj16Jg==}
+  '@vvedantb/native-ui@0.46.0':
+    resolution: {integrity: sha512-BXE/+E4WEhISsa683qALZBqfHqRf9r6lbPtrSRm9NeADOyv+qeGiWLDsgucFq4EzDyuhXi/4/yu4X29GadBJRw==}
     peerDependencies:
       '@clerk/expo': '>=4.16.0'
       '@expo-google-fonts/instrument-sans': '*'
@@ -6757,8 +6754,8 @@ packages:
       zod:
         optional: true
 
-  '@vvedantb/ui@0.90.0':
-    resolution: {integrity: sha512-li7WTDctDYZCNPc1Q1qPxc1cj/q0fTTD7Yq7YEp7MjolccfRwzKWo3isKxYa4aJMkk8b+QDqZmePB1PqPk42hA==}
+  '@vvedantb/ui@0.94.0':
+    resolution: {integrity: sha512-IWNayUJmpLw0quTTDbLBxDAjJlfj7I9OSVVWykZOpWkORbBAvdrVwVxhwf1MA1FyfCat6EyEd+UQWwsqmeVxPw==}
     peerDependencies:
       '@clerk/react': '>=6'
       '@json-render/core': '>=0.21.0'
@@ -17592,22 +17589,22 @@ snapshots:
       tinyrainbow: 2.0.0
     optional: true
 
-  '@vvedantb/config@0.22.0(@expo/config-plugins@58.0.13(typescript@5.9.3))(vitest@3.2.7(@types/debug@4.1.13)(@types/node@22.19.17)(happy-dom@18.0.1)(jiti@1.21.7)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))':
+  '@vvedantb/config@0.24.0(@expo/config-plugins@58.0.13(typescript@5.9.3))(vitest@3.2.7(@types/debug@4.1.13)(@types/node@22.19.17)(happy-dom@18.0.1)(jiti@1.21.7)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))':
     optionalDependencies:
       '@expo/config-plugins': 58.0.13(typescript@5.9.3)
       vitest: 3.2.7(@types/debug@4.1.13)(@types/node@22.19.17)(happy-dom@18.0.1)(jiti@1.21.7)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0)
 
-  '@vvedantb/config@0.22.0(@expo/config-plugins@58.0.13(typescript@5.9.3))(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.12.2)(happy-dom@18.0.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))':
+  '@vvedantb/config@0.24.0(@expo/config-plugins@58.0.13(typescript@5.9.3))(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.12.2)(happy-dom@18.0.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))':
     optionalDependencies:
       '@expo/config-plugins': 58.0.13(typescript@5.9.3)
       vitest: 3.2.7(@types/debug@4.1.13)(@types/node@24.12.2)(happy-dom@18.0.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0)
 
-  '@vvedantb/config@0.22.0(@expo/config-plugins@58.0.13(typescript@7.0.1-rc))(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.12.2)(happy-dom@18.0.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))':
+  '@vvedantb/config@0.24.0(@expo/config-plugins@58.0.13(typescript@7.0.1-rc))(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.12.2)(happy-dom@18.0.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))':
     optionalDependencies:
       '@expo/config-plugins': 58.0.13(typescript@7.0.1-rc)
       vitest: 3.2.7(@types/debug@4.1.13)(@types/node@24.12.2)(happy-dom@18.0.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0)
 
-  '@vvedantb/native-ui@0.45.0(56774bfe225463507b4df20b8e2f2ec7)':
+  '@vvedantb/native-ui@0.46.0(56774bfe225463507b4df20b8e2f2ec7)':
     dependencies:
       '@expo/vector-icons': 15.1.1(expo-font@58.0.12(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7)(bufferutil@4.1.0))(@types/react@19.3.0)(bufferutil@4.1.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7)(bufferutil@4.1.0))(@types/react@19.3.0)(bufferutil@4.1.0)(react@19.3.0))(react@19.3.0)
       '@rn-primitives/select': 1.5.2(@rn-primitives/portal@1.5.3(@types/react@19.3.0)(react-native-web@0.21.4(encoding@0.1.13)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7)(bufferutil@4.1.0))(@types/react@19.3.0)(bufferutil@4.1.0)(react@19.3.0))(react@19.3.0)(use-sync-external-store@1.6.0(react@19.3.0)))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(encoding@0.1.13)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7)(bufferutil@4.1.0))(@types/react@19.3.0)(bufferutil@4.1.0)(react@19.3.0))(react@19.3.0)
@@ -17714,7 +17711,7 @@ snapshots:
       quickjs-emscripten-core: 0.32.0
       zod: 4.6.7
 
-  '@vvedantb/ui@0.90.0(313413ea4fefd5555f711d205b275726)':
+  '@vvedantb/ui@0.94.0(313413ea4fefd5555f711d205b275726)':
     dependencies:
       '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
@@ -17773,7 +17770,7 @@ snapshots:
       convex: 1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0)(utf-8-validate@6.0.6)
       zod: 4.6.7
 
-  '@vvedantb/ui@0.90.0(94a91f1c42941f55c209fd34e584839d)':
+  '@vvedantb/ui@0.94.0(94a91f1c42941f55c209fd34e584839d)':
     dependencies:
       '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
@@ -17833,7 +17830,7 @@ snapshots:
       motion: 12.38.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       zod: 4.6.7
 
-  '@vvedantb/ui@0.90.0(e376f20a76b421368a1461d57774e4e5)':
+  '@vvedantb/ui@0.94.0(e376f20a76b421368a1461d57774e4e5)':
     dependencies:
       '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
@@ -20174,7 +20171,7 @@ snapshots:
     dependencies:
       ws: 7.5.11(bufferutil@4.1.0)(utf-8-validate@6.0.6)
 
-  isows@1.0.7(ws@8.21.0(bufferutil@4.1.0)):
+  isows@1.0.7(ws@8.21.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)):
     dependencies:
       ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)
 
@@ -23842,7 +23839,7 @@ snapshots:
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@5.9.3)(zod@4.6.7)
-      isows: 1.0.7(ws@8.21.0(bufferutil@4.1.0))
+      isows: 1.0.7(ws@8.21.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))
       ox: 0.14.17(typescript@5.9.3)(zod@4.6.7)
       ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)
     optionalDependencies:
@@ -23859,7 +23856,7 @@ snapshots:
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@7.0.1-rc)(zod@4.6.7)
-      isows: 1.0.7(ws@8.21.0(bufferutil@4.1.0))
+      isows: 1.0.7(ws@8.21.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))
       ox: 0.14.17(typescript@7.0.1-rc)(zod@4.6.7)
       ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)
     optionalDependencies:

@@ -5,17 +5,19 @@ import { api } from "@eva/backend";
 import { systemMessageLabel } from "@eva/shared";
 import {
   coordinatorExchangeTaskLabel,
+  forwardedTaskMedia,
   MESSAGED_LABEL,
   OPEN_TASK_LABEL,
   SYSTEM_LINE_COLLAPSE_LABEL,
   SYSTEM_LINE_EXPAND_LABEL,
   systemLineLabel,
+  systemLineRowKind,
   systemLineTaskId,
   systemLineTaskIds,
-  taskChipText,
   type CoordinatorExchangeTask,
   type SystemLineGroup,
 } from "@eva/shared/coordinatorExchange";
+import { AgentMedia } from "@/lib/components/AgentMedia";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { ChatBodyMessage } from "./chatBodyUtils";
@@ -29,8 +31,9 @@ const LINE_CLASS =
 
 /**
  * One centered line for a run of coordinator ↔ task rows
- * (`findSystemLineGroups`): "Messaged [chips] #20, #22" for the coordinator's
- * sends, "Messages from #21, #22 · View" for what tasks sent it.
+ * (`findSystemLineGroups`): "Messaged #20 Fix login" for the coordinator's
+ * sends, "Messages from #21 Add search · 2 project updates · View" for a run
+ * that holds reports or wake-up turns.
  */
 export function SystemLineGroupLine({
   group,
@@ -45,19 +48,20 @@ export function SystemLineGroupLine({
   if (taskIds.length > 0 && tasks === undefined) return null;
   const lineTasks = tasks ?? [];
   return group.kind === "toTasks" ? (
-    <MessagedLine messages={group.messages} tasks={lineTasks} />
+    <MessagedLine group={group} tasks={lineTasks} />
   ) : (
-    <MessagesFromLine messages={group.messages} tasks={lineTasks} />
+    <UpdatesLine group={group} tasks={lineTasks} />
   );
 }
 
 function MessagedLine({
-  messages,
+  group,
   tasks,
 }: {
-  messages: ChatBodyMessage[];
+  group: SystemLineGroup<ChatBodyMessage>;
   tasks: LineTask[];
 }) {
+  const { messages } = group;
   const [open, setOpen] = useState(false);
   const taskById = new Map(tasks.map((task) => [task._id, task]));
   return (
@@ -76,9 +80,8 @@ function MessagedLine({
             className={`${LINE_CLASS} rounded-control transition-colors hover:text-foreground`}
           >
             <span>{MESSAGED_LABEL}</span>
-            <TaskChipStack tasks={tasks} />
             <span className="min-w-0 truncate font-medium">
-              {systemLineLabel("toTasks", tasks)}
+              {systemLineLabel(group, tasks)}
             </span>
           </button>
         </HoverCardTrigger>
@@ -116,34 +119,20 @@ function MessagedLine({
   );
 }
 
-function TaskChipStack({ tasks }: { tasks: LineTask[] }) {
-  return (
-    <span className="flex shrink-0 items-center -space-x-1">
-      {tasks.slice(0, 3).map((task) => (
-        <span
-          key={task._id}
-          className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-surface-secondary px-1 font-mono text-2xs tabular-nums text-muted-foreground ring-2 ring-background"
-        >
-          {taskChipText(task)}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-function MessagesFromLine({
-  messages,
+function UpdatesLine({
+  group,
   tasks,
 }: {
-  messages: ChatBodyMessage[];
+  group: SystemLineGroup<ChatBodyMessage>;
   tasks: LineTask[];
 }) {
   const [expanded, setExpanded] = useState(false);
+  const taskById = new Map(tasks.map((task) => [task._id, task]));
   return (
     <div className="flex w-full flex-col items-center gap-1">
       <div className={LINE_CLASS}>
         <span className="min-w-0 truncate">
-          {systemLineLabel("fromTasks", tasks)}
+          {systemLineLabel(group, tasks)}
         </span>
         <span aria-hidden>·</span>
         {/* design-check-ignore-next-line — an inline text link, not a control; Button would force control height */}
@@ -157,9 +146,20 @@ function MessagesFromLine({
         </button>
       </div>
       {expanded
-        ? messages.map((message) => (
-            <SystemSentLine key={message._id} message={message} />
-          ))
+        ? group.messages.map((message) => {
+            const taskId = systemLineTaskId(message);
+            const task =
+              taskId === undefined ? undefined : taskById.get(taskId);
+            return systemLineRowKind(message) === "toTask" && task ? (
+              <SentMessageLine
+                key={message._id}
+                label={`${MESSAGED_LABEL} ${coordinatorExchangeTaskLabel(task)}`}
+                content={message.content}
+              />
+            ) : (
+              <SystemSentLine key={message._id} message={message} />
+            );
+          })
         : null}
     </div>
   );
@@ -175,4 +175,39 @@ export function SystemSentLine({ message }: { message: ChatBodyMessage }) {
       content={message.content}
     />
   );
+}
+
+/**
+ * The screenshots and recordings tasks shared on these rows, each under a
+ * link to its task, in the renderer a task's own reply uses.
+ */
+export function ForwardedTaskMedia({
+  messages,
+}: {
+  messages: ChatBodyMessage[];
+}) {
+  const shared = forwardedTaskMedia(messages);
+  const taskIds = [...new Set(shared.map((row) => row.taskId))];
+  const tasks = useQuery(
+    api.projects.coordinatorExchangeTasks,
+    taskIds.length > 0 ? { taskIds } : "skip",
+  );
+  if (shared.length === 0 || tasks === undefined) return null;
+  const taskById = new Map(tasks.map((task) => [task._id, task]));
+  return shared.map((row) => {
+    const task = taskById.get(row.taskId);
+    return (
+      <div key={row.messageId} className="flex w-full flex-col gap-2 px-1">
+        {task?.path ? (
+          <DynamicLink
+            to={toInternalRepoHref(task.path)}
+            className="w-fit max-w-full truncate text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            {coordinatorExchangeTaskLabel(task)}
+          </DynamicLink>
+        ) : null}
+        <AgentMedia entries={row.media} />
+      </div>
+    );
+  });
 }

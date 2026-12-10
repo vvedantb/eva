@@ -62,16 +62,16 @@ async function fixture() {
       userId,
       lastModel: "codex:gpt-5.6-sol",
     });
-    const archivedSessionId = await insertStandaloneSession(ctx.db, {
+    const closedSessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: strangerId,
       title: "Old work",
       status: "closed",
       numId: 43,
-      archive: { archivedAt: now },
+      deletedAt: now,
     });
-    const archivedChatId = await ctx.db.insert("sessionChats", {
-      sessionId: archivedSessionId,
+    const closedChatId = await ctx.db.insert("sessionChats", {
+      sessionId: closedSessionId,
       repoId,
       userId: strangerId,
     });
@@ -101,7 +101,7 @@ async function fixture() {
       updatedAt: now,
       createdBy: strangerId,
     });
-    return { userId, repoId, sessionId, chatId, archivedChatId, taskId, projectId, strangerTaskId };
+    return { userId, repoId, sessionId, chatId, closedChatId, taskId, projectId, strangerTaskId };
   });
   return { t, ids, asUser: t.withIdentity({ subject: CLERK_ID }) };
 }
@@ -162,11 +162,11 @@ describe("mobile api", () => {
       const session = await asUser.query(api.chats.get, { target: ids.sessionId });
       const task = await asUser.query(api.chats.get, { target: ids.taskId });
       const project = await asUser.query(api.chats.get, { target: ids.projectId });
-      const archived = await asUser.query(api.chats.get, { target: ids.archivedChatId });
+      const closed = await asUser.query(api.chats.get, { target: ids.closedChatId });
       expect(session).toMatchObject({ kind: "session", canReply: true, model: "codex:gpt-5.6-sol" });
       expect(task).toMatchObject({ kind: "task", canReply: true, model: "claude:opus" });
       expect(project).toMatchObject({ kind: "project", canReply: true, webPath: "/vvedantb/eva/projects/3" });
-      expect(archived).toMatchObject({ canReply: false });
+      expect(closed).toMatchObject({ canReply: false });
     },
     TIMEOUT_MS,
   );
@@ -223,9 +223,9 @@ describe("mobile api", () => {
     "sendMessage delivers to each chat kind with its sticky model",
     async () => {
       const { t, ids, asUser } = await fixture();
-      await asUser.mutation(api.chats.send, { target: ids.sessionId, message: " hi session " });
-      await asUser.mutation(api.chats.send, { target: ids.taskId, message: "hi task" });
-      await asUser.mutation(api.chats.send, { target: ids.projectId, message: "hi project" });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.sessionId, message: " hi session " });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.taskId, message: "hi task" });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.projectId, message: "hi project" });
       expect(await sent(t, ids.chatId)).toEqual([
         { content: "hi session", model: "codex:gpt-5.6-sol", userId: ids.userId },
       ]);
@@ -258,7 +258,7 @@ describe("mobile api", () => {
           taskRun: { mode: "implementation" },
         }),
       );
-      await asUser.mutation(api.chats.send, { target: ids.taskId, message: "next" });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.taskId, message: "next" });
       const queued = await t.run((ctx) =>
         ctx.db
           .query("queuedMessages")
@@ -275,12 +275,12 @@ describe("mobile api", () => {
     async () => {
       const { ids, asUser } = await fixture();
       await expect(
-        asUser.mutation(api.chats.send, { target: ids.archivedChatId, message: "hi" }),
+        asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.closedChatId, message: "hi" }),
       ).rejects.toThrow("This chat is closed");
       await expect(
-        asUser.mutation(api.chats.send, { target: ids.strangerTaskId, message: "hi" }),
+        asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.strangerTaskId, message: "hi" }),
       ).rejects.toThrow("Not authorized");
-      await expect(asUser.mutation(api.chats.send, { target: "nope", message: "hi" })).rejects.toThrow(
+      await expect(asUser.mutation(api.chats.send, { timeZone: "UTC", target: "nope", message: "hi" })).rejects.toThrow(
         "Chat not found",
       );
     },
@@ -450,10 +450,10 @@ describe("mobile api", () => {
         model: "claude:opus",
         traits: { effortLevel: "low" },
       });
-      await asUser.mutation(api.chats.send, { target: ids.sessionId, message: "hi" });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.sessionId, message: "hi" });
       expect(await sent(t, ids.chatId)).toEqual([{ content: "hi", model: "claude:opus", userId: ids.userId }]);
       await expect(
-        asUser.mutation(api.chats.setModel, { target: ids.archivedChatId, model: "claude:opus" }),
+        asUser.mutation(api.chats.setModel, { target: ids.closedChatId, model: "claude:opus" }),
       ).rejects.toThrow("This chat is closed");
       await expect(
         asUser.mutation(api.chats.setModel, { target: ids.strangerTaskId, model: "claude:opus" }),
@@ -480,7 +480,7 @@ describe("mobile api", () => {
         model: "claude:sonnet",
         traits: { effortLevel: "low" },
       });
-      await asUser.mutation(api.chats.send, { target: ids.taskId, message: "hi" });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.taskId, message: "hi" });
       expect(await sent(t, chatId)).toEqual([{ content: "hi", model: "claude:sonnet", userId: ids.userId }]);
     },
     TIMEOUT_MS,
@@ -706,7 +706,7 @@ describe("mobile api", () => {
       expect([...message.matchAll(SKILL_TOKEN_REGEX)].map((match) => [match[1], match[2]])).toEqual([
         ["eva-capture", skillId],
       ]);
-      await asUser.mutation(api.chats.send, { target: ids.sessionId, message });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.sessionId, message });
       expect(await sent(t, ids.chatId)).toEqual([expect.objectContaining({ content: message })]);
       const { sessionId } = await asUser.mutation(api.chats.start, { repoId: ids.repoId, prompt: message });
       const chat = await asUser.query(api.chats.get, { target: sessionId });
@@ -717,7 +717,7 @@ describe("mobile api", () => {
   );
 
   test(
-    "the session menu renames, archives and unarchives a session, as the web row menu",
+    "the session menu renames, marks done and reopens a session, as the web row menu",
     async () => {
       const { t, ids, asUser } = await fixture();
       await t.run((ctx) => ctx.db.patch(ids.sessionId, { branchName: "eva/login", sandboxId: "sbx-1" }));
@@ -736,7 +736,7 @@ describe("mobile api", () => {
         "Fix the sign-in bug",
       );
 
-      await asUser.mutation(api.chats.archive, { sessionId: ids.sessionId });
+      await asUser.mutation(api.sessions.markDone, { id: ids.sessionId });
       const archived = await t.run((ctx) => ctx.db.get(ids.sessionId));
       expect(archived).toMatchObject({ archive: { archivedAt: expect.any(Number) }, status: "closed" });
       expect((await asUser.query(api.mobile.listChats, {})).map((r) => r.sessionId)).not.toContain(ids.sessionId);
@@ -744,18 +744,22 @@ describe("mobile api", () => {
         ids.sessionId,
       );
       expect(await asUser.query(api.chats.get, { target: ids.sessionId })).toMatchObject({
-        canReply: false,
+        canReply: true,
         session: { archived: true },
       });
 
-      await asUser.mutation(api.sessions.unarchive, { id: ids.sessionId });
+      await asUser.mutation(api.sessions.reopen, { id: ids.sessionId });
       expect((await asUser.query(api.mobile.listChats, {})).map((r) => r.sessionId)).toContain(ids.sessionId);
+
+      await asUser.mutation(api.sessions.markDone, { id: ids.sessionId });
+      await asUser.mutation(api.chats.send, { timeZone: "UTC", target: ids.sessionId, message: "one more thing" });
+      expect(await t.run((ctx) => ctx.db.get(ids.sessionId))).not.toHaveProperty("archive");
     },
     TIMEOUT_MS,
   );
 
   test(
-    "archiveSession refuses a session you cannot access",
+    "markDone refuses a session you cannot access",
     async () => {
       const { t, asUser } = await fixture();
       const strangerSessionId = await t.run(async (ctx) => {
@@ -771,7 +775,7 @@ describe("mobile api", () => {
           status: "closed",
         });
       });
-      await expect(asUser.mutation(api.chats.archive, { sessionId: strangerSessionId })).rejects.toThrow();
+      await expect(asUser.mutation(api.sessions.markDone, { id: strangerSessionId })).rejects.toThrow();
       expect(await t.run((ctx) => ctx.db.get(strangerSessionId))).not.toHaveProperty("archive");
     },
     TIMEOUT_MS,
@@ -886,27 +890,27 @@ describe("mobile api", () => {
       ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
       ["openPr", "sendForReview"],
       ["addToProject", "groupIntoProject"],
-      ["archive"],
+      ["markDone"],
     ]);
     expect(sessionMenuActions({ archived: false, hideGit: false, ...pr, prState: "open", hasUnpushedWork: true })).toEqual([
       ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
       ["commitPush", "openPr"],
       ["addToProject", "groupIntoProject"],
-      ["archive"],
+      ["markDone"],
     ]);
     expect(sessionMenuActions({ archived: true, hideGit: false, ...pr })).toEqual([
-      ["copyTitle", "copyLink", "copyBranchName"],
-      ["openPr"],
-      ["unarchive"],
+      ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink", "copyBranchName"],
+      ["openPr", "sendForReview"],
+      ["reopen"],
     ]);
     expect(sessionMenuActions({ archived: false, hideGit: true, ...pr })).toEqual([
       ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink"],
       ["addToProject", "groupIntoProject"],
-      ["archive"],
+      ["markDone"],
     ]);
     expect(sessionMenuActions({ archived: true, hideGit: true })).toEqual([
-      ["copyTitle", "copyLink"],
-      ["unarchive"],
+      ["rename", "regenerateTitle", "fork", "copyTitle", "copyLink"],
+      ["reopen"],
     ]);
   });
 

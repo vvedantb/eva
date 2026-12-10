@@ -435,8 +435,6 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/lib/components/projects/ProjectCard.tsx | menu kebab | Touch has no right-click, so below sm the same menu items get a visible kebab, lifted above the stretched link.
 - apps/web/src/lib/components/projects/ProjectChatTabs.tsx | ProjectChatTabs | Eva stays pinned on the left and only the task tabs scroll, so the coordinator is always in reach.
 - apps/web/src/lib/components/projects/ProjectDescription.tsx | ProjectDescription | Click-to-edit is a real button stretched over the preview, because the div had no keyboard path and the editor cannot itself be the button.
-- apps/web/src/lib/components/projects/ProjectMainTabs.tsx | ProjectMainTabs | Live status ranks stopping over starting over active, because a stale isSandboxActive can read true while the sandbox is on its way up or down.
-- apps/web/src/lib/components/projects/ProjectMainTabs.tsx | ProjectMainTabs | The tabs are segmented to match the other header switchers.
 - apps/web/src/lib/components/projects/ProjectProgressBar.tsx | ProjectProgressBar | Fills are full-width and scale from the left, using the same compositor rule as UsageBar, so the global page-motion switch can snap them.
 - apps/web/src/lib/components/projects/ProjectSandboxChatPanel.tsx | ProjectSandboxChatPanel | The coordinator chat shows Eva's replies as bubbles, not diffs, because the coordinator only talks and delegates.
 - apps/web/src/lib/components/projects/ProjectSandboxPanel.tsx | COORDINATOR_HIDDEN_TABS | The coordinator reads code and delegates only, so Preview, Browser, Review, Computer, Editor and Files are hidden; an old link to one of them lands on Tasks.

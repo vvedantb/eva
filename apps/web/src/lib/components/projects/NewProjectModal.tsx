@@ -1,3 +1,4 @@
+import { projectCompletionContext } from "@eva/shared/inlineSuggestion";
 import { useState, useRef, type ReactNode } from "react";
 import {
   Dialog,
@@ -158,7 +159,7 @@ export function NewProjectModal({
             ariaLabel="Describe the project"
             minHeight="min-h-[160px]"
             className="rounded-none border-0 px-0 py-2 shadow-none focus-visible:ring-0"
-            completionContext={`the brief of a coding project for the repository ${repo.owner}/${repo.name}`}
+            completionContext={projectCompletionContext(repo)}
           />
         </div>
 

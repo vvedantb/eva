@@ -112,6 +112,57 @@ fi
 printf 'username=x-access-token\\npassword=%s\\n' "$TOKEN"
 `;
 
+const GH_SHIM_PATH = "/home/eva/.local/bin/gh";
+
+/**
+ * `gh` reads `GH_TOKEN` before any other credential, and the sandbox env
+ * holds an installation token minted once at start-up that GitHub expires
+ * after an hour. This shim sits ahead of the real `gh` on `PATH` and asks
+ * `git-credential-eva` (git's on-demand source) for the token on each call,
+ * keyed by the `--repo` flag or the current checkout's origin so a linked
+ * repo gets its own installation's token. If the helper fails, the env token
+ * is used as before.
+ */
+export const GH_SHIM_SCRIPT = `#!/usr/bin/env bash
+SELF=$(readlink -f "$0")
+REAL_GH=""
+while IFS= read -r CANDIDATE; do
+  if [ "$(readlink -f "$CANDIDATE")" != "$SELF" ]; then
+    REAL_GH="$CANDIDATE"
+    break
+  fi
+done < <(type -ap gh)
+if [ -z "$REAL_GH" ]; then
+  echo "gh: command not found" >&2
+  exit 127
+fi
+
+REPO=""
+PREV=""
+for ARG in "$@"; do
+  case "$PREV" in -R|--repo) REPO="$ARG" ;; esac
+  case "$ARG" in --repo=*) REPO="\${ARG#--repo=}" ;; esac
+  PREV="$ARG"
+done
+if [ -z "$REPO" ]; then
+  REPO=$(git remote get-url origin 2>/dev/null || true)
+fi
+REPO="\${REPO#*github.com[:/]}"
+case "$REPO" in */*) ;; *) REPO="" ;; esac
+
+TOKEN=$(
+  {
+    printf 'protocol=https\\nhost=github.com\\n'
+    if [ -n "$REPO" ]; then printf 'path=%s\\n' "$REPO"; fi
+    printf '\\n'
+  } | "${HELPER_SCRIPT_PATH}" get 2>/dev/null | sed -n 's/^password=//p'
+)
+if [ -n "$TOKEN" ]; then
+  export GH_TOKEN="$TOKEN" GITHUB_TOKEN="$TOKEN"
+fi
+exec "$REAL_GH" "$@"
+`;
+
 function resolveConvexSiteUrl(): string {
   return (
     resolvePublicConvexSiteUrl(process.env) ??
@@ -163,6 +214,7 @@ export async function ensureGitCredentialHelper(
     }),
     writeSandboxFile(sandbox, HELPER_SCRIPT_PATH, HELPER_SCRIPT),
     writeSandboxFile(sandbox, HELPER_CONFIG_PATH, envFileContent),
+    writeSandboxFile(sandbox, GH_SHIM_PATH, GH_SHIM_SCRIPT),
   ]);
 
   // `remote.origin.url` (e.g. `https://x-access-token:ghs_xxx@github.com/...`).
@@ -177,7 +229,7 @@ export async function ensureGitCredentialHelper(
       `mkdir -p ${HELPER_CONFIG_DIR}`,
       `chmod 700 ${HELPER_CONFIG_DIR}`,
       `chmod 600 ${HELPER_CONFIG_PATH}`,
-      `chmod 755 ${HELPER_SCRIPT_PATH}`,
+      `chmod 755 ${HELPER_SCRIPT_PATH} ${GH_SHIM_PATH}`,
       `rm -f /tmp/git-cred-cache /tmp/git-cred-cache-*`,
       `git config --global --unset-all http.https://github.com/.extraheader 2>/dev/null || true`,
       `git config --global credential.useHttpPath true`,

@@ -31,6 +31,7 @@ import {
 } from "./entityRef";
 
 import {
+  APP_PARAM_DESCRIPTION,
   chatSourceArg,
   guarded,
   matchRepoByName,
@@ -50,8 +51,10 @@ import {
 const MODEL_COORDINATOR_ONLY =
   "model works only in a project coordinator chat. Drop it to use the default.";
 
-/** Hidden unless the caller opts in to Experimental → Ask teammates. */
-export const ASK_TEAMMATE_TOOL_NAMES: ReadonlySet<string> = new Set([
+const START_AT_COORDINATOR_ONLY =
+  "startAt works only in a project coordinator chat. To start a quick task later, create it, then call schedule_task.";
+
+const ASK_TEAMMATE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "list_work_profiles",
   "ask_teammate",
 ]);
@@ -125,7 +128,7 @@ export function buildTools(
       input: {},
       handler: async () => {
         const { userId } = await getContext();
-        const repos = await getUserRepos(userId);
+        const repos = (await getUserRepos(userId)).filter((r) => !r.hidden);
 
         const [replicaRepoIdList, savedGroups] = await Promise.all([
           ctx.runQuery(internal.mcp.queries.reposWithPostgresReplica, {
@@ -585,6 +588,14 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     });
   }
 
+  const startAtArg = z
+    .string()
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      'Project coordinator only: start this task at this time instead of at once, as an ISO 8601 time with the person\'s offset, e.g. "2026-12-12T09:00:00+01:00". Must be in the future.',
+    );
+
   const linkedRepoNamesArg = z
     .array(z.string())
     .optional()
@@ -619,9 +630,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     app: z
       .string()
       .optional()
-      .describe(
-        'App name within a monorepo (e.g. "web", "mcp", "chrome-extension"). Matches against rootDirectory. Required when a repo has multiple apps.',
-      ),
+      .describe(APP_PARAM_DESCRIPTION),
     projectId: z
       .string()
       .optional()
@@ -708,20 +717,34 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       linkedRepoIds?: string[];
       phaseLabel?: string;
       model?: McpClaudeModel;
+      startAt?: string;
     }>,
   ) {
     return guarded(async () => {
       const created = await ctx.runMutation(
         internal._projects.batches.createTasksFromCoordinator,
-        { projectId, userId, tasks },
+        {
+          projectId,
+          userId,
+          tasks: tasks.map(({ startAt, ...task }) => ({
+            ...task,
+            ...(startAt !== undefined ? { startAt: Date.parse(startAt) } : {}),
+          })),
+        },
       );
+      const scheduled = tasks.filter((task) => task.startAt !== undefined);
       return toolJsonResult({
         projectId,
         taskIds: created.taskIds,
-        batchId: created.batchId,
+        batchIds: created.batchIds,
         taskCount: created.taskIds.length,
         status: "created",
-        note: `The scheduler starts them all, in task-number order.`,
+        note:
+          scheduled.length === 0
+            ? "The scheduler starts them all, in task-number order."
+            : scheduled.length === tasks.length
+              ? "Each task starts at its startAt."
+              : "Tasks with a startAt start then; the scheduler starts the others now, in task-number order.",
       });
     });
   }
@@ -806,15 +829,18 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
     defineTool({
       name: "create_task",
       description:
-        "Create a task on the Eva platform without starting execution. Use this to queue tasks for later review or manual execution. In a project coordinator chat the task joins this project and starts as soon as a slot is free, with an optional phaseLabel.",
+        "Create a task on the Eva platform without starting execution. Use this to queue tasks for later review or manual execution. In a project coordinator chat the task joins this project and starts as soon as a slot is free, or at startAt, with an optional phaseLabel.",
       mutating: true,
-      input: { ...taskArgs, model: mcpTaskModelArg },
+      input: { ...taskArgs, model: mcpTaskModelArg, startAt: startAtArg },
       handler: async (input) => {
         const { userId } = await getContext();
         const project = coordinatorProject(input.projectId);
         if (typeof project === "object") return project;
         if (input.model !== undefined && caller?.role !== "coordinator") {
           return toolErrorResult(MODEL_COORDINATOR_ONLY);
+        }
+        if (input.startAt !== undefined && caller?.role !== "coordinator") {
+          return toolErrorResult(START_AT_COORDINATOR_ONLY);
         }
         const linked = await coordinatorLinkedRepoIds(
           input.linkedRepoNames,
@@ -832,6 +858,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
               ...linked,
               phaseLabel: input.phaseLabel,
               model: input.model,
+              startAt: input.startAt,
             },
           ]);
         }
@@ -853,7 +880,7 @@ For schema discovery, query information_schema (e.g. "SELECT table_name FROM inf
       name: "create_tasks_batch",
       description: `Create multiple tasks at once, and optionally group them into a project. Each task in the array has a title and a description.
 
-In a project coordinator chat the batch joins this project (do not pass projectTitle): the scheduler starts the tasks in task-number order as slots free up, so list them in the order they should run. Each task may name its own repoName (any repo you can access; default the home repo), linkedRepoNames (other repos the same change must land in) and a phaseLabel.`,
+In a project coordinator chat the batch joins this project (do not pass projectTitle): the scheduler starts the tasks in task-number order as slots free up, so list them in the order they should run. Each task may name its own repoName (any repo you can access; default the home repo), linkedRepoNames (other repos the same change must land in), a phaseLabel and a startAt (a task with one starts then, in a batch of its own).`,
       mutating: true,
       input: {
         repoName: z
@@ -889,6 +916,7 @@ In a project coordinator chat the batch joins this project (do not pass projectT
                 .describe("Project coordinator only: this task's phase label."),
               linkedRepoNames: linkedRepoNamesArg,
               model: mcpTaskModelArg,
+              startAt: startAtArg,
             }),
           )
           .describe("Ordered array of tasks to create"),
@@ -907,9 +935,7 @@ In a project coordinator chat the batch joins this project (do not pass projectT
         app: z
           .string()
           .optional()
-          .describe(
-            'App name within a monorepo (e.g. "web", "mcp"). Required when a repo has multiple apps.',
-          ),
+          .describe(APP_PARAM_DESCRIPTION),
       },
       handler: async (input) => {
         const { userId } = await getContext();
@@ -939,6 +965,7 @@ In a project coordinator chat the batch joins this project (do not pass projectT
               ...linked,
               phaseLabel: task.phaseLabel,
               model: task.model,
+              startAt: task.startAt,
             });
           }
           return createProjectTasks(caller.projectId, userId, tasks);
@@ -950,6 +977,9 @@ In a project coordinator chat the batch joins this project (do not pass projectT
         }
         if (input.tasks.some((task) => task.model !== undefined)) {
           return toolErrorResult(MODEL_COORDINATOR_ONLY);
+        }
+        if (input.tasks.some((task) => task.startAt !== undefined)) {
+          return toolErrorResult(START_AT_COORDINATOR_ONLY);
         }
         if (input.repoName === undefined) {
           return toolErrorResult('Pass "repoName": which repo the tasks run in.');
@@ -1132,9 +1162,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
         app: z
           .string()
           .optional()
-          .describe(
-            'App name within a monorepo (e.g. "web"). Required when a repo has multiple apps.',
-          ),
+          .describe(APP_PARAM_DESCRIPTION),
       },
       handler: async ({ repoName, title, content, app }) => {
         const { userId } = await getContext();
@@ -1217,9 +1245,7 @@ Sending wakes the chat's preview sandbox. Call stop_sandbox once you are done wi
         app: z
           .string()
           .optional()
-          .describe(
-            "App name within a monorepo. Required when a repo has multiple apps.",
-          ),
+          .describe(APP_PARAM_DESCRIPTION),
         kind: z
           .enum(["document", "pr-recap"])
           .optional()
@@ -1783,9 +1809,7 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
         app: z
           .string()
           .optional()
-          .describe(
-            'App name within a monorepo (e.g. "web"). Matches against rootDirectory. Used with repoName when a repo has multiple apps.',
-          ),
+          .describe(APP_PARAM_DESCRIPTION),
       },
       handler: async ({ name, repoName, app }) => {
         const { userId } = await getContext();
@@ -1840,4 +1864,15 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
   }
 
   return applyProjectToolPolicy(tools, caller);
+}
+
+/** `buildTools` minus the Ask-teammates tools unless the caller opted in. */
+export function buildVisibleTools(
+  credentials: McpCredentials,
+  ctx: ActionCtx,
+  askTeammates: boolean,
+): EvaTool[] {
+  return buildTools(credentials, ctx).filter(
+    (tool) => askTeammates || !ASK_TEAMMATE_TOOL_NAMES.has(tool.name),
+  );
 }

@@ -249,7 +249,7 @@ function ReviewTabs({
               className="absolute -top-1 -right-1 h-4 min-w-4 items-center justify-center rounded-full px-1"
               style={{ backgroundColor: EVA_THEME[scheme].primary }}
             >
-              <Text className="font-instrument-sans-semibold" style={{ fontSize: 10, lineHeight: 12, fontWeight: "600", color: EVA_THEME[scheme].primaryForeground, fontVariant: ["tabular-nums"] }}>
+              <Text className="font-instrument-sans-medium" style={{ fontSize: 10, lineHeight: 12, fontWeight: "500", color: EVA_THEME[scheme].primaryForeground, fontVariant: ["tabular-nums"] }}>
                 {pending}
               </Text>
             </View>

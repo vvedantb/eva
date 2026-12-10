@@ -8,7 +8,7 @@ import { useScheme } from "@/ui/theme";
 
 type RepoRow = FunctionReturnType<typeof api.githubRepos.list>[number];
 
-const TEXT_2XS = { fontSize: 11, lineHeight: 16, letterSpacing: 0.11 };
+const TEXT_2XS = { fontSize: 11, lineHeight: 16 };
 
 /**
  * One app group's header in a cross-app list (Sessions, Projects), at phone
@@ -53,8 +53,8 @@ export function AppGroupHeader({
               style={{ backgroundColor: EVA_THEME[scheme].muted }}
             >
               <Text
-                className="font-instrument-sans-semibold"
-                style={{ fontSize: 10, lineHeight: 14, letterSpacing: 0.1, color: muted, fontWeight: "600" }}
+                className="font-instrument-sans-medium"
+                style={{ fontSize: 10, lineHeight: 14, color: muted, fontWeight: "500" }}
               >
                 {label.charAt(0).toUpperCase()}
               </Text>

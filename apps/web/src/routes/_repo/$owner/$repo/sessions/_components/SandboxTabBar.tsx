@@ -71,6 +71,7 @@ interface SandboxTabBarProps {
   enabledTabs?: ReadonlyArray<SandboxTab>;
   customTabs?: ReadonlyArray<Doc<"appTabs">>;
   leadingTabs?: ReadonlyArray<SandboxTabDescriptor>;
+  trailingTabs?: ReadonlyArray<SandboxTabDescriptor>;
   agentBrowsingAt?: number;
   hotkeysEnabled?: boolean;
   className?: string;
@@ -100,6 +101,7 @@ export function SandboxTabBar({
   enabledTabs,
   customTabs,
   leadingTabs = [],
+  trailingTabs = [],
   agentBrowsingAt,
   hotkeysEnabled = true,
   className,
@@ -150,6 +152,7 @@ export function SandboxTabBar({
     documentCount,
       customTabs: visibleCustomTabs,
     }),
+    ...trailingTabs,
   ];
   const iconOnly = !isMobile && !showLabels;
   const collapseLabels = isMobile && tabDescriptors.length > MAX_LABELLED_TABS;
@@ -193,7 +196,7 @@ export function SandboxTabBar({
     showDocumentsTab,
     showFilesTab: showFiles,
     showAgentsTab: showAgents,
-    customTabSlugs,
+    customTabSlugs: [...customTabSlugs, ...trailingTabs.map((tab) => tab.value)],
     leadingTabSlugs: leadingTabs.map((tab) => tab.value),
     showComputerTab: showDesktopItem,
     showEditorTab: showEditorItem,

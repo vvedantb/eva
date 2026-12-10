@@ -1,4 +1,4 @@
-export { getUserInitials } from "./components/getUserInitials";
+export { userInitials } from "./components/userInitials";
 export { FALLBACK_GIT_BASE_BRANCH } from "./gitDefaults";
 export {
   isThemeMode,
@@ -185,8 +185,10 @@ export {
   sessionMenuActions,
   type SessionMenuAction,
 } from "./sessionMenu";
+export { DONE_LABELS, sessionDoneCopy, settledPrLabel } from "./sessionDone";
 export {
   PROJECT_MENU_LABELS,
+  projectCompletedCopy,
   projectCopyActions,
   projectMenuActions,
   type ProjectCopyAction,
@@ -250,6 +252,7 @@ export {
 export {
   ENTITY_SECTION,
   entityHref,
+  parseEvaDocLink,
   parseEvaEntityLink,
   repoBasePath,
   REPO_SECTIONS,
@@ -384,6 +387,7 @@ export {
   searchProjects,
   newProjectSubmitBlocker,
   projectFilterChips,
+  sameHiddenPhases,
   projectProgressSegments,
   projectTaskSections,
   toggleHiddenProjectPhase,
@@ -442,12 +446,12 @@ export {
   attachmentFileKind,
   chatAttachmentErrorMessage,
   contentTypeForUpload,
-  isAllowedAttachmentFile,
   MAX_CHAT_ATTACHMENT_BYTES,
   MAX_CHAT_ATTACHMENTS,
   type AttachmentFileMeta,
   filenameExtension,
   isImageContentType,
+  isTextAttachment,
   labelForAttachment,
   messageAttachments,
   normalizeContentType,
@@ -483,8 +487,9 @@ export {
   taskPrUrl,
 } from "./ownedSandboxRules";
 export {
+  agentTranscriptTail,
   collectQuestionSteps,
-  getSessionReadOnlyMessage,
+  isAgentTranscriptMessage,
   isSandboxLifecycleAlert,
   splitStepsAtQuestions,
   visibleChatMessages,

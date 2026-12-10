@@ -86,8 +86,12 @@ export function entityTools(
 ): EvaTool[] {
   const tools: EvaTool[] = [];
   const { clerkUserId } = credentials;
-  const { assertUserRepoAccess, resolveRepoRef, resolveEntityTarget } =
-    entityAccess(ctx, credentials);
+  const {
+    assertUserRepoAccess,
+    resolveRepoRef,
+    resolveEntityTarget,
+    resolveChat,
+  } = entityAccess(ctx, credentials);
 
   tools.push(
     defineTool({
@@ -318,7 +322,7 @@ The returned "previewUrl" opens the app and requires an Eva login — it is for 
   tools.push(
     defineTool({
       name: "cancel_queued_message",
-      description: `Drop a follow-up that is still waiting in a chat's queue and has not started running. Use it to take back a message send_chat_message queued behind a busy turn.
+      description: `Drop a follow-up that is still waiting in a chat's queue and has not started running. Use it to take back a message send_chat_message queued behind a busy turn. Name no chat and it acts on the one you are running in.
 
 This only removes queued messages. A turn that is already running is cancelled with stop_agent instead — this tool never interrupts one. Pass "queuedMessageId" for one message, or "all" to clear the whole pending queue; passing both is rejected.
 
@@ -330,7 +334,7 @@ A message the chat dequeued in the same instant is already running and cannot be
           .string()
           .optional()
           .describe(
-            "The queued message to cancel, as listed by get_agent_state. Omit only when passing all.",
+            "The queued message to cancel, as listed by list_queued_messages. Omit only when passing all.",
           ),
         all: z
           .boolean()
@@ -351,19 +355,19 @@ A message the chat dequeued in the same instant is already running and cannot be
           );
         }
 
-        const { userId } = await mcpGetContext(ctx, clerkUserId);
-        const resolved = await resolveEntityTarget(ref, userId);
+        const resolved = await resolveChat(ref);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
 
+        const parentId = queueParentId(target, credentials);
+        if (parentId === undefined) {
+          return toolErrorResult(
+            "Nothing is queued on this chat. A turn already running is cancelled with stop_agent, not here.",
+          );
+        }
         const result = await ctx.runAction(
           internal.mcp.nodeActions.mcpCancelQueuedMessages,
-          {
-            clerkUserId,
-            id: queueParentId(target, credentials),
-            queuedMessageId,
-            all,
-          },
+          { clerkUserId, id: parentId, queuedMessageId, all },
         );
 
         return toolJsonResult({

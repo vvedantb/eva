@@ -110,7 +110,7 @@ function UsageOverview({ repoId, range, now }: { repoId: Id<"githubRepos">; rang
               <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
                 {figure.label}
               </Text>
-              <Text className="font-instrument-sans-semibold text-lg" style={{ color: theme.foreground, fontWeight: "600", fontVariant: ["tabular-nums"] }}>
+              <Text className="font-instrument-sans-medium text-lg" style={{ color: theme.foreground, fontWeight: "500", fontVariant: ["tabular-nums"] }}>
                 {figure.value}
               </Text>
               {figure.note ? (

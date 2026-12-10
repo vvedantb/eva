@@ -237,13 +237,15 @@ Only tasks in "todo" can be scheduled, and not while a run is queued or running.
   tools.push(
     defineTool({
       name: "update_scheduled_task",
-      description: `Move a quick task's scheduled run to a new future time. Any existing schedule is replaced; with none, this creates one. Rejected when the time is not in the future.`,
+      description: `Move a task's scheduled run to a new future time. Any existing schedule is replaced; with none, a quick task gets one. Rejected when the time is not in the future.
+
+In a project coordinator chat, name the task by taskNumber; only this project's scheduled tasks (created with startAt) can be moved.`,
       mutating: true,
-      input: { ...taskInput, scheduledAt: scheduledAtArg },
-      handler: async ({ taskId, scheduledAt, ...ref }) => {
+      input: { ...projectTaskInput, scheduledAt: scheduledAtArg },
+      handler: async ({ scheduledAt, ...ref }) => {
         const at = futureTime(scheduledAt);
         if (typeof at !== "number") return at;
-        const resolved = await resolveKind("task", taskId, ref);
+        const resolved = await resolveTask(ref);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
         await runMutation("agentTasks:updateScheduledExecution", {
@@ -262,11 +264,13 @@ Only tasks in "todo" can be scheduled, and not while a run is queued or running.
   tools.push(
     defineTool({
       name: "cancel_scheduled_task",
-      description: `Cancel a quick task's scheduled run before it starts. The task stays in todo. Does not stop a run already in progress (use stop_agent). Rejected when the task is not scheduled.`,
+      description: `Cancel a task's scheduled run before it starts. A quick task stays in todo; a project task is cancelled. Does not stop a run already in progress (use stop_agent). Rejected when the task is not scheduled.
+
+In a project coordinator chat, name the task by taskNumber; only this project's tasks.`,
       mutating: true,
-      input: taskInput,
-      handler: async ({ taskId, ...ref }) => {
-        const resolved = await resolveKind("task", taskId, ref);
+      input: projectTaskInput,
+      handler: async (ref) => {
+        const resolved = await resolveTask(ref);
         if ("content" in resolved) return resolved;
         const { target } = resolved;
         await runMutation("agentTasks:cancelScheduledExecution", {

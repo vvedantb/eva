@@ -2,12 +2,10 @@ import type { Id } from "@eva/backend";
 import { api } from "@eva/backend";
 import { repoDisplayLabel } from "@eva/shared";
 import {
-  PROJECT_TASK_DISPLAY_STATUSES,
   PROJECT_TASK_DISPLAY_STATUS_LABELS,
   projectPullRequestsNewestFirst,
   projectTaskStatusSections,
   projectTaskSummaryLine,
-  type ProjectTaskLayout,
   type ProjectTaskNotes,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
@@ -105,55 +103,8 @@ function GroupHeader({ label, count }: { label: string; count: number }) {
   );
 }
 
-function BoardColumn({
-  status,
-  tasks,
-  context,
-  firstPaint,
-}: {
-  status: (typeof PROJECT_TASK_DISPLAY_STATUSES)[number];
-  tasks: ViewedTask[];
-  context: RowContext;
-  firstPaint: boolean;
-}) {
-  const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
-  return (
-    <section
-      aria-label={PROJECT_TASK_DISPLAY_STATUS_LABELS[status]}
-      className="flex w-64 shrink-0 snap-start flex-col rounded-surface bg-surface-secondary/40"
-    >
-      <h3 className="flex shrink-0 items-center gap-1.5 px-3 pt-2 pb-1 text-xs text-muted-foreground">
-        <span>{PROJECT_TASK_DISPLAY_STATUS_LABELS[status]}</span>
-        <span className="tabular-nums text-muted-foreground/60">
-          {tasks.length}
-        </span>
-      </h3>
-      <div
-        ref={(node) => {
-          setScrollParent(node);
-        }}
-        className="min-h-0 flex-1 overflow-y-auto scrollbar scroll-fade px-1 pb-1"
-      >
-        {scrollParent ? (
-          <Virtuoso
-            customScrollParent={scrollParent}
-            totalCount={tasks.length}
-            overscan={200}
-            itemContent={(index) => (
-              <ListEnter index={index} firstPaint={firstPaint}>
-                <ProjectTaskRowFor task={tasks[index]} context={context} />
-              </ListEnter>
-            )}
-          />
-        ) : null}
-      </div>
-    </section>
-  );
-}
-
 interface ProjectTaskListPanelProps {
   projectId: Id<"projects">;
-  layout: ProjectTaskLayout;
   tasks: Task[];
   archivedTasks: Task[];
   readOnly: boolean;
@@ -165,14 +116,12 @@ interface ProjectTaskListPanelProps {
 
 /**
  * The project's tasks grouped Needs you, Working, Idle, Archived
- * (`projectTaskStatusSections`). `list`: flat rows under muted group
+ * (`projectTaskStatusSections`): flat rows under muted group
  * headers, then every task's PRs (one row each, newest first); Archived
- * starts closed. `board`:
- * one column per status, side by side, scrolling sideways in the rail.
+ * starts closed.
  */
 export function ProjectTaskListPanel({
   projectId,
-  layout,
   tasks,
   archivedTasks,
   readOnly,
@@ -241,25 +190,6 @@ export function ProjectTaskListPanel({
     numIdOf: (taskId) => numIdById.get(taskId),
     readOnly,
   };
-
-  if (layout === "board") {
-    return (
-      <div className="flex h-full min-h-0 snap-x gap-2 overflow-x-auto scrollbar scroll-fade-x px-3 pb-3">
-        {PROJECT_TASK_DISPLAY_STATUSES.map((status) => (
-          <BoardColumn
-            key={status}
-            status={status}
-            tasks={
-              sections.find((section) => section.status === status)?.tasks ??
-              []
-            }
-            context={context}
-            firstPaint={firstPaint.current}
-          />
-        ))}
-      </div>
-    );
-  }
 
   return (
     <div

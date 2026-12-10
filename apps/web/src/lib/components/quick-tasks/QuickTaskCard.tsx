@@ -4,7 +4,6 @@ import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import {
   cn,
   Badge,
-  BorderBeam,
   Checkbox,
   LIST_ROW_CONTROL_CLASS,
   ListRow,
@@ -182,7 +181,7 @@ export function QuickTaskCard({
         </span>
       ) : null}
       <EntityNumLabel numId={numId} />
-      <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 tracking-[-0.01em] text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
+      <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
         {title}
       </MarqueeOnHover>
     </div>
@@ -341,14 +340,6 @@ export function QuickTaskCard({
     </ListRow>
   );
 
-  const beamedCard = isInProgress ? (
-    <BorderBeam active colorVariant="progress" className="rounded-surface">
-      {card}
-    </BorderBeam>
-  ) : (
-    card
-  );
-
   const wrappedCard = isRow ? (
     <SidebarListHoverCard
       title={title}
@@ -361,10 +352,10 @@ export function QuickTaskCard({
         ) : undefined
       }
     >
-      {beamedCard}
+      {card}
     </SidebarListHoverCard>
   ) : (
-    beamedCard
+    card
   );
 
   return wrappedCard;

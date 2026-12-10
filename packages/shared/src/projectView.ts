@@ -1,8 +1,10 @@
 import type { Doc } from "@eva/backend";
+import dayjs from "./utils/dayjs";
 import { prStateLabel, type PrState } from "./prState";
 import { repoDisplayLabel } from "./repoTile";
 import { prNumberFromGithubUrl } from "./prReview";
 import { archiveCopy } from "./archive";
+import { routineTriggerText, type RoutineTrigger } from "./projectRoutines";
 import {
   APP_SORT_ORDERS,
   sessionActivityAt,
@@ -10,6 +12,7 @@ import {
   type AppSortOrder,
 } from "./sessionList";
 import {
+  projectStage,
   projectStatus,
   projectTaskDisplayStatus,
   projectTaskNeedsYou,
@@ -23,12 +26,79 @@ import {
   type ProjectTaskStage,
 } from "./projectStatus";
 
+/**
+ * The fixed tabs that lead a project page, in this order: the project
+ * overview, then the coordinator. The web chat tab row and the phone
+ * segments both start with them.
+ */
+export const PROJECT_FIXED_TAB_LABEL = {
+  overview: "Details",
+  eva: "Eva",
+} as const;
+
+/**
+ * The phone project screen's `?tab=` value for Documents, and the `?doc=`
+ * param that opens one doc in it. A chat doc card's "Read" sets both.
+ */
+export const PROJECT_DOCUMENTS_TAB = "documents";
+export const PROJECT_DOCUMENT_PARAM = "doc";
+
+/**
+ * The project panel's Routines tab (`?tab=` on the phone, the sandbox path on
+ * the web): the project's scheduled tasks (Cancel), then its recurring
+ * routines (on/off switch, Delete in the ⋯ menu).
+ */
+export const PROJECT_ROUTINES_TAB = "routines";
+export const PROJECT_ROUTINES_TAB_LABEL = "Routines";
+export const ROUTINES_EMPTY_LABEL = "No routines";
+export const ROUTINE_LAST_RUN_FAILED_LABEL = "Last run failed";
+
+const ROUTINE_TIME_FORMAT = "MMM D, h:mm A";
+
+/** A routine row's start line in local time: "Starts Dec 12, 9:00 AM". */
+export function routineStartLabel(scheduledAt: number): string {
+  return `Starts ${dayjs(scheduledAt).format(ROUTINE_TIME_FORMAT)}`;
+}
+
+/**
+ * A recurring routine row's line: when it runs, then its next run in local
+ * time for a cron routine that is on: "Weekdays 09:00 · Next Dec 12, 9:00 AM",
+ * "When a project PR merges".
+ */
+export function recurringRoutineLabel(row: {
+  trigger: RoutineTrigger;
+  nextRunAt?: number;
+}): string {
+  const when = routineTriggerText(row.trigger);
+  return row.nextRunAt === undefined
+    ? when
+    : `${when} · Next ${dayjs(row.nextRunAt).format(ROUTINE_TIME_FORMAT)}`;
+}
+
+/** A routine row's title: "#4 Title", or the title alone without a number. */
+export function routineTitle(row: { taskNumber?: number; title: string }): string {
+  return row.taskNumber !== undefined ? `#${row.taskNumber} ${row.title}` : row.title;
+}
+
 /** Project stages in workflow order: kanban columns and list sections. */
 export const PROJECT_STAGES = [
   "todo",
   "in_progress",
   "done",
 ] as const satisfies readonly ProjectStage[];
+
+/**
+ * The stages the Projects List (web sidebar, phone list) hides at first: Done
+ * projects stay on the Board, the projects page and the phone Phases filter.
+ */
+export const PROJECT_LIST_HIDDEN_STAGES = [
+  "done",
+] as const satisfies readonly ProjectStage[];
+
+/** The stages the web sidebar List shows, in workflow order. */
+export const PROJECT_LIST_STAGES = PROJECT_STAGES.filter(
+  (stage) => !PROJECT_LIST_HIDDEN_STAGES.some((hidden) => hidden === stage),
+);
 
 export const PROJECT_STAGE_LABELS: Record<ProjectStage, string> = {
   todo: "To Do",
@@ -55,18 +125,6 @@ export const PROJECT_TASK_DISPLAY_STATUS_LABELS: Record<
   blocked: "Needs you",
   idle: "Idle",
   archived: "Archived",
-};
-
-/**
- * A project's Tasks layouts, in their switch order: the status groups as a
- * list, or as board columns side by side.
- */
-export const PROJECT_TASK_LAYOUTS = ["list", "board"] as const;
-export type ProjectTaskLayout = (typeof PROJECT_TASK_LAYOUTS)[number];
-
-export const PROJECT_TASK_LAYOUT_LABELS: Record<ProjectTaskLayout, string> = {
-  list: "List",
-  board: "Board",
 };
 
 /**
@@ -113,7 +171,7 @@ export function projectTaskFactsFromRow(
   failed: boolean,
 ): ProjectTaskFacts {
   if (row.facts !== undefined) return row.facts;
-  const runPending = row.run !== undefined;
+  const scheduled = row.run !== undefined;
   return {
     id: row._id,
     taskNumber: row.taskNumber,
@@ -122,20 +180,23 @@ export function projectTaskFactsFromRow(
     approved: row.locked === true || row.approvedAt !== undefined,
     withCoordinator:
       row.status === "todo" && row.handedToCoordinatorAt !== undefined,
-    halted: failed && !runPending ? "failed" : undefined,
+    halted: failed && !scheduled ? "failed" : undefined,
     usageLimited: false,
-    runPending,
+    runPending: false,
+    scheduled,
     coordinatorRetries: row.coordinatorRetries,
   };
 }
 
-/** The project's derived status from its task rows. */
+/** The project's status from its task rows and its Done mark (`projectStatus`). */
 export function projectStatusFromRows(
   rows: readonly ProjectTaskRow[],
   failedTaskIds: ReadonlySet<string>,
+  completedAt: number | undefined,
 ): ProjectStatus {
   return projectStatus(
     rows.map((row) => projectTaskFactsFromRow(row, failedTaskIds.has(row._id))),
+    completedAt,
   );
 }
 
@@ -201,7 +262,7 @@ export function projectTaskNotesByTask(
 
 /**
  * What the projects list reads for each project (`listStatusesForRepo`):
- * the derived stage and task counts by display status, how many tasks need a
+ * the stage (`projectStage`) and task counts by display status, how many tasks need a
  * person, and whether an agent runs now (`projectRunning`).
  */
 export interface ProjectListStatus {
@@ -209,6 +270,18 @@ export interface ProjectListStatus {
   counts: ProjectStatus["counts"];
   needsYouCount: number;
   running: boolean;
+}
+
+/**
+ * A project's stage on a list: its status row's stage, or, while statuses
+ * load, the stage its Done mark alone gives (`projectStage` with no tasks),
+ * so a Done project never flashes in To Do.
+ */
+export function projectListStage(
+  project: { completedAt?: number },
+  status: Pick<ProjectListStatus, "stage"> | undefined,
+): ProjectStage {
+  return status?.stage ?? projectStage([], project.completedAt);
 }
 
 /**

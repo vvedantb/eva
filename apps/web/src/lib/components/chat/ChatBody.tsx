@@ -3,7 +3,6 @@ import {
   cn,
   ChatDayDivider,
   ChatJumpRail,
-  ChatLastTurn,
   Conversation,
   ConversationContent,
   ConversationScrollButton,
@@ -76,16 +75,11 @@ import { ChatHtmlFrame } from "@/lib/components/chat/generativeHtml/ChatHtmlFram
 import { EnvVarRequestCard } from "@/lib/components/chat/_components/EnvVarRequestCard";
 import { SessionProposalCard } from "@/lib/components/chat/_components/SessionProposalCard";
 import { ChatArtifactCard } from "@/lib/components/artifacts/ChatArtifactCard";
+import { ChatDocumentLinkProvider } from "@/lib/components/chat/ChatDocumentLinkContext";
 import { ChatDocCard } from "@/lib/components/docs/ChatDocCard";
 import { AgentFeedbackCard } from "@/lib/components/chat/feedback/AgentFeedbackCard";
 import { groupChatFeedback } from "@eva/shared/chatFeedback";
-import {
-  startTransition,
-  useDeferredValue,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { startTransition, useDeferredValue, useRef, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import type { TranscriptReach } from "@/lib/hooks/useChatTranscript";
@@ -214,11 +208,11 @@ export interface ChatBodyProps {
   onViewDiff?: (repoRelativePath?: string) => void;
   hasPendingContext?: boolean;
   onOpenAgentsTab?: () => void;
+  onOpenDocument?: (docId: string) => void;
   backgroundAgents?: ReadonlyArray<BackgroundAgentEntry>;
   sandboxRunning?: boolean;
   turnCheckpoint?: TurnCheckpointContext;
   allowEmptySubmit?: boolean;
-  afterMessage?: (messageId: string) => ReactNode;
   onForkTranscript?: (input: {
     throughMessageId: string;
     title: string;
@@ -234,7 +228,18 @@ export function ChatBody(props: ChatBodyProps) {
   return (
     <PendingCitationsProvider>
       <PendingPullRequestsProvider>
-        <ChatBodyInner {...props} />
+        <ChatDocumentLinkProvider
+          value={
+            props.onOpenDocument
+              ? {
+                  repoId: props.repo?.id,
+                  openDocument: props.onOpenDocument,
+                }
+              : null
+          }
+        >
+          <ChatBodyInner {...props} />
+        </ChatDocumentLinkProvider>
       </PendingPullRequestsProvider>
     </PendingCitationsProvider>
   );
@@ -285,11 +290,11 @@ function ChatBodyInner({
   onViewDiff,
   hasPendingContext,
   onOpenAgentsTab,
+  onOpenDocument,
   backgroundAgents,
   sandboxRunning,
   turnCheckpoint,
   allowEmptySubmit,
-  afterMessage,
   onForkTranscript,
   hideJumpRail = false,
   bubbleChat,
@@ -781,7 +786,14 @@ function ChatBodyInner({
         _id: doc._id,
         messageId: doc.messageId,
         createdAt: doc.createdAt,
-        node: <ChatDocCard key={doc._id} doc={doc} basePath={repo?.basePath} />,
+        node: (
+          <ChatDocCard
+            key={doc._id}
+            doc={doc}
+            basePath={repo?.basePath}
+            onOpenDocument={onOpenDocument}
+          />
+        ),
       })),
       ...feedback.agentReports.map((report) => ({
         _id: report._id,
@@ -892,6 +904,7 @@ function ChatBodyInner({
           animateIn={!isBacklog && rowsAnimateIn}
           repo={repo}
           joinsNext={joinsNext}
+          joinsPrevious={joinsPrevious}
           showScopeCheck={showScopeCheck}
           isOtherUser={isOtherUser}
           senderFirstName={senderFirstName}
@@ -934,7 +947,6 @@ function ChatBodyInner({
           }
           feedbackComment={feedback.mineByMessageId.get(message._id)?.comment}
         />
-        {afterMessage?.(message._id)}
       </div>
     );
   };
@@ -952,7 +964,7 @@ function ChatBodyInner({
         resize={streamingTargetId ? "smooth" : "instant"}
       >
         <ConversationContent
-          className={cn("p-3 max-w-3xl mx-auto w-full", messageGap)}
+          className={cn("p-3 pb-12 max-w-3xl mx-auto w-full", messageGap)}
           scrollClassName={
             displayMessages.length > 0 && !backlogReady
               ? "[container-type:size] [overflow-anchor:none] [scrollbar-color:transparent_transparent]"
@@ -961,7 +973,7 @@ function ChatBodyInner({
         >
           {displayMessages.length === 0 ? (
             transcriptTail ? (
-              <div className="flex min-h-[calc(100cqh-1.5rem)] flex-col justify-end">
+              <div className="flex min-h-[calc(100cqh-3.75rem)] flex-col justify-end">
                 {transcriptTail}
               </div>
             ) : isLoadingMessages ? (
@@ -1012,15 +1024,13 @@ function ChatBodyInner({
                     .slice(windowStart, lastUserMessageIndex)
                     .map((message) => renderMessage(message, true))
                 : null}
-              <ChatLastTurn>
-                <div className={cn("flex flex-col", messageGap)}>
-                  {displayMessages
-                    .slice(lastUserMessageIndex)
-                    .map((message) => renderMessage(message))}
-                  {recapCard}
-                  {typingRow}
-                </div>
-              </ChatLastTurn>
+              <div className={cn("flex flex-col", messageGap)}>
+                {displayMessages
+                  .slice(lastUserMessageIndex)
+                  .map((message) => renderMessage(message))}
+                {recapCard}
+                {typingRow}
+              </div>
             </>
           )}
           {lastUserMessageIndex < 0 ? recapCard : null}
@@ -1036,7 +1046,7 @@ function ChatBodyInner({
             onJump={jumpToNewDivider}
           />
         ) : null}
-        <ConversationScrollButton resetKey={conversationId} />
+        <ConversationScrollButton resetKey={conversationId} className="-mb-2" />
         <ChatBottomPin
           glide={streamingTargetId !== undefined && rowsAnimateIn}
         />

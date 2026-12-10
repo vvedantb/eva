@@ -47,15 +47,18 @@ export interface McpCredentials {
 }
 
 /**
- * The queue a chat tool acts on. A session daemon's own session means its own
- * chat; any other id passes through (the server maps a session to Main).
+ * The queue a chat tool acts on, or undefined when the chat has no session
+ * yet (so nothing can be queued). A session daemon's own session means its own
+ * chat. A quick task or project queues on the main chat of the session it
+ * owns, so pass that session: the server maps a session id to its Main chat.
+ * The task or project id itself is not a queue parent and fails validation.
  */
 export function queueParentId(
-  target: { kind: string; targetId: string },
+  target: { kind: string; targetId: string; sandboxSessionId?: string },
   credentials: McpCredentials,
-): string {
-  const ownSession =
-    target.kind === "session" && target.targetId === credentials.entityId;
+): string | undefined {
+  if (target.kind !== "session") return target.sandboxSessionId;
+  const ownSession = target.targetId === credentials.entityId;
   return ownSession && credentials.chatId
     ? credentials.chatId
     : target.targetId;
@@ -67,6 +70,7 @@ export interface RepoInfo {
   name: string;
   rootDirectory: string | null;
   mcpRootPrompt: string | null;
+  hidden: boolean;
 }
 
 function cleanErrorMessage(error: Error): string {
@@ -187,10 +191,28 @@ export function repoRefLabel(repo: {
   return `${repo.owner}/${repo.name}/${app}`;
 }
 
+const ROOT_APP_LABEL = "(root)";
+const ROOT_APP_ALIASES = new Set([ROOT_APP_LABEL, "root", ".", "/"]);
+
+/** Shared `.describe()` text for every MCP tool's `app` parameter. */
+export const APP_PARAM_DESCRIPTION = `App within a monorepo: its rootDirectory or last segment (e.g. "web"), or "${ROOT_APP_LABEL}" when the repo root is listed. Required when a repo has multiple apps.`;
+
+function selectableAppValue(repo: RepoInfo): string {
+  return repo.rootDirectory ?? ROOT_APP_LABEL;
+}
+
+function appMatches(repo: RepoInfo, normalizedApp: string): boolean {
+  if (!repo.rootDirectory) return ROOT_APP_ALIASES.has(normalizedApp);
+  const rootDir = repo.rootDirectory.toLowerCase();
+  return rootDir === normalizedApp || rootDir.endsWith(`/${normalizedApp}`);
+}
+
 /**
- * Picks one repo out of the user's repos by name, disambiguating monorepo apps
- * by `rootDirectory`. Pure so both the repo-scoped and orchestrator tools can
- * share it.
+ * Picks one visible repo out of the user's repos by name, disambiguating
+ * monorepo apps by `rootDirectory` (`(root)` selects a visible entry without
+ * one). Hidden repos are never matched or listed, so tasks land only where the
+ * user works in Eva. Never guesses when `app` is omitted. Pure so both the
+ * repo-scoped and orchestrator tools can share it.
  */
 export function matchRepoByName(
   repos: RepoInfo[],
@@ -199,8 +221,9 @@ export function matchRepoByName(
 ): { repo: RepoInfo } | ReturnType<typeof toolErrorResult> {
   const normalizedInput = repoName.toLowerCase();
   const normalizedApp = app?.toLowerCase();
+  const visible = repos.filter((r) => !r.hidden);
 
-  const nameMatches = repos.filter((r) => {
+  const nameMatches = visible.filter((r) => {
     const fullName = `${r.owner}/${r.name}`.toLowerCase();
     return (
       fullName === normalizedInput || r.name.toLowerCase() === normalizedInput
@@ -213,28 +236,22 @@ export function matchRepoByName(
   } else if (nameMatches.length === 1) {
     repo = nameMatches[0];
   } else if (normalizedApp) {
-    repo = nameMatches.find((r) => {
-      if (!r.rootDirectory) return false;
-      const rootDir = r.rootDirectory.toLowerCase();
-      return rootDir === normalizedApp || rootDir.endsWith(`/${normalizedApp}`);
-    });
+    repo = nameMatches.find((r) => appMatches(r, normalizedApp));
     if (!repo) {
-      const apps = nameMatches
-        .map((r) => r.rootDirectory ?? "(root)")
-        .join(", ");
+      const apps = nameMatches.map(selectableAppValue).join(", ");
       return toolErrorResult(
         `Multiple apps found for "${repoName}" but none matched app "${app}". Available apps: ${apps}`,
       );
     }
   } else {
-    const apps = nameMatches.map((r) => r.rootDirectory ?? "(root)").join(", ");
+    const apps = nameMatches.map(selectableAppValue).join(", ");
     return toolErrorResult(
       `Multiple apps found for "${repoName}". Specify the "app" parameter to disambiguate. Available apps: ${apps}`,
     );
   }
 
   if (!repo) {
-    const available = repos.map(repoRefLabel).join(", ");
+    const available = visible.map(repoRefLabel).join(", ");
     return toolErrorResult(
       `Repo "${repoName}" not found. Your repos: ${available}`,
     );

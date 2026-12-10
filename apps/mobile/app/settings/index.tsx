@@ -19,7 +19,7 @@ import { UnreadIcon } from "@/settings/UnreadIcon";
 /**
  * The web settings a phone needs, with the web section names and copy:
  * Appearance (Theme), the web rail's plan usage, the web's other pages as rows
- * (`SETTINGS_PAGES`), the web home pages (Artifacts, What's New with its unread
+ * (`SETTINGS_PAGES`), the web home pages (Codebases, Artifacts, What's New with its unread
  * dot, Feedback), Email
  * (Notifications), the Push switch in place of the web's desktop pop-ups, and
  * the account. A stack screen, opened by the gear
@@ -75,6 +75,11 @@ export default function SettingsScreen() {
             ))}
           </SettingsSection>
           <SettingsSection title={null} bodyVariant="list">
+            <SubmenuRow
+              icon={HOME_PAGES.codebases.icon}
+              title={HOME_PAGES.codebases.title}
+              onPress={() => router.push(HOME_PAGES.codebases.href)}
+            />
             <SubmenuRow
               icon={HOME_PAGES.artifacts.icon}
               title={HOME_PAGES.artifacts.title}

@@ -95,7 +95,7 @@ export function GlobalAutomationGroup({
               logoUrl={repo.logoUrl}
               size={18}
               fallback={
-                <span className="flex size-[18px] items-center justify-center rounded-sm bg-surface-secondary text-3xs font-semibold text-muted-foreground">
+                <span className="flex size-[18px] items-center justify-center rounded-sm bg-surface-secondary text-3xs font-medium text-muted-foreground">
                   {label.charAt(0).toUpperCase()}
                 </span>
               }

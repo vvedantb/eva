@@ -130,8 +130,10 @@ jobs:
   # Push releases. The release build starts at once, in parallel with check, so the APK
   # is ready when check ends. It does not need check: release-android-apk.yml waits for the
   # check job before publish (wait_for_check_job), so a failed check publishes nothing.
-  # Its pathspecs input is the path gate: a push that changes none of them skips the
-  # release cleanly. A pull request never runs this job.
+  # Its pathspecs input is the path gate: a push skips the release cleanly when no file
+  # changed since the last published eva-apk-* release matches. So a cancelled pending
+  # release is safe: the next push that releases ships its changes. A pull request
+  # never runs this job.
   release:
     if: github.event_name == 'push'
     permissions:
@@ -205,82 +207,6 @@ jobs:
         # The APK is blank on launch if Clerk's Native API is off for this key.
         bash scripts/check-clerk-native-api.sh
     secrets: inherit
-
-  # Push deploys of prod Convex. The tag convex-prod marks the commit prod runs.
-  # convex-changes diffs that tag against this push, so backend changes from a
-  # push whose Check failed still deploy with the next green push. A skipped run
-  # never takes the convex-prod slot. Both apps share this backend: an old APK
-  # may lose a deleted function as soon as this runs (see the apk-compat job above).
-  convex-changes:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    outputs:
-      changed: ${{ steps.diff.outputs.changed }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - id: diff
-        run: |
-          base=$(git rev-parse -q --verify refs/tags/convex-prod || echo "${{ github.event.before }}")
-          if git diff --quiet "$base" ${{ github.sha }} -- \
-            ':(glob)packages/backend/convex/**' \
-            ':(exclude,glob)packages/backend/convex/**/*.test.ts' \
-            ':(glob)packages/backend/callback-src/**' \
-            ':(glob)packages/backend/convex.json' \
-            ':(glob)packages/backend/package.json' \
-            ':(glob)packages/shared/**' \
-            ':(exclude,glob)packages/shared/**/*.test.ts' \
-            ':(exclude,glob)**/*.md'; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  # Runs after check passes, one deploy at a time. Checks finish out of order, so
-  # a run whose commit is already in prod (convex-prod is at or past it) skips:
-  # an older commit never replaces a newer one.
-  deploy-convex:
-    needs: [check, convex-changes]
-    if: needs.convex-changes.outputs.changed == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: convex-prod
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - id: order
-        run: |
-          git fetch -q --force origin 'refs/tags/convex-prod:refs/tags/convex-prod' || true
-          if git rev-parse -q --verify refs/tags/convex-prod >/dev/null &&
-            git merge-base --is-ancestor ${{ github.sha }} refs/tags/convex-prod; then
-            echo "Prod already runs this commit or a later one."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.order.outputs.skip != 'true'
-        uses: pnpm/action-setup@v6
-      - if: steps.order.outputs.skip != 'true'
-        uses: actions/setup-node@v6
-        with:
-          node-version: "24"
-          cache: pnpm
-      - if: steps.order.outputs.skip != 'true'
-        run: pnpm install --frozen-lockfile --filter @eva/backend...
-      - name: Deploy prod Convex
-        if: steps.order.outputs.skip != 'true'
-        working-directory: packages/backend
-        env:
-          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-        run: pnpm exec convex deploy -y
-      - name: Mark the deployed commit
-        if: steps.order.outputs.skip != 'true'
-        run: |
-          git tag -f convex-prod ${{ github.sha }}
-          git push -f origin refs/tags/convex-prod
 
   # Wake the Grok automerge bot. This used to be a separate workflow
   # (grok-automerge-ready.yml) that started its own run on every pull_request

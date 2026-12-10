@@ -7,6 +7,7 @@ import {
   PROJECT_STAGE_LABELS,
   PROJECT_STAGES,
   projectListLeadingMark,
+  projectListStage,
   type ProjectListGrouping,
 } from "@eva/shared/projectView";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
@@ -23,6 +24,7 @@ import { AppGroupHeader } from "@/ui/AppGroupHeader";
 import type { App } from "@/ui/AppFilter";
 import { FoldFooter, FoldHeader } from "@/ui/FoldHeader";
 import { displayTitle } from "@/ui/format";
+import { LIST_ROW_CLASS } from "@/ui/listRow";
 import { LIST_WINDOW } from "@/ui/listWindow";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { RowStatus } from "@/ui/RowStatus";
@@ -70,7 +72,7 @@ export function ProjectsAppList({
       const repo = appById.get(project.repoId);
       return repo ? [{ project, repo }] : [];
     });
-  const stageOf = (row: Row): ProjectStage => statuses.get(row.project._id)?.stage ?? "todo";
+  const stageOf = (row: Row): ProjectStage => projectListStage(row.project, statuses.get(row.project._id));
   const rows = rowsOf(projects);
 
   const groups: Section[] =
@@ -173,7 +175,7 @@ function ProjectListItem({
       accessibilityLabel={[displayTitle(project.title), project.hasUnread ? "Unread" : undefined].filter(Boolean).join(", ")}
       onPress={() => router.push({ pathname: "/project/[projectId]", params: { projectId: project._id, repo: project.repoId } })}
       onLongPress={onLongPress}
-      className="min-h-11 flex-row items-center gap-2 px-4 active:opacity-70"
+      className={LIST_ROW_CLASS}
     >
       <View className="w-[18px] items-center">{leading}</View>
       <Text numberOfLines={1} className="font-instrument-sans min-w-0 flex-1 text-sm" style={{ color: theme.foreground }}>

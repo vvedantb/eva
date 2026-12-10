@@ -1,6 +1,14 @@
-export type ConnectorProviderId = "linear" | "figma";
+export type ConnectorProviderId =
+  | "linear"
+  | "figma"
+  | "paper"
+  | "sentry"
+  | "posthog"
+  | "vercel"
+  | "axiom"
+  | "supabase";
 
-type ConnectorSource = "oauth" | "env" | "none";
+type ConnectorSource = "oauth" | "team" | "env" | "none";
 
 export interface ConnectorStatus {
   provider: ConnectorProviderId;
@@ -24,6 +32,9 @@ export function statusDetail(status: ConnectorStatus): string {
       : "";
     return `Signed in as ${who}${workspace}`;
   }
+  if (status.source === "team") {
+    return `Using ${status.accountLabel ?? "a teammate"}'s shared connection`;
+  }
   if (status.source === "env") {
     const team = status.envTeamName ?? "team";
     const key = status.envKey ?? "API key";
@@ -32,9 +43,19 @@ export function statusDetail(status: ConnectorStatus): string {
   return "Not connected";
 }
 
-/** A connection's source badge: Connected, Env key or Not connected. */
+/** A connection's source badge: Connected, Team, Env key or Not connected. */
 export function connectorSourceLabel(source: ConnectorStatus["source"]): string {
   if (source === "oauth") return "Connected";
+  if (source === "team") return "Team";
   if (source === "env") return "Env key";
   return "Not connected";
+}
+
+/** The source badge's variant, the same on web and phone. */
+export function connectorBadgeVariant(
+  source: ConnectorStatus["source"],
+): "default" | "secondary" | "outline" {
+  if (source === "oauth") return "default";
+  if (source === "none") return "outline";
+  return "secondary";
 }

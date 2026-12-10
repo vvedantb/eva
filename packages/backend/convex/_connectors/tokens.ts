@@ -1,5 +1,9 @@
 import { v } from "convex/values";
+import type { GenericDatabaseReader } from "convex/server";
+import type { DataModel, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { listTeammateUserIds } from "../_userProviderAccounts/sharing";
+import type { ConnectorProvider } from "./providers";
 import {
   connectorActorValidator,
   connectorProviderValidator,
@@ -19,6 +23,37 @@ const storedTokenValidator = v.object({
   accountLabel: v.union(v.string(), v.null()),
   actor: connectorActorValidator,
   scopes: v.union(v.string(), v.null()),
+});
+
+/** A teammate's connection for `provider` that they shared with the team. */
+export async function findSharedConnection(
+  db: GenericDatabaseReader<DataModel>,
+  userId: Id<"users">,
+  provider: ConnectorProvider,
+): Promise<{ ownerId: Id<"users">; accountLabel: string | null } | null> {
+  for (const teammateId of await listTeammateUserIds(db, userId)) {
+    const row = await db
+      .query("connectedAccounts")
+      .withIndex("by_user_and_provider", (q) =>
+        q.eq("userId", teammateId).eq("provider", provider),
+      )
+      .first();
+    if (row?.shared === true) {
+      return { ownerId: teammateId, accountLabel: row.accountLabel ?? null };
+    }
+  }
+  return null;
+}
+
+export const getSharedConnectionOwner = internalQuery({
+  args: {
+    userId: v.id("users"),
+    provider: connectorProviderValidator,
+  },
+  returns: v.union(v.id("users"), v.null()),
+  handler: async (ctx, args) =>
+    (await findSharedConnection(ctx.db, args.userId, args.provider))
+      ?.ownerId ?? null,
 });
 
 export const getStoredToken = internalQuery({

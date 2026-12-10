@@ -17,8 +17,7 @@ import {
   deriveAgentSpawnSummary,
 } from "@/lib/components/chat/_components/AgentSpawnCtaRow";
 import { isSystemSentMessage, messageAttachments } from "@eva/shared";
-import { formatClockTime } from "@eva/shared/dayLabel";
-import { formatDuration } from "@eva/shared/duration";
+import { formatMessageMeta } from "@eva/shared/dayLabel";
 import { useMutation } from "convex/react";
 import {
   api,
@@ -28,6 +27,7 @@ import {
   type Id,
 } from "@eva/backend";
 import { AgentMedia } from "@/lib/components/AgentMedia";
+import { EvaSenderRow } from "@/lib/components/chat/EvaSenderRow";
 import { ReviewCommentMessage } from "@/lib/components/chat/ReviewCommentMessage";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
@@ -45,7 +45,7 @@ import {
 } from "@/lib/components/StreamingActivityDisplay";
 import { SystemAlertMessage } from "@/lib/components/SystemAlertMessage";
 import { UserMessageAttachments } from "@/lib/components/chat/imageAttachments";
-import { EvaIcon } from "@/lib/components/EvaIcon";
+import { IconEva } from "@vvedantb/ui/brand";
 import {
   IconGitFork,
   IconMessages,
@@ -72,12 +72,13 @@ import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import {
+  ForwardedTaskMedia,
   SystemLineGroupLine,
   SystemSentLine,
 } from "@/lib/components/chat/SystemLineGroupLine";
 import type { SystemLineGroup } from "@eva/shared/coordinatorExchange";
 
-const EVA_ICON = <EvaIcon />;
+const EVA_ICON = <IconEva title="Eva" size={20} />;
 
 function sideBubbleRadius(joinsNext: boolean): string {
   const r = "clamp(0.75rem, var(--radius), 1rem)";
@@ -95,10 +96,10 @@ function MessageMetaLine({
   reasoningLevel?: string;
   credentialSourceLabel?: string;
 }) {
-  const time =
-    message.role === "assistant" && message.finishedAt
-      ? `${formatClockTime(message.finishedAt)} · ${formatDuration(message.timestamp, message.finishedAt)}`
-      : formatClockTime(message.timestamp);
+  const time = formatMessageMeta(
+    message.timestamp,
+    message.role === "assistant" ? message.finishedAt : undefined,
+  );
   const option = model ? findAIModelOption(model) : undefined;
   const modelParts = option
     ? [
@@ -127,6 +128,7 @@ interface ChatMessageProps {
   senderFirstName?: string;
   bubbleChat?: BubbleChat;
   joinsNext?: boolean;
+  joinsPrevious?: boolean;
   isHandoffBoundary?: boolean;
   turnModel?: string;
   turnReasoningLevel?: string;
@@ -168,6 +170,7 @@ export const ChatMessage = memo(function ChatMessage({
   senderFirstName,
   bubbleChat,
   joinsNext = false,
+  joinsPrevious = false,
   isHandoffBoundary = false,
   turnModel,
   turnReasoningLevel,
@@ -304,6 +307,7 @@ export const ChatMessage = memo(function ChatMessage({
                   turnState={turnState}
                   showScopeCheck={showScopeCheck}
                   bubble={bubbleChat}
+                  joinsPrevious={joinsPrevious}
                   turnModel={turnModel}
                   streamingActivity={streamingActivity}
                   streamingContent={streamingContent}
@@ -405,6 +409,7 @@ function SystemSentTurn({
       ) : (
         <SystemSentLine message={message} />
       )}
+      <ForwardedTaskMedia messages={systemLines?.messages ?? [message]} />
       {belowContent}
       {artifacts}
     </div>
@@ -520,6 +525,7 @@ interface AssistantTurnProps {
   turnState: ReturnType<typeof getAssistantTurnState>;
   showScopeCheck: boolean;
   bubble: BubbleChat | undefined;
+  joinsPrevious: boolean;
   turnModel?: string;
   streamingActivity?: string;
   streamingContent?: string;
@@ -539,6 +545,7 @@ function AssistantTurn({
   turnState,
   showScopeCheck,
   bubble,
+  joinsPrevious,
   turnModel,
   streamingActivity,
   streamingContent,
@@ -567,6 +574,7 @@ function AssistantTurn({
     <>
       <AssistantTurnContent
         bubble={bubble}
+        joinsPrevious={joinsPrevious}
         message={message}
         turnState={turnState}
         streamingActivity={streamingActivity}
@@ -614,6 +622,7 @@ function AssistantTurnContent({
   turnErrorTitle,
   panelTabs,
   bubble,
+  joinsPrevious,
 }: Omit<
   AssistantTurnProps,
   "showScopeCheck" | "turnModel" | "artifacts"
@@ -712,6 +721,9 @@ function AssistantTurnContent({
 
   return bubble ? (
     <div className="w-full min-w-0">
+      {bubble === "coordinator" && !joinsPrevious ? (
+        <EvaSenderRow />
+      ) : null}
       <div
         className={cn(
           "min-w-0",

@@ -1,6 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { mentionTokensToEditableText } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { useCommentEmoji } from "@eva/shared/commentEmoji";
 import {
   buildRepliesByParentId,
   buildTaskTimeline,
@@ -107,6 +108,7 @@ export function TaskActivity({
   const theme = EVA_THEME[useScheme()];
   const [held, setHeld] = useState<{ comment: TaskComment; anchor: HeldRect } | null>(null);
   const menuFor = held?.comment ?? null;
+  const commentEmoji = useCommentEmoji(menuFor ? mentionTokensToEditableText(menuFor.content) : "");
   const [deleting, setDeleting] = useState<TaskComment | null>(null);
   const [pickingFor, setPickingFor] = useState<TaskComment | null>(null);
   const pickingReactions = pickingFor
@@ -132,7 +134,10 @@ export function TaskActivity({
           onMenu={
             isCommentDeleted(comment)
               ? undefined
-              : (anchor) => setHeld({ comment, anchor })
+              : (anchor) => {
+                  commentEmoji.request(mentionTokensToEditableText(comment.content));
+                  setHeld({ comment, anchor });
+                }
           }
         />
         {reaction.groups.length > 0 ? (
@@ -172,6 +177,7 @@ export function TaskActivity({
             </View>
           }
           groups={menuReactions.groups}
+          quickReactions={commentEmoji.emoji}
           onToggleReaction={menuReactions.toggle}
           onMoreReactions={() => setPickingFor(menuFor)}
           onReply={readOnly ? undefined : () => onReply(menuFor)}

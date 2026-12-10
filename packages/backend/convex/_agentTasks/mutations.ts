@@ -1,3 +1,4 @@
+import { reopenProject } from "../_projects/completion";
 import { ConvexError, v, type ObjectType } from "convex/values";
 import { reconcileTaskCloseTimes } from "./closeTimes";
 import type { Id } from "../_generated/dataModel";
@@ -33,6 +34,7 @@ import { resolveNewTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { FALLBACK_GIT_BASE_BRANCH, MAX_CHAT_ATTACHMENTS } from "@eva/shared";
 import { logTaskActivity } from "../taskActivity";
 import { createTaskRunSummary, moveTaskRunSummary } from "./runSummary";
+import { deleteTaskRuns } from "./taskRuns";
 import { seedNewTaskChat } from "./taskChatSeed";
 import { cancelTaskRunSchedule } from "./runState";
 import {
@@ -105,6 +107,7 @@ export const update = authMutation({
     }
     if (taskMoveDetachesSession(task, args)) {
       await detachOwnedSession(ctx, task._id);
+      await deleteTaskRuns(ctx, task._id);
     }
     await ctx.db.patch(args.id, updates);
     await mirrorOwnerIntoSession(ctx, {
@@ -431,6 +434,7 @@ export async function createTodoTask(
       args.projectId !== undefined && options.start ? now : undefined,
     numId,
   });
+  if (args.projectId !== undefined) await reopenProject(ctx, args.projectId);
   await createTaskRunSummary(ctx, taskId, args.repoId);
   await seedNewTaskChat(ctx, taskId, repo, args);
   await ensureSubscribed(ctx, taskId, ctx.userId);
@@ -637,6 +641,7 @@ export const assignToProject = authMutation({
         updatedAt: Date.now(),
       });
     }
+    if (moved.length > 0) await reopenProject(ctx, args.projectId);
     await handTasksToCoordinator(ctx, args.projectId, moved);
     return null;
   },

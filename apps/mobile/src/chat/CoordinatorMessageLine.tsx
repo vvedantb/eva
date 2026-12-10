@@ -5,7 +5,7 @@ import {
   type CoordinatorLink,
 } from "@eva/shared/coordinatorExchange";
 import { useQuery } from "convex/react";
-import { EvaMark } from "@/ui/EvaMark";
+import { IconEva } from "@vvedantb/native-ui/brand";
 import { CoordinatorExchangeMessages } from "@/chat/CoordinatorExchangeMessages";
 import { SystemMessageLabel, SystemMessageLine } from "@/chat/SystemMessageLine";
 
@@ -24,7 +24,7 @@ export function CoordinatorMessageLine({ link }: { link: CoordinatorLink }) {
   return (
     <SystemMessageLine title={`Message from ${sender}`} body={<CoordinatorExchangeMessages taskId={link.taskId} />}>
       <SystemMessageLabel>Message from</SystemMessageLabel>
-      {coordinatorLineShowsEva(link.direction) ? <EvaMark size={14} /> : null}
+      {coordinatorLineShowsEva(link.direction) ? <IconEva title="Eva" size={14} /> : null}
       <SystemMessageLabel strong>{sender}</SystemMessageLabel>
     </SystemMessageLine>
   );

@@ -50,7 +50,7 @@ import { beginSdkAttempt, finishSdkAttempt } from "./attemptResult.js";
 import { isZeroWorkTaskNotificationResult } from "./claudeResult.js";
 
 const SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
-const SDK_VERSION = "0.3.282";
+export const SDK_VERSION = "0.3.282";
 
 export type JsonLike =
   | string
@@ -330,6 +330,8 @@ export function buildSdkOptions(sessionMode: SessionMode): SdkOptions {
 const EVA_SDK_SYSTEM_APPEND =
   "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
 
+const UNSUPPORTED_TOOLS = ["EnterPlanMode", "ExitPlanMode"];
+
 function buildSdkOptionsFromParts(
   sessionMode: SessionMode,
   extraArgs: Record<string, string>,
@@ -403,6 +405,7 @@ function buildSdkOptionsFromParts(
     includePartialMessages: true,
     forwardSubagentText: true,
     ...allowedToolsOption,
+    disallowedTools: UNSUPPORTED_TOOLS,
     env,
     ...(sessionMode.mode === "session" && sessionMode.sessionId
       ? { sessionId: sessionMode.sessionId }

@@ -5,6 +5,7 @@ import { internalAction } from "../_generated/server";
 import { createClerkClient } from "@clerk/backend";
 import { jwtVerify } from "jose";
 import { z } from "zod";
+import { agentTranscriptTail } from "@eva/shared";
 import { internal } from "../_generated/api";
 import {
   errorMessage,
@@ -17,10 +18,7 @@ import {
 } from "@vvedantb/server";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import {
-  ASK_TEAMMATE_TOOL_NAMES,
-  buildTools,
-} from "./tools";
+import { buildVisibleTools } from "./tools";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import {
   supabaseProjects,
@@ -52,7 +50,7 @@ import {
 } from "../_env/publicConvexUrls";
 import { getEvaBaseUrl } from "../_env/webAppUrl";
 import { signSandboxUserJwt } from "../sandboxJwt";
-import { evaMcpServerInfo } from "./serverInfo";
+import { evaMcpInstructions, evaMcpServerInfo } from "./serverInfo";
 import { sleep } from "../_shared/async";
 
 const internalTokenClaims = z.object({
@@ -711,6 +709,7 @@ const transcriptMessageSchema = z.object({
   role: z.string(),
   content: z.string(),
   timestamp: z.number().optional(),
+  isSystemAlert: z.boolean().optional(),
 });
 
 const createdSessionSchema = z.object({
@@ -898,8 +897,7 @@ export const orchestratorGetAgentState = internalAction({
     const streaming = streamingStateSchema.parse(rawStreaming);
     const queuedMessageCount = queued.length;
     const messages = z.array(transcriptMessageSchema).parse(rawMessages);
-    const tail = transcriptTail > 0 ? messages.slice(-transcriptTail) : [];
-    const transcript = tail.map((message) => ({
+    const transcript = agentTranscriptTail(messages, transcriptTail).map((message) => ({
       role: message.role,
       content: message.content.slice(0, TRANSCRIPT_CHAR_LIMIT),
       timestamp: message.timestamp ?? message._creationTime,
@@ -1455,7 +1453,6 @@ export const handleMcpRequest = internalAction({
       body,
       Transport: WebStandardStreamableHTTPServerTransport,
       createServer: async () => {
-        const server = new McpServer(evaMcpServerInfo(process.env.WEB_APP_URL));
         const owner =
           entityId !== undefined || chatId !== undefined
             ? await ctx.runQuery(
@@ -1475,10 +1472,7 @@ export const handleMcpRequest = internalAction({
           clerkId: clerkUserId,
         });
         const flags = resolveExperimentalFlags(user);
-        const tools = buildTools(credentials, ctx).filter(
-          (tool) =>
-            flags.askTeammates || !ASK_TEAMMATE_TOOL_NAMES.has(tool.name),
-        );
+        const tools = buildVisibleTools(credentials, ctx, flags.askTeammates);
         let supabase: EvaTool[] = [];
         try {
           supabase = await supabaseTools(credentials, ctx);
@@ -1489,6 +1483,14 @@ export const handleMcpRequest = internalAction({
           );
         }
         const allTools = [...tools, ...supabase];
+        const server = new McpServer(
+          evaMcpServerInfo(process.env.WEB_APP_URL),
+          {
+            instructions: evaMcpInstructions({
+              hasSupabase: supabase.length > 0,
+            }),
+          },
+        );
         mountFlat(server, [...allTools, ...codeModeTools(allTools)]);
         return server;
       },

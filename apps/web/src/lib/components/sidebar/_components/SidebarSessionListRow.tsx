@@ -1,10 +1,9 @@
-import { useMutation } from "convex/react";
-import { api } from "@eva/backend";
+import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { SidebarSessionRow } from "@/lib/components/sidebar/SidebarSessionRow";
 import { sessionRowMatchesPath } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import type { SessionListMode } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 type SessionListItem = FunctionReturnType<typeof api.sessions.list>[number];
@@ -17,7 +16,7 @@ interface SidebarSessionListRowProps {
   onNavigate?: () => void;
   onForkNavigate: (pathSegment: string) => void;
   onRenameRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
-  onArchiveRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
+  onMarkDoneRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
   showApp?: boolean;
 }
 
@@ -33,10 +32,10 @@ export function SidebarSessionListRow({
   onNavigate,
   onForkNavigate,
   onRenameRequest,
-  onArchiveRequest,
+  onMarkDoneRequest,
   showApp = false,
 }: SidebarSessionListRowProps) {
-  const unarchiveSession = useMutation(api.sessions.unarchive);
+  const { reopen } = useMarkSessionDone();
   const isSessionOpen = sessionRowMatchesPath(repo, session, pathname);
 
   if (listMode === "archived") {
@@ -47,14 +46,7 @@ export function SidebarSessionListRow({
         repo={repo}
         onNavigate={onNavigate}
         onForkNavigate={onForkNavigate}
-        onUnarchive={async (s) => {
-          try {
-            await unarchiveSession({ id: s._id });
-            mutationSuccess("Session restored", "session-unarchive");
-          } catch {
-            mutationError("Couldn't restore session", "session-unarchive");
-          }
-        }}
+        onReopen={(s) => reopen(s._id)}
         app={showApp ? repo : undefined}
       />
     );
@@ -68,7 +60,7 @@ export function SidebarSessionListRow({
       onNavigate={onNavigate}
       onRename={async () => {}}
       onRenameRequest={(s) => onRenameRequest(s, repo)}
-      onArchiveRequest={(s) => onArchiveRequest(s, repo)}
+      onMarkDoneRequest={(s) => onMarkDoneRequest(s, repo)}
       onForkNavigate={onForkNavigate}
       app={showApp ? repo : undefined}
     />

@@ -200,7 +200,7 @@ function CommitRow({ commit, scheme }: { commit: PrOverview["commits"][number]; 
           )
         }
       >
-        <Text numberOfLines={1} className="font-instrument-sans-semibold" style={[TEXT_SM, { color: theme.foreground, fontWeight: "600" }]}>
+        <Text numberOfLines={1} className="font-instrument-sans-medium" style={[TEXT_SM, { color: theme.foreground, fontWeight: "500" }]}>
           {headline}
         </Text>
         <View className="mt-1 flex-row flex-wrap items-center gap-x-2">
@@ -253,7 +253,7 @@ function Conversation({
           </Marker>
         )}
         <View className="min-w-0 flex-1 py-2" style={{ opacity: open ? 1 : 0.6 }}>
-          <Text className="font-instrument-sans-semibold" style={[TEXT_SM, { color: open ? theme.foreground : theme.mutedForeground, fontWeight: "600" }]}>
+          <Text className="font-instrument-sans-medium" style={[TEXT_SM, { color: open ? theme.foreground : theme.mutedForeground, fontWeight: "500" }]}>
             {`${events.length} ${events.length === 1 ? "comment" : "comments"}`}
           </Text>
           <View className="flex-row gap-1">
@@ -311,7 +311,7 @@ function VerdictRow({ review, stale, scheme }: { review: PrOverview["reviewEvent
           }
         >
           <View className="flex-row flex-wrap items-center gap-x-1.5">
-            <Text className="font-instrument-sans-semibold" style={[TEXT_SM, { color: theme.foreground, fontWeight: "600" }]}>
+            <Text className="font-instrument-sans-medium" style={[TEXT_SM, { color: theme.foreground, fontWeight: "500" }]}>
               {review.authorLogin}
             </Text>
             <Text style={[TEXT_SM, { color: theme.mutedForeground }]}>{verdictAction(review.state)}</Text>
@@ -355,7 +355,7 @@ function LifecycleRow({
   return (
     <Row marker={<IconMarker icon={LIFECYCLE[kind].icon} color={color} scheme={scheme} />}>
       <View className="flex-row flex-wrap items-center gap-1.5">
-        <Text className="font-instrument-sans-semibold" style={[TEXT_SM, { color: theme.foreground, fontWeight: "600" }]}>
+        <Text className="font-instrument-sans-medium" style={[TEXT_SM, { color: theme.foreground, fontWeight: "500" }]}>
           {actor ?? "Someone"}
         </Text>
         <Text style={[TEXT_SM, { color: theme.mutedForeground }]}>{LIFECYCLE[kind].label}</Text>

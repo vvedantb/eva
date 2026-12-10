@@ -158,6 +158,7 @@ describe("coordinator chat routing", () => {
       });
 
       await f.author.mutation(api.chats.send, {
+        timeZone: "UTC",
         target: f.chatId,
         message: `${mentionToken("Tom Mate", f.teammateId)} and the colours`,
       });

@@ -48,7 +48,7 @@ function FlatPanelHeaderContent({
     <>
       <span
         className={cn(
-          "min-w-0 flex-1 truncate text-base font-semibold tracking-[-0.02em] text-sidebar-primary",
+          "min-w-0 flex-1 truncate text-base font-medium text-sidebar-primary",
           flags.showGlobalSessionsPanel ? "pl-0.5" : "pl-2",
         )}
       >

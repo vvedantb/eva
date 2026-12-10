@@ -11,7 +11,7 @@ export {
   countSandboxProjects,
 } from "./_projects/queries";
 
-export { create, update, archive, unarchive } from "./_projects/mutations";
+export { create, update, archive, unarchive, setCompleted } from "./_projects/mutations";
 
 export { createFromTasks } from "./_projects/development";
 
@@ -22,6 +22,17 @@ export { getInternal } from "./_projects/internal";
 export { getSummaryDoc } from "./_projects/summary";
 
 export { listTaskReports } from "./_projects/reports";
+
+export {
+  listScheduledTasks,
+  cancelScheduledTask,
+} from "./_projects/scheduledTasks";
+
+export {
+  listRoutines,
+  setRoutineEnabled,
+  deleteRoutine,
+} from "./_projects/routines";
 
 export {
   coordinatorExchange,

@@ -278,8 +278,8 @@ export async function assertMessageParentAccess(
  * The hook every child task status change, run end and child PR merge calls:
  * it schedules the project's next ready tasks (`scheduleReadyTasks`).
  * Scheduled, as this module stays a leaf; idempotent, so a call with nothing
- * new starts nothing. A project's status is derived from its tasks
- * (`projectStatus`), never stored.
+ * new starts nothing. A project's stage comes from its tasks and its Done
+ * mark (`projectStage`).
  */
 export async function onProjectTasksChanged(
   ctx: MutationCtx,

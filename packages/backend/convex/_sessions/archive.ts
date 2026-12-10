@@ -1,27 +1,14 @@
+import { reopenProject } from "../_projects/completion";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/vercelSnapshotOptions";
-import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import { syncSessionTaskArchive } from "./sessionTask";
 
 type ArchiveFields = Pick<Doc<"sessions">, "archive">;
 
 export function isSessionArchived(session: ArchiveFields): boolean {
   return session.archive !== undefined;
-}
-
-/**
- * The session's owner turned off automatic archiving: a merged PR or a
- * finished task then leaves the session and its sandbox alone. A manual
- * archive still applies.
- */
-export async function ownerDisabledAutoArchive(
-  db: DatabaseReader,
-  session: Pick<Doc<"sessions">, "createdBy" | "userId">,
-): Promise<boolean> {
-  const owner = await db.get(session.createdBy ?? session.userId);
-  return resolveExperimentalFlags(owner).disableAutoArchive;
 }
 
 /** Earliest time the archived session's sandbox may be deleted. */
@@ -74,6 +61,36 @@ export async function unarchiveSession(
   });
   const session = await ctx.db.get(sessionId);
   if (session) await syncSessionTaskArchive(ctx, session, undefined);
+}
+
+/**
+ * A message to a done session reopens it: it is live again and moves to the
+ * top of the list. A standalone session's task record goes back to In
+ * progress or Code review; a Done project's coordinator session reopens its
+ * project (`reopenProject`). Other sessions are returned as they are.
+ */
+export async function reopenDoneSession(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+): Promise<Doc<"sessions">> {
+  if (!isSessionArchived(session) || !(await reopensOnMessage(ctx.db, session))) {
+    return session;
+  }
+  if (session.owner.kind === "project") {
+    await reopenProject(ctx, session.owner.projectId);
+  }
+  await unarchiveSession(ctx, session._id, { touch: true });
+  return { ...session, archive: undefined };
+}
+
+async function reopensOnMessage(
+  db: DatabaseReader,
+  session: Pick<Doc<"sessions">, "owner">,
+): Promise<boolean> {
+  if (session.owner.kind === "standalone") return true;
+  if (session.owner.kind !== "project") return false;
+  const project = await db.get(session.owner.projectId);
+  return project?.archivedAt === undefined && project?.completedAt !== undefined;
 }
 
 /**

@@ -69,21 +69,29 @@ describe("project status", () => {
     expect(projectTaskStage({ status: "draft" })).toBe("todo");
   });
 
-  test("a project is todo until a task starts, done once every task is launched or cancelled, else in progress", () => {
-    expect(projectStatus([]).stage).toBe("todo");
+  test("a project is done only once a person marks it; else todo until a task starts, then in progress", () => {
+    expect(projectStatus([], undefined).stage).toBe("todo");
     expect(
-      projectStatus([task("a", 1), task("b", 2, { status: "draft" })]).stage,
+      projectStatus([task("a", 1), task("b", 2, { status: "draft" })], undefined)
+        .stage,
     ).toBe("todo");
-    expect(
-      projectStatus([
-        task("a", 1, { status: "done", prState: "merged" }),
-        task("b", 2, { status: "cancelled" }),
-      ]).stage,
-    ).toBe("done");
-    const reopened = projectStatus([
+    const finished = [
       task("a", 1, { status: "done", prState: "merged" }),
-      task("c", 3, { approved: false }),
-    ]);
+      task("b", 2, { status: "cancelled" }),
+    ];
+    expect(projectStatus(finished, undefined).stage).toBe("in_progress");
+    expect(projectStatus(finished, 1).stage).toBe("done");
+    expect(projectStatus([], 1).stage).toBe("done");
+    expect(
+      projectStatus([task("a", 1, { status: "in_progress" })], 1).stage,
+    ).toBe("done");
+    const reopened = projectStatus(
+      [
+        task("a", 1, { status: "done", prState: "merged" }),
+        task("c", 3, { approved: false }),
+      ],
+      undefined,
+    );
     expect(reopened.stage).toBe("in_progress");
     expect(reopened.needsYou).toEqual([]);
     expect(reopened.counts).toEqual({
@@ -93,13 +101,15 @@ describe("project status", () => {
       archived: 1,
     });
     expect(
-      projectStatus([task("a", 1, { status: "in_progress" }), task("b", 2)])
-        .stage,
+      projectStatus(
+        [task("a", 1, { status: "in_progress" }), task("b", 2)],
+        undefined,
+      ).stage,
     ).toBe("in_progress");
-    const reviewing = projectStatus([
-      task("a", 1, { status: "code_review" }),
-      task("b", 2),
-    ]);
+    const reviewing = projectStatus(
+      [task("a", 1, { status: "code_review" }), task("b", 2)],
+      undefined,
+    );
     expect(reviewing.stage).toBe("in_progress");
     expect(reviewing.counts).toEqual({
       working: 0,
@@ -149,7 +159,7 @@ describe("project status", () => {
     expect(projectTaskWaitsForCoordinator(waiting)).toBe(true);
     expect(projectTaskNeedsYou(waiting)).toBeUndefined();
     expect(projectTaskStage(waiting)).toBe("in_progress");
-    expect(projectStatus([waiting]).stage).toBe("in_progress");
+    expect(projectStatus([waiting], undefined).stage).toBe("in_progress");
 
     const passed = task("a", 1, { status: "in_progress", openAsk: "person" });
     expect(projectTaskWaitsForCoordinator(passed)).toBe(false);

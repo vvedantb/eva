@@ -12,12 +12,13 @@ import {
   SettingsSection,
   ErrorBoundary,
 } from "@vvedantb/ui";
-import { FigmaLogo, LinearLogo } from "@/lib/components/ui/providerLogos";
+import { CONNECTOR_LOGOS } from "./connectorLogos";
 import {
   catchMutationError,
   withMutationToast,
 } from "@/lib/utils/mutationToast";
 import {
+  connectorBadgeVariant,
   connectorSourceLabel,
   statusDetail,
   type ConnectorProviderId,
@@ -25,20 +26,6 @@ import {
 } from "@eva/shared/connectorStatus";
 import { useEnvConnectorStatuses } from "./useEnvConnectorStatuses";
 
-const LOGOS: Record<ConnectorProviderId, typeof LinearLogo> = {
-  linear: LinearLogo,
-  figma: FigmaLogo,
-};
-
-function sourceBadge(source: ConnectorStatus["source"]): {
-  label: string;
-  variant: "default" | "secondary" | "outline";
-} {
-  const label = connectorSourceLabel(source);
-  if (source === "oauth") return { label, variant: "default" };
-  if (source === "env") return { label, variant: "secondary" };
-  return { label, variant: "outline" };
-}
 
 interface ConnectionsClientProps {
   statusesOverride?: ReadonlyArray<ConnectorStatus>;
@@ -54,7 +41,7 @@ function ConnectionsView({
   const setShared = useMutation(api.connectedAccounts.setShared);
   const [busy, setBusy] = useState<ConnectorProviderId | null>(null);
 
-  const connect = async (provider: ConnectorProviderId) => {
+  const connect = async (provider: ConnectorProviderId, label: string) => {
     if (busy) return;
     setBusy(provider);
     try {
@@ -64,10 +51,9 @@ function ConnectionsView({
       });
       window.location.assign(url);
     } catch {
-      toast.error(
-        `Couldn't start ${provider === "linear" ? "Linear" : "Figma"} sign-in`,
-        { id: `connector-connect-${provider}` },
-      );
+      toast.error(`Couldn't start ${label} sign-in`, {
+        id: `connector-connect-${provider}`,
+      });
       setBusy(null);
     }
   };
@@ -94,8 +80,7 @@ function ConnectionsView({
         ) : (
           <div className="divide-y divide-border/50">
             {statuses.map((status) => {
-              const Logo = LOGOS[status.provider];
-              const badge = sourceBadge(status.source);
+              const Logo = CONNECTOR_LOGOS[status.provider];
               return (
                 <div
                   key={status.provider}
@@ -107,15 +92,16 @@ function ConnectionsView({
                       <p className="truncate text-sm font-medium">
                         {status.label}
                       </p>
-                      <Badge variant={badge.variant}>{badge.label}</Badge>
+                      <Badge variant={connectorBadgeVariant(status.source)}>
+                        {connectorSourceLabel(status.source)}
+                      </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {statusDetail(status)}
                     </p>
                     {!status.oauthConfigured && status.source !== "oauth" ? (
                       <p className="text-xs text-muted-foreground">
-                        Eva {status.label} app is not configured yet. Env key
-                        still works.
+                        Eva {status.label} app is not configured yet.
                       </p>
                     ) : null}
                   </div>
@@ -155,7 +141,7 @@ function ConnectionsView({
                       disabled={
                         !status.oauthConfigured || busy === status.provider
                       }
-                      onClick={() => void connect(status.provider)}
+                      onClick={() => void connect(status.provider, status.label)}
                     >
                       {busy === status.provider ? "Connecting…" : "Connect"}
                     </Button>

@@ -1,0 +1,7 @@
+# Sandbox `gh` keeps working past the one-hour token expiry
+
+- Root cause: the sandbox env file and the runner export a GitHub App installation token minted once (`GITHUB_TOKEN` / `GH_TOKEN`). GitHub expires it after an hour. `gh` reads `GH_TOKEN` first, so every `gh` call got HTTP 401. git was fine because `git-credential-eva` mints tokens on demand.
+- Fix: `ensureGitCredentialHelper` now also installs `/home/eva/.local/bin/gh`, which is ahead of `/usr/bin` on `PATH`. The shim asks `git-credential-eva` for a token on each call and then runs the real `gh`. It uses the `--repo` / `-R` flag, or else the checkout's `origin`, so a linked repo gets its own installation's token. If the helper fails, `gh` uses the env token as before.
+- Other tools that read `GITHUB_TOKEN` (npm, Octokit scripts) still get the token that the runner refreshes at turn start. A turn that runs longer than an hour can still outlive that token.
+- Commit statuses: the vvedantb installation can read `/commits/<sha>/status`. The evalucom installation gets HTTP 403, and GitHub asks for `statuses=read`. The GitHub App already requests that permission, so the evalucom installation owner must accept the updated permissions. Linked-repo tokens (`mintSiblingRepoToken`) only get `contents` and `metadata`, so they cannot read statuses or checks. We did not widen that scope: a mint that asks for a permission the installation has not granted fails, and that would break pushes.
+- Test: `tests/ghShim.test.ts`.

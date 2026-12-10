@@ -4,7 +4,7 @@ import { internalQuery } from "../_generated/server";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { taskBranchName } from "../_git/branchNames";
-import { branchMerged } from "./reopen";
+import { branchMerged } from "./settle";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   findLivePullRequestOnBranch,

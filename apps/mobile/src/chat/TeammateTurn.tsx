@@ -1,7 +1,9 @@
+import { BUBBLE_CHAT_NAME } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { MessageContent } from "@vvedantb/native-ui/ai";
 import type { ReactNode } from "react";
 import { Text, View, type ViewStyle } from "react-native";
+import { IconEva } from "@vvedantb/native-ui/brand";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
@@ -21,7 +23,7 @@ export function TeammateName({ name }: { name: string }) {
     <Text
       numberOfLines={1}
       className="font-instrument-sans-medium pl-9"
-      style={{ fontSize: 11, lineHeight: 16, letterSpacing: 0.11, fontWeight: "500", color: theme.mutedForeground }}
+      style={{ fontSize: 11, lineHeight: 16, fontWeight: "500", color: theme.mutedForeground }}
     >
       {name}
     </Text>
@@ -49,10 +51,27 @@ export function TeammateBubble({
   );
 }
 
+/** The Eva mark and "Eva" above a coordinator reply, as the web `EvaSenderRow`. */
+export function EvaSenderRow() {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <View className="flex-row items-center gap-2 px-1">
+      <IconEva title="Eva" size={16} />
+      <Text
+        numberOfLines={1}
+        className="font-instrument-sans-medium"
+        style={{ fontSize: 11, lineHeight: 16, fontWeight: "500", color: theme.mutedForeground }}
+      >
+        {BUBBLE_CHAT_NAME.coordinator}
+      </Text>
+    </View>
+  );
+}
+
 /**
  * Eva's reply in the project coordinator chat, as the web `assistantBubble`:
- * plain text at full width, with no bubble, avatar or name, so people's
- * bubbles and Eva's answers read apart.
+ * plain text at full width, with no bubble, so people's bubbles and Eva's
+ * answers read apart. Its `EvaSenderRow` sits above.
  */
 export function EvaReply({ children }: { children: ReactNode }) {
   return <View className="min-w-0 max-w-full px-1">{children}</View>;

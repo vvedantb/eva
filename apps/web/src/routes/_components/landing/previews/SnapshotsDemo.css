@@ -33,16 +33,15 @@
 .snap .snap-title {
   color: var(--ss-text-strong);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* The one big number: the boot time. */
 .snap .snap-timer {
   color: var(--ss-text-strong);
   font-size: 22px;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
   --ss-count-unit-gap: 1px;
   transition: color 0.3s ease;
 }

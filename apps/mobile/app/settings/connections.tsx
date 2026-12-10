@@ -1,5 +1,5 @@
 import { api } from "@eva/backend";
-import { connectorSourceLabel, statusDetail, type ConnectorProviderId } from "@eva/shared/connectorStatus";
+import { connectorBadgeVariant, connectorSourceLabel, statusDetail, type ConnectorProviderId } from "@eva/shared/connectorStatus";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { Button } from "@vvedantb/native-ui/button";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
@@ -14,7 +14,7 @@ import { SettingsSwitch } from "@/settings/SettingsSwitch";
 import { useScheme } from "@/ui/theme";
 
 /**
- * Settings → Connections, as the web page: Linear and Figma, each with its
+ * Settings → Connections, as the web page: every connector, each with its
  * source badge and line, Connect (the provider's sign-in in the browser; the
  * row updates once it finishes) or Disconnect and "Share with team" once
  * connected, and the web's note on env keys.
@@ -59,7 +59,7 @@ export default function ConnectionsSettingsScreen() {
                       <Text className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
                         {status.label}
                       </Text>
-                      <Badge variant={status.source === "oauth" ? "default" : status.source === "env" ? "secondary" : "outline"}>
+                      <Badge variant={connectorBadgeVariant(status.source)}>
                         {connectorSourceLabel(status.source)}
                       </Badge>
                     </View>
@@ -68,7 +68,7 @@ export default function ConnectionsSettingsScreen() {
                     </Text>
                     {!status.oauthConfigured && status.source !== "oauth" ? (
                       <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-                        {`Eva ${status.label} app is not configured yet. Env key still works.`}
+                        {`Eva ${status.label} app is not configured yet.`}
                       </Text>
                     ) : null}
                   </View>

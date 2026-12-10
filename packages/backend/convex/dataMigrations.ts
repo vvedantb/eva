@@ -12,9 +12,13 @@ import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
 import { backfilledCloseTimes, reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
 import { isLivePrState } from "@eva/shared";
 import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
-import { branchMerged } from "./_agentTasks/reopen";
-import { settleTaskPrs, taskRunPending } from "./_agentTasks/settle";
+import {
+  branchMerged,
+  settleTaskPrs,
+  taskRunPending,
+} from "./_agentTasks/settle";
 import { findOwnedSession } from "./_sessions/owner";
+import { recordTaskRun } from "./_agentTasks/taskRuns";
 import {
   listOwnerPullRequests,
   schedulePullRequestAction,
@@ -252,6 +256,23 @@ export const closeSpentBranchPrs = dataMigrations.define({
 });
 
 /**
+ * Settles tasks whose PR merged while a turn was open, and whose turn then
+ * closed without a settle (a synthetic continuation, Stop or a stall). They
+ * sat in Review or In Progress; they move to Done. Skips a task with a turn
+ * open or queued. Safe to re-run.
+ *
+ *   npx convex run dataMigrations:settleMergedTasks '{dryRun: true}' --prod
+ *   npx convex run dataMigrations:settleMergedTasks --prod
+ */
+export const settleMergedTasks = dataMigrations.define({
+  table: "pullRequests",
+  migrateOne: async (ctx, pr) => {
+    if (pr.owner.kind !== "task" || pr.state !== "merged") return;
+    await settleTaskPrs(ctx, pr.owner.taskId);
+  },
+});
+
+/**
  * B7: a session's task record that the session's archive hid comes back as a
  * Done or Cancelled card. For a task, `archivedAt` now means deleted; for a
  * session, archived means finished. A record whose session is live or deleted
@@ -291,5 +312,51 @@ export const splitSimpleViewFlag = dataMigrations.define({
         ? { ...rest, ...simpleViewFlagsPatch(true) }
         : rest,
     };
+  },
+});
+
+/**
+ * Clears the retired `disableAutoArchive` flag: sessions no longer archive on
+ * their own, so the flag does nothing. A user without the key is skipped.
+ *
+ *   npx convex run dataMigrations:run '{fn: "dataMigrations:dropDisableAutoArchive"}' --prod
+ */
+export const dropDisableAutoArchive = dataMigrations.define({
+  table: "users",
+  migrateOne: async (_ctx, user) => {
+    const flags = user.experimentalFlags;
+    if (flags?.disableAutoArchive === undefined) return;
+    const { disableAutoArchive: _removed, ...rest } = flags;
+    return { experimentalFlags: rest };
+  },
+});
+
+/**
+ * Writes a `taskRuns` row for every closed task-mode turn of a task's live
+ * session, as `closeTurn` now does for each new one. Turns carry prompts, so
+ * the batch is small. A turn that already has its row is skipped, so a
+ * second run changes nothing.
+ *
+ *   npx convex run dataMigrations:run '{fn: "dataMigrations:backfillTaskRuns"}' --prod
+ */
+export const backfillTaskRuns = dataMigrations.define({
+  table: "turns",
+  batchSize: 20,
+  migrateOne: async (ctx, turn) => {
+    if (turn.open || turn.taskRun === undefined) return;
+    if (turn.sessionId === undefined) return;
+    const session = await ctx.db.get(turn.sessionId);
+    if (session?.owner.kind !== "task" || session.deletedAt !== undefined) {
+      return;
+    }
+    const task = await ctx.db.get(session.owner.taskId);
+    if (!task) return;
+    await recordTaskRun(
+      ctx,
+      task,
+      turn,
+      turn.finishedAt ?? turn.turnStartedAt,
+      turn.state === "done",
+    );
   },
 });

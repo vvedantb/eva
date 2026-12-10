@@ -1,5 +1,6 @@
 import { api } from "@eva/backend";
 import { sendsInstantly, type ChatOwnerKind } from "@eva/shared/instantSend";
+import { browserTimeZone } from "@eva/shared/timeZone";
 import type { ModelAccount } from "@vvedantb/ui";
 import { useMutation } from "convex/react";
 import {
@@ -20,7 +21,8 @@ import { openChatTurnOptimistically } from "@/lib/components/chat/useChatTurnOpe
  * chat that sends instantly (`@eva/shared/instantSend`), a send that would
  * queue paints the user bubble too. `accounts` labels the optimistic user
  * bubble's credential. A quick task's chat passes a resolver until its
- * session exists (`useTaskSession`).
+ * session exists (`useTaskSession`). Every send carries the browser's time
+ * zone, which a project keeps for its coordinator.
  */
 export function useSessionTurnPorts(
   chat: SessionChatSource,
@@ -56,7 +58,11 @@ export function useSessionTurnPorts(
                   ),
                 )
               : send;
-        return sendToChat({ target: chatId, ...args });
+        return sendToChat({
+          target: chatId,
+          ...args,
+          timeZone: browserTimeZone(),
+        });
       }),
     postError: (content) =>
       withSessionChat(chat, (chatId) =>

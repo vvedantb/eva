@@ -1,3 +1,4 @@
+import { reopenProject } from "../_projects/completion";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
@@ -177,6 +178,7 @@ export async function moveSessionIntoProject(
     }));
   if (recordId !== undefined) await ctx.db.patch(recordId, { ...fields, origin: undefined });
   else await createTaskRunSummary(ctx, taskId, session.repoId);
+  await reopenProject(ctx, project._id);
   await ensureSubscribed(ctx, taskId, creator);
   await ctx.db.patch(session._id, {
     owner: { kind: "task", taskId },

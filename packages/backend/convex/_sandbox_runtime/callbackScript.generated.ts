@@ -1,12 +1,12 @@
 "use node";
 
-export const CALLBACK_SCRIPT = `// callback-src/index.ts
+export const CALLBACK_SCRIPT = `// packages/backend/callback-src/index.ts
 import { mkdirSync as mkdirSync10, unlinkSync as unlinkSync3 } from "fs";
 
-// callback-src/config.ts
+// packages/backend/callback-src/config.ts
 import { existsSync } from "fs";
 
-// ../shared/src/agentTurnLimits.ts
+// packages/shared/src/agentTurnLimits.ts
 var TURN_MAX_RUNTIME_MS = 3 * 60 * 60 * 1e3;
 var TURN_BACKSTOP_MS = TURN_MAX_RUNTIME_MS + 30 * 60 * 1e3;
 var TURN_MAX_RUNTIME_HOURS = TURN_MAX_RUNTIME_MS / 36e5;
@@ -16,7 +16,7 @@ var ATTEMPT_MAX_RUNTIME_ERROR_FRAGMENT = "terminated after max runtime of";
 var TURN_CONTINUE_DISPLAY = \`Continue: the last turn hit the \${TURN_MAX_RUNTIME_HOURS}-hour limit.\`;
 var TURN_CONTINUE_PROMPT = \`Your last turn reached the \${TURN_MAX_RUNTIME_HOURS}-hour runtime limit and was stopped. Eva committed your work at that point. Check git status and git log, then continue the task from where you stopped. Do not repeat finished steps. If a step is very long (a benchmark or load test), run it in the background and check on it, so one turn does not hit the limit again.\`;
 
-// callback-src/jsonGuards.ts
+// packages/backend/callback-src/jsonGuards.ts
 function isJsonObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -24,7 +24,7 @@ function trimmedString(value) {
   return typeof value === "string" ? value.trim() || void 0 : void 0;
 }
 
-// callback-src/linkedRepos.ts
+// packages/backend/callback-src/linkedRepos.ts
 function isLinkedRepo(value) {
   if (!isJsonObject(value)) {
     return false;
@@ -64,7 +64,7 @@ function resolveAgentCwd(workDir, workspaceRoot, useRoot) {
   return useRoot && workspaceRoot ? workspaceRoot : workDir;
 }
 
-// ../shared/src/modelPricing.ts
+// packages/shared/src/modelPricing.ts
 var ANTHROPIC_PRICING_URL = "https://platform.claude.com/docs/en/about-claude/pricing";
 var ANTHROPIC_PRICING_AS_OF = "2026-11-09";
 function anthropicRow(inputPerMillion, cacheReadPerMillion, cacheWritePerMillion, outputPerMillion) {
@@ -114,7 +114,7 @@ var CLAUDE_KEYS_BY_LENGTH = Object.keys(CLAUDE_PRICING_PER_MILLION).sort(
   (a, b) => b.length - a.length
 );
 
-// callback-src/config.ts
+// packages/backend/callback-src/config.ts
 var CONVEX_URL = process.env.CONVEX_URL;
 var CONVEX_SITE_URL = process.env.CONVEX_SITE_URL || CONVEX_URL;
 var CONVEX_TOKEN = process.env.CONVEX_TOKEN;
@@ -374,11 +374,12 @@ var completedLabels = {
   "Asking a question...": "Asked a question"
 };
 
-// callback-src/evaMcp.ts
-import { existsSync as existsSync3, readFileSync as readFileSync2 } from "fs";
+// packages/backend/callback-src/evaMcp.ts
+import { existsSync as existsSync3, readFileSync as readFileSync2, writeFileSync as writeFileSync2 } from "fs";
+import { tmpdir } from "os";
 import { join } from "path";
 
-// callback-src/utils.ts
+// packages/backend/callback-src/utils.ts
 import { spawnSync as spawnSync2 } from "child_process";
 import {
   cpSync,
@@ -390,7 +391,7 @@ import {
   writeFileSync
 } from "fs";
 
-// ../shared/src/redactSecrets.ts
+// packages/shared/src/redactSecrets.ts
 var TOKEN_START = String.raw\`(?:(?<![A-Za-z0-9_])|(?<=%[0-9A-Fa-f]{2}))\`;
 var SECRET_PATTERNS = [
   [/gh[spour]_[A-Za-z0-9_]+/g, "***"],
@@ -409,7 +410,7 @@ function redactSecrets(text) {
   return out;
 }
 
-// callback-src/runtime/gitExec.ts
+// packages/backend/callback-src/runtime/gitExec.ts
 import { spawnSync } from "child_process";
 var GIT_STEP_TIMEOUT_MS = 2e4;
 function git(args, {
@@ -430,7 +431,7 @@ function readCurrentBranch(options = {}) {
   return result.ok ? result.stdout : "";
 }
 
-// callback-src/parse/questionInput.ts
+// packages/backend/callback-src/parse/questionInput.ts
 function parseQuestionOptions(value) {
   if (!Array.isArray(value)) return [];
   const options = [];
@@ -460,7 +461,7 @@ function parseQuestionInput(input) {
   return questions.length > 0 ? questions : void 0;
 }
 
-// callback-src/runtime/state.ts
+// packages/backend/callback-src/runtime/state.ts
 function nonEmptyString(value) {
   return typeof value === "string" && value ? value : void 0;
 }
@@ -686,7 +687,7 @@ function resetAttemptState() {
   callbackState.questionAnswers.clear();
 }
 
-// callback-src/utils.ts
+// packages/backend/callback-src/utils.ts
 function narrowJsonValue(value) {
   if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return value;
@@ -879,9 +880,8 @@ function elapsedAttemptMs() {
   return attemptElapsedMs();
 }
 
-// callback-src/evaMcp.ts
-var LINEAR_MCP_DEFAULT_URL = "https://mcp.linear.app/mcp";
-var FIGMA_MCP_DEFAULT_URL = "https://mcp.figma.com/mcp";
+// packages/backend/callback-src/evaMcp.ts
+var EVA_CONNECTOR_MCP_ENV = "EVA_CONNECTOR_MCP";
 function buildEvaMcpServers({
   auth,
   baseUrl
@@ -895,59 +895,76 @@ function buildEvaMcpServers({
     }
   };
 }
-function takeBearerServer(env, name, authKey, urlKey, fallbackUrl) {
-  const auth = env[authKey];
-  const url = env[urlKey] || (auth ? fallbackUrl : void 0);
-  delete env[authKey];
-  delete env[urlKey];
-  if (!auth || !url) return { servers: {}, handoff: {} };
+function readOnlyProxyServer(entry) {
+  const scriptPath = join(tmpdir(), "eva-read-only-mcp-proxy.mjs");
+  writeFileSync2(scriptPath, '// packages/backend/callback-src/readOnlyMcpProxy.ts\\nfunction isJsonObject(value) {\\n  return typeof value === "object" && value !== null && !Array.isArray(value);\\n}\\nfunction parseJson(text) {\\n  try {\\n    const parsed = JSON.parse(text);\\n    return parsed;\\n  } catch {\\n    return void 0;\\n  }\\n}\\nfunction parseJsonRpcLine(line) {\\n  const parsed = parseJson(line);\\n  if (Array.isArray(parsed)) return parsed.filter(isJsonObject);\\n  return isJsonObject(parsed) ? [parsed] : [];\\n}\\nfunction parseUpstreamBody(contentType, body) {\\n  if (!body.trim()) return [];\\n  if (!contentType.includes("text/event-stream")) {\\n    return parseJsonRpcLine(body);\\n  }\\n  return body.split(/\\\\r?\\\\n\\\\r?\\\\n/).flatMap((event) => {\\n    const data = event.split(/\\\\r?\\\\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\\\\n");\\n    return data ? parseJsonRpcLine(data) : [];\\n  });\\n}\\nfunction hasReadOnlyHint(tool) {\\n  const annotations = tool.annotations;\\n  return isJsonObject(annotations) && annotations.readOnlyHint === true;\\n}\\nvar ReadOnlyToolGate = class {\\n  readOnly = /* @__PURE__ */ new Set();\\n  readTools;\\n  complete = false;\\n  constructor(readTools = []) {\\n    this.readTools = new Set(readTools);\\n  }\\n  isReadOnly(tool) {\\n    if (!isJsonObject(tool)) return false;\\n    if (typeof tool.name === "string" && this.readTools.has(tool.name)) {\\n      return true;\\n    }\\n    return hasReadOnlyHint(tool);\\n  }\\n  get known() {\\n    return this.complete;\\n  }\\n  allows(name) {\\n    return this.readOnly.has(name);\\n  }\\n  filterToolsList(message) {\\n    const result = message.result;\\n    if (!isJsonObject(result) || !Array.isArray(result.tools)) return message;\\n    const kept = result.tools.filter((tool) => this.isReadOnly(tool));\\n    for (const tool of kept) {\\n      if (typeof tool.name === "string") this.readOnly.add(tool.name);\\n    }\\n    if (typeof result.nextCursor !== "string") this.complete = true;\\n    return { ...message, result: { ...result, tools: kept } };\\n  }\\n};\\nfunction blockedToolResult(id, name, serverName2) {\\n  return {\\n    jsonrpc: "2.0",\\n    id,\\n    result: {\\n      isError: true,\\n      content: [\\n        {\\n          type: "text",\\n          text: \`\${serverName2} is read-only in Eva, so \${name} is blocked. Turn on "Allow writes" for \${serverName2} in the repo\\'s MCP Config settings to allow it.\`\\n        }\\n      ]\\n    }\\n  };\\n}\\n\\n// packages/backend/callback-src/readOnlyMcpProxyMain.ts\\nvar url = process.env.EVA_PROXY_MCP_URL;\\nvar token = process.env.EVA_PROXY_MCP_AUTH;\\nvar serverName = process.env.EVA_PROXY_MCP_NAME ?? "MCP";\\nvar gate = new ReadOnlyToolGate(\\n  (process.env.EVA_PROXY_MCP_READ_TOOLS ?? "").split(",").filter(Boolean)\\n);\\nvar sessionId = null;\\nvar protocolVersion = null;\\nvar internalRequestId = 0;\\nfunction send(message) {\\n  process.stdout.write(JSON.stringify(message) + "\\\\n");\\n}\\nfunction log(message) {\\n  process.stderr.write(\`[eva-read-only-mcp \${serverName}] \${message}\\n\`);\\n}\\nasync function post(message) {\\n  const headers = {\\n    "content-type": "application/json",\\n    accept: "application/json, text/event-stream",\\n    authorization: \`Bearer \${token}\`\\n  };\\n  if (sessionId) headers["mcp-session-id"] = sessionId;\\n  if (protocolVersion) headers["mcp-protocol-version"] = protocolVersion;\\n  const response = await fetch(url ?? "", {\\n    method: "POST",\\n    headers,\\n    body: JSON.stringify(message)\\n  });\\n  sessionId = response.headers.get("mcp-session-id") ?? sessionId;\\n  if (response.status === 202) return [];\\n  const body = await response.text();\\n  if (!response.ok) {\\n    throw new Error(\\n      \`\${serverName} MCP answered \${response.status} \${body.slice(0, 200)}\`\\n    );\\n  }\\n  return parseUpstreamBody(response.headers.get("content-type") ?? "", body);\\n}\\nasync function learnTools() {\\n  let cursor = null;\\n  do {\\n    internalRequestId += 1;\\n    const [page] = await post({\\n      jsonrpc: "2.0",\\n      id: \`eva-read-only-tools-\${internalRequestId}\`,\\n      method: "tools/list",\\n      params: cursor ? { cursor } : {}\\n    });\\n    if (!page) return;\\n    const result = gate.filterToolsList(page).result;\\n    const next = isJsonObject(result) ? result.nextCursor : void 0;\\n    cursor = typeof next === "string" ? next : null;\\n  } while (cursor);\\n}\\nfunction errorResponse(id, message) {\\n  return { jsonrpc: "2.0", id, error: { code: -32001, message } };\\n}\\nasync function handle(message) {\\n  const method = typeof message.method === "string" ? message.method : null;\\n  const id = message.id;\\n  try {\\n    if (method === "tools/call" && id !== void 0) {\\n      const params = message.params;\\n      const name = isJsonObject(params) && typeof params.name === "string" ? params.name : "";\\n      if (!gate.known) await learnTools();\\n      if (!gate.allows(name)) {\\n        send(blockedToolResult(id, name, serverName));\\n        return;\\n      }\\n    }\\n    for (const reply of await post(message)) {\\n      const result = reply.result;\\n      if (method === "initialize" && isJsonObject(result) && typeof result.protocolVersion === "string") {\\n        protocolVersion = result.protocolVersion;\\n      }\\n      send(method === "tools/list" ? gate.filterToolsList(reply) : reply);\\n    }\\n  } catch (error) {\\n    log(String(error));\\n    if (method && id !== void 0) {\\n      send(errorResponse(id, \`\${serverName} MCP error: \${String(error)}\`));\\n    }\\n  }\\n}\\nif (!url || !token) {\\n  log("EVA_PROXY_MCP_URL and EVA_PROXY_MCP_AUTH must be set");\\n  process.exit(1);\\n}\\nvar queue = Promise.resolve();\\nvar buffer = "";\\nprocess.stdin.setEncoding("utf8");\\nprocess.stdin.on("data", (chunk) => {\\n  buffer += chunk;\\n  let newline = buffer.indexOf("\\\\n");\\n  while (newline !== -1) {\\n    const line = buffer.slice(0, newline).trim();\\n    buffer = buffer.slice(newline + 1);\\n    for (const message of line ? parseJsonRpcLine(line) : []) {\\n      queue = queue.then(() => handle(message));\\n    }\\n    newline = buffer.indexOf("\\\\n");\\n  }\\n});\\nprocess.stdin.on("end", () => {\\n  void queue.then(() => process.exit(0));\\n});\\n', { mode: 448 });
   return {
-    servers: {
-      [name]: {
-        type: "http",
-        url,
-        headers: { Authorization: \`Bearer \${auth}\` }
-      }
-    },
-    handoff: {
-      [authKey]: auth,
-      [urlKey]: url
+    type: "stdio",
+    command: process.execPath,
+    args: [scriptPath],
+    env: {
+      EVA_PROXY_MCP_NAME: entry.label,
+      EVA_PROXY_MCP_URL: entry.url,
+      EVA_PROXY_MCP_AUTH: entry.auth,
+      EVA_PROXY_MCP_READ_TOOLS: entry.readTools.join(",")
     }
   };
+}
+function connectorServer(entry) {
+  if (entry.readOnlyProxy) return readOnlyProxyServer(entry);
+  return {
+    type: "http",
+    url: entry.url,
+    headers: { Authorization: \`Bearer \${entry.auth}\` }
+  };
+}
+function stringField(value, key) {
+  const field = value[key];
+  return typeof field === "string" && field.length > 0 ? field : null;
+}
+function parseConnectorMcpEntries(text) {
+  const parsed = text ? tryParseJson(text) : null;
+  if (!Array.isArray(parsed)) return [];
+  return parsed.flatMap((item) => {
+    if (!isJsonObject2(item)) return [];
+    const name = stringField(item, "name");
+    const url = stringField(item, "url");
+    const auth = stringField(item, "auth");
+    if (!name || !url || !auth) return [];
+    return [
+      {
+        name,
+        label: stringField(item, "label") ?? name,
+        url,
+        auth,
+        readOnlyProxy: item.readOnlyProxy === true,
+        readTools: Array.isArray(item.readTools) ? item.readTools.filter((tool) => typeof tool === "string") : []
+      }
+    ];
+  });
 }
 function consumeEvaMcpEnvironment(env) {
-  const eva = buildEvaMcpServers({
-    auth: env.EVA_MCP_AUTH,
-    baseUrl: env.EVA_MCP_BASE_URL
-  });
   const evaAuth = env.EVA_MCP_AUTH;
   const evaBase = env.EVA_MCP_BASE_URL;
+  const connectorText = env[EVA_CONNECTOR_MCP_ENV];
   delete env.EVA_MCP_AUTH;
   delete env.EVA_MCP_BASE_URL;
-  const linear = takeBearerServer(
-    env,
-    "linear",
-    "LINEAR_MCP_AUTH",
-    "LINEAR_MCP_URL",
-    LINEAR_MCP_DEFAULT_URL
-  );
-  const figma = takeBearerServer(
-    env,
-    "figma",
-    "FIGMA_MCP_AUTH",
-    "FIGMA_MCP_URL",
-    FIGMA_MCP_DEFAULT_URL
-  );
+  delete env[EVA_CONNECTOR_MCP_ENV];
+  const servers = buildEvaMcpServers({
+    auth: evaAuth,
+    baseUrl: evaBase
+  });
+  for (const entry of parseConnectorMcpEntries(connectorText)) {
+    if (entry.name !== "eva") servers[entry.name] = connectorServer(entry);
+  }
   return {
-    servers: { ...eva, ...linear.servers, ...figma.servers },
+    servers,
     workerHandoffEnv: {
       ...evaAuth && evaBase ? { EVA_MCP_AUTH: evaAuth, EVA_MCP_BASE_URL: evaBase } : {},
-      ...linear.handoff,
-      ...figma.handoff
+      ...connectorText ? { [EVA_CONNECTOR_MCP_ENV]: connectorText } : {}
     }
   };
 }
-var RESERVED_MCP_SERVER_NAMES = /* @__PURE__ */ new Set(["eva", "linear", "figma"]);
 function isJsonObject2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -1027,8 +1044,8 @@ function mergeRepoMcpServers(evaServers, repoServers) {
   const kept = {};
   const warnings = [];
   for (const [name, server] of Object.entries(repoServers)) {
-    if (RESERVED_MCP_SERVER_NAMES.has(name)) {
-      warnings.push("skipped server " + name + ": name is reserved for Eva");
+    if (name === "eva" || name in evaServers) {
+      warnings.push("skipped server " + name + ": Eva provides " + name);
     } else {
       kept[name] = server;
     }
@@ -1058,11 +1075,11 @@ var evaMcpServers = loadRepoMcpServers(consumed.servers);
 var evaMcpWorkerHandoffEnv = consumed.workerHandoffEnv;
 var hasEvaMcpConfig = Object.keys(evaMcpServers).length > 0;
 
-// callback-src/providers/claudeSdkDaemon.ts
+// packages/backend/callback-src/providers/claudeSdkDaemon.ts
 import { readdirSync as readdirSync3 } from "fs";
 import { homedir } from "os";
 
-// callback-src/providers/daemonPaths.ts
+// packages/backend/callback-src/providers/daemonPaths.ts
 function resolveDaemonPaths(entityIdField = ENTITY_ID_FIELD, entityId = ENTITY_ID) {
   const field = entityIdField ?? "sessionId";
   const id = entityId ?? "";
@@ -1074,7 +1091,7 @@ function resolveDaemonPaths(entityIdField = ENTITY_ID_FIELD, entityId = ENTITY_I
   };
 }
 
-// callback-src/runtime/turnLease.ts
+// packages/backend/callback-src/runtime/turnLease.ts
 var turnOwnership = TURN_ID !== null && TURN_LEASE_GENERATION !== null ? {
   status: "owned",
   owner: "provider",
@@ -1160,7 +1177,7 @@ function noteHeartbeatResponse(response, sentUnder) {
   return true;
 }
 
-// callback-src/runtime/vmMemory.ts
+// packages/backend/callback-src/runtime/vmMemory.ts
 import { readFileSync as readFileSync3 } from "fs";
 var VM_MEMORY_SAMPLE_INTERVAL_MS = 3e4;
 var lastSampleAt = 0;
@@ -1226,7 +1243,7 @@ function lowMemoryNotice(sample = readVmMemory()) {
   ].join(" ");
 }
 
-// callback-src/http/convexClient.ts
+// packages/backend/callback-src/http/convexClient.ts
 function appendTurnLease(body, identity) {
   if (identity === null) return;
   body.set("turnId", identity.turnId);
@@ -1426,7 +1443,7 @@ async function callStreamingHeartbeatTouch(entityId) {
   );
 }
 
-// callback-src/parse/stepBudget.ts
+// packages/backend/callback-src/parse/stepBudget.ts
 var STEP_FIELD_CAPS = {
   command: 600,
   commandDetail: 300,
@@ -1514,7 +1531,7 @@ function serializeFinalSteps(steps, finalText2) {
   return serializeSteps(kept);
 }
 
-// callback-src/parse/toolResultCapture.ts
+// packages/backend/callback-src/parse/toolResultCapture.ts
 function capCommand(command) {
   return headCap(command, STEP_FIELD_CAPS.command).text;
 }
@@ -1689,7 +1706,7 @@ function probeOpencodeStateResult(state) {
   };
 }
 
-// callback-src/parse/toolSteps.ts
+// packages/backend/callback-src/parse/toolSteps.ts
 function stringOrUndefined(value) {
   return typeof value === "string" ? value : void 0;
 }
@@ -2127,7 +2144,7 @@ function codexItemToStep(item) {
   return step;
 }
 
-// callback-src/runtime/sandboxMedia.ts
+// packages/backend/callback-src/runtime/sandboxMedia.ts
 function mediaCandidateRoots(workDir, rootDirectory) {
   const roots = [workDir];
   const trimmed = rootDirectory?.trim() ?? "";
@@ -2147,7 +2164,7 @@ function mediaSearchDirs(workDir, rootDirectory) {
   };
 }
 
-// callback-src/providers/claimPendingTurnParse.ts
+// packages/backend/callback-src/providers/claimPendingTurnParse.ts
 function readStopTaskToolUseIds(result) {
   const payload = unwrapConvexMutationPayload(result);
   if (!payload) {
@@ -2180,7 +2197,7 @@ function readTurnLeaseIdentity(result) {
   return { turnId, leaseGeneration };
 }
 
-// callback-src/runtime/turnCheckpoint.ts
+// packages/backend/callback-src/runtime/turnCheckpoint.ts
 var turnStartSha = "";
 var turnStartShas = [];
 function readAllRepoShas() {
@@ -2212,7 +2229,7 @@ function appendTurnCheckpoint(args) {
   args.afterShas = readAllRepoShas();
 }
 
-// callback-src/providers/claimedTurnLifecycle.ts
+// packages/backend/callback-src/providers/claimedTurnLifecycle.ts
 function readClaimedTurn(result) {
   const payload = unwrapConvexMutationPayload(result);
   if (!payload || typeof payload.prompt !== "string") return null;
@@ -2275,10 +2292,10 @@ function routeClaimedTurn(input) {
   return "duplicate";
 }
 
-// callback-src/runtime/daemonProcess.ts
-import { readFileSync as readFileSync6, unlinkSync, writeFileSync as writeFileSync7 } from "fs";
+// packages/backend/callback-src/runtime/daemonProcess.ts
+import { readFileSync as readFileSync6, unlinkSync, writeFileSync as writeFileSync8 } from "fs";
 
-// callback-src/providers/githubToken.ts
+// packages/backend/callback-src/providers/githubToken.ts
 function tokenFromActionResponse(data) {
   if (!isJsonObject(data)) {
     return null;
@@ -2338,8 +2355,8 @@ async function refreshDaemonGithubTokenFromEnv() {
   });
 }
 
-// callback-src/session/claudeSession.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "fs";
+// packages/backend/callback-src/session/claudeSession.ts
+import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync3 } from "fs";
 function buildClaudeStartupStep() {
   if (callbackState.waitingForFirstAssistantEvent && callbackState.claudeInitAt > 0) {
     const elapsedSeconds = Math.max(
@@ -2385,7 +2402,7 @@ function writeClaudeSessionState() {
     return;
   }
   mkdirSync2(CLAUDE_RUNTIME_CONFIG_DIR, { recursive: true });
-  writeFileSync2(
+  writeFileSync3(
     CLAUDE_LOCAL_STATE_FILE,
     JSON.stringify(
       {
@@ -2456,7 +2473,7 @@ function ensureClaudeWorkspaceTrust() {
   projectEntry.hasTrustDialogAccepted = true;
   projects[WORK_DIR] = projectEntry;
   config.projects = projects;
-  writeFileSync2(configPath, JSON.stringify(config, null, 2));
+  writeFileSync3(configPath, JSON.stringify(config, null, 2));
 }
 function resolveClaudeSessionMode() {
   const configuredSessionId = process.env.CLAUDE_SESSION_ID;
@@ -2543,7 +2560,7 @@ function prepareClaudeSessionState() {
   return sessionMode;
 }
 
-// callback-src/runtime/backgroundShells.ts
+// packages/backend/callback-src/runtime/backgroundShells.ts
 var PENDING_CAP = 200;
 var QUEUE_CAP = 20;
 var FLUSH_FAILURE_COOLDOWN_MS = 1e4;
@@ -2656,7 +2673,7 @@ async function flushBackgroundShellQueue() {
   }
 }
 
-// callback-src/runtime/usageLimits.ts
+// packages/backend/callback-src/runtime/usageLimits.ts
 var REPORT_MUTATION = "usageLimits:report";
 var NOTE_REFRESH_MUTATION = "usageLimits:noteRefreshAttempt";
 var REPORT_MAX_RETRIES = 1;
@@ -2957,7 +2974,7 @@ async function waitForPendingClaudeUsageReport() {
   if (timer !== void 0) clearTimeout(timer);
 }
 
-// callback-src/parse/sdkTaxonomy.ts
+// packages/backend/callback-src/parse/sdkTaxonomy.ts
 var loggedUnknownKinds = /* @__PURE__ */ new Set();
 var knownBackgroundTaskIds = /* @__PURE__ */ new Set();
 function readStringArray(value) {
@@ -3241,7 +3258,7 @@ function completeStatusOnNonStatusMessage(event) {
   completeActiveStatusStep();
 }
 
-// callback-src/providers/claude.ts
+// packages/backend/callback-src/providers/claude.ts
 function claudeToolCompleteResult(resultText, isError, toolUseId) {
   let answers;
   if (toolUseId !== void 0) {
@@ -3506,11 +3523,11 @@ var claudeAdapter = {
   }
 };
 
-// callback-src/session/codexSession.ts
-import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync4 } from "fs";
+// packages/backend/callback-src/session/codexSession.ts
+import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync5 } from "fs";
 
-// callback-src/session/createSessionStore.ts
-import { existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync3 } from "fs";
+// packages/backend/callback-src/session/createSessionStore.ts
+import { existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync4 } from "fs";
 function createSessionStore(config) {
   const readSessionState = () => {
     const statePath = existsSync5(config.localStateFile) ? config.localStateFile : existsSync5(config.persistStateFile) ? config.persistStateFile : "";
@@ -3547,7 +3564,7 @@ function createSessionStore(config) {
       [config.resumeField]: activeId,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
-    writeFileSync3(config.localStateFile, JSON.stringify(payload, null, 2));
+    writeFileSync4(config.localStateFile, JSON.stringify(payload, null, 2));
   };
   const hydratePersistedState = (label) => {
     mkdirSync3(config.runtimeHomeDir, { recursive: true });
@@ -3574,7 +3591,7 @@ function createSessionStore(config) {
   };
 }
 
-// callback-src/session/codexSession.ts
+// packages/backend/callback-src/session/codexSession.ts
 var store = createSessionStore({
   runtimeHomeDir: CODEX_RUNTIME_HOME_DIR,
   persistDir: CODEX_PERSIST_DIR,
@@ -3599,7 +3616,7 @@ function writeCodexFileIfConfigured(fileName, rawValue, encodedValue) {
     return;
   }
   mkdirSync4(CODEX_RUNTIME_HOME_DIR, { recursive: true });
-  writeFileSync4(CODEX_RUNTIME_HOME_DIR + "/" + fileName, value);
+  writeFileSync5(CODEX_RUNTIME_HOME_DIR + "/" + fileName, value);
 }
 function tomlInlineTable(record) {
   const entries = Object.entries(record).map(([key, value]) => \`\${JSON.stringify(key)} = \${JSON.stringify(value)}\`).join(", ");
@@ -3661,7 +3678,7 @@ function hydratePersistedCodexState() {
     CODEX_AUTH_JSON_BASE64
   );
   mkdirSync4(CODEX_RUNTIME_HOME_DIR, { recursive: true });
-  writeFileSync4(
+  writeFileSync5(
     CODEX_RUNTIME_HOME_DIR + "/config.toml",
     buildCodexRuntimeConfig(CODEX_CONFIG_TOML, CODEX_CONFIG_TOML_BASE64)
   );
@@ -3680,7 +3697,7 @@ function prepareCodexSessionState() {
   return persistedState && persistedState.resumeThreadId ? { mode: "resume", sessionId: persistedState.resumeThreadId } : { mode: "none", sessionId: null };
 }
 
-// callback-src/providers/codex.ts
+// packages/backend/callback-src/providers/codex.ts
 var isCodexAgentMessageType = (type) => type === "agent_message" || type === "agentMessage";
 function nonEmptyDelta(event) {
   return typeof event.delta === "string" && event.delta ? event.delta : void 0;
@@ -3782,7 +3799,7 @@ var codexAdapter = {
   }
 };
 
-// callback-src/session/cursorSession.ts
+// packages/backend/callback-src/session/cursorSession.ts
 var store2 = createSessionStore({
   runtimeHomeDir: CURSOR_RUNTIME_HOME_DIR,
   persistDir: CURSOR_PERSIST_DIR,
@@ -3817,7 +3834,7 @@ function prepareCursorSessionState() {
   return { mode: "none", sessionId: null };
 }
 
-// callback-src/providers/cursor.ts
+// packages/backend/callback-src/providers/cursor.ts
 function probeCursorSdkToolResult(status, result) {
   const eventIsError = status === "error";
   if (result === void 0 || result === null) {
@@ -4019,8 +4036,8 @@ var cursorAdapter = {
   }
 };
 
-// callback-src/session/opencodeSession.ts
-import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync5 } from "fs";
+// packages/backend/callback-src/session/opencodeSession.ts
+import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync6 } from "fs";
 var store3 = createSessionStore({
   runtimeHomeDir: OPENCODE_RUNTIME_HOME_DIR,
   persistDir: OPENCODE_PERSIST_DIR,
@@ -4049,7 +4066,7 @@ function hydratePersistedOpencodeState() {
   mkdirSync5(OPENCODE_AUTH_DIR, { recursive: true });
   const authJson = OPENCODE_AUTH_JSON || (OPENCODE_AUTH_JSON_BASE64 ? decodeBase64(OPENCODE_AUTH_JSON_BASE64) : "");
   if (authJson) {
-    writeFileSync5(OPENCODE_AUTH_FILE, authJson);
+    writeFileSync6(OPENCODE_AUTH_FILE, authJson);
   } else {
     copyFileIfPresent(
       OPENCODE_PERSIST_AUTH_FILE,
@@ -4078,7 +4095,7 @@ function prepareOpencodeSessionState() {
   return { mode: "none", sessionId: null };
 }
 
-// callback-src/providers/opencode.ts
+// packages/backend/callback-src/providers/opencode.ts
 function opencodeParseLine(event) {
   const events = [];
   if (event.type === "reasoning" && event.part && typeof event.part === "object" && !Array.isArray(event.part) && typeof event.part.text === "string" && event.part.text) {
@@ -4157,7 +4174,7 @@ var opencodeAdapter = {
   }
 };
 
-// callback-src/parse/canonical.ts
+// packages/backend/callback-src/parse/canonical.ts
 var stepStartedAt = /* @__PURE__ */ new WeakMap();
 function mergeToolResult(step, result) {
   if (result.output) {
@@ -4434,18 +4451,18 @@ function writeStreamedContent(text, isBlockBoundary) {
   callbackState.currentStreamedContent += nextText;
 }
 
-// callback-src/runtime/heartbeats.ts
-import { writeFileSync as writeFileSync6 } from "fs";
+// packages/backend/callback-src/runtime/heartbeats.ts
+import { writeFileSync as writeFileSync7 } from "fs";
 import { freemem, loadavg } from "os";
 
-// callback-src/runtime/eventLoopStall.ts
+// packages/backend/callback-src/runtime/eventLoopStall.ts
 var EVENT_LOOP_STALL_LOG_MS = 3e4;
 function measureTickStallMs(input) {
   const lateBy = input.now - input.previousTickAt - input.intervalMs;
   return lateBy > input.toleranceMs ? lateBy : 0;
 }
 
-// ../shared/src/gitDefaults.ts
+// packages/shared/src/gitDefaults.ts
 var AUTO_PUBLISH_BRANCH_GIT_CONFIG = "eva.autoPublishBranch";
 var COMMIT_EXCLUDE_PATHSPECS = [
   ":!*.png",
@@ -4461,7 +4478,7 @@ var COMMIT_EXCLUDE_PATHSPECS = [
   ":!plan.md"
 ];
 
-// callback-src/runtime/branchWatcher.ts
+// packages/backend/callback-src/runtime/branchWatcher.ts
 import { statSync as statSync2, watch } from "fs";
 var GIT_TIMEOUT_MS = 5e3;
 var POLL_INTERVAL_MS = 15e3;
@@ -4617,7 +4634,7 @@ function startBranchWatcher() {
   void runCheckLoop();
 }
 
-// callback-src/runtime/turnPersist.ts
+// packages/backend/callback-src/runtime/turnPersist.ts
 var PUSH_TIMEOUT_MS = 6e4;
 var COMMIT_ADD_ARGS = ["add", "-A", "--", ...COMMIT_EXCLUDE_PATHSPECS];
 function localBranchRewroteOwnHistory(branch, remoteRef) {
@@ -4772,7 +4789,7 @@ function commitAndPushTurnWork() {
   }
 }
 
-// callback-src/runtime/heartbeats.ts
+// packages/backend/callback-src/runtime/heartbeats.ts
 var flushInterval = null;
 var heartbeatInterval = null;
 var activeFlush = null;
@@ -5053,7 +5070,7 @@ async function runPreflightHeartbeat() {
   try {
     await initialHeartbeat();
     try {
-      writeFileSync6(READY_FILE, String(Date.now()));
+      writeFileSync7(READY_FILE, String(Date.now()));
       log(
         "ready file written after " + String(Date.now() - SCRIPT_STARTED_AT) + "ms"
       );
@@ -5066,7 +5083,7 @@ async function runPreflightHeartbeat() {
   }
 }
 
-// callback-src/runtime/daemonProcess.ts
+// packages/backend/callback-src/runtime/daemonProcess.ts
 var CALLBACK_FINGERPRINT_PATH = "/tmp/eva-callback-fp";
 var DAEMON_CLAIM_POLL_TIMING = {
   idleExitMs: 45 * 60 * 1e3,
@@ -5109,7 +5126,7 @@ function writeOomScoreAdj(target2, score) {
   if (target2 !== "self" && !target2) return;
   const path3 = target2 === "self" ? "/proc/self/oom_score_adj" : \`/proc/\${target2}/oom_score_adj\`;
   try {
-    writeFileSync7(path3, score);
+    writeFileSync8(path3, score);
   } catch {
   }
 }
@@ -5146,9 +5163,9 @@ function claimDaemonPidfileBoot(params) {
   if (!Number.isNaN(rivalPid) && rivalPid !== currentPid && isCallbackRunnerPid(rivalPid)) {
     return { status: "rival_alive", rivalPid };
   }
-  writeFileSync7(params.paths.pid, String(currentPid));
-  writeFileSync7(params.paths.entity, params.entityId);
-  writeFileSync7(params.paths.opts, params.optsSig);
+  writeFileSync8(params.paths.pid, String(currentPid));
+  writeFileSync8(params.paths.entity, params.entityId);
+  writeFileSync8(params.paths.opts, params.optsSig);
   return { status: "claimed" };
 }
 function cleanOwnedDaemonMarkers(params) {
@@ -5226,7 +5243,7 @@ async function bootWarmDaemon(params) {
   }
 }
 
-// callback-src/runtime/completion.ts
+// packages/backend/callback-src/runtime/completion.ts
 import {
   existsSync as existsSync6,
   lstatSync,
@@ -5234,7 +5251,7 @@ import {
   readFileSync as readFileSync7,
   readdirSync as readdirSync2,
   renameSync,
-  writeFileSync as writeFileSync8
+  writeFileSync as writeFileSync9
 } from "fs";
 import { createHash } from "crypto";
 function writeDoneFile(status, extras) {
@@ -5255,7 +5272,7 @@ function writeDoneFile(status, extras) {
       rawLogBytesWritten: callbackState.rawLogBytesWritten,
       ...extras
     };
-    writeFileSync8(DONE_FILE, JSON.stringify(payload));
+    writeFileSync9(DONE_FILE, JSON.stringify(payload));
   } catch (err) {
     console.error(
       "Failed to write done file: " + String(err instanceof Error ? err.message : err)
@@ -5710,7 +5727,7 @@ function hasToolActivity() {
   return callbackState.accumulatedSteps.some((step) => TOOL_STEP_TYPES.has(step.type));
 }
 
-// callback-src/providers/index.ts
+// packages/backend/callback-src/providers/index.ts
 function getProviderAdapter(provider = PROVIDER) {
   if (provider === "codex") return codexAdapter;
   if (provider === "opencode") return opencodeAdapter;
@@ -5718,7 +5735,7 @@ function getProviderAdapter(provider = PROVIDER) {
   return claudeAdapter;
 }
 
-// callback-src/runtime/buffers.ts
+// packages/backend/callback-src/runtime/buffers.ts
 import { createWriteStream } from "fs";
 function trimBufferHead(buf) {
   if (buf.length <= OUTPUT_BUFFER_MAX_BYTES) return buf;
@@ -5764,7 +5781,7 @@ function appendToRawLogFile(text) {
   }
 }
 
-// callback-src/parse/streamRouter.ts
+// packages/backend/callback-src/parse/streamRouter.ts
 function emitParsedStreamLine(line) {
   appendToRawLogFile(line);
   appendToRawOutput(line);
@@ -5792,12 +5809,12 @@ function handleRealtimeStreamLine(line) {
   getProviderAdapter(PROVIDER).onStreamLine(line, parsed);
 }
 
-// callback-src/providers/claudeSdk.ts
+// packages/backend/callback-src/providers/claudeSdk.ts
 import { execSync } from "child_process";
 import { existsSync as existsSync7, readFileSync as readFileSync8 } from "fs";
 import { dirname } from "path";
 
-// callback-src/runtime/pendingQuestion.ts
+// packages/backend/callback-src/runtime/pendingQuestion.ts
 var POLL_INTERVAL_MS2 = 300;
 var QUESTION_WAIT_MS = 10 * 60 * 1e3;
 var QUESTION_RELEASED_MESSAGE = "The user has not answered yet. Eva keeps this question on screen after your turn and sends their answer as their next message. End your turn now with one short line: do not ask again and do no further work.";
@@ -5887,7 +5904,7 @@ function buildCanUseTool() {
   };
 }
 
-// callback-src/providers/attemptResult.ts
+// packages/backend/callback-src/providers/attemptResult.ts
 function beginSdkAttempt(name, sessionMode, startupStep) {
   resetAttemptState();
   callbackState.activeAttemptStartedAt = Date.now();
@@ -5924,13 +5941,13 @@ function buildStandardSdkAttemptResult(params) {
   };
 }
 
-// callback-src/providers/claudeResult.ts
+// packages/backend/callback-src/providers/claudeResult.ts
 function isZeroWorkTaskNotificationResult(message) {
   const origin = message.origin;
   return message.type === "result" && message.subtype === "success" && message.is_error !== true && message.num_turns === 0 && typeof message.result === "string" && message.result.trim() === "" && typeof origin === "object" && origin !== null && !Array.isArray(origin) && origin.kind === "task-notification";
 }
 
-// callback-src/providers/claudeSdk.ts
+// packages/backend/callback-src/providers/claudeSdk.ts
 var SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
 var SDK_VERSION = "0.3.282";
 async function readSdkPlanUsage(handle) {
@@ -6071,6 +6088,7 @@ function buildSdkOptions(sessionMode) {
   return buildSdkOptionsFromParts(sessionMode, extraArgs);
 }
 var EVA_SDK_SYSTEM_APPEND = "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
+var UNSUPPORTED_TOOLS = ["EnterPlanMode", "ExitPlanMode"];
 function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
   const allowedToolsOption = tools === "agent" && ALLOWED_TOOLS ? { allowedTools: ALLOWED_TOOLS.split(",") } : { allowedTools: [] };
   const permissionOption = tools === "agent" ? {
@@ -6117,6 +6135,7 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     includePartialMessages: true,
     forwardSubagentText: true,
     ...allowedToolsOption,
+    disallowedTools: UNSUPPORTED_TOOLS,
     env,
     ...sessionMode.mode === "session" && sessionMode.sessionId ? { sessionId: sessionMode.sessionId } : {},
     ...sessionMode.mode === "resume" && sessionMode.sessionId ? { resume: sessionMode.sessionId } : {},
@@ -6261,31 +6280,58 @@ async function runClaudeSdkAttempt(sessionMode) {
   });
 }
 
-// callback-src/runtime/turnAttachments.ts
-import { writeFileSync as writeFileSync9 } from "fs";
-function attachmentExtensionForMimeType(mimeType) {
-  const type = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
-  switch (type) {
-    case "image/jpeg":
-      return ".jpg";
-    case "image/gif":
-      return ".gif";
-    case "image/webp":
-      return ".webp";
-    case "image/svg+xml":
-      return ".svg";
-    case "image/png":
-      return ".png";
-    case "text/html":
-      return ".html";
-    case "text/markdown":
-      return ".md";
-    case "text/plain":
-      return ".txt";
-    default:
-      return type.startsWith("image/") ? ".png" : ".bin";
-  }
+// packages/backend/callback-src/runtime/turnAttachments.ts
+import { writeFileSync as writeFileSync10 } from "fs";
+
+// packages/shared/src/attachmentLabels.ts
+function normalizeContentType(contentType) {
+  return (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 }
+var MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+var SANDBOX_EXTENSIONS = {
+  "image/jpeg": ".jpg",
+  "image/gif": ".gif",
+  "image/webp": ".webp",
+  "image/svg+xml": ".svg",
+  "image/png": ".png",
+  "text/html": ".html",
+  "text/markdown": ".md",
+  "text/plain": ".txt",
+  "text/csv": ".csv",
+  "application/json": ".json",
+  "application/pdf": ".pdf",
+  "application/zip": ".zip",
+  "application/x-zip-compressed": ".zip",
+  "application/gzip": ".gz",
+  "application/x-tar": ".tar",
+  "application/msword": ".doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "application/vnd.ms-excel": ".xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+  "application/vnd.ms-powerpoint": ".ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+  "application/rtf": ".rtf"
+};
+function attachmentExtensionForMimeType(mimeType) {
+  const type = normalizeContentType(mimeType);
+  const known = SANDBOX_EXTENSIONS[type];
+  if (known) return known;
+  return type.startsWith("image/") ? ".png" : ".bin";
+}
+function attachmentSandboxPath(index, extension) {
+  return \`/tmp/eva-attachment-\${index}\${extension}\`;
+}
+function buildAttachmentPromptNote(paths2) {
+  if (paths2.length === 0) return "";
+  const list = paths2.map((p) => \`- \${p}\`).join("\\n");
+  return \`
+
+---
+The user attached the following file(s). Read them before responding; convert documents such as .docx or .pdf with a shell tool if your file-reading tool cannot open them:
+\${list}\`;
+}
+
+// packages/backend/callback-src/runtime/turnAttachments.ts
 async function materializeTurnAttachments(turn) {
   if (turn.attachmentUrls.length === 0) return;
   const paths2 = [];
@@ -6298,10 +6344,13 @@ async function materializeTurnAttachments(turn) {
         log(\`daemon: attachment download failed status=\${response.status}\`);
         continue;
       }
-      const path3 = \`/tmp/eva-attachment-\${index}\${attachmentExtensionForMimeType(
-        response.headers.get("content-type") ?? ""
-      )}\`;
-      writeFileSync9(path3, new Uint8Array(await response.arrayBuffer()));
+      const path3 = attachmentSandboxPath(
+        index,
+        attachmentExtensionForMimeType(
+          response.headers.get("content-type") ?? ""
+        )
+      );
+      writeFileSync10(path3, new Uint8Array(await response.arrayBuffer()));
       paths2.push(path3);
     } catch (error) {
       log(
@@ -6310,10 +6359,10 @@ async function materializeTurnAttachments(turn) {
     }
   }
   if (paths2.length === 0) return;
-  turn.prompt += "\\n\\n---\\nThe user attached the following file(s). Read them with your file-reading tool before responding:\\n" + paths2.map((path3) => \`- \${path3}\`).join("\\n");
+  turn.prompt += buildAttachmentPromptNote(paths2);
 }
 
-// callback-src/runtime/steering.ts
+// packages/backend/callback-src/runtime/steering.ts
 var pendingAcks = [];
 function readSteers(result) {
   const payload = unwrapConvexMutationPayload(result);
@@ -6345,7 +6394,7 @@ async function deliverSteers(steers, inject) {
   }
 }
 
-// callback-src/runtime/daemonSupervisor.ts
+// packages/backend/callback-src/runtime/daemonSupervisor.ts
 var DaemonSupervisor = class {
   active = { phase: "idle" };
   pendingClaimValue = null;
@@ -6460,7 +6509,7 @@ var DaemonSupervisor = class {
   }
 };
 
-// callback-src/parse/claudeGoal.ts
+// packages/backend/callback-src/parse/claudeGoal.ts
 var GOAL_SET_PREFIX = "Goal set: ";
 var GOAL_CLEARED_PREFIX = "Goal cleared: ";
 var NO_GOAL_SET = "No goal set";
@@ -6577,7 +6626,7 @@ function sameGoal(a, b) {
   return a.objective === b.objective && a.status === b.status && a.checks === b.checks && a.lastCheck === b.lastCheck;
 }
 
-// callback-src/providers/claudeGoalSync.ts
+// packages/backend/callback-src/providers/claudeGoalSync.ts
 var goal;
 var modelWorkedThisTurn = false;
 var backgroundTaskCount = 0;
@@ -6625,7 +6674,7 @@ function trackClaudeGoalFrame(message) {
   modelWorkedThisTurn = false;
 }
 
-// callback-src/providers/claudeSdkDaemon.ts
+// packages/backend/callback-src/providers/claudeSdkDaemon.ts
 var daemonPaths = resolveDaemonPaths();
 var IDLE_EXIT_MS = DAEMON_CLAIM_POLL_TIMING.idleExitMs;
 var PROMPT_POLL_INTERVAL_MS = DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs;
@@ -7583,11 +7632,11 @@ async function runSdkDaemon() {
   process.exit(0);
 }
 
-// callback-src/providers/codexAppServerClient.ts
+// packages/backend/callback-src/providers/codexAppServerClient.ts
 import { spawn as spawn2 } from "child_process";
 import { createInterface } from "readline";
 
-// ../../node_modules/.pnpm/@openai+codex-sdk@0.146.0/node_modules/@openai/codex-sdk/dist/index.js
+// node_modules/.pnpm/@openai+codex-sdk@0.146.0/node_modules/@openai/codex-sdk/dist/index.js
 import { promises as fs } from "fs";
 import os from "os";
 import path from "path";
@@ -8116,7 +8165,7 @@ var Codex = class {
   }
 };
 
-// callback-src/providers/codexSdk.ts
+// packages/backend/callback-src/providers/codexSdk.ts
 var CODEX_CLI_PACKAGE = "@openai/codex";
 function codexExecutablePath() {
   return resolvePinnedCliBinary({
@@ -8248,7 +8297,7 @@ async function runCodexSdkAttempt(sessionMode) {
   });
 }
 
-// callback-src/providers/codexAppServerClient.ts
+// packages/backend/callback-src/providers/codexAppServerClient.ts
 function responseErrorMessage(message) {
   const error = asJsonObject(message.error);
   return typeof error.message === "string" ? error.message : "Codex App Server request failed";
@@ -8364,7 +8413,7 @@ var CodexAppServerClient = class {
   }
 };
 
-// callback-src/providers/codexAppServerDaemon.ts
+// packages/backend/callback-src/providers/codexAppServerDaemon.ts
 var IDLE_EXIT_MS2 = DAEMON_CLAIM_POLL_TIMING.idleExitMs;
 var POLL_INTERVAL_MS3 = DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs;
 var paths = resolveDaemonPaths();
@@ -8377,12 +8426,12 @@ var finalText = "";
 var exitWithError = false;
 var threadTotalUsage = null;
 var turnStartUsage = null;
-function stringField(value, field) {
+function stringField2(value, field) {
   const object = asJsonObject(value);
   return typeof object[field] === "string" ? object[field] : "";
 }
 function nestedId(value, field) {
-  return stringField(asJsonObject(value)[field], "id");
+  return stringField2(asJsonObject(value)[field], "id");
 }
 function resetTurnState2() {
   resetDaemonTurnStreamingState();
@@ -8672,17 +8721,17 @@ async function runCodexAppServerDaemon() {
   process.exit(exitWithError ? 1 : 0);
 }
 
-// callback-src/providers/cursorSdkDaemon.ts
+// packages/backend/callback-src/providers/cursorSdkDaemon.ts
 import { spawn as spawn3 } from "child_process";
-import { readFileSync as readFileSync10, unlinkSync as unlinkSync2, writeFileSync as writeFileSync11 } from "fs";
+import { readFileSync as readFileSync10, unlinkSync as unlinkSync2, writeFileSync as writeFileSync12 } from "fs";
 
-// callback-src/providers/cursorSdk.ts
+// packages/backend/callback-src/providers/cursorSdk.ts
 import {
   mkdirSync as mkdirSync7,
   readFileSync as readFileSync9,
   renameSync as renameSync2,
   statSync as statSync4,
-  writeFileSync as writeFileSync10
+  writeFileSync as writeFileSync11
 } from "fs";
 import * as nodeModule from "node:module";
 var SDK_PACKAGE2 = "@cursor/sdk";
@@ -8880,7 +8929,7 @@ function writeCachedCursorModelResolution(resolution) {
   try {
     mkdirSync7(CURSOR_RUNTIME_HOME_DIR, { recursive: true });
     const tmpFile = CURSOR_MODEL_RESOLUTION_CACHE_FILE + "." + String(process.pid);
-    writeFileSync10(
+    writeFileSync11(
       tmpFile,
       JSON.stringify({ key: cursorModelResolutionKey(), ...resolution })
     );
@@ -9459,7 +9508,7 @@ function cursorAgentStartupActivity(sessionMode) {
   };
 }
 
-// callback-src/providers/cursorSdkDaemon.ts
+// packages/backend/callback-src/providers/cursorSdkDaemon.ts
 var IDLE_EXIT_MS3 = DAEMON_CLAIM_POLL_TIMING.idleExitMs;
 var PROMPT_POLL_INTERVAL_MS2 = DAEMON_CLAIM_POLL_TIMING.fastPollIntervalMs;
 var WATCHDOG_TICK_MS2 = 5e3;
@@ -9747,7 +9796,7 @@ async function runClaimedTurn(turn) {
   turnStartedAtMs2 = Date.now();
   log("cursor daemon: starting isolated turn worker");
   try {
-    writeFileSync11(promptFile, turn.prompt);
+    writeFileSync12(promptFile, turn.prompt);
     startClaimedTurn(turn);
     const child = spawnCursorTurnWorker(turn, promptFile);
     abortActiveTurn = () => {
@@ -9821,14 +9870,14 @@ async function runCursorDaemon() {
   process.exit(0);
 }
 
-// callback-src/runtime/systemSkills.ts
+// packages/backend/callback-src/runtime/systemSkills.ts
 import {
   existsSync as existsSync8,
   mkdirSync as mkdirSync8,
   readdirSync as readdirSync4,
   readFileSync as readFileSync11,
   rmSync,
-  writeFileSync as writeFileSync12
+  writeFileSync as writeFileSync13
 } from "fs";
 var SYSTEM_SKILLS_STATE_FILE = "/tmp/eva-system-skills.json";
 var SYSTEM_SKILL_MARKER = "<!-- eva:system-skill -->";
@@ -9904,7 +9953,7 @@ function writeStub(skill) {
   }
   for (const directory of directories) {
     mkdirSync8(directory, { recursive: true });
-    writeFileSync12(\`\${directory}/SKILL.md\`, skill.stub);
+    writeFileSync13(\`\${directory}/SKILL.md\`, skill.stub);
   }
   return true;
 }
@@ -9934,7 +9983,7 @@ function updateGitExclude(names) {
   const next = renderExcludeContent(existing, names);
   if (next === existing) return;
   mkdirSync8(infoDir, { recursive: true });
-  writeFileSync12(excludeFile, next);
+  writeFileSync13(excludeFile, next);
 }
 function reconcileSystemSkills(skills) {
   const written = [];
@@ -9971,7 +10020,7 @@ function materializeSystemSkills() {
   }
 }
 
-// callback-src/providers/opencodeServer.ts
+// packages/backend/callback-src/providers/opencodeServer.ts
 import { spawn as spawn4 } from "child_process";
 import {
   closeSync,
@@ -9981,7 +10030,7 @@ import {
   readFileSync as readFileSync12,
   rmSync as rmSync2,
   statSync as statSync5,
-  writeFileSync as writeFileSync13
+  writeFileSync as writeFileSync14
 } from "fs";
 var SERVER_STATE_FILE = OPENCODE_RUNTIME_HOME_DIR + "/server.json";
 var SERVER_LOCK_DIR = OPENCODE_RUNTIME_HOME_DIR + "/server.lock";
@@ -10056,7 +10105,7 @@ function spawnServer() {
     child.unref();
     const pid = child.pid ?? 0;
     writeOomScoreAdj(pid, "300");
-    writeFileSync13(
+    writeFileSync14(
       SERVER_STATE_FILE,
       JSON.stringify({ pid, port: OPENCODE_SERVER_PORT })
     );
@@ -10139,7 +10188,7 @@ async function ensureOpencodeServer() {
   }
 }
 
-// callback-src/providers/opencodeSdk.ts
+// packages/backend/callback-src/providers/opencodeSdk.ts
 var SDK_PACKAGE3 = "@opencode-ai/sdk";
 var SDK_VERSION3 = "1.18.16";
 var SDK_ENTRY_RELPATH2 = "/dist/client.js";
@@ -10529,7 +10578,7 @@ async function runOpencodeSdkAttempt(sessionMode) {
   });
 }
 
-// callback-src/providers/attempts.ts
+// packages/backend/callback-src/providers/attempts.ts
 function prepareProviderSessionState() {
   if (PROVIDER === "codex") return prepareCodexSessionState();
   if (PROVIDER === "opencode") return prepareOpencodeSessionState();
@@ -10575,7 +10624,7 @@ async function runProviderAttempt(sessionMode) {
   return await runClaudeAttempt(sessionMode);
 }
 
-// callback-src/index.ts
+// packages/backend/callback-src/index.ts
 if (IS_CURSOR_TURN_WORKER) {
   try {
     await runCursorTurnWorker();

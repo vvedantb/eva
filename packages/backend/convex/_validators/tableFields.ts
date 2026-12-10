@@ -157,7 +157,21 @@ export const githubOauthStateFields = {
 export const connectorProviderValidator = v.union(
   v.literal("linear"),
   v.literal("figma"),
+  v.literal("paper"),
+  v.literal("sentry"),
+  v.literal("posthog"),
+  v.literal("vercel"),
+  v.literal("axiom"),
+  v.literal("supabase"),
 );
+
+/** A repo's choice for one connector; absent rows use the connector default. */
+export const repoConnectorSettingValidator = v.object({
+  provider: connectorProviderValidator,
+  enabled: v.boolean(),
+  allowWrites: v.optional(v.boolean()),
+  scope: v.optional(v.string()),
+});
 
 export const connectorActorValidator = v.union(
   v.literal("user"),
@@ -165,7 +179,7 @@ export const connectorActorValidator = v.union(
 );
 
 /**
- * A user's (or team-shared) OAuth connection to Linear or Figma. Tokens are
+ * A user's (or team-shared) OAuth connection to a connector (Linear, Figma, Paper, Sentry, PostHog). Tokens are
  * ciphertext (`encryption.ts`); plaintext exists only inside a node action.
  * Env-var API keys are not stored here — those stay on team/repo env vars and
  * are the fallback when no row exists.
@@ -187,7 +201,7 @@ export const connectedAccountFields = {
   updatedAt: v.number(),
 };
 
-/** CSRF nonce for Linear/Figma OAuth. Consumed on first use, like GitHub. */
+/** CSRF nonce for connector OAuth. Consumed on first use, like GitHub. */
 export const connectorOauthStateFields = {
   nonce: v.string(),
   userId: v.id("users"),
@@ -828,6 +842,7 @@ export const githubRepoFields = {
   systemPrompt: v.optional(v.string()),
   logoStorageId: v.optional(v.id("_storage")),
   label: v.optional(v.string()),
+  connectors: v.optional(v.array(repoConnectorSettingValidator)),
 };
 
 /** Eva team (personal or shared). Logo/background resolve to URLs in list/get. */
@@ -843,6 +858,7 @@ export const teamFields = {
 export const projectFields = {
   ...entityNumIdFields,
   archivedAt: v.optional(v.number()),
+  completedAt: v.optional(v.number()),
   repoId: v.id("githubRepos"),
   summaryDocId: v.optional(v.id("docs")),
   phaseLabels: v.optional(v.array(v.string())),
@@ -863,6 +879,8 @@ export const projectFields = {
   tags: v.optional(v.array(v.string())),
   lastTurnFinishedAt: v.optional(v.number()),
   lastPersonMessageAt: v.optional(v.number()),
+  /** IANA zone of the browser or phone that last sent to the project chat (`chats.send`). */
+  timeZone: v.optional(v.string()),
   watchedByAve: v.optional(v.id("aveThreads")),
 };
 
@@ -1656,19 +1674,6 @@ export const previewToolCallFields = {
   createdAt: v.number(),
 };
 
-/** A captured ExitPlanMode plan, linked to the turn that proposed it. */
-export const proposedPlanFields = {
-  sessionId: v.id("sessions"),
-  turnId: v.optional(v.id("turns")),
-  messageId: v.optional(v.id("messages")),
-  planMarkdown: v.string(),
-  captureKey: v.string(),
-  implementedAt: v.optional(v.number()),
-  implementationSessionId: v.optional(v.id("sessions")),
-  createdAt: v.number(),
-  updatedAt: v.number(),
-};
-
 /**
  * A child task's message up to its project's coordinator
  * (`report_to_coordinator`). A `report` is a note; an `ask` is a question that
@@ -1709,6 +1714,8 @@ export const projectCoordinatorWakeFields = {
     v.literal("batch_done"),
     v.literal("triage"),
     v.literal("turn_end"),
+    v.literal("scheduled_start"),
+    v.literal("routine"),
   ),
   /** The task the wake is about, so delivery drops a turn end another wake covers. */
   taskId: v.optional(v.id("agentTasks")),
@@ -1716,6 +1723,58 @@ export const projectCoordinatorWakeFields = {
   text: v.string(),
   createdAt: v.number(),
   sentAt: v.optional(v.number()),
+};
+
+export const projectRoutineEventValidator = v.union(
+  v.literal("pr_merged"),
+  v.literal("ci_failed"),
+  v.literal("pr_feedback"),
+);
+
+export const projectRoutineTriggerValidator = v.union(
+  /** A 5-field cron read in `timeZone` (IANA, the person's browser zone). */
+  v.object({ kind: v.literal("cron"), cron: v.string(), timeZone: v.string() }),
+  /** Fires on these events of PRs of the project's tasks. */
+  v.object({
+    kind: v.literal("event"),
+    events: v.array(projectRoutineEventValidator),
+  }),
+);
+
+/** A fixed backend check a routine runs before it wakes the coordinator. */
+export const projectRoutineGateValidator = v.union(
+  v.literal("task_failed_or_stuck"),
+  v.literal("pr_ci_failing"),
+  v.literal("pr_new_review_comments"),
+);
+
+export const projectRoutineOutcomeValidator = v.union(
+  v.literal("woke"),
+  v.literal("skipped"),
+  v.literal("failed"),
+);
+
+/**
+ * A recurring prompt for a project's coordinator (`_projects/routines.ts`).
+ * Each run wakes the coordinator through `projectCoordinatorWakes`. A cron
+ * routine holds a `cronManager` cron while it is on.
+ */
+export const projectRoutineFields = {
+  projectId: v.id("projects"),
+  title: v.string(),
+  prompt: v.string(),
+  createdBy: v.id("users"),
+  enabled: v.boolean(),
+  trigger: projectRoutineTriggerValidator,
+  gate: v.optional(projectRoutineGateValidator),
+  lastRunAt: v.optional(v.number()),
+  lastOutcome: v.optional(projectRoutineOutcomeValidator),
+  nextRunAt: v.optional(v.number()),
+  /** Failed runs in a row; the routine turns off at `MAX_ROUTINE_FAILURES`. */
+  failureCount: v.number(),
+  cronJobId: v.optional(v.string()),
+  createdAt: v.number(),
+  updatedAt: v.number(),
 };
 
 export const notificationFields = {

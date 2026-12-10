@@ -9,14 +9,52 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
 } from "@vvedantb/ui";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { Facehash } from "facehash";
 import type { ReactNode } from "react";
 import { compactRelativeTime } from "../utils/dates";
-import { getUserInitials, type UserFields } from "./getUserInitials";
+import { userInitials, type UserInitialsFields } from "./userInitials";
 
 const ONLINE_THRESHOLD_MS = 120_000;
+
+type UserFields = UserInitialsFields & { lastSeenAt?: number | null };
+
+type AvatarSize = "sm" | "md" | "lg" | "xl";
+
+const AVATAR_SIZE_CLASS: Record<AvatarSize, string> = {
+  sm: "size-4 text-[8px]",
+  md: "size-6 text-[10px]",
+  lg: "size-8 text-xs",
+  xl: "size-12 text-base",
+};
+
+/**
+ * The one person avatar on web: a round `bg-accent-soft` disc with the
+ * initials in `text-accent-soft-foreground`, semibold. No photo, no per-user colour.
+ */
+export function InitialsAvatar({
+  initials,
+  size = "sm",
+  className,
+}: {
+  initials: string;
+  size?: AvatarSize;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex shrink-0 select-none items-center justify-center rounded-full bg-accent-soft font-medium leading-none text-accent-soft-foreground",
+        AVATAR_SIZE_CLASS[size],
+        className,
+      )}
+    >
+      {initials}
+    </span>
+  );
+}
 
 const USER_ID_PATTERN = /^[a-z0-9_]{16,40}$/;
 
@@ -42,7 +80,7 @@ export function UserInitials({
   userId?: Id<"users">;
   user?: UserFields;
   hideLastSeen?: boolean;
-  size?: "sm" | "md" | "lg" | "xl";
+  size?: AvatarSize;
   disableProfileCard?: boolean;
 }) {
   const fetchedUser = useQuery(
@@ -52,7 +90,6 @@ export function UserInitials({
   const user = preloadedUser ?? fetchedUser;
   if (!user) return null;
 
-  const initials = getUserInitials(user);
   const name = getUserName(user);
   const online = !!user.lastSeenAt && Date.now() - user.lastSeenAt < 120_000;
   const presenceSuffix = online
@@ -66,8 +103,6 @@ export function UserInitials({
       {presenceSuffix}
     </>
   );
-  const iconSizePx =
-    size === "xl" ? 48 : size === "md" ? 24 : size === "lg" ? 32 : 16;
   const dotSize =
     size === "xl"
       ? "h-3.5 w-3.5"
@@ -78,8 +113,8 @@ export function UserInitials({
           : "h-1.5 w-1.5";
 
   const avatar = (
-    <div className="relative flex items-center justify-center rounded-full bg-accent-soft">
-      <Facehash size={iconSizePx} name={initials} enableBlink interactive />
+    <div className="relative flex items-center justify-center rounded-full">
+      <InitialsAvatar initials={userInitials(user)} size={size} />
       {!hideLastSeen && user.lastSeenAt && (
         <span
           className={`absolute bottom-0 left-0 ${dotSize} block rounded-full border-2 border-background ${
@@ -239,7 +274,7 @@ export function UserProfileHoverCardBody({ userId }: { userId: string }) {
 
         <p
           data-pii
-          className="truncate text-[15px] font-semibold leading-tight tracking-tight text-foreground"
+          className="truncate text-[15px] font-medium leading-tight text-foreground"
         >
           {name}
         </p>

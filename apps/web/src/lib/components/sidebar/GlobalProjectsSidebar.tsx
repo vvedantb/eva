@@ -6,9 +6,10 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import {
+  PROJECT_LIST_STAGES,
   PROJECT_STAGE_LABELS,
-  PROJECT_STAGES,
   projectListLeadingMark,
+  projectListStage,
   sortProjectAppsForList,
   sortProjectsForList,
 } from "@eva/shared/projectView";
@@ -25,6 +26,8 @@ import {
 } from "@vvedantb/ui";
 import { IconPlus } from "@tabler/icons-react";
 import { AppLogo } from "@/lib/components/AppLogo";
+import { ProjectStageBadge } from "@/lib/components/projects/ProjectPhaseBadge";
+import { ProjectStageCounts } from "@/lib/components/projects/ProjectStageCounts";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import { ProjectRenameDialog } from "@/lib/components/projects/ProjectRenameDialog";
 import { ProjectCardMenuItems } from "@/lib/components/projects/_components/ProjectCardMenuItems";
@@ -37,6 +40,7 @@ import {
   showsSandboxStatusDot,
 } from "@/lib/components/sandbox/sandboxStatusStyles";
 import { SessionStatusLeading } from "@/lib/components/sidebar/SidebarSessionItem";
+import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
 import { RailViewTabs } from "@/lib/components/sidebar/_components/RailViewTabs";
 import {
   RepoSectionGroup,
@@ -71,8 +75,9 @@ interface SidebarNavProps {
 /**
  * Cross-app Projects list for the rail: List | Board, then the projects as
  * collapsible groups of flat rows, one per app or one per stage (the options
- * menu's Group by, sorted by its Sort apps and Sort projects), then the
- * Finished group.
+ * menu's Group by, sorted by its Sort apps and Sort projects). Only To Do
+ * and In Progress projects (`PROJECT_LIST_STAGES`): Done ones stay on the
+ * Board and the projects page.
  */
 export function GlobalProjectsSidebar({
   pathname,
@@ -139,11 +144,16 @@ function useSidebarProjectRows(repos: RepoWithLogo[]) {
   const statusById = new Map<string, ProjectStatusRow>(
     (statusRows ?? []).map((row) => [row.projectId, row]),
   );
+  const listed = projects?.filter((project) =>
+    PROJECT_LIST_STAGES.includes(
+      projectListStage(project, statusById.get(project._id)),
+    ),
+  );
   return {
     projects:
-      projects === undefined
+      listed === undefined
         ? undefined
-        : sortProjectsForList(projects, sort.projectSortOrder),
+        : sortProjectsForList(listed, sort.projectSortOrder),
     statusById,
     sort,
   };
@@ -271,6 +281,7 @@ function RepoProjects({
               repo={repo}
               pathname={pathname}
               onNavigate={onNavigate}
+              status={status}
               leading={<ProjectStatusLeading project={project} status={status} />}
             />
           </ListEnter>
@@ -303,10 +314,10 @@ function ProjectsStageGroups({
     const repo = repoById.get(project.repoId);
     return repo ? [{ project, repo }] : [];
   });
-  return PROJECT_STAGES.map((stage) => {
+  return PROJECT_LIST_STAGES.map((stage) => {
     const stageRows = rows.filter(
       ({ project }) =>
-        (statusById.get(project._id)?.stage ?? "todo") === stage,
+        projectListStage(project, statusById.get(project._id)) === stage,
     );
     return (
       <RepoSectionGroup
@@ -338,6 +349,7 @@ function ProjectsStageGroups({
                     repo={repo}
                     pathname={pathname}
                     onNavigate={onNavigate}
+                    status={status}
                     leading={
                       <ProjectStatusLeading
                         project={project}
@@ -380,10 +392,12 @@ function SidebarProjectRow({
   repo,
   pathname,
   onNavigate,
+  status,
   leading,
 }: SidebarNavProps & {
   project: ProjectRow;
   repo: RepoWithLogo;
+  status: ProjectStatusRow | undefined;
   leading: ReactNode;
 }) {
   const href = projectHref(repo, project);
@@ -403,6 +417,7 @@ function SidebarProjectRow({
     showPrActions: false,
     branchName: project.branchName,
     archived: project.archivedAt !== undefined,
+    completed: project.completedAt !== undefined,
     onArchive: () => projectArchive.requestSingle(project._id, project.title),
     onRenameRequest: () => setIsRenameOpen(true),
   });
@@ -417,15 +432,30 @@ function SidebarProjectRow({
             isActive={isSelected}
             className="group"
           >
-            <Link
-              to={href}
-              onClick={onNavigate}
-              className={sidebarNavLinkClass(isSelected)}
+            <SidebarListHoverCard
+              title={project.title}
+              preview={project.description}
+              createdAt={project.updatedAt ?? project._creationTime}
+              userId={project.projectLead ?? project.userId}
+              details={
+                status ? (
+                  <div className="flex flex-col items-start gap-2">
+                    <ProjectStageBadge stage={status.stage} />
+                    <ProjectStageCounts status={status} />
+                  </div>
+                ) : null
+              }
             >
-              {leading}
-              <span className="min-w-0 flex-1 truncate">{project.title}</span>
-              <UnreadDot show={project.hasUnread} />
-            </Link>
+              <Link
+                to={href}
+                onClick={onNavigate}
+                className={sidebarNavLinkClass(isSelected)}
+              >
+                {leading}
+                <span className="min-w-0 flex-1 truncate">{project.title}</span>
+                <UnreadDot show={project.hasUnread} />
+              </Link>
+            </SidebarListHoverCard>
           </SharedLayoutNavSurface>
         </ContextMenuTrigger>
         <ContextMenuContent onClick={(event) => event.stopPropagation()}>

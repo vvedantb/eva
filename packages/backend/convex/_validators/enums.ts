@@ -346,6 +346,7 @@ export const fontFamilyValidator = v.union(
   v.literal("nunito"),
   v.literal("ibm-plex"),
   v.literal("figtree"),
+  v.literal("instrument-sans"),
 );
 
 export const letterSpacingValidator = v.union(

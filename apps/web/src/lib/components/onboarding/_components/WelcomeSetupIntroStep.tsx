@@ -1,12 +1,11 @@
+import { WELCOME_INTRO } from "@eva/shared/welcomeSetup";
 import { PLATFORM_SECTIONS } from "@/lib/content/platformSections";
 
 export function WelcomeSetupIntroStep() {
   return (
     <div className="space-y-5">
       <p className="text-sm leading-relaxed text-muted-foreground">
-        Eva connects to your GitHub codebases, runs code in remote sandboxes,
-        and ships work through tasks, sessions, and pull requests — all from one
-        platform.
+        {WELCOME_INTRO.lead}
       </p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {PLATFORM_SECTIONS.map((section) => (
@@ -29,8 +28,7 @@ export function WelcomeSetupIntroStep() {
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        Pick a codebase from home to get started — we&apos;ll help you
-        personalize Eva first.
+        {WELCOME_INTRO.close}
       </p>
     </div>
   );

@@ -7,7 +7,8 @@
     {
       "name": "no-effect",
       "specifier": "@vvedantb/config/oxlint/no-effect.mjs"
-    }
+    },
+    { "name": "eva", "specifier": "./scripts/oxlint/eva-plugin.mjs" }
   ],
   "categories": {
     "correctness": "error",
@@ -55,6 +56,8 @@
     "vvedantb/no-double-cast": "warn",
     "vvedantb/no-value-block-in-try": "off",
     "vvedantb/no-source-text-in-tests": "error",
+    "vvedantb/font-weight": "error",
+    "vvedantb/tracking": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error",
     "typescript/consistent-type-assertions": [
@@ -76,7 +79,7 @@
           {
             "name": "react",
             "importNames": ["useEffect"],
-            "message": "Avoid useEffect: derive state inline, use event handlers, or rely on Convex live queries. Unavoidable effects need a scoped oxlint-disable with a reason. See CLAUDE.md."
+            "message": "Avoid useEffect: derive state inline, use event handlers, or rely on Convex live queries. Unavoidable effects need a scoped oxlint-disable with a reason."
           }
         ]
       }
@@ -86,12 +89,18 @@
   },
   "overrides": [
     {
+      "files": ["apps/web/src/**", "apps/mobile/src/**", "apps/mobile/app/**", "packages/shared/src/**"],
+      "rules": { "eva/no-manual-memo": "error" }
+    },
+    {
       "files": ["**/*.test.{ts,tsx}", "**/tests/**"],
       "rules": {
         "vvedantb/no-tab-search-param": "off",
         "vvedantb/convex-no-collect-in-query": "off",
         "vvedantb/convex-no-filter-in-query": "off",
-        "vvedantb/convex-no-time-or-random-in-queries": "off"
+        "vvedantb/convex-no-time-or-random-in-queries": "off",
+        "vvedantb/font-weight": "off",
+        "vvedantb/tracking": "off"
       }
     },
     {

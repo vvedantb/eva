@@ -76,7 +76,7 @@ export function DisclosureGroups() {
             <CarouselContent>
               {SLIDES.map((slide) => (
                 <CarouselItem key={slide} className="basis-1/2">
-                  <Surface className="flex h-24 items-center justify-center text-2xl font-semibold">
+                  <Surface className="flex h-24 items-center justify-center text-2xl font-medium">
                     {slide}
                   </Surface>
                 </CarouselItem>

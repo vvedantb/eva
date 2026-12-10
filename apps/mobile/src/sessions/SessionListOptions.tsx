@@ -57,11 +57,11 @@ export function useSessionListSettings(): [SessionListSettings, (patch: Partial<
 
 type Page = "root" | "view" | "group" | "projects" | "threads";
 
-/** The Sessions tab's one options and filters button, in both views, as the web `SidebarOptionsTrigger`. */
-export function SessionsOptionsTrigger({ onPress }: { onPress: () => void }) {
+/** The one options and filters header button of the Sessions and Projects tabs, as the web `SidebarOptionsTrigger`. */
+export function SessionsOptionsTrigger({ onPress, label = "Sessions options" }: { onPress: () => void; label?: string }) {
   const foreground = EVA_THEME[useScheme()].foreground;
   return (
-    <HeaderIconButton label="Sessions options" onPress={onPress}>
+    <HeaderIconButton label={label} onPress={onPress}>
       <IconAdjustmentsHorizontal size={18} color={foreground} />
     </HeaderIconButton>
   );
@@ -73,8 +73,16 @@ export function SessionViewRow({ view, onPress }: { view: RailView; onPress: () 
 }
 
 /** The "View" page: List or Board (`RAIL_SECTION_VIEWS.sessions`). */
-export function SessionViewChoices({ view, onPick }: { view: RailView; onPick: (view: RailView) => void }) {
-  return RAIL_SECTION_VIEWS.sessions.map((option) => (
+export function SessionViewChoices({
+  view,
+  onPick,
+  views = RAIL_SECTION_VIEWS.sessions,
+}: {
+  view: RailView;
+  onPick: (view: RailView) => void;
+  views?: readonly RailView[];
+}) {
+  return views.map((option) => (
     <SheetRow key={option} title={RAIL_VIEW_LABELS[option]} active={view === option} onPress={() => onPick(option)} />
   ));
 }

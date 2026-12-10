@@ -285,8 +285,8 @@ export function useQuickTaskActions({
     project: "Project",
     move: "Move to codebase",
   };
-  const strong: TextStyle = { fontWeight: "600", color: theme.foreground };
-  const strongClass = "font-instrument-sans-semibold";
+  const strong: TextStyle = { fontWeight: "500", color: theme.foreground };
+  const strongClass = "font-instrument-sans-medium";
 
   const dialogs = (
     <>

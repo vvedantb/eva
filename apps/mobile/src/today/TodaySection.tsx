@@ -166,7 +166,7 @@ function StandupList({
             <View className="flex-row items-center justify-between gap-2 px-4 py-3" style={{ borderBottomWidth: 1, borderBottomColor: theme.border }}>
               <View className="min-w-0 flex-1 flex-row items-center gap-2">
                 <StandupApp app={appOf?.(entry.repoId)} />
-                <Text accessibilityRole="header" className="font-instrument-sans-semibold shrink-0 text-sm" style={{ fontWeight: "600", color: theme.foreground }}>
+                <Text accessibilityRole="header" className="font-instrument-sans-medium shrink-0 text-sm" style={{ fontWeight: "500", color: theme.foreground }}>
                   {standupEntryHeading(entry.publishedAt)}
                 </Text>
               </View>
@@ -196,7 +196,7 @@ function StandupApp({ app }: { app: App | undefined }) {
   return (
     <>
       <RepoLogo logoUrl={app.logoUrl} size={16} fallback={<IconBrandGithub size={16} color={theme.mutedForeground} />} />
-      <Text numberOfLines={1} className="font-instrument-sans-semibold shrink text-sm" style={{ fontWeight: "600", color: theme.foreground }}>
+      <Text numberOfLines={1} className="font-instrument-sans-medium shrink text-sm" style={{ fontWeight: "500", color: theme.foreground }}>
         {repoName(app)}
       </Text>
       <Text className="font-instrument-sans text-sm" style={{ color: theme.mutedForeground }}>

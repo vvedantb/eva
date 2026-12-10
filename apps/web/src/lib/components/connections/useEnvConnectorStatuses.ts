@@ -1,6 +1,20 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api, CONNECTOR_ENV_KEYS } from "@eva/backend";
-import type { ConnectorStatus } from "@eva/shared/connectorStatus";
+import { api, CONNECTOR_ENV_KEYS, CONNECTOR_PROVIDERS } from "@eva/backend";
+import type {
+  ConnectorProviderId,
+  ConnectorStatus,
+} from "@eva/shared/connectorStatus";
+
+const LABELS: Record<ConnectorProviderId, string> = {
+  linear: "Linear",
+  figma: "Figma",
+  paper: "Paper",
+  sentry: "Sentry",
+  posthog: "PostHog",
+  vercel: "Vercel",
+  axiom: "Axiom",
+  supabase: "Supabase",
+};
 
 function envHit(
   vars: ReadonlyArray<{ key: string }> | undefined,
@@ -37,8 +51,8 @@ export function useEnvConnectorStatuses(): ConnectorStatus[] | undefined {
     { teamName: second?.displayName ?? second?.name ?? "Team", vars: secondVars },
   ];
 
-  return (["linear", "figma"] as const).map((provider) => {
-    const keys = CONNECTOR_ENV_KEYS[provider];
+  return CONNECTOR_PROVIDERS.map((provider) => {
+    const keys: readonly string[] = CONNECTOR_ENV_KEYS[provider];
     let envKey: string | null = null;
     let envTeamName: string | null = null;
     for (const row of rows) {
@@ -51,7 +65,7 @@ export function useEnvConnectorStatuses(): ConnectorStatus[] | undefined {
     }
     return {
       provider,
-      label: provider === "linear" ? "Linear" : "Figma",
+      label: LABELS[provider],
       oauthConfigured: false,
       source: envKey ? "env" : "none",
       workspaceName: null,

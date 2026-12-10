@@ -12,7 +12,6 @@ import {
   findStreamingTargetMessage,
   firstNameByUserId,
   forkThreadTitle,
-  getSessionReadOnlyMessage,
   formatForkPrompt,
   isChatTurnExecuting,
   isOtherUserChatMessage,
@@ -76,16 +75,19 @@ import { openExternalUrl } from "@/openExternalUrl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AttachButton } from "@/chat/AttachButton";
 import { formatDuration } from "@eva/shared/duration";
+import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
-import { SystemLineGroupLine, SystemSentLine } from "@/chat/SystemLineGroupLine";
+import { ForwardedTaskMedia, SystemLineGroupLine, SystemSentLine } from "@/chat/SystemLineGroupLine";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
-import { EvaReply, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
+import { EvaReply, EvaSenderRow, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
+import { ProjectChatProvider } from "@/chat/DocLinkText";
 import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutput } from "@/chat/cards/ChatCards";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { createSeenRows, SeenRowsContext } from "@/chat/cards/seenRows";
+import { useChatSend } from "@/chat/useChatSend";
 import { SandboxBranchChip } from "@/chat/BranchChips";
 import { ComposerFooter, composerHeader } from "@/chat/ComposerFooter";
 import { ModelChip } from "@/chat/ModelChip";
@@ -93,20 +95,21 @@ import { ChatHeader, type MenuEntry } from "@/chat/ChatHeader";
 import { ThreadFindBar } from "@/chat/ThreadFindBar";
 import { SandboxControl, SandboxErrorBanner, useSessionSandbox } from "@/chat/SandboxControl";
 import { UsageButton } from "@/chat/UsageSheet";
-import { useProposedPlans } from "@/chat/ProposedPlanCard";
 import { BackgroundAgentsChip } from "@/chat/BackgroundAgentsChip";
 import { QueuedMessagesPanel } from "@/chat/QueuedMessagesPanel";
 import { ComposerTasksPanel } from "@/chat/ComposerTasksPanel";
 import { RecapCard } from "@/chat/RecapCard";
 import { GoalBanner } from "@/chat/GoalBanner";
 import { PublishRecoveryBanner } from "@/chat/PublishRecoveryBanner";
+import { SettledPrChip } from "@/chat/SettledPrChip";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { useNow } from "@/ui/clock";
 import { useMessageMenu } from "@/chat/MessageHoldMenu";
 import { TurnChangesChip, useTurnRestore, type TurnChangesTarget } from "@/chat/TurnChangesChip";
 import { UsageLimitRecoveryCard } from "@/chat/UsageLimitRecovery";
 import { MentionMenu } from "@/chat/MentionMenu";
-import { MessageFooter, type Sentiment } from "@/chat/MessageFooter";
+import { MessageDetails, type Sentiment } from "@/chat/MessageDetails";
+import { SwipeDetailsProvider, SwipeDetailsRow } from "@/chat/SwipeDetailsRow";
 import { type Quotes, useQuotes } from "@/chat/Quotes";
 import { ComposerSuggestions } from "@/chat/ComposerSuggestions";
 import { PendingReviewCommentChips } from "@/chat/PendingReviewCommentChips";
@@ -130,6 +133,7 @@ import { useComposerPrediction } from "@/chat/useComposerPrediction";
 import { useQueueSwitchGuard } from "@/chat/useQueueSwitchGuard";
 import { PreviewCommentsSheet } from "@/chat/PreviewCommentsSheet";
 import { RoutedThreadsBanner } from "@/routed/RoutedThreadsBanner";
+import { useChatCompletionHint } from "@/chat/useCompletionHint";
 
 type PendingQuestion = NonNullable<FunctionReturnType<typeof api.pendingQuestions.getActive>>;
 
@@ -182,11 +186,11 @@ export default function ChatScreen() {
   const stop = useMutation(api.chats.stop);
   const startSession = useMutation(api.chats.start);
   const rate = useMutation(api.feedback.rateTurn);
-  const send = useMutation(api.chats.send);
+  const send = useChatSend();
   const simpleChatActivity = useSimpleViewPart("chatActivity");
   const hideGitDetails = useSimpleViewPart("gitDetails");
   const simpleSandboxControls = useSimpleViewPart("sandboxControls");
-  const sessionActions = useSessionActions({ onArchived: () => goBackOrReplace(router, "/sessions"), sessionId: chat?.session?.id });
+  const sessionActions = useSessionActions({ onMarkedDone: () => goBackOrReplace(router, "/sessions"), sessionId: chat?.session?.id });
 
   const liveReplyId = findStreamingTargetMessage(messages ?? [])?._id;
   const visible = visibleChatMessages(messages ?? [], simpleChatActivity).filter((message) =>
@@ -198,8 +202,7 @@ export default function ChatScreen() {
         message._id === liveReplyId,
   );
   const { mineByMessageId: mine, agentReports } = groupChatFeedback(feedbackRows ?? [], me ?? undefined);
-  const { cards, outputs } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chat?.repoId);
-  const planAfter = useProposedPlans(chat, sessionRow?.planContent);
+  const { cards, outputs } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chat?.repoId, chat?.project?.id);
   const [seenRows] = useState(createSeenRows);
   const restore = useTurnRestore();
   const messageMenu = useMessageMenu(restore.request);
@@ -237,11 +240,7 @@ export default function ChatScreen() {
   });
   const emptyTitle = empty.title;
   const emptyDescription = sandboxAwake ? "" : empty.description;
-  const closedReason = chat.archived
-    ? archiveCopy(chat.archived).readOnly
-    : chat.session
-      ? getSessionReadOnlyMessage({ isArchived: chat.session.archived, prState: sessionRow?.prState })
-      : undefined;
+  const closedReason = chat.archived ? archiveCopy(chat.archived).readOnly : undefined;
   const streamingEntityId = parentId && !threadTurn ? chatStreamingEntityId(parentId) : undefined;
   const dayStarts = findDayBoundaryIds(visible);
   const newBoundaryId = findNewMessageIds(visible, newSinceAt, me ?? undefined)[0];
@@ -409,6 +408,7 @@ export default function ChatScreen() {
       : undefined;
 
   return (
+    <ProjectChatProvider value={chat.project && chat.repoId ? { projectId: chat.project.id, repoId: chat.repoId } : null}>
     <View className="flex-1">
       <ChatHeader
         repoId={chat.repoId}
@@ -456,6 +456,7 @@ export default function ChatScreen() {
           />
         ) : null}
         <SeenRowsContext.Provider value={seenRows}>
+        <SwipeDetailsProvider>
         <ConversationList
           inverted
           onViewableItemsChanged={seenRows.onViewableItemsChanged}
@@ -539,7 +540,6 @@ export default function ChatScreen() {
                 menuFor={menuFor}
                 cards={cards.byMessageId.get(message._id)}
                 outputs={outputs.byMessageId.get(message._id)}
-                after={planAfter(message._id)}
                 changes={changesFor(message)}
                 onPanelReply={panelReply}
                 onRetryTurn={message.errorType !== undefined ? retryFor(message._id) : undefined}
@@ -549,6 +549,7 @@ export default function ChatScreen() {
             );
           }}
         />
+        </SwipeDetailsProvider>
       </SeenRowsContext.Provider>
         {restore.dialog}
         {quotes.sheet}
@@ -567,6 +568,17 @@ export default function ChatScreen() {
             canReply={canReply}
             closedReason={closedReason}
             onStop={stopTurn}
+            settledPrChip={
+              chat.session ? (
+                <SettledPrChip
+                  archived={chat.session.archived}
+                  prState={sessionRow?.prState}
+                  onMarkDone={() => {
+                    if (chat.session) void sessionActions.markDone(chat.session.id);
+                  }}
+                />
+              ) : null
+            }
             banners={
               <>
                 <GoalBanner chatId={chat.session?.chatId ?? chat.task?.sessionChatId ?? chat.project?.sessionChatId} target={chat.target} />
@@ -597,6 +609,7 @@ export default function ChatScreen() {
         <ConversationScrollButton label="Scroll to end" icon={IconChevronDown} showLabel insets={{ right: 10 }} />
       </Conversation>
     </View>
+    </ProjectChatProvider>
   );
 }
 
@@ -614,6 +627,7 @@ function ChatDock({
   closedReason,
   onStop,
   banners,
+  settledPrChip,
   panels,
   usageLimitFailure,
   quotes,
@@ -631,13 +645,14 @@ function ChatDock({
   closedReason: string | undefined;
   onStop: (() => void) | undefined;
   banners: ReactNode;
+  settledPrChip: ReactNode;
   panels: ReactNode;
   usageLimitFailure: string | undefined;
   quotes: Pick<Quotes, "items" | "remove" | "drop">;
 }) {
   const scheme = useScheme();
   const insets = useSafeAreaInsets();
-  const send = useMutation(api.chats.send);
+  const send = useChatSend();
   const answer = useMutation(api.pendingQuestions.answer);
   const pinned = useQuery(api.pendingQuestions.getPinned, chat.parentId ? { entityId: chat.parentId } : "skip");
   const closePinned = useMutation(api.pendingQuestions.closePinned);
@@ -664,6 +679,7 @@ function ChatDock({
     composer.text,
     chat.parentId && !working && lastMessageId ? { parentId: chat.parentId, lastMessageId } : undefined,
   );
+  const completion = useInlineSuggestion(composer.text, useChatCompletionHint(chat.repoId));
   const modelPick = useChatModelPick(target, chat, me);
   const router = useRouter();
   const prNumber = chat.prUrl === undefined ? undefined : prNumberFromGithubUrl(chat.prUrl);
@@ -792,6 +808,8 @@ function ChatDock({
         }}
         prediction={prediction}
         onUsePrediction={composer.setText}
+        completion={completion.suggestion}
+        onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
       />
       <PromptInput
         layout="inline"
@@ -838,6 +856,7 @@ function ChatDock({
                   readOnly={!canReply}
                 />
                 <BackgroundProcessesChip sessionId={chat.session?.id} />
+                {settledPrChip}
               </>
             }
             model={queueGuard.pick ? <ModelChip repoId={chat.repoId} {...queueGuard.pick} /> : undefined}
@@ -882,7 +901,6 @@ function ChatMessageRow({
   onRetryTurn,
   onOpenWebChat,
   onOpenThread,
-  after,
   changes,
 }: {
   message: ChatMessage;
@@ -898,36 +916,35 @@ function ChatMessageRow({
   teammate: ComponentProps<typeof TeammateBubble>["sender"];
   live: string | undefined;
   onRetryTurn?: () => void;
-  turn: ComponentProps<typeof MessageFooter>["turn"];
+  turn: ComponentProps<typeof MessageDetails>["turn"];
   menuFor: (messageId: string) => MessageMenu;
   cards: readonly InlineCard[] | undefined;
   outputs: readonly TurnOutput[] | undefined;
   onPanelReply: ((message: string) => void) | undefined;
   onOpenWebChat: () => void;
   onOpenThread?: (rootId: string) => void;
-  after?: ReactNode;
   changes?: ReactNode;
 }) {
   const scheme = useScheme();
   const findBand = findActive ? { backgroundColor: withAlpha(EVA_THEME[scheme].primary, 0.1) } : undefined;
   if (message.isSystemAlert === true) {
     return (
-      <View className={`gap-3 ${THREAD_INSET}`}>
+      <SwipeDetailsRow className={`gap-3 ${THREAD_INSET}`}>
         {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
         <SystemAlertRow content={message.content} errorDetail={message.errorDetail} alertTone={message.alertTone} timestamp={message.timestamp} />
-      </View>
+      </SwipeDetailsRow>
     );
   }
   if (isSystemSentMessage(message)) {
     const firstRow = systemLines?.messages[0] ?? message;
     return (
-      <View className={`gap-3 ${THREAD_INSET}`} style={findBand}>
+      <SwipeDetailsRow className={`gap-3 ${THREAD_INSET}`} style={findBand}>
         {dayStart ? <DayDivider timestamp={firstRow.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
         {systemLines ? <SystemLineGroupLine group={systemLines} /> : <SystemSentLine message={message} />}
-        {after}
-      </View>
+        <ForwardedTaskMedia messages={systemLines?.messages ?? [message]} />
+      </SwipeDetailsRow>
     );
   }
   const isUser = message.role === "user";
@@ -970,45 +987,45 @@ function ChatMessageRow({
       <ThreadSummary rootId={message._id} replyCount={message.replyCount ?? 0} onPress={() => onOpenThread(message._id)} />
     ) : null;
   return (
-              <View className={`gap-3 ${THREAD_INSET}${joinsPrevious ? " -mt-2" : ""}`} style={findBand}>
-                {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
-                {newStart ? <NewDivider /> : null}
-                <Message
-                  from={message.role}
-                  className={message.role === "user" ? (evaBubble ? "max-w-[70%] gap-0.5" : "gap-0.5") : "max-w-full gap-0.5"}
-                  style={fromTeammate ? TEAMMATE_SIDE : undefined}
-                  menu={() => menuFor(message._id)}
-                >
-                  {senderName ? <TeammateName name={senderName} /> : null}
-                  {fromTeammate ? (
-                    <TeammateBubble sender={teammate} joinsNext={joinsNext}>
-                      {userBody}
-                    </TeammateBubble>
-                  ) : evaReply ? (
-                    <EvaReply>{replyBody}</EvaReply>
-                  ) : (
-                    <MessageContent bubble="tint" className={isUser ? undefined : "px-1 py-2"}>
-                      {isUser ? userBody : replyBody}
-                    </MessageContent>
-                  )}
-                  {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
-                  {outputList}
-                  {!isUser && cardList && !tabbed ? <View className="mt-2">{cardList}</View> : null}
-                  {changes ? <View className="mt-1 px-1">{changes}</View> : null}
-                  {message.content.trim() !== "" && !joinsNext ? (
-                    <MessageFooter
-                      className={fromTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : undefined}
-                      at={message.timestamp}
-                      finishedAt={message.role === "assistant" ? message.finishedAt : undefined}
-                      turn={turn}
-                      leading={threadControl}
-                    />
-                  ) : threadControl ? (
-                    <View className={fromTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : "self-end"}>{threadControl}</View>
-                  ) : null}
-                </Message>
-                {after}
-              </View>
+    <SwipeDetailsRow
+      className={`gap-3 ${THREAD_INSET}${joinsPrevious ? " -mt-2" : ""}`}
+      style={findBand}
+      details={
+        message.content.trim() !== "" ? (
+          <MessageDetails at={message.timestamp} finishedAt={message.role === "assistant" ? message.finishedAt : undefined} turn={turn} />
+        ) : null
+      }
+    >
+      {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
+      {newStart ? <NewDivider /> : null}
+      <Message
+        from={message.role}
+        className={message.role === "user" ? (evaBubble ? "max-w-[70%] gap-0.5" : "gap-0.5") : "max-w-full gap-0.5"}
+        style={fromTeammate ? TEAMMATE_SIDE : undefined}
+        menu={() => menuFor(message._id)}
+      >
+        {senderName ? <TeammateName name={senderName} /> : null}
+        {evaReply && !joinsPrevious ? <EvaSenderRow /> : null}
+        {fromTeammate ? (
+          <TeammateBubble sender={teammate} joinsNext={joinsNext}>
+            {userBody}
+          </TeammateBubble>
+        ) : evaReply ? (
+          <EvaReply>{replyBody}</EvaReply>
+        ) : (
+          <MessageContent bubble="tint" className={isUser ? undefined : "px-1 py-2"}>
+            {isUser ? userBody : replyBody}
+          </MessageContent>
+        )}
+        {isUser && cardList ? <View className="mt-1 w-full">{cardList}</View> : null}
+        {outputList}
+        {!isUser && cardList && !tabbed ? <View className="mt-2">{cardList}</View> : null}
+        {changes ? <View className="mt-1 px-1">{changes}</View> : null}
+        {threadControl ? (
+          <View className={fromTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : "self-end"}>{threadControl}</View>
+        ) : null}
+      </Message>
+    </SwipeDetailsRow>
   );
 }
 
