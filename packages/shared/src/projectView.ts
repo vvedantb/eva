@@ -4,6 +4,7 @@ import { prStateLabel, type PrState } from "./prState";
 import { repoDisplayLabel } from "./repoTile";
 import { prNumberFromGithubUrl } from "./prReview";
 import { archiveCopy } from "./archive";
+import { routineTriggerText, type RoutineTrigger } from "./projectRoutines";
 import {
   APP_SORT_ORDERS,
   sessionActivityAt,
@@ -44,15 +45,34 @@ export const PROJECT_DOCUMENT_PARAM = "doc";
 
 /**
  * The project panel's Routines tab (`?tab=` on the phone, the sandbox path on
- * the web): the project's scheduled tasks, one row each with Cancel.
+ * the web): the project's scheduled tasks (Cancel), then its recurring
+ * routines (on/off switch, Delete in the ⋯ menu).
  */
 export const PROJECT_ROUTINES_TAB = "routines";
 export const PROJECT_ROUTINES_TAB_LABEL = "Routines";
 export const ROUTINES_EMPTY_LABEL = "No routines";
+export const ROUTINE_LAST_RUN_FAILED_LABEL = "Last run failed";
+
+const ROUTINE_TIME_FORMAT = "MMM D, h:mm A";
 
 /** A routine row's start line in local time: "Starts Dec 12, 9:00 AM". */
 export function routineStartLabel(scheduledAt: number): string {
-  return `Starts ${dayjs(scheduledAt).format("MMM D, h:mm A")}`;
+  return `Starts ${dayjs(scheduledAt).format(ROUTINE_TIME_FORMAT)}`;
+}
+
+/**
+ * A recurring routine row's line: when it runs, then its next run in local
+ * time for a cron routine that is on: "Weekdays 09:00 · Next Dec 12, 9:00 AM",
+ * "When a project PR merges".
+ */
+export function recurringRoutineLabel(row: {
+  trigger: RoutineTrigger;
+  nextRunAt?: number;
+}): string {
+  const when = routineTriggerText(row.trigger);
+  return row.nextRunAt === undefined
+    ? when
+    : `${when} · Next ${dayjs(row.nextRunAt).format(ROUTINE_TIME_FORMAT)}`;
 }
 
 /** A routine row's title: "#4 Title", or the title alone without a number. */
