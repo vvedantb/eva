@@ -158,7 +158,17 @@ export const connectorProviderValidator = v.union(
   v.literal("linear"),
   v.literal("figma"),
   v.literal("paper"),
+  v.literal("sentry"),
+  v.literal("posthog"),
 );
+
+/** A repo's choice for one connector; absent rows use the connector default. */
+export const repoConnectorSettingValidator = v.object({
+  provider: connectorProviderValidator,
+  enabled: v.boolean(),
+  allowWrites: v.optional(v.boolean()),
+  scope: v.optional(v.string()),
+});
 
 export const connectorActorValidator = v.union(
   v.literal("user"),
@@ -166,7 +176,7 @@ export const connectorActorValidator = v.union(
 );
 
 /**
- * A user's (or team-shared) OAuth connection to Linear, Figma or Paper. Tokens are
+ * A user's (or team-shared) OAuth connection to a connector (Linear, Figma, Paper, Sentry, PostHog). Tokens are
  * ciphertext (`encryption.ts`); plaintext exists only inside a node action.
  * Env-var API keys are not stored here — those stay on team/repo env vars and
  * are the fallback when no row exists.
@@ -829,6 +839,7 @@ export const githubRepoFields = {
   systemPrompt: v.optional(v.string()),
   logoStorageId: v.optional(v.id("_storage")),
   label: v.optional(v.string()),
+  connectors: v.optional(v.array(repoConnectorSettingValidator)),
 };
 
 /** Eva team (personal or shared). Logo/background resolve to URLs in list/get. */

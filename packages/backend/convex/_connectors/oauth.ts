@@ -129,13 +129,15 @@ async function fetchProfile(
   provider: ConnectorProvider,
   accessToken: string,
 ): Promise<Profile> {
-  if (provider === "linear") {
+  const profile = CONNECTORS[provider].profile;
+  const auth = { Authorization: `Bearer ${accessToken}` };
+  if (profile.kind === "none") {
+    return { workspaceId: null, workspaceName: null, accountLabel: null };
+  }
+  if (profile.kind === "linear") {
     const response = await fetch("https://api.linear.app/graphql", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
+      headers: { "Content-Type": "application/json", ...auth },
       body: JSON.stringify({
         query: "{ viewer { id name email } organization { id name } }",
       }),
@@ -149,11 +151,8 @@ async function fetchProfile(
       accountLabel: viewer?.email ?? viewer?.name ?? null,
     };
   }
-
-  if (provider === "paper") {
-    const response = await fetch("https://login.paper.design/oauth2/userinfo", {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+  if (profile.kind === "userInfo") {
+    const response = await fetch(profile.url, { headers: auth });
     const json = oidcUserInfoSchema.parse(await response.json());
     return {
       workspaceId: json.sub ?? null,
@@ -163,7 +162,7 @@ async function fetchProfile(
   }
 
   const response = await fetch("https://api.figma.com/v1/me", {
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers: auth,
   });
   const json = figmaProfileSchema.parse(await response.json());
   return {
