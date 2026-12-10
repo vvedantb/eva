@@ -53,7 +53,6 @@ async function accessTokenOrNull(
   );
 }
 
-/** Own sign-in, then a teammate's shared sign-in, then a team or repo env key. */
 async function pickToken(
   ctx: ActionCtx,
   userId: Id<"users">,
@@ -77,6 +76,7 @@ async function pickToken(
   return pickConnectorToken(sharedToken, envToken);
 }
 
+/** Own sign-in, then a teammate's shared sign-in, then a team or repo env key. */
 export async function resolveConnectorToken(
   ctx: ActionCtx,
   userId: Id<"users">,

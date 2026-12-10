@@ -16,7 +16,6 @@ const BOB = "clerk|repo-connectors-bob";
 const oauth = { token: "tok", source: "oauth" } as const;
 const GATEWAY = { baseUrl: "https://eva.example", auth: "sandbox-jwt" };
 
-/** The sandbox entry, with `url` swapped for the upstream Eva forwards to. */
 function connectorMcpEntry(
   ...[provider, token, settings]: Parameters<typeof connectorUpstream>
 ) {

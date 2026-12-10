@@ -281,10 +281,15 @@ export async function resolveUserAccessToken(
       grant_type: "refresh_token",
     });
   } catch (error) {
-    // A concurrent request may have rotated the refresh token first.
     const after = await readStored();
-    const winner = after ? decryptValue(after.accessToken) : null;
-    if (after && winner !== current && winner !== rejected) return winner;
+    const refreshedElsewhere = after ? decryptValue(after.accessToken) : null;
+    if (
+      refreshedElsewhere !== null &&
+      refreshedElsewhere !== current &&
+      refreshedElsewhere !== rejected
+    ) {
+      return refreshedElsewhere;
+    }
     throw error;
   }
   if (!token.access_token) return null;

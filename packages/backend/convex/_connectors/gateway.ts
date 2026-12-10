@@ -8,7 +8,6 @@ import { CONNECTOR_PROVIDERS, CONNECTORS } from "./providers";
 
 const providerSchema = z.enum(CONNECTOR_PROVIDERS);
 
-/** MCP streamable-HTTP headers passed through in each direction. */
 const REQUEST_HEADERS = [
   "content-type",
   "accept",
@@ -52,7 +51,6 @@ async function handle(ctx: ActionCtx, request: Request): Promise<Response> {
   );
   if (!provider.success) return textResponse(404, "Unknown connector");
 
-  // Only sandbox tokens: they carry the repo whose connector settings apply.
   const token = extractBearerToken(request.headers.get("authorization"));
   const principal =
     token && isInternalToken(token)
@@ -74,7 +72,6 @@ async function handle(ctx: ActionCtx, request: Request): Promise<Response> {
   if (!target) return signInMissing(label);
   let upstream = await forward(request, body, target);
   if (upstream.status === 401) {
-    // The provider revoked the token before its stored expiry: refresh once.
     const retry = await resolve(target.auth);
     if (!retry) return signInMissing(label);
     if (retry.auth !== target.auth) {
@@ -82,8 +79,6 @@ async function handle(ctx: ActionCtx, request: Request): Promise<Response> {
       upstream = await forward(request, body, target);
     }
   }
-  // A 401 here would make the agent's MCP client start its own OAuth flow
-  // against Eva. The fix is a reconnect in Eva, so say that instead.
   if (upstream.status === 401 || upstream.status === 403) {
     return signInMissing(label);
   }
@@ -100,7 +95,11 @@ function signInMissing(label: string): Response {
   );
 }
 
-/** POST and DELETE: the MCP calls a connector needs. */
+/**
+ * POST and DELETE from sandbox tokens only (they carry the repo). A provider
+ * 401 triggers one forced refresh; a 401 that remains becomes a 502, because a
+ * 401 would make the agent's MCP client start its own OAuth flow against Eva.
+ */
 export const connectorGateway = httpAction(handle);
 
 /** No server-push stream: MCP clients treat 405 on GET as "not offered". */
