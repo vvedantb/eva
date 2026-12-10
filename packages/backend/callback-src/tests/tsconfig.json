@@ -4,5 +4,5 @@
     "types": ["node", "bun"]
   },
   "include": ["../**/*.ts"],
-  "exclude": ["../.build"]
+  "exclude": ["../.build", "../bench"]
 }

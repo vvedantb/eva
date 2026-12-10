@@ -18,10 +18,7 @@ import {
 } from "@vvedantb/server";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import {
-  ASK_TEAMMATE_TOOL_NAMES,
-  buildTools,
-} from "./tools";
+import { buildVisibleTools } from "./tools";
 import { resolveExperimentalFlags } from "../_auth/experimentalFlags";
 import {
   supabaseProjects,
@@ -1475,10 +1472,7 @@ export const handleMcpRequest = internalAction({
           clerkId: clerkUserId,
         });
         const flags = resolveExperimentalFlags(user);
-        const tools = buildTools(credentials, ctx).filter(
-          (tool) =>
-            flags.askTeammates || !ASK_TEAMMATE_TOOL_NAMES.has(tool.name),
-        );
+        const tools = buildVisibleTools(credentials, ctx, flags.askTeammates);
         let supabase: EvaTool[] = [];
         try {
           supabase = await supabaseTools(credentials, ctx);

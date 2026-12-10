@@ -54,8 +54,7 @@ const MODEL_COORDINATOR_ONLY =
 const START_AT_COORDINATOR_ONLY =
   "startAt works only in a project coordinator chat. To start a quick task later, create it, then call schedule_task.";
 
-/** Hidden unless the caller opts in to Experimental → Ask teammates. */
-export const ASK_TEAMMATE_TOOL_NAMES: ReadonlySet<string> = new Set([
+const ASK_TEAMMATE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "list_work_profiles",
   "ask_teammate",
 ]);
@@ -1865,4 +1864,15 @@ Do NOT use this instead of leaving files in recordings/ / screenshots/ for chat 
   }
 
   return applyProjectToolPolicy(tools, caller);
+}
+
+/** `buildTools` minus the Ask-teammates tools unless the caller opted in. */
+export function buildVisibleTools(
+  credentials: McpCredentials,
+  ctx: ActionCtx,
+  askTeammates: boolean,
+): EvaTool[] {
+  return buildTools(credentials, ctx).filter(
+    (tool) => askTeammates || !ASK_TEAMMATE_TOOL_NAMES.has(tool.name),
+  );
 }
