@@ -214,13 +214,15 @@ function DrawerPanel({
                     {group.pagePath === currentPage ? (
                       group.pagePath
                     ) : (
-                      <button
+                      <Button
                         type="button"
-                        className="max-w-full cursor-pointer truncate underline-offset-2 hover:text-foreground hover:underline"
+                        variant="link"
+                        size="xs"
+                        className="h-auto max-w-full justify-start truncate p-0 font-mono text-2xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground"
                         onClick={() => onOpenPage(group.pagePath)}
                       >
                         {group.pagePath}
-                      </button>
+                      </Button>
                     )}
                   </h3>
                 ) : null}
