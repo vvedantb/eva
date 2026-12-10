@@ -680,7 +680,7 @@ function ChatDock({
     chat.parentId && !working && lastMessageId ? { parentId: chat.parentId, lastMessageId } : undefined,
   );
   const completion = useInlineSuggestion(composer.text, useChatCompletionHint(chat.repoId));
-  const modelPick = useChatModelPick(target, chat, me);
+  const modelPick = useChatModelPick(target, chat);
   const router = useRouter();
   const prNumber = chat.prUrl === undefined ? undefined : prNumberFromGithubUrl(chat.prUrl);
   const review = usePendingLineComments(chat.repoId === undefined || prNumber === undefined ? null : { repoId: chat.repoId, prNumber });
