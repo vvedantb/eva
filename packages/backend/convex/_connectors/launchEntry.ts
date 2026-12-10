@@ -49,18 +49,44 @@ export function isConnectorReadOnly(
   return settingFor(provider, settings)?.allowWrites !== true;
 }
 
+/**
+ * Sandboxes reach connectors through Eva at `<prefix><provider>`, so Eva adds
+ * a live token to every request. Provider tokens never enter the sandbox, and
+ * short-lived ones (Paper: 5 minutes) outlive the chat's long-running daemon.
+ */
+export const CONNECTOR_GATEWAY_PATH_PREFIX = "/api/connector-mcp/";
+
+/** Where Eva forwards one connector's MCP traffic, or null when it is off. */
+export function connectorUpstream(
+  provider: ConnectorProvider,
+  token: PickedConnectorToken,
+  settings: readonly RepoConnectorSetting[],
+): { url: string; auth: string } | null {
+  if (!isConnectorEnabled(provider, settings)) return null;
+  if (token.source === "env" && !CONNECTORS[provider].mcpAcceptsEnvKey) {
+    return null;
+  }
+  return {
+    url: connectorMcpUrl(
+      provider,
+      settingFor(provider, settings)?.scope ?? null,
+      isConnectorReadOnly(provider, settings),
+    ),
+    auth: token.token,
+  };
+}
+
 /** The sandbox's MCP entry for one connector, or null when it is not injected. */
 export function connectorMcpEntry(
   provider: ConnectorProvider,
   token: PickedConnectorToken,
   settings: readonly RepoConnectorSetting[],
+  gateway: { baseUrl: string; auth: string },
 ): ConnectorMcpEntry | null {
+  if (!connectorUpstream(provider, token, settings)) return null;
   const spec = CONNECTORS[provider];
-  if (!isConnectorEnabled(provider, settings)) return null;
-  if (token.source === "env" && !spec.mcpAcceptsEnvKey) return null;
-  const readOnly = isConnectorReadOnly(provider, settings);
   const proxy =
-    readOnly &&
+    isConnectorReadOnly(provider, settings) &&
     spec.writes.kind === "optIn" &&
     spec.writes.readOnlyVia.kind === "proxy"
       ? spec.writes.readOnlyVia
@@ -68,12 +94,8 @@ export function connectorMcpEntry(
   return {
     name: provider,
     label: spec.label,
-    url: connectorMcpUrl(
-      provider,
-      settingFor(provider, settings)?.scope ?? null,
-      readOnly,
-    ),
-    auth: token.token,
+    url: `${gateway.baseUrl}${CONNECTOR_GATEWAY_PATH_PREFIX}${provider}`,
+    auth: gateway.auth,
     readOnlyProxy: proxy !== null,
     readTools: proxy?.readTools ?? [],
   };

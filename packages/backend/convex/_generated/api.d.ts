@@ -101,6 +101,7 @@ import type * as _chat_turnLease from "../_chat/turnLease.js";
 import type * as _chat_turnProjection from "../_chat/turnProjection.js";
 import type * as _chat_turnStore from "../_chat/turnStore.js";
 import type * as _chatSource_helpers from "../_chatSource/helpers.js";
+import type * as _connectors_gateway from "../_connectors/gateway.js";
 import type * as _connectors_launchEntry from "../_connectors/launchEntry.js";
 import type * as _connectors_oauth from "../_connectors/oauth.js";
 import type * as _connectors_pick from "../_connectors/pick.js";
@@ -728,6 +729,7 @@ declare const fullApi: ApiFromModules<{
   "_chat/turnProjection": typeof _chat_turnProjection;
   "_chat/turnStore": typeof _chat_turnStore;
   "_chatSource/helpers": typeof _chatSource_helpers;
+  "_connectors/gateway": typeof _connectors_gateway;
   "_connectors/launchEntry": typeof _connectors_launchEntry;
   "_connectors/oauth": typeof _connectors_oauth;
   "_connectors/pick": typeof _connectors_pick;

@@ -249,31 +249,44 @@ export const completeAuthorization = internalAction({
   },
 });
 
+/**
+ * The user's live access token, refreshed when it is near expiry. `rejected`
+ * is a token the provider just refused before its stored expiry: it is
+ * refreshed even when the clock says it is still valid.
+ */
 export async function resolveUserAccessToken(
   ctx: ActionCtx,
   userId: Id<"users">,
   provider: ConnectorProvider,
+  rejected: string | null = null,
 ): Promise<string | null> {
-  const stored = await ctx.runQuery(
-    internal._connectors.tokens.getStoredToken,
-    {
+  const readStored = () =>
+    ctx.runQuery(internal._connectors.tokens.getStoredToken, {
       userId,
       provider,
-    },
-  );
+    });
+  const stored = await readStored();
   if (!stored) return null;
 
-  const now = Date.now();
-  if (stored.accessTokenExpiresAt - EXPIRY_SKEW_MS > now) {
-    return decryptValue(stored.accessToken);
-  }
+  const current = decryptValue(stored.accessToken);
+  const fresh = stored.accessTokenExpiresAt - EXPIRY_SKEW_MS > Date.now();
+  if (fresh && current !== rejected) return current;
 
   if (!stored.refreshToken) return null;
 
-  const token = await postToken(provider, CONNECTORS[provider].refreshUrl, {
-    refresh_token: decryptValue(stored.refreshToken),
-    grant_type: "refresh_token",
-  });
+  let token: TokenResponse;
+  try {
+    token = await postToken(provider, CONNECTORS[provider].refreshUrl, {
+      refresh_token: decryptValue(stored.refreshToken),
+      grant_type: "refresh_token",
+    });
+  } catch (error) {
+    // A concurrent request may have rotated the refresh token first.
+    const after = await readStored();
+    const winner = after ? decryptValue(after.accessToken) : null;
+    if (after && winner !== current && winner !== rejected) return winner;
+    throw error;
+  }
   if (!token.access_token) return null;
 
   const nextRefresh = token.refresh_token
