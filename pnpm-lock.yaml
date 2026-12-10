@@ -120,8 +120,8 @@ importers:
         specifier: ^3.36.1
         version: 3.41.1(react@19.3.0)
       '@vvedantb/ui':
-        specifier: 0.90.0
-        version: 0.90.0(94a91f1c42941f55c209fd34e584839d)
+        specifier: 0.92.0
+        version: 0.92.0(94a91f1c42941f55c209fd34e584839d)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -560,8 +560,8 @@ importers:
         specifier: 0.23.0
         version: 0.23.0(@ai-sdk/gateway@4.0.134(zod@4.6.7))(@clerk/backend@2.33.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@jitl/quickjs-singlefile-cjs-release-sync@0.32.0)(@json-render/core@0.21.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.29.0(zod@4.6.7))(ai@7.0.161(zod@4.6.7))(convex-helpers@0.1.114(@standard-schema/spec@1.1.0)(convex@1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0)(utf-8-validate@6.0.6))(hono@4.12.25)(react@19.3.0)(typescript@7.0.1-rc)(zod@4.6.7))(convex@1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0)(utf-8-validate@6.0.6))(quickjs-emscripten-core@0.32.0)(zod@4.6.7)
       '@vvedantb/ui':
-        specifier: ^0.90.0
-        version: 0.90.0(e376f20a76b421368a1461d57774e4e5)
+        specifier: ^0.92.0
+        version: 0.92.0(e376f20a76b421368a1461d57774e4e5)
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0
@@ -887,8 +887,8 @@ importers:
         specifier: 19.3.0
         version: 19.3.0
       '@vvedantb/ui':
-        specifier: 0.90.0
-        version: 0.90.0(313413ea4fefd5555f711d205b275726)
+        specifier: 0.92.0
+        version: 0.92.0(313413ea4fefd5555f711d205b275726)
       cron-parser:
         specifier: ^5.5.0
         version: 5.5.0
@@ -6751,8 +6751,8 @@ packages:
       zod:
         optional: true
 
-  '@vvedantb/ui@0.90.0':
-    resolution: {integrity: sha512-li7WTDctDYZCNPc1Q1qPxc1cj/q0fTTD7Yq7YEp7MjolccfRwzKWo3isKxYa4aJMkk8b+QDqZmePB1PqPk42hA==}
+  '@vvedantb/ui@0.92.0':
+    resolution: {integrity: sha512-L5oXwDizebTPFB3mVX3/yCSNwZ09jvEnAeDKmpcIZKFCUmE7JQYe56tq/Wa9Ugi6OutrFI6nL09zEsRELRh0eQ==}
     peerDependencies:
       '@clerk/react': '>=6'
       '@json-render/core': '>=0.21.0'
@@ -17708,7 +17708,7 @@ snapshots:
       quickjs-emscripten-core: 0.32.0
       zod: 4.6.7
 
-  '@vvedantb/ui@0.90.0(313413ea4fefd5555f711d205b275726)':
+  '@vvedantb/ui@0.92.0(313413ea4fefd5555f711d205b275726)':
     dependencies:
       '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
@@ -17767,7 +17767,7 @@ snapshots:
       convex: 1.40.0(@clerk/clerk-react@5.61.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@clerk/react@6.18.7(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(bufferutil@4.1.0)(react@19.3.0)(utf-8-validate@6.0.6)
       zod: 4.6.7
 
-  '@vvedantb/ui@0.90.0(94a91f1c42941f55c209fd34e584839d)':
+  '@vvedantb/ui@0.92.0(94a91f1c42941f55c209fd34e584839d)':
     dependencies:
       '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
@@ -17827,7 +17827,7 @@ snapshots:
       motion: 12.38.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       zod: 4.6.7
 
-  '@vvedantb/ui@0.90.0(e376f20a76b421368a1461d57774e4e5)':
+  '@vvedantb/ui@0.92.0(e376f20a76b421368a1461d57774e4e5)':
     dependencies:
       '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
@@ -20168,7 +20168,7 @@ snapshots:
     dependencies:
       ws: 7.5.11(bufferutil@4.1.0)(utf-8-validate@6.0.6)
 
-  isows@1.0.7(ws@8.21.0(bufferutil@4.1.0)):
+  isows@1.0.7(ws@8.21.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)):
     dependencies:
       ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)
 
@@ -23836,7 +23836,7 @@ snapshots:
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@5.9.3)(zod@4.6.7)
-      isows: 1.0.7(ws@8.21.0(bufferutil@4.1.0))
+      isows: 1.0.7(ws@8.21.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))
       ox: 0.14.17(typescript@5.9.3)(zod@4.6.7)
       ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)
     optionalDependencies:
@@ -23853,7 +23853,7 @@ snapshots:
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@7.0.1-rc)(zod@4.6.7)
-      isows: 1.0.7(ws@8.21.0(bufferutil@4.1.0))
+      isows: 1.0.7(ws@8.21.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))
       ox: 0.14.17(typescript@7.0.1-rc)(zod@4.6.7)
       ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)
     optionalDependencies:
