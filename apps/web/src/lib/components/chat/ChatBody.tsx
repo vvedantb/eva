@@ -75,6 +75,7 @@ import { ChatHtmlFrame } from "@/lib/components/chat/generativeHtml/ChatHtmlFram
 import { EnvVarRequestCard } from "@/lib/components/chat/_components/EnvVarRequestCard";
 import { SessionProposalCard } from "@/lib/components/chat/_components/SessionProposalCard";
 import { ChatArtifactCard } from "@/lib/components/artifacts/ChatArtifactCard";
+import { ChatDocumentLinkProvider } from "@/lib/components/chat/ChatDocumentLinkContext";
 import { ChatDocCard } from "@/lib/components/docs/ChatDocCard";
 import { AgentFeedbackCard } from "@/lib/components/chat/feedback/AgentFeedbackCard";
 import { groupChatFeedback } from "@eva/shared/chatFeedback";
@@ -227,7 +228,18 @@ export function ChatBody(props: ChatBodyProps) {
   return (
     <PendingCitationsProvider>
       <PendingPullRequestsProvider>
-        <ChatBodyInner {...props} />
+        <ChatDocumentLinkProvider
+          value={
+            props.onOpenDocument
+              ? {
+                  repoId: props.repo?.id,
+                  openDocument: props.onOpenDocument,
+                }
+              : null
+          }
+        >
+          <ChatBodyInner {...props} />
+        </ChatDocumentLinkProvider>
       </PendingPullRequestsProvider>
     </PendingCitationsProvider>
   );

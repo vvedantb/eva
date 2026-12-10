@@ -83,6 +83,7 @@ import { ForwardedTaskMedia, SystemLineGroupLine, SystemSentLine } from "@/chat/
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { EvaReply, EvaSenderRow, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
+import { ProjectChatProvider } from "@/chat/DocLinkText";
 import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutput } from "@/chat/cards/ChatCards";
 import { UserAttachments } from "@/chat/media/UserAttachments";
 import { createSeenRows, SeenRowsContext } from "@/chat/cards/seenRows";
@@ -407,6 +408,7 @@ export default function ChatScreen() {
       : undefined;
 
   return (
+    <ProjectChatProvider value={chat.project && chat.repoId ? { projectId: chat.project.id, repoId: chat.repoId } : null}>
     <View className="flex-1">
       <ChatHeader
         repoId={chat.repoId}
@@ -607,6 +609,7 @@ export default function ChatScreen() {
         <ConversationScrollButton label="Scroll to end" icon={IconChevronDown} showLabel insets={{ right: 10 }} />
       </Conversation>
     </View>
+    </ProjectChatProvider>
   );
 }
 
