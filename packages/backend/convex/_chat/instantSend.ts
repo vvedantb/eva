@@ -8,6 +8,7 @@ import type { MutationCtx } from "../_generated/server";
 import { insertQueuedUserMessage } from "../_queues/helpers";
 import type { SessionChatContext } from "../_sessionChats/helpers";
 import type { CoordinatorLink } from "../_projects/exchange";
+import { clearOpenQuietReply } from "../_projects/quietReply";
 import { sessionOwner } from "../_sessions/owner";
 import { DEFAULT_AI_MODEL } from "../validators";
 import { decideSteerDelivery, loadSteerTarget } from "./steer";
@@ -33,7 +34,8 @@ export function takesInstantSend(
  * yet, so close sends reach the agent as one message, in order. The row then
  * steers into the live turn when the model can take it (`native`), after a
  * short wait for more sends. Otherwise it waits and runs as the next turn;
- * the turn is never interrupted.
+ * the turn is never interrupted. The running turn's reply may answer it, so
+ * a quiet wake reply shows in full again (`clearOpenQuietReply`).
  */
 export async function sendInstantly(
   ctx: MutationCtx,
@@ -51,6 +53,7 @@ export async function sendInstantly(
     providerAccountId: row.providerAccountId,
     now,
   });
+  await clearOpenQuietReply(ctx, context.chat._id);
 
   const [previous, target] = await Promise.all([
     pendingSentRowBefore(ctx, row),

@@ -1,4 +1,5 @@
 import type { Doc } from "@eva/backend";
+import { isQuietReply, PROJECT_UPDATE_LABEL } from "./teammateMessages";
 
 /** The stamp on a message between a project's coordinator and one task. */
 export type CoordinatorLink = NonNullable<Doc<"messages">["coordinatorLink"]>;
@@ -45,6 +46,7 @@ export interface SystemLineRow {
   sentToTask?: { taskId: string };
   coordinatorLink?: { direction: string; taskId: string };
   systemSender?: { kind: string };
+  quietReply?: boolean;
 }
 
 /**
@@ -60,12 +62,20 @@ export interface SystemLineGroup<TMessage> {
   messages: TMessage[];
 }
 
-/** What a grouped row is: a send to a task, a report from one, or a wake-up turn. */
-export type SystemLineRowKind = "toTask" | "fromTask" | "projectUpdate";
+/**
+ * What a grouped row is: a send to a task, a report from one, a wake-up turn,
+ * or the coordinator's quiet reply to a wake-up (`isQuietReply`).
+ */
+export type SystemLineRowKind =
+  | "toTask"
+  | "fromTask"
+  | "projectUpdate"
+  | "quietReply";
 
 export function systemLineRowKind(
   row: SystemLineRow,
 ): SystemLineRowKind | undefined {
+  if (isQuietReply(row)) return "quietReply";
   if (row.role !== "user") return undefined;
   if (row.sentToTask !== undefined) return "toTask";
   if (row.coordinatorLink?.direction === "to_coordinator") return "fromTask";
@@ -77,7 +87,9 @@ export function systemLineRowKind(
  * Runs of consecutive rows that show as one grouped line, whatever their
  * mix of sends, reports and wake-ups. A divider above a row (`breaksBefore`:
  * a new day, the "NEW" line) ends the run. A run of sends is a line even
- * alone; any other run needs two or more rows, else the row keeps its own line.
+ * alone, and so is a run with a quiet reply (it never shows as a full
+ * message); any other run needs two or more rows, else the row keeps its own
+ * line.
  *
  * The last row of a run shows the line (`byLastId`); the others are `hidden`.
  * The last row is the one a split transcript (older turns not loaded yet)
@@ -99,7 +111,10 @@ export function findSystemLineGroups<
       const onlySends = run.every(
         (message) => systemLineRowKind(message) === "toTask",
       );
-      if (onlySends || run.length > 1) {
+      const quiet = run.some(
+        (message) => systemLineRowKind(message) === "quietReply",
+      );
+      if (onlySends || quiet || run.length > 1) {
         byLastId.set(last._id, {
           kind: onlySends ? "toTasks" : "updates",
           messages: run,
@@ -185,6 +200,8 @@ function tasksOfRows(
  * The text of a grouped line. A run of sends reads "#20 Fix login" (the
  * "Messaged" word sits before it); a mixed run reads in full, for example
  * "Messaged #20 Fix login · Messages from #21 Add search · 2 project updates".
+ * A quiet reply adds no part; a run of quiet replies alone (its wake-up row
+ * cut off by a divider or by paging) reads "Project update".
  */
 export function systemLineLabel(
   group: SystemLineGroup<SystemLineRow & SystemLineTaskRef<string>>,
@@ -200,10 +217,10 @@ export function systemLineLabel(
     ...(sent.length > 0 ? [`${MESSAGED_LABEL} ${taskRefsLabel(sent)}`] : []),
     ...(received.length > 0 ? [`Messages from ${taskRefsLabel(received)}`] : []),
     ...(updates > 0
-      ? [updates === 1 ? "Project update" : `${updates} project updates`]
+      ? [updates === 1 ? PROJECT_UPDATE_LABEL : `${updates} project updates`]
       : []),
   ];
-  return parts.join(" · ");
+  return parts.length > 0 ? parts.join(" · ") : PROJECT_UPDATE_LABEL;
 }
 
 export const SYSTEM_LINE_EXPAND_LABEL = "View";

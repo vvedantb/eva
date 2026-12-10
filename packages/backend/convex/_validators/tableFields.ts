@@ -1086,6 +1086,8 @@ export const messageFields = {
   coordinatorLink: v.optional(coordinatorLinkValidator),
   sentToTask: v.optional(sentToTaskValidator),
   orchestratorNotification: v.optional(v.boolean()),
+  /** A coordinator wake reply that needs nothing from the person (`quiet_reply`). */
+  quietReply: v.optional(v.literal(true)),
   beforeSha: v.optional(v.string()),
   afterSha: v.optional(v.string()),
   beforeShas: v.optional(v.array(repoShaValidator)),

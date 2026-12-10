@@ -656,7 +656,7 @@ describe("pure helpers", () => {
     expect(newestAt).toBe(at("2026-10-02T10:00:08Z"));
   });
 
-  test("with bots, other apps and Eva automation comments count, the agent's own do not", () => {
+  test("with bots, other apps and Eva automation comments count, the agent's own and deploy bots do not", () => {
     const eva = { login: "eva-app[bot]", type: "Bot" };
     const comment = (
       user: { login: string; type: string },
@@ -676,6 +676,7 @@ describe("pure helpers", () => {
         comment(eva, "Pushed a fix.", "agent"),
         comment(eva, `${AUTOMATION_COMMENT_MARKER}\n**Eva: Review**`, "auto"),
         comment({ login: "codex[bot]", type: "Bot" }, "P1: null deref", "codex"),
+        comment({ login: "vercel[bot]", type: "Bot" }, "Preview ready", "vercel"),
       ],
     };
     const after = at("2026-10-02T10:00:00Z");
