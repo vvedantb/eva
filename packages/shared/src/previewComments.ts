@@ -27,6 +27,7 @@ export function groupPreviewCommentsByPage<T extends PreviewCommentLike>(comment
 /** The web comments drawer and card copy. */
 export const PREVIEW_COMMENTS_COPY = {
   title: "Comments",
+  selectElement: "Select element",
   noResolved: "No resolved comments.",
   noOpenOnPage: "No open comments on this page. Use Select element to add one.",
   noOpen: "No open comments. Use Select element to add one.",

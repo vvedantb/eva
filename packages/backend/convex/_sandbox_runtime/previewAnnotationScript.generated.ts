@@ -409,6 +409,22 @@ button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke
     return url.origin === PATH_BASE ? \`\${url.pathname}\${url.search}\${url.hash}\` : url.href;
   }
 
+  // packages/shared/src/previewComments.ts
+  var PREVIEW_COMMENTS_COPY = {
+    title: "Comments",
+    selectElement: "Select element",
+    noResolved: "No resolved comments.",
+    noOpenOnPage: "No open comments on this page. Use Select element to add one.",
+    noOpen: "No open comments. Use Select element to add one.",
+    queued: "Queued, sends when Eva finishes",
+    working: "Working\\u2026",
+    resolve: "Resolve",
+    reopen: "Reopen",
+    viewInChat: "View in chat",
+    resolveFailed: "Could not resolve the comment",
+    reopenFailed: "Could not reopen the comment"
+  };
+
   // packages/backend/preview-annotation-src/commentsDrawer.ts
   var POLL_MS = 3e3;
   var MAX_WIDTH_PX = 320;
@@ -451,10 +467,12 @@ button.secondary { background: var(--active-bg); color: var(--secondary-text); }
 button.secondary:hover { opacity: 0.9; }
 button:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 button.icon { width: 24px; height: 24px; padding: 0; }
+.actions { display: flex; align-items: center; gap: 4px; }
 svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 \`;
   var CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></svg>';
   var UNDO = '<svg viewBox="0 0 24 24"><path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg>';
+  var CLICK = '<svg viewBox="0 0 24 24"><path d="M3 12l3 0"/><path d="M12 3l0 3"/><path d="M7.8 7.8l-2.2 -2.2"/><path d="M16.2 7.8l2.2 -2.2"/><path d="M7.8 16.2l-2.2 2.2"/><path d="M12 12l9 3l-4 2l-2 4l-3 -9"/></svg>';
   var ARROW_UP_RIGHT = '<svg viewBox="0 0 24 24"><path d="M17 7l-10 10"/><path d="M8 7l9 0l0 9"/></svg>';
   function ago(timestamp) {
     const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1e3));
@@ -477,7 +495,9 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
   function openCommentsDrawer({
     session,
     onClose,
-    onCount
+    onCount,
+    onSelectElement,
+    selectShortcutLabel
   }) {
     const host = document.createElement("div");
     host.setAttribute("data-eva-annotate-overlay", "1");
@@ -497,12 +517,20 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
     let status = "open";
     const drawer = el("div", "drawer");
     const head = el("div", "head");
-    head.appendChild(el("span", "", "Comments"));
+    head.appendChild(el("span", "", PREVIEW_COMMENTS_COPY.title));
     const closeButton = el("button", "icon");
     closeButton.type = "button";
     closeButton.setAttribute("aria-label", "Close comments");
     closeButton.innerHTML = '<svg viewBox="0 0 24 24"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>';
-    head.appendChild(closeButton);
+    const selectButton = el("button", "icon");
+    selectButton.type = "button";
+    selectButton.setAttribute("aria-label", PREVIEW_COMMENTS_COPY.selectElement);
+    selectButton.title = \`\${PREVIEW_COMMENTS_COPY.selectElement} (\${selectShortcutLabel})\`;
+    selectButton.innerHTML = CLICK;
+    selectButton.addEventListener("click", onSelectElement);
+    const actions = el("div", "actions");
+    actions.append(selectButton, closeButton);
+    head.appendChild(actions);
     const filters = el("div", "filters");
     const list = el("div", "list");
     drawer.append(head, filters, list);
@@ -732,7 +760,7 @@ svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; s
   };
   var CLOSE_ICON = ["M18 6l-12 12", "M6 6l12 12"];
   var TOOL_LABELS = {
-    select: "Select element",
+    select: PREVIEW_COMMENTS_COPY.selectElement,
     comments: "Comments",
     freeze: "Freeze animations",
     sketch: "Sketch",
@@ -2444,7 +2472,9 @@ svg.mark { width: 44px; height: 44px; }
                 commentsDrawer = null;
                 toolbar?.update({ commentsActive: false });
               },
-              onCount: (commentCount) => toolbar?.update({ commentCount })
+              onCount: (commentCount) => toolbar?.update({ commentCount }),
+              onSelectElement: () => setMode(true),
+              selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY
             });
             toolbar?.update({ commentsActive: true });
           },

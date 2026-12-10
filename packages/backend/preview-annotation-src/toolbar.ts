@@ -10,6 +10,7 @@ import {
   EVA_MARK_PURPLE,
   EVA_MARK_TOP_POINTS,
 } from "@eva/shared/evaMark";
+import { PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
 
 export interface ToolbarView {
   selecting: boolean;
@@ -78,7 +79,7 @@ const TOOL_ICONS: Record<ToolName, string[]> = {
 const CLOSE_ICON = ["M18 6l-12 12", "M6 6l12 12"];
 
 const TOOL_LABELS: Record<ToolName, string> = {
-  select: "Select element",
+  select: PREVIEW_COMMENTS_COPY.selectElement,
   comments: "Comments",
   freeze: "Freeze animations",
   sketch: "Sketch",

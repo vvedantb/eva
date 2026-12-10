@@ -1881,6 +1881,8 @@ function evaPreviewAnnotationScript(): void {
               toolbar?.update({ commentsActive: false });
             },
             onCount: (commentCount) => toolbar?.update({ commentCount }),
+            onSelectElement: () => setMode(true),
+            selectShortcutLabel: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
           });
           toolbar?.update({ commentsActive: true });
         },

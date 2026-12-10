@@ -444,6 +444,7 @@ export function WebPreviewPanel({
               comments={comments}
               previewPath={previewPath}
               onViewInChat={viewInChat}
+              onSelectElement={() => setAnnotationMode(true)}
               onClose={() => setCommentsOpen(false)}
             />
           ) : null}
