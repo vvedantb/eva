@@ -155,6 +155,17 @@ export function ProjectDetailClient({
     setExpandRightSignal((n) => n + 1);
   });
 
+  const openDocument = (docId: string) => {
+    if (!projectPathSegment) return;
+    void navigate({
+      to: toInternalRepoHref(
+        `${basePath}/projects/${projectPathSegment}/sandbox/documents`,
+      ),
+      search: (prev) => ({ ...prev, panelItem: docId }),
+    });
+    setExpandRightSignal((n) => n + 1);
+  };
+
   const openAgentsTab = () => {
     if (!projectPathSegment) return;
     void navigate({
@@ -245,6 +256,7 @@ export function ProjectDetailClient({
             openFile={openFile}
             openDiffs={openDiffs}
             openAgentsTab={openAgentsTab}
+            openDocument={openDocument}
           />
         }
         basePath={basePath}

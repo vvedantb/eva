@@ -45,7 +45,7 @@ import {
 } from "@/lib/components/StreamingActivityDisplay";
 import { SystemAlertMessage } from "@/lib/components/SystemAlertMessage";
 import { UserMessageAttachments } from "@/lib/components/chat/imageAttachments";
-import { EvaIcon } from "@/lib/components/EvaIcon";
+import { IconEva } from "@vvedantb/ui/brand";
 import {
   IconGitFork,
   IconMessages,
@@ -78,7 +78,7 @@ import {
 } from "@/lib/components/chat/SystemLineGroupLine";
 import type { SystemLineGroup } from "@eva/shared/coordinatorExchange";
 
-const EVA_ICON = <EvaIcon />;
+const EVA_ICON = <IconEva title="Eva" size={20} />;
 
 function sideBubbleRadius(joinsNext: boolean): string {
   const r = "clamp(0.75rem, var(--radius), 1rem)";

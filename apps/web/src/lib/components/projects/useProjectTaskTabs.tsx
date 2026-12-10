@@ -3,7 +3,11 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryStates } from "nuqs";
 import { api, type Id } from "@eva/backend";
-import { projectTaskView } from "@eva/shared/projectView";
+import {
+  projectLinkedTaskNumId,
+  projectTaskView,
+} from "@eva/shared/projectView";
+import type { ChatTaskLinks } from "@/lib/components/chat/ChatTaskLinkContext";
 import {
   IconBrowser,
   IconGitPullRequest,
@@ -266,3 +270,24 @@ export function useProjectTaskTabRows(
 }
 
 export type ProjectTaskTabRows = ReturnType<typeof useProjectTaskTabRows>;
+
+/**
+ * The coordinator chat's task links: a link to one of the project's tasks
+ * (archived ones too) opens it as a chat tab, as a Tasks panel row does.
+ */
+export function useProjectChatTaskLinks(
+  projectId: Id<"projects">,
+  repoId: Id<"githubRepos">,
+  taskTabs: Pick<ProjectTaskTabs, "openKeepingPanelTab">,
+): ChatTaskLinks {
+  const { tasks } = useProjectTaskStatus(projectId, repoId);
+  const archivedTasks = useQuery(api.agentTasks.listByProject, {
+    projectId,
+    archived: true,
+  });
+  const rows = [...(tasks ?? []), ...(archivedTasks ?? [])];
+  return {
+    taskNumId: (taskId) => projectLinkedTaskNumId(rows, taskId),
+    openTask: taskTabs.openKeepingPanelTab,
+  };
+}

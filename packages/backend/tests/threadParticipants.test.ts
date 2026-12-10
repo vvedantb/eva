@@ -286,6 +286,7 @@ describe("thread participants", () => {
       await reply(f, "Ben", first, "A reply");
       await reply(f, "Ben", second, `${mention(f, "Ana")} a question`);
       await f.as("Ben").mutation(api.chats.send, {
+        timeZone: "UTC",
         target: f.chatId,
         message: `${mention(f, "Ana")} main chat`,
       });
@@ -331,6 +332,7 @@ describe("thread participants", () => {
       expect(await unread()).toEqual([["mention", "main"]]);
 
       await f.as("Ana").mutation(api.chats.send, {
+        timeZone: "UTC",
         target: f.chatId,
         message: `${mention(f, "Ben")} done`,
       });

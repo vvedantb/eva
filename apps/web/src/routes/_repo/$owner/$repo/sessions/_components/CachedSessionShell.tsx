@@ -103,6 +103,14 @@ function CachedSessionShellInner({
     });
   };
 
+  const openDocument = (docId: string) => {
+    void navigate({
+      to: "/$owner/$repo/sessions/$numId/$sandboxTab",
+      params: { ...sessionParams, sandboxTab: "documents" },
+      search: (prev) => ({ ...prev, panelItem: docId }),
+    });
+  };
+
   const onSandboxTabChange = (next: string) => {
     if (next === "review") {
       void navigate({
@@ -147,6 +155,7 @@ function CachedSessionShellInner({
                 activeSandboxTab={sandboxTab}
                 onSandboxTabChange={onSandboxTabChange}
                 onOpenFile={openFile}
+                onOpenDocument={openDocument}
                 onViewDiff={simpleSandboxTabs ? undefined : openDiffs}
                 isRouteActive={isTreeActive}
               />

@@ -172,6 +172,11 @@ export function TaskDetailInline({
     }
     setEmbeddedSandboxTab(tab);
   };
+  const openDocument = (docId: string) => {
+    if (routing?.mode !== "quick-sandbox") return;
+    routing.quick.onOpenDocument(docId);
+    setExpandRightSignal((n) => n + 1);
+  };
   const openAgentsTab = () => {
     handleSandboxTabChange("agents");
     setExpandRightSignal((n) => n + 1);
@@ -303,6 +308,9 @@ export function TaskDetailInline({
           onOpenFile={openFile}
           onViewDiff={openDiffs}
           onOpenAgentsTab={openAgentsTab}
+          onOpenDocument={
+            routing?.mode === "quick-sandbox" ? openDocument : undefined
+          }
           isArchived={isArchived}
           onSandboxToggle={
             canStartSandbox || isSandboxActive

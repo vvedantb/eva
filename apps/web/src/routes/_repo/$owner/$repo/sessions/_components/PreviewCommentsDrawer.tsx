@@ -6,8 +6,12 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from "@vvedantb/ui";
-import { IconX } from "@tabler/icons-react";
+import { IconClick, IconX } from "@tabler/icons-react";
+import { ShortcutKbd } from "@/lib/components/ui/Kbd";
 import {
   PreviewCommentCard,
   type PreviewComment,
@@ -47,12 +51,16 @@ export function PreviewCommentsDrawer({
   comments,
   previewPath,
   onViewInChat,
+  onOpenPage,
+  onSelectElement,
   onClose,
 }: {
   iframeElement: HTMLIFrameElement | null;
   comments: readonly PreviewComment[];
   previewPath: string;
   onViewInChat: (messageId: Id<"messages">) => void;
+  onOpenPage: (pagePath: string) => void;
+  onSelectElement: () => void;
   onClose: () => void;
 }) {
   const box = useIframeBox(iframeElement);
@@ -63,6 +71,8 @@ export function PreviewCommentsDrawer({
       comments={comments}
       previewPath={previewPath}
       onViewInChat={onViewInChat}
+      onOpenPage={onOpenPage}
+      onSelectElement={onSelectElement}
       onClose={onClose}
     />
   );
@@ -73,12 +83,16 @@ function DrawerPanel({
   comments,
   previewPath,
   onViewInChat,
+  onOpenPage,
+  onSelectElement,
   onClose,
 }: {
   box: IframeBox;
   comments: readonly PreviewComment[];
   previewPath: string;
   onViewInChat: (messageId: Id<"messages">) => void;
+  onOpenPage: (pagePath: string) => void;
+  onSelectElement: () => void;
   onClose: () => void;
 }) {
   const [scope, setScope] = useState<"page" | "all">("page");
@@ -117,15 +131,34 @@ function DrawerPanel({
     >
       <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-1">
         <span className="text-sm font-medium">{PREVIEW_COMMENTS_COPY.title}</span>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          className="sm:size-6"
-          aria-label="Close comments"
-          onClick={onClose}
-        >
-          <IconX size={14} aria-hidden />
-        </Button>
+        <div className="flex items-center gap-1">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="sm:size-6"
+                aria-label={PREVIEW_COMMENTS_COPY.selectElement}
+                onClick={onSelectElement}
+              >
+                <IconClick size={14} aria-hidden />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent className="flex items-center gap-2">
+              {PREVIEW_COMMENTS_COPY.selectElement}
+              <ShortcutKbd id="previewSelectElement" />
+            </TooltipContent>
+          </Tooltip>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="sm:size-6"
+            aria-label="Close comments"
+            onClick={onClose}
+          >
+            <IconX size={14} aria-hidden />
+          </Button>
+        </div>
       </div>
       <div className="flex flex-col items-start gap-1.5 px-3 pb-1.5">
         <Tabs
@@ -178,7 +211,19 @@ function DrawerPanel({
               <section key={group.pagePath} className="flex flex-col gap-2">
                 {scope === "all" ? (
                   <h3 className="truncate px-0.5 font-mono text-2xs text-muted-foreground">
-                    {group.pagePath}
+                    {group.pagePath === currentPage ? (
+                      group.pagePath
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        className="h-auto max-w-full justify-start truncate p-0 font-mono text-2xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground"
+                        onClick={() => onOpenPage(group.pagePath)}
+                      >
+                        {group.pagePath}
+                      </Button>
+                    )}
                   </h3>
                 ) : null}
                 {group.comments.map((comment, index) => (

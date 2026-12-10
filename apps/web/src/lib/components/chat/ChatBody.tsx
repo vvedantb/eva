@@ -75,16 +75,11 @@ import { ChatHtmlFrame } from "@/lib/components/chat/generativeHtml/ChatHtmlFram
 import { EnvVarRequestCard } from "@/lib/components/chat/_components/EnvVarRequestCard";
 import { SessionProposalCard } from "@/lib/components/chat/_components/SessionProposalCard";
 import { ChatArtifactCard } from "@/lib/components/artifacts/ChatArtifactCard";
+import { ChatDocumentLinkProvider } from "@/lib/components/chat/ChatDocumentLinkContext";
 import { ChatDocCard } from "@/lib/components/docs/ChatDocCard";
 import { AgentFeedbackCard } from "@/lib/components/chat/feedback/AgentFeedbackCard";
 import { groupChatFeedback } from "@eva/shared/chatFeedback";
-import {
-  startTransition,
-  useDeferredValue,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { startTransition, useDeferredValue, useRef, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import type { TranscriptReach } from "@/lib/hooks/useChatTranscript";
@@ -213,11 +208,11 @@ export interface ChatBodyProps {
   onViewDiff?: (repoRelativePath?: string) => void;
   hasPendingContext?: boolean;
   onOpenAgentsTab?: () => void;
+  onOpenDocument?: (docId: string) => void;
   backgroundAgents?: ReadonlyArray<BackgroundAgentEntry>;
   sandboxRunning?: boolean;
   turnCheckpoint?: TurnCheckpointContext;
   allowEmptySubmit?: boolean;
-  afterMessage?: (messageId: string) => ReactNode;
   onForkTranscript?: (input: {
     throughMessageId: string;
     title: string;
@@ -233,7 +228,18 @@ export function ChatBody(props: ChatBodyProps) {
   return (
     <PendingCitationsProvider>
       <PendingPullRequestsProvider>
-        <ChatBodyInner {...props} />
+        <ChatDocumentLinkProvider
+          value={
+            props.onOpenDocument
+              ? {
+                  repoId: props.repo?.id,
+                  openDocument: props.onOpenDocument,
+                }
+              : null
+          }
+        >
+          <ChatBodyInner {...props} />
+        </ChatDocumentLinkProvider>
       </PendingPullRequestsProvider>
     </PendingCitationsProvider>
   );
@@ -284,11 +290,11 @@ function ChatBodyInner({
   onViewDiff,
   hasPendingContext,
   onOpenAgentsTab,
+  onOpenDocument,
   backgroundAgents,
   sandboxRunning,
   turnCheckpoint,
   allowEmptySubmit,
-  afterMessage,
   onForkTranscript,
   hideJumpRail = false,
   bubbleChat,
@@ -780,7 +786,14 @@ function ChatBodyInner({
         _id: doc._id,
         messageId: doc.messageId,
         createdAt: doc.createdAt,
-        node: <ChatDocCard key={doc._id} doc={doc} basePath={repo?.basePath} />,
+        node: (
+          <ChatDocCard
+            key={doc._id}
+            doc={doc}
+            basePath={repo?.basePath}
+            onOpenDocument={onOpenDocument}
+          />
+        ),
       })),
       ...feedback.agentReports.map((report) => ({
         _id: report._id,
@@ -934,7 +947,6 @@ function ChatBodyInner({
           }
           feedbackComment={feedback.mineByMessageId.get(message._id)?.comment}
         />
-        {afterMessage?.(message._id)}
       </div>
     );
   };

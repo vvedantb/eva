@@ -659,8 +659,11 @@ export async function signAndLaunchScript(
 
   const mcpBaseUrl = mcpToken ? (process.env.CONVEX_SITE_URL ?? "") : "";
 
-  if (opts.enableMcp !== false) {
-    const connectorEnv = await resolveConnectorLaunchEnv(ctx, userId, repoId);
+  if (mcpToken && mcpBaseUrl) {
+    const connectorEnv = await resolveConnectorLaunchEnv(ctx, userId, repoId, {
+      baseUrl: mcpBaseUrl,
+      auth: mcpToken.token,
+    });
     if (Object.keys(connectorEnv).length > 0) {
       extraEnvVars = { ...extraEnvVars, ...connectorEnv };
     }

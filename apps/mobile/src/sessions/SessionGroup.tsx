@@ -25,11 +25,12 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { SessionActionTarget } from "@/sessions/useSessionActions";
 import { persistedIdSet } from "@/storage/persistedStore";
-import { displayTitle, timeAgo } from "@/ui/format";
+import { displayTitle } from "@/ui/format";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { RowStatus } from "@/ui/RowStatus";
+import { RowTime } from "@/ui/RowTime";
 import { LIST_ROW_CLASS } from "@/ui/listRow";
-import { type Scheme, useScheme, XS_TRACKING } from "@/ui/theme";
+import { type Scheme, useScheme } from "@/ui/theme";
 
 const closedSessionGroups = persistedIdSet("sessionGroupsClosed");
 
@@ -258,12 +259,7 @@ export function SessionListRow({
           <IconPencil size={12} color={muted} accessibilityLabel="Unsent message" />
         ) : null}
         {session.prUrl ? <PrIcon state={session.prState} scheme={scheme} /> : null}
-        <Text
-          className="font-instrument-sans text-xs"
-          style={{ color: muted, letterSpacing: XS_TRACKING, fontVariant: ["tabular-nums"] }}
-        >
-          {timeAgo(sessionActivityAt(session))}
-        </Text>
+        <RowTime at={sessionActivityAt(session)} />
       </Pressable>
     </SwipeableRow>
   );

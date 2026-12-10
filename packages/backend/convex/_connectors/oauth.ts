@@ -8,6 +8,10 @@ import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { decryptValue, encryptValue } from "../encryption";
 import {
+  connectionOwnerValidator,
+  type ConnectionOwner,
+} from "./tokens";
+import {
   connectorActorValidator,
   connectorProviderValidator,
 } from "../validators";
@@ -101,6 +105,20 @@ function clientHeaders(
   return headers;
 }
 
+/** A non-2xx token endpoint reply. 400 and 401 mean the grant itself is dead. */
+export class TokenEndpointError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+
+  get grantRejected(): boolean {
+    return this.status === 400 || this.status === 401;
+  }
+}
+
 async function postToken(
   provider: ConnectorProvider,
   url: string,
@@ -118,7 +136,8 @@ async function postToken(
   });
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(
+    throw new TokenEndpointError(
+      response.status,
       `${url} failed (${response.status}): ${text.slice(0, 400)}`,
     );
   }
@@ -129,13 +148,15 @@ async function fetchProfile(
   provider: ConnectorProvider,
   accessToken: string,
 ): Promise<Profile> {
-  if (provider === "linear") {
+  const profile = CONNECTORS[provider].profile;
+  const auth = { Authorization: `Bearer ${accessToken}` };
+  if (profile.kind === "none") {
+    return { workspaceId: null, workspaceName: null, accountLabel: null };
+  }
+  if (profile.kind === "linear") {
     const response = await fetch("https://api.linear.app/graphql", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
+      headers: { "Content-Type": "application/json", ...auth },
       body: JSON.stringify({
         query: "{ viewer { id name email } organization { id name } }",
       }),
@@ -149,21 +170,23 @@ async function fetchProfile(
       accountLabel: viewer?.email ?? viewer?.name ?? null,
     };
   }
-
-  if (provider === "paper") {
-    const response = await fetch("https://login.paper.design/oauth2/userinfo", {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    const json = oidcUserInfoSchema.parse(await response.json());
+  if (profile.kind === "userInfo") {
+    const response = await fetch(profile.url, { headers: auth });
+    const json = oidcUserInfoSchema.safeParse(
+      await response.json().catch(() => null),
+    );
+    if (!response.ok || !json.success) {
+      return { workspaceId: null, workspaceName: null, accountLabel: null };
+    }
     return {
-      workspaceId: json.sub ?? null,
+      workspaceId: json.data.sub ?? null,
       workspaceName: null,
-      accountLabel: json.email ?? json.name ?? null,
+      accountLabel: json.data.email ?? json.data.name ?? null,
     };
   }
 
   const response = await fetch("https://api.figma.com/v1/me", {
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers: auth,
   });
   const json = figmaProfileSchema.parse(await response.json());
   return {
@@ -176,7 +199,8 @@ async function fetchProfile(
 async function storeToken(
   ctx: ActionCtx,
   args: {
-    userId: Id<"users">;
+    owner: ConnectionOwner;
+    connectedBy: Id<"users">;
     provider: ConnectorProvider;
     actor: "user" | "app";
     accessToken: string;
@@ -190,7 +214,8 @@ async function storeToken(
   },
 ): Promise<void> {
   await ctx.runMutation(internal._connectors.tokens.putStoredToken, {
-    userId: args.userId,
+    owner: args.owner,
+    connectedBy: args.connectedBy,
     provider: args.provider,
     actor: args.actor,
     accessToken: encryptValue(args.accessToken),
@@ -208,6 +233,7 @@ async function storeToken(
 export const completeAuthorization = internalAction({
   args: {
     userId: v.id("users"),
+    owner: connectionOwnerValidator,
     provider: connectorProviderValidator,
     actor: connectorActorValidator,
     code: v.string(),
@@ -229,7 +255,8 @@ export const completeAuthorization = internalAction({
     }
     const profile = await fetchProfile(args.provider, token.access_token);
     await storeToken(ctx, {
-      userId: args.userId,
+      owner: args.owner,
+      connectedBy: args.userId,
       provider: args.provider,
       actor: args.actor,
       accessToken: token.access_token,
@@ -245,62 +272,87 @@ export const completeAuthorization = internalAction({
   },
 });
 
-export async function resolveUserAccessToken(
+/**
+ * The owner's live access token, refreshed when it is near expiry. `rejected`
+ * is a token the provider just refused before its stored expiry: it is
+ * refreshed even when the clock says it is still valid. A sign-in the
+ * provider will not refresh becomes `needsReconnect` and is not retried.
+ */
+export async function resolveAccessToken(
   ctx: ActionCtx,
-  userId: Id<"users">,
+  owner: ConnectionOwner,
   provider: ConnectorProvider,
+  rejected: string | null = null,
 ): Promise<string | null> {
-  const stored = await ctx.runQuery(
-    internal._connectors.tokens.getStoredToken,
-    {
-      userId,
+  const readStored = () =>
+    ctx.runQuery(internal._connectors.tokens.getStoredToken, {
+      owner,
       provider,
-    },
-  );
-  if (!stored) return null;
+    });
+  const liveAfterRace = async (): Promise<string | null> => {
+    const after = await readStored();
+    if (!after || after.status === "needsReconnect") return null;
+    const token = decryptValue(after.accessToken);
+    const fresh = after.accessTokenExpiresAt - EXPIRY_SKEW_MS > Date.now();
+    return fresh && token !== rejected ? token : null;
+  };
 
-  const now = Date.now();
-  if (stored.accessTokenExpiresAt - EXPIRY_SKEW_MS > now) {
-    return decryptValue(stored.accessToken);
+  const stored = await readStored();
+  if (!stored || stored.status === "needsReconnect") return null;
+  const current = decryptValue(stored.accessToken);
+  const fresh = stored.accessTokenExpiresAt - EXPIRY_SKEW_MS > Date.now();
+  if (fresh && current !== rejected) return current;
+
+  const guard = { id: stored._id, expectedRefreshToken: stored.refreshToken };
+  const markNeedsReconnect = () =>
+    ctx.runMutation(internal._connectors.tokens.markNeedsReconnect, guard);
+  if (!stored.refreshToken) {
+    return (await markNeedsReconnect()) ? null : await liveAfterRace();
   }
 
-  if (!stored.refreshToken) return null;
+  let token: TokenResponse;
+  try {
+    token = await postToken(provider, CONNECTORS[provider].refreshUrl, {
+      refresh_token: decryptValue(stored.refreshToken),
+      grant_type: "refresh_token",
+    });
+  } catch (error) {
+    if (!(error instanceof TokenEndpointError) || !error.grantRejected) {
+      throw error;
+    }
+    if (!(await markNeedsReconnect())) return await liveAfterRace();
+    throw error;
+  }
+  if (!token.access_token) {
+    throw new Error(`${CONNECTORS[provider].label} refresh had no access_token`);
+  }
 
-  const token = await postToken(provider, CONNECTORS[provider].refreshUrl, {
-    refresh_token: decryptValue(stored.refreshToken),
-    grant_type: "refresh_token",
-  });
-  if (!token.access_token) return null;
-
-  const nextRefresh = token.refresh_token
-    ? token.refresh_token
-    : decryptValue(stored.refreshToken);
-  await storeToken(ctx, {
-    userId,
-    provider,
-    actor: stored.actor,
-    accessToken: token.access_token,
-    accessTokenExpiresAt: parseExpiryMs(token.expires_in),
-    refreshToken: nextRefresh,
-    refreshTokenExpiresAt: stored.refreshTokenExpiresAt,
-    workspaceId: stored.workspaceId,
-    workspaceName: stored.workspaceName,
-    accountLabel: stored.accountLabel,
-    scopes: scopeString(token.scope) ?? stored.scopes,
-  });
-  return token.access_token;
+  const saved = await ctx.runMutation(
+    internal._connectors.tokens.saveRefreshedToken,
+    {
+      id: stored._id,
+      expectedRefreshToken: stored.refreshToken,
+      accessToken: encryptValue(token.access_token),
+      accessTokenExpiresAt: parseExpiryMs(token.expires_in),
+      refreshToken: token.refresh_token
+        ? encryptValue(token.refresh_token)
+        : stored.refreshToken,
+      scopes: scopeString(token.scope),
+    },
+  );
+  return saved ? token.access_token : await liveAfterRace();
 }
 
 export const revokeAndDelete = internalAction({
   args: {
-    userId: v.id("users"),
+    owner: connectionOwnerValidator,
     provider: connectorProviderValidator,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const stored = await ctx.runQuery(
       internal._connectors.tokens.getStoredToken,
-      { userId: args.userId, provider: args.provider },
+      { owner: args.owner, provider: args.provider },
     );
     if (!stored) return null;
     const endpoint = CONNECTORS[args.provider].revokeUrl;
@@ -319,7 +371,7 @@ export const revokeAndDelete = internalAction({
       }
     }
     await ctx.runMutation(internal._connectors.tokens.deleteStoredToken, {
-      userId: args.userId,
+      owner: args.owner,
       provider: args.provider,
     });
     return null;

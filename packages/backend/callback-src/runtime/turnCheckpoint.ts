@@ -1,3 +1,4 @@
+import { isEvaOwnedBranch } from "@eva/shared/branchPublish";
 import { ENTITY_ID_FIELD, REPO_CHECKOUT_DIRS, RUN_ID } from "../config.js";
 import type { JsonObject } from "../types.js";
 import { readGitHeadSha } from "../utils.js";
@@ -47,7 +48,7 @@ export function resetTurnCheckpoint(): void {
 export function appendTurnCheckpoint(args: JsonObject): void {
   if (ENTITY_ID_FIELD !== "chatId") return;
   if (RUN_ID || turnStartSha === "") return;
-  if (!readCurrentBranch().startsWith("eva/")) return;
+  if (!isEvaOwnedBranch(readCurrentBranch())) return;
   const afterSha = readGitHeadSha();
   if (afterSha === "") return;
   args.beforeSha = turnStartSha;

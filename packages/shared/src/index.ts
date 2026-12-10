@@ -157,6 +157,7 @@ export {
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
+  isQuietReply,
   isSystemSentMessage,
   otherUserIdsInChat,
   PROJECT_UPDATE_LABEL,
@@ -252,7 +253,9 @@ export {
 export {
   ENTITY_SECTION,
   entityHref,
+  parseEvaDocLink,
   parseEvaEntityLink,
+  parseEvaTaskLink,
   repoBasePath,
   REPO_SECTIONS,
   type EvaEntityLink,

@@ -24,6 +24,7 @@ import { providerLabel } from "@vvedantb/native-ui/brand";
 import { Button, Spinner } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
+import { useChatSend } from "@/chat/useChatSend";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { UsageBar, useToneColor } from "@/chat/UsageSheet";
@@ -62,7 +63,7 @@ export function UsageLimitRecoveryCard({
   const theme = EVA_THEME[useScheme()];
   const [inFlightKey, setInFlightKey] = useState<string | null>(null);
   const retryLastTurn = useMutation(api.sessionWorkflow.retryLastTurnWithAccount);
-  const send = useMutation(api.chats.send);
+  const send = useChatSend();
   const removeQueued = useMutation(api.queuedMessages.remove);
   const queued = useQuery(api.queuedMessages.listByParent, chat.parentId ? { parentId: chat.parentId } : "skip");
   const autoResume = findAutoResumeMessage(queued);

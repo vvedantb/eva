@@ -97,7 +97,7 @@ function reloadOnStaleChunk(error: Error) {
   if (!isChunkLoadError(error)) return;
   if (!claimStaleDeployReload()) return;
   closeConvexBeforeReload();
-  reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM });
+  reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM, error });
 }
 
 if (hadSession) {

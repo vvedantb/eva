@@ -12,7 +12,6 @@ import {
   cn,
   AutomationIcon,
   DropdownMenuItem,
-  IconEva,
   InboxArrowIcon,
   SearchIcon,
   TerminalIcon,
@@ -26,6 +25,7 @@ import {
   UnreadCornerBadge,
   Sidebar,
 } from "@vvedantb/ui";
+import { IconEva } from "@vvedantb/ui/brand";
 import { RailAppHotkeys } from "@/lib/components/sidebar/RailAppHotkeys";
 import { RailAccountMenu } from "@/lib/components/sidebar/RailAccountMenu";
 import { RailMentionsHoverCard } from "@/lib/components/sidebar/RailMentionsHoverCard";

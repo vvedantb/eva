@@ -3,6 +3,8 @@ import {
   assistantReplyContent,
   delayedPublishFailureError,
   formatDelayedPublishFailureError,
+  lastTurnPublishFailure,
+  PUBLISH_FAILURE_ALERT_TITLE,
   orphanPlaceholderMessages,
   PUBLISH_FAILURE_MARKER,
   resultTargetMessage,
@@ -230,5 +232,36 @@ describe("selectUsageLimitRetryUserMessage", () => {
         reply({ errorType: "rate_limit", finishedAt: 1 }),
       ]),
     ).toThrow("No message to retry");
+  });
+});
+
+describe("lastTurnPublishFailure", () => {
+  const alert = {
+    role: "assistant",
+    content: PUBLISH_FAILURE_ALERT_TITLE,
+    isSystemAlert: true,
+    errorDetail: "Refusing to publish eva/x: detached",
+  };
+  const answer = { role: "assistant", content: "Done." };
+  const ask = { role: "user", content: "next" };
+  const placeholder = { role: "assistant", content: "" };
+
+  test("reports the failure that followed the last reply", () => {
+    expect(
+      lastTurnPublishFailure([answer, alert, ask, placeholder]),
+    ).toBe(alert.errorDetail);
+  });
+
+  test("ignores a failure an earlier turn already moved past", () => {
+    expect(
+      lastTurnPublishFailure([alert, ask, answer, ask, placeholder]),
+    ).toBeUndefined();
+  });
+
+  test("skips unrelated alerts", () => {
+    const paused = { role: "assistant", content: "Sandbox paused", isSystemAlert: true };
+    expect(lastTurnPublishFailure([answer, alert, paused, ask])).toBe(
+      alert.errorDetail,
+    );
   });
 });

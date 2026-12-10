@@ -116,6 +116,8 @@ function PreviewParity() {
           comments={COMMENTS}
           previewPath="/"
           onViewInChat={() => {}}
+          onOpenPage={() => {}}
+          onSelectElement={() => {}}
           onClose={() => {}}
         />
       ) : null}

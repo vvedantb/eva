@@ -15,6 +15,10 @@ import {
   hasActiveTaskRun,
   lastTaskRunOutcome,
 } from "../_agentTasks/taskRunStatus";
+import {
+  cancelTaskRunSchedule,
+  taskScheduledAt,
+} from "../_agentTasks/runState";
 import { findOwnedSession, type OwnedSessionOwner } from "../_sessions/owner";
 import {
   ownedSessionBusy,
@@ -101,13 +105,18 @@ export async function projectTaskFacts(
     findOpenAsk(db, task._id),
     hasActiveTaskRun(db, task),
   ]);
-  const runPending = task.run !== undefined || active;
+  const scheduled = taskScheduledAt(task) !== undefined;
+  const runPending = active;
   const usageLimited =
     latest?.usageLimited === true &&
     (latest.limitResetAt === undefined || latest.limitResetAt > now) &&
     (await runsOnEvaAccount(db, project, task));
   const halted =
-    runPending || latest === null || latest.usageLimited || ask !== null
+    runPending ||
+    scheduled ||
+    latest === null ||
+    latest.usageLimited ||
+    ask !== null
       ? undefined
       : latest.state === "error"
         ? "failed"
@@ -126,6 +135,7 @@ export async function projectTaskFacts(
     halted,
     usageLimited,
     runPending,
+    scheduled,
     coordinatorRetries: task.coordinatorRetries,
     openAsk: openAskHolder(ask, context),
   };
@@ -317,8 +327,9 @@ async function coordinatorTodoTask(
 }
 
 /**
- * The coordinator starts a task handed to it (`start_task`):
- * it stops being held, so the scheduler starts it like any approved task.
+ * The coordinator starts a task handed to it, or a scheduled task now
+ * (`start_task`): it stops being held and loses its schedule, so the
+ * scheduler starts it like any approved task.
  */
 export async function startHandedTask(
   ctx: MutationCtx,
@@ -326,6 +337,9 @@ export async function startHandedTask(
   taskId: Id<"agentTasks">,
 ): Promise<void> {
   const task = await coordinatorTodoTask(ctx, projectId, taskId);
+  if (taskScheduledAt(task) !== undefined) {
+    await cancelTaskRunSchedule(ctx, task._id);
+  }
   if (task.handedToCoordinatorAt !== undefined) {
     await ctx.db.patch(task._id, {
       handedToCoordinatorAt: undefined,

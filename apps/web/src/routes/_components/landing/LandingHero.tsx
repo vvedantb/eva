@@ -1,5 +1,6 @@
 import { useClerk } from "@clerk/react";
-import { IconEva, ProductHero, ProductHeroOrbit } from "@vvedantb/ui";
+import { ProductHero, ProductHeroOrbit } from "@vvedantb/ui";
+import { IconEva } from "@vvedantb/ui/brand";
 import { EVA_GITHUB_URL, LANDING_HERO } from "./landingContent";
 
 type LandingHeroProps = {

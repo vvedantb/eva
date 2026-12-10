@@ -65,13 +65,13 @@ import {
   envVarRequestFields,
   sessionProposalFields,
   previewToolCallFields,
-  proposedPlanFields,
   agentUsageLimitFields,
   logFields,
   workProfileFields,
   projectTaskReportFields,
   projectTaskBatchFields,
   projectCoordinatorWakeFields,
+  projectRoutineFields,
   notificationFields,
   repoEnvVarFields,
   repoSnapshotFields,
@@ -223,6 +223,10 @@ const schema = defineSchema({
   projectCoordinatorWakes: defineTable(projectCoordinatorWakeFields)
     .index("by_project_and_key", ["projectId", "key"])
     .index("by_project_and_sent", ["projectId", "sentAt"]),
+  projectRoutines: defineTable(projectRoutineFields).index(
+    "by_project_and_enabled",
+    ["projectId", "enabled"],
+  ),
   taskActivity: defineTable(taskActivityFields).index("by_task", ["taskId"]),
   messages: defineTable(messageFields)
     .index("by_parent", ["parentId"])
@@ -293,10 +297,6 @@ const schema = defineSchema({
     "by_parent_status",
     ["parentId", "status"],
   ),
-  proposedPlans: defineTable(proposedPlanFields)
-    .index("by_session", ["sessionId"])
-    .index("by_session_and_capture_key", ["sessionId", "captureKey"])
-    .index("by_message", ["messageId"]),
   agentUsageLimits: defineTable(agentUsageLimitFields)
     .index("by_provider_account", ["provider", "providerAccountId"])
     .index("by_provider_team", ["provider", "teamId"]),
@@ -478,7 +478,8 @@ const schema = defineSchema({
     .index("by_expires_at", ["expiresAt"]),
   connectedAccounts: defineTable(connectedAccountFields)
     .index("by_user", ["userId"])
-    .index("by_user_and_provider", ["userId", "provider"]),
+    .index("by_user_provider_team", ["userId", "provider", "teamId"])
+    .index("by_team_and_provider", ["teamId", "provider"]),
   connectorOauthStates: defineTable(connectorOauthStateFields)
     .index("by_nonce", ["nonce"])
     .index("by_expires_at", ["expiresAt"]),

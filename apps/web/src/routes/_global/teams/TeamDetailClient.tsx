@@ -25,6 +25,7 @@ import { TeamActivityTab } from "./_components/TeamActivityTab";
 import { TeamMembersTab } from "./_components/TeamMembersTab";
 import { TeamReposTab } from "./_components/TeamReposTab";
 import { TeamEnvVarsTab } from "./_components/TeamEnvVarsTab";
+import { TeamConnectionsTab } from "./_components/TeamConnectionsTab";
 import { TeamArtifactsTab } from "./_components/TeamArtifactsTab";
 import { useNavigate } from "@tanstack/react-router";
 
@@ -167,6 +168,7 @@ export function TeamDetailClient({
               <>
                 <TabsTrigger value="codebases">Codebases</TabsTrigger>
                 <TabsTrigger value="env">Env Variables</TabsTrigger>
+                <TabsTrigger value="connections">Connections</TabsTrigger>
               </>
             )}
             <TabsTrigger value="artifacts">Artifacts</TabsTrigger>
@@ -250,6 +252,9 @@ export function TeamDetailClient({
         ) : null}
         {simpleNavigation ? null : tab === "env" ? (
           <TeamEnvVarsTab teamId={team._id} teamEnvVars={teamEnvVars} />
+        ) : null}
+        {simpleNavigation ? null : tab === "connections" ? (
+          <TeamConnectionsTab teamId={team._id} />
         ) : null}
         {tab === "artifacts" ? <TeamArtifactsTab teamId={team._id} /> : null}
       </TabsTransition>

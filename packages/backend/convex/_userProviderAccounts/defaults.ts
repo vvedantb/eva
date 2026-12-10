@@ -1,33 +1,32 @@
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Id } from "../_generated/dataModel";
+import { defaultAccountForProvider } from "@eva/shared";
 import { getAIModelProvider } from "../validators";
 import { isAccountUsableBy } from "./sharing";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 
 /**
- * Picks the creator's own account for `model`'s provider (most recently updated
- * wins), or undefined for Team when none match. Deliberately never considers a
- * teammate's shared account: those bill to their owner, so they are explicit
- * picks only.
+ * The creator default for `model` (`defaultAccountForProvider`, the one rule
+ * the web and phone pickers also use): `userId`'s own account for the
+ * model's provider, most recently updated first, or undefined for Team when
+ * none match. A teammate's shared account bills its owner, so it is an
+ * explicit pick only.
  */
 export async function resolveDefaultProviderAccountId(
   db: GenericDatabaseReader<DataModel>,
   userId: Id<"users">,
   model: string | undefined,
 ): Promise<Id<"userProviderAccounts"> | undefined> {
-  const provider = getAIModelProvider(model);
   const accounts = await readAllPages((cursor) =>
     pagedReader(db)
       .query("userProviderAccounts")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .paginate({ cursor, numItems: READ_PAGE_SIZE }),
   );
-  let best: (typeof accounts)[number] | undefined;
-  for (const account of accounts) {
-    if (account.provider !== provider) continue;
-    if (!best || account.updatedAt > best.updatedAt) best = account;
-  }
-  return best?._id;
+  const own = [...accounts]
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .map((account) => ({ id: account._id, provider: account.provider, isOwn: true }));
+  return defaultAccountForProvider(own, getAIModelProvider(model)) ?? undefined;
 }
 
 /**

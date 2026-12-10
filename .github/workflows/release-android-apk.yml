@@ -793,6 +793,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         if: steps.paths.outputs.should_release == 'true'
 
+      - name: Cache the Metro bundler
+        if: steps.paths.outputs.should_release == 'true'
+        uses: actions/cache@v4
+        with:
+          path: /tmp/metro-cache
+          key: android-metro-${{ inputs.app_name }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            android-metro-${{ inputs.app_name }}-${{ runner.os }}-
+
       - name: Pre-build
         if: steps.paths.outputs.should_release == 'true' && (inputs.pre_build_script != '' || inputs.pre_build_command != '')
         env:

@@ -9,7 +9,7 @@ import {
 } from "@eva/shared/typingPresence";
 import { userInitials } from "@eva/shared";
 import { InitialsAvatar } from "@eva/shared/user-initials";
-import { EvaIcon } from "@/lib/components/EvaIcon";
+import { IconEva } from "@vvedantb/ui/brand";
 
 function typingLabel(users: TypingUser[]): ReactNode {
   return typingLabelParts(users).map((part) =>
@@ -44,7 +44,7 @@ function TypingBubbleAvatar({ typer }: { typer: TypingUser }) {
       title={typer.firstName}
       className="flex size-6 items-center justify-center rounded-full border-2 border-background bg-surface-secondary"
     >
-      <EvaIcon size={12} />
+      <IconEva title="Eva" size={12} />
     </span>
   ) : (
     <span title={typer.firstName} className="flex">

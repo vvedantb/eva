@@ -8,10 +8,12 @@ import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurface
 import { ProjectTasksPanel } from "@/lib/components/projects/ProjectTasksPanel";
 import { ProjectTaskChat } from "@/lib/components/projects/ProjectTaskChat";
 import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandboxTabs";
-import type {
-  ProjectTaskTabRows,
-  ProjectTaskTabs,
+import {
+  useProjectChatTaskLinks,
+  type ProjectTaskTabRows,
+  type ProjectTaskTabs,
 } from "@/lib/components/projects/useProjectTaskTabs";
+import { ChatTaskLinkProvider } from "@/lib/components/chat/ChatTaskLinkContext";
 import { entityPathSegment } from "@/lib/numId";
 import {
   SandboxWorkspace,
@@ -48,6 +50,7 @@ interface ProjectDetailSandboxContentProps {
   openFile: (path: string) => void;
   openDiffs: (repoRelativePath?: string) => void;
   openAgentsTab: () => void;
+  openDocument: (docId: string) => void;
 }
 
 export function ProjectDetailSandboxContent({
@@ -70,6 +73,7 @@ export function ProjectDetailSandboxContent({
   openFile,
   openDiffs,
   openAgentsTab,
+  openDocument,
 }: ProjectDetailSandboxContentProps) {
   const {
     isSandboxActive,
@@ -84,6 +88,7 @@ export function ProjectDetailSandboxContent({
   const projectPathSegment = entityPathSegment({ numId: projectNumId });
   const { rows, selectedRow, selectedLoading } = taskTabRows;
   const onEva = selectedRow === undefined && !selectedLoading;
+  const chatTaskLinks = useProjectChatTaskLinks(projectId, repoId, taskTabs);
 
   const projectSandboxPanel = (
     panes: SandboxPanesApi,
@@ -141,6 +146,7 @@ export function ProjectDetailSandboxContent({
       onOpenFile={openFile}
       onViewDiff={openDiffs}
       onOpenAgentsTab={openAgentsTab}
+      onOpenDocument={openDocument}
       onThreadOpen={onThreadOpen}
       isArchived={isArchived}
       onSandboxToggle={handleSandboxToggle}
@@ -154,7 +160,11 @@ export function ProjectDetailSandboxContent({
         <>
           {!onEva && selectedRow === undefined ? chatTabs : null}
           <Activity mode={onEva ? "visible" : "hidden"}>
-            <div className="flex min-h-0 flex-1 flex-col">{evaChat}</div>
+            <div className="flex min-h-0 flex-1 flex-col">
+              <ChatTaskLinkProvider value={chatTaskLinks}>
+                {evaChat}
+              </ChatTaskLinkProvider>
+            </div>
           </Activity>
           {projectPathSegment
             ? rows.map(({ numId, row }) => (

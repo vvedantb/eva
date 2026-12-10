@@ -1,5 +1,6 @@
 import { describeAlert, TRUSTED_ASSOCIATIONS, type RepoEvent } from "./events";
 import { AUTOMATION_COMMENT_MARKER } from "../_github/prComments";
+import { isDeployPreviewBot } from "@eva/shared/deployBots";
 
 /** Lines kept from the end of each failed job's log. */
 export const LOG_TAIL_LINES = 150;
@@ -74,7 +75,8 @@ export interface BotFeedback {
  * With `bots`, remarks from GitHub Apps (Codex, CodeRabbit and the like) count
  * too. A bot can only comment where a repo admin installed it, so no
  * association check applies. Eva's own app counts only for automation run
- * comments, so the agent never wakes itself.
+ * comments, so the agent never wakes itself. Deploy-preview bots
+ * (`isDeployPreviewBot`) never count.
  */
 export function collectFeedback(
   raw: RawFeedback,
@@ -91,7 +93,7 @@ export function collectFeedback(
     if (user === null) return;
     const bot = user.type === "Bot";
     if (bot) {
-      if (bots === undefined) return;
+      if (bots === undefined || isDeployPreviewBot(user.login)) return;
       const self =
         user.login.toLowerCase() === bots.selfLogin.toLowerCase();
       if (self && !item.body.includes(AUTOMATION_COMMENT_MARKER)) return;

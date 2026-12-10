@@ -144,6 +144,7 @@ describe("a child task's ask", () => {
         return (await ensureTaskChat(ctx, task)).chat._id;
       });
       await f.asUser.mutation(api.chats.send, {
+        timeZone: "UTC",
         target: chatId,
         message: "Use v2.",
       });
@@ -368,6 +369,7 @@ describe("project tool rules", () => {
           "create_and_run_task",
           "stop_agent",
           "update_project_summary",
+          "quiet_reply",
           "retry_task",
           "start_task",
           "merge_task_into",
@@ -382,6 +384,7 @@ describe("project tool rules", () => {
       create_and_run_task: "hide",
       stop_agent: "allow",
       update_project_summary: "allow",
+      quiet_reply: "allow",
       retry_task: "allow",
       start_task: "allow",
       merge_task_into: "allow",
@@ -395,6 +398,7 @@ describe("project tool rules", () => {
       create_and_run_task: "allow",
       stop_agent: "hide",
       update_project_summary: "hide",
+      quiet_reply: "hide",
       retry_task: "hide",
       start_task: "hide",
       merge_task_into: "hide",
@@ -408,6 +412,7 @@ describe("project tool rules", () => {
       create_and_run_task: "allow",
       stop_agent: "allow",
       update_project_summary: "hide",
+      quiet_reply: "hide",
       retry_task: "hide",
       start_task: "hide",
       merge_task_into: "hide",
