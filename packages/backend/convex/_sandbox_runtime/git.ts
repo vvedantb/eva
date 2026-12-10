@@ -1144,6 +1144,86 @@ async function localBranchReflogShas(
   }
 }
 
+/**
+ * Puts the sandbox back on `branchName` before publish, when that loses
+ * nothing:
+ * - on another branch with no local `branchName`: create it at HEAD.
+ * - on a detached HEAD with a clean tree and no commits outside a branch or
+ *   origin ref: switch back. Agents detach to read other code
+ *   (`git checkout origin/main`); before, every later turn failed with
+ *   "Failed to publish session branch" (carepulse-ts project 12, Dec 2026).
+ * Anything else still refuses, so no work is dropped.
+ */
+async function returnToPublishBranch(
+  sandbox: SandboxHandle,
+  branchName: string,
+  workspaceDir: string,
+): Promise<void> {
+  const currentBranch = (
+    await execGitCommand(
+      sandbox,
+      `cd ${workspaceDir} && git branch --show-current`,
+      10,
+    )
+  ).trim();
+  if (currentBranch === branchName) return;
+
+  const quotedBranch = quote([branchName]);
+  const quotedLocalHeadRef = quote([`refs/heads/${branchName}`]);
+  const localBranchExists =
+    (
+      await execGitCommand(
+        sandbox,
+        `cd ${workspaceDir} && ((git show-ref --verify --quiet ${quotedLocalHeadRef} && echo exists) || echo missing)`,
+        10,
+      )
+    ).trim() === "exists";
+
+  if (currentBranch !== "" && !localBranchExists) {
+    logGit(
+      `synchronizeBranchForPublish: sandbox stranded on ${currentBranch} with no local ${branchName}; creating it at HEAD`,
+    );
+    await execGitCommand(
+      sandbox,
+      `cd ${workspaceDir} && git switch -c ${quotedBranch}`,
+      15,
+    );
+    await pinBranchUpstream(sandbox, branchName);
+    return;
+  }
+
+  if (currentBranch === "" && localBranchExists) {
+    const pathspecs = quote(["--", ".", ...COMMIT_EXCLUDE_PATHSPECS]);
+    const [dirtyFiles = "", strayCommits = ""] = (
+      await execGitCommand(
+        sandbox,
+        `cd ${workspaceDir} && echo "$(git status --porcelain ${pathspecs} | wc -l)|$(git rev-list --count HEAD --not --branches --remotes)"`,
+        15,
+      )
+    )
+      .trim()
+      .split("|");
+    if (Number(dirtyFiles) === 0 && Number(strayCommits) === 0) {
+      logGit(
+        `synchronizeBranchForPublish: sandbox on a clean detached HEAD with no stray commits; switching back to ${branchName}`,
+      );
+      await execGitCommand(
+        sandbox,
+        `cd ${workspaceDir} && git switch ${quotedBranch}`,
+        15,
+      );
+      return;
+    }
+    throw new Error(
+      `Refusing to publish ${branchName}: sandbox is on a detached HEAD with ${dirtyFiles.trim() || "?"} uncommitted file(s) and ${strayCommits.trim() || "?"} commit(s) on no branch. Run \`git switch ${branchName}\` in the sandbox after saving that work.`,
+    );
+  }
+
+  throw new Error(
+    `Refusing to publish ${branchName}: sandbox is on ${currentBranch || "detached HEAD"}`,
+  );
+}
+
 async function synchronizeBranchForPublish(
   sandbox: SandboxHandle,
   owner: string,
@@ -1156,37 +1236,7 @@ async function synchronizeBranchForPublish(
   }
 
   const workspaceDir = workspaceDirOverride ?? workspaceDirShell();
-  const currentBranch = (
-    await execGitCommand(
-      sandbox,
-      `cd ${workspaceDir} && git branch --show-current`,
-      10,
-    )
-  ).trim();
-  if (currentBranch !== branchName) {
-    const quotedLocalHeadRef = quote([`refs/heads/${branchName}`]);
-    const localBranchState = (
-      await execGitCommand(
-        sandbox,
-        `cd ${workspaceDir} && ((git show-ref --verify --quiet ${quotedLocalHeadRef} && echo exists) || echo missing)`,
-        10,
-      )
-    ).trim();
-    if (currentBranch === "" || localBranchState !== "missing") {
-      throw new Error(
-        `Refusing to publish ${branchName}: sandbox is on ${currentBranch || "detached HEAD"}`,
-      );
-    }
-    logGit(
-      `synchronizeBranchForPublish: sandbox stranded on ${currentBranch} with no local ${branchName}; creating it at HEAD`,
-    );
-    await execGitCommand(
-      sandbox,
-      `cd ${workspaceDir} && git switch -c ${quote([branchName])}`,
-      15,
-    );
-    await pinBranchUpstream(sandbox, branchName);
-  }
+  await returnToPublishBranch(sandbox, branchName, workspaceDir);
 
   const fetched = await fetchBranchRefs(sandbox, owner, name, [branchName], {
     prune: false,
