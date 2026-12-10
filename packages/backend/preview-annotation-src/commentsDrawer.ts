@@ -13,7 +13,10 @@ export interface CommentsDrawer {
   close(): void;
 }
 
+export type DrawerScope = "page" | "all";
+
 const POLL_MS = 3_000;
+const REOPEN_KEY = "eva-preview-comments-reopen";
 const MAX_WIDTH_PX = 320;
 const MAX_SHARE = 0.62;
 const INSET_PX = 8;
@@ -29,6 +32,8 @@ const STYLES = `
 .seg button[aria-pressed="true"] { background: var(--tab-pill); color: var(--surface-text); }
 .list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
 .group { display: flex; flex-direction: column; gap: 8px; }
+.group h3 button { all: unset; max-width: 100%; overflow: hidden; text-overflow: ellipsis; cursor: pointer; text-underline-offset: 2px; }
+.group h3 button:hover { background: none; color: var(--surface-text); text-decoration: underline; }
 .group h3 { margin: 0; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11px/16px Menlo, ui-monospace, SFMono-Regular, monospace; letter-spacing: 0.01em; color: var(--idle-text); }
 .empty { margin: 0; padding: 24px 12px; text-align: center; font-size: 14px; line-height: 20px; color: var(--idle-text); }
 .item { padding: 10px; border-radius: var(--tip-radius); background: var(--disc); box-shadow: var(--tip-shadow); opacity: 1; animation: enter 200ms ease-out both; }
@@ -81,6 +86,25 @@ function pathOnly(path: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
+/** The drawer scope saved by a page link before the page loads, once. */
+export function takeReopenScope(): DrawerScope | null {
+  try {
+    const saved = window.sessionStorage.getItem(REOPEN_KEY);
+    window.sessionStorage.removeItem(REOPEN_KEY);
+    return saved === "page" || saved === "all" ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function openPage(path: string, scope: DrawerScope): void {
+  try {
+    window.sessionStorage.setItem(REOPEN_KEY, scope);
+  } catch {
+  }
+  window.location.assign(path);
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className: string,
@@ -94,12 +118,14 @@ function el<K extends keyof HTMLElementTagNameMap>(
 
 export function openCommentsDrawer({
   session,
+  scope: initialScope,
   onClose,
   onCount,
   onSelectElement,
   selectShortcutLabel,
 }: {
   session: EvaSession;
+  scope: DrawerScope;
   onClose: () => void;
   onCount: (count: number) => void;
   onSelectElement: () => void;
@@ -120,7 +146,7 @@ export function openCommentsDrawer({
 
   let comments: EvaComment[] = [];
   let loaded = false;
-  let scope: "page" | "all" = "page";
+  let scope: DrawerScope = initialScope;
   let status: "open" | "resolved" = "open";
 
   const drawer = el("div", "drawer");
@@ -284,7 +310,16 @@ export function openCommentsDrawer({
         list.replaceChildren(
           ...[...groups].map(([path, group]) => {
             const section = el("section", "group");
-            section.append(el("h3", "", path), ...group.map(card));
+            const heading = el("h3", "");
+            if (path === here) {
+              heading.textContent = path;
+            } else {
+              const link = el("button", "", path);
+              link.type = "button";
+              link.addEventListener("click", () => openPage(path, scope));
+              heading.appendChild(link);
+            }
+            section.append(heading, ...group.map(card));
             return section;
           }),
         );
