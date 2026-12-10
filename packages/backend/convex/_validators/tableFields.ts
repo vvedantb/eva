@@ -160,6 +160,9 @@ export const connectorProviderValidator = v.union(
   v.literal("paper"),
   v.literal("sentry"),
   v.literal("posthog"),
+  v.literal("vercel"),
+  v.literal("axiom"),
+  v.literal("supabase"),
 );
 
 /** A repo's choice for one connector; absent rows use the connector default. */

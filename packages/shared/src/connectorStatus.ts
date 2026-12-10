@@ -3,7 +3,10 @@ export type ConnectorProviderId =
   | "figma"
   | "paper"
   | "sentry"
-  | "posthog";
+  | "posthog"
+  | "vercel"
+  | "axiom"
+  | "supabase";
 
 type ConnectorSource = "oauth" | "team" | "env" | "none";
 

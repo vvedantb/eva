@@ -1,5 +1,5 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api, CONNECTOR_ENV_KEYS } from "@eva/backend";
+import { api, CONNECTOR_ENV_KEYS, CONNECTOR_PROVIDERS } from "@eva/backend";
 import type {
   ConnectorProviderId,
   ConnectorStatus,
@@ -11,6 +11,9 @@ const LABELS: Record<ConnectorProviderId, string> = {
   paper: "Paper",
   sentry: "Sentry",
   posthog: "PostHog",
+  vercel: "Vercel",
+  axiom: "Axiom",
+  supabase: "Supabase",
 };
 
 function envHit(
@@ -48,7 +51,7 @@ export function useEnvConnectorStatuses(): ConnectorStatus[] | undefined {
     { teamName: second?.displayName ?? second?.name ?? "Team", vars: secondVars },
   ];
 
-  return (["linear", "figma", "paper", "sentry", "posthog"] as const).map((provider) => {
+  return CONNECTOR_PROVIDERS.map((provider) => {
     const keys: readonly string[] = CONNECTOR_ENV_KEYS[provider];
     let envKey: string | null = null;
     let envTeamName: string | null = null;

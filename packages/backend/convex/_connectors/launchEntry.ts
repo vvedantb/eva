@@ -18,6 +18,7 @@ export interface ConnectorMcpEntry {
   url: string;
   auth: string;
   readOnlyProxy: boolean;
+  readTools: readonly string[];
 }
 
 function settingFor(
@@ -42,7 +43,7 @@ export function isConnectorReadOnly(
   provider: ConnectorProvider,
   settings: readonly RepoConnectorSetting[],
 ): boolean {
-  const writes = CONNECTORS[provider].writes;
+  const writes = CONNECTORS[provider].writes.kind;
   if (writes === "allowed") return false;
   if (writes === "never") return true;
   return settingFor(provider, settings)?.allowWrites !== true;
@@ -57,12 +58,23 @@ export function connectorMcpEntry(
   const spec = CONNECTORS[provider];
   if (!isConnectorEnabled(provider, settings)) return null;
   if (token.source === "env" && !spec.mcpAcceptsEnvKey) return null;
+  const readOnly = isConnectorReadOnly(provider, settings);
+  const proxy =
+    readOnly &&
+    spec.writes.kind === "optIn" &&
+    spec.writes.readOnlyVia.kind === "proxy"
+      ? spec.writes.readOnlyVia
+      : null;
   return {
     name: provider,
     label: spec.label,
-    url: connectorMcpUrl(provider, settingFor(provider, settings)?.scope ?? null),
+    url: connectorMcpUrl(
+      provider,
+      settingFor(provider, settings)?.scope ?? null,
+      readOnly,
+    ),
     auth: token.token,
-    readOnlyProxy:
-      spec.writes === "optIn" && isConnectorReadOnly(provider, settings),
+    readOnlyProxy: proxy !== null,
+    readTools: proxy?.readTools ?? [],
   };
 }
