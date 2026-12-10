@@ -127,8 +127,8 @@ Name every visible change you made, however small (icon, colour, spacing, copy, 
  */
 export const CHAT_UI_INSTRUCTION = `
 
-Panels, pages and feedback (eva MCP, optional):
-- \`render_ui\`: when a result is mostly numbers, a checklist, a comparison or a closed question. One panel per reply.
+Panels, pages and feedback (eva MCP):
+- \`render_ui\`: when your answer compares options, lists several numbers or a checklist, or asks the user a closed question, show it with \`render_ui\` instead of a markdown table or list, and keep your text to one or two lines. One panel per reply.
 - \`render_html\`: when a chart, diagram or mockup explains it better than text or a panel.
 - \`submit_feedback\`: once per issue, when the user clearly shows frustration or praise for Eva, or asks you to send feedback.`;
 
