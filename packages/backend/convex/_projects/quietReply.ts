@@ -16,8 +16,7 @@ const quietReplyResultValidator = v.union(
   v.literal("person_message"),
 );
 
-/** A person's own message in the chat after `after` (a creation time). */
-async function personMessageSince(
+async function personMessageSinceCreation(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,
   after: number,
@@ -34,7 +33,6 @@ async function personMessageSince(
   );
 }
 
-/** The open turn's reply row when it may fold quietly, or why it may not. */
 async function quietReplyTarget(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,
@@ -51,7 +49,7 @@ async function quietReplyTarget(
   if (turn.replyTo !== undefined || !isCoordinatorWakePrompt(turn.prompt)) {
     return { ok: false, reason: "not_a_wake" };
   }
-  if (await personMessageSince(ctx, chatId, reply._creationTime)) {
+  if (await personMessageSinceCreation(ctx, chatId, reply._creationTime)) {
     return { ok: false, reason: "person_message" };
   }
   return { ok: true, reply };
