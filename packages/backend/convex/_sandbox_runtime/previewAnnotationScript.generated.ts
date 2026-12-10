@@ -13,6 +13,8 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
   var PREVIEW_COMMENTS_COPY = {
     title: "Comments",
     selectElement: "Select element",
+    commentModeOn: (key) => \`Comment mode on \\xB7 \${key} to stop\`,
+    commentModeOff: "Comment mode off",
     noResolved: "No resolved comments.",
     noOpenOnPage: "No open comments on this page. Use Select element to add one.",
     noOpen: "No open comments. Use Select element to add one.",
@@ -24,6 +26,9 @@ export const PREVIEW_ANNOTATION_SCRIPT = `"use strict";
     resolveFailed: "Could not resolve the comment",
     reopenFailed: "Could not reopen the comment"
   };
+  function previewCommentModeNotice(next, key) {
+    return next === "sticky" ? PREVIEW_COMMENTS_COPY.commentModeOn(key) : PREVIEW_COMMENTS_COPY.commentModeOff;
+  }
   function nextPreviewSelectMode(mode, event) {
     switch (event) {
       case "button":
@@ -2290,6 +2295,14 @@ svg.mark { width: 44px; height: 44px; }
       }
       selectMode = nextPreviewSelectMode(selectMode, event);
       setMode(selectMode !== "off");
+      if (event === "shortcut") {
+        toolbar?.update({
+          notice: previewCommentModeNotice(
+            selectMode,
+            PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY
+          )
+        });
+      }
     }
     function parseSelectHotkey(data) {
       const value = Reflect.get(data, "selectHotkey");
@@ -2355,6 +2368,13 @@ svg.mark { width: 44px; height: 44px; }
       if (type === "eva-preview-annotate-mode") {
         const active = Reflect.get(data, "active") === true;
         setMode(active);
+        return;
+      }
+      if (type === "eva-preview-toolbar-notice") {
+        const notice = Reflect.get(data, "notice");
+        if (typeof notice === "string" && notice !== "") {
+          toolbar?.update({ notice });
+        }
         return;
       }
       if (type === "eva-preview-annotate-clear") {

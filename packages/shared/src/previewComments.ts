@@ -28,6 +28,8 @@ export function groupPreviewCommentsByPage<T extends PreviewCommentLike>(comment
 export const PREVIEW_COMMENTS_COPY = {
   title: "Comments",
   selectElement: "Select element",
+  commentModeOn: (key: string) => `Comment mode on · ${key} to stop`,
+  commentModeOff: "Comment mode off",
   noResolved: "No resolved comments.",
   noOpenOnPage: "No open comments on this page. Use Select element to add one.",
   noOpen: "No open comments. Use Select element to add one.",
@@ -46,6 +48,11 @@ export type PreviewSelectMode = "off" | "once" | "sticky";
 /** What changed Select element: the toolbar button, the shortcut key, the drawer button, a sent comment, or Esc. */
 export const PREVIEW_SELECT_EVENTS = ["button", "shortcut", "drawer", "commentSent", "exit"] as const;
 export type PreviewSelectEvent = (typeof PREVIEW_SELECT_EVENTS)[number];
+
+/** The notice the shortcut shows when it turns comment mode on or off. */
+export function previewCommentModeNotice(next: PreviewSelectMode, key: string): string {
+  return next === "sticky" ? PREVIEW_COMMENTS_COPY.commentModeOn(key) : PREVIEW_COMMENTS_COPY.commentModeOff;
+}
 
 /**
  * The one Select element rule, for Eva's preview and the injected direct-link

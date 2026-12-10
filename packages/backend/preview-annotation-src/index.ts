@@ -5,6 +5,7 @@ import {
 } from "@eva/shared/previewFrameMessages";
 import {
   nextPreviewSelectMode,
+  previewCommentModeNotice,
   type PreviewSelectEvent,
   type PreviewSelectMode,
 } from "@eva/shared/previewComments";
@@ -28,7 +29,8 @@ type InboundType = Msg[
   | "snapshotCapture"
   | "webMcpList"
   | "webMcpInvoke"
-  | "toolbarState"];
+  | "toolbarState"
+  | "toolbarNotice"];
 
 interface EvaAnnotationContext {
   tagName: string;
@@ -1651,6 +1653,14 @@ function evaPreviewAnnotationScript(): void {
     }
     selectMode = nextPreviewSelectMode(selectMode, event);
     setMode(selectMode !== "off");
+    if (event === "shortcut") {
+      toolbar?.update({
+        notice: previewCommentModeNotice(
+          selectMode,
+          PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
+        ),
+      });
+    }
   }
 
   function parseSelectHotkey(data: object): PreviewHotkey | null {
@@ -1732,6 +1742,13 @@ function evaPreviewAnnotationScript(): void {
     if (type === ("eva-preview-annotate-mode" satisfies InboundType)) {
       const active = Reflect.get(data, "active") === true;
       setMode(active);
+      return;
+    }
+    if (type === ("eva-preview-toolbar-notice" satisfies InboundType)) {
+      const notice = Reflect.get(data, "notice");
+      if (typeof notice === "string" && notice !== "") {
+        toolbar?.update({ notice });
+      }
       return;
     }
     if (type === ("eva-preview-annotate-clear" satisfies InboundType)) {

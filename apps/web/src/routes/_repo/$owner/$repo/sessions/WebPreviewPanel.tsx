@@ -154,7 +154,7 @@ export function WebPreviewPanel({
     iframeElement,
     shown: isShown && isActive && sandboxId !== undefined && !isFloating,
     state: {
-      selecting: selectMode !== "off",
+      selectMode,
       selectEnabled: annotation !== undefined,
       commentsEnabled: annotation !== undefined,
       commentsActive: commentsOpen,

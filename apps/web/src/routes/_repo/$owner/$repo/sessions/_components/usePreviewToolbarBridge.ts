@@ -10,7 +10,10 @@ import {
 } from "@eva/shared/previewFrameMessages";
 import {
   PREVIEW_SELECT_EVENTS,
+  nextPreviewSelectMode,
+  previewCommentModeNotice,
   type PreviewSelectEvent,
+  type PreviewSelectMode,
 } from "@eva/shared/previewComments";
 import { useShortcut, useShortcutBinding } from "@/lib/hotkeys/useShortcut";
 import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
@@ -60,7 +63,7 @@ export function usePreviewToolbarBridge({
 }: {
   iframeElement: HTMLIFrameElement | null;
   shown: boolean;
-  state: PreviewToolbarState & { selecting: boolean };
+  state: PreviewToolbarState & { selectMode: PreviewSelectMode };
   actions: PreviewToolbarActions;
 }) {
   const {
@@ -73,11 +76,24 @@ export function usePreviewToolbarBridge({
   } = state;
   const selectBinding = useShortcutBinding("previewSelectElement");
 
-  useShortcut("previewSelectElement", () => actions.select("shortcut"), {
+  function select(event: PreviewSelectEvent) {
+    if (event === "shortcut") {
+      postToFrame(iframeElement, {
+        type: PREVIEW_FRAME_MESSAGE.toolbarNotice,
+        notice: previewCommentModeNotice(
+          nextPreviewSelectMode(state.selectMode, event),
+          formatForDisplay(selectBinding),
+        ),
+      });
+    }
+    actions.select(event);
+  }
+
+  useShortcut("previewSelectElement", () => select("shortcut"), {
     enabled: shown && selectEnabled,
   });
-  useHotkey("Escape", () => actions.select("exit"), {
-    enabled: shown && state.selecting,
+  useHotkey("Escape", () => select("exit"), {
+    enabled: shown && state.selectMode !== "off",
     ignoreInputs: true,
   });
 
@@ -122,7 +138,7 @@ export function usePreviewToolbarBridge({
       const action = Reflect.get(event.data, "action");
       if (action === "select") {
         const selectEvent = Reflect.get(event.data, "event");
-        actions.select(
+        select(
           PREVIEW_SELECT_EVENTS.find((known) => known === selectEvent) ??
             "button",
         );
