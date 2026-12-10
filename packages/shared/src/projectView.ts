@@ -774,7 +774,6 @@ export function parseProjectListSort(raw: {
   };
 }
 
-/** The project fields that say when it last moved. */
 interface ProjectActivity {
   _creationTime: number;
   updatedAt?: number;
