@@ -21,14 +21,14 @@ import {
   EVA_CONNECTOR_MCP_ENV,
   isConnectorEnabled,
   type ConnectorUpstream,
-  type RepoConnectorSetting,
+  type AppConnectorSetting,
 } from "./launchEntry";
 
 interface GatewayCaller {
   userId: Id<"users">;
   repoId: Id<"githubRepos">;
   teamId: Id<"teams"> | null;
-  settings: RepoConnectorSetting[];
+  settings: AppConnectorSetting[];
 }
 
 async function repoEnvVars(

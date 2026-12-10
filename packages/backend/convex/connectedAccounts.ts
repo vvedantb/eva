@@ -17,6 +17,7 @@ import {
   connectorProviderValidator,
 } from "./validators";
 import {
+  appConnectorSettings,
   isConnectorEnabled,
   isConnectorReadOnly,
 } from "./_connectors/launchEntry";
@@ -31,6 +32,7 @@ import {
   type ConnectorProvider,
 } from "./_connectors/providers";
 import { findConnection, OAUTH_STATE_TTL_MS } from "./_connectors/tokens";
+import { repoConnectorSettings } from "./_connectors/repoSettings";
 import { SMALL_SET_LIMIT } from "./_shared/readLimits";
 import { resolveDisplayName } from "./teams";
 
@@ -141,10 +143,24 @@ export const listStatuses = authQuery({
     ),
 });
 
+const writesValidator = v.union(
+  v.literal("allowed"),
+  v.literal("optIn"),
+  v.literal("never"),
+);
+
+const teamConnectorUseValidator = v.object({
+  provider: connectorProviderValidator,
+  label: v.string(),
+  enabled: v.boolean(),
+  writes: writesValidator,
+  readOnly: v.boolean(),
+});
+
 const repoConnectorValidator = v.object({
   status: statusValidator,
   enabled: v.boolean(),
-  writes: v.union(v.literal("allowed"), v.literal("optIn"), v.literal("never")),
+  writes: writesValidator,
   readOnly: v.boolean(),
   scope: v.union(v.string(), v.null()),
   scopeField: v.union(
@@ -159,7 +175,7 @@ export const listRepoConnectors = authQuery({
   returns: v.array(repoConnectorValidator),
   handler: async (ctx, args) => {
     const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
-    const settings = repo.connectors ?? [];
+    const settings = await repoConnectorSettings(ctx, repo);
     return await Promise.all(
       CONNECTOR_PROVIDERS.map(async (provider) => {
         const spec = CONNECTORS[provider];
@@ -185,47 +201,23 @@ export const listRepoConnectors = authQuery({
   },
 });
 
-/** Turns a connector on or off for one app, and sets its writes and scope. */
-export const setRepoConnector = authMutation({
+/** Sets which project of a connector one app uses (Sentry project, Vercel project, ...). */
+export const setRepoConnectorScope = authMutation({
   args: {
     repoId: v.id("githubRepos"),
     provider: connectorProviderValidator,
-    enabled: v.optional(v.boolean()),
-    allowWrites: v.optional(v.boolean()),
-    scope: v.optional(v.string()),
+    scope: v.string(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
-    const settings = repo.connectors ?? [];
-    const current = settings.find(
-      (setting) => setting.provider === args.provider,
-    );
-    if (
-      args.allowWrites !== undefined &&
-      CONNECTORS[args.provider].writes.kind !== "optIn"
-    ) {
-      throw new Error(
-        `${CONNECTORS[args.provider].label} writes cannot be changed`,
-      );
-    }
-    const scope =
-      args.scope === undefined
-        ? current?.scope
-        : (normalizeConnectorScope(args.provider, args.scope) ?? undefined);
-    const next = {
-      provider: args.provider,
-      enabled:
-        args.enabled ??
-        current?.enabled ??
-        CONNECTORS[args.provider].defaultEnabled,
-      allowWrites: args.allowWrites ?? current?.allowWrites,
-      scope,
-    };
+    const scope = normalizeConnectorScope(args.provider, args.scope) ?? undefined;
     await ctx.db.patch(args.repoId, {
       connectors: [
-        ...settings.filter((setting) => setting.provider !== args.provider),
-        next,
+        ...(repo.connectors ?? []).filter(
+          (setting) => setting.provider !== args.provider,
+        ),
+        { provider: args.provider, scope },
       ],
     });
     return null;
@@ -233,6 +225,42 @@ export const setRepoConnector = authMutation({
 });
 
 const TEAM_OWNER_ONLY = "Only team owners can manage team connections";
+
+/** Turns a connector on or off for all the team's apps, and sets whether it may write. */
+export const setTeamConnector = authMutation({
+  args: {
+    teamId: v.id("teams"),
+    provider: connectorProviderValidator,
+    enabled: v.optional(v.boolean()),
+    allowWrites: v.optional(v.boolean()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireTeamOwner(ctx.db, args.teamId, ctx.userId, TEAM_OWNER_ONLY);
+    const spec = CONNECTORS[args.provider];
+    if (args.allowWrites !== undefined && spec.writes.kind !== "optIn") {
+      throw new Error(`${spec.label} writes cannot be changed`);
+    }
+    const team = await ctx.db.get(args.teamId);
+    if (!team) throw new Error("Team not found");
+    const settings = team.connectors ?? [];
+    const current = settings.find(
+      (setting) => setting.provider === args.provider,
+    );
+    await ctx.db.patch(args.teamId, {
+      connectors: [
+        ...settings.filter((setting) => setting.provider !== args.provider),
+        {
+          provider: args.provider,
+          enabled: args.enabled ?? current?.enabled ?? spec.defaultEnabled,
+          allowWrites: args.allowWrites ?? current?.allowWrites,
+        },
+      ],
+    });
+    return null;
+  },
+});
+
 
 /** Starts a sign-in for the caller, or for `teamId` when a team owner connects the team. */
 export const startOAuth = authMutation({
@@ -305,7 +333,11 @@ export const disconnect = authAction({
 export const listTeamConnections = authQuery({
   args: { teamId: v.id("teams") },
   returns: v.union(
-    v.object({ canManage: v.boolean(), statuses: v.array(statusValidator) }),
+    v.object({
+      canManage: v.boolean(),
+      statuses: v.array(statusValidator),
+      apps: v.array(teamConnectorUseValidator),
+    }),
     v.null(),
   ),
   handler: async (ctx, args) => {
@@ -336,6 +368,14 @@ export const listTeamConnections = authQuery({
         };
       }),
     );
-    return { canManage: membership.role === "owner", statuses };
+    const settings = appConnectorSettings(team.connectors ?? [], []);
+    const apps = CONNECTOR_PROVIDERS.map((provider) => ({
+      provider,
+      label: CONNECTORS[provider].label,
+      enabled: isConnectorEnabled(provider, settings),
+      writes: CONNECTORS[provider].writes.kind,
+      readOnly: isConnectorReadOnly(provider, settings),
+    }));
+    return { canManage: membership.role === "owner", statuses, apps };
   },
 });

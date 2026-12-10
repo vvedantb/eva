@@ -1,138 +1,75 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
-import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
-import { statusDetail } from "@eva/shared/connectorStatus";
-import {
-  Badge,
-  Input,
-  SettingsField,
-  SettingsSection,
-  SettingsToggleRow,
-  Spinner,
-  Switch,
-} from "@vvedantb/ui";
+import { Input, SettingsField, SettingsSection } from "@vvedantb/ui";
 import { CONNECTOR_LOGOS } from "@/lib/components/connections/connectorLogos";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
-type RepoConnector = FunctionReturnType<
-  typeof api.connectedAccounts.listRepoConnectors
->[number];
-type ConnectorChange = Omit<
-  FunctionArgs<typeof api.connectedAccounts.setRepoConnector>,
-  "repoId" | "provider"
->;
-
-/** Which of the user's connections this app's sandboxes get, and how. */
+/**
+ * The project each team-enabled connector uses in this app. The team's
+ * Connections tab decides which connectors are on and whether they write.
+ */
 export function RepoConnectionsSection({
   repoId,
+  teamId,
 }: {
   repoId: Id<"githubRepos">;
+  teamId: Id<"teams"> | undefined;
 }) {
   const connectors = useQuery(api.connectedAccounts.listRepoConnectors, {
     repoId,
   });
-  const setRepoConnector = useMutation(api.connectedAccounts.setRepoConnector);
+  const setScope = useMutation(api.connectedAccounts.setRepoConnectorScope);
+  const scoped = (connectors ?? []).filter(
+    (connector) => connector.enabled && connector.scopeField,
+  );
+  if (scoped.length === 0) return null;
   return (
     <SettingsSection
       title="Connections"
-      bodyVariant="list"
       action={
-        <Link
-          to="/settings/connections"
-          className="text-xs text-primary hover:underline"
-        >
-          Manage sign-ins →
-        </Link>
+        teamId ? (
+          <Link
+            to="/teams/$teamId/$teamTab"
+            params={{ teamId, teamTab: "connections" }}
+            className="text-xs text-primary hover:underline"
+          >
+            Team connections →
+          </Link>
+        ) : null
       }
     >
-      {connectors === undefined ? (
-        <div className="flex items-center justify-center py-8">
-          <Spinner size="lg" />
-        </div>
-      ) : (
-        connectors.map((connector) => (
-          <RepoConnectionRow
-            key={connector.status.provider}
-            connector={connector}
-            onChange={(change) =>
-              void catchMutationError(
-                setRepoConnector({
-                  repoId,
-                  provider: connector.status.provider,
-                  ...change,
-                }),
-                `Couldn't update ${connector.status.label}`,
-                `repo-connector-${connector.status.provider}`,
-              )
+      {scoped.map(({ status, scope, scopeField }) => {
+        const Logo = CONNECTOR_LOGOS[status.provider];
+        return (
+          <SettingsField
+            key={status.provider}
+            label={
+              <span className="flex items-center gap-2">
+                <Logo size={16} className="shrink-0" />
+                {status.label} · {scopeField?.label}
+              </span>
             }
-          />
-        ))
-      )}
-    </SettingsSection>
-  );
-}
-
-function RepoConnectionRow({
-  connector,
-  onChange,
-}: {
-  connector: RepoConnector;
-  onChange: (change: ConnectorChange) => void;
-}) {
-  const { status, enabled, readOnly, writes, scope, scopeField } = connector;
-  const Logo = CONNECTOR_LOGOS[status.provider];
-  return (
-    <div>
-      <SettingsToggleRow
-        title={
-          <span className="flex items-center gap-2">
-            <Logo size={16} className="shrink-0" />
-            {status.label}
-            {enabled && readOnly ? (
-              <Badge variant="secondary">Read-only</Badge>
-            ) : null}
-          </span>
-        }
-        description={statusDetail(status)}
-        action={
-          <Switch
-            checked={enabled}
-            onCheckedChange={(next) => onChange({ enabled: next })}
-            aria-label={`Use ${status.label} in this app`}
-          />
-        }
-      />
-      {enabled && scopeField ? (
-        <div className="px-4 pb-3">
-          <SettingsField label={scopeField.label}>
+          >
             <Input
               key={scope ?? ""}
               className="h-9"
-              placeholder={scopeField.placeholder}
+              placeholder={scopeField?.placeholder}
               defaultValue={scope ?? ""}
               onBlur={(event) => {
                 const next = event.target.value.trim();
-                if (next !== (scope ?? "")) onChange({ scope: next });
+                if (next === (scope ?? "")) return;
+                void catchMutationError(
+                  setScope({ repoId, provider: status.provider, scope: next }),
+                  `Couldn't update ${status.label}`,
+                  `repo-connector-${status.provider}`,
+                );
               }}
             />
           </SettingsField>
-        </div>
-      ) : null}
-      {enabled && writes === "optIn" ? (
-        <SettingsToggleRow
-          className="pt-0"
-          title="Allow writes"
-          action={
-            <Switch
-              checked={!readOnly}
-              onCheckedChange={(allow) => onChange({ allowWrites: allow })}
-              aria-label={`Allow ${status.label} writes`}
-            />
-          }
-        />
-      ) : null}
-    </div>
+        );
+      })}
+    </SettingsSection>
   );
 }
