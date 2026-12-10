@@ -18,6 +18,7 @@ export interface ProjectTaskFacts extends TaskStageFacts {
   halted?: "failed" | "cancelled";
   usageLimited: boolean;
   runPending: boolean;
+  scheduled?: boolean;
   coordinatorRetries?: number;
   openAsk?: "coordinator" | "person";
 }
@@ -224,7 +225,7 @@ export function projectStatus(
 
 /**
  * The tasks the scheduler starts now, in `taskNumber` order: every approved
- * `todo` task with no run pending and not halted, except the ones handed to
+ * `todo` task with no run pending or schedule and not halted, except the ones handed to
  * the coordinator (it starts those itself). No cap on how many run at
  * once (add one only when usage shows a need). Nothing starts while the
  * project's account is at its usage limit.
@@ -238,7 +239,8 @@ export function tasksToStart(tasks: readonly ProjectTaskFacts[]): string[] {
         task.approved &&
         task.withCoordinator !== true &&
         task.halted === undefined &&
-        !task.runPending,
+        !task.runPending &&
+        task.scheduled !== true,
     )
     .sort((a, b) => (a.taskNumber ?? 0) - (b.taskNumber ?? 0))
     .map((task) => task.id);

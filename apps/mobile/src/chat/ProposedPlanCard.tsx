@@ -27,6 +27,7 @@ import { Markdown } from "@vvedantb/native-ui/markdown";
 import { palette } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
+import { useChatSend } from "@/chat/useChatSend";
 import * as Clipboard from "expo-clipboard";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
@@ -58,7 +59,7 @@ export function useProposedPlans(chat: Chat | null | undefined, planContent: str
   const sessionId = chat?.session?.id;
   const plans = useQuery(api.proposedPlans.listBySession, sessionId ? { sessionId } : "skip");
   const linkedDoc = useQuery(api.docs.getBySession, sessionId ? { sessionId } : "skip");
-  const send = useMutation(api.chats.send);
+  const send = useChatSend();
   const start = useMutation(api.chats.start);
   const markImplemented = useMutation(api.proposedPlans.markImplemented);
   const updatePlanContent = useMutation(api.sessions.updatePlanContent);

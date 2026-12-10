@@ -19,7 +19,8 @@ import {
   setSessionChatModel,
   setSessionChatTraits,
 } from "./_sessionChats/mutations";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
+import { isValidTimeZone } from "@eva/shared/timeZone";
 import {
   aiModelValidator,
   normalizeAIModel,
@@ -69,9 +70,20 @@ const sendArgs = {
     }),
   ),
   sourceProposedPlanId: v.optional(v.id("proposedPlans")),
+  timeZone: v.string(),
 };
 
 const sendArgsValidator = v.object(sendArgs);
+
+async function rememberProjectTimeZone(
+  ctx: AuthMutationCtx,
+  project: Doc<"projects">,
+  timeZone: string | undefined,
+): Promise<void> {
+  if (timeZone === undefined || timeZone === project.timeZone) return;
+  if (!isValidTimeZone(timeZone)) return;
+  await ctx.db.patch(project._id, { timeZone });
+}
 
 /**
  * The whole decision of `send` for one caller. The web and phone mutation and
@@ -80,12 +92,17 @@ const sendArgsValidator = v.object(sendArgs);
  */
 export async function sendChatMessage(
   ctx: AuthMutationCtx,
-  args: Infer<typeof sendArgsValidator>,
+  args: Omit<Infer<typeof sendArgsValidator>, "timeZone"> & {
+    timeZone: string | undefined;
+  },
 ): Promise<null> {
   const message = args.message.trim();
   if (!message) return null;
   const { chat, entity } = await resolveWritableChat(ctx, args.target);
   if (!chat.canReply) throw new Error("This chat is closed");
+  if (entity.kind === "project") {
+    await rememberProjectTimeZone(ctx, entity.project, args.timeZone);
+  }
   const context =
     entity.kind === "session"
       ? entity.context

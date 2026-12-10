@@ -132,7 +132,7 @@ export function projectTaskFactsFromRow(
   failed: boolean,
 ): ProjectTaskFacts {
   if (row.facts !== undefined) return row.facts;
-  const runPending = row.run !== undefined;
+  const scheduled = row.run !== undefined;
   return {
     id: row._id,
     taskNumber: row.taskNumber,
@@ -141,9 +141,10 @@ export function projectTaskFactsFromRow(
     approved: row.locked === true || row.approvedAt !== undefined,
     withCoordinator:
       row.status === "todo" && row.handedToCoordinatorAt !== undefined,
-    halted: failed && !runPending ? "failed" : undefined,
+    halted: failed && !scheduled ? "failed" : undefined,
     usageLimited: false,
-    runPending,
+    runPending: false,
+    scheduled,
     coordinatorRetries: row.coordinatorRetries,
   };
 }

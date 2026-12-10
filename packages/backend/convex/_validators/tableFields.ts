@@ -865,6 +865,8 @@ export const projectFields = {
   tags: v.optional(v.array(v.string())),
   lastTurnFinishedAt: v.optional(v.number()),
   lastPersonMessageAt: v.optional(v.number()),
+  /** IANA zone of the browser or phone that last sent to the project chat (`chats.send`). */
+  timeZone: v.optional(v.string()),
   watchedByAve: v.optional(v.id("aveThreads")),
 };
 
@@ -1711,6 +1713,7 @@ export const projectCoordinatorWakeFields = {
     v.literal("batch_done"),
     v.literal("triage"),
     v.literal("turn_end"),
+    v.literal("scheduled_start"),
   ),
   /** The task the wake is about, so delivery drops a turn end another wake covers. */
   taskId: v.optional(v.id("agentTasks")),

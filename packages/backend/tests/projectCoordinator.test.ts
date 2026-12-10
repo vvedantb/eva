@@ -144,6 +144,7 @@ describe("a child task's ask", () => {
         return (await ensureTaskChat(ctx, task)).chat._id;
       });
       await f.asUser.mutation(api.chats.send, {
+        timeZone: "UTC",
         target: chatId,
         message: "Use v2.",
       });
