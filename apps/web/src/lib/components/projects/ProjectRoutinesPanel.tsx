@@ -39,7 +39,7 @@ export function ProjectRoutinesPanel({
           {routines?.map((routine) => (
             <li
               key={routine.taskId}
-              className="flex items-center gap-3 rounded-lg bg-secondary px-3 py-2"
+              className="flex items-center gap-3 rounded-surface bg-secondary px-3 py-2"
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm text-foreground">
