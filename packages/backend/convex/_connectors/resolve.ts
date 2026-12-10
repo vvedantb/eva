@@ -21,6 +21,7 @@ import {
   EVA_CONNECTOR_MCP_ENV,
   isConnectorEnabled,
   type ConnectorMcpEntry,
+  type ConnectorUpstream,
   type RepoConnectorSetting,
 } from "./launchEntry";
 
@@ -98,8 +99,15 @@ export const resolveGatewayTarget = internalAction({
     provider: connectorProviderValidator,
     rejected: v.union(v.string(), v.null()),
   },
-  returns: v.union(v.object({ url: v.string(), auth: v.string() }), v.null()),
-  handler: async (ctx, args): Promise<{ url: string; auth: string } | null> => {
+  returns: v.union(
+    v.object({
+      url: v.string(),
+      auth: v.string(),
+      readTools: v.union(v.array(v.string()), v.null()),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args): Promise<ConnectorUpstream | null> => {
     const caller: GatewayCaller | null = await ctx.runQuery(
       internal._connectors.repoSettings.getGatewayCaller,
       { clerkUserId: args.clerkUserId, repoId: args.repoId },

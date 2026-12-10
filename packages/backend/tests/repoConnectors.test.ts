@@ -1,4 +1,5 @@
 import { convexTest } from "convex-test";
+import { SignJWT } from "jose";
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import { encryptValue } from "../convex/encryption";
@@ -7,6 +8,12 @@ import {
   connectorMcpEntry as gatewayEntry,
   connectorUpstream,
 } from "../convex/_connectors/launchEntry";
+import {
+  filterToolsList,
+  isReadTool,
+  parseRpcBody,
+  parseUpstreamBody,
+} from "../convex/_connectors/readOnlyGate";
 import { modules } from "./_helpers/convexModules";
 import { stubEnv, unstubAllEnvs } from "./_helpers/env";
 
@@ -21,7 +28,14 @@ function connectorMcpEntry(
 ) {
   const entry = gatewayEntry(provider, token, settings, GATEWAY);
   const upstream = connectorUpstream(provider, token, settings);
-  return entry && upstream ? { ...entry, url: upstream.url } : null;
+  return entry && upstream
+    ? {
+        ...entry,
+        url: upstream.url,
+        readOnlyProxy: upstream.readTools !== null,
+        readTools: upstream.readTools ?? [],
+      }
+    : null;
 }
 
 async function fixture() {
@@ -74,6 +88,7 @@ describe("connector launch entries", () => {
     expect(connectorUpstream("paper", oauth, [])).toEqual({
       url: "https://mcp.paper.design",
       auth: "tok",
+      readTools: [],
     });
   });
 
@@ -147,6 +162,27 @@ describe("connector launch entries", () => {
     );
     expect(connectorMcpEntry("linear", envKey, [])).not.toBeNull();
     expect(connectorMcpEntry("figma", envKey, [])).toBeNull();
+  });
+});
+
+describe("read-only gate", () => {
+  test("hides and blocks tools not marked or listed as reads", () => {
+    const tools = [
+      { name: "get_file", annotations: { readOnlyHint: true } },
+      { name: "create_file", annotations: { readOnlyHint: false } },
+      { name: "rename_file" },
+      { name: "queryDataset", annotations: { readOnlyHint: false } },
+    ];
+    const sse = `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: 1, result: { tools } })}\n\n`;
+    const [reply] = parseUpstreamBody("text/event-stream", sse);
+    expect(
+      filterToolsList(reply, ["queryDataset"]).result?.tools?.map((t) => t.name),
+    ).toEqual(["get_file", "queryDataset"]);
+    expect(isReadTool({ name: "rename_file" }, [])).toBe(false);
+    expect(parseRpcBody('[{"jsonrpc":"2.0","id":1,"method":"tools/call"}]')).toMatchObject({
+      batch: true,
+      messages: [{ method: "tools/call" }],
+    });
   });
 });
 
@@ -265,8 +301,6 @@ describe("sandbox launch env", () => {
           label: "Sentry",
           url: "https://eva.example/api/connector-mcp/sentry",
           auth: "sandbox-jwt",
-          readOnlyProxy: true,
-          readTools: [],
         },
       ]);
       expect(
@@ -279,7 +313,92 @@ describe("sandbox launch env", () => {
       ).toEqual({
         url: "https://mcp.sentry.dev/mcp/evalucom/web",
         auth: "bob-sentry",
+        readTools: [],
       });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "the gateway hides and blocks Paper write tools and forwards reads with the live token",
+    async () => {
+      stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
+      stubEnv("MCP_INTERNAL_SECRET", "internal-secret");
+      const upstreamCalls: { body: string; auth: string | null }[] = [];
+      const tools = [
+        { name: "get_screenshot", annotations: { readOnlyHint: true } },
+        { name: "write_html", annotations: { readOnlyHint: false } },
+      ];
+      spyOn(globalThis, "fetch").mockImplementation((_url, init) => {
+        const body = String(init?.body ?? "");
+        upstreamCalls.push({
+          body,
+          auth: new Headers(init?.headers).get("authorization"),
+        });
+        const { id, method } = JSON.parse(body);
+        const result =
+          method === "tools/list" ? { tools } : { content: [{ type: "text", text: "ok" }] };
+        return Promise.resolve(
+          new Response(
+            `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id, result })}\n\n`,
+            { headers: { "content-type": "text/event-stream" } },
+          ),
+        );
+      });
+      const t = convexTest(schema, modules);
+      const repoId = await t.run(async (ctx) => {
+        const now = Date.now();
+        const alice = await ctx.db.insert("users", { clerkId: ALICE });
+        await ctx.db.insert("connectedAccounts", {
+          userId: alice,
+          provider: "paper",
+          actor: "user",
+          accessToken: encryptValue("paper-live"),
+          accessTokenExpiresAt: now + 5 * 60_000,
+          createdAt: now,
+          updatedAt: now,
+        });
+        return await ctx.db.insert("githubRepos", {
+          owner: "evalucom",
+          name: "carepulse-ts",
+          installationId: 1,
+          connectedBy: alice,
+        });
+      });
+      const jwt = await new SignJWT({ repoId: String(repoId) })
+        .setProtectedHeader({ alg: "HS256" })
+        .setSubject(ALICE)
+        .setIssuer("eva")
+        .setAudience("mcp-internal")
+        .setExpirationTime("1h")
+        .sign(new TextEncoder().encode("internal-secret"));
+      const call = (message: object) =>
+        t.fetch("/api/connector-mcp/paper", {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${jwt}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", ...message }),
+        });
+
+      const listed = await (await call({ id: 1, method: "tools/list" })).json();
+      expect(listed.result.tools.map((tool: { name: string }) => tool.name)).toEqual([
+        "get_screenshot",
+      ]);
+      const blocked = await (
+        await call({ id: 2, method: "tools/call", params: { name: "write_html" } })
+      ).json();
+      expect(blocked.result.isError).toBe(true);
+      const read = await call({
+        id: 3,
+        method: "tools/call",
+        params: { name: "get_screenshot" },
+      });
+      expect(await read.text()).toContain('"text":"ok"');
+      expect(upstreamCalls.some((c) => c.body.includes("write_html"))).toBe(false);
+      expect(upstreamCalls.every((c) => c.auth === "Bearer paper-live")).toBe(true);
+      expect((await t.fetch("/api/connector-mcp/paper", { method: "POST" })).status).toBe(401);
     },
     TIMEOUT_MS,
   );

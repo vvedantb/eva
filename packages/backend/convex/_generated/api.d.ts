@@ -106,6 +106,7 @@ import type * as _connectors_launchEntry from "../_connectors/launchEntry.js";
 import type * as _connectors_oauth from "../_connectors/oauth.js";
 import type * as _connectors_pick from "../_connectors/pick.js";
 import type * as _connectors_providers from "../_connectors/providers.js";
+import type * as _connectors_readOnlyGate from "../_connectors/readOnlyGate.js";
 import type * as _connectors_repoSettings from "../_connectors/repoSettings.js";
 import type * as _connectors_resolve from "../_connectors/resolve.js";
 import type * as _connectors_tokens from "../_connectors/tokens.js";
@@ -734,6 +735,7 @@ declare const fullApi: ApiFromModules<{
   "_connectors/oauth": typeof _connectors_oauth;
   "_connectors/pick": typeof _connectors_pick;
   "_connectors/providers": typeof _connectors_providers;
+  "_connectors/readOnlyGate": typeof _connectors_readOnlyGate;
   "_connectors/repoSettings": typeof _connectors_repoSettings;
   "_connectors/resolve": typeof _connectors_resolve;
   "_connectors/tokens": typeof _connectors_tokens;

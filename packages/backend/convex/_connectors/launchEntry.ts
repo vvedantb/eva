@@ -17,8 +17,17 @@ export interface ConnectorMcpEntry {
   label: string;
   url: string;
   auth: string;
-  readOnlyProxy: boolean;
-  readTools: readonly string[];
+}
+
+/**
+ * Where Eva forwards one connector's MCP traffic. `readTools` is set when Eva
+ * must hide and block write tools itself: the read tool names the server does
+ * not mark `readOnlyHint`.
+ */
+export interface ConnectorUpstream {
+  url: string;
+  auth: string;
+  readTools: string[] | null;
 }
 
 function settingFor(
@@ -56,23 +65,29 @@ export function isConnectorReadOnly(
  */
 export const CONNECTOR_GATEWAY_PATH_PREFIX = "/api/connector-mcp/";
 
-/** Where Eva forwards one connector's MCP traffic, or null when it is off. */
 export function connectorUpstream(
   provider: ConnectorProvider,
   token: PickedConnectorToken,
   settings: readonly RepoConnectorSetting[],
-): { url: string; auth: string } | null {
+): ConnectorUpstream | null {
+  const spec = CONNECTORS[provider];
   if (!isConnectorEnabled(provider, settings)) return null;
-  if (token.source === "env" && !CONNECTORS[provider].mcpAcceptsEnvKey) {
-    return null;
-  }
+  if (token.source === "env" && !spec.mcpAcceptsEnvKey) return null;
+  const readOnly = isConnectorReadOnly(provider, settings);
+  const gate =
+    readOnly &&
+    spec.writes.kind === "optIn" &&
+    spec.writes.readOnlyVia.kind === "proxy"
+      ? spec.writes.readOnlyVia
+      : null;
   return {
     url: connectorMcpUrl(
       provider,
       settingFor(provider, settings)?.scope ?? null,
-      isConnectorReadOnly(provider, settings),
+      readOnly,
     ),
     auth: token.token,
+    readTools: gate ? [...gate.readTools] : null,
   };
 }
 
@@ -84,19 +99,10 @@ export function connectorMcpEntry(
   gateway: { baseUrl: string; auth: string },
 ): ConnectorMcpEntry | null {
   if (!connectorUpstream(provider, token, settings)) return null;
-  const spec = CONNECTORS[provider];
-  const proxy =
-    isConnectorReadOnly(provider, settings) &&
-    spec.writes.kind === "optIn" &&
-    spec.writes.readOnlyVia.kind === "proxy"
-      ? spec.writes.readOnlyVia
-      : null;
   return {
     name: provider,
-    label: spec.label,
+    label: CONNECTORS[provider].label,
     url: `${gateway.baseUrl}${CONNECTOR_GATEWAY_PATH_PREFIX}${provider}`,
     auth: gateway.auth,
-    readOnlyProxy: proxy !== null,
-    readTools: proxy?.readTools ?? [],
   };
 }
