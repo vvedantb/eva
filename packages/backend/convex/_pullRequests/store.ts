@@ -18,9 +18,9 @@ import type { prOwnerRefValidator } from "../_validators/tableFields";
 import {
   buildProjectBranchName,
   buildSessionBranchName,
-  EVA_BRANCH_PREFIX,
   taskBranchName,
 } from "../_git/branchNames";
+import { EVA_BRANCH_PREFIX } from "@eva/shared/branchPublish";
 import { extractPrNumber } from "../_github/prUrl";
 import { isEntityArchived, isEntityDeleted } from "../numId";
 import { internal } from "../_generated/api";
