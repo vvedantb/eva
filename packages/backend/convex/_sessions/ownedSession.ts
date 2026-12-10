@@ -47,6 +47,7 @@ import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { markAllRunningExited } from "../backgroundProcesses";
 import { nextSandboxStartAttempt } from "../_sandbox/transitions";
 import { evaChatSettings } from "../_projects/projectAccount";
+import { resolveDefaultProviderAccountId } from "../_userProviderAccounts/defaults";
 
 /** A task's or project's session and its Main chat. */
 export type OwnedSessionContext = {
@@ -236,7 +237,10 @@ export type ChatSeed = typeof chatSeedValidator.type;
  *
  * A project child task starts on Eva's chat (its project's coordinator chat);
  * anything else, and a child task before Eva's chat exists, on the repo's
- * defaults, then `DEFAULT_AI_MODEL`.
+ * defaults, then `DEFAULT_AI_MODEL`, and on the session creator's own account
+ * for that model (`resolveDefaultProviderAccountId`, as a new session or
+ * quick task does): the project owner's for Eva's chat, the task creator's for
+ * a task. Team only when they have none; the picker then shows Team.
  */
 export async function chatSeedSettings(
   db: DatabaseReader,
@@ -258,8 +262,15 @@ export async function chatSeedSettings(
   const repoId =
     entity.kind === "task" ? entity.task.repoId : entity.project.repoId;
   const repo = repoId !== undefined ? await db.get(repoId) : null;
+  const model = normalizeAIModel(repo?.defaultModel);
+  const providerAccountId = await resolveDefaultProviderAccountId(
+    db,
+    entity.kind === "task" ? entity.task.createdBy : entity.project.userId,
+    model,
+  );
   return {
-    model: normalizeAIModel(repo?.defaultModel),
+    model,
+    ...(providerAccountId !== undefined ? { providerAccountId } : {}),
     traits: {
       effortLevel: repo?.defaultReasoningLevel,
       thinkingEnabled: repo?.defaultThinkingEnabled,
