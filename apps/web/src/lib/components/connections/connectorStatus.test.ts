@@ -11,6 +11,7 @@ const base: ConnectorStatus = {
   actor: null,
   envKey: null,
   teamName: null,
+  needsReconnect: false,
 };
 
 describe("statusDetail", () => {
@@ -49,5 +50,8 @@ describe("statusDetail", () => {
 
   it("describes a missing connection", () => {
     expect(statusDetail(base)).toBe("Not connected");
+    expect(
+      statusDetail({ ...base, source: "oauth", needsReconnect: true }),
+    ).toBe("Sign-in expired");
   });
 });

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { workflow } from "./workflowManager";
-import { EVA_BRANCH_PREFIX } from "./_git/branchNames";
+import { EVA_BRANCH_PREFIX } from "@eva/shared/branchPublish";
 import { authMutation, hasRepoAccess } from "./functions";
 import { llmJson } from "./_shared/llmJson";
 import { buildPrBody } from "./prBody";

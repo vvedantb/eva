@@ -2178,6 +2178,50 @@ function readTurnLeaseIdentity(result) {
   return { turnId, leaseGeneration };
 }
 
+// ../shared/src/branchPublish.ts
+var EVA_BRANCH_PREFIX = "eva/";
+function isEvaOwnedBranch(branchName) {
+  return branchName.startsWith(EVA_BRANCH_PREFIX);
+}
+function isChatSideBranch(currentBranch, chatBranch) {
+  return isEvaOwnedBranch(chatBranch) && currentBranch.length > chatBranch.length + 1 && currentBranch.startsWith(\`\${chatBranch}-\`);
+}
+function isDetachedHead(currentBranch) {
+  return currentBranch === "" || currentBranch === "HEAD";
+}
+function planBranchPublish(facts) {
+  const { currentBranch, chatBranch } = facts;
+  if (currentBranch === chatBranch) {
+    return { action: "publish", branch: chatBranch };
+  }
+  if (isChatSideBranch(currentBranch, chatBranch)) {
+    return facts.pinned ? {
+      action: "skip",
+      reason: \`side branch \${currentBranch} is left unpublished by the branch policy\`
+    } : { action: "publish", branch: currentBranch };
+  }
+  if (isDetachedHead(currentBranch)) {
+    if (!facts.chatBranchExists) {
+      return {
+        action: "refuse",
+        reason: \`sandbox is on a detached HEAD and \${chatBranch} does not exist\`
+      };
+    }
+    if (facts.strayCommits > 0) {
+      return {
+        action: "refuse",
+        reason: \`sandbox is on a detached HEAD with \${facts.strayCommits} commit(s) on no branch. Run \\\`git switch -c <name>\\\` to keep them, then \\\`git switch \${chatBranch}\\\`\`
+      };
+    }
+    return { action: "switch-to-chat" };
+  }
+  if (!facts.chatBranchExists) return { action: "create-chat" };
+  return {
+    action: "refuse",
+    reason: \`sandbox is on \${currentBranch}, not \${chatBranch}. Run \\\`git switch \${chatBranch}\\\`\`
+  };
+}
+
 // callback-src/runtime/turnCheckpoint.ts
 var turnStartSha = "";
 var turnStartShas = [];
@@ -2201,7 +2245,7 @@ function resetTurnCheckpoint() {
 function appendTurnCheckpoint(args) {
   if (ENTITY_ID_FIELD !== "chatId") return;
   if (RUN_ID || turnStartSha === "") return;
-  if (!readCurrentBranch().startsWith("eva/")) return;
+  if (!isEvaOwnedBranch(readCurrentBranch())) return;
   const afterSha = readGitHeadSha();
   if (afterSha === "") return;
   args.beforeSha = turnStartSha;
@@ -4445,6 +4489,7 @@ function measureTickStallMs(input) {
 
 // ../shared/src/gitDefaults.ts
 var AUTO_PUBLISH_BRANCH_GIT_CONFIG = "eva.autoPublishBranch";
+var CHAT_BRANCH_GIT_CONFIG = "eva.chatBranch";
 var COMMIT_EXCLUDE_PATHSPECS = [
   ":!*.png",
   ":!*.jpg",
@@ -4710,22 +4755,57 @@ function persistTurnWork() {
     requestGitStateCheck();
   }
 }
+function readGitConfig(key) {
+  const value = git(["config", "--get", key]);
+  return value.ok ? value.stdout : "";
+}
+function settleTurnCheckout() {
+  const pinnedBranch = readGitConfig(AUTO_PUBLISH_BRANCH_GIT_CONFIG);
+  const currentAtStart = readCurrentBranch();
+  const chatBranch = readGitConfig(CHAT_BRANCH_GIT_CONFIG) || pinnedBranch || (isEvaOwnedBranch(currentAtStart) ? currentAtStart : "");
+  if (!isEvaOwnedBranch(chatBranch)) return null;
+  for (let step = 0; step < 2; step += 1) {
+    const currentBranch = step === 0 ? currentAtStart : readCurrentBranch();
+    const plan = planBranchPublish({
+      currentBranch,
+      chatBranch,
+      chatBranchExists: git([
+        "show-ref",
+        "--verify",
+        "--quiet",
+        \`refs/heads/\${chatBranch}\`
+      ]).ok,
+      pinned: pinnedBranch === chatBranch,
+      strayCommits: isDetachedHead(currentBranch) ? Number(
+        git(["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes"]).stdout
+      ) || 0 : 0
+    });
+    switch (plan.action) {
+      case "publish":
+        return plan.branch;
+      case "switch-to-chat": {
+        const sw = git(["switch", chatBranch]);
+        log(
+          \`persistTurnWork: detached HEAD; switch to \${chatBranch} \${sw.ok ? "ok" : "failed: " + sw.out.slice(0, 200)}\`
+        );
+        if (!sw.ok) return null;
+        break;
+      }
+      case "create-chat":
+        log(\`persistTurnWork: skipped \\u2014 no local \${chatBranch}; left to the workflow publish\`);
+        return null;
+      case "skip":
+      case "refuse":
+        log(\`persistTurnWork: skipped \\u2014 \${plan.reason}\`);
+        return null;
+    }
+  }
+  return null;
+}
 function commitAndPushTurnWork() {
   const startedAt = Date.now();
-  const branch = readCurrentBranch();
-  if (!branch.startsWith("eva/")) {
-    if (branch) {
-      log(\`persistTurnWork: skipped \\u2014 branch "\${branch}" is not eva-owned\`);
-    }
-    return;
-  }
-  const pinned = git(["config", "--get", AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
-  if (pinned.ok && pinned.stdout.length > 0 && pinned.stdout !== branch) {
-    log(
-      \`persistTurnWork: skipped \\u2014 branch "\${branch}" is not the chat branch "\${pinned.stdout}"\`
-    );
-    return;
-  }
+  const branch = settleTurnCheckout();
+  if (branch === null) return;
   const dirty = git(["status", "--porcelain"]);
   if (dirty.ok && dirty.out.length > 0) {
     git(COMMIT_ADD_ARGS);

@@ -6,8 +6,15 @@ import { formatDurationMsShort } from "@eva/shared/duration";
 import { redactSecrets } from "@eva/shared/redactSecrets";
 import {
   AUTO_PUBLISH_BRANCH_GIT_CONFIG,
+  CHAT_BRANCH_GIT_CONFIG,
   COMMIT_EXCLUDE_PATHSPECS,
 } from "@eva/shared/gitDefaults";
+import {
+  isEvaOwnedBranch,
+  planBranchPublish,
+  type CheckoutFacts,
+  type PublishPlan,
+} from "@eva/shared/branchPublish";
 import {
   mintSandboxGitToken,
   SANDBOX_GIT_WRITE,
@@ -44,8 +51,6 @@ import {
 import { isMissingRemoteRefFetchFailure } from "../_git/remoteRef";
 import { gitRemoteAuthPrefix } from "./gitRemoteCommand";
 import {
-  isChatSideBranch,
-  isEvaOwnedBranch,
   parseGitNameOnlyList,
   rewrittenBranchIsOwnHistory,
   rewrittenBranchPublishError,
@@ -1144,73 +1149,78 @@ async function localBranchReflogShas(
   }
 }
 
-async function returnToPublishBranch(
+async function readCheckoutFacts(
   sandbox: SandboxHandle,
-  branchName: string,
+  chatBranch: string,
   workspaceDir: string,
-): Promise<void> {
-  const currentBranch = (
+): Promise<CheckoutFacts> {
+  const localRef = quote([`refs/heads/${chatBranch}`]);
+  const pinKey = quote([AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
+  const [currentBranch = "", exists = "", pinned = "", stray = ""] = (
     await execGitCommand(
       sandbox,
-      `cd ${workspaceDir} && git branch --show-current`,
-      10,
-    )
-  ).trim();
-  if (currentBranch === branchName) return;
-
-  const quotedBranch = quote([branchName]);
-  const quotedLocalHeadRef = quote([`refs/heads/${branchName}`]);
-  const localBranchExists =
-    (
-      await execGitCommand(
-        sandbox,
-        `cd ${workspaceDir} && ((git show-ref --verify --quiet ${quotedLocalHeadRef} && echo exists) || echo missing)`,
-        10,
-      )
-    ).trim() === "exists";
-
-  if (currentBranch !== "" && !localBranchExists) {
-    logGit(
-      `synchronizeBranchForPublish: sandbox stranded on ${currentBranch} with no local ${branchName}; creating it at HEAD`,
-    );
-    await execGitCommand(
-      sandbox,
-      `cd ${workspaceDir} && git switch -c ${quotedBranch}`,
+      `cd ${workspaceDir} && b="$(git branch --show-current)" && echo "$b|$(git show-ref --verify --quiet ${localRef} && echo 1 || echo 0)|$(git config --get ${pinKey} || true)|$(if [ -z "$b" ]; then git rev-list --count HEAD --not --branches --remotes; else echo 0; fi)"`,
       15,
-    );
-    await pinBranchUpstream(sandbox, branchName);
-    return;
-  }
-
-  if (currentBranch === "" && localBranchExists) {
-    const pathspecs = quote(["--", ".", ...COMMIT_EXCLUDE_PATHSPECS]);
-    const [dirtyFiles = "", strayCommits = ""] = (
-      await execGitCommand(
-        sandbox,
-        `cd ${workspaceDir} && echo "$(git status --porcelain ${pathspecs} | wc -l)|$(git rev-list --count HEAD --not --branches --remotes)"`,
-        15,
-      )
     )
-      .trim()
-      .split("|");
-    if (Number(dirtyFiles) === 0 && Number(strayCommits) === 0) {
-      logGit(
-        `synchronizeBranchForPublish: sandbox on a clean detached HEAD with no stray commits; switching back to ${branchName}`,
-      );
-      await execGitCommand(
-        sandbox,
-        `cd ${workspaceDir} && git switch ${quotedBranch}`,
-        15,
-      );
-      return;
-    }
-    throw new Error(
-      `Refusing to publish ${branchName}: sandbox is on a detached HEAD with ${dirtyFiles.trim() || "?"} uncommitted file(s) and ${strayCommits.trim() || "?"} commit(s) on no branch. Run \`git switch ${branchName}\` in the sandbox after saving that work.`,
-    );
-  }
+  )
+    .trim()
+    .split("|");
+  return {
+    currentBranch,
+    chatBranch,
+    chatBranchExists: exists === "1",
+    pinned: pinned === chatBranch,
+    strayCommits: Number(stray) || 0,
+  };
+}
 
+async function settleCheckoutForPublish(
+  sandbox: SandboxHandle,
+  chatBranch: string,
+  workspaceDir: string,
+): Promise<Extract<PublishPlan, { action: "publish" | "skip" }>> {
+  for (let step = 0; step < 2; step += 1) {
+    const plan = planBranchPublish(
+      await readCheckoutFacts(sandbox, chatBranch, workspaceDir),
+    );
+    switch (plan.action) {
+      case "publish":
+      case "skip":
+        return plan;
+      case "refuse":
+        throw new Error(`Refusing to publish ${chatBranch}: ${plan.reason}`);
+      case "switch-to-chat":
+        logGit(
+          `settleCheckoutForPublish: sandbox on a detached HEAD; switching back to ${chatBranch}`,
+        );
+        try {
+          await execGitCommand(
+            sandbox,
+            `cd ${workspaceDir} && git switch ${quote([chatBranch])}`,
+            15,
+          );
+        } catch (error) {
+          throw new Error(
+            `Refusing to publish ${chatBranch}: sandbox is on a detached HEAD and \`git switch ${chatBranch}\` failed, likely because uncommitted changes conflict with it: ${errorMessage(error)}`,
+            { cause: error },
+          );
+        }
+        break;
+      case "create-chat":
+        logGit(
+          `settleCheckoutForPublish: sandbox stranded with no local ${chatBranch}; creating it at HEAD`,
+        );
+        await execGitCommand(
+          sandbox,
+          `cd ${workspaceDir} && git switch -c ${quote([chatBranch])}`,
+          15,
+        );
+        await pinBranchUpstream(sandbox, chatBranch);
+        break;
+    }
+  }
   throw new Error(
-    `Refusing to publish ${branchName}: sandbox is on ${currentBranch || "detached HEAD"}`,
+    `Refusing to publish ${chatBranch}: the checkout did not settle on a branch`,
   );
 }
 
@@ -1226,7 +1236,6 @@ async function synchronizeBranchForPublish(
   }
 
   const workspaceDir = workspaceDirOverride ?? workspaceDirShell();
-  await returnToPublishBranch(sandbox, branchName, workspaceDir);
 
   const fetched = await fetchBranchRefs(sandbox, owner, name, [branchName], {
     prune: false,
@@ -1322,25 +1331,6 @@ async function synchronizeBranchForPublish(
   );
 }
 
-async function isAutoPublishPinned(
-  sandbox: SandboxHandle,
-  workspaceDir: string,
-  chatBranch: string,
-): Promise<boolean> {
-  try {
-    const pinned = (
-      await execGitCommand(
-        sandbox,
-        `cd ${workspaceDir} && (git config --get ${quote([AUTO_PUBLISH_BRANCH_GIT_CONFIG])} || true)`,
-        10,
-      )
-    ).trim();
-    return pinned === chatBranch;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Pushes the current branch to origin with retry logic.
  *
@@ -1361,51 +1351,54 @@ export async function pushBranchToOrigin(
   const details = `${owner}/${name}, branch=${branchName}`;
   return await runLoggedGitStep("pushBranchToOrigin", details, async () => {
     const workspaceDir = opts?.workspaceDir ?? workspaceDirShell();
-    const currentBranch = (
-      await execGitCommand(
-        sandbox,
-        `cd ${workspaceDir} && git branch --show-current`,
-        10,
-      )
-    ).trim();
-    if (isChatSideBranch(currentBranch, branchName)) {
-      if (await isAutoPublishPinned(sandbox, workspaceDir, branchName)) {
-        logGit(
-          `pushBranchToOrigin: sandbox is on side branch ${currentBranch}; left unpublished by the branch policy (${details})`,
-        );
-        return { pushed: false, published: false };
-      }
-      logGit(
-        `pushBranchToOrigin: sandbox is on side branch ${currentBranch}; publishing it instead (${details})`,
-      );
-      await publishCheckedOutBranch(sandbox, owner, name, currentBranch, {
-        ...opts,
-        workspaceDir,
-      });
+    const plan = await settleCheckoutForPublish(
+      sandbox,
+      branchName,
+      workspaceDir,
+    );
+    if (plan.action === "skip") {
+      logGit(`pushBranchToOrigin: ${plan.reason} (${details})`);
       return { pushed: false, published: false };
     }
-    return await publishCheckedOutBranch(sandbox, owner, name, branchName, {
-      ...opts,
-      workspaceDir,
-    });
+    if (plan.branch !== branchName) {
+      logGit(
+        `pushBranchToOrigin: sandbox is on side branch ${plan.branch}; publishing it instead (${details})`,
+      );
+    }
+    const result = await publishCheckedOutBranch(
+      sandbox,
+      owner,
+      name,
+      plan.branch,
+      { ...opts, workspaceDir },
+    );
+    return plan.branch === branchName
+      ? result
+      : { pushed: false, published: false };
   });
 }
 
 /**
- * Pins turn-end auto-publish to `pinnedBranch`, or unpins it (null). Read by
- * the callback's `persistTurnWork` and by `pushBranchToOrigin`, so both
- * publish paths follow one per-turn setting.
+ * Per-turn branch policy for both publishers (`planBranchPublish`): names the
+ * chat branch, and pins auto-publish to it (`manualSideBranchPublish`) or
+ * unpins it. Read by the callback's `persistTurnWork` and by
+ * `pushBranchToOrigin`.
  */
-export async function writeAutoPublishPolicy(
+export async function writeBranchPublishPolicy(
   sandbox: SandboxHandle,
-  pinnedBranch: string | null,
+  policy: { chatBranch: string; pinned: boolean },
 ): Promise<void> {
-  const key = quote([AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
-  const command =
-    pinnedBranch === null
-      ? `git config --unset ${key} || true`
-      : `git config ${key} ${quote([pinnedBranch])}`;
-  await execGitCommand(sandbox, `cd ${workspaceDirShell()} && ${command}`, 10);
+  const chatKey = quote([CHAT_BRANCH_GIT_CONFIG]);
+  const pinKey = quote([AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
+  const branch = quote([policy.chatBranch]);
+  const pin = policy.pinned
+    ? `git config ${pinKey} ${branch}`
+    : `(git config --unset ${pinKey} || true)`;
+  await execGitCommand(
+    sandbox,
+    `cd ${workspaceDirShell()} && git config ${chatKey} ${branch} && ${pin}`,
+    10,
+  );
 }
 
 /**

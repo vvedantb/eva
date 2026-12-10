@@ -20,10 +20,12 @@ export interface ConnectorStatus {
   actor: "user" | "app" | null;
   envKey: string | null;
   teamName: string | null;
+  needsReconnect: boolean;
 }
 
 /** A connection's line under its name (Settings → Connections, web and phone). */
 export function statusDetail(status: ConnectorStatus): string {
+  if (status.needsReconnect) return "Sign-in expired";
   if (status.source === "oauth") {
     const who = status.accountLabel ?? "you";
     const workspace = status.workspaceName
@@ -44,8 +46,12 @@ export function statusDetail(status: ConnectorStatus): string {
   return "Not connected";
 }
 
-/** A connection's source badge: Connected, Team, Env key or Not connected. */
-export function connectorSourceLabel(source: ConnectorStatus["source"]): string {
+/** A connection's badge: Reconnect needed, Connected, Team, Env key or Not connected. */
+export function connectorSourceLabel({
+  source,
+  needsReconnect,
+}: ConnectorStatus): string {
+  if (needsReconnect) return "Reconnect needed";
   if (source === "oauth") return "Connected";
   if (source === "team") return "Team";
   if (source === "env") return "Env key";
@@ -53,9 +59,11 @@ export function connectorSourceLabel(source: ConnectorStatus["source"]): string 
 }
 
 /** The source badge's variant, the same on web and phone. */
-export function connectorBadgeVariant(
-  source: ConnectorStatus["source"],
-): "default" | "secondary" | "outline" {
+export function connectorBadgeVariant({
+  source,
+  needsReconnect,
+}: ConnectorStatus): "default" | "secondary" | "outline" | "destructive" {
+  if (needsReconnect) return "destructive";
   if (source === "oauth") return "default";
   if (source === "none") return "outline";
   return "secondary";

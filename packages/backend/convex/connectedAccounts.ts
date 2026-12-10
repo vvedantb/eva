@@ -49,6 +49,7 @@ const statusValidator = v.object({
   actor: v.union(connectorActorValidator, v.null()),
   envKey: v.union(v.string(), v.null()),
   teamName: v.union(v.string(), v.null()),
+  needsReconnect: v.boolean(),
 });
 
 async function createPkce(): Promise<{ verifier: string; challenge: string }> {
@@ -120,6 +121,7 @@ async function connectorStatus(
     actor: row?.actor ?? null,
     envKey: env?.key ?? null,
     teamName,
+    needsReconnect: row?.status === "needsReconnect",
   };
 }
 
@@ -335,6 +337,7 @@ export const listTeamConnections = authQuery({
           actor: row?.actor ?? null,
           envKey: null,
           teamName,
+          needsReconnect: row?.status === "needsReconnect",
         };
       }),
     );

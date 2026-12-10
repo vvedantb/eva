@@ -15,14 +15,27 @@ export type ChatUserAttribution<TUserId extends string = string> = {
   sentViaOrchestrator?: boolean;
   systemSender?: SystemSender;
   orchestratorNotification?: boolean;
+  quietReply?: boolean;
 };
 
 /**
- * A user-role row no person typed: MCP sends, automations, PR-watch wake-ups,
- * coordinator ↔ task messages. It shows as a centered system line, not a
- * user bubble.
+ * A coordinator reply to an automatic wake-up turn that needs nothing from
+ * the person (the coordinator called `quiet_reply`). It folds into the
+ * grouped "Project update" line (`findSystemLineGroups`).
+ */
+export function isQuietReply(
+  message: Pick<ChatUserAttribution, "role" | "quietReply">,
+): boolean {
+  return message.role === "assistant" && message.quietReply === true;
+}
+
+/**
+ * A row that shows as a centered system line, not a bubble: a user-role row
+ * no person typed (MCP sends, automations, PR-watch wake-ups, coordinator ↔
+ * task messages), or a quiet wake reply (`isQuietReply`).
  */
 export function isSystemSentMessage(message: ChatUserAttribution): boolean {
+  if (isQuietReply(message)) return true;
   return (
     message.role === "user" &&
     (message.sentViaOrchestrator === true ||
@@ -33,8 +46,12 @@ export function isSystemSentMessage(message: ChatUserAttribution): boolean {
 
 /** The line a system-sent message shows when no coordinator link names it. */
 export function systemMessageLabel(
-  message: Pick<ChatUserAttribution, "orchestratorNotification" | "systemSender">,
+  message: Pick<
+    ChatUserAttribution,
+    "role" | "orchestratorNotification" | "systemSender" | "quietReply"
+  >,
 ): string {
+  if (isQuietReply(message)) return QUIET_REPLY_LABEL;
   const sender = message.systemSender;
   if (sender?.kind === "ave") return `Message from ${BUBBLE_CHAT_NAME.ave}`;
   if (sender?.kind === "agent") return `Message from ${sender.name}`;
@@ -50,6 +67,9 @@ export const VIEW_MESSAGE_LABEL = "View message";
 
 /** The coordinator's automatic wake-up turn ("[project-update] …"). */
 export const PROJECT_UPDATE_LABEL = "Project update";
+
+/** A quiet wake reply's own line inside an expanded "Project update" group. */
+export const QUIET_REPLY_LABEL = "Reply from Eva";
 
 /** Teammate user turn (not yours). Missing ids → treat as own to avoid layout flash. */
 export function isOtherUserChatMessage(
