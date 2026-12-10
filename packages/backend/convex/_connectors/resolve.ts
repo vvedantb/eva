@@ -10,7 +10,6 @@ import { connectorProviderValidator } from "../validators";
 import { pickConnectorToken, type PickedConnectorToken } from "./pick";
 import {
   CONNECTOR_PROVIDERS,
-  CONNECTORS,
   pickEnvToken,
   type ConnectorProvider,
 } from "./providers";
@@ -21,7 +20,6 @@ import {
   connectorUpstream,
   EVA_CONNECTOR_MCP_ENV,
   isConnectorEnabled,
-  type ConnectorMcpEntry,
   type ConnectorUpstream,
   type RepoConnectorSetting,
 } from "./launchEntry";
@@ -144,8 +142,8 @@ export const resolveGatewayTarget = internalAction({
 
 /**
  * Env injected at sandbox launch: the repo's enabled connectors as one
- * `EVA_CONNECTOR_MCP` list pointing at Eva's gateway, plus the raw OAuth token
- * for CLI use where the connector has one (`LINEAR_API_KEY`, `FIGMA_API_KEY`).
+ * `EVA_CONNECTOR_MCP` list pointing at Eva's gateway. OAuth tokens never enter
+ * the sandbox: they expire while the agent process keeps running.
  */
 export async function resolveConnectorLaunchEnv(
   ctx: ActionCtx,
@@ -168,17 +166,13 @@ export async function resolveConnectorLaunchEnv(
       token: await pickToken(ctx, { userId, teamId }, provider, envVars),
     })),
   );
-  const env: Record<string, string> = {};
-  const entries: ConnectorMcpEntry[] = [];
-  for (const { provider, token } of picked) {
-    if (!token) continue;
-    const apiKeyEnv = CONNECTORS[provider].apiKeyEnv;
-    if (token.source === "oauth" && apiKeyEnv) env[apiKeyEnv] = token.token;
-    const entry = connectorMcpEntry(provider, token, settings, gateway);
-    if (entry) entries.push(entry);
-  }
-  if (entries.length > 0) env[EVA_CONNECTOR_MCP_ENV] = JSON.stringify(entries);
-  return env;
+  const entries = picked.flatMap(({ provider, token }) => {
+    const entry = token && connectorMcpEntry(provider, token, settings, gateway);
+    return entry ? [entry] : [];
+  });
+  return entries.length > 0
+    ? { [EVA_CONNECTOR_MCP_ENV]: JSON.stringify(entries) }
+    : {};
 }
 
 export const resolveLaunchEnv = internalAction({

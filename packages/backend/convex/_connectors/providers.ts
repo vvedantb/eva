@@ -55,7 +55,6 @@ interface ConnectorSpec {
   writes: ConnectorWrites;
   scope: ConnectorScope | null;
   profile: ConnectorProfile;
-  apiKeyEnv: string | null;
   envKeys: readonly string[];
   mcpAcceptsEnvKey: boolean;
   client: ConnectorClient;
@@ -127,7 +126,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
     writes: { kind: "allowed" },
     scope: null,
     profile: { kind: "linear" },
-    apiKeyEnv: "LINEAR_API_KEY",
     envKeys: CONNECTOR_ENV_KEYS.linear,
     mcpAcceptsEnvKey: true,
     client: {
@@ -149,7 +147,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
     writes: { kind: "allowed" },
     scope: null,
     profile: { kind: "figma" },
-    apiKeyEnv: "FIGMA_API_KEY",
     envKeys: CONNECTOR_ENV_KEYS.figma,
     mcpAcceptsEnvKey: false,
     client: {
@@ -171,7 +168,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
     writes: PROXY_READ_ONLY,
     scope: null,
     profile: { kind: "userInfo", url: `${PAPER_LOGIN}/userinfo` },
-    apiKeyEnv: null,
     envKeys: CONNECTOR_ENV_KEYS.paper,
     mcpAcceptsEnvKey: false,
     client: { kind: "clientMetadataDocument" },
@@ -194,7 +190,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
       pattern: /^[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)?$/i,
     },
     profile: { kind: "none" },
-    apiKeyEnv: null,
     envKeys: CONNECTOR_ENV_KEYS.sentry,
     mcpAcceptsEnvKey: false,
     client: { kind: "clientMetadataDocument" },
@@ -218,7 +213,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
       pattern: /^\d+$/,
     },
     profile: { kind: "userInfo", url: `${POSTHOG_OAUTH}/userinfo/` },
-    apiKeyEnv: null,
     envKeys: CONNECTOR_ENV_KEYS.posthog,
     mcpAcceptsEnvKey: false,
     client: { kind: "clientMetadataDocument" },
@@ -261,7 +255,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
       kind: "userInfo",
       url: "https://api.vercel.com/login/oauth/userinfo",
     },
-    apiKeyEnv: null,
     envKeys: CONNECTOR_ENV_KEYS.vercel,
     mcpAcceptsEnvKey: false,
     client: { kind: "clientMetadataDocument" },
@@ -285,7 +278,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
     },
     scope: null,
     profile: { kind: "userInfo", url: `${AXIOM_OAUTH}/userinfo` },
-    apiKeyEnv: null,
     envKeys: CONNECTOR_ENV_KEYS.axiom,
     mcpAcceptsEnvKey: false,
     client: { kind: "clientMetadataDocument" },
@@ -312,7 +304,6 @@ export const CONNECTORS: Record<ConnectorProvider, ConnectorSpec> = {
       pattern: /^[a-z]{20}$/,
     },
     profile: { kind: "none" },
-    apiKeyEnv: null,
     envKeys: CONNECTOR_ENV_KEYS.supabase,
     mcpAcceptsEnvKey: true,
     client: {
