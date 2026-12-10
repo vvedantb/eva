@@ -55,9 +55,8 @@ export const SYSTEM_SKILLS: Record<SystemSkillName, SystemSkillDefinition> = {
   "eva-capture": {
     name: "eva-capture",
     description:
-      "Capture visual proof of UI changes with the shared browser and leave recordings or screenshots for Eva to attach to the chat. Use before using the shared browser, and when the user asks for a recording, walkthrough, screenshot, or proof that a change works.",
+      "Capture visual proof of UI changes with the shared browser and leave recordings or screenshots for Eva to attach to the chat. Use when the user asks for a recording, walkthrough, screenshot, or proof that a change works.",
     buildContent: buildEvaCaptureContent,
-    alwaysInstalled: true,
   },
   "eva-audit": {
     name: "eva-audit",

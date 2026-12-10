@@ -91,7 +91,7 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - _shared/ownerTitle.ts | applyGeneratedTitle | A project title edit does not bump updatedAt. Reason: it matches projects.update, where a title edit is not activity.
 - _skillSuggestions/rank.ts | dedupeCandidates | Labels are compared case-insensitively, and a skill named None is dropped. Reason: it would otherwise look like the escape-hatch option.
 - _skillSuggestions/rank.ts | module | The helpers are runtime-free, and the "use node" action stays a thin wrapper. Reason: the ranking rules can then be tested without a gateway call.
-- _systemSkills/registry.ts | SystemSkillDefinition.alwaysInstalled | eva-setup and eva-capture cannot be uninstalled. Reason: the "Set up with Eva" button runs eva-setup, and the session prompt sends every browser or capture task to eva-capture.
+- _systemSkills/registry.ts | SystemSkillDefinition.alwaysInstalled | eva-setup cannot be uninstalled. Reason: the "Set up with Eva" button in Eva's UI runs it.
 - _taskWorkflow/deploymentHelpers.ts | resolveStableDeploymentUrl | A bare alias hostname gets an https:// prefix. Reason: without a scheme, browsers treat the stored URL as a relative path.
 - _taskWorkflow/deploymentHelpers.ts | resolveStableDeploymentUrl | The stored URL is left alone while the stable alias is not attached. Reason: users must not see a per-commit URL that then flips to the alias.
 - _taskWorkflow/helpers.ts | finalizeRunStatus | Terminal status is one choke point, guarded against re-finalizing. Reason: a watched task's orchestrator must be woken exactly once.
