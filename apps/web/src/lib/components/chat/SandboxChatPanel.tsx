@@ -47,6 +47,7 @@ export interface SandboxChatPanelProps {
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
   onOpenAgentsTab?: () => void;
+  onOpenDocument?: (docId: string) => void;
   onSandboxToggle?: (action: "start" | "stop") => void;
   isArchived?: boolean;
   headerLeft?: ReactNode;
@@ -95,6 +96,7 @@ export function SandboxChatPanel({
   onOpenFile,
   onViewDiff,
   onOpenAgentsTab,
+  onOpenDocument,
   onSandboxToggle,
   isArchived = false,
   headerLeft,
@@ -350,6 +352,7 @@ export function SandboxChatPanel({
         onViewDiff={onViewDiff}
         hasPendingContext={hasPendingReviewComments}
         onOpenAgentsTab={onOpenAgentsTab}
+        onOpenDocument={onOpenDocument}
         bubbleChat={bubbleChat}
         onOpenThread={replyThreads ? openThread : undefined}
         backgroundAgents={doc?.backgroundAgents}

@@ -213,6 +213,7 @@ export interface ChatBodyProps {
   onViewDiff?: (repoRelativePath?: string) => void;
   hasPendingContext?: boolean;
   onOpenAgentsTab?: () => void;
+  onOpenDocument?: (docId: string) => void;
   backgroundAgents?: ReadonlyArray<BackgroundAgentEntry>;
   sandboxRunning?: boolean;
   turnCheckpoint?: TurnCheckpointContext;
@@ -284,6 +285,7 @@ function ChatBodyInner({
   onViewDiff,
   hasPendingContext,
   onOpenAgentsTab,
+  onOpenDocument,
   backgroundAgents,
   sandboxRunning,
   turnCheckpoint,
@@ -780,7 +782,14 @@ function ChatBodyInner({
         _id: doc._id,
         messageId: doc.messageId,
         createdAt: doc.createdAt,
-        node: <ChatDocCard key={doc._id} doc={doc} basePath={repo?.basePath} />,
+        node: (
+          <ChatDocCard
+            key={doc._id}
+            doc={doc}
+            basePath={repo?.basePath}
+            onOpenDocument={onOpenDocument}
+          />
+        ),
       })),
       ...feedback.agentReports.map((report) => ({
         _id: report._id,

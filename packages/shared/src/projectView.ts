@@ -34,6 +34,13 @@ export const PROJECT_FIXED_TAB_LABEL = {
   eva: "Eva",
 } as const;
 
+/**
+ * The phone project screen's `?tab=` value for Documents, and the `?doc=`
+ * param that opens one doc in it. A chat doc card's "Read" sets both.
+ */
+export const PROJECT_DOCUMENTS_TAB = "documents";
+export const PROJECT_DOCUMENT_PARAM = "doc";
+
 /** Project stages in workflow order: kanban columns and list sections. */
 export const PROJECT_STAGES = [
   "todo",

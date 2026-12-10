@@ -1,13 +1,15 @@
 import { api, type Id } from "@eva/backend";
 import type { ChatSourceLabelFields } from "@eva/shared";
+import { PROJECT_DOCUMENT_PARAM } from "@eva/shared/projectView";
 import { CHAT_LOG_KIND_LABELS } from "@eva/shared/chatLog";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconFile } from "@tabler/icons-react-native";
+import { IconChevronLeft, IconFile } from "@tabler/icons-react-native";
 import { CenteredSpinner, EmptyState, ListDivider } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
+import { Redirect, useRouter } from "expo-router";
 import type { FunctionReturnType } from "convex/server";
-import { ScrollView, Text, View } from "react-native";
-import { ChatArtifactCard } from "@/chat/cards/TurnOutputs";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { ChatArtifactCard, ChatDocBody } from "@/chat/cards/TurnOutputs";
 import { ChatSourceBadge, DocListRow, useDocActions } from "@/docs/DocsSection";
 import type { ProjectTaskListRow } from "@/projects/useProjectStatus";
 import { META_TEXT, MetaPill } from "@/quickTasks/QuickTaskRow";
@@ -34,7 +36,9 @@ export function ProjectDocuments({
   projectId,
   repoId,
   tasks,
+  openDocId,
 }: {
+  openDocId: string | undefined;
   projectId: Id<"projects">;
   repoId: Id<"githubRepos">;
   tasks: ProjectTaskListRow[] | undefined;
@@ -44,9 +48,15 @@ export function ProjectDocuments({
   const artifacts = useQuery(api.artifacts.listForSource, { source });
   const log = useQuery(api.chatLog.listForSource, { source });
   const actions = useDocActions();
+  const router = useRouter();
   if (docs === undefined || artifacts === undefined || log === undefined) {
     return <CenteredSpinner label="Loading documents" />;
   }
+  const openDoc = openDocId === undefined ? undefined : docs.find((doc) => doc._id === openDocId);
+  if (openDocId !== undefined && openDoc === undefined) {
+    return <Redirect href={{ pathname: "/doc/[docId]", params: { docId: openDocId, repo: repoId } }} />;
+  }
+  if (openDoc) return <OpenDocument doc={openDoc} onBack={() => router.setParams({ [PROJECT_DOCUMENT_PARAM]: undefined })} />;
   const entries = log.filter((entry) => entry.supersededById === undefined).reverse();
   if (docs.length === 0 && artifacts.length === 0 && entries.length === 0) {
     return <EmptyState icon={IconFile} title="No documents yet" />;
@@ -117,5 +127,23 @@ function LogEntryRow({ entry, task }: { entry: LogEntry; task: ChatSourceLabelFi
         {displayTitle(entry.title)}
       </Text>
     </View>
+  );
+}
+
+function OpenDocument({ doc, onBack }: { doc: { _id: Id<"docs">; title: string }; onBack: () => void }) {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 12 }}>
+      <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to documents" className="flex-row items-center gap-1 py-2">
+        <IconChevronLeft size={18} color={theme.mutedForeground} />
+        <Text className="font-instrument-sans text-sm" style={{ color: theme.mutedForeground }}>
+          Documents
+        </Text>
+      </Pressable>
+      <Text className="font-instrument-sans-medium text-lg" style={{ color: theme.foreground }}>
+        {displayTitle(doc.title)}
+      </Text>
+      <ChatDocBody docId={doc._id} />
+    </ScrollView>
   );
 }

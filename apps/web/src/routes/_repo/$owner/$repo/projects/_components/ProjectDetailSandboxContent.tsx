@@ -48,6 +48,7 @@ interface ProjectDetailSandboxContentProps {
   openFile: (path: string) => void;
   openDiffs: (repoRelativePath?: string) => void;
   openAgentsTab: () => void;
+  openDocument: (docId: string) => void;
 }
 
 export function ProjectDetailSandboxContent({
@@ -70,6 +71,7 @@ export function ProjectDetailSandboxContent({
   openFile,
   openDiffs,
   openAgentsTab,
+  openDocument,
 }: ProjectDetailSandboxContentProps) {
   const {
     isSandboxActive,
@@ -141,6 +143,7 @@ export function ProjectDetailSandboxContent({
       onOpenFile={openFile}
       onViewDiff={openDiffs}
       onOpenAgentsTab={openAgentsTab}
+      onOpenDocument={openDocument}
       onThreadOpen={onThreadOpen}
       isArchived={isArchived}
       onSandboxToggle={handleSandboxToggle}
