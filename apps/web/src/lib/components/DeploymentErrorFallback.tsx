@@ -29,9 +29,9 @@ export function DeploymentErrorFallback({ error }: { error: Error }) {
 
   useEffect(() => {
     if (shouldReload) {
-      reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM });
+      reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM, error });
     }
-  }, [shouldReload]);
+  }, [shouldReload, error]);
 
   if (shouldReload) {
     return <div className="min-h-dvh w-full bg-background" />;
@@ -55,7 +55,10 @@ export function DeploymentErrorFallback({ error }: { error: Error }) {
           <Button
             size="sm"
             onClick={() =>
-              reloadForStaleDeploy({ reloadParam: STALE_DEPLOY_RELOAD_PARAM })
+              reloadForStaleDeploy({
+                reloadParam: STALE_DEPLOY_RELOAD_PARAM,
+                error,
+              })
             }
           >
             Refresh
