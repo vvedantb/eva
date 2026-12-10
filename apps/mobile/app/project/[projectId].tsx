@@ -1,6 +1,6 @@
 import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { PROJECT_DOCUMENT_PARAM, PROJECT_DOCUMENTS_TAB, PROJECT_FIXED_TAB_LABEL } from "@eva/shared/projectView";
+import { PROJECT_DOCUMENT_PARAM, PROJECT_DOCUMENTS_TAB, PROJECT_FIXED_TAB_LABEL, PROJECT_ROUTINES_TAB, PROJECT_ROUTINES_TAB_LABEL } from "@eva/shared/projectView";
 import { IconLayoutKanban, IconMessage } from "@tabler/icons-react-native";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
@@ -22,8 +22,9 @@ import { useScheme } from "@/ui/theme";
 import { HeaderMoreButton } from "@/ui/HeaderRail";
 import { ArchivedBar } from "@/ui/ArchivedBar";
 import { ProjectReplies } from "@/projects/ProjectReplies";
+import { ProjectRoutines } from "@/projects/ProjectRoutines";
 
-type Tab = "overview" | "coordinator" | "documents" | "replies";
+type Tab = "overview" | "coordinator" | "documents" | "replies" | "routines";
 
 /**
  * One project, as the web project page (`ProjectDetailClient`) on a phone:
@@ -59,7 +60,7 @@ export default function ProjectScreen() {
   const listed = live ?? archivedProjects?.find((candidate) => candidate._id === params.projectId);
   const project = useQuery(api.projects.get, listed ? { id: listed._id } : "skip");
   const users = useQuery(api.users.listAll, {});
-  const tab: Tab = params.tab === "overview" || params.tab === PROJECT_DOCUMENTS_TAB || params.tab === "replies" ? params.tab : "coordinator";
+  const tab: Tab = params.tab === "overview" || params.tab === PROJECT_DOCUMENTS_TAB || params.tab === "replies" || params.tab === PROJECT_ROUTINES_TAB ? params.tab : "coordinator";
   const git = useProjectGitActions(project);
   const actions = useProjectActions({ repos: repo ? [repo] : [], users, onArchived: leave, extraRows: git.rows });
 
@@ -98,6 +99,7 @@ export default function ProjectScreen() {
             { value: "coordinator", label: PROJECT_FIXED_TAB_LABEL.eva },
             { value: "documents", label: "Documents" },
             { value: "replies", label: "Replies" },
+            { value: "routines", label: PROJECT_ROUTINES_TAB_LABEL },
           ]}
           onChange={(next) => router.setParams({ tab: next })}
         />
@@ -136,6 +138,7 @@ function ProjectTab({
   if (tab === "overview") {
     return <ProjectOverview project={project} repo={repo} users={users} status={status} />;
   }
+  if (tab === "routines") return <ProjectRoutines projectId={project._id} />;
   if (tab === "replies") return <ProjectReplies projectId={project._id} users={users} />;
   if (tab === "documents") return <ProjectDocuments projectId={project._id} repoId={repo._id} tasks={tasks} openDocId={openDocId} />;
   return (

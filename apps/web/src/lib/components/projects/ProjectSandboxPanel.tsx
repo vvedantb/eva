@@ -1,5 +1,5 @@
 import type { Id, SandboxOwner } from "@eva/backend";
-import { IconChecklist, IconMessages } from "@tabler/icons-react";
+import { IconCalendarRepeat, IconChecklist, IconMessages } from "@tabler/icons-react";
 import { useQueryState } from "nuqs";
 import { ReplyThreadList } from "@/lib/components/chat/replies/ReplyThreadList";
 import { ReplyThreadView } from "@/lib/components/chat/replies/ReplyThreadView";
@@ -29,6 +29,11 @@ import { useSourceArtifacts } from "@/lib/components/artifacts/useSourceArtifact
 import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
 import { useProjectDocuments } from "./useProjectDocuments";
 import { ProjectTasksPanel } from "./ProjectTasksPanel";
+import { ProjectRoutinesPanel } from "./ProjectRoutinesPanel";
+import {
+  PROJECT_ROUTINES_TAB,
+  PROJECT_ROUTINES_TAB_LABEL,
+} from "@eva/shared/projectView";
 import {
   isProjectSandboxTab,
   defaultProjectTaskTab,
@@ -56,6 +61,12 @@ const REPLIES_TAB: SandboxTabDescriptor = {
   value: "replies",
   label: "Replies",
   icon: { kind: "component", Icon: IconMessages },
+};
+
+const ROUTINES_TAB: SandboxTabDescriptor = {
+  value: PROJECT_ROUTINES_TAB,
+  label: PROJECT_ROUTINES_TAB_LABEL,
+  icon: { kind: "component", Icon: IconCalendarRepeat },
 };
 
 interface ProjectSandboxPanelProps {
@@ -229,6 +240,7 @@ export function ProjectSandboxPanel({
                 ? [tasksTab, ...projectTaskRailTabs(taskTabs)]
                 : [tasksTab, REPLIES_TAB]
             }
+            trailingTabs={taskSelected ? [] : [ROUTINES_TAB]}
             showArtifactsTab={!taskSelected}
             showDocumentsTab={!taskSelected}
             showAgentsTab={!taskSelected && hasAgents}
@@ -291,6 +303,12 @@ export function ProjectSandboxPanel({
                 />
               )
             ) : null}
+          </KeepAlivePane>
+          <KeepAlivePane
+            active={activeTab === PROJECT_ROUTINES_TAB}
+            className="flex h-full min-h-0 flex-col overflow-hidden"
+          >
+            <ProjectRoutinesPanel projectId={projectId} />
           </KeepAlivePane>
           <SandboxRailPanes
             activeTab={activeTab}

@@ -1,4 +1,5 @@
 import type { Doc } from "@eva/backend";
+import dayjs from "./utils/dayjs";
 import { prStateLabel, type PrState } from "./prState";
 import { repoDisplayLabel } from "./repoTile";
 import { prNumberFromGithubUrl } from "./prReview";
@@ -40,6 +41,24 @@ export const PROJECT_FIXED_TAB_LABEL = {
  */
 export const PROJECT_DOCUMENTS_TAB = "documents";
 export const PROJECT_DOCUMENT_PARAM = "doc";
+
+/**
+ * The project panel's Routines tab (`?tab=` on the phone, the sandbox path on
+ * the web): the project's scheduled tasks, one row each with Cancel.
+ */
+export const PROJECT_ROUTINES_TAB = "routines";
+export const PROJECT_ROUTINES_TAB_LABEL = "Routines";
+export const ROUTINES_EMPTY_LABEL = "No routines";
+
+/** A routine row's start line in local time: "Starts Dec 12, 9:00 AM". */
+export function routineStartLabel(scheduledAt: number): string {
+  return `Starts ${dayjs(scheduledAt).format("MMM D, h:mm A")}`;
+}
+
+/** A routine row's title: "#4 Title", or the title alone without a number. */
+export function routineTitle(row: { taskNumber?: number; title: string }): string {
+  return row.taskNumber !== undefined ? `#${row.taskNumber} ${row.title}` : row.title;
+}
 
 /** Project stages in workflow order: kanban columns and list sections. */
 export const PROJECT_STAGES = [
