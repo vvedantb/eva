@@ -94,7 +94,6 @@ import { ChatHeader, type MenuEntry } from "@/chat/ChatHeader";
 import { ThreadFindBar } from "@/chat/ThreadFindBar";
 import { SandboxControl, SandboxErrorBanner, useSessionSandbox } from "@/chat/SandboxControl";
 import { UsageButton } from "@/chat/UsageSheet";
-import { useProposedPlans } from "@/chat/ProposedPlanCard";
 import { BackgroundAgentsChip } from "@/chat/BackgroundAgentsChip";
 import { QueuedMessagesPanel } from "@/chat/QueuedMessagesPanel";
 import { ComposerTasksPanel } from "@/chat/ComposerTasksPanel";
@@ -203,7 +202,6 @@ export default function ChatScreen() {
   );
   const { mineByMessageId: mine, agentReports } = groupChatFeedback(feedbackRows ?? [], me ?? undefined);
   const { cards, outputs } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chat?.repoId, chat?.project?.id);
-  const planAfter = useProposedPlans(chat, sessionRow?.planContent);
   const [seenRows] = useState(createSeenRows);
   const restore = useTurnRestore();
   const messageMenu = useMessageMenu(restore.request);
@@ -540,7 +538,6 @@ export default function ChatScreen() {
                 menuFor={menuFor}
                 cards={cards.byMessageId.get(message._id)}
                 outputs={outputs.byMessageId.get(message._id)}
-                after={planAfter(message._id)}
                 changes={changesFor(message)}
                 onPanelReply={panelReply}
                 onRetryTurn={message.errorType !== undefined ? retryFor(message._id) : undefined}
@@ -901,7 +898,6 @@ function ChatMessageRow({
   onRetryTurn,
   onOpenWebChat,
   onOpenThread,
-  after,
   changes,
 }: {
   message: ChatMessage;
@@ -924,7 +920,6 @@ function ChatMessageRow({
   onPanelReply: ((message: string) => void) | undefined;
   onOpenWebChat: () => void;
   onOpenThread?: (rootId: string) => void;
-  after?: ReactNode;
   changes?: ReactNode;
 }) {
   const scheme = useScheme();
@@ -946,7 +941,6 @@ function ChatMessageRow({
         {newStart ? <NewDivider /> : null}
         {systemLines ? <SystemLineGroupLine group={systemLines} /> : <SystemSentLine message={message} />}
         <ForwardedTaskMedia messages={systemLines?.messages ?? [message]} />
-        {after}
       </SwipeDetailsRow>
     );
   }
@@ -1028,7 +1022,6 @@ function ChatMessageRow({
           <View className={fromTeammate ? TEAMMATE_FOOTER_INSET : evaReply ? "pl-1" : "self-end"}>{threadControl}</View>
         ) : null}
       </Message>
-      {after}
     </SwipeDetailsRow>
   );
 }

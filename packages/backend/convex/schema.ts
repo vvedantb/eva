@@ -65,7 +65,6 @@ import {
   envVarRequestFields,
   sessionProposalFields,
   previewToolCallFields,
-  proposedPlanFields,
   agentUsageLimitFields,
   logFields,
   workProfileFields,
@@ -293,10 +292,6 @@ const schema = defineSchema({
     "by_parent_status",
     ["parentId", "status"],
   ),
-  proposedPlans: defineTable(proposedPlanFields)
-    .index("by_session", ["sessionId"])
-    .index("by_session_and_capture_key", ["sessionId", "captureKey"])
-    .index("by_message", ["messageId"]),
   agentUsageLimits: defineTable(agentUsageLimitFields)
     .index("by_provider_account", ["provider", "providerAccountId"])
     .index("by_provider_team", ["provider", "teamId"]),

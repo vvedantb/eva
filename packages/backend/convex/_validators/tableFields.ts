@@ -1674,19 +1674,6 @@ export const previewToolCallFields = {
   createdAt: v.number(),
 };
 
-/** A captured ExitPlanMode plan, linked to the turn that proposed it. */
-export const proposedPlanFields = {
-  sessionId: v.id("sessions"),
-  turnId: v.optional(v.id("turns")),
-  messageId: v.optional(v.id("messages")),
-  planMarkdown: v.string(),
-  captureKey: v.string(),
-  implementedAt: v.optional(v.number()),
-  implementationSessionId: v.optional(v.id("sessions")),
-  createdAt: v.number(),
-  updatedAt: v.number(),
-};
-
 /**
  * A child task's message up to its project's coordinator
  * (`report_to_coordinator`). A `report` is a note; an `ask` is a question that

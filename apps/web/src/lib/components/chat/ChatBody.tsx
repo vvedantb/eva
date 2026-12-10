@@ -78,13 +78,7 @@ import { ChatArtifactCard } from "@/lib/components/artifacts/ChatArtifactCard";
 import { ChatDocCard } from "@/lib/components/docs/ChatDocCard";
 import { AgentFeedbackCard } from "@/lib/components/chat/feedback/AgentFeedbackCard";
 import { groupChatFeedback } from "@eva/shared/chatFeedback";
-import {
-  startTransition,
-  useDeferredValue,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { startTransition, useDeferredValue, useRef, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import type { TranscriptReach } from "@/lib/hooks/useChatTranscript";
@@ -218,7 +212,6 @@ export interface ChatBodyProps {
   sandboxRunning?: boolean;
   turnCheckpoint?: TurnCheckpointContext;
   allowEmptySubmit?: boolean;
-  afterMessage?: (messageId: string) => ReactNode;
   onForkTranscript?: (input: {
     throughMessageId: string;
     title: string;
@@ -290,7 +283,6 @@ function ChatBodyInner({
   sandboxRunning,
   turnCheckpoint,
   allowEmptySubmit,
-  afterMessage,
   onForkTranscript,
   hideJumpRail = false,
   bubbleChat,
@@ -943,7 +935,6 @@ function ChatBodyInner({
           }
           feedbackComment={feedback.mineByMessageId.get(message._id)?.comment}
         />
-        {afterMessage?.(message._id)}
       </div>
     );
   };

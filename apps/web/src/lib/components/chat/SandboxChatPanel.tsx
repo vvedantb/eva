@@ -70,7 +70,6 @@ interface SandboxChatSlots {
   beforeBanner?: (state: SandboxChatState) => ReactNode;
   statusChips?: ReactNode;
   transcriptTail?: (state: SandboxChatState) => ReactNode;
-  afterMessage?: (messageId: string, state: SandboxChatState) => ReactNode;
   onForkTranscript?: ChatBodyProps["onForkTranscript"];
   turnCheckpoint?: ChatBodyProps["turnCheckpoint"];
 }
@@ -108,7 +107,6 @@ export function SandboxChatPanel({
   beforeBanner,
   statusChips,
   transcriptTail,
-  afterMessage,
   onForkTranscript,
   turnCheckpoint,
 }: SandboxChatPanelProps &
@@ -305,11 +303,6 @@ export function SandboxChatPanel({
         onCancel={handleCancel}
         sendsInstantly={sendsInstantly(ownerLabel)}
         onForkTranscript={onForkTranscript}
-        afterMessage={
-          afterMessage
-            ? (messageId) => afterMessage(messageId, state)
-            : undefined
-        }
         turnCheckpoint={turnCheckpoint}
         preInputContent={
           <>

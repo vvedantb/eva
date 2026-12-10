@@ -19,7 +19,7 @@ import {
   setSessionChatModel,
   setSessionChatTraits,
 } from "./_sessionChats/mutations";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Doc } from "./_generated/dataModel";
 import { isValidTimeZone } from "@eva/shared/timeZone";
 import {
   aiModelValidator,
@@ -69,7 +69,6 @@ const sendArgs = {
       providerAccountId: v.optional(v.id("userProviderAccounts")),
     }),
   ),
-  sourceProposedPlanId: v.optional(v.id("proposedPlans")),
   timeZone: v.string(),
 };
 
@@ -107,13 +106,6 @@ export async function sendChatMessage(
     entity.kind === "session"
       ? entity.context
       : await ensureOwnerChat(ctx, entity);
-  if (args.sourceProposedPlanId !== undefined) {
-    await markPlanImplementedIn(
-      ctx,
-      args.sourceProposedPlanId,
-      context.session._id,
-    );
-  }
   const { attachmentStorageIds } = args;
   await sendSessionChatMessage(ctx, {
     context,
@@ -145,21 +137,6 @@ export const send = authMutation({
   returns: v.null(),
   handler: (ctx, args) => sendChatMessage(ctx, args),
 });
-
-async function markPlanImplementedIn(
-  ctx: AuthMutationCtx,
-  planId: Id<"proposedPlans">,
-  sessionId: Id<"sessions">,
-): Promise<void> {
-  const plan = await ctx.db.get(planId);
-  if (!plan || plan.sessionId !== sessionId) return;
-  const now = Date.now();
-  await ctx.db.patch(planId, {
-    implementedAt: now,
-    implementationSessionId: sessionId,
-    updatedAt: now,
-  });
-}
 
 /**
  * The composer model picker on the web and the phone: sets a chat's sticky

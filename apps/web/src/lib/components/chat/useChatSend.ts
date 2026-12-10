@@ -90,7 +90,6 @@ export function insertSentTurnOptimistically(
 
 export interface ChatTurnSendOptions extends ChatSendOptions {
   skipReviewComments?: boolean;
-  sourceProposedPlanId?: Id<"proposedPlans">;
 }
 
 /**
@@ -153,7 +152,6 @@ export function useChatSend({
       message,
       displayContent: message === typed ? undefined : typed,
       attachmentStorageIds,
-      sourceProposedPlanId: options?.sourceProposedPlanId,
     };
     try {
       await sendSandboxTurn(ports, settings, input, expected);

@@ -11,11 +11,10 @@ import {
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
 import { IconClipboardList } from "@tabler/icons-react";
 import { SandboxTabBar } from "./_components/SandboxTabBar";
-import { ProposedPlanCard } from "./_components/ProposedPlanCard";
+import { SessionPlanCard } from "./_components/SessionPlanCard";
 import { useSessionPlanImplementation } from "./_components/useSessionPlanImplementation";
 import { useSessionPlanDocument } from "./_components/useSessionPlanDocument";
 import { useSessionChatBinding } from "./_components/useSessionChatBinding";
-import type { ProposedPlanRow } from "@eva/shared/proposedPlan";
 import { DesignVariationsPanel } from "./_components/DesignVariationsPanel";
 import { useSourceArtifacts } from "@/lib/components/artifacts/useSourceArtifacts";
 import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
@@ -99,11 +98,7 @@ export function SandboxPanel({
   const seedDraft = (content: string) => {
     void seedChatDraft(content);
   };
-  const proposedPlans = useHeldQuery(
-    api.proposedPlans.listBySession,
-    isRouteActive ? { sessionId } : "skip",
-  );
-  const { implementPlan, implementPlanContent, implementInNewSession } =
+  const { implementPlanContent, implementInNewSession } =
     useSessionPlanImplementation(binding);
   const {
     savePlan,
@@ -117,10 +112,6 @@ export function SandboxPanel({
   const latestVariations = getLatestVariations(messages ?? []);
   const hasPlanContent =
     typeof planContent === "string" && planContent.trim().length > 0;
-  const capturedPlan = hasPlanContent
-    ? matchingProposedPlan(proposedPlans ?? [], planContent ?? "")
-    : null;
-  const planImplemented = capturedPlan?.implementedAt !== undefined;
   const hasDesignsContent = latestVariations.length > 0;
   const artifactSource = { kind: "session" as const, sessionId };
   const { artifactCount } = useSourceArtifacts(artifactSource);
@@ -194,28 +185,11 @@ export function SandboxPanel({
         >
           {planContent ? (
             <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
-              <ProposedPlanCard
+              <SessionPlanCard
                 planMarkdown={planContent}
-                implemented={planImplemented}
-                onImplement={
-                  planImplemented
-                    ? undefined
-                    : () => {
-                        if (capturedPlan) {
-                          implementPlan(capturedPlan, seedDraft);
-                          return;
-                        }
-                        implementPlanContent(planContent, seedDraft);
-                      }
-                }
-                onImplementInNewSession={
-                  planImplemented
-                    ? undefined
-                    : () =>
-                        void implementInNewSession(
-                          planContent,
-                          capturedPlan ?? undefined,
-                        )
+                onImplement={() => implementPlanContent(planContent, seedDraft)}
+                onImplementInNewSession={() =>
+                  void implementInNewSession(planContent)
                 }
                 onSave={savePlan}
                 onSaveAsDocument={saveAsDocument}
@@ -299,15 +273,5 @@ export function SandboxPanel({
         </ReviewChatTargetProvider>
       </div>
     </SandboxPanelFrame>
-  );
-}
-
-function matchingProposedPlan(
-  proposedPlans: ReadonlyArray<ProposedPlanRow>,
-  planContent: string,
-): ProposedPlanRow | null {
-  const trimmed = planContent.trim();
-  return (
-    proposedPlans.find((plan) => plan.planMarkdown.trim() === trimmed) ?? null
   );
 }
