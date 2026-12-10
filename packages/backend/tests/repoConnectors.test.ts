@@ -556,3 +556,114 @@ describe("sandbox launch env", () => {
     TIMEOUT_MS,
   );
 });
+
+describe("sign-in lifecycle", () => {
+  afterEach(() => {
+    unstubAllEnvs();
+    mock.restore();
+  });
+
+  async function expiredPaper() {
+    stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
+    stubEnv("CONVEX_SITE_URL", "https://eva.example");
+    const t = convexTest(schema, modules);
+    const { rowId, repoId } = await t.run(async (ctx) => {
+      const now = Date.now();
+      const userId = await ctx.db.insert("users", { clerkId: ALICE });
+      const rowId = await ctx.db.insert("connectedAccounts", {
+        userId,
+        provider: "paper",
+        actor: "user",
+        accessToken: encryptValue("paper-expired"),
+        accessTokenExpiresAt: now - 1,
+        refreshToken: encryptValue("refresh-0"),
+        createdAt: now,
+        updatedAt: now,
+      });
+      const repoId = await ctx.db.insert("githubRepos", {
+        owner: "evalucom",
+        name: "carepulse-ts",
+        installationId: 1,
+        connectedBy: userId,
+      });
+      return { rowId, repoId };
+    });
+    const resolve = () =>
+      t.action(internal._connectors.resolve.resolveGatewayTarget, {
+        clerkUserId: ALICE,
+        repoId,
+        provider: "paper",
+        rejected: null,
+      });
+    const paperStatus = async () =>
+      (
+        await t.withIdentity({ subject: ALICE }).query(
+          api.connectedAccounts.listStatuses,
+          {},
+        )
+      ).find((row) => row.provider === "paper");
+    return { t, rowId, resolve, paperStatus };
+  }
+
+  test(
+    "a disconnect during a refresh is not undone by the refresh",
+    async () => {
+      const { t, rowId, resolve } = await expiredPaper();
+      spyOn(globalThis, "fetch").mockImplementation(async () => {
+        await t.run((ctx) => ctx.db.delete(rowId));
+        return Response.json({ access_token: "paper-1", expires_in: 300 });
+      });
+      expect(await resolve()).toBeNull();
+      expect(
+        await t.run((ctx) => ctx.db.query("connectedAccounts").collect()),
+      ).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a refused refresh shows Reconnect needed and is not retried",
+    async () => {
+      const { resolve, paperStatus } = await expiredPaper();
+      const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(() =>
+        Promise.resolve(
+          Response.json({ error: "invalid_grant" }, { status: 400 }),
+        ),
+      );
+      expect(await resolve()).toBeNull();
+      expect(await resolve()).toBeNull();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(await paperStatus()).toMatchObject({
+        source: "oauth",
+        needsReconnect: true,
+      });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "an unrelated edit during a refresh does not discard the new token",
+    async () => {
+      const { t, rowId, resolve, paperStatus } = await expiredPaper();
+      spyOn(globalThis, "fetch").mockImplementation(async () => {
+        await t.run((ctx) =>
+          ctx.db.patch(rowId, {
+            workspaceName: "Evalucom",
+            updatedAt: Date.now() + 1,
+          }),
+        );
+        return Response.json({
+          access_token: "paper-1",
+          refresh_token: "refresh-1",
+          expires_in: 300,
+        });
+      });
+      expect((await resolve())?.auth).toBe("paper-1");
+      expect(await paperStatus()).toMatchObject({
+        workspaceName: "Evalucom",
+        needsReconnect: false,
+      });
+    },
+    TIMEOUT_MS,
+  );
+});

@@ -179,6 +179,15 @@ export const connectorActorValidator = v.union(
 );
 
 /**
+ * A sign-in's lifecycle. `needsReconnect` is set once the provider refuses to
+ * refresh it, and cleared only by a new sign-in. A missing value is `active`.
+ */
+export const connectedAccountStatusValidator = v.union(
+  v.literal("active"),
+  v.literal("needsReconnect"),
+);
+
+/**
  * A user's (or team-shared) OAuth connection to a connector (Linear, Figma, Paper, Sentry, PostHog). Tokens are
  * ciphertext (`encryption.ts`); plaintext exists only inside a node action.
  * Env-var API keys are not stored here — those stay on team/repo env vars and
@@ -203,6 +212,7 @@ export const connectedAccountFields = {
   refreshTokenExpiresAt: v.optional(v.number()),
   scopes: v.optional(v.string()),
   shared: v.optional(v.boolean()),
+  status: v.optional(connectedAccountStatusValidator),
   createdAt: v.number(),
   updatedAt: v.number(),
 };

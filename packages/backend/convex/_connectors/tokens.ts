@@ -1,6 +1,6 @@
 import { v, type Infer } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
-import type { DataModel, Doc } from "../_generated/dataModel";
+import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { getTeamMembership } from "../functions";
 import type { ConnectorProvider } from "./providers";
@@ -8,6 +8,7 @@ import {
   connectorActorValidator,
   connectorProviderValidator,
 } from "../validators";
+import { connectedAccountStatusValidator } from "../_validators/tableFields";
 
 /** How long an OAuth authorize-hop nonce stays redeemable (connectors and GitHub). */
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
@@ -31,6 +32,7 @@ const storedTokenValidator = v.object({
   accountLabel: v.union(v.string(), v.null()),
   actor: connectorActorValidator,
   scopes: v.union(v.string(), v.null()),
+  status: connectedAccountStatusValidator,
 });
 
 /** The owner's sign-in for `provider`; a personal lookup never returns a team's row. */
@@ -79,6 +81,7 @@ export const getStoredToken = internalQuery({
       accountLabel: row.accountLabel ?? null,
       actor: row.actor,
       scopes: row.scopes ?? null,
+      status: row.status ?? "active",
     };
   },
 });
@@ -113,6 +116,7 @@ export const putStoredToken = internalMutation({
       workspaceName: args.workspaceName ?? undefined,
       accountLabel: args.accountLabel ?? undefined,
       scopes: args.scopes ?? undefined,
+      status: "active" as const,
       updatedAt: now,
     };
     if (existing) {
@@ -198,5 +202,63 @@ export const purgeExpiredOauthStates = internalMutation({
       await ctx.db.delete(row._id);
     }
     return null;
+  },
+});
+
+async function rowWithGrant(
+  db: GenericDatabaseReader<DataModel>,
+  id: Id<"connectedAccounts">,
+  expectedRefreshToken: string | null,
+): Promise<Doc<"connectedAccounts"> | null> {
+  const row = await db.get(id);
+  return row && (row.refreshToken ?? null) === expectedRefreshToken ? row : null;
+}
+
+/**
+ * Writes only while the row still holds the grant the caller read
+ * (`expectedRefreshToken`, as stored). A disconnect, a reconnect or another
+ * request's refresh changes or removes it, and the caller re-reads instead of
+ * overwriting that newer state. Edits to other fields do not block.
+ */
+export const saveRefreshedToken = internalMutation({
+  args: {
+    id: v.id("connectedAccounts"),
+    expectedRefreshToken: v.string(),
+    accessToken: v.string(),
+    accessTokenExpiresAt: v.number(),
+    refreshToken: v.string(),
+    scopes: v.union(v.string(), v.null()),
+  },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const row = await rowWithGrant(ctx.db, args.id, args.expectedRefreshToken);
+    if (!row) return false;
+    await ctx.db.patch(row._id, {
+      accessToken: args.accessToken,
+      accessTokenExpiresAt: args.accessTokenExpiresAt,
+      refreshToken: args.refreshToken,
+      scopes: args.scopes ?? row.scopes,
+      status: "active",
+      updatedAt: Date.now(),
+    });
+    return true;
+  },
+});
+
+/** Marks a sign-in `needsReconnect`, under the same grant guard. */
+export const markNeedsReconnect = internalMutation({
+  args: {
+    id: v.id("connectedAccounts"),
+    expectedRefreshToken: v.union(v.string(), v.null()),
+  },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const row = await rowWithGrant(ctx.db, args.id, args.expectedRefreshToken);
+    if (!row) return false;
+    await ctx.db.patch(row._id, {
+      status: "needsReconnect",
+      updatedAt: Date.now(),
+    });
+    return true;
   },
 });
