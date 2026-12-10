@@ -1,21 +1,4 @@
 /**
- * Which branch a sandbox may publish, as one explicit state machine. Both
- * publishers run it: the callback's turn-end push (`turnPersist.ts`) and the
- * workflow's publish step (`pushBranchToOrigin`). Before, each had its own
- * rules and they disagreed: the turn-end push sent any `eva/` branch, the
- * workflow refused everything but the chat branch and its side branches, and
- * a detached HEAD failed every later turn (carepulse-ts project 12, Dec 2026).
- *
- * States, from the checked-out branch:
- *   chat      the chat branch                     → publish it
- *   side      `<chat branch>-<slug>`              → publish it, unless pinned
- *   detached  no branch                           → switch to the chat branch
- *   other     any other branch                    → create the chat branch at
- *                                                   HEAD if missing, else refuse
- * A switch or create is followed by a second plan, which then says publish.
- */
-
-/**
  * Every branch Eva creates and publishes is namespaced under this prefix, and
  * independent gates key off it: Vercel skips git deployments for `eva/**`
  * (root and `apps/web/vercel.json`), the turn-end push and checkpoint act only
@@ -48,13 +31,10 @@ export function isChatSideBranch(
 }
 
 export type CheckoutFacts = {
-  /** `git branch --show-current`; "" or "HEAD" when detached. */
   currentBranch: string;
   chatBranch: string;
   chatBranchExists: boolean;
-  /** The sender's `manualSideBranchPublish` pin names the chat branch. */
   pinned: boolean;
-  /** Commits on HEAD that no branch or origin ref holds. Read only when detached. */
   strayCommits: number;
 };
 
@@ -69,6 +49,25 @@ export function isDetachedHead(currentBranch: string): boolean {
   return currentBranch === "" || currentBranch === "HEAD";
 }
 
+/**
+ * Which branch a sandbox may publish, as one explicit state machine. Both
+ * publishers run it: the callback's turn-end push (`turnPersist.ts`) and the
+ * workflow's publish step (`pushBranchToOrigin`). Before, each had its own
+ * rules and they disagreed: the turn-end push sent any `eva/` branch, the
+ * workflow refused everything but the chat branch and its side branches, and
+ * a detached HEAD failed every later turn (carepulse-ts project 12, Dec 2026).
+ *
+ * States, from `facts.currentBranch` ("" or "HEAD" when detached):
+ *   chat      the chat branch                     → publish it
+ *   side      `<chat branch>-<slug>`              → publish it, unless `pinned`
+ *                                                   (`manualSideBranchPublish`)
+ *   detached  no branch                           → switch to the chat branch,
+ *                                                   unless `strayCommits` (on no
+ *                                                   branch or origin ref) > 0
+ *   other     any other branch                    → create the chat branch at
+ *                                                   HEAD if missing, else refuse
+ * A switch or create is followed by a second plan, which then says publish.
+ */
 export function planBranchPublish(facts: CheckoutFacts): PublishPlan {
   const { currentBranch, chatBranch } = facts;
   if (currentBranch === chatBranch) {

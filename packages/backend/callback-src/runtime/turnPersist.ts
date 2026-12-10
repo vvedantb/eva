@@ -137,8 +137,11 @@ function tipAlreadyPublished(exclusion: readonly string[]): boolean {
  * automation workflow owns commit semantics there — the commit gate must keep
  * failing agents that did not commit, and the run's own push/PR steps follow.
  * A task run is a chat turn now, so it persists like any other.
- * Pushes only the chat branch or its side branches (`planBranchPublish`), never
- * another chat's branch, main or a base branch. With the sender's
+ * Pushes only the chat branch or its side branches (`planBranchPublish`, the
+ * rule the workflow's publish step also runs), never another chat's branch,
+ * main or a base branch. A detached HEAD switches back to the chat branch,
+ * carrying uncommitted work when git allows, so that work is saved too.
+ * Creating a missing chat branch is left to the workflow. With the sender's
  * `manualSideBranchPublish` flag on, side branches are left alone too; the
  * UI's "Commit & push" covers them.
  * Best-effort throughout: failure must never fail the turn.
@@ -157,13 +160,6 @@ function readGitConfig(key: string): string {
   return value.ok ? value.stdout : "";
 }
 
-/**
- * Settles the checkout with `planBranchPublish`, the rule the workflow's
- * publish step also runs, and returns the branch to push, or null. A detached
- * HEAD switches back to the chat branch, carrying uncommitted work when git
- * allows it, so that work is saved too. Creating a missing chat branch is
- * left to the workflow.
- */
 function settleTurnCheckout(): string | null {
   const pinnedBranch = readGitConfig(AUTO_PUBLISH_BRANCH_GIT_CONFIG);
   const currentAtStart = readCurrentBranch();

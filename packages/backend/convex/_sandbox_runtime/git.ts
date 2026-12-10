@@ -1149,10 +1149,6 @@ async function localBranchReflogShas(
   }
 }
 
-/**
- * Reads what `planBranchPublish` needs in one sandbox command. Stray commits
- * are counted only on a detached HEAD, where they decide switch vs refuse.
- */
 async function readCheckoutFacts(
   sandbox: SandboxHandle,
   chatBranch: string,
@@ -1178,11 +1174,6 @@ async function readCheckoutFacts(
   };
 }
 
-/**
- * Runs `planBranchPublish` until it says publish or skip: at most one switch
- * back to the chat branch (from a detached HEAD) or one create of it. A
- * refusal throws, so the turn shows "Failed to publish session branch".
- */
 async function settleCheckoutForPublish(
   sandbox: SandboxHandle,
   chatBranch: string,
@@ -1211,6 +1202,7 @@ async function settleCheckoutForPublish(
         } catch (error) {
           throw new Error(
             `Refusing to publish ${chatBranch}: sandbox is on a detached HEAD and \`git switch ${chatBranch}\` failed, likely because uncommitted changes conflict with it: ${errorMessage(error)}`,
+            { cause: error },
           );
         }
         break;
