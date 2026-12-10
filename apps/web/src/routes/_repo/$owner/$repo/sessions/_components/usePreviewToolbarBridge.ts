@@ -8,6 +8,10 @@ import {
   PREVIEW_FRAME_MESSAGE,
   type PreviewHotkey,
 } from "@eva/shared/previewFrameMessages";
+import {
+  PREVIEW_SELECT_EVENTS,
+  type PreviewSelectEvent,
+} from "@eva/shared/previewComments";
 import { useShortcut, useShortcutBinding } from "@/lib/hotkeys/useShortcut";
 import { isFromFrame, postToFrame } from "@/lib/utils/frameMessaging";
 import { readPreviewToolbarTheme } from "../_utils/previewToolbarTheme";
@@ -22,15 +26,16 @@ export interface PreviewToolbarState {
 }
 
 export interface PreviewToolbarActions {
-  select: () => void;
+  select: (event: PreviewSelectEvent) => void;
   comments: () => void;
   sketch: () => void;
   screenshot: () => void;
 }
 
-function isToolbarAction(value: unknown): value is keyof PreviewToolbarActions {
+function isToolbarAction(
+  value: unknown,
+): value is Exclude<keyof PreviewToolbarActions, "select"> {
   return (
-    value === "select" ||
     value === "comments" ||
     value === "sketch" ||
     value === "screenshot"
@@ -56,7 +61,7 @@ export function usePreviewToolbarBridge({
   iframeElement: HTMLIFrameElement | null;
   shown: boolean;
   state: PreviewToolbarState & { selecting: boolean };
-  actions: PreviewToolbarActions & { exitSelect: () => void };
+  actions: PreviewToolbarActions;
 }) {
   const {
     selectEnabled,
@@ -68,10 +73,10 @@ export function usePreviewToolbarBridge({
   } = state;
   const selectBinding = useShortcutBinding("previewSelectElement");
 
-  useShortcut("previewSelectElement", () => actions.select(), {
+  useShortcut("previewSelectElement", () => actions.select("shortcut"), {
     enabled: shown && selectEnabled,
   });
-  useHotkey("Escape", () => actions.exitSelect(), {
+  useHotkey("Escape", () => actions.select("exit"), {
     enabled: shown && state.selecting,
     ignoreInputs: true,
   });
@@ -115,6 +120,14 @@ export function usePreviewToolbarBridge({
       }
       if (type !== PREVIEW_FRAME_MESSAGE.toolbarAction) return;
       const action = Reflect.get(event.data, "action");
+      if (action === "select") {
+        const selectEvent = Reflect.get(event.data, "event");
+        actions.select(
+          PREVIEW_SELECT_EVENTS.find((known) => known === selectEvent) ??
+            "button",
+        );
+        return;
+      }
       if (isToolbarAction(action)) actions[action]();
     }
     window.addEventListener("message", onMessage);
