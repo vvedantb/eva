@@ -9,7 +9,6 @@
 @import "@vvedantb/ui/tokens/css/border-beam.css";
 @import "@vvedantb/ui/tokens/css/marquee.css";
 @import "@vvedantb/ui/tokens/css/scroll-fade.css";
-@import "./scroll-fade-gate.css";
 @import "@vvedantb/ui/tokens/css/scrollbar.css";
 
 @theme inline {
