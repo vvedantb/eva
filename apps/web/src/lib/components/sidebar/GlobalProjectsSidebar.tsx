@@ -10,6 +10,7 @@ import {
   PROJECT_LIST_STAGES,
   PROJECT_STAGE_LABELS,
   projectListLeadingMark,
+  projectActivityAt,
   projectListStage,
   sortProjectAppsForList,
   sortProjectsForList,
@@ -42,6 +43,7 @@ import {
 } from "@/lib/components/sandbox/sandboxStatusStyles";
 import { SessionStatusLeading } from "@/lib/components/sidebar/SidebarSessionItem";
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
+import { SidebarRowTime } from "@/lib/components/sidebar/_components/SidebarRowTime";
 import { RailViewTabs } from "@/lib/components/sidebar/_components/RailViewTabs";
 import {
   RepoSectionGroup,
@@ -459,6 +461,7 @@ function SidebarProjectRow({
               >
                 {leading}
                 <span className="min-w-0 flex-1 truncate">{project.title}</span>
+                <SidebarRowTime at={projectActivityAt(project)} />
                 <UnreadDot show={project.hasUnread} />
               </Link>
             </SidebarListHoverCard>
