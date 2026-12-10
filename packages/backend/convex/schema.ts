@@ -71,6 +71,7 @@ import {
   projectTaskReportFields,
   projectTaskBatchFields,
   projectCoordinatorWakeFields,
+  projectRoutineFields,
   notificationFields,
   repoEnvVarFields,
   repoSnapshotFields,
@@ -222,6 +223,10 @@ const schema = defineSchema({
   projectCoordinatorWakes: defineTable(projectCoordinatorWakeFields)
     .index("by_project_and_key", ["projectId", "key"])
     .index("by_project_and_sent", ["projectId", "sentAt"]),
+  projectRoutines: defineTable(projectRoutineFields).index(
+    "by_project_and_enabled",
+    ["projectId", "enabled"],
+  ),
   taskActivity: defineTable(taskActivityFields).index("by_task", ["taskId"]),
   messages: defineTable(messageFields)
     .index("by_parent", ["parentId"])

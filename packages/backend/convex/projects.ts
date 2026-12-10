@@ -29,6 +29,12 @@ export {
 } from "./_projects/scheduledTasks";
 
 export {
+  listRoutines,
+  setRoutineEnabled,
+  deleteRoutine,
+} from "./_projects/routines";
+
+export {
   coordinatorExchange,
   coordinatorExchangeTask,
   coordinatorExchangeTasks,

@@ -21,6 +21,7 @@
     "./statsRange": "./src/statsRange.ts",
     "./welcomeSetup": "./src/welcomeSetup.ts",
     "./cronSchedule": "./src/cronSchedule.ts",
+    "./projectRoutines": "./src/projectRoutines.ts",
     "./backgroundAgents": "./src/backgroundAgents.ts",
     "./artifactBridge": "./src/artifactBridge.ts",
     "./agentTurnLimits": "./src/agentTurnLimits.ts",

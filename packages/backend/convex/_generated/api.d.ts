@@ -249,6 +249,8 @@ import type * as _projects_progress from "../_projects/progress.js";
 import type * as _projects_projectAccount from "../_projects/projectAccount.js";
 import type * as _projects_queries from "../_projects/queries.js";
 import type * as _projects_reports from "../_projects/reports.js";
+import type * as _projects_routineRun from "../_projects/routineRun.js";
+import type * as _projects_routines from "../_projects/routines.js";
 import type * as _projects_scheduledTasks from "../_projects/scheduledTasks.js";
 import type * as _projects_scheduler from "../_projects/scheduler.js";
 import type * as _projects_summary from "../_projects/summary.js";
@@ -874,6 +876,8 @@ declare const fullApi: ApiFromModules<{
   "_projects/projectAccount": typeof _projects_projectAccount;
   "_projects/queries": typeof _projects_queries;
   "_projects/reports": typeof _projects_reports;
+  "_projects/routineRun": typeof _projects_routineRun;
+  "_projects/routines": typeof _projects_routines;
   "_projects/scheduledTasks": typeof _projects_scheduledTasks;
   "_projects/scheduler": typeof _projects_scheduler;
   "_projects/summary": typeof _projects_summary;
