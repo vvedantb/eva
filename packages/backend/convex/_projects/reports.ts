@@ -27,7 +27,11 @@ import { taskLabel } from "./scheduler";
 import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
 import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
 import { reopenMergedTask } from "../_agentTasks/reopen";
-import { chatMessageRoute, mentionsEva } from "@eva/shared";
+import {
+  chatMessageRoute,
+  mentionsEva,
+  reviewCommentRoute,
+} from "@eva/shared";
 import { extractMentionedUserIds } from "../_mentions/extractMentionedUserIds";
 
 /** Longest report or ask text kept; the rest is cut. */
@@ -204,6 +208,8 @@ export type PersonChatRoute = "started" | "posted" | "continue";
  * open ask, the message is the answer: the ask closes and the task's next run
  * starts with it. In a launched child task's chat, it reopens the task. In a coordinator's chat, a message for teammates only stays
  * a quiet comment (`chatMessageRoute`); any other message wakes Eva.
+ * In a standalone session that is ready for review (prototype, flag
+ * `reviewComments`), a message without `@Eva` is a quiet review comment too.
  * `userRow`: what the chat shows for the message when it is stored here (a
  * quiet comment).
  */
@@ -221,15 +227,26 @@ export async function routePersonChatMessage(
 ): Promise<PersonChatRoute> {
   const { chat, session } = params.context;
   const owner = sessionOwner(session);
-  const insertUserRow = async () => {
+  const insertUserRow = async (
+    reviewComment?: Doc<"messages">["reviewComment"],
+  ) => {
     await ctx.db.insert("messages", {
       parentId: chat._id,
       role: "user",
       ...params.userRow,
       timestamp: Date.now(),
       userId: params.userId,
+      reviewComment,
     });
   };
+  if (
+    owner.kind === "standalone" &&
+    session.reviewStartedAt !== undefined &&
+    reviewCommentRoute(params.message) === "quiet"
+  ) {
+    await insertUserRow({ label: "discussion" });
+    return "posted";
+  }
   if (owner.kind === "project") {
     const mentionedPeople = extractMentionedUserIds(
       ctx,

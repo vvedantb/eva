@@ -1,5 +1,9 @@
 import { v, type Infer } from "convex/values";
-import { mentionsEva } from "@eva/shared";
+import {
+  mentionsEva,
+  reviewCommentPrompt,
+  threadRootPreview,
+} from "@eva/shared";
 import { internal } from "../_generated/api";
 import {
   internalMutation,
@@ -67,6 +71,7 @@ import { composerTraitFields } from "../_shared/composerTraits";
 import { cancelChatTurn } from "../_chat/cancelRace";
 import { isSandboxClosingStatus } from "../_sandbox/closingStatus";
 import { touchUserActivity } from "../_sandbox/activity";
+import { authorDisplayName } from "../_mentions/mentionRecipients";
 import { bindTurnWorkflow, openSessionChatTurn } from "../_chat/turnStore";
 import {
   hasOpenChatTurn,
@@ -696,6 +701,51 @@ export const addReply = authMutation({
       await drainChatQueueQuietly(ctx, chat._id);
     }
     return replyId;
+  },
+});
+
+/**
+ * Prototype (flag `reviewComments`): sends one quiet review comment to Eva.
+ * Its turn runs in the main chat on the chat's sticky picks; the comment's
+ * card shows "Sent to Eva". A comment goes to Eva once.
+ */
+export const sendReviewComment = authMutation({
+  args: { messageId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const messageId = ctx.db.normalizeId("messages", args.messageId);
+    const comment = messageId ? await ctx.db.get(messageId) : null;
+    if (!comment?.reviewComment) throw new Error("Comment not found");
+    if (comment.reviewComment.sentAt !== undefined) return null;
+    const chatId = ctx.db.normalizeId("sessionChats", comment.parentId);
+    if (!chatId) throw new Error("Review comments work in session chats only");
+    const context = await getSessionChatWithAccess(ctx.db, chatId, ctx.userId);
+    const authorName = comment.userId
+      ? await authorDisplayName(ctx, comment.userId)
+      : "Someone";
+    await ctx.db.patch(comment._id, {
+      reviewComment: {
+        ...comment.reviewComment,
+        sentAt: Date.now(),
+        sentBy: ctx.userId,
+      },
+    });
+    await enqueueChatMessage(ctx, {
+      context,
+      userId: ctx.userId,
+      content: reviewCommentPrompt({
+        authorName,
+        content: comment.content,
+        annotation: comment.annotation,
+      }),
+      displayContent: `Sent to Eva: ${threadRootPreview(comment.content)}`,
+      settings: stickyTurnSettings(
+        context.chat,
+        normalizeAIModel(context.chat.lastModel),
+      ),
+    });
+    await drainChatQueueQuietly(ctx, context.chat._id);
+    return null;
   },
 });
 

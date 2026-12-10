@@ -1,7 +1,7 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Doc } from "@eva/backend";
 import { useNavigate } from "@tanstack/react-router";
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { toast } from "@vvedantb/ui";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
@@ -9,6 +9,8 @@ import { SandboxChatPanel } from "@/lib/components/chat/SandboxChatPanel";
 import { newSessionSettings } from "@/lib/components/chat/sandboxChatBinding";
 import { BackgroundProcessesChip } from "./_components/BackgroundProcessesChip";
 import { SettledPrChip } from "./_components/SettledPrChip";
+import { ReviewChip } from "./_components/ReviewChip";
+import { SessionThreadSheet } from "./_components/SessionThreadSheet";
 import { PublishRecoveryBanner } from "./_components/PublishRecoveryBanner";
 import { SessionChatFrame } from "./_components/SessionChatFrame";
 import { useSessionChatBinding } from "./_components/useSessionChatBinding";
@@ -54,6 +56,8 @@ export function ChatPanel({
   const createSession = useMutation(api.chats.start);
   const hideBackgroundChips = useSimpleViewPart("backgroundChips");
   const binding = useSessionChatBinding({ session, chat, isRouteActive });
+  const reviewComments =
+    useQuery(api.auth.getExperimentalFlags, {})?.reviewComments === true;
 
   const handleForkTranscript = async (input: {
     throughMessageId: string;
@@ -80,49 +84,56 @@ export function ChatPanel({
   };
 
   return (
-    <SandboxChatPanel
-      binding={binding}
-      isSandboxActive={isSandboxActive}
-      isSandboxToggling={isSandboxToggling}
-      isSandboxStopping={isSandboxStopping}
-      sandboxStartupActivity={sandboxStartupActivity}
-      onSandboxToggle={onSandboxToggle}
-      onOpenFile={onOpenFile}
-      onViewDiff={onViewDiff}
-      onOpenAgentsTab={onOpenAgentsTab}
-      onOpenDocument={onOpenDocument}
-      onForkTranscript={handleForkTranscript}
-      turnCheckpoint={{ sessionId, repoId: repo._id }}
-      frame={(body, state) => (
-        <SessionChatFrame
-          session={session}
-          chatId={chat._id}
-          state={state}
-          isSandboxActive={isSandboxActive}
-          isSandboxToggling={isSandboxToggling}
-          onSandboxToggle={onSandboxToggle}
-        >
-          {body}
-        </SessionChatFrame>
-      )}
-      beforeBanner={(state) => (
-        <PublishRecoveryBanner
-          sessionId={sessionId}
-          messages={state.messages ?? []}
-          isSandboxActive={isSandboxActive}
-        />
-      )}
-      statusChips={
-        <>
-          <SettledPrChip session={session} />
-          {hideBackgroundChips ? null : (
-            <BackgroundProcessesChip
-              sessionId={sessionId}
-              isRouteActive={isRouteActive}
-            />
-          )}
-        </>
-      }
-    />
+    <>
+      <SandboxChatPanel
+        binding={binding}
+        replyThreads={reviewComments}
+        isSandboxActive={isSandboxActive}
+        isSandboxToggling={isSandboxToggling}
+        isSandboxStopping={isSandboxStopping}
+        sandboxStartupActivity={sandboxStartupActivity}
+        onSandboxToggle={onSandboxToggle}
+        onOpenFile={onOpenFile}
+        onViewDiff={onViewDiff}
+        onOpenAgentsTab={onOpenAgentsTab}
+        onOpenDocument={onOpenDocument}
+        onForkTranscript={handleForkTranscript}
+        turnCheckpoint={{ sessionId, repoId: repo._id }}
+        frame={(body, state) => (
+          <SessionChatFrame
+            session={session}
+            chatId={chat._id}
+            state={state}
+            isSandboxActive={isSandboxActive}
+            isSandboxToggling={isSandboxToggling}
+            onSandboxToggle={onSandboxToggle}
+          >
+            {body}
+          </SessionChatFrame>
+        )}
+        beforeBanner={(state) => (
+          <PublishRecoveryBanner
+            sessionId={sessionId}
+            messages={state.messages ?? []}
+            isSandboxActive={isSandboxActive}
+          />
+        )}
+        statusChips={
+          <>
+            {reviewComments ? <ReviewChip session={session} /> : null}
+            <SettledPrChip session={session} />
+            {hideBackgroundChips ? null : (
+              <BackgroundProcessesChip
+                sessionId={sessionId}
+                isRouteActive={isRouteActive}
+              />
+            )}
+          </>
+        }
+      />
+      {reviewComments ? (
+        <SessionThreadSheet chatId={chat._id} model={binding.model} />
+      ) : null}
+    </>
   );
 }

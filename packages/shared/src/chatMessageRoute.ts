@@ -28,6 +28,49 @@ export function mentionsEva(content: string): boolean {
   return content.includes(`](${EVA_MENTION_ID})`);
 }
 
+/**
+ * Prototype (flag `reviewComments`): in a session that is ready for review, a
+ * person's message is a quiet comment unless it `@`-mentions Eva, as a token
+ * or as typed `@Eva` (the session composer has no `@Eva` picker row).
+ */
+export function reviewCommentRoute(content: string): ChatMessageRoute {
+  return mentionsEva(content) || /(^|\s)@eva\b/i.test(content) ? "wake" : "quiet";
+}
+
+/** What a review comment asks for. Stubbed to `discussion` until Jev labels it. */
+export type ReviewCommentLabel = "discussion" | "change_request";
+
+const REVIEW_COMMENT_LABELS: Record<ReviewCommentLabel, string> = {
+  discussion: "Discussion",
+  change_request: "Change request",
+};
+
+export const REVIEW_COMMENT_COPY = {
+  labels: REVIEW_COMMENT_LABELS,
+  readyForReview: "Ready for review",
+  inReview: "In review",
+  inReviewHint: "Comments wait for Send to Eva. Click to end review.",
+  sendToEva: "Send to Eva",
+  sent: "Sent to Eva",
+  reply: "Reply",
+};
+
+/** What Eva gets when a person sends a review comment to her. */
+export function reviewCommentPrompt(comment: {
+  authorName: string;
+  content: string;
+  annotation?: { element: string; pagePath: string };
+}): string {
+  return [
+    `${comment.authorName} left this review comment. Act on it now:`,
+    "",
+    ...comment.content.split("\n").map((line) => `> ${line}`),
+    ...(comment.annotation
+      ? ["", `It is pinned on ${comment.annotation.element} at ${comment.annotation.pagePath} in the preview.`]
+      : []),
+  ].join("\n");
+}
+
 export function chatMessageRoute(message: {
   mentionsEva: boolean;
   mentionedPeople: number;
