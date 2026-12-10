@@ -300,6 +300,50 @@ describe("sandbox launch env", () => {
   });
 
   test(
+    "no OAuth token enters the sandbox, so none can expire there",
+    async () => {
+      stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
+      const t = convexTest(schema, modules);
+      const { alice, repoId } = await t.run(async (ctx) => {
+        const now = Date.now();
+        const alice = await ctx.db.insert("users", { clerkId: ALICE });
+        for (const provider of ["linear", "figma", "paper"] as const) {
+          await ctx.db.insert("connectedAccounts", {
+            userId: alice,
+            provider,
+            actor: "user",
+            accessToken: encryptValue(`oauth-${provider}`),
+            accessTokenExpiresAt: now + 5 * 60_000,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+        const repoId = await ctx.db.insert("githubRepos", {
+          owner: "evalucom",
+          name: "carepulse-ts",
+          installationId: 1,
+          connectedBy: alice,
+        });
+        return { alice, repoId };
+      });
+
+      const env = await t.action(internal._connectors.resolve.resolveLaunchEnv, {
+        userId: alice,
+        repoId,
+        gateway: GATEWAY,
+      });
+      expect(Object.keys(env)).toEqual(["EVA_CONNECTOR_MCP"]);
+      expect(JSON.stringify(env)).not.toContain("oauth-");
+      expect(
+        JSON.parse(env.EVA_CONNECTOR_MCP ?? "[]").map(
+          (entry: { name: string }) => entry.name,
+        ),
+      ).toEqual(["linear", "figma", "paper"]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "uses the repo team's connection, never another team's or a teammate's own sign-in",
     async () => {
       stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
