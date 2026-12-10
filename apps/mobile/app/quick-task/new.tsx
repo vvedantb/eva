@@ -39,6 +39,7 @@ import { MentionMenu } from "@/chat/MentionMenu";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { FieldCompletion } from "@/chat/ComposerSuggestions";
 import { useCompletionHint } from "@/chat/useCompletionHint";
+import { useNewWorkAccount } from "@/chat/useNewWorkAccount";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
@@ -47,7 +48,8 @@ type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
  * place of the dialog. The repo (the web takes it from the page), one prompt
  * ("Describe the task…"; the server titles the task from it), then the web
  * option chips, each opening a bottom sheet: priority, code reviewer, model
- * and traits, base branch (locked to the project's when a project is
+ * and traits with its provider account (own, teammates' shared, or Team, as
+ * the web `useProviderAccounts`), base branch (locked to the project's when a project is
  * picked), tags and project. "Save" and "Save and Run" sit at the bottom in
  * thumb reach and call the web's `agentTasks.createQuickTask`: "Save" files
  * the task in To Do (a project task goes to the project's coordinator), "Save and Run" (`run`)
@@ -65,8 +67,7 @@ type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
  * `?draft=`.
  *
  * Not here from the web dialog: voice input, @ mentions and /
- * skills, the readiness check, the provider account (the server picks the
- * creator's own, as the web default), "New project..." and the keyboard
+ * skills, the readiness check, "New project..." and the keyboard
  * shortcut (Return is a newline, as the phone's session composer).
  */
 export default function NewQuickTaskScreen() {
@@ -138,6 +139,7 @@ function NewQuickTaskForm({
 
   const project = useQuery(api.projects.get, projectId ? { id: projectId } : "skip");
   const model = pickedModel ?? normalizeAIModel(repo.defaultModel);
+  const account = useNewWorkAccount(model);
   const composer = useMentionComposer(repo._id, getAIModelProvider(model), undefined, [], initialDraft ? draftPrompt(initialDraft) : "");
   const prompt = composer.text;
   const completion = useInlineSuggestion(composer.text, useCompletionHint(taskCompletionContext(repo)));
@@ -190,6 +192,7 @@ function NewQuickTaskForm({
     setProjectId(undefined);
     setPickedModel(null);
     setPickedTraits({});
+    account.reset();
     setPickedBranch(null);
     setActiveDraftId(null);
     setScheduledAt(null);
@@ -207,6 +210,7 @@ function NewQuickTaskForm({
       description,
       baseBranch: branchLocked ? undefined : baseBranch,
       model,
+      providerAccountId: account.account.value,
       reasoningLevel: traits.effortLevel,
       thinkingEnabled: traits.thinkingEnabled,
       use1mContext: traits.use1mContext,
@@ -264,7 +268,11 @@ function NewQuickTaskForm({
                   repoId={repo._id}
                   model={model}
                   traits={traits}
-                  onModelChange={setPickedModel}
+                  onModelChange={(next) => {
+                    setPickedModel(next);
+                    account.onModelChange(next);
+                  }}
+                  account={account.account}
                   onTraitsChange={(partial) => setPickedTraits((current) => ({ ...current, ...partial }))}
                 />
               </OptionPillFrame>
