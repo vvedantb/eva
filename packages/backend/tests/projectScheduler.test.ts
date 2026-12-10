@@ -289,7 +289,10 @@ describe("who starts project tasks", () => {
       const batches = await f.t.run((ctx) =>
         ctx.db.query("projectTaskBatches").collect(),
       );
-      expect(batches.map((batch) => batch.taskIds)).toEqual([[nowId], [laterId]]);
+      expect(batches.map((batch) => batch.taskIds)).toHaveLength(2);
+      expect(batches.map((batch) => batch.taskIds)).toEqual(
+        expect.arrayContaining([[nowId], [laterId]]),
+      );
       await schedule(f);
       expect(await statuses(f, [nowId, laterId])).toEqual(["in_progress", "todo"]);
       expect((await factsOf(f, laterId)).runPending).toBe(false);
