@@ -46,15 +46,17 @@ export function statusDetail(status: ConnectorStatus): string {
   return "Not connected";
 }
 
-/** A connection's badge: Reconnect needed, Connected, Team, Env key or Not connected. */
+/** A connection's badge: Reconnect needed, Connected, Team, Env key, Unavailable or Not connected. */
 export function connectorSourceLabel({
   source,
   needsReconnect,
+  oauthConfigured,
 }: ConnectorStatus): string {
   if (needsReconnect) return "Reconnect needed";
   if (source === "oauth") return "Connected";
   if (source === "team") return "Team";
   if (source === "env") return "Env key";
+  if (!oauthConfigured) return "Unavailable";
   return "Not connected";
 }
 
