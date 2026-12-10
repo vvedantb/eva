@@ -1144,16 +1144,6 @@ async function localBranchReflogShas(
   }
 }
 
-/**
- * Puts the sandbox back on `branchName` before publish, when that loses
- * nothing:
- * - on another branch with no local `branchName`: create it at HEAD.
- * - on a detached HEAD with a clean tree and no commits outside a branch or
- *   origin ref: switch back. Agents detach to read other code
- *   (`git checkout origin/main`); before, every later turn failed with
- *   "Failed to publish session branch" (carepulse-ts project 12, Dec 2026).
- * Anything else still refuses, so no work is dropped.
- */
 async function returnToPublishBranch(
   sandbox: SandboxHandle,
   branchName: string,
