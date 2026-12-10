@@ -7,7 +7,6 @@ import { archiveCopy } from "./archive";
 import { routineTriggerText, type RoutineTrigger } from "./projectRoutines";
 import {
   APP_SORT_ORDERS,
-  sessionActivityAt,
   sortAppsForSidebar,
   type AppSortOrder,
 } from "./sessionList";
@@ -775,39 +774,55 @@ export function parseProjectListSort(raw: {
   };
 }
 
-interface SortableProject {
-  title: string;
-  updatedAt?: number;
+interface ProjectActivity {
   _creationTime: number;
+  updatedAt?: number;
+  lastPersonMessageAt?: number;
+  lastTurnFinishedAt?: number;
 }
 
-export function sortProjectsForList<T extends SortableProject>(
-  projects: readonly T[],
-  order: ProjectListSortOrder,
-): T[] {
+/**
+ * When a project last moved, for "Recently updated": an edit, a person's
+ * message in its chat, or a finished coordinator turn. Chat activity stamps
+ * its own fields and leaves `updatedAt` alone.
+ */
+export function projectActivityAt(project: ProjectActivity): number {
+  return Math.max(
+    project._creationTime,
+    project.updatedAt ?? 0,
+    project.lastPersonMessageAt ?? 0,
+    project.lastTurnFinishedAt ?? 0,
+  );
+}
+
+export function sortProjectsForList<
+  T extends ProjectActivity & { title: string },
+>(projects: readonly T[], order: ProjectListSortOrder): T[] {
   return [...projects].sort((a, b) =>
     order === "title"
       ? a.title.localeCompare(b.title)
       : order === "updated_at"
-        ? sessionActivityAt(b) - sessionActivityAt(a)
+        ? projectActivityAt(b) - projectActivityAt(a)
         : b._creationTime - a._creationTime,
   );
 }
 
-/** The apps in `order`; "Recently updated" ranks each app by its latest project change. */
+/** The apps in `order`; "Recently updated" ranks each app by its latest project activity. */
 export function sortProjectAppsForList<
   A extends { _id: string; _creationTime: number },
 >(
   apps: A[],
-  projects: ReadonlyArray<{ repoId: string; updatedAt?: number; _creationTime: number }>,
+  projects: ReadonlyArray<ProjectActivity & { repoId: string }>,
   order: AppSortOrder,
 ): A[] {
   const latestByAppId = new Map<string, number>();
   for (const project of projects) {
-    const at = sessionActivityAt(project);
     latestByAppId.set(
       project.repoId,
-      Math.max(latestByAppId.get(project.repoId) ?? 0, at),
+      Math.max(
+        latestByAppId.get(project.repoId) ?? 0,
+        projectActivityAt(project),
+      ),
     );
   }
   return sortAppsForSidebar(apps, order, latestByAppId);
