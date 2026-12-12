@@ -1028,7 +1028,6 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - apps/web/src/previewAuth/main.tsx | returnPath | Only the path, query and hash of the return URL are used, because the backend picks the origin, so a crafted return cannot redirect the grant to another host.
 - apps/web/src/previewAuth/main.tsx | searchSchema | Each field falls back to empty, so a bad link shows the error message instead of crashing.
 - apps/web/src/routes/__root.tsx | DevAgentation | The lazy import keeps the agentation package out of the production bundle.
-- apps/web/src/routes/__root.tsx | DevRedline | The lazy import keeps the redline package out of the production bundle.
 - apps/web/src/routes/__root.tsx | RootComponent (IS_EMBEDDED analytics) | Embedded documents skip analytics, because the host page already counts the visit.
 - apps/web/src/routes/__root.tsx | RootComponent (PreviewIframeHost) | Preview iframes live outside the router so they survive route changes, and they mount after AppShell so equal-z layers paint above routed content.
 - apps/web/src/routes/__root.tsx | RootComponent (TooltipProvider) | One TooltipProvider sits above everything, because Radix throws when a Tooltip has no provider above it.
@@ -1277,7 +1276,6 @@ Source: comment triage, 27 November 2026. Each line is file, symbol, decision. W
 - file: apps/web/src/lib/components/ConnectionStatusToast.tsx | symbol: GRACE_MS | The disconnect toast waits three seconds, because short drops recover on their own.
 - file: apps/web/src/lib/components/ConnectionStatusToast.tsx | symbol: disconnectedToastShown | The flag is module-level, so a remount cannot lose the pending "Back online" message.
 - file: apps/web/src/lib/components/DeploymentErrorFallback.tsx | symbol: DeploymentErrorFallback (Go home) | Go home is a plain anchor, not a Link, because the router may have caused the error, so the fallback must leave the SPA.
-- file: apps/web/src/lib/components/DevRedline.tsx | symbol: DevRedline | Redline ignores reduced motion in dev, because the overlay has no motion worth respecting and must stay visible for review.
 - file: apps/web/src/lib/components/EntityNumIdGate.tsx | symbol: EntityNumIdGate (redirect) | Legacy id links redirect with replace, so Back does not return to the redirecting link.
 - file: apps/web/src/lib/components/EnvVarsTable.tsx | symbol: handleBulkImport | The success message is built before the try block, because a ternary inside try makes the React Compiler bail out of the whole file.
 - file: apps/web/src/lib/components/EnvVarsTable.tsx | symbol: saveEdit | The sandboxExclude value is read before the try block, because optional chaining and ?? inside try make the React Compiler bail out of the whole file.
