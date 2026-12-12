@@ -7,8 +7,7 @@
     {
       "name": "no-effect",
       "specifier": "@vvedantb/config/oxlint/no-effect.mjs"
-    },
-    { "name": "eva", "specifier": "./scripts/oxlint/eva-plugin.mjs" }
+    }
   ],
   "categories": {
     "correctness": "error",
@@ -90,7 +89,7 @@
   "overrides": [
     {
       "files": ["apps/web/src/**", "apps/mobile/src/**", "apps/mobile/app/**", "packages/shared/src/**"],
-      "rules": { "eva/no-manual-memo": "error" }
+      "rules": { "vvedantb/no-manual-memo": "error" }
     },
     {
       "files": ["**/*.test.{ts,tsx}", "**/tests/**"],
