@@ -932,6 +932,7 @@ export const repoEventKindValidator = v.union(
   v.literal("pr_opened"),
   v.literal("pr_merged"),
   v.literal("pr_updated"),
+  v.literal("mentioned"),
   v.literal("production_alert"),
 );
 

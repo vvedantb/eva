@@ -4,6 +4,7 @@ import {
   ALERT_TO_TASK_PROMPT,
   CI_AUTOFIX_PROMPT,
   ISSUE_TO_TASK_PROMPT,
+  MENTION_RESPONDER_PROMPT,
   REVIEW_RESPONDER_PROMPT,
 } from "./prompts/eventPresets";
 import { ADD_TEST_COVERAGE_PROMPT } from "./prompts/addTestCoverage";
@@ -166,6 +167,18 @@ export const SYSTEM_AUTOMATIONS: ReadonlyArray<SystemAutomationDefinition> = [
     actionsEnabled: false,
     trigger: { kind: "event", events: ["production_alert"] },
     action: "create_task",
+  },
+  {
+    key: "mention-responder",
+    title: "Answer GitHub mentions",
+    blurb:
+      "When someone with write access mentions Eva in a pull request or issue comment, Eva reads the thread, does what it asks and replies there.",
+    description: MENTION_RESPONDER_PROMPT,
+    defaultCronSchedule: "",
+    readOnly: false,
+    actionsEnabled: false,
+    trigger: { kind: "event", events: ["mentioned"] },
+    action: "run",
   },
   {
     key: "memory-dreaming",
