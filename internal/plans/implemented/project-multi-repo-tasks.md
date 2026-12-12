@@ -1,7 +1,7 @@
 # Project tasks across several repos
 
 **Date:** 26 November 2026
-**Status:** Built (#1519, 26 November 2026), with the known gap below fixed in follow-ups. The rest of multi-repo stays in v3 (`todo/projects-as-orchestrator-v2-v3.md`).
+**Status:** Built (#1519, 26 November 2026), with the known gap below fixed in follow-ups. The rest of multi-repo is part 3 of `todo/sessions-and-projects.md`.
 **Example:** one change that needs `evalucom/carepulse_v2` (API) and `evalucom/carepulse-ts` (client).
 
 ## Today
