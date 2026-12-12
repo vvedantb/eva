@@ -392,6 +392,24 @@ export const markDone = authMutation({
 });
 
 /**
+ * Prototype (flag `reviewComments`): marks a standalone session ready for
+ * review, or ends the review. While it is in review, a person's message
+ * without `@Eva` is a quiet comment (`routePersonChatMessage`).
+ */
+export const setInReview = authMutation({
+  args: { id: v.id("sessions"), inReview: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const session = await getSessionWithAccess(ctx.db, args.id, ctx.userId);
+    assertStandaloneSession(session, "go to review");
+    await ctx.db.patch(session._id, {
+      reviewStartedAt: args.inReview ? Date.now() : undefined,
+    });
+    return null;
+  },
+});
+
+/**
  * A task's or project's session and the chat it talks in (`getOwnedWithSeed`),
  * created on first use. The owner's chat and sandbox panels call this before
  * their first send or Start when `getOwnedWithSeed` is still null. Anyone

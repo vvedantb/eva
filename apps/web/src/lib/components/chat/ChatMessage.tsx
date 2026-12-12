@@ -29,6 +29,7 @@ import {
 import { AgentMedia } from "@/lib/components/AgentMedia";
 import { EvaSenderRow } from "@/lib/components/chat/EvaSenderRow";
 import { ReviewCommentMessage } from "@/lib/components/chat/ReviewCommentMessage";
+import { QuietCommentCard } from "@/lib/components/chat/QuietCommentCard";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 import { messageMenuLabel } from "@eva/shared/messageMenu";
 import {
@@ -247,6 +248,28 @@ export const ChatMessage = memo(function ChatMessage({
       />
     ) : null;
   const systemSent = isSystemSentMessage(message);
+  const { reviewComment } = message;
+  if (message.role === "user" && reviewComment && !message.replyTo) {
+    return (
+      <ChatMessageContextMenu content={copySource} extraItems={rowActions}>
+        <m.div
+          data-message-id={message._id}
+          initial={animateIn ? { opacity: 0, y: 10 } : false}
+          animate={{ opacity: 1, y: 0 }}
+          transition={tokenTransition.fast}
+          className={cn(linkHighlight && "rounded-md t-anchor-flash")}
+        >
+          <QuietCommentCard
+            message={{ ...message, reviewComment }}
+            senderName={senderFirstName}
+            repo={repo}
+            onReply={onReply}
+            threadControl={threadControl}
+          />
+        </m.div>
+      </ChatMessageContextMenu>
+    );
+  }
 
   return (
     <>

@@ -879,9 +879,13 @@ function ChatBodyInner({
     const joinsPrevious = bubbleGroups.joinsPrevious.has(message._id);
     const joinsNext = bubbleGroups.joinsNext.has(message._id);
     const senderFirstName =
-      isOtherUser && message.userId && !joinsPrevious
-        ? firstNames.get(message.userId)
-        : undefined;
+      message.reviewComment !== undefined && !isOtherUser
+        ? "You"
+        : message.userId &&
+            (message.reviewComment !== undefined ||
+              (isOtherUser && !joinsPrevious))
+          ? firstNames.get(message.userId)
+          : undefined;
     const precedingUser = precedingUserTurns.get(message._id);
 
     return (

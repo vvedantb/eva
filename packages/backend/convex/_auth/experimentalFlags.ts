@@ -45,5 +45,6 @@ export function resolveExperimentalFlags(
     viewPrsChip: flags?.viewPrsChip ?? false,
     popOutPreview: flags?.popOutPreview ?? false,
     hideChatJumpRail: flags?.hideChatJumpRail ?? false,
+    reviewComments: flags?.reviewComments ?? false,
   };
 }
