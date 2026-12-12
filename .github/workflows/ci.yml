@@ -69,6 +69,10 @@ jobs:
         # so the convex project resolves without it.
         pnpm typecheck
         pnpm lint
+        # Fails when a vvedantb/no-comments exemption lists a missing file or a
+        # file that no longer has a banned comment, so the allowlist cannot rot.
+        node scripts/check-no-comments-exemptions.mjs
+        node --test scripts/check-no-comments-exemptions.test.mjs
         # Each package's arguments are the paths its tests reach but Bun's
         # --changed cannot see: workspace packages, and for the backend the
         # convex/ functions that convex-test loads through a runtime file scan.
