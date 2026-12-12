@@ -140,6 +140,21 @@ jobs:
             echo "::error::keep_going: false cannot be used with parallel: true (parallel runs every command)"; exit 1
           fi
 
+      - name: "Linux CI: sysctl"
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: |
+          sudo sysctl -w \
+            vm.dirty_background_ratio=50 \
+            vm.dirty_ratio=80 \
+            vm.dirty_expire_centisecs=60000 \
+            vm.dirty_writeback_centisecs=60000
+      - name: "Linux CI: nodiscard"
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: sudo mount -o remount,nodiscard / || true
+      - name: "Linux CI: parallel git checkout"
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: sudo git config --system checkout.workers 0
+
       - uses: actions/checkout@v6
         with:
           # No blob:none filter. Lazy blob fetches are one network round trip

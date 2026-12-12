@@ -112,6 +112,20 @@ jobs:
       HUSKY: "0"
       BASE_REF: origin/${{ github.base_ref || 'main' }}
     steps:
+      - name: "Linux CI: sysctl"
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: |
+          sudo sysctl -w \
+            vm.dirty_background_ratio=50 \
+            vm.dirty_ratio=80 \
+            vm.dirty_expire_centisecs=60000 \
+            vm.dirty_writeback_centisecs=60000
+      - name: "Linux CI: nodiscard"
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: sudo mount -o remount,nodiscard / || true
+      - name: "Linux CI: parallel git checkout"
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: sudo git config --system checkout.workers 0
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
