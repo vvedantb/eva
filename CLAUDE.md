@@ -33,6 +33,7 @@ FOLLOW ALL OF THESE RULES
 - Changing the preview comment card, comments drawer or toolbar? Update the injected copy in `packages/backend/preview-annotation-src` and run `pnpm preview:parity`.
 - Never put a live `filter: blur()` / beam halo on a spinning BorderBeam — measured GPU floor, already removed.
 - For debugging, use Eva MCP and Convex CLI for prod logs
+- Encode repeated mistakes as a lint or test rather than adding prose.
 
 
 ## Domain docs (read when relevant)
