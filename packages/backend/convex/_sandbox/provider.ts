@@ -1,7 +1,7 @@
 import type { DesktopStreamer } from "./desktopStreamer";
 
-/** Which backend fulfils sandbox operations. Vercel is the only implementation. */
-export type SandboxProviderKind = "vercel";
+/** Which backend fulfils sandbox operations. */
+export type SandboxProviderKind = "vercel" | "floo";
 
 /**
  * Coarse sandbox lifecycle state, normalised across providers.
@@ -176,13 +176,20 @@ export interface SandboxClient {
 }
 
 /** Credentials for the active provider. */
-export type SandboxCredentials = {
-  kind: "vercel";
-  token: string;
-  teamId: string;
-  projectId: string;
-  vcpus: number;
-};
+export type SandboxCredentials =
+  | {
+      kind: "floo";
+      apiKey: string;
+      orgId?: string;
+      vcpus: number;
+    }
+  | {
+      kind: "vercel";
+      token: string;
+      teamId: string;
+      projectId: string;
+      vcpus: number;
+    };
 
 /**
  * A failure of the *provider client itself* — the HTTP call to the sandbox API

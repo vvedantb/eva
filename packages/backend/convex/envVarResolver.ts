@@ -178,7 +178,50 @@ async function resolveVercelCredentialsForRepo(
 }
 
 /**
- * Same as resolveSandboxCredentials, but missing Vercel env is a returned
+ * Floo credentials when the repo selects Floo with `SANDBOX_PROVIDER=floo`,
+ * or null when it does not. The API key comes from `FLOO_KEY` (the name
+ * Floo's own tooling uses; `FLOO_API_KEY` is accepted too) and should be
+ * flagged `sandboxExclude` so it never enters a sandbox. `FLOO_ORG_ID`
+ * names the org for a personal key; an org key needs neither.
+ */
+async function resolveFlooCredentialsForRepo(
+  ctx: GenericActionCtx<DataModel>,
+  repoId: Id<"githubRepos">,
+): Promise<
+  | { selected: false }
+  | { selected: true; ok: true; credentials: SandboxCredentials }
+  | { selected: true; ok: false; error: string }
+> {
+  const [vars, vcpus] = await Promise.all([
+    resolveAllEnvVars(ctx, repoId),
+    resolveSandboxVcpus(ctx, repoId),
+  ]);
+  if (presentEnv(vars.SANDBOX_PROVIDER) !== "floo") {
+    return { selected: false };
+  }
+  const apiKey = presentEnv(vars.FLOO_KEY) ?? presentEnv(vars.FLOO_API_KEY);
+  if (!apiKey) {
+    return {
+      selected: true,
+      ok: false,
+      error:
+        "SANDBOX_PROVIDER=floo but no Floo API key is set: add FLOO_KEY (flagged sandboxExclude) to the team or repo env vars.",
+    };
+  }
+  return {
+    selected: true,
+    ok: true,
+    credentials: {
+      kind: "floo",
+      apiKey,
+      orgId: presentEnv(vars.FLOO_ORG_ID),
+      vcpus,
+    },
+  };
+}
+
+/**
+ * Same as resolveSandboxCredentials, but missing provider env is a returned
  * error instead of a throw (so snapshot create does not log Uncaught Error).
  */
 export async function tryResolveSandboxCredentials(
@@ -192,6 +235,17 @@ export async function tryResolveSandboxCredentials(
     }
   | { ok: false; error: string }
 > {
+  const floo = await resolveFlooCredentialsForRepo(ctx, repoId);
+  if (floo.selected) {
+    if (!floo.ok) {
+      return { ok: false, error: floo.error };
+    }
+    return {
+      ok: true,
+      credentials: floo.credentials,
+      sandboxEnvVars: await resolveEnvVars(ctx, repoId),
+    };
+  }
   const [{ credentialRepoId, selected }, vcpus] = await Promise.all([
     selectVercelCredentialsForRepo(ctx, repoId),
     resolveSandboxVcpus(ctx, repoId),
@@ -215,13 +269,31 @@ export async function tryResolveSandboxCredentials(
 
 /**
  * Resolves the sandbox provider credentials (no full sandbox env map). Used
- * by kickoff/thaw paths that only need to call the provider SDK. Vercel is
- * the only provider, so this always resolves Vercel credentials.
+ * by kickoff/thaw paths that only need to call the provider SDK.
  */
 export async function resolveSandboxCredentialsOnly(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<SandboxCredentials> {
+  const floo = await resolveFlooCredentialsForRepo(ctx, repoId);
+  if (floo.selected) {
+    if (!floo.ok) {
+      throw new Error(floo.error);
+    }
+    return floo.credentials;
+  }
+  return resolveVercelCredentialsForRepo(ctx, repoId);
+}
+
+/**
+ * Vercel credentials only, for the Vercel-specific snapshot-retention jobs.
+ * Repos on another provider have no Vercel snapshots to retain, so those
+ * jobs keep resolving (and failing on missing Vercel env) as before.
+ */
+export async function resolveVercelSandboxCredentialsOnly(
+  ctx: GenericActionCtx<DataModel>,
+  repoId: Id<"githubRepos">,
+): Promise<Extract<SandboxCredentials, { kind: "vercel" }>> {
   return resolveVercelCredentialsForRepo(ctx, repoId);
 }
 
