@@ -267,6 +267,9 @@
     "video/**",
     ".claude/skills/**",
     ".agents/skills/**",
+    ".cursor/skills/**",
+    ".cursor/agents/**",
+    "vendor/**",
     "apps/web/src/lib/stageshow/**"
   ]
 }

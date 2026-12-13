@@ -73,6 +73,7 @@ jobs:
         # file that no longer has a banned comment, so the allowlist cannot rot.
         node scripts/check-no-comments-exemptions.mjs
         node --test scripts/check-no-comments-exemptions.test.mjs
+        pnpm deadcode
         # Each package's arguments are the paths its tests reach but Bun's
         # --changed cannot see: workspace packages, and for the backend the
         # convex/ functions that convex-test loads through a runtime file scan.
@@ -111,25 +112,59 @@ jobs:
       HUSKY: "0"
       BASE_REF: origin/${{ github.base_ref || 'main' }}
     steps:
+      - name: "Linux CI: sysctl"
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: |
+          sudo sysctl -w \
+            vm.dirty_background_ratio=50 \
+            vm.dirty_ratio=80 \
+            vm.dirty_expire_centisecs=60000 \
+            vm.dirty_writeback_centisecs=60000
+      - name: "Linux CI: nodiscard"
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: sudo mount -o remount,nodiscard / || true
+      - name: "Linux CI: parallel git checkout"
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: sudo git config --system checkout.workers 0
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      # Same paths as scripts/check-apk-compat.sh. When the backend is
+      # unchanged, skip the toolchain and the store restore (10 to 16 s).
+      - name: Detect a backend change
+        id: backend
+        run: |
+          if git diff --quiet "$BASE_REF"...HEAD -- packages/backend/convex packages/backend/index.ts; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: pnpm/action-setup@v6
+        if: steps.backend.outputs.changed == 'true'
       - uses: actions/setup-node@v6
+        if: steps.backend.outputs.changed == 'true'
         with:
           node-version: "24"
       - id: pnpm-store
+        if: steps.backend.outputs.changed == 'true'
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
       # Restore only, on the key ci-app.yml saves, so the two jobs never race to
       # save the same store.
       - uses: actions/cache/restore@v4
+        if: steps.backend.outputs.changed == 'true'
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
           restore-keys: |
+            pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-
             pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - name: APK compatibility
+        if: steps.backend.outputs.changed == 'true'
         run: ./scripts/check-apk-compat.sh
+      - name: Skip APK compatibility
+        if: steps.backend.outputs.changed != 'true'
+        run: |
+          echo "check-apk-compat: no backend change against $BASE_REF; skipped."
 
   # Push releases. The release build starts at once, in parallel with check, so the APK
   # is ready when check ends. It does not need check: release-android-apk.yml waits for the

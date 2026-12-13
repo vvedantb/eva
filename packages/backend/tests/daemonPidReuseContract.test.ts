@@ -9,6 +9,7 @@ import {
   CALLBACK_LIVENESS_COMMAND,
   entityDaemonPaths,
 } from "../convex/_sandbox_runtime/daemonPaths";
+import { killTree } from "./_helpers/killTree";
 
 describe("the daemon alive-check proves identity, not just liveness", () => {
   const cmd = buildDaemonAliveCheckCmd("chatId", "chat123", "fp1", "opts1");
@@ -84,12 +85,7 @@ bashDescribe("the generated alive-check against real processes", () => {
   };
 
   const cleanup = (fixture: Fixture): void => {
-    if (fixture.pid > 0) {
-      try {
-        process.kill(fixture.pid, "SIGKILL");
-      } catch {
-      }
-    }
+    killTree(fixture.pid);
     rmSync(fixture.dir, { recursive: true, force: true });
     for (const path of Object.values(fixture.paths)) {
       rmSync(path, { force: true });
@@ -156,12 +152,7 @@ bashDescribe("the watchdog liveness probe against real processes", () => {
   };
 
   const cleanup = (fixture: Fixture): void => {
-    if (fixture.pid > 0) {
-      try {
-        process.kill(fixture.pid, "SIGKILL");
-      } catch {
-      }
-    }
+    killTree(fixture.pid);
     rmSync(fixture.dir, { recursive: true, force: true });
   };
 
