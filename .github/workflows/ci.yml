@@ -157,9 +157,13 @@ jobs:
           key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
           restore-keys: |
             pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-
+            pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - name: APK compatibility
         if: steps.backend.outputs.changed == 'true'
         run: ./scripts/check-apk-compat.sh
+      - name: Skip APK compatibility
+        if: steps.backend.outputs.changed != 'true'
+        run: echo "check-apk-compat: no backend change against $BASE_REF; skipped."
 
   # Push releases. The release build starts at once, in parallel with check, so the APK
   # is ready when check ends. It does not need check: release-android-apk.yml waits for the

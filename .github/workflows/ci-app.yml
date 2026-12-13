@@ -227,8 +227,11 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          # v2 first; fall back to the pre-v2 prefix so PRs stay warm until
+          # main saves a complete v2 store.
           restore-keys: |
             pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-
+            pnpm-store-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install
         id: install
@@ -249,19 +252,18 @@ jobs:
             npm ci
           fi
 
-      # A store restored from the fallback key still holds packages the new
-      # lockfile dropped: remove them before the store is saved. Skipped on an
-      # exact store hit (nothing dropped) and when node_modules was restored
-      # (the store was not touched).
+      # A store restored from a fallback key still holds packages the new
+      # lockfile dropped: remove them before the store is saved. Only on a
+      # main push that will save (exact hits and pull requests skip both).
       - name: Prune the pnpm store
-        if: ${{ inputs.package_manager == 'pnpm' && steps.node-modules-cache.outputs.cache-hit != 'true' && steps.pnpm-cache.outputs.cache-hit != 'true' }}
+        if: ${{ inputs.package_manager == 'pnpm' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.node-modules-cache.outputs.cache-hit != 'true' && steps.pnpm-cache.outputs.cache-hit != 'true' }}
         run: pnpm store prune
 
       # Save only on a push to main, and only when the restore was not an exact
       # hit, so no pull request run pays for a save. Runs after Prune so the
       # saved store has no dropped packages. It needs a successful install.
       - name: Save the pnpm store
-        if: ${{ inputs.package_manager == 'pnpm' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.node-modules-cache.outputs.cache-hit != 'true' && steps.pnpm-cache.outputs.cache-hit != 'true' }}
+        if: ${{ inputs.package_manager == 'pnpm' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.node-modules-cache.outputs.cache-hit != 'true' && steps.pnpm-cache.outputs.cache-hit != 'true' && steps.install.outcome == 'success' }}
         uses: actions/cache/save@v4
         with:
           path: ${{ steps.pnpm-store.outputs.path }}

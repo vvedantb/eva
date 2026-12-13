@@ -21,5 +21,5 @@
 
 ## Follow-ups
 
-- Measure the first PR run after the next `main` save, which fills the v2 cache. The first PR before it restores nothing.
-- Backend tests were not run locally (Bun is not installed in this environment). Confirm that CI logs no orphan `sleep` processes.
+- After merge, the next `main` push saves a complete `pnpm-store-v2-` entry. Until then, restore-keys still fall back to the pre-v2 `pnpm-store-` prefix so PRs stay warm.
+- Confirm in CI that `check / Check` ends with no orphan `sleep` processes.
