@@ -55,7 +55,7 @@ on:
         type: number
         default: 1
       install_command:
-        description: "Replaces the default install (pnpm install --frozen-lockfile, or npm ci)."
+        description: "Replaces the default install (pnpm install --frozen-lockfile --prefer-offline, or npm ci)."
         type: string
         default: ""
       env:
@@ -217,15 +217,18 @@ jobs:
         if: ${{ inputs.package_manager == 'pnpm' && steps.node-modules-cache.outputs.cache-hit != 'true' }}
         id: pnpm-store
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      # Restore only. A pull request never saves the store (see Save below), so
+      # it pays no post-step. The -v2 suffix makes the next main run save a
+      # fresh, complete store.
       - name: Restore the pnpm store
         if: ${{ inputs.package_manager == 'pnpm' && steps.node-modules-cache.outputs.cache-hit != 'true' }}
         id: pnpm-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
           restore-keys: |
-            pnpm-store-${{ runner.os }}-${{ runner.arch }}-
+            pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install
         id: install
@@ -239,7 +242,7 @@ jobs:
           elif [ "$PACKAGE_MANAGER" = "pnpm" ]; then
             # Near-instant when node_modules already matches the frozen lockfile;
             # a normal install otherwise.
-            pnpm install --frozen-lockfile
+            pnpm install --frozen-lockfile --prefer-offline
           elif [ "$NODE_MODULES_HIT" = "true" ]; then
             echo "node_modules restored on an exact cache hit; skipping 'npm ci' (it deletes node_modules and would discard the cache)."
           else
@@ -253,6 +256,16 @@ jobs:
       - name: Prune the pnpm store
         if: ${{ inputs.package_manager == 'pnpm' && steps.node-modules-cache.outputs.cache-hit != 'true' && steps.pnpm-cache.outputs.cache-hit != 'true' }}
         run: pnpm store prune
+
+      # Save only on a push to main, and only when the restore was not an exact
+      # hit, so no pull request run pays for a save. Runs after Prune so the
+      # saved store has no dropped packages. It needs a successful install.
+      - name: Save the pnpm store
+        if: ${{ inputs.package_manager == 'pnpm' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.node-modules-cache.outputs.cache-hit != 'true' && steps.pnpm-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pnpm-lock.yaml') }}
 
       # Decide the test scope from the PR diff and export it to every later
       # step (via GITHUB_ENV, so the command runner's `bash -c` children inherit
