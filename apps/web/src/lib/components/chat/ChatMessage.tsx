@@ -9,7 +9,7 @@ import {
   ProviderIcon,
   Markdown,
 } from "@vvedantb/ui";
-import { memo, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { AnimatePresence, m } from "motion/react";
 import { CHAT_MARKDOWN_COMPONENTS } from "@/lib/components/chat/ChatMarkdownLink";
 import {
@@ -160,7 +160,7 @@ interface ChatMessageProps {
   feedbackComment?: string;
 }
 
-export const ChatMessage = memo(function ChatMessage({
+export function ChatMessage({
   message,
   systemLines,
   animateIn = true,
@@ -346,7 +346,7 @@ export const ChatMessage = memo(function ChatMessage({
       {checkpoint.dialogs}
     </>
   );
-});
+}
 
 function turnCopySource(content: string, streamingContent?: string): string {
   return content.trim().length > 0 ? content : (streamingContent ?? "");
