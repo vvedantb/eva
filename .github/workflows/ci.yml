@@ -163,7 +163,8 @@ jobs:
         run: ./scripts/check-apk-compat.sh
       - name: Skip APK compatibility
         if: steps.backend.outputs.changed != 'true'
-        run: echo "check-apk-compat: no backend change against $BASE_REF; skipped."
+        run: |
+          echo "check-apk-compat: no backend change against $BASE_REF; skipped."
 
   # Push releases. The release build starts at once, in parallel with check, so the APK
   # is ready when check ends. It does not need check: release-android-apk.yml waits for the
