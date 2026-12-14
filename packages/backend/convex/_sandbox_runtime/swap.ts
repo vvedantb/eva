@@ -213,7 +213,7 @@ export async function ensureSwapFile(sandbox: SandboxHandle): Promise<string> {
 /**
  * Drops the swapfile so it is not captured into the sandbox's next snapshot.
  *
- * Call immediately before `stop()` / `archive()`: the next boot recreates swap
+ * Call immediately before `stop()`: the next boot recreates swap
  * in a second or two with fallocate, which is far cheaper than carrying the
  * file through every restore. See {@link buildReleaseSwapScript}.
  */

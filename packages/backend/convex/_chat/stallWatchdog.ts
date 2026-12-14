@@ -6,7 +6,11 @@ import {
   clearStreamingActivity,
   finalizeCancelledAssistantMessage,
 } from "../streaming";
-import type { ChatAlert, ChatSurfaceAdapter } from "./surfaceAdapters";
+import type {
+  ChatAlert,
+  ChatSurfaceAdapter,
+  StoppedSandbox,
+} from "./surfaceAdapters";
 import { closeTurnForWorkflow } from "./turnStore";
 import { insertTurnFollowUp } from "../_messages/replies";
 import {
@@ -53,7 +57,7 @@ export async function finalizeStaleChatTurn<TId extends ChatId, TEntity>(
   entity: TEntity,
   workflowId: string,
   alert: ChatAlert,
-  opts: { sandboxStopped?: boolean } = {},
+  opts: { stoppedSandbox?: StoppedSandbox } = {},
 ): Promise<void> {
   const streamEntityId = adapter.streamingEntityId(id);
   const streaming = await ctx.db
@@ -103,7 +107,7 @@ export async function finalizeStaleChatTurn<TId extends ChatId, TEntity>(
     });
   }
 
-  if (opts.sandboxStopped !== true) {
+  if (!opts.stoppedSandbox) {
     await adapter.interrupt(ctx, entity);
   }
 
@@ -111,9 +115,7 @@ export async function finalizeStaleChatTurn<TId extends ChatId, TEntity>(
     error: alert.text,
   });
 
-  await adapter.release(ctx, id, {
-    sandboxStopped: opts.sandboxStopped === true,
-  });
+  await adapter.release(ctx, id, { stoppedSandbox: opts.stoppedSandbox });
 
   await scheduleTurnEndedDrain(ctx, id);
 }

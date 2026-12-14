@@ -20,11 +20,13 @@ import {
 import { defineTool, type EvaTool } from "./registry";
 import { canonicalPrUrl } from "./sessionRef";
 import type { ChatDetails } from "./chatSelfQueries";
+import {
+  isSandboxClosingStatus,
+  isSandboxTransitioningStatus,
+} from "../_sandbox/closingStatus";
 
 const DEFAULT_LOG_LINES = 200;
 const MAX_LOG_LINES = 2000;
-
-const UNSETTLED_SANDBOX_STATUSES = new Set(["starting", "stopping", "closed"]);
 
 const envVarScope = z.enum(["repo", "team"]);
 type EnvVarScope = z.infer<typeof envVarScope>;
@@ -322,7 +324,8 @@ Name no chat and it starts your own. A server that already listens is left alone
 
         if (
           target.sandboxId === undefined ||
-          UNSETTLED_SANDBOX_STATUSES.has(target.sandboxStatus)
+          isSandboxClosingStatus(target.sandboxStatus) ||
+          isSandboxTransitioningStatus(target.sandboxStatus)
         ) {
           return toolErrorResult(
             `This ${target.kind}'s sandbox is "${target.sandboxStatus}". The dev server only starts on an active sandbox: call start_sandbox, or wait until it is active.`,

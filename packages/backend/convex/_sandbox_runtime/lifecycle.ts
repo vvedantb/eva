@@ -304,38 +304,3 @@ export const deleteSandbox = internalAction({
     return null;
   },
 });
-
-/** Archives a sandbox (stops first if running, then moves to cold storage). */
-export const archiveSandbox = internalAction({
-  args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    try {
-      const sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
-      await sandbox.refresh();
-      const state = sandbox.state;
-      console.log(
-        `[sandbox] Archiving sandbox ${args.sandboxId}, current state: ${state}`,
-      );
-
-      if (state === "archived") {
-        console.log(`[sandbox] Sandbox ${args.sandboxId} already archived`);
-        return null;
-      }
-
-      if (state === "running") {
-        await releaseSwapFile(sandbox);
-        await sandbox.stop();
-        console.log(`[sandbox] Stopped sandbox ${args.sandboxId}`);
-      }
-
-      await sandbox.archive();
-      console.log(`[sandbox] Archived sandbox ${args.sandboxId}`);
-    } catch (error) {
-      console.warn(
-        `[sandbox] Failed to archive sandbox ${args.sandboxId}: ${errorMessage(error)}`,
-      );
-    }
-    return null;
-  },
-});

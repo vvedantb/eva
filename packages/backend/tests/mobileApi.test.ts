@@ -735,7 +735,7 @@ describe("mobile api", () => {
 
       await asUser.mutation(api.sessions.markDone, { id: ids.sessionId });
       const archived = await t.run((ctx) => ctx.db.get(ids.sessionId));
-      expect(archived).toMatchObject({ archive: { archivedAt: expect.any(Number) }, status: "closed" });
+      expect(archived).toMatchObject({ archive: { archivedAt: expect.any(Number) }, status: "stopping" });
       expect((await asUser.query(api.mobile.listChats, {})).map((r) => r.sessionId)).not.toContain(ids.sessionId);
       expect((await asUser.query(api.mobile.listChats, { archived: true })).map((r) => r.sessionId)).toContain(
         ids.sessionId,

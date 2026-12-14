@@ -62,6 +62,7 @@ import {
   sessionChatStreamingEntityId,
   type SessionChatContext,
 } from "../_sessionChats/helpers";
+import { isSandboxTransitioningStatus } from "../_sandbox/closingStatus";
 
 const BACKGROUND_AGENT_DRAIN_DELAY_MS = 15 * 1000;
 
@@ -71,7 +72,7 @@ function sandboxStateFromStatus(
   status: Doc<"sessions">["status"] | undefined,
 ): QueueSandboxState {
   if (status === "active") return "awake";
-  if (status === "starting" || status === "stopping") return "transitioning";
+  if (isSandboxTransitioningStatus(status)) return "transitioning";
   return "asleep";
 }
 
@@ -310,11 +311,9 @@ async function startNextQueuedChatMessage<
     return false;
   }
 
-  if (trigger === "quiet") {
-    const sandbox = config.sandboxState(entity);
-    if (sandbox === "asleep") await config.wakeSandbox(ctx, entity);
-    if (sandbox !== "awake") return false;
-  }
+  const sandbox = config.sandboxState(entity);
+  if (sandbox === "asleep") await config.wakeSandbox(ctx, entity);
+  if (sandbox !== "awake") return false;
 
   await ctx.db.delete(nextMessage._id);
 
