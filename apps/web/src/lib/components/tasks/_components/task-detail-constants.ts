@@ -7,6 +7,7 @@ export const DEPLOYMENT_STATUS_CONFIG: Record<
   string,
   { iconColor: string; label: string }
 > = {
+  timed_out: { iconColor: "text-muted-foreground", label: "Deployment check timed out" },
   deployed: { iconColor: "text-emerald-500", label: "Deployed" },
   building: { iconColor: "text-amber-500", label: "Building" },
   error: { iconColor: "text-red-500", label: "Deploy failed" },
