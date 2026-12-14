@@ -8,6 +8,8 @@ const PROJECT_TASK_TABS = [
   "task-preview",
   "task-browser",
   "task-review",
+  "task-files",
+  "task-agents",
 ] as const;
 export type ProjectTaskTab = (typeof PROJECT_TASK_TABS)[number];
 
@@ -60,18 +62,22 @@ export function projectTaskTabsSearchValue(
 }
 
 /**
- * The selected task's tabs that have content: Preview and Browser while its
- * sandbox runs; Review once it has a PR. A task is its chat, so a task with
- * neither has no tabs.
+ * The selected task's tabs that have content: Preview, Browser and Files while
+ * its sandbox runs; Review once it has a PR. Files also shows while a file
+ * link opened it (`open`), and Agents only then, as Replies shows only while a
+ * thread is open. A task is its chat, so a task with none has no tabs.
  */
-export function visibleProjectTaskTabs(task: {
-  sandboxStatus?: string;
-  prUrl?: string;
-}): ProjectTaskTab[] {
+export function visibleProjectTaskTabs(
+  task: { sandboxStatus?: string; prUrl?: string },
+  open?: string,
+): ProjectTaskTab[] {
   const running = task.sandboxStatus === "active";
-  return PROJECT_TASK_TABS.filter((tab) =>
-    tab === "task-review" ? task.prUrl !== undefined : running,
-  );
+  return PROJECT_TASK_TABS.filter((tab) => {
+    if (tab === open) return true;
+    if (tab === "task-review") return task.prUrl !== undefined;
+    if (tab === "task-agents") return false;
+    return running;
+  });
 }
 
 /**

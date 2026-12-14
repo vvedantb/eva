@@ -15,6 +15,7 @@ import {
 } from "@/lib/components/projects/useProjectTaskTabs";
 import { ChatTaskLinkProvider } from "@/lib/components/chat/ChatTaskLinkContext";
 import { entityPathSegment } from "@/lib/numId";
+import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import {
   SandboxWorkspace,
   type TerminalPanelApi,
@@ -87,7 +88,9 @@ export function ProjectDetailSandboxContent({
   const isArchived = project.archivedAt !== undefined;
   const projectPathSegment = entityPathSegment({ numId: projectNumId });
   const { rows, selectedRow, selectedLoading } = taskTabRows;
-  const onEva = selectedRow === undefined && !selectedLoading;
+  const onEva = taskTabs.selected === null;
+  const taskNotFound =
+    !onEva && selectedRow === undefined && !selectedLoading;
   const chatTaskLinks = useProjectChatTaskLinks(
     projectId,
     projectPathSegment ? `${basePath}/projects/${projectPathSegment}` : null,
@@ -137,6 +140,7 @@ export function ProjectDetailSandboxContent({
       openTaskIds={new Set(rows.map(({ row }) => row._id))}
       onOpenTask={taskTabs.openKeepingPanelTab}
       onSelectTab={taskTabs.showPanelTab}
+      onOpenTaskFile={taskTabs.openFile}
     />
   );
 
@@ -163,6 +167,17 @@ export function ProjectDetailSandboxContent({
     <div className="flex h-full min-h-0 flex-col">
       {header}
       {!onEva && selectedRow === undefined ? chatTabs : null}
+      {taskNotFound ? (
+        <EntityNotFound
+          entityLabel="task"
+          backTo={
+            projectPathSegment
+              ? `${basePath}/projects/${projectPathSegment}/sandbox/tasks`
+              : undefined
+          }
+          backLabel="Back to tasks"
+        />
+      ) : null}
       <Activity mode={onEva ? "visible" : "hidden"}>
         <div className="flex min-h-0 flex-1 flex-col">
           <ChatTaskLinkProvider value={chatTaskLinks}>
@@ -179,6 +194,8 @@ export function ProjectDetailSandboxContent({
             <ProjectTaskChat
               taskId={row._id}
               onShowReview={() => taskTabs.showTab("task-review")}
+              onShowAgents={() => taskTabs.showTab("task-agents")}
+              onOpenFile={taskTabs.openFile}
               headerLeft={chatTabs}
             />
           </div>

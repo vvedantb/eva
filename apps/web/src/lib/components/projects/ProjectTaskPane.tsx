@@ -6,6 +6,9 @@ import { useTaskChatBinding } from "@/lib/components/tasks/TaskSandboxChatPanel"
 import { useTaskDetail } from "@/lib/components/tasks/useTaskDetail";
 import { PROJECT_TASK_ROUTING } from "@/lib/components/tasks/useTaskDetailControls";
 import { SandboxPaneSlots } from "@/lib/components/sandbox/SandboxPaneSlots";
+import { SandboxRailPanes } from "@/lib/components/sandbox/SandboxRailPanes";
+import { LazyFilesPanel } from "@/lib/components/sandbox/lazySandboxPanes";
+import { useSandboxFileList } from "@/lib/components/sandbox/useSandboxFileList";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
 import { useSandboxPanes } from "@/lib/components/sandbox/useSandboxPanes";
 import { useSandboxRail } from "@/lib/components/sandbox/useSandboxRail";
@@ -15,15 +18,21 @@ import type { ProjectTaskTab } from "./projectSandboxTabs";
 import { ProjectTaskFacts } from "./ProjectTaskFacts";
 import type { ProjectTaskListRow } from "./useProjectStatus";
 
-const PANE_TAB: Record<ProjectTaskTab, "preview" | "browser" | "review"> = {
+type TaskPaneTab = "preview" | "browser" | "review" | "files" | "agents";
+
+const PANE_TAB: Record<ProjectTaskTab, TaskPaneTab> = {
   "task-preview": "preview",
   "task-browser": "browser",
   "task-review": "review",
+  "task-files": "files",
+  "task-agents": "agents",
 };
 
 /**
  * The selected task tab's panel: a header with its number, title, status and
- * PR line (`ProjectTaskFacts`), then its Preview, Browser and Review panes.
+ * PR line (`ProjectTaskFacts`), then its Preview, Browser, Review, Files and
+ * Agents panes (`SandboxPaneSlots` and `SandboxRailPanes`, as a quick task's
+ * panel).
  * Its chat is in the chat column (`ProjectTaskChat`). An archived task is
  * read-only.
  */
@@ -32,11 +41,13 @@ export function ProjectTaskPane({
   tab,
   collapsed,
   onSelectTab,
+  onOpenFile,
 }: {
   row: ProjectTaskListRow;
   tab: ProjectTaskTab;
   collapsed: boolean;
   onSelectTab: (tab: ProjectTaskTab) => void;
+  onOpenFile: (path: string) => void;
 }) {
   const { _id: taskId, prUrl } = row;
   const detail = useTaskDetail(taskId, PROJECT_TASK_ROUTING);
@@ -49,6 +60,7 @@ export function ProjectTaskPane({
     isSandboxStopping,
     handleStartSandbox,
     hasActiveRun,
+    isArchived,
     taskSession,
   } = detail;
   const { sandbox } = taskSession;
@@ -72,6 +84,7 @@ export function ProjectTaskPane({
         </div>
       ) : (
         <SandboxSurfaceProviders
+          onOpenFile={onOpenFile}
           onOpenDiffsTab={() => onSelectTab("task-review")}
         >
           <div className="min-h-0 flex-1 overflow-hidden">
@@ -98,6 +111,7 @@ export function ProjectTaskPane({
                   isBusy: hasActiveRun,
                 })}
                 onScreen={!collapsed}
+                isArchived={isArchived}
               />
             ) : null}
           </div>
@@ -119,18 +133,20 @@ function ProjectTaskSandboxPanes({
   isSandboxStarting,
   autoWakeEligible,
   onScreen,
+  isArchived,
 }: {
   taskId: Id<"agentTasks">;
   owner: SandboxOwner;
   sandbox: OwnedSandboxFields;
   repoId: Id<"githubRepos">;
   isActive: boolean;
-  paneTab: "preview" | "browser" | "review";
+  paneTab: TaskPaneTab;
   prUrl: string | undefined;
   onStartSandbox: (() => void) | undefined;
   isSandboxStarting: boolean;
   autoWakeEligible: boolean;
   onScreen: boolean;
+  isArchived: boolean;
 }) {
   const panes = useSandboxPanes({
     owner,
@@ -150,9 +166,32 @@ function ProjectTaskSandboxPanes({
     activeTab: paneTab,
     collapsed: !onScreen,
   });
+  const fileList = useSandboxFileList({
+    sandboxId: sandbox.sandboxId,
+    repoId,
+    isActive,
+  });
 
   return (
     <div className="h-full overflow-hidden">
+      <SandboxRailPanes
+        activeTab={paneTab}
+        artifactSource={{ kind: "task", taskId }}
+        files={
+          <LazyFilesPanel
+            sandboxId={sandbox.sandboxId}
+            repoId={repoId}
+            isActive={isActive}
+            fileList={fileList}
+            wake={{ onStartSandbox, isSandboxStarting }}
+          />
+        }
+        agents={{
+          entity: chatBinding.entity,
+          list: rail.roster.agents,
+          isReadOnly: isArchived,
+        }}
+      />
       <ReviewChatTargetProvider value={rail.reviewTarget}>
         <SandboxPaneSlots
           {...rail.paneSlots}

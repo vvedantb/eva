@@ -95,6 +95,7 @@ interface ProjectSandboxPanelProps {
   openTaskIds: ReadonlySet<string>;
   onOpenTask: (taskNumId: number) => void;
   onSelectTab: (tab: ProjectSandboxTab) => void;
+  onOpenTaskFile: (path: string) => void;
 }
 
 export function ProjectSandboxPanel({
@@ -124,6 +125,7 @@ export function ProjectSandboxPanel({
   openTaskIds,
   onOpenTask,
   onSelectTab,
+  onOpenTaskFile,
 }: ProjectSandboxPanelProps) {
   const [threadId, setThreadId] = useQueryState("thread", replyThreadParser);
   const [, setLinkedMessage] = useQueryState(
@@ -141,7 +143,9 @@ export function ProjectSandboxPanel({
     repoId,
   );
   const taskSelected = selectedTask !== undefined || selectedTaskLoading;
-  const taskTabs = selectedTask ? visibleProjectTaskTabs(selectedTask) : [];
+  const taskTabs = selectedTask
+    ? visibleProjectTaskTabs(selectedTask, sandboxTab)
+    : [];
   const activeTab: ProjectSandboxTab = taskSelected
     ? sandboxTab === "tasks" ||
       (isProjectTaskTab(sandboxTab) && taskTabs.includes(sandboxTab))
@@ -254,6 +258,7 @@ export function ProjectSandboxPanel({
               tab={activeTab}
               collapsed={collapsed}
               onSelectTab={onSelectTab}
+              onOpenFile={onOpenTaskFile}
             />
           ) : null}
           <KeepAlivePane

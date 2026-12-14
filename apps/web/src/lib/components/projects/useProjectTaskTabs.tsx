@@ -11,7 +11,10 @@ import {
 import type { ChatTaskLinks } from "@/lib/components/chat/ChatTaskLinkContext";
 import {
   IconBrowser,
+  IconFileText,
+  IconFileTextFilled,
   IconGitPullRequest,
+  IconRobot,
   IconWorld,
   IconWorldFilled,
 } from "@tabler/icons-react";
@@ -53,6 +56,20 @@ const TASK_TAB_DESCRIPTORS: {
     label: "Review",
     icon: { kind: "component", Icon: IconGitPullRequest },
   },
+  "task-files": {
+    value: "task-files",
+    label: "Files",
+    icon: {
+      kind: "component",
+      Icon: IconFileText,
+      ActiveIcon: IconFileTextFilled,
+    },
+  },
+  "task-agents": {
+    value: "task-agents",
+    label: "Agents",
+    icon: { kind: "component", Icon: IconRobot },
+  },
 };
 
 /** The rail descriptors of the selected task's tabs. */
@@ -75,6 +92,7 @@ export interface ProjectTaskTabs {
   selectOverview: () => void;
   close: (numId: number) => void;
   showTab: (tab: ProjectTaskTab) => void;
+  openFile: (path: string) => void;
   showPanelTab: (tab: ProjectSandboxTab) => void;
   askEva: () => void;
 }
@@ -197,7 +215,7 @@ export function useProjectTaskTabs({
     void go(rest, index > 0 ? numIds[index - 1] : null, true);
   };
 
-  const showPanelTab = (tab: ProjectSandboxTab) => {
+  const showPanelTab = (tab: ProjectSandboxTab, file?: string) => {
     if (!projectPathSegment) return;
     const projectPath = `${basePath}/projects/${projectPathSegment}`;
     const taskPath =
@@ -216,12 +234,17 @@ export function useProjectTaskTabs({
             ? `${projectPath}/sandbox/review/diffs/unified`
             : `${projectPath}/sandbox/${tab}`),
       ),
-      search: true,
+      search: file === undefined ? true : (prev) => ({ ...prev, file }),
     });
   };
 
   const showTab = (tab: ProjectTaskTab) => {
     showPanelTab(tab);
+    onShowPanel();
+  };
+
+  const openFile = (path: string) => {
+    showPanelTab("task-files", path);
     onShowPanel();
   };
 
@@ -234,6 +257,7 @@ export function useProjectTaskTabs({
     selectOverview,
     close,
     showTab,
+    openFile,
     showPanelTab,
     askEva,
   };

@@ -174,16 +174,13 @@ export function ProjectDetailClient({
     setExpandRightSignal((n) => n + 1);
   };
 
-  const { selectedRow, selectedLoading } = taskTabRows;
   const chatTabs = (
     <ProjectChatTabs
       rows={taskTabRows.rows}
       selected={
         view === "overview"
           ? "overview"
-          : selectedRow === undefined && !selectedLoading
-            ? "eva"
-            : taskTabs.selected
+          : (taskTabs.selected ?? "eva")
       }
       evaRunning={chatTurnOpen === true}
       evaUnread={chatUnread && chatTurnOpen !== true}
