@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { transitionReveal } from "./_utils/envReveal";
+import { useReducer, useState } from "react";
 import {
   Button,
   CrossfadeIcon,
@@ -104,10 +105,12 @@ export function EnvVarsTable({
   const [deleteKey, setDeleteKey] = useState<string | null>(null);
   const { request: requestConfirm } = useRequestConfirm();
 
-  const [revealedValues, setRevealedValues] = useState<Record<string, string>>(
-    {},
-  );
-  const [revealingKey, setRevealingKey] = useState<string | null>(null);
+  const [reveals, dispatchReveal] = useReducer(transitionReveal, new Map());
+  const visibleValue = (key: string) => {
+    const state = reveals.get(key);
+    return state?.phase === "visible" ? state.value : undefined;
+  };
+  const invalidate = (key: string) => dispatchReveal({ type: "hide", key });
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const [showBulkPaste, setShowBulkPaste] = useState(false);
@@ -137,6 +140,7 @@ export function EnvVarsTable({
         "Couldn't add variable",
         "env-var-add",
       );
+      invalidate(keyInput.trim());
       setAddingTo(null);
       setKeyInput("");
       setValueInput("");
@@ -169,11 +173,7 @@ export function EnvVarsTable({
       );
       setEditingKey(null);
       setEditValue("");
-      setRevealedValues((prev) => {
-        const next = { ...prev };
-        delete next[editingKey];
-        return next;
-      });
+      invalidate(editingKey);
     } catch {
     }
     setSaving(false);
@@ -188,11 +188,7 @@ export function EnvVarsTable({
         "Couldn't delete variable",
         "env-var-delete",
       );
-      setRevealedValues((prev) => {
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
+      invalidate(key);
       setDeleteKey(null);
     } catch {
     }
@@ -200,30 +196,24 @@ export function EnvVarsTable({
 
   const toggleReveal = async (key: string) => {
     if (!onReveal) return;
-    if (revealedValues[key] !== undefined) {
-      setRevealedValues((prev) => {
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
+    if (reveals.has(key)) {
+      invalidate(key);
       return;
     }
-    setRevealingKey(key);
-    const value = await onReveal(key);
-    if (value !== null) {
-      setRevealedValues((prev) => ({ ...prev, [key]: value }));
-    }
-    setRevealingKey(null);
+    const token = Symbol();
+    dispatchReveal({ type: "start", key, token });
+    const value = await catchMutationError(
+      onReveal(key), "Couldn't reveal variable", "env-reveal",
+    ).catch(() => null);
+    dispatchReveal({ type: "finish", key, token, value });
   };
 
   const copyValue = async (key: string) => {
     if (!onReveal) return;
-    let value = revealedValues[key];
-    if (value === undefined) {
-      const result = await onReveal(key);
-      if (result === null) return;
-      value = result;
-    }
+    const value = await catchMutationError(
+      onReveal(key), "Couldn't copy variable", "env-copy",
+    ).catch(() => null);
+    if (value === null) return;
     await navigator.clipboard.writeText(value);
     setCopiedKey(key);
     setTimeout(() => setCopiedKey(null), 1500);
@@ -248,7 +238,9 @@ export function EnvVarsTable({
     try {
       await withMutationToast(
         Promise.all(
-          parsed.map(({ key, value }) => onUpsert(key, value, false)),
+          parsed.map(({ key, value }) =>
+            onUpsert(key, value, false).finally(() => invalidate(key)),
+          ),
         ),
         successMessage,
         "Couldn't import variables",
@@ -301,7 +293,7 @@ export function EnvVarsTable({
           />
         ) : (
           <span className="font-mono text-xs text-muted-foreground">
-            {revealedValues[v.key] ?? v.value}
+            {visibleValue(v.key) ?? v.value}
           </span>
         )}
       </TableCell>
@@ -338,15 +330,15 @@ export function EnvVarsTable({
               variant="ghost"
               className="hit-target"
               onClick={() => toggleReveal(v.key)}
-              disabled={revealingKey === v.key}
+              disabled={reveals.get(v.key)?.phase === "loading"}
               title={
-                revealedValues[v.key] !== undefined
+                visibleValue(v.key) !== undefined
                   ? "Hide value"
                   : "Reveal value"
               }
             >
               <CrossfadeIcon
-                show={revealedValues[v.key] !== undefined}
+                show={visibleValue(v.key) !== undefined}
                 trueKey="hide"
                 falseKey="reveal"
                 className="relative flex size-3.5 items-center justify-center"
