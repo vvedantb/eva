@@ -31,13 +31,8 @@ import {
   type SiblingPr,
 } from "./prBody";
 import { buildEvaTaskUrl, buildEvaProjectUrl } from "./_env/webAppUrl";
-import {
-  MAX_POLL_ATTEMPTS,
-  POLL_INTERVAL_MS,
-  isTerminalDeploymentStatus,
-  resolveStableDeploymentUrl,
-  type DeploymentStatus,
-} from "./_deployment/deploymentHelpers";
+import { resolveStableDeploymentUrl } from "./_deployment/deploymentHelpers";
+import { deploymentAttempt, type pollObservation } from "./_deployment/poll";
 import { fetchGitHubDeploymentSnapshot } from "./_github/deploymentSnapshot";
 import { errorMessage } from "@vvedantb/server";
 
@@ -482,131 +477,46 @@ export const refreshPullRequestBody = internalAction({
   },
 });
 
-type DeploymentPollArgs = {
-  installationId: number;
-  repoOwner: string;
-  repoName: string;
-  repoId: Id<"githubRepos">;
-  branchName: string;
-  deploymentProjectName?: string;
-  attempt: number;
-};
-
-async function runDeploymentPollAttempt(
-  ctx: GenericActionCtx<DataModel>,
-  args: DeploymentPollArgs,
-  opts: {
-    logPrefix: string;
-    persistQueued: () => Promise<void>;
-    persistStatus: (
-      status: DeploymentStatus,
-      deploymentUrl: string | undefined,
-    ) => Promise<void>;
-    reschedule: () => Promise<void>;
-  },
-): Promise<void> {
-  const maybeReschedule = async (): Promise<void> => {
-    if (args.attempt < MAX_POLL_ATTEMPTS) await opts.reschedule();
-  };
-
-  try {
-    const octokit = await getInstallationOctokit(args.installationId);
-    const snapshot = await fetchGitHubDeploymentSnapshot({
-      repos: octokit.rest.repos,
-      owner: args.repoOwner,
-      repo: args.repoName,
-      branch: args.branchName,
-      deploymentProjectName: args.deploymentProjectName,
-    });
-
-    if (snapshot.kind === "missing_branch") {
-      console.log(
-        `${opts.logPrefix} Branch not found for ${args.repoOwner}/${args.repoName} branch=${args.branchName} attempt=${args.attempt} — not yet published or already deleted`,
-      );
-      await maybeReschedule();
-      return;
-    }
-    if (snapshot.kind === "no_deployments") {
-      console.log(
-        `${opts.logPrefix} No deployment found for ${args.repoOwner}/${args.repoName} branch=${args.branchName} sha=${snapshot.commitSha} attempt=${args.attempt} project=${args.deploymentProjectName ?? "none"}`,
-      );
-      await maybeReschedule();
-      return;
-    }
-    if (snapshot.kind === "no_project_match") {
-      console.log(
-        `${opts.logPrefix} ${snapshot.environments.length} deployment(s) found but none match project=${args.deploymentProjectName}, envs=[${snapshot.environments.join(", ")}], attempt=${args.attempt}`,
-      );
-      await maybeReschedule();
-      return;
-    }
-    if (snapshot.kind === "no_status") {
-      console.log(
-        `${opts.logPrefix} Deployment ${snapshot.deploymentId} found but no statuses yet, attempt=${args.attempt} project=${args.deploymentProjectName ?? "none"}`,
-      );
-      await opts.persistQueued();
-      await maybeReschedule();
-      return;
-    }
-
-    const { url: deploymentUrl, shouldKeepPolling } =
-      await resolveStableDeploymentUrl(
-        ctx,
-        args.repoId,
-        snapshot.perCommitUrl,
-        args.attempt,
-      );
-    console.log(
-      `${opts.logPrefix} ${args.repoOwner}/${args.repoName} branch=${args.branchName}: deployment=${snapshot.deploymentId} env=${snapshot.environment} state=${snapshot.githubState} mapped=${snapshot.mappedStatus} url=${deploymentUrl ?? "none"} project=${args.deploymentProjectName ?? "none"} keepPolling=${shouldKeepPolling}`,
-    );
-    await opts.persistStatus(snapshot.mappedStatus, deploymentUrl);
-    const shouldReschedule =
-      !isTerminalDeploymentStatus(snapshot.mappedStatus) || shouldKeepPolling;
-    if (shouldReschedule) await maybeReschedule();
-  } catch (error) {
-    console.error(
-      `${opts.logPrefix} Error for ${args.repoOwner}/${args.repoName} branch=${args.branchName} attempt=${args.attempt}: ${errorMessage(error)}`,
-    );
-    await maybeReschedule();
-  }
-}
-
-/** Polls GitHub deployment status for a session branch, scheduling retries until terminal or max attempts. */
+/** A network failure is a missing observation and still consumes one attempt. */
 export const pollSessionDeploymentStatus = internalAction({
-  args: {
-    sessionId: v.id("sessions"),
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    repoId: v.id("githubRepos"),
-    branchName: v.string(),
-    deploymentProjectName: v.optional(v.string()),
-    attempt: v.number(),
-  },
+  args: deploymentAttempt,
   returns: v.null(),
   handler: async (ctx, args) => {
-    await runDeploymentPollAttempt(ctx, args, {
-      logPrefix: "[session-deployment-poll]",
-      persistQueued: async () => {
-        await ctx.runMutation(internal.sessions.updateDeploymentStatus, {
-          sessionId: args.sessionId,
-          deploymentStatus: "queued",
-        });
-      },
-      persistStatus: async (deploymentStatus, deploymentUrl) => {
-        await ctx.runMutation(internal.sessions.updateDeploymentStatus, {
-          sessionId: args.sessionId,
-          deploymentStatus,
-          deploymentUrl,
-        });
-      },
-      reschedule: async () => {
-        await ctx.scheduler.runAfter(
-          POLL_INTERVAL_MS,
-          internal.taskWorkflowActions.pollSessionDeploymentStatus,
-          { ...args, attempt: args.attempt + 1 },
+    let observation: typeof pollObservation.type = { kind: "waiting" };
+    try {
+      const octokit = await getInstallationOctokit(args.installationId);
+      const snapshot = await fetchGitHubDeploymentSnapshot({
+        repos: octokit.rest.repos,
+        owner: args.repoOwner,
+        repo: args.repoName,
+        branch: args.branchName,
+        deploymentProjectName: args.deploymentProjectName,
+      });
+      if (snapshot.kind === "status") {
+        const { url, shouldKeepPolling } = await resolveStableDeploymentUrl(
+          ctx,
+          args.repoId,
+          snapshot.perCommitUrl,
+          args.attempt,
         );
-      },
+        observation = {
+          kind: "status",
+          status: snapshot.mappedStatus,
+          url,
+          awaitingAlias: shouldKeepPolling,
+        };
+      }
+      console.log(
+        `[session-deployment-poll] session=${args.sessionId} branch=${args.branchName} attempt=${args.attempt} result=${snapshot.kind === "status" ? snapshot.mappedStatus : snapshot.kind}`,
+      );
+    } catch (error) {
+      console.error(
+        `[session-deployment-poll] session=${args.sessionId} attempt=${args.attempt}: ${errorMessage(error)}`,
+      );
+    }
+    await ctx.runMutation(internal.sessions.updateDeploymentStatus, {
+      ...args,
+      observation,
     });
     return null;
   },

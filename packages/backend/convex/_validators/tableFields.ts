@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { deploymentPoll } from "../_deployment/poll";
 import {
   aiModelValidator,
   aiProviderValidator,
@@ -660,6 +661,7 @@ export const sessionFields = {
   devPort: v.optional(v.number()),
   devCommand: v.optional(v.string()),
   terminalPanes: v.optional(v.array(terminalPaneValidator)),
+  deploymentPoll: v.optional(deploymentPoll),
   deploymentStatus: v.optional(deploymentStatusValidator),
   deploymentUrl: v.optional(v.string()),
   ...chatDaemonEntityFields,

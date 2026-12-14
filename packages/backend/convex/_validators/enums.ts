@@ -233,6 +233,7 @@ export const errorTypeValidator = v.union(
 );
 
 export const deploymentStatusValidator = v.union(
+  v.literal("timed_out"),
   v.literal("queued"),
   v.literal("building"),
   v.literal("deployed"),
