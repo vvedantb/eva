@@ -182,7 +182,11 @@ export function ProjectDetailClient({
     />
   );
 
-  if (project === undefined) {
+  if (
+    project === undefined ||
+    sandbox.sandbox.sessionPending ||
+    (sandbox.projectSession.owned && sandbox.projectSession.session === undefined)
+  ) {
     return <CenteredSpinner label="Loading project" />;
   }
 
