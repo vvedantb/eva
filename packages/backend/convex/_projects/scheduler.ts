@@ -3,10 +3,11 @@ import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits
 import {
   MAX_COORDINATOR_RETRIES,
   projectTaskStage,
+  taskWithCoordinator,
   tasksToStart,
   type ProjectTaskFacts,
 } from "@eva/shared/projectStatus";
-import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
+import { transitionTaskStatus } from "../_agentTasks/status";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { filterUnarchived, isEntityArchived } from "../numId";
@@ -20,10 +21,7 @@ import {
   taskScheduledAt,
 } from "../_agentTasks/runState";
 import { findOwnedSession, type OwnedSessionOwner } from "../_sessions/owner";
-import {
-  ownedSessionBusy,
-  syncOwnedSessionWithTaskStatus,
-} from "../_sessions/ownedSession";
+import { ownedSessionBusy } from "../_sessions/ownedSession";
 import { batchWakeKey, requestCoordinatorWake } from "./coordinatorWake";
 import { evaChatSettings } from "./projectAccount";
 import { findWorkChat } from "../_sessions/ownerState";
@@ -130,8 +128,7 @@ export async function projectTaskFacts(
     status: task.status,
     prState: task.prState,
     approved: task.approvedAt !== undefined,
-    withCoordinator:
-      task.status === "todo" && task.handedToCoordinatorAt !== undefined,
+    withCoordinator: taskWithCoordinator(task),
     halted,
     usageLimited,
     runPending,
@@ -379,14 +376,14 @@ export async function mergeHandedTask(
       "The target task is finished. Pick an open task, or start this one with start_task.",
     );
   }
-  await ctx.db.patch(task._id, {
-    status: "cancelled",
-    mergedIntoTaskId: into._id,
-    handedToCoordinatorAt: undefined,
-    updatedAt: Date.now(),
-  });
-  await syncOwnedSessionWithTaskStatus(ctx, task, task.status, "cancelled");
-  await reconcileTaskCloseTimes(ctx, task._id);
+  await ctx.db.patch(task._id, { mergedIntoTaskId: into._id });
+  const merged = await transitionTaskStatus(
+    ctx,
+    task._id,
+    { type: "withdraw" },
+    undefined,
+  );
+  if (!merged.ok) throw new Error(merged.reason);
   return into;
 }
 

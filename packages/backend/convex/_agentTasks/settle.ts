@@ -8,14 +8,12 @@ import {
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
 import { findOwnedSession, sessionOwnerTaskId } from "../_sessions/owner";
-import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
 import { listOwnerPullRequests, taskPrSummary } from "../_pullRequests/store";
 import { taskBranchName } from "../_git/branchNames";
 import { notifySubscribers } from "../taskSubscribers";
 import { logTaskActivity } from "../taskActivity";
 import { onProjectTasksChanged } from "../functions";
-import { reconcileTaskCloseTimes } from "./closeTimes";
-import { cancelTaskRunSchedule } from "./runState";
+import { transitionTaskStatus } from "./status";
 
 /**
  * Whether a PR of the task merged from `branch`. A merged branch is spent:
@@ -69,9 +67,13 @@ export async function settleTaskPrs(
   if (!merged && task.projectId !== undefined) return false;
   if (await taskRunPending(ctx.db, taskId)) return false;
 
-  const newStatus = merged ? "done" : "cancelled";
-  await ctx.db.patch(task._id, { status: newStatus, updatedAt: Date.now() });
-  await cancelTaskRunSchedule(ctx, task._id);
+  const settled = await transitionTaskStatus(
+    ctx,
+    task._id,
+    { type: "prSettled", merged },
+    undefined,
+  );
+  if (!settled.ok) return false;
   await notifySubscribers(ctx, {
     taskId: task._id,
     type: merged ? "task_complete" : "system",
@@ -91,8 +93,6 @@ export async function settleTaskPrs(
     undefined,
     merged ? "merged" : "closed",
   );
-  await syncOwnedSessionWithTaskStatus(ctx, task, task.status, newStatus);
-  await reconcileTaskCloseTimes(ctx, task._id);
   if (task.projectId !== undefined) {
     await onProjectTasksChanged(ctx, task.projectId);
   }

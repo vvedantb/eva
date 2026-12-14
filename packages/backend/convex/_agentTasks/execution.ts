@@ -1,5 +1,5 @@
 import { v, type Infer } from "convex/values";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { startTaskRunTurn } from "./taskRunTurn";
 import { hasActiveTaskRun } from "./taskRunStatus";
@@ -68,6 +68,24 @@ export const startExecution = authMutation({
   },
 });
 
+/** A run can be scheduled (or moved) only on a To Do task with no run. */
+async function assertSchedulable(
+  ctx: MutationCtx,
+  task: Doc<"agentTasks">,
+  scheduledAt: number,
+): Promise<void> {
+  await assertTaskNotArchived(ctx.db, task);
+  if (task.status !== "todo") {
+    throw new Error("Only todo tasks can be scheduled");
+  }
+  if (await hasActiveTaskRun(ctx.db, task)) {
+    throw new Error("Task already has an active execution");
+  }
+  if (scheduledAt <= Date.now()) {
+    throw new Error("Scheduled time must be in the future");
+  }
+}
+
 /** Schedules a task for future execution at a specified time. */
 export const scheduleExecution = authMutation({
   args: {
@@ -79,17 +97,7 @@ export const scheduleExecution = authMutation({
     const task = await ctx.db.get(args.id);
     if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
       throw new Error("Task not found");
-    await assertTaskNotArchived(ctx.db, task);
-    if (task.status !== "todo") {
-      throw new Error("Only todo tasks can be scheduled");
-    }
-    if (await hasActiveTaskRun(ctx.db, task)) {
-      throw new Error("Task already has an active execution");
-    }
-    if (args.scheduledAt <= Date.now()) {
-      throw new Error("Scheduled time must be in the future");
-    }
-
+    await assertSchedulable(ctx, task, args.scheduledAt);
     const result = await scheduleTaskRun(
       ctx,
       args.id,
@@ -136,16 +144,12 @@ export const updateScheduledExecution = authMutation({
     const task = await ctx.db.get(args.id);
     if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
       throw new Error("Task not found");
-    await assertTaskNotArchived(ctx.db, task);
     if (task.projectId !== undefined && taskScheduledAt(task) === undefined) {
       throw new Error(
         "Only a scheduled project task can be moved. Ask the coordinator to create a task with a start time.",
       );
     }
-    if (args.scheduledAt <= Date.now()) {
-      throw new Error("Scheduled time must be in the future");
-    }
-
+    await assertSchedulable(ctx, task, args.scheduledAt);
     const result = await scheduleTaskRun(
       ctx,
       args.id,

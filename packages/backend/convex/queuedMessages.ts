@@ -1,5 +1,6 @@
 import { v, type Infer } from "convex/values";
 import { reclaimQueuedAttachments } from "./_queues/attachments";
+import { releaseDroppedQueuedRun } from "./_agentTasks/taskRunTurn";
 import { authMutation, authQuery, hasRepoAccess } from "./functions";
 import { aiModelValidator, queuedMessageFields } from "./validators";
 import { drainChatQueueQuietly } from "./_queues/helpers";
@@ -148,6 +149,7 @@ export const remove = authMutation({
     await ctx.db.delete(args.id);
     await reclaimQueuedAttachments(ctx, queuedMessage);
     await ctx.db.patch(queuedMessage.parentId, { updatedAt: Date.now() });
+    await releaseDroppedQueuedRun(ctx, queuedMessage);
     return null;
   },
 });

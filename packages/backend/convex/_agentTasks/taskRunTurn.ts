@@ -3,11 +3,9 @@ import type { MutationCtx } from "../_generated/server";
 import type { runModeValidator } from "../validators";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import {
-  ensureWorkSession,
-  syncOwnedSessionWithTaskStatus,
-} from "../_sessions/ownedSession";
-import { reconcileTaskCloseTimes } from "./closeTimes";
+import { ensureWorkSession } from "../_sessions/ownedSession";
+import { sessionOwnerTaskId } from "../_sessions/owner";
+import { transitionTaskStatus } from "./status";
 import { findWorkChat } from "../_sessions/ownerState";
 import { closeTaskReports, findOpenAsk } from "../_projects/reports";
 import { queueTaskRunMessage } from "../_sessions/execution";
@@ -127,12 +125,16 @@ export async function startTaskRunTurn(
   const now = Date.now();
   await setTaskLastRunStartedAt(ctx, task._id, repoId, now);
   await ctx.db.patch(task._id, {
-    status: "in_progress",
     pendingChangeRequestCommentId: undefined,
     updatedAt: now,
   });
-  await syncOwnedSessionWithTaskStatus(ctx, task, task.status, "in_progress");
-  await reconcileTaskCloseTimes(ctx, task._id);
+  const started = await transitionTaskStatus(
+    ctx,
+    task._id,
+    { type: "runStart" },
+    p.userId,
+  );
+  if (!started.ok) throw new Error(started.reason);
   await queueTaskRunMessage(ctx, {
     context: { session: context.session, chat },
     userId: p.userId ?? task.createdBy,
@@ -191,12 +193,48 @@ export async function stopTaskRun(
   if (queued.length === 0 && ask === null) return;
   for (const row of queued) await ctx.db.delete(row._id);
   if (ask) await closeTaskReports(ctx, task._id);
-  if (task.status === "in_progress") {
-    await ctx.db.patch(task._id, { status: "todo", updatedAt: Date.now() });
-  }
-  if (task.projectId !== undefined) {
-    await ctx.scheduler.runAfter(0, internal.buildWorkflow.scheduleReadyTasks, {
-      projectId: task.projectId,
-    });
-  }
+  await transitionTaskStatus(ctx, task._id, { type: "runDropped" }, undefined);
+  await rescheduleProject(ctx, task);
+}
+
+async function rescheduleProject(
+  ctx: MutationCtx,
+  task: Doc<"agentTasks">,
+): Promise<void> {
+  if (task.projectId === undefined) return;
+  await ctx.scheduler.runAfter(0, internal.buildWorkflow.scheduleReadyTasks, {
+    projectId: task.projectId,
+  });
+}
+
+/**
+ * A task's queued Run went away before its turn opened (removed from the
+ * queue, or it could not start), or its next run failed to start: an In
+ * Progress task with no run left and no open question is To Do again, and
+ * its project's scheduler looks again. A no-op while a run or a question
+ * still holds it.
+ */
+export async function releaseDroppedTaskRun(
+  ctx: MutationCtx,
+  taskId: Id<"agentTasks">,
+): Promise<void> {
+  const task = await ctx.db.get(taskId);
+  if (task?.status !== "in_progress") return;
+  if (await hasActiveTaskRun(ctx.db, task)) return;
+  if ((await findOpenAsk(ctx.db, task._id)) !== null) return;
+  await transitionTaskStatus(ctx, task._id, { type: "runDropped" }, undefined);
+  await rescheduleProject(ctx, task);
+}
+
+/** `releaseDroppedTaskRun` for a deleted queue row, when it was a task's Run. */
+export async function releaseDroppedQueuedRun(
+  ctx: MutationCtx,
+  row: Pick<Doc<"queuedMessages">, "parentId" | "taskRun">,
+): Promise<void> {
+  if (row.taskRun === undefined) return;
+  const chatId = ctx.db.normalizeId("sessionChats", row.parentId);
+  const chat = chatId ? await ctx.db.get(chatId) : null;
+  const session = chat ? await ctx.db.get(chat.sessionId) : null;
+  const taskId = session ? sessionOwnerTaskId(session) : undefined;
+  if (taskId !== undefined) await releaseDroppedTaskRun(ctx, taskId);
 }

@@ -19,6 +19,7 @@ import {
 import type { AIProvider } from "../validators";
 import { queuedMessageFields } from "../_validators/tableFields";
 import { reclaimQueuedAttachments } from "./attachments";
+import { releaseDroppedQueuedRun } from "../_agentTasks/taskRunTurn";
 import {
   backgroundAgentsExpireAt,
   runningBackgroundAgents,
@@ -292,6 +293,7 @@ async function startNextQueuedChatMessage<
   } catch (error) {
     await ctx.db.delete(nextMessage._id);
     await reclaimQueuedAttachments(ctx, nextMessage);
+    await releaseDroppedQueuedRun(ctx, nextMessage);
     const reason =
       error instanceof Error ? error.message : config.defaultStartErrorMessage;
     await config.recordError(ctx, id, `Error: ${reason}`, nextMessage.replyTo);
