@@ -90,6 +90,7 @@ import {
   type Doc,
   type Id,
 } from "@eva/backend";
+import { hasMultiplePeople } from "@eva/shared";
 import type { ChatDraftSeed } from "@/lib/components/chat/useChatDraftSeed";
 import {
   buildMessageHistory,
@@ -550,6 +551,7 @@ function ChatBodyInner({
     assistantBubbles,
     breaksBefore: dividerIds,
   });
+  const multiplePeople = hasMultiplePeople(displayMessages);
   const updateFolds = findUpdateFolds(displayMessages);
   const { recap, dismiss: dismissRecap, rate: rateRecap } = useChatRecap({
     parentId: chatParentId,
@@ -903,7 +905,7 @@ function ChatBodyInner({
           animateIn={!isBacklog && rowsAnimateIn}
           repo={repo}
           joinsNext={joinsNext}
-          joinsPrevious={joinsPrevious}
+          showEvaSender={!joinsPrevious && multiplePeople}
           showScopeCheck={showScopeCheck}
           isOtherUser={isOtherUser}
           senderFirstName={senderFirstName}

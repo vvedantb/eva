@@ -127,7 +127,7 @@ interface ChatMessageProps {
   senderFirstName?: string;
   bubbleChat?: BubbleChat;
   joinsNext?: boolean;
-  joinsPrevious?: boolean;
+  showEvaSender?: boolean;
   isHandoffBoundary?: boolean;
   turnModel?: string;
   turnReasoningLevel?: string;
@@ -169,7 +169,7 @@ export function ChatMessage({
   senderFirstName,
   bubbleChat,
   joinsNext = false,
-  joinsPrevious = false,
+  showEvaSender = false,
   isHandoffBoundary = false,
   turnModel,
   turnReasoningLevel,
@@ -306,7 +306,7 @@ export function ChatMessage({
                   turnState={turnState}
                   showScopeCheck={showScopeCheck}
                   bubble={bubbleChat}
-                  joinsPrevious={joinsPrevious}
+                  showEvaSender={showEvaSender}
                   turnModel={turnModel}
                   streamingActivity={streamingActivity}
                   streamingContent={streamingContent}
@@ -524,7 +524,7 @@ interface AssistantTurnProps {
   turnState: ReturnType<typeof getAssistantTurnState>;
   showScopeCheck: boolean;
   bubble: BubbleChat | undefined;
-  joinsPrevious: boolean;
+  showEvaSender: boolean;
   turnModel?: string;
   streamingActivity?: string;
   streamingContent?: string;
@@ -544,7 +544,7 @@ function AssistantTurn({
   turnState,
   showScopeCheck,
   bubble,
-  joinsPrevious,
+  showEvaSender,
   turnModel,
   streamingActivity,
   streamingContent,
@@ -573,7 +573,7 @@ function AssistantTurn({
     <>
       <AssistantTurnContent
         bubble={bubble}
-        joinsPrevious={joinsPrevious}
+        showEvaSender={showEvaSender}
         message={message}
         turnState={turnState}
         streamingActivity={streamingActivity}
@@ -621,7 +621,7 @@ function AssistantTurnContent({
   turnErrorTitle,
   panelTabs,
   bubble,
-  joinsPrevious,
+  showEvaSender,
 }: Omit<
   AssistantTurnProps,
   "showScopeCheck" | "turnModel" | "artifacts"
@@ -720,7 +720,7 @@ function AssistantTurnContent({
 
   return bubble ? (
     <div className="w-full min-w-0">
-      {bubble === "coordinator" && !joinsPrevious ? (
+      {bubble === "coordinator" && showEvaSender ? (
         <EvaSenderRow />
       ) : null}
       <div

@@ -27,6 +27,7 @@ import {
   turnErrorTitle,
   visibleChatMessages,
   findBubbleGroups,
+  hasMultiplePeople,
   findUpdateFolds,
   foldDividerRow,
   isSystemSentMessage,
@@ -251,6 +252,7 @@ export default function ChatScreen() {
     assistantBubbles: chat.project !== undefined,
     breaksBefore: dividerIds,
   });
+  const multiplePeople = hasMultiplePeople(visible);
   const updateFolds = findUpdateFolds(visible);
   const newestFirst = [...visible].reverse();
   const listRows = newestFirst.filter((message) => !updateFolds.hidden.has(message._id));
@@ -529,6 +531,7 @@ export default function ChatScreen() {
                 fromTeammate={fromTeammate}
                 evaBubble={chat.project !== undefined}
                 joinsPrevious={bubbleGroups.joinsPrevious.has(message._id)}
+                multiplePeople={multiplePeople}
                 joinsNext={bubbleGroups.joinsNext.has(message._id)}
                 senderName={
                   fromTeammate && message.userId && !bubbleGroups.joinsPrevious.has(message._id)
@@ -890,6 +893,7 @@ function ChatMessageRow({
   fromTeammate,
   evaBubble,
   joinsPrevious,
+  multiplePeople,
   joinsNext,
   senderName,
   teammate,
@@ -912,6 +916,7 @@ function ChatMessageRow({
   fromTeammate: boolean;
   evaBubble: boolean;
   joinsPrevious: boolean;
+  multiplePeople: boolean;
   joinsNext: boolean;
   senderName: string | undefined;
   teammate: ComponentProps<typeof TeammateBubble>["sender"];
@@ -1005,7 +1010,7 @@ function ChatMessageRow({
         menu={() => menuFor(message._id)}
       >
         {senderName ? <TeammateName name={senderName} /> : null}
-        {evaReply && !joinsPrevious ? <EvaSenderRow /> : null}
+        {evaReply && !joinsPrevious && multiplePeople ? <EvaSenderRow /> : null}
         {fromTeammate ? (
           <TeammateBubble sender={teammate} joinsNext={joinsNext}>
             {userBody}

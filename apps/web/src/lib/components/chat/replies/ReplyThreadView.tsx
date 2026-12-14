@@ -21,6 +21,7 @@ import {
   isOtherUserChatMessage,
   threadAnswerContent,
   threadPendingQuestion,
+  hasMultiplePeople,
 } from "@eva/shared";
 import {
   parsePendingQuestion,
@@ -179,6 +180,10 @@ export function ReplyThreadView({
                         currentUserId ?? undefined,
                       )}
                       bubbleChat="coordinator"
+                      showEvaSender={hasMultiplePeople([
+                        thread.root,
+                        ...thread.replies,
+                      ])}
                       streamingActivity={
                         message._id === streamingTargetId
                           ? streaming?.currentActivity
