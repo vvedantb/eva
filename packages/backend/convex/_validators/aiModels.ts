@@ -46,6 +46,7 @@ export const aiModelValidator = v.union(
   v.literal("claude:claude-fable-5-2"),
   v.literal("claude:claude-fable-5-1"),
   v.literal("claude:claude-fable-5"),
+  v.literal("codex:gpt-6.3-astra"),
   v.literal("codex:gpt-6-astra"),
   v.literal("codex:gpt-5.6-sol"),
   v.literal("codex:gpt-5.6-terra"),
@@ -204,6 +205,7 @@ export type AIModel =
   | "claude:claude-opus-4-5-20251101"
   | "claude:claude-opus-4-6"
   | "claude:claude-fable-5-2"
+  | "codex:gpt-6.3-astra"
   | "codex:gpt-6-astra"
   | "codex:gpt-5.6-sol"
   | "codex:gpt-5.6-terra"
@@ -328,6 +330,14 @@ export const AI_MODEL_OPTIONS: ReadonlyArray<AIModelOption> = [
     reasoning: CLAUDE_REASONING_OPUS_46,
     contextWindow1m: true,
     contextWindow: 200000,
+  },
+  {
+    id: "codex:gpt-6.3-astra",
+    provider: "codex",
+    label: "GPT-6.3 Astra",
+    requiresAuth: true,
+    reasoning: CODEX_REASONING_ASTRA,
+    fastMode: true,
   },
   {
     id: "codex:gpt-6-astra",
@@ -530,6 +540,7 @@ export const AI_MODEL_ALIASES: ReadonlyArray<
       "claude:claude-fable-5-2",
     ],
   ],
+  ["codex:gpt-6.3-astra", ["codex:gpt-6.3-astra"]],
   ["codex:gpt-6-astra", ["codex:gpt-6-astra"]],
   [
     "codex:gpt-5.6-sol",
@@ -918,6 +929,7 @@ const SIMPLE_VIEW_MODEL_IDS: ReadonlySet<AIModel> = new Set<AIModel>([
   "claude:claude-fable-5-2",
   "claude:opus",
   "claude:sonnet",
+  "codex:gpt-6.3-astra",
   "codex:gpt-6-astra",
   "codex:gpt-5.6-sol",
   "codex:gpt-5.6-terra",
