@@ -108,6 +108,28 @@ export async function clearDeletedSessionSandbox(
   });
 }
 
+/**
+ * The sessions that list in a Sessions sidebar: standalone ones and quick
+ * tasks' sessions (a task with no project). A project's coordinator session
+ * and its tasks' sessions, including one moved in by "Add to project", list
+ * under the project instead.
+ */
+export async function filterListedSessions(
+  db: DatabaseReader,
+  sessions: Doc<"sessions">[],
+): Promise<Doc<"sessions">[]> {
+  const tasks = await Promise.all(
+    sessions.map((session) =>
+      session.owner.kind === "task" ? db.get(session.owner.taskId) : null,
+    ),
+  );
+  return sessions.filter((session, index) => {
+    if (session.owner.kind === "standalone") return true;
+    const task = tasks[index];
+    return task !== null && task.projectId === undefined;
+  });
+}
+
 function listByOwnerKind(
   db: DatabaseReader,
   repoId: Id<"githubRepos">,
@@ -154,16 +176,7 @@ export async function listRepoSessionsByArchive(
     listByOwnerKind(db, repoId, "standalone", archived, newest),
     listByOwnerKind(db, repoId, "task", archived, undefined),
   ]);
-  const tasks = await Promise.all(
-    taskOwned.map((session) =>
-      session.owner.kind === "task" ? db.get(session.owner.taskId) : null,
-    ),
-  );
-  const quickTaskSessions = taskOwned.filter((_, index) => {
-    const task = tasks[index];
-    return task !== null && task.projectId === undefined;
-  });
-  const listed = [...standalone, ...quickTaskSessions];
+  const listed = [...standalone, ...(await filterListedSessions(db, taskOwned))];
   if (newest === undefined) return listed;
   return listed.sort(newestFirst(archived)).slice(0, newest);
 }
