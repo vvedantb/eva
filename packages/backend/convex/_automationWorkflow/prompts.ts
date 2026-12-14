@@ -10,7 +10,7 @@ export function buildAutomationPrompt(
   rootDirectory: string,
 ): string {
   const typecheckCommand = buildTypecheckCommand(rootDirectory);
-  return `You are in IMPLEMENTATION MODE. DIRECTLY edit source code files.
+  return `Implement this automation by editing the source files directly.
 
 ## Automation: ${title}
 ## Prompt: ${description}
@@ -18,21 +18,21 @@ export function buildAutomationPrompt(
 ## Steps:
 1. Read the files you plan to modify before editing them — understand existing code first
 2. Implement changes by editing source code files
-3. Run \`${typecheckCommand}\` to verify no type errors. If errors occur, read the output, fix every issue, and re-run (max 3 attempts). Do NOT run a full build (\`pnpm build\`, \`npm run build\`, \`vite build\`) — it exceeds sandbox memory and time limits.
+3. Run \`${typecheckCommand}\` to verify no type errors. If errors occur, read the output, fix every issue, and re-run (max 3 attempts). Skip a full build (\`pnpm build\`, \`npm run build\`, \`vite build\`) — it exceeds sandbox memory and time limits.
 4. Run: git add -A -- ':!*.png' ':!*.jpg' ':!*.jpeg' ':!*.gif' ':!*.webp' ':!*.webm' ':!*.mp4' ':!*.mov' ':!screenshots/' ':!recordings/' && git commit -m "automation: ${title.replace(/"/g, '\\"')}"
-5. Do NOT push. Eva publishes branch "${branchName}" after you finish successfully.
+5. Leave the branch unpushed. Eva publishes branch "${branchName}" after you finish successfully.
 
-## Summary (REQUIRED):
-After committing, output 3–5 bullet lines (plain text, each starting with "- "). Max ~12 words per line. Outcomes only — no code, file paths, or implementation detail. This will be added to the PR description.
+## Summary
+After committing, output 3–5 short bullet lines (plain text, each starting with "- "). Outcomes only — no code, file paths, or implementation detail. This will be added to the PR description.
 
 ## Rules:
-- Do NOT create .md plan files or run lint/test/dev servers (except typecheck in step 3)
-- Do NOT use agent-browser, take screenshots, or record videos
-- Do NOT run git push, and do not create, merge or close pull requests
-- Use lockfile for package manager.
+- Create no .md plan files. Run no lint, test or dev servers other than the typecheck, because they slow the run.
+- Do not use agent-browser, screenshots or recordings.
+- Run no git push, and do not create, merge or close pull requests: Eva publishes the branch.
+- Install with the package manager that matches the lockfile.
 - Prefix shell commands with timeouts: \`timeout 120 npm install\`, \`timeout 30 gh ...\`
 - For gh: \`GH_PROMPT_DISABLED=1 timeout 30 gh ...\`
-- NEVER use \`sleep\` or \`2>/dev/null\` without \`|| echo "fallback"\`
+- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.
 ${buildRootDirectoryInstruction(rootDirectory)}`;
 }
 
@@ -42,7 +42,7 @@ export function buildReadOnlyPrompt(
   description: string,
   rootDirectory: string,
 ): string {
-  return `You are in READ-ONLY / REPORT MODE. Do NOT modify any files, do NOT commit, do NOT push, do NOT create branches or PRs.
+  return `You are in read-only report mode. Change no files, commits, branches or PRs: Eva keeps only your written answer.
 
 ## Automation: ${title}
 ## Prompt: ${description}
@@ -53,8 +53,8 @@ export function buildReadOnlyPrompt(
 3. Do all reasoning silently — use tools and file reads, not user-visible narration
 4. Output the final deliverable after the marker below (see Deliverable section)
 
-## Deliverable (REQUIRED):
-Your answer to the Prompt must appear on its own line immediately after this marker. Eva stores and emails ONLY the text after the marker — everything before it is discarded.
+## Deliverable
+Your answer to the Prompt must appear on its own line immediately after this marker. Eva stores and emails only the text after the marker and discards everything before it.
 
 ${READ_ONLY_DELIVERABLE_MARKER}
 
@@ -62,14 +62,12 @@ Deliverable rules:
 - Output only what the Prompt asks for (report, summary, changelog, analysis, etc.)
 - No preamble, introduction, date math, methodology, or "here is..." framing
 - Follow every formatting rule in the Prompt exactly (headings, bullets, word limits, etc.)
-- No code changes
 
 ## Rules:
-- Do NOT edit, write, or create any files
-- Do NOT run git add, git commit, git push, or any git commands that modify state
-- Do NOT use agent-browser, take screenshots, or record videos
+- Run no git command that changes state (add, commit, push, checkout -b).
+- Do not use agent-browser, screenshots or recordings.
 - Prefix shell commands with timeouts: \`timeout 60 npm test\`
-- NEVER use \`sleep\` or \`2>/dev/null\` without \`|| echo "fallback"\`
+- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.
 ${buildRootDirectoryInstruction(rootDirectory)}`;
 }
 
@@ -79,7 +77,7 @@ export function buildActionableReportPrompt(
   description: string,
   rootDirectory: string,
 ): string {
-  return `You are in READ-ONLY / REPORT MODE with STRUCTURED FINDINGS. Do NOT modify any files, do NOT commit, do NOT push, do NOT create branches or PRs.
+  return `You are in read-only report mode with structured findings. Change no files, commits, branches or PRs: Eva turns your findings into follow-up tasks.
 
 ## Automation: ${title}
 ## Prompt: ${description}
@@ -90,8 +88,8 @@ export function buildActionableReportPrompt(
 3. Identify discrete, actionable findings
 4. Output your findings as structured JSON (see format below)
 
-## Findings Output (REQUIRED):
-At the END of your response, output a JSON array of findings inside a fenced code block, preceded by the marker \`<!-- FINDINGS_JSON -->\`.
+## Findings output
+At the end of your response, output a JSON array of findings inside a fenced code block, preceded by the marker \`<!-- FINDINGS_JSON -->\`.
 
 Each finding must have:
 - \`title\`: short summary of the issue (1 line)
@@ -114,13 +112,12 @@ Example:
 ]
 \`\`\`
 
-You may include narrative text before the JSON block for context, but the JSON block MUST appear at the end.
+You may include narrative text before the JSON block for context, but the JSON block comes last, because Eva parses only the block after the marker.
 
 ## Rules:
-- Do NOT edit, write, or create any files
-- Do NOT run git add, git commit, git push, or any git commands that modify state
-- Do NOT use agent-browser, take screenshots, or record videos
+- Run no git command that changes state (add, commit, push, checkout -b).
+- Do not use agent-browser, screenshots or recordings.
 - Prefix shell commands with timeouts: \`timeout 60 npm test\`
-- NEVER use \`sleep\` or \`2>/dev/null\` without \`|| echo "fallback"\`
+- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.
 ${buildRootDirectoryInstruction(rootDirectory)}`;
 }

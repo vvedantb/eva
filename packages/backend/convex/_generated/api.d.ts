@@ -563,7 +563,6 @@ import type * as projects from "../projects.js";
 import type * as promptStash from "../promptStash.js";
 import type * as prompts_doc from "../prompts/doc.js";
 import type * as prompts_index from "../prompts/index.js";
-import type * as prompts_project from "../prompts/project.js";
 import type * as prompts_shared from "../prompts/shared.js";
 import type * as prosemirrorSync from "../prosemirrorSync.js";
 import type * as pty from "../pty.js";
@@ -1194,7 +1193,6 @@ declare const fullApi: ApiFromModules<{
   promptStash: typeof promptStash;
   "prompts/doc": typeof prompts_doc;
   "prompts/index": typeof prompts_index;
-  "prompts/project": typeof prompts_project;
   "prompts/shared": typeof prompts_shared;
   prosemirrorSync: typeof prosemirrorSync;
   pty: typeof pty;

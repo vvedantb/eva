@@ -67,14 +67,7 @@ function buildQuestionPrompt(
   }
 
   prompt += `## Your Task
-Ask ONE question about this feature from a product perspective — who uses it, what they experience, what happens in edge cases, or what success looks like.
-
-If you have enough information (typically after 3-6 questions), output {"ready": true} instead.
-
-Output ONLY valid JSON:
-{"question": "your question", "options": [{"label": "Short name", "description": "Explanation"}]}
-OR
-{"ready": true}`;
+Ask one question about this feature from a product perspective — who uses it, what they experience, what happens in edge cases, or what success looks like. If you have enough information, output {"ready": true} instead.`;
 
   return prompt;
 }
@@ -94,9 +87,7 @@ Feature: "${docTitle}"
 Interview answers:
 ${answersText}
 
-Generate a product description, acceptance criteria, and user journeys for this feature. Write everything from the user's perspective in plain language.
-
-Output ONLY valid JSON.`;
+Generate a product description, acceptance criteria, and user journeys for this feature. Write everything from the user's perspective in plain language.`;
 }
 
 function updateLastHistoryEntry<
