@@ -27,7 +27,9 @@ export async function redirectToQuickTaskSession(
 ): Promise<void> {
   const link = parseEvaTaskLink(location.pathname, window.location.origin);
   if (link === null) return;
+  console.log("[qt-debug] wait auth");
   await whenConvexAuthenticated();
+  console.log("[qt-debug] auth ok");
   const repo = await prefetchRepo(params);
   if (!repo) return;
   const args = { repoId: repo._id, numId: link.numId };

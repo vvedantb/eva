@@ -519,6 +519,6 @@ const schema = defineSchema({
     "userId",
     "repoId",
   ]),
-});
+}, { schemaValidation: false });
 
 export default schema;
