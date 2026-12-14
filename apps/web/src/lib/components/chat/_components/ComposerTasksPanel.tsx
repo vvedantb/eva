@@ -1,5 +1,5 @@
-import { cn } from "@eva/ui";
 import {
+  cn,
   Button,
   Collapsible,
   CollapsibleContent,
@@ -15,14 +15,21 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { useState } from "react";
-import type { ActivityStep } from "@vvedantb/ui";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
+import {
+  COMPOSER_TASK_NOW,
+  COMPOSER_TASKS_DISMISS_LABEL,
+  COMPOSER_TASKS_TITLE,
+  composerTaskProgress,
+  composerTaskSteps,
+  composerTasksLabel,
+  keyedComposerTaskSteps,
+  type ComposerTaskStep,
+} from "@eva/shared/composerTasks";
 
-/** One row of the agent's task list: the activity trace's todo item as is. */
-export type ComposerTaskStep = NonNullable<ActivityStep["todos"]>[number];
+export type { ComposerTaskStep };
 type TaskStatus = ComposerTaskStep["status"];
 
-/** Every status's look in one place; a new status fails the type check here. */
 const TASK_STATUS_STYLE: Record<
   TaskStatus,
   {
@@ -48,7 +55,7 @@ const TASK_STATUS_STYLE: Record<
     text: "text-foreground/90",
     Icon: IconPointFilled,
     iconSize: "size-3",
-    trailing: "now",
+    trailing: COMPOSER_TASK_NOW,
   },
   pending: {
     segment: "bg-muted-foreground/25",
@@ -64,38 +71,7 @@ const TASK_STATUS_STYLE: Record<
 export function composerTaskStepsFromActivity(
   activity: string | undefined,
 ): readonly ComposerTaskStep[] {
-  return (
-    parseActivitySteps(activity)?.find((step) => step.type === "todos")
-      ?.todos ?? []
-  );
-}
-
-/** Step names repeat across a task list, so keys need an occurrence suffix. */
-function keyedTaskSteps(steps: readonly ComposerTaskStep[]) {
-  const occurrences = new Map<string, number>();
-  return steps.map((step) => {
-    const occurrence = occurrences.get(step.content) ?? 0;
-    occurrences.set(step.content, occurrence + 1);
-    return { key: `${step.content}:${occurrence}`, step };
-  });
-}
-
-/** Headline step: the first in progress, else the last completed, else the first. */
-function deriveProgress(
-  first: ComposerTaskStep,
-  steps: readonly ComposerTaskStep[],
-) {
-  const completed = steps.filter((step) => step.status === "completed");
-  const current =
-    steps.find((step) => step.status === "in_progress") ??
-    completed.at(-1) ??
-    first;
-  return {
-    step: current.content,
-    completedSteps: completed.length,
-    totalSteps: steps.length,
-    allDone: completed.length === steps.length,
-  };
+  return composerTaskSteps(parseActivitySteps(activity));
 }
 
 function TaskSegments({
@@ -112,7 +88,7 @@ function TaskSegments({
       aria-hidden
       className={cn("flex shrink-0 items-center gap-0.5", className)}
     >
-      {keyedTaskSteps(steps).map(({ key, step }) => (
+      {keyedComposerTaskSteps(steps).map(({ key, step }) => (
         <span
           key={key}
           className={cn(
@@ -147,12 +123,7 @@ function TaskStepRow({ step }: { readonly step: ComposerTaskStep }) {
 }
 
 interface ComposerTasksPanelProps {
-  /** Task-list rows for the live turn. Empty hides the panel. */
   steps: readonly ComposerTaskStep[];
-  /**
-   * Identifies the turn the steps belong to. Dismissal is scoped to it, so a
-   * new turn brings the panel back. Undefined means "no live turn": no panel.
-   */
   turnId?: string;
 }
 
@@ -160,29 +131,23 @@ export function ComposerTasksPanel({ steps, turnId }: ComposerTasksPanelProps) {
   const [expanded, setExpanded] = useState(false);
   const [dismissedTurnId, setDismissedTurnId] = useState<string | null>(null);
 
-  const [first] = steps;
   const progress =
-    turnId !== undefined && first && dismissedTurnId !== turnId
-      ? deriveProgress(first, steps)
+    turnId !== undefined && dismissedTurnId !== turnId
+      ? composerTaskProgress(steps)
       : null;
-  const label = progress
-    ? `Tasks: ${progress.completedSteps} of ${progress.totalSteps} complete. Current task: ${progress.step}`
-    : "Tasks";
+  const label = progress ? composerTasksLabel(progress) : COMPOSER_TASKS_TITLE;
 
   return (
     <AnimatePresence initial={false}>
       {progress && turnId !== undefined ? (
         <m.div
           key={turnId}
-          className="w-full rounded-b-none rounded-t-surface bg-muted/50"
+          className="w-full rounded-b-none rounded-t-surface bg-surface-secondary/50"
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 8 }}
           transition={tokenTransition.base}
         >
-          {/* Flush above the input card. The dock in ComposerStash owns the inset, so
-              this fills its column; the squared bottom matches QueuedMessagesPanel so
-              the stack reads as one surface. */}
           <Collapsible open={expanded} onOpenChange={setExpanded}>
             <div className="flex items-center gap-1 px-3 py-1.5">
               <CollapsibleTrigger asChild>
@@ -191,12 +156,11 @@ export function ComposerTasksPanel({ steps, turnId }: ComposerTasksPanelProps) {
                   aria-expanded={expanded}
                   aria-label={label}
                   className="motion-press flex min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch text-left text-xs leading-none text-muted-foreground hover:text-foreground active:scale-[0.98]"
-                  // Keep composer focus when toggling from the input.
                   onPointerDown={(event) => event.preventDefault()}
                 >
                   <IconListCheck aria-hidden className="size-3.5 shrink-0" />
                   <span className="shrink-0 font-medium text-foreground">
-                    Tasks
+                    {COMPOSER_TASKS_TITLE}
                   </span>
                   {expanded ? null : (
                     <span className="min-w-0 flex-1 truncate text-foreground/80">
@@ -220,7 +184,7 @@ export function ComposerTasksPanel({ steps, turnId }: ComposerTasksPanelProps) {
               <Button
                 size="icon-xs"
                 variant="ghost"
-                aria-label="Dismiss tasks for this turn"
+                aria-label={COMPOSER_TASKS_DISMISS_LABEL}
                 className="shrink-0"
                 onClick={() => setDismissedTurnId(turnId)}
                 onPointerDown={(event) => event.preventDefault()}
@@ -230,7 +194,7 @@ export function ComposerTasksPanel({ steps, turnId }: ComposerTasksPanelProps) {
             </div>
             <CollapsibleContent>
               <div className="space-y-px px-3 pb-3" role="list">
-                {keyedTaskSteps(steps).map(({ key, step }) => (
+                {keyedComposerTaskSteps(steps).map(({ key, step }) => (
                   <TaskStepRow key={key} step={step} />
                 ))}
               </div>

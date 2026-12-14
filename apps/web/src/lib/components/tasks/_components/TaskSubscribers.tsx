@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
@@ -16,10 +14,8 @@ import {
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { IconBell, IconBellOff, IconUserPlus } from "@tabler/icons-react";
-import { getUserInitials } from "@eva/shared";
 import { UserInitials } from "@eva/shared/user-initials";
-import { Facehash } from "facehash";
-import { getUserDisplayName } from "./task-detail-constants";
+import { getUserDisplayName } from "@eva/shared/taskDetail";
 
 type Users = FunctionReturnType<typeof api.users.listAll>;
 
@@ -50,13 +46,9 @@ export function TaskSubscribers({
     currentUserId !== undefined &&
     currentUserId !== null &&
     subscriberIds.has(currentUserId);
-  // Anyone in the workspace can follow or be added to a task, not just devs
-  // (unlike the code-reviewer assignee picker, which is dev-only).
   const manageableUsers = users ?? [];
 
   return (
-    // Wraps because this row shares a flex line with the "Activity" label in
-    // the task detail, and the avatar stack grows with the subscriber count.
     <div className="flex max-sm:min-w-0 max-sm:flex-wrap items-center gap-2">
       <Button
         variant={isSubscribed ? "secondary" : "outline"}
@@ -103,7 +95,6 @@ export function TaskSubscribers({
           <Button
             variant="ghost"
             size="icon-sm"
-            // 28px on desktop, as before; `icon-sm` is 32px and only wanted on touch.
             className="text-muted-foreground sm:size-7"
             aria-label="Manage subscribers"
           >
@@ -125,7 +116,12 @@ export function TaskSubscribers({
               }
             >
               <div className="flex items-center gap-1.5">
-                <Facehash size={16} name={getUserInitials(user)} enableBlink />
+                <UserInitials
+                  user={user}
+                  size="sm"
+                  hideLastSeen
+                  disableProfileCard
+                />
                 <span data-pii>{getUserDisplayName(user)}</span>
               </div>
             </DropdownMenuCheckboxItem>

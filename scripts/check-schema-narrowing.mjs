@@ -1,63 +1,62 @@
-// Fails CI when a diff removes a Convex schema field, table, or union member
-// without a migration that first drains the live rows still holding it.
-//
-// This exists because `git revert` is not safe on a Convex schema: reverting a
-// commit that added `sessions.turnLifecycleVersion` removed the field from the
-// schema while production rows still carried it, and the deploy had to be
-// rescued with emergency migrations. The gate is a diff heuristic, not a type
-// checker — it only asks "did a field name disappear from these two files?".
-//
-//   node scripts/check-schema-narrowing.mjs
-//
-// Base ref resolution:
-//   SCHEMA_NARROWING_BASE   explicit override (the workflow sets this on push)
-//   CI + GITHUB_BASE_REF    origin/<base branch> of the pull request
-//   otherwise               origin/main
-// The comparison point is always `git merge-base <base> HEAD`.
-//
-// Escape hatch: put `// schema-narrowing-ok: <migrationName>` on or next to the
-// removal, and export a matching migration from convex/dataMigrations.ts. The
-// gate then trusts that the rows were drained first.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The two files that define every stored field shape. */
+/**
+ * The files that define every stored field shape. `enums.ts` holds the
+ * stored unions (statuses, kinds) that `tableFields.ts` builds fields from.
+ */
 export const WATCHED_FILES = [
   "packages/backend/convex/schema.ts",
   "packages/backend/convex/_validators/tableFields.ts",
+  "packages/backend/convex/_validators/enums.ts",
 ];
 
 const MIGRATIONS_FILE = "packages/backend/convex/dataMigrations.ts";
+const MIGRATION_SOURCES = [
+  MIGRATIONS_FILE,
+  "packages/backend/convex/migrations.ts",
+];
+const MIGRATIONS_DIR = "packages/backend/convex/_migrations";
+/**
+ * Where migrations live, now and in history. Every marker git history holds
+ * (34 on 07 Dec 2026) names an export of one of these paths, so the history
+ * search reads their 178 commits, not the 2283 of all of convex/.
+ */
+const MIGRATION_PATHS = [...MIGRATION_SOURCES, MIGRATIONS_DIR];
+const TEST_FILE = "scripts/check-schema-narrowing.test.mjs";
+/** Everything the check and its test read: a PR that changes none skips both. */
+const INPUTS = [
+  ...WATCHED_FILES,
+  ...MIGRATION_PATHS,
+  "scripts/check-schema-narrowing.mjs",
+  TEST_FILE,
+];
 const MARKER = "schema-narrowing-ok:";
+const MARKER_RE = new RegExp(`${MARKER}\\s*([\\w$]+)`, "g");
 
-// A removed line only counts when it looks like a stored-shape definition.
-// Comment lines never match: `\w` cannot start at `*`, `//`, or `/**`.
+/** Every migration name the markers in `text` claim. */
+export function markerNames(text) {
+  return [...text.matchAll(MARKER_RE)].map((match) => match[1]);
+}
+
 const DEFINITION_PATTERNS = [
-  // `foo: v.optional(v.string()),`  /  `"foo.bar": v.string(),`
   {
     kind: "field",
     re: /^\s*(?:["']([\w.$-]+)["']|([A-Za-z_$][\w$]*))\s*:\s*v\./,
   },
-  // `users: defineTable(userFields)`
   {
     kind: "table",
     re: /^\s*(?:["']([\w.$-]+)["']|([A-Za-z_$][\w$]*))\s*:\s*defineTable\(/,
   },
 ];
 
-// `v.literal("running")` — one member of a stored union.
 const LITERAL_RE = /v\.literal\(\s*["']([^"']+)["']\s*\)/g;
 
-/**
- * Split a unified diff into `{ file, removed: [{ line, text }], kept: [text] }`.
- * `kept` is every added or context line, which is where a marker may sit.
- */
 function parseDiff(diff) {
-  /** @type {Map<string, { removed: { line: number, text: string }[], kept: string[] }>} */
   const byFile = new Map();
   let current = null;
   let oldLine = 0;
@@ -95,7 +94,6 @@ function parseDiff(diff) {
   return byFile;
 }
 
-/** Every name a removed line claims to define. */
 function definedNames(text) {
   const names = [];
   for (const { kind, re } of DEFINITION_PATTERNS) {
@@ -108,7 +106,6 @@ function definedNames(text) {
   return names;
 }
 
-/** `export const foo = ` / `export async function foo(` in dataMigrations.ts. */
 function exportsMigration(source, name) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
   return new RegExp(
@@ -116,19 +113,28 @@ function exportsMigration(source, name) {
   ).test(source);
 }
 
+/** The names in `names` that `source` does not export. */
+export function unresolvedMigrations(names, source) {
+  return [...new Set(names)].filter((name) => !exportsMigration(source, name));
+}
+
 /**
  * Pure analysis: given the diff of the watched files, the current content of
- * those files, and the dataMigrations.ts source, decide whether the change
- * narrows the stored schema without cover.
+ * those files, and the migration sources, decide whether the change narrows
+ * the stored schema without cover, or carries a marker naming no migration.
  *
  * A removed name is only reported when it appears nowhere in `newContent` —
  * so moves between the two files, renames of the surrounding const, and
  * reordering never trip the gate.
  *
- * `migrationsSource` is searched as plain text, so the caller may concatenate
- * several revisions of dataMigrations.ts. It does: docs/eva-convex.md has the
- * migration deleted once it has run, which is often the same change that
- * removes the field, so the base revision has to count too.
+ * `migrationsSource` is searched as plain text, so the caller concatenates
+ * every migration file, the base revision and the history search's export
+ * lines: docs/eva-convex.md has the migration deleted once it has run, often
+ * in the change that removes the field or long before.
+ *
+ * Every marker in `newContent` and the diff is checked, with or without a
+ * removal: a marker that names the field it covers hides that removal
+ * (`newContent` still holds the name), so the migration name is the check.
  *
  * @param {{ diff: string, newContent: string, migrationsSource: string }} input
  */
@@ -136,24 +142,17 @@ export function analyzeSchemaNarrowing({ diff, newContent, migrationsSource }) {
   const byFile = parseDiff(diff);
   const watched = new Set(WATCHED_FILES);
 
-  /** @type {{ file: string, line: number, kind: string, name: string }[]} */
   const removals = [];
-  /** @type {string[]} */
-  const markers = [];
+  const markers = markerNames(newContent);
 
   for (const [file, hunks] of byFile) {
     if (!watched.has(file)) continue;
 
-    for (const line of hunks.kept) {
-      const found = new RegExp(`${MARKER}\\s*([\\w$]+)`).exec(line);
-      if (found) markers.push(found[1]);
-    }
+    for (const line of hunks.kept) markers.push(...markerNames(line));
 
     const seen = new Set();
     for (const { line, text } of hunks.removed) {
-      // A removal that carries its own marker documents itself.
-      const inline = new RegExp(`${MARKER}\\s*([\\w$]+)`).exec(text);
-      if (inline) markers.push(inline[1]);
+      markers.push(...markerNames(text));
 
       for (const { kind, name } of definedNames(text)) {
         if (newContent.includes(name)) continue;
@@ -166,14 +165,15 @@ export function analyzeSchemaNarrowing({ diff, newContent, migrationsSource }) {
   }
 
   const uniqueMarkers = [...new Set(markers)];
-  const missingMigrations = uniqueMarkers.filter(
-    (name) => !exportsMigration(migrationsSource, name),
+  const missingMigrations = unresolvedMigrations(
+    uniqueMarkers,
+    migrationsSource,
   );
 
-  if (removals.length === 0) {
+  if (removals.length === 0 && missingMigrations.length === 0) {
     return { ok: true, removals, markers: uniqueMarkers, missingMigrations };
   }
-  if (uniqueMarkers.length === 0) {
+  if (removals.length > 0 && uniqueMarkers.length === 0) {
     return {
       ok: false,
       reason: "unmarked",
@@ -198,7 +198,6 @@ function git(args) {
   return execFileSync("git", args, {
     cwd: ROOT,
     encoding: "utf8",
-    // Own the failure messages; a missing ref is expected in some callers.
     stdio: ["ignore", "pipe", "pipe"],
   });
 }
@@ -221,15 +220,97 @@ function readOrEmpty(rel) {
   }
 }
 
+function currentMigrationSources() {
+  let dir = [];
+  try {
+    dir = readdirSync(path.join(ROOT, MIGRATIONS_DIR))
+      .filter((name) => name.endsWith(".ts"))
+      .map((name) => `${MIGRATIONS_DIR}/${name}`);
+  } catch {
+    dir = [];
+  }
+  return [...MIGRATION_SOURCES, ...dir].map(readOrEmpty).join("\n");
+}
+
+/**
+ * The export lines git history holds for `names`: one `git log -G` pass over
+ * the migration paths, so a one-off migration deleted after it ran still
+ * resolves.
+ * `exportsMigration` then matches the exact name in these lines.
+ */
+export function historicMigrationExports(names) {
+  if (names.length === 0) return "";
+  const escaped = names.map((name) => name.replace(/[$]/g, "\\$"));
+  const output = git([
+    "log",
+    "--format=",
+    "-p",
+    "--unified=0",
+    "-E",
+    `-G(export .*(${escaped.join("|")}))`,
+    "--",
+    ...MIGRATION_PATHS,
+  ]);
+  return output
+    .split("\n")
+    .filter((line) => /^[-+]\s*export\s/.test(line))
+    .map((line) => line.slice(1))
+    .join("\n");
+}
+
+/**
+ * Whether a pull request leaves every input untouched against `mergeBase`.
+ * Pushes and local runs never skip.
+ */
+function untouchedPullRequest(mergeBase) {
+  if (process.env.GITHUB_EVENT_NAME !== "pull_request") return false;
+  try {
+    git(["diff", "--quiet", mergeBase, "HEAD", "--", ...INPUTS]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function resolveMergeBase(base) {
+  try {
+    return git(["merge-base", base, "HEAD"]).trim();
+  } catch {
+    return null;
+  }
+}
+
+/** `--test`: the node test suite, under the same pull request skip. */
+function runTests() {
+  const base = resolveBase();
+  const mergeBase = resolveMergeBase(base);
+  if (mergeBase && untouchedPullRequest(mergeBase)) {
+    console.log(
+      `check-schema-narrowing: tests skipped, no input changed against ${base}.`,
+    );
+    return 0;
+  }
+  const result = spawnSync(process.execPath, ["--test", TEST_FILE], {
+    cwd: ROOT,
+    stdio: "inherit",
+  });
+  return result.status ?? 1;
+}
+
 function main() {
   const base = resolveBase();
-  let mergeBase;
-  try {
-    mergeBase = git(["merge-base", base, "HEAD"]).trim();
-  } catch {
+  const mergeBase = resolveMergeBase(base);
+  if (!mergeBase) {
     console.warn(
       `check-schema-narrowing: cannot resolve base "${base}" — skipping.\n` +
         "In CI, check out with fetch-depth: 0 so the base branch is available.",
+    );
+    return 0;
+  }
+
+  if (untouchedPullRequest(mergeBase)) {
+    console.log(
+      `check-schema-narrowing: skipped, no input changed against ${base}.`,
     );
     return 0;
   }
@@ -243,8 +324,6 @@ function main() {
     ...WATCHED_FILES,
   ]);
 
-  // Both revisions: the migration that unblocks a removal is often deleted by
-  // the same change, once it has been run.
   let baseMigrations = "";
   try {
     baseMigrations = git(["show", `${mergeBase}:${MIGRATIONS_FILE}`]);
@@ -252,10 +331,15 @@ function main() {
     baseMigrations = "";
   }
 
+  const newContent = WATCHED_FILES.map(readOrEmpty).join("\n");
+  const present = `${currentMigrationSources()}\n${baseMigrations}`;
+  const historic = historicMigrationExports(
+    unresolvedMigrations(markerNames(`${newContent}\n${diff}`), present),
+  );
   const result = analyzeSchemaNarrowing({
     diff,
-    newContent: WATCHED_FILES.map(readOrEmpty).join("\n"),
-    migrationsSource: `${readOrEmpty(MIGRATIONS_FILE)}\n${baseMigrations}`,
+    newContent,
+    migrationsSource: `${present}\n${historic}`,
   });
 
   if (result.ok) {
@@ -268,19 +352,20 @@ function main() {
     return 0;
   }
 
+  if (result.missingMigrations.length > 0) {
+    console.error(
+      `check-schema-narrowing: a ${MARKER} marker names ${result.missingMigrations.map((n) => `"${n}"`).join(", ")}, ` +
+        "but no migration file exports it now and git history never exported it." +
+        "\nName the migration that drained the rows; check the spelling against its export.\n",
+    );
+  }
+  if (result.removals.length === 0) return 1;
+
   console.error(
     `check-schema-narrowing: this change removes ${result.removals.length} stored schema definition(s):\n`,
   );
   for (const { file, line, kind, name } of result.removals) {
     console.error(`  ${file}:${line}  removed ${kind} "${name}"`);
-  }
-
-  if (result.reason === "missing-migration") {
-    console.error(
-      `\nA ${MARKER} marker names ${result.missingMigrations.map((n) => `"${n}"`).join(", ")}, ` +
-        `but neither this revision nor the base of ${MIGRATIONS_FILE} exports it.` +
-        "\nCheck the spelling against the exported migration name.",
-    );
   }
 
   console.error(
@@ -298,5 +383,5 @@ function main() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.exit(main());
+  process.exit(process.argv.includes("--test") ? runTests() : main());
 }

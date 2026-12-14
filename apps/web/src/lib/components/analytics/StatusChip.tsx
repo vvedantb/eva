@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { type Icon as TablerIcon } from "@tabler/icons-react";
 
 type StatusTone = "top" | "positive" | "warning" | "risk" | "neutral";
@@ -9,7 +9,7 @@ const toneClass: Record<StatusTone, string> = {
   positive: "bg-success/15 text-success",
   warning: "bg-status-progress-subtle text-status-progress",
   risk: "bg-destructive/10 text-destructive",
-  neutral: "bg-muted text-muted-foreground",
+  neutral: "bg-surface-secondary text-muted-foreground",
 };
 
 /**

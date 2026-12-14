@@ -1,7 +1,5 @@
 import tailwindcssAnimate from "tailwindcss-animate";
 
-/** @type {import('tailwindcss').Config} */
-
 function c(name) {
   return `rgb(var(--${name}) / <alpha-value>)`;
 }
@@ -34,6 +32,10 @@ const config = {
           foreground: c("muted-foreground"),
         },
         accent: {
+          DEFAULT: c("accent"),
+          foreground: c("accent-foreground"),
+        },
+        "accent-soft": {
           DEFAULT: c("accent"),
           foreground: c("accent-foreground"),
         },

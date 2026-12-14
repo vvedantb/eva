@@ -1,19 +1,19 @@
 import { api } from "@eva/backend";
-import { useAuth } from "@clerk/clerk-expo";
+import { useAuth } from "@clerk/expo";
 import { IconAlertTriangle } from "@tabler/icons-react-native";
 import { Button } from "@vvedantb/native-ui/button";
 import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { useConvexAuth, useMutation } from "convex/react";
 import { useEffect, useState, type ReactNode } from "react";
+import { CustomThemeSync } from "@/settings/customTheme";
+import { AccountThemeSync } from "@/settings/themeMode";
 
 /** Milliseconds `ensureUserExists` may take before the screen shows an error. */
 export const ENSURE_USER_TIMEOUT_MS = 20_000;
 
 type State = { kind: "pending" } | { kind: "ready" } | { kind: "error"; code: string; message: string };
 
-/** One call per app run: every signed-in layout shares it. */
 let ensured: Promise<void> | null = null;
-/** Set once `useConvexAuth().isAuthenticated` is true. Read by the failure log. */
 let convexAuthSeen = false;
 
 function timeoutAfter(ms: number): { promise: Promise<never>; clear: () => void } {
@@ -40,8 +40,8 @@ function describe<Caught>(caught: Caught): { code: string; message: string } {
  * spinner without end.
  *
  * Note: native-ui `AuthProviders` is `ClerkProvider` > `ConvexProviderWithClerk`
- * with its default `useAuth` from `@clerk/clerk-expo`. Mobile and native-ui
- * resolve one copy of `@clerk/clerk-expo` (one entry in `node_modules/.pnpm`,
+ * with its default `useAuth` from `@clerk/expo`. Mobile and native-ui
+ * resolve one copy of `@clerk/expo` (one entry in `node_modules/.pnpm`,
  * checked 2026-11-09). A second copy would leave Convex without Clerk
  * auth, so `isAuthenticated` below would stay false.
  */
@@ -80,7 +80,14 @@ export function EnsureUser({ children }: { children: ReactNode }) {
     };
   }, [ensureUserExists, attempt]);
 
-  if (state.kind === "ready") return children;
+  if (state.kind === "ready")
+    return (
+      <>
+        {children}
+        <AccountThemeSync />
+        <CustomThemeSync />
+      </>
+    );
   if (state.kind === "pending") return <CenteredSpinner label="Signing in" />;
   return (
     <EmptyState.Root>

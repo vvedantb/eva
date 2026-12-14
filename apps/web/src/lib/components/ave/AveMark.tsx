@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import type { AveLogoState } from "@/lib/components/ave/aveLogoState";
 import {
   EVA_DISC_STAR_BOTTOM_POINTS,
@@ -99,7 +99,6 @@ export function AveMark({
   );
 }
 
-/** A soft white band, clear at both edges, for the shimmer and the sweep. */
 function BandGradient({
   id,
   peakOpacity,

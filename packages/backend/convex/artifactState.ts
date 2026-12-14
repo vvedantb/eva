@@ -1,19 +1,12 @@
 import { v } from "convex/values";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 import { authQuery, authMutation, hasTeamAccess } from "./functions";
 import {
   artifactStateScopeValidator,
   type ArtifactStateScope,
 } from "./validators";
-
-// Persistent state for hosted artifacts (`window.cowork.state` in the iframe
-// shim). Two scopes:
-//  - "user":   private to the signed-in viewer (ownerId = viewer)
-//  - "shared": one copy for every member of the artifact's bound team
-// Values are JSON text. Limits keep one artifact from filling the database and
-// keep the live snapshot query small, because the parent pushes the whole
-// snapshot into the iframe on every change.
 
 export const MAX_STATE_KEY_LENGTH = 200;
 export const MAX_STATE_VALUE_BYTES = 64 * 1024;
@@ -21,7 +14,6 @@ export const MAX_STATE_KEYS_PER_SCOPE = 200;
 
 const entryValidator = v.object({ key: v.string(), value: v.string() });
 
-/** True when the artifact exists and the caller is a member of its bound team. */
 async function canAccessArtifact(
   ctx: QueryCtx,
   artifactId: Id<"artifacts">,
@@ -189,9 +181,11 @@ export async function deleteAllArtifactState(
   ctx: MutationCtx,
   artifactId: Id<"artifacts">,
 ): Promise<void> {
-  const rows = await ctx.db
-    .query("artifactState")
-    .withIndex("by_artifact_owner_key", (q) => q.eq("artifactId", artifactId))
-    .collect();
+  const rows = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("artifactState")
+      .withIndex("by_artifact_owner_key", (q) => q.eq("artifactId", artifactId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   await Promise.all(rows.map((row) => ctx.db.delete(row._id)));
 }

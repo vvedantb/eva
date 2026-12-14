@@ -1,18 +1,17 @@
-"use client";
-
 import { useChatTranscript } from "@/lib/hooks/useChatTranscript";
-import type { FunctionReturnType } from "convex/server";
+import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import {
-  type api,
+  api,
   type AIModel,
   type Id,
   type ModelTraitsExecutionArgs,
+  type PrOwnerRef,
   type StoredModelTraits,
 } from "@eva/backend";
 import type { ModelAccount } from "@vvedantb/ui";
-import type { AnnotationSubmit } from "@/lib/components/sandbox/annotationSend";
+import type { PreviewAnnotationTarget } from "@/lib/components/sandbox/annotationSend";
 import type { ChatModelPicker } from "./ChatComposer";
-import { isChatTurnExecuting, type ChatBodyMessage } from "./chatBodyUtils";
+import { isChatTurnExecuting } from "./chatBodyUtils";
 import type {
   ChatEntityRef,
   SandboxChatOwnerDoc,
@@ -23,55 +22,41 @@ import {
   type SandboxTurnPorts,
   type SandboxTurnSettings,
 } from "./sandboxChatTurn";
-import { useChatTurnStatus } from "./useChatTurnOpen";
-
-type StreamingRow = FunctionReturnType<typeof api.streaming.get>;
 
 /**
  * Everything that differs between the chats on the shared sandbox panel: a
- * quick task (its owned session's Main chat), a project task or a project.
- * Each builds one (`useTaskChatBinding`, `useProjectChatBinding`); the shared
- * panel and annotation send do the rest.
+ * session's chat, a quick task (its owned session's Main chat), a project
+ * task or a project. Each builds one (`useSessionChatBinding`,
+ * `useTaskChatBinding`, `useProjectChatBinding`); the shared panel and
+ * annotation send do the rest.
  */
 export interface SandboxChatBinding {
-  /** The owner's chat on its session; undefined until the session exists. */
   entity: ChatEntityRef | undefined;
-  /** What the chat speaks for, for copy. */
-  ownerLabel: "task" | "project";
-  /** The entity's live doc; undefined while it loads. */
+  chatPending: boolean;
+  ownerLabel: "session" | "task" | "project";
+  prOwner: PrOwnerRef;
+  active: boolean;
   doc:
     | (SandboxChatOwnerDoc & { title: string; sandboxBranch?: string })
     | null
     | undefined;
-  /** The branch Eva booted the sandbox on, when the entity pins one. */
   intendedBranch?: string;
   model: AIModel;
+  modelPending: boolean;
   setModel: (model: AIModel) => void;
   modelOptions: ChatModelPicker["modelOptions"];
   displayTraits: NonNullable<ChatModelPicker["displayTraits"]>;
   executionTraits: ModelTraitsExecutionArgs;
   onTraitsChange: (partial: Partial<StoredModelTraits>) => void;
-  /** The sticky account; null = Team. */
-  providerAccountId: Id<"userProviderAccounts"> | null;
-  /**
-   * The owner's accounts: the chat runs on the owner's credentials whoever
-   * sends, so any viewer picks from these (as in a session chat).
-   */
+  providerAccountId: Id<"userProviderAccounts"> | null | undefined;
   accounts: ReadonlyArray<ModelAccount>;
   resolveAccountId: (
     id: string | null,
   ) => Id<"userProviderAccounts"> | undefined;
-  persistAccount: (id: Id<"userProviderAccounts"> | null) => Promise<unknown>;
-  prewarm: () => Promise<unknown>;
+  switchProviderAccount: (id: Id<"userProviderAccounts"> | null) => Promise<void>;
+  isSwitchingAccount: boolean;
   ports: SandboxTurnPorts;
-  /** Stops whatever turn owns the chat bubble. */
   cancel: () => Promise<null>;
-  /** A quick task's first run, shown as the chat's opening turn. */
-  firstRun?: {
-    isInProgress: boolean;
-    streaming: StreamingRow | undefined;
-    turn: ChatBodyMessage[];
-  };
 }
 
 /** The settings the next turn runs on. */
@@ -82,23 +67,42 @@ export function sandboxTurnSettings(
     model: binding.model,
     effortLevel: binding.displayTraits.effortLevel,
     executionTraits: binding.executionTraits,
-    providerAccountId: binding.resolveAccountId(binding.providerAccountId),
+    providerAccountId: binding.resolveAccountId(
+      binding.providerAccountId ?? null,
+    ),
+  };
+}
+
+/**
+ * The chat's settings for a new session made from it (a fork, or a plan
+ * implemented in a new session): same model, traits and account.
+ */
+export function newSessionSettings(binding: SandboxChatBinding) {
+  return {
+    model: binding.model,
+    ...binding.executionTraits,
+    reasoningLevel: binding.displayTraits.effortLevel,
+    thinkingEnabled: binding.displayTraits.thinkingEnabled,
+    use1mContext: binding.displayTraits.use1mContext,
+    fastMode: binding.displayTraits.fastMode,
+    providerAccountId:
+      binding.resolveAccountId(binding.providerAccountId ?? null) ?? null,
   };
 }
 
 /**
  * The chat transcript and whether a turn owns it. Same rule as every chat
- * (`isChatTurnExecuting`); a running first run counts as a turn.
+ * (`isChatTurnExecuting`); a task's run is a turn in its chat.
  */
 export function useSandboxChatTranscript(binding: SandboxChatBinding) {
   const { parentId } = sandboxChatKeys(binding.entity);
-  const status = useChatTurnStatus(parentId);
-  const messages = useChatTranscript(parentId ?? "skip");
-  const isExecuting = isChatTurnExecuting({
-    status,
-    messages,
-    isFirstRunInProgress: binding.firstRun?.isInProgress,
-  });
+  const live = binding.active ? parentId : undefined;
+  const status = useHeldQuery(
+    api.turns.getChatStatus,
+    live ? { entityId: live } : "skip",
+  );
+  const messages = useChatTranscript(live ?? "skip");
+  const isExecuting = isChatTurnExecuting({ status, messages });
   return { messages, isExecuting };
 }
 
@@ -108,11 +112,14 @@ export function useSandboxChatTranscript(binding: SandboxChatBinding) {
  */
 export function useSandboxAnnotationSend(
   binding: SandboxChatBinding,
-): AnnotationSubmit {
+): PreviewAnnotationTarget {
   const { isExecuting } = useSandboxChatTranscript(binding);
-  return sandboxAnnotationSender(
-    binding.ports,
-    sandboxTurnSettings(binding),
-    isExecuting,
-  );
+  return {
+    submit: sandboxAnnotationSender(
+      binding.ports,
+      sandboxTurnSettings(binding),
+      isExecuting,
+    ),
+    chatId: binding.entity?.chatId,
+  };
 }

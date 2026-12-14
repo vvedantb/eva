@@ -216,6 +216,8 @@ function pinStatusColor(status: TaskStatus | undefined): {
       return { bg: "#fb923c", opacity: 1 };
     case "code_review":
       return { bg: "#c084fc", opacity: 1 };
+    case "done":
+      return { bg: "#4ade80", opacity: 1 };
     case "cancelled":
       return { bg: "#ef4444", opacity: 0.6 };
     default:
@@ -310,7 +312,7 @@ function PinComponent({
 
   return (
     <div
-      className="absolute flex items-center justify-center rounded-full text-white font-semibold border-2 border-white cursor-pointer select-none"
+      className="absolute flex items-center justify-center rounded-full text-white font-medium border-2 border-white cursor-pointer select-none"
       style={{
         left: x - 15,
         top: y - 15,
@@ -541,7 +543,7 @@ function InputCard({
             </>
           ) : (
             <>
-              <div /> {/* spacer */}
+              <div />
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => onCancel(pinId)}
@@ -1189,8 +1191,6 @@ export function AnnotationOverlay() {
         for (const { pinId } of items) next[pinId] = "todo";
         return next;
       });
-      // Persist so the new taskIds reach the backend and survive a reload —
-      // the status poller tracks tasks via the saved pins.
       persistAnnotations(pinsRef.current);
     };
 

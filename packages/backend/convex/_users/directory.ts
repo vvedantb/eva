@@ -1,5 +1,6 @@
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Id } from "../_generated/dataModel";
+import { SMALL_SET_LIMIT } from "../_shared/readLimits";
 
 /**
  * Assignee/name directory: the caller plus everyone on their teams.
@@ -30,7 +31,7 @@ export async function isDirectoryPeer(
   const memberships = await db
     .query("teamMembers")
     .withIndex("by_user", (q) => q.eq("userId", callerId))
-    .collect();
+    .take(SMALL_SET_LIMIT);
   const shared = await Promise.all(
     memberships.map((membership) =>
       db

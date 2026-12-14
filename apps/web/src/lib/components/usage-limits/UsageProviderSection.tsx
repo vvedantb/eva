@@ -4,13 +4,12 @@ import {
   reportedWindows,
   snapshotOf,
   type UsageAccountEntry,
-} from "./_utils";
+} from "@eva/shared/usageLimits";
 import { UsageWindowRow } from "./UsageWindowRow";
 import { ListEnter } from "@vvedantb/ui";
 
 interface UsageProviderSectionProps {
   entry: UsageAccountEntry;
-  /** Passed in so every row in one card measures against the same instant. */
   now: number;
 }
 

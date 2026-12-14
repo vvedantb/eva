@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import {
   applyIgnoreWhitespace,
   buildDiffFileEntries,
   diffFileKind,
+  type DiffFileKind,
   ignoreWhitespaceInPatch,
   lineCommentTarget,
   lineRangeCommentTarget,
@@ -11,7 +12,7 @@ import {
 } from "@eva/shared";
 
 describe("diffFileKind", () => {
-  it.each([
+  it.each<[string, DiffFileKind]>([
     ["apps/web/src/lib/diffFiles.ts", "code"],
     ["apps/web/src/lib/diffFiles.test.ts", "tests"],
     ["packages/backend/tests/prDescription.test.ts", "tests"],
@@ -61,17 +62,10 @@ function patch(path: string, added: string): string {
 }
 
 interface HunkHeaderCounts {
-  /** `-old,DECLARED +new,DECLARED` as written in the `@@` header. */
   readonly declared: readonly [number, number];
-  /** Old/new line totals counted from the hunk body that follows it. */
   readonly actual: [number, number];
 }
 
-/**
- * Re-derives each hunk's old/new line totals from its body, so a test can
- * assert the re-emitted `@@` header still describes what it precedes — the
- * patch parser rejects a hunk whose counts disagree with its contents.
- */
 function hunkHeaderCounts(patch: string): HunkHeaderCounts[] {
   const headers: HunkHeaderCounts[] = [];
   for (const line of patch.split("\n")) {
@@ -175,10 +169,6 @@ describe("ignoreWhitespaceInPatch", () => {
     expect(entry.additions).toBe(1);
     expect(entry.deletions).toBe(1);
   });
-
-  // Lines whose own content starts with `-`/`+` used to be misread as the
-  // `---`/`+++` file markers and demoted to context, which deleted the change
-  // from the rendered diff.
   it("keeps a deleted `---` front-matter separator", () => {
     const source = [
       "diff --git a/docs/post.md b/docs/post.md",
@@ -254,7 +244,7 @@ describe("ignoreWhitespaceInPatch", () => {
     const headers = hunkHeaderCounts(ignoreWhitespaceInPatch(source));
     expect(headers).toHaveLength(1);
     for (const { declared, actual } of headers) {
-      expect(actual).toEqual(declared);
+      expect(declared).toEqual(actual);
     }
   });
 });
@@ -370,7 +360,6 @@ describe("lineRangeCommentTarget", () => {
       startSide: "RIGHT",
       label: "+10 to +11",
     });
-    // Either tap order, and a mixed range drops the marker.
     expect(lineRangeCommentTarget(rows, 4, 1)).toEqual({
       line: 11,
       side: "RIGHT",
@@ -378,7 +367,6 @@ describe("lineRangeCommentTarget", () => {
       startSide: "RIGHT",
       label: "9 to 11",
     });
-    // A removed line to the added line beside it shares a number but not a side.
     expect(lineRangeCommentTarget(rows, 2, 3)).toMatchObject({ line: 10, side: "RIGHT", startLine: 10, startSide: "LEFT" });
     expect(lineRangeCommentTarget(rows, 2, 2)).toEqual({
       line: 10,

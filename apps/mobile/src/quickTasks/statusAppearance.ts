@@ -13,10 +13,6 @@ import type { ComponentType } from "react";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { Scheme } from "@/ui/theme";
 
-/**
- * The web `statusConfig` (`TaskStatusBadge.tsx`) for the phone: each status's
- * icon, its text colour (section headers) and its row stripe colour.
- */
 const STATUS_ICONS: Record<DisplayTaskStatus, ComponentType<IconProps>> = {
   todo: IconCircle,
   in_progress: IconClock,
@@ -28,14 +24,13 @@ const STATUS_ICONS: Record<DisplayTaskStatus, ComponentType<IconProps>> = {
 
 export function statusAppearance(status: DisplayTaskStatus, scheme: Scheme) {
   const theme = EVA_THEME[scheme];
-  const colours: Record<DisplayTaskStatus, { text: string; bar: string }> = {
-    // Web: `text-muted-foreground`, stripe `bg-foreground/50`.
-    todo: { text: theme.mutedForeground, bar: withAlpha(theme.foreground, 0.5) },
-    in_progress: { text: theme.statusProgress, bar: theme.statusProgressBar },
-    business_review: { text: theme.statusBusinessReview, bar: theme.statusBusinessReviewBar },
-    code_review: { text: theme.statusCodeReview, bar: theme.statusCodeReviewBar },
-    done: { text: theme.statusDone, bar: theme.statusDoneBar },
-    cancelled: { text: theme.statusCancelled, bar: theme.statusCancelledBar },
+  const colours: Record<DisplayTaskStatus, { text: string; bar: string; bg: string }> = {
+    todo: { text: theme.mutedForeground, bar: withAlpha(theme.foreground, 0.5), bg: theme.secondary },
+    in_progress: { text: theme.statusProgress, bar: theme.statusProgressBar, bg: theme.statusProgressBg },
+    business_review: { text: theme.statusBusinessReview, bar: theme.statusBusinessReviewBar, bg: theme.statusBusinessReviewBg },
+    code_review: { text: theme.statusCodeReview, bar: theme.statusCodeReviewBar, bg: theme.statusCodeReviewBg },
+    done: { text: theme.statusDone, bar: theme.statusDoneBar, bg: theme.statusDoneBg },
+    cancelled: { text: theme.statusCancelled, bar: theme.statusCancelledBar, bg: theme.statusCancelledBg },
   };
   return { icon: STATUS_ICONS[status], ...colours[status] };
 }

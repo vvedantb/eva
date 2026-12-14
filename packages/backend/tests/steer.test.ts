@@ -1,17 +1,11 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { decideSteerDelivery } from "../convex/_chat/steer";
+import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
-/**
- * Steer sends a queued message into the running turn. Claude and Codex take
- * it natively through the daemon claim; the row must never be lost or sent
- * twice: a delivered row is deleted, a rejected one stays at the front of the
- * queue so it runs as the next turn.
- */
-
-const modules = import.meta.glob("../convex/**/*.ts");
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|steer-test";
 const MODEL = "claude:sonnet";
@@ -73,8 +67,7 @@ async function createRunningChatFixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Steer test",
@@ -84,12 +77,8 @@ async function createRunningChatFixture() {
       sessionId,
       repoId,
       userId,
-      title: "Main",
-      number: 1,
-      isMain: true,
       lastModel: MODEL,
     });
-    // The running turn: an open turn bound to its workflow.
     await ctx.db.insert("turns", {
       entityId: chatId,
       sessionId,
@@ -153,13 +142,11 @@ describe("native steer through the daemon claim", () => {
       await t.mutation(api.queuedMessages.steer, { id: steerId });
       let state = await readState(fixture);
       expect(state.steerRequestedAt).toBeTypeOf("number");
-      // Moved ahead of the earlier message, waiting for the daemon.
       expect(state.queue).toEqual([
         { id: steerId, steer: "requested" },
         { id: earlierId, steer: undefined },
       ]);
 
-      // A daemon without a live turn does not take it.
       const busy = await t.mutation(api._sessions.workflow.claimPendingTurn, {
         chatId,
         model: MODEL,
@@ -179,7 +166,6 @@ describe("native steer through the daemon claim", () => {
       expect(state.steerRequestedAt).toBeUndefined();
       expect(state.queue[0]).toEqual({ id: steerId, steer: "delivering" });
 
-      // Handed over exactly once.
       const again = await t.mutation(api._sessions.workflow.claimPendingTurn, {
         chatId,
         model: MODEL,

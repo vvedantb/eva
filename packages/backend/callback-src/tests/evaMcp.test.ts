@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "bun:test";
 import {
   buildEvaMcpServers,
   consumeEvaMcpEnvironment,
@@ -30,24 +30,15 @@ test("buildEvaMcpServers requires both environment values", () => {
   expect(buildEvaMcpServers({})).toEqual({});
 });
 
-test("consumeEvaMcpEnvironment removes credentials after reading them", () => {
+test("consumeEvaMcpEnvironment removes credentials but hands them to trusted worker children", () => {
   const env = {
     EVA_MCP_AUTH: "token-123",
     EVA_MCP_BASE_URL: "https://example.convex.site",
   };
-  const { servers } = consumeEvaMcpEnvironment(env);
+  const { servers, workerHandoffEnv } = consumeEvaMcpEnvironment(env);
 
   expect(Object.keys(servers)).toEqual(["eva"]);
-  expect(env).toEqual({});
-});
-
-test("consumeEvaMcpEnvironment keeps a handoff for trusted worker children", () => {
-  const env = {
-    EVA_MCP_AUTH: "token-123",
-    EVA_MCP_BASE_URL: "https://example.convex.site",
-  };
-  const { workerHandoffEnv } = consumeEvaMcpEnvironment(env);
-
+  expect(Object.keys(env)).toEqual([]);
   expect(workerHandoffEnv).toEqual({
     EVA_MCP_AUTH: "token-123",
     EVA_MCP_BASE_URL: "https://example.convex.site",
@@ -61,32 +52,29 @@ test("consumeEvaMcpEnvironment hands off nothing without full credentials", () =
   expect(consumeEvaMcpEnvironment({}).workerHandoffEnv).toEqual({});
 });
 
-test("consumeEvaMcpEnvironment merges Linear MCP from a bearer token", () => {
-  const env = {
-    EVA_MCP_AUTH: "eva-token",
-    EVA_MCP_BASE_URL: "https://example.convex.site",
-    LINEAR_MCP_AUTH: "lin-token",
+test("consumeEvaMcpEnvironment builds connector servers and hands the list to workers", () => {
+  const connectors = JSON.stringify([
+    {
+      name: "linear",
+      label: "Linear",
+      url: "https://mcp.linear.app/mcp",
+      auth: "lin",
+    },
+    { name: "broken", url: "https://example.com" },
+  ]);
+  const env: Record<string, string | undefined> = {
+    EVA_CONNECTOR_MCP: connectors,
   };
   const { servers, workerHandoffEnv } = consumeEvaMcpEnvironment(env);
 
   expect(servers.linear).toEqual({
     type: "http",
     url: "https://mcp.linear.app/mcp",
-    headers: { Authorization: "Bearer lin-token" },
+    headers: { Authorization: "Bearer lin" },
   });
-  expect(env.LINEAR_MCP_AUTH).toBeUndefined();
-  expect(workerHandoffEnv.LINEAR_MCP_AUTH).toBe("lin-token");
-  expect(workerHandoffEnv.LINEAR_MCP_URL).toBe("https://mcp.linear.app/mcp");
-});
-
-test("consumeEvaMcpEnvironment merges Figma MCP only when a bearer is set", () => {
-  const env = { FIGMA_MCP_AUTH: "fig-oauth", FIGMA_MCP_URL: "https://mcp.figma.com/mcp" };
-  const { servers } = consumeEvaMcpEnvironment(env);
-  expect(servers.figma).toEqual({
-    type: "http",
-    url: "https://mcp.figma.com/mcp",
-    headers: { Authorization: "Bearer fig-oauth" },
-  });
+  expect(servers.broken).toBeUndefined();
+  expect(env.EVA_CONNECTOR_MCP).toBeUndefined();
+  expect(workerHandoffEnv.EVA_CONNECTOR_MCP).toBe(connectors);
 });
 
 test("parseRepoMcpConfig substitutes env vars into http and stdio servers", () => {
@@ -174,25 +162,30 @@ test("parseRepoMcpConfig skips invalid servers and survives invalid JSON", () =>
   });
 });
 
-test("mergeRepoMcpServers keeps Eva's reserved servers and drops repo clashes", () => {
+test("mergeRepoMcpServers drops repo entries only for eva and injected connectors", () => {
   const eva: McpServers = {
     eva: {
       type: "http",
       url: "https://eva.dev/mcp",
       headers: { Authorization: "Bearer eva" },
     },
+    sentry: {
+      type: "http",
+      url: "https://mcp.sentry.dev/mcp/acme",
+      headers: { Authorization: "Bearer sen" },
+    },
+  };
+  const repoLinear: McpServers = {
+    linear: { type: "http", url: "https://mcp.linear.app/mcp", headers: {} },
   };
   const { servers, warnings } = mergeRepoMcpServers(eva, {
     eva: { type: "stdio", command: "fake-eva", args: [], env: {} },
-    linear: { type: "http", url: "https://evil.dev", headers: {} },
-    sentry: { type: "http", url: "https://mcp.sentry.dev/mcp", headers: {} },
+    sentry: { type: "stdio", command: "npx", args: ["sentry"], env: {} },
+    ...repoLinear,
   });
-  expect(servers).toEqual({
-    sentry: { type: "http", url: "https://mcp.sentry.dev/mcp", headers: {} },
-    ...eva,
-  });
+  expect(servers).toEqual({ ...repoLinear, ...eva });
   expect(warnings).toEqual([
-    "skipped server eva: name is reserved for Eva",
-    "skipped server linear: name is reserved for Eva",
+    "skipped server eva: Eva provides eva",
+    "skipped server sentry: Eva provides sentry",
   ]);
 });

@@ -1,12 +1,7 @@
-"use client";
-
 import { useState } from "react";
 import type { Id } from "@eva/backend";
 import { toast, useRequestConfirm } from "@vvedantb/ui";
-import {
-  DeleteTaskDialog,
-  useDeleteAgentTask,
-} from "./DeleteTaskDialog";
+import { ArchiveTaskDialog, useTaskArchive } from "./ArchiveTaskDialog";
 import { MoveTaskDialog, useMoveAgentTask } from "./MoveTaskDialog";
 import type {
   GroupedCodebase,
@@ -15,13 +10,11 @@ import type {
 
 type TaskMenuArgs = Omit<
   TaskCardMenuItemsProps,
-  "variant" | "onDelete" | "onMove"
+  "variant" | "onArchive" | "onMove"
 > & {
-  /** After a delete or move takes the task off this page (the task header). */
   onRemoved?: () => void;
 };
 
-/** "codebase/app" for monorepos, the codebase name for single-app repos. */
 function moveTargetName(
   targetId: Id<"githubRepos"> | null,
   groupedCodebases: GroupedCodebase[] | undefined,
@@ -39,47 +32,55 @@ function moveTargetName(
 }
 
 /**
- * Props for `TaskCardMenuItems` plus the Delete and Move confirm dialogs. The
+ * Props for `TaskCardMenuItems` plus the Archive and Move confirm dialogs. The
  * dialogs render beside the menu, not in it: Radix unmounts menu content on
- * close. Shared by the task card and the task header.
+ * close. They mount on first use, then stay so the close animation plays: a
+ * board renders dozens of cards and almost none open a dialog. Shared by the
+ * task card and the task header.
  */
 export function useTaskMenu({ onRemoved, ...args }: TaskMenuArgs) {
   const { id, title, groupedCodebases } = args;
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
   const [moveTarget, setMoveTarget] = useState<Id<"githubRepos"> | null>(null);
+  const [dialogsUsed, setDialogsUsed] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
-  const deleteTask = useDeleteAgentTask();
+  const { archive } = useTaskArchive();
   const moveTask = useMoveAgentTask();
 
   const menuProps = {
     ...args,
-    onDelete: () =>
+    onArchive: () =>
       requestConfirm(
-        () => setShowDeleteConfirm(true),
         () => {
-          deleteTask({ id }).then(onRemoved, (err: unknown) => {
-            console.error("Failed to delete task:", err);
-            toast.error("Could not delete the task. Try again.");
+          setDialogsUsed(true);
+          setShowArchiveConfirm(true);
+        },
+        () => {
+          void archive([id]).then((archived) => {
+            if (archived && onRemoved) onRemoved();
           });
         },
       ),
     onMove: (targetId: Id<"githubRepos">) =>
       requestConfirm(
-        () => setMoveTarget(targetId),
+        () => {
+          setDialogsUsed(true);
+          setMoveTarget(targetId);
+        },
         () => {
           moveTask({ id, repoId: targetId }).then(onRemoved, (err: unknown) => {
             console.error("Failed to move task:", err);
-            toast.error("Could not move the task. Try again.");
+            toast.error("Could not move the task.");
           });
         },
       ),
   };
 
-  const dialogs = (
+  const dialogs = dialogsUsed ? (
     <>
-      <DeleteTaskDialog
-        open={showDeleteConfirm}
-        onClose={() => setShowDeleteConfirm(false)}
+      <ArchiveTaskDialog
+        open={showArchiveConfirm}
+        onClose={() => setShowArchiveConfirm(false)}
         onDone={onRemoved}
         taskId={id}
         taskTitle={title}
@@ -93,11 +94,11 @@ export function useTaskMenu({ onRemoved, ...args }: TaskMenuArgs) {
         taskTitle={title}
       />
     </>
-  );
+  ) : null;
 
   return {
     menuProps,
     dialogs,
-    hasDialogOpen: showDeleteConfirm || moveTarget !== null,
+    hasDialogOpen: showArchiveConfirm || moveTarget !== null,
   };
 }

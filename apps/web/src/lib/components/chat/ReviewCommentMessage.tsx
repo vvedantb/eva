@@ -1,10 +1,9 @@
 import { IconMessage, IconQuote } from "@tabler/icons-react";
-import { Surface, ListEnter } from "@vvedantb/ui";
-import { cn } from "@eva/ui";
+import { cn, Surface, ListEnter } from "@vvedantb/ui";
 import {
   parseCitationSegments,
   type CitationMessageSegment,
-} from "@/lib/components/chat/assistantCitation";
+} from "@eva/shared/assistantCitation";
 import { usePendingCitations } from "@/lib/contexts/PendingCitationsContext";
 import {
   MarkdownMentionText,
@@ -14,24 +13,15 @@ import type { ChatRepo } from "@/lib/components/chat/chatBodyUtils";
 import {
   parseReviewCommentSegments,
   type ReviewCommentMessageSegment,
-} from "@/lib/reviewComments";
+} from "@eva/shared";
 
 interface ReviewCommentMessageProps {
   text: string;
-  /** Absent (Manager Ave): plain markdown, no mention chips. */
   repo?: ChatRepo;
 }
 
-// `wrap-anywhere` rather than `wrap-break-word`: only the former shrinks the
-// min-content width, so an unbreakable token (JWT, long URL) wraps inside the
-// bubble instead of widening it. `pre` blocks are unaffected (white-space: pre).
 const BODY_CLASS = "text-sm wrap-anywhere";
 
-// This component only ever renders user-authored chat messages, whose composer
-// offers both teammates and data entities, so every `@` token here needs its
-// kind resolved (`atKind="user"`) rather than assumed to be data.
-
-/** One text run of a user message, with mention chips when there is a repo. */
 function MessageText({ text, repo }: { text: string; repo?: ChatRepo }) {
   if (!repo) return <PlainMarkdownText text={text} className={BODY_CLASS} />;
   return (
@@ -67,10 +57,6 @@ function ReviewCommentCard({
   );
 }
 
-/**
- * A quote the user cited from an Eva reply. Clicking it scrolls to and
- * flashes the source turn, same as the pending chip in the composer.
- */
 function CitationCard({
   messageId,
   text,
@@ -95,7 +81,7 @@ function CitationCard({
           className={cn(
             "flex w-full items-start gap-2 px-3 py-2.5 text-left text-xs leading-relaxed text-muted-foreground",
             citations &&
-              "transition-colors hover:bg-muted/40 hover:text-foreground",
+              "transition-colors hover:bg-surface-secondary/40 hover:text-foreground",
           )}
         >
           <IconQuote className="mt-0.5 size-3.5 shrink-0" />
@@ -111,7 +97,7 @@ export function ReviewCommentMessage({
   text,
   repo,
 }: ReviewCommentMessageProps) {
-  const segments = parseReviewCommentSegments(text).flatMap<
+  const parsed = parseReviewCommentSegments(text).flatMap<
     ReviewCommentMessageSegment | CitationMessageSegment
   >((segment) =>
     segment.kind === "text"
@@ -121,12 +107,16 @@ export function ReviewCommentMessage({
         }))
       : [segment],
   );
+  const segments = [
+    ...parsed.filter((segment) => segment.kind === "citation"),
+    ...parsed.filter((segment) => segment.kind !== "citation"),
+  ];
   const hasCards = segments.some((segment) => segment.kind !== "text");
 
   if (!hasCards) return <MessageText text={text} repo={repo} />;
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-4">
       {segments.map((segment, index) =>
         segment.kind === "text" ? (
           segment.text.trim().length > 0 ? (

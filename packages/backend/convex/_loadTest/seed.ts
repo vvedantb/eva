@@ -1,12 +1,3 @@
-// Deterministic load-test seeder. Run only by `loadtest/run.ts` against a
-// throwaway local backend; every entry point refuses to run unless the
-// deployment has EVA_LOAD_TEST=1.
-//
-// Scale model (scale = N, documented in loadtest/README.md):
-// - Per-team, per-repo and per-user fan-outs are `base × N`.
-// - Per-entity fan-outs (messages per chat, runs per task, comments per doc)
-//   are `base × N` for the focal entity only, and stay at base elsewhere.
-//   Scaling every entity's children would grow as N² and test nothing real.
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
@@ -15,7 +6,7 @@ import type { MutationCtx } from "../_generated/server";
 type SeedDb = Pick<MutationCtx["db"], "insert">;
 import type { Id } from "../_generated/dataModel";
 import { DAILY_STANDUP_KEY } from "../_automations/systemAutomations";
-import { STANDALONE_SESSION_OWNER } from "../_sessions/owner";
+import { insertStandaloneSession } from "../_sessions/sessionTask";
 
 export const FOCAL_CLERK_ID = "loadtest_focal_user";
 
@@ -29,7 +20,6 @@ export const SEED_UNITS = {
   docs: 10,
   automations: 3,
   focalMessages: 40,
-  focalRuns: 10,
   focalTaskTimeline: 10,
   focalDocComments: 10,
   focalSessionPrs: 5,
@@ -37,19 +27,15 @@ export const SEED_UNITS = {
   routedThreads: 10,
 } as const;
 
-/** Upper bound of documents one unit inserts, to size chunks. */
 const DOCS_PER_UNIT: Record<SeedChunkKind, number> = {
   teammates: 2,
   shellRepos: 1,
   sessions: 16,
-  projects: 26,
-  quickTasks: 8,
+  projects: 38,
+  quickTasks: 12,
   docs: 1,
   automations: 2,
-  // One document, but about 13 KB with its activity log: 4 keeps a chunk of
-  // 250 messages near 3 MiB, under the 16 MiB a mutation may write.
   focalMessages: 4,
-  focalRuns: 1,
   focalTaskTimeline: 2,
   focalDocComments: 1,
   focalSessionPrs: 1,
@@ -59,7 +45,7 @@ const DOCS_PER_UNIT: Record<SeedChunkKind, number> = {
 
 const SEED_KINDS: ReadonlyArray<SeedChunkKind> = [
   "teammates", "shellRepos", "sessions", "projects", "quickTasks", "docs",
-  "automations", "focalMessages", "focalRuns", "focalTaskTimeline",
+  "automations", "focalMessages", "focalTaskTimeline",
   "focalDocComments", "focalSessionPrs", "focalAutomationRuns", "routedThreads",
 ];
 
@@ -72,7 +58,6 @@ export const seedChunkKindValidator = v.union(
   v.literal("docs"),
   v.literal("automations"),
   v.literal("focalMessages"),
-  v.literal("focalRuns"),
   v.literal("focalTaskTimeline"),
   v.literal("focalDocComments"),
   v.literal("focalSessionPrs"),
@@ -105,7 +90,6 @@ function assertLoadTestDeployment() {
   }
 }
 
-/** Realistic-size text so read bytes reflect production rows. */
 function filler(seed: number, length: number): string {
   const words = [
     "refactor", "sandbox", "convex", "query", "index", "session", "preview",
@@ -121,22 +105,10 @@ function filler(seed: number, length: number): string {
   return out.join(" ").slice(0, length);
 }
 
-/**
- * Activity-log sizes (bytes) for the focal chat's assistant messages, cycled.
- * Mean 25.6 KB, matched to production on 2026-11-09 (600 newest messages:
- * median 8.8 KB, p90 84 KB, p99 294 KB; the heaviest chat averaged 26 KB per
- * assistant message). The heavy tail matters: a few turns hold most bytes.
- */
 const ACTIVITY_LOG_BYTES = [
   2_000, 4_000, 6_000, 8_000, 9_000, 11_000, 16_000, 30_000, 60_000, 110_000,
 ] as const;
 
-/**
- * A step-array activity log of about `bytes`, shaped like the callback
- * parsers' output (`callback-src/parse/toolSteps.ts`). About half the bytes
- * are expanded-only detail (`output`, `edits`), which
- * `trimActivityLogForTranscript` drops, as on real transcripts.
- */
 function activityLog(seed: number, bytes: number): string {
   const steps: Array<string> = [];
   let size = 2;
@@ -172,7 +144,6 @@ function activityLog(seed: number, bytes: number): string {
   return `[${steps.join(",")}]`;
 }
 
-/** Spread timestamps across the last 60 days, newest last. */
 function ago(now: number, i: number, total: number): number {
   return now - Math.floor(((total - i) / Math.max(total, 1)) * 60 * DAY);
 }
@@ -221,11 +192,10 @@ export const setup = internalMutation({
       installationId: 1,
       teamId,
     });
-    const sessionId = await db.insert("sessions", {
+    const sessionId = await insertStandaloneSession(db, {
       repoId,
       userId,
       title: "Focal session",
-      owner: STANDALONE_SESSION_OWNER,
       numId: 1,
       status: "active",
       lastTurnFinishedAt: now - 3_600_000,
@@ -234,22 +204,13 @@ export const setup = internalMutation({
       sessionId,
       repoId,
       userId,
-      title: "Main",
-      number: 1,
-      isMain: true,
     });
     const projectId = await db.insert("projects", {
       repoId,
       userId,
       title: "Focal project",
       rawInput: filler(1, 400),
-      phase: "in_progress",
-      planningMode: "interview",
       lastTurnFinishedAt: now - DAY,
-    });
-    await db.insert("projectDetails", {
-      projectId,
-      conversationHistory: [{ role: "user", content: filler(2, 600) }],
     });
     const taskId = await db.insert("agentTasks", {
       title: "Focal task",
@@ -356,7 +317,6 @@ export const plan = internalQuery({
     SEED_KINDS.map((kind) => ({
       kind,
       unitsPerScale: SEED_UNITS[kind],
-      // Keep each mutation well under the 8,192 documents-written limit.
       unitsPerChunk: Math.max(1, Math.floor(1000 / DOCS_PER_UNIT[kind])),
     })),
 });
@@ -393,7 +353,7 @@ async function insertTaskWithChildren(
     projectId,
     taskNumber: i,
     ...(status === "draft" ? {} : { lastTurnFinishedAt: createdAt + DAY }),
-    ...(i % 10 === 7 ? { deletedAt: createdAt + 2 * DAY } : {}),
+    ...(i % 10 === 7 ? { archivedAt: createdAt + 2 * DAY } : {}),
   });
   await db.insert("agentTaskRunSummaries", {
     taskId,
@@ -401,16 +361,7 @@ async function insertTaskWithChildren(
     lastRunStartedAt: createdAt + DAY,
   });
   if (status !== "draft") {
-    for (let r = 0; r < 2; r++) {
-      await db.insert("agentRuns", {
-        taskId,
-        status: r === 0 && i % 4 === 0 ? "error" : "success",
-        logs: [
-          { timestamp: createdAt, level: "info", message: filler(i + r, 200) },
-        ],
-        startedAt: createdAt + r * 3600_000,
-      });
-    }
+    await insertTaskWorkSession(db, refs, taskId, status, createdAt, i);
     await db.insert("chatReads", {
       userId,
       parentId: taskId,
@@ -445,6 +396,47 @@ async function insertTaskWithChildren(
   }
 }
 
+async function insertTaskWorkSession(
+  db: SeedDb,
+  refs: SeedRefs,
+  taskId: Id<"agentTasks">,
+  status: (typeof TASK_STATUSES)[number],
+  createdAt: number,
+  i: number,
+) {
+  const { repoId, userId } = refs;
+  const sessionId = await db.insert("sessions", {
+    repoId,
+    userId,
+    title: `Task ${i}`,
+    owner: { kind: "task", taskId },
+    status: "closed",
+  });
+  const chatId = await db.insert("sessionChats", { sessionId, repoId, userId });
+  const turn = (startedAt: number, state: "done" | "error" | "running", taskRun: boolean) =>
+    db.insert("turns", {
+      entityId: chatId,
+      streamingEntityId: String(chatId),
+      sessionId,
+      state,
+      open: state === "running",
+      turnStartedAt: startedAt,
+      ...(state === "running" ? {} : { finishedAt: startedAt + 60_000 }),
+      ...(state === "error" ? { error: "Agent exited" } : {}),
+      leaseExpiresAt: startedAt + 600_000,
+      leaseGeneration: 1,
+      model: "opus",
+      repoId,
+      taskRun: taskRun ? { mode: "implementation" } : undefined,
+    });
+  await turn(createdAt, "done", false);
+  await turn(
+    createdAt + DAY,
+    status === "in_progress" ? "running" : status === "todo" && i % 2 === 1 ? "error" : "done",
+    true,
+  );
+}
+
 const SEEDERS: Record<SeedChunkKind, Seeder> = {
   teammates: async (db, refs, i) => {
     await insertTeammate(db, refs.teamId, 100 + i, refs.now);
@@ -461,16 +453,13 @@ const SEEDERS: Record<SeedChunkKind, Seeder> = {
 
   sessions: async (db, refs, i, total) => {
     const { now, userId } = refs;
-    // Every 10th session lives in a sibling repo and links the focal repo,
-    // which exercises the `sessionRepos.by_repo` path in sessions.list.
     const linked = i % 10 === 3;
     const repoId = linked ? refs.shellRepoId : refs.repoId;
     const createdAt = ago(now, i, total);
-    const sessionId = await db.insert("sessions", {
+    const sessionId = await insertStandaloneSession(db, {
       repoId,
       userId: i % 2 === 0 ? userId : teammate(refs, i),
       title: `Session ${i}: ${filler(i, 40)}`,
-      owner: STANDALONE_SESSION_OWNER,
       status: i % 3 === 0 ? "active" : "closed",
       lastTurnFinishedAt: createdAt + 3_600_000,
       ...(i % 6 === 5 ? { archive: { archivedAt: createdAt } } : {}),
@@ -480,20 +469,7 @@ const SEEDERS: Record<SeedChunkKind, Seeder> = {
       sessionId,
       repoId,
       userId,
-      title: "Main",
-      number: 1,
-      isMain: true,
     });
-    if (i % 3 === 1) {
-      await db.insert("sessionChats", {
-        sessionId,
-        repoId,
-        userId,
-        title: "Side chat",
-        number: 2,
-        isMain: false,
-      });
-    }
     if (linked) {
       await db.insert("sessionRepos", {
         sessionId,
@@ -603,17 +579,8 @@ const SEEDERS: Record<SeedChunkKind, Seeder> = {
       userId,
       title: `Project ${i}`,
       rawInput: filler(i, 400),
-      phase: i % 4 === 0 ? "completed" : "in_progress",
-      planningMode: i % 2 === 0 ? "interview" : "tasks_only",
       lastTurnFinishedAt: ago(now, i, total) + DAY,
-      ...(i % 10 === 9 ? { deletedAt: ago(now, i, total) } : {}),
-    });
-    await db.insert("projectDetails", {
-      projectId,
-      conversationHistory: [
-        { role: "user", content: filler(i, 600) },
-        { role: "assistant", content: filler(i + 1, 1200) },
-      ],
+      ...(i % 10 === 9 ? { archivedAt: ago(now, i, total) } : {}),
     });
     for (let t = 0; t < 3; t++) {
       await insertTaskWithChildren(db, refs, i * 3 + t, total * 3, projectId);
@@ -679,17 +646,6 @@ const SEEDERS: Record<SeedChunkKind, Seeder> = {
     });
   },
 
-  focalRuns: async (db, refs, i, total) => {
-    await db.insert("agentRuns", {
-      taskId: refs.taskId,
-      status: "success",
-      logs: [
-        { timestamp: ago(refs.now, i, total), level: "info", message: filler(i, 300) },
-      ],
-      startedAt: ago(refs.now, i, total),
-    });
-  },
-
   focalTaskTimeline: async (db, refs, i, total) => {
     const createdAt = ago(refs.now, i, total);
     await db.insert("taskComments", {
@@ -728,12 +684,17 @@ const SEEDERS: Record<SeedChunkKind, Seeder> = {
   },
 
   focalAutomationRuns: async (db, refs, i, total) => {
+    const startedAt = ago(refs.now, i, total);
+    const success = i % 5 !== 0;
     await db.insert("automationRuns", {
       automationId: refs.automationId,
       repoId: refs.repoId,
-      status: i % 5 === 0 ? "error" : "success",
-      startedAt: ago(refs.now, i, total),
+      status: success ? "success" : "error",
+      startedAt,
       acknowledged: true,
+      ...(success
+        ? { resultSummary: filler(i, 2000), finishedAt: startedAt + 60_000 }
+        : {}),
     });
   },
 

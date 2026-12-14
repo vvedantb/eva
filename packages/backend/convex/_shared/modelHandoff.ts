@@ -12,21 +12,13 @@ import {
   chatSourceFieldsForEntityId,
 } from "../_chatSource/helpers";
 import { chatLogDigestBlock } from "../chatLog";
+import { bumpThreadRoot } from "../_messages/replies";
 
-/** Hard cap on the injected block, including its closing tag. */
 const HANDOFF_CONTEXT_LIMIT = 24_000;
 const RECENT_MESSAGE_COUNT = 6;
 const RECENT_MESSAGE_LIMIT = 2_400;
 const OLDER_MESSAGE_LIMIT = 320;
-/** Reserve for the omission marker, so the closing tag survives the cap. */
 const OMISSION_MARKER_RESERVE = 80;
-/**
- * Bounds on the history read. A handoff only ever replays the tail since the
- * incoming provider's last checkpoint, so the whole table is never needed.
- * Rows carry their full `activityLog`, so a count cap alone can pass Convex's
- * 16 MiB read limit: reads go in small batches and stop at a byte budget. One
- * send reads twice (alert + prompt), so the budget stays well under half.
- */
 const HANDOFF_SCAN_LIMIT = 400;
 const HANDOFF_SCAN_BATCH = 4;
 const HANDOFF_SCAN_BYTE_BUDGET = 2 * 1024 * 1024;
@@ -55,10 +47,6 @@ function truncate(text: string, limit: number): string {
   return `${text.slice(0, Math.max(0, limit - 1))}…`;
 }
 
-/**
- * One transcript line. Content is JSON-escaped and `<` is escaped further so a
- * message body can never close the block or forge a tag of its own.
- */
 function transcriptLine(message: HandoffMessage, limit: number): string {
   const role = message.role === "user" ? "User" : "Assistant";
   const encodedContent = JSON.stringify(message.content)
@@ -75,7 +63,6 @@ function eligibleTranscriptMessage(message: HandoffMessage): boolean {
   );
 }
 
-/** Index of the turn being started, which the caller has already inserted. */
 function currentUserIndex(messages: ReadonlyArray<HandoffMessage>): number {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
@@ -104,11 +91,6 @@ function previousUserModel(
   return undefined;
 }
 
-/**
- * Last point the incoming provider's own native session is known to hold: an
- * assistant row it completed successfully. Everything after it is unseen.
- * Returns -1 when the provider has never completed a turn here.
- */
 function successfulProviderCheckpoint(
   messages: ReadonlyArray<HandoffMessage>,
   beforeIndex: number,
@@ -163,7 +145,6 @@ export function buildHandoffContextBlock(
   );
   const olderLines: string[] = [];
 
-  // Newest-first admission: the turns nearest the handoff matter most.
   for (let index = older.length - 1; index >= 0; index -= 1) {
     const message = older[index];
     if (!message) continue;
@@ -202,8 +183,6 @@ export function detectModelHandoffFromMessages(
   const incomingModel = normalizeAIModel(incomingModelInput);
   const currentIndex = currentUserIndex(messages);
   if (currentIndex < 0) return { kind: "none" };
-  // No prior conversation means there is nothing to catch anyone up on, whatever
-  // the fallback provider says.
   if (!messages.slice(0, currentIndex).some(eligibleTranscriptMessage)) {
     return { kind: "none" };
   }
@@ -236,9 +215,9 @@ export function detectModelHandoffFromMessages(
 
 /**
  * Detection against stored history. Requires the turn's user row to already be
- * inserted, which every caller guarantees: the web client queues addMessage
- * before startExecute on one Convex client, the MCP path awaits them in order,
- * and the queue dequeue inserts the user row in the same mutation.
+ * inserted, which every caller guarantees: the queue dequeue (every send,
+ * from the apps' `chats.send` and from MCP) inserts the user row in the same
+ * mutation.
  */
 export async function detectModelHandoff(
   ctx: QueryCtx,
@@ -294,6 +273,7 @@ export async function maybeInsertModelHandoffAlert(
   parentId: HandoffParentId,
   incomingModel: string,
   fallbackPreviousProvider: AIProvider | undefined,
+  replyTo?: Id<"messages">,
 ): Promise<void> {
   const handoff = await detectModelHandoff(
     ctx,
@@ -308,26 +288,39 @@ export async function maybeInsertModelHandoffAlert(
     content: handoff.alertContent,
     timestamp: Date.now(),
     isSystemAlert: true,
+    replyTo,
   });
+  if (replyTo !== undefined) await bumpThreadRoot(ctx, replyTo, undefined);
+}
+
+/**
+ * Whether an earlier turn of this chat already reached the agent: some
+ * assistant reply before the current user row finished with content. Then the
+ * provider's resumed session already holds that turn's full instructions.
+ */
+export function hasDeliveredTurn(
+  messages: ReadonlyArray<HandoffMessage>,
+): boolean {
+  const currentIndex = currentUserIndex(messages);
+  if (currentIndex < 0) return false;
+  return messages
+    .slice(0, currentIndex)
+    .some(
+      (message) =>
+        message.role === "assistant" &&
+        message.finishedAt !== undefined &&
+        eligibleTranscriptMessage(message),
+    );
 }
 
 /** Prepends the catch-up block to an agent prompt, when this turn is a handoff. */
 export async function prependModelHandoffContext(
   ctx: QueryCtx,
   parentId: HandoffParentId,
-  incomingModel: string,
-  fallbackPreviousProvider: AIProvider | undefined,
+  handoff: ModelHandoff,
   prompt: string,
 ): Promise<string> {
-  const handoff = await detectModelHandoff(
-    ctx,
-    parentId,
-    incomingModel,
-    fallbackPreviousProvider,
-  );
   if (handoff.kind !== "handoff") return prompt;
-  // The incoming provider's own session has not seen this chat: give it the
-  // Log too, so agreed decisions survive the switch.
   const stored = await chatSourceFieldsForEntityId(ctx.db, String(parentId));
   const source = stored ? chatSourceArgFromFields(stored) : null;
   const logBlock = source ? await chatLogDigestBlock(ctx, source) : "";

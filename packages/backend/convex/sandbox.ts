@@ -4,12 +4,9 @@ export {
   killSandboxProcess,
   stopSandbox,
   deleteSandbox,
-  captureDiagnosticsAndStopSandbox,
   archiveSandbox,
   verifySandboxLiveness,
   captureStalledTurnDiagnostics,
-  getSandboxProviderKind,
-  getSnapshotSandboxProviderKind,
 } from "./_sandbox_runtime/lifecycle";
 
 export {
@@ -32,6 +29,7 @@ export {
   checkoutBaseBranch,
   setupSandboxBranch,
   pushSandboxBranch,
+  readSandboxHead,
   applyBranchPublishPolicy,
   commitAndPushSandbox,
   pushLinkedRepoBranches,

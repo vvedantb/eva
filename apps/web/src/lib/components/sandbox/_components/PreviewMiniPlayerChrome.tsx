@@ -3,12 +3,16 @@ import {
   IconGripHorizontal,
   IconX,
 } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@vvedantb/ui";
+import {
+  cn,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@vvedantb/ui";
 import type { PointerGestureHandlers } from "../usePreviewMiniPlayerFrame";
 
 const BUTTON_CLASS =
-  "motion-press flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground active:scale-[0.9] hover:bg-accent hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40";
+  "motion-press flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground active:scale-[0.9] hover:bg-accent-soft hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40";
 
 /**
  * Title bar of the floating preview: the whole bar is the drag handle, so the
@@ -31,7 +35,7 @@ export function PreviewMiniPlayerChrome({
     <div
       {...moveHandlers}
       className={cn(
-        "flex shrink-0 select-none items-center gap-1.5 bg-muted px-2 py-1.5 touch-none",
+        "flex shrink-0 select-none items-center gap-1.5 bg-surface-secondary px-2 py-1.5 touch-none",
         isMoving ? "cursor-grabbing" : "cursor-grab",
       )}
     >

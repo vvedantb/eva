@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import {
   ACTIVITY_TOUCH_MIN_INTERVAL_MS,
   IDLE_PAUSE_DEFAULTS,
@@ -9,14 +9,6 @@ import {
   resolveIdleThresholds,
   shouldTouchActivity,
 } from "../convex/_sandbox/idlePolicy";
-
-/**
- * The idle-pause rule, Amp-orb style: pause once BOTH the agent grace (since
- * the last turn finished) and the interaction grace (since the last human
- * touch) have elapsed, and nothing is busy or present right now. A wrong
- * decision here either bills an idle VM for hours or pulls a sandbox out from
- * under someone mid-use, so every branch is pinned.
- */
 
 const MIN = 60_000;
 const NOW = 1_700_000_000_000;
@@ -122,12 +114,6 @@ describe("decideIdlePause", () => {
     ).toEqual({ action: "skip", reason: "within-grace" });
   });
 
-  test("dry-run decides exactly like on (the sweep decides whether to act)", () => {
-    expect(decideIdlePause(input({ mode: "dry-run" }))).toEqual({
-      action: "pause",
-      idleMinutes: 60,
-    });
-  });
 });
 
 describe("resolveIdleThresholds", () => {
@@ -147,30 +133,6 @@ describe("resolveIdleThresholds", () => {
       afterAgentMs: 5 * MIN,
       afterInteractionMs: 60 * MIN,
     });
-  });
-
-  test("the earlier idle-stop fields are honoured when the new ones are unset", () => {
-    expect(
-      resolveIdleThresholds({
-        sandboxIdleStopEnabled: false,
-        sandboxIdleStopMinutes: 120,
-      }),
-    ).toEqual({ mode: "off", afterAgentMs: 5 * MIN, afterInteractionMs: 120 * MIN });
-    expect(
-      resolveIdleThresholds({ sandboxIdleStopEnabled: true, sandboxIdleStopMinutes: 30 })
-        .afterInteractionMs,
-    ).toBe(30 * MIN);
-  });
-
-  test("the new fields win over the earlier ones", () => {
-    expect(
-      resolveIdleThresholds({
-        sandboxIdlePauseMode: "dry-run",
-        sandboxIdleAfterInteractionMinutes: 20,
-        sandboxIdleStopEnabled: false,
-        sandboxIdleStopMinutes: 120,
-      }),
-    ).toEqual({ mode: "dry-run", afterAgentMs: 5 * MIN, afterInteractionMs: 20 * MIN });
   });
 
   test("configured minutes are used; sub-minute and NaN values clamp to defaults or 1", () => {

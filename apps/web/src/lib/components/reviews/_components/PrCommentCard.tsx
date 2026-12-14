@@ -1,8 +1,5 @@
-"use client";
-
 import type { ReactNode } from "react";
-import { cn } from "@eva/ui";
-import { Markdown, RelativeDateTime } from "@vvedantb/ui";
+import { cn, Markdown, RelativeDateTime } from "@vvedantb/ui";
 import { IconExternalLink, IconFileCode } from "@tabler/icons-react";
 import { MARKDOWN_CLASS } from "./prOverviewMeta";
 import { PrAvatar } from "./prReviewParts";
@@ -30,7 +27,6 @@ export function PrCommentCard({
   authorLogin: string | null;
   authorAvatarUrl: string | null;
   action?: string;
-  /** A verdict word ("Approved") beside the action. */
   badge?: ReactNode;
   at: string | null;
   htmlUrl: string;
@@ -55,7 +51,7 @@ export function PrCommentCard({
         />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-            <span className="font-semibold text-foreground">
+            <span className="font-medium text-foreground">
               {authorLogin ?? "ghost"}
             </span>
             <span className="text-muted-foreground">{action}</span>

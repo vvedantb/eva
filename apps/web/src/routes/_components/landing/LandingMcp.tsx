@@ -1,8 +1,6 @@
-"use client";
-
 import { IconArrowRight, IconBrowser, IconCheck } from "@tabler/icons-react";
 import { m, type Variants } from "motion/react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { LANDING_MCP_CALLS, LANDING_MCP_CARDS } from "./landingContent";
 import {
   LANDING_CARD,
@@ -43,14 +41,14 @@ export function LandingMcp() {
                 key={card.name}
                 className={cn(
                   LANDING_CARD,
-                  "motion-base flex flex-col gap-4 p-7 hover:bg-muted",
+                  "motion-base flex flex-col gap-4 p-7 hover:bg-surface-secondary",
                 )}
               >
                 <div className="flex items-center gap-3">
                   <div className="flex size-10 items-center justify-center rounded-full bg-primary/10">
                     <Icon size={18} className="text-primary" aria-hidden />
                   </div>
-                  <h3 className="text-lg font-semibold tracking-tight text-foreground">
+                  <h3 className="text-lg font-medium tracking-tight text-foreground">
                     {card.name}
                   </h3>
                 </div>
@@ -74,12 +72,12 @@ export function LandingMcp() {
           })}
         </div>
 
-        <div className="mt-3 flex items-start gap-4 rounded-surface bg-muted/50 p-7">
+        <div className="mt-3 flex items-start gap-4 rounded-surface bg-surface-secondary/50 p-7">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-background">
             <IconBrowser size={18} className="text-primary" aria-hidden />
           </div>
           <div className="space-y-1.5">
-            <h3 className="text-lg font-semibold tracking-tight text-foreground">
+            <h3 className="text-lg font-medium tracking-tight text-foreground">
               Chrome extension
             </h3>
             <p className="text-pretty text-sm leading-relaxed text-muted-foreground">
@@ -94,11 +92,10 @@ export function LandingMcp() {
   );
 }
 
-/** Tool calls arriving from an external MCP client, revealed one at a time. */
 function McpCallPanel() {
   return (
     <div className="overflow-hidden rounded-surface bg-background smooth-shadow-ring-md">
-      <div className="flex items-center gap-2 border-b border-border/60 bg-muted/40 px-4 py-3">
+      <div className="flex items-center gap-2 border-b border-border/60 bg-surface-secondary/40 px-4 py-3">
         <p className="font-mono text-2xs text-muted-foreground">
           Claude Desktop
         </p>

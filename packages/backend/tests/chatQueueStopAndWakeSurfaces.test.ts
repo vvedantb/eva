@@ -1,15 +1,11 @@
 import { convexTest } from "convex-test";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
+import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
-/**
- * A session stop that settles (or fails) re-offers the chat queue.
- */
 
-const modules = import.meta.glob("../convex/**/*.ts");
-
-/** Loading the whole convex module graph costs seconds on a cold worker. */
 const TIMEOUT_MS = 30_000;
 
 async function fixture() {
@@ -22,8 +18,7 @@ async function fixture() {
       installationId: 1,
       connectedBy: userId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Stopping session",
@@ -45,7 +40,6 @@ function scheduledDrains(t: TestConvex) {
 }
 
 describe("a stop that settles re-offers the queue", () => {
-  // Keeps scheduled drains from firing after the test finishes.
   beforeEach(() => {
     vi.useFakeTimers();
   });

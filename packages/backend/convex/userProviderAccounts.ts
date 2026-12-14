@@ -10,7 +10,9 @@ import { aiProviderValidator } from "./validators";
 import {
   listAccountsFor,
   listSelectableAccountsFor,
+  withProjectAccountFirst,
 } from "./_userProviderAccounts/listing";
+import { projectAccount, sessionProject } from "./_projects/projectAccount";
 import { isAccountUsableBy } from "./_userProviderAccounts/sharing";
 import { rejectSandboxCaller } from "./_auth/sandboxIdentity";
 
@@ -23,12 +25,8 @@ const accountListItemValidator = v.object({
   label: v.string(),
   credentials: v.array(credentialValidator),
   shared: v.boolean(),
-  // Owned by the pool owner this list was built for (the viewer, or the task /
-  // session owner), as opposed to a teammate's shared account. Sharing is not
-  // enough to tell them apart: an own account can be shared too.
   isOwn: v.boolean(),
   lastUsedAt: v.optional(v.number()),
-  // First name of whoever last ran on it, omitted when that was the owner.
   lastUsedByName: v.optional(v.string()),
   updatedAt: v.number(),
 });
@@ -58,7 +56,8 @@ export const listSelectable = authQuery({
 /**
  * Lists the accounts the task owner can run on (masked) for the model picker.
  * The task chat runs on the owner's credentials whoever sends the turn, so
- * collaborators pick from the owner's accounts.
+ * collaborators pick from the owner's accounts. A project's child task lists
+ * its project's account first (`withProjectAccountFirst`).
  */
 export const listForTaskOwner = authQuery({
   args: { taskId: v.id("agentTasks") },
@@ -68,14 +67,21 @@ export const listForTaskOwner = authQuery({
     if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId))) {
       return [];
     }
-    return await listSelectableAccountsFor(ctx, task.createdBy);
+    const project =
+      task.projectId !== undefined ? await ctx.db.get(task.projectId) : null;
+    return await withProjectAccountFirst(
+      ctx,
+      await listSelectableAccountsFor(ctx, task.createdBy),
+      project ? await projectAccount(ctx.db, project) : null,
+    );
   },
 });
 
 /**
  * Lists the accounts the project owner can run on (masked) for the project
  * chat's model picker. The chat runs on the owner's credentials whoever sends
- * the turn, so collaborators pick from the owner's accounts.
+ * the turn, so collaborators pick from the owner's accounts; the project's
+ * own account comes first.
  */
 export const listForProjectOwner = authQuery({
   args: { projectId: v.id("projects") },
@@ -88,7 +94,11 @@ export const listForProjectOwner = authQuery({
     ) {
       return [];
     }
-    return await listSelectableAccountsFor(ctx, project.userId);
+    return await withProjectAccountFirst(
+      ctx,
+      await listSelectableAccountsFor(ctx, project.userId),
+      await projectAccount(ctx.db, project),
+    );
   },
 });
 
@@ -96,6 +106,8 @@ export const listForProjectOwner = authQuery({
  * Lists the accounts the session owner can run on (masked) for the model
  * picker. A session runs on its owner's credentials whoever sends the turn, so
  * collaborators see — and pick from — the owner's accounts, never their own.
+ * A project's coordinator or child task session lists the project's account
+ * first (`withProjectAccountFirst`).
  */
 export const listForSessionOwner = authQuery({
   args: { sessionId: v.id("sessions") },
@@ -108,10 +120,32 @@ export const listForSessionOwner = authQuery({
     ) {
       return [];
     }
-    return await listSelectableAccountsFor(
+    const project = await sessionProject(ctx.db, session);
+    return await withProjectAccountFirst(
       ctx,
-      session.createdBy ?? session.userId,
+      await listSelectableAccountsFor(ctx, session.createdBy ?? session.userId),
+      project ? await projectAccount(ctx.db, project) : null,
     );
+  },
+});
+
+/**
+ * Lists the accounts an automation's creator can run on (masked), for its
+ * model picker. Runs use the creator's credentials whoever edits it, so
+ * teammates pick from the creator's accounts, shared ones included.
+ */
+export const listForAutomationOwner = authQuery({
+  args: { automationId: v.id("automations") },
+  returns: v.array(accountListItemValidator),
+  handler: async (ctx, args) => {
+    const automation = await ctx.db.get(args.automationId);
+    if (
+      !automation ||
+      !(await hasRepoAccess(ctx.db, automation.repoId, ctx.userId))
+    ) {
+      return [];
+    }
+    return await listSelectableAccountsFor(ctx, automation.createdBy);
   },
 });
 

@@ -1,111 +1,66 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import { projectEvaPath } from "@eva/shared";
 import { useState, useEffect } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useChatTurnOpen } from "@/lib/components/chat/useChatTurnOpen";
 import { useChatUnread } from "@/lib/components/sandbox/useChatUnread";
-import { useAction, useMutation } from "convex/react";
+import { useMutation } from "convex/react";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "@eva/backend";
-import { CenteredSpinner, toast, convexErrorMessage } from "@vvedantb/ui";
+import { CenteredSpinner } from "@vvedantb/ui";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { Id } from "@eva/backend";
-import { PageWrapper } from "@/lib/components/PageWrapper";
+import { ChatHeaderRow } from "@/lib/components/ChatPageWrapper";
+import { usePageTitleSync } from "@/lib/contexts/PageTitleContext";
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
-import {
-  ProjectMainTabs,
-  type ProjectMainTab,
-} from "@/lib/components/projects/ProjectMainTabs";
 import { useProjectSandbox } from "@/lib/components/projects/useProjectSandbox";
 import { useAgentBrowsingAutoSwitch } from "@/lib/components/sandbox/useSandboxLifecycle";
 import { useSandboxRailWidthPx } from "@/lib/components/sandbox/useSandboxRailLabels";
-import type { SandboxSurface } from "@/lib/components/sandbox/SandboxSurfaceTabs";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
-import { usePrLinkMenuItems } from "@/lib/components/PrLinkMenuItems";
 import { ProjectBreadcrumb } from "./_components/ProjectBreadcrumb";
 import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
+import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandboxTabs";
 import {
-  StopConfirmDialog,
-  ResolveConfirmDialog,
-} from "@/lib/components/tasks/_components/TaskConfirmDialogs";
-import type { TaskRouteSandboxTab } from "@/lib/search-params";
-import type { TaskDetailTab } from "@/lib/components/tasks/_components/task-detail-constants";
-import type { EntityResolveStatus } from "@/lib/numId";
+  useProjectTaskTabRows,
+  useProjectTaskTabs,
+  type ProjectView,
+} from "@/lib/components/projects/useProjectTaskTabs";
+import { ProjectChatTabs } from "@/lib/components/projects/ProjectChatTabs";
 import {
-  getProjectPrFlags,
-  isProjectDraftOrFinalized,
-  parseProjectSpec,
-} from "./_components/projectDetailHelpers";
-import { ProjectDetailHeaderActions } from "./_components/ProjectDetailHeaderActions";
+  ProjectDetailHeaderActions,
+  type ProjectShownChat,
+} from "./_components/ProjectDetailHeaderActions";
 import { ProjectDetailMainContent } from "./_components/ProjectDetailMainContent";
 import { ProjectDetailSandboxContent } from "./_components/ProjectDetailSandboxContent";
-import {
-  ProjectInterviewHistoryDialog,
-  ProjectPlanDialog,
-  RunEvaDialog,
-} from "./_components/ProjectDetailDialogs";
 
 export function ProjectDetailClient({
   projectId,
   projectNumId,
-  surface,
   sandboxTab,
-  selectedTaskId,
-  selectedTaskStatus,
-  detailTab,
-  mainTab = "work",
+  selectedTaskNumId,
+  view,
 }: {
   projectId: Id<"projects">;
   projectNumId?: number;
-  surface: SandboxSurface;
-  sandboxTab?: TaskRouteSandboxTab;
-  /** Primary tab. `work` is the index route, so deep links keep working. */
-  mainTab?: ProjectMainTab;
-  selectedTaskId?: Id<"agentTasks">;
-  /** Resolve status of selectedTaskId's numId; undefined when no task is selected. */
-  selectedTaskStatus?: EntityResolveStatus;
-  detailTab?: TaskDetailTab;
+  sandboxTab: ProjectSandboxTab;
+  view: ProjectView;
+  selectedTaskNumId: number | null;
 }) {
   const navigate = useNavigate();
   const { basePath, repo } = useRepo();
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const sandboxRailWidthPx = useSandboxRailWidthPx();
-  const [isBuildModalOpen, setIsBuildModalOpen] = useState(false);
-  const [isStartingBuild, setIsStartingBuild] = useState(false);
-  const [isStoppingBuild, setIsStoppingBuild] = useState(false);
-  const [showStopBuildConfirm, setShowStopBuildConfirm] = useState(false);
-  const [showResolveConfirm, setShowResolveConfirm] = useState(false);
-  const [isCreatingPr, setIsCreatingPr] = useState(false);
-  const [isResolvingConflicts, setIsResolvingConflicts] = useState(false);
-  const [prError, setPrError] = useState<string | null>(null);
-  const [showPlanModal, setShowPlanModal] = useState(false);
-  const [showChatModal, setShowChatModal] = useState(false);
-  const cancelBuild = useMutation(api.buildWorkflow.cancelBuild);
-  const resolveProjectConflicts = useMutation(
-    api.projects.resolveProjectConflicts,
-  );
-  const createProjectPrAction = useAction(
-    api.taskWorkflowActions.createProjectPr,
-  );
 
   const project = useQuery(api.projects.get, { id: projectId });
   useEntityDocumentTitle(project?.title);
-  const streaming = useQuery(api.streaming.get, { entityId: projectId });
-  const latestDeployment = useQuery(
-    api.agentRuns.getLatestDeploymentByProject,
-    { projectId: projectId },
-  );
+  const breadcrumb = project ? (
+    <ProjectBreadcrumb projectId={project._id} title={project.title} />
+  ) : undefined;
+  usePageTitleSync(breadcrumb);
 
-  const sandbox = useProjectSandbox(projectId, project?.phase);
-  const {
-    canStartSandbox,
-    isSandboxActive,
-    isSandboxStarting,
-    isSandboxStopping,
-    sandboxStartupActivity,
-    sandboxId: projectSandboxId,
-  } = sandbox;
-  // The project chats in its session's Main chat; nothing before it exists.
+  const sandbox = useProjectSandbox(projectId);
+  const { isSandboxActive, sandboxId: projectSandboxId } = sandbox;
   const chatId = sandbox.projectSession.owned?.chatId;
   const chatTurnOpen = useChatTurnOpen(chatId);
   const chatUnread = useChatUnread(chatId);
@@ -118,30 +73,62 @@ export function ProjectDetailClient({
     void prewarmSessionChatDaemon({ chatId });
   }, [chatId, isSandboxActive, projectSandboxId, prewarmSessionChatDaemon]);
 
-  const isSandboxSurface = surface === "sandbox";
-
   const projectPathSegment = entityPathSegment({ numId: projectNumId });
+  const evaHref = (segment: string, panel: string) =>
+    toInternalRepoHref(projectEvaPath(basePath, segment, panel));
   const [expandRightSignal, setExpandRightSignal] = useState(0);
 
-  // Chat file chips → Files tab + `?file=` (same pattern as sessions).
-  const openFile = (path: string) => {
-    if (simpleView) return;
+  const openThread = (messageId: string) => {
     if (!projectPathSegment) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/files`,
-      ),
+      to: evaHref(projectPathSegment, "replies"),
+      search: (prev) => ({ ...prev, thread: messageId }),
+    });
+    setExpandRightSignal((n) => n + 1);
+  };
+
+  const closeThread = () => {
+    if (!projectPathSegment) return;
+    void navigate({
+      to: evaHref(projectPathSegment, "replies"),
+      search: (prev) => ({ ...prev, thread: undefined }),
+      replace: true,
+    });
+  };
+
+  const taskTabs = useProjectTaskTabs({
+    projectId,
+    basePath,
+    projectPathSegment,
+    selected: selectedTaskNumId,
+    sandboxTab,
+    view,
+    onShowPanel: () => setExpandRightSignal((n) => n + 1),
+  });
+  const taskTabRows = useProjectTaskTabRows(projectId, repo._id, taskTabs);
+  const shownChat: ProjectShownChat =
+    view !== "coordinator"
+    ? { kind: "eva" }
+    : taskTabRows.selectedRow
+      ? { kind: "task", taskId: taskTabRows.selectedRow._id }
+      : taskTabRows.selectedLoading
+        ? { kind: "loading" }
+        : { kind: "eva" };
+
+  const openFile = (path: string) => {
+    if (simpleSandboxTabs) return;
+    if (!projectPathSegment) return;
+    void navigate({
+      to: evaHref(projectPathSegment, "files"),
       search: (prev) => ({ ...prev, file: path }),
     });
   };
 
   const openDiffs = (repoRelativePath?: string) => {
-    if (simpleView) return;
+    if (simpleSandboxTabs) return;
     if (!projectPathSegment) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/review/diffs/unified`,
-      ),
+      to: evaHref(projectPathSegment, "review/diffs/unified"),
       search: (prev) => ({
         ...prev,
         ...(repoRelativePath ? { diffFile: repoRelativePath } : {}),
@@ -151,79 +138,49 @@ export function ProjectDetailClient({
   };
 
   useAgentBrowsingAutoSwitch(sandbox.sandbox.agentBrowsingAt, () => {
-    if (!projectPathSegment) return;
+    if (!projectPathSegment || taskTabs.selected !== null) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/browser`,
-      ),
+      to: evaHref(projectPathSegment, "browser"),
       search: true,
     });
     setExpandRightSignal((n) => n + 1);
   });
 
-  // Chat sub-agent CTA row → Agents tab + expand the sandbox pane (same shape
-  // as SessionDetailClient's onOpenAgentsTab; the tab is a route segment here).
+  const openDocument = (docId: string) => {
+    if (!projectPathSegment) return;
+    void navigate({
+      to: evaHref(projectPathSegment, "documents"),
+      search: (prev) => ({ ...prev, panelItem: docId }),
+    });
+    setExpandRightSignal((n) => n + 1);
+  };
+
   const openAgentsTab = () => {
     if (!projectPathSegment) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/agents`,
-      ),
+      to: evaHref(projectPathSegment, "agents"),
       search: true,
     });
     setExpandRightSignal((n) => n + 1);
   };
 
-  const handleStopBuild = async () => {
-    if (!project) return;
-    setIsStoppingBuild(true);
-    try {
-      await cancelBuild({ projectId: projectId });
-    } catch (err) {
-      console.error("Failed to stop build:", err);
-      toast.error("Could not stop the build. Try again.");
-    }
-    setIsStoppingBuild(false);
-  };
-
-  const handleCreatePr = async () => {
-    setPrError(null);
-    setIsCreatingPr(true);
-    try {
-      await createProjectPrAction({ projectId: projectId });
-    } catch (err) {
-      setPrError(convexErrorMessage(err, "Failed to create PR"));
-    }
-    setIsCreatingPr(false);
-  };
-
-  const { canCreatePr } = getProjectPrFlags(
-    project,
-    latestDeployment,
+  const chatTabs = (
+    <ProjectChatTabs
+      rows={taskTabRows.rows}
+      selected={
+        view === "overview"
+          ? "overview"
+          : (taskTabs.selected ?? "eva")
+      }
+      evaRunning={chatTurnOpen === true}
+      evaUnread={chatUnread && chatTurnOpen !== true}
+      isArchived={project?.archivedAt !== undefined}
+      onSelectOverview={taskTabs.selectOverview}
+      onSelect={taskTabs.select}
+      onClose={taskTabs.close}
+      onAskEva={taskTabs.askEva}
+    />
   );
-  // Create PR only: the header menu draws the PR rows (`ProjectCardMenuItems`).
-  const prLinks = usePrLinkMenuItems({
-    createPr: {
-      enabled: canCreatePr,
-      isCreating: isCreatingPr,
-      onCreate: handleCreatePr,
-    },
-    prUrl: undefined,
-    hasDeployment: false,
-  });
-
-  const handleResolveConflicts = async () => {
-    setPrError(null);
-    setIsResolvingConflicts(true);
-    try {
-      await resolveProjectConflicts({ projectId: projectId });
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to resolve conflicts";
-      setPrError(message);
-    }
-    setIsResolvingConflicts(false);
-  };
 
   if (project === undefined) {
     return <CenteredSpinner label="Loading project" />;
@@ -235,123 +192,58 @@ export function ProjectDetailClient({
     );
   }
 
-  const isDraftOrFinalized = isProjectDraftOrFinalized(project);
-  const parsedSpec = parseProjectSpec(project.generatedSpec);
-  const hasPlanContext = Boolean(parsedSpec);
+  const header = (
+    <ChatHeaderRow
+      left={breadcrumb}
+      right={
+        <ProjectDetailHeaderActions
+          projectId={projectId}
+          project={project}
+          repoId={repo._id}
+          sandbox={sandbox}
+          chatId={chatId}
+          chatTurnOpen={chatTurnOpen}
+          shownChat={shownChat}
+        />
+      }
+    />
+  );
 
   return (
-    <PageWrapper
-      title={
-        <ProjectBreadcrumb projectId={project._id} title={project.title} />
-      }
-      /* Overview / Tasks / Sandbox live in the header — replaces the old
-         Project|Sandbox surface switcher and the secondary tab strip. */
-      titleAfter={
-        projectPathSegment ? (
-          <ProjectMainTabs
-            projectHref={`${basePath}/projects/${projectPathSegment}`}
-            activeTab={isSandboxSurface ? "sandbox" : mainTab}
-            workTabLabel={isDraftOrFinalized ? "Plan" : "Tasks"}
-            showSandbox={canStartSandbox && !isDraftOrFinalized}
-            isSandboxActive={isSandboxActive}
-            isSandboxStarting={isSandboxStarting}
-            isSandboxStopping={isSandboxStopping}
-            hasUnread={chatUnread && chatTurnOpen !== true}
-          />
-        ) : null
-      }
-      fillHeight
-      childPadding={false}
-      headerRight={
-        !isDraftOrFinalized ? (
-          <ProjectDetailHeaderActions
-            projectId={projectId}
-            project={project}
-            repoId={repo._id}
-            sandbox={sandbox}
-            chatTurnOpen={chatTurnOpen}
-            prError={prError}
-            prLinks={prLinks}
-            hasPlanContext={hasPlanContext}
-            isResolvingConflicts={isResolvingConflicts}
-            isStoppingBuild={isStoppingBuild}
-            onResolveConflicts={handleResolveConflicts}
-            onStopBuild={handleStopBuild}
-            setShowResolveConfirm={setShowResolveConfirm}
-            setShowStopBuildConfirm={setShowStopBuildConfirm}
-            setShowPlanModal={setShowPlanModal}
-            setShowChatModal={setShowChatModal}
-            setIsBuildModalOpen={setIsBuildModalOpen}
-          />
-        ) : null
-      }
-    >
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
       <ProjectDetailMainContent
         projectId={projectId}
         project={project}
-        isSandboxSurface={isSandboxSurface}
-        mainTab={mainTab}
-        isDraftOrFinalized={isDraftOrFinalized}
-        sandboxContent={
+        view={view}
+        header={header}
+        chatTabs={chatTabs}
+        coordinatorContent={
           <ProjectDetailSandboxContent
             projectId={projectId}
             projectNumId={projectNumId}
             project={project}
             repoId={repo._id}
+            basePath={basePath}
             sandboxTab={sandboxTab}
             sandbox={sandbox}
             chatTurnOpen={chatTurnOpen}
             sandboxRailWidthPx={sandboxRailWidthPx}
             expandRightSignal={expandRightSignal}
+            onThreadOpen={openThread}
+            onCloseThread={closeThread}
+            taskTabs={taskTabs}
+            taskTabRows={taskTabRows}
+            header={header}
+            chatTabs={chatTabs}
             openFile={openFile}
             openDiffs={openDiffs}
             openAgentsTab={openAgentsTab}
+            openDocument={openDocument}
           />
         }
-        streamingActivity={streaming?.currentActivity}
-        sandboxStartupActivity={sandboxStartupActivity}
         basePath={basePath}
-        repoId={repo._id}
-        selectedTaskId={selectedTaskId}
-        selectedTaskStatus={selectedTaskStatus}
-        detailTab={detailTab}
+        onOpenTask={taskTabs.open}
       />
-
-      <RunEvaDialog
-        projectId={projectId}
-        open={isBuildModalOpen}
-        setOpen={setIsBuildModalOpen}
-        isStarting={isStartingBuild}
-        setIsStarting={setIsStartingBuild}
-      />
-
-      <StopConfirmDialog
-        open={showStopBuildConfirm}
-        onOpenChange={setShowStopBuildConfirm}
-        onConfirm={handleStopBuild}
-        isLoading={isStoppingBuild}
-      />
-
-      <ResolveConfirmDialog
-        open={showResolveConfirm}
-        onOpenChange={setShowResolveConfirm}
-        onConfirm={handleResolveConflicts}
-        isLoading={isResolvingConflicts}
-      />
-
-      {parsedSpec && (
-        <ProjectPlanDialog
-          parsedSpec={parsedSpec}
-          open={showPlanModal}
-          onOpenChange={setShowPlanModal}
-        />
-      )}
-
-      <ProjectInterviewHistoryDialog
-        conversationHistory={project.conversationHistory}
-        open={showChatModal}
-        onOpenChange={setShowChatModal}
-      />
-    </PageWrapper>
+    </div>
   );
 }

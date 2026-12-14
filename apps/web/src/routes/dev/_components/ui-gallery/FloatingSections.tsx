@@ -36,7 +36,7 @@ export function PopoverSection() {
           >
             <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-1">
-                <h4 className="text-sm font-semibold">Dimensions</h4>
+                <h4 className="text-sm font-medium">Dimensions</h4>
                 <p className="text-sm text-muted-foreground">
                   Set the size of the layer.
                 </p>
@@ -68,7 +68,7 @@ export function PopoverSection() {
       <GalleryItem label="PopoverAnchor + side=right">
         <Popover open onOpenChange={noop}>
           <PopoverAnchor asChild>
-            <span className="inline-flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
+            <span className="inline-flex items-center gap-2 rounded-lg bg-surface-secondary px-3 py-2 text-sm">
               <IconCalendar className="size-4" /> Anchor
             </span>
           </PopoverAnchor>
@@ -95,7 +95,7 @@ export function HoverCardSection() {
                 <AvatarFallback>EV</AvatarFallback>
               </Avatar>
               <div className="flex flex-col gap-1">
-                <h4 className="text-sm font-semibold">eva</h4>
+                <h4 className="text-sm font-medium">eva</h4>
                 <p className="text-sm">
                   Runs your codebases in remote sandboxes.
                 </p>

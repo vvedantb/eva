@@ -1,5 +1,4 @@
-"use client";
-
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { ReactNode } from "react";
 import { BackgroundAgentsChip } from "./BackgroundAgentsChip";
 import { GoalBanner } from "./GoalBanner";
@@ -7,7 +6,6 @@ import { PendingReviewCommentChips } from "./PendingReviewCommentChips";
 import type { SandboxChatSurface } from "./sandboxChatSurface";
 import { UsageLimitRecoveryBanner } from "./UsageLimitRecoveryBanner";
 import { useStopBackgroundAgent } from "./useStopBackgroundAgent";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { RoutedThreadsBanner } from "@/lib/components/routed/RoutedThreadsBanner";
 
 /**
@@ -22,19 +20,14 @@ export function SandboxChatPreInput({
   afterBanner,
 }: {
   surface: SandboxChatSurface;
-  /** Surface-specific rows above the recovery card. */
   beforeBanner?: ReactNode;
-  /** Surface-specific rows below the recovery card. */
   afterBanner?: ReactNode;
 }) {
   return (
     <>
-      {/* Not gated by simple view: the user set this goal and can clear it. */}
       <GoalBanner goal={surface.goal} sendCommand={surface.sendCommand} />
       {beforeBanner}
-      {/* Renders nothing outside a PendingReviewCommentsProvider. */}
       <PendingReviewCommentChips />
-      {/* Not gated by simple view: recovery is a user action, not internals. */}
       <UsageLimitRecoveryBanner surface={surface} />
       {afterBanner}
       {surface.entity ? <RoutedThreadsBanner entity={surface.entity} /> : null}
@@ -53,17 +46,14 @@ export function SandboxChatStatusChips({
   children,
 }: {
   surface: SandboxChatSurface;
-  /** Surface-specific chips after the agents chip. */
   children?: ReactNode;
 }) {
   const { requestStop, stopDialog } = useStopBackgroundAgent(surface.entity);
-  // Simple view hides agent internals (reasoning, tool detail), and the
-  // subagent chip is that family of machinery.
-  const simpleView = useSimpleView();
+  const hideBackgroundChips = useSimpleViewPart("backgroundChips");
 
   return (
     <>
-      {simpleView ? null : (
+      {hideBackgroundChips ? null : (
         <BackgroundAgentsChip
           backgroundAgents={surface.backgroundAgents}
           isReadOnly={surface.isReadOnly}
@@ -71,7 +61,6 @@ export function SandboxChatStatusChips({
         />
       )}
       {children}
-      {/* Outside the chip's popover, which closes when the dialog opens. */}
       {stopDialog}
     </>
   );

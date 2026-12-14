@@ -18,13 +18,13 @@ export const generateUploadUrl = authMutation({
  */
 export const attachMedia = authAction({
   args: {
-    // Same union as `messages.parentId`: session turns send their chat id.
     parentId: messageFields.parentId,
     messageId: v.optional(v.id("messages")),
     turnId: v.optional(v.string()),
     imageStorageId: v.optional(v.id("_storage")),
     videoStorageId: v.optional(v.id("_storage")),
     mediaStorageIds: v.optional(v.array(v.id("_storage"))),
+    mediaNames: messageFields.mediaNames,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -36,6 +36,7 @@ export const attachMedia = authAction({
       imageStorageId: args.imageStorageId,
       videoStorageId: args.videoStorageId,
       mediaStorageIds: args.mediaStorageIds,
+      mediaNames: args.mediaNames,
     });
     return null;
   },

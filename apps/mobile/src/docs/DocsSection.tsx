@@ -1,5 +1,5 @@
 import { api, type Id } from "@eva/backend";
-import { chatSourceKindLabel, chatSourceShortLabel, type ChatSourceKind } from "@eva/shared";
+import { chatSourceKindLabel, chatSourceShortLabel, type ChatSourceKind, type ChatSourceLabelFields } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   IconCode,
@@ -11,7 +11,7 @@ import {
   type IconProps,
 } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
-import { ConfirmDialog, EmptyState, ListDivider, SheetRow, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
+import { ConfirmDialog, EmptyState, ListDivider, SheetRow, SkeletonList, SkeletonRow, MenuDivider, MenuSheet } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
@@ -22,14 +22,12 @@ import { FlatList, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { META_TEXT } from "@/quickTasks/QuickTaskRow";
 import { displayTitle, timeAgo } from "@/ui/format";
-import { MenuDivider, MenuSheet } from "@/ui/MenuSheet";
 import { RepoSection } from "@/ui/RepoPicker";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
+import { LIST_WINDOW } from "@/ui/listWindow";
 
 type DocRow = FunctionReturnType<typeof api.docs.list>[number];
-type DocSource = NonNullable<DocRow["source"]>;
 
-/** The web `ChatSourceBadge` icons, as the Sessions, Quick Tasks and Projects sections. */
 const SOURCE_ICONS: Record<ChatSourceKind, ComponentType<IconProps>> = {
   session: IconTerminal2,
   task: IconCode,
@@ -42,8 +40,8 @@ const SOURCE_ICONS: Record<ChatSourceKind, ComponentType<IconProps>> = {
  * Reviews), newest first. A row is the web drawer row at a thumb's size:
  * 56 high, the 14 title, the source chat badge under it, the age at the
  * end. A tap opens the doc (`/doc/<id>`); a long press opens the web row
- * menu as a sheet (`useDocActions`). Not here from the web: New document,
- * Upload PRD and the hover preview.
+ * menu as a sheet (`useDocActions`). New document and Upload PRD are the
+ * tab header's "+" (`/doc/new`). Not here from the web: the hover preview.
  */
 export function DocsSection() {
   return (
@@ -59,15 +57,14 @@ function DocList({ repoId }: { repoId: Id<"githubRepos"> }) {
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
   if (docs === undefined) return <DocPlaceholders />;
-  // PR recaps live under Reviews now — Documents is non-recap only (the web filter).
   const shown = docs.filter((doc) => doc.kind !== "pr-recap");
   if (shown.length === 0) {
-    // The web panel's copy; documents are made on the web, so it says where.
-    return <EmptyState icon={IconFile} title="No documents yet" description="Create one on the web. It shows up here." />;
+    return <EmptyState icon={IconFile} title="No documents yet" />;
   }
   return (
     <>
       <FlatList
+        {...LIST_WINDOW}
         data={shown}
         keyExtractor={(doc) => doc._id}
         ItemSeparatorComponent={ListDivider}
@@ -79,7 +76,22 @@ function DocList({ repoId }: { repoId: Id<"githubRepos"> }) {
   );
 }
 
-function DocListRow({ doc, repoId, onLongPress }: { doc: DocRow; repoId: Id<"githubRepos">; onLongPress: () => void }) {
+/**
+ * One document row. `source` is the badge under the title: the doc's own
+ * source by default, null for none (a project's list names only the task
+ * that made a doc).
+ */
+export function DocListRow({
+  doc,
+  repoId,
+  onLongPress,
+  source = doc.source,
+}: {
+  doc: DocRow;
+  repoId: Id<"githubRepos">;
+  onLongPress: () => void;
+  source?: ChatSourceLabelFields | null;
+}) {
   const router = useRouter();
   const theme = EVA_THEME[useScheme()];
   const title = displayTitle(doc.title);
@@ -97,7 +109,7 @@ function DocListRow({ doc, repoId, onLongPress }: { doc: DocRow; repoId: Id<"git
         <Text numberOfLines={1} className="font-instrument-sans text-sm" style={{ color: theme.foreground }}>
           {title}
         </Text>
-        {doc.source ? <ChatSourceBadge source={doc.source} /> : null}
+        {source ? <ChatSourceBadge source={source} /> : null}
       </View>
       <Text
         className="font-instrument-sans text-xs"
@@ -110,7 +122,7 @@ function DocListRow({ doc, repoId, onLongPress }: { doc: DocRow; repoId: Id<"git
 }
 
 /** The web `ChatSourceBadge`: the chat a doc was made in ("Session #12") on a muted pill, radius 6. */
-function ChatSourceBadge({ source }: { source: DocSource }) {
+export function ChatSourceBadge({ source }: { source: ChatSourceLabelFields }) {
   const theme = EVA_THEME[useScheme()];
   const Icon = SOURCE_ICONS[source.kind];
   return (
@@ -127,7 +139,6 @@ function ChatSourceBadge({ source }: { source: DocSource }) {
   );
 }
 
-/** The doc fields the menu reads. */
 type DocMenuTarget = Pick<DocRow, "_id" | "title" | "source">;
 
 /**
@@ -136,7 +147,7 @@ type DocMenuTarget = Pick<DocRow, "_id" | "title" | "source">;
  * Delete, behind the web "Delete Document" confirm, then `docs.remove`
  * with the web toasts. Render `dialogs` once.
  */
-function useDocActions() {
+export function useDocActions() {
   const router = useRouter();
   const theme = EVA_THEME[useScheme()];
   const [target, setTarget] = useState<DocMenuTarget | null>(null);
@@ -176,7 +187,6 @@ function useDocActions() {
           }}
         />
       </MenuSheet>
-      {/* The web "Delete Document" dialog. */}
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => {
@@ -186,7 +196,7 @@ function useDocActions() {
         description={
           <>
             Are you sure you want to delete{" "}
-            <Text className="font-instrument-sans-semibold" style={{ fontWeight: "600", color: theme.foreground }}>
+            <Text className="font-instrument-sans-medium" style={{ fontWeight: "500", color: theme.foreground }}>
               {deleteTarget?.title}
             </Text>
             ?{"\n\nThis action cannot be undone. The document will be permanently deleted."}
@@ -207,7 +217,6 @@ function useDocActions() {
   return { openSheet: (doc: DocMenuTarget) => setTarget(doc), dialogs };
 }
 
-/** While the docs load: rows shaped as `DocListRow`. */
 function DocPlaceholders() {
   return <SkeletonList label="Loading documents" count={8} renderRow={(row) => <SkeletonRow index={row} />} />;
 }

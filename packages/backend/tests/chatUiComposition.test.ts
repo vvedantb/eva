@@ -1,23 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import {
   experimental_composeSpec,
   type Experimental_CompositionEvaluator,
   type Spec,
 } from "@json-render/core";
-import { chatUiCatalog, parseChatUiSpec } from "@eva/shared/generativeUi";
+import { parseGenerativeUiSpec } from "@vvedantb/server/generative-ui";
+import { chatUiCatalog } from "../convex/_generativeUi/catalog";
 import { buildChatUiCandidates } from "../convex/_generativeUi/candidates";
 import { appendMissingBlocks } from "../convex/_generativeUi/completeness";
 import { renderUiInput, type ChatUiBlock } from "../convex/_generativeUi/schema";
 
-/**
- * Composition itself is Jev's job, but the grammar around it is ours: the
- * candidates we hand the composer must be placeable, every block the agent
- * supplied has to reach the panel, and whatever comes back must survive the
- * catalog and the client's boundary parse. Stand-in evaluators prove all three
- * without a network call.
- */
-
-/** Takes the first option every time — which for a membership question is `omit`. */
 const omitEverything: Experimental_CompositionEvaluator = async ({
   questions,
 }) => ({
@@ -30,7 +22,6 @@ const omitEverything: Experimental_CompositionEvaluator = async ({
   ),
 });
 
-/** Includes every offered element, i.e. the opposite extreme. */
 const includeEverything: Experimental_CompositionEvaluator = async ({
   questions,
 }) => ({
@@ -81,7 +72,6 @@ async function compose(
   return appendMissingBlocks(composed, candidates).spec;
 }
 
-/** Every element that is not one of our layout containers. */
 function contentTypes(spec: Spec): string[] {
   const layout = new Set(["Stack", "Grid", "Panel", "Separator"]);
   return Object.values(spec.elements)
@@ -99,7 +89,7 @@ describe("chat UI composition", () => {
       "Text",
     ]);
     expect(chatUiCatalog.validate(spec).success).toBe(true);
-    expect(parseChatUiSpec(JSON.stringify(spec))).not.toBeNull();
+    expect(parseGenerativeUiSpec(JSON.stringify(spec))).not.toBeNull();
   });
 
   it("shows every block exactly once when the evaluator takes them all", async () => {

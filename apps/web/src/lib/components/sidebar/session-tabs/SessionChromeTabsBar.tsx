@@ -1,10 +1,9 @@
-"use client";
-
 import { useQueries } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
+import { perRepoQueries } from "@/lib/components/sidebar/_utils/perRepoQueries";
 import type { FunctionReturnType } from "convex/server";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { CenteredSpinner, useRequestConfirm } from "@vvedantb/ui";
 import {
   sessionActivityAt,
@@ -21,7 +20,7 @@ import {
 } from "@/lib/components/sidebar/session-tabs/SessionTabsArchivedMenu";
 import {
   SessionDialogs,
-  type SessionArchiveTarget,
+  type SessionMarkDoneTarget,
   type SessionRenameTarget,
 } from "@/lib/components/sidebar/SessionDialogs";
 import { SessionTabsNewMenu } from "@/lib/components/sidebar/session-tabs/SessionTabsNewMenu";
@@ -31,7 +30,7 @@ import {
 } from "@/lib/components/sidebar/session-tabs/SessionTabsOverflowMenu";
 import { partitionSessionsForChromeTabs } from "@/lib/components/sidebar/session-tabs/sessionTabsPartition";
 import { entityPathSegment } from "@/lib/numId";
-import { useArchiveSession } from "@/lib/components/sidebar/useArchiveSession";
+import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 
 type SessionListItem = FunctionReturnType<typeof api.sessions.list>[number];
 type ArchivedListItem = FunctionReturnType<
@@ -43,11 +42,6 @@ interface SessionChromeTabsBarProps {
   pathname: string;
 }
 
-/**
- * One app's rows out of a `useQueries` map. A failed query is reported as an
- * `Error` value; the groups treat that the same as "still loading" rather than
- * rendering a half-built strip.
- */
 function listedSessions(
   result: SessionListItem[] | Error | undefined,
 ): SessionListItem[] | undefined {
@@ -61,7 +55,7 @@ function listedSessions(
 export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
   const { settings } = useSessionsSidebarSettings();
   const { request: requestConfirm } = useRequestConfirm();
-  const { archive } = useArchiveSession();
+  const { markDone } = useMarkSessionDone();
   const repos = useQuery(api.githubRepos.list, {});
   const { isGroupOpen, setGroupOpen } = useSidebarAppGroupOpen(pathname, {
     storageKey: SESSIONS_APP_GROUPS_OPEN_KEY,
@@ -71,33 +65,11 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
   const [sessionToRename, setSessionToRename] =
     useState<SessionRenameTarget | null>(null);
   const [renameValue, setRenameValue] = useState("");
-  const [sessionToArchive, setSessionToArchive] =
-    useState<SessionArchiveTarget | null>(null);
+  const [sessionToMarkDone, setSessionToMarkDone] =
+    useState<SessionMarkDoneTarget | null>(null);
 
-  const sessionListQueries = useMemo(() => {
-    if (repos === undefined) return {};
-    return Object.fromEntries(
-      repos.map((repo) => [
-        repo._id,
-        {
-          query: api.sessions.list,
-          args: { repoId: repo._id },
-        },
-      ]),
-    );
-  }, [repos]);
-  const archivedListQueries = useMemo(() => {
-    if (repos === undefined) return {};
-    return Object.fromEntries(
-      repos.map((repo) => [
-        repo._id,
-        {
-          query: api.sessions.listArchived,
-          args: { repoId: repo._id },
-        },
-      ]),
-    );
-  }, [repos]);
+  const sessionListQueries = perRepoQueries(repos, api.sessions.list);
+  const archivedListQueries = perRepoQueries(repos, api.sessions.listArchived);
   const sessionsByRepoId = useQueries(sessionListQueries);
   const archivedByRepoId = useQueries(archivedListQueries);
 
@@ -151,18 +123,11 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
 
   return (
     <>
-      {/* The strip sits one tone step off the page so the selected tab, painted in
-          the page's own colour, reads as part of the content below — Chrome's
-          trick. z-20 keeps it above the page's top primary gradient. */}
-      <div className="relative z-20 flex h-10 shrink-0 items-end bg-muted dark:bg-muted/40">
-        {/* Divider between strip and content. It is drawn behind the tabs rather
-            than as the strip's own border so the selected tab can cover it. */}
+      <div className="relative z-20 flex h-10 shrink-0 items-end bg-surface-secondary dark:bg-surface-secondary/40">
         <span
           aria-hidden
           className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-border"
         />
-        {/* Chrome's strip never scrolls: tabs shrink to fit the width, and the
-            chevron menu lists whatever no longer fits. */}
         <div className="flex min-w-0 flex-1 items-end gap-0.5 overflow-hidden px-1">
           {orderedRepos === undefined ? (
             <CenteredSpinner label="Loading session tabs" className="p-2" />
@@ -186,15 +151,15 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
                   setSessionToRename({ session });
                   setRenameValue(session.title);
                 }}
-                onArchiveRequest={(session, groupRepo) => {
+                onMarkDoneRequest={(session, groupRepo) => {
                   const pathSegment = entityPathSegment(session);
                   if (!pathSegment) return;
                   const target = { session, repo: groupRepo, pathSegment };
                   requestConfirm(
-                    () => setSessionToArchive(target),
+                    () => setSessionToMarkDone(target),
                     () => {
-                      void archive(target, pathname, () =>
-                        setSessionToArchive(null),
+                      void markDone(target, pathname, () =>
+                        setSessionToMarkDone(null),
                       );
                     },
                   );
@@ -202,8 +167,6 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
               />
             ))
           )}
-          {/* Chrome's new-tab button: one + after the last group, never squeezed
-              out by tab pressure. A session needs an app, so it asks which. */}
           {orderedRepos && orderedRepos.length > 0 ? (
             <div className="flex h-9 shrink-0 items-center">
               <SessionTabsNewMenu repos={orderedRepos} />
@@ -229,8 +192,8 @@ export function SessionChromeTabsBar({ pathname }: SessionChromeTabsBarProps) {
         renameValue={renameValue}
         onRenameValueChange={setRenameValue}
         onCloseRename={() => setSessionToRename(null)}
-        archiveTarget={sessionToArchive}
-        onCloseArchive={() => setSessionToArchive(null)}
+        markDoneTarget={sessionToMarkDone}
+        onCloseMarkDone={() => setSessionToMarkDone(null)}
       />
     </>
   );

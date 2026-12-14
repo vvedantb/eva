@@ -4,6 +4,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { AIModel, ModelTraitsExecutionArgs } from "../validators";
 import { sessionChatPersistenceId } from "../_sessionChats/helpers";
 import { SESSION_TOOLS } from "./sessionPrompt";
+import { sessionAccountHolder } from "../_projects/projectAccount";
 
 /** The `pendingTurn` a chat's warm daemon claims through claimPendingTurn. */
 export function buildDaemonPendingTurn(turn: {
@@ -41,17 +42,55 @@ export async function scheduleChatDaemonPrewarm(
   },
 ): Promise<void> {
   const { session, chat } = params;
+  const daemonLaunch = {
+    userId: params.userId,
+    ...params.launchTraits,
+    providerAccountId: params.providerAccountId,
+    credentialOwnerUserId: await sessionAccountHolder(
+      ctx.db,
+      session,
+      params.providerAccountId,
+    ),
+  };
+  const staged = await ctx.db.get(chat._id);
+  if (staged?.pendingTurn) {
+    await ctx.db.patch(chat._id, {
+      pendingTurn: { ...staged.pendingTurn, daemonLaunch },
+    });
+  }
   if (!session.sandboxId) return;
-  await ctx.scheduler.runAfter(0, internal.sandbox.prewarmSessionDaemon, {
-    sandboxId: session.sandboxId,
+  await ctx.scheduler.runAfter(
+    0,
+    internal.sandbox.prewarmSessionDaemon,
+    chatDaemonPrewarmArgs(
+      session.sandboxId,
+      session,
+      chat,
+      params.model,
+      daemonLaunch,
+    ),
+  );
+}
+
+type DaemonLaunch = NonNullable<
+  NonNullable<Doc<"sessionChats">["pendingTurn"]>["daemonLaunch"]
+>;
+
+/** Arguments for `prewarmSessionDaemon`, shared by the scheduled and in-process launches. */
+export function chatDaemonPrewarmArgs(
+  sandboxId: string,
+  session: Doc<"sessions">,
+  chat: Doc<"sessionChats">,
+  model: AIModel,
+  daemonLaunch: DaemonLaunch,
+) {
+  return {
+    sandboxId,
     chatId: chat._id,
     repoId: session.repoId,
-    userId: params.userId,
-    model: params.model,
-    ...params.launchTraits,
+    model,
+    ...daemonLaunch,
     allowedTools: SESSION_TOOLS,
-    providerAccountId: params.providerAccountId,
-    credentialOwnerUserId: session.createdBy ?? session.userId,
     sessionPersistenceId: sessionChatPersistenceId(chat),
-  });
+  };
 }

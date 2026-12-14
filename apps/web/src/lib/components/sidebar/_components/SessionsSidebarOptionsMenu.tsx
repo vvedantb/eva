@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Button,
   DropdownMenu,
@@ -12,13 +10,9 @@ import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
 } from "@vvedantb/ui";
 import {
-  IconAdjustmentsHorizontal,
+  IconCategory,
   IconLayoutList,
   IconList,
   IconMinus,
@@ -38,6 +32,12 @@ import {
   SESSION_SORT_LABELS,
   SESSION_SORT_ORDERS,
 } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
+import { SidebarOptionsTrigger } from "@/lib/components/sidebar/_components/SidebarOptionsTrigger";
+import {
+  isSessionListGrouping,
+  SESSION_LIST_GROUPING_LABELS,
+  SESSION_LIST_GROUPINGS,
+} from "@eva/shared";
 import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 
 /**
@@ -51,27 +51,13 @@ export function SessionsSidebarOptionsMenu() {
     setSessionSortOrder,
     setSessionPreviewCount,
     setLayout,
-    setOnlyMine,
+    setShowAll,
+    setGrouping,
   } = useSessionsSidebarSettings();
 
   return (
     <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              shape="rounded"
-              size="icon-sm"
-              variant="ghost"
-              className="h-8 w-8 shrink-0 text-muted-foreground"
-              aria-label="Sidebar options"
-            >
-              <IconAdjustmentsHorizontal size={16} />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Sidebar options</TooltipContent>
-      </Tooltip>
+      <SidebarOptionsTrigger />
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
@@ -88,6 +74,27 @@ export function SessionsSidebarOptionsMenu() {
               {SESSION_LAYOUTS.map((layout) => (
                 <DropdownMenuRadioItem key={layout} value={layout}>
                   {SESSION_LAYOUT_LABELS[layout]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <IconCategory size={16} />
+            Group by
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup
+              value={settings.grouping}
+              onValueChange={(value) => {
+                if (isSessionListGrouping(value)) setGrouping(value);
+              }}
+            >
+              {SESSION_LIST_GROUPINGS.map((grouping) => (
+                <DropdownMenuRadioItem key={grouping} value={grouping}>
+                  {SESSION_LIST_GROUPING_LABELS[grouping]}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
@@ -137,11 +144,11 @@ export function SessionsSidebarOptionsMenu() {
         </DropdownMenuSub>
 
         <DropdownMenuCheckboxItem
-          checked={settings.onlyMine}
-          onCheckedChange={(checked) => setOnlyMine(checked === true)}
+          checked={settings.showAll}
+          onCheckedChange={(checked) => setShowAll(checked === true)}
           onSelect={(e) => e.preventDefault()}
         >
-          Only my sessions
+          Show all sessions
         </DropdownMenuCheckboxItem>
 
         <DropdownMenuSeparator />

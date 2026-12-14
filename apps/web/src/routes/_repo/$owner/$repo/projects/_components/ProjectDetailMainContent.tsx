@@ -1,117 +1,64 @@
-import type { ReactNode } from "react";
-import { tokenTransition } from "@vvedantb/ui";
-import { AnimatePresence, m } from "motion/react";
+import { Activity, type ReactNode } from "react";
+import { projectEvaPath } from "@eva/shared";
 import type { Id } from "@eva/backend";
-import { ProjectTabs } from "@/lib/components/projects/ProjectTabs";
-import { ProjectActiveLayout } from "@/lib/components/projects/ProjectActiveLayout";
-import type { ProjectMainTab } from "@/lib/components/projects/ProjectMainTabs";
 import { ProjectOverviewTab } from "@/lib/components/projects/ProjectOverviewTab";
-import type { TaskDetailTab } from "@/lib/components/tasks/_components/task-detail-constants";
-import type { EntityResolveStatus } from "@/lib/numId";
+import type { ProjectView } from "@/lib/components/projects/useProjectTaskTabs";
+import { entityPathSegment } from "@/lib/numId";
 import type { ProjectDetailProject } from "./projectDetailHelpers";
 
 interface ProjectDetailMainContentProps {
   projectId: Id<"projects">;
   project: ProjectDetailProject;
-  isSandboxSurface: boolean;
-  mainTab: ProjectMainTab;
-  isDraftOrFinalized: boolean;
-  sandboxContent: ReactNode;
-  streamingActivity: string | undefined;
-  sandboxStartupActivity: string | undefined;
+  view: ProjectView;
+  header: ReactNode;
+  chatTabs: ReactNode;
+  coordinatorContent: ReactNode;
   basePath: string;
-  repoId: Id<"githubRepos">;
-  selectedTaskId?: Id<"agentTasks">;
-  selectedTaskStatus?: EntityResolveStatus;
-  detailTab?: TaskDetailTab;
+  onOpenTask: (numId: number) => void;
 }
 
+/**
+ * The project body: the coordinator (kept alive while hidden; the header and
+ * tab row top its chat column, as on a session page), else the header and
+ * tab row over the Details tab.
+ */
 export function ProjectDetailMainContent({
   projectId,
   project,
-  isSandboxSurface,
-  mainTab,
-  isDraftOrFinalized,
-  sandboxContent,
-  streamingActivity,
-  sandboxStartupActivity,
+  view,
+  header,
+  chatTabs,
+  coordinatorContent,
   basePath,
-  repoId,
-  selectedTaskId,
-  selectedTaskStatus,
-  detailTab,
+  onOpenTask,
 }: ProjectDetailMainContentProps) {
+  const projectSegment = entityPathSegment(project);
+  const documentsHref = projectSegment
+    ? projectEvaPath(basePath, projectSegment, "documents")
+    : undefined;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <AnimatePresence mode="wait" initial={false}>
-        {isSandboxSurface ? (
-          <m.div
-            key="sandbox"
-            className="min-h-0 flex-1 overflow-hidden"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={tokenTransition.fast}
-          >
-            {sandboxContent}
-          </m.div>
-        ) : mainTab === "overview" ? (
-          <m.div
-            key="overview"
-            className="flex min-h-0 flex-1 flex-col"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={tokenTransition.fast}
-          >
-            <ProjectOverviewTab
-              projectId={projectId}
-              title={project.title}
-              description={project.description}
-            />
-          </m.div>
-        ) : isDraftOrFinalized ? (
-          <m.div
-            key="plan"
-            className="flex min-h-0 flex-1 flex-col"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={tokenTransition.fast}
-          >
-            <ProjectTabs
-              projectId={projectId}
-              projectPhase={project.phase}
-              activeWorkflowId={project.activeWorkflowId}
-              rawInput={project.rawInput}
-              generatedSpec={project.generatedSpec}
-              conversationHistory={project.conversationHistory}
-              streamingActivity={streamingActivity}
-              sandboxStartupActivity={sandboxStartupActivity}
-              basePath={basePath}
-              repoId={repoId}
-            />
-          </m.div>
-        ) : (
-          <m.div
-            key="tasks"
-            className="flex min-h-0 flex-1 flex-col"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={tokenTransition.fast}
-          >
-            <ProjectActiveLayout
-              projectId={projectId}
-              project={project}
-              basePath={basePath}
-              selectedTaskId={selectedTaskId}
-              selectedTaskStatus={selectedTaskStatus}
-              detailTab={detailTab}
-            />
-          </m.div>
-        )}
-      </AnimatePresence>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <Activity mode={view === "coordinator" ? "visible" : "hidden"}>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {coordinatorContent}
+        </div>
+      </Activity>
+      {view === "overview" ? (
+        <>
+          {header}
+          {chatTabs}
+          <ProjectOverviewTab
+            projectId={projectId}
+            repoId={project.repoId}
+            title={project.title}
+            description={project.description}
+            readOnly={project.archivedAt !== undefined}
+            onOpenTask={onOpenTask}
+            documentsHref={documentsHref}
+          />
+        </>
+      ) : null}
     </div>
   );
 }

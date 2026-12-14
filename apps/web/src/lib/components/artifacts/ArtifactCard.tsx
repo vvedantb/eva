@@ -1,12 +1,10 @@
-"use client";
-
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { cn } from "@eva/ui";
 import {
+  cn,
   ContextMenu,
   ContextMenuTrigger,
   ContextMenuContent,
@@ -50,8 +48,7 @@ export function ArtifactCard({
   onOpen,
 }: {
   artifact: ArtifactRow;
-  showSource?: boolean;
-  /** Sandbox pane: a list row. The global Artifacts page keeps the tile. */
+  showSource?: boolean | "task";
   compact?: boolean;
   onOpen?: (artifactId: string) => void;
 }) {
@@ -59,7 +56,11 @@ export function ArtifactCard({
   const remove = useMutation(api.artifacts.remove);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const { request: requestConfirm } = useRequestConfirm();
-  const source = showSource ? artifact.source : null;
+  const source =
+    showSource === true ||
+    (showSource === "task" && artifact.source?.kind === "task")
+      ? artifact.source
+      : null;
   const sourceRoute = source ? chatSourceRoute(source, "artifacts") : null;
 
   const openInNewTab = () => openArtifactInNewTab(artifact._id);
@@ -173,7 +174,7 @@ export function ArtifactCard({
               <Link
                 to="/artifacts/$artifactId"
                 params={{ artifactId: artifact._id }}
-                className="flex h-full flex-col gap-2 rounded-surface bg-card p-4 transition-colors hover:bg-muted"
+                className="flex h-full flex-col gap-2 rounded-surface bg-card p-4 transition-colors hover:bg-surface-secondary"
               >
                 <div className="flex items-center gap-2">
                   <IconLayoutDashboard

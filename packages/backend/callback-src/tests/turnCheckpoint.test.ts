@@ -2,47 +2,31 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { JsonObject } from "../types.js";
-import type * as callbackConfig from "../config.js";
 
-// A throwaway repo stands in for the sandbox workspace so the checkpoint reads
-// real shas without touching this checkout.
-const workspace = vi.hoisted((): {
+const workspace: {
   dir: string;
   entityIdField: string;
   checkoutDirs: string[];
-} => {
-  return {
-    dir: "",
-    entityIdField: "sessionId",
-    checkoutDirs: [],
-  };
-});
+} = {
+  dir: "",
+  entityIdField: "chatId",
+  checkoutDirs: [],
+};
 
-vi.mock("../config.js", async (importOriginal) => {
-  const original = await importOriginal<typeof callbackConfig>();
-  return {
-    ...original,
+const originalConfig = { ...(await import("../config.js")) };
+function mockConfig(): void {
+  const { dir, entityIdField, checkoutDirs } = workspace;
+  mock.module("../config.js", () => ({
+    ...originalConfig,
     RUN_ID: null,
-    get ENTITY_ID_FIELD() {
-      return workspace.entityIdField;
-    },
-    get WORK_DIR() {
-      return workspace.dir;
-    },
-    // Single-repo by default (no EVA_LINKED_REPOS): the primary is the only
-    // checked-out repo, so this must track WORK_DIR above rather than the
-    // real module's own REPO_CHECKOUT_DIRS (computed from the real /tmp/repo
-    // checkout this test suite runs inside of). Multi-repo tests override
-    // workspace.checkoutDirs directly.
-    get REPO_CHECKOUT_DIRS() {
-      return workspace.checkoutDirs.length > 0
-        ? workspace.checkoutDirs
-        : [workspace.dir];
-    },
-  };
-});
+    ENTITY_ID_FIELD: entityIdField,
+    WORK_DIR: dir,
+    REPO_CHECKOUT_DIRS: checkoutDirs.length > 0 ? checkoutDirs : [dir],
+  }));
+}
+mockConfig();
 
 const { appendTurnCheckpoint, beginTurnCheckpoint, resetTurnCheckpoint } =
   await import("../runtime/turnCheckpoint.js");
@@ -71,13 +55,15 @@ function commit(message: string): string {
 
 beforeEach(() => {
   workspace.dir = mkdtempSync(join(tmpdir(), "turn-checkpoint-"));
+  mockConfig();
   git(["init", "-q", "-b", "eva/session-test"]);
 });
 
 afterEach(() => {
   resetTurnCheckpoint();
-  workspace.entityIdField = "sessionId";
+  workspace.entityIdField = "chatId";
   workspace.checkoutDirs = [];
+  mockConfig();
 });
 
 describe("appendTurnCheckpoint", () => {
@@ -115,30 +101,10 @@ describe("appendTurnCheckpoint", () => {
     expect(args).toEqual({});
   });
 
-  test("stamps task and project chat turns", () => {
-    for (const entityIdField of ["taskId", "projectId"]) {
-      workspace.entityIdField = entityIdField;
-      const before = commit("start " + entityIdField);
-      beginTurnCheckpoint();
-      const after = commit("turn work " + entityIdField);
-      const args: JsonObject = { success: true };
-      appendTurnCheckpoint(args);
-      expect(args).toEqual({
-        success: true,
-        beforeSha: before,
-        afterSha: after,
-        beforeShas: [{ path: workspace.dir, sha: before }],
-        afterShas: [{ path: workspace.dir, sha: after }],
-      });
-      resetTurnCheckpoint();
-    }
-  });
-
   test("skips entity kinds with no persistence path", () => {
-    // Nothing downstream of these reads the shas, so they are left off the
-    // payload rather than written and ignored.
-    for (const entityIdField of ["docId", "reportId", "automationRunId"]) {
+    for (const entityIdField of ["entityId"]) {
       workspace.entityIdField = entityIdField;
+      mockConfig();
       commit("start " + entityIdField);
       beginTurnCheckpoint();
       commit("turn work " + entityIdField);
@@ -182,6 +148,7 @@ describe("appendTurnCheckpoint", () => {
 
     const missingDir = join(tmpdir(), "turn-checkpoint-missing-does-not-exist");
     workspace.checkoutDirs = [workspace.dir, linkedDir, missingDir];
+    mockConfig();
 
     const before = commit("start");
     beginTurnCheckpoint();

@@ -2,7 +2,7 @@ import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconFileText, IconTrash } from "@tabler/icons-react-native";
 import { Button } from "@vvedantb/native-ui/primitives";
-import { palette, withAlpha } from "@vvedantb/native-ui/theme";
+import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -13,12 +13,17 @@ import { useScheme } from "@/ui/theme";
 
 export type QuickTaskDraft = FunctionReturnType<typeof api.agentTasks.listDrafts>[number];
 
+/** The new-task screen with this draft loaded: where a Drafts card and a To Do draft row open. */
+export function quickTaskDraftRoute(draft: Pick<QuickTaskDraft, "_id" | "repoId">) {
+  return { pathname: "/quick-task/new", params: { repoId: draft.repoId, draftId: draft._id } };
+}
+
 /**
  * The web quick-task `DraftsMenu`: "Drafts (N)", shown while the repo has
  * saved drafts, opens "Saved Drafts" as a bottom sheet, newest first. A row
  * loads its draft into the form and closes the sheet; its trash asks "Delete
- * draft?" in place of the row, as the web, then `agentTasks.remove` (a soft
- * delete). `onDeleted` lets the form forget a draft it had loaded.
+ * draft?" in place of the row, as the web, then `agentTasks.deleteDraft`.
+ * `onDeleted` lets the form forget a draft it had loaded.
  */
 export function DraftsMenu({
   drafts,
@@ -31,10 +36,10 @@ export function DraftsMenu({
 }) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
-  const danger = palette.danger[scheme];
+  const danger = EVA_THEME[scheme].destructive;
   const [open, setOpen] = useState(false);
   const [confirmId, setConfirmId] = useState<Id<"agentTasks"> | null>(null);
-  const removeDraft = useMutation(api.agentTasks.remove);
+  const removeDraft = useMutation(api.agentTasks.deleteDraft);
   if (!drafts || drafts.length === 0) return null;
 
   const remove = async (draftId: Id<"agentTasks">) => {

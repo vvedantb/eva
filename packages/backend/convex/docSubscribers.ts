@@ -2,6 +2,7 @@ import type { Infer } from "convex/values";
 import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { notifyUsers } from "./notifications";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "./_shared/readLimits";
 import type { notificationTypeValidator } from "./validators";
 
 /**
@@ -42,17 +43,17 @@ export async function notifyDocSubscribers(
     title: string;
     message?: string;
     repoId?: Id<"githubRepos">;
-    // Set when the event is a new comment, so each subscriber's click-through
-    // lands on that comment rather than the top of the document.
     commentId?: Id<"docComments">;
     actorId?: Id<"users">;
     alreadyNotified?: Set<string>;
   },
 ): Promise<Set<string>> {
-  const subscribers = await ctx.db
-    .query("docSubscribers")
-    .withIndex("by_doc", (q) => q.eq("docId", params.docId))
-    .collect();
+  const subscribers = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("docSubscribers")
+      .withIndex("by_doc", (q) => q.eq("docId", params.docId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   return notifyUsers(
     ctx,
     subscribers.filter((sub) => sub.subscribed).map((sub) => sub.userId),

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { placeChatUiPanels } from "./chatUiPanelPlacement";
+import { describe, expect, it } from "bun:test";
+import { placeChatUiPanels } from "@eva/shared";
 
 const panel = (id: string, createdAt: number, messageId?: string) => ({
   _id: id,
@@ -36,6 +36,16 @@ describe("placeChatUiPanels", () => {
       [panel("old", 5, "unloaded")],
       [row("m1", 10)],
       true,
+    );
+    expect(byMessageId.size).toBe(0);
+    expect(trailing).toEqual([]);
+  });
+
+  it("holds back panels older than the window until older history is known", () => {
+    const { byMessageId, trailing } = placeChatUiPanels(
+      [panel("old", 5, "unloaded")],
+      [row("m1", 10)],
+      undefined,
     );
     expect(byMessageId.size).toBe(0);
     expect(trailing).toEqual([]);

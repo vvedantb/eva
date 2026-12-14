@@ -1,17 +1,12 @@
 import type { ReactNode } from "react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 
 interface WidgetProps {
-  /** Section heading on the canvas above the card. */
   title?: ReactNode;
-  /** Short supporting copy under the title. */
   subtitle?: ReactNode;
-  /** Header content aligned to the right (filters, legends, menus). */
   actions?: ReactNode;
   children: ReactNode;
-  /** Classes for the outer section. */
   className?: string;
-  /** Classes for the card. */
   contentClassName?: string;
 }
 
@@ -35,7 +30,7 @@ export function Widget({
         <header className="flex shrink-0 items-start justify-between gap-4 px-4">
           <div className="min-w-0">
             {title !== undefined ? (
-              <h3 className="text-balance text-sm font-semibold text-foreground">
+              <h3 className="text-balance text-sm font-medium text-foreground">
                 {title}
               </h3>
             ) : null}

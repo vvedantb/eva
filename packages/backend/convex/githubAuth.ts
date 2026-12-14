@@ -48,11 +48,6 @@ export function getGitHubCredentials() {
 
 let sharedAppAuth: ReturnType<typeof createAppAuth> | null = null;
 
-/**
- * One `createAppAuth` per process. It caches installation tokens (keyed by
- * installation, permissions and repositories) until shortly before expiry,
- * so repeated calls in a warm action reuse the token instead of minting one.
- */
 function appAuth(): ReturnType<typeof createAppAuth> {
   sharedAppAuth ??= createAppAuth(getGitHubCredentials());
   return sharedAppAuth;
@@ -69,14 +64,6 @@ export async function getInstallationToken(
   return installationAuth.token;
 }
 
-/**
- * Token for exactly one repository in an installation (contents write +
- * metadata read). Used when a sandbox asks for credentials for a repository
- * other than its own: it can clone and push that repository, but cannot reach
- * the rest of the installation or touch PRs, issues or workflows. Scopes by
- * repository id when known; GitHub also accepts the repository name for
- * installations whose id we never recorded.
- */
 function siblingRepoInstallationAuth(
   installationId: number,
   repo: { githubId: number | undefined; name: string },
@@ -124,11 +111,6 @@ export function getAppOctokit(): Octokit {
   });
 }
 
-/**
- * A token plus its real GitHub expiry (unix seconds). The process cache above
- * can hand out a token up to 59 minutes old, so callers that cache it again
- * (the sandbox credential helper) must key off `expiresAt`, not fetch time.
- */
 const sandboxGitCredentialValidator = v.object({
   token: v.string(),
   expiresAt: v.number(),
@@ -146,12 +128,67 @@ export const mintInstallationToken = internalAction({
   args: { installationId: v.number() },
   returns: sandboxGitCredentialValidator,
   handler: async (_ctx, args) => {
+    return await mintSandboxGitToken(args.installationId, SANDBOX_GIT_WRITE);
+  },
+});
+
+/**
+ * What a sandbox may do with GitHub. Every sandbox pushes its own work
+ * (`write`: a full installation token), except a project coordinator's
+ * (plan decision 6): it only reads one repository (`read`: contents and
+ * metadata read, scoped to that repository), and GitHub refuses its push.
+ * Who gets `read` is decided by `isReadOnlySandboxOwner` (`_sessions/owner.ts`).
+ */
+export type SandboxGitAccess =
+  | { kind: "write" }
+  | { kind: "read"; repo: { githubId?: number; name: string } };
+
+export const SANDBOX_GIT_WRITE: SandboxGitAccess = { kind: "write" };
+
+/**
+ * The one minting rule for a GitHub token a sandbox holds: the env token
+ * written at create (`createSandbox`), the clone token, the runner's refresh
+ * (`github:getInstallationTokenAction`) and the credential helper's answer
+ * for a coordinator (`/api/git-credentials`).
+ */
+export async function mintSandboxGitToken(
+  installationId: number,
+  access: SandboxGitAccess,
+): Promise<{ token: string; expiresAt: number }> {
+  if (access.kind === "write") {
     return toSandboxGitCredential(
-      await appAuth()({
-        type: "installation",
-        installationId: args.installationId,
-      }),
+      await appAuth()({ type: "installation", installationId }),
     );
+  }
+  const { repo } = access;
+  return toSandboxGitCredential(
+    await appAuth()({
+      type: "installation",
+      installationId,
+      permissions: { contents: "read", metadata: "read" },
+      ...(repo.githubId !== undefined
+        ? { repositoryIds: [repo.githubId] }
+        : { repositoryNames: [repo.name] }),
+    }),
+  );
+}
+
+/**
+ * A read-only token for one repository: what a project coordinator's
+ * credential helper gets (`mintSandboxGitToken` with `read`).
+ */
+export const mintReadOnlyRepoToken = internalAction({
+  args: {
+    installationId: v.number(),
+    githubId: v.optional(v.number()),
+    name: v.string(),
+  },
+  returns: sandboxGitCredentialValidator,
+  handler: async (_ctx, args) => {
+    return await mintSandboxGitToken(args.installationId, {
+      kind: "read",
+      repo: { githubId: args.githubId, name: args.name },
+    });
   },
 });
 

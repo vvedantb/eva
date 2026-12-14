@@ -1,11 +1,7 @@
-"use client";
-
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { patchLoadedQuery } from "@vvedantb/server";
 import { useState } from "react";
-import { useRepo } from "@/lib/contexts/RepoContext";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +23,7 @@ import {
   statusConfig,
   TASK_STATUSES,
 } from "../tasks/TaskStatusBadge";
+import { patchQuickTask } from "@/lib/components/quick-tasks/patchQuickTask";
 
 type TaskStatus = DisplayTaskStatus;
 
@@ -43,15 +40,13 @@ export function ChangeStatusModal({
   selectedTaskIds,
   onSuccess,
 }: ChangeStatusModalProps) {
-  const { repoId } = useRepo();
   const updateStatus = useMutation(
     api.agentTasks.updateStatus,
   ).withOptimisticUpdate((localStore, args) => {
-    patchLoadedQuery(localStore, api.agentTasks.getAllTasks, { repoId }, (current) =>
-      current.map((task) =>
-        task._id === args.id ? { ...task, status: args.status } : task,
-      ),
-    );
+    patchQuickTask(localStore, args.id, {
+      status: args.status,
+      updatedAt: Date.now(),
+    });
   });
   const [selectedStatus, setSelectedStatus] = useState<TaskStatus | "">("");
   const [isLoading, setIsLoading] = useState(false);
@@ -67,8 +62,6 @@ export function ChangeStatusModal({
   const handleChangeStatus = async () => {
     if (!selectedStatus) return;
     setIsLoading(true);
-    // Built out here: a ternary inside the `try` bails the React Compiler out
-    // of this whole file. See CLAUDE.md.
     const successMessage = `Updated ${count} task${count === 1 ? "" : "s"}`;
     try {
       await withMutationToast(

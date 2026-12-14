@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
   ContextMenuItem,
   ContextMenuRadioGroup,
@@ -15,26 +15,34 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   ConfirmSkipHint,
+  convexErrorMessage,
   skipConfirmTitle,
   toast,
 } from "@vvedantb/ui";
-import type { api, Id } from "@eva/backend";
+import { api, type Id } from "@eva/backend";
+import {
+  PROJECT_MENU_LABELS,
+  projectCompletedCopy,
+  projectCopyActions,
+  projectMenuActions,
+  type ProjectCopyAction,
+  type ProjectMenuAction,
+} from "@eva/shared";
+import { useAction, useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
+  IconArrowBackUp,
+  IconCheck,
   IconClipboard,
   IconCopy,
   IconExternalLink,
   IconGitBranch,
   IconLink,
   IconPencil,
+  IconSparkles,
   IconTrash,
   IconUserPlus,
 } from "@tabler/icons-react";
-import {
-  phaseConfig,
-  PROJECT_PHASES,
-  type ProjectPhase,
-} from "@/lib/components/projects/ProjectPhaseBadge";
 import { PrActionsSubmenus } from "@/lib/components/pr-menu/PrActionsSubmenus";
 import { useOwnerPullRequests } from "@/lib/components/pr-menu/useOwnerPullRequests";
 
@@ -42,52 +50,55 @@ type User = FunctionReturnType<typeof api.users.listAll>[number];
 
 /**
  * The project menu body, shared by the card's right-click menu, the card's
- * kebab (touch has nothing to right-click) and the project header "…" menu.
- * Groups: project properties, open and copy, PRs and plan, then Delete.
- * See `TaskCardMenuItems` for the original of this pattern.
+ * kebab (touch has nothing to right-click), the project header "…" menu and
+ * the sidebar project row. The items and groups are `projectMenuActions`, as
+ * on the phone; callers turn items on by passing their handler (Rename and
+ * Regenerate title need `onRenameRequest`). Web-only extras: Edit details
+ * after Project Lead, Open in new tab before Copy, the PR submenus before
+ * Archive. Mark as Done / Reopen picks by `completed`. See `TaskCardMenuItems` for the original of this pattern.
  */
 export interface ProjectCardMenuItemsProps {
   variant: "context" | "dropdown";
   projectId: Id<"projects">;
   title: string;
-  phase: ProjectPhase;
   projectLead?: Id<"users">;
   currentUserId?: Id<"users">;
   users?: User[];
-  /** The project page; Copy link copies it. */
   href?: string;
-  /** Cards link elsewhere; the project header already is the project. */
   showOpenInNewTab?: boolean;
+  showPrActions?: boolean;
   branchName?: string;
-  /** Project header only: its sandbox and PR commands, above the shared items. */
   leading?: ReactNode;
-  /** Project header only: View Plan and View Interview History, after the PRs. */
-  planItems?: ReactNode;
-  onPhaseChange: (phase: ProjectPhase) => void;
   onLeadChange: (value: string) => void;
-  onEdit: () => void;
-  onDelete: () => void;
+  onEdit?: () => void;
+  onRenameRequest?: () => void;
+  archived?: boolean;
+  completed?: boolean;
+  onArchive: () => void;
 }
 
 export function ProjectCardMenuItems({
   variant,
   projectId,
   title,
-  phase,
   projectLead,
   currentUserId,
   users,
   href,
   showOpenInNewTab = false,
+  showPrActions = true,
   branchName,
   leading,
-  planItems,
-  onPhaseChange,
   onLeadChange,
   onEdit,
-  onDelete,
+  onRenameRequest,
+  archived = false,
+  completed = false,
+  onArchive,
 }: ProjectCardMenuItemsProps) {
   const prs = useOwnerPullRequests({ kind: "project", projectId });
+  const regenerateTitle = useAction(api.textGen.regenerateProjectTitle);
+  const setCompleted = useMutation(api.projects.setCompleted);
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
   const Sub = variant === "context" ? ContextMenuSub : DropdownMenuSub;
   const SubTrigger =
@@ -101,9 +112,192 @@ export function ProjectCardMenuItems({
   const MenuSeparator =
     variant === "context" ? ContextMenuSeparator : DropdownMenuSeparator;
   const iconSize = variant === "context" ? 16 : 14;
+  const labels = PROJECT_MENU_LABELS;
+  const groups = projectMenuActions({ archived, completed });
 
-  const PhaseIcon = phaseConfig[phase].icon;
-  const hasPrGroup = prs.length > 0 || planItems !== undefined;
+  const setDone = (next: boolean) => {
+    const copy = projectCompletedCopy(next);
+    setCompleted({ id: projectId, completed: next }).then(
+      () => toast.success(copy.success, { id: "project-completed" }),
+      (error) =>
+        toast.error(convexErrorMessage(error, copy.failure), {
+          id: "project-completed",
+        }),
+    );
+  };
+  const hasPrGroup = showPrActions && prs.length > 0;
+
+  const copyItem = (action: ProjectCopyAction) => {
+    switch (action) {
+      case "copyTitle":
+        return (
+          <Item
+            key={action}
+            onSelect={() => {
+              void navigator.clipboard.writeText(title);
+            }}
+          >
+            <IconClipboard size={iconSize} />
+            {labels.copyTitle}
+          </Item>
+        );
+      case "copyLink":
+        return (
+          <Item
+            key={action}
+            onSelect={() => {
+              if (href) {
+                void navigator.clipboard.writeText(
+                  window.location.origin + href,
+                );
+              }
+            }}
+          >
+            <IconLink size={iconSize} />
+            {labels.copyLink}
+          </Item>
+        );
+      case "copyBranchName":
+        return (
+          <Item
+            key={action}
+            onSelect={() => {
+              if (!branchName) return;
+              void navigator.clipboard.writeText(branchName).then(() => {
+                toast.success("Branch name copied");
+              });
+            }}
+          >
+            <IconGitBranch size={iconSize} />
+            {labels.copyBranchName}
+          </Item>
+        );
+    }
+  };
+
+  const item = (action: ProjectMenuAction) => {
+    switch (action) {
+      case "rename":
+        return onRenameRequest ? (
+          <Item key={action} onSelect={onRenameRequest}>
+            <IconPencil size={iconSize} />
+            {labels.rename}
+          </Item>
+        ) : null;
+      case "regenerateTitle":
+        return onRenameRequest ? (
+          <Item
+            key={action}
+            onSelect={() => {
+              const toastId = "project-regenerate-title";
+              toast.loading("Regenerating title…", { id: toastId });
+              regenerateTitle({ projectId }).then(
+                () => toast.success("Title updated", { id: toastId }),
+                (error) =>
+                  toast.error(
+                    convexErrorMessage(error, "Couldn't regenerate title"),
+                    { id: toastId },
+                  ),
+              );
+            }}
+          >
+            <IconSparkles size={iconSize} />
+            {labels.regenerateTitle}
+          </Item>
+        ) : null;
+      case "projectLead":
+        return (
+          <Fragment key={action}>
+            <Sub>
+              <SubTrigger>
+                <IconUserPlus size={iconSize} />
+                {labels.projectLead}
+              </SubTrigger>
+              <SubContent>
+                <RadioGroup
+                  value={projectLead ?? "none"}
+                  onValueChange={onLeadChange}
+                >
+                  {currentUserId ? (
+                    <>
+                      <RadioItem value={currentUserId}>
+                        Set myself as lead
+                      </RadioItem>
+                      <MenuSeparator />
+                    </>
+                  ) : null}
+                  <RadioItem value="none">No lead</RadioItem>
+                  {(users ?? []).map((user) => (
+                    <RadioItem data-pii key={user._id} value={user._id}>
+                      {user.fullName ?? user.firstName ?? "Unknown"}
+                    </RadioItem>
+                  ))}
+                </RadioGroup>
+              </SubContent>
+            </Sub>
+            {onEdit ? (
+              <Item onSelect={onEdit}>
+                <IconPencil size={iconSize} />
+                Edit details
+              </Item>
+            ) : null}
+          </Fragment>
+        );
+      case "markDone":
+        return (
+          <Item key={action} onSelect={() => setDone(true)}>
+            <IconCheck size={iconSize} />
+            {labels.markDone}
+          </Item>
+        );
+      case "reopen":
+        return (
+          <Item key={action} onSelect={() => setDone(false)}>
+            <IconArrowBackUp size={iconSize} />
+            {labels.reopen}
+          </Item>
+        );
+      case "copy":
+        return (
+          <Fragment key={action}>
+            {showOpenInNewTab && href ? (
+              <Item
+                onSelect={() => {
+                  window.open(href, "_blank", "noopener,noreferrer");
+                }}
+              >
+                <IconExternalLink size={iconSize} />
+                Open in new tab
+              </Item>
+            ) : null}
+            <Sub>
+              <SubTrigger>
+                <IconCopy size={iconSize} />
+                {labels.copy}
+              </SubTrigger>
+              <SubContent>
+                {projectCopyActions({
+                  hasLink: href !== undefined,
+                  branchName,
+                }).map(copyItem)}
+              </SubContent>
+            </Sub>
+          </Fragment>
+        );
+      case "archive":
+        return (
+          <Item
+            key={action}
+            onSelect={onArchive}
+            title={skipConfirmTitle(labels.archive)}
+          >
+            <IconTrash size={iconSize} />
+            {labels.archive}
+            <ConfirmSkipHint />
+          </Item>
+        );
+    }
+  };
 
   return (
     <>
@@ -113,130 +307,18 @@ export function ProjectCardMenuItems({
           <MenuSeparator />
         </>
       ) : null}
-      <Sub>
-        <SubTrigger>
-          <PhaseIcon size={iconSize} className={phaseConfig[phase].text} />
-          Phase
-        </SubTrigger>
-        <SubContent>
-          <RadioGroup
-            value={phase}
-            onValueChange={(value) => {
-              const matched = PROJECT_PHASES.find((p) => p === value);
-              if (!matched) return;
-              onPhaseChange(matched);
-            }}
-          >
-            {PROJECT_PHASES.map((p) => {
-              const cfg = phaseConfig[p];
-              const Icon = cfg.icon;
-              return (
-                <RadioItem key={p} value={p}>
-                  <Icon size={iconSize} className={cfg.text} />
-                  {cfg.label}
-                </RadioItem>
-              );
-            })}
-          </RadioGroup>
-        </SubContent>
-      </Sub>
-      <Sub>
-        <SubTrigger>
-          <IconUserPlus size={iconSize} />
-          Project Lead
-        </SubTrigger>
-        <SubContent>
-          <RadioGroup
-            value={projectLead ?? "none"}
-            onValueChange={onLeadChange}
-          >
-            {currentUserId ? (
-              <>
-                <RadioItem value={currentUserId}>Set myself as lead</RadioItem>
-                <MenuSeparator />
-              </>
-            ) : null}
-            <RadioItem value="none">No lead</RadioItem>
-            {(users ?? []).map((user) => (
-              <RadioItem data-pii key={user._id} value={user._id}>
-                {user.fullName ?? user.firstName ?? "Unknown"}
-              </RadioItem>
-            ))}
-          </RadioGroup>
-        </SubContent>
-      </Sub>
-      <Item onSelect={onEdit}>
-        <IconPencil size={iconSize} />
-        Edit details
-      </Item>
-      <MenuSeparator />
-      {showOpenInNewTab && href ? (
-        <Item
-          onSelect={() => {
-            window.open(href, "_blank", "noopener,noreferrer");
-          }}
-        >
-          <IconExternalLink size={iconSize} />
-          Open in new tab
-        </Item>
-      ) : null}
-      <Sub>
-        <SubTrigger>
-          <IconCopy size={iconSize} />
-          Copy
-        </SubTrigger>
-        <SubContent>
-          <Item
-            onSelect={() => {
-              void navigator.clipboard.writeText(title);
-            }}
-          >
-            <IconClipboard size={iconSize} />
-            Title
-          </Item>
-          {href ? (
-            <Item
-              onSelect={() => {
-                void navigator.clipboard.writeText(
-                  window.location.origin + href,
-                );
-              }}
-            >
-              <IconLink size={iconSize} />
-              Link
-            </Item>
+      {groups.map((group, index) => (
+        <Fragment key={group.join()}>
+          {index === groups.length - 1 && hasPrGroup ? (
+            <>
+              <MenuSeparator />
+              <PrActionsSubmenus variant={variant} prs={prs} />
+            </>
           ) : null}
-          {branchName ? (
-            <Item
-              onSelect={() => {
-                void navigator.clipboard.writeText(branchName).then(() => {
-                  toast.success("Branch name copied");
-                });
-              }}
-            >
-              <IconGitBranch size={iconSize} />
-              Branch name
-            </Item>
-          ) : null}
-        </SubContent>
-      </Sub>
-      {hasPrGroup ? (
-        <>
-          <MenuSeparator />
-          <PrActionsSubmenus variant={variant} prs={prs} />
-          {planItems}
-        </>
-      ) : null}
-      <MenuSeparator />
-      <Item
-        className="text-destructive focus:text-destructive"
-        onSelect={onDelete}
-        title={skipConfirmTitle("Delete")}
-      >
-        <IconTrash size={iconSize} />
-        Delete
-        <ConfirmSkipHint />
-      </Item>
+          {index > 0 ? <MenuSeparator /> : null}
+          {group.map(item)}
+        </Fragment>
+      ))}
     </>
   );
 }

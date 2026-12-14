@@ -43,8 +43,6 @@ export const RUN_STATUSES = [
   "running",
   "success",
   "error",
-  // User-initiated cancellation. Distinct from "error" so cancelled runs are
-  // not flagged as failures (no red card border, neutral timeline badge).
   "cancelled",
 ] as const;
 export const runStatusValidator = v.union(
@@ -59,9 +57,6 @@ export const logLevelValidator = v.union(
 
 export const roleValidator = v.union(v.literal("user"), v.literal("assistant"));
 
-// What a reaction is attached to within a task. `comment` targets a
-// `taskComments` doc (targetId = commentId); `description` targets the task's
-// own description field (targetId = taskId).
 export const reactionTargetValidator = v.union(
   v.literal("comment"),
   v.literal("description"),
@@ -194,8 +189,6 @@ export const priorityValidator = v.union(
 );
 
 export const notificationTypeValidator = v.union(
-  v.literal("routine_complete"),
-  v.literal("export_ready"),
   v.literal("task_complete"),
   v.literal("task_assigned"),
   v.literal("status_changed"),
@@ -203,14 +196,11 @@ export const notificationTypeValidator = v.union(
   v.literal("changes_requested"),
   v.literal("comment_reply"),
   v.literal("mention"),
-  v.literal("run_completed"),
-  v.literal("run_failed"),
-  v.literal("rate_limit"),
   v.literal("system"),
-  // Inbox-only: session auto-archived because its GitHub PR closed or merged.
   v.literal("session_archived"),
-  // Eva routed a clarification to a teammate (answered in Manager Ave).
   v.literal("routed_question"),
+  v.literal("thread_reply"),
+  v.literal("thread_answer"),
 );
 
 /** The chat surfaces: a session, a quick task or a project. */
@@ -256,6 +246,14 @@ export const roleUserValidator = v.union(
 );
 export type RoleUser = Infer<typeof roleUserValidator>;
 
+/**
+ * Where a task came from, when that changes how it shows or runs. Absent: a
+ * person or an agent made it. `feedback`: stored on project tasks filed with
+ * the old Feedback form; nothing writes it now. Add new origins to this union.
+ */
+/** Where a task came from. "session": a standalone session's task record (`_sessions/sessionTask.ts`). */
+export const taskOriginValidator = v.union(v.literal("feedback"), v.literal("session"));
+
 export const snapshotScheduleValidator = v.string();
 
 export const snapshotBuildStatusValidator = v.union(
@@ -269,15 +267,10 @@ export const snapshotBuildTriggerValidator = v.union(
   v.literal("manual"),
 );
 
-// "base" = base Image only (app has no Stop Commands). "seeded" = app boots and
-// seeds its DB before capture (app has Stop Commands). A forceImageRebuild that
-// also seeds is still "seeded" — the base rebuild is an implementation detail.
 export const snapshotBuildKindValidator = v.union(
   v.literal("base"),
   v.literal("seeded"),
 );
-
-export const sandboxProviderKindValidator = v.literal("vercel");
 
 export const teamMemberRoleValidator = v.union(
   v.literal("owner"),
@@ -289,7 +282,6 @@ export const runModeValidator = v.union(
   v.literal("resolve_conflicts"),
 );
 
-export const activityLogTypeValidator = v.literal("run");
 
 export const webhookEventStatusValidator = v.union(
   v.literal("pending"),
@@ -354,6 +346,7 @@ export const fontFamilyValidator = v.union(
   v.literal("nunito"),
   v.literal("ibm-plex"),
   v.literal("figtree"),
+  v.literal("instrument-sans"),
 );
 
 export const letterSpacingValidator = v.union(
@@ -376,14 +369,6 @@ export const findingSeverityValidator = v.union(
 );
 export type FindingSeverity = Infer<typeof findingSeverityValidator>;
 
-export const taskSandboxEventValidator = v.union(
-  v.literal("started"),
-  v.literal("reconnected"),
-  v.literal("stopped"),
-  v.literal("stop_failed"),
-  v.literal("failed"),
-);
-
 export const taskActivityFieldValidator = v.union(
   v.literal("status"),
   v.literal("assignee"),
@@ -394,8 +379,6 @@ export const taskActivityFieldValidator = v.union(
   v.literal("tags"),
   v.literal("model"),
   v.literal("baseBranch"),
-  // GitHub PR merged/closed event. newValue is "merged" or "closed"; the
-  // resulting task status (done/cancelled) is implied and rendered client-side.
   v.literal("pr"),
 );
 
@@ -458,10 +441,12 @@ export const notificationUrgencyValidator = v.union(
   v.literal("high"),
 );
 
-export const presentationStatusValidator = v.union(
-  v.literal("live"),
-  v.literal("ended"),
-);
+/** A person's notification channels. Sparse: a missing key is the default. */
+export const notificationPrefsValidator = v.object({
+  email: v.optional(v.boolean()),
+  push: v.optional(v.boolean()),
+  productUpdates: v.optional(v.boolean()),
+});
 
 /**
  * Artifact state scope (`window.cowork.state`). "user" is private to the

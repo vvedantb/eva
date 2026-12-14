@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import type {
   SandboxExecResult,
   SandboxHandle,
@@ -10,30 +10,19 @@ import type {
 import {
   buildReclaimDiskScript,
   isDiskFull,
+  LOW_DISK_CLEANUP_MIB,
   parseReclaimDiskOutput,
   SandboxDiskFullError,
   writeSandboxFile,
 } from "../convex/_sandbox_runtime/sandboxFiles";
 import { buildEnsureSwapScript } from "../convex/_sandbox_runtime/swap";
 
-/**
- * Prod 2026-11-09: a session resume died with
- * `reuseSessionSandbox.prepare: Status code 400 is not ok: The submitted
- * tarball could not be extracted`. Vercel `writeFiles` ships a tarball and
- * extracts it in the VM; the disk was full (an exec on the same VM logged
- * `No space left on device`), so every eva script write failed and the
- * session could never resume.
- */
-
-// The exact provider message from the incident.
 const EXTRACT_ERROR = new Error(
   "Status code 400 is not ok: The submitted tarball could not be extracted",
 );
 
 function fakeHandle(opts: {
-  /** One entry per writeFile call; `null` succeeds. */
   writeResults: Array<Error | null>;
-  /** Output of the reclaim exec. */
   reclaimOutput: string;
 }): { handle: SandboxHandle; execs: string[]; writes: string[] } {
   const execs: string[] = [];
@@ -91,7 +80,6 @@ describe("writeSandboxFile on a full disk", () => {
       "/tmp/eva-ensure-swap.sh",
       "/tmp/eva-ensure-swap.sh",
     ]);
-    // One inline exec: a full disk cannot take a script file.
     expect(execs).toEqual([buildReclaimDiskScript()]);
   });
 
@@ -109,8 +97,6 @@ describe("writeSandboxFile on a full disk", () => {
   });
 
   test("does not blame the disk when space is free", async () => {
-    // The same provider message can mean another extract failure (for example
-    // a permission problem). With free space, keep the original error.
     const { handle } = fakeHandle({
       writeResults: [EXTRACT_ERROR, EXTRACT_ERROR],
       reclaimOutput: FREED,
@@ -150,9 +136,20 @@ describe("reclaim script", () => {
     expect(activeCheck).toBeGreaterThan(-1);
     expect(remove).toBeGreaterThan(activeCheck);
     expect(script).toContain("SWAPFILE=active");
-    // Never touches anything except the swapfile.
-    expect(script.match(/rm -f/g)).toHaveLength(2);
-    expect(script).not.toMatch(/rm -rf/);
+    expect(script.match(/rm -f "\$SWAP"/g)).toHaveLength(2);
+  });
+
+  test("deletes caches only below the low-disk line, never user work", () => {
+    const guard = script.indexOf(
+      `if [ "$(free_mib)" -lt ${LOW_DISK_CLEANUP_MIB} ]`,
+    );
+    const firstCacheRm = script.indexOf("rm -rf");
+    expect(guard).toBeGreaterThan(-1);
+    expect(firstCacheRm).toBeGreaterThan(guard);
+    for (const userPath of ["/tmp/repo", "node_modules", ".next", ".convex"]) {
+      expect(script).not.toContain(userPath);
+    }
+    expect(script).toContain("cleaned=${CLEANED}");
   });
 
   test("run for real, it removes an inactive swapfile and reports free disk", () => {

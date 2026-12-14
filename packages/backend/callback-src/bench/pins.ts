@@ -1,0 +1,9 @@
+import { CLAUDE_CODE_VERSION } from "../../convex/_sandbox_runtime/claudeCliVersion";
+import { DEFAULT_AI_MODEL } from "../../convex/_validators/aiModels";
+import { SDK_VERSION } from "../providers/claudeSdk.js";
+
+export const BENCH_PINS = {
+  claudeCodeVersion: CLAUDE_CODE_VERSION,
+  agentSdkVersion: SDK_VERSION,
+  defaultModel: DEFAULT_AI_MODEL,
+};

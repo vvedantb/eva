@@ -1,8 +1,6 @@
-"use client";
-
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api, type Doc } from "@eva/backend";
+import { api, type Doc, type Id } from "@eva/backend";
 import {
   Button,
   DropdownMenu,
@@ -11,6 +9,8 @@ import {
   DropdownMenuTrigger,
 } from "@vvedantb/ui";
 import { IconDots } from "@tabler/icons-react";
+import { useRecapChat } from "@/lib/components/chat/useRecapChat";
+import { RecapChatMenuItem } from "@/lib/components/chat/RecapChatMenuItem";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
@@ -24,6 +24,7 @@ import {
 
 interface TaskHeaderMenuProps extends TaskSandboxMenuItemsProps {
   task: Doc<"agentTasks">;
+  chatId: Id<"sessionChats"> | undefined;
   buttonSize: "default" | "sm";
   iconSize: number;
   createPr: { enabled: boolean; isCreating: boolean; onCreate: () => void };
@@ -35,6 +36,7 @@ interface TaskHeaderMenuProps extends TaskSandboxMenuItemsProps {
  */
 export function TaskHeaderMenu({
   task,
+  chatId,
   buttonSize,
   iconSize,
   createPr,
@@ -49,7 +51,6 @@ export function TaskHeaderMenu({
     task.repoId ? { repoId: task.repoId } : "skip",
   );
   const groupedCodebases = useQuery(api.githubRepos.listGroupedByCodebase);
-  // Create PR only: the task's PR rows come from `TaskCardMenuItems`.
   const createPrItem = usePrLinkMenuItems({
     createPr,
     prUrl: undefined,
@@ -69,14 +70,13 @@ export function TaskHeaderMenu({
     users: users ?? undefined,
     currentUserId: currentUserId ?? undefined,
     projects: projects ?? undefined,
-    // Deleted or moved: this page has nothing left to show.
+    archived: task.archivedAt !== undefined,
     onRemoved: () => {
       void navigate({ to: toInternalRepoHref(tasksPath) });
     },
   });
-  const { showResolveConflicts, hasSandboxCommandItems } =
-    sandboxItems.visibility;
-  const hasCommands = showResolveConflicts || hasSandboxCommandItems;
+  const hasCommands = sandboxItems.visibility.showResolveConflicts;
+  const recapChat = useRecapChat(chatId);
 
   return (
     <>
@@ -96,8 +96,16 @@ export function TaskHeaderMenu({
             {...menuProps}
             showRunEva={false}
             leading={
-              hasCommands || createPrItem.hasItems ? (
+              recapChat || hasCommands || createPrItem.hasItems ? (
                 <>
+                  {recapChat ? (
+                    <>
+                      <RecapChatMenuItem onSelect={recapChat} />
+                      {hasCommands || createPrItem.hasItems ? (
+                        <DropdownMenuSeparator />
+                      ) : null}
+                    </>
+                  ) : null}
                   <TaskSandboxMenuItems {...sandboxItems} />
                   {hasCommands && createPrItem.hasItems ? (
                     <DropdownMenuSeparator />
@@ -109,7 +117,6 @@ export function TaskHeaderMenu({
           />
         </DropdownMenuContent>
       </DropdownMenu>
-      {/* Siblings of the menu: Radix unmounts menu content on close. */}
       {dialogs}
     </>
   );

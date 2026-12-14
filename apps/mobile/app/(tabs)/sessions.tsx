@@ -1,195 +1,216 @@
-import { api } from "@eva/backend";
+import { api, type Id } from "@eva/backend";
+import { filterSessionsStartedBy, perRepoQueryCache, sessionListEntries } from "@eva/shared";
+import { EVA_THEME } from "@eva/shared/evaTheme";
+import type { RailView } from "@eva/shared/railView";
 import { IconPlus, IconTerminal2 } from "@tabler/icons-react-native";
 import { tabBarReserve } from "@vvedantb/native-ui/floating";
 import { PageHeader } from "@vvedantb/native-ui/layout";
 import {
   closeSwipeRows,
   EmptyState,
+  HeaderIconButton,
   ListDivider,
-  Pager,
-  PillTabs,
   SkeletonList,
   SkeletonRow,
+  type SwipeAction,
 } from "@vvedantb/native-ui/primitives";
-import { tokens, useLargerText } from "@vvedantb/native-ui/theme";
-import { useQuery } from "convex/react";
+import { useLargerText } from "@vvedantb/native-ui/theme";
+import { useQueries, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
-import { Pressable, SectionList, View } from "react-native";
-import { useSharedValue } from "react-native-reanimated";
+import { useState, type ReactNode } from "react";
+import { ActivityIndicator, Pressable, SectionList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { QuickTasksSection, useQuickTaskRepo } from "@/quickTasks/QuickTasksSection";
-import { useSimpleView } from "@/chat/ComposerFooter";
-import { ReviewsSection } from "@/reviews/ReviewsSection";
-import { SessionGroupFooter, SessionGroupHeader, SessionListRow, useSessionGroups } from "@/sessions/SessionGroup";
+import {
+  SessionGroupFooter,
+  SessionListRow,
+  sessionActionTarget,
+  useSessionGroups,
+  type SessionGroupSection,
+  type SessionListItem,
+  type SessionRow,
+} from "@/sessions/SessionGroup";
+import { SessionListOptionsButton, useSessionListSettings } from "@/sessions/SessionListOptions";
 import { SESSION_ACTION_ITEMS, useSessionActions } from "@/sessions/useSessionActions";
-import { SegmentedTabs } from "@/ui/SegmentedTabs";
-import { TabScreen } from "@/ui/TabScreen";
+import { AppGroupHeader } from "@/ui/AppGroupHeader";
+import { FoldBandHeader, FoldFooter } from "@/ui/FoldHeader";
+import { TabScreen } from "@vvedantb/native-ui/expo-router";
 import { useScheme } from "@/ui/theme";
+import { lastTabSection, sectionIndex } from "@/ui/sectionIndex";
+import { LIST_WINDOW } from "@/ui/listWindow";
 
-type SessionTab = "active" | "archived";
-type Section = "sessions" | "quick-tasks" | "reviews";
-
-const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
-  { id: "sessions", label: "Sessions" },
-  { id: "quick-tasks", label: "Quick Tasks" },
-  { id: "reviews", label: "Reviews" },
+const SECTIONS: ReadonlyArray<{ id: string; view: RailView }> = [
+  { id: "sessions", view: "list" },
+  { id: "quick-tasks", view: "board" },
 ];
 
 /**
- * The Sessions tab holds the web's places to work on a repo: Sessions, Quick
- * Tasks and Reviews (pull requests), switched by pills under the title
- * (`?section=`, so a link or back press keeps it), or by a sideways swipe on
- * the content (`Pager`): the content follows the finger and the pill
- * indicator moves with it. A swipe that starts on a session row and goes
- * left is the row's Archive; one that goes right, or starts anywhere else,
- * moves the section. Either way the section is set in place (`setParams`),
- * so it adds no history. The title and "+" follow the section; Reviews has
- * no "+", as the web. Simple view drops Reviews, as the web Reviews route
- * redirects away in simple view.
+ * The Sessions tab is the web Sessions rail: List (sessions across apps) and
+ * Board (the quick tasks kanban; Reviews has its own tab). One header
+ * button holds the view (List or Board) and that view's options and
+ * filters, in both views. The view is `?section=`, set in place
+ * (`setParams`, so it adds no history), and saved per device
+ * (`lastTabSection`), so a link, a back press or a fresh launch keeps it.
+ * The "+" follows the view. Search and Settings live on other tabs.
  */
 export default function SessionsScreen() {
   const router = useRouter();
   const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
-  const simpleView = useSimpleView();
-  const sections = simpleView ? SECTIONS.filter((option) => option.id !== "reviews") : SECTIONS;
-  const index = Math.max(0, sections.findIndex((option) => option.id === sectionParam));
-  const section = sections[index] ?? { id: "sessions", label: "Sessions" };
-  // Where the pages are, shared by the pager and the pill indicator.
-  const progress = useSharedValue(index);
-  const { openNew: openNewQuickTask } = useQuickTaskRepo();
-  const muted = tokens.color.muted[useScheme()];
-  const isQuickTasks = section.id === "quick-tasks";
+  const lastSection = lastTabSection.useValue("sessions");
+  const view = SECTIONS[sectionIndex(SECTIONS, sectionParam ?? lastSection ?? undefined)]?.view ?? "list";
+  const showView = (picked: RailView) => {
+    const next = SECTIONS.find((option) => option.view === picked)?.id;
+    if (!next) return;
+    lastTabSection.set("sessions", next);
+    router.setParams({ section: next });
+  };
 
   return (
     <TabScreen>
-      <PageHeader
-        title={section.label}
-        action={
-          section.id === "reviews" ? undefined : (
-            // The web "New session" button: a 40 ghost square, radius 8, muted 14 plus.
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={isQuickTasks ? "New quick task" : "New session"}
-              onPress={isQuickTasks ? openNewQuickTask : () => router.push("/session/new")}
-              hitSlop={2}
-              className="h-10 w-10 items-center justify-center rounded-lg active:opacity-70"
-            >
-              <IconPlus size={14} color={muted} />
-            </Pressable>
-          )
-        }
-      />
-      <View className="px-4 pb-2">
-        <PillTabs
-          options={sections}
-          value={section.id}
-          onChange={(next) => router.setParams({ section: next })}
-          progress={progress}
-        />
-      </View>
-      <Pager
-        index={index}
-        count={sections.length}
-        progress={progress}
-        onIndexChange={(next) => router.setParams({ section: sections[next]?.id })}
-        renderPage={(page) => {
-          const id = sections[page]?.id;
-          return id === "reviews" ? <ReviewsSection /> : id === "quick-tasks" ? <QuickTasksSection /> : <SessionsSection />;
-        }}
-      />
+      {view === "board" ? (
+        <QuickTasksSection header={(options) => <SessionsHeader view="board" options={options} />} onViewChange={showView} />
+      ) : (
+        <>
+          <SessionsHeader view="list" options={<SessionListOptionsButton onViewChange={showView} />} />
+          <SessionsSection />
+        </>
+      )}
     </TabScreen>
   );
 }
 
-/**
- * Sessions across every repo the user can access, as the web sessions sidebar
- * at phone width: Active and Archived tabs, then one collapsible group per
- * repo (`useSessionGroups`) with Inbox-sized rows, divided as the Inbox, and
- * "Show more", in a `SectionList`. A long press on a row opens the web row menu as a sheet
- * (`useSessionActions`); a swipe left reveals its Archive (with the web
- * confirm, then the Undo toast), or Unarchive in the Archived tab.
- */
+function SessionsHeader({ view, options }: { view: RailView; options: ReactNode }) {
+  const router = useRouter();
+  const { openNew: openNewQuickTask } = useQuickTaskRepo();
+  const foreground = EVA_THEME[useScheme()].foreground;
+  const isBoard = view === "board";
+  return (
+    <PageHeader
+      title="Sessions"
+      action={
+        <View className="flex-row items-center gap-2">
+          {options}
+          <HeaderIconButton
+            label={isBoard ? "New quick task" : "New session"}
+            onPress={isBoard ? openNewQuickTask : () => router.push("/session/new")}
+          >
+            <IconPlus size={18} color={foreground} />
+          </HeaderIconButton>
+        </View>
+      }
+    />
+  );
+}
+
+const sessionListQueries = perRepoQueryCache<typeof api.sessions.list, Id<"githubRepos">>();
+
+const draftMarkQueries = perRepoQueryCache<typeof api.drafts.listMarks, Id<"githubRepos">>();
+
 function SessionsSection() {
   const router = useRouter();
-  const [tab, setTab] = useState<SessionTab>("active");
   const sessionActions = useSessionActions();
-  const sessions = useQuery(api.mobile.listChats, { archived: tab === "archived" });
-  // The repo logos for the group headers, from the list the web sidebar reads.
+  const swipeKindOf = (row: SessionRow) => (row.session.archived ? "reopen" : "markDone");
+  const swipeOf = (row: SessionRow): Omit<SwipeAction, "onPress"> => {
+    const kind = swipeKindOf(row);
+    const item = SESSION_ACTION_ITEMS[kind];
+    return { key: kind, label: item.label, icon: item.icon, tone: "default" };
+  };
+  const openRowMenu = (row: SessionRow) => sessionActions.openSheet(sessionActionTarget(row));
+  const runSwipe = (row: SessionRow) => sessionActions.run(swipeKindOf(row), sessionActionTarget(row));
   const repos = useQuery(api.githubRepos.list, {});
+  const [settings] = useSessionListSettings();
+  const me = useQuery(api.auth.me, settings.showAll ? "skip" : {});
+  const results = useQueries(
+    sessionListQueries(
+      api.sessions.list,
+      "active",
+      (repos ?? []).map((repo) => repo._id),
+    ),
+  );
+  const draftMarks = useQueries(
+    draftMarkQueries(
+      api.drafts.listMarks,
+      "drafts",
+      (repos ?? []).map((repo) => repo._id),
+    ),
+  );
+  const draftSessionIds = new Set<string>(Object.values(draftMarks).flatMap(markedSessionIds));
+  const visibleSessions = (rows: SessionListItem[] | undefined) =>
+    settings.showAll ? rows : filterSessionsStartedBy(rows, me ?? undefined);
+  const entries =
+    repos === undefined || repos.some((repo) => results[repo._id] === undefined) || (!settings.showAll && me === undefined)
+      ? undefined
+      : sessionListEntries(
+          repos.map((repo) => ({ repo, sessions: visibleSessions(listedSessions(results[repo._id])) })),
+          settings.appSortOrder,
+        );
   const largerText = useLargerText();
   const insets = useSafeAreaInsets();
-  const { sections, toggleOpen, toggleExpanded } = useSessionGroups(sessions);
+  const grouping = settings.grouping;
+  const { sections, toggleOpen, toggleExpanded } = useSessionGroups(entries, settings);
 
   return (
     <>
-      <View className="px-4 pb-2">
-        {/* The web `SessionsListModeTabs`. */}
-        <SegmentedTabs
-          value={tab}
-          options={[
-            { value: "active", label: "Active" },
-            { value: "archived", label: "Archived" },
-          ]}
-          onChange={setTab}
-        />
-      </View>
-      {sessions === undefined ? (
+      {entries === undefined ? (
         <SkeletonList
           label="Loading sessions"
           count={8}
           renderRow={(row) => <SkeletonRow index={row} leading={10} />}
         />
-      ) : sessions.length === 0 ? (
-        // The web sidebar's empty copy (`GlobalSessionGroup`).
-        <EmptyState
-          icon={IconTerminal2}
-          title={tab === "archived" ? "No archived sessions" : "No sessions yet"}
-          description={tab === "archived" ? "Archive a thread from its menu." : "Press + to start one."}
-        />
+      ) : sections.every((section) => section.rows.length === 0) ? (
+        <EmptyState icon={IconTerminal2} title="No sessions yet" description="Press + to start one." />
       ) : (
         <SectionList
           sections={sections}
-          keyExtractor={(session) => session.sessionId}
+          keyExtractor={(row) => row.session._id}
           stickySectionHeadersEnabled={false}
-          renderSectionHeader={({ section }) => (
-            <SessionGroupHeader
-              section={section}
-              logoUrl={repos?.find((repo) => repo._id === section.repoId)?.logoUrl}
-              // The web counts running sessions, and offers "+", in the Active list only.
-              live={tab === "active" ? section.rows.filter((row) => row.status === "active").length : 0}
-              onToggle={() => toggleOpen(section.repoId)}
-              onNew={
-                tab === "active"
-                  ? () => router.push({ pathname: "/session/new", params: { repo: section.repoId } })
-                  : undefined
-              }
-            />
-          )}
-          // The Inbox hairline between the rows of a group.
-          ItemSeparatorComponent={ListDivider}
-          renderItem={({ item: session }) => {
-            const target = { ...session, archived: tab === "archived" };
-            const action = tab === "archived" ? "unarchive" : "archive";
-            const item = SESSION_ACTION_ITEMS[action];
+          {...LIST_WINDOW}
+          renderSectionHeader={({ section }) => {
+            if (section.kind === "status") {
+              return (
+                <View className="mt-2 px-3">
+                  <FoldBandHeader
+                    label={section.label}
+                    count={section.rows.length}
+                    noun="session"
+                    open={section.open}
+                    onToggle={() => toggleOpen(section.key)}
+                  />
+                </View>
+              );
+            }
+            const { entry } = section;
             return (
-              <SessionListRow
-                session={session}
-                onLongPress={() => sessionActions.openSheet(target)}
-                swipeAction={{
-                  key: action,
-                  label: item.label,
-                  icon: item.icon,
-                  tone: item.warning ? "warning" : "default",
-                  onPress: () => sessionActions.run(action, target),
-                }}
+              <AppGroupHeader
+                repo={entry.repo}
+                label={section.label}
+                open={section.open}
+                live={section.rows.filter((row) => row.session.status === "active").length}
+                onToggle={() => toggleOpen(section.key)}
+                newLabel={`New session in ${section.label}`}
+                onNew={() => router.push({ pathname: "/session/new", params: { repo: entry.repo._id } })}
               />
             );
           }}
-          renderSectionFooter={({ section }) => (
-            <SessionGroupFooter section={section} onToggleExpanded={() => toggleExpanded(section.repoId)} />
+          ItemSeparatorComponent={ListDivider}
+          renderItem={({ item: row }) => (
+            <SessionListRow
+              row={row}
+              hasDraft={draftSessionIds.has(row.session._id)}
+              showApp={grouping === "status" || row.session.archived}
+              onOpenMenu={openRowMenu}
+              swipe={swipeOf(row)}
+              onSwipe={runSwipe}
+            />
           )}
-          // A scroll closes a row swiped open.
+          renderSectionFooter={({ section }) =>
+            section.kind === "status" && section.rows.length === 0 ? (
+              <FoldFooter open={section.open} count={0} empty="No sessions" />
+            ) : (
+              <SessionGroupFooter section={section} onToggleExpanded={() => toggleExpanded(section.key)} />
+            )
+          }
           onScrollBeginDrag={closeSwipeRows}
           contentContainerStyle={{ paddingBottom: tabBarReserve(largerText, insets.bottom) }}
         />
@@ -197,4 +218,12 @@ function SessionsSection() {
       {sessionActions.dialogs}
     </>
   );
+}
+
+function listedSessions(result: SessionListItem[] | Error | undefined): SessionListItem[] | undefined {
+  return result === undefined || result instanceof Error ? undefined : result;
+}
+
+function markedSessionIds(result: FunctionReturnType<typeof api.drafts.listMarks> | Error | undefined): Id<"sessions">[] {
+  return result === undefined || result instanceof Error ? [] : result.sessionIds;
 }

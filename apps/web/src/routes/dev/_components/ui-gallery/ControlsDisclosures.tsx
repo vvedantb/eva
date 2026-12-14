@@ -24,7 +24,6 @@ import {
 import { IconChevronDown, IconSettings } from "@tabler/icons-react";
 import { GalleryGroup, GalleryItem } from "./GalleryItem";
 
-/** Fixed dates so the calendar never shows the real month or today. */
 const CALENDAR_MONTH = new Date(2025, 2, 1);
 const CALENDAR_TODAY = new Date(2025, 2, 3);
 const CALENDAR_SELECTED = new Date(2025, 2, 14);
@@ -77,7 +76,7 @@ export function DisclosureGroups() {
             <CarouselContent>
               {SLIDES.map((slide) => (
                 <CarouselItem key={slide} className="basis-1/2">
-                  <Surface className="flex h-24 items-center justify-center text-2xl font-semibold">
+                  <Surface className="flex h-24 items-center justify-center text-2xl font-medium">
                     {slide}
                   </Surface>
                 </CarouselItem>

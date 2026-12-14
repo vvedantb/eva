@@ -1,5 +1,3 @@
-"use client";
-
 import { AgentsPanel } from "@/lib/components/sandbox/AgentsPanel";
 import type { SubagentView } from "@/lib/components/sandbox/agentActivity";
 import { useStopBackgroundAgent } from "@/lib/components/chat/useStopBackgroundAgent";

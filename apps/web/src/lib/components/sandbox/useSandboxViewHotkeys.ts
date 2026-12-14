@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef } from "react";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 

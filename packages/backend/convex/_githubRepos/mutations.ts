@@ -10,7 +10,12 @@ import {
   requireTeamOwner,
 } from "../functions";
 import { normalizePath } from "../repoUtils";
-import { aiModelValidator, reasoningLevelValidator } from "../validators";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import {
+  aiModelValidator,
+  reasoningLevelValidator,
+  sandboxSizeValidator,
+} from "../validators";
 import {
   findAllSiblingRepoIds,
   findReposByOwnerAndName,
@@ -79,14 +84,10 @@ interface CreateRepoArgs {
   githubId: number;
   rootDirectory?: string;
   teamId?: Id<"teams">;
+  hidden?: boolean;
+  ifMissing?: boolean;
 }
 
-/**
- * Inserts a repo row, handling deduplication and monorepo sub-app setup.
- *
- * The caller (`github:connectRepo`) owns the installation authorization and
- * passes GitHub's own id, owner and name, never the client's.
- */
 async function insertRepo(
   ctx: Pick<MutationCtx, "db" | "scheduler">,
   args: CreateRepoArgs,
@@ -96,15 +97,18 @@ async function insertRepo(
     ? normalizePath(args.rootDirectory)
     : undefined;
 
-  const byGithubId = await ctx.db
-    .query("githubRepos")
-    .withIndex("by_github_id", (q) => q.eq("githubId", args.githubId))
-    .collect();
+  const byGithubId = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("githubRepos")
+      .withIndex("by_github_id", (q) => q.eq("githubId", args.githubId))
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
   const match = byGithubId.find(
     (r) => (r.rootDirectory ?? undefined) === (normalizedRoot ?? undefined),
   );
   if (match) {
     await getRepoWithAccess(ctx.db, match._id, userId);
+    if (args.ifMissing === true) return match._id;
     throw new Error("Repository already exists");
   }
 
@@ -118,6 +122,7 @@ async function insertRepo(
     if (duplicate.githubId === undefined) {
       await ctx.db.patch(duplicate._id, { githubId: args.githubId });
     }
+    if (args.ifMissing === true) return duplicate._id;
     throw new Error("Repository already exists");
   }
 
@@ -126,16 +131,17 @@ async function insertRepo(
     throw new Error("Not authorized to add repositories to this team");
   }
   if (!teamId) {
-    const teams = await ctx.db
-      .query("teams")
-      .withIndex("by_created_by", (q) => q.eq("createdBy", userId))
-      .collect();
+    const teams = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("teams")
+        .withIndex("by_created_by", (q) => q.eq("createdBy", userId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const personalTeam = teams.find((t) => t.isPersonal === true);
     teamId = personalTeam?._id;
   }
 
-  if (normalizedRoot) {
-    // An app row replaces its own team's root row, never another team's.
+  if (normalizedRoot && args.hidden !== true) {
     const rootEntry = candidates.find(
       (r) =>
         !r.rootDirectory &&
@@ -156,8 +162,9 @@ async function insertRepo(
     teamId,
     rootDirectory: normalizedRoot,
     defaultBaseBranch: "staging",
+    ...(args.hidden === true ? { hidden: true } : {}),
   });
-  // A repo that already commits `.eva/config.json` is ready without setup.
+  if (args.hidden === true) return repoId;
   await ctx.scheduler.runAfter(0, internal._evaConfig.sync.syncEvaConfig, {
     repoId,
   });
@@ -177,6 +184,8 @@ export const createForInstallation = internalMutation({
     rootDirectory: v.optional(v.string()),
     teamId: v.optional(v.id("teams")),
     userId: v.id("users"),
+    hidden: v.optional(v.boolean()),
+    ifMissing: v.optional(v.boolean()),
   },
   returns: v.id("githubRepos"),
   handler: async (ctx, args) => {
@@ -199,6 +208,7 @@ export const updateConfig = authMutation({
     sessionsVscodeEnabled: v.optional(v.boolean()),
     sandboxReadExcluded: v.optional(v.boolean()),
     agentMemoryEnabled: v.optional(v.boolean()),
+    sandboxSize: v.optional(sandboxSizeValidator),
     deploymentProjectName: v.optional(v.string()),
     domains: v.optional(v.array(v.string())),
     systemPrompt: v.optional(v.string()),
@@ -234,7 +244,6 @@ export const updateConfig = authMutation({
     for (const siblingId of siblingIds) {
       await ctx.db.patch(siblingId, sharedPatch);
     }
-    // `.eva/` is read from the default branch, so a new branch means a resync.
     if (
       args.defaultBaseBranch !== undefined &&
       args.defaultBaseBranch !== repo.defaultBaseBranch
@@ -242,6 +251,10 @@ export const updateConfig = authMutation({
       await ctx.scheduler.runAfter(0, internal._evaConfig.sync.syncEvaConfig, {
         repoId: args.repoId,
       });
+    }
+
+    if (args.sandboxSize !== undefined) {
+      await ctx.db.patch(args.repoId, { sandboxSize: args.sandboxSize });
     }
 
     if (args.deploymentProjectName !== undefined) {

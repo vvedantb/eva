@@ -1,15 +1,9 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import {
   readinessHints,
   READINESS_NUDGE_THRESHOLD,
   shouldNudge,
 } from "./readinessHints";
-
-/**
- * The nudge is a judgement call shown over the user's own words, so the two
- * ways it can embarrass itself are covered here: showing at all when the draft
- * is fine, and asking twice for the same thing.
- */
 
 describe("readinessHints", () => {
   test("keeps the order the backend ranked the signals in", () => {

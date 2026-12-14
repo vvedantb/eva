@@ -1,19 +1,10 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
-import { api } from "../convex/_generated/api";
+import { describe, expect, test } from "bun:test";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
+import { modules } from "./_helpers/convexModules";
 
-/**
- * The picker lists the viewer's own accounts alongside every teammate's shared
- * ones, and only `isOwn` tells them apart — `shared` cannot, because an own
- * account can be shared too. The clients default to an own account and never a
- * teammate's, so a wrong `isOwn` silently bills a teammate's credential for
- * every new session and quick task (fix 4b948b101).
- */
 
-const modules = import.meta.glob("../convex/**/*.ts");
-
-/** Loading the whole convex module graph costs seconds on a cold worker. */
 const TIMEOUT_MS = 30_000;
 const OWNER_CLERK_ID = "clerk|account-owner";
 
@@ -59,8 +50,6 @@ async function fixture() {
     return {
       ownerUserId,
       ownPrivate: await account(ownerUserId, "claude", false),
-      // An own account that is also shared out: `shared` is true, but it still
-      // bills the viewer, so it stays own.
       ownShared: await account(ownerUserId, "codex", true),
       mateShared: await account(teammateUserId, "claude", true),
       matePrivate: await account(teammateUserId, "codex", false),
@@ -83,14 +72,11 @@ describe("provider account ownership", () => {
       expect(byId.get(f.ownPrivate)?.isOwn).toBe(true);
       expect(byId.get(f.ownShared)?.isOwn).toBe(true);
       expect(byId.get(f.mateShared)?.isOwn).toBe(false);
-      // A teammate's unshared account is not selectable at all.
       expect(byId.has(f.matePrivate)).toBe(false);
     },
     TIMEOUT_MS,
   );
 
-  // Own accounts come first so a caller scanning for the first provider match
-  // cannot land on a teammate's share.
   test(
     "listSelectable puts own accounts ahead of teammates' shares",
     async () => {
@@ -106,8 +92,6 @@ describe("provider account ownership", () => {
     TIMEOUT_MS,
   );
 
-  // The settings page list is owner-only, so every row there is own by
-  // definition — and editable and deletable because of it.
   test(
     "list returns only the viewer's own accounts",
     async () => {
@@ -117,6 +101,42 @@ describe("provider account ownership", () => {
         [f.ownPrivate, f.ownShared].sort(),
       );
       expect(accounts.every((row) => row.isOwn)).toBe(true);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "MCP picks a teammate's shared account by first name",
+    async () => {
+      const f = await fixture();
+      const repoId = await f.t.run(
+        async (ctx) =>
+          await ctx.db.insert("githubRepos", {
+            owner: "vvedantb",
+            name: "eva",
+            installationId: 1,
+            connectedBy: f.ownerUserId,
+          }),
+      );
+      const resolve = (account: string) =>
+        f.t.query(internal.mcp.queries.resolveMcpProviderAccount, {
+          account,
+          scope: { kind: "creator", userId: f.ownerUserId, repoId },
+        });
+
+      expect(await resolve("sam")).toEqual({
+        ok: true,
+        providerAccountId: f.mateShared,
+      });
+      expect(await resolve("Vedant")).toEqual({
+        ok: true,
+        providerAccountId: f.ownPrivate,
+      });
+      expect(await resolve("team")).toEqual({
+        ok: true,
+        providerAccountId: null,
+      });
+      expect((await resolve(String(f.matePrivate))).ok).toBe(false);
     },
     TIMEOUT_MS,
   );

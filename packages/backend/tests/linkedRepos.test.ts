@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { formatEnvFile } from "../convex/_sandbox_runtime/envFile";
 import {
   branchExistsRemoteCommand,
@@ -118,9 +118,6 @@ describe("revertTargets", () => {
     ]);
   });
 
-  // Turns recorded before multi-repo checkpoints existed, and every
-  // single-repo session: `path: undefined` resolves to the primary's dir at
-  // exec time.
   test("falls back to the scalar beforeSha for the primary repo", () => {
     expect(revertTargets({ beforeSha: "aaa" })).toEqual([
       { path: undefined, sha: "aaa" },

@@ -1,9 +1,6 @@
-"use client";
-
 import { useState } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useMutation } from "convex/react";
-import { api, type Doc } from "@eva/backend";
+import type { Doc, Id } from "@eva/backend";
 import {
   Button,
   DropdownMenu,
@@ -15,7 +12,6 @@ import { IconDots } from "@tabler/icons-react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 import { sessionHrefForRow } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import {
   SessionMenuItems,
@@ -23,49 +19,48 @@ import {
 } from "@/lib/components/sidebar/SessionMenuItems";
 import {
   SessionDialogs,
-  type SessionArchiveTarget,
+  type SessionMarkDoneTarget,
   type SessionRenameTarget,
 } from "@/lib/components/sidebar/SessionDialogs";
-import { useArchiveSession } from "@/lib/components/sidebar/useArchiveSession";
+import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
+import { useRecapChat } from "@/lib/components/chat/useRecapChat";
+import { useGroupIntoProjectDialog } from "@/lib/components/sidebar/GroupIntoProjectDialog";
 
 interface SessionHeaderMenuProps {
   session: Doc<"sessions">;
-  /** Any chat of the session holds a turn — blocks Fork session. */
   isExecuting: boolean;
-  hasSummary: boolean;
-  canSummarise: boolean;
-  onOpenSummaryModal: () => void;
-  /** Set when the session can go to review; opens the review dialog. */
+  chatId: Id<"sessionChats">;
+  canRecap: boolean;
   onOpenReviewModal?: () => void;
 }
 
 /**
  * The chat header "…" menu. Same items as the sidebar row's right-click menu
- * (`SessionMenuItems`), plus Summarise Session, which needs the open chat.
+ * (`SessionMenuItems`), plus Recap chat, which needs the open chat.
  */
 export function SessionHeaderMenu({
   session,
   isExecuting,
-  hasSummary,
-  canSummarise,
-  onOpenSummaryModal,
+  chatId,
+  canRecap,
   onOpenReviewModal,
 }: SessionHeaderMenuProps) {
+  const recapChat = useRecapChat(chatId);
   const { repo, basePath } = useRepo();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { request: requestConfirm } = useRequestConfirm();
-  const { archive } = useArchiveSession();
-  const unarchiveSession = useMutation(api.sessions.unarchive);
+  const { markDone, reopen } = useMarkSessionDone();
   const isRegeneratingTitle = useIsRegeneratingTitle(session);
   const [renameTarget, setRenameTarget] = useState<SessionRenameTarget | null>(
     null,
   );
   const [renameValue, setRenameValue] = useState("");
-  const [archiveTarget, setArchiveTarget] =
-    useState<SessionArchiveTarget | null>(null);
+  const [markDoneTarget, setMarkDoneTarget] =
+    useState<SessionMarkDoneTarget | null>(null);
   const isArchived = session.archive !== undefined;
   const pathSegment = entityPathSegment(session);
+  const groupDialog = useGroupIntoProjectDialog(session);
 
   return (
     <>
@@ -81,65 +76,48 @@ export function SessionHeaderMenu({
             session={{ ...session, isExecuting }}
             href={sessionHrefForRow(repo, session)}
             isRegeneratingTitle={isRegeneratingTitle}
-            summary={{
-              hasSummary,
-              disabled: !canSummarise,
-              onRequest: onOpenSummaryModal,
+            onRecapRequest={canRecap ? recapChat : undefined}
+            onRenameRequest={() => {
+              setRenameTarget({ session });
+              setRenameValue(session.title);
             }}
-            onRenameRequest={
-              isArchived
-                ? undefined
-                : () => {
-                    setRenameTarget({ session });
-                    setRenameValue(session.title);
-                  }
-            }
             onForkNavigate={(segment) => {
               void navigate({
                 to: toInternalRepoHref(`${basePath}/sessions/${segment}`),
               });
             }}
             onSendForReview={onOpenReviewModal}
-            onArchiveRequest={
+            onGroupIntoProject={isArchived ? undefined : groupDialog.open}
+            onMarkDoneRequest={
               isArchived || pathSegment === null
                 ? undefined
                 : () => {
                     const target = { session, repo, pathSegment };
                     requestConfirm(
-                      () => setArchiveTarget(target),
+                      () => setMarkDoneTarget(target),
                       () => {
-                        void archive(target, pathname);
+                        void markDone(target, pathname);
                       },
                     );
                   }
             }
-            onUnarchive={
+            onReopen={
               isArchived
-                ? async () => {
-                    try {
-                      await unarchiveSession({ id: session._id });
-                      mutationSuccess("Session restored", "session-unarchive");
-                    } catch {
-                      mutationError(
-                        "Couldn't restore session",
-                        "session-unarchive",
-                      );
-                    }
-                  }
+                ? () => reopen(session._id)
                 : undefined
             }
           />
         </DropdownMenuContent>
       </DropdownMenu>
-      {/* Siblings of the menu: Radix unmounts menu content on close. */}
+      {groupDialog.dialog}
       <SessionDialogs
         pathname={pathname}
         renameTarget={renameTarget}
         renameValue={renameValue}
         onRenameValueChange={setRenameValue}
         onCloseRename={() => setRenameTarget(null)}
-        archiveTarget={archiveTarget}
-        onCloseArchive={() => setArchiveTarget(null)}
+        markDoneTarget={markDoneTarget}
+        onCloseMarkDone={() => setMarkDoneTarget(null)}
       />
     </>
   );

@@ -1,9 +1,11 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@vvedantb/ui";
+import {
+  cn,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@vvedantb/ui";
 import { UserInitials } from "@eva/shared/user-initials";
 import { useFollow } from "@/lib/contexts/FollowContext";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
@@ -25,9 +27,6 @@ export function OnlineTeamAvatars({ collapsed }: { collapsed: boolean }) {
   const teamData = useQuery(api.users.listTeamWithMembers, {});
   const { following, startFollowing, stopFollowing } = useFollow();
 
-  // Presence is decided here rather than in the query: `listTeamWithMembers`
-  // returns every teammate with their `lastSeenAt`, and only a client can
-  // re-evaluate "seen in the last two minutes" as time passes.
   const now = useQuantizedNow(30_000);
   const twoMinutes = 2 * 60 * 1000;
 

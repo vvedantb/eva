@@ -22,7 +22,7 @@ export function useCreateDoc() {
       const id = await createDoc(args);
       return await convex.query(api.docs.get, { id });
     } catch {
-      mutationError("Couldn't create the document. Try again.", "doc-create");
+      mutationError("Couldn't create the document.", "doc-create");
       return null;
     }
   };

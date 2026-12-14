@@ -1,46 +1,29 @@
-import type { ProjectPhase } from "@eva/shared";
-import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
-  IconCheck,
-  IconCircleCheck,
-  IconCircleX,
-  IconClipboardCheck,
-  IconClock,
-  IconEye,
-  IconNotes,
-  type IconProps,
-} from "@tabler/icons-react-native";
-import { withAlpha } from "@vvedantb/native-ui/theme";
-import type { ComponentType } from "react";
+  PROJECT_STAGE_TONE,
+  PROJECT_TASK_DISPLAY_STATUS_TONE,
+  type ProjectStage,
+  type ProjectTaskDisplayStatus,
+  type ProjectTone,
+} from "@eva/shared/projectStatus";
+import { EVA_THEME } from "@eva/shared/evaTheme";
+import { IconAlertTriangle } from "@tabler/icons-react-native";
+import { statusAppearance } from "@/quickTasks/statusAppearance";
 import type { Scheme } from "@/ui/theme";
 
-/** The web `phaseConfig` icons (`ProjectPhaseBadge.tsx`). */
-const PHASE_ICONS: Record<ProjectPhase, ComponentType<IconProps>> = {
-  draft: IconNotes,
-  finalized: IconCheck,
-  in_progress: IconClock,
-  business_review: IconClipboardCheck,
-  code_review: IconEye,
-  completed: IconCircleCheck,
-  cancelled: IconCircleX,
-};
+function toneAppearance(tone: ProjectTone, scheme: Scheme) {
+  if (tone === "warning") {
+    const warning = EVA_THEME[scheme].warning;
+    return { icon: IconAlertTriangle, text: warning, bar: warning, bg: EVA_THEME[scheme].warningBg };
+  }
+  return statusAppearance(tone, scheme);
+}
 
-/**
- * The web `phaseConfig` for the phone: each phase's icon, its text colour
- * (section headers, the badge) and its row stripe colour (`bar`).
- */
-export function phaseAppearance(phase: ProjectPhase, scheme: Scheme) {
-  const theme = EVA_THEME[scheme];
-  const colours: Record<ProjectPhase, { text: string; bar: string }> = {
-    // Web: `text-muted-foreground`, stripe `bg-muted-foreground/50`.
-    draft: { text: theme.mutedForeground, bar: withAlpha(theme.mutedForeground, 0.5) },
-    // Web: `text-blue-600 dark:text-blue-400`, stripe `bg-blue-500`.
-    finalized: { text: scheme === "dark" ? "#60a5fa" : "#2563eb", bar: "#3b82f6" },
-    in_progress: { text: theme.statusProgress, bar: theme.statusProgressBar },
-    business_review: { text: theme.statusBusinessReview, bar: theme.statusBusinessReviewBar },
-    code_review: { text: theme.statusCodeReview, bar: theme.statusCodeReviewBar },
-    completed: { text: theme.statusDone, bar: theme.statusDoneBar },
-    cancelled: { text: theme.statusCancelled, bar: theme.statusCancelledBar },
-  };
-  return { icon: PHASE_ICONS[phase], ...colours[phase] };
+/** A project stage's icon and colours. */
+export function projectStageAppearance(stage: ProjectStage, scheme: Scheme) {
+  return toneAppearance(PROJECT_STAGE_TONE[stage], scheme);
+}
+
+/** A child task's display status: the task list groups, a project's task counts and its progress bar. */
+export function taskDisplayStatusAppearance(status: ProjectTaskDisplayStatus, scheme: Scheme) {
+  return toneAppearance(PROJECT_TASK_DISPLAY_STATUS_TONE[status], scheme);
 }

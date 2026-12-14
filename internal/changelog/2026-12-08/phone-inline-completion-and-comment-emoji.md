@@ -1,0 +1,5 @@
+# Phone: inline completion chip and Jev's reactions for a comment
+
+- Inline completion (web ghost text, `textGen.completeText`) reaches the phone behind the same `composerAutocomplete` flag: in a chat, the new session composer, Manager Ave, and the New task and New project descriptions, the rest of the sentence shows as a "…" suggestion chip after a typing pause; a tap appends it. The hook, its timing and skip rules and the field context strings moved from the web (`@vvedantb/ui` helpers and inline strings) to `@eva/shared/inlineSuggestion`; the web reads them from there.
+- A long press on a task comment shows Jev's picked reactions (`emojiSuggestions.forComment`), padded with the quick reactions, with placeholder tiles while Jev picks, as the web's hover row. `useCommentEmoji` moved to `@eva/shared/commentEmoji`; its `request` takes the text so the phone asks as the menu opens.
+- No change for `sessions.postSendError`: the web posts it only for a failed preview annotation from the desktop preview panel, which the phone has no counterpart for.

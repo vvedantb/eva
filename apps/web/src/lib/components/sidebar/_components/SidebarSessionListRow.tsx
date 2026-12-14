@@ -1,12 +1,9 @@
-"use client";
-
-import { useMutation } from "convex/react";
-import { api } from "@eva/backend";
+import type { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { SidebarSessionRow } from "@/lib/components/sidebar/SidebarSessionRow";
 import { sessionRowMatchesPath } from "@/lib/components/sidebar/_utils/repoSessionPaths";
 import type { SessionListMode } from "@/lib/components/sidebar/_utils/sessionsSidebarSettings";
-import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
+import { useMarkSessionDone } from "@/lib/components/sidebar/useMarkSessionDone";
 import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 
 type SessionListItem = FunctionReturnType<typeof api.sessions.list>[number];
@@ -19,15 +16,13 @@ interface SidebarSessionListRowProps {
   onNavigate?: () => void;
   onForkNavigate: (pathSegment: string) => void;
   onRenameRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
-  onArchiveRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
-  /** Linked-session group rows: show the app mark, offer "Remove from group". */
-  inGroup?: boolean;
+  onMarkDoneRequest: (session: SessionListItem, repo: RepoWithLogo) => void;
+  showApp?: boolean;
 }
 
 /**
- * One session in a global Sessions sidebar list. Shared by repo groups and
- * linked-session groups so both list a session the same way. Parallel chats
- * live only as tabs inside the session, never as sidebar rows.
+ * One session in a global Sessions sidebar list. Parallel chats live only as
+ * tabs inside the session, never as sidebar rows.
  */
 export function SidebarSessionListRow({
   session,
@@ -37,25 +32,11 @@ export function SidebarSessionListRow({
   onNavigate,
   onForkNavigate,
   onRenameRequest,
-  onArchiveRequest,
-  inGroup = false,
+  onMarkDoneRequest,
+  showApp = false,
 }: SidebarSessionListRowProps) {
-  const unarchiveSession = useMutation(api.sessions.unarchive);
-  const removeFromGroup = useMutation(api.sessions.removeFromGroup);
+  const { reopen } = useMarkSessionDone();
   const isSessionOpen = sessionRowMatchesPath(repo, session, pathname);
-  const groupProps = inGroup
-    ? {
-        app: repo,
-        onRemoveFromGroup: async (s: SessionListItem) => {
-          try {
-            await removeFromGroup({ sessionId: s._id });
-            mutationSuccess("Removed from group", "session-group-remove");
-          } catch {
-            mutationError("Couldn't remove from group", "session-group-remove");
-          }
-        },
-      }
-    : {};
 
   if (listMode === "archived") {
     return (
@@ -65,15 +46,8 @@ export function SidebarSessionListRow({
         repo={repo}
         onNavigate={onNavigate}
         onForkNavigate={onForkNavigate}
-        {...groupProps}
-        onUnarchive={async (s) => {
-          try {
-            await unarchiveSession({ id: s._id });
-            mutationSuccess("Session restored", "session-unarchive");
-          } catch {
-            mutationError("Couldn't restore session", "session-unarchive");
-          }
-        }}
+        onReopen={(s) => reopen(s._id)}
+        app={showApp ? repo : undefined}
       />
     );
   }
@@ -86,9 +60,9 @@ export function SidebarSessionListRow({
       onNavigate={onNavigate}
       onRename={async () => {}}
       onRenameRequest={(s) => onRenameRequest(s, repo)}
-      onArchiveRequest={(s) => onArchiveRequest(s, repo)}
+      onMarkDoneRequest={(s) => onMarkDoneRequest(s, repo)}
       onForkNavigate={onForkNavigate}
-      {...groupProps}
+      app={showApp ? repo : undefined}
     />
   );
 }

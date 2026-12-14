@@ -3,7 +3,7 @@ import {
   useNavigate,
   useSearch,
 } from "@tanstack/react-router";
-import { useSignIn } from "@clerk/clerk-react";
+import { useSignIn } from "@clerk/react/legacy";
 import { useEffect, useRef } from "react";
 
 const validateSearch = (search: Record<string, string>) => ({

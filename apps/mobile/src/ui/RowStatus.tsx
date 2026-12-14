@@ -1,7 +1,8 @@
-import { IconHelpCircle } from "@tabler/icons-react-native";
-import { StatusDot, type StatusTone } from "@vvedantb/native-ui/primitives";
+import { EVA_THEME } from "@eva/shared/evaTheme";
+import { IconAlertTriangle, IconHelpCircle } from "@tabler/icons-react-native";
+import { LoadingState, StatusDot, type StatusTone } from "@vvedantb/native-ui/primitives";
+import { useIsFocused } from "expo-router";
 import { View } from "react-native";
-import { palette } from "@vvedantb/native-ui/theme";
 import { useScheme } from "@/ui/theme";
 
 /**
@@ -14,20 +15,50 @@ export function AwaitingAnswerMark() {
     <IconHelpCircle
       size={18}
       strokeWidth={2}
-      color={palette.warning[scheme]}
+      color={EVA_THEME[scheme].warning}
       accessibilityLabel="Waiting for your answer"
     />
   );
 }
 
 /**
- * A row's leading status: the question mark while Eva waits on an answer,
- * else the status dot. One fixed-width slot, so titles line up either way.
+ * "Needs you": the web `NeedsYouMark` (a warning-coloured triangle), on a
+ * project or project task that waits for a person.
  */
-export function RowStatus({ awaitingAnswer, tone }: { awaitingAnswer: boolean; tone: StatusTone }) {
+export function NeedsYouMark({ size = 14 }: { size?: number }) {
+  const scheme = useScheme();
+  return <IconAlertTriangle size={size} strokeWidth={2} color={EVA_THEME[scheme].warning} accessibilityLabel="Needs you" />;
+}
+
+/**
+ * "Eva is working": the web `LoadingState` Drive grid (`size="sm"`,
+ * `iconOnly`) a row shows while a turn runs. It holds still while its screen
+ * is not focused, so a background tab runs no frame clock.
+ */
+export function WorkingMark() {
+  const focused = useIsFocused();
+  return <LoadingState label="Working" size="sm" colors={WORKING_COLORS} paused={!focused} />;
+}
+
+const WORKING_COLORS: readonly [string, string, string] = ["#8B3FB8", "#6f61c8", "#3B7DD8"];
+
+/**
+ * A row's leading status, in the web `SessionStatusLeading` order: the
+ * question mark while Eva waits on an answer, else the working grid while a
+ * turn runs, else the status dot. One fixed-width slot, so titles line up.
+ */
+export function RowStatus({
+  awaitingAnswer,
+  working,
+  tone,
+}: {
+  awaitingAnswer: boolean;
+  working: boolean;
+  tone: StatusTone;
+}) {
   return (
     <View className="w-[18px] items-center">
-      {awaitingAnswer ? <AwaitingAnswerMark /> : <StatusDot tone={tone} size="md" />}
+      {awaitingAnswer ? <AwaitingAnswerMark /> : working ? <WorkingMark /> : <StatusDot tone={tone} size="md" />}
     </View>
   );
 }

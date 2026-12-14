@@ -1,11 +1,9 @@
-"use client";
-
 import { useState } from "react";
 import { Input, Button, tokenTransition, SettingsField } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import type { Id } from "@eva/backend";
 import { IconPlus, IconX } from "@tabler/icons-react";
-import { extractHostname } from "../_utils";
+import { withAddedDomain } from "@eva/shared/repoSettings";
 
 type UpdateRepoConfig = (args: {
   repoId: Id<"githubRepos">;
@@ -24,11 +22,9 @@ export function DomainsSection({
   const [newDomain, setNewDomain] = useState("");
 
   const addDomain = () => {
-    const raw = newDomain.trim().toLowerCase();
-    if (!raw) return;
-    const hostname = extractHostname(raw);
-    if (domains.includes(hostname)) return;
-    updateConfig({ repoId, domains: [...domains, hostname] });
+    const next = withAddedDomain(domains, newDomain);
+    if (!next) return;
+    updateConfig({ repoId, domains: next });
     setNewDomain("");
   };
 
@@ -39,7 +35,6 @@ export function DomainsSection({
   return (
     <SettingsField
       label="Domains"
-      description="Hostnames for this app. The Chrome extension picks this repo when you visit them."
     >
       <div className="space-y-2">
         {domains.length > 0 ? (
@@ -58,7 +53,7 @@ export function DomainsSection({
                   <button
                     type="button"
                     onClick={() => removeDomain(domain)}
-                    className="relative rounded-sm p-0.5 text-muted-foreground transition-colors after:absolute after:inset-[-6px] hover:bg-muted hover:text-foreground"
+                    className="relative rounded-sm p-0.5 text-muted-foreground transition-colors after:absolute after:inset-[-6px] hover:bg-surface-secondary hover:text-foreground"
                     aria-label={`Remove ${domain}`}
                   >
                     <IconX size={12} />

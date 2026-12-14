@@ -1,5 +1,5 @@
-import { cn } from "@eva/ui";
-import { Markdown } from "@vvedantb/ui";
+import type { ReactNode } from "react";
+import { cn, Markdown } from "@vvedantb/ui";
 import { IconChevronRight } from "@tabler/icons-react";
 import {
   CHAT_LOG_KIND_LABELS,
@@ -29,9 +29,11 @@ function timeOfDay(timestamp: number): string {
 export function ChatLogEntryCard({
   entry,
   history = [],
+  source,
 }: {
   entry: ChatLogEntry;
   history?: ChatLogEntry[];
+  source?: ReactNode;
 }) {
   const header = (
     <div className="flex items-center gap-2 text-2xs text-muted-foreground">
@@ -40,11 +42,12 @@ export function ChatLogEntryCard({
           "rounded-md px-1.5 py-0.5 font-medium",
           entry.kind === "decision"
             ? "bg-primary/10 text-primary"
-            : "bg-muted text-muted-foreground",
+            : "bg-surface-secondary text-muted-foreground",
         )}
       >
         {CHAT_LOG_KIND_LABELS[entry.kind]}
       </span>
+      {source}
       <span className="ml-auto tabular-nums">
         {AUTHOR_LABELS[entry.author]} · {timeOfDay(entry.createdAt)}
       </span>
@@ -55,7 +58,7 @@ export function ChatLogEntryCard({
     (entry.beforeSha !== undefined && entry.afterSha !== undefined) ||
     history.length > 0;
   const titleClass =
-    "text-2sm font-medium tracking-[-0.01em] text-pretty text-foreground";
+    "text-2sm font-medium text-pretty text-foreground";
 
   if (!hasDetail) {
     return (

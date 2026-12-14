@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, type RefObject } from "react";
 import {
   PromptInputActionMenu,
@@ -15,7 +13,6 @@ import {
 } from "@vvedantb/ui";
 import {
   IconFile,
-  IconPhoto,
   IconSparkles,
   IconDatabase,
 } from "@tabler/icons-react";
@@ -26,10 +23,6 @@ import {
   type MentionKind,
   type SlashItem,
 } from "@/lib/components/mentions";
-import {
-  IMAGE_ATTACHMENT_ACCEPT,
-  CHAT_ATTACHMENT_ACCEPT,
-} from "@/lib/components/chat/imageAttachments";
 
 function matchesQuery(
   query: string,
@@ -43,7 +36,6 @@ function matchesQuery(
   return false;
 }
 
-/** Sticky search field for plus-menu sublists (keeps typing out of Radix key handling). */
 function SubmenuSearch({
   value,
   onChange,
@@ -70,10 +62,9 @@ function SubmenuSearch({
   );
 }
 
-function openFilePicker(accept: string, onFiles: (files: FileList) => void) {
+function openFilePicker(onFiles: (files: FileList) => void) {
   const input = document.createElement("input");
   input.type = "file";
-  input.accept = accept;
   input.multiple = true;
   input.addEventListener("change", () => {
     if (input.files && input.files.length > 0) {
@@ -95,15 +86,13 @@ interface DataMenuItem {
 
 interface ComposerPlusMenuProps {
   dataItems: DataMenuItem[];
-  /** Same `/` entries the editor's slash picker shows. */
   skillItems: SlashItem[];
   mentionRef: RefObject<MentionTextareaHandle | null>;
-  /** Circular muted plus, matching the compact ChatGPT-style composer. */
   compact?: boolean;
 }
 
 /**
- * Composer "+" action menu: attach/photos, and Skills / Data submenus that
+ * Composer "+" action menu: Attach files (any type), and Skills / Data submenus that
  * insert mention chips into the draft.
  */
 export function ComposerPlusMenu({
@@ -129,7 +118,7 @@ export function ComposerPlusMenu({
         aria-label="Add to message"
         className={
           compact
-            ? "size-8 shrink-0 rounded-full bg-muted text-foreground hover:bg-muted/80 hover:text-foreground"
+            ? "size-8 shrink-0 rounded-full bg-surface-secondary text-foreground hover:bg-surface-secondary/80 hover:text-foreground"
             : undefined
         }
       />
@@ -137,24 +126,11 @@ export function ComposerPlusMenu({
         <DropdownMenuItem
           onSelect={(e) => {
             e.preventDefault();
-            openFilePicker(CHAT_ATTACHMENT_ACCEPT, (files) =>
-              attachments.add(files),
-            );
+            openFilePicker((files) => attachments.add(files));
           }}
         >
           <IconFile className="mr-2 size-4" />
           Attach files
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={(e) => {
-            e.preventDefault();
-            openFilePicker(IMAGE_ATTACHMENT_ACCEPT, (files) =>
-              attachments.add(files),
-            );
-          }}
-        >
-          <IconPhoto className="mr-2 size-4" />
-          Add photos
         </DropdownMenuItem>
 
         <DropdownMenuSeparator />

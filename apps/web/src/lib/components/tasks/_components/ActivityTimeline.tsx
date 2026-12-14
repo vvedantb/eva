@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import {
@@ -25,32 +23,15 @@ import { TaskActivityComposer } from "./TaskActivityComposer";
 import { CommentThread } from "./CommentThread";
 import {
   buildRepliesByParentId,
+  buildTaskTimeline,
   DELETED_COMMENT_PLACEHOLDER,
-  getTopLevelComments,
-} from "../_utils/commentThread";
+  type TaskTimelineItem,
+} from "@eva/shared/taskDetail";
 
 type Comments = FunctionReturnType<typeof api.taskComments.listByTask>;
-type Comment = NonNullable<Comments>[number];
 type TaskActivity = FunctionReturnType<typeof api.taskActivity.listByTask>;
-type TaskActivityEvent = NonNullable<TaskActivity>[number];
 type Users = FunctionReturnType<typeof api.users.listAll>;
 type User = NonNullable<Users>[number];
-
-type ActivityItem =
-  | {
-      kind: "created";
-      timestamp: number;
-    }
-  | {
-      kind: "taskActivity";
-      timestamp: number;
-      activity: TaskActivityEvent;
-    }
-  | {
-      kind: "comment";
-      timestamp: number;
-      comment: Comment;
-    };
 
 export function ActivityTimeline({
   taskId,
@@ -59,15 +40,15 @@ export function ActivityTimeline({
   comments,
   taskActivity,
   users,
-  isProjectTask,
+  readOnly,
 }: {
   taskId: Id<"agentTasks">;
   createdAt: number | undefined;
   creatorUser: User | undefined;
-  isProjectTask: boolean;
   comments: Comments | undefined;
   taskActivity: TaskActivity | undefined;
   users: Users | undefined;
+  readOnly: boolean;
 }) {
   const [deletingCommentId, setDeletingCommentId] =
     useState<Id<"taskComments"> | null>(null);
@@ -96,7 +77,7 @@ export function ActivityTimeline({
       setDeletingCommentId(null);
     } catch (err) {
       console.error("Failed to delete comment:", err);
-      toast.error("Could not delete the comment. Try again.");
+      toast.error("Could not delete the comment.");
     }
     setIsDeletingComment(false);
   };
@@ -107,53 +88,20 @@ export function ActivityTimeline({
   };
 
   const userComments = comments?.filter((c) => c.authorId) ?? [];
-  const topLevelComments = getTopLevelComments(userComments);
   const repliesByParentId = buildRepliesByParentId(userComments);
+  const segments = buildTaskTimeline({
+    createdAt,
+    activity: taskActivity,
+    comments: userComments,
+  });
 
-  // Comments and task updates only: agent runs live in the sandbox chat.
-  const activityTimeline: ActivityItem[] = [
-    ...(createdAt !== undefined
-      ? [{ kind: "created" as const, timestamp: createdAt }]
-      : []),
-    ...(taskActivity ?? []).map((activity) => ({
-      kind: "taskActivity" as const,
-      timestamp: activity.createdAt,
-      activity,
-    })),
-    ...topLevelComments.map((comment) => ({
-      kind: "comment" as const,
-      timestamp: comment.createdAt,
-      comment,
-    })),
-  ].sort((a, b) => a.timestamp - b.timestamp);
-
-  // Comments sit in cards off the rail; contiguous non-comment events share a line.
-  type TimelineSegment =
-    | { kind: "rail"; items: ActivityItem[] }
-    | { kind: "comment"; item: Extract<ActivityItem, { kind: "comment" }> };
-
-  const segments: TimelineSegment[] = [];
-  for (const item of activityTimeline) {
-    if (item.kind === "comment") {
-      segments.push({ kind: "comment", item });
-      continue;
-    }
-    const last = segments[segments.length - 1];
-    if (last?.kind === "rail") {
-      last.items.push(item);
-    } else {
-      segments.push({ kind: "rail", items: [item] });
-    }
-  }
-
-  const renderTimelineItem = (item: ActivityItem) => {
+  const renderTimelineItem = (item: TaskTimelineItem) => {
     if (item.kind === "created") {
       return (
         <CreatedTimelineItem
           key="created"
           createdAt={item.timestamp}
           creatorUser={creatorUser}
-          isProjectTask={isProjectTask}
         />
       );
     }
@@ -172,7 +120,7 @@ export function ActivityTimeline({
   return (
     <div className="flex flex-col">
       <div className="flex flex-col gap-4 px-4 py-4 md:px-6">
-        {activityTimeline.length === 0 ? (
+        {segments.length === 0 ? (
           <ConversationEmptyState title="No activity yet" />
         ) : (
           segments.map((segment, segmentIndex) => {
@@ -189,6 +137,7 @@ export function ActivityTimeline({
                     taskId={taskId}
                     users={users}
                     repliesByParentId={repliesByParentId}
+                    readOnly={readOnly}
                     onDeleteRequest={(commentId) =>
                       requestConfirm(
                         () => setDeletingCommentId(commentId),
@@ -212,12 +161,8 @@ export function ActivityTimeline({
                   )
                   .join("-")}`}
                 index={segmentIndex}
-                // Indented by the comment card's own row padding (14px) so rail
-                // avatars sit in the same column as avatars inside the cards.
                 className="relative flex flex-col gap-4 pl-3.5"
               >
-                {/* Rail only through non-comment events in this contiguous block.
-                    22px = 14px indent + half of the 16px avatar slot. */}
                 <div
                   aria-hidden
                   className="pointer-events-none absolute bottom-2 left-[22px] top-2 w-px -translate-x-1/2 bg-border"
@@ -228,7 +173,7 @@ export function ActivityTimeline({
           })
         )}
 
-        <TaskActivityComposer taskId={taskId} />
+        {readOnly ? null : <TaskActivityComposer taskId={taskId} />}
       </div>
 
       <Dialog

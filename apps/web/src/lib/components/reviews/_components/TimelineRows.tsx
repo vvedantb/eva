@@ -1,8 +1,6 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -29,11 +27,6 @@ import {
 import { PrAvatar } from "./prReviewParts";
 import type { ConversationEvent } from "@eva/shared";
 
-/**
- * The rows on Timeline's rail. Each owns a 3rem gutter whose marker sits on the
- * rail and masks it with the canvas colour, so the rail reads as a thread rather
- * than a strikethrough.
- */
 const ROW_CLASS = "relative mb-5 pl-12";
 
 function Marker({
@@ -116,7 +109,7 @@ export function TimelineCommit({
         </Marker>
       )}
       <div className="min-w-0 py-1.5">
-        <div className="truncate text-xs font-semibold text-foreground transition-colors group-hover:text-primary">
+        <div className="truncate text-xs font-medium text-foreground transition-colors group-hover:text-primary">
           {headline}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 text-2xs text-muted-foreground">
@@ -186,7 +179,7 @@ export function TimelineConversation({
           )}
         >
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold">
+            <span className="block text-xs font-medium">
               {events.length} {events.length === 1 ? "comment" : "comments"}
             </span>
             <span className="flex gap-1 truncate text-2xs text-muted-foreground">
@@ -241,8 +234,6 @@ export function TimelineConversation({
     </div>
   );
 }
-
-/** Sentence form of a verdict, so the rail reads as prose. */
 function verdictAction(state: string): string {
   if (state === "APPROVED") return "approved these changes";
   if (state === "CHANGES_REQUESTED") return "requested changes";
@@ -280,7 +271,7 @@ export function TimelineVerdict({
             href={review.htmlUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="font-semibold text-foreground hover:underline"
+            className="font-medium text-foreground hover:underline"
           >
             {review.authorLogin}
           </a>
@@ -334,7 +325,7 @@ export function TimelineLifecycle({
       />
       <div className="py-1.5 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-semibold text-foreground">
+          <span className="font-medium text-foreground">
             {actor ?? "Someone"}
           </span>
           <span className="text-muted-foreground">{LIFECYCLE[kind].label}</span>

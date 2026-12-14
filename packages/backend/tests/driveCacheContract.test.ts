@@ -1,18 +1,13 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import {
   DRIVE_CACHE_ENV,
   DRIVE_CACHE_ROOT,
   DRIVE_MOUNT_PATH,
   driveCacheSetupScript,
-  driveRedundantLocalPruneLines,
+  localCachePruneLines,
 } from "../convex/_sandbox/driveCache";
 import { snapshotPruneScript } from "../convex/_sandbox/snapshotPrune";
 
-/**
- * The setup script runs at create AND on every resume, so it must be
- * idempotent, never fail, and probe the mount instead of trusting the role:
- * a write-lock clash demotes a writer to a read-only snapshot.
- */
 describe("driveCacheSetupScript", () => {
   const script = driveCacheSetupScript();
 
@@ -27,7 +22,6 @@ describe("driveCacheSetupScript", () => {
     const overlayAt = script.indexOf("mount -t overlay");
     expect(probeAt).toBeGreaterThan(-1);
     expect(probeAt).toBeLessThan(bindAt);
-    // A read-only Drive gets an overlay, never a bind.
     expect(bindAt).toBeLessThan(overlayAt);
   });
 
@@ -40,25 +34,26 @@ describe("driveCacheSetupScript", () => {
   });
 
   test("chmod is not recursive", () => {
-    // A recursive chmod walks the whole warm package store on every create.
     expect(script).not.toMatch(/chmod\s+-R/);
   });
 });
 
-/**
- * The prune deletes local caches the Drive replaced. It must run after the
- * teardown unmounts the cache, or `rm` empties the Drive itself.
- */
 describe("snapshot prune never touches the Drive", () => {
-  test("prune targets are home-dir caches, never the Drive paths", () => {
+  test("prune targets are local caches, never a mounted Drive", () => {
     const script = snapshotPruneScript();
-    for (const line of driveRedundantLocalPruneLines(["/home/eva"])) {
+    for (const line of localCachePruneLines()) {
       expect(script).toContain(line);
     }
-    for (const line of script.split("\n").filter((l) => l.includes("rm "))) {
-      expect(line).not.toContain(DRIVE_CACHE_ROOT);
+    const lines = script.split("\n");
+    lines.forEach((line, index) => {
+      if (!line.includes("rm ")) return;
       expect(line).not.toContain(DRIVE_MOUNT_PATH);
-    }
+      if (line.includes(DRIVE_CACHE_ROOT)) {
+        expect(lines[index - 1]).toBe(
+          `if ! mountpoint -q ${DRIVE_CACHE_ROOT} 2>/dev/null; then`,
+        );
+      }
+    });
   });
 
   test("prune is best-effort and always exits 0", () => {

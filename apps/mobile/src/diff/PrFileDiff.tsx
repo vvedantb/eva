@@ -1,4 +1,12 @@
-import { lineCommentTarget, lineRangeCommentTarget, unifiedDiffLines, type DiffFileEntry } from "@eva/shared";
+import {
+  lineCommentTarget,
+  lineRangeCommentTarget,
+  reviewCommentExcerpt,
+  unifiedDiffLines,
+  type DiffFileEntry,
+  type UnifiedDiffLine,
+} from "@eva/shared";
+import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   IconAlertTriangle,
   IconArrowsVertical,
@@ -26,24 +34,19 @@ import {
   Spinner,
   Text,
   Textarea,
+  MenuSheet,
 } from "@vvedantb/native-ui/primitives";
-import { tokens } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BackHandler, Linking, Pressable, ScrollView, View, type TextInput } from "react-native";
+import { useEffect, useRef, useState, type ReactNode, type ComponentRef } from "react";
+import { BackHandler, Pressable, ScrollView, View, type TextInput } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { MenuSheet } from "@/ui/MenuSheet";
 import { textColor, useScheme } from "@/ui/theme";
-import { usePendingLineComments, useViewedFiles, type PrDiffState, type PrRef } from "./prDiffStore";
+import { usePendingLineComments, useViewedFiles, type DiffRef, type PrDiffState } from "./prDiffStore";
 
 type ReadyDiff = Extract<PrDiffState, { status: "ready" }>;
 
-/**
- * Lines of one file drawn at a time. A diff line is three views and the diff
- * scrolls sideways as one block, so it is not a virtualised list; a longer
- * file shows this many more on each "Show more lines".
- */
 const DIFF_LINE_CHUNK = 400;
 
 /**
@@ -57,7 +60,6 @@ export function PrDiffGate({
   children,
 }: {
   state: PrDiffState;
-  /** Drawn while the diff loads, in place of the spinner line (a list's placeholder rows). */
   loading?: ReactNode;
   children: (diff: ReadyDiff) => ReactNode;
 }) {
@@ -96,7 +98,7 @@ export function TruncatedNote() {
     <Text
       variant="muted"
       className="mx-4 my-2 rounded-lg px-3 py-2 text-xs"
-      style={[textColor(scheme, "muted"), { backgroundColor: tokens.color.surfaceSecondary[scheme] }]}
+      style={[textColor(scheme, "muted"), { backgroundColor: EVA_THEME[scheme].muted }]}
     >
       This diff exceeds the size limit. Changes shown are incomplete.
     </Text>
@@ -127,9 +129,8 @@ export function PrFileDiff({
   onPathChange,
   commentable,
 }: {
-  pr: PrRef;
+  pr: DiffRef;
   diff: ReadyDiff;
-  /** The file to show. One the PR does not touch (or none) opens the first, as the web list starts there. */
   path: string | undefined;
   onPathChange: (path: string) => void;
   commentable: boolean;
@@ -140,13 +141,9 @@ export function PrFileDiff({
   const pending = usePendingLineComments(pr);
   const [shownLines, setShownLines] = useState<{ path: string; count: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  /** The rows the comment sheet is open on (`from` is the first tap); null while it is closed. */
   const [commentRange, setCommentRange] = useState<{ from: number; to: number } | null>(null);
-  /** While set, the bar asks for the range's other end; the sheet is closed. */
   const [rangeAnchor, setRangeAnchor] = useState<number | null>(null);
   const muted = textColor(scheme, "muted");
-  // Android back leaves the range bar first, as it closes a sheet first. An
-  // effect because the hardware back button is a subscription outside React.
   useEffect(() => {
     if (rangeAnchor === null) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -168,12 +165,11 @@ export function PrFileDiff({
   const hidden = lines.length - shown;
   const fileComments = pending.comments.filter((comment) => comment.path === entry.path);
   const targets = lines.map(lineCommentTarget);
-  // A comment shows under its last line, as the web draws it.
   const commentsAt = (row: number) => {
     const target = targets[row];
     return target ? fileComments.filter((comment) => comment.line === target.line && comment.side === target.side) : [];
   };
-  const commentTarget = commentRange === null ? null : lineRangeCommentTarget(lines, commentRange.from, commentRange.to);
+  const commentTarget = commentRange === null ? null : lineTargetAt(lines, commentRange.from, commentRange.to);
   const selection = rangeAnchor !== null ? { from: rangeAnchor, to: rangeAnchor } : commentRange;
   const marked = new Set(
     targets.flatMap((_, row) =>
@@ -202,12 +198,10 @@ export function PrFileDiff({
     onPathChange(next.path);
   };
 
-
   return (
     <View className="flex-1">
       {diff.truncated ? <TruncatedNote /> : null}
-      {/* The web file bar: the whole path (wrapping), the counts, the menu and the tick. */}
-      <View className="flex-row items-center gap-1 py-1 pr-1 pl-4" style={{ borderBottomWidth: 1, borderColor: tokens.color.border[scheme] }}>
+      <View className="flex-row items-center gap-1 py-1 pr-1 pl-4" style={{ borderBottomWidth: 1, borderColor: EVA_THEME[scheme].border }}>
         <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-3 gap-y-1 py-2">
           <FilePath entry={entry} />
           <PendingCommentCount count={fileComments.length} />
@@ -219,7 +213,7 @@ export function PrFileDiff({
           onPress={() => setMenuOpen(true)}
           className="size-11 items-center justify-center rounded-full active:opacity-70"
         >
-          <IconDots size={18} color={tokens.color.foreground[scheme]} />
+          <IconDots size={18} color={EVA_THEME[scheme].foreground} />
         </Pressable>
         <View className="size-11 items-center justify-center">
           <Checkbox
@@ -236,9 +230,6 @@ export function PrFileDiff({
           <FileNote text={entry.renamedFrom ? "File renamed without content changes." : "No content changes in this file."} />
         ) : (
           <>
-            {/* The line rows stay the kit's 22, below the 44 rule on purpose:
-                taller rows would spread the code apart, and each tap opens the
-                comment sheet, which names the lines ("Comment on lines ..."). */}
             <UnifiedDiff
               lines={hidden > 0 ? lines.slice(0, shown) : lines}
               onLinePress={commentable ? pressLine : undefined}
@@ -265,13 +256,12 @@ export function PrFileDiff({
         <View
           accessibilityLiveRegion="polite"
           className="flex-row items-center gap-2 pr-1 pl-4"
-          style={{ borderTopWidth: 1, borderColor: tokens.color.border[scheme], backgroundColor: tokens.color.surfaceSecondary[scheme] }}
+          style={{ borderTopWidth: 1, borderColor: EVA_THEME[scheme].border, backgroundColor: EVA_THEME[scheme].muted }}
         >
           <IconArrowsVertical size={14} color={muted.color} />
           <Text className="min-w-0 flex-1 text-sm" style={textColor(scheme)}>
             {`Tap the other end of the range from ${targets[rangeAnchor]?.label ?? ""}`}
           </Text>
-          {/* A 44 high target without slop, which would reach the step bar's buttons below. */}
           <Pressable
             accessibilityRole="button"
             onPress={() => setRangeAnchor(null)}
@@ -285,7 +275,7 @@ export function PrFileDiff({
       )}
       <View
         className="flex-row items-center justify-between px-2 pt-1"
-        style={{ paddingBottom: Math.max(insets.bottom, 8), borderTopWidth: 1, borderColor: tokens.color.border[scheme] }}
+        style={{ paddingBottom: Math.max(insets.bottom, 8), borderTopWidth: 1, borderColor: EVA_THEME[scheme].border }}
       >
         <StepButton direction="previous" disabled={index === 0} onPress={() => step(-1)} />
         <Text variant="muted" className="text-xs" style={[muted, { fontVariant: ["tabular-nums"] }]}>
@@ -349,11 +339,6 @@ export function FilePath({ entry, className = "min-w-0 shrink text-sm" }: { entr
   );
 }
 
-/**
- * The web file card's right-click menu, as a sheet: Copy path and View file on
- * GitHub. The web "Load full file context" needs a diff of two whole files,
- * which the phone does not draw, and "Open in Files" a sandbox file pane.
- */
 function FileMenu({
   open,
   onOpenChange,
@@ -383,20 +368,19 @@ function FileMenu({
           )
         }
       />
-      <SheetRow icon={IconExternalLink} title="View file on GitHub" onPress={() => run(() => void Linking.openURL(githubUrl))} />
+      <SheetRow icon={IconExternalLink} title="View file on GitHub" onPress={() => run(() => void openExternalUrl(githubUrl))} />
     </MenuSheet>
   );
 }
 
-type LineTarget = NonNullable<ReturnType<typeof lineRangeCommentTarget>>;
+function lineTargetAt(lines: readonly UnifiedDiffLine[], from: number, to: number) {
+  const anchor = lineRangeCommentTarget(lines, from, to);
+  const excerpt = reviewCommentExcerpt(lines, from, to);
+  return anchor === null || excerpt === null ? null : { ...anchor, ...excerpt };
+}
 
-/**
- * The web review comment box (`DiffCommentDraftBox`, with the last line's
- * `DiffCommentPendingCard`s above it) as a sheet: open while `target` is set.
- * Closing drops the draft, as the web Cancel does, so it does not carry to
- * another line; "Select more lines" (`onSelectRange`) closes it and keeps the
- * draft for the range.
- */
+type LineTarget = NonNullable<ReturnType<typeof lineTargetAt>>;
+
 function LineCommentSheet({
   target,
   comments,
@@ -415,8 +399,7 @@ function LineCommentSheet({
   const scheme = useScheme();
   const muted = textColor(scheme, "muted");
   const [text, setText] = useState("");
-  // The field, focused once the sheet is on screen (`onShow`): focus is imperative.
-  const field = useRef<TextInput>(null);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
   const trimmed = text.trim();
   const close = () => {
     setText("");
@@ -444,7 +427,7 @@ function LineCommentSheet({
             <View
               key={comment.id}
               className="flex-row items-start gap-2 rounded-lg py-1 pl-3"
-              style={{ borderWidth: 1, borderColor: tokens.color.border[scheme] }}
+              style={{ borderWidth: 1, borderColor: EVA_THEME[scheme].border }}
             >
               <Text className="min-w-0 flex-1 py-2 text-sm" style={textColor(scheme)}>
                 {comment.body}
@@ -471,7 +454,6 @@ function LineCommentSheet({
             variant="ghost"
             fullWidth={false}
             className="self-start"
-            // 46 high, kept inside half the 12 gap to the field and the footer.
             hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
             leftIcon={<IconArrowsVertical size={14} color={muted.color} />}
             onPress={onSelectRange}
@@ -492,7 +474,6 @@ function LineCommentSheet({
   );
 }
 
-/** The web body note for a file with nothing to draw (`px-3 py-4 text-xs`, muted). */
 function FileNote({ text }: { text: string }) {
   const scheme = useScheme();
   return (
@@ -502,7 +483,6 @@ function FileNote({ text }: { text: string }) {
   );
 }
 
-/** A 44 square step to the previous or next changed file. */
 function StepButton({ direction, disabled, onPress }: { direction: "previous" | "next"; disabled: boolean; onPress: () => void }) {
   const scheme = useScheme();
   const Icon = direction === "previous" ? IconChevronLeft : IconChevronRight;
@@ -516,7 +496,7 @@ function StepButton({ direction, disabled, onPress }: { direction: "previous" | 
       className="size-11 items-center justify-center rounded-full"
       style={{ opacity: disabled ? 0.4 : 1 }}
     >
-      <Icon size={20} color={tokens.color.foreground[scheme]} />
+      <Icon size={20} color={EVA_THEME[scheme].foreground} />
     </Pressable>
   );
 }

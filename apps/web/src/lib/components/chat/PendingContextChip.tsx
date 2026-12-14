@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@vvedantb/ui";
 import { IconX } from "@tabler/icons-react";
@@ -42,7 +40,7 @@ export function PendingContextChip({
         </TooltipTrigger>
         <button
           type="button"
-          className="hit-target inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-muted"
+          className="hit-target inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-surface-secondary"
           aria-label={`Remove ${label}`}
           onClick={onRemove}
         >

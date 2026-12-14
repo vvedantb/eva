@@ -1,10 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import {
   hrefToNavigateOptions,
   repoHref,
   repoPublicHref,
-  repoSectionFromPath,
-  repoSectionHref,
   toDisplayRepoHref,
   toInternalRepoHref,
 } from "./repoUrl";
@@ -32,9 +30,6 @@ describe("repoUrl monorepo slash rewrite", () => {
     );
   });
 
-  // Regression: clicking a monorepo card carried a `?query`/`#hash`, and the
-  // rewrite dropped it — the address bar flipped and the card hard-loaded a bare
-  // dash URL. Both directions must carry the suffix through untouched.
   it("preserves the query/hash suffix in both directions", () => {
     expect(
       toInternalRepoHref("/evalucom/carepulse-ts/web/quick-tasks/204?draft=1"),
@@ -44,8 +39,6 @@ describe("repoUrl monorepo slash rewrite", () => {
     ).toBe("/evalucom/carepulse-ts/web/sessions#thread-9");
   });
 
-  // Regression: `/teams/…` and other global roots share the three-segment shape
-  // of a monorepo path, so a naive rewrite mangled them into `teams--…`.
   it("leaves global (non-repo) prefixes untouched", () => {
     expect(toInternalRepoHref("/teams/design/activity")).toBe(
       "/teams/design/activity",
@@ -55,15 +48,12 @@ describe("repoUrl monorepo slash rewrite", () => {
     );
   });
 
-  // Regression: a href already in dash form must not be re-encoded into
-  // `repo--app--app` when its third segment is an app name, not a sub-page.
   it("does not double-encode an already-internal dash href", () => {
     expect(toInternalRepoHref("/evalucom/carepulse-ts--web/dashboard")).toBe(
       "/evalucom/carepulse-ts--web/dashboard",
     );
   });
 
-  // A plain repo URL (no monorepo app) has nothing to convert either way.
   it("leaves single-repo hrefs unchanged", () => {
     expect(toDisplayRepoHref("/evalucom/carepulse-ts/sessions")).toBe(
       "/evalucom/carepulse-ts/sessions",
@@ -73,56 +63,6 @@ describe("repoUrl monorepo slash rewrite", () => {
     );
   });
 
-  // Switching apps in the rail keeps the section you are looking at, and drops
-  // everything below it — a task or session id belongs to the app you left.
-  it("reads the repo section from either URL form", () => {
-    expect(
-      repoSectionFromPath("/evalucom/carepulse-ts--web/quick-tasks/204"),
-    ).toBe("quick-tasks");
-    expect(
-      repoSectionFromPath("/evalucom/carepulse-ts/web/quick-tasks/204?draft=1"),
-    ).toBe("quick-tasks");
-    expect(
-      repoSectionFromPath("/evalucom/carepulse-ts/settings/snapshots/status"),
-    ).toBe("settings");
-  });
-
-  // Sessions and Automations render one cross-repo panel behind their own rail
-  // entry, so carrying them onto an app tile would keep that panel open instead
-  // of showing the app sidebar the click asked for.
-  it("drops sections owned by a global rail entry", () => {
-    expect(
-      repoSectionFromPath("/evalucom/carepulse-ts/web/sessions/42"),
-    ).toBeNull();
-    expect(
-      repoSectionFromPath("/evalucom/carepulse-ts--web/sessions"),
-    ).toBeNull();
-    expect(
-      repoSectionFromPath("/evalucom/carepulse-ts/automations/7"),
-    ).toBeNull();
-  });
-
-  it("has no section for repo roots or non-repo paths", () => {
-    expect(repoSectionFromPath("/evalucom/carepulse-ts")).toBeNull();
-    expect(repoSectionFromPath("/evalucom/carepulse-ts/web")).toBeNull();
-    expect(repoSectionFromPath("/home")).toBeNull();
-    expect(repoSectionFromPath("/settings/theme")).toBeNull();
-  });
-
-  it("repoSectionHref lands on the section, or the repo root without one", () => {
-    expect(
-      repoSectionHref("evalucom", "carepulse-ts", "apps/web", "quick-tasks"),
-    ).toBe("/evalucom/carepulse-ts/web/quick-tasks");
-    expect(
-      repoSectionHref("evalucom", "carepulse-ts", undefined, "projects"),
-    ).toBe("/evalucom/carepulse-ts/projects");
-    expect(repoSectionHref("evalucom", "carepulse-ts", "apps/web", null)).toBe(
-      "/evalucom/carepulse-ts/web",
-    );
-  });
-
-  // The router resolves `to` as a pathname and never splits a query out of it,
-  // so a comment notification handed over whole would match nothing.
   it("splits a comment anchor out of a notification href", () => {
     expect(
       hrefToNavigateOptions(
@@ -149,5 +89,18 @@ describe("repoUrl monorepo slash rewrite", () => {
     expect(repoPublicHref("evalucom", "carepulse-ts")).toBe(
       "/evalucom/carepulse-ts",
     );
+  });
+});
+
+describe("repoUrl app named like a repo section", () => {
+  it("keeps the router form so the link opens the app, not the section", () => {
+    const href = repoHref("acme", "mono", "apps/docs");
+    expect(href).toBe("/acme/mono--docs");
+    expect(toInternalRepoHref(`${href}/sessions/3`)).toBe("/acme/mono--docs/sessions/3");
+    expect(toDisplayRepoHref("/acme/mono--settings/stats")).toBe("/acme/mono--settings/stats");
+  });
+
+  it("still treats a section under a plain repo as that section", () => {
+    expect(toInternalRepoHref("/acme/mono/docs/4")).toBe("/acme/mono/docs/4");
   });
 });

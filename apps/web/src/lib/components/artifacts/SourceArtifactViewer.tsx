@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
@@ -24,7 +22,6 @@ export function SourceArtifactViewer({
   artifact: { _id: Id<"artifacts">; name: string };
   onBack: () => void;
 }) {
-  // The list rows carry no signed URL; `get` resolves it.
   const withUrl = useQuery(api.artifacts.get, { id: artifact._id });
 
   return (

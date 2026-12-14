@@ -1,15 +1,8 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import {
-  Button,
-  RelativeDateTime,
-  ListEnter,
-  MarqueeOnHover,
-} from "@vvedantb/ui";
+import { cn, Button, RelativeDateTime, ListEnter } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { IconX } from "@tabler/icons-react";
 import { DOC_SIDE_PANEL_CLASS } from "./docSidePanel";
 
@@ -61,8 +54,8 @@ export function DocHistoryPanel({
                 onSelectVersion(ver._id === selectedVersionId ? null : ver._id)
               }
               className={cn(
-                "group w-full border-b border-border px-3 py-2.5 text-left transition-colors hover:bg-accent/50",
-                ver._id === selectedVersionId && "bg-accent",
+                "group w-full border-b border-border px-3 py-2.5 text-left transition-colors hover:bg-accent-soft/50",
+                ver._id === selectedVersionId && "bg-accent-soft",
               )}
             >
               <div className="flex items-center justify-between gap-2">

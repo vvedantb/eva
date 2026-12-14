@@ -1,5 +1,3 @@
-"use client";
-
 import { type ReactNode, Suspense, use } from "react";
 import { useAction } from "convex/react";
 import { useQuery } from "@tanstack/react-query";
@@ -12,7 +10,6 @@ import { cssColor } from "@/lib/utils/cssColor";
 import { prErrorMessage } from "@/lib/prReviewQueries";
 import { useChartAnimation } from "./chartMotion";
 
-/** Lazy chart.js + react-chartjs-2 so stats pages don't pay the cost up front. */
 const lineChartModules = Promise.all([
   import("react-chartjs-2"),
   import("chart.js"),
@@ -49,7 +46,7 @@ function ShareLineChart({
 }
 
 interface EvaMergeShareChartProps {
-  repoId: Id<"githubRepos">;
+  repoIds: Id<"githubRepos">[];
   startTime: number;
   endTime: number;
   bucketSizeMs: number;
@@ -60,7 +57,7 @@ interface EvaMergeShareChartProps {
  * (an action), so this widget loads on its own instead of holding up the page.
  */
 export function EvaMergeShareChart({
-  repoId,
+  repoIds,
   startTime,
   endTime,
   bucketSizeMs,
@@ -71,13 +68,13 @@ export function EvaMergeShareChart({
     queryKey: [
       "stats",
       "evaMergeShare",
-      repoId,
+      repoIds,
       startTime,
       endTime,
       bucketSizeMs,
     ],
     queryFn: () =>
-      getEvaMergeShare({ repoId, startTime, endTime, bucketSizeMs }),
+      getEvaMergeShare({ repoIds, startTime, endTime, bucketSizeMs }),
     staleTime: 10 * 60_000,
   });
 
@@ -101,7 +98,6 @@ export function EvaMergeShareChart({
       datasets: [
         {
           label: "Merged by Eva",
-          // No merges (or no history) leaves a gap: 0% would read as "none by Eva".
           data: buckets.map((b) =>
             b.covered && b.totalMerged > 0
               ? Math.round((b.evaMerged / b.totalMerged) * 100)

@@ -1,11 +1,10 @@
-"use client";
-
 import { useMutation } from "convex/react";
 import {
   api,
   buildTraitsExecutionPayload,
+  normalizeAIModel,
   resolveTraitsForDisplay,
-  type AIModel,
+  type Id,
 } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { useAvailableAiModels } from "@/lib/hooks/useAvailableAiModels";
@@ -17,40 +16,51 @@ import type { SandboxChatBinding } from "./sandboxChatBinding";
 /** The owner-specific parts of an owned session's chat binding. */
 export type OwnedChatBindingCommon = Pick<
   SandboxChatBinding,
-  "accounts" | "resolveAccountId" | "firstRun"
+  "accounts" | "resolveAccountId"
 >;
 
 /**
  * The sandbox chat of a task or project on its owned session
  * (`useOwnedSession`): the session chat's own sticky model, traits and
  * account drive the composer, and sends go through the session chat ports.
- * Before the session exists there is no chat to read (`entity` is
- * undefined) and `seedModel` (the seed `ensureOwned` gives the chat) shows in
- * the picker. `cancel` may route a turn the chat does not own (a quick task's
- * first run) elsewhere.
+ * Until the owned session loads, `chatPending` is true: whether a chat exists
+ * is not known yet. Before the chat exists there is no chat to read (`entity` is undefined)
+ * and the backend's `chatSeed` (what `ensureOwned` gives the chat) shows in
+ * the picker. Stop is `chats.stop` on the chat (which also stops a
+ * task run streaming into it), or on `stopTarget` before the chat exists.
  */
 export function useOwnedChatBinding({
   ownedSession,
-  seedModel,
   ownerLabel,
+  prOwner,
   title,
   common,
-  cancelOther,
+  stopTarget,
 }: {
   ownedSession: OwnedSession;
-  seedModel: AIModel;
   ownerLabel: SandboxChatBinding["ownerLabel"];
-  /** The owner's title; undefined while it loads. */
+  prOwner: SandboxChatBinding["prOwner"];
   title: string | undefined;
   common: OwnedChatBindingCommon;
-  cancelOther?: () => Promise<null> | undefined;
+  stopTarget?: { taskId: Id<"agentTasks"> };
 }): SandboxChatBinding {
   const { repo } = useRepo();
-  const { owned, session, chatSource } = ownedSession;
-  const chatModel = useChatModel(chatSource, seedModel);
-  const ports = useSessionTurnPorts(chatSource, common.accounts);
-  const cancelChat = useMutation(api.sessionWorkflow.cancelExecution);
+  const { owned, session, chatSource, chatSeed } = ownedSession;
+  const chatModel = useChatModel(chatSource, normalizeAIModel(chatSeed?.model));
+  const ports = useSessionTurnPorts(
+    chatSource,
+    common.accounts,
+    ownerLabel,
+  );
+  const stopChat = useMutation(api.chats.stop);
   const { model, chat } = chatModel;
+  const traits = chat ? chatModel.traits : (chatSeed?.traits ?? {});
+  const providerAccountId =
+    chat === undefined && typeof chatSource === "string"
+      ? undefined
+      : chat
+        ? (chat.providerAccountId ?? null)
+        : (chatSeed?.providerAccountId ?? null);
   const { options: modelOptions } = useAvailableAiModels(repo._id, model);
 
   return {
@@ -59,7 +69,10 @@ export function useOwnedChatBinding({
       owned?.chatId !== undefined
         ? { kind: "session", sessionId: owned.sessionId, chatId: owned.chatId }
         : undefined,
+    chatPending: owned === undefined,
     ownerLabel,
+    prOwner,
+    active: true,
     doc: title === undefined
       ? undefined
       : {
@@ -71,19 +84,21 @@ export function useOwnedChatBinding({
         },
     intendedBranch: session?.branchName,
     model,
+    modelPending: owned === undefined || chatModel.isLoading,
     setModel: chatModel.setModel,
     modelOptions,
-    displayTraits: resolveTraitsForDisplay(model, chatModel.traits),
-    executionTraits: buildTraitsExecutionPayload(model, chatModel.traits),
+    displayTraits: resolveTraitsForDisplay(model, traits),
+    executionTraits: buildTraitsExecutionPayload(model, traits),
     onTraitsChange: chatModel.setTraits,
-    providerAccountId: chatModel.providerAccountId ?? null,
-    persistAccount: chatModel.persistProviderAccountId,
-    prewarm: chatModel.prewarm,
+    providerAccountId,
+    switchProviderAccount: chatModel.setProviderAccountId,
+    isSwitchingAccount: chatModel.isSwitchingAccount,
     ports,
     cancel: () =>
-      cancelOther?.() ??
-      (owned?.chatId !== undefined
-        ? cancelChat({ chatId: owned.chatId })
-        : Promise.resolve(null)),
+      owned?.chatId !== undefined
+        ? stopChat({ target: owned.chatId })
+        : stopTarget !== undefined
+          ? stopChat({ target: stopTarget.taskId })
+          : Promise.resolve(null),
   };
 }

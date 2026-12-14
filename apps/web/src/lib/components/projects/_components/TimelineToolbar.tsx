@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Button,
   Tabs,
@@ -71,7 +69,7 @@ export function TimelineToolbar({
           if (isRange(value)) onRangeChange(value);
         }}
       >
-        <TabsList className="tabs-segmented h-8 max-sm:h-10">
+        <TabsList variant="segmented" className="h-8 max-sm:h-10">
           {RANGE_OPTIONS.map((opt) => (
             <TabsTrigger
               key={opt.value}
@@ -84,10 +82,7 @@ export function TimelineToolbar({
         </TabsList>
       </Tabs>
 
-      <div className="flex items-center overflow-hidden rounded-surface bg-muted/40">
-        {/* Real 40px below `sm` rather than `hit-target`: these two abut, so an
-            8px pseudo-element bleed would eat into the neighbour, and the
-            group's `overflow-hidden` would clip it anyway. */}
+      <div className="flex items-center overflow-hidden rounded-surface bg-surface-secondary/40">
         <Button
           variant="ghost"
           size="icon"

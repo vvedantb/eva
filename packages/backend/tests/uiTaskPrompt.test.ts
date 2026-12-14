@@ -1,10 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect } from "bun:test";
 import { isUiImplementationTask } from "@eva/shared/uiTaskPrompt";
 import {
   buildImplementationSteps,
   buildSummarySection,
   detectUiImplementationTask,
-} from "../convex/_taskWorkflow/uiImplementationPrompt";
+} from "../convex/_agentTasks/uiImplementationPrompt";
 
 describe("isUiImplementationTask", () => {
   it("detects UI keywords in title", () => {

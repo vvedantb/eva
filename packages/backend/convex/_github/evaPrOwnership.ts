@@ -1,7 +1,7 @@
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { findPullRequestByUrl } from "../_pullRequests/store";
-import { EVA_BRANCH_PREFIX } from "../_git/branchNames";
+import { EVA_BRANCH_PREFIX } from "@eva/shared/branchPublish";
 
 const EVA_BRANCH_PREFIXES = [
   "task-",
@@ -34,7 +34,6 @@ export async function isEvaOwnedPullRequest(
 interface PrChatOwner {
   numId?: number;
   userId: Id<"users">;
-  /** The app row the PR's code lives in; undefined for a repo-less task. */
   repoId?: Id<"githubRepos">;
 }
 

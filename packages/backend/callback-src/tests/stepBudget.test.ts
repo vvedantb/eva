@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "bun:test";
 import {
   enforceStepBudget,
   headCap,
@@ -55,9 +55,12 @@ test("enforceStepBudget strips heavy fields oldest-first under budget", () => {
   enforceStepBudget(steps);
   const encoded = JSON.stringify(steps);
   expect(encoded.length).toBeLessThanOrEqual(STEP_FIELD_CAPS.jsonBytes);
-  // Labels always survive
   expect(steps.every((s) => typeof s.label === "string")).toBe(true);
   expect(steps[0]?.command).toBe("echo one");
+  expect(steps[0]?.output).toBeUndefined();
+  expect(steps[1]?.output).toBeUndefined();
+  expect(steps[2]?.output?.text).toBe(fat);
+  expect(steps[3]?.edits).toEqual([{ oldText: fat, newText: fat }]);
 });
 
 test("enforceStepBudget drops subagent messages before parent output", () => {

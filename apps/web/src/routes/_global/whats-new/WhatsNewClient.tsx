@@ -1,10 +1,8 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
-import { cn } from "@eva/ui";
 import {
+  cn,
   CenteredSpinner,
   tokenTransition,
   staggerDelay,
@@ -24,20 +22,15 @@ export function WhatsNewClient() {
   const entries = useQuery(api.changelog.listChangelog);
 
   return (
-    <PageWrapper title="What's New" comfortable>
+    <PageWrapper title="What's New">
       {entries === undefined ? (
         <CenteredSpinner label="Loading updates" />
       ) : entries.length === 0 ? (
         <EmptyState.Root>
           <EmptyState.Icon icon={IconSparkles} size={24} />
           <EmptyState.Title>Nothing new yet</EmptyState.Title>
-          <EmptyState.Description>
-            Published weekly updates will show up here.
-          </EmptyState.Description>
         </EmptyState.Root>
       ) : (
-        // The rail is drawn on the list, not per entry, so it runs unbroken
-        // between cards instead of restarting at each one.
         <ol className="relative space-y-4 border-l border-border pl-6 sm:pl-8">
           {entries.map((entry, index) => (
             <m.li
@@ -59,7 +52,7 @@ export function WhatsNewClient() {
               />
               <article className="rounded-surface bg-card">
                 <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-                  <h2 className="text-sm font-semibold">
+                  <h2 className="text-sm font-medium">
                     Week of {dayjs(entry.publishedAt).format("MMM D, YYYY")}
                   </h2>
                   {index === 0 ? (
@@ -87,11 +80,6 @@ type ChangelogFeedback = NonNullable<
   FunctionReturnType<typeof api.changelog.listChangelog>[number]["feedback"]
 >;
 
-/**
- * Email feedback counts for one week, shown to admins only (the query leaves
- * `feedback` out for everyone else): 👍 / 👎 on the top pick and the
- * whole-email rating.
- */
 function ChangelogFeedbackSummary({
   feedback,
 }: {
@@ -99,7 +87,7 @@ function ChangelogFeedbackSummary({
 }) {
   const { topPick, email } = feedback;
   return (
-    <div className="mx-4 mt-3 rounded-surface bg-muted px-3 py-2 text-xs text-muted-foreground">
+    <div className="mx-4 mt-3 rounded-surface bg-surface-secondary px-3 py-2 text-xs text-muted-foreground">
       <p className="mb-1 font-medium text-foreground">
         Email feedback{" "}
         <span className="font-normal text-muted-foreground">· admins only</span>

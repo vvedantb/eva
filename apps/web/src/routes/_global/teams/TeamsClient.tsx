@@ -89,7 +89,7 @@ export function TeamsClient() {
         ...prev,
         error: userFacingErrorMessage(
           err instanceof Error ? err : null,
-          "Couldn't create the team. Try again.",
+          "Couldn't create the team.",
         ),
         isSubmitting: false,
       }));

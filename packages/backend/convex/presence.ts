@@ -26,14 +26,8 @@ export async function firstPresentUserInRoom(
   return members[0]?.userId ?? null;
 }
 
-/** Must match ClientProvider's usePresence room — the only heartbeat that owns lastSeenAt. */
 const LAST_SEEN_ROOM_ID = "platform";
 
-/**
- * True for an app-internal path: starts with one `/`, no backslash, no control
- * characters. FollowOverlay navigates a follower's client to this value.
- * TODO: replace with `@eva/shared/safeUrl.isInternalAppHref` once PR #1153 lands.
- */
 function isAppInternalPath(path: string): boolean {
   if (!path.startsWith("/") || path.startsWith("//")) return false;
   if (path.includes("\\")) return false;
@@ -63,9 +57,6 @@ export const heartbeat = authMutation({
       sessionId,
       interval,
     );
-    // Cursor/typing rooms also heartbeat this mutation. Reading users from
-    // those rooms put lastSeenAt writes in every room's conflict set (30 OCC
-    // in 72h on one user doc). Only the app-wide room owns lastSeenAt.
     if (roomId === LAST_SEEN_ROOM_ID) {
       const row = await getUserPresenceRow(ctx.db, ctx.userId);
       if (shouldWriteLastSeenAt(row?.lastSeenAt, Date.now())) {
@@ -112,19 +103,30 @@ export const disconnect = mutation({
   },
 });
 
-/** Updates the current user's cursor position and display info in a room. */
+/**
+ * Updates the current user's cursor in a room. `x`/`y` are viewport percent
+ * (fallback); `anchor` is the DOM path under the cursor with `ax`/`ay` inside
+ * it, `hover` the interactive element under it, `scrollPath`/`scrollRatio` the
+ * last scrolled container, and `click` marks a click for the ripple.
+ */
 export const updateCursor = authMutation({
   args: {
     roomId: v.string(),
     x: v.number(),
     y: v.number(),
+    anchor: v.optional(v.string()),
+    ax: v.optional(v.number()),
+    ay: v.optional(v.number()),
+    hover: v.optional(v.string()),
+    scrollPath: v.optional(v.string()),
+    scrollRatio: v.optional(v.number()),
+    click: v.optional(v.boolean()),
   },
-  handler: async (ctx, { roomId, x, y }) => {
+  handler: async (ctx, { roomId, ...cursor }) => {
     const user = await ctx.db.get(ctx.userId);
     if (!user) return;
     await presence.updateRoomUser(ctx, roomId, ctx.userId, {
-      x,
-      y,
+      ...cursor,
       firstName: user.firstName ?? user.fullName ?? "User",
       accentColor: user.customTheme?.accentColor ?? DEFAULT_ACCENT_COLOR,
       updatedAt: Date.now(),

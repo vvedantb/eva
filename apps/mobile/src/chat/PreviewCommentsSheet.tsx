@@ -1,0 +1,179 @@
+import { api, type Id } from "@eva/backend";
+import { compactRelativeTime } from "@eva/shared/dates";
+import { EVA_THEME } from "@eva/shared/evaTheme";
+import { groupPreviewCommentsByPage, isPreviewCommentResolved, PREVIEW_COMMENTS_COPY } from "@eva/shared/previewComments";
+import { IconArrowBackUp, IconArrowUpRight, IconCheck } from "@tabler/icons-react-native";
+import { useConversation } from "@vvedantb/native-ui/ai";
+import { Button, Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@vvedantb/native-ui/primitives";
+import { toast } from "@vvedantb/native-ui/toast";
+import { useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { useState } from "react";
+import { Text, View } from "react-native";
+import { SegmentedTabs } from "@/ui/SegmentedTabs";
+import { useScheme } from "@/ui/theme";
+
+type PreviewComment = FunctionReturnType<typeof api.previewComments.list>[number];
+
+/**
+ * The web preview comments drawer on the phone ("Preview comments" in the chat
+ * ⋯ menu): the chat's annotations grouped by page, as the web's "All comments"
+ * (a phone chat has no preview page beside it), switched Open / Resolved with
+ * the web counts. Each card shows the element, the note, Eva's reply, and
+ * Resolve or Reopen (`previewComments.setResolved`); View in chat closes the
+ * sheet and brings the message into view. Render it inside `Conversation`.
+ */
+export function PreviewCommentsSheet({
+  open,
+  onOpenChange,
+  comments,
+  rowIndex,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  comments: readonly PreviewComment[];
+  rowIndex: (messageId: string) => number;
+}) {
+  const [status, setStatus] = useState<"open" | "resolved">("open");
+  const { scrollRef } = useConversation();
+  const resolvedCount = comments.filter(isPreviewCommentResolved).length;
+  const shown = comments.filter((comment) => isPreviewCommentResolved(comment) === (status === "resolved"));
+  const viewInChat = (messageId: Id<"messages">) => {
+    onOpenChange(false);
+    const row = rowIndex(messageId);
+    if (row >= 0) scrollRef.current?.scrollToIndex?.({ index: row, animated: true, viewPosition: 1 });
+  };
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="gap-3 px-3">
+        <SheetHeader>
+          <SheetTitle>{PREVIEW_COMMENTS_COPY.title}</SheetTitle>
+        </SheetHeader>
+        <SegmentedTabs
+          value={status}
+          options={[
+            { value: "open", label: `Open (${comments.length - resolvedCount})` },
+            { value: "resolved", label: `Resolved (${resolvedCount})` },
+          ]}
+          onChange={setStatus}
+        />
+        <SheetBody>
+          {shown.length === 0 ? (
+            <EmptyLine text={status === "resolved" ? PREVIEW_COMMENTS_COPY.noResolved : PREVIEW_COMMENTS_COPY.noOpen} />
+          ) : (
+            <View className="gap-3 pb-2">
+              {groupPreviewCommentsByPage(shown).map((group) => (
+                <View key={group.pagePath} className="gap-2">
+                  <PagePath path={group.pagePath} />
+                  {group.comments.map((comment) => (
+                    <CommentCard key={comment.id} comment={comment} onViewInChat={viewInChat} />
+                  ))}
+                </View>
+              ))}
+            </View>
+          )}
+        </SheetBody>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function EmptyLine({ text }: { text: string }) {
+  const muted = EVA_THEME[useScheme()].mutedForeground;
+  return (
+    <Text className="px-3 py-6 text-center text-sm" style={{ color: muted }}>
+      {text}
+    </Text>
+  );
+}
+
+function PagePath({ path }: { path: string }) {
+  const muted = EVA_THEME[useScheme()].mutedForeground;
+  return (
+    <Text numberOfLines={1} className="px-0.5 text-xs" style={{ color: muted, fontFamily: "monospace" }}>
+      {path}
+    </Text>
+  );
+}
+
+function CommentCard({ comment, onViewInChat }: { comment: PreviewComment; onViewInChat: (messageId: Id<"messages">) => void }) {
+  const theme = EVA_THEME[useScheme()];
+  const setResolved = useMutation(api.previewComments.setResolved);
+  const resolved = comment.kind === "message" ? comment.resolved : undefined;
+  const toggle = () => {
+    if (comment.kind !== "message") return;
+    setResolved({ id: comment.id, resolved: !resolved }).catch(() =>
+      toast.error(resolved ? PREVIEW_COMMENTS_COPY.reopenFailed : PREVIEW_COMMENTS_COPY.resolveFailed, { id: "preview-comment-resolve" }),
+    );
+  };
+  return (
+    <View className="gap-2 rounded-xl p-2.5" style={{ backgroundColor: theme.card, opacity: resolved ? 0.7 : 1 }}>
+      <View className="flex-row items-center gap-1.5">
+        <View className="min-w-0 shrink rounded-md border px-1.5 py-0.5" style={{ borderColor: theme.border, backgroundColor: theme.background }}>
+          <Text numberOfLines={1} className="text-xs" style={{ color: theme.foreground, fontFamily: "monospace" }}>
+            {comment.element}
+          </Text>
+        </View>
+        <Text className="ml-auto text-xs" style={{ color: theme.mutedForeground, fontVariant: ["tabular-nums"] }}>
+          {compactRelativeTime(comment.timestamp)}
+        </Text>
+      </View>
+      <Text className="text-sm" style={{ color: theme.foreground }}>
+        {comment.feedback}
+      </Text>
+      <CommentReply comment={comment} />
+      {resolved ? (
+        <Text className="text-xs" style={{ color: theme.mutedForeground }}>
+          Resolved by {resolved.byName} · {compactRelativeTime(resolved.at)}
+        </Text>
+      ) : null}
+      {comment.kind === "message" ? (
+        <View className="flex-row items-center justify-between gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            fullWidth={false}
+            leftIcon={resolved ? <IconArrowBackUp size={14} color={theme.foreground} /> : <IconCheck size={14} color={theme.foreground} />}
+            onPress={toggle}
+          >
+            {resolved ? PREVIEW_COMMENTS_COPY.reopen : PREVIEW_COMMENTS_COPY.resolve}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            fullWidth={false}
+            leftIcon={<IconArrowUpRight size={14} color={theme.foreground} />}
+            onPress={() => onViewInChat(comment.id)}
+          >
+            {PREVIEW_COMMENTS_COPY.viewInChat}
+          </Button>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function CommentReply({ comment }: { comment: PreviewComment }) {
+  const theme = EVA_THEME[useScheme()];
+  if (comment.kind === "queued") {
+    return (
+      <View className="rounded-md px-2 py-1.5" style={{ backgroundColor: theme.secondary }}>
+        <Text className="text-xs" style={{ color: theme.warning }}>
+          {PREVIEW_COMMENTS_COPY.queued}
+        </Text>
+      </View>
+    );
+  }
+  const reply = comment.reply;
+  if (!reply || reply.status === "stopped" || reply.status === "failed") return null;
+  return (
+    <View className="gap-0.5 rounded-md px-2 py-1.5" style={{ backgroundColor: theme.secondary }}>
+      <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground, fontWeight: "500" }}>
+        Eva
+      </Text>
+      <Text numberOfLines={3} className="text-xs" style={{ color: theme.mutedForeground }}>
+        {reply.status === "working" ? PREVIEW_COMMENTS_COPY.working : reply.excerpt}
+      </Text>
+    </View>
+  );
+}

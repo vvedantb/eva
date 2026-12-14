@@ -1,14 +1,10 @@
-import { EVA_THEME } from "@eva/shared/evaTheme";
 import { Tabs, TabsList, TabsTrigger } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
+import { Easing, ReduceMotion, useDerivedValue, withTiming } from "react-native-reanimated";
+import { segmentTrough } from "@/ui/HeaderRail";
 import { useScheme } from "@/ui/theme";
 
-/**
- * A full-width list switch, the web `tabs-segmented` list (`SessionsListModeTabs`,
- * `ReviewsListStateTabs`): its track, raised thumb and dark card trough, with
- * 14 px labels on 40-high triggers for a thumb in place of the web `sm` 24
- * (the 2 slop above and below reaches 44).
- */
+const THUMB_SLIDE = { duration: 200, easing: Easing.bezier(0.22, 1, 0.36, 1), reduceMotion: ReduceMotion.System };
 export function SegmentedTabs<Value extends string>({
   value,
   options,
@@ -20,6 +16,8 @@ export function SegmentedTabs<Value extends string>({
 }) {
   const scheme = useScheme();
   const largerText = useLargerText();
+  const index = Math.max(0, options.findIndex((option) => option.value === value));
+  const progress = useDerivedValue(() => withTiming(index, THUMB_SLIDE));
   return (
     <Tabs
       value={value}
@@ -28,8 +26,9 @@ export function SegmentedTabs<Value extends string>({
       <TabsList
         variant="segmented"
         size="sm"
+        progress={progress}
         className="gap-0 self-stretch p-1"
-        style={scheme === "dark" ? { backgroundColor: EVA_THEME.dark.card } : undefined}
+        style={{ backgroundColor: segmentTrough(scheme) }}
       >
         {options.map((option) => (
           <TabsTrigger key={option.value} value={option.value} className="flex-1" minHeight={largerText ? undefined : 40}>

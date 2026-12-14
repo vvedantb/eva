@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -22,6 +20,7 @@ import {
 } from "@vvedantb/ui";
 import { IconPencil, IconPlug } from "@tabler/icons-react";
 import { withMutationToast } from "@/lib/utils/mutationToast";
+import { RepoConnectionsSection } from "./_components/RepoConnectionsSection";
 
 export function McpConfigClient() {
   const { repo, repoId } = useRepo();
@@ -41,8 +40,6 @@ export function McpConfigClient() {
 
   const handleSave = async () => {
     setSaving(true);
-    // Built before the try: React Compiler bails on the whole file when a
-    // logical expression sits inside a try/catch.
     const trimmedPrompt = draft.trim() || undefined;
     try {
       await withMutationToast(
@@ -68,7 +65,6 @@ export function McpConfigClient() {
     <SettingsPage title="MCP Config">
       <SettingsSection
         title="Root prompt"
-        description="Shared instructions injected into MCP context."
         action={
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
@@ -121,8 +117,7 @@ export function McpConfigClient() {
         }
       >
         {prompt ? (
-          // Nested inside the card, so the prompt steps to the muted tone.
-          <pre className="whitespace-pre-wrap max-sm:wrap-break-word rounded-control border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed text-foreground/80">
+          <pre className="whitespace-pre-wrap max-sm:wrap-break-word rounded-control border border-border bg-surface-secondary/40 p-3 font-mono text-xs leading-relaxed text-foreground/80">
             {prompt}
           </pre>
         ) : (
@@ -132,9 +127,10 @@ export function McpConfigClient() {
         )}
       </SettingsSection>
 
+      <RepoConnectionsSection repoId={repoId} teamId={repo.teamId} />
+
       <SettingsSection
         title="Repo MCP servers (.eva/mcp.json)"
-        description="Extra MCP servers for agents, synced from the repo's default branch. Edit the file to change them."
         bodyVariant="list"
       >
         {repoMcpServers.length > 0 ? (

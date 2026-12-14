@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
@@ -14,7 +12,6 @@ import {
   Textarea,
 } from "@vvedantb/ui";
 import { useUpdateProject } from "@/lib/components/projects/useUpdateProject";
-import type { ProjectPhase } from "@/lib/components/projects/ProjectPhaseBadge";
 import type { ProjectCardMenuItemsProps } from "./ProjectCardMenuItems";
 
 type ProjectMenuArgs = Omit<
@@ -22,11 +19,11 @@ type ProjectMenuArgs = Omit<
   | "variant"
   | "users"
   | "currentUserId"
-  | "onPhaseChange"
   | "onLeadChange"
   | "onEdit"
 > & {
   description?: string;
+  repoId: Id<"githubRepos">;
 };
 
 /**
@@ -34,7 +31,11 @@ type ProjectMenuArgs = Omit<
  * beside the menu, not in it: Radix unmounts menu content on close. Shared by
  * the project card and the project header.
  */
-export function useProjectMenu({ description, ...args }: ProjectMenuArgs) {
+export function useProjectMenu({
+  description,
+  repoId,
+  ...args
+}: ProjectMenuArgs) {
   const { projectId, title } = args;
   const updateProject = useUpdateProject(projectId);
   const currentUserId = useQuery(api.auth.me);
@@ -47,9 +48,6 @@ export function useProjectMenu({ description, ...args }: ProjectMenuArgs) {
     ...args,
     users: users ?? undefined,
     currentUserId: currentUserId ?? undefined,
-    onPhaseChange: (nextPhase: ProjectPhase) => {
-      void updateProject({ id: projectId, phase: nextPhase });
-    },
     onLeadChange: (value: string) => {
       if (value === "none") {
         void updateProject({ id: projectId, projectLead: null });

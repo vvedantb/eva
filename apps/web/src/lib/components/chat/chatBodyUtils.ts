@@ -1,27 +1,28 @@
-import { getAIModelProvider, type api, type Doc, type Id } from "@eva/backend";
-import type { FunctionReturnType } from "convex/server";
+import { getAIModelProvider, type Doc, type Id } from "@eva/backend";
 import { getProviderLabel } from "@vvedantb/ui";
 import type { ActivityStep } from "@vvedantb/ui";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import {
-  collectChangedFiles,
-  isOtherUserChatMessage,
-  isSandboxPausedAlert,
+  collectQuestionSteps,
   otherUserIdsInChat,
-  type ChangedFile,
+  readableErrorMessage,
+  stripReviewCommentBlocks,
+  turnErrorTitle as sharedTurnErrorTitle,
   type ChatUserAttribution,
 } from "@eva/shared";
 import { tokenizedToEditable } from "@/lib/components/mentions";
-import { stripReviewCommentBlocks } from "@/lib/reviewComments";
 
-// Moved to `@eva/shared` so the mobile chat footer reads the same turn model.
 export { buildPrecedingUserTurns } from "@eva/shared";
-// Moved to `@eva/shared` so the mobile chat draws a teammate's turn as the web.
+export { findStreamingTargetMessage } from "@eva/shared";
+export { isChatTurnExecuting } from "@eva/shared";
 export {
+  BUBBLE_CHAT_NAME,
+  findBubbleGroups,
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
   otherUserIdsInChat,
+  type BubbleChat,
 } from "@eva/shared";
 
 /**
@@ -30,22 +31,15 @@ export {
  */
 export interface ChatRepo {
   id: Id<"githubRepos">;
-  /** Repo route prefix, e.g. `/owner/repo` or `/owner/repo--app`. */
   basePath: string;
 }
 
 /** The id a chat's messages hang off: a session chat, or a pre-chat session. */
 export type ChatParentId = Id<"sessionChats"> | Id<"sessions">;
 
-// `_id` is widened to `string` so callers can prepend client-built synthetic
-// turns (the quick task's first-run activity in the sandbox chat) without
-// forging a branded id. Real docs stay assignable; nothing in the chat tree
-// feeds `_id` back into Convex. `parentId` is dropped so Manager Ave's
-// `aveMessages` rows (keyed by thread, not by chat entity) fit too.
 export type ChatBodyMessage = Omit<Doc<"messages">, "_id" | "parentId"> & {
   _id: string;
   media?: { url: string | null; contentType: string | null }[];
-  /** @deprecated Prefer `attachments` — kept for optimistic/local messages. */
   attachmentUrls?: (string | null)[];
   attachments?: {
     url: string | null;
@@ -83,33 +77,6 @@ export function findHandoffBoundaryIds(
   return boundaries;
 }
 
-/**
- * Messages in the "new since you last read" block, in thread order. The first
- * id places the NEW divider; the length is the pill count. Uses `finishedAt`
- * when set (a reply counts from when it finished), else `timestamp` (a reply
- * still streaming). Only agent replies and teammate turns count: your own
- * messages and system alerts never do.
- */
-export function findNewMessageIds(
-  messages: ReadonlyArray<
-    Pick<ChatBodyMessage, "_id" | "timestamp" | "finishedAt"> &
-      ChatUserAttribution
-  >,
-  newSinceAt: number | undefined,
-  currentUserId: string | undefined,
-): string[] {
-  if (newSinceAt === undefined) return [];
-  return messages
-    .filter(
-      (message) =>
-        !message.isSystemAlert &&
-        (message.finishedAt ?? message.timestamp) > newSinceAt &&
-        (message.role === "assistant" ||
-          isOtherUserChatMessage(message, currentUserId)),
-    )
-    .map((message) => message._id);
-}
-
 export type ChatBodyQueuedMessage = Doc<"queuedMessages">;
 
 /**
@@ -122,39 +89,7 @@ export interface ChatHeldFollowUp {
   userId?: Id<"users">;
 }
 
-const SANDBOX_LIFECYCLE_ALERTS = new Set([
-  "Sandbox started",
-  "Sandbox stopped",
-  "Sandbox reconnected",
-]);
-
-export function isSandboxLifecycleAlert(
-  message: Pick<ChatBodyMessage, "isSystemAlert" | "content">,
-): boolean {
-  return (
-    message.isSystemAlert === true &&
-    (SANDBOX_LIFECYCLE_ALERTS.has(message.content) ||
-      // "Sandbox paused after N min idle" carries a number, so it cannot sit
-      // in the exact-match set above.
-      isSandboxPausedAlert(message.content))
-  );
-}
-
-/**
- * Simple view omits all system-alert banners. Sandbox start/stop/reconnect
- * rows are always hidden — they spam the transcript on every VM cycle.
- * Rows stay in Convex; this only affects rendering, empty-state, and
- * last-message targeting. Execution helpers already skip `isSystemAlert`.
- */
-export function visibleChatMessages<
-  M extends Pick<ChatBodyMessage, "isSystemAlert" | "content">,
->(messages: M[], hideSystemAlerts: boolean): M[] {
-  const hidden = (message: M) =>
-    isSandboxLifecycleAlert(message) ||
-    (hideSystemAlerts && message.isSystemAlert === true);
-  if (!messages.some(hidden)) return messages;
-  return messages.filter((message) => !hidden(message));
-}
+export { collectQuestionSteps, isSandboxLifecycleAlert, visibleChatMessages } from "@eva/shared";
 
 /** True when the transcript has a teammate bubble that needs a display name. */
 export function chatNeedsOtherUserDirectory(
@@ -164,25 +99,9 @@ export function chatNeedsOtherUserDirectory(
   return otherUserIdsInChat(messages, currentUserId).length > 0;
 }
 
-/**
- * Answered AskUserQuestion prompts, as a read-only record for the transcript.
- * A still-active question is excluded: the composer dock is showing it live,
- * so a card for it would be the same prompt twice.
- */
-export function collectQuestionSteps(steps: ActivityStep[]): ActivityStep[] {
-  return steps.filter(
-    (step) =>
-      step.type === "question" &&
-      step.status === "complete" &&
-      step.questions !== undefined &&
-      step.questions.length > 0,
-  );
-}
-
-/** Streaming / changed-files / question-record flags for an assistant row. */
+/** Streaming and question-record flags for an assistant row. */
 export function getAssistantTurnState(message: ChatBodyMessage): {
   isStreamingPlaceholder: boolean;
-  changedFiles: ChangedFile[];
   questionSteps: ActivityStep[];
 } {
   const isStreamingPlaceholder =
@@ -197,90 +116,24 @@ export function getAssistantTurnState(message: ChatBodyMessage): {
       : [];
   return {
     isStreamingPlaceholder,
-    changedFiles: collectChangedFiles(steps),
     questionSteps: collectQuestionSteps(steps),
   };
 }
 
-/**
- * The failure text without the harness's `Error: ` stamp. A failed turn is
- * already framed as an error by the notice around it, so the prefix only
- * repeats what the icon and the title say.
- */
-export function stripErrorPrefix(content: string): string {
-  const trimmed = content.trim();
-  const prefix = /^error:\s*/i.exec(trimmed);
-  return prefix === null ? trimmed : trimmed.slice(prefix[0].length);
-}
+export { stripErrorPrefix } from "@eva/shared";
 
-/**
- * The heading a failed turn is announced with, or null when the turn is not a
- * failure. Both failure classes are failures rather than replies: as markdown
- * they read as Eva answering "Error: …" in body copy.
- *
- * A usage limit belongs to whichever provider ran the turn, so the title reads
- * that turn's model stamp instead of naming Claude — a Cursor turn used to be
- * reported as a Claude limit. An unstamped legacy turn names no provider
- * rather than guessing one.
- */
-export function turnErrorTitle({
-  errorType,
-  turnModel,
-  messageModel,
-}: {
+/** `@eva/shared`'s `turnErrorTitle`, naming providers as the web kit does. */
+export function turnErrorTitle(args: {
   errorType: ChatBodyMessage["errorType"];
-  /** Stamp of the user turn this answers — what the run was actually sent on. */
   turnModel: string | undefined;
-  /** The assistant row's own stamp, for a failure with no user turn above it. */
   messageModel: string | undefined;
 }): string | null {
-  if (errorType === "generic") return "This turn failed";
-  if (errorType !== "rate_limit") return null;
-  const model = turnModel ?? messageModel;
-  if (model === undefined) return "Usage limit reached";
-  return `${getProviderLabel(getAIModelProvider(model))} usage limit reached`;
+  return sharedTurnErrorTitle({ ...args, providerLabel: getProviderLabel });
 }
 
-/**
- * The failure a send threw, as the user should read it. Convex wraps a server
- * error in `[CONVEX …] [Request ID: …] Server Error` plus an `Uncaught Error:`
- * line and a stack, none of which means anything outside the dashboard.
- */
+/** The failure a send threw, as the user should read it (`readableErrorMessage`). */
 export function readableSendError(message: string): string {
-  const cleaned = message
-    .replace(/\s+/g, " ")
-    .replace(/\[CONVEX[^\]]*\]/g, "")
-    .replace(/\[Request ID:[^\]]*\]/g, "")
-    .replace(/\bServer Error\b/g, "")
-    .replace(/\bUncaught [A-Za-z]*Error:?/g, "")
-    // Everything from the first stack frame on is for the logs, not the user.
-    .split(" at ")[0];
-  const trimmed = (cleaned ?? "").trim();
-  return trimmed.length > 0 ? trimmed : "Something went wrong";
-}
-
-/**
- * The bubble the session-scoped streaming row belongs to: the oldest empty,
- * unfinished assistant bubble. Turns execute FIFO, so when a queued turn's
- * placeholder is inserted while an older turn (a synthetic loop continuation,
- * say) is still streaming, the older bubble owns the streamed tokens and the
- * new placeholder takes over only once that turn finalises. Attaching to the
- * newest bubble instead made the old turn's stream jump below the user's newer
- * message, then vanish when the old turn finalised above it.
- */
-export function findStreamingTargetMessage<
-  M extends Pick<
-    ChatBodyMessage,
-    "role" | "content" | "isSystemAlert" | "finishedAt"
-  >,
->(messages: ReadonlyArray<M>): M | undefined {
-  return messages.find(
-    (message) =>
-      message.role === "assistant" &&
-      message.isSystemAlert !== true &&
-      !message.content &&
-      message.finishedAt === undefined,
-  );
+  return readableErrorMessage(message, "Something went wrong");
 }
 
 /** Previously sent user messages as editable display text, newest-first. */
@@ -311,20 +164,6 @@ export function findLastUserMessageIndex(messages: ChatBodyMessage[]): number {
   return -1;
 }
 
-/** Latest non-alert assistant turn, used for adaptive changed-file disclosure. */
-export function findLastAssistantMessageId(
-  messages: ReadonlyArray<
-    Pick<ChatBodyMessage, "_id" | "role" | "isSystemAlert">
-  >,
-): string | undefined {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i];
-    if (!message || message.isSystemAlert) continue;
-    if (message.role === "assistant") return message._id;
-  }
-  return undefined;
-}
-
 /** User turns a chat renders when it opens; older turns load on scroll. */
 export const TRANSCRIPT_TURN_WINDOW = 25;
 
@@ -343,80 +182,9 @@ export function findTurnWindowStart(
   for (let i = endIndex - 1; i >= 0; i--) {
     const message = messages[i];
     if (message?.role !== "user" || message.isSystemAlert) continue;
-    // One turn past the window means older turns exist: start at the window's
-    // first user row. Otherwise the window runs to the top.
     if (seen === turns) return start;
     seen++;
     start = i;
   }
   return 0;
-}
-
-type TurnShapeMessage = Pick<
-  ChatBodyMessage,
-  "role" | "content" | "isSystemAlert" | "finishedAt"
-> & { _id: string };
-
-type ChatTurnStatus = NonNullable<
-  FunctionReturnType<typeof api.turns.getChatStatus>
->;
-
-/**
- * Whether an assistant turn is executing for one chat. One rule for every
- * surface (session, quick task, project) and every reader of it (composer,
- * queue, subagent thread, Agents roster, design panel), so they cannot
- * disagree on the same chat:
- * - a run the surface renders as a turn (a quick task's first run) counts
- *   while it runs;
- * - otherwise the chat's durable turn is canonical, synthetic turns included;
- * - except when that turn's own reply bubble has finished: the server closes
- *   the turn and finishes its bubble in one mutation, so a finished bubble
- *   proves the turn is over even if the status the client holds is stale
- *   (seen in prod: Stop button and beam stayed until a refresh);
- * - message shape only covers the first render while that status loads, so a
- *   stale empty bubble cannot keep a settled turn "executing".
- * Streaming rows are not an input: they can outlive their turn, so callers
- * gate them on this result instead.
- */
-export function isChatTurnExecuting({
-  status,
-  messages,
-  isFirstRunInProgress = false,
-}: {
-  /** `api.turns.getChatStatus`: `null` = no open turn, `undefined` = loading. */
-  status: ChatTurnStatus | null | undefined;
-  /** The chat transcript; `undefined` while it loads. */
-  messages: ReadonlyArray<TurnShapeMessage> | undefined;
-  /** A quick task's first run, rendered as this chat's first turn. */
-  isFirstRunInProgress?: boolean;
-}): boolean {
-  if (isFirstRunInProgress) return true;
-  if (status === undefined) return isAssistantTurnInProgress(messages ?? []);
-  if (status === null) return false;
-  if (status.source !== "durable" || status.placeholderMessageId === undefined) {
-    return true;
-  }
-  // Not in the transcript yet (or deleted): trust the open turn.
-  const reply = messages?.find((m) => m._id === status.placeholderMessageId);
-  return reply?.finishedAt === undefined;
-}
-
-/**
- * Whether a chat still has an unfinished Working bubble: the load-time
- * fallback of `isChatTurnExecuting`. System alerts (`isSystemAlert`) are
- * skipped — they can append mid-turn and must not read as a finished reply.
- */
-function isAssistantTurnInProgress(
-  messages: ReadonlyArray<TurnShapeMessage>,
-): boolean {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i];
-    if (!message || message.isSystemAlert) continue;
-    return (
-      message.role === "assistant" &&
-      !message.content &&
-      message.finishedAt === undefined
-    );
-  }
-  return false;
 }

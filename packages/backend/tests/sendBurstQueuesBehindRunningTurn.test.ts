@@ -1,19 +1,12 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
-import { api } from "../convex/_generated/api";
+import { describe, expect, test } from "bun:test";
+import { internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { findOpenTurn } from "../convex/_chat/turnStore";
+import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
-/**
- * The composer picks send or queue from its own subscription, so a burst of
- * sends can all reach `startExecute` before it sees the first turn. Each one
- * used to start, so two turns ran at once. A send that lands behind a running
- * turn must queue instead, and its composer-stored user row must go (the
- * dequeue inserts its own).
- */
-
-const modules = import.meta.glob("../convex/**/*.ts");
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|send-burst";
 const BURST_MESSAGE = "and also rename the button";
@@ -36,11 +29,9 @@ async function baseFixture() {
 type Fixture = Awaited<ReturnType<typeof baseFixture>>;
 type Row = { role: "user" | "assistant"; content: string; finished?: true };
 
-/** A session chat with a running turn and `rows` stored oldest first. */
 function busySessionChat(f: Fixture, rows: Row[]) {
   return f.t.run(async (ctx) => {
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId: f.repoId,
       userId: f.userId,
       title: "Send burst",
@@ -51,9 +42,6 @@ function busySessionChat(f: Fixture, rows: Row[]) {
       sessionId,
       repoId: f.repoId,
       userId: f.userId,
-      title: "Main",
-      number: 1,
-      isMain: true,
     });
     const start = Date.now();
     await ctx.db.insert("turns", {
@@ -109,72 +97,28 @@ describe("a send that lands behind a running turn", () => {
     async () => {
       const f = await baseFixture();
       const chatId = await busySessionChat(f, [
-        { role: "user", content: BURST_MESSAGE },
+        { role: "user", content: "fix the header" },
+        { role: "assistant", content: "" },
       ]);
 
-      const outcome = await f.asUser.mutation(
-        api.sessionWorkflow.startExecute,
-        { chatId, message: BURST_MESSAGE, model: "claude:sonnet" },
+      const outcome = await f.t.mutation(
+        internal._sessions.execution.sendFromMcp,
+        {
+          clerkUserId: CLERK_ID,
+          chatId,
+          message: BURST_MESSAGE,
+          model: "claude:sonnet",
+          sentViaOrchestrator: true,
+        },
       );
 
       expect(outcome).toBe("queued");
       expect(await chatState(f.t, chatId)).toEqual({
         queued: [BURST_MESSAGE],
-        userRows: [],
+        userRows: ["fix the header"],
       });
       const turn = await f.t.run((ctx) => findOpenTurn(ctx, chatId));
       expect(turn?.workflowId).toBe("wf-first-send");
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "drops its row even when the first turn's placeholder is newer",
-    async () => {
-      // Both composer rows land, then the first send's turn inserts its
-      // placeholder, so the burst row is no longer the chat's newest row.
-      const f = await baseFixture();
-      const chatId = await busySessionChat(f, [
-        { role: "user", content: "fix the header" },
-        { role: "user", content: BURST_MESSAGE },
-        { role: "assistant", content: "" },
-      ]);
-
-      await f.asUser.mutation(api.sessionWorkflow.startExecute, {
-        chatId,
-        message: BURST_MESSAGE,
-        model: "claude:sonnet",
-      });
-
-      expect(await chatState(f.t, chatId)).toEqual({
-        queued: [BURST_MESSAGE],
-        userRows: ["fix the header"],
-      });
-    },
-    TIMEOUT_MS,
-  );
-
-  test(
-    "keeps the same prompt from an earlier, finished turn",
-    async () => {
-      const f = await baseFixture();
-      const chatId = await busySessionChat(f, [
-        { role: "user", content: BURST_MESSAGE },
-        { role: "assistant", content: "Renamed.", finished: true },
-        { role: "user", content: "fix the header" },
-        { role: "assistant", content: "" },
-      ]);
-
-      await f.asUser.mutation(api.sessionWorkflow.startExecute, {
-        chatId,
-        message: BURST_MESSAGE,
-        model: "claude:sonnet",
-      });
-
-      expect(await chatState(f.t, chatId)).toEqual({
-        queued: [BURST_MESSAGE],
-        userRows: [BURST_MESSAGE, "fix the header"],
-      });
     },
     TIMEOUT_MS,
   );

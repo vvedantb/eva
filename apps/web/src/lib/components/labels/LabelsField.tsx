@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import {
   Badge,
@@ -21,11 +19,10 @@ import {
 } from "@/lib/components/fields/FieldsSection";
 
 interface LabelsFieldProps {
-  /** Labels on the record. */
   tags: string[] | undefined;
-  /** Every label already used in this repo — the pick list. */
   allTags: string[];
   onChange: (tags: string[]) => void;
+  disabled?: boolean;
 }
 
 /**
@@ -33,12 +30,15 @@ interface LabelsFieldProps {
  * affordance when there are none. Clicking the row opens one picker that both
  * adds and removes, so there is no per-badge remove button to aim at.
  */
-export function LabelsField({ tags, allTags, onChange }: LabelsFieldProps) {
+export function LabelsField({
+  tags,
+  allTags,
+  onChange,
+  disabled = false,
+}: LabelsFieldProps) {
   const [search, setSearch] = useState("");
   const current = tags ?? [];
   const selected = new Set(current);
-  // Selected first, then the rest of the repo's labels — mirrors the picker
-  // order people expect from a checkbox list.
   const options = [
     ...current,
     ...allTags.filter((tag) => !selected.has(tag)),
@@ -66,6 +66,7 @@ export function LabelsField({ tags, allTags, onChange }: LabelsFieldProps) {
       <PopoverTrigger asChild>
         <button
           type="button"
+          disabled={disabled}
           aria-label="Change or add labels"
           className={`${FIELD_ROW_CLASS} w-full flex-wrap gap-1 text-left ${FIELD_TEXT_CLASS}`}
         >
@@ -108,7 +109,7 @@ export function LabelsField({ tags, allTags, onChange }: LabelsFieldProps) {
               {search.trim() ? (
                 <button
                   type="button"
-                  className="w-full rounded-sm px-2 py-1.5 text-left text-sm hover:bg-muted"
+                  className="w-full rounded-sm px-2 py-1.5 text-left text-sm hover:bg-surface-secondary"
                   onClick={() => create(search)}
                 >
                   Create &quot;{search.trim()}&quot;

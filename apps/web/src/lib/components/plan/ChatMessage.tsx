@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Avatar,
   AvatarFallback,
@@ -9,7 +7,7 @@ import {
   Markdown,
 } from "@vvedantb/ui";
 import { UserInitials } from "@eva/shared/user-initials";
-import { EvaIcon } from "@/lib/components/EvaIcon";
+import { IconEva } from "@vvedantb/ui/brand";
 import dayjs from "@eva/shared/dates";
 import type { Id } from "@eva/backend";
 import {
@@ -25,9 +23,6 @@ interface ChatMessageProps {
   logs?: string;
   isStreaming?: boolean;
   userId?: Id<"users">;
-  // Stamped when the assistant placeholder was inserted (drives the live
-  // timer while streaming) and when the run completed (drives the static
-  // duration label on the collapsed activity accordion).
   startedAt?: number;
   finishedAt?: number;
 }
@@ -44,10 +39,7 @@ export function ChatMessage({
   const isUser = role === "user";
 
   const evaIcon = (
-    <EvaIcon
-      size={20}
-      className="rounded-full outline-solid outline-1 outline-black/10 dark:outline-white/10"
-    />
+    <IconEva title="Eva" size={20} />
   );
 
   const messageBody = (
@@ -85,7 +77,6 @@ export function ChatMessage({
                       icon={evaIcon}
                       startedAt={startedAt}
                       finishedAt={finishedAt}
-                      finalText={content}
                     />
                   )}
                   <Markdown className="text-sm">{content}</Markdown>
@@ -118,7 +109,6 @@ export function ChatMessage({
     </m.div>
   );
 
-  // Activity stream isn't copyable message text — only wrap finished turns.
   if (isStreaming) return messageBody;
 
   return (

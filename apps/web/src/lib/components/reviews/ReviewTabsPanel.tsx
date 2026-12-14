@@ -1,13 +1,11 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
-import { cn } from "@eva/ui";
-import { Button, Spinner } from "@vvedantb/ui";
+import { cn, Button, Spinner } from "@vvedantb/ui";
 import { WorkerPoolContextProvider } from "@pierre/diffs/react";
 import { IconAlertTriangle, IconGitPullRequest } from "@tabler/icons-react";
 import type { ReviewTab } from "@/lib/search-params";
+import { useKeepAliveTabSlide } from "@/lib/hooks/useKeepAliveTabSlide";
 import { DiffsPanel } from "@/lib/components/sandbox/DiffsPanel";
 import {
   DIFF_HIGHLIGHTER_OPTIONS,
@@ -31,25 +29,12 @@ import {
 
 interface ReviewTabsPanelProps {
   repoId: Id<"githubRepos">;
-  /** Absent until a pull request exists for the work being reviewed. */
   prUrl?: string;
   prNumber?: number;
   activeTab: ReviewTab;
   onTabChange: (tab: ReviewTab) => void;
-  /**
-   * Shown in place of the header until the overview lands — the standalone
-   * page's cached title, so a revisited pull request names itself at once.
-   */
   placeholder?: ReactNode;
-  /**
-   * Renews every payload the surface shows, not just the overview — the
-   * standalone page also has a title block, read from its own query.
-   */
   refresh?: { run: () => void; running: boolean };
-  /**
-   * Every PR the chat holds, for the Pull requests tab, and which one the
-   * other tabs show. Sandbox surfaces only — absent, the tab is not offered.
-   */
   pullRequests?: {
     items: readonly ReviewPullRequest[];
     selectedId: Id<"pullRequests"> | undefined;
@@ -84,17 +69,14 @@ export function ReviewTabsPanel({
 }: ReviewTabsPanelProps) {
   const tabs =
     pullRequests === undefined ? SINGLE_PR_REVIEW_TABS : REVIEW_TAB_ORDER;
+  const slide = useKeepAliveTabSlide(activeTab, tabs);
   const recapDoc = useQuery(
     api.docs.getRecapByPrUrl,
     prUrl ? { repoId, prUrl } : "skip",
   );
   const { state, reload } = usePrOverview(repoId, prNumber);
   const overview = state.status === "ready" ? state.overview : null;
-  // The commit Code is scoped to. Owned here because Timeline sets it too: a
-  // commit row opens Code on that commit.
   const [codeCommit, setCodeCommit] = useState<string | null>(null);
-  // Where Code puts its few controls: the right end of the tab row, as Cursor
-  // keeps layout and tree toggles beside the tabs instead of a second toolbar.
   const [codeControlsSlot, setCodeControlsSlot] = useState<HTMLElement | null>(
     null,
   );
@@ -113,17 +95,18 @@ export function ReviewTabsPanel({
     />
   );
 
+  if (state.status === "loading") {
+    return <PrOverviewLoading />;
+  }
+
   return (
-    // Mounted above the tabs, so the workers spin up while Code is still hidden
-    // rather than on the click that reveals it. The pool is a refcounted
-    // singleton shared by every review surface.
     <WorkerPoolContextProvider
       poolOptions={DIFF_POOL_OPTIONS}
       highlighterOptions={DIFF_HIGHLIGHTER_OPTIONS}
     >
-      <div className="relative flex h-full min-h-0 w-full flex-col bg-background">
+      <div className="relative flex h-full min-h-0 w-full flex-col">
         {overview === null ? (
-          <div className="shrink-0 border-b border-border">
+          <div className="shrink-0">
             {placeholder === undefined ? null : (
               <div className="px-4 pt-3 pb-2">{placeholder}</div>
             )}
@@ -143,10 +126,14 @@ export function ReviewTabsPanel({
           />
         )}
 
-        <div className="relative min-h-0 flex-1 overflow-hidden">
+        <div
+          className="relative min-h-0 flex-1 overflow-hidden"
+          {...slide.container}
+        >
           {tabs.map((tab) => (
             <div
               key={tab}
+              {...slide.pane(tab)}
               className={cn(
                 "absolute inset-0",
                 activeTab !== tab && "invisible",
@@ -192,10 +179,6 @@ export function ReviewTabsPanel({
             </div>
           ))}
         </div>
-
-        {/* Floats over the content; no tab reserves a footer for it. From `lg`
-            it steps left of the Manager Ave launcher, which owns the
-            viewport's bottom-right corner there. */}
         {overview === null ? null : (
           <div className="absolute right-4 bottom-4 z-20 lg:right-20">
             <PrComposer
@@ -210,8 +193,6 @@ export function ReviewTabsPanel({
     </WorkerPoolContextProvider>
   );
 }
-
-/** The states before Summary and Timeline have an overview to render. */
 function OverviewGate({
   state,
   reload,
@@ -227,20 +208,12 @@ function OverviewGate({
         <IconGitPullRequest className="h-10 w-10 text-muted-foreground/60" />
         <div className="max-w-md space-y-1">
           <p className="text-sm font-medium">No pull request yet</p>
-          <p className="text-sm text-muted-foreground">
-            Once a pull request is opened for this work, it will appear here.
-          </p>
         </div>
       </div>
     );
   }
   if (state.status === "loading") {
-    return (
-      <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
-        <Spinner size="sm" />
-        Loading pull request…
-      </div>
-    );
+    return <PrOverviewLoading />;
   }
   if (state.status === "error") {
     return (
@@ -254,4 +227,13 @@ function OverviewGate({
     );
   }
   return children(state.overview);
+}
+
+function PrOverviewLoading() {
+  return (
+    <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
+      <Spinner size="sm" />
+      Loading pull request…
+    </div>
+  );
 }

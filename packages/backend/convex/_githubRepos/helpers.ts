@@ -3,7 +3,11 @@ import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import { githubRepoFields } from "../validators";
 import { hasRepoAccess } from "../functions";
-import { pickSandboxRepoId } from "./sandboxRepoPick";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
+import {
+  pickDefaultVisibleAppRepo,
+  pickSandboxRepoId,
+} from "./sandboxRepoPick";
 
 /** Frontend path prefix for a githubRepos row (monorepo apps use `name/app`). */
 export { repoBasePath } from "@eva/shared";
@@ -60,6 +64,24 @@ export async function hasCodebaseRepoAccess(
 }
 
 /**
+ * The repo row a web path names: `/owner/name` is the root (or the default
+ * visible app), `/owner/name/app` is that monorepo app. No access check.
+ */
+export async function findRepoByPath(
+  db: GenericDatabaseReader<DataModel>,
+  path: { owner: string; name: string; appName?: string },
+): Promise<Doc<"githubRepos"> | null> {
+  const candidates = await findReposByOwnerAndName(db, path);
+  const repo = path.appName
+    ? candidates.find(
+        (r) => r.rootDirectory?.split("/").pop() === path.appName,
+      )
+    : (candidates.find((r) => !r.rootDirectory && r.hidden !== true) ??
+      pickDefaultVisibleAppRepo(candidates));
+  return repo && repo.hidden !== true ? repo : null;
+}
+
+/**
  * Every repo row for one GitHub owner/name, across ALL teams. Only for routing
  * GitHub events and GitHub-wide facts; anything that shares data between rows
  * must use `findSiblingsOf` instead.
@@ -68,12 +90,14 @@ export function findReposByOwnerAndName(
   db: GenericDatabaseReader<DataModel>,
   repo: { owner: string; name: string },
 ): Promise<Array<Doc<"githubRepos">>> {
-  return db
-    .query("githubRepos")
-    .withIndex("by_owner_and_name", (q) =>
-      q.eq("owner", repo.owner).eq("name", repo.name),
-    )
-    .collect();
+  return readAllPages((cursor) =>
+    pagedReader(db)
+      .query("githubRepos")
+      .withIndex("by_owner_and_name", (q) =>
+        q.eq("owner", repo.owner).eq("name", repo.name),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
 }
 
 type SiblingScope = Pick<Doc<"githubRepos">, "teamId" | "connectedBy">;
@@ -131,24 +155,29 @@ export async function gatherAccessibleRepos(
   includeHidden: boolean,
 ): Promise<Array<Doc<"githubRepos">>> {
   const [teamRepoResults, connectedRepos] = await Promise.all([
-    db
-      .query("teamMembers")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect()
-      .then((memberships) =>
-        Promise.all(
-          memberships.map((m) =>
-            db
+    readAllPages((cursor) =>
+      pagedReader(db)
+        .query("teamMembers")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ).then((memberships) =>
+      Promise.all(
+        memberships.map((m) =>
+          readAllPages((cursor) =>
+            pagedReader(db)
               .query("githubRepos")
               .withIndex("by_team", (q) => q.eq("teamId", m.teamId))
-              .collect(),
+              .paginate({ cursor, numItems: READ_PAGE_SIZE }),
           ),
         ),
       ),
-    db
-      .query("githubRepos")
-      .withIndex("by_connected_by", (q) => q.eq("connectedBy", userId))
-      .collect(),
+    ),
+    readAllPages((cursor) =>
+      pagedReader(db)
+        .query("githubRepos")
+        .withIndex("by_connected_by", (q) => q.eq("connectedBy", userId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
   ]);
 
   const seen = new Set<string>();

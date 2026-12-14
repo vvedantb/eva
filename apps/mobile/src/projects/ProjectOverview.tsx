@@ -1,29 +1,31 @@
 import { api, type Id } from "@eva/backend";
 import {
-  ACTIVE_PROJECT_PHASES,
   FALLBACK_GIT_BASE_BRANCH,
   PRIORITY_LABELS,
   PRIORITY_ORDER,
-  PROJECT_PHASE_LABELS,
-  isProjectPlanning,
   type Priority,
-  type ProjectPhase,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconCalendar, IconGitBranch, IconTag, IconUser, IconUserPlus, IconUsers } from "@tabler/icons-react-native";
+import type { ProjectStatus } from "@eva/shared/projectStatus";
+import { PROJECT_STAGE_LABELS } from "@eva/shared/projectView";
+import { IconArrowUpRight, IconCalendar, IconGitBranch, IconTag, IconUser, IconUsers } from "@tabler/icons-react-native";
 import { Markdown } from "@vvedantb/native-ui/markdown";
-import { SheetRow } from "@vvedantb/native-ui/primitives";
+import { SheetRow, Textarea } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import dayjs from "dayjs";
-import { useState, type ReactNode } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { FooterSheet } from "@/chat/ComposerFooter";
-import { phaseAppearance } from "@/projects/phaseAppearance";
-import { ProjectProgress } from "@/projects/ProjectProgress";
+import { projectStageAppearance } from "@/projects/phaseAppearance";
+import { ProjectProgress, ProjectStageCounts } from "@/projects/ProjectProgress";
+import { ProjectProgressChart } from "@/projects/ProjectProgressChart";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { userLabel } from "@/quickTasks/QuickTaskListOptions";
+import { FieldGroup, FieldRow } from "@/ui/FieldRows";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
@@ -33,31 +35,53 @@ type User = FunctionReturnType<typeof api.users.listAll>[number];
 
 /**
  * The web project Overview tab (`ProjectOverviewTab`) in one column: the
- * title, "Project context" (the description, as Markdown), the task
- * progress bar, then the web fields column (`ProjectFieldsPanel`):
- * Properties, Dates, Labels and Created. Phase (outside planning), Priority
- * and Project Lead open a bottom sheet each and write `projects.update`, as
- * the web selects; the rest read only here. Field rows are 48 high (web 40).
- * Not here from the web: editing the context, the code reviewer, members,
- * model, dates and labels pickers.
+ * title, "Project context" (the description, as Markdown; a tap edits it
+ * and it saves when the field loses focus, as the web), the status block
+ * (`ProjectSummarySection`: live stage counts and the progress bar from the
+ * derived status, then the coordinator's summary document, which opens in
+ * full), then the web fields column (`ProjectFieldsPanel`): Properties,
+ * Dates, Labels and Created. Status is the stage (`projectStage`) and reads only; the "…" menu
+ * marks the project Done or reopens it. Priority and Project Lead
+ * open a bottom sheet each and write `projects.update`, as the web selects;
+ * no model row (Eva and her tasks run on the model in Eva's chat composer). Field
+ * rows are 48 high (web 40). An archived project reads only: no edits.
+ * Not here from the web: the members, dates and labels pickers.
  */
-export function ProjectOverview({ project, repo, users }: { project: Project; repo: Repo; users: User[] | undefined }) {
+export function ProjectOverview({
+  project,
+  repo,
+  users,
+  status,
+}: {
+  project: Project;
+  repo: Repo;
+  users: User[] | undefined;
+  status: ProjectStatus | undefined;
+}) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
-  const progress = useQuery(api.projects.getTaskProgress, { projectId: project._id });
+  const router = useRouter();
+  const summaryDoc = useQuery(api.projects.getSummaryDoc, { projectId: project._id });
   const currentUserId = useQuery(api.auth.me, {});
   const updateProject = useMutation(api.projects.update);
-  const [sheet, setSheet] = useState<"phase" | "priority" | "lead" | null>(null);
+  const [editingContext, setEditingContext] = useState(false);
+  const [sheet, setSheet] = useState<"priority" | "lead" | null>(null);
+  const readOnly = project.archivedAt !== undefined;
+  const openSheet = (next: "priority" | "lead") => (readOnly ? undefined : () => setSheet(next));
+  const saveContext = (value: string) => {
+    setEditingContext(false);
+    const description = value.trim();
+    if (description === (project.description ?? "")) return;
+    updateProject({ id: project._id, description }).catch(() => toast.error("Couldn't save project context"));
+  };
   const update = (fields: Omit<Parameters<typeof updateProject>[0], "id">, failure: string) => {
     setSheet(null);
     updateProject({ id: project._id, ...fields }).catch(() => toast.error(failure));
   };
   const userById = (id: Id<"users"> | undefined) => (id ? users?.find((user) => user._id === id) : undefined);
   const lead = userById(project.projectLead);
-  const reviewer = userById(project.codeReviewer);
   const creator = userById(project.userId);
-  const phase = phaseAppearance(project.phase, scheme);
-  const planning = isProjectPlanning(project.phase);
+  const stage = status ? { ...projectStageAppearance(status.stage, scheme), label: PROJECT_STAGE_LABELS[status.stage] } : undefined;
   const baseBranch = project.baseBranch ?? repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH;
   const memberCount = project.members?.length ?? 0;
   const dateRange = [project.projectStartDate, project.projectEndDate]
@@ -67,55 +91,91 @@ export function ProjectOverview({ project, repo, users }: { project: Project; re
   const muted = theme.mutedForeground;
 
   return (
-    <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }}>
-      <Text accessibilityRole="header" className="font-instrument-sans-semibold text-lg" style={{ fontWeight: "600", color: theme.foreground }}>
+    <KeyboardAwareScrollView
+      bottomOffset={16}
+      style={{ flex: 1 }}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }}
+    >
+      <Text accessibilityRole="header" className="font-instrument-sans-medium text-lg" style={{ fontWeight: "500", color: theme.foreground }}>
         {project.title}
       </Text>
       <View className="mt-4 gap-1">
-        <Text className="font-instrument-sans-medium text-xs uppercase" style={{ color: muted, fontWeight: "500", letterSpacing: 0.6 }}>
+        <Text className="font-instrument-sans-medium text-xs uppercase" style={{ color: muted, fontWeight: "500" }}>
           Project context
         </Text>
-        {project.description ? (
-          <Markdown>{project.description}</Markdown>
+        {editingContext ? (
+          <Textarea
+            autoFocus
+            defaultValue={project.description ?? ""}
+            accessibilityLabel="Project context"
+            onEndEditing={(event) => saveContext(event.nativeEvent.text)}
+          />
         ) : (
-          <Text className="font-instrument-sans text-sm" style={{ color: muted }}>
-            No project context yet.
-          </Text>
+          <Pressable
+            accessibilityRole={readOnly ? "text" : "button"}
+            accessibilityLabel={readOnly ? "Project context" : "Edit project context"}
+            disabled={readOnly}
+            onPress={() => setEditingContext(true)}
+            className="active:opacity-70"
+          >
+            {project.description ? (
+              <Markdown>{project.description}</Markdown>
+            ) : (
+              <Text className="font-instrument-sans text-sm" style={{ color: muted }}>
+                No project context yet.
+              </Text>
+            )}
+          </Pressable>
         )}
       </View>
-      {progress ? (
-        <View className="mt-4">
-          <ProjectProgress progress={progress} />
+      {status ? (
+        <View className="mt-4 gap-3">
+          <ProjectStageCounts status={status} />
+          <ProjectProgress status={status} />
+        </View>
+      ) : null}
+      <ProjectProgressChart projectId={project._id} />
+      {summaryDoc ? (
+        <View className="mt-3 gap-2 rounded-xl p-4" style={{ backgroundColor: theme.card }}>
+          <View className="flex-row items-center justify-between gap-3">
+            <Text numberOfLines={1} className="font-instrument-sans-medium min-w-0 flex-1 text-sm" style={{ fontWeight: "500", color: theme.foreground }}>
+              {summaryDoc.title}
+            </Text>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`Open ${summaryDoc.title}`}
+              onPress={() => router.push({ pathname: "/doc/[docId]", params: { docId: summaryDoc._id, repo: repo._id } })}
+              hitSlop={8}
+              className="flex-row items-center gap-1 active:opacity-70"
+            >
+              <Text className="font-instrument-sans text-xs" style={{ color: muted }}>
+                Open
+              </Text>
+              <IconArrowUpRight size={14} color={muted} />
+            </Pressable>
+          </View>
+          <Markdown>{summaryDoc.content}</Markdown>
         </View>
       ) : null}
 
       <FieldGroup title="Properties">
-        <FieldRow
-          label="Phase"
-          icon={<phase.icon size={16} color={phase.text} />}
-          value={PROJECT_PHASE_LABELS[project.phase]}
-          color={phase.text}
-          onPress={planning ? undefined : () => setSheet("phase")}
-        />
+        {stage ? (
+          <FieldRow label="Status" icon={<stage.icon size={16} color={stage.text} />} value={stage.label} color={stage.text} />
+        ) : null}
         <FieldRow
           label="Priority"
           icon={<PriorityIcon level={project.priority} />}
           value={project.priority ? PRIORITY_LABELS[project.priority] : "Priority"}
           color={project.priority ? undefined : muted}
-          onPress={() => setSheet("priority")}
+          onPress={openSheet("priority")}
         />
         <FieldRow
           label="Project Lead"
           icon={<IconUser size={16} color={muted} />}
           value={lead ? (userLabel(lead) ?? "Unknown") : project.projectLead ? "Unknown" : "Project Lead"}
           color={project.projectLead ? undefined : muted}
-          onPress={() => setSheet("lead")}
-        />
-        <FieldRow
-          label="Code Reviewer"
-          icon={reviewer ? <InitialsAvatar user={reviewer} size={16} /> : <IconUserPlus size={16} color={muted} />}
-          value={reviewer ? (userLabel(reviewer) ?? "Unknown") : "Code Reviewer"}
-          color={reviewer ? undefined : muted}
+          onPress={openSheet("lead")}
         />
         <FieldRow
           label="Members"
@@ -145,22 +205,6 @@ export function ProjectOverview({ project, repo, users }: { project: Project; re
         />
       </FieldGroup>
 
-      {/* The web `ProjectPhaseSelect`: the phases a user can pick (planning drives Draft and Finalized). */}
-      <FooterSheet open={sheet === "phase"} onOpenChange={(open) => setSheet(open ? "phase" : null)} title="Status">
-        {ACTIVE_PROJECT_PHASES.map((option: ProjectPhase) => {
-          const { icon: Icon, text } = phaseAppearance(option, scheme);
-          return (
-            <SheetRow
-              key={option}
-              leading={<Icon size={20} color={text} />}
-              title={PROJECT_PHASE_LABELS[option]}
-              active={project.phase === option}
-              onPress={() => update({ phase: option }, "Couldn't change the phase")}
-            />
-          );
-        })}
-      </FooterSheet>
-      {/* The web `PriorityPicker`. */}
       <FooterSheet open={sheet === "priority"} onOpenChange={(open) => setSheet(open ? "priority" : null)} title="Priority">
         <SheetRow
           leading={<PriorityIcon level={undefined} size={20} />}
@@ -178,7 +222,6 @@ export function ProjectOverview({ project, repo, users }: { project: Project; re
           />
         ))}
       </FooterSheet>
-      {/* The web Project Lead select: Unassigned, then every teammate. */}
       <FooterSheet open={sheet === "lead"} onOpenChange={(open) => setSheet(open ? "lead" : null)} title="Project Lead">
         <SheetRow title="Unassigned" active={project.projectLead === undefined} onPress={() => update({ projectLead: null }, "Couldn't set the lead")} />
         {(users ?? []).map((user) => (
@@ -191,61 +234,6 @@ export function ProjectOverview({ project, repo, users }: { project: Project; re
           />
         ))}
       </FooterSheet>
-    </ScrollView>
-  );
-}
-
-/** The web `FieldsSection`: a 14 medium muted title over its rows. */
-function FieldGroup({ title, children }: { title: string; children: ReactNode }) {
-  const muted = EVA_THEME[useScheme()].mutedForeground;
-  return (
-    <View className="mt-6 gap-0.5">
-      <Text accessibilityRole="header" className="font-instrument-sans-medium px-2 pb-1 text-sm" style={{ color: muted, fontWeight: "500" }}>
-        {title}
-      </Text>
-      {children}
-    </View>
-  );
-}
-
-/** One field: its 16 icon and 14 value, 48 high. With `onPress` it is a button that opens the field's sheet. */
-function FieldRow({
-  label,
-  icon,
-  value,
-  color,
-  onPress,
-}: {
-  label: string;
-  icon?: ReactNode;
-  value: string;
-  color?: string;
-  onPress?: () => void;
-}) {
-  const theme = EVA_THEME[useScheme()];
-  const content = (
-    <>
-      {icon}
-      <Text numberOfLines={1} className="font-instrument-sans min-w-0 flex-1 text-sm" style={{ color: color ?? theme.foreground }}>
-        {value}
-      </Text>
-    </>
-  );
-  if (!onPress) {
-    return (
-      <View accessible accessibilityLabel={`${label}: ${value}`} className="min-h-12 flex-row items-center gap-1.5 rounded-lg px-2">
-        {content}
-      </View>
-    );
-  }
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${label}: ${value}`}
-      onPress={onPress}
-      className="min-h-12 flex-row items-center gap-1.5 rounded-lg px-2 active:opacity-70"
-    >
-      {content}
-    </Pressable>
+    </KeyboardAwareScrollView>
   );
 }

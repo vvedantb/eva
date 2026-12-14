@@ -1,24 +1,17 @@
 import { convexTest } from "convex-test";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { internal } from "../convex/_generated/api";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import {
   findUsageLimitHold,
   isHeldByUsageLimit,
   USAGE_LIMIT_QUEUE_RESUME_DELAY_MS,
-} from "../convex/_taskWorkflow/usageLimitReset";
+} from "../convex/_queues/usageLimitReset";
+import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
-/**
- * A chat's queue now waits for two things besides a running turn: a sleeping
- * sandbox (which the queue wakes, so the ready drain can send) and a usage
- * limit the newest turn hit (which holds same-provider messages until just
- * after the reset).
- */
 
-const modules = import.meta.glob("../convex/**/*.ts");
-
-/** Loading the whole convex module graph costs seconds on a cold worker. */
 const TIMEOUT_MS = 30_000;
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -153,7 +146,6 @@ async function fixture(options: {
   sandboxStatus: "active" | "closed";
   queuedModel: "claude:sonnet" | "codex:gpt-5.6";
   hitLimit: boolean;
-  /** The failed turn ran on the owner's own account; the queue is on Team. */
   limitOnOwnAccount?: boolean;
 }) {
   const t = convexTest(schema, modules);
@@ -176,8 +168,7 @@ async function fixture(options: {
           updatedAt: now,
         })
       : undefined;
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId,
       title: "Ran once",
@@ -188,9 +179,6 @@ async function fixture(options: {
       sessionId,
       repoId,
       userId,
-      title: "Main",
-      number: 1,
-      isMain: true,
     });
     if (options.hitLimit) {
       await ctx.db.insert("messages", {
@@ -246,7 +234,6 @@ function scheduledResumes(t: ReturnType<typeof convexTest>) {
 }
 
 describe("a quiet drain", () => {
-  // Keeps the scheduled sandbox start from firing after the test finishes.
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -288,7 +275,6 @@ describe("a quiet drain", () => {
       });
 
       expect(await queueLength(t, chatId)).toBe(1);
-      // Held, so the sandbox is not woken just to sit idle until the reset.
       const session = await t.run((ctx) => ctx.db.get(sessionId));
       expect(session?.status).toBe("closed");
       const resumes = await scheduledResumes(t);
@@ -313,7 +299,6 @@ describe("a quiet drain", () => {
         parentId: chatId,
       });
 
-      // Not held: it goes on to wake the sandbox so the message can send.
       const session = await t.run((ctx) => ctx.db.get(sessionId));
       expect(session?.status).toBe("starting");
       expect(await scheduledResumes(t)).toHaveLength(0);
@@ -338,6 +323,54 @@ describe("a quiet drain", () => {
       const session = await t.run((ctx) => ctx.db.get(sessionId));
       expect(session?.status).toBe("starting");
       expect(await scheduledResumes(t)).toHaveLength(0);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("a Stop", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test(
+    "holds what was queued before it until the user presses Steer",
+    async () => {
+      const { t, sessionId, chatId } = await fixture({
+        sandboxStatus: "closed",
+        queuedModel: "claude:sonnet",
+        hitLimit: false,
+      });
+      const stoppedAt = Date.now() + 1;
+      await t.run((ctx) => ctx.db.patch(chatId, { queueHeldAt: stoppedAt }));
+
+      await t.mutation(internal._queues.helpers.drainQueueQuietly, {
+        parentId: chatId,
+      });
+
+      expect(await queueLength(t, chatId)).toBe(1);
+      let session = await t.run((ctx) => ctx.db.get(sessionId));
+      expect(session?.status).toBe("closed");
+
+      const queuedId = await t.run(async (ctx) => {
+        const row = await ctx.db
+          .query("queuedMessages")
+          .withIndex("by_parent_and_order", (q) => q.eq("parentId", chatId))
+          .first();
+        return row?._id;
+      });
+      if (queuedId === undefined) throw new Error("queued message missing");
+      await t
+        .withIdentity({ subject: "clerk|runner" })
+        .mutation(api.queuedMessages.steer, { id: queuedId });
+
+      const chat = await t.run((ctx) => ctx.db.get(chatId));
+      expect(chat?.queueHeldAt).toBeUndefined();
+      session = await t.run((ctx) => ctx.db.get(sessionId));
+      expect(session?.status).toBe("starting");
     },
     TIMEOUT_MS,
   );

@@ -1,14 +1,10 @@
-"use client";
-
-import { useState } from "react";
-import {
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-  Calendar,
-  Button,
-} from "@vvedantb/ui";
+import { Suspense, useState } from "react";
+import { Popover, PopoverTrigger, PopoverContent, Button } from "@vvedantb/ui";
 import { IconCalendarPlus } from "@tabler/icons-react";
+import {
+  LazyCalendar,
+  preloadCalendar,
+} from "@/lib/components/LazyCalendar";
 
 interface ScheduleDatesPopoverProps {
   onSchedule: (start: number, end: number) => void;
@@ -30,29 +26,30 @@ export function ScheduleDatesPopover({
           variant="ghost"
           size="sm"
           className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+          onPointerEnter={preloadCalendar}
+          onFocus={preloadCalendar}
         >
           <IconCalendarPlus size={14} />
           Set dates
         </Button>
       </PopoverTrigger>
-      {/* Two months side by side are ~560px. `PopoverContent` already caps its
-          width on a phone, so the calendar scrolls sideways inside the popover
-          instead of pushing the page. */}
       <PopoverContent className="w-auto max-sm:overflow-x-auto p-0" align="end">
-        <Calendar
-          mode="range"
-          numberOfMonths={2}
-          selected={range.from ? { from: range.from, to: range.to } : undefined}
-          onSelect={(value) => {
-            const next = { from: value?.from, to: value?.to };
-            setRange(next);
-            if (next.from && next.to) {
-              onSchedule(next.from.getTime(), next.to.getTime());
-              setOpen(false);
-              setRange({});
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          <LazyCalendar
+            mode="range"
+            numberOfMonths={2}
+            selected={range.from ? { from: range.from, to: range.to } : undefined}
+            onSelect={(value) => {
+              const next = { from: value?.from, to: value?.to };
+              setRange(next);
+              if (next.from && next.to) {
+                onSchedule(next.from.getTime(), next.to.getTime());
+                setOpen(false);
+                setRange({});
+              }
+            }}
+          />
+        </Suspense>
       </PopoverContent>
     </Popover>
   );

@@ -1,8 +1,10 @@
 import type { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { cancelTrackedWorkflow } from "../workflowManager";
-import { finalizeCancelledAssistantMessage } from "../streaming";
-import { clearStreamingActivity } from "../_taskWorkflow/helpers";
+import {
+  clearStreamingActivity,
+  finalizeCancelledAssistantMessage,
+} from "../streaming";
 import { finalizeOpenSyntheticTurnOnCancel } from "./chatResult";
 import {
   closeOpenTurn,
@@ -13,7 +15,7 @@ import {
 const CANCELLED_BY_USER = "Cancelled by the user";
 
 /**
- * Cancel vs concurrent startExecute: a newer staged prompt or a different
+ * Cancel vs a concurrent send staging a turn: a newer staged prompt or a different
  * tracked workflow must not be treated as the cancel's own turn.
  */
 export function detectCancelSupersession(input: {
@@ -57,7 +59,6 @@ export async function cancelChatTurn<TEntity extends CancellableChatEntity>(
   p: {
     id: ChatTurnEntityId;
     entity: TEntity;
-    /** A session chat reads its open turn's workflow, so this may be async. */
     activeWorkflowId: (
       entity: TEntity,
     ) => string | undefined | Promise<string | undefined>;
@@ -70,9 +71,6 @@ export async function cancelChatTurn<TEntity extends CancellableChatEntity>(
   clearsWorkflow: boolean;
   clearsPendingTurn: boolean;
 } | null> {
-  // Snapshot what this cancel owns. A concurrent startExecute may stage a
-  // newer pendingTurn / workflow while we run — must not clear those or mark
-  // the newer assistant placeholder as cancelled.
   const workflowIdToCancel = await p.activeWorkflowId(p.entity);
   const pendingRequestedAt = p.entity.pendingTurn?.requestedAt;
 

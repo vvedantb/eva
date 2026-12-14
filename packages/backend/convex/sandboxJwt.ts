@@ -7,7 +7,10 @@ import { internal } from "./_generated/api";
 import { importJWK, SignJWT } from "jose";
 import { z } from "zod";
 import { SANDBOX_JWT_ISSUER } from "./sandboxAuthConfig";
-import { EVA_MCP_CLAIM } from "./_auth/sandboxIdentity";
+import {
+  EVA_MCP_CLAIM,
+  EVA_READ_ONLY_GIT_CLAIM,
+} from "./_auth/sandboxIdentity";
 
 const sandboxPrivateJwkSchema = z
   .object({ kid: z.string().optional() })
@@ -28,14 +31,18 @@ export type SandboxJwtPurpose = "vm" | "mcp";
 export async function signSandboxUserJwt(
   clerkId: string,
   purpose: SandboxJwtPurpose,
+  readOnlyGit = false,
 ): Promise<string> {
   const privateKeyJwk = sandboxPrivateJwkSchema.parse(
     JSON.parse(requiredEnv("SANDBOX_JWT_PRIVATE_KEY")),
   );
   const kid = privateKeyJwk.kid ?? "sandbox-1";
   const key = await importJWK(privateKeyJwk, "ES256");
-  const claims =
-    purpose === "mcp" ? { sub: clerkId, [EVA_MCP_CLAIM]: true } : { sub: clerkId };
+  const claims = {
+    sub: clerkId,
+    ...(purpose === "mcp" ? { [EVA_MCP_CLAIM]: true } : {}),
+    ...(readOnlyGit ? { [EVA_READ_ONLY_GIT_CLAIM]: true } : {}),
+  };
   return await new SignJWT(claims)
     .setProtectedHeader({ alg: "ES256", kid })
     .setIssuer(SANDBOX_JWT_ISSUER)
@@ -62,17 +69,10 @@ export const mintSandboxSessionTokens = internalAction({
     userId: v.id("users"),
     repoId: v.id("githubRepos"),
     enableMcp: v.boolean(),
-    // Optional launch-entity identity embedded in the MCP-internal token so
-    // entity-scoped tools (browser_start/lock/unlock) can resolve the
-    // session/task/project without the agent passing an id.
     entityId: v.optional(v.string()),
-    entityKind: v.optional(
-      v.union(v.literal("session"), v.literal("task"), v.literal("project")),
-    ),
-    // The session chat a session daemon runs. `entityId` stays the session so
-    // session-level tools (dev server, browser, PRs) keep resolving; chat
-    // content (panels, questions, env var cards) lands on this row instead.
+    entityKind: v.optional(v.literal("session")),
     chatId: v.optional(v.string()),
+    readOnlyGit: v.optional(v.boolean()),
   },
   returns: v.object({
     sandboxToken: v.string(),
@@ -95,17 +95,19 @@ export const mintSandboxSessionTokens = internalAction({
       throw new Error("User has no clerkId");
     }
 
-    // Sandbox auth token (ES256) — required.
-    const sandboxToken = await signSandboxUserJwt(clerkId, "vm");
+    const sandboxToken = await signSandboxUserJwt(
+      clerkId,
+      "vm",
+      args.readOnlyGit === true,
+    );
 
-    // MCP-internal token (HS256) — best-effort.
     let mcpToken: { token: string; expiresIn: number } | null = null;
     if (args.enableMcp) {
       try {
         const internalSecret = process.env.MCP_INTERNAL_SECRET;
         if (internalSecret) {
           const secret = new TextEncoder().encode(internalSecret);
-          const expiresIn = 28800; // 8 hours
+          const expiresIn = 28800;
           const token = await new SignJWT({
             sub: clerkId,
             iss: "eva",

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "bun:test";
 import { redactSecrets } from "@eva/shared/redactSecrets";
 
 test("redacts GitHub tokens, API keys, JWTs and URL userinfo", () => {
@@ -24,6 +24,13 @@ test("catches URL-escaped GitHub tokens", () => {
   expect(redactSecrets("x-access-token%3Aghs_abc123%40github.com")).toBe(
     "x-access-token%3A***%40github.com",
   );
+});
+
+test("catches URL-escaped non-GitHub tokens", () => {
+  expect(redactSecrets("x%3Ask-aaaaaaaaaaaaaaaaaaaa end")).toBe("x%3A*** end");
+  expect(redactSecrets("x%3Agithub_pat_11ABCDEFGxyz")).toBe("x%3A***");
+  expect(redactSecrets("x%3AAKIAIOSFODNN7EXAMPLE end")).toBe("x%3A*** end");
+  expect(redactSecrets("x%3AeyJhbGciOiJIUzI1NiJ9.e30.ok")).toBe("x%3A***");
 });
 
 test("leaves ordinary text alone", () => {

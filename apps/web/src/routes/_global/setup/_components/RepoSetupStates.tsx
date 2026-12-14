@@ -1,10 +1,7 @@
-"use client";
-
 import { Button, Spinner, EmptyState } from "@vvedantb/ui";
 import { IconBrandGithub } from "@tabler/icons-react";
 import { Container } from "@/lib/components/ui/Container";
 
-/** Where the installation's own permissions are changed. */
 const GITHUB_INSTALLATIONS_URL = "https://github.com/settings/installations";
 
 export function RepoSetupLoading() {
@@ -36,7 +33,7 @@ export function RepoSetupNeedsAuth({
   return (
     <Container>
       <div className="max-w-md mx-auto py-20 text-center">
-        <h1 className="text-xl font-bold text-foreground mb-2">
+        <h1 className="text-xl font-medium text-foreground mb-2">
           Connect your GitHub account
         </h1>
         <p className="text-sm text-muted-foreground mb-6">
