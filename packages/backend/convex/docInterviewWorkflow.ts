@@ -67,9 +67,7 @@ function buildQuestionPrompt(
   }
 
   prompt += `## Your Task
-Ask one question about this feature from a product perspective — who uses it, what they experience, what happens in edge cases, or what success looks like. If you have enough information, output {"ready": true} instead.
-
-Reply with the JSON only, in one of the shapes above.`;
+Ask one question about this feature from a product perspective — who uses it, what they experience, what happens in edge cases, or what success looks like. If you have enough information, output {"ready": true} instead.`;
 
   return prompt;
 }
@@ -89,9 +87,7 @@ Feature: "${docTitle}"
 Interview answers:
 ${answersText}
 
-Generate a product description, acceptance criteria, and user journeys for this feature. Write everything from the user's perspective in plain language.
-
-Reply with the JSON only, in the structure above.`;
+Generate a product description, acceptance criteria, and user journeys for this feature. Write everything from the user's perspective in plain language.`;
 }
 
 function updateLastHistoryEntry<

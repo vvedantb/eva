@@ -1,5 +1,5 @@
 const PRD_OUTPUT = `## Output Format
-Reply with valid JSON only, because Eva parses your reply as JSON. Use this exact structure:
+Reply with JSON only, in this structure:
 {
   "description": "1-3 sentence description of what this feature does for the user",
   "requirements": ["Acceptance criterion 1", "Acceptance criterion 2"],
@@ -32,7 +32,7 @@ Explore the codebase (read CLAUDE.md, browse files) to understand what the produ
 After 3-6 questions (enough for description, acceptance criteria, and user journeys), output {"ready": true}.
 
 ## Output Format
-Reply with valid JSON only, because Eva parses your reply as JSON. Use one of these shapes:
+Reply with JSON only, in one of these shapes:
 {"question": "your question", "options": [{"label": "Short name", "description": "Explanation"}]}
 OR
 {"ready": true}`;
