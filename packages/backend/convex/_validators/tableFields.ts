@@ -204,15 +204,10 @@ export const connectedAccountStatusValidator = v.union(
 );
 
 /**
- * A user's (or team-shared) OAuth connection to a connector (Linear, Figma, Paper, Sentry, PostHog). Tokens are
- * ciphertext (`encryption.ts`); plaintext exists only inside a node action.
- * Env-var API keys are not stored here — those stay on team/repo env vars and
- * are the fallback when no row exists.
- */
-/**
  * One sign-in to a connector. Without `teamId` it is the user's own; with
  * `teamId` it is that team's connection and `userId` is the owner who made it.
- * `shared` is unused and waits for a migration that clears it.
+ * Tokens are ciphertext (`encryption.ts`); plaintext exists only inside a node
+ * action. Env-var API keys stay on team/repo env vars as the fallback.
  */
 export const connectedAccountFields = {
   userId: v.id("users"),
@@ -227,7 +222,6 @@ export const connectedAccountFields = {
   refreshToken: v.optional(v.string()),
   refreshTokenExpiresAt: v.optional(v.number()),
   scopes: v.optional(v.string()),
-  shared: v.optional(v.boolean()),
   status: v.optional(connectedAccountStatusValidator),
   createdAt: v.number(),
   updatedAt: v.number(),
