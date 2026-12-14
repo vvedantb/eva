@@ -50,7 +50,6 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Chat is one surface: sessions, quick tasks and projects share `ChatBody`/`SandboxChatPreInput`; ship chat changes to all three panels and workflow modules.
 - Every web or mobile change ships to the other app too; shared logic lives in `@eva/shared`, and the apps hold only UI and platform code.
 - Backend changes may break old APKs: delete old functions and args now, no compat shims; prod Convex deploys with the next phone release.
-- The Chrome extension releases on push only when `apps/chrome-extension` changes; add `[release: eva-extension]`, `[release: all]` or `[release: none]` to a commit message to override.
 
 Fight entropy. Leave the codebase better than you found it.
 
