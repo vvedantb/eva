@@ -7,7 +7,7 @@ import { resolvePublicConvexSiteUrl } from "../_env/publicConvexUrls";
 import { automationTrigger } from "./systemAutomations";
 import { triggerHasEvent } from "../_automationEvents/labels";
 
-/** Route prefix in `http.ts`; the automation id follows it. */
+/** Route prefix in `http.ts`; `<automationId>/<secret>` follows it. */
 export const AXIOM_ALERT_PATH_PREFIX = "/api/alerts/axiom/";
 
 async function alertAutomation(
@@ -24,30 +24,27 @@ async function alertAutomation(
   return automation;
 }
 
-/** URL to paste into Axiom, and whether a secret exists yet. */
+/** Whether a link exists yet, and whether the backend can build one. */
 export const getAlertWebhook = authQuery({
   args: { id: v.id("automations") },
   returns: v.union(
     v.null(),
-    v.object({ url: v.union(v.string(), v.null()), hasSecret: v.boolean() }),
+    v.object({ available: v.boolean(), hasLink: v.boolean() }),
   ),
   handler: async (ctx, { id }) => {
     const automation = await alertAutomation(ctx.db, ctx.userId, id);
     if (automation === null) return null;
-    const siteUrl = resolvePublicConvexSiteUrl(process.env);
     return {
-      url:
-        siteUrl === undefined
-          ? null
-          : `${siteUrl}${AXIOM_ALERT_PATH_PREFIX}${String(id)}`,
-      hasSecret: automation.alertSecretHash !== undefined,
+      available: resolvePublicConvexSiteUrl(process.env) !== undefined,
+      hasLink: automation.alertSecretHash !== undefined,
     };
   },
 });
 
 /**
- * Makes a new secret and returns it once. The old one stops working at once,
- * so the Axiom notifier must be updated with the new value.
+ * Makes a new webhook link, with its secret inside, and returns it once.
+ * Only the secret's hash is stored. The old link stops working at once, so
+ * the Axiom notifier must be updated with the new one.
  */
 export const rotateAlertSecret = authMutation({
   args: { id: v.id("automations") },
@@ -55,11 +52,13 @@ export const rotateAlertSecret = authMutation({
   handler: async (ctx, { id }) => {
     const automation = await alertAutomation(ctx.db, ctx.userId, id);
     if (automation === null) throw new Error("Automation not found");
+    const siteUrl = resolvePublicConvexSiteUrl(process.env);
+    if (siteUrl === undefined) throw new Error("Backend site URL is not set");
     const secret = randomToken(32, "base64url");
     await ctx.db.patch(id, {
       alertSecretHash: await sha256Hex(secret),
       updatedAt: Date.now(),
     });
-    return secret;
+    return `${siteUrl}${AXIOM_ALERT_PATH_PREFIX}${String(id)}/${secret}`;
   },
 });

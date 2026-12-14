@@ -510,14 +510,17 @@ http.route({
   pathPrefix: AXIOM_ALERT_PATH_PREFIX,
   method: "POST",
   handler: httpAction(async (ctx, request) => {
-    const automationId = new URL(request.url).pathname.slice(
-      AXIOM_ALERT_PATH_PREFIX.length,
-    );
+    // `<automationId>/<secret>`, or just the id with the secret as a
+    // bearer header (installs set up before the one-link form).
+    const [automationId = "", pathSecret = ""] = new URL(request.url).pathname
+      .slice(AXIOM_ALERT_PATH_PREFIX.length)
+      .split("/");
     const body = await request.text();
     if (body.length > MAX_ALERT_BODY_BYTES) {
       return new Response("Alert body too large", { status: 413 });
     }
-    const token = extractBearerToken(request.headers.get("Authorization")) ?? "";
+    const token =
+      pathSecret || (extractBearerToken(request.headers.get("Authorization")) ?? "");
 
     const parsed = parseAxiomAlert(body);
     if (parsed.kind === "invalid") {

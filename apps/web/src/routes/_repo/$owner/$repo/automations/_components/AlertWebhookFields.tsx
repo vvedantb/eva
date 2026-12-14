@@ -12,9 +12,9 @@ import {
 import { IconCheck, IconCopy } from "@tabler/icons-react";
 
 /**
- * Setup for an "Axiom alerts to tasks" install: the webhook URL to paste into
- * an Axiom custom webhook notifier, and its bearer secret. Only the secret's
- * hash is stored, so a new secret is shown here once, until the page closes.
+ * Setup for an "Axiom alerts to tasks" install: one webhook link, with its
+ * secret inside, to paste into an Axiom custom webhook notifier. Only the
+ * secret's hash is stored, so a new link is shown here once.
  */
 export function AlertWebhookFields({
   automationId,
@@ -25,60 +25,56 @@ export function AlertWebhookFields({
     id: automationId,
   });
   const rotate = useMutation(api.automations.rotateAlertSecret);
-  const [freshSecret, setFreshSecret] = useState<string | null>(null);
+  const [freshLink, setFreshLink] = useState<string | null>(null);
 
   if (webhook === undefined || webhook === null) return null;
 
-  const generate = () => {
-    void rotate({ id: automationId })
-      .then(setFreshSecret)
-      .catch(() => toast.error("Couldn't create a secret"));
-  };
+  if (freshLink !== null) {
+    return (
+      <CopyField
+        label="Webhook link"
+        value={freshLink}
+        description="In Axiom, create a Custom webhook notifier with this link and the default template, then attach it to your monitors. Copy it now: Eva shows it only once."
+      />
+    );
+  }
 
   return (
-    <>
-      <CopyField
-        label="Webhook URL"
-        value={webhook.url ?? "Not available: the backend site URL is not set."}
-        copyable={webhook.url !== null}
-        description="In Axiom, add a Custom webhook notifier with this URL and the default template. Attach the notifier to the monitors that should open tasks."
-      />
-      {freshSecret === null ? (
-        <SettingsField
-          label="Secret"
-          description={
-            webhook.hasSecret
-              ? "A secret is set. A new one replaces it, and the old one stops working at once."
-              : "Axiom must send a secret with each alert. Create one, then add it to the notifier."
-          }
+    <SettingsField
+      label="Webhook link"
+      description={
+        !webhook.available
+          ? "Not available: the backend site URL is not set."
+          : webhook.hasLink
+            ? "A link is set. A new one replaces it, and the old one stops working at once."
+            : "Create a link, then paste it into a Custom webhook notifier in Axiom."
+      }
+    >
+      <div>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={!webhook.available}
+          onClick={() => {
+            void rotate({ id: automationId })
+              .then(setFreshLink)
+              .catch(() => toast.error("Couldn't create a link"));
+          }}
         >
-          <div>
-            <Button size="sm" variant="secondary" onClick={generate}>
-              {webhook.hasSecret ? "Replace secret" : "Create secret"}
-            </Button>
-          </div>
-        </SettingsField>
-      ) : (
-        <CopyField
-          label="Secret"
-          value={`Bearer ${freshSecret}`}
-          copyable
-          description="Add a header named Authorization with this value to the notifier. Copy it now: Eva shows it only once."
-        />
-      )}
-    </>
+          {webhook.hasLink ? "Replace link" : "Create link"}
+        </Button>
+      </div>
+    </SettingsField>
   );
 }
 
 function CopyField({
   label,
   value,
-  copyable,
   description,
 }: {
   label: string;
   value: string;
-  copyable: boolean;
   description: string;
 }) {
   const fieldId = useId();
@@ -93,30 +89,28 @@ function CopyField({
           className="font-mono text-xs"
           onFocus={(e) => e.target.select()}
         />
-        {copyable ? (
-          <Button
-            shape="rounded"
-            size="icon-sm"
-            variant="ghost"
-            className="hit-target"
-            title={copied ? "Copied!" : `Copy ${label.toLowerCase()}`}
-            aria-label={`Copy ${label.toLowerCase()}`}
-            onClick={() => {
-              void navigator.clipboard.writeText(value);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }}
-          >
-            <CrossfadeIcon
-              show={copied}
-              trueKey="copied"
-              falseKey="copy"
-              className="relative flex size-3.5 items-center justify-center"
-              whenTrue={<IconCheck size={14} className="text-primary" />}
-              whenFalse={<IconCopy size={14} />}
-            />
-          </Button>
-        ) : null}
+        <Button
+          shape="rounded"
+          size="icon-sm"
+          variant="ghost"
+          className="hit-target"
+          title={copied ? "Copied!" : `Copy ${label.toLowerCase()}`}
+          aria-label={`Copy ${label.toLowerCase()}`}
+          onClick={() => {
+            void navigator.clipboard.writeText(value);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          }}
+        >
+          <CrossfadeIcon
+            show={copied}
+            trueKey="copied"
+            falseKey="copy"
+            className="relative flex size-3.5 items-center justify-center"
+            whenTrue={<IconCheck size={14} className="text-primary" />}
+            whenFalse={<IconCopy size={14} />}
+          />
+        </Button>
       </div>
     </SettingsField>
   );
