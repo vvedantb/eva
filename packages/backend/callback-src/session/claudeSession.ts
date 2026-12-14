@@ -59,13 +59,12 @@ export function buildClaudeStartupStep(): StartupStep {
 const CONTEXT_LOST_NOTICE =
   "Note from Eva: the saved conversation for this chat could not be restored, so this turn starts without it. Earlier messages and instructions are not available to you. Check git status and git log for the work so far, and ask the user if you need context.";
 
-/**
- * Set when a turn must start a fresh Claude session although earlier turns
- * ran (transcript missing, or the CLI could not find it). Consumed by the next
- * prompt so the model and the user both learn that context was lost.
- */
 let contextLostReason: string | null = null;
 
+/**
+ * Earlier turns ran, but this one starts a fresh Claude session (transcript
+ * missing, or the CLI could not find it). The next prompt tells the model.
+ */
 export function markClaudeContextLost(reason: string): void {
   contextLostReason = reason;
   log("claude context lost: " + reason);

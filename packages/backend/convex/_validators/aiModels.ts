@@ -253,7 +253,6 @@ export interface AIModelOption {
   label: string;
   requiresAuth: boolean;
   reasoning?: ModelReasoningTraits;
-  /** Sends `thinking: disabled` when off. Opus 5.5, Sonnet 5.5 and Fable reject that with a 400. */
   thinkingToggle?: boolean;
   contextWindow1m?: boolean;
   contextWindowDefaultLabel?: string;

@@ -385,8 +385,6 @@ function buildSdkOptionsFromParts(
       ? { effort: claudeEffort }
       : {};
 
-  // An absent `thinking` runs adaptive on current models, so "off" must be
-  // explicit. Only models with the `thinkingToggle` trait (Haiku) get here.
   const thinkingOption: Pick<SdkOptions, "thinking"> = claudeThinkingDisabled
     ? { thinking: { type: "disabled" } }
     : { thinking: { type: "adaptive", display: "summarized" } };
