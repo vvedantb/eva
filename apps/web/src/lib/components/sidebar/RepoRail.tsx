@@ -119,7 +119,6 @@ type AwakeProjectOwner = FunctionReturnType<
   typeof api.projects.listAwakeProjectOwners
 >[number];
 
-/** Awake projects the Projects list shows: only yours unless "Show all projects" is on. */
 function useAwakeProjectCount(): number | undefined {
   const repos = useQuery(api.githubRepos.list, {});
   const awake = usePerAppRows<AwakeProjectOwner>(
