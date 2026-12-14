@@ -1,6 +1,6 @@
 import { taskRunFailure } from "./_agentTasks/taskRunStatus";
 import { v } from "convex/values";
-import { entityHref, repoBasePath } from "@eva/shared";
+import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
 import { taskHref } from "./_agentTasks/taskHref";
 import { isSessionRecord } from "./_sessions/sessionTask";
 import {
@@ -231,7 +231,7 @@ async function projectRows(
             prUrl: group === "review" ? task.prUrl : undefined,
             href:
               project.numId !== undefined && task.numId !== undefined
-                ? `${base}/projects/${project.numId}/${task.numId}/activity`
+                ? projectTaskPath(base, project.numId, task.numId)
                 : undefined,
             chatTarget: String(task._id),
             chatKey: String(task._id),
@@ -467,7 +467,7 @@ async function questionRows(
         numId: task.numId,
         href:
           project.numId !== undefined && task.numId !== undefined
-            ? `${base}/projects/${project.numId}/${task.numId}/activity`
+            ? projectTaskPath(base, project.numId, task.numId)
             : undefined,
       };
     }),

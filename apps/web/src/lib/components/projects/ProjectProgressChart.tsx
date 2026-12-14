@@ -168,7 +168,7 @@ export function ProjectProgressChart({
     if (!projectHref || task.numId === undefined) return;
     navigate(
       hrefToNavigateOptions(
-        toInternalRepoHref(`${projectHref}?tasks=${task.numId}&task=${task.numId}`),
+        toInternalRepoHref(`${projectHref}/${task.numId}`),
       ),
     );
   };

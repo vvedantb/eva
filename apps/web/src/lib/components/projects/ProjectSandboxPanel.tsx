@@ -7,7 +7,7 @@ import { MESSAGE_LINK_PARAM } from "@eva/shared/messageLink";
 import { messageLinkParser, replyThreadParser } from "@/lib/search-params";
 import { KeepAlivePane } from "@/lib/components/sandbox/KeepAlivePane";
 import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { entityPathSegment } from "@/lib/numId";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { SandboxTabBar } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabBar";
@@ -20,7 +20,6 @@ import { useSandboxRail } from "@/lib/components/sandbox/useSandboxRail";
 import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
 import { SandboxRailPanes } from "@/lib/components/sandbox/SandboxRailPanes";
-import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandboxTabRedirect";
 import { sandboxChatKeys } from "@/lib/components/chat/sandboxChatTurn";
 import type { OwnedSession } from "@/lib/components/sandbox/useOwnedSession";
@@ -95,6 +94,7 @@ interface ProjectSandboxPanelProps {
   selectedTaskLoading: boolean;
   openTaskIds: ReadonlySet<string>;
   onOpenTask: (taskNumId: number) => void;
+  onSelectTab: (tab: ProjectSandboxTab) => void;
 }
 
 export function ProjectSandboxPanel({
@@ -123,13 +123,13 @@ export function ProjectSandboxPanel({
   selectedTaskLoading,
   openTaskIds,
   onOpenTask,
+  onSelectTab,
 }: ProjectSandboxPanelProps) {
   const [threadId, setThreadId] = useQueryState("thread", replyThreadParser);
   const [, setLinkedMessage] = useQueryState(
     MESSAGE_LINK_PARAM,
     messageLinkParser,
   );
-  const navigate = useNavigate();
   const { basePath } = useRepo();
   const projectPathSegment = entityPathSegment({ numId: projectNumId });
   const chatBinding = useProjectChatBinding(projectId, projectSession);
@@ -180,29 +180,10 @@ export function ProjectSandboxPanel({
   const { documentCount } = useSourceDocuments(artifactSource);
   const { agents, hasAgents, hasRunningAgents } = rail.roster;
 
-  const navigateToSandboxTab = (tab: ProjectSandboxTab) => {
-    if (!projectPathSegment) return;
-    if (tab === "review") {
-      void navigate({
-        to: toInternalRepoHref(
-          `${basePath}/projects/${projectPathSegment}/sandbox/review/diffs/unified`,
-        ),
-        search: true,
-      });
-      return;
-    }
-    void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/${tab}`,
-      ),
-      search: true,
-    });
-  };
-
   const fileList = useSandboxFileList({ sandboxId, repoId, isActive });
 
   const handleTabChange = (tab: string) => {
-    if (isProjectSandboxTab(tab)) navigateToSandboxTab(tab);
+    if (isProjectSandboxTab(tab)) onSelectTab(tab);
   };
 
   const enabledTabs = withBrowserTab(panes.enabledTabs).filter(
@@ -261,21 +242,18 @@ export function ProjectSandboxPanel({
           >
             <ProjectTasksPanel
               projectId={projectId}
-              projectNumId={projectNumId}
               repoId={repoId}
-              basePath={basePath}
               openTaskIds={openTaskIds}
               onOpenTask={onOpenTask}
             />
           </KeepAlivePane>
-          {selectedTask && projectPathSegment && isProjectTaskTab(activeTab) ? (
+          {selectedTask && isProjectTaskTab(activeTab) ? (
             <ProjectTaskPane
               key={selectedTask._id}
               row={selectedTask}
               tab={activeTab}
-              fullPageHref={`${basePath}/projects/${projectPathSegment}/${selectedTask.numId}`}
               collapsed={collapsed}
-              onSelectTab={navigateToSandboxTab}
+              onSelectTab={onSelectTab}
             />
           ) : null}
           <KeepAlivePane

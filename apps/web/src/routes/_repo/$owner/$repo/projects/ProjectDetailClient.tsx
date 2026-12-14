@@ -19,7 +19,6 @@ import { useAgentBrowsingAutoSwitch } from "@/lib/components/sandbox/useSandboxL
 import { useSandboxRailWidthPx } from "@/lib/components/sandbox/useSandboxRailLabels";
 import { ProjectBreadcrumb } from "./_components/ProjectBreadcrumb";
 import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
-import type { EntityResolveStatus } from "@/lib/numId";
 import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandboxTabs";
 import {
   useProjectTaskTabRows,
@@ -38,16 +37,14 @@ export function ProjectDetailClient({
   projectId,
   projectNumId,
   sandboxTab,
-  selectedTaskId,
-  selectedTaskStatus,
+  selectedTaskNumId,
   view,
 }: {
   projectId: Id<"projects">;
   projectNumId?: number;
   sandboxTab: ProjectSandboxTab;
   view: ProjectView;
-  selectedTaskId?: Id<"agentTasks">;
-  selectedTaskStatus?: EntityResolveStatus;
+  selectedTaskNumId: number | null;
 }) {
   const navigate = useNavigate();
   const { basePath, repo } = useRepo();
@@ -103,14 +100,14 @@ export function ProjectDetailClient({
   const taskTabs = useProjectTaskTabs({
     basePath,
     projectPathSegment,
+    selected: selectedTaskNumId,
     sandboxTab,
     view,
     onShowPanel: () => setExpandRightSignal((n) => n + 1),
   });
   const taskTabRows = useProjectTaskTabRows(projectId, repo._id, taskTabs);
-  const onCoordinatorChat =
-    view === "coordinator" && sandbox.sandbox.owner !== undefined;
-  const shownChat: ProjectShownChat = !onCoordinatorChat
+  const shownChat: ProjectShownChat =
+    view !== "coordinator"
     ? { kind: "eva" }
     : taskTabRows.selectedRow
       ? { kind: "task", taskId: taskTabRows.selectedRow._id }
@@ -145,7 +142,7 @@ export function ProjectDetailClient({
   };
 
   useAgentBrowsingAutoSwitch(sandbox.sandbox.agentBrowsingAt, () => {
-    if (!projectPathSegment) return;
+    if (!projectPathSegment || taskTabs.selected !== null) return;
     void navigate({
       to: toInternalRepoHref(
         `${basePath}/projects/${projectPathSegment}/sandbox/browser`,
@@ -184,11 +181,9 @@ export function ProjectDetailClient({
       selected={
         view === "overview"
           ? "overview"
-          : view === "task"
-            ? null
-            : selectedRow === undefined && !selectedLoading
-              ? "eva"
-              : taskTabs.selected
+          : selectedRow === undefined && !selectedLoading
+            ? "eva"
+            : taskTabs.selected
       }
       evaRunning={chatTurnOpen === true}
       evaUnread={chatUnread && chatTurnOpen !== true}
@@ -260,8 +255,6 @@ export function ProjectDetailClient({
           />
         }
         basePath={basePath}
-        selectedTaskId={selectedTaskId}
-        selectedTaskStatus={selectedTaskStatus}
       />
     </div>
   );

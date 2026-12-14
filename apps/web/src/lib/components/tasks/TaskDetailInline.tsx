@@ -116,8 +116,7 @@ export function TaskDetailInline({
     ? "preview"
     : fileViewerPath && !isHiddenTab("files")
       ? "files"
-      : diffFile ||
-          (routing?.mode === "project-task" && latestPrUrl !== undefined)
+      : diffFile
         ? "review"
         : "preview";
   const embeddedSandboxTab = pickedSandboxTab ?? urlSandboxTab;
@@ -200,7 +199,7 @@ export function TaskDetailInline({
   }
 
   const isQuickTask = task.projectId === undefined;
-  if (!isQuickTask && routing?.mode !== "project-task") {
+  if (!isQuickTask) {
     return <ProjectTaskPageRedirect task={task} />;
   }
   const isSandboxViewActive = showSandbox;
@@ -218,7 +217,6 @@ export function TaskDetailInline({
       allTags={allTags}
     />
   );
-  const isProjectTaskPage = routing?.mode === "project-task";
 
   const sandboxRightPanel = (
     panes: SandboxPanesApi,
@@ -266,9 +264,8 @@ export function TaskDetailInline({
       />
     ) : (
       <SandboxEmptyRailFrame
-        collapsed={isProjectTaskPage ? false : collapsed}
+        collapsed={collapsed}
         onToggle={onToggle}
-        showToggle={!isProjectTaskPage}
       >
         <div className="flex flex-col items-center gap-3 text-center">
           <p className="text-sm text-muted-foreground">
@@ -354,10 +351,9 @@ export function TaskDetailInline({
       ) : (
         layout(({ rightPanelCollapsed, onToggleRightPanel }) => (
           <SandboxNotStartedRail
-            collapsed={isProjectTaskPage ? false : rightPanelCollapsed}
+            collapsed={rightPanelCollapsed}
             onToggle={onToggleRightPanel}
             ownerLabel="task"
-            showToggle={!isProjectTaskPage}
             isPending={sandbox.sessionPending}
             onStart={
               canStartSandbox && !isSandboxStopping

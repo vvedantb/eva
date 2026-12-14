@@ -36,6 +36,7 @@ import { useChatDocumentLinks } from "@/lib/components/chat/ChatDocumentLinkCont
 import {
   isModifiedClick,
   useChatTaskLinks,
+  useProjectTaskLinkClick,
   useTaskTabLinkClick,
 } from "@/lib/components/chat/ChatTaskLinkContext";
 import { MentionContentPreview } from "@/lib/components/mentions/MentionContentPreview";
@@ -44,7 +45,8 @@ import { MentionContentPreview } from "@/lib/components/mentions/MentionContentP
  * The `a` renderer for chat markdown. A GitHub pull request or issue link gets a
  * card with its state, title and author; a link to an Eva session, quick
  * task, project or doc gets the same card its `@` mention chip shows. In a
- * project chat, a link to one of its tasks opens that task's chat tab. Every
+ * project chat, a link to one of its tasks (a quick task link or the task's
+ * project URL) opens that task's chat tab. Every
  * other link renders as the shared `MarkdownLink`.
  */
 export function ChatMarkdownLink(props: ComponentProps<typeof MarkdownLink>) {
@@ -69,17 +71,36 @@ export function ChatMarkdownLink(props: ComponentProps<typeof MarkdownLink>) {
   const taskLink =
     href === null ? null : parseEvaTaskLink(href, window.location.origin);
   if (taskLink !== null) return <TaskLink link={props} entity={taskLink} />;
-  if (entity !== null) {
-    return (
-      <LinkHoverCard
-        link={props}
-        contentClassName="w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none"
-      >
-        <EvaEntityCardBody link={entity} />
-      </LinkHoverCard>
-    );
+  if (entity !== null && href !== null) {
+    return <EntityLink link={props} entity={entity} href={href} />;
   }
   return <MarkdownLink {...props} />;
+}
+
+function EntityLink({
+  link,
+  entity,
+  href,
+}: {
+  link: ComponentProps<typeof MarkdownLink>;
+  entity: EvaEntityLink;
+  href: string;
+}) {
+  const openTaskTab = useProjectTaskLinkClick(href);
+  return (
+    <LinkHoverCard
+      link={{
+        ...link,
+        onClick: (event) => {
+          link.onClick?.(event);
+          openTaskTab(event);
+        },
+      }}
+      contentClassName="w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none"
+    >
+      <EvaEntityCardBody link={entity} />
+    </LinkHoverCard>
+  );
 }
 
 function DocLink({

@@ -3,6 +3,7 @@ import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryStates } from "nuqs";
 import { api, type Id } from "@eva/backend";
+import { parseProjectTaskHref, projectTaskPath } from "@eva/shared";
 import {
   projectLinkedTaskNumId,
   projectTaskView,
@@ -14,10 +15,7 @@ import {
   IconWorld,
   IconWorldFilled,
 } from "@tabler/icons-react";
-import {
-  projectPanelTaskParser,
-  projectTaskTabsParser,
-} from "@/lib/search-params";
+import { projectTaskTabsParser } from "@/lib/search-params";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { requestComposerFocus } from "@/lib/components/chat/composerFocusRequest";
 import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
@@ -25,7 +23,10 @@ import {
   isProjectTaskTab,
   PROJECT_DEFAULT_SANDBOX_TAB,
   PROJECT_TASK_OPEN_TAB,
+  projectTaskPanelPathTab,
   projectTaskTabList,
+  projectTaskTabsInUrl,
+  projectTaskTabsSearchValue,
   type ProjectSandboxTab,
   type ProjectTaskTab,
 } from "./projectSandboxTabs";
@@ -59,16 +60,11 @@ export function projectTaskRailTabs(tabs: ReadonlyArray<ProjectTaskTab>) {
   return tabs.map((tab) => TASK_TAB_DESCRIPTORS[tab]);
 }
 
-function tasksSearchValue(list: ReadonlyArray<number>) {
-  if (list.length === 0) return undefined;
-  return list.length === 1 ? list[0] : list.join(",");
-}
-
 /**
- * What the project page body shows: the overview (`/overview`), the
- * coordinator (Eva or a task tab beside the sandbox), or a task's full page.
+ * What the project page body shows: the overview (`/overview`) or the
+ * coordinator (Eva or a task tab beside the sandbox).
  */
-export type ProjectView = "overview" | "coordinator" | "task";
+export type ProjectView = "overview" | "coordinator";
 
 export interface ProjectTaskTabs {
   numIds: number[];
@@ -79,36 +75,37 @@ export interface ProjectTaskTabs {
   selectOverview: () => void;
   close: (numId: number) => void;
   showTab: (tab: ProjectTaskTab) => void;
+  showPanelTab: (tab: ProjectSandboxTab) => void;
   askEva: () => void;
 }
 
 /**
- * The project's chat tabs, in the URL: `?tasks=` (the open task tabs) and
- * `?task=` (the selected one; absent = Eva). The panel tab is the path
- * segment: a task tab opens on `PROJECT_TASK_OPEN_TAB` (its Review, else its
- * default tab), except from the panel's Tasks list, which keeps the panel tab
- * (`openKeepingPanelTab`); Eva's tab returns to the coordinator tab it left.
- * The Project tab is `/overview`, which keeps the open task tabs.
+ * The project's chat tabs, in the URL. The selected task is the path
+ * (`/projects/P/T`, `projectTaskPath`; Eva is `/projects/P/sandbox/<tab>`),
+ * and `?tasks=` holds the other open task tabs. A task tab opens on
+ * `PROJECT_TASK_OPEN_TAB` (its Review, else its default tab), except from the
+ * panel's Tasks list, which keeps the panel tab (`openKeepingPanelTab`; the
+ * path names it after the task, `projectTaskPanelPathTab`). Eva's tab returns
+ * to the coordinator tab it left. The Project tab is `/overview`, which keeps
+ * the open task tabs.
  */
 export function useProjectTaskTabs({
   basePath,
   projectPathSegment,
+  selected,
   sandboxTab,
   view,
   onShowPanel,
 }: {
   basePath: string;
   projectPathSegment: string | null;
+  selected: number | null;
   sandboxTab: ProjectSandboxTab;
   view: ProjectView;
   onShowPanel: () => void;
 }): ProjectTaskTabs {
   const navigate = useNavigate();
-  const [params, setParams] = useQueryStates({
-    tasks: projectTaskTabsParser,
-    task: projectPanelTaskParser,
-  });
-  const selected = params.task;
+  const [params, setParams] = useQueryStates({ tasks: projectTaskTabsParser });
   const numIds = projectTaskTabList(params.tasks, selected);
   const [coordinatorTab, setCoordinatorTab] = useState<ProjectSandboxTab>(
     PROJECT_DEFAULT_SANDBOX_TAB,
@@ -127,15 +124,20 @@ export function useProjectTaskTabs({
   ) => {
     if (!projectPathSegment) return;
     keepCoordinatorTab();
-    const tab = next === null ? coordinatorTab : taskTab;
+    const path =
+      next === null
+        ? `${basePath}/projects/${projectPathSegment}/sandbox/${coordinatorTab}`
+        : projectTaskPath(
+            basePath,
+            projectPathSegment,
+            next,
+            projectTaskPanelPathTab(taskTab),
+          );
     await navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/${tab}`,
-      ),
+      to: toInternalRepoHref(path),
       search: (prev) => ({
         ...prev,
-        tasks: tasksSearchValue(list),
-        task: next ?? undefined,
+        tasks: projectTaskTabsSearchValue(list, next),
       }),
       replace,
     });
@@ -169,8 +171,7 @@ export function useProjectTaskTabs({
       ),
       search: (prev) => ({
         ...prev,
-        tasks: tasksSearchValue(numIds),
-        task: undefined,
+        tasks: projectTaskTabsSearchValue(numIds, null),
       }),
     });
   };
@@ -186,21 +187,41 @@ export function useProjectTaskTabs({
   const close = (numId: number) => {
     const rest = numIds.filter((id) => id !== numId);
     if (numId !== selected) {
-      void setParams({ tasks: rest }, { history: "replace" });
+      void setParams(
+        { tasks: projectTaskTabsInUrl(rest, selected) },
+        { history: "replace" },
+      );
       return;
     }
     const index = numIds.indexOf(numId);
     void go(rest, index > 0 ? numIds[index - 1] : null, true);
   };
 
-  const showTab = (tab: ProjectTaskTab) => {
+  const showPanelTab = (tab: ProjectSandboxTab) => {
     if (!projectPathSegment) return;
+    const projectPath = `${basePath}/projects/${projectPathSegment}`;
+    const taskPath =
+      selected !== null && (tab === "tasks" || isProjectTaskTab(tab))
+        ? projectTaskPath(
+            basePath,
+            projectPathSegment,
+            selected,
+            projectTaskPanelPathTab(tab),
+          )
+        : null;
     void navigate({
       to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/${tab}`,
+        taskPath ??
+          (tab === "review"
+            ? `${projectPath}/sandbox/review/diffs/unified`
+            : `${projectPath}/sandbox/${tab}`),
       ),
       search: true,
     });
+  };
+
+  const showTab = (tab: ProjectTaskTab) => {
+    showPanelTab(tab);
     onShowPanel();
   };
 
@@ -213,6 +234,7 @@ export function useProjectTaskTabs({
     selectOverview,
     close,
     showTab,
+    showPanelTab,
     askEva,
   };
 }
@@ -273,10 +295,12 @@ export type ProjectTaskTabRows = ReturnType<typeof useProjectTaskTabRows>;
 
 /**
  * The coordinator chat's task links: a link to one of the project's tasks
- * (archived ones too) opens it as a chat tab, as a Tasks panel row does.
+ * (archived ones too; a quick task link or this project's task URL) opens it
+ * as a chat tab, as a Tasks panel row does.
  */
 export function useProjectChatTaskLinks(
   projectId: Id<"projects">,
+  projectPath: string | null,
   repoId: Id<"githubRepos">,
   taskTabs: Pick<ProjectTaskTabs, "openKeepingPanelTab">,
 ): ChatTaskLinks {
@@ -288,6 +312,14 @@ export function useProjectChatTaskLinks(
   const rows = [...(tasks ?? []), ...(archivedTasks ?? [])];
   return {
     taskNumId: (taskId) => projectLinkedTaskNumId(rows, taskId),
+    projectTaskNumId: (href) => {
+      const origin = window.location.origin;
+      if (projectPath === null || !URL.canParse(href, origin)) return undefined;
+      const url = new URL(href, origin);
+      if (url.origin !== origin) return undefined;
+      if (!url.pathname.startsWith(`${projectPath}/`)) return undefined;
+      return parseProjectTaskHref(`${url.pathname}${url.search}`)?.taskNumId;
+    },
     openTask: taskTabs.openKeepingPanelTab,
   };
 }
