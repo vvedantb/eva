@@ -28,7 +28,7 @@ After committing, output 3–5 short bullet lines (plain text, each starting wit
 ## Rules:
 - Create no .md plan files. Run no lint, test or dev servers other than the typecheck, because they slow the run.
 - Do not use agent-browser, screenshots or recordings.
-- Run no git push or gh pr commands: Eva publishes the branch.
+- Run no git push, and do not create, merge or close pull requests: Eva publishes the branch.
 - Install with the package manager that matches the lockfile.
 - Prefix shell commands with timeouts: \`timeout 120 npm install\`, \`timeout 30 gh ...\`
 - For gh: \`GH_PROMPT_DISABLED=1 timeout 30 gh ...\`
