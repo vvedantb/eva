@@ -3,7 +3,6 @@ import { api, findUsageLimitHold, getAIModelProvider, isHeldByUsageLimit, normal
 import { groupChatFeedback } from "@eva/shared/chatFeedback";
 import { findNewMessageIds, useChatReadState, useChatRecap } from "@eva/shared/chatReadState";
 import { findDayBoundaryIds } from "@eva/shared/dayLabel";
-import { findSystemLineGroups, type SystemLineGroup } from "@eva/shared/coordinatorExchange";
 import { sendsInstantly } from "@eva/shared/instantSend";
 import {
   buildPrecedingUserTurns,
@@ -28,6 +27,8 @@ import {
   turnErrorTitle,
   visibleChatMessages,
   findBubbleGroups,
+  findUpdateFolds,
+  foldDividerRow,
   isSystemSentMessage,
   BUBBLE_CHAT_NAME,
   EVA_MENTION_ITEM,
@@ -79,7 +80,7 @@ import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
-import { ForwardedTaskMedia, SystemLineGroupLine, SystemSentLine } from "@/chat/SystemLineGroupLine";
+import { ForwardedTaskMedia, SystemSentLine, UpdateFoldLine } from "@/chat/UpdateFold";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { EvaReply, EvaSenderRow, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
@@ -250,9 +251,9 @@ export default function ChatScreen() {
     assistantBubbles: chat.project !== undefined,
     breaksBefore: dividerIds,
   });
-  const systemLines = findSystemLineGroups(visible, { breaksBefore: dividerIds });
+  const updateFolds = findUpdateFolds(visible);
   const newestFirst = [...visible].reverse();
-  const listRows = newestFirst.filter((message) => !systemLines.hidden.has(message._id));
+  const listRows = newestFirst.filter((message) => !updateFolds.hidden.has(message._id));
   const precedingUserTurns = buildPrecedingUserTurns(messages ?? []);
   const questions = pending ? parsePendingQuestion(pending.payload) : null;
   const savedRaw = visible[visible.length - 1]?.pendingQuestion;
@@ -516,14 +517,14 @@ export default function ChatScreen() {
           }
           renderItem={({ item: message }) => {
             const fromTeammate = isOtherUserChatMessage(message, me ?? undefined);
-            const systemLineGroup = systemLines.byLastId.get(message._id);
-            const dividerId = systemLineGroup?.messages[0]?._id ?? message._id;
+            const updateFold = updateFolds.byLastId.get(message._id);
+            const foldRows = updateFold ?? [message];
             return (
               <ChatMessageRow
                 message={message}
-                systemLines={systemLineGroup}
-                dayStart={dayStarts.has(dividerId)}
-                newStart={dividerId === newBoundaryId}
+                updateFold={updateFold}
+                dayRow={foldDividerRow(foldRows, dayStarts)}
+                newStart={foldRows.some((row) => row._id === newBoundaryId)}
                 findActive={message._id === findActiveId}
                 fromTeammate={fromTeammate}
                 evaBubble={chat.project !== undefined}
@@ -882,8 +883,8 @@ type ChatMessage = FunctionReturnType<typeof api.messages.listByParent>[number] 
 
 function ChatMessageRow({
   message,
-  systemLines,
-  dayStart,
+  updateFold,
+  dayRow,
   newStart,
   findActive,
   fromTeammate,
@@ -904,8 +905,8 @@ function ChatMessageRow({
   changes,
 }: {
   message: ChatMessage;
-  systemLines: SystemLineGroup<ChatMessage> | undefined;
-  dayStart: boolean;
+  updateFold: ChatMessage[] | undefined;
+  dayRow: ChatMessage | undefined;
   newStart: boolean;
   findActive: boolean;
   fromTeammate: boolean;
@@ -930,20 +931,19 @@ function ChatMessageRow({
   if (message.isSystemAlert === true) {
     return (
       <SwipeDetailsRow className={`gap-3 ${THREAD_INSET}`}>
-        {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
+        {dayRow ? <DayDivider timestamp={dayRow.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
         <SystemAlertRow content={message.content} errorDetail={message.errorDetail} alertTone={message.alertTone} timestamp={message.timestamp} />
       </SwipeDetailsRow>
     );
   }
   if (isSystemSentMessage(message)) {
-    const firstRow = systemLines?.messages[0] ?? message;
     return (
       <SwipeDetailsRow className={`gap-3 ${THREAD_INSET}`} style={findBand}>
-        {dayStart ? <DayDivider timestamp={firstRow.timestamp} /> : null}
+        {dayRow ? <DayDivider timestamp={dayRow.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
-        {systemLines ? <SystemLineGroupLine group={systemLines} /> : <SystemSentLine message={message} />}
-        <ForwardedTaskMedia messages={systemLines?.messages ?? [message]} />
+        {updateFold ? <UpdateFoldLine messages={updateFold} /> : <SystemSentLine message={message} />}
+        <ForwardedTaskMedia messages={updateFold ?? [message]} />
       </SwipeDetailsRow>
     );
   }
@@ -996,7 +996,7 @@ function ChatMessageRow({
         ) : null
       }
     >
-      {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
+      {dayRow ? <DayDivider timestamp={dayRow.timestamp} /> : null}
       {newStart ? <NewDivider /> : null}
       <Message
         from={message.role}

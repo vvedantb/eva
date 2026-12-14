@@ -73,10 +73,9 @@ import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import {
   ForwardedTaskMedia,
-  SystemLineGroupLine,
   SystemSentLine,
-} from "@/lib/components/chat/SystemLineGroupLine";
-import type { SystemLineGroup } from "@eva/shared/coordinatorExchange";
+  UpdateFoldLine,
+} from "@/lib/components/chat/UpdateFold";
 
 const EVA_ICON = <IconEva title="Eva" size={20} />;
 
@@ -120,7 +119,7 @@ function MessageMetaLine({
 
 interface ChatMessageProps {
   message: ChatBodyMessage;
-  systemLines?: SystemLineGroup<ChatBodyMessage>;
+  updateFold?: ChatBodyMessage[];
   animateIn?: boolean;
   repo?: ChatRepo;
   showScopeCheck?: boolean;
@@ -162,7 +161,7 @@ interface ChatMessageProps {
 
 export function ChatMessage({
   message,
-  systemLines,
+  updateFold,
   animateIn = true,
   repo,
   showScopeCheck = false,
@@ -278,7 +277,7 @@ export function ChatMessage({
           {systemSent ? (
             <SystemSentTurn
               message={message}
-              systemLines={systemLines}
+              updateFold={updateFold}
               belowContent={belowContent}
               artifacts={artifacts}
             />
@@ -393,23 +392,23 @@ function buildLinkAction(
 
 function SystemSentTurn({
   message,
-  systemLines,
+  updateFold,
   belowContent,
   artifacts,
 }: {
   message: ChatBodyMessage;
-  systemLines?: SystemLineGroup<ChatBodyMessage>;
+  updateFold?: ChatBodyMessage[];
   belowContent?: ReactNode;
   artifacts?: ReactNode;
 }) {
   return (
     <div className="flex w-full flex-col gap-2">
-      {systemLines ? (
-        <SystemLineGroupLine group={systemLines} />
+      {updateFold ? (
+        <UpdateFoldLine messages={updateFold} />
       ) : (
         <SystemSentLine message={message} />
       )}
-      <ForwardedTaskMedia messages={systemLines?.messages ?? [message]} />
+      <ForwardedTaskMedia messages={updateFold ?? [message]} />
       {belowContent}
       {artifacts}
     </div>
