@@ -21,6 +21,8 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - No `unknown` parameters or `isRecord(object: unknown)`: parse external data at the boundary with Zod; when types get hard, rethink the design.
 - Prefer simplicity, co-location, explicit behavior, long-term maintainability. No premature abstractions. No new deps unless necessary.
 - Free to refactor nearby code to leave it better, even if the diff grows; "minimal changes" means no unrelated work.
+- Model stateful logic as a state machine (a discriminated union of states with explicit transitions), so invalid states cannot exist.
+- Before you change existing stateful code, refactor it into a state machine first, then make the change.
 - Do not default to `useState`/`useRef` — pick the right state ownership first.
 - Never call a component as a function in render; name hook-calling helpers `use*` (the compiler memoises capitalised calls and skips them).
 - Do not run dev / lint / build unless the user asks.
