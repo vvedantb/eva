@@ -224,6 +224,17 @@ export function projectStatus(
 }
 
 /**
+ * Handed to the coordinator and not placed yet: the scheduler leaves it to
+ * the coordinator. Leaving To Do ends the hand-off (`transitionTaskStatus`).
+ */
+export function taskWithCoordinator(task: {
+  status: TaskStatus;
+  handedToCoordinatorAt?: number;
+}): boolean {
+  return task.status === "todo" && task.handedToCoordinatorAt !== undefined;
+}
+
+/**
  * The tasks the scheduler starts now, in `taskNumber` order: every approved
  * `todo` task with no run pending or schedule and not halted, except the ones handed to
  * the coordinator (it starts those itself). No cap on how many run at

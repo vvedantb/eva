@@ -8,13 +8,11 @@ import {
 import { nextTaskBranchName, taskBranchName } from "../_git/branchNames";
 import { isEntityArchived } from "../numId";
 import { onProjectTasksChanged } from "../functions";
-import { logTaskActivity } from "../taskActivity";
 import { findOwnedSession, sessionOwnerTaskId } from "../_sessions/owner";
-import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
 import { requestSessionSandboxStop } from "../_sessions/sandbox";
 import { getSessionChatOrThrow } from "../_sessionChats/helpers";
 import type { CoordinatorLink } from "../_projects/exchange";
-import { reconcileTaskCloseTimes } from "./closeTimes";
+import { transitionTaskStatus } from "./status";
 import { branchMerged, taskRunPending } from "./settle";
 import { startTaskRunTurn } from "./taskRunTurn";
 
@@ -32,19 +30,13 @@ async function moveToFreshBranch(
   userId: Id<"users"> | undefined,
 ): Promise<{ branchName: string; session: Doc<"sessions"> | null }> {
   const branchName = nextTaskBranchName(task);
-  await ctx.db.patch(task._id, {
-    status: "in_progress",
-    branchName,
-    updatedAt: Date.now(),
-  });
-  await logTaskActivity(ctx, task._id, userId, "status", task.status, "in_progress");
-  await syncOwnedSessionWithTaskStatus(ctx, task, task.status, "in_progress");
+  await ctx.db.patch(task._id, { branchName, updatedAt: Date.now() });
+  await transitionTaskStatus(ctx, task._id, { type: "runStart" }, userId);
   const session = await findOwnedSession(ctx.db, {
     kind: "task",
     taskId: task._id,
   });
   if (session) await ctx.db.patch(session._id, { branchName });
-  await reconcileTaskCloseTimes(ctx, task._id);
   if (task.projectId !== undefined) {
     await onProjectTasksChanged(ctx, task.projectId);
   }

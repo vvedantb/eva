@@ -27,6 +27,7 @@ import { createTaskRunSummary } from "./runSummary";
 import { seedNewTaskChat } from "./taskChatSeed";
 import { startTaskExecution } from "./execution";
 import { handTasksToCoordinator } from "../_projects/scheduler";
+import { transitionTaskStatus } from "./status";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { titleFromPrompt } from "@eva/shared";
 
@@ -175,13 +176,13 @@ export const activateDraft = authMutation({
       title,
       description: args.description,
       baseBranch: resolveNewTaskBaseBranch(args.baseBranch, repo),
-      status: "todo",
       approvedAt: approved ? Date.now() : undefined,
       updatedAt: Date.now(),
       tags: normalizeTaskTags(args.tags),
       assignedTo: args.assignedTo,
       attachmentStorageIds: args.attachmentStorageIds,
     });
+    await transitionTaskStatus(ctx, args.id, { type: "activate" }, ctx.userId);
     if (repo) {
       await seedNewTaskChat(ctx, args.id, repo, {
         projectId: task.projectId,

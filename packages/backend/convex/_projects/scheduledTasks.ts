@@ -15,9 +15,7 @@ import {
   type TaskRunTransition,
 } from "../_agentTasks/runState";
 import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
-import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
-import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
-import { closeTaskReports } from "./reports";
+import { transitionTaskStatus } from "../_agentTasks/status";
 import { requestCoordinatorWake } from "./coordinatorWake";
 import { listProjectTasks, startProjectTask, taskLabel } from "./scheduler";
 
@@ -32,10 +30,7 @@ export async function cancelScheduledProjectTask(
 ): Promise<TaskRunTransition> {
   const result = await cancelTaskRunSchedule(ctx, task._id);
   if (!result.ok || task.status !== "todo") return result;
-  await ctx.db.patch(task._id, { status: "cancelled", updatedAt: Date.now() });
-  await syncOwnedSessionWithTaskStatus(ctx, task, task.status, "cancelled");
-  await reconcileTaskCloseTimes(ctx, task._id);
-  await closeTaskReports(ctx, task._id);
+  await transitionTaskStatus(ctx, task._id, { type: "withdraw" }, undefined);
   return result;
 }
 

@@ -1,7 +1,7 @@
 import {
   onTaskRunTurnClosed,
   onTaskRunTurnOpened,
-} from "../_agentTasks/taskRunStatus";
+} from "../_agentTasks/taskRunHooks";
 import { settleTaskOnTurnClose } from "../_agentTasks/settle";
 import { TURN_BACKSTOP_ERROR } from "@eva/shared/agentTurnLimits";
 import { internal } from "../_generated/api";
