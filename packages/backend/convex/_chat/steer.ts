@@ -7,6 +7,7 @@ import { loadSessionChat } from "../_sessionChats/helpers";
 import { cancelChatExecution } from "../_sessions/execution";
 import type { ChatEntityId } from "./surfaceAdapters";
 import { openTurnWorkflowId } from "./turnProjection";
+import { applySteerEvent, nextSteerState } from "./steerState";
 
 /**
  * Steering: the user presses Steer on a queued message to send it now and
@@ -15,9 +16,8 @@ import { openTurnWorkflowId } from "./turnProjection";
  * - `native`: the warm Claude/Codex daemon injects the message into its live
  *   turn. The row waits as `steer: "requested"` and the entity carries
  *   `steerRequestedAt`; the daemon's next claim takes it ("delivering") and
- *   acks it on the claim after (`./steerClaim.ts`). A delivered row is
- *   deleted. A rejected row, or one the turn ended before, stays at the
- *   front and runs as the next queued turn.
+ *   acks it on the claim after (`./steerClaim.ts`). States and transitions:
+ *   `./steerState.ts`.
  * - `interrupt`: every other provider (Cursor, OpenCode), a model switch or
  *   an attachment. The row moves to the front and the turn is cancelled; the
  *   cancel drains the queue, so the steer starts the next turn.
@@ -94,7 +94,7 @@ export async function steerQueuedMessage(
   ctx: MutationCtx,
   message: Doc<"queuedMessages">,
 ): Promise<SteerDelivery | null> {
-  if (message.steer !== undefined) return null;
+  if (nextSteerState(message.steer, "request").kind === "ignore") return null;
   const target = await loadSteerTarget(ctx, message.parentId);
   if (!target) return null;
   await ctx.db.patch(target.entityId, { queueHeldAt: undefined });
@@ -108,7 +108,7 @@ export async function steerQueuedMessage(
   });
   if (delivery === "native") {
     const now = Date.now();
-    await ctx.db.patch(message._id, { steer: "requested" });
+    await applySteerEvent(ctx, message, "request");
     await ctx.db.patch(target.entityId, {
       steerRequestedAt: now,
       updatedAt: now,

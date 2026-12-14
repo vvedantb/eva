@@ -3,6 +3,7 @@ import type { GenericDatabaseReader } from "convex/server";
 import { internal } from "../_generated/api";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type MutationCtx } from "../_generated/server";
+import { clearedRunNext, readRunNext, runNextAfterRequest } from "./runState";
 
 /** A run that neither finished nor crashed cleanly is reclaimed after this. */
 export const AVE_RUN_WATCHDOG_MS = 11 * 60_000;
@@ -46,7 +47,11 @@ export async function requestRun(
 ): Promise<void> {
   const now = Date.now();
   if (thread.status === "running") {
-    await ctx.db.patch(thread._id, { rerunRequested: true, updatedAt: now });
+    await ctx.db.patch(thread._id, {
+      ...clearedRunNext,
+      runNext: runNextAfterRequest(readRunNext(thread)),
+      updatedAt: now,
+    });
     return;
   }
   await startRun(ctx, thread._id, now);
@@ -62,8 +67,7 @@ export async function startRun(
     status: "running",
     runId,
     runStartedAt: now,
-    cancelRequested: undefined,
-    rerunRequested: undefined,
+    ...clearedRunNext,
     updatedAt: now,
   });
   await ctx.scheduler.runAfter(0, internal.mcp.aveRun.run, { threadId, runId });

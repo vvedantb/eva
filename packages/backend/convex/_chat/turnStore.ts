@@ -22,6 +22,7 @@ import {
   touchAgentFinished,
 } from "../_sandbox/activity";
 import { chatParentIdOf } from "./chatParent";
+import { settleSteersOnTurnClose } from "./steerState";
 import { requestTurnEndWake } from "../_projects/turnEndWake";
 import {
   holdFinishedTaskSession,
@@ -442,6 +443,8 @@ export async function closeTurn(
       lastTurnFinishedAt: finishedAt,
     });
   }
+  const chatId = ctx.db.normalizeId("sessionChats", turn.entityId);
+  if (chatId) await settleSteersOnTurnClose(ctx, chatId);
   const activityRef = activityRefForParentId(
     ctx.db,
     turn.sessionId ?? turn.entityId,
