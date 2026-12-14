@@ -3,6 +3,7 @@
 import type { GenericActionCtx } from "convex/server";
 import type { DataModel, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
+import { prepareGateway, withoutGatewaySecrets } from "./_sandbox/credentialGateway";
 import { decryptCredentialMap } from "./_envVars/encryptedEntries";
 import { getAIModelProvider } from "./validators";
 import type { SandboxCredentials } from "./_sandbox/provider";
@@ -41,6 +42,13 @@ export async function resolveEnvVars(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<Record<string, string>> {
+  return withoutGatewaySecrets(await readSandboxEnv(ctx, repoId));
+}
+
+async function readSandboxEnv(
+  ctx: GenericActionCtx<DataModel>,
+  repoId: Id<"githubRepos">,
+): Promise<Record<string, string>> {
   const [teamVars, repoVars] = await Promise.all([
     ctx
       .runQuery(internal.githubRepos.getTeamIdForRepo, { repoId })
@@ -74,7 +82,7 @@ export async function resolveSeedOnlyEnvVars(
   const repoVars = decryptCredentialMap(
     await ctx.runQuery(internal.repoEnvVars.getForSeed, { repoId }),
   );
-  return { ...teamVars, ...repoVars };
+  return withoutGatewaySecrets({ ...teamVars, ...repoVars });
 }
 
 async function listMonorepoRepoIds(
@@ -157,26 +165,6 @@ async function resolveSandboxVcpus(
   return sandboxVcpus(repo?.sandboxSize);
 }
 
-async function resolveVercelCredentialsForRepo(
-  ctx: GenericActionCtx<DataModel>,
-  repoId: Id<"githubRepos">,
-): Promise<Extract<SandboxCredentials, { kind: "vercel" }>> {
-  const [{ selected }, vcpus] = await Promise.all([
-    selectVercelCredentialsForRepo(ctx, repoId),
-    resolveSandboxVcpus(ctx, repoId),
-  ]);
-  if (!selected.ok) {
-    throw new Error(selected.message);
-  }
-  return {
-    kind: "vercel",
-    token: selected.token,
-    teamId: selected.teamId,
-    projectId: selected.projectId,
-    vcpus,
-  };
-}
-
 /**
  * Same as resolveSandboxCredentials, but missing Vercel env is a returned
  * error instead of a throw (so snapshot create does not log Uncaught Error).
@@ -192,18 +180,24 @@ export async function tryResolveSandboxCredentials(
     }
   | { ok: false; error: string }
 > {
-  const [{ credentialRepoId, selected }, vcpus] = await Promise.all([
+  const [{ credentialRepoId, selected }, vcpus, env] = await Promise.all([
     selectVercelCredentialsForRepo(ctx, repoId),
     resolveSandboxVcpus(ctx, repoId),
+    readSandboxEnv(ctx, repoId),
   ]);
   if (!selected.ok) {
     return { ok: false, error: selected.message };
   }
-  const sandboxEnvVars = await resolveEnvVars(ctx, credentialRepoId);
+  const defaults =
+    credentialRepoId === repoId
+      ? env
+      : await resolveEnvVars(ctx, credentialRepoId);
+  const { sandboxEnvVars, gateway } = prepareGateway(repoId, env, defaults);
   return {
     ok: true,
     credentials: {
       kind: "vercel",
+      gateway,
       token: selected.token,
       teamId: selected.teamId,
       projectId: selected.projectId,
@@ -214,7 +208,7 @@ export async function tryResolveSandboxCredentials(
 }
 
 /**
- * Resolves the sandbox provider credentials (no full sandbox env map). Used
+ * Returns only the provider credentials and outbound rules to the caller. Used
  * by kickoff/thaw paths that only need to call the provider SDK. Vercel is
  * the only provider, so this always resolves Vercel credentials.
  */
@@ -222,7 +216,8 @@ export async function resolveSandboxCredentialsOnly(
   ctx: GenericActionCtx<DataModel>,
   repoId: Id<"githubRepos">,
 ): Promise<SandboxCredentials> {
-  return resolveVercelCredentialsForRepo(ctx, repoId);
+  const { credentials } = await resolveSandboxCredentials(ctx, repoId);
+  return credentials;
 }
 
 /**
@@ -285,7 +280,7 @@ export async function resolveProviderAccountCredentials(
       error,
     );
   }
-  return decryptCredentialMap(account.credentials);
+  return withoutGatewaySecrets(decryptCredentialMap(account.credentials));
 }
 
 /**

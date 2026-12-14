@@ -31,7 +31,7 @@ import type { DesktopStreamer } from "./desktopStreamer";
 import { VOXL_INSTALL_SCRIPT } from "./voxlInstall";
 import { VERCEL_DESKTOP_INTERNAL_PORT } from "../_sandbox_runtime/previewProxy";
 import { snapshotPruneScript } from "./snapshotPrune";
-import { sandboxNetworkPolicy } from "./networkPolicy";
+import { gatewayPolicy, type CredentialGateway } from "./credentialGateway";
 import { foreignSandboxDeployment } from "./tags";
 import { EVA_ENV_SOURCE_CMD } from "./vercelEnvFile";
 import { SANDBOX_REGION, sandboxPlacement } from "./vercelRegion";
@@ -429,6 +429,7 @@ class VercelSandboxHandle implements SandboxHandle {
   constructor(
     sandbox: Sandbox,
     private readonly creds: VercelCredentials,
+    private readonly gateway?: CredentialGateway,
   ) {
     this.sandbox = withoutLazyResume(sandbox);
     this.desktop = new VercelDesktop(this);
@@ -741,8 +742,18 @@ class VercelSandboxHandle implements SandboxHandle {
         await this.refresh();
         continue;
       }
-      const networkPolicy = sandboxNetworkPolicy(this.sandbox.tags);
-      if (networkPolicy) await this.sandbox.update({ networkPolicy });
+      const networkPolicy = gatewayPolicy(
+        this.sandbox.tags,
+        this.gateway,
+        this.sandbox.networkPolicy,
+      );
+      if (networkPolicy) {
+        try {
+          await this.sandbox.update({ networkPolicy });
+        } catch {
+          throw new Error("Failed to apply sandbox network policy before resume");
+        }
+      }
       const resumeCallStartedAt = Date.now();
       try {
         this.sandbox = withoutLazyResume(
@@ -994,6 +1005,7 @@ class VercelSandboxClient implements SandboxClient {
   constructor(
     private readonly creds: VercelCredentials,
     private readonly vcpus: number,
+    private readonly gateway?: CredentialGateway,
   ) {}
 
   private async resolveMounts(
@@ -1058,7 +1070,7 @@ class VercelSandboxClient implements SandboxClient {
     const base = {
       ...this.creds,
       onResume: rewireDriveCacheOnResume,
-      networkPolicy: sandboxNetworkPolicy(params.lifecycle.labels),
+      networkPolicy: gatewayPolicy(params.lifecycle.labels, this.gateway),
       region,
       failoverRegions,
       timeout: Math.max(params.lifecycle.autoStopMinutes, 24 * 60) * 60 * 1000,
@@ -1079,6 +1091,10 @@ class VercelSandboxClient implements SandboxClient {
             })
           : Sandbox.create({ ...opts, image });
     };
+    const failureDetail: typeof extractApiErrorDetail = (error) =>
+      this.gateway && Object.keys(this.gateway.rules).length
+        ? "provider request failed with credential gateway enabled"
+        : extractApiErrorDetail(error);
     const ladder = mountFallbackLadder(mounts);
     try {
       let used = ladder[0];
@@ -1086,7 +1102,7 @@ class VercelSandboxClient implements SandboxClient {
         let lastError = e;
         for (const next of ladder.slice(1)) {
           console.warn(
-            `[vercel] create failed with mounts=${describeMounts(used)}; retrying with mounts=${describeMounts(next)}: ${extractApiErrorDetail(lastError)}`,
+            `[vercel] create failed with mounts=${describeMounts(used)}; retrying with mounts=${describeMounts(next)}: ${failureDetail(lastError)}`,
           );
           used = next;
           try {
@@ -1103,9 +1119,9 @@ class VercelSandboxClient implements SandboxClient {
       if (!params.snapshot && !params.forkFrom) {
         await sandbox.mkDir("/tmp/repo");
       }
-      return new VercelSandboxHandle(sandbox, this.creds);
+      return new VercelSandboxHandle(sandbox, this.creds, this.gateway);
     } catch (e) {
-      const detail = extractApiErrorDetail(e);
+      const detail = failureDetail(e);
       throw new Error(
         `vercel create failed (region=${region}, forkFrom=${params.forkFrom ?? "none"}, snapshot=${params.snapshot ?? "none"}, image=${image}, timeout=${base.timeout}, persistent=${base.persistent}, vcpus=${vcpus}, envKeys=[${Object.keys(params.envVars ?? {}).join(",")}], hasTags=${Boolean(params.lifecycle.labels)}, requestedMounts=${describeMounts(mounts)}): ${detail}`,
       );
@@ -1124,7 +1140,7 @@ class VercelSandboxClient implements SandboxClient {
       const detail = `sandbox ${sandboxId} belongs to Convex deployment ${owner}`;
       throw new SandboxProviderError(detail, { httpStatus: 404, detail });
     }
-    return new VercelSandboxHandle(sandbox, this.creds);
+    return new VercelSandboxHandle(sandbox, this.creds, this.gateway);
   }
 
   async getSnapshot(ref: string): Promise<SandboxSnapshotInfo | null> {
@@ -1166,6 +1182,7 @@ export function unwrapVercelSandbox(handle: SandboxHandle): Sandbox {
 export function createVercelClient(
   creds: VercelCredentials,
   vcpus: number,
+  gateway?: CredentialGateway,
 ): SandboxClient {
-  return new VercelSandboxClient(creds, vcpus);
+  return new VercelSandboxClient(creds, vcpus, gateway);
 }

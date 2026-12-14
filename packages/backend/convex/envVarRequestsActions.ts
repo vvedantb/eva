@@ -10,6 +10,7 @@ import { assertActionTeamAccess, getActionRepoWithAccess } from "./functions";
 import { getSandboxHandle } from "./_sandbox_runtime/helpers";
 import { writeSandboxFile } from "./_sandbox_runtime/sandboxFiles";
 import { RUNTIME_DIR, RUNTIME_ENV, renderEvaEnvFile } from "./_sandbox/vercelEnvFile";
+import { gatewayManaged } from "./_sandbox/credentialGateway";
 import { savedReply } from "./_envVarRequests/replies";
 
 async function writeLive(
@@ -17,7 +18,7 @@ async function writeLive(
   request: Doc<"envVarRequests">,
   value: string,
 ): Promise<boolean> {
-  if (request.sandboxId === undefined) return false;
+  if (request.sandboxId === undefined || gatewayManaged(request.key)) return false;
   const handle = await getSandboxHandle(ctx, request.repoId, request.sandboxId);
   if (handle.state !== "running") return false;
   const tmp = `${RUNTIME_DIR}/eva-env-${randomUUID()}.sh`;

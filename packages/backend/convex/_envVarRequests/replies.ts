@@ -1,3 +1,4 @@
+import { gatewayManaged } from "../_sandbox/credentialGateway";
 import { EVA_ENV_FILE } from "../_sandbox/vercelEnvFile";
 
 export function savedReply(
@@ -6,6 +7,10 @@ export function savedReply(
   live: boolean,
   otherRepo?: string,
 ): string {
+  if (gatewayManaged(key)) {
+    const target = otherRepo ?? "this repo";
+    return `I saved ${key} for ${target} at ${scope} scope. EVA keeps the value outside the sandbox. Start a fresh sandbox to use the updated configuration.`;
+  }
   if (otherRepo !== undefined) {
     return `I saved ${key} in ${otherRepo}'s ${scope} env vars. Its sandboxes load it on their next start; this one does not get it.`;
   }

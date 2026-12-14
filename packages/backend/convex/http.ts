@@ -10,6 +10,7 @@ import { z } from "zod";
 import { httpAction } from "./_generated/server";
 import { registerPreviewCommentRoutes } from "./previewCommentsHttp";
 import { internal } from "./_generated/api";
+import { gatewayManaged } from "./_sandbox/credentialGateway";
 import { SANDBOX_JWT_ISSUER } from "./sandboxAuthConfig";
 import { tryGetEvaBaseUrl } from "./_env/webAppUrl";
 import {
@@ -254,7 +255,7 @@ http.route({
       internal.mcp.routes.getDecryptedRepoEnvVars,
       { repoId: parsed.repoId },
     );
-    return Response.json(vars);
+    return Response.json(vars.filter(({ key }) => !gatewayManaged(key)));
   }),
 });
 

@@ -1,3 +1,4 @@
+import type { CredentialGateway } from "./credentialGateway";
 import type { DesktopStreamer } from "./desktopStreamer";
 
 /** Which backend fulfils sandbox operations. Vercel is the only implementation. */
@@ -177,6 +178,7 @@ export interface SandboxClient {
 
 /** Credentials for the active provider. */
 export type SandboxCredentials = {
+  gateway?: CredentialGateway;
   kind: "vercel";
   token: string;
   teamId: string;
