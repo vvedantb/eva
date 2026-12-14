@@ -34,10 +34,10 @@ export function withSessionChat<T>(
   return typeof chat === "string" ? run(chat) : chat().then(run);
 }
 
-/** `chats.send`, with the chat bound by the ports. */
+/** `chats.send`, with the chat and the sender's time zone bound by the ports. */
 export type SandboxTurnSendArgs = Omit<
   FunctionArgs<typeof api.chats.send>,
-  "target"
+  "target" | "timeZone"
 >;
 
 /**
@@ -69,7 +69,6 @@ export interface SandboxTurnInput {
   displayContent?: string;
   annotation?: PreviewAnnotation;
   attachmentStorageIds?: Id<"_storage">[];
-  sourceProposedPlanId?: Id<"proposedPlans">;
 }
 
 /**
@@ -91,7 +90,6 @@ export async function sendSandboxTurn(
       displayContent: input.displayContent,
       annotation: input.annotation,
       attachmentStorageIds: input.attachmentStorageIds,
-      sourceProposedPlanId: input.sourceProposedPlanId,
       settings: {
         model,
         ...executionTraits,

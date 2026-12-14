@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   cn,
   Button,
@@ -7,7 +8,6 @@ import {
 import { IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react";
 import { api } from "@eva/backend";
 import { useQuery } from "convex/react";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   SleepControlTooltip,
   SLEEP_EVA_LABEL,
@@ -40,13 +40,13 @@ export function SandboxStartStopButton({
   hasStartError?: boolean;
   size?: "sm" | "default";
 }) {
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const idlePause = useQuery(
     api.sandboxIdlePause.getSandboxIdlePauseSettings,
-    simpleView ? {} : "skip",
+    simpleSandboxControls ? {} : "skip",
   );
   const autoWakes = idlePause === undefined || idlePause.mode === "on";
-  if (simpleView && (isActive || (!hasStartError && autoWakes))) return null;
+  if (simpleSandboxControls && (isActive || (!hasStartError && autoWakes))) return null;
   const blockedMidTurn = isActive && isAssistantResponding;
   const label = isActive
     ? SLEEP_EVA_LABEL

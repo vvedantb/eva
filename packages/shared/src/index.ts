@@ -1,4 +1,4 @@
-export { getUserInitials } from "./components/getUserInitials";
+export { userInitials, type UserInitialsFields } from "./components/userInitials";
 export { FALLBACK_GIT_BASE_BRANCH } from "./gitDefaults";
 export {
   isThemeMode,
@@ -154,10 +154,23 @@ export {
 export {
   BUBBLE_CHAT_NAME,
   findBubbleGroups,
+  findUpdateFolds,
+  foldDividerRow,
+  foldsIntoUpdates,
+  updateFoldLabel,
+  UPDATE_FOLD_COLLAPSE_LABEL,
+  UPDATE_FOLD_EXPAND_LABEL,
+  type FoldableChatRow,
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
+  isQuietReply,
+  isSystemSentMessage,
+  hasMultiplePeople,
   otherUserIdsInChat,
+  PROJECT_UPDATE_LABEL,
+  systemMessageLabel,
+  VIEW_MESSAGE_LABEL,
   type BubbleChat,
   type ChatUserAttribution,
 } from "./teammateMessages";
@@ -177,25 +190,27 @@ export {
 } from "./prState";
 export {
   canSendSessionForReview,
-  sessionCountLabel,
   sessionForkBlockedReason,
   sessionMenuActions,
   type SessionMenuAction,
 } from "./sessionMenu";
+export { DONE_LABELS, sessionDoneCopy, settledPrLabel } from "./sessionDone";
+export {
+  PROJECT_MENU_LABELS,
+  projectCompletedCopy,
+  projectCopyActions,
+  projectMenuActions,
+  type ProjectCopyAction,
+  type ProjectMenuAction,
+} from "./projectMenu";
 export {
   draftCountAfterRemove,
   draftPrompt,
   draftsAfterRemove,
 } from "./draftVisibility";
 export {
-  ARCHIVE_LABEL,
-  ARCHIVE_LIST_MODES,
-  ARCHIVE_LIST_MODE_LABELS,
-  UNARCHIVE_LABEL,
   archiveCopy,
-  isArchiveListMode,
   type ArchivableKind,
-  type ArchiveListMode,
 } from "./archive";
 export {
   chatSourceKindLabel,
@@ -246,11 +261,20 @@ export {
 export {
   ENTITY_SECTION,
   entityHref,
+  parseEvaDocLink,
   parseEvaEntityLink,
+  parseEvaTaskLink,
+  parseProjectTaskHref,
+  projectDetailsPath,
+  projectEvaHref,
+  projectEvaPath,
+  projectTaskHref,
+  projectTaskPath,
   repoBasePath,
   REPO_SECTIONS,
   type EvaEntityLink,
   type EvaLinkSection,
+  type ProjectTaskLink,
 } from "./repoPath";
 export {
   PRIORITY_LABELS,
@@ -377,8 +401,10 @@ export {
   clearedProjectFilter,
   clearedProjectFilters,
   searchAndSortProjects,
+  searchProjects,
   newProjectSubmitBlocker,
   projectFilterChips,
+  sameHiddenPhases,
   projectProgressSegments,
   projectTaskSections,
   toggleHiddenProjectPhase,
@@ -402,16 +428,22 @@ export {
   MIN_SESSION_PREVIEW_COUNT,
   SESSION_SORT_LABELS,
   SESSION_SORT_ORDERS,
-  linkedSessionGroups,
   perRepoQueryCache,
   sessionActivityAt,
   sessionListEntries,
   sortAppsForSidebar,
   sortSessionsForSidebar,
   type AppSortOrder,
-  type LinkedSessionGroup,
   type SessionListEntry,
   type SessionSortOrder,
+  isSessionListGrouping,
+  SESSION_LIST_GROUPING_LABELS,
+  SESSION_LIST_GROUPINGS,
+  SESSION_LIST_STATUS_LABELS,
+  SESSION_LIST_STATUSES,
+  sessionListStatus,
+  type SessionListGrouping,
+  type SessionListStatus,
 } from "./sessionList";
 export {
   OLDER_TRANSCRIPT_FIRST_PAGE,
@@ -431,12 +463,12 @@ export {
   attachmentFileKind,
   chatAttachmentErrorMessage,
   contentTypeForUpload,
-  isAllowedAttachmentFile,
   MAX_CHAT_ATTACHMENT_BYTES,
   MAX_CHAT_ATTACHMENTS,
   type AttachmentFileMeta,
   filenameExtension,
   isImageContentType,
+  isTextAttachment,
   labelForAttachment,
   messageAttachments,
   normalizeContentType,
@@ -453,7 +485,9 @@ export {
 } from "./chatDraftPull";
 export {
   MID_TURN_SLEEP_HINT,
+  projectSandboxDisplayStatus,
   sandboxDisplayStatus,
+  showsSandboxStatusDot,
   SLEEP_EVA_LABEL,
   WAKE_EVA_LABEL,
   WAKE_EVA_RETRY_LABEL,
@@ -470,8 +504,9 @@ export {
   taskPrUrl,
 } from "./ownedSandboxRules";
 export {
+  agentTranscriptTail,
   collectQuestionSteps,
-  getSessionReadOnlyMessage,
+  isAgentTranscriptMessage,
   isSandboxLifecycleAlert,
   splitStepsAtQuestions,
   visibleChatMessages,

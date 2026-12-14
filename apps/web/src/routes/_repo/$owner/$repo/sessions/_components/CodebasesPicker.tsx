@@ -113,7 +113,7 @@ function LinkedRepoChip({
         fallback={
           <span
             className={cn(
-              "flex size-4 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold",
+              "flex size-4 shrink-0 items-center justify-center rounded-full text-[9px] font-medium",
               tile.bg,
               tile.text,
             )}

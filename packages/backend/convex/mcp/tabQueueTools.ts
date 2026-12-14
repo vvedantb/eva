@@ -157,13 +157,15 @@ export function tabQueueTools(
   } = entityAccess(ctx, credentials);
 
   async function listQueue(target: EntityTarget): Promise<QueuedMessageRow[]> {
+    const parentId = queueParentId(target, credentials);
+    if (parentId === undefined) return [];
     return mcpCallAsUser(
       ctx,
       clerkUserId,
       {
         type: "query",
         path: "queuedMessages:listByParent",
-        args: { parentId: queueParentId(target, credentials) },
+        args: { parentId },
       },
       z.array(queuedMessageRow),
     );
@@ -347,9 +349,10 @@ If a message starts running between your list and this call, the reorder fails; 
         if ("content" in resolved) return resolved;
         const { target } = resolved;
 
+        const parentId = queueParentId(target, credentials);
         const rows = await listQueue(target);
         const currentIds = rows.map((row) => row._id);
-        if (currentIds.length === 0) {
+        if (parentId === undefined || currentIds.length === 0) {
           return toolErrorResult("This chat has nothing queued.");
         }
 
@@ -395,7 +398,7 @@ If a message starts running between your list and this call, the reorder fails; 
               type: "mutation",
               path: "queuedMessages:reorder",
               args: {
-                parentId: queueParentId(target, credentials),
+                parentId,
                 orderedIds: nextIds,
               },
             },

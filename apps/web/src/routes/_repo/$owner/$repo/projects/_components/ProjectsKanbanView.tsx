@@ -135,6 +135,7 @@ function VirtualProjectColumn({
                   hasUnread={project.hasUnread}
                   isAwaitingAnswer={project.isAwaitingAnswer}
                   archived={project.archivedAt !== undefined}
+                  completed={project.completedAt !== undefined}
                   href={placement.hrefFor(project)}
                   app={placement.appFor?.(project)}
                   onArchive={() => onArchive(project._id, project.title)}

@@ -62,7 +62,7 @@
     "src/lib/components/chat/generativeUi/chatUiPanelPlacement.test.ts": 40,
     "src/lib/components/sandbox/previewMiniPlayerStore.test.ts": 38,
     "src/lib/components/sandbox/useCycleSandboxTabHotkey.test.ts": 37,
-    "src/routes/_repo/$owner/$repo/sessions/_components/proposedPlan.test.ts": 37,
+    "src/routes/_repo/$owner/$repo/sessions/_components/sessionPlan.test.ts": 37,
     "src/lib/components/chat/changedFilesPresentation.test.ts": 34,
     "src/lib/components/sidebar/_utils/automationsSidebarSettings.test.ts": 33,
     "src/lib/components/chat/BackgroundAgentsChip.test.ts": 32,

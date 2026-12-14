@@ -9,6 +9,7 @@ import { resolveAgentModel } from "../convex/mcp/orchestratorDelivery";
 import { normalizeAIModel } from "../convex/_validators/aiModels";
 import { z } from "zod";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 const PR_URL = "https://github.com/vvedantb/eva/pull/664";
@@ -33,8 +34,7 @@ async function fixture() {
       installationId: 2,
       connectedBy: strangerUserId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: ownerUserId,
       title: "Fix the login bug",
@@ -42,8 +42,7 @@ async function fixture() {
       numId: 42,
       branchName: "eva/session-login",
     });
-    const strangerSessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const strangerSessionId = await insertStandaloneSession(ctx.db, {
       repoId: otherRepoId,
       userId: strangerUserId,
       title: "Not yours",

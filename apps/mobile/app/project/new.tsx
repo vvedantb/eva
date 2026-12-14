@@ -1,6 +1,7 @@
 import { api, getAIModelProvider, normalizeAIModel, type Id } from "@eva/backend";
 import { FALLBACK_GIT_BASE_BRANCH, newProjectSubmitBlocker, type Priority } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { projectCompletionContext, useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
 import { Button, CenteredSpinner, EmptyState, KeyboardAvoidingView } from "@vvedantb/native-ui/primitives";
@@ -17,6 +18,8 @@ import { useMentionComposer } from "@/chat/useMentionComposer";
 import { OptionPillFrame, PriorityChip } from "@/quickTasks/OptionChips";
 import { rememberRepo, RepoPicker, useLastRepoId } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
+import { FieldCompletion } from "@/chat/ComposerSuggestions";
+import { useCompletionHint } from "@/chat/useCompletionHint";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
@@ -70,6 +73,7 @@ function NewProjectForm({ repos, initialRepo, onLeave: leave }: { repos: Repo[];
   const createProject = useMutation(api.projects.create);
   const composer = useMentionComposer(repo._id, getAIModelProvider(normalizeAIModel(repo.defaultModel)));
   const prompt = composer.text;
+  const completion = useInlineSuggestion(composer.text, useCompletionHint(projectCompletionContext(repo)));
   const [priority, setPriority] = useState<Priority | undefined>(undefined);
   const [pickedBranch, setPickedBranch] = useState<{ repoId: Id<"githubRepos">; branch: string } | null>(null);
   const [saving, setSaving] = useState<"save" | "run" | null>(null);
@@ -121,6 +125,7 @@ function NewProjectForm({ repos, initialRepo, onLeave: leave }: { repos: Repo[];
             className="font-instrument-sans min-h-40 py-2 text-base"
             style={{ color: theme.foreground }}
           />
+          <FieldCompletion completion={completion.suggestion} onUse={(rest) => composer.setText(`${composer.text}${rest}`)} />
           <View className="flex-row flex-wrap gap-1.5 pt-2">
             <OptionPillFrame>
               <BaseBranchChip repoId={repo._id} value={baseBranch} onChange={(branch) => setPickedBranch({ repoId: repo._id, branch })} />

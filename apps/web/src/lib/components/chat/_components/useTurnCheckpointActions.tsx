@@ -4,7 +4,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import { toast, ConfirmDialog } from "@vvedantb/ui";
 import { IconArrowBackUp, IconGitCompare } from "@tabler/icons-react";
-import type { ChatMessageActionItem } from "@/lib/components/chat/ChatMessageActions";
+import type { ChatMessageActionItem } from "@/lib/components/chat/ChatMessageContextMenu";
 import { mutationError, mutationSuccess } from "@/lib/utils/mutationToast";
 import { lazyWithPreload } from "@/lib/lazyWithPreload";
 import {

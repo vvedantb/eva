@@ -9,6 +9,7 @@ import {
   type SessionSortOrder,
   type SessionsSidebarSettings,
 } from "./_utils/sessionsSidebarSettings";
+import type { SessionListGrouping } from "@eva/shared";
 
 /** Persisted Sessions sidebar sort / preview prefs (t3code-style options). */
 export function useSessionsSidebarSettings() {
@@ -41,8 +42,11 @@ export function useSessionsSidebarSettings() {
     setLayout: (layout: SessionLayout) => {
       setRaw((prev) => ({ ...parseSessionsSidebarSettings(prev), layout }));
     },
-    setOnlyMine: (onlyMine: boolean) => {
-      setRaw((prev) => ({ ...parseSessionsSidebarSettings(prev), onlyMine }));
+    setShowAll: (showAll: boolean) => {
+      setRaw((prev) => ({ ...parseSessionsSidebarSettings(prev), showAll }));
+    },
+    setGrouping: (grouping: SessionListGrouping) => {
+      setRaw((prev) => ({ ...parseSessionsSidebarSettings(prev), grouping }));
     },
   };
 }

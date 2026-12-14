@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id } from "@eva/backend";
 import {
   MID_TURN_SLEEP_HINT,
@@ -21,7 +22,6 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { useSimpleView } from "@/chat/ComposerFooter";
 import { useSessionSandbox } from "@/chat/SandboxControl";
 import { useOwnerPrRow } from "@/reviews/PullRequestsSheet";
 
@@ -42,7 +42,7 @@ function useOwnedSandbox(owner: Owner | null) {
   const ensureOwned = useMutation(api.sessions.ensureOwned);
   const startSandbox = useMutation(api.sessions.startSandbox);
   const commitAndPush = useAction(api.sandbox.commitAndPushSandbox);
-  const simpleView = useSimpleView();
+  const hideGitDetails = useSimpleViewPart("gitDetails");
   const [waking, setWaking] = useState(false);
   const sync = session?.sandboxGitSync;
   return {
@@ -74,7 +74,7 @@ function useOwnedSandbox(owner: Owner | null) {
         target: { kind: "session", sessionId: owned.sessionId },
       }).then(
         () =>
-          toast.success(simpleView ? "Saved to GitHub" : "Pushed to GitHub"),
+          toast.success(hideGitDetails ? "Saved to GitHub" : "Pushed to GitHub"),
         () => toast.error("Couldn't push the branch"),
       );
     },
@@ -161,14 +161,14 @@ export function useTaskGitActions({
 }) {
   const prUrl = taskPrUrl(task, projectPrUrl);
   const sandbox = useOwnedSandbox({ kind: "task", taskId: task._id });
-  const simpleView = useSimpleView();
+  const hideGitDetails = useSimpleViewPart("gitDetails");
   const prRow = useOwnerPrRow({ kind: "task", taskId: task._id }, prUrl, task.repoId);
   const createTaskPr = useAction(api.taskWorkflowActions.createTaskPr);
   const startExecution = useMutation(api.agentTasks.startExecution);
   const [resolving, setResolving] = useState(false);
   const canCreatePr = taskCanCreatePr({ latestPrUrl: prUrl, hasRuns, hasActiveRun });
   const canResolve =
-    !simpleView &&
+    !hideGitDetails &&
     taskCanResolveConflicts(
       task.status === "draft" ? undefined : task.status,
       hasActiveRun,
@@ -184,7 +184,7 @@ export function useTaskGitActions({
       {sandbox.hasUnpushedWork ? (
         <SheetRow
           icon={IconCloudUpload}
-          title={simpleView ? "Save to GitHub" : "Commit & push"}
+          title={hideGitDetails ? "Save to GitHub" : "Commit & push"}
           onPress={() => {
             close();
             sandbox.commitPush();

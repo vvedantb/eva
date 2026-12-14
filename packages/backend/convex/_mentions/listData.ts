@@ -4,6 +4,10 @@ import type { Id } from "../_generated/dataModel";
 import { authQuery, hasRepoAccess, isTaskVisibleTo } from "../functions";
 import { archivedProjectIds, entityVisible, filterLiveTasks } from "../numId";
 import { listRepoSessionsByArchive } from "../_sessions/archive";
+import { findWorkSession } from "../_sessions/owner";
+import { isSessionRecord } from "../_sessions/sessionTask";
+import { takeMatching } from "../_shared/takeMatching";
+import { pagedReader } from "../_shared/readLimits";
 import { findRepoByPath } from "../_githubRepos/helpers";
 import { OPEN_TASK_STATUSES } from "../validators";
 import { getUserDisplayName } from "@eva/shared/taskDetail";
@@ -30,6 +34,9 @@ const dataMentionItemValidator = v.object({
   numId: v.optional(v.number()),
   updatedAt: v.optional(v.number()),
   authorName: v.optional(v.string()),
+  projectId: v.optional(v.id("projects")),
+  prUrl: v.optional(v.string()),
+  sessionNumId: v.optional(v.number()),
 });
 
 type DataMentionItem = {
@@ -42,6 +49,9 @@ type DataMentionItem = {
   numId?: number;
   updatedAt?: number;
   authorName?: string;
+  projectId?: Id<"projects">;
+  prUrl?: string;
+  sessionNumId?: number;
 };
 
 async function cardMeta(
@@ -148,15 +158,20 @@ export const listData = authQuery({
     const [archivedProjects, ...taskArrays] = await Promise.all([
       archivedProjectIds(ctx.db, args.repoId),
       ...OPEN_TASK_STATUSES.map((status) =>
-        ctx.db
-          .query("agentTasks")
-          .withIndex("by_repo_status_and_archived", (q) =>
-            q
-              .eq("repoId", args.repoId)
-              .eq("status", status)
-              .eq("archivedAt", undefined),
-          )
-          .take(MENTION_LIST_CAP),
+        takeMatching(
+          (cursor, numItems) =>
+            pagedReader(ctx.db)
+              .query("agentTasks")
+              .withIndex("by_repo_status_and_archived", (q) =>
+                q
+                  .eq("repoId", args.repoId)
+                  .eq("status", status)
+                  .eq("archivedAt", undefined),
+              )
+              .paginate({ cursor, numItems }),
+          (task) => !isSessionRecord(task),
+          MENTION_LIST_CAP,
+        ),
       ),
     ]);
     for (const task of filterLiveTasks(taskArrays.flat(), archivedProjects)) {
@@ -252,6 +267,10 @@ export const getEntity = authQuery({
         isTaskVisibleTo(visible, ctx.userId)
       ) {
         const description = visible.description?.trim();
+        const session =
+          visible.projectId === undefined
+            ? await findWorkSession(ctx.db, visible)
+            : null;
         const item: DataMentionItem = {
           kind: "quickTask",
           id: visible._id,
@@ -259,6 +278,9 @@ export const getEntity = authQuery({
           badge: DATA_MENTION_BADGE.quickTask,
           ...(description ? { description: previewOneLine(description) } : {}),
           ...(visible.numId !== undefined ? { numId: visible.numId } : {}),
+          ...(visible.projectId !== undefined ? { projectId: visible.projectId } : {}),
+          ...(visible.prUrl !== undefined ? { prUrl: visible.prUrl } : {}),
+          ...(session?.numId !== undefined ? { sessionNumId: session.numId } : {}),
           ...(await cardMeta(ctx.db, visible, visible.createdBy)),
         };
         return item;

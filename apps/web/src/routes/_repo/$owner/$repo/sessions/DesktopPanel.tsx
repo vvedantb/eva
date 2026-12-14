@@ -1,6 +1,6 @@
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
-import type { Id } from "@eva/backend";
+import type { DesktopStreamer, Id } from "@eva/backend";
 import { IconDeviceDesktop } from "@tabler/icons-react";
 import {
   cn,
@@ -63,6 +63,23 @@ function appendNoVncParams(baseUrl: string): string {
   return url.toString();
 }
 
+function voxlViewerUrl(baseUrl: string): string {
+  return baseUrl;
+}
+
+const VIEWER_URL: Record<DesktopStreamer, (url: string) => string> = {
+  novnc: appendNoVncParams,
+  voxl: voxlViewerUrl,
+};
+
+/**
+ * Remote-desktop panel. Thin wrapper around `SandboxIframeService` — port
+ * 6080, turns the preview URL into the viewer URL of whichever streamer the
+ * start reports (noVNC or voxl, picked by the `DESKTOP_STREAMER` Convex env
+ * var), and fires `launchChromeInDesktop` once the viewer is ready.
+ *
+ * Shared by Browser (first-class) and Computer (`+` menu) tabs — same Chrome.
+ */
 export function DesktopPanel({
   cacheKey,
   sandboxId,
@@ -80,8 +97,15 @@ export function DesktopPanel({
 
   const startAction = async (): Promise<StartResult> => {
     if (!sandboxId) return { success: false, message: "No sandbox" };
-    await toggleDesktopServer({ sandboxId, repoId, action: "start" });
-    return { success: true };
+    const streamer = await toggleDesktopServer({
+      sandboxId,
+      repoId,
+      action: "start",
+    });
+    if (streamer === null) {
+      return { success: false, message: copy.startFailedError };
+    }
+    return { success: true, transformUrl: VIEWER_URL[streamer] };
   };
 
   const stopAction = async () => {
@@ -116,7 +140,6 @@ export function DesktopPanel({
         port={DESKTOP_PORT}
         startAction={startAction}
         stopAction={stopAction}
-        transformUrl={appendNoVncParams}
         onReady={handleReady}
         ensureStartedBeforeReady
         maxAttempts={40}

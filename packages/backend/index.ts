@@ -4,6 +4,7 @@ export type {
   BackgroundAgentEntry,
 } from "./convex/_validators/tableFields";
 export type { SandboxOwner } from "./convex/_sandbox/owner";
+export type { DesktopStreamer } from "./convex/_sandbox/desktopStreamer";
 export type { PrOwnerRef } from "./convex/_pullRequests/store";
 export type { ChatEntityKind } from "./convex/_validators/enums";
 export { api } from "./convex/_generated/api";
@@ -36,7 +37,10 @@ export {
   recapRevisionCount,
 } from "./convex/_prRecapWorkflow/recapState";
 export { type RecapWalkthroughStep } from "./convex/_prRecapWorkflow/walkthrough";
-export { CONNECTOR_ENV_KEYS } from "./convex/_connectors/providers";
+export {
+  CONNECTOR_ENV_KEYS,
+  CONNECTOR_PROVIDERS,
+} from "./convex/_connectors/providers";
 export {
   CHAT_LOG_ENTRY_KINDS,
   DEFAULT_ACCENT_COLOR,

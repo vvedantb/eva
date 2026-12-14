@@ -1,13 +1,14 @@
 import type { Id, SandboxOwner } from "@eva/backend";
-import { IconChecklist, IconMessages } from "@tabler/icons-react";
+import { IconCalendarRepeat, IconChecklist, IconMessages } from "@tabler/icons-react";
 import { useQueryState } from "nuqs";
 import { ReplyThreadList } from "@/lib/components/chat/replies/ReplyThreadList";
 import { ReplyThreadView } from "@/lib/components/chat/replies/ReplyThreadView";
 import { MESSAGE_LINK_PARAM } from "@eva/shared/messageLink";
+import { projectEvaPath } from "@eva/shared";
 import { messageLinkParser, replyThreadParser } from "@/lib/search-params";
 import { KeepAlivePane } from "@/lib/components/sandbox/KeepAlivePane";
 import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { entityPathSegment } from "@/lib/numId";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { SandboxTabBar } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabBar";
@@ -20,7 +21,6 @@ import { useSandboxRail } from "@/lib/components/sandbox/useSandboxRail";
 import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
 import { SandboxRailPanes } from "@/lib/components/sandbox/SandboxRailPanes";
-import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandboxTabRedirect";
 import { sandboxChatKeys } from "@/lib/components/chat/sandboxChatTurn";
 import type { OwnedSession } from "@/lib/components/sandbox/useOwnedSession";
@@ -29,6 +29,11 @@ import { useSourceArtifacts } from "@/lib/components/artifacts/useSourceArtifact
 import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
 import { useProjectDocuments } from "./useProjectDocuments";
 import { ProjectTasksPanel } from "./ProjectTasksPanel";
+import { ProjectRoutinesPanel } from "./ProjectRoutinesPanel";
+import {
+  PROJECT_ROUTINES_TAB,
+  PROJECT_ROUTINES_TAB_LABEL,
+} from "@eva/shared/projectView";
 import {
   isProjectSandboxTab,
   defaultProjectTaskTab,
@@ -58,6 +63,12 @@ const REPLIES_TAB: SandboxTabDescriptor = {
   icon: { kind: "component", Icon: IconMessages },
 };
 
+const ROUTINES_TAB: SandboxTabDescriptor = {
+  value: PROJECT_ROUTINES_TAB,
+  label: PROJECT_ROUTINES_TAB_LABEL,
+  icon: { kind: "component", Icon: IconCalendarRepeat },
+};
+
 interface ProjectSandboxPanelProps {
   projectId: Id<"projects">;
   projectSession: OwnedSession;
@@ -84,7 +95,8 @@ interface ProjectSandboxPanelProps {
   selectedTaskLoading: boolean;
   openTaskIds: ReadonlySet<string>;
   onOpenTask: (taskNumId: number) => void;
-  onAskEva: () => void;
+  onSelectTab: (tab: ProjectSandboxTab) => void;
+  onOpenTaskFile: (path: string) => void;
 }
 
 export function ProjectSandboxPanel({
@@ -113,14 +125,14 @@ export function ProjectSandboxPanel({
   selectedTaskLoading,
   openTaskIds,
   onOpenTask,
-  onAskEva,
+  onSelectTab,
+  onOpenTaskFile,
 }: ProjectSandboxPanelProps) {
   const [threadId, setThreadId] = useQueryState("thread", replyThreadParser);
   const [, setLinkedMessage] = useQueryState(
     MESSAGE_LINK_PARAM,
     messageLinkParser,
   );
-  const navigate = useNavigate();
   const { basePath } = useRepo();
   const projectPathSegment = entityPathSegment({ numId: projectNumId });
   const chatBinding = useProjectChatBinding(projectId, projectSession);
@@ -132,9 +144,12 @@ export function ProjectSandboxPanel({
     repoId,
   );
   const taskSelected = selectedTask !== undefined || selectedTaskLoading;
-  const taskTabs = selectedTask ? visibleProjectTaskTabs(selectedTask) : [];
+  const taskTabs = selectedTask
+    ? visibleProjectTaskTabs(selectedTask, sandboxTab)
+    : [];
   const activeTab: ProjectSandboxTab = taskSelected
-    ? isProjectTaskTab(sandboxTab) && taskTabs.includes(sandboxTab)
+    ? sandboxTab === "tasks" ||
+      (isProjectTaskTab(sandboxTab) && taskTabs.includes(sandboxTab))
       ? sandboxTab
       : selectedTask
         ? defaultProjectTaskTab(selectedTask)
@@ -170,29 +185,10 @@ export function ProjectSandboxPanel({
   const { documentCount } = useSourceDocuments(artifactSource);
   const { agents, hasAgents, hasRunningAgents } = rail.roster;
 
-  const navigateToSandboxTab = (tab: ProjectSandboxTab) => {
-    if (!projectPathSegment) return;
-    if (tab === "review") {
-      void navigate({
-        to: toInternalRepoHref(
-          `${basePath}/projects/${projectPathSegment}/sandbox/review/diffs/unified`,
-        ),
-        search: true,
-      });
-      return;
-    }
-    void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/${tab}`,
-      ),
-      search: true,
-    });
-  };
-
   const fileList = useSandboxFileList({ sandboxId, repoId, isActive });
 
   const handleTabChange = (tab: string) => {
-    if (isProjectSandboxTab(tab)) navigateToSandboxTab(tab);
+    if (isProjectSandboxTab(tab)) onSelectTab(tab);
   };
 
   const enabledTabs = withBrowserTab(panes.enabledTabs).filter(
@@ -207,7 +203,7 @@ export function ProjectSandboxPanel({
       typeof repoParam === "string" ? (
         <HiddenSandboxTabRedirect
           activeTab={activeTab}
-          to="/$owner/$repo/projects/$numId/sandbox/$sandboxTab"
+          to="/$owner/$repo/projects/$numId/eva/$sandboxTab"
           params={{
             owner: ownerParam,
             repo: repoParam,
@@ -226,12 +222,11 @@ export function ProjectSandboxPanel({
             newPreviewDisabled={panes.newPreviewDisabled}
             enabledTabs={taskSelected ? [] : enabledTabs}
             leadingTabs={
-              taskTabs.length > 0
-                ? projectTaskRailTabs(taskTabs)
-                : taskSelected
-                  ? [tasksTab]
-                  : [tasksTab, REPLIES_TAB]
+              taskSelected
+                ? [tasksTab, ...projectTaskRailTabs(taskTabs)]
+                : [tasksTab, REPLIES_TAB]
             }
+            trailingTabs={taskSelected ? [] : [ROUTINES_TAB]}
             showArtifactsTab={!taskSelected}
             showDocumentsTab={!taskSelected}
             showAgentsTab={!taskSelected && hasAgents}
@@ -252,22 +247,19 @@ export function ProjectSandboxPanel({
           >
             <ProjectTasksPanel
               projectId={projectId}
-              projectNumId={projectNumId}
               repoId={repoId}
-              basePath={basePath}
               openTaskIds={openTaskIds}
               onOpenTask={onOpenTask}
-              onAskEva={onAskEva}
             />
           </KeepAlivePane>
-          {selectedTask && projectPathSegment && isProjectTaskTab(activeTab) ? (
+          {selectedTask && isProjectTaskTab(activeTab) ? (
             <ProjectTaskPane
               key={selectedTask._id}
               row={selectedTask}
               tab={activeTab}
-              fullPageHref={`${basePath}/projects/${projectPathSegment}/${selectedTask.numId}`}
               collapsed={collapsed}
-              onSelectTab={navigateToSandboxTab}
+              onSelectTab={onSelectTab}
+              onOpenFile={onOpenTaskFile}
             />
           ) : null}
           <KeepAlivePane
@@ -296,6 +288,12 @@ export function ProjectSandboxPanel({
               )
             ) : null}
           </KeepAlivePane>
+          <KeepAlivePane
+            active={activeTab === PROJECT_ROUTINES_TAB}
+            className="flex h-full min-h-0 flex-col overflow-hidden"
+          >
+            <ProjectRoutinesPanel projectId={projectId} />
+          </KeepAlivePane>
           <SandboxRailPanes
             activeTab={activeTab}
             artifactSource={artifactSource}
@@ -321,7 +319,11 @@ export function ProjectSandboxPanel({
                 projectPathSegment && !collapsed
                   ? {
                       owner,
-                      returnTo: `${basePath}/projects/${projectPathSegment}/sandbox/preview`,
+                      returnTo: projectEvaPath(
+                        basePath,
+                        projectPathSegment,
+                        "preview",
+                      ),
                       title,
                     }
                   : undefined

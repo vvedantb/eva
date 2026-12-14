@@ -16,6 +16,10 @@ import { isSessionArchived } from "./_sessions/archive";
 import { takeStandaloneSessions } from "./_sessions/standaloneScan";
 import { pagedReader, SMALL_SET_LIMIT } from "./_shared/readLimits";
 import { entityHref } from "@eva/shared";
+import { taskHref } from "./_agentTasks/taskHref";
+import { isSessionRecord } from "./_sessions/sessionTask";
+import { takeMatching } from "./_shared/takeMatching";
+import { isSimpleViewPartOn } from "@eva/shared/simpleView";
 import type { Doc } from "./_generated/dataModel";
 import { resolveExperimentalFlags } from "./_auth/experimentalFlags";
 
@@ -184,7 +188,10 @@ export const search = authQuery({
         .take(SMALL_SET_LIMIT),
       gatherAccessibleRepos(ctx.db, ctx.userId, false),
     ]);
-    const simpleView = resolveExperimentalFlags(user).simpleView;
+    const simpleNavigation = isSimpleViewPartOn(
+      resolveExperimentalFlags(user),
+      "navigation",
+    );
 
     for (const page of GLOBAL_PAGES) {
       const haystack = `${page.title} ${page.keywords}`;
@@ -243,10 +250,10 @@ export const search = authQuery({
 
       if (query.length > 0 && repoPagesAdded < 8) {
         for (const page of REPO_PAGES) {
-          if (simpleView && page.path === "/reviews") continue;
-          if (simpleView && page.path === "/automations") continue;
+          if (simpleNavigation && page.path === "/reviews") continue;
+          if (simpleNavigation && page.path === "/automations") continue;
           const pagePath =
-            simpleView && page.path === "/settings/config"
+            simpleNavigation && page.path === "/settings/config"
               ? "/settings/skills"
               : page.path;
           if (repoPagesAdded >= 8) break;
@@ -320,10 +327,15 @@ export const search = authQuery({
                     .paginate({ cursor, numItems }),
                 PER_REPO_TAKE,
               ),
-              ctx.db
-                .query("agentTasks")
-                .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
-                .take(PER_REPO_TAKE),
+              takeMatching(
+                (cursor, numItems) =>
+                  pagedReader(ctx.db)
+                    .query("agentTasks")
+                    .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
+                    .paginate({ cursor, numItems }),
+                (task) => !isSessionRecord(task),
+                PER_REPO_TAKE,
+              ),
               ctx.db
                 .query("docs")
                 .withIndex("by_repo", (q) => q.eq("repoId", repo._id))
@@ -395,7 +407,7 @@ export const search = authQuery({
                 type: "task",
                 title: task.title,
                 subtitle: label,
-                href: entityHref("task", repo, task.numId),
+                href: await taskHref(ctx.db, repo, task),
                 rank: rankMatch(task.title, query) + 20,
               },
               limit,
@@ -419,7 +431,7 @@ export const search = authQuery({
             );
           }
 
-          if (!simpleView) {
+          if (!simpleNavigation) {
             for (const automation of filterActiveEntities(automations)) {
               if (automation.numId === undefined) continue;
               if (!matchesQuery(automation.title, query)) continue;

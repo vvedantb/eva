@@ -1,5 +1,6 @@
 import { api } from "@eva/backend";
-import { splitStepsAtQuestions, stripErrorPrefix } from "@eva/shared";
+import { BUBBLE_CHAT_NAME, splitStepsAtQuestions, stripErrorPrefix } from "@eva/shared";
+import { chatTypers, liveTurnShowsTypingBubble } from "@eva/shared/typingPresence";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { parseActivityLog, type ActivityLogStep } from "@eva/shared/activityTrace";
 import {
@@ -56,6 +57,7 @@ import {
   Shimmer,
 } from "@vvedantb/native-ui/ai";
 import { Markdown } from "@vvedantb/native-ui/markdown";
+import { renderChatLink } from "@/chat/DocLinkText";
 import { Button, Spinner, Text } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useQuery } from "convex/react";
@@ -67,6 +69,7 @@ import { textColor, useScheme } from "@/ui/theme";
 import { ChatUiPanelTabs } from "./cards/ChatUiPanelTabs";
 import { AgentMedia } from "./media/AgentMedia";
 import { StepDetail } from "./StepDetail";
+import { TypingBubble } from "./TypingIndicator";
 
 const STEP_ICONS: Record<Exclude<ActivityLogStep["type"], "status">, ComponentType<IconProps>> = {
   read: IconFileSearch,
@@ -399,7 +402,7 @@ export function AssistantMessage({
   const traceShowsQuestions = !hideTrace && segments.length > 0 && (duration === undefined || foldOpen);
   const foldedQuestions = traceShowsQuestions ? [] : chunks.flatMap((chunk) => (chunk.question ? [chunk.question] : []));
   const prose = (
-    <Markdown onCopyCode={copyText} onCopyTable={copyText}>
+    <Markdown onCopyCode={copyText} onCopyTable={copyText} renderLink={renderChatLink}>
       {content}
     </Markdown>
   );
@@ -459,6 +462,9 @@ function StoppedLine() {
 export function LiveAssistantMessage({ streamingEntityId, messageId }: { streamingEntityId: string; messageId: string }) {
   const streaming = useQuery(api.streaming.get, { entityId: streamingEntityId });
   const activity = useDeferredValue(streaming?.currentActivity);
+  if (liveTurnShowsTypingBubble({ bubbleChat: false, activity, text: streaming?.currentContent })) {
+    return <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />;
+  }
   return (
     <AssistantMessage messageId={messageId} content={streaming?.currentContent ?? ""} activityLog={activity} live />
   );

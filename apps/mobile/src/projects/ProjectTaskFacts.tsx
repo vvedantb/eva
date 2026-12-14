@@ -1,10 +1,10 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { projectTaskFacts } from "@eva/shared/projectView";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { Pressable, Text, View } from "react-native";
-import { useSimpleView } from "@/chat/ComposerFooter";
 import { useOpenPr } from "@/reviews/PullRequestsSheet";
 import { PrIcon } from "@/sessions/SessionGroup";
 import { useScheme } from "@/ui/theme";
@@ -33,9 +33,9 @@ export function useProjectTaskRow(taskId: Id<"agentTasks"> | undefined): Project
 export function ProjectTaskFacts({ task }: { task: ProjectTaskRow }) {
   const scheme = useScheme();
   const muted = EVA_THEME[scheme].mutedForeground;
-  const simpleView = useSimpleView();
+  const hideGitDetails = useSimpleViewPart("gitDetails");
   const repos = useQuery(api.githubRepos.list, {});
-  const prs = useQuery(api.pullRequests.listForOwner, simpleView ? "skip" : { owner: { kind: "task", taskId: task._id } });
+  const prs = useQuery(api.pullRequests.listForOwner, hideGitDetails ? "skip" : { owner: { kind: "task", taskId: task._id } });
   const openPr = useOpenPr();
   const facts = projectTaskFacts(task, repos ?? [], prs ?? []);
   return (

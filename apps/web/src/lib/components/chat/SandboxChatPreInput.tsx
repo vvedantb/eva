@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { ReactNode } from "react";
 import { BackgroundAgentsChip } from "./BackgroundAgentsChip";
 import { GoalBanner } from "./GoalBanner";
@@ -5,7 +6,6 @@ import { PendingReviewCommentChips } from "./PendingReviewCommentChips";
 import type { SandboxChatSurface } from "./sandboxChatSurface";
 import { UsageLimitRecoveryBanner } from "./UsageLimitRecoveryBanner";
 import { useStopBackgroundAgent } from "./useStopBackgroundAgent";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { RoutedThreadsBanner } from "@/lib/components/routed/RoutedThreadsBanner";
 
 /**
@@ -49,11 +49,11 @@ export function SandboxChatStatusChips({
   children?: ReactNode;
 }) {
   const { requestStop, stopDialog } = useStopBackgroundAgent(surface.entity);
-  const simpleView = useSimpleView();
+  const hideBackgroundChips = useSimpleViewPart("backgroundChips");
 
   return (
     <>
-      {simpleView ? null : (
+      {hideBackgroundChips ? null : (
         <BackgroundAgentsChip
           backgroundAgents={surface.backgroundAgents}
           isReadOnly={surface.isReadOnly}

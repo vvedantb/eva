@@ -2,7 +2,9 @@ import usePresence from "@convex-dev/presence/react";
 import { api } from "@eva/backend";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { Id } from "@eva/backend";
-import { cn, tokenTransition } from "@vvedantb/ui";
+import { InitialsAvatar } from "@eva/shared/user-initials";
+import { userInitials } from "@eva/shared";
+import { tokenTransition } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 
 export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {
@@ -47,17 +49,13 @@ export function DocPresenceFacepile({ docId }: { docId: Id<"docs"> }) {
 }
 
 function UserAvatar({ name }: { name?: string }) {
-  const displayName = name ?? "User";
-  const initial = displayName.charAt(0).toUpperCase();
-
   return (
-    <div
-      title={displayName}
-      className={cn(
-        "flex size-6 items-center justify-center rounded-full border-2 border-background bg-primary text-3xs font-medium text-primary-foreground",
-      )}
-    >
-      {initial}
-    </div>
+    <span title={name ?? "User"} className="flex">
+      <InitialsAvatar
+        initials={userInitials({ fullName: name })}
+        size="md"
+        className="border-2 border-background"
+      />
+    </span>
   );
 }

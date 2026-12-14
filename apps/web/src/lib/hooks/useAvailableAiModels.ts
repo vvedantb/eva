@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import type { ModelAccount } from "@vvedantb/ui";
 import {
@@ -8,7 +9,6 @@ import {
   type Id,
 } from "@eva/backend";
 import { toPickerAccounts } from "@eva/shared";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 
 export function useAvailableAiModels(
@@ -19,11 +19,11 @@ export function useAvailableAiModels(
     api.githubRepos.getProviderAvailability,
     repoId ? { repoId } : "skip",
   );
-  const simpleView = useSimpleView();
+  const simpleModelPicker = useSimpleViewPart("modelPicker");
 
   const normalizedModel = normalizeAIModel(currentModel);
   const visible = getVisibleAIModelOptions(availability, normalizedModel);
-  const options = simpleView
+  const options = simpleModelPicker
     ? getSimpleViewModelOptions(visible, normalizedModel)
     : visible;
 

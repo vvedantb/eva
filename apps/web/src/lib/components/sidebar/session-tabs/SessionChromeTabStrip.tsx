@@ -28,7 +28,7 @@ interface SessionChromeTabStripProps {
   visibleTabs: ChromeTabEntry[];
   onReorder: (orderedSessionIds: string[]) => void;
   onRenameRequest: (session: SessionListItem) => void;
-  onArchiveRequest: (session: SessionListItem) => void;
+  onMarkDoneRequest: (session: SessionListItem) => void;
   onClose: (entry: ChromeTabEntry) => void;
 }
 
@@ -47,7 +47,7 @@ export function SessionChromeTabStrip({
   visibleTabs,
   onReorder,
   onRenameRequest,
-  onArchiveRequest,
+  onMarkDoneRequest,
   onClose,
 }: SessionChromeTabStripProps) {
   const navigate = useNavigate();
@@ -103,7 +103,7 @@ export function SessionChromeTabStrip({
                   }
                   groupColor={groupColor}
                   onRenameRequest={() => onRenameRequest(entry.session)}
-                  onArchiveRequest={() => onArchiveRequest(entry.session)}
+                  onMarkDoneRequest={() => onMarkDoneRequest(entry.session)}
                   onClose={() => onClose(entry)}
                   onForkNavigate={(segment) => {
                     navigate({ to: `${baseUrl}/${segment}` });

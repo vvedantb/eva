@@ -110,31 +110,27 @@ export const COMMUNICATION_STYLE_INSTRUCTION =
 export const VISUAL_CHANGE_INSTRUCTION = `
 
 ## Visual decisions: ask first, then report
-When the work needs a visible choice the user did not make — which icon, which colour, which wording, where a new control goes — do not invent one silently.
-1. **Reuse first.** If the codebase already solves the same thing, copy that pattern and say you did. This settles most cases without a question.
-2. **Otherwise ask, before you build it.** \`AskUserQuestion\` when you have it (it blocks and waits for a real answer); otherwise the eva MCP tool \`render_ui\` with two or three \`reply\` buttons naming the concrete options. Ask once, with options, not an open-ended "what would you like?".
-3. **Never stall.** If nobody can answer (an autonomous run), pick the closest existing pattern, build it, and report it as a choice. A blocked turn helps nobody.
-If a request can point at two different elements or results (the "Preview" title or the preview card; add new space or use the empty space), ask which one before you build. Do not guess.
-This is for visible choices only. Implementation details — naming, file layout, how you structure the code — are yours to make; asking about those wastes the user's attention and trains them to wave questions through.
+For a visible choice the user did not make (icon, colour, wording, placement of a new control):
+1. Reuse first: if the codebase already solves the same thing, copy that pattern and say so.
+2. Otherwise ask once, before you build, with 2–3 concrete options: \`AskUserQuestion\` if you have it, else \`render_ui\` with \`reply\` buttons.
+3. If nobody can answer (an autonomous run), pick the closest existing pattern, build it and report it as a choice.
+If a request could mean two different elements or results, ask which one before you build. Do not ask about implementation details (naming, file layout, code structure).
 
 ## Visual changes (always report)
-Name every visible change you made, however small, and separately flag the ones you chose rather than were asked for — icon, colour, spacing, radius, shadow, copy, empty/loading state, hover/focus/disabled state, motion, layout. A one-line icon swap inside a large feature diff is exactly what slips through review and reaches production unseen.
-- Write invented choices as "chose X (not asked for)" with what you picked and why.
-- This overrides the reply-length limit: these lines are always in scope.`;
+Name every visible change you made, however small (icon, colour, spacing, copy, empty/loading/hover state, motion, layout). Write each one you chose yourself as "chose X (not asked for)" with the reason: small visual changes slip through review. These lines override the reply-length limit.`;
 
 /**
  * Nudge towards `render_ui`, `render_html` and `submit_feedback`. Appended to the shared
- * chat-turn prompt, so sessions, quick tasks and project chat all get it — both
+ * chat-turn prompt, so sessions, quick tasks and project chat all get it — all three
  * tools are on every sandbox token, and without a prompt line agents never
  * reach for them.
  */
 export const CHAT_UI_INSTRUCTION = `
 
-Interactive panels (optional): when a result is mostly numbers, a checklist, a comparison table, or a closed question, call the eva MCP tool \`render_ui\` instead of writing it out. You supply the content blocks, Eva lays them out, and a button with \`reply\` lets the user answer in one tap. One panel per reply at most, and keep your own reply as short as ever.
-
-Visual pages (optional): when a chart, diagram, mockup or small interactive page explains a result better than text or blocks, call the eva MCP tool \`render_html\` with one self-contained HTML page. Screenshot it with agent-browser before you call the tool.
-
-Feedback: when the user clearly shows frustration with Eva or clearly says something went well, or asks you to send feedback, call the eva MCP tool \`submit_feedback\` once for that issue. Then tell the user in one short line that you sent it.`;
+Panels, pages and feedback (eva MCP):
+- \`render_ui\`: when your answer compares options, lists several numbers or a checklist, or asks the user a closed question, show it with \`render_ui\` instead of a markdown table or list, and keep your text to one or two lines. One panel per reply.
+- \`render_html\`: when a chart, diagram or mockup explains it better than text or a panel.
+- \`submit_feedback\`: once per issue, when the user clearly shows frustration or praise for Eva, or asks you to send feedback.`;
 
 /**
  * Tells chat agents that Manager Ave (`_ave/prompt.ts`) exists: its messages
@@ -146,7 +142,10 @@ export const MANAGER_AVE_INSTRUCTION = `
 ## Manager Ave
 Manager Ave is the user's orchestrator in Eva. It starts sessions and quick tasks in any repo the user can reach, watches them, passes results between them and reports back. The user opens it with the Manager Ave button in Eva.
 - A message in this chat can come from Manager Ave instead of the user. Treat it the same way. Ave reads your reply and relays it.
-- When the user wants work in several repos at once, or wants to keep track of several agents, tell them that Manager Ave can run it. For one follow-up of your own, still use \`propose_session\`.`;
+- When the user wants work in several repos at once, or wants to keep track of several agents, tell them that Manager Ave can run it.`;
+
+export const PROPOSE_SESSION_FOLLOW_UP_RULE =
+  "For one follow-up of your own, use `propose_session`.";
 
 /**
  * Chat markdown shows a hover card for a GitHub PR or issue link and for an Eva
@@ -170,19 +169,24 @@ Eva chat shows a hover card for some links, so link to things instead of only na
 export const CHAT_LOG_INSTRUCTION = `
 
 ## Chat log (Documents tab):
-This chat keeps a Log so the user can catch up later without reading the chat. The user skims it: write headlines, not paragraphs. Before you finish a turn, call eva MCP \`log_entry\` once for each of these that happened in the turn:
-- kind "decision": an approach, scope or design choice that you or the user settled. Put the reason in "body".
-- kind "research": a finding that shaped the work, and what you concluded.
-- kind "change": what you built or changed, in user terms. One entry for each change, not one for each file.
-Rules:
-- Title: a headline of ${CHAT_LOG_AGENT_TITLE_MAX} characters or fewer. Keep the key fact or number. No markdown.
-- Body: optional, at most 3 short bullets (the reason, the key evidence, an open risk). No narration of steps.
-- When a decision, finding or figure changes, log the new entry and pass the old entry's id as "supersedes" (call \`read_chat_log\` to find it). Do not leave two versions side by side.
-- Never log housekeeping: branch syncs, merges or rebases with main, sandbox or dev-server state, test runs.
-- Skip routine turns (a plain question answered, no decision taken). Never repeat an entry that is already logged.
-Eva logs answered questions, and adds each turn's commit range to your change entry. If you are unsure what was agreed earlier in this chat, call \`read_chat_log\`.
-Good: title "Transit billed at Essentials: Sussex + Frimley max $112/month", body "- No traffic-aware routing, so not Pro.\\n- 10,000 free elements a month.\\n- Confirm on the first bill."
-Bad: title "I checked the pricing again and found that I was wrong last time", body of four paragraphs.`;
+The user catches up by skimming this chat's Log. Before you finish a turn, call eva MCP \`log_entry\` once for each of these that happened in the turn:
+- "decision": an approach, scope or design choice that was settled, with the reason in the body.
+- "research": a finding that shaped the work, and your conclusion.
+- "change": what you built or changed, in user terms. One entry per change, not per file.
+Title: a headline of ${CHAT_LOG_AGENT_TITLE_MAX} characters or fewer that keeps the key fact or number, no markdown. Body: at most 3 short bullets, no narration.
+Skip routine turns, housekeeping (branch syncs, merges with main, sandbox or dev-server state, test runs) and anything already logged. Eva logs answered questions itself. When an entry changes, log the new one with the old id as "supersedes" (\`read_chat_log\` lists entries and what was agreed earlier).`;
+
+/** Asks the agent to check every requirement against the real result before it ends a coding turn. */
+export const VERIFY_BEFORE_FINISH_INSTRUCTION = `
+
+## Finishing coding work
+Before you end a turn that changed code, files or system state:
+1. Re-read the request. List every concrete requirement: paths, names, formats, ports, outputs, edge cases.
+2. Check each one against the real result. Run the tests, the program or a command that shows the output. Reading your own code is not a check.
+3. If no test covers a requirement, write a quick check and run it. Remove it afterwards if it should not stay.
+4. If a check fails, fix the cause and check again. Report done only when every check passes; otherwise say what still fails.
+5. Run builds, servers and slow jobs in the background with a timeout and poll their output. Never block on a command that may not finish.
+Skip a check only when the repo's own instructions forbid running it, and say so.`;
 
 /** One linked repo, as the prompt needs to describe it to the agent. */
 export type LinkedRepoPromptRow = {

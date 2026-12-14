@@ -15,12 +15,7 @@ function parseOpenById(
   return out;
 }
 
-/**
- * Persisted expand/collapse map keyed by group id; unset ids return
- * `undefined`. With a fixed `defaultOpen`, only states that differ from it are
- * stored, so the map holds just the groups the user changed.
- */
-export function useStoredGroupOpen(storageKey: string, defaultOpen?: boolean) {
+function useStoredGroupOpen(storageKey: string) {
   const [openById, setOpenById] = useLocalStorage<Record<string, boolean>>(
     storageKey,
     {},
@@ -40,7 +35,7 @@ export function useStoredGroupOpen(storageKey: string, defaultOpen?: boolean) {
         if (key === id) continue;
         if (liveIds === undefined || liveIds.has(key)) next[key] = value;
       }
-      if (open !== defaultOpen) next[id] = open;
+      next[id] = open;
       return next;
     });
   };

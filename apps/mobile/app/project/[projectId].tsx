@@ -1,5 +1,6 @@
 import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { PROJECT_DOCUMENT_PARAM, PROJECT_DOCUMENTS_TAB, PROJECT_FIXED_TAB_LABEL, PROJECT_ROUTINES_TAB, PROJECT_ROUTINES_TAB_LABEL } from "@eva/shared/projectView";
 import { IconLayoutKanban, IconMessage } from "@tabler/icons-react-native";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
@@ -21,21 +22,23 @@ import { useScheme } from "@/ui/theme";
 import { HeaderMoreButton } from "@/ui/HeaderRail";
 import { ArchivedBar } from "@/ui/ArchivedBar";
 import { ProjectReplies } from "@/projects/ProjectReplies";
+import { ProjectRoutines } from "@/projects/ProjectRoutines";
 
-type Tab = "overview" | "coordinator" | "documents" | "replies";
+type Tab = "overview" | "coordinator" | "documents" | "replies" | "routines";
 
 /**
  * One project, as the web project page (`ProjectDetailClient`) on a phone:
  * the header (back, the title, the web "…" project menu as a sheet), the
- * web Overview | Coordinator switch under it with Documents (the web
+ * web's fixed Project | Eva tabs under it with Documents (the web
  * sandbox Documents and Artifacts tabs, `ProjectDocuments`), kept in
- * `?tab=` and set in place (no history), Coordinator by default, and the
- * tab below. Coordinator is
+ * `?tab=` and set in place (no history), Eva by default, and the
+ * tab below. Eva is
  * the project's task list (`ProjectTasks`); the coordinator chat itself is
  * the phone chat screen (`/chat/<projectId>`), as embedding it would fork
  * the chat screen: "Chat" in the bottom bar opens it, with the web unread
- * dot; a project has no closed state, so it always shows. The task list's
- * "+" opens that chat too: work goes in through Eva. The "…" sheet is led by
+ * dot; a project has no closed state, so it always shows. Work goes in
+ * through Eva, so the task list has no "+"; every project chat's header
+ * menu has "Tasks", which opens this tab. The "…" sheet is led by
  * the web's sandbox actions
  * (`useProjectGitActions`); the coordinator starts the tasks. Not here
  * from the web: the sandbox preview, files and review panes. An archived
@@ -44,7 +47,7 @@ type Tab = "overview" | "coordinator" | "documents" | "replies";
  */
 export default function ProjectScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ projectId: string; repo?: string; tab?: string }>();
+  const params = useLocalSearchParams<{ projectId: string; repo?: string; tab?: string; doc?: string }>();
   const leave = () => goBackOrReplace(router, "/projects");
   const repos = useQuery(api.githubRepos.list, {});
   const repo = repos?.find((candidate) => candidate._id === params.repo);
@@ -57,7 +60,7 @@ export default function ProjectScreen() {
   const listed = live ?? archivedProjects?.find((candidate) => candidate._id === params.projectId);
   const project = useQuery(api.projects.get, listed ? { id: listed._id } : "skip");
   const users = useQuery(api.users.listAll, {});
-  const tab: Tab = params.tab === "overview" || params.tab === "documents" || params.tab === "replies" ? params.tab : "coordinator";
+  const tab: Tab = params.tab === "overview" || params.tab === PROJECT_DOCUMENTS_TAB || params.tab === "replies" || params.tab === PROJECT_ROUTINES_TAB ? params.tab : "coordinator";
   const git = useProjectGitActions(project);
   const actions = useProjectActions({ repos: repo ? [repo] : [], users, onArchived: leave, extraRows: git.rows });
 
@@ -87,15 +90,16 @@ export default function ProjectScreen() {
         <HeaderMoreButton label="More" onPress={() => actions.openSheet(project)} />
       }
     >
-      {project.archivedAt !== undefined ? <ArchivedBar onUnarchive={() => actions.unarchive(project._id)} /> : null}
+      {project.archivedAt !== undefined ? <ArchivedBar kind="project" /> : null}
       <View className="px-4 pb-2">
         <SegmentedTabs
           value={tab}
           options={[
-            { value: "overview", label: "Project" },
-            { value: "coordinator", label: "Sandbox" },
+            { value: "overview", label: PROJECT_FIXED_TAB_LABEL.overview },
+            { value: "coordinator", label: PROJECT_FIXED_TAB_LABEL.eva },
             { value: "documents", label: "Documents" },
             { value: "replies", label: "Replies" },
+            { value: "routines", label: PROJECT_ROUTINES_TAB_LABEL },
           ]}
           onChange={(next) => router.setParams({ tab: next })}
         />
@@ -105,6 +109,7 @@ export default function ProjectScreen() {
         project={project}
         repo={repo}
         users={users}
+        openDocId={params[PROJECT_DOCUMENT_PARAM]}
       />
       <ProjectDock project={project} />
       {actions.dialogs}
@@ -121,7 +126,9 @@ function ProjectTab({
   project,
   repo,
   users,
+  openDocId,
 }: {
+  openDocId: string | undefined;
   tab: Tab;
   project: Project;
   repo: Repo;
@@ -131,8 +138,9 @@ function ProjectTab({
   if (tab === "overview") {
     return <ProjectOverview project={project} repo={repo} users={users} status={status} />;
   }
+  if (tab === "routines") return <ProjectRoutines projectId={project._id} />;
   if (tab === "replies") return <ProjectReplies projectId={project._id} users={users} />;
-  if (tab === "documents") return <ProjectDocuments projectId={project._id} repoId={repo._id} tasks={tasks} />;
+  if (tab === "documents") return <ProjectDocuments projectId={project._id} repoId={repo._id} tasks={tasks} openDocId={openDocId} />;
   return (
     <ProjectTasks
       project={project}

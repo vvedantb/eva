@@ -5,10 +5,20 @@ import { useShortcutBinding } from "@/lib/hotkeys/useShortcut";
 import { SHORTCUT_DEFS, deriveSlotHotkey } from "@/lib/hotkeys/registry";
 import { isAppSettingsPath } from "@/lib/components/sidebar/sidebarPanelState";
 import { appSettingsHref, hrefToNavigateOptions } from "@/lib/utils/repoUrl";
+import {
+  PROJECTS_BOARD_PATH,
+  PROJECTS_TIMELINE_PATH,
+} from "@/lib/components/sidebar/railViewPaths";
 
 const HOTKEY_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
-const APP_FILTER_PAGES = ["/projects", "/quick-tasks", "/stats", "/today"];
+const APP_FILTER_PAGES = [
+  PROJECTS_BOARD_PATH,
+  PROJECTS_TIMELINE_PATH,
+  "/quick-tasks",
+  "/stats",
+  "/today",
+];
 
 function RailAppHotkey({
   slot,
@@ -37,7 +47,7 @@ function RailAppHotkey({
       if (isAppSettingsPath(pathname)) {
         void navigate(hrefToNavigateOptions(appSettingsHref(repo)));
       } else if (!APP_FILTER_PAGES.includes(pathname)) {
-        void navigate({ to: "/projects" });
+        void navigate({ to: PROJECTS_BOARD_PATH });
       }
     },
     { enabled: repo !== undefined && slotHotkey !== null },

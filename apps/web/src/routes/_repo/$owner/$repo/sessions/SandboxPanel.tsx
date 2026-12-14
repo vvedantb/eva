@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useEffect } from "react";
 import { useQueryState } from "nuqs";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
@@ -10,11 +11,10 @@ import {
 import { slugifyAppTabName } from "@eva/shared/appTabSlug";
 import { IconClipboardList } from "@tabler/icons-react";
 import { SandboxTabBar } from "./_components/SandboxTabBar";
-import { ProposedPlanCard } from "./_components/ProposedPlanCard";
+import { SessionPlanCard } from "./_components/SessionPlanCard";
 import { useSessionPlanImplementation } from "./_components/useSessionPlanImplementation";
 import { useSessionPlanDocument } from "./_components/useSessionPlanDocument";
 import { useSessionChatBinding } from "./_components/useSessionChatBinding";
-import type { ProposedPlanRow } from "@eva/shared/proposedPlan";
 import { DesignVariationsPanel } from "./_components/DesignVariationsPanel";
 import { useSourceArtifacts } from "@/lib/components/artifacts/useSourceArtifacts";
 import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
@@ -32,7 +32,6 @@ import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
 import { useSandboxChatTranscript } from "@/lib/components/chat/sandboxChatBinding";
 import { useSeedChatDraft } from "@/lib/components/chat/useSeedChatDraft";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { getLatestVariations } from "./_utils/designVariations";
 import { previewPortOptions } from "./_utils";
 import { designVariationPrompt } from "./_utils/composerPrompts";
@@ -47,7 +46,6 @@ interface SandboxPanelProps {
   owner: SandboxOwner;
   panes: SandboxPanesApi;
   terminalPanel: TerminalPanelApi;
-  isArchived: boolean;
   activeTab: string;
   onTabChange: (tab: string) => void;
   onStartSandbox?: () => void;
@@ -67,7 +65,6 @@ export function SandboxPanel({
   owner,
   panes,
   terminalPanel,
-  isArchived,
   activeTab,
   onTabChange,
   onStartSandbox,
@@ -77,7 +74,7 @@ export function SandboxPanel({
   onToggle,
   miniPlayer,
 }: SandboxPanelProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const sessionId = session._id;
   const { sandboxId, repoId, planContent } = session;
   const binding = useSessionChatBinding({ session, chat, isRouteActive });
@@ -101,11 +98,7 @@ export function SandboxPanel({
   const seedDraft = (content: string) => {
     void seedChatDraft(content);
   };
-  const proposedPlans = useHeldQuery(
-    api.proposedPlans.listBySession,
-    isRouteActive ? { sessionId } : "skip",
-  );
-  const { implementPlan, implementPlanContent, implementInNewSession } =
+  const { implementPlanContent, implementInNewSession } =
     useSessionPlanImplementation(binding);
   const {
     savePlan,
@@ -119,10 +112,6 @@ export function SandboxPanel({
   const latestVariations = getLatestVariations(messages ?? []);
   const hasPlanContent =
     typeof planContent === "string" && planContent.trim().length > 0;
-  const capturedPlan = hasPlanContent
-    ? matchingProposedPlan(proposedPlans ?? [], planContent ?? "")
-    : null;
-  const planImplemented = capturedPlan?.implementedAt !== undefined;
   const hasDesignsContent = latestVariations.length > 0;
   const artifactSource = { kind: "session" as const, sessionId };
   const { artifactCount } = useSourceArtifacts(artifactSource);
@@ -180,7 +169,7 @@ export function SandboxPanel({
           showFilesTab
           showAgentsTab={hasAgents}
           hasRunningAgents={hasRunningAgents}
-          customTabs={simpleView ? undefined : customTabs}
+          customTabs={simpleSandboxTabs ? undefined : customTabs}
           agentBrowsingAt={rail.agentBrowsingAt}
           hotkeysEnabled={isRouteActive}
           fileList={fileList}
@@ -196,35 +185,17 @@ export function SandboxPanel({
         >
           {planContent ? (
             <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
-              <ProposedPlanCard
+              <SessionPlanCard
                 planMarkdown={planContent}
-                implemented={planImplemented}
-                onImplement={
-                  isArchived || planImplemented
-                    ? undefined
-                    : () => {
-                        if (capturedPlan) {
-                          implementPlan(capturedPlan, seedDraft);
-                          return;
-                        }
-                        implementPlanContent(planContent, seedDraft);
-                      }
+                onImplement={() => implementPlanContent(planContent, seedDraft)}
+                onImplementInNewSession={() =>
+                  void implementInNewSession(planContent)
                 }
-                onImplementInNewSession={
-                  isArchived || planImplemented
-                    ? undefined
-                    : () =>
-                        void implementInNewSession(
-                          planContent,
-                          capturedPlan ?? undefined,
-                        )
-                }
-                onSave={isArchived ? undefined : savePlan}
-                onSaveAsDocument={isArchived ? undefined : saveAsDocument}
+                onSave={savePlan}
+                onSaveAsDocument={saveAsDocument}
                 saveAsDocumentLabel={saveAsDocumentLabel}
                 isSaving={isSaving}
                 isSavingDoc={isSavingDoc}
-                isArchived={isArchived}
               />
             </div>
           ) : (
@@ -247,7 +218,6 @@ export function SandboxPanel({
           <DesignVariationsPanel
             previewUrl={previewUrl}
             sandboxRunning={isActive}
-            isArchived={isArchived}
             isExecuting={isDesignExecuting}
             latestVariations={latestVariations}
             isSandboxStarting={isSandboxStarting === true}
@@ -275,7 +245,7 @@ export function SandboxPanel({
           agents={{
             entity: binding.entity,
             list: agents,
-            isReadOnly: isArchived,
+            isReadOnly: false,
           }}
         />
         <ReviewChatTargetProvider value={rail.reviewTarget}>
@@ -285,7 +255,7 @@ export function SandboxPanel({
             panes={panes}
             cacheKey={String(sessionId)}
             prUrl={session.prUrl}
-            customTabs={simpleView ? undefined : customTabs}
+            customTabs={simpleSandboxTabs ? undefined : customTabs}
             onStartSandbox={onStartSandbox}
             isSandboxStarting={isSandboxStarting}
             presenceEnabled={isRouteActive && !collapsed}
@@ -303,15 +273,5 @@ export function SandboxPanel({
         </ReviewChatTargetProvider>
       </div>
     </SandboxPanelFrame>
-  );
-}
-
-function matchingProposedPlan(
-  proposedPlans: ReadonlyArray<ProposedPlanRow>,
-  planContent: string,
-): ProposedPlanRow | null {
-  const trimmed = planContent.trim();
-  return (
-    proposedPlans.find((plan) => plan.planMarkdown.trim() === trimmed) ?? null
   );
 }

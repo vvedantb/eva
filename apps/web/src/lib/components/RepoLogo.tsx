@@ -65,7 +65,7 @@ export function RepoAppMark({
       fallback={
         <span
           className={cn(
-            "flex size-3.5 shrink-0 items-center justify-center rounded-full text-[8px] font-semibold",
+            "flex size-3.5 shrink-0 items-center justify-center rounded-full text-[8px] font-medium",
             tile.bg,
             tile.text,
             className,

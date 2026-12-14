@@ -1,8 +1,4 @@
-/**
- * `archived` is the one session lock. A merged/closed PR locks the session
- * only through the server's auto-archive, so the owner's "Disable
- * auto-archive" flag (or a manual unarchive) keeps it live and writable.
- */
+/** A session marked done leaves the live lists; any other session is listed. */
 export function isSessionSidebarActive(session: {
   archived?: boolean;
 }): boolean {
@@ -10,5 +6,3 @@ export function isSessionSidebarActive(session: {
 }
 
 export { canSendSessionForReview } from "@eva/shared";
-
-export { getSessionReadOnlyMessage } from "@eva/shared";

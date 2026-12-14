@@ -3,7 +3,7 @@ import type { FunctionReturnType } from "convex/server";
 import { REPO_SECTIONS } from "@eva/shared";
 import { decodeRepoParam } from "@/lib/utils/repoUrl";
 import { railSectionLabel } from "@/lib/components/sidebar/railSections";
-import { isSessionsBoardPath } from "@/lib/components/sidebar/sessionsBoardPath";
+import { railViewAt } from "@/lib/components/sidebar/railViewPaths";
 import {
   isGlobalSettingsPath,
   isHomePath,
@@ -75,6 +75,7 @@ const NON_REPO_ROUTES = new Set([
   "inbox",
   "artifacts",
   "sessions",
+  "projects",
   "automations",
   "api",
   "settings",
@@ -114,7 +115,7 @@ export function parseSidebarRepoRoute(pathname: string): SidebarRepoRoute {
 interface SidebarPanelInput {
   pathname: string;
   isRepoRoute: boolean;
-  simpleView: boolean;
+  simpleNavigation: boolean;
   useChromeSessionTabs: boolean;
 }
 
@@ -123,6 +124,7 @@ export interface SidebarPanelFlags {
   isGlobalSessionsLanding: boolean;
   isRepoSessionsPath: boolean;
   showGlobalSessionsPanel: boolean;
+  showGlobalProjectsPanel: boolean;
   showGlobalAutomationsPanel: boolean;
   showHomePanel: boolean;
   showSettingsPanel: boolean;
@@ -145,7 +147,7 @@ function isGlobalSettingsPanelPath(pathname: string): boolean {
 function getGlobalPanelFlags({
   pathname,
   isRepoRoute,
-  simpleView,
+  simpleNavigation,
   useChromeSessionTabs,
 }: SidebarPanelInput) {
   const pathParts = pathname.split("/").filter(Boolean);
@@ -153,22 +155,27 @@ function getGlobalPanelFlags({
   const isRepoSessionsPath = isRepoRoute && pathParts.includes("sessions");
   const isSessionsPath =
     isGlobalSessionsLanding ||
-    isSessionsBoardPath(pathname) ||
+    railViewAt("sessions", pathname) !== "list" ||
     isRepoSessionsPath;
   const showGlobalSessionsPanel = isSessionsPath && !useChromeSessionTabs;
+  const showGlobalProjectsPanel =
+    isLandingPath(pathname, "/projects") ||
+    railViewAt("projects", pathname) !== "list" ||
+    (isRepoRoute && repoSectionSegment(pathname) === "projects");
   const isRepoAutomationsPath =
     isRepoRoute && pathParts.includes("automations");
   const showGlobalAutomationsPanel =
-    !simpleView &&
+    !simpleNavigation &&
     (isLandingPath(pathname, "/automations") || isRepoAutomationsPath);
   const pathRailSection = railSectionFromPath(pathname);
   const railSection =
-    simpleView && pathRailSection === "reviews" ? null : pathRailSection;
+    simpleNavigation && pathRailSection === "reviews" ? null : pathRailSection;
   return {
     railSection,
     isGlobalSessionsLanding,
     isRepoSessionsPath,
     showGlobalSessionsPanel,
+    showGlobalProjectsPanel,
     showGlobalAutomationsPanel,
     showHomePanel: isHomePath(pathname),
     showSettingsPanel:
@@ -184,6 +191,7 @@ export function getSidebarPanelFlags(
   const {
     railSection,
     showGlobalSessionsPanel,
+    showGlobalProjectsPanel,
     showGlobalAutomationsPanel,
     showHomePanel,
     showSettingsPanel,
@@ -191,6 +199,7 @@ export function getSidebarPanelFlags(
   const isFlatPanel =
     railSection !== null ||
     showGlobalSessionsPanel ||
+    showGlobalProjectsPanel ||
     showGlobalAutomationsPanel ||
     showHomePanel ||
     showSettingsPanel;
@@ -206,7 +215,9 @@ export function getFlatPanelTitle(flags: SidebarPanelFlags): string {
   if (flags.railSection !== null) return railSectionLabel(flags.railSection);
   return flags.showGlobalSessionsPanel
     ? "Sessions"
-    : flags.showGlobalAutomationsPanel
+    : flags.showGlobalProjectsPanel
+      ? "Projects"
+      : flags.showGlobalAutomationsPanel
       ? "Automations"
       : flags.showSettingsPanel
         ? "Settings"
@@ -218,7 +229,9 @@ export function getSidebarPanelKey(flags: SidebarPanelFlags): string {
   if (flags.railSection !== null) return `rail-${flags.railSection}`;
   return flags.showGlobalSessionsPanel
     ? "global-sessions"
-    : flags.showGlobalAutomationsPanel
+    : flags.showGlobalProjectsPanel
+      ? "global-projects"
+      : flags.showGlobalAutomationsPanel
       ? "global-automations"
       : flags.showSettingsPanel
         ? "settings"

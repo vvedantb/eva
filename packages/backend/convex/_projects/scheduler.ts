@@ -15,12 +15,16 @@ import {
   hasActiveTaskRun,
   lastTaskRunOutcome,
 } from "../_agentTasks/taskRunStatus";
+import {
+  cancelTaskRunSchedule,
+  taskScheduledAt,
+} from "../_agentTasks/runState";
 import { findOwnedSession, type OwnedSessionOwner } from "../_sessions/owner";
 import {
   ownedSessionBusy,
   syncOwnedSessionWithTaskStatus,
 } from "../_sessions/ownedSession";
-import { requestCoordinatorWake } from "./coordinatorWake";
+import { batchWakeKey, requestCoordinatorWake } from "./coordinatorWake";
 import { evaChatSettings } from "./projectAccount";
 import { findWorkChat } from "../_sessions/ownerState";
 import { askFiledDuring, findOpenAsk } from "./reports";
@@ -44,6 +48,7 @@ export async function listProjectTasks(
 export interface ProjectFactsContext {
   project: Doc<"projects">;
   now: number;
+  coordinatorBusy: boolean;
   coordinatorIdleSince?: number;
 }
 
@@ -61,6 +66,7 @@ export async function loadProjectFactsContext(
   return {
     project,
     now,
+    coordinatorBusy: busy,
     coordinatorIdleSince: busy ? undefined : session?.lastTurnFinishedAt,
   };
 }
@@ -99,13 +105,18 @@ export async function projectTaskFacts(
     findOpenAsk(db, task._id),
     hasActiveTaskRun(db, task),
   ]);
-  const runPending = task.run !== undefined || active;
+  const scheduled = taskScheduledAt(task) !== undefined;
+  const runPending = active;
   const usageLimited =
     latest?.usageLimited === true &&
     (latest.limitResetAt === undefined || latest.limitResetAt > now) &&
     (await runsOnEvaAccount(db, project, task));
   const halted =
-    runPending || latest === null || latest.usageLimited || ask !== null
+    runPending ||
+    scheduled ||
+    latest === null ||
+    latest.usageLimited ||
+    ask !== null
       ? undefined
       : latest.state === "error"
         ? "failed"
@@ -124,6 +135,7 @@ export async function projectTaskFacts(
     halted,
     usageLimited,
     runPending,
+    scheduled,
     coordinatorRetries: task.coordinatorRetries,
     openAsk: openAskHolder(ask, context),
   };
@@ -195,6 +207,7 @@ async function requestEventWakes(
     await requestCoordinatorWake(ctx, {
       projectId,
       reason: "failed",
+      taskId: task._id,
       key: `failed:${run.id}`,
       text: `Task ${taskLabel(task)} failed: ${(run.error ?? "no error text").slice(0, 300)}. You may retry it once with retry_task and a note on what to change.`,
     });
@@ -214,7 +227,7 @@ async function requestEventWakes(
     await requestCoordinatorWake(ctx, {
       projectId,
       reason: "batch_done",
-      key: `batch:${batch._id}`,
+      key: batchWakeKey(batch._id),
       text: `Every task of the batch you created at ${new Date(batch.createdAt).toISOString()} has ended. Update the summary and create the next tasks if the work goes on.`,
     });
   }
@@ -314,8 +327,9 @@ async function coordinatorTodoTask(
 }
 
 /**
- * The coordinator starts a task handed to it (`start_task`):
- * it stops being held, so the scheduler starts it like any approved task.
+ * The coordinator starts a task handed to it, or a scheduled task now
+ * (`start_task`): it stops being held and loses its schedule, so the
+ * scheduler starts it like any approved task.
  */
 export async function startHandedTask(
   ctx: MutationCtx,
@@ -323,6 +337,9 @@ export async function startHandedTask(
   taskId: Id<"agentTasks">,
 ): Promise<void> {
   const task = await coordinatorTodoTask(ctx, projectId, taskId);
+  if (taskScheduledAt(task) !== undefined) {
+    await cancelTaskRunSchedule(ctx, task._id);
+  }
   if (task.handedToCoordinatorAt !== undefined) {
     await ctx.db.patch(task._id, {
       handedToCoordinatorAt: undefined,
@@ -336,8 +353,8 @@ export async function startHandedTask(
  * The coordinator adds a handed task to an open task of the same
  * project (`merge_task_into`): the item is cancelled and remembers the task
  * it went to ("Added to #N"). The coordinator gives the target task the item
- * itself (`send_chat_message`). Refuses a finished, cancelled or merged
- * target, the item itself, and a task of another project.
+ * itself (`send_chat_message`; a launched target reopens on it first).
+ * Refuses a finished or cancelled target, the item itself, and a task of another project.
  */
 export async function mergeHandedTask(
   ctx: MutationCtx,
@@ -356,7 +373,6 @@ export async function mergeHandedTask(
   if (
     into.status === "done" ||
     into.status === "cancelled" ||
-    into.prState === "merged" ||
     into.prState === "closed"
   ) {
     throw new Error(

@@ -2,12 +2,10 @@ import type { Id } from "@eva/backend";
 import { api } from "@eva/backend";
 import { repoDisplayLabel } from "@eva/shared";
 import {
-  PROJECT_TASK_DISPLAY_STATUSES,
   PROJECT_TASK_DISPLAY_STATUS_LABELS,
-  projectTaskPullRequests,
+  projectPullRequestsNewestFirst,
   projectTaskStatusSections,
   projectTaskSummaryLine,
-  type ProjectTaskLayout,
   type ProjectTaskNotes,
   type ProjectTaskView,
 } from "@eva/shared/projectView";
@@ -20,6 +18,7 @@ import {
   AccordionItem,
   AccordionTrigger,
   AccordionContent,
+  CenteredSpinner,
   ListEnter,
   useFirstPaintGate,
 } from "@vvedantb/ui";
@@ -105,55 +104,8 @@ function GroupHeader({ label, count }: { label: string; count: number }) {
   );
 }
 
-function BoardColumn({
-  status,
-  tasks,
-  context,
-  firstPaint,
-}: {
-  status: (typeof PROJECT_TASK_DISPLAY_STATUSES)[number];
-  tasks: ViewedTask[];
-  context: RowContext;
-  firstPaint: boolean;
-}) {
-  const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
-  return (
-    <section
-      aria-label={PROJECT_TASK_DISPLAY_STATUS_LABELS[status]}
-      className="flex w-64 shrink-0 snap-start flex-col rounded-surface bg-surface-secondary/40"
-    >
-      <h3 className="flex shrink-0 items-center gap-1.5 px-3 pt-2 pb-1 text-xs text-muted-foreground">
-        <span>{PROJECT_TASK_DISPLAY_STATUS_LABELS[status]}</span>
-        <span className="tabular-nums text-muted-foreground/60">
-          {tasks.length}
-        </span>
-      </h3>
-      <div
-        ref={(node) => {
-          setScrollParent(node);
-        }}
-        className="min-h-0 flex-1 overflow-y-auto scrollbar scroll-fade px-1 pb-1"
-      >
-        {scrollParent ? (
-          <Virtuoso
-            customScrollParent={scrollParent}
-            totalCount={tasks.length}
-            overscan={200}
-            itemContent={(index) => (
-              <ListEnter index={index} firstPaint={firstPaint}>
-                <ProjectTaskRowFor task={tasks[index]} context={context} />
-              </ListEnter>
-            )}
-          />
-        ) : null}
-      </div>
-    </section>
-  );
-}
-
 interface ProjectTaskListPanelProps {
   projectId: Id<"projects">;
-  layout: ProjectTaskLayout;
   tasks: Task[];
   archivedTasks: Task[];
   readOnly: boolean;
@@ -165,13 +117,12 @@ interface ProjectTaskListPanelProps {
 
 /**
  * The project's tasks grouped Needs you, Working, Idle, Archived
- * (`projectTaskStatusSections`). `list`: flat rows under muted group
- * headers, then the tasks' Pull requests; Archived starts closed. `board`:
- * one column per status, side by side, scrolling sideways in the rail.
+ * (`projectTaskStatusSections`): flat rows under muted group
+ * headers, then every task's PRs (one row each, newest first); Archived
+ * starts closed.
  */
 export function ProjectTaskListPanel({
   projectId,
-  layout,
   tasks,
   archivedTasks,
   readOnly,
@@ -198,7 +149,12 @@ export function ProjectTaskListPanel({
     failedTaskIds,
     archivedTasks,
   );
-  const pullRequests = projectTaskPullRequests(tasks);
+  const projectPullRequests = useQuery(api.pullRequests.listForProject, {
+    projectId,
+  });
+  const pullRequests = projectPullRequestsNewestFirst(
+    projectPullRequests ?? [],
+  );
 
   const groups = [
     ...sections.map((section) => ({
@@ -223,6 +179,13 @@ export function ProjectTaskListPanel({
     );
   };
 
+  if (
+    repos === undefined ||
+    projectPullRequests === undefined ||
+    notesByTask === undefined
+  ) {
+    return <CenteredSpinner label="Loading tasks" />;
+  }
   if (sections.length === 0) {
     return <p className="px-5 py-2 text-sm text-muted-foreground">No tasks</p>;
   }
@@ -238,25 +201,6 @@ export function ProjectTaskListPanel({
     numIdOf: (taskId) => numIdById.get(taskId),
     readOnly,
   };
-
-  if (layout === "board") {
-    return (
-      <div className="flex h-full min-h-0 snap-x gap-2 overflow-x-auto scrollbar scroll-fade-x px-3 pb-3">
-        {PROJECT_TASK_DISPLAY_STATUSES.map((status) => (
-          <BoardColumn
-            key={status}
-            status={status}
-            tasks={
-              sections.find((section) => section.status === status)?.tasks ??
-              []
-            }
-            context={context}
-            firstPaint={firstPaint.current}
-          />
-        ))}
-      </div>
-    );
-  }
 
   return (
     <div
@@ -300,11 +244,8 @@ export function ProjectTaskListPanel({
           <AccordionItem value={PULL_REQUESTS} className="not-first:mt-2">
             <GroupHeader label="Pull requests" count={pullRequests.length} />
             <AccordionContent className="pt-1 pb-0">
-              {pullRequests.map((task) => (
-                <ProjectTaskPrRow
-                  key={`${task._id}:${task.prUrl}`}
-                  task={task}
-                />
+              {pullRequests.map((pr) => (
+                <ProjectTaskPrRow key={pr._id} pr={pr} />
               ))}
             </AccordionContent>
           </AccordionItem>

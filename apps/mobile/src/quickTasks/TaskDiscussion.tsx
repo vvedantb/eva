@@ -221,6 +221,7 @@ export function ReactableMenu({
   preview,
   onClose,
   groups,
+  quickReactions = QUICK_REACTIONS,
   onToggleReaction,
   onMoreReactions,
   onReply,
@@ -232,6 +233,7 @@ export function ReactableMenu({
   preview: ReactNode;
   onClose: () => void;
   groups: ReactionGroup[];
+  quickReactions?: readonly string[] | null;
   onToggleReaction: (emoji: string) => void;
   onMoreReactions?: () => void;
   onReply?: () => void;
@@ -248,12 +250,19 @@ export function ReactableMenu({
     actions.push({ key: "copy", label: "Copy text", icon: IconClipboard, onPress: () => void Clipboard.setStringAsync(copyText) });
   }
   if (onDelete) actions.push({ key: "delete", label: "Delete", icon: IconTrash, destructive: true, onPress: onDelete });
-  const items: ReactionRowItem[] = QUICK_REACTIONS.map((emoji) => ({
-    key: emoji,
-    label: `${mine.has(emoji) ? "Remove" : "Add"} ${emoji} reaction`,
-    selected: mine.has(emoji),
-    render: () => <Text style={{ fontSize: 22 }}>{emoji}</Text>,
-  }));
+  const items: ReactionRowItem[] =
+    quickReactions === null
+      ? QUICK_REACTIONS.map((emoji) => ({
+          key: `${PICKING}${emoji}`,
+          label: "Jev is picking reactions",
+          render: () => <View className="size-[26px] rounded-md" style={{ backgroundColor: theme.muted, opacity: 0.6 }} />,
+        }))
+      : quickReactions.map((emoji) => ({
+          key: emoji,
+          label: `${mine.has(emoji) ? "Remove" : "Add"} ${emoji} reaction`,
+          selected: mine.has(emoji),
+          render: () => <Text style={{ fontSize: 22 }}>{emoji}</Text>,
+        }));
   if (onMoreReactions) {
     items.push({ key: MORE_REACTIONS, label: "More reactions", render: () => <IconMoodSmile size={22} color={theme.mutedForeground} /> });
   }
@@ -267,7 +276,11 @@ export function ReactableMenu({
       menu={{
         reactions: {
           items,
-          onPress: (key) => (key === MORE_REACTIONS ? onMoreReactions?.() : onToggleReaction(key)),
+          onPress: (key) => {
+            if (key.startsWith(PICKING)) return;
+            if (key === MORE_REACTIONS) onMoreReactions?.();
+            else onToggleReaction(key);
+          },
         },
         actions,
       }}
@@ -276,6 +289,7 @@ export function ReactableMenu({
 }
 
 const MORE_REACTIONS = "more";
+const PICKING = "picking:";
 
 /** The web delete dialog for a comment. */
 export function DeleteCommentDialog({

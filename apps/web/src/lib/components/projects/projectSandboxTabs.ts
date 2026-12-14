@@ -1,3 +1,4 @@
+import { PROJECT_ROUTINES_TAB } from "@eva/shared/projectView";
 import {
   isTaskRouteSandboxTab,
   type TaskRouteSandboxTab,
@@ -7,6 +8,8 @@ const PROJECT_TASK_TABS = [
   "task-preview",
   "task-browser",
   "task-review",
+  "task-files",
+  "task-agents",
 ] as const;
 export type ProjectTaskTab = (typeof PROJECT_TASK_TABS)[number];
 
@@ -18,8 +21,9 @@ export function isProjectTaskTab(value: string): value is ProjectTaskTab {
 export const MAX_PROJECT_TASK_TABS = 5;
 
 /**
- * The project's task tabs, in order: `?tasks=` plus the selected `?task=`
- * when it is not in the list (an old `?task=` link opens that one tab).
+ * The project's task tabs, in order: the stored open tabs
+ * (`useProjectOpenTaskTabs`) plus the selected task (the path,
+ * `/projects/P/T`) when it is not in the list.
  * Repeats go; past the limit the oldest tabs close, never the selected one.
  */
 export function projectTaskTabList(
@@ -38,24 +42,72 @@ export function projectTaskTabList(
 }
 
 /**
- * The selected task's tabs that have content: Preview and Browser while its
- * sandbox runs; Review once it has a PR. A task is its chat, so a task with
- * neither has no tabs.
+ * The selected task's tabs that have content: Preview, Browser and Files while
+ * its sandbox runs; Review once it has a PR. Files also shows while a file
+ * link opened it (`open`), and Agents only then, as Replies shows only while a
+ * thread is open. A task is its chat, so a task with none has no tabs.
  */
-export function visibleProjectTaskTabs(task: {
-  sandboxStatus?: string;
-  prUrl?: string;
-}): ProjectTaskTab[] {
+export function visibleProjectTaskTabs(
+  task: { sandboxStatus?: string; prUrl?: string },
+  open?: string,
+): ProjectTaskTab[] {
   const running = task.sandboxStatus === "active";
-  return PROJECT_TASK_TABS.filter((tab) =>
-    tab === "task-review" ? task.prUrl !== undefined : running,
-  );
+  return PROJECT_TASK_TABS.filter((tab) => {
+    if (tab === open) return true;
+    if (tab === "task-review") return task.prUrl !== undefined;
+    if (tab === "task-agents") return false;
+    return running;
+  });
+}
+
+/**
+ * The panel path a task opens on: its Review tab, which the panel reads as the
+ * task's default (`defaultProjectTaskTab`) when the task has no PR. A selected
+ * task on `tasks` shows the project's Tasks list.
+ */
+export const PROJECT_TASK_OPEN_TAB = "task-review" satisfies ProjectTaskTab;
+
+/**
+ * The panel path under `/projects/P/eva/` for a coordinator tab: its own name,
+ * and Review's unified diffs (`review/diffs/unified`).
+ */
+export function projectEvaPanel(tab: ProjectSandboxTab): string {
+  return tab === "review" ? "review/diffs/unified" : tab;
+}
+
+const TASK_TAB_PREFIX = "task-";
+
+/**
+ * The path segment a task URL names after the task (`/projects/P/T/<panel>`):
+ * `tasks` (the project's Tasks list) or a task tab without its `task-` prefix
+ * (`preview`, `files`, …). Undefined for the task's open tab
+ * (`PROJECT_TASK_OPEN_TAB`) and every other tab, which the bare task URL shows.
+ */
+export function projectTaskPanelSegment(tab: string): string | undefined {
+  if (tab === "tasks") return tab;
+  return isProjectTaskTab(tab) && tab !== PROJECT_TASK_OPEN_TAB
+    ? tab.slice(TASK_TAB_PREFIX.length)
+    : undefined;
+}
+
+/**
+ * The panel tab a task URL's segment names (`projectTaskPanelSegment`), or
+ * undefined. An older `task-…` segment reads the same.
+ */
+export function projectTaskPanelFromSegment(
+  segment: string,
+): "tasks" | ProjectTaskTab | undefined {
+  if (segment === "tasks") return segment;
+  const tab = segment.startsWith(TASK_TAB_PREFIX)
+    ? segment
+    : `${TASK_TAB_PREFIX}${segment}`;
+  return isProjectTaskTab(tab) ? tab : undefined;
 }
 
 /**
  * The panel tab a selected task shows when the URL names none of its tabs:
  * Review once it has a PR, else Preview while its sandbox runs, else the
- * coordinator's Tasks (a task with no tabs; an old `task-details` link).
+ * project's Tasks (a task with no tabs; an old `task-details` link).
  */
 export function defaultProjectTaskTab(task: {
   sandboxStatus?: string;
@@ -75,6 +127,7 @@ export function defaultProjectTaskTab(task: {
 export type ProjectSandboxTab =
   | "tasks"
   | "replies"
+  | typeof PROJECT_ROUTINES_TAB
   | ProjectTaskTab
   | TaskRouteSandboxTab;
 
@@ -85,6 +138,7 @@ export function isProjectSandboxTab(value: string): value is ProjectSandboxTab {
   return (
     value === "tasks" ||
     value === "replies" ||
+    value === PROJECT_ROUTINES_TAB ||
     isProjectTaskTab(value) ||
     isTaskRouteSandboxTab(value)
   );

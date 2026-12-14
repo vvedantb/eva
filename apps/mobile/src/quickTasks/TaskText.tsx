@@ -32,7 +32,7 @@ export function TaskTitle({
   const style: TextStyle = {
     fontSize: 18,
     lineHeight: 26,
-    fontWeight: "600",
+    fontWeight: "500",
     color: theme.foreground,
   };
   if (editing !== null) {
@@ -51,7 +51,7 @@ export function TaskTitle({
         returnKeyType="done"
         submitBehavior="blurAndSubmit"
         multiline
-        className="font-instrument-sans-semibold rounded-lg px-2 py-1"
+        className="font-instrument-sans-medium rounded-lg px-2 py-1"
         style={{
           ...style,
           marginHorizontal: -8,
@@ -71,7 +71,7 @@ export function TaskTitle({
     >
       <Text
         accessibilityRole="header"
-        className="font-instrument-sans-semibold"
+        className="font-instrument-sans-medium"
         style={style}
       >
         {displayTitle(title)}

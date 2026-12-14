@@ -70,9 +70,10 @@ function haystack(notification: AppearanceInput): string {
 }
 
 /**
- * The appearance of one notification. `session_archived` items come from a
- * GitHub PR merge or close, so they name the PR outcome instead of only
- * "Archived". `\bmerged\b` does not match "without merging" on a close.
+ * The appearance of one notification. `session_archived` items (an old
+ * name: the session no longer archives) come from a GitHub PR merge or
+ * close, so they name the PR outcome. `\bmerged\b` does not match "without
+ * merging" on a close.
  */
 export function getNotificationAppearance(
   notification: AppearanceInput,

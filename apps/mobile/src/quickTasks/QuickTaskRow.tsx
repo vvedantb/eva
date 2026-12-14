@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { taskScheduledAt, type api } from "@eva/backend";
 import { TASK_STATUS_LABELS, firstNameFromUser, formatEntityNumLabel, type DisplayTaskStatus } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
@@ -9,7 +10,6 @@ import dayjs from "dayjs";
 import { useRouter } from "expo-router";
 import type { ComponentType } from "react";
 import { Text, View } from "react-native";
-import { useSimpleView } from "@/chat/ComposerFooter";
 import { quickTaskDraftRoute, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
@@ -127,13 +127,13 @@ export function QuickTaskRow({
   const router = useRouter();
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const showError = hasError && status !== "done";
   const appearance = statusAppearance(status, scheme);
   const isInProgress = !hasError && status === "in_progress";
   const showWorking = !hasError && !isInProgress && task.isExecuting;
   const sandbox = task.sandboxStatus ? SANDBOX_DOT[task.sandboxStatus] : undefined;
-  const showSandbox = sandbox !== undefined && !simpleView;
+  const showSandbox = sandbox !== undefined && !simpleSandboxControls;
   const showUnread = task.hasUnread && !task.isExecuting;
   const numLabel = formatEntityNumLabel({ numId: task.numId });
   const creatorFirstName = creator ? firstNameFromUser(creator) : null;

@@ -28,7 +28,7 @@ export function SidebarMobileHeader({
           className="flex min-w-0 items-center gap-2 justify-self-center rounded-surface border border-border bg-surface-secondary/40 px-2.5 py-1.5"
         >
           <LogoMark size={26} />
-          <span className="text-sm font-semibold tracking-[-0.02em] text-primary">
+          <span className="text-sm font-medium text-primary">
             Eva
           </span>
         </Link>

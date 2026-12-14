@@ -1,4 +1,3 @@
-import type { ProjectChatTaskCards } from "@/lib/components/projects/ProjectChatTaskCard";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
 import { sandboxChatEmptyState, sandboxComposerState } from "@eva/shared";
@@ -37,6 +36,7 @@ import { ThreadTurnStatus } from "@/lib/components/chat/replies/ThreadTurnStatus
 import { useChatQueueGate } from "./useChatQueueGate";
 import { useChatSend, type ChatTurnSendOptions } from "./useChatSend";
 import { useSandboxChatDraft } from "./useSandboxChatDraft";
+import { sendsInstantly } from "@eva/shared/instantSend";
 
 /** What the page around a sandbox chat hands it. */
 export interface SandboxChatPanelProps {
@@ -47,7 +47,7 @@ export interface SandboxChatPanelProps {
   onOpenFile?: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
   onOpenAgentsTab?: () => void;
-  projectTaskCards?: ProjectChatTaskCards;
+  onOpenDocument?: (docId: string) => void;
   onSandboxToggle?: (action: "start" | "stop") => void;
   isArchived?: boolean;
   headerLeft?: ReactNode;
@@ -70,7 +70,6 @@ interface SandboxChatSlots {
   beforeBanner?: (state: SandboxChatState) => ReactNode;
   statusChips?: ReactNode;
   transcriptTail?: (state: SandboxChatState) => ReactNode;
-  afterMessage?: (messageId: string, state: SandboxChatState) => ReactNode;
   onForkTranscript?: ChatBodyProps["onForkTranscript"];
   turnCheckpoint?: ChatBodyProps["turnCheckpoint"];
 }
@@ -96,7 +95,7 @@ export function SandboxChatPanel({
   onOpenFile,
   onViewDiff,
   onOpenAgentsTab,
-  projectTaskCards,
+  onOpenDocument,
   onSandboxToggle,
   isArchived = false,
   headerLeft,
@@ -108,7 +107,6 @@ export function SandboxChatPanel({
   beforeBanner,
   statusChips,
   transcriptTail,
-  afterMessage,
   onForkTranscript,
   turnCheckpoint,
 }: SandboxChatPanelProps &
@@ -152,6 +150,11 @@ export function SandboxChatPanel({
     liveParentId ? { entityId: liveParentId } : "skip",
   );
   const answerPendingQuestion = useMutation(api.pendingQuestions.answer);
+  const pinnedQuestion = useHeldQuery(
+    api.pendingQuestions.getPinned,
+    liveParentId ? { entityId: liveParentId } : "skip",
+  );
+  const closePinnedQuestion = useMutation(api.pendingQuestions.closePinned);
   const { draftBundle, isDraftLoading } = useSandboxChatDraft(draftTarget);
   const accountId = binding.providerAccountId ?? null;
 
@@ -206,6 +209,15 @@ export function SandboxChatPanel({
     );
   };
 
+  const handleClosePinnedQuestion = async (askedAt: number) => {
+    if (!parentId) return;
+    await catchMutationError(
+      closePinnedQuestion({ entityId: parentId, askedAt }),
+      "Couldn't close the question",
+      "sandbox-pinned-question",
+    );
+  };
+
   const chatSurface = buildSandboxChatSurface({
     entity,
     repoId: repo._id,
@@ -215,6 +227,7 @@ export function SandboxChatPanel({
     doc,
     canSwitchAccount: !isArchived && binding.providerAccountId !== undefined,
     messages,
+    queuedMessages,
     accounts: binding.accounts,
     resolveAccountId: binding.resolveAccountId,
     switchProviderAccount: binding.switchProviderAccount,
@@ -249,7 +262,10 @@ export function SandboxChatPanel({
         chatParentId={parentId}
         isRouteActive={active}
         messages={chatMessages}
-        isLoadingMessages={parentId !== undefined && messages === undefined}
+        isLoadingMessages={
+          binding.chatPending ||
+          (parentId !== undefined && messages === undefined)
+        }
         hasOlderHistory={history.hasOlder}
         onLoadOlderHistory={history.loadOlder}
         onReachHistory={history.reach}
@@ -261,6 +277,8 @@ export function SandboxChatPanel({
         streamingPendingQuestion={streaming?.pendingQuestion}
         blockingQuestion={threadTurn ? undefined : (blockingQuestion ?? undefined)}
         onAnswerBlockingQuestion={handleAnswerBlockingQuestion}
+        pinnedQuestion={pinnedQuestion ?? undefined}
+        onClosePinnedQuestion={handleClosePinnedQuestion}
         isExecuting={isExecuting}
         isInputDisabled={composer.isInputDisabled}
         isArchived={isArchived}
@@ -276,6 +294,7 @@ export function SandboxChatPanel({
         )}
         modelPicker={{
           model,
+          pending: binding.modelPending,
           setModel: queueGate.setModel,
           modelOptions: binding.modelOptions,
           accounts: binding.accounts,
@@ -286,12 +305,8 @@ export function SandboxChatPanel({
         }}
         onSend={handleSend}
         onCancel={handleCancel}
+        sendsInstantly={sendsInstantly(ownerLabel)}
         onForkTranscript={onForkTranscript}
-        afterMessage={
-          afterMessage
-            ? (messageId) => afterMessage(messageId, state)
-            : undefined
-        }
         turnCheckpoint={turnCheckpoint}
         preInputContent={
           <>
@@ -329,12 +344,12 @@ export function SandboxChatPanel({
           />
         }
         draft={draftBundle}
-        isDraftLoading={isDraftLoading}
+        isDraftLoading={isDraftLoading || binding.chatPending}
         onOpenFile={onOpenFile}
         onViewDiff={onViewDiff}
         hasPendingContext={hasPendingReviewComments}
         onOpenAgentsTab={onOpenAgentsTab}
-        projectTaskCards={projectTaskCards}
+        onOpenDocument={onOpenDocument}
         bubbleChat={bubbleChat}
         onOpenThread={replyThreads ? openThread : undefined}
         backgroundAgents={doc?.backgroundAgents}

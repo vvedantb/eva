@@ -3,7 +3,11 @@ import type { MutationCtx } from "../_generated/server";
 import type { runModeValidator } from "../validators";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { ensureWorkSession } from "../_sessions/ownedSession";
+import {
+  ensureWorkSession,
+  syncOwnedSessionWithTaskStatus,
+} from "../_sessions/ownedSession";
+import { reconcileTaskCloseTimes } from "./closeTimes";
 import { findWorkChat } from "../_sessions/ownerState";
 import { closeTaskReports, findOpenAsk } from "../_projects/reports";
 import { queueTaskRunMessage } from "../_sessions/execution";
@@ -13,6 +17,7 @@ import { evaChatSettings, takesEvaSettings } from "../_projects/projectAccount";
 import { setTaskLastRunStartedAt } from "./runSummary";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { hasActiveTaskRun } from "./taskRunStatus";
+import type { CoordinatorLink } from "../_projects/exchange";
 
 type TaskRunMode = Infer<typeof runModeValidator>;
 
@@ -70,6 +75,7 @@ export async function startTaskRunTurn(
     note?: string;
     displayContent?: string;
     sentViaOrchestrator?: boolean;
+    coordinatorLink?: CoordinatorLink;
   },
 ): Promise<void> {
   if (await hasActiveTaskRun(ctx.db, task)) {
@@ -125,6 +131,8 @@ export async function startTaskRunTurn(
     pendingChangeRequestCommentId: undefined,
     updatedAt: now,
   });
+  await syncOwnedSessionWithTaskStatus(ctx, task, task.status, "in_progress");
+  await reconcileTaskCloseTimes(ctx, task._id);
   await queueTaskRunMessage(ctx, {
     context: { session: context.session, chat },
     userId: p.userId ?? task.createdBy,
@@ -139,6 +147,7 @@ export async function startTaskRunTurn(
       previousRunStartedAt,
     ),
     sentViaOrchestrator: p.sentViaOrchestrator,
+    coordinatorLink: p.coordinatorLink,
   });
 }
 

@@ -131,7 +131,7 @@ function RepoMark({ repo }: { repo: InboxRepo }) {
       size={28}
       fallback={
         <View className="h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: EVA_THEME[scheme].muted }}>
-          <Text className="font-instrument-sans-semibold text-xs" style={{ color: EVA_THEME[scheme].mutedForeground, fontWeight: "600" }}>
+          <Text className="font-instrument-sans-medium text-xs" style={{ color: EVA_THEME[scheme].mutedForeground, fontWeight: "500" }}>
             {repo.label.charAt(0).toUpperCase()}
           </Text>
         </View>

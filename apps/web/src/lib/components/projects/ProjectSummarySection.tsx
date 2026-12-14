@@ -32,7 +32,7 @@ export function ProjectSummarySection({
       {summaryDoc ? (
         <div className="space-y-2 rounded-surface bg-card p-4">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="truncate text-2sm font-medium tracking-[-0.01em] text-foreground">
+            <h2 className="truncate text-2sm font-medium text-foreground">
               {summaryDoc.title}
             </h2>
             {documentsHref ? (

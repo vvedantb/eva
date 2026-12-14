@@ -32,6 +32,7 @@ import {
  */
 export interface SandboxChatBinding {
   entity: ChatEntityRef | undefined;
+  chatPending: boolean;
   ownerLabel: "session" | "task" | "project";
   prOwner: PrOwnerRef;
   active: boolean;
@@ -41,6 +42,7 @@ export interface SandboxChatBinding {
     | undefined;
   intendedBranch?: string;
   model: AIModel;
+  modelPending: boolean;
   setModel: (model: AIModel) => void;
   modelOptions: ChatModelPicker["modelOptions"];
   displayTraits: NonNullable<ChatModelPicker["displayTraits"]>;

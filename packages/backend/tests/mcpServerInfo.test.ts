@@ -1,5 +1,21 @@
 import { describe, expect, it } from "bun:test";
-import { evaMcpServerInfo } from "../convex/mcp/serverInfo";
+import {
+  evaMcpInstructions,
+  evaMcpServerInfo,
+} from "../convex/mcp/serverInfo";
+
+describe("evaMcpInstructions", () => {
+  it.each([true, false])(
+    "fits Claude Code's ~2,000 character cut with the rules intact (hasSupabase %j)",
+    (hasSupabase) => {
+      const visible = evaMcpInstructions({ hasSupabase }).slice(0, 2000);
+      expect(visible).toContain("Call list_repos first");
+      expect(visible).toContain("Default to production");
+      expect(visible).toContain("Never write to production data");
+      expect(visible).toContain("Data tools (all read-only):");
+    },
+  );
+});
 
 describe("evaMcpServerInfo", () => {
   it("advertises title, website and icon from WEB_APP_URL", () => {

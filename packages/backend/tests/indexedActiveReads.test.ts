@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 const TIMEOUT_MS = 30_000;
@@ -34,8 +35,7 @@ describe("active sandbox sweeps", () => {
           status: "active" | "closed",
           sandboxId?: string,
         ) =>
-          ctx.db.insert("sessions", {
-            owner: { kind: "standalone" },
+          insertStandaloneSession(ctx.db, {
             repoId: f.repoId,
             userId: f.userId,
             title,

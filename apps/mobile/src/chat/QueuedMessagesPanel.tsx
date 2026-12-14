@@ -31,7 +31,7 @@ import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, Text, View, type TextInput } from "react-native";
-import { ModelIcon } from "@/chat/MessageFooter";
+import { ModelIcon } from "@/chat/MessageDetails";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 

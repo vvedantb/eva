@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const PAGE = { path: "/acme/web/sessions/abc", title: "Eva", timeZone: "UTC" };
 
@@ -27,8 +28,7 @@ async function fixture() {
       installationId: 1,
       connectedBy: ownerUserId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: ownerUserId,
       title: "Fix the login bug",
@@ -424,8 +424,7 @@ describe("wake-ups and watches", () => {
           installationId: 2,
           connectedBy: f.strangerUserId,
         });
-        return ctx.db.insert("sessions", {
-          owner: { kind: "standalone" },
+        return insertStandaloneSession(ctx.db, {
           repoId,
           userId: f.strangerUserId,
           title: "Theirs",

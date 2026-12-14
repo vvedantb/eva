@@ -1,91 +1,64 @@
-import type { ReactNode } from "react";
-import { TabsTransition } from "@vvedantb/ui";
+import { Activity, type ReactNode } from "react";
+import { projectEvaPath } from "@eva/shared";
 import type { Id } from "@eva/backend";
-import {
-  PROJECT_MAIN_TABS,
-  type ProjectMainTab,
-} from "@/lib/components/projects/ProjectMainTabs";
 import { ProjectOverviewTab } from "@/lib/components/projects/ProjectOverviewTab";
-import { ProjectTaskView } from "@/lib/components/projects/ProjectTaskView";
-import { entityPathSegment, type EntityResolveStatus } from "@/lib/numId";
+import type { ProjectView } from "@/lib/components/projects/useProjectTaskTabs";
+import { entityPathSegment } from "@/lib/numId";
 import type { ProjectDetailProject } from "./projectDetailHelpers";
 
 interface ProjectDetailMainContentProps {
   projectId: Id<"projects">;
   project: ProjectDetailProject;
-  mainTab: ProjectMainTab;
+  view: ProjectView;
+  header: ReactNode;
+  chatTabs: ReactNode;
   coordinatorContent: ReactNode;
   basePath: string;
-  isTaskOpen: boolean;
-  selectedTaskId?: Id<"agentTasks">;
-  selectedTaskStatus?: EntityResolveStatus;
+  onOpenTask: (numId: number) => void;
 }
 
 /**
- * The project body: Overview, else the coordinator — or, with a task open,
- * that task's own chat and sandbox.
+ * The project body: the coordinator (kept alive while hidden; the header and
+ * tab row top its chat column, as on a session page), else the header and
+ * tab row over the Details tab.
  */
 export function ProjectDetailMainContent({
   projectId,
   project,
-  mainTab,
+  view,
+  header,
+  chatTabs,
   coordinatorContent,
   basePath,
-  isTaskOpen,
-  selectedTaskId,
-  selectedTaskStatus,
+  onOpenTask,
 }: ProjectDetailMainContentProps) {
   const projectSegment = entityPathSegment(project);
-  const projectHref = projectSegment
-    ? `${basePath}/projects/${projectSegment}`
-    : `${basePath}/projects`;
-  const view =
-    mainTab === "overview"
-      ? "overview"
-      : isTaskOpen
-        ? "task"
-        : "coordinator";
+  const documentsHref = projectSegment
+    ? projectEvaPath(basePath, projectSegment, "documents")
+    : undefined;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <TabsTransition
-        value={mainTab}
-        order={PROJECT_MAIN_TABS}
-        className="flex min-h-0 flex-1 flex-col"
-        panelClassName="flex min-h-0 flex-1 flex-col overflow-hidden"
-      >
-        {view === "overview" ? (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <Activity mode={view === "coordinator" ? "visible" : "hidden"}>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {coordinatorContent}
+        </div>
+      </Activity>
+      {view === "overview" ? (
+        <>
+          {header}
+          {chatTabs}
           <ProjectOverviewTab
             projectId={projectId}
             repoId={project.repoId}
             title={project.title}
             description={project.description}
             readOnly={project.archivedAt !== undefined}
-            projectHref={projectHref}
-            documentsHref={
-              projectSegment
-                ? `${projectHref}/sandbox/documents`
-                : undefined
-            }
+            onOpenTask={onOpenTask}
+            documentsHref={documentsHref}
           />
-        ) : view === "task" ? (
-          <ProjectTaskView
-            projectId={projectId}
-            repoId={project.repoId}
-            projectNumId={project.numId}
-            coordinatorHref={`${projectHref}/sandbox/tasks`}
-            documentsHref={
-              projectSegment
-                ? `${projectHref}/sandbox/documents`
-                : undefined
-            }
-            taskId={selectedTaskId}
-            taskStatus={selectedTaskStatus}
-          />
-        ) : (
-          coordinatorContent
-        )}
-      </TabsTransition>
+        </>
+      ) : null}
     </div>
   );
 }

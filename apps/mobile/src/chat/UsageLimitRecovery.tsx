@@ -2,10 +2,15 @@ import { api, getAIModelProvider, normalizeAIModel, type Id } from "@eva/backend
 import type { PickerAccount } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
+  findAutoResumeMessage,
   resolveCredentialSourceLabel,
+  USAGE_LIMIT_CANCEL_RESUME_FAILED,
+  USAGE_LIMIT_RESUME_PROMPT,
   USAGE_LIMIT_RETRY_FAILED,
   USAGE_LIMIT_RETRY_HINT,
   USAGE_LIMIT_WAKE_HINT,
+  usageLimitAutoResumeLabel,
+  usageLimitAutoResumeSubtitle,
   usageLimitHeadroom,
   usageLimitNoAccountCopy,
   usageLimitRecoverySubtitle,
@@ -14,11 +19,12 @@ import {
   type UsageLimitRetryCandidate,
 } from "@eva/shared/usageLimitRecovery";
 import type { UsageAccountEntry } from "@eva/shared/usageLimits";
-import { IconAlertTriangle, IconArrowRight, IconUsers } from "@tabler/icons-react-native";
+import { IconAlertTriangle, IconArrowRight, IconClock, IconUsers, IconX } from "@tabler/icons-react-native";
 import { providerLabel } from "@vvedantb/native-ui/brand";
-import { Spinner } from "@vvedantb/native-ui/primitives";
+import { Button, Spinner } from "@vvedantb/native-ui/primitives";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
+import { useChatSend } from "@/chat/useChatSend";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { UsageBar, useToneColor } from "@/chat/UsageSheet";
@@ -36,6 +42,8 @@ type AccountId = Id<"userProviderAccounts">;
  * The screen mounts it only while that failed reply is the newest message, so
  * the retry's new reply removes it. It shows only to whoever may change the
  * chat's account (the model chip's account rows), as the web.
+ * "Resume at reset" queues `USAGE_LIMIT_RESUME_PROMPT` while the server holds
+ * the queue for the reset (`resumeAt`); removing that queued message cancels.
  */
 export function UsageLimitRecoveryCard({
   chat,
@@ -43,9 +51,11 @@ export function UsageLimitRecoveryCard({
   accounts,
   switchAccount,
   working,
+  resumeAt,
 }: {
   chat: Chat;
   failure: string;
+  resumeAt: number | undefined;
   accounts: readonly PickerAccount[];
   switchAccount: (providerAccountId: AccountId | null) => Promise<void>;
   working: boolean;
@@ -53,6 +63,11 @@ export function UsageLimitRecoveryCard({
   const theme = EVA_THEME[useScheme()];
   const [inFlightKey, setInFlightKey] = useState<string | null>(null);
   const retryLastTurn = useMutation(api.sessionWorkflow.retryLastTurnWithAccount);
+  const send = useChatSend();
+  const removeQueued = useMutation(api.queuedMessages.remove);
+  const queued = useQuery(api.queuedMessages.listByParent, chat.parentId ? { parentId: chat.parentId } : "skip");
+  const autoResume = findAutoResumeMessage(queued);
+  const [togglingResume, setTogglingResume] = useState(false);
   const now = useNow(60_000);
   const entries = useQuery(api.usageLimits.getForViewer, { now });
 
@@ -71,6 +86,17 @@ export function UsageLimitRecoveryCard({
       .then(() => setInFlightKey(null));
   };
 
+  const toggleResume = () => {
+    setTogglingResume(true);
+    const toggle =
+      autoResume === undefined
+        ? send({ target: chat.target, message: USAGE_LIMIT_RESUME_PROMPT, attachmentStorageIds: [] }).catch(() =>
+            toast.error("Couldn't send your message"),
+          )
+        : removeQueued({ id: autoResume._id }).catch(() => toast.error(USAGE_LIMIT_CANCEL_RESUME_FAILED));
+    void toggle.then(() => setTogglingResume(false));
+  };
+
   return (
     <View className="mx-3 mb-2 gap-3 rounded-2xl p-3" style={{ backgroundColor: theme.muted }}>
       <View className="flex-row items-start gap-2.5">
@@ -82,9 +108,30 @@ export function UsageLimitRecoveryCard({
             {usageLimitRecoveryTitle(resolveCredentialSourceLabel(currentAccountId, accounts), label)}
           </Text>
           <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
-            {usageLimitRecoverySubtitle(failure, now)}
+            {resumeAt !== undefined && autoResume !== undefined
+              ? usageLimitAutoResumeSubtitle(resumeAt, now)
+              : usageLimitRecoverySubtitle(failure, now)}
           </Text>
         </View>
+        {resumeAt === undefined ? null : (
+          <Button
+            size="sm"
+            variant="outline"
+            fullWidth={false}
+            loading={togglingResume}
+            disabled={togglingResume}
+            leftIcon={
+              autoResume === undefined ? (
+                <IconClock size={14} color={theme.foreground} />
+              ) : (
+                <IconX size={14} color={theme.foreground} />
+              )
+            }
+            onPress={toggleResume}
+          >
+            {usageLimitAutoResumeLabel(autoResume !== undefined)}
+          </Button>
+        )}
       </View>
       {candidates.length === 0 ? (
         <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>

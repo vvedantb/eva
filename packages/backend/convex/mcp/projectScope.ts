@@ -24,12 +24,20 @@ export function projectCallerOf(
 
 const COORDINATOR_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "update_project_summary",
+  "quiet_reply",
   "retry_task",
   "start_task",
   "merge_task_into",
+  "create_routine",
+  "update_routine",
+  "set_routine_enabled",
+  "delete_routine",
+  "list_routines",
 ]);
 
 const CHILD_ONLY_TOOLS: ReadonlySet<string> = new Set(["report_to_coordinator"]);
+
+const PROJECT_HIDDEN_TOOLS: ReadonlySet<string> = new Set(["propose_session"]);
 
 const CHILD_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "create_tasks_batch",
@@ -39,13 +47,9 @@ const CHILD_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
 const COORDINATOR_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "create_and_run_task",
   "schedule_task",
-  "update_scheduled_task",
 ]);
 
-const SESSION_ONLY_TOOLS: ReadonlySet<string> = new Set([
-  "update_plan",
-  "mark_plan_implemented",
-]);
+const SESSION_ONLY_TOOLS: ReadonlySet<string> = new Set(["update_plan"]);
 
 export type ToolAccess =
   | { kind: "allow" }
@@ -62,6 +66,9 @@ export function projectToolAccess(
     return { kind: "hide" };
   }
   if (CHILD_ONLY_TOOLS.has(toolName) && role !== "child") {
+    return { kind: "hide" };
+  }
+  if (role !== undefined && PROJECT_HIDDEN_TOOLS.has(toolName)) {
     return { kind: "hide" };
   }
   if (role === "child" && CHILD_HIDDEN_TOOLS.has(toolName)) {

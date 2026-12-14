@@ -118,7 +118,7 @@ function InboxSourceAvatar({
         logoUrl={repo.logoUrl}
         size={28}
         fallback={
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-secondary text-xs font-semibold text-muted-foreground">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-secondary text-xs font-medium text-muted-foreground">
             {repoDisplayLabel(repo).charAt(0).toUpperCase()}
           </span>
         }

@@ -97,7 +97,17 @@ async function fixture(options: {
                 rawInput: "build it",
               }),
             }
-          : { kind: "standalone" as const };
+          : {
+              kind: "standalone" as const,
+              taskId: await ctx.db.insert("agentTasks", {
+                repoId: homeRepoId,
+                title: "Sibling read session",
+                status: "in_progress",
+                createdAt: now,
+                updatedAt: now,
+                createdBy: ownerUserId,
+              }),
+            };
     await ctx.db.insert("sessions", {
       owner,
       repoId: homeRepoId,

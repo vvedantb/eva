@@ -21,10 +21,10 @@ export function LogsPeriodSummary({ title, totals }: LogsPeriodSummaryProps) {
 
   return (
     <section className="flex flex-col gap-1 px-4">
-      <h3 className="text-balance text-sm font-semibold text-foreground">
+      <h3 className="text-balance text-sm font-medium text-foreground">
         {title}
       </h3>
-      <p className="text-3xl font-semibold tabular-nums tracking-tight text-foreground">
+      <p className="text-3xl font-medium tabular-nums tracking-tight text-foreground">
         {spend}
       </p>
       <p className="mt-0.5 text-sm text-pretty text-muted-foreground">

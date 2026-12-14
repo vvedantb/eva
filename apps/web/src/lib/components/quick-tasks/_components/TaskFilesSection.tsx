@@ -5,8 +5,7 @@ import { toast, useRequestConfirm, ConfirmDialog } from "@vvedantb/ui";
 import { api, type Id } from "@eva/backend";
 import { AttachmentCard } from "@/lib/components/attachments/AttachmentCard";
 import {
-  CHAT_ATTACHMENT_ACCEPT,
-  isImageContentType,
+  isTextAttachment,
   labelForAttachment,
 } from "@/lib/components/attachments/attachmentMeta";
 import { TextAttachmentModal } from "@/lib/components/attachments/TextAttachmentModal";
@@ -167,9 +166,9 @@ export function TaskFilesSection({
                 url={attachment.url}
                 onRemove={() => requestRemove(attachment)}
                 onOpen={
-                  isImageContentType(attachment.contentType)
-                    ? undefined
-                    : () => openTextAttachment(attachment)
+                  isTextAttachment(attachment.name, attachment.contentType)
+                    ? () => openTextAttachment(attachment)
+                    : undefined
                 }
               />
             ))}
@@ -190,7 +189,6 @@ export function TaskFilesSection({
           ref={inputRef}
           type="file"
           multiple
-          accept={CHAT_ATTACHMENT_ACCEPT}
           className="hidden"
           onChange={(e) => {
             onAdd(Array.from(e.target.files ?? []));

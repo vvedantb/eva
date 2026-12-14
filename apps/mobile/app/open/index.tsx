@@ -6,7 +6,8 @@ import { StackPageHeader } from "@vvedantb/native-ui/layout";
 import { Button, CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { WEB_URL } from "@/config";
 
 /**
@@ -46,7 +47,7 @@ export default function OpenLinkScreen() {
         <View className="flex-1 justify-center gap-4 px-6">
           <EmptyState icon={IconLinkOff} title="Not found" description="It was deleted, or you no longer have access." />
           {href ? (
-            <Button variant="outline" leftIcon={<IconExternalLink size={16} />} onPress={() => void Linking.openURL(`${WEB_URL}${href}`)}>
+            <Button variant="outline" leftIcon={<IconExternalLink size={16} />} onPress={() => void openExternalUrl(`${WEB_URL}${href}`)}>
               Open on the web
             </Button>
           ) : null}

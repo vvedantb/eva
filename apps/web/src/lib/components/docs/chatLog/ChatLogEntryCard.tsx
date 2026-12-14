@@ -58,7 +58,7 @@ export function ChatLogEntryCard({
     (entry.beforeSha !== undefined && entry.afterSha !== undefined) ||
     history.length > 0;
   const titleClass =
-    "text-2sm font-medium tracking-[-0.01em] text-pretty text-foreground";
+    "text-2sm font-medium text-pretty text-foreground";
 
   if (!hasDetail) {
     return (

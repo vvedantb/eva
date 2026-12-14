@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import fc from "fast-check";
+import { REPO_SECTIONS } from "@eva/shared";
 import {
-  KNOWN_REPO_SUB_PAGES,
   repoHref,
   toDisplayRepoHref,
   toInternalRepoHref,
@@ -12,7 +12,7 @@ const owner = fc.tuple(slug, fc.nat({ max: 999 })).map(([base, n]) => `${base}${
 const name = slug;
 const appName = fc
   .oneof(slug, fc.constantFrom("web", "api", "admin", "mobile", "dashboard"))
-  .filter((app) => !KNOWN_REPO_SUB_PAGES.has(app));
+  .filter((app) => !REPO_SECTIONS.has(app));
 const parentDir = fc.constantFrom("apps", "packages", "services/x");
 const tail = fc.array(slug, { maxLength: 3 }).map((parts) => parts.map((part) => `/${part}`).join(""));
 const suffix = fc.constantFrom("", "?tab=preview", "#top", "?a=1&b=2#c");

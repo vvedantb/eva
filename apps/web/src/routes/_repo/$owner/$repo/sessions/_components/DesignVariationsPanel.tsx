@@ -33,7 +33,6 @@ function variationLetter(index: number): string {
 interface DesignVariationsPanelProps {
   previewUrl: string | null;
   sandboxRunning: boolean;
-  isArchived: boolean;
   isExecuting: boolean;
   latestVariations: DesignVariation[];
   isSandboxStarting: boolean;
@@ -44,7 +43,6 @@ interface DesignVariationsPanelProps {
 export function DesignVariationsPanel({
   previewUrl,
   sandboxRunning,
-  isArchived,
   isExecuting,
   latestVariations,
   isSandboxStarting,
@@ -198,23 +196,19 @@ export function DesignVariationsPanel({
                           ) : (
                             <>
                               <p className="mb-2 text-sm">
-                                {isArchived
-                                  ? "Sandbox not available for archived sessions"
-                                  : "Sandbox not running"}
+                                Sandbox not running
                               </p>
-                              {!isArchived && (
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  onClick={onStartSandbox}
-                                  disabled={isSandboxStarting}
-                                >
-                                  <IconPlayerPlay size={14} />
-                                  {isSandboxStarting
-                                    ? "Starting..."
-                                    : "Wake up Eva"}
-                                </Button>
-                              )}
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={onStartSandbox}
+                                disabled={isSandboxStarting}
+                              >
+                                <IconPlayerPlay size={14} />
+                                {isSandboxStarting
+                                  ? "Starting..."
+                                  : "Wake up Eva"}
+                              </Button>
                             </>
                           )}
                         </div>
@@ -224,22 +218,20 @@ export function DesignVariationsPanel({
                 </TabsContent>
               ))}
               <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2">
-                {!isArchived && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="h-7 shrink-0 gap-1 text-xs"
-                    onClick={() =>
-                      onUseVariation(
-                        variationLetter(activeTabIndex),
-                        latestVariations[activeTabIndex]?.label ?? "",
-                      )
-                    }
-                  >
-                    <IconCheck size={14} />
-                    Use this design
-                  </Button>
-                )}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-7 shrink-0 gap-1 text-xs"
+                  onClick={() =>
+                    onUseVariation(
+                      variationLetter(activeTabIndex),
+                      latestVariations[activeTabIndex]?.label ?? "",
+                    )
+                  }
+                >
+                  <IconCheck size={14} />
+                  Use this design
+                </Button>
                 <p className="truncate text-xs text-muted-foreground">
                   {latestVariations[activeTabIndex]?.label}
                 </p>

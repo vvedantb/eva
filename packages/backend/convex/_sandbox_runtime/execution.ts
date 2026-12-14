@@ -11,6 +11,7 @@ import { action, internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
 import {
   getAIModelProvider,
+  launchReasoningLevel,
   normalizeAIModel,
   reasoningLevelValidator,
   turnEntityIdValidator,
@@ -47,10 +48,8 @@ import {
   SESSION_DAEMON_MUTATIONS,
 } from "./daemonPaths";
 import { uploadCallbackScriptBundle } from "./launch";
-import {
-  materializeAttachmentsToSandbox,
-  buildAttachmentPromptNote,
-} from "./attachments";
+import { materializeAttachmentsToSandbox } from "./attachments";
+import { buildAttachmentPromptNote } from "@eva/shared/attachmentLabels";
 import { resolveProviderAccountCredentialRevision } from "../envVarResolver";
 import {
   buildConvexBackgroundScriptBody,
@@ -104,7 +103,7 @@ import {
   isTransientTransportError,
   pushBranchToOrigin,
   commitAndPushCheckedOutBranch,
-  writeAutoPublishPolicy,
+  writeBranchPublishPolicy,
   EPHEMERAL_LIFECYCLE,
   SESSION_LIFECYCLE,
 } from "./git";
@@ -1133,10 +1132,10 @@ export const readSandboxHead = internalAction({
 });
 
 /**
- * Per-turn auto-publish policy, written before the agent runs. With the
- * sender's `manualSideBranchPublish` flag on, only `branchName` (the chat
- * branch) is auto-committed and auto-pushed at turn end; side branches the
- * agent creates are left for it, or the user's "Commit & push", to publish.
+ * Per-turn branch policy, written before the agent runs: names the chat
+ * branch for both publishers. With the sender's `manualSideBranchPublish` flag
+ * on, only the chat branch is auto-committed and auto-pushed at turn end; side
+ * branches are left for the agent, or the user's "Commit & push", to publish.
  * Best-effort: a failed write keeps the previous turn's policy, never fails
  * the turn.
  */
@@ -1156,10 +1155,10 @@ export const applyBranchPublishPolicy = internalAction({
         }),
         getSandboxHandle(ctx, args.repoId, args.sandboxId),
       ]);
-      await writeAutoPublishPolicy(
-        sandbox,
-        flags.manualSideBranchPublish ? args.branchName : null,
-      );
+      await writeBranchPublishPolicy(sandbox, {
+        chatBranch: args.branchName,
+        pinned: flags.manualSideBranchPublish === true,
+      });
     } catch (error) {
       console.error(
         `[sandbox][execution] applyBranchPublishPolicy failed sandbox=${args.sandboxId} branch=${args.branchName}: ${errorMessage(error, "unknown error")}`,
@@ -1321,7 +1320,7 @@ export const pushLinkedRepoBranches = internalAction({
 });
 
 type TraitEnvInput = {
-  reasoningLevel?: string;
+  reasoningLevel?: Infer<typeof reasoningLevelValidator>;
   thinkingEnabled?: boolean;
   use1mContext?: boolean;
   fastMode?: boolean;
@@ -1341,13 +1340,24 @@ function buildDaemonOptsSig(
   const systemPromptSig = systemPrompt
     ? createHash("sha256").update(systemPrompt).digest("hex").slice(0, 12)
     : "";
-  return `${normalizedModel}|${allowedTools ?? ""}|${traits.reasoningLevel ?? ""}|${traits.thinkingEnabled === false ? "0" : ""}|${traits.use1mContext === true ? "1" : ""}|${fastMode}|${providerAccountId ?? ""}|${providerAccountCredentialRevision ?? ""}|${streamingEntityId}|${systemPromptSig}`;
+  const reasoningLevel = launchReasoningLevel(
+    normalizedModel,
+    traits.reasoningLevel,
+  );
+  return `${normalizedModel}|${allowedTools ?? ""}|${reasoningLevel ?? ""}|${traits.thinkingEnabled === false ? "0" : ""}|${traits.use1mContext === true ? "1" : ""}|${fastMode}|${providerAccountId ?? ""}|${providerAccountCredentialRevision ?? ""}|${streamingEntityId}|${systemPromptSig}`;
 }
 
-function buildTraitEnvVars(traits: TraitEnvInput): Record<string, string> {
+function buildTraitEnvVars(
+  normalizedModel: string,
+  traits: TraitEnvInput,
+): Record<string, string> {
   const env: Record<string, string> = {};
-  if (traits.reasoningLevel) {
-    env.AI_REASONING_EFFORT = traits.reasoningLevel;
+  const reasoningLevel = launchReasoningLevel(
+    normalizedModel,
+    traits.reasoningLevel,
+  );
+  if (reasoningLevel) {
+    env.AI_REASONING_EFFORT = reasoningLevel;
   }
   if (traits.thinkingEnabled === false) {
     env.AI_THINKING_ENABLED = "0";
@@ -1637,7 +1647,7 @@ async function runPrewarmEntityDaemon(
           extraEnvVars: {
             EVA_DAEMON_OPTS: optsSig,
             STREAMING_ENTITY_ID: streamingEntityId,
-            ...buildTraitEnvVars({
+            ...buildTraitEnvVars(normalizedModel, {
               reasoningLevel: args.reasoningLevel,
               thinkingEnabled: args.thinkingEnabled,
               use1mContext: args.use1mContext,
@@ -1851,6 +1861,7 @@ const launchArgs = {
   fastMode: v.optional(v.boolean()),
   allowedTools: v.optional(v.string()),
   systemPrompt: v.optional(v.string()),
+  outputSchema: v.optional(v.string()),
   repoId: v.id("githubRepos"),
   streamingEntityId: v.optional(v.string()),
   runId: v.optional(v.string()),
@@ -1908,21 +1919,23 @@ async function launchAgentOnSandbox(
   if (args.requireTaskCommit === true) {
     extraEnvVars.REQUIRE_TASK_COMMIT = "true";
   }
+  if (args.outputSchema) {
+    extraEnvVars.AI_OUTPUT_SCHEMA = args.outputSchema;
+  }
   if (args.turnId !== undefined && args.turnLeaseGeneration !== undefined) {
     extraEnvVars.TURN_ID = String(args.turnId);
     extraEnvVars.TURN_LEASE_GENERATION = String(args.turnLeaseGeneration);
   }
+  const normalizedModel = normalizeAIModel(args.model);
   Object.assign(
     extraEnvVars,
-    buildTraitEnvVars({
+    buildTraitEnvVars(normalizedModel, {
       reasoningLevel: args.reasoningLevel,
       thinkingEnabled: args.thinkingEnabled,
       use1mContext: args.use1mContext,
       fastMode: args.fastMode,
     }),
   );
-
-  const normalizedModel = normalizeAIModel(args.model);
   const claudeSessionId =
     getAIModelProvider(normalizedModel) === "claude" &&
     args.sessionPersistenceId

@@ -10,7 +10,8 @@ import { isSessionArchived } from "../_sessions/archive";
 import { sessionOwnerEntityId, findWorkSession } from "../_sessions/owner";
 import { chatSeedSettings } from "../_sessions/ownedSession";
 import { findWorkChat } from "../_sessions/ownerState";
-import { entityHref, repoBasePath } from "@eva/shared";
+import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
+import { taskHref } from "../_agentTasks/taskHref";
 import { storedComposerTraits } from "../_shared/composerTraits";
 import {
   aiModelValidator,
@@ -29,7 +30,6 @@ export const mobileChatValidator = v.object({
   archived: v.optional(v.union(v.literal("task"), v.literal("project"))),
   model: v.optional(aiModelValidator),
   providerAccountId: v.optional(v.id("userProviderAccounts")),
-  accountOwnerId: v.optional(v.id("users")),
   traits: v.object({
     effortLevel: v.optional(reasoningLevelValidator),
     thinkingEnabled: v.optional(v.boolean()),
@@ -140,7 +140,7 @@ export async function resolveMobileChat(
         repoId: repo._id,
         parentId: chat._id,
         target: chat._id,
-        canReply: !isSessionArchived(session) && session.deletedAt === undefined,
+        canReply: session.deletedAt === undefined,
         model: chat.lastModel,
         providerAccountId: chat.providerAccountId,
         traits: storedComposerTraits(chat),
@@ -169,9 +169,9 @@ export async function resolveMobileChat(
           : undefined;
     const base = repoBasePath(repo);
     const taskWebPath =
-      project?.numId !== undefined
-        ? `${base}/projects/${project.numId}/${task.numId ?? ""}/activity`
-        : entityHref("task", repo, task.numId);
+      project?.numId !== undefined && task.numId !== undefined
+        ? projectTaskPath(base, project.numId, task.numId)
+        : await taskHref(db, repo, task);
     const [owned, seed] = await Promise.all([
       findWorkChat(db, { kind: "task", task }),
       chatSeedSettings(db, { kind: "task", task }),
@@ -193,7 +193,6 @@ export async function resolveMobileChat(
           archived,
           model: chat.lastModel ?? seed.model,
           providerAccountId: chat.providerAccountId,
-          accountOwnerId: task.createdBy,
           task: { id: task._id, sessionChatId: chat._id, sessionId: session._id },
           traits: storedComposerTraits(chat),
           sandboxActive: ownedSandboxActive,
@@ -219,7 +218,6 @@ export async function resolveMobileChat(
         archived,
         model: seed.model,
         providerAccountId: seed.providerAccountId,
-        accountOwnerId: task.createdBy,
         task: { id: task._id },
         traits: seed.traits,
         sandboxActive: workSandboxActive,
@@ -256,7 +254,6 @@ export async function resolveMobileChat(
           archived: project.archivedAt === undefined ? undefined : "project",
           model: chat.lastModel ?? seed.model,
           providerAccountId: chat.providerAccountId,
-          accountOwnerId: project.userId,
           project: { id: project._id, sessionChatId: chat._id, sessionId: session._id },
           traits: storedComposerTraits(chat),
           sandboxActive: ownedSandboxActive,
@@ -280,7 +277,6 @@ export async function resolveMobileChat(
         archived: project.archivedAt === undefined ? undefined : "project",
         model: seed.model,
         providerAccountId: seed.providerAccountId,
-        accountOwnerId: project.userId,
         project: { id: project._id },
         traits: seed.traits,
         sandboxActive: false,

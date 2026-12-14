@@ -37,11 +37,16 @@ export function projectStatusHooks(useQuery: typeof convexUseQuery) {
     repoId: Id<"githubRepos">,
   ) {
     const tasks = useQuery(api.agentTasks.listByProject, { projectId });
+    const project = useQuery(api.projects.get, { id: projectId });
     const failedTaskIds = useFailedTaskIds(repoId, tasks);
     const status: ProjectStatus | undefined =
-      tasks === undefined
+      tasks === undefined || project === undefined
         ? undefined
-        : projectStatusFromRows(tasks, failedTaskIds ?? new Set());
+        : projectStatusFromRows(
+            tasks,
+            failedTaskIds ?? new Set(),
+            project?.completedAt,
+          );
     return { tasks, failedTaskIds: failedTaskIds ?? new Set<string>(), status };
   }
 
@@ -59,9 +64,9 @@ export function projectStatusHooks(useQuery: typeof convexUseQuery) {
 
   function useProjectTaskNotes(
     projectId: Id<"projects">,
-  ): ReadonlyMap<string, ProjectTaskNotes> {
+  ): ReadonlyMap<string, ProjectTaskNotes> | undefined {
     const reports = useQuery(api.projects.listTaskReports, { projectId });
-    return projectTaskNotesByTask(reports ?? []);
+    return reports === undefined ? undefined : projectTaskNotesByTask(reports);
   }
 
   return { useProjectTaskStatus, useProjectListStatuses, useProjectTaskNotes };

@@ -1,7 +1,9 @@
+import { reopenProject } from "../_projects/completion";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
-import { entityHref } from "@eva/shared";
+import { entityHref, projectEvaHref, projectTaskHref } from "@eva/shared";
+import { taskHref } from "../_agentTasks/taskHref";
 import {
   authMutation,
   authQuery,
@@ -23,8 +25,10 @@ import {
   listOwnerPullRequests,
   syncOwnerPrSummary,
 } from "../_pullRequests/store";
-import { assertStandaloneSession } from "./owner";
-import { leaveSessionGroup } from "./groups";
+import {
+  assertStandaloneSession,
+  sessionRecordTaskId,
+} from "./owner";
 
 const DESCRIPTION_LIMIT = 4000;
 
@@ -94,14 +98,117 @@ async function firstPersonMessage(
     : text;
 }
 
-/**
- * Makes a standalone session a task of a project in the same repo. The
- * session keeps its chat, branch, sandbox and PR: a task row is created and
- * becomes the session's owner, the session's own PR rows and Documents move to
- * the task, and the project's coordinator is told. Only the session's creator
- * or an admin can do it, and not while a turn runs (a running turn read the
- * old owner when it started).
- */
+export async function assertSessionMovable(
+  ctx: MutationCtx,
+  session: Doc<"sessions">,
+  userId: Id<"users">,
+): Promise<Id<"users">> {
+  assertStandaloneSession(session, "be added to a project");
+  const creator = session.createdBy ?? session.userId;
+  const user = await ctx.db.get(userId);
+  if (creator !== userId && user?.isAdmin !== true) {
+    throw new Error("Only the session's creator can add it to a project.");
+  }
+  if (isEntityDeleted(session) || session.archive !== undefined) {
+    throw new Error("Unarchive the session first.");
+  }
+  return creator;
+}
+
+export async function sessionHasOpenTurn(
+  ctx: MutationCtx,
+  sessionId: Id<"sessions">,
+): Promise<boolean> {
+  const chat = await findMainChat(ctx.db, sessionId);
+  const [chatTurn, sessionTurn] = await Promise.all([
+    chat ? findOpenTurn(ctx, chat._id) : null,
+    findOpenTurn(ctx, sessionId),
+  ]);
+  return chatTurn !== null || sessionTurn !== null;
+}
+
+export async function moveSessionIntoProject(
+  ctx: MutationCtx,
+  params: {
+    session: Doc<"sessions">;
+    project: Doc<"projects">;
+    creator: Id<"users">;
+  },
+): Promise<Id<"agentTasks">> {
+  const { session, project, creator } = params;
+  const chat = await findMainChat(ctx.db, session._id);
+  const [projectTasks, linkedRepos, description] = await Promise.all([
+    readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("agentTasks")
+        .withIndex("by_project", (q) => q.eq("projectId", project._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
+    readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessionRepos")
+        .withIndex("by_session", (q) => q.eq("sessionId", session._id))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
+    chat ? firstPersonMessage(ctx, chat._id) : undefined,
+  ]);
+  const now = Date.now();
+  const linkedRepoIds = [...new Set(linkedRepos.map((row) => row.repoId))];
+  const fields = {
+    title: session.title,
+    description: description ?? session.title,
+    repoId: session.repoId,
+    ...(linkedRepoIds.length > 0 ? { linkedRepoIds } : {}),
+    status: addedTaskStatus(session.prState),
+    updatedAt: now,
+    baseBranch: session.baseBranch ?? project.baseBranch,
+    branchName: session.branchName ?? buildSessionBranchName(session._id),
+    projectId: project._id,
+    taskNumber: maxTaskNumberOf(projectTasks) + 1,
+    approvedAt: now,
+  };
+  const recordId = sessionRecordTaskId(session);
+  const taskId =
+    recordId ??
+    (await ctx.db.insert("agentTasks", {
+      ...fields,
+      createdAt: now,
+      createdBy: creator,
+      numId: await allocateNumId(ctx.db, session.repoId, "agentTasks"),
+    }));
+  if (recordId !== undefined) await ctx.db.patch(recordId, { ...fields, origin: undefined });
+  else await createTaskRunSummary(ctx, taskId, session.repoId);
+  await reopenProject(ctx, project._id);
+  await ensureSubscribed(ctx, taskId, creator);
+  await ctx.db.patch(session._id, {
+    owner: { kind: "task", taskId },
+    updatedAt: now,
+  });
+
+  const prs = await listOwnerPullRequests(ctx.db, {
+    kind: "session",
+    sessionId: session._id,
+  });
+  for (const row of prs) {
+    if (row.owner.kind === "session" && row.owner.sessionRepoId === undefined) {
+      await ctx.db.patch(row._id, { owner: { kind: "task", taskId } });
+    }
+  }
+  await syncOwnerPrSummary(ctx, { kind: "task", taskId });
+  await syncOwnerPrSummary(ctx, { kind: "session", sessionId: session._id });
+  await moveChatSourceRows(ctx, session._id, taskId);
+
+  const task = await ctx.db.get(taskId);
+  await requestCoordinatorWake(ctx, {
+    projectId: project._id,
+    reason: "ask",
+    key: `session-added:${session._id}`,
+    text: `A session was added to this project as task ${task?.taskNumber !== undefined ? `#${task.taskNumber} ` : ""}"${session.title}" (${taskId}). It keeps its own chat, branch and PR, and its work so far. Note it in your plan. Do not start or merge it unless someone asks; reply with one line on where it fits.`,
+  });
+  await onProjectTasksChanged(ctx, project._id);
+  return taskId;
+}
+
 export const addToProject = authMutation({
   args: {
     sessionId: v.id("sessions"),
@@ -112,101 +219,18 @@ export const addToProject = authMutation({
     href: v.union(v.string(), v.null()),
   }),
   handler: async (ctx, args) => {
-    const [session, project, user] = await Promise.all([
+    const [session, project] = await Promise.all([
       getSessionWithAccess(ctx.db, args.sessionId, ctx.userId),
       getProjectWithAccess(ctx.db, args.projectId, ctx.userId),
-      ctx.db.get(ctx.userId),
     ]);
-    assertStandaloneSession(session, "be added to a project");
-    const creator = session.createdBy ?? session.userId;
-    if (creator !== ctx.userId && user?.isAdmin !== true) {
-      throw new Error("Only the session's creator can add it to a project.");
-    }
-    if (isEntityDeleted(session) || session.archive !== undefined) {
-      throw new Error("Unarchive the session first.");
-    }
+    const creator = await assertSessionMovable(ctx, session, ctx.userId);
     if (isEntityArchived(project)) {
       throw new Error("That project is archived.");
     }
-    if (project.repoId !== session.repoId) {
-      throw new Error("The project must be in the session's repo.");
-    }
-    const chat = await findMainChat(ctx.db, session._id);
-    const [chatTurn, sessionTurn] = await Promise.all([
-      chat ? findOpenTurn(ctx, chat._id) : null,
-      findOpenTurn(ctx, session._id),
-    ]);
-    if (chatTurn !== null || sessionTurn !== null) {
+    if (await sessionHasOpenTurn(ctx, session._id)) {
       throw new Error("Stop the running reply first, then add the session.");
     }
-
-    const [projectTasks, linkedRepos, description, taskNumId] =
-      await Promise.all([
-        readAllPages((cursor) =>
-          pagedReader(ctx.db)
-            .query("agentTasks")
-            .withIndex("by_project", (q) => q.eq("projectId", project._id))
-            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-        ),
-        readAllPages((cursor) =>
-          pagedReader(ctx.db)
-            .query("sessionRepos")
-            .withIndex("by_session", (q) => q.eq("sessionId", session._id))
-            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-        ),
-        chat ? firstPersonMessage(ctx, chat._id) : undefined,
-        allocateNumId(ctx.db, session.repoId, "agentTasks"),
-      ]);
-    const now = Date.now();
-    const linkedRepoIds = [...new Set(linkedRepos.map((row) => row.repoId))];
-    const taskId = await ctx.db.insert("agentTasks", {
-      title: session.title,
-      description: description ?? session.title,
-      repoId: session.repoId,
-      ...(linkedRepoIds.length > 0 ? { linkedRepoIds } : {}),
-      status: addedTaskStatus(session.prState),
-      createdAt: now,
-      updatedAt: now,
-      createdBy: creator,
-      baseBranch: session.baseBranch ?? project.baseBranch,
-      branchName: session.branchName ?? buildSessionBranchName(session._id),
-      projectId: project._id,
-      taskNumber: maxTaskNumberOf(projectTasks) + 1,
-      approvedAt: now,
-      numId: taskNumId,
-    });
-    await createTaskRunSummary(ctx, taskId, session.repoId);
-    await ensureSubscribed(ctx, taskId, creator);
-
-    if (session.sessionGroupId !== undefined) {
-      await leaveSessionGroup(ctx.db, session);
-    }
-    await ctx.db.patch(session._id, {
-      owner: { kind: "task", taskId },
-      updatedAt: now,
-    });
-
-    const prs = await listOwnerPullRequests(ctx.db, {
-      kind: "session",
-      sessionId: session._id,
-    });
-    for (const row of prs) {
-      if (row.owner.kind === "session" && row.owner.sessionRepoId === undefined) {
-        await ctx.db.patch(row._id, { owner: { kind: "task", taskId } });
-      }
-    }
-    await syncOwnerPrSummary(ctx, { kind: "task", taskId });
-    await syncOwnerPrSummary(ctx, { kind: "session", sessionId: session._id });
-    await moveChatSourceRows(ctx, session._id, taskId);
-
-    const task = await ctx.db.get(taskId);
-    await requestCoordinatorWake(ctx, {
-      projectId: project._id,
-      reason: "ask",
-      key: `session-added:${session._id}`,
-      text: `A session was added to this project as task ${task?.taskNumber !== undefined ? `#${task.taskNumber} ` : ""}"${session.title}" (${taskId}). It keeps its own chat, branch and PR, and its work so far. Note it in your plan. Do not start or merge it unless someone asks; reply with one line on where it fits.`,
-    });
-    await onProjectTasksChanged(ctx, project._id);
+    const taskId = await moveSessionIntoProject(ctx, { session, project, creator });
     return {
       taskId,
       href: await ownedSessionHref(ctx.db, { kind: "task", taskId }),
@@ -214,7 +238,7 @@ export const addToProject = authMutation({
   },
 });
 
-async function ownedSessionHref(
+export async function ownedSessionHref(
   db: DatabaseReader,
   owner: Doc<"sessions">["owner"],
 ): Promise<string | null> {
@@ -228,15 +252,15 @@ async function ownedSessionHref(
   if (!task || task.repoId === undefined) return null;
   if (task.projectId === undefined) {
     const repo = await db.get(task.repoId);
-    return repo ? entityHref("task", repo, task.numId) : null;
+    return repo ? await taskHref(db, repo, task) : null;
   }
   const project = await db.get(task.projectId);
   const repo = project ? await db.get(project.repoId) : null;
   if (!project || !repo) return null;
-  const projectHref = entityHref("project", repo, project.numId);
+  if (project.numId === undefined) return entityHref("project", repo, undefined);
   return task.numId === undefined
-    ? projectHref
-    : `${projectHref}?tasks=${task.numId}&task=${task.numId}`;
+    ? projectEvaHref(repo, project.numId)
+    : projectTaskHref(repo, project.numId, task.numId);
 }
 
 /**

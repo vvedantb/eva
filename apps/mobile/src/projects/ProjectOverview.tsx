@@ -40,7 +40,8 @@ type User = FunctionReturnType<typeof api.users.listAll>[number];
  * (`ProjectSummarySection`: live stage counts and the progress bar from the
  * derived status, then the coordinator's summary document, which opens in
  * full), then the web fields column (`ProjectFieldsPanel`): Properties,
- * Dates, Labels and Created. Status is the derived stage and reads only. Priority and Project Lead
+ * Dates, Labels and Created. Status is the stage (`projectStage`) and reads only; the "…" menu
+ * marks the project Done or reopens it. Priority and Project Lead
  * open a bottom sheet each and write `projects.update`, as the web selects;
  * no model row (Eva and her tasks run on the model in Eva's chat composer). Field
  * rows are 48 high (web 40). An archived project reads only: no edits.
@@ -96,11 +97,11 @@ export function ProjectOverview({
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }}
     >
-      <Text accessibilityRole="header" className="font-instrument-sans-semibold text-lg" style={{ fontWeight: "600", color: theme.foreground }}>
+      <Text accessibilityRole="header" className="font-instrument-sans-medium text-lg" style={{ fontWeight: "500", color: theme.foreground }}>
         {project.title}
       </Text>
       <View className="mt-4 gap-1">
-        <Text className="font-instrument-sans-medium text-xs uppercase" style={{ color: muted, fontWeight: "500", letterSpacing: 0.6 }}>
+        <Text className="font-instrument-sans-medium text-xs uppercase" style={{ color: muted, fontWeight: "500" }}>
           Project context
         </Text>
         {editingContext ? (

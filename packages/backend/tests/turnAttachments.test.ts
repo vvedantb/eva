@@ -6,7 +6,7 @@ import {
   attachmentExtensionForMimeType,
   attachmentSandboxPath,
   buildAttachmentPromptNote,
-} from "../convex/_sandbox_runtime/attachments";
+} from "@eva/shared/attachmentLabels";
 
 type StubReply =
   | { status: number; contentType?: string; body?: string }
@@ -84,6 +84,28 @@ describe("materializeTurnAttachments", () => {
     );
   });
 
+  test("a .docx lands on disk with its extension and the prompt names it", async () => {
+    stubFetch([
+      {
+        status: 200,
+        contentType:
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        body: "docx-bytes",
+      },
+    ]);
+    const turn = {
+      prompt: "Summarise the brief.",
+      attachmentUrls: ["https://example.test/a"],
+    };
+
+    await materializeTurnAttachments(turn);
+
+    expect(readFileSync("/tmp/eva-attachment-0.docx", "utf8")).toBe(
+      "docx-bytes",
+    );
+    expect(turn.prompt).toContain("- /tmp/eva-attachment-0.docx");
+  });
+
   test("a failed download is skipped and the survivor keeps its own index", async () => {
     stubFetch([
       { status: 502 },
@@ -128,7 +150,7 @@ describe("materializeTurnAttachments", () => {
   });
 });
 
-describe("the daemon path matches the CLI launch path", () => {
+describe("sandbox extensions", () => {
   const MIME_TYPES = [
     "image/jpeg",
     "image/gif",
@@ -145,7 +167,7 @@ describe("the daemon path matches the CLI launch path", () => {
     "text/plain;charset=UTF-8",
   ];
 
-  test.each(MIME_TYPES)("%j maps to the same extension", async (mimeType) => {
+  test.each(MIME_TYPES)("%j lands at its mapped path", async (mimeType) => {
     stubFetch([{ status: 200, contentType: mimeType, body: "bytes" }]);
     const turn = {
       prompt: "One file.",

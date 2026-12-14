@@ -44,7 +44,7 @@
 .tm .tm-section__title {
   color: var(--ss-text-strong);
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .tm .tm-section__note {
@@ -121,10 +121,6 @@
   color: var(--ss-icon);
 }
 
-.tm .tm-mask {
-  letter-spacing: 0.04em;
-}
-
 .tm .tm-actions {
   display: flex;
   justify-content: flex-end;
@@ -158,7 +154,6 @@
 
 .tm .tm-new .tm-value .ss-field__chars {
   color: var(--ss-text);
-  letter-spacing: 0.04em;
 }
 
 /* Until it is saved, the lock's slot is empty and the field starts there. */

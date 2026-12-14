@@ -51,7 +51,7 @@ export function PrCommentCard({
         />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-            <span className="font-semibold text-foreground">
+            <span className="font-medium text-foreground">
               {authorLogin ?? "ghost"}
             </span>
             <span className="text-muted-foreground">{action}</span>

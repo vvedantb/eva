@@ -22,6 +22,8 @@ import { openTurnWorkflowId } from "./turnProjection";
  *   an attachment. The row moves to the front and the turn is cancelled; the
  *   cancel drains the queue, so the steer starts the next turn.
  * - `send`: nothing runs, so the row moves to the front and sends now.
+ *
+ * A coordinator chat requests `native` steers by itself (`./instantSend.ts`).
  */
 export type SteerDelivery = "native" | "interrupt" | "send";
 
@@ -43,7 +45,7 @@ export function decideSteerDelivery(params: {
   return native ? "native" : "interrupt";
 }
 
-type SteerTarget = {
+export type SteerTarget = {
   entityId: ChatEntityId;
   hasActiveTurn: boolean;
   isBusy: boolean;
@@ -51,7 +53,7 @@ type SteerTarget = {
   interrupt: () => Promise<void>;
 };
 
-async function loadSteerTarget(
+export async function loadSteerTarget(
   ctx: MutationCtx,
   parentId: Doc<"queuedMessages">["parentId"],
 ): Promise<SteerTarget | null> {

@@ -95,6 +95,10 @@ export function ReviewTabsPanel({
     />
   );
 
+  if (state.status === "loading") {
+    return <PrOverviewLoading />;
+  }
+
   return (
     <WorkerPoolContextProvider
       poolOptions={DIFF_POOL_OPTIONS}
@@ -209,12 +213,7 @@ function OverviewGate({
     );
   }
   if (state.status === "loading") {
-    return (
-      <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
-        <Spinner size="sm" />
-        Loading pull request…
-      </div>
-    );
+    return <PrOverviewLoading />;
   }
   if (state.status === "error") {
     return (
@@ -228,4 +227,13 @@ function OverviewGate({
     );
   }
   return children(state.overview);
+}
+
+function PrOverviewLoading() {
+  return (
+    <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
+      <Spinner size="sm" />
+      Loading pull request…
+    </div>
+  );
 }

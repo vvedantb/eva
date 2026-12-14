@@ -19,6 +19,7 @@ type SteerHandoff = { id: string; text: string };
  * The steer half of every daemon claim: applies the daemon's acks, then hands
  * over waiting steers when the daemon can take them. Reads the queue only when
  * `steerRequestedAt` is set or acks arrive, so the 50ms poll stays one read.
+ * A `steerRequestedAt` in the future waits for more instant sends to group.
  */
 export async function drainSteers(
   ctx: MutationCtx,
@@ -34,7 +35,11 @@ export async function drainSteers(
     if (ack.delivered) await ctx.db.delete(row._id);
     else await ctx.db.patch(row._id, { steer: undefined });
   }
-  if (entity.steerRequestedAt === undefined || args.acceptSteer !== true) {
+  if (
+    entity.steerRequestedAt === undefined ||
+    entity.steerRequestedAt > Date.now() ||
+    args.acceptSteer !== true
+  ) {
     return [];
   }
   await ctx.db.patch(entity._id, { steerRequestedAt: undefined });

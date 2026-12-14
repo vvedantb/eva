@@ -5,9 +5,11 @@ import { useQuery as useConvexQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import {
   parseEvaEntityLink,
+  parseEvaTaskLink,
   parseGithubItemLink,
   type EvaEntityLink,
   type GithubItemLink,
+  parseEvaDocLink,
 } from "@eva/shared";
 import {
   HoverCard,
@@ -30,12 +32,21 @@ import {
   LinkPreviewCard,
 } from "@/lib/components/mentions/LinkPreviewCard";
 import { DataMentionHoverCardBody } from "@/lib/components/mentions";
+import { useChatDocumentLinks } from "@/lib/components/chat/ChatDocumentLinkContext";
+import {
+  isModifiedClick,
+  useChatTaskLinks,
+  useProjectTaskLinkClick,
+  useTaskTabLinkClick,
+} from "@/lib/components/chat/ChatTaskLinkContext";
 import { MentionContentPreview } from "@/lib/components/mentions/MentionContentPreview";
 
 /**
  * The `a` renderer for chat markdown. A GitHub pull request or issue link gets a
  * card with its state, title and author; a link to an Eva session, quick
- * task, project or doc gets the same card its `@` mention chip shows. Every
+ * task, project or doc gets the same card its `@` mention chip shows. In a
+ * project chat, a link to one of its tasks (a quick task link or the task's
+ * project URL) opens that task's chat tab. Every
  * other link renders as the shared `MarkdownLink`.
  */
 export function ChatMarkdownLink(props: ComponentProps<typeof MarkdownLink>) {
@@ -54,17 +65,109 @@ export function ChatMarkdownLink(props: ComponentProps<typeof MarkdownLink>) {
   }
   const entity =
     href === null ? null : parseEvaEntityLink(href, window.location.origin);
-  if (entity !== null) {
-    return (
-      <LinkHoverCard
-        link={props}
-        contentClassName="w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none"
-      >
-        <EvaEntityCardBody link={entity} />
-      </LinkHoverCard>
-    );
+  const docLink =
+    href === null ? null : parseEvaDocLink(href, window.location.origin);
+  if (docLink !== null) return <DocLink link={props} entity={docLink} />;
+  const taskLink =
+    href === null ? null : parseEvaTaskLink(href, window.location.origin);
+  if (taskLink !== null) return <TaskLink link={props} entity={taskLink} />;
+  if (entity !== null && href !== null) {
+    return <EntityLink link={props} entity={entity} href={href} />;
   }
   return <MarkdownLink {...props} />;
+}
+
+function EntityLink({
+  link,
+  entity,
+  href,
+}: {
+  link: ComponentProps<typeof MarkdownLink>;
+  entity: EvaEntityLink;
+  href: string;
+}) {
+  const openTaskTab = useProjectTaskLinkClick(href);
+  return (
+    <LinkHoverCard
+      link={{
+        ...link,
+        onClick: (event) => {
+          link.onClick?.(event);
+          openTaskTab(event);
+        },
+      }}
+      contentClassName="w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none"
+    >
+      <EvaEntityCardBody link={entity} />
+    </LinkHoverCard>
+  );
+}
+
+function DocLink({
+  link,
+  entity,
+}: {
+  link: ComponentProps<typeof MarkdownLink>;
+  entity: EvaEntityLink;
+}) {
+  const documentLinks = useChatDocumentLinks();
+  const target = useConvexQuery(api.mentions.getEntityByPath, entity);
+  const opensInPanel =
+    documentLinks !== null &&
+    target !== undefined &&
+    target !== null &&
+    target.repoId === documentLinks.repoId;
+  return (
+    <LinkHoverCard
+      link={{
+        ...link,
+        onClick: (event) => {
+          link.onClick?.(event);
+          if (
+            !opensInPanel ||
+            event.defaultPrevented ||
+            isModifiedClick(event)
+          ) {
+            return;
+          }
+          event.preventDefault();
+          documentLinks.openDocument(target.entityId);
+        },
+      }}
+      contentClassName="w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none"
+    >
+      <EvaEntityCardBody link={entity} />
+    </LinkHoverCard>
+  );
+}
+
+function TaskLink({
+  link,
+  entity,
+}: {
+  link: ComponentProps<typeof MarkdownLink>;
+  entity: EvaEntityLink;
+}) {
+  const taskLinks = useChatTaskLinks();
+  const target = useConvexQuery(
+    api.mentions.getEntityByPath,
+    taskLinks === null ? "skip" : entity,
+  );
+  const openTaskTab = useTaskTabLinkClick(target?.entityId);
+  return (
+    <LinkHoverCard
+      link={{
+        ...link,
+        onClick: (event) => {
+          link.onClick?.(event);
+          openTaskTab(event);
+        },
+      }}
+      contentClassName="w-auto border-0 bg-transparent p-0 shadow-none backdrop-blur-none"
+    >
+      <EvaEntityCardBody link={entity} />
+    </LinkHoverCard>
+  );
 }
 
 function LinkHoverCard({

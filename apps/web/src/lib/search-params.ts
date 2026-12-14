@@ -14,7 +14,6 @@ import {
 import { SANDBOX_TABS, type SandboxTab } from "@eva/shared/appTabSlug";
 import {
   PROJECT_STAGES,
-  PROJECT_TASK_LAYOUTS,
 } from "@eva/shared/projectView";
 import {
   parseAsBoolean,
@@ -381,19 +380,6 @@ export const subagentParser = parseAsString.withOptions(tabOptions);
 /** The open reply thread in a coordinator chat: its root message id. */
 export const replyThreadParser = parseAsString.withOptions(tabOptions);
 
-/** A project's selected task tab (`?task=`): its numId; absent = Eva. */
-export const projectPanelTaskParser = parseAsInteger.withOptions(tabOptions);
-
-/** A project's open task tabs (`?tasks=903,907`), in tab order. */
-export const projectTaskTabsParser = parseAsArrayOf(parseAsInteger)
-  .withDefault([])
-  .withOptions(tabOptions);
-
-/** The project Tasks rail's layout (`?taskView=board`); absent = list. */
-export const projectTaskViewParser = parseAsStringLiteral(PROJECT_TASK_LAYOUTS)
-  .withDefault("list")
-  .withOptions(searchOptions);
-
 export const branchParser = parseAsString
   .withDefault("main")
   .withOptions(searchOptions);
@@ -412,6 +398,7 @@ export const teamDetailTabs = [
   "members",
   "codebases",
   "env",
+  "connections",
   "artifacts",
 ] as const;
 export type TeamDetailTab = (typeof teamDetailTabs)[number];

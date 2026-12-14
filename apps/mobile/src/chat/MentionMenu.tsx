@@ -3,9 +3,9 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconChecklist, IconFileText, IconLayoutKanban, IconTerminal2, type IconProps } from "@tabler/icons-react-native";
 import { PromptInputMenu, PromptInputMenuItem } from "@vvedantb/native-ui/ai";
 import { ProviderIcon } from "@vvedantb/native-ui/brand";
-import { Avatar, AvatarFallback, initials } from "@vvedantb/native-ui/primitives";
 import type { ComponentType } from "react";
 import type { MentionMenuState } from "@/chat/useMentionComposer";
+import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
 const KIND_ICON: Record<MentionKind, ComponentType<IconProps>> = {
@@ -46,9 +46,7 @@ export function MentionMenu({
         description={item.description}
         leading={
           person ? (
-            <Avatar size={24}>
-              <AvatarFallback>{initials(item.label)}</AvatarFallback>
-            </Avatar>
+            <InitialsAvatar user={{ fullName: item.label }} size={24} />
           ) : undefined
         }
         trailing={Kind ? <Kind size={16} color={muted} /> : undefined}

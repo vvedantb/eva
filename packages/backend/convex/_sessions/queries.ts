@@ -16,7 +16,11 @@ import {
   sessionStatusValidator,
 } from "../validators";
 import { sessionValidator } from "./helpers";
-import { isSessionArchived, listRepoSessionsByArchive } from "./archive";
+import {
+  filterStartedSessions,
+  isSessionArchived,
+  listRepoSessionsByArchive,
+} from "./archive";
 import {
   chatTurnFlagsForRepos,
   sessionIsExecuting,
@@ -26,8 +30,10 @@ import {
   findWorkSession,
   isStandaloneSession,
   ownedSessionOwnerValidator,
+  sessionRecordTaskId,
   type OwnedSessionOwner,
 } from "./owner";
+import { taskStatusValidator } from "../_validators/enums";
 import {
   chatSeedSettings,
   chatSeedValidator,
@@ -70,8 +76,6 @@ const sessionListItemValidator = v.object({
   linkedFrom: v.optional(linkedFromValidator),
   linkedRepoCount: v.optional(v.number()),
   forkedFromSessionId: v.optional(v.id("sessions")),
-  sessionGroupId: v.optional(v.id("sessionGroups")),
-  sessionGroupName: v.optional(v.string()),
 });
 
 function toSessionListItem(
@@ -80,14 +84,9 @@ function toSessionListItem(
   awaitingAnswerIds: ReadonlySet<string>,
   hasUnread: boolean,
   linkedFrom: { owner: string; name: string; rootDirectory?: string } | undefined,
-  groupNames: ReadonlyMap<string, string>,
 ) {
   return {
     linkedFrom,
-    sessionGroupId: session.sessionGroupId,
-    sessionGroupName: session.sessionGroupId
-      ? groupNames.get(session.sessionGroupId)
-      : undefined,
     linkedRepoCount: session.linkedRepoCount,
     forkedFromSessionId: session.forkedFromSessionId,
     _id: session._id,
@@ -188,21 +187,6 @@ function turnFlagsIncludingLinked(
   ]);
 }
 
-async function sessionGroupNames(
-  db: DatabaseReader,
-  sessions: Doc<"sessions">[],
-): Promise<Map<string, string>> {
-  const ids = new Set<Id<"sessionGroups">>();
-  for (const session of sessions) {
-    if (session.sessionGroupId) ids.add(session.sessionGroupId);
-  }
-  const names = new Map<string, string>();
-  for (const group of await Promise.all([...ids].map((id) => db.get(id)))) {
-    if (group?.name) names.set(group._id, group.name);
-  }
-  return names;
-}
-
 async function toSessionListItems(
   db: DatabaseReader,
   userId: Id<"users">,
@@ -220,11 +204,8 @@ async function toSessionListItems(
     unreadLookupForList(db, userId, repoId, sessions.length),
   ]);
   const rows = [...sessions, ...linked.map((row) => row.session)];
-  const [{ openIds: openSessionIds, awaitingAnswerIds }, groupNames] =
-    await Promise.all([
-      turnFlagsIncludingLinked(db, repoId, linked),
-      sessionGroupNames(db, rows),
-    ]);
+  const { openIds: openSessionIds, awaitingAnswerIds } =
+    await turnFlagsIncludingLinked(db, repoId, linked);
   const linkedFromBySession = new Map(
     linked.map((row) => [String(row.session._id), row.linkedFrom]),
   );
@@ -238,19 +219,24 @@ async function toSessionListItems(
           awaitingAnswerIds,
           await hasUnread(session),
           linkedFromBySession.get(String(session._id)),
-          groupNames,
         ),
       ),
   );
 }
 
-/** Lists all non-archived sessions for a repo, sorted by most recently updated. */
+/**
+ * A repo's open sessions whose work has started (`filterStartedSessions`),
+ * sorted by most recently updated. Done ones are `listArchived`.
+ */
 export const list = authQuery({
   args: { repoId: v.id("githubRepos") },
   returns: v.array(sessionListItemValidator),
   handler: async (ctx, args) => {
     if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
-    const sessions = await listRepoSessionsByArchive(ctx.db, args.repoId, false);
+    const sessions = await filterStartedSessions(
+      ctx.db,
+      await listRepoSessionsByArchive(ctx.db, args.repoId, false),
+    );
     return toSessionListItems(ctx.db, ctx.userId, args.repoId, sessions, false);
   },
 });
@@ -280,6 +266,23 @@ export const getFirstMessagePreview = authQuery({
     const mainChat = await findMainChat(ctx.db, args.id);
     if (!mainChat) return null;
     return await firstUserMessagePreview(ctx.db, mainChat._id);
+  },
+});
+
+/**
+ * The status of a session's task record (`sessionRecordTaskId`), for the
+ * sidebar hover card. Null for a project's session or without access.
+ */
+export const recordStatus = authQuery({
+  args: { id: v.id("sessions") },
+  returns: v.union(taskStatusValidator, v.null()),
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.id);
+    if (!session) return null;
+    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) return null;
+    const taskId = sessionRecordTaskId(session);
+    const task = taskId ? await ctx.db.get(taskId) : null;
+    return task?.status ?? null;
   },
 });
 
@@ -348,46 +351,6 @@ export const getForkLinks = authQuery({
       )
     ).filter((link) => link !== null);
     return { forkedFrom, forks };
-  },
-});
-
-/**
- * This session's linked-session group across repos: its name and every
- * visible member, oldest first. Null when the session is in no group.
- */
-export const listGroup = authQuery({
-  args: { id: v.id("sessions") },
-  returns: v.union(
-    v.object({
-      _id: v.id("sessionGroups"),
-      name: v.optional(v.string()),
-      members: v.array(
-        v.object({ ...forkLinkValidator.fields, archived: v.boolean() }),
-      ),
-    }),
-    v.null(),
-  ),
-  handler: async (ctx, args) => {
-    const session = await ctx.db.get(args.id);
-    if (!session?.sessionGroupId) return null;
-    if (!(await hasRepoAccess(ctx.db, session.repoId, ctx.userId))) {
-      return null;
-    }
-    const group = await ctx.db.get(session.sessionGroupId);
-    if (!group) return null;
-    const rows = await ctx.db
-      .query("sessions")
-      .withIndex("by_session_group", (q) => q.eq("sessionGroupId", group._id))
-      .take(50);
-    const members = (
-      await Promise.all(
-        rows.map(async (row) => {
-          const link = await toForkLink(ctx.db, ctx.userId, row);
-          return link ? { ...link, archived: isSessionArchived(row) } : null;
-        }),
-      )
-    ).filter((member) => member !== null);
-    return { _id: group._id, name: group.name, members };
   },
 });
 

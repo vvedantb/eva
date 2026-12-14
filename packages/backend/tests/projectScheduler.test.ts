@@ -266,6 +266,88 @@ describe("who starts project tasks", () => {
   );
 
   test(
+    "a scheduled task waits in its own batch, starts when it fires and wakes the coordinator",
+    async () => {
+      const f = await fixture(0);
+      const startAt = Date.now() + 86_400_000;
+      await expect(
+        f.t.mutation(internal._projects.batches.createTasksFromCoordinator, {
+          projectId: f.projectId,
+          userId: f.userId,
+          tasks: [{ title: "Past", startAt: Date.now() - 1 }],
+        }),
+      ).rejects.toThrow("is not in the future");
+      const created = await f.t.mutation(
+        internal._projects.batches.createTasksFromCoordinator,
+        {
+          projectId: f.projectId,
+          userId: f.userId,
+          tasks: [{ title: "Now" }, { title: "Later", startAt }],
+        },
+      );
+      const [nowId, laterId] = created.taskIds;
+      const batches = await f.t.run((ctx) =>
+        ctx.db.query("projectTaskBatches").collect(),
+      );
+      expect(batches.map((batch) => batch.taskIds)).toHaveLength(2);
+      expect(batches.map((batch) => batch.taskIds)).toEqual(
+        expect.arrayContaining([[nowId], [laterId]]),
+      );
+      await schedule(f);
+      expect(await statuses(f, [nowId, laterId])).toEqual(["in_progress", "todo"]);
+      expect((await factsOf(f, laterId)).runPending).toBe(false);
+
+      const due = Date.now() - 1;
+      await f.t.run(async (ctx) => {
+        const task = await ctx.db.get(laterId);
+        if (task?.run?.state !== "scheduled") throw new Error("not scheduled");
+        await ctx.db.patch(laterId, { run: { ...task.run, at: due } });
+      });
+      await f.t.mutation(internal.taskWorkflow.executeScheduledTask, {
+        taskId: laterId,
+        scheduledAt: due,
+      });
+      expect((await taskDoc(f, laterId)).status).toBe("in_progress");
+      const wakes = await f.t.run((ctx) =>
+        ctx.db.query("projectCoordinatorWakes").collect(),
+      );
+      expect(
+        wakes.filter((row) => row.reason === "scheduled_start").map((row) => row.text),
+      ).toEqual(['Scheduled task #2 "Later" started.']);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "marking the project Done cancels its scheduled tasks",
+    async () => {
+      const f = await fixture(0);
+      const { taskIds } = await f.t.mutation(
+        internal._projects.batches.createTasksFromCoordinator,
+        {
+          projectId: f.projectId,
+          userId: f.userId,
+          tasks: [{ title: "Later", startAt: Date.now() + 86_400_000 }],
+        },
+      );
+      expect(
+        await f.asUser.query(api.projects.listScheduledTasks, { projectId: f.projectId }),
+      ).toHaveLength(1);
+      await f.asUser.mutation(api.projects.setCompleted, {
+        id: f.projectId,
+        completed: true,
+      });
+      const task = await taskDoc(f, taskIds[0]);
+      expect(task.status).toBe("cancelled");
+      expect(task.run).toBeUndefined();
+      expect(
+        await f.asUser.query(api.projects.listScheduledTasks, { projectId: f.projectId }),
+      ).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "the coordinator cannot create a task in a repo the user has no access to",
     async () => {
       const f = await fixture(0);
@@ -316,6 +398,7 @@ describe("the coordinator's retry and wake-ups", () => {
         ctx.db.query("projectCoordinatorWakes").collect(),
       );
       expect(wakes.map((wake) => [wake.reason, wake.key])).toEqual([
+        ["turn_end", `turn_end:${runId}`],
         ["failed", `failed:${runId}`],
       ]);
 
@@ -334,7 +417,7 @@ describe("the coordinator's retry and wake-ups", () => {
       const after = await f.t.run((ctx) =>
         ctx.db.query("projectCoordinatorWakes").collect(),
       );
-      expect(after).toHaveLength(1);
+      expect(after.filter((wake) => wake.reason === "failed")).toHaveLength(1);
       await expect(
         f.t.mutation(internal.buildWorkflow.retryFailedTaskAsCoordinator, {
           projectId: f.projectId,
@@ -493,27 +576,41 @@ describe("the project's rows across repos", () => {
 
 describe("archiving project work", () => {
   test(
-    "the coordinator may archive only a task that has not started",
+    "the coordinator may archive an idle task, not a running one or one with an open PR",
     async () => {
       const f = await fixture(3);
-      const [notStarted, running, inReview] = f.tasks;
+      const [idle, running, withPr] = f.tasks;
       await f.t.run(async (ctx) => {
-        await ctx.db.patch(running, { status: "in_progress" });
-        await ctx.db.patch(inReview, { status: "code_review" });
+        await ctx.db.patch(idle, { status: "in_progress" });
+        await ctx.db.patch(withPr, { status: "code_review" });
       });
       const check = (taskId: Id<"agentTasks">) =>
         f.t.query(internal.mcp.projectQueries.assertCoordinatorMayArchiveTask, {
           projectId: f.projectId,
           taskId,
         });
-      await expect(check(notStarted)).resolves.toBeNull();
-      await expect(check(running)).rejects.toThrow("has started");
-      await expect(check(inReview)).rejects.toThrow("has started");
+      await expect(check(idle)).resolves.toBeNull();
 
-      await f.t.run((ctx) => ctx.db.patch(running, { status: "todo" }));
       await f.asUser.mutation(api.agentTasks.startExecution, { id: running });
-      await f.t.run((ctx) => ctx.db.patch(running, { status: "todo" }));
-      await expect(check(running)).rejects.toThrow("has started");
+      await expect(check(running)).rejects.toThrow("is running");
+
+      const prId = await f.t.run((ctx) =>
+        ctx.db.insert("pullRequests", {
+          repoId: f.repoId,
+          prUrl: "https://github.com/acme/app/pull/7",
+          prNumber: 7,
+          headBranch: "eva/task-with-pr",
+          state: "open",
+          primary: true,
+          origin: "eva",
+          owner: { kind: "task", taskId: withPr },
+          createdAt: 0,
+          updatedAt: 0,
+        }),
+      );
+      await expect(check(withPr)).rejects.toThrow("open PR #7");
+      await f.t.run((ctx) => ctx.db.patch(prId, { state: "merged" }));
+      await expect(check(withPr)).resolves.toBeNull();
     },
     TIMEOUT_MS,
   );

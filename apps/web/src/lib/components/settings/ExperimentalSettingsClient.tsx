@@ -1,13 +1,12 @@
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
-import { api } from "@eva/backend";
 import {
   EXPERIMENTAL_FLAG_GROUPS,
   EXPERIMENTAL_FLAGS_INTRO,
   searchExperimentalFlags,
+  useExperimentalFlagSettings,
   type ExperimentalFlagKey,
 } from "@eva/shared/experimentalFlags";
-import { patchLoadedQuery } from "@vvedantb/server";
+import { simpleViewState } from "@eva/shared/simpleView";
 import {
   SearchInput,
   Spinner,
@@ -34,21 +33,21 @@ const pageDescription = (
 
 export function ExperimentalSettingsClient() {
   const [search, setSearch] = useState("");
-  const flags = useQuery(api.auth.getExperimentalFlags);
-  const setFlag = useMutation(
-    api.auth.setExperimentalFlag,
-  ).withOptimisticUpdate((localStore, args) => {
-    patchLoadedQuery(localStore, api.auth.getExperimentalFlags, {}, (cur) => ({
-      ...cur,
-      [args.key]: args.enabled,
-    }));
-  });
+  const { flags, setFlag, setSimpleView } = useExperimentalFlagSettings();
 
   const toggle = (key: ExperimentalFlagKey, enabled: boolean) => {
     void catchMutationError(
       setFlag({ key, enabled }),
       "Couldn't update setting",
       `experimental-${key}`,
+    );
+  };
+
+  const toggleSimpleView = (enabled: boolean) => {
+    void catchMutationError(
+      setSimpleView({ enabled }),
+      "Couldn't update setting",
+      "experimental-simpleView",
     );
   };
 
@@ -97,22 +96,61 @@ export function ExperimentalSettingsClient() {
         >
           {groupFlags.map((flag, flagIndex) => (
             <ListEnter
-              key={flag.key}
+              key={"key" in flag ? flag.key : flag.master}
               index={GROUP_START_INDEX[groupIndex] + flagIndex}
               fast
               staggerMax={8}
             >
-              <SettingsToggleRow
-                title={flag.title}
-                description={flag.description}
-                action={
-                  <Switch
-                    checked={flags[flag.key]}
-                    onCheckedChange={(checked) => toggle(flag.key, checked)}
-                    aria-label={flag.title}
+              {"key" in flag ? (
+                <SettingsToggleRow
+                  title={flag.title}
+                  description={flag.description}
+                  action={
+                    <Switch
+                      checked={flags[flag.key]}
+                      onCheckedChange={(checked) => toggle(flag.key, checked)}
+                      aria-label={flag.title}
+                    />
+                  }
+                />
+              ) : (
+                <>
+                  <SettingsToggleRow
+                    title={flag.title}
+                    description={flag.description}
+                    action={
+                      <div className="flex items-center gap-2">
+                        {simpleViewState(flags) === "mixed" ? (
+                          <span className="text-xs text-muted-foreground">
+                            Mixed
+                          </span>
+                        ) : null}
+                        <Switch
+                          checked={simpleViewState(flags) === "on"}
+                          onCheckedChange={toggleSimpleView}
+                          aria-label={flag.title}
+                        />
+                      </div>
+                    }
                   />
-                }
-              />
+                  {flag.parts.map((part) => (
+                    <div key={part.key} className="pl-6">
+                      <SettingsToggleRow
+                        title={part.title}
+                        action={
+                          <Switch
+                            checked={flags[part.key]}
+                            onCheckedChange={(checked) =>
+                              toggle(part.key, checked)
+                            }
+                            aria-label={part.title}
+                          />
+                        }
+                      />
+                    </div>
+                  ))}
+                </>
+              )}
             </ListEnter>
           ))}
         </SettingsSection>

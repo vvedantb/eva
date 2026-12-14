@@ -88,18 +88,35 @@ export function AppPicker({ repos, value, onChange }: { repos: App[]; value: str
         <IconChevronDown size={14} color={theme.mutedForeground} />
       </Pressable>
       <FooterSheet open={open} onOpenChange={setOpen} title="App">
-        <SheetRow icon={IconApps} title="All apps" active={selected === undefined} onPress={() => pick(ALL_APPS)} />
-        {repos.map((repo) => (
-          <SheetRow
-            key={repo._id}
-            icon={IconBrandGithub}
-            leading={repo.logoUrl ? <RepoLogo logoUrl={repo.logoUrl} size={22} /> : undefined}
-            title={repoName(repo)}
-            active={repo._id === selected?._id}
-            onPress={() => pick(repo._id)}
-          />
-        ))}
+        <AppChoices repos={repos} selected={selected} onPick={pick} />
       </FooterSheet>
+    </>
+  );
+}
+
+/** The app filter's choices: "All apps" then each app, the current one checked. */
+export function AppChoices({
+  repos,
+  selected,
+  onPick,
+}: {
+  repos: App[];
+  selected: App | undefined;
+  onPick: (value: string) => void;
+}) {
+  return (
+    <>
+      <SheetRow icon={IconApps} title="All apps" active={selected === undefined} onPress={() => onPick(ALL_APPS)} />
+      {repos.map((repo) => (
+        <SheetRow
+          key={repo._id}
+          icon={IconBrandGithub}
+          leading={repo.logoUrl ? <RepoLogo logoUrl={repo.logoUrl} size={22} /> : undefined}
+          title={repoName(repo)}
+          active={repo._id === selected?._id}
+          onPress={() => onPick(repo._id)}
+        />
+      ))}
     </>
   );
 }

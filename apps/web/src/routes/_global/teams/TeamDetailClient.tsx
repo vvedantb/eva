@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useRef } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
@@ -24,9 +25,9 @@ import { TeamActivityTab } from "./_components/TeamActivityTab";
 import { TeamMembersTab } from "./_components/TeamMembersTab";
 import { TeamReposTab } from "./_components/TeamReposTab";
 import { TeamEnvVarsTab } from "./_components/TeamEnvVarsTab";
+import { TeamConnectionsTab } from "./_components/TeamConnectionsTab";
 import { TeamArtifactsTab } from "./_components/TeamArtifactsTab";
 import { useNavigate } from "@tanstack/react-router";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 export function TeamDetailClient({
   teamId,
@@ -36,23 +37,23 @@ export function TeamDetailClient({
   tab: TeamDetailTab;
 }) {
   const navigate = useNavigate();
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   const team = useQuery(api.teams.get, { id: teamId });
-  const members =
-    useQuery(api.teamMembers.list, team ? { teamId: team._id } : "skip") ?? [];
-  const repos =
-    useQuery(
-      api.githubRepos.listByTeam,
-      team && !simpleView ? { teamId: team._id } : "skip",
-    ) ?? [];
-  const allRepos =
-    useQuery(
-      api.githubRepos.list,
-      simpleView ? "skip" : { includeHidden: true },
-    ) ?? [];
+  const members = useQuery(
+    api.teamMembers.list,
+    team ? { teamId: team._id } : "skip",
+  );
+  const repos = useQuery(
+    api.githubRepos.listByTeam,
+    team && !simpleNavigation ? { teamId: team._id } : "skip",
+  );
+  const allRepos = useQuery(
+    api.githubRepos.list,
+    simpleNavigation ? "skip" : { includeHidden: true },
+  );
   const teamEnvVars = useQuery(
     api.teamEnvVars.list,
-    team && !simpleView ? { teamId: team._id } : "skip",
+    team && !simpleNavigation ? { teamId: team._id } : "skip",
   );
   const {
     uploadLogo,
@@ -83,6 +84,9 @@ export function TeamDetailClient({
     );
   }
 
+  const tabLoading =
+    ((tab === "activity" || tab === "members") && members === undefined) ||
+    (tab === "codebases" && (repos === undefined || allRepos === undefined));
   const isOwner = team.userRole === "owner";
   const displayName = team.displayName ?? team.name;
 
@@ -163,10 +167,11 @@ export function TeamDetailClient({
           <TabsList>
             <TabsTrigger value="activity">Activity</TabsTrigger>
             <TabsTrigger value="members">Members</TabsTrigger>
-            {simpleView ? null : (
+            {simpleNavigation ? null : (
               <>
                 <TabsTrigger value="codebases">Codebases</TabsTrigger>
                 <TabsTrigger value="env">Env Variables</TabsTrigger>
+                <TabsTrigger value="connections">Connections</TabsTrigger>
               </>
             )}
             <TabsTrigger value="artifacts">Artifacts</TabsTrigger>
@@ -231,8 +236,11 @@ export function TeamDetailClient({
       </div>
 
       <TabsTransition value={tab} order={teamDetailTabs}>
-        {tab === "activity" ? <TeamActivityTab members={members} /> : null}
-        {tab === "members" ? (
+        {tabLoading ? <CenteredSpinner label="Loading team" /> : null}
+        {members !== undefined && tab === "activity" ? (
+          <TeamActivityTab members={members} />
+        ) : null}
+        {members !== undefined && tab === "members" ? (
           <TeamMembersTab
             teamId={team._id}
             teamName={displayName}
@@ -240,7 +248,9 @@ export function TeamDetailClient({
             isOwner={isOwner}
           />
         ) : null}
-        {simpleView ? null : tab === "codebases" ? (
+        {simpleNavigation ||
+        repos === undefined ||
+        allRepos === undefined ? null : tab === "codebases" ? (
           <TeamReposTab
             teamId={team._id}
             repos={repos}
@@ -248,8 +258,11 @@ export function TeamDetailClient({
             isOwner={isOwner}
           />
         ) : null}
-        {simpleView ? null : tab === "env" ? (
+        {simpleNavigation ? null : tab === "env" ? (
           <TeamEnvVarsTab teamId={team._id} teamEnvVars={teamEnvVars} />
+        ) : null}
+        {simpleNavigation ? null : tab === "connections" ? (
+          <TeamConnectionsTab teamId={team._id} />
         ) : null}
         {tab === "artifacts" ? <TeamArtifactsTab teamId={team._id} /> : null}
       </TabsTransition>

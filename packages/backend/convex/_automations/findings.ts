@@ -9,7 +9,11 @@ import { ensureSubscribed } from "../taskSubscribers";
 import type { Doc, Id } from "../_generated/dataModel";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { createTaskRunSummary } from "../_agentTasks/runSummary";
-import { chatSeedFields, ensureWorkSession } from "../_sessions/ownedSession";
+import {
+  chatSeedFields,
+  ensureNewTaskSession,
+  ensureWorkSession,
+} from "../_sessions/ownedSession";
 import { normalizeAIModel } from "../validators";
 import { storedComposerTraits } from "../_shared/composerTraits";
 
@@ -52,6 +56,8 @@ export async function insertAutomationTask(
         traits: storedComposerTraits(null),
       }),
     );
+  } else {
+    await ensureNewTaskSession(ctx, taskId);
   }
   await ensureSubscribed(ctx, taskId, userId);
   await ctx.scheduler.runAfter(0, internal.textGen.generateTaskTags, {

@@ -8,6 +8,7 @@ import { randomUUID } from "expo-crypto";
 import { useState } from "react";
 import { z } from "zod";
 import { jsonParser, persistedStore } from "@/storage/persistedStore";
+import { browserTimeZone } from "@eva/shared/timeZone";
 
 /** One row of Manager Ave's transcript: a server row (`ave.listMessages`) or a just-sent local one. */
 export type AveMessage = Pick<
@@ -61,7 +62,7 @@ export function useAveChat() {
         pageContext: {
           path: "/ave",
           title: AVE_COPY.title,
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          timeZone: browserTimeZone(),
         },
       });
     } catch (error) {

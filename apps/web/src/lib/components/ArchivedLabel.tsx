@@ -1,11 +1,10 @@
-/**
- * The "Archived" state on an archived task's or project's page, in the
- * muted style the linked-sessions menu marks an archived session with.
- */
-export function ArchivedLabel() {
+import { archiveCopy, type ArchivableKind } from "@eva/shared";
+
+/** The state on a deleted task's or an archived project's page. */
+export function ArchivedLabel({ kind }: { kind: ArchivableKind }) {
   return (
     <span className="shrink-0 px-1.5 text-xs text-muted-foreground">
-      Archived
+      {archiveCopy(kind).state}
     </span>
   );
 }

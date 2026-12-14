@@ -38,13 +38,6 @@ const RENAME_PATH = {
   project: "projects:update",
 };
 
-const proposedPlanRow = z.object({
-  _id: z.string(),
-  planMarkdown: z.string(),
-  implementedAt: z.number().optional(),
-  createdAt: z.number(),
-});
-
 const taskCommentRow = z.object({
   _id: z.string(),
   content: z.string(),
@@ -218,7 +211,7 @@ The reply is the chat's identity with the title it now has.`,
       name: "update_plan",
       description: `Replace the Plan tab of a session with new markdown. Name no chat and it writes the plan of the session you are running in.
 
-Sessions only: quick tasks and projects have no Plan tab. The whole plan is replaced, so pass the full text, not a diff. This does not create a proposed-plan card in the chat.`,
+Sessions only: quick tasks and projects have no Plan tab. The whole plan is replaced, so pass the full text, not a diff.`,
       mutating: true,
       input: {
         ...entityRefArgs,
@@ -250,82 +243,6 @@ Sessions only: quick tasks and projects have no Plan tab. The whole plan is repl
           ...entitySummary(target),
           planLength: planContent.length,
           status: "updated",
-        });
-      },
-    }),
-  );
-
-  tools.push(
-    defineTool({
-      name: "mark_plan_implemented",
-      description: `Mark a session's proposed plan (the card an ExitPlanMode plan leaves in chat) as implemented. Name no chat and it acts on the session you are running in.
-
-Pass "planId" to pick one; omit it to mark the newest plan not yet implemented. Sessions only. The reply names the plan marked, or says there was none open.`,
-      mutating: true,
-      input: {
-        ...entityRefArgs,
-        planId: z
-          .string()
-          .optional()
-          .describe(
-            "The proposed plan to mark. Omit to mark the newest plan not yet implemented.",
-          ),
-        implementationSessionId: z
-          .string()
-          .optional()
-          .describe(
-            "The session that carried the plan out, if not the one that proposed it.",
-          ),
-      },
-      handler: async ({ planId, implementationSessionId, ...ref }) => {
-        const resolved = await resolveChat(ref);
-        if ("content" in resolved) return resolved;
-        const { target } = resolved;
-        if (target.kind !== "session") {
-          return toolErrorResult("Only sessions have proposed plans.");
-        }
-
-        const plans = await mcpCallAsUser(
-          ctx,
-          clerkUserId,
-          {
-            type: "query",
-            path: "proposedPlans:listBySession",
-            args: { sessionId: target.targetId },
-          },
-          z.array(proposedPlanRow),
-        );
-        const plan =
-          planId !== undefined
-            ? plans.find((row) => row._id === planId)
-            : plans
-                .filter((row) => row.implementedAt === undefined)
-                .sort((a, b) => b.createdAt - a.createdAt)[0];
-        if (plan === undefined) {
-          return toolErrorResult(
-            planId !== undefined
-              ? "That plan does not belong to this session."
-              : "This session has no proposed plan waiting to be implemented.",
-          );
-        }
-
-        await mcpCallAsUser(
-          ctx,
-          clerkUserId,
-          {
-            type: "mutation",
-            path: "proposedPlans:markImplemented",
-            args:
-              implementationSessionId !== undefined
-                ? { planId: plan._id, implementationSessionId }
-                : { planId: plan._id },
-          },
-          nullReply,
-        );
-        return toolJsonResult({
-          ...entitySummary(target),
-          planId: plan._id,
-          status: "implemented",
         });
       },
     }),

@@ -5,24 +5,23 @@ import { TaskSandboxChatPanel } from "@/lib/components/tasks/TaskSandboxChatPane
 import { useTaskDetail } from "@/lib/components/tasks/useTaskDetail";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
 import { PROJECT_TASK_ROUTING } from "@/lib/components/tasks/useTaskDetailControls";
-import { useProjectTaskExpand } from "./ProjectTaskPane";
 
 /**
- * An open task tab's own chat, in the project's chat column. An
- * archived task's chat is read-only. Files, a diff without a PR and Agents
- * open the task's full page; a diff with a PR shows the panel's Review.
+ * An open task tab's own chat, in the project's chat column. An archived
+ * task's chat is read-only. A file opens the panel's Files, Agents its
+ * Agents, and a diff its Review (else the task's default panel tab).
  */
 export function ProjectTaskChat({
   taskId,
-  prUrl,
-  fullPageHref,
   onShowReview,
+  onShowAgents,
+  onOpenFile,
   headerLeft,
 }: {
   taskId: Id<"agentTasks">;
-  prUrl: string | undefined;
-  fullPageHref: string;
   onShowReview: () => void;
+  onShowAgents: () => void;
+  onOpenFile: (path: string) => void;
   headerLeft?: ReactNode;
 }) {
   const {
@@ -36,11 +35,6 @@ export function ProjectTaskChat({
     handleStartSandbox,
     handleStopSandbox,
   } = useTaskDetail(taskId, PROJECT_TASK_ROUTING);
-  const { expand, openDiffs } = useProjectTaskExpand({
-    fullPageHref,
-    prUrl,
-    onShowReview,
-  });
 
   if (isLoading) {
     return (
@@ -54,8 +48,8 @@ export function ProjectTaskChat({
   }
   return (
     <SandboxSurfaceProviders
-      onOpenFile={(path) => expand({ file: path })}
-      onOpenDiffsTab={openDiffs}
+      onOpenFile={onOpenFile}
+      onOpenDiffsTab={onShowReview}
     >
       <TaskSandboxChatPanel
         taskId={taskId}
@@ -63,11 +57,9 @@ export function ProjectTaskChat({
         isSandboxToggling={isSandboxStarting || isSandboxStopping}
         isSandboxStopping={isSandboxStopping}
         sandboxStartupActivity={sandboxStartupActivity}
-        onOpenFile={(path) => expand({ file: path })}
-        onViewDiff={(path) =>
-          path === undefined ? openDiffs() : expand({ diffFile: path })
-        }
-        onOpenAgentsTab={() => expand()}
+        onOpenFile={onOpenFile}
+        onViewDiff={onShowReview}
+        onOpenAgentsTab={onShowAgents}
         isArchived={isArchived}
         headerLeft={headerLeft}
         onSandboxToggle={

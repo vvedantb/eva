@@ -63,7 +63,7 @@ export function ReviewDetailClient({
   }
   const placeholder =
     prHeader !== undefined ? (
-      <h1 className="min-w-0 truncate text-base font-semibold leading-snug">
+      <h1 className="min-w-0 truncate text-base font-medium leading-snug">
         {prHeader.title}{" "}
         <span className="font-normal text-muted-foreground">
           #{prHeader.number}

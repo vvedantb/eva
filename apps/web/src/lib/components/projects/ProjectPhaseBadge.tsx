@@ -100,7 +100,7 @@ export const projectTaskDisplayStatusConfig: Record<
 };
 
 /**
- * A project's derived stage (`projectStatus`): kanban columns, list
+ * A project's stage (`projectStage`): kanban columns, list
  * sections, badges.
  */
 export const projectStageConfig: Record<ProjectStage, PhaseStyle> = {
@@ -109,7 +109,7 @@ export const projectStageConfig: Record<ProjectStage, PhaseStyle> = {
   done: stageStyle("done"),
 };
 
-/** The project's derived stage, in the phase badge's look. */
+/** The project's stage, in the phase badge's look. */
 export function ProjectStageBadge({ stage }: { stage: ProjectStage }) {
   const config = projectStageConfig[stage];
   const Icon = config.icon;

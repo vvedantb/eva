@@ -79,141 +79,44 @@ export function sortAppsForSidebar<
   });
 }
 
-interface GroupableSession {
-  _id: string;
+interface ListedSession {
   _creationTime: number;
   updatedAt?: number;
-  title: string;
-  sessionGroupId?: string;
-  sessionGroupName?: string;
-  linkedFrom?: object;
 }
 
-export interface LinkedSessionGroup<S, R> {
-  groupId: string;
-  name?: string;
-  label: string;
-  members: Array<{ session: S; repo: R }>;
-  createdAt: number;
-  latestAt: number;
+export interface SessionListEntry<S, R> {
+  _id: string;
+  _creationTime: number;
+  repo: R;
+  sessions: S[] | undefined;
 }
 
 /**
- * Collects linked-session groups out of every app's session list. Every
- * grouped row leaves its repo list, even when only one member is visible in
- * this list mode (a group always has two members; the other may be archived).
- * A session listed by several apps (linked checkouts) appears once, under its
- * own repo when that list is loaded. Groups sort by latest activity.
- */
-export function linkedSessionGroups<S extends GroupableSession, R>(
-  lists: ReadonlyArray<{ repo: R; sessions: readonly S[] }>,
-): Array<LinkedSessionGroup<S, R>> {
-  const byGroup = new Map<string, Map<string, { session: S; repo: R }>>();
-  for (const { repo, sessions } of lists) {
-    for (const session of sessions) {
-      const groupId = session.sessionGroupId;
-      if (!groupId) continue;
-      const members =
-        byGroup.get(groupId) ?? new Map<string, { session: S; repo: R }>();
-      byGroup.set(groupId, members);
-      const seen = members.get(session._id);
-      if (!seen || (seen.session.linkedFrom && !session.linkedFrom)) {
-        members.set(session._id, { session, repo });
-      }
-    }
-  }
-  const groups: Array<LinkedSessionGroup<S, R>> = [];
-  for (const [groupId, byId] of byGroup) {
-    const members = [...byId.values()].sort(
-      (a, b) => a.session._creationTime - b.session._creationTime,
-    );
-    const name = members[0].session.sessionGroupName;
-    groups.push({
-      groupId,
-      name,
-      label: name ?? members[0].session.title,
-      members,
-      createdAt: members[0].session._creationTime,
-      latestAt: Math.max(...members.map((m) => sessionActivityAt(m.session))),
-    });
-  }
-  return [...groups].sort((a, b) => b.latestAt - a.latestAt);
-}
-
-/** One top-level section of the Sessions list: a linked-session group or an app. */
-export type SessionListEntry<S, R> =
-  | {
-      kind: "group";
-      _id: string;
-      _creationTime: number;
-      group: LinkedSessionGroup<S, R>;
-    }
-  | {
-      kind: "repo";
-      _id: string;
-      _creationTime: number;
-      repo: R;
-      sessions: S[] | undefined;
-    };
-
-/**
- * The Sessions list's sections, in order. Linked sessions (one agent spun up
- * another) leave their repo lists for a cross-repo group of their own, in both
- * list modes. `order` sorts groups and apps as one list; each sorts by the rows
- * it shows, so an app does not rise on a linked session it gave away. Groups
- * go first, so "Manual" (which keeps input order) pins them on top.
+ * The Sessions list's app sections, in order. `order` sorts the apps by the
+ * rows each shows.
  */
 export function sessionListEntries<
-  S extends GroupableSession,
+  S extends ListedSession,
   R extends { _id: string; _creationTime: number },
 >(
   lists: ReadonlyArray<{ repo: R; sessions: readonly S[] | undefined }>,
   order: AppSortOrder,
 ): Array<SessionListEntry<S, R>> {
-  const groups = linkedSessionGroups(
-    lists.map(({ repo, sessions }) => ({ repo, sessions: sessions ?? [] })),
-  );
-  const linkedSessionIds = new Set<string>(
-    groups.flatMap((group) =>
-      group.members.map((member) => member.session._id),
-    ),
-  );
   const latestActivityById = new Map<string, number>();
-  for (const group of groups) {
-    latestActivityById.set(group.groupId, group.latestAt);
-  }
-  const repoEntries = lists.map(({ repo, sessions }): SessionListEntry<S, R> => {
-    const own = sessions?.filter(
-      (session) => !linkedSessionIds.has(session._id),
-    );
+  const entries = lists.map(({ repo, sessions }): SessionListEntry<S, R> => {
     let latest = 0;
-    for (const session of own ?? []) {
+    for (const session of sessions ?? []) {
       latest = Math.max(latest, sessionActivityAt(session));
     }
     if (latest > 0) latestActivityById.set(repo._id, latest);
     return {
-      kind: "repo",
       _id: repo._id,
       _creationTime: repo._creationTime,
       repo,
-      sessions: own,
+      sessions: sessions ? [...sessions] : undefined,
     };
   });
-  return sortAppsForSidebar(
-    [
-      ...groups.map(
-        (group): SessionListEntry<S, R> => ({
-          kind: "group",
-          _id: group.groupId,
-          _creationTime: group.createdAt,
-          group,
-        }),
-      ),
-      ...repoEntries,
-    ],
-    order,
-    latestActivityById,
-  );
+  return sortAppsForSidebar(entries, order, latestActivityById);
 }
 
 /**
@@ -242,4 +145,58 @@ export function perRepoQueryCache<Q, RepoId extends string>() {
     cache.set(key, queries);
     return queries;
   };
+}
+
+/**
+ * How the Sessions list (web sidebar, phone) groups its active rows: by app
+ * (each app a group) or by `SessionListStatus`. Saved per device.
+ */
+export const SESSION_LIST_GROUPINGS = ["app", "status"] as const;
+export type SessionListGrouping = (typeof SESSION_LIST_GROUPINGS)[number];
+
+export const SESSION_LIST_GROUPING_LABELS: Record<SessionListGrouping, string> =
+  {
+    app: "App",
+    status: "Status",
+  };
+
+export function isSessionListGrouping(
+  value: string,
+): value is SessionListGrouping {
+  return SESSION_LIST_GROUPINGS.some((grouping) => grouping === value);
+}
+
+/**
+ * A session's group when the list groups by status, in list order. Derived
+ * from what a session has today; B2's task statuses replace it.
+ */
+export const SESSION_LIST_STATUSES = [
+  "needs_you",
+  "working",
+  "in_review",
+  "idle",
+] as const;
+export type SessionListStatus = (typeof SESSION_LIST_STATUSES)[number];
+
+export const SESSION_LIST_STATUS_LABELS: Record<SessionListStatus, string> = {
+  needs_you: "Needs you",
+  working: "Working",
+  in_review: "In review",
+  idle: "Idle",
+};
+
+/**
+ * Needs you while Eva waits for an answer, Working while a turn runs, In
+ * review while its PR is open, else Idle (no PR, a draft one, or one merged
+ * or closed: the session stays live until someone marks it done).
+ */
+export function sessionListStatus(session: {
+  isAwaitingAnswer?: boolean;
+  isExecuting?: boolean;
+  prState?: string;
+}): SessionListStatus {
+  if (session.isAwaitingAnswer === true) return "needs_you";
+  if (session.isExecuting === true) return "working";
+  if (session.prState === "open") return "in_review";
+  return "idle";
 }

@@ -4,6 +4,7 @@ import { internal } from "../_generated/api";
 import { findWorkSession } from "../_sessions/owner";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { findMainChat } from "../_sessionChats/helpers";
+import { recordTaskRun } from "./taskRuns";
 
 /** How a task's latest run (its newest closed task-mode turn) ended. */
 export type TaskRunOutcome = {
@@ -100,32 +101,6 @@ export async function taskRunFailure(
   return null;
 }
 
-/** One finished run of a task, as the analytics count it. */
-export type FinishedTaskRun = {
-  startedAt: number;
-  finishedAt: number;
-  succeeded: boolean;
-};
-
-/** The task's finished task-mode turns (its runs), oldest first. */
-export async function listFinishedTaskRuns(
-  db: DatabaseReader,
-  task: Doc<"agentTasks">,
-): Promise<FinishedTaskRun[]> {
-  const session = await findWorkSession(db, { kind: "task", task });
-  if (!session) return [];
-  const runs: FinishedTaskRun[] = [];
-  for await (const turn of closedReplyTurns(db, session._id)) {
-    if (turn.taskRun === undefined) continue;
-    runs.push({
-      startedAt: turn.turnStartedAt,
-      finishedAt: turn.finishedAt ?? turn.turnStartedAt,
-      succeeded: turn.state === "done",
-    });
-  }
-  return runs.reverse();
-}
-
 /** The task's open or queued task-mode run, if any. */
 export async function hasActiveTaskRun(
   db: DatabaseReader,
@@ -212,9 +187,11 @@ export async function onTaskRunTurnClosed(
   ctx: MutationCtx,
   turn: Doc<"turns">,
   state: Doc<"turns">["state"],
+  finishedAt: number,
 ): Promise<void> {
   const task = await sessionTask(ctx.db, turn.sessionId);
   if (!task) return;
+  await recordTaskRun(ctx, task, turn, finishedAt, state === "done");
   const waiting =
     state !== "cancelled" &&
     (await askFiledSince(ctx.db, task._id, turn.turnStartedAt)) !== null;

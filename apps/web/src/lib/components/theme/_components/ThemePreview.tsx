@@ -50,7 +50,7 @@ export function ThemePreview({
                 : { backgroundColor: accent.preview }
             }
           />
-          <p className="text-xs sm:text-sm font-semibold text-foreground">
+          <p className="text-xs sm:text-sm font-medium text-foreground">
             {accent?.label ?? accentColor} &middot; {radiusLabel} radius
             &middot; {FONT_FAMILIES[fontFamily].label} &middot;{" "}
             {LETTER_SPACING_VALUES[letterSpacing].label} spacing &middot;{" "}

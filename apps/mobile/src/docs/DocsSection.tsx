@@ -196,7 +196,7 @@ export function useDocActions() {
         description={
           <>
             Are you sure you want to delete{" "}
-            <Text className="font-instrument-sans-semibold" style={{ fontWeight: "600", color: theme.foreground }}>
+            <Text className="font-instrument-sans-medium" style={{ fontWeight: "500", color: theme.foreground }}>
               {deleteTarget?.title}
             </Text>
             ?{"\n\nThis action cannot be undone. The document will be permanently deleted."}

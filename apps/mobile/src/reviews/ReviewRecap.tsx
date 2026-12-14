@@ -244,7 +244,7 @@ function Walkthrough({
         </Banner>
       ) : null}
       <View className="flex-row items-center gap-1">
-        <Text accessibilityRole="header" className="font-instrument-sans-semibold min-w-0 flex-1 text-base" style={{ color: theme.foreground, fontWeight: "600" }}>
+        <Text accessibilityRole="header" className="font-instrument-sans-medium min-w-0 flex-1 text-base" style={{ color: theme.foreground, fontWeight: "500" }}>
           {step.title}
         </Text>
         <Text style={[TEXT_XS, { color: theme.mutedForeground, fontVariant: ["tabular-nums"] }]}>{`${current + 1} / ${steps.length}`}</Text>

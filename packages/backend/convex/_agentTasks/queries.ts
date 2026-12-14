@@ -7,13 +7,8 @@ import { internalQuery } from "../_generated/server";
 import {
   NON_DRAFT_TASK_STATUSES,
   OPEN_TASK_STATUSES,
-  prStateValidator,
   taskStatusValidator,
 } from "../validators";
-import {
-  taskRepoPullRequests,
-  type TaskRepoPullRequest,
-} from "../_pullRequests/store";
 import {
   authQuery,
   hasRepoAccess,
@@ -69,15 +64,8 @@ export const agentTaskWithLastRunValidator = v.object({
   isAwaitingAnswer: v.boolean(),
   locked: v.optional(v.boolean()),
   facts: v.optional(projectTaskFactsValidator),
-  repoPrs: v.optional(
-    v.array(
-      v.object({
-        prUrl: v.string(),
-        prState: prStateValidator,
-        repoName: v.string(),
-      }),
-    ),
-  ),
+  sessionNumId: v.optional(v.number()),
+  isSessionRecord: v.optional(v.boolean()),
 });
 
 function lockedTaskRow(
@@ -257,7 +245,12 @@ export async function enrichTasksWithLastRun(
     tasks.map(async (task) => {
       const summary = summariesByTask.get(String(task._id));
       const isExecuting = taskIsExecuting(task, openChatEntityIds);
-      const hasUnread = await unreadOf(task);
+      const [hasUnread, session] = await Promise.all([
+        unreadOf(task),
+        task.projectId === undefined
+          ? findOwnedSession(db, { kind: "task", taskId: task._id })
+          : null,
+      ]);
       const isAwaitingAnswer = awaitingAnswerIds.has(String(task._id));
       const row = { ...task, sandboxStatus: taskSandboxStatus(task) };
       return {
@@ -266,6 +259,8 @@ export async function enrichTasksWithLastRun(
         isExecuting,
         hasUnread,
         isAwaitingAnswer,
+        ...(session?.numId !== undefined ? { sessionNumId: session.numId } : {}),
+        ...(session?.owner.kind === "standalone" ? { isSessionRecord: true } : {}),
       };
     }),
   );
@@ -284,7 +279,7 @@ export const listByProject = authQuery({
     const project = await ctx.db.get(args.projectId);
     if (!project || !(await hasRepoAccess(ctx.db, project.repoId, ctx.userId)))
       return [];
-    const [listed, factsById] = await Promise.all([
+    const [listed, { byId: factsById }] = await Promise.all([
       listProjectTasksForUser(
         ctx.db,
         args.projectId,
@@ -308,29 +303,11 @@ export const listByProject = authQuery({
       rows.filter((row) => row.canAccess).map((row) => row.task),
     );
     const enrichedById = new Map(enriched.map((row) => [String(row._id), row]));
-    const repoPrsByTask = new Map<string, TaskRepoPullRequest[]>(
-      await Promise.all(
-        rows
-          .filter(
-            ({ task, canAccess }) =>
-              canAccess && (task.linkedRepoIds?.length ?? 0) > 0,
-          )
-          .map(
-            async ({ task }): Promise<[string, TaskRepoPullRequest[]]> => [
-              String(task._id),
-              await taskRepoPullRequests(ctx.db, task._id),
-            ],
-          ),
-      ),
-    );
     return rows.flatMap<Infer<typeof agentTaskWithLastRunValidator>>(
       ({ task, canAccess }) => {
         if (!canAccess) return [withFacts(lockedTaskRow(task))];
         const row = enrichedById.get(String(task._id));
-        const repoPrs = repoPrsByTask.get(String(task._id));
-        return row
-          ? [withFacts(repoPrs !== undefined ? { ...row, repoPrs } : row)]
-          : [];
+        return row ? [withFacts(row)] : [];
       },
     );
   },
@@ -347,6 +324,34 @@ export const get = authQuery({
     const task = await ctx.db.get(args.id);
     if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId))) return null;
     return task;
+  },
+});
+
+/**
+ * The session page a quick task (or a developer session's task record) opens
+ * at: `/sessions/<numId>`. `isSessionRecord` marks a developer session, which
+ * keeps the session layout. Null for a project task or a task with no session
+ * yet (a draft).
+ */
+export const sessionPage = authQuery({
+  args: { taskId: v.id("agentTasks") },
+  returns: v.union(
+    v.object({ numId: v.number(), isSessionRecord: v.boolean() }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const task = await ctx.db.get(args.taskId);
+    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId))) return null;
+    if (task.projectId !== undefined) return null;
+    const session = await findOwnedSession(ctx.db, {
+      kind: "task",
+      taskId: task._id,
+    });
+    if (session?.numId === undefined) return null;
+    return {
+      numId: session.numId,
+      isSessionRecord: session.owner.kind === "standalone",
+    };
   },
 });
 

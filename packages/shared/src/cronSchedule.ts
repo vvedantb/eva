@@ -10,6 +10,19 @@ export function nextCronDate(utcExpression: string): string | null {
   }
 }
 
+/**
+ * The first run of a 5-field cron in `timeZone` strictly after `after` (epoch
+ * ms), or null when the cron does not have 5 fields or does not parse.
+ */
+export function nextCronRunAt(cron: string, timeZone: string, after: number): number | null {
+  if (cron.trim().split(/\s+/).length !== 5) return null;
+  try {
+    return CronExpressionParser.parse(cron, { tz: timeZone, currentDate: new Date(after) }).next().getTime();
+  } catch {
+    return null;
+  }
+}
+
 /** The web cron field's format guide: the five fields, top to bottom. */
 export const CRON_GUIDE_FIELDS = [
   "┌─ minute (0-59)",

@@ -8,7 +8,6 @@ import {
   InstrumentSans_400Regular,
   InstrumentSans_500Medium,
   InstrumentSans_600SemiBold,
-  InstrumentSans_700Bold,
 } from "@expo-google-fonts/instrument-sans";
 import { AuthProviders } from "@vvedantb/native-ui/auth";
 import { GestureHandlerProvider } from "@vvedantb/native-ui/gesture-handler";
@@ -120,7 +119,6 @@ export default function RootLayout() {
     InstrumentSans_400Regular,
     InstrumentSans_500Medium,
     InstrumentSans_600SemiBold,
-    InstrumentSans_700Bold,
   });
   if (!fontsLoaded && !fontError && !fontsTimedOut) return null;
 

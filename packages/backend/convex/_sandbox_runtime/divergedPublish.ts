@@ -1,4 +1,3 @@
-import { EVA_BRANCH_PREFIX } from "../_git/branchNames";
 
 /**
  * When local and origin/<branch> have both moved, Eva merges the remote tip
@@ -24,32 +23,6 @@ export function parseGitNameOnlyList(output: string): string[] {
     if (name.length > 0) names.push(name);
   }
   return names;
-}
-
-/**
- * Eva only ever rewrites history on GitHub for branches it created. The same
- * rule guards the user-confirmed session force-push (`_sessions/sandbox.ts`).
- */
-export function isEvaOwnedBranch(branchName: string): boolean {
-  return branchName.startsWith(EVA_BRANCH_PREFIX);
-}
-
-/**
- * A chat's side branch is `<chat branch>-<slug>`: the agent pushes it and opens
- * its own PR, which Eva links to the chat. When the user asks the agent to
- * check one out, publish follows the sandbox onto it instead of refusing
- * (session 89, evalucom/carepulse-ts, Oct 2026: every turn on PR #2487's
- * branch failed with "Failed to publish session branch").
- */
-export function isChatSideBranch(
-  currentBranch: string,
-  chatBranch: string,
-): boolean {
-  return (
-    isEvaOwnedBranch(chatBranch) &&
-    currentBranch.length > chatBranch.length + 1 &&
-    currentBranch.startsWith(`${chatBranch}-`)
-  );
 }
 
 /**

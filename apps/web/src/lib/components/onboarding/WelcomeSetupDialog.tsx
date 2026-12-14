@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@eva/backend";
+import { WELCOME_STEPS } from "@eva/shared/welcomeSetup";
 import { patchLoadedQuery } from "@vvedantb/server";
 import {
   Dialog,
@@ -39,14 +40,10 @@ import {
 } from "@/lib/dev/preview";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 
-const TOTAL_STEPS = 5;
+const TOTAL_STEPS = WELCOME_STEPS.length;
 
 function stepDescription(step: number): string {
-  if (step === 1) return "Here’s how the platform works.";
-  if (step === 2) return "Tell us how you’d like Eva to communicate.";
-  if (step === 3) return "Choose light or dark mode and an accent color.";
-  if (step === 4) return "Fine-tune fonts, spacing, and corner radius.";
-  return "Choose how Eva emails you.";
+  return WELCOME_STEPS[step - 1]?.description ?? "";
 }
 
 export function WelcomeSetupDialog() {

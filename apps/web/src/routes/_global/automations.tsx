@@ -1,8 +1,8 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { EmptyState } from "@vvedantb/ui";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { IconPlayerPlay } from "@tabler/icons-react";
 import { OpenNavigationButton } from "@/lib/components/sidebar/OpenNavigationButton";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 export const Route = createFileRoute("/_global/automations")({
   staticData: { title: "Automations" },
@@ -10,8 +10,8 @@ export const Route = createFileRoute("/_global/automations")({
 });
 
 function AutomationsGlobalPage() {
-  const simpleView = useSimpleView();
-  if (simpleView) {
+  const simpleNavigation = useSimpleViewPart("navigation");
+  if (simpleNavigation) {
     return <Navigate to="/home" replace />;
   }
 

@@ -39,7 +39,8 @@ import {
 import { toast } from "@vvedantb/native-ui/toast";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState, type ReactNode, type ComponentRef } from "react";
-import { BackHandler, Linking, Pressable, ScrollView, View, type TextInput } from "react-native";
+import { BackHandler, Pressable, ScrollView, View, type TextInput } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { textColor, useScheme } from "@/ui/theme";
 import { usePendingLineComments, useViewedFiles, type DiffRef, type PrDiffState } from "./prDiffStore";
@@ -367,7 +368,7 @@ function FileMenu({
           )
         }
       />
-      <SheetRow icon={IconExternalLink} title="View file on GitHub" onPress={() => run(() => void Linking.openURL(githubUrl))} />
+      <SheetRow icon={IconExternalLink} title="View file on GitHub" onPress={() => run(() => void openExternalUrl(githubUrl))} />
     </MenuSheet>
   );
 }

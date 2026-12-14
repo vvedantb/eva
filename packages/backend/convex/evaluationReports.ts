@@ -1,4 +1,5 @@
 import { autoStartTaskRun } from "./_agentTasks/taskRunTurn";
+import { ensureNewTaskSession } from "./_sessions/ownedSession";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
@@ -111,6 +112,7 @@ export const createTasksFromIssues = authMutation({
         numId: await allocateNumId(ctx.db, report.repoId, "agentTasks"),
       });
       await createTaskRunSummary(ctx, taskId, report.repoId);
+      await ensureNewTaskSession(ctx, taskId);
       await ensureSubscribed(ctx, taskId, ctx.userId);
 
       updatedIssues[i] = { ...issue, taskId };

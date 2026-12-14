@@ -17,7 +17,7 @@ export const PROJECT_SORT_FIELD_LABELS: Record<ProjectSortField, string> = {
   priority: "Priority",
 };
 
-/** Search, stage filter and sort of the projects list. `hiddenPhases` is a blocklist of derived stages, so a new stage shows by default. */
+/** Search, stage filter and sort of the projects list. `hiddenPhases` is a blocklist of stages, so a new stage shows by default. */
 export interface ProjectListFilters {
   q: string;
   hiddenPhases: ProjectStage[];
@@ -41,22 +41,27 @@ export interface SearchableProject {
   _creationTime: number;
 }
 
-/** The projects matching the search in the title, raw input or description, sorted by the sort field. */
+/** The projects matching the search in the title, raw input or description. */
+export function searchProjects<T extends SearchableProject>(
+  projects: readonly T[],
+  q: string,
+): T[] {
+  const query = q.toLowerCase().trim();
+  if (!query) return [...projects];
+  return projects.filter(
+    (project) =>
+      project.title.toLowerCase().includes(query) ||
+      (project.rawInput?.toLowerCase().includes(query) ?? false) ||
+      (project.description?.toLowerCase().includes(query) ?? false),
+  );
+}
+
+/** The projects matching the search, sorted by the sort field. */
 export function searchAndSortProjects<T extends SearchableProject>(
   projects: readonly T[],
   filters: Pick<ProjectListFilters, "q" | "sortField" | "sortDir">,
 ): T[] {
-  const query = filters.q.toLowerCase().trim();
-  return projects
-    .filter((project) => {
-      if (!query) return true;
-      return (
-        project.title.toLowerCase().includes(query) ||
-        (project.rawInput?.toLowerCase().includes(query) ?? false) ||
-        (project.description?.toLowerCase().includes(query) ?? false)
-      );
-    })
-    .sort((a, b) => {
+  return searchProjects(projects, filters.q).sort((a, b) => {
       const comparison =
         filters.sortField === "created"
           ? a._creationTime - b._creationTime
@@ -87,15 +92,27 @@ export function toggleHiddenProjectPhase<C extends string>(
 
 export type ProjectFilterKey = "phases" | "sortField" | "sortDir";
 
-/** The "Filtered by" chips, in order: the phase count, a non-default sort field, ascending. */
+/** True when both lists hide the same phases, in any order. */
+export function sameHiddenPhases<C extends string>(
+  a: readonly C[],
+  b: readonly C[],
+): boolean {
+  return a.length === b.length && a.every((phase) => b.includes(phase));
+}
+
+/**
+ * The "Filtered by" chips, in order: the phase count when the hidden phases
+ * differ from `defaultHidden`, a non-default sort field, ascending.
+ */
 export function projectFilterChips<C extends string>(
   filters: Omit<ProjectListFilters, "hiddenPhases"> & {
     hiddenPhases: readonly C[];
   },
   allPhases: readonly C[],
+  defaultHidden: readonly C[] = [],
 ): Array<{ key: ProjectFilterKey; label: string }> {
   const chips: Array<{ key: ProjectFilterKey; label: string }> = [];
-  if (filters.hiddenPhases.length > 0) {
+  if (!sameHiddenPhases(filters.hiddenPhases, defaultHidden)) {
     const visible = allPhases.filter(
       (phase) => !filters.hiddenPhases.includes(phase),
     ).length;

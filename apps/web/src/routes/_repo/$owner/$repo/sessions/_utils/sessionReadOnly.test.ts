@@ -2,36 +2,17 @@ import { describe, expect, test } from "bun:test";
 import type { PrState } from "@eva/shared";
 import {
   canSendSessionForReview,
-  getSessionReadOnlyMessage,
   isSessionSidebarActive,
 } from "./sessionReadOnly";
 
-describe("session read-only state", () => {
-  test("archive removes a session from Active", () => {
+describe("session list state", () => {
+  test("Mark as Done removes a session from Active", () => {
     expect(isSessionSidebarActive({ archived: true })).toBe(false);
   });
 
   test("a non-archived session stays active whatever its PR state", () => {
     expect(isSessionSidebarActive({})).toBe(true);
     expect(isSessionSidebarActive({ archived: false })).toBe(true);
-  });
-
-  test.each<PrState>(["merged", "closed"])(
-    "a %s PR kept live (auto-archive off) shows no read-only banner",
-    (prState) => {
-      expect(
-        getSessionReadOnlyMessage({ isArchived: false, prState }),
-      ).toBeUndefined();
-    },
-  );
-
-  test("terminal PR reason wins over the generic archive message", () => {
-    expect(
-      getSessionReadOnlyMessage({ isArchived: true, prState: "merged" }),
-    ).toContain("merged");
-    expect(
-      getSessionReadOnlyMessage({ isArchived: true, prState: "closed" }),
-    ).toContain("closed");
   });
 
   test("send for review needs a branch and a PR not already out for review", () => {
@@ -50,13 +31,4 @@ describe("session read-only state", () => {
       );
     },
   );
-
-  test("manual archive has its own fallback and live sessions have none", () => {
-    expect(
-      getSessionReadOnlyMessage({ isArchived: true, prState: "open" }),
-    ).toContain("archived");
-    expect(
-      getSessionReadOnlyMessage({ isArchived: false, prState: "open" }),
-    ).toBeUndefined();
-  });
 });

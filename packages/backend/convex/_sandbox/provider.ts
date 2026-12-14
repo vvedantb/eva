@@ -1,3 +1,5 @@
+import type { DesktopStreamer } from "./desktopStreamer";
+
 /** Which backend fulfils sandbox operations. Vercel is the only implementation. */
 export type SandboxProviderKind = "vercel";
 
@@ -112,7 +114,7 @@ export interface SandboxGit {
 
 /** Desktop / ComputerUse capability (Xvfb + browser for vision tasks). */
 export interface SandboxDesktop {
-  start(): Promise<void>;
+  start(): Promise<DesktopStreamer>;
   stop(): Promise<void>;
 }
 

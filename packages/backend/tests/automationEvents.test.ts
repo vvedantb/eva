@@ -24,6 +24,70 @@ const repository = { name: "eva", owner: { login: "acme" } };
 const human = { type: "User" };
 
 describe("parseRepoEvents", () => {
+  test("a trusted comment that mentions the app becomes a mention event", () => {
+    const comment = (body: string, association = "MEMBER", senderType = "User") =>
+      JSON.stringify({
+        action: "created",
+        issue: {
+          number: 5,
+          html_url: "https://github.com/acme/eva/issues/5",
+          pull_request: null,
+        },
+        comment: {
+          id: 42,
+          html_url: "https://github.com/acme/eva/issues/5#issuecomment-42",
+          body,
+          author_association: association,
+          user: { login: "jane" },
+        },
+        repository,
+        sender: { type: senderType },
+      });
+    expect(
+      parseRepoEvents("issue_comment", comment("hey @agenteva1 how are you"), "agenteva1"),
+    ).toEqual([
+      expect.objectContaining({
+        kind: "mentioned",
+        isPullRequest: false,
+        inReviewThread: false,
+        commentId: 42,
+        author: "jane",
+        targetUrl: "https://github.com/acme/eva/issues/5",
+      }),
+    ]);
+    expect(parseRepoEvents("issue_comment", comment("@agenteva12 hi"), "agenteva1")).toEqual([]);
+    expect(parseRepoEvents("issue_comment", comment("@agenteva1 hi", "NONE"), "agenteva1")).toEqual([]);
+    expect(parseRepoEvents("issue_comment", comment("@agenteva1 hi", "MEMBER", "Bot"), "agenteva1")).toEqual([]);
+    expect(parseRepoEvents("issue_comment", comment("@agenteva1 hi"))).toEqual([]);
+  });
+
+  test("an inline review comment mention carries the PR branch", () => {
+    const body = JSON.stringify({
+      action: "created",
+      comment: {
+        id: 7,
+        html_url: "https://github.com/acme/eva/pull/3#discussion_r7",
+        body: "@AgentEva1 why this?",
+        author_association: "OWNER",
+        user: { login: "jane" },
+      },
+      pull_request: {
+        number: 3,
+        html_url: "https://github.com/acme/eva/pull/3",
+        head: { sha: "abc", ref: "feat/x", repo: { full_name: "acme/eva" } },
+      },
+      repository,
+      sender: human,
+    });
+    const events = parseRepoEvents("pull_request_review_comment", body, "agenteva1");
+    expect(events.map((event) => event.kind)).toEqual(["pr_feedback", "mentioned"]);
+    expect(events[1]).toMatchObject({
+      inReviewThread: true,
+      headSha: "abc",
+      headBranch: "feat/x",
+    });
+  });
+
   test("a PR push carries its branch only when the branch is in this repo", () => {
     const pushed = (headRepo: string | null) =>
       parseRepoEvents(

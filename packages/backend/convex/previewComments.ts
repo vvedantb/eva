@@ -314,6 +314,7 @@ export const sendForUser = internalMutation({
         message: args.prompt,
         displayContent: buildAnnotationDisplay(feedback, args.ref),
         annotation: args.ref,
+        timeZone: undefined,
       },
     );
   },

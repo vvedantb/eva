@@ -42,11 +42,12 @@ export function useSessionChatBinding({
   );
   const { model, traits, providerAccountId } = chatModel;
   const { options: modelOptions } = useAvailableAiModels(repo._id, model);
-  const ports = useSessionTurnPorts(chatId, accounts.options);
+  const ports = useSessionTurnPorts(chatId, accounts.options, "session");
   const stopChat = useMutation(api.chats.stop);
 
   return {
     entity: { kind: "session", sessionId, chatId },
+    chatPending: false,
     ownerLabel: "session",
     prOwner: { kind: "session", sessionId },
     active: isRouteActive,
@@ -59,6 +60,7 @@ export function useSessionChatBinding({
     },
     intendedBranch: session.branchName,
     model,
+    modelPending: chatModel.isLoading,
     setModel: chatModel.setModel,
     modelOptions,
     displayTraits: resolveTraitsForDisplay(model, traits),

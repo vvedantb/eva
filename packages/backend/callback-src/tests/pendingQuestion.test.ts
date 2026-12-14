@@ -113,6 +113,32 @@ describe("buildCanUseTool AskUserQuestion answers", () => {
     });
     callbackState.questionAnswers.clear();
   });
+
+  test("a pinned question (coordinator chat) ends the turn without waiting", async () => {
+    process.env.CLAIM_MUTATION = "sessionWorkflow:claimPendingTurn";
+    process.env.ENTITY_ID_FIELD = "chatId";
+    freshModules();
+    const { buildCanUseTool, QUESTION_PINNED_MESSAGE } =
+      await import("../runtime/pendingQuestion.js");
+    const { callbackState } = await import("../runtime/state.js");
+    const calls: string[] = [];
+    callConvexWithRetry.mockImplementation(async (_type, path) => {
+      calls.push(path);
+      return { status: "success", value: { blocks: false } };
+    });
+    const result = await buildCanUseTool()(
+      "AskUserQuestion",
+      { questions: [{ question: "Which?", options: [{ label: "A" }] }] },
+      permissionOptions("toolu_pin"),
+    );
+    expect(result).toEqual({
+      behavior: "deny",
+      message: QUESTION_PINNED_MESSAGE,
+    });
+    expect(calls).toEqual(["pendingQuestions:post"]);
+    expect(callbackState.pendingQuestionData).toBe("");
+    expect(callbackState.awaitingQuestionAnswer).toBe(false);
+  });
 });
 
 describe("AskUserQuestion past the wait", () => {

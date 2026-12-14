@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { PrState } from "@eva/shared";
 import type { ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
@@ -10,7 +11,6 @@ import {
   Spinner,
 } from "@vvedantb/ui";
 import { IconBrandVercel, IconGitPullRequest } from "@tabler/icons-react";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { useViewVercelDeployment } from "@/lib/hooks/useViewVercelDeployment";
 import { prStateIconClass } from "./prStateIconClass";
 import { PrActionsSubmenus } from "./pr-menu/PrActionsSubmenus";
@@ -34,17 +34,17 @@ export function usePrLinkMenuItems(args: PrLinkMenuItemsArgs): {
   hasItems: boolean;
   items: ReactNode;
 } {
-  const simpleView = useSimpleView();
+  const hideGitDetails = useSimpleViewPart("gitDetails");
   const viewVercelDeployment = useViewVercelDeployment();
   const ownerPrs = useQuery(
     api.pullRequests.listForOwner,
-    args.owner !== undefined && !simpleView ? { owner: args.owner } : "skip",
+    args.owner !== undefined && !hideGitDetails ? { owner: args.owner } : "skip",
   );
   const hasPrRows = ownerPrs !== undefined && ownerPrs.length > 0;
-  const showCreatePr = !simpleView && Boolean(args.createPr?.enabled);
-  const showViewPr = !simpleView && (args.prUrl !== undefined || hasPrRows);
+  const showCreatePr = !hideGitDetails && Boolean(args.createPr?.enabled);
+  const showViewPr = !hideGitDetails && (args.prUrl !== undefined || hasPrRows);
   const showViewPreview =
-    !simpleView && viewVercelDeployment && args.hasDeployment;
+    !hideGitDetails && viewVercelDeployment && args.hasDeployment;
   const hasItems = showCreatePr || showViewPr || showViewPreview;
   const createPr = args.createPr;
 

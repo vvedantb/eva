@@ -1,18 +1,21 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useChromeSessionTabsActive } from "@/lib/components/sidebar/session-tabs/useChromeSessionTabs";
-import { sessionsRailHref } from "@/lib/components/sidebar/sessionsBoardPath";
-import { useSessionsRailView } from "@/lib/components/sidebar/useSessionsRailView";
+import { railViewHref } from "@/lib/components/sidebar/railViewPaths";
+import { useRailView } from "@/lib/components/sidebar/useRailView";
 import { Fragment } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useQueries } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
+import { usePerAppRows } from "@eva/shared/appFilter";
+import { filterProjectsOwnedBy } from "@eva/shared/projectView";
+import { filterSessionsStartedBy } from "@eva/shared";
 import { IconSearch } from "@tabler/icons-react";
 import {
   cn,
   AutomationIcon,
-  ClerkSidebarAccountMenu,
   DropdownMenuItem,
-  IconEva,
   InboxArrowIcon,
   SearchIcon,
   TerminalIcon,
@@ -26,10 +29,14 @@ import {
   UnreadCornerBadge,
   Sidebar,
 } from "@vvedantb/ui";
+import { IconEva } from "@vvedantb/ui/brand";
 import { RailAppHotkeys } from "@/lib/components/sidebar/RailAppHotkeys";
+import { RailAccountMenu } from "@/lib/components/sidebar/RailAccountMenu";
 import { RailMentionsHoverCard } from "@/lib/components/sidebar/RailMentionsHoverCard";
 import { RailSettingsMenu } from "@/lib/components/sidebar/RailSettingsMenu";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
+import { useProjectsSidebarSettings } from "@/lib/components/sidebar/useProjectsSidebarSettings";
+import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useSearch } from "@/lib/contexts/SearchContext";
 import { useThemeMode } from "@/lib/hooks/useThemeMode";
@@ -46,7 +53,6 @@ import {
   repoSectionSegment,
 } from "@/lib/components/sidebar/sidebarPanelState";
 
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { appSettingsHref } from "@/lib/utils/repoUrl";
 import { useAppFilter } from "@/lib/hooks/useAppFilter";
 import { appMatchesLabel, type RepoWithLogo } from "@/lib/utils/repoGrouping";
@@ -93,20 +99,55 @@ function TodayUnreadBadge() {
   return <UnreadCornerBadge count={unreadApps} />;
 }
 
-function QuickTasksLiveBadge() {
+const QUICK_TASKS_SANDBOX_COUNT = api.agentTasks.countSandboxTasks;
+
+function useAwakeQuickTaskTotal(): number {
   const repos = useQuery(api.githubRepos.list, {});
   const counts: Record<string, number | Error | undefined> = useQueries(
     Object.fromEntries(
       (repos ?? []).map((repo) => [
         repo._id,
-        { query: api.agentTasks.countSandboxTasks, args: { repoId: repo._id } },
+        { query: QUICK_TASKS_SANDBOX_COUNT, args: { repoId: repo._id } },
       ]),
     ),
   );
-  const total = Object.values(counts).reduce<number>(
+  return Object.values(counts).reduce<number>(
     (sum, count) => sum + (typeof count === "number" ? count : 0),
     0,
   );
+}
+
+type AwakeProjectOwner = FunctionReturnType<
+  typeof api.projects.listAwakeProjectOwners
+>[number];
+
+function useAwakeProjectCount(): number | undefined {
+  const repos = useQuery(api.githubRepos.list, {});
+  const awake = usePerAppRows<AwakeProjectOwner>(
+    api.projects.listAwakeProjectOwners,
+    "awake-project-owners",
+    repos?.map((repo) => repo._id),
+  );
+  const [settings] = useProjectsSidebarSettings();
+  const currentUserId = useQuery(api.auth.me, settings.showAll ? "skip" : {});
+  const listed = settings.showAll
+    ? awake
+    : filterProjectsOwnedBy(awake, currentUserId);
+  return listed?.length;
+}
+
+function useActiveSessionCount(): number | undefined {
+  const active = useQuery(api.githubRepos.listActiveSessionStarters);
+  const { settings } = useSessionsSidebarSettings();
+  const currentUserId = useQuery(api.auth.me, settings.showAll ? "skip" : {});
+  const listed = settings.showAll
+    ? active
+    : filterSessionsStartedBy(active, currentUserId);
+  return listed?.length;
+}
+
+function QuickTasksLiveBadge() {
+  const total = useAwakeQuickTaskTotal();
   return (
     <CountPop label={countLabel(total)} className={RAIL_BADGE_LIVE_CLASS} />
   );
@@ -117,8 +158,15 @@ function AutomationsUnreadBadge() {
 }
 
 function RepoRailLiveData(props: RepoRailProps) {
-  const activeSessionCount = useQuery(api.githubRepos.countActiveSessions);
-  return <RepoRailView {...props} activeSessionCount={activeSessionCount} />;
+  const activeSessionCount = useActiveSessionCount();
+  const activeProjectCount = useAwakeProjectCount();
+  return (
+    <RepoRailView
+      {...props}
+      activeSessionCount={activeSessionCount}
+      activeProjectCount={activeProjectCount}
+    />
+  );
 }
 
 /**
@@ -133,11 +181,15 @@ function RepoRailLiveData(props: RepoRailProps) {
  * function cannot swap the whole shell. Simple view shows no awake counts.
  */
 export function RepoRail(props: RepoRailProps) {
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   const withoutCounts = (
-    <RepoRailView {...props} activeSessionCount={undefined} />
+    <RepoRailView
+      {...props}
+      activeSessionCount={undefined}
+      activeProjectCount={undefined}
+    />
   );
-  if (simpleView) return withoutCounts;
+  if (simpleNavigation) return withoutCounts;
   return (
     <ErrorBoundary fallback={withoutCounts}>
       <RepoRailLiveData {...props} />
@@ -147,6 +199,7 @@ export function RepoRail(props: RepoRailProps) {
 
 interface RepoRailViewProps extends RepoRailProps {
   activeSessionCount: number | undefined;
+  activeProjectCount: number | undefined;
 }
 
 function RepoRailView({
@@ -158,13 +211,15 @@ function RepoRailView({
   onNavigate,
   showSearch,
   activeSessionCount,
+  activeProjectCount,
 }: RepoRailViewProps) {
   const { setSessionsNavMode } = useSidebar();
   const sessionsUseTabs = useChromeSessionTabsActive("/sessions");
-  const [sessionsRailView] = useSessionsRailView();
+  const [sessionsRailView] = useRailView("sessions");
+  const [projectsRailView] = useRailView("projects");
   const { openSearch } = useSearch();
   const { theme, appearance, setTheme } = useThemeMode();
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   const homeActive =
     pathname === "/" || pathname.startsWith("/setup") || isHomePath(pathname);
   const inboxActive = pathname === "/inbox" || pathname.startsWith("/inbox/");
@@ -184,7 +239,8 @@ function RepoRailView({
   const isTileActive = (section: string) =>
     railSection === section ||
     appSection === section ||
-    pathname === `/${section}`;
+    pathname === `/${section}` ||
+    pathname.startsWith(`/${section}/`);
   const onSettings = isSettingsPath(pathname);
   const appFilter = useAppFilter(repos);
   const settingsApp =
@@ -194,29 +250,50 @@ function RepoRailView({
     appFilter.selected ??
     repos[0];
   const sessionsLabel = countLabel(activeSessionCount);
+  const projectsLabel = countLabel(activeProjectCount);
 
   const visibleTiles = RAIL_SECTION_TILES.filter(
-    (tile) => tile.inSimpleView || !simpleView,
+    (tile) => tile.inSimpleView || !simpleNavigation,
   );
   const renderTile = (tile: (typeof RAIL_SECTION_TILES)[number]) => {
     const active = isTileActive(tile.section);
+    const isProjects = tile.section === "projects";
     return (
       <Sidebar.RailItem
         key={tile.section}
         asChild
-        label={tile.label}
+        label={
+          isProjects && projectsLabel
+            ? `${tile.label}, ${projectsLabel} active`
+            : tile.label
+        }
+        tooltip={
+          isProjects && projectsLabel
+            ? `${tile.label} (${projectsLabel})`
+            : undefined
+        }
         active={active}
+        peek={tile.section === "projects"}
       >
-        <Link to={`/${tile.section}`} onClick={onNavigate}>
+        <Link
+          to={
+            tile.section === "projects"
+              ? railViewHref("projects", projectsRailView)
+              : `/${tile.section}`
+          }
+          onClick={onNavigate}
+        >
           <tile.icon size={22} className="shrink-0" />
           {tile.section === "today" ? (
             <ErrorBoundary>
               <TodayUnreadBadge />
             </ErrorBoundary>
-          ) : tile.section === "quick-tasks" && !simpleView ? (
+          ) : tile.section === "quick-tasks" && !simpleNavigation ? (
             <ErrorBoundary>
               <QuickTasksLiveBadge />
             </ErrorBoundary>
+          ) : isProjects ? (
+            <CountPop label={projectsLabel} className={RAIL_BADGE_LIVE_CLASS} />
           ) : null}
         </Link>
       </Sidebar.RailItem>
@@ -233,7 +310,7 @@ function RepoRailView({
       peek={!sessionsUseTabs}
     >
       <Link
-        to={sessionsRailHref(sessionsRailView)}
+        to={railViewHref("sessions", sessionsRailView)}
         onClick={() => {
           setSessionsNavMode("global");
           onNavigate();
@@ -317,7 +394,7 @@ function RepoRailView({
       </Sidebar.RailBody>
       <Sidebar.RailFooter>
         <Sidebar.RailGroup>
-          {simpleView ? null : (
+          {simpleNavigation ? null : (
             <Sidebar.RailItem
               asChild
               label="Automations"
@@ -351,10 +428,10 @@ function RepoRailView({
             </TooltipTrigger>
             <TooltipContent side="right" className="flex items-center gap-2">
               Search
-              {simpleView ? null : <ShortcutKbd id="openSearch" />}
+              {simpleNavigation ? null : <ShortcutKbd id="openSearch" />}
             </TooltipContent>
           </Tooltip>
-          <ClerkSidebarAccountMenu
+          <RailAccountMenu
             theme={theme === "system" ? appearance : theme}
             onThemeChange={setTheme}
             signOutDescription="You'll need to sign back in to continue."
@@ -366,10 +443,10 @@ function RepoRailView({
                 Search
               </DropdownMenuItem>
             ) : null}
-          </ClerkSidebarAccountMenu>
+          </RailAccountMenu>
           <RailSettingsMenu
             href={
-              simpleView || settingsApp === undefined
+              simpleNavigation || settingsApp === undefined
                 ? undefined
                 : appSettingsHref(settingsApp)
             }

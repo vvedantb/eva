@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
@@ -11,7 +12,6 @@ import {
   isAppSettingsPath,
   parseSidebarRepoRoute,
 } from "@/lib/components/sidebar/sidebarPanelState";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { appSettingsHref, hrefToNavigateOptions } from "@/lib/utils/repoUrl";
 
 const USER_SETTINGS_HREF = GLOBAL_SETTINGS_NAV[0].href;
@@ -30,13 +30,13 @@ interface SettingsPanelProps {
  */
 export function SettingsPanel({ pathname, onNavigate }: SettingsPanelProps) {
   const navigate = useNavigate();
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   const repos = useQuery(api.githubRepos.list, {});
   const currentApp = repos?.find((repo) => repoMatchesPath(repo, pathname));
   const tabApp = currentApp ?? repos?.[0];
   const onAppTab = isAppSettingsPath(pathname);
 
-  if (simpleView || tabApp === undefined) {
+  if (simpleNavigation || tabApp === undefined) {
     return <GlobalSettingsSidebar pathname={pathname} onNavigate={onNavigate} />;
   }
 

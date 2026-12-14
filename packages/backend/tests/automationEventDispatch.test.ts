@@ -17,6 +17,7 @@ import { collectFeedback } from "../convex/_automationEvents/messages";
 import { AUTOMATION_COMMENT_MARKER } from "../convex/_github/prComments";
 import { pickOnePerPreset } from "../convex/_automationEvents/select";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const TIMEOUT_MS = 30_000;
 const PR_URL = "https://github.com/acme/eva/pull/7";
@@ -82,8 +83,7 @@ async function fixture() {
       rootDirectory: "apps/web",
       parentRepoId: rootRepoId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId: appRepoId,
       userId,
       title: "PR owner",
@@ -656,7 +656,7 @@ describe("pure helpers", () => {
     expect(newestAt).toBe(at("2026-10-02T10:00:08Z"));
   });
 
-  test("with bots, other apps and Eva automation comments count, the agent's own do not", () => {
+  test("with bots, other apps and Eva automation comments count, the agent's own and deploy bots do not", () => {
     const eva = { login: "eva-app[bot]", type: "Bot" };
     const comment = (
       user: { login: string; type: string },
@@ -676,6 +676,7 @@ describe("pure helpers", () => {
         comment(eva, "Pushed a fix.", "agent"),
         comment(eva, `${AUTOMATION_COMMENT_MARKER}\n**Eva: Review**`, "auto"),
         comment({ login: "codex[bot]", type: "Bot" }, "P1: null deref", "codex"),
+        comment({ login: "vercel[bot]", type: "Bot" }, "Preview ready", "vercel"),
       ],
     };
     const after = at("2026-10-02T10:00:00Z");

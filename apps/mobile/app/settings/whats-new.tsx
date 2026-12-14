@@ -58,7 +58,7 @@ function ChangelogCard({ entry, latest }: { entry: ChangelogEntry; latest: boole
   return (
     <View className="overflow-hidden rounded-2xl" style={{ backgroundColor: theme.card }}>
       <View className="flex-row items-center justify-between gap-2 px-4 py-3" style={{ borderBottomWidth: 1, borderColor: theme.border }}>
-        <Text className="font-instrument-sans-semibold text-sm" style={{ color: theme.foreground, fontWeight: "600" }}>
+        <Text className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
           {`Week of ${dayjs(entry.publishedAt).format("MMM D, YYYY")}`}
         </Text>
         {latest ? (

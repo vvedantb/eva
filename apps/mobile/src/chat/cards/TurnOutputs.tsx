@@ -1,6 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import type { FeedbackSentiment } from "@eva/shared/chatFeedback";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { PROJECT_DOCUMENT_PARAM, PROJECT_DOCUMENTS_TAB } from "@eva/shared/projectView";
 import { buildArtifactSrcDoc, loadArtifactHtml, useArtifactBridge } from "@eva/shared/artifactBridge";
 import { IconExternalLink, IconFileText, IconLayoutDashboard, IconMaximize, IconThumbDown, IconThumbUp, IconTrash, IconX } from "@tabler/icons-react-native";
 import { MessageAction } from "@vvedantb/native-ui/ai";
@@ -71,9 +72,18 @@ export type ChatDocCardDoc = { _id: Id<"docs">; title: string; contentPreview: s
 /**
  * The web `ChatDocCard`: a doc the agent wrote in this turn (`create_eva_doc`)
  * under its reply, its title and first line. A tap ("Read") loads the body
- * inline, as markdown up to 480 high; the open button opens the doc screen.
+ * in the project screen's Documents tab when the chat is a project's (else
+ * inline, as markdown up to 480 high); the open button opens the doc screen.
  */
-export function ChatDocCard({ doc, repoId }: { doc: ChatDocCardDoc; repoId: Id<"githubRepos"> | undefined }) {
+export function ChatDocCard({
+  doc,
+  repoId,
+  projectId,
+}: {
+  doc: ChatDocCardDoc;
+  repoId: Id<"githubRepos"> | undefined;
+  projectId: Id<"projects"> | undefined;
+}) {
   const theme = EVA_THEME[useScheme()];
   const router = useRouter();
   const [expanded, setExpanded] = useState(false);
@@ -83,8 +93,15 @@ export function ChatDocCard({ doc, repoId }: { doc: ChatDocCardDoc; repoId: Id<"
         icon={IconFileText}
         title={doc.title}
         description={expanded ? undefined : (doc.contentPreview ?? undefined)}
-        onPress={() => setExpanded(!expanded)}
-        accessibilityHint={expanded ? "Hides the document" : "Reads the document here"}
+        onPress={() =>
+          projectId && repoId
+            ? router.navigate({
+                pathname: "/project/[projectId]",
+                params: { projectId, repo: repoId, tab: PROJECT_DOCUMENTS_TAB, [PROJECT_DOCUMENT_PARAM]: doc._id },
+              })
+            : setExpanded(!expanded)
+        }
+        accessibilityHint={projectId ? "Opens the document in the Documents tab" : expanded ? "Hides the document" : "Reads the document here"}
         backgroundColor={theme.card}
         color={theme.foreground}
         mutedColor={theme.mutedForeground}
@@ -104,7 +121,7 @@ export function ChatDocCard({ doc, repoId }: { doc: ChatDocCardDoc; repoId: Id<"
   );
 }
 
-function ChatDocBody({ docId }: { docId: Id<"docs"> }) {
+export function ChatDocBody({ docId }: { docId: Id<"docs"> }) {
   const theme = EVA_THEME[useScheme()];
   const doc = useQuery(api.docs.get, { id: docId });
   if (doc === undefined) return <CenteredSpinner label="Loading document" />;

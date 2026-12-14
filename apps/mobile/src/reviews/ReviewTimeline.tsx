@@ -26,7 +26,8 @@ import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState, type ComponentType, type ReactNode } from "react";
-import { FlatList, Linking, Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, Text, View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { prStatusAppearance, ToneIcon } from "@/reviews/prAppearance";
 import { CommentCard, PrAvatar, TEXT_SM, TEXT_XS } from "@/reviews/ReviewSummary";
 import { timeAgo } from "@/ui/format";
@@ -185,7 +186,7 @@ function CommitRow({ commit, scheme }: { commit: PrOverview["commits"][number]; 
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={`Commit ${sha}: ${headline}. Open on GitHub`}
-      onPress={() => void Linking.openURL(commit.htmlUrl)}
+      onPress={() => void openExternalUrl(commit.htmlUrl)}
       className="active:opacity-70"
     >
       <Row
@@ -199,7 +200,7 @@ function CommitRow({ commit, scheme }: { commit: PrOverview["commits"][number]; 
           )
         }
       >
-        <Text numberOfLines={1} className="font-instrument-sans-semibold" style={[TEXT_SM, { color: theme.foreground, fontWeight: "600" }]}>
+        <Text numberOfLines={1} className="font-instrument-sans-medium" style={[TEXT_SM, { color: theme.foreground, fontWeight: "500" }]}>
           {headline}
         </Text>
         <View className="mt-1 flex-row flex-wrap items-center gap-x-2">
@@ -252,7 +253,7 @@ function Conversation({
           </Marker>
         )}
         <View className="min-w-0 flex-1 py-2" style={{ opacity: open ? 1 : 0.6 }}>
-          <Text className="font-instrument-sans-semibold" style={[TEXT_SM, { color: open ? theme.foreground : theme.mutedForeground, fontWeight: "600" }]}>
+          <Text className="font-instrument-sans-medium" style={[TEXT_SM, { color: open ? theme.foreground : theme.mutedForeground, fontWeight: "500" }]}>
             {`${events.length} ${events.length === 1 ? "comment" : "comments"}`}
           </Text>
           <View className="flex-row gap-1">
@@ -290,7 +291,7 @@ function VerdictRow({ review, stale, scheme }: { review: PrOverview["reviewEvent
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={`${review.authorLogin} ${verdictAction(review.state)}. Open on GitHub`}
-        onPress={() => void Linking.openURL(review.htmlUrl)}
+        onPress={() => void openExternalUrl(review.htmlUrl)}
         className="active:opacity-70"
       >
         <Row
@@ -310,7 +311,7 @@ function VerdictRow({ review, stale, scheme }: { review: PrOverview["reviewEvent
           }
         >
           <View className="flex-row flex-wrap items-center gap-x-1.5">
-            <Text className="font-instrument-sans-semibold" style={[TEXT_SM, { color: theme.foreground, fontWeight: "600" }]}>
+            <Text className="font-instrument-sans-medium" style={[TEXT_SM, { color: theme.foreground, fontWeight: "500" }]}>
               {review.authorLogin}
             </Text>
             <Text style={[TEXT_SM, { color: theme.mutedForeground }]}>{verdictAction(review.state)}</Text>
@@ -354,7 +355,7 @@ function LifecycleRow({
   return (
     <Row marker={<IconMarker icon={LIFECYCLE[kind].icon} color={color} scheme={scheme} />}>
       <View className="flex-row flex-wrap items-center gap-1.5">
-        <Text className="font-instrument-sans-semibold" style={[TEXT_SM, { color: theme.foreground, fontWeight: "600" }]}>
+        <Text className="font-instrument-sans-medium" style={[TEXT_SM, { color: theme.foreground, fontWeight: "500" }]}>
           {actor ?? "Someone"}
         </Text>
         <Text style={[TEXT_SM, { color: theme.mutedForeground }]}>{LIFECYCLE[kind].label}</Text>

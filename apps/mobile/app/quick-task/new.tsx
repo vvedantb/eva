@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   api,
   getAIModelProvider,
@@ -9,6 +10,7 @@ import {
 } from "@eva/backend";
 import { draftPrompt, TASK_TAGS, type Priority } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { IconCalendarClock } from "@tabler/icons-react-native";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared/gitDefaults";
 import { Attachment, Attachments } from "@vvedantb/native-ui/ai";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
@@ -23,15 +25,21 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { FunctionReturnType } from "convex/server";
 import { AttachButton } from "@/chat/AttachButton";
 import { BaseBranchChip } from "@/chat/BranchChips";
-import { useSimpleView } from "@/chat/ComposerFooter";
 import { useAttachments } from "@/chat/useAttachments";
 import { ModelChip } from "@/chat/ModelChip";
 import { DraftsMenu, type QuickTaskDraft } from "@/quickTasks/DraftsMenu";
-import { OptionPillFrame, PriorityChip, ProjectChip, ReviewerChip, TagsChip } from "@/quickTasks/OptionChips";
+import { OptionPill, OptionPillFrame, PriorityChip, ProjectChip, ReviewerChip, TagsChip } from "@/quickTasks/OptionChips";
+import { ScheduleSheet } from "@/ui/ScheduleSheet";
+import { newTaskSubmitLabels } from "@eva/shared/newWork";
+import dayjs from "@eva/shared/dates";
+import { taskCompletionContext, useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { rememberRepo, RepoPicker, useLastRepoId } from "@/ui/RepoPicker";
 import { useScheme } from "@/ui/theme";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { useMentionComposer } from "@/chat/useMentionComposer";
+import { FieldCompletion } from "@/chat/ComposerSuggestions";
+import { useCompletionHint } from "@/chat/useCompletionHint";
+import { useNewWorkAccount } from "@/chat/useNewWorkAccount";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
@@ -40,7 +48,8 @@ type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
  * place of the dialog. The repo (the web takes it from the page), one prompt
  * ("Describe the task…"; the server titles the task from it), then the web
  * option chips, each opening a bottom sheet: priority, code reviewer, model
- * and traits, base branch (locked to the project's when a project is
+ * and traits with its provider account (own, teammates' shared, or Team, as
+ * the web `useProviderAccounts`), base branch (locked to the project's when a project is
  * picked), tags and project. "Save" and "Save and Run" sit at the bottom in
  * thumb reach and call the web's `agentTasks.createQuickTask`: "Save" files
  * the task in To Do (a project task goes to the project's coordinator), "Save and Run" (`run`)
@@ -58,8 +67,7 @@ type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
  * `?draft=`.
  *
  * Not here from the web dialog: voice input, @ mentions and /
- * skills, the readiness check, the provider account (the server picks the
- * creator's own, as the web default), "New project..." and the keyboard
+ * skills, the readiness check, "New project..." and the keyboard
  * shortcut (Return is a newline, as the phone's session composer).
  */
 export default function NewQuickTaskScreen() {
@@ -99,7 +107,7 @@ function NewQuickTaskForm({
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
   const insets = useSafeAreaInsets();
-  const simpleView = useSimpleView();
+  const simpleModelPicker = useSimpleViewPart("modelPicker");
   const [picked, setPicked] = useState<Id<"githubRepos">>(initialRepo._id);
   const repo = repos.find((candidate) => candidate._id === picked) ?? initialRepo;
   const repoArgs = { repoId: repo._id };
@@ -109,10 +117,14 @@ function NewQuickTaskForm({
   const createQuickTask = useMutation(api.agentTasks.createQuickTask);
   const saveDraft = useMutation(api.agentTasks.saveDraft);
   const activateDraft = useMutation(api.agentTasks.activateDraft);
+  const scheduleExecution = useMutation(api.agentTasks.scheduleExecution);
   const drafts = useQuery(api.agentTasks.listDrafts, repoArgs);
   const navigation = useNavigation();
 
   const [priority, setPriority] = useState<Priority | undefined>(undefined);
+  const [scheduledAt, setScheduledAt] = useState<number | null>(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const submitLabels = newTaskSubmitLabels(scheduledAt);
   const [assignedTo, setAssignedTo] = useState<Id<"users"> | undefined>(undefined);
   const [tags, setTags] = useState<string[]>(initialDraft?.tags ?? []);
   const attachments = useAttachments();
@@ -127,8 +139,10 @@ function NewQuickTaskForm({
 
   const project = useQuery(api.projects.get, projectId ? { id: projectId } : "skip");
   const model = pickedModel ?? normalizeAIModel(repo.defaultModel);
+  const account = useNewWorkAccount(model);
   const composer = useMentionComposer(repo._id, getAIModelProvider(model), undefined, [], initialDraft ? draftPrompt(initialDraft) : "");
   const prompt = composer.text;
+  const completion = useInlineSuggestion(composer.text, useCompletionHint(taskCompletionContext(repo)));
   const description = composer.tokenize(prompt).trim();
   const traits: StoredModelTraits = { ...storedTraitsFromRepoDefaults(repo), ...pickedTraits };
   const repoBranch = repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH;
@@ -178,8 +192,10 @@ function NewQuickTaskForm({
     setProjectId(undefined);
     setPickedModel(null);
     setPickedTraits({});
+    account.reset();
     setPickedBranch(null);
     setActiveDraftId(null);
+    setScheduledAt(null);
     attachments.clear();
   };
 
@@ -194,6 +210,7 @@ function NewQuickTaskForm({
       description,
       baseBranch: branchLocked ? undefined : baseBranch,
       model,
+      providerAccountId: account.account.value,
       reasoningLevel: traits.effortLevel,
       thinkingEnabled: traits.thinkingEnabled,
       use1mContext: traits.use1mContext,
@@ -204,8 +221,10 @@ function NewQuickTaskForm({
       run,
     };
     try {
+      let taskId = activeDraftId;
       if (activeDraftId) await activateDraft({ id: activeDraftId, ...fields });
-      else await createQuickTask({ repoId: repo._id, ...fields, projectId, priority });
+      else taskId = await createQuickTask({ repoId: repo._id, ...fields, projectId, priority });
+      if (taskId && scheduledAt !== null && !run) await scheduleExecution({ id: taskId, scheduledAt });
       leave();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't create task");
@@ -231,6 +250,7 @@ function NewQuickTaskForm({
             className="font-instrument-sans min-h-40 py-2 text-base"
             style={{ color: theme.foreground }}
           />
+          <FieldCompletion completion={completion.suggestion} onUse={(rest) => composer.setText(`${composer.text}${rest}`)} />
           {attachments.items.length > 0 ? (
             <Attachments>
               {attachments.items.map((item) => (
@@ -242,13 +262,17 @@ function NewQuickTaskForm({
             <AttachButton attachments={attachments} />
             <PriorityChip value={priority} onChange={setPriority} />
             <ReviewerChip users={users} value={assignedTo} onChange={setAssignedTo} />
-            {simpleView ? null : (
+            {simpleModelPicker ? null : (
               <OptionPillFrame>
                 <ModelChip
                   repoId={repo._id}
                   model={model}
                   traits={traits}
-                  onModelChange={setPickedModel}
+                  onModelChange={(next) => {
+                    setPickedModel(next);
+                    account.onModelChange(next);
+                  }}
+                  account={account.account}
                   onTraitsChange={(partial) => setPickedTraits((current) => ({ ...current, ...partial }))}
                 />
               </OptionPillFrame>
@@ -263,7 +287,22 @@ function NewQuickTaskForm({
             </OptionPillFrame>
             <TagsChip allTags={allTags} value={tags} onChange={setTags} />
             <ProjectChip projects={projects} value={projectId} onChange={setProjectId} />
+            <OptionPill
+              icon={<IconCalendarClock size={14} color={scheduledAt === null ? theme.mutedForeground : theme.foreground} />}
+              label={scheduledAt === null ? "Schedule" : dayjs(scheduledAt).format("MMM D, h:mm A")}
+              set={scheduledAt !== null}
+              accessibilityLabel={scheduledAt === null ? "Schedule the run" : "Change the scheduled run"}
+              onPress={() => setScheduleOpen(true)}
+            />
           </View>
+          <ScheduleSheet
+            open={scheduleOpen}
+            onOpenChange={setScheduleOpen}
+            title="Schedule the run"
+            scheduledAt={scheduledAt ?? undefined}
+            onSchedule={setScheduledAt}
+            onRemove={scheduledAt === null ? undefined : () => setScheduledAt(null)}
+          />
         </ScrollView>
         <View className="flex-row items-center gap-2 px-4 pt-2" style={{ paddingBottom: insets.bottom + 12 }}>
           <DraftsMenu
@@ -273,14 +312,16 @@ function NewQuickTaskForm({
               if (draftId === activeDraftId) resetForm();
             }}
           />
-          <View className="min-w-0 flex-1">
-            <Button variant="secondary" onPress={() => void submit(true)} disabled={!canSubmit} loading={saving === "run"}>
-              Save and Run
-            </Button>
-          </View>
+          {submitLabels.showRun ? (
+            <View className="min-w-0 flex-1">
+              <Button variant="secondary" onPress={() => void submit(true)} disabled={!canSubmit} loading={saving === "run"}>
+                Save and Run
+              </Button>
+            </View>
+          ) : null}
           <View className="min-w-0 flex-1">
             <Button onPress={() => void submit(false)} disabled={!canSubmit} loading={saving === "save"}>
-              Save
+              {submitLabels.save}
             </Button>
           </View>
         </View>

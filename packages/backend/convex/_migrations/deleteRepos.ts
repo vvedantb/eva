@@ -135,6 +135,16 @@ export const deleteRepoStep = internalMutation({
           await ctx.db.delete(summary._id);
           deleted++;
         }
+        const runs = await readAllPages((cursor) =>
+          pagedReader(ctx.db)
+            .query("taskRuns")
+            .withIndex("by_repo_and_finishedAt", (q) => q.eq("repoId", repoId))
+            .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+        );
+        for (const run of runs) {
+          await ctx.db.delete(run._id);
+          deleted++;
+        }
         const tasks = await readAllPages((cursor) =>
           pagedReader(ctx.db)
             .query("agentTasks")

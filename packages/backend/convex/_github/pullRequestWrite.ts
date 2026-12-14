@@ -51,6 +51,22 @@ export async function findOpenPullRequestForBranch(
   return { url: pr.html_url, number: pr.number, body: pr.body };
 }
 
+/** The URL of a merged PR from this branch, or null. A squash merge leaves the
+ * branch "ahead" of base, so the ahead check alone would open a second PR. */
+export async function findMergedPullRequestUrlForBranch(
+  params: PullRequestWriteTarget,
+): Promise<string | null> {
+  const octokit = await getInstallationOctokit(params.installationId);
+  const pulls = await octokit.rest.pulls.list({
+    owner: params.repoOwner,
+    repo: params.repoName,
+    state: "closed",
+    head: `${params.repoOwner}:${params.branchName}`,
+    per_page: 10,
+  });
+  return pulls.data.find((pr) => pr.merged_at !== null)?.html_url ?? null;
+}
+
 export async function waitForPullRequestHead(params: {
   octokit: InstallationOctokit;
   repoOwner: string;

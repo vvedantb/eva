@@ -1,11 +1,11 @@
 import { Navigate } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { api } from "@eva/backend";
-import { isHiddenSandboxTab } from "@/lib/hooks/useSimpleView";
+import { isHiddenSandboxTab } from "@/lib/hooks/simpleViewHidden";
 
 type HiddenSandboxTabRedirectTo =
   | "/$owner/$repo/sessions/$numId/$sandboxTab"
-  | "/$owner/$repo/projects/$numId/sandbox/$sandboxTab"
+  | "/$owner/$repo/projects/$numId/eva/$sandboxTab"
   | "/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab";
 
 interface HiddenSandboxTabRedirectProps {

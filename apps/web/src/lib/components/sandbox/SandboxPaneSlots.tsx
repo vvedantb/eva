@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { Suspense } from "react";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -25,8 +26,7 @@ import type { PreviewMiniPlayerSource } from "./previewMiniPlayerStore";
 import type { PreviewAnnotationTarget } from "./annotationSend";
 import {
   useIsHiddenSandboxTab,
-  useSimpleView,
-} from "@/lib/hooks/useSimpleView";
+} from "@/lib/hooks/simpleViewHidden";
 import { useUserEngaged } from "@/lib/hooks/useUserEngaged";
 
 interface SandboxPaneSlotsProps {
@@ -114,7 +114,7 @@ export function SandboxPaneSlots({
   onScreen = true,
   autoWakeEligible,
 }: SandboxPaneSlotsProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const wake = { onStartSandbox, isSandboxStarting };
   const isHiddenTab = useIsHiddenSandboxTab();
   const resolvedTab = isHiddenTab(activeTab) ? "preview" : activeTab;
@@ -191,6 +191,9 @@ export function SandboxPaneSlots({
           >
             <WebPreviewPanel
               isActive={isActive}
+              isShown={
+                resolvedTab === "preview" && resolvedPreviewActive === id
+              }
               sandboxId={sandboxId}
               previewInfo={preview.previewInfo}
               isLoading={preview.isLoading}
@@ -263,7 +266,7 @@ export function SandboxPaneSlots({
         }
       >
         <SandboxPaneBoundary label="Preview">
-          {simpleView ? (
+          {simpleSandboxTabs ? (
             previewRegion
           ) : (
             <ConsoleDock
@@ -345,7 +348,7 @@ export function SandboxPaneSlots({
           />
         </SandboxPaneBoundary>
       </KeepAlivePane>
-      {simpleView
+      {simpleSandboxTabs
         ? null
         : customTabs?.map((tab) => {
             const slug = slugifyAppTabName(tab.name);

@@ -8,6 +8,7 @@ import {
   type HandoffMessage,
 } from "../convex/_shared/modelHandoff";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 describe("model handoff context", () => {
@@ -227,8 +228,7 @@ describe("readHandoffHistory", () => {
         installationId: 1,
         connectedBy: userId,
       });
-      const sessionId = await ctx.db.insert("sessions", {
-        owner: { kind: "standalone" },
+      const sessionId = await insertStandaloneSession(ctx.db, {
         repoId,
         userId,
         title: "Long chat",

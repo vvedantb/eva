@@ -1,8 +1,8 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import type { ReactNode } from "react";
 import { useQueryState } from "nuqs";
 import { cn, OpenSubagentContext } from "@vvedantb/ui";
 import { subagentParser } from "@/lib/search-params";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   deriveSubagents,
   subagentTone,
@@ -43,7 +43,7 @@ export function SubagentThreadLayer({
   children: ReactNode;
 }) {
   const [subagentId, setSubagentId] = useQueryState("subagent", subagentParser);
-  const simpleView = useSimpleView();
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
   const { requestStop, stopDialog } = useStopBackgroundAgent(surface.entity);
 
   const sources: SubagentSource[] = [];
@@ -77,7 +77,7 @@ export function SubagentThreadLayer({
     : undefined;
   const isOpen = agent !== undefined;
 
-  const openSubagent = simpleView
+  const openSubagent = simpleChatActivity
     ? undefined
     : (toolUseId: string) => void setSubagentId(toolUseId);
 

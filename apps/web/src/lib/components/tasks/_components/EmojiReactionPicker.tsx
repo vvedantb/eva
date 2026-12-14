@@ -1,5 +1,6 @@
 import { Suspense, useState } from "react";
 import { QUICK_REACTIONS } from "@eva/shared/taskDetail";
+import { useCommentEmoji } from "@eva/shared/commentEmoji";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import {
@@ -49,36 +50,6 @@ function useEmojiSuggestions(): {
   return { search, setSearch, suggestions };
 }
 
-function useCommentEmoji(text: string): {
-  emoji: string[] | null;
-  request: () => void;
-} {
-  const forComment = useAction(api.emojiSuggestions.forComment);
-  const [answered, setAnswered] = useState<{
-    text: string;
-    emoji: string[];
-  } | null>(null);
-  const [pendingFor, setPendingFor] = useState<string | null>(null);
-
-  const request = () => {
-    if (answered?.text === text || pendingFor === text) return;
-    setPendingFor(text);
-    void forComment({ text })
-      .then((picks) => setAnswered({ text, emoji: picks }))
-      .catch(() => setAnswered({ text, emoji: [] }))
-      .finally(() => setPendingFor(null));
-  };
-
-  if (answered?.text !== text) {
-    return { emoji: pendingFor === text ? null : QUICK_REACTIONS, request };
-  }
-  const padded = [...answered.emoji];
-  for (const emoji of QUICK_REACTIONS) {
-    if (padded.length >= QUICK_REACTIONS.length) break;
-    if (!padded.includes(emoji)) padded.push(emoji);
-  }
-  return { emoji: padded, request };
-}
 
 function EmojiRow({
   emoji,

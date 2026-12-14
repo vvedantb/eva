@@ -12,10 +12,7 @@ import {
 } from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
 import { AttachmentCard } from "@/lib/components/attachments/AttachmentCard";
-import {
-  CHAT_ATTACHMENT_ACCEPT,
-  labelForAttachment,
-} from "@/lib/components/attachments/attachmentMeta";
+import { labelForAttachment } from "@/lib/components/attachments/attachmentMeta";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 import { useAddTaskFiles } from "./useAddTaskFiles";
 
@@ -145,7 +142,6 @@ export function TaskAttachments({
             ref={inputRef}
             type="file"
             multiple
-            accept={CHAT_ATTACHMENT_ACCEPT}
             className="hidden"
             onChange={(e) => {
               void addFiles.add(Array.from(e.target.files ?? []));

@@ -7,9 +7,10 @@ import {
   authQuery,
   authMutation,
 } from "./functions";
-import { variationValidator, messageFields } from "./validators";
+import { messageFields, variationValidator } from "./validators";
 import {
   appendMediaStorageIds,
+  incomingMediaStorageIds,
   messageMediaStorageIds,
   messageNeedsUrlResolution,
 } from "./_messages/media";
@@ -18,6 +19,7 @@ import { resolveStorageEntries } from "./_chat/storageUrls";
 import { collectForkPrefix, threadRootPreview } from "@eva/shared";
 import { MAX_THREAD_REPLIES } from "./_messages/replies";
 import { findOpenTurn } from "./_chat/turnStore";
+import { forwardTaskMediaToCoordinator } from "./_projects/taskMedia";
 import {
   READ_PAGE_SIZE,
   SMALL_SET_LIMIT,
@@ -623,6 +625,11 @@ export const updateLastInternal = internalMutation({
     }
 
     await ctx.db.patch(target._id, patch);
+    await forwardTaskMediaToCoordinator(ctx, {
+      parentId: target.parentId,
+      mediaStorageIds: incomingMediaStorageIds(args),
+      mediaNames: args.mediaNames,
+    });
     return null;
   },
 });

@@ -1,9 +1,10 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useMutation } from "convex/react";
 import { CenteredSpinner } from "@vvedantb/ui";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { sandboxAutoWakeEligible } from "@eva/shared";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import { useEntityDocumentTitle } from "@/lib/hooks/useDocumentTitle";
 import { ChatPanel } from "./ChatPanel";
@@ -14,7 +15,6 @@ import { useSandboxRailWidthPx } from "@/lib/components/sandbox/useSandboxRailLa
 import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import {
   useAgentBrowsingAutoSwitch,
   useSandboxControls,
@@ -26,6 +26,7 @@ export function SessionDetailClient({
   onSandboxTabChange,
   onOpenFile,
   onViewDiff,
+  onOpenDocument,
   isRouteActive = true,
 }: {
   sessionId: Id<"sessions">;
@@ -33,6 +34,7 @@ export function SessionDetailClient({
   onSandboxTabChange: (tab: string) => void;
   onOpenFile: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
+  onOpenDocument: (docId: string) => void;
   isRouteActive?: boolean;
 }) {
   const { basePath, repo } = useRepo();
@@ -49,7 +51,6 @@ export function SessionDetailClient({
   const chatId = activeChat?._id;
   useEntityDocumentTitle(session?.title, isRouteActive);
   const startSandboxMutation = useMutation(api.sessions.startSandbox);
-  const stopSandboxMutation = useMutation(api.sessions.stopSandbox);
   const stopWorkSandbox = useMutation(api.sessions.stopWorkSandbox);
   const ensureMainChat = useMutation(api.sessionChats.ensureMain);
 
@@ -66,7 +67,6 @@ export function SessionDetailClient({
   const prewarmDaemon = useMutation(api.sessionWorkflow.prewarmDaemon);
   const sandboxId = session?.sandboxId;
   const sandboxStatus = session?.status;
-  const sessionArchived = session?.archive !== undefined;
   /* eslint-disable no-effect/no-event-handler --
      Prewarms the sandbox daemon for the session the route landed on; the
      trigger is navigation plus server-side status, not a click. */
@@ -74,37 +74,16 @@ export function SessionDetailClient({
     if (!isRouteActive) return;
     if (!sandboxId || !chatId) return;
     if (sandboxStatus === "closed" || sandboxStatus === "stopping") return;
-    if (sessionArchived) return;
     void prewarmDaemon({ chatId });
   }, [
     isRouteActive,
     chatId,
     sandboxId,
     sandboxStatus,
-    sessionArchived,
     prewarmDaemon,
   ]);
   /* eslint-enable no-effect/no-event-handler */
 
-  const archiveAutoStopKey = useRef<string | null>(null);
-  /* eslint-disable no-effect/no-event-handler --
-     The auto-archive is a GitHub webhook landing in Convex, so the teardown has
-     to follow the live query. The key ref keeps it to one call per state. */
-  useEffect(() => {
-    if (session === null || session === undefined) return;
-    if (session.archive === undefined) {
-      archiveAutoStopKey.current = null;
-      return;
-    }
-    if (session.status !== "active" && session.status !== "starting") {
-      return;
-    }
-    const key = `${sessionId}:${session.status}`;
-    if (archiveAutoStopKey.current === key) return;
-    archiveAutoStopKey.current = key;
-    void stopSandboxMutation({ sessionId });
-  }, [session, sessionId, stopSandboxMutation]);
-  /* eslint-enable no-effect/no-event-handler */
   const {
     isSandboxActive,
     isSandboxStarting,
@@ -118,17 +97,21 @@ export function SessionDetailClient({
     start: () => startSandboxMutation({ sessionId }),
     stop: () => stopWorkSandbox({ target: { sessionId } }),
   });
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
 
   const [expandRightSignal, setExpandRightSignal] = useState(0);
 
   const handleViewDiff = (repoRelativePath?: string) => {
-    if (simpleView) return;
+    if (simpleSandboxTabs) return;
     if (onViewDiff) {
       onViewDiff(repoRelativePath);
     } else {
       onSandboxTabChange("review");
     }
+    setExpandRightSignal((n) => n + 1);
+  };
+  const handleOpenDocument = (docId: string) => {
+    onOpenDocument(docId);
     setExpandRightSignal((n) => n + 1);
   };
   const openAgentsTab = () => {
@@ -159,8 +142,6 @@ export function SessionDetailClient({
     return <CenteredSpinner label="Opening chat" />;
   }
 
-  const isArchived = session.archive !== undefined;
-
   const chatPanel = (
     <ChatPanel
       key={activeChat._id}
@@ -171,11 +152,11 @@ export function SessionDetailClient({
       isSandboxToggling={isSandboxStarting || isSandboxStopping}
       isSandboxStopping={isSandboxStopping}
       onSandboxToggle={handleSandboxToggle}
-      isArchived={isArchived}
       isRouteActive={isRouteActive}
       onOpenFile={onOpenFile}
       onViewDiff={handleViewDiff}
       onOpenAgentsTab={openAgentsTab}
+      onOpenDocument={handleOpenDocument}
     />
   );
 
@@ -207,11 +188,10 @@ export function SessionDetailClient({
                 owner={owner}
                 panes={panes}
                 terminalPanel={terminalPanel}
-                isArchived={isArchived}
                 activeTab={activeSandboxTab}
                 onTabChange={onSandboxTabChange}
                 onStartSandbox={
-                  isArchived || isSandboxStopping
+                  isSandboxStopping
                     ? undefined
                     : () => {
                         void handleSandboxToggle("start");
@@ -222,7 +202,7 @@ export function SessionDetailClient({
                   status: session.status,
                   sandboxId: session.sandboxId,
                   sandboxError: session.sandboxError,
-                  canStart: !isArchived,
+                  canStart: session.archive === undefined,
                   isBusy: false,
                 })}
                 collapsed={rightPanelCollapsed}

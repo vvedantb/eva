@@ -17,8 +17,8 @@ interface QuickTaskSplitDetailHeaderProps {
  * It sits at the top of the pane rather than in the page header. The page header
  * belongs to the list here (title, search, filters, view toggle, New Task), and
  * hoisting task chrome into it put a breadcrumb where the page title goes and
- * left the surface switcher centred over the list — `PageWrapper` centres
- * `titleAfter` on the header row, which only reads as "this task's tabs" when
+ * left the surface switcher centred over the list — `ChatHeaderRow` centres
+ * its `center` slot, which only reads as "this task's tabs" when
  * the task is the whole page. Full-page detail (kanban/table) keeps that layout
  * via `QuickTaskDetailShell`; the split does not.
  */

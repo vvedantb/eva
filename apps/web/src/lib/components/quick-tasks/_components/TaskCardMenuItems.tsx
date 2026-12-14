@@ -21,10 +21,10 @@ import {
   toast,
 } from "@vvedantb/ui";
 import { type Id, api } from "@eva/backend";
+import { archiveCopy } from "@eva/shared";
 import type { FunctionReturnType } from "convex/server";
 import {
-  IconArchive,
-  IconArchiveOff,
+  IconTrash,
   IconArrowMoveRight,
   IconClipboard,
   IconCopy,
@@ -71,7 +71,6 @@ export interface TaskCardMenuItemsProps {
   projects?: Project[];
   archived?: boolean;
   onArchive: () => void;
-  onUnarchive: () => void;
   onMove: (targetId: Id<"githubRepos">) => void;
 }
 
@@ -100,7 +99,6 @@ export function TaskCardMenuItems({
   projects,
   archived = false,
   onArchive,
-  onUnarchive,
   onMove,
 }: TaskCardMenuItemsProps) {
   const updateStatus = useMutation(
@@ -384,20 +382,15 @@ export function TaskCardMenuItems({
           </SubContent>
         </Sub>
       )}
-      {archived ? (
-        <Item onSelect={onUnarchive}>
-          <IconArchiveOff size={iconSize} />
-          Unarchive
-        </Item>
-      ) : (
+      {archived ? null : (
         <Item
-          title={skipConfirmTitle("Archive")}
+          title={skipConfirmTitle(archiveCopy("task").label)}
           onSelect={() => {
             onArchive();
           }}
         >
-          <IconArchive size={iconSize} />
-          Archive
+          <IconTrash size={iconSize} />
+          {archiveCopy("task").label}
           <ConfirmSkipHint />
         </Item>
       )}

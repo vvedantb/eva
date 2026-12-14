@@ -1,9 +1,10 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
+  cn,
   PromptInputProvider,
   toast,
   usePromptInputController,
 } from "@vvedantb/ui";
-import { chatTypingRoom } from "@eva/shared/typingPresence";
 import type {
   ModelAccount,
   ModelOption,
@@ -18,7 +19,8 @@ import { ChatDraftSync } from "@/lib/components/chat/ChatDraftSync";
 import { LocalChatDraftSync } from "@/lib/components/chat/LocalChatDraftSync";
 import type { ChatDraftSeed } from "@/lib/components/chat/useChatDraftSeed";
 import { ChatTypeToFocus } from "@/lib/components/chat/ChatTypeToFocus";
-import { ChatTypingLayer } from "@/lib/components/chat/ChatTypingLayer";
+import { PromptInputTypingBridge } from "@/lib/components/chat/PromptInputTypingBridge";
+import type { TypingPresence } from "@/lib/hooks/useTypingPresence";
 import { ComposerInputChrome } from "@/lib/components/chat/_components/ComposerInputChrome";
 import {
   ComposerDock,
@@ -30,15 +32,12 @@ import { DraftReadinessBanner } from "@/lib/components/draft-readiness/DraftRead
 import { useDraftReadiness } from "@/lib/components/draft-readiness/useDraftReadiness";
 import { shouldNudge } from "@/lib/components/draft-readiness/readinessHints";
 import { ModelSelectWithTraits } from "@/lib/components/ModelSelectWithTraits";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
 import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
 import { mergeMentionItems } from "@/lib/components/mentions";
 import { queuedMessagePreview } from "@eva/shared";
 import { useRef, useState, type ReactNode } from "react";
-import { useQuery } from "convex-helpers/react/cache/hooks";
 import {
-  api,
   getAIModelProvider,
   type AIModel,
   type Id,
@@ -76,6 +75,7 @@ export type LocalChatDraft = {
  */
 export interface ChatModelPicker {
   model: AIModel;
+  pending?: boolean;
   setModel: (model: AIModel) => void;
   modelOptions: ReadonlyArray<ModelOption<AIModel>>;
   accounts?: ReadonlyArray<ModelAccount>;
@@ -93,7 +93,6 @@ export interface ChatModelPicker {
 interface ChatComposerProps {
   repo?: ChatRepo;
   mentionEva?: boolean;
-  conversationId: string;
   queuedMessages: ChatBodyQueuedMessage[];
   queueLabel?: string;
   heldFollowUps?: ChatHeldFollowUp[];
@@ -109,6 +108,7 @@ interface ChatComposerProps {
     attachmentStorageIds?: Id<"_storage">[],
   ) => Promise<void>;
   onCancel: () => Promise<void>;
+  sendsInstantly?: boolean;
   preInputContent?: React.ReactNode;
   statusChips?: React.ReactNode;
   streamingActivity?: string;
@@ -121,12 +121,12 @@ interface ChatComposerProps {
   hasPendingContext?: boolean;
   allowEmptySubmit?: boolean;
   predictionTarget?: ComposerPredictionTarget;
+  typing?: Pick<TypingPresence, "onActivity" | "stopTyping">;
 }
 
 export function ChatComposer({
   repo,
   mentionEva,
-  conversationId,
   queuedMessages,
   queueLabel,
   heldFollowUps = [],
@@ -139,6 +139,7 @@ export function ChatComposer({
   modelPicker,
   onSend,
   onCancel,
+  sendsInstantly = false,
   preInputContent,
   statusChips,
   streamingActivity,
@@ -151,10 +152,12 @@ export function ChatComposer({
   hasPendingContext = false,
   allowEmptySubmit = false,
   predictionTarget,
+  typing,
 }: ChatComposerProps) {
-  const simpleView = useSimpleView();
-  const visibleModelPicker = simpleView ? undefined : modelPicker;
-  const visibleUsageMeter = simpleView ? undefined : usageMeter;
+  const simpleModelPicker = useSimpleViewPart("modelPicker");
+  const visibleModelPicker = simpleModelPicker ? undefined : modelPicker;
+  const hideUsageDetails = useSimpleViewPart("usageDetails");
+  const visibleUsageMeter = hideUsageDetails ? undefined : usageMeter;
   const skillItems = useSkillSlashItems(
     repo?.id,
     modelPicker ? getAIModelProvider(modelPicker.model) : undefined,
@@ -166,7 +169,6 @@ export function ChatComposer({
     peopleMentions,
     dataMentions,
   );
-  const currentUserId = useQuery(api.auth.me);
   const mentionRef = useRef<MentionTextareaHandle>(null);
   const uploadChatAttachments = useUploadChatAttachments();
   const [isUploading, setIsUploading] = useState(false);
@@ -242,12 +244,17 @@ export function ChatComposer({
           </div>
         ) : null}
         {stashButton}
-        <div className="ml-auto flex min-w-0 items-center gap-0.5">
+        <div className="ml-auto flex min-h-8 min-w-0 items-center gap-0.5">
           {visibleUsageMeter ? (
             <div className="shrink-0">{visibleUsageMeter}</div>
           ) : null}
           {visibleModelPicker ? (
-            <div className="min-w-0 max-sm:shrink sm:shrink-0">
+            <div
+              className={cn(
+                "min-w-0 max-sm:shrink sm:shrink-0",
+                visibleModelPicker.pending && "invisible",
+              )}
+            >
               <ModelSelectWithTraits
                 value={visibleModelPicker.model}
                 options={visibleModelPicker.modelOptions}
@@ -323,6 +330,7 @@ export function ChatComposer({
       hasPendingContext={hasPendingContext}
       onPromptSubmit={handlePromptSubmit}
       onCancel={onCancel}
+      sendsInstantly={sendsInstantly}
       seedMentionMap={seed?.mentionMap}
       seedSkillMap={seed?.skillMap}
       messageHistory={messageHistory}
@@ -339,7 +347,7 @@ export function ChatComposer({
   return (
     <div className="relative p-3 md:px-4 md:pt-4 md:pb-2 max-w-3xl mx-auto w-full">
       {preInputContent}
-      <div className="mx-auto flex w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-1.5">
+      <div className="pointer-events-none absolute inset-x-6 bottom-[calc(100%-0.75rem)] z-10 flex flex-wrap items-center gap-x-1.5 md:inset-x-7 md:bottom-[calc(100%-1rem)] [&>*]:pointer-events-auto">
         {statusChips}
         <SkillSuggestionChips
           chips={suggestions.chips}
@@ -360,10 +368,12 @@ export function ChatComposer({
         </>
       ) : (
         <PromptInputProvider initialInput={seed?.initialDisplay}>
-          <ChatTypingLayer
-            roomId={chatTypingRoom(conversationId)}
-            userId={currentUserId}
-          />
+          {typing ? (
+            <PromptInputTypingBridge
+              onActivity={typing.onActivity}
+              onIdle={typing.stopTyping}
+            />
+          ) : null}
           <ChatTypeToFocus mentionRef={mentionRef} />
           <PendingSketchDrain />
           {draft && (

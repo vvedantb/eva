@@ -1,13 +1,13 @@
 import { api, type Id } from "@eva/backend";
-import { ARCHIVE_LABEL, archiveCopy, type DisplayTaskStatus } from "@eva/shared";
+import { archiveCopy, type DisplayTaskStatus } from "@eva/shared";
 import { scheduleTaskRuns, scheduleTasksError, scheduleTasksLabel } from "@eva/shared/scheduleTasks";
 import {
-  IconArchive,
   IconCalendarClock,
   IconFolders,
   IconPlayerPlay,
   IconRefresh,
   IconTags,
+  IconTrash,
   IconUser,
   IconUserCheck,
 } from "@tabler/icons-react-native";
@@ -32,8 +32,8 @@ const plural = (count: number) => `${count} task${count === 1 ? "" : "s"}`;
  * The web Quick Tasks bulk bar (`QuickTasksBulkBar` and its modals) on the
  * phone: once tasks are selected, the bar takes the tab bar's place with
  * Status, Assign and Run, then in More: Assign to Me, Add Labels, Group into
- * Project (`GroupTasksSheet`) and Archive (the web keeps Archive on the bar; at 390 it does not fit). Each runs the web's per-task writes; Run and
- * Archive ask first, as the web, and Archive offers Undo (`unarchive`), as the
+ * Project (`GroupTasksSheet`) and Delete (the web keeps Delete on the bar; at 390 it does not fit). Each runs the web's per-task writes; Run and
+ * Delete ask first, as the web, and Delete offers Undo (`unarchive`), as the
  * web toast. Status, Assign and the project close the bar once applied; Add
  * Labels adds the picked tags to each task when its sheet closes.
  */
@@ -178,7 +178,7 @@ export function QuickTaskBulkBar({
           { key: "labels", label: "Add Labels", icon: IconTags, disabled: count === 0, onClick: () => setSheet("labels") },
           { key: "project", label: "Group into Project", icon: IconFolders, disabled: count === 0, onClick: () => setSheet("project") },
           { key: "schedule", label: "Schedule Run", icon: IconCalendarClock, disabled: count === 0, onClick: () => setSheet("schedule") },
-          { key: "archive", label: ARCHIVE_LABEL, icon: IconArchive, disabled: count === 0, onClick: () => setSheet("archive") },
+          { key: "archive", label: copy.label, icon: IconTrash, disabled: count === 0, onClick: () => setSheet("archive") },
         ]}
       />
 
@@ -233,7 +233,7 @@ export function QuickTaskBulkBar({
         open={sheet === "archive"}
         onOpenChange={(open) => setSheet(open ? "archive" : null)}
         title={copy.confirmTitle}
-        confirmLabel={ARCHIVE_LABEL}
+        confirmLabel={copy.label}
         onConfirm={archive}
       />
     </>

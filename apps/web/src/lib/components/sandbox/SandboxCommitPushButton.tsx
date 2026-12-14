@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { useState } from "react";
 import { useAction } from "convex/react";
 import type { FunctionArgs } from "convex/server";
@@ -12,7 +13,6 @@ import {
   TooltipTrigger,
   convexErrorMessage,
 } from "@vvedantb/ui";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 
 type SandboxGitTarget = FunctionArgs<
   typeof api.sandbox.commitAndPushSandbox
@@ -36,7 +36,7 @@ export function SandboxCommitPushButton({
   target: SandboxGitTarget | undefined;
   size?: "sm" | "default";
 }) {
-  const simpleView = useSimpleView();
+  const hideGitDetails = useSimpleViewPart("gitDetails");
   const commitAndPush = useAction(api.sandbox.commitAndPushSandbox);
   const [isPushing, setIsPushing] = useState(false);
 
@@ -50,7 +50,7 @@ export function SandboxCommitPushButton({
     return null;
   }
 
-  const label = simpleView ? "Save to GitHub" : "Commit & push";
+  const label = hideGitDetails ? "Save to GitHub" : "Commit & push";
   const counts = [
     uncommitted > 0
       ? `${uncommitted} uncommitted ${uncommitted === 1 ? "file" : "files"}`
@@ -66,7 +66,7 @@ export function SandboxCommitPushButton({
     setIsPushing(true);
     commitAndPush({ target })
       .then(() => {
-        toast.success(simpleView ? "Saved to GitHub" : "Pushed to GitHub");
+        toast.success(hideGitDetails ? "Saved to GitHub" : "Pushed to GitHub");
       })
       .catch((error) => {
         toast.error(convexErrorMessage(error, "Couldn't push the branch"));

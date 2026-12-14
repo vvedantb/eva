@@ -6,6 +6,7 @@ import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import * as Helpers from "../convex/_sandbox_runtime/helpers";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 const SANDBOX_ORIGIN = "https://sb-own-3000.vercel.run";
 
@@ -50,8 +51,7 @@ async function fixture() {
       connectedBy: ann,
       teamId: team,
     });
-    await ctx.db.insert("sessions", {
-      owner: { kind: "standalone" },
+    await insertStandaloneSession(ctx.db, {
       repoId: repo,
       userId: ann,
       title: "Preview",

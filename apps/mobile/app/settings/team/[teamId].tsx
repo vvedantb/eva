@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { IconCrown, IconPhoto, IconTrash, IconUser, IconUserMinus, IconUsers } from "@tabler/icons-react-native";
@@ -10,17 +11,19 @@ import type { FunctionReturnType } from "convex/server";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Image, Pressable, Text, View } from "react-native";
-import { useSimpleView } from "@/chat/ComposerFooter";
+import { ConnectionRows } from "@/settings/ConnectionRows";
 import { pickAndUploadImage } from "@/settings/imageUpload";
 import { TextEntrySheet } from "@/settings/TextEntrySheet";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { repoName } from "@/ui/RepoPicker";
 import { SegmentedTabs } from "@/ui/SegmentedTabs";
+import { SwitchRow } from "@/ui/SwitchRow";
 import { useScheme } from "@/ui/theme";
 
 type Team = NonNullable<FunctionReturnType<typeof api.teams.get>>;
 type Member = FunctionReturnType<typeof api.teamMembers.list>[number];
-type Tab = "members" | "codebases";
+type TeamConnectorUse = NonNullable<FunctionReturnType<typeof api.connectedAccounts.listTeamConnections>>["apps"][number];
+type Tab = "members" | "codebases" | "connections";
 
 const NO_SUCH_USER = "No Eva account uses that email yet. Ask them to sign in to Eva first.";
 
@@ -28,7 +31,9 @@ const NO_SUCH_USER = "No Eva account uses that email yet. Ask them to sign in to
  * A team, as the web team page at phone width: its logo and sidebar
  * background, then Members (owners add by email, change roles and remove)
  * and Codebases (owners add or remove repositories; hidden in simple view),
- * and Delete team for owners, each destructive step with the web's confirm.
+ * and Connections (the team's sign-ins; owners connect and disconnect; hidden
+ * in simple view), and Delete team for owners, each destructive step with
+ * the web's confirm.
  * The web's Activity and Artifacts tabs are not here; its Env Variables are
  * the phone Env Variables page's Team scope.
  */
@@ -50,24 +55,76 @@ export default function TeamScreen() {
 }
 
 function TeamDetail({ team }: { team: Team }) {
-  const simpleView = useSimpleView();
+  const simpleNavigation = useSimpleViewPart("navigation");
   const [tab, setTab] = useState<Tab>("members");
   const isOwner = team.userRole === "owner";
-  const tabs: ReadonlyArray<{ value: Tab; label: string }> = simpleView
+  const tabs: ReadonlyArray<{ value: Tab; label: string }> = simpleNavigation
     ? [{ value: "members", label: "Members" }]
     : [
         { value: "members", label: "Members" },
         { value: "codebases", label: "Codebases" },
+        { value: "connections", label: "Connections" },
       ];
   return (
     <ScreenContainer>
       <View className="gap-6">
         <TeamMedia team={team} />
         {tabs.length > 1 ? <SegmentedTabs value={tab} options={tabs} onChange={setTab} /> : null}
-        {tab === "codebases" && !simpleView ? <TeamCodebases team={team} isOwner={isOwner} /> : <TeamMembers team={team} isOwner={isOwner} />}
+        {simpleNavigation || tab === "members" ? (
+          <TeamMembers team={team} isOwner={isOwner} />
+        ) : tab === "codebases" ? (
+          <TeamCodebases team={team} isOwner={isOwner} />
+        ) : (
+          <TeamConnections team={team} />
+        )}
         {isOwner ? <DeleteTeam team={team} /> : null}
       </View>
     </ScreenContainer>
+  );
+}
+
+function TeamConnections({ team }: { team: Team }) {
+  const connections = useQuery(api.connectedAccounts.listTeamConnections, { teamId: team._id });
+  const setTeamConnector = useMutation(api.connectedAccounts.setTeamConnector);
+  const canManage = connections?.canManage ?? false;
+  const change = (use: TeamConnectorUse, next: { enabled?: boolean; allowWrites?: boolean }) => {
+    setTeamConnector({ teamId: team._id, provider: use.provider, ...next }).catch(() =>
+      toast.error(`Couldn't update ${use.label}`, { id: `team-connector-${use.provider}` }),
+    );
+  };
+  return (
+    <>
+      <SettingsSection title="Connections" bodyVariant="list">
+        <ConnectionRows
+          statuses={connections?.statuses}
+          returnPath={`/teams/${team._id}/connections`}
+          teamId={team._id}
+          canManage={canManage}
+        />
+      </SettingsSection>
+      {connections ? (
+        <SettingsSection title="Used in apps" bodyVariant="list">
+          {connections.apps.map((use) => (
+            <View key={use.provider}>
+              <SwitchRow
+                title={use.enabled && use.readOnly ? `${use.label} (read-only)` : use.label}
+                checked={use.enabled}
+                disabled={!canManage}
+                onCheckedChange={(enabled) => change(use, { enabled })}
+              />
+              {use.enabled && use.writes === "optIn" ? (
+                <SwitchRow
+                  title="Allow writes"
+                  checked={!use.readOnly}
+                  disabled={!canManage}
+                  onCheckedChange={(allowWrites) => change(use, { allowWrites })}
+                />
+              ) : null}
+            </View>
+          ))}
+        </SettingsSection>
+      ) : null}
+    </>
   );
 }
 

@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { api, type Id, type PrOwnerRef } from "@eva/backend";
 import {
   isLivePrState,
@@ -24,8 +25,7 @@ import type { FunctionReturnType } from "convex/server";
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Linking } from "react-native";
-import { useSimpleView } from "@/chat/ComposerFooter";
+import { openExternalUrl } from "@/openExternalUrl";
 import { PrCloseDialog, type PrCloseTarget } from "@/reviews/PrCloseDialog";
 import { prStatusAppearance } from "@/reviews/prAppearance";
 import { useScheme } from "@/ui/theme";
@@ -40,8 +40,8 @@ type OwnerPr = FunctionReturnType<typeof api.pullRequests.listForOwner>[number];
  * the web; and with no owner yet.
  */
 export function useOwnerPullRequests(owner: PrOwnerRef | undefined): OwnerPr[] {
-  const simpleView = useSimpleView();
-  return useQuery(api.pullRequests.listForOwner, owner && !simpleView ? { owner } : "skip") ?? [];
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  return useQuery(api.pullRequests.listForOwner, owner && !hideGitDetails ? { owner } : "skip") ?? [];
 }
 
 /** Opens a PR: the phone's PR screen when the URL names a PR in a known repo, else the browser. */
@@ -52,7 +52,7 @@ export function useOpenPr() {
     if (prNumber !== undefined && repoId) {
       router.push({ pathname: "/review/[repoId]/[prNumber]", params: { repoId, prNumber: String(prNumber) } });
     } else {
-      void Linking.openURL(prUrl);
+      void openExternalUrl(prUrl);
     }
   };
 }
@@ -65,13 +65,13 @@ export function useOpenPr() {
  * the "…" sheet.
  */
 export function useOwnerPrRow(owner: PrOwnerRef | undefined, prUrl: string | undefined, repoId: Id<"githubRepos"> | undefined) {
-  const simpleView = useSimpleView();
+  const hideGitDetails = useSimpleViewPart("gitDetails");
   const prs = useOwnerPullRequests(owner);
   const prSheet = usePullRequestsSheet();
   const openPr = useOpenPr();
   const url = prUrl ?? prs[0]?.prUrl;
   const row = (close: () => void) =>
-    simpleView || !owner || url === undefined ? null : prs.length > 1 ? (
+    hideGitDetails || !owner || url === undefined ? null : prs.length > 1 ? (
       <SubmenuRow
         icon={IconGitPullRequest}
         title={pullRequestsMenuLabel(prs.length)}
@@ -207,7 +207,7 @@ function PrActions({
         title="View on GitHub"
         onPress={() => {
           onDone();
-          void Linking.openURL(pr.prUrl);
+          void openExternalUrl(pr.prUrl);
         }}
       />
       <SheetRow

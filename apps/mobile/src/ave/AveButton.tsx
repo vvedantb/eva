@@ -45,7 +45,7 @@ export function AveButton() {
           className="absolute -bottom-0.5 -right-0.5 h-[18px] min-w-[18px] items-center justify-center rounded-full px-1"
           style={{ backgroundColor: theme.primary }}
         >
-          <Text className="font-instrument-sans-semibold text-[11px]" style={{ color: theme.primaryForeground, fontWeight: "600" }}>
+          <Text className="font-instrument-sans-medium text-[11px]" style={{ color: theme.primaryForeground, fontWeight: "500" }}>
             {waiting > 99 ? "99+" : waiting}
           </Text>
         </View>

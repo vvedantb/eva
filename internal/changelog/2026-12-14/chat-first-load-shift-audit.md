@@ -1,0 +1,10 @@
+## Chat surfaces: first-load shift audit (CPU 20x, Convex replies +300 ms) - 2026-12-14
+
+- Measured with a CDP script: `Emulation.setCPUThrottlingRate` 20, every Convex WebSocket message delayed 300 ms, screencast frames plus a `layout-shift` observer. Surfaces: project Eva chat, project task tab, session chat, quick task chat; cold and warm.
+- Chat paints the latest turn, then the backlog a render later, so the newest turn first sat at the top and then jumped to the bottom. `ChatBody` now keeps the loading state until the deferred backlog render (`showTranscript`); a chat with no backlog paints at once.
+- Teammate names and avatars: each avatar fetched its own user, so "VB" popped in beside the name. `ChatBody` passes the profiles it already loads (`users.getMany`, now held per chat) to `UserMessageAvatar`, and waits for them before the first paint.
+- Composer: a project or task chat showed the composer, hid it while the draft loaded, then showed it again. It now waits for the owned chat (`chatPending`). The model label showed the default model (Sonnet) until the chat loaded, then changed; it now keeps its place but stays hidden until the chat's model is known (`modelPending`).
+- Composer bar grew 4 px when the context meter loaded. The bar row now has `min-h-8`, the meter's height.
+- Project Tasks panel showed "No tasks", then the list, then pushed rows down as pull requests, app marks and notes loaded. It shows its spinner until tasks, archived tasks, pull requests, repos and notes have loaded. The phone list waits for the same data. `useProjectTaskNotes` returns `undefined` while loading.
+- PR panel (task tab): the tab row painted alone, then the PR header pushed it down 73 px. The panel shows "Loading pull request…" until the overview loads.
+- Not fixed: the Code tab's diff bodies grow and shrink while the diff viewer lays them out; the page frame (header, right rail) arrives in steps while the chat still shows its spinner; on the phone, teammate names can arrive after the rows.

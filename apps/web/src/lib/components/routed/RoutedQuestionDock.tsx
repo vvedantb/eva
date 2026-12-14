@@ -195,7 +195,7 @@ function QuestionCard({
           BODY_MAX_HEIGHT[size],
         )}
       >
-        <h3 className="text-[15px] font-semibold leading-snug text-pretty">
+        <h3 className="text-[15px] font-medium leading-snug text-pretty">
           {thread.title}
         </h3>
         {briefing?.context ? (

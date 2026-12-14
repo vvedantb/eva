@@ -182,6 +182,16 @@ export function notificationEmailFor(
 }
 
 /**
+ * A mention waits for the mentioned person to answer: it stays in their
+ * Inbox → Waiting on you until they post in that chat or thread (or press
+ * Done). Opening it, its toast or its thread does not clear it. Other Needs
+ * you rows (Eva's answers, routed questions, agent messages) clear on read.
+ */
+export function waitsForReply(notification: { type: NotificationType }): boolean {
+  return notification.type === "mention";
+}
+
+/**
  * Whether an unread, unarchived row is an Inbox → Needs you question: a
  * mention or routed question, or an agent message (`notify_user`) about a
  * chat. Needs a chat, which is where Reply goes and what posting in clears.

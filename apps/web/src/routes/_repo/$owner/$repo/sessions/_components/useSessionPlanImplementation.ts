@@ -7,45 +7,29 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import {
   buildPlanImplementationPrompt,
   buildPlanImplementationThreadTitle,
-} from "@eva/shared/proposedPlan";
-import type { ProposedPlanRow } from "@eva/shared/proposedPlan";
+} from "@eva/shared/sessionPlan";
 import {
   newSessionSettings,
   type SandboxChatBinding,
 } from "@/lib/components/chat/sandboxChatBinding";
-import type { ChatTurnSendOptions } from "@/lib/components/chat/useChatSend";
 
-type PlanSend = (
-  content: string,
-  attachmentStorageIds?: undefined,
-  options?: ChatTurnSendOptions,
-) => void | Promise<void>;
+type PlanSend = (content: string) => void | Promise<void>;
 
 /**
- * Implements a proposed plan in this chat, or in a new session that inherits
+ * Implements the session plan in this chat, or in a new session that inherits
  * the chat's model, traits and account (`binding`).
  */
 export function useSessionPlanImplementation(binding: SandboxChatBinding) {
   const { repo, basePath } = useRepo();
   const navigate = useNavigate();
   const createSession = useMutation(api.chats.start);
-  const markPlanImplemented = useMutation(api.proposedPlans.markImplemented);
   const updatePlanContent = useMutation(api.sessions.updatePlanContent);
-
-  const implementPlan = (plan: ProposedPlanRow, send: PlanSend) => {
-    void send(buildPlanImplementationPrompt(plan.planMarkdown), undefined, {
-      sourceProposedPlanId: plan._id,
-    });
-  };
 
   const implementPlanContent = (markdown: string, send: PlanSend) => {
     void send(buildPlanImplementationPrompt(markdown));
   };
 
-  const implementInNewSession = async (
-    planMarkdown: string,
-    plan?: ProposedPlanRow,
-  ) => {
+  const implementInNewSession = async (planMarkdown: string) => {
     const settings = newSessionSettings(binding);
     try {
       const { sessionId: nextSessionId, numId } = await createSession({
@@ -58,12 +42,6 @@ export function useSessionPlanImplementation(binding: SandboxChatBinding) {
         id: nextSessionId,
         planContent: planMarkdown,
       });
-      if (plan) {
-        await markPlanImplemented({
-          planId: plan._id,
-          implementationSessionId: nextSessionId,
-        });
-      }
       await navigate({
         to: toInternalRepoHref(`${basePath}/sessions/${numId}`),
       });
@@ -75,7 +53,6 @@ export function useSessionPlanImplementation(binding: SandboxChatBinding) {
   };
 
   return {
-    implementPlan,
     implementPlanContent,
     implementInNewSession,
   };

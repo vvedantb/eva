@@ -136,7 +136,7 @@ export function QuickTasksKanbanBoard({
             hasUnread={task.hasUnread}
             isAwaitingAnswer={task.isAwaitingAnswer}
             priority={task.priority}
-            numId={task.numId}
+            numId={task.sessionNumId ?? task.numId}
             hasError={errorTaskIdSet.has(task._id)}
             sandboxStatus={task.sandboxStatus}
             scheduledAt={taskScheduledAt(task)}
@@ -180,7 +180,7 @@ export function QuickTasksKanbanBoard({
               hasUnread={task.hasUnread}
               isAwaitingAnswer={task.isAwaitingAnswer}
               priority={task.priority}
-              numId={task.numId}
+              numId={task.sessionNumId ?? task.numId}
               hasError={errorTaskIdSet.has(task._id)}
               sandboxStatus={task.sandboxStatus}
               scheduledAt={taskScheduledAt(task)}

@@ -1,16 +1,33 @@
 import { useState } from "react";
-import { api, getAIModelProvider, type Id } from "@eva/backend";
+import {
+  api,
+  findUsageLimitHold,
+  getAIModelProvider,
+  isHeldByUsageLimit,
+  type Id,
+} from "@eva/backend";
+import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { getProviderLabel, tokenTransition } from "@vvedantb/ui";
+import {
+  Button,
+  getProviderLabel,
+  Spinner,
+  tokenTransition,
+} from "@vvedantb/ui";
 import { AnimatePresence, m } from "motion/react";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconClock, IconX } from "@tabler/icons-react";
 import { catchMutationError } from "@/lib/utils/mutationToast";
 import {
+  findAutoResumeMessage,
   isUsageLimitFailure,
   resolveCredentialSourceLabel,
+  USAGE_LIMIT_CANCEL_RESUME_FAILED,
+  USAGE_LIMIT_RESUME_PROMPT,
   USAGE_LIMIT_RETRY_FAILED,
   USAGE_LIMIT_RETRY_HINT,
   USAGE_LIMIT_WAKE_HINT,
+  usageLimitAutoResumeLabel,
+  usageLimitAutoResumeSubtitle,
   usageLimitNoAccountCopy,
   usageLimitRecoverySubtitle,
   usageLimitHeadroom,
@@ -36,6 +53,10 @@ interface ResolvedCandidate {
  * the retry stages a fresh assistant placeholder, which becomes the newest
  * message and dismisses the card without any extra state.
  *
+ * "Resume at reset" queues `USAGE_LIMIT_RESUME_PROMPT` on the same credential.
+ * The server holds it until just after the reset, then sends it — the t3code
+ * auto-resume. The queued message is the only state: removing it cancels.
+ *
  * Each account is a row with its own headroom, because the choice between them
  * is exactly the number the rows carry — switching to an account that is also
  * out costs another failed turn.
@@ -47,6 +68,8 @@ export function UsageLimitRecoveryBanner({
 }) {
   const recovery = surface.usageLimitRecovery;
   const [inFlightKey, setInFlightKey] = useState<string | null>(null);
+  const [isTogglingResume, setIsTogglingResume] = useState(false);
+  const removeQueued = useMutation(api.queuedMessages.remove);
   const retryLastTurn = useRetryLastTurnWithAccount(surface.entity);
   const now = useQuantizedNow(60_000);
   const newest = recovery?.messages.at(-1);
@@ -84,7 +107,33 @@ export function UsageLimitRecoveryBanner({
       accounts,
     );
     const title = usageLimitRecoveryTitle(currentLabel, providerLabel);
-    const subtitle = usageLimitRecoverySubtitle(newest.content, now);
+    const hold = findUsageLimitHold(recovery.messages.toReversed(), now);
+    const resumeAt =
+      hold !== null &&
+      isHeldByUsageLimit(hold, surface.model, currentAccountId)
+        ? hold.resumeAt
+        : undefined;
+    const autoResume = findAutoResumeMessage(recovery.queuedMessages);
+    const sendCommand = surface.sendCommand;
+    const subtitle =
+      resumeAt !== undefined && autoResume !== undefined
+        ? usageLimitAutoResumeSubtitle(resumeAt, now)
+        : usageLimitRecoverySubtitle(newest.content, now);
+
+    const handleToggleResume = (send: (command: string) => Promise<void>) => {
+      setIsTogglingResume(true);
+      const toggle =
+        autoResume === undefined
+          ? send(USAGE_LIMIT_RESUME_PROMPT)
+          : catchMutationError(
+              removeQueued({ id: autoResume._id }),
+              USAGE_LIMIT_CANCEL_RESUME_FAILED,
+              "chat-usage-limit-auto-resume",
+            );
+      void toggle
+        .then(() => setIsTogglingResume(false))
+        .catch(() => setIsTogglingResume(false));
+    };
 
     const entryFor = (accountId: Id<"userProviderAccounts"> | null) =>
       entries?.find(
@@ -128,6 +177,25 @@ export function UsageLimitRecoveryBanner({
             <span className="hidden max-w-56 shrink-0 text-right text-xs text-muted-foreground sm:block">
               {USAGE_LIMIT_RETRY_HINT}
             </span>
+          ) : null}
+          {resumeAt !== undefined && sendCommand ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              disabled={isTogglingResume}
+              onClick={() => handleToggleResume(sendCommand)}
+            >
+              {isTogglingResume ? (
+                <Spinner variant="circle" size="sm" className="size-3.5" />
+              ) : autoResume === undefined ? (
+                <IconClock className="size-3.5" />
+              ) : (
+                <IconX className="size-3.5" />
+              )}
+              {usageLimitAutoResumeLabel(autoResume !== undefined)}
+            </Button>
           ) : null}
         </div>
         {candidates.length === 0 ? (

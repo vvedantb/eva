@@ -260,6 +260,7 @@ export const check = internalAction({
             report,
           }),
           sentViaOrchestrator: true,
+          systemSender: { kind: "prCheck" },
         });
       }
       if (report.ended === null) {

@@ -1,3 +1,6 @@
+import { collectQuestionSteps } from "./chatRows";
+import { parseActivitySteps } from "./utils/parseActivitySteps";
+
 /** After this long with no keystroke, the person has stopped typing. */
 export const TYPING_TIMEOUT_MS = 3000;
 
@@ -100,4 +103,69 @@ export function createTypingSignal(
     timer = setTimeout(stop, TYPING_TIMEOUT_MS);
   };
   return { activity, stop };
+}
+
+/** The bot's place among a chat's typers (`chatTypers`); it never collides with a user id. */
+export const BOT_TYPER_ID = "bot";
+
+/** The typing bubble shows this many avatars; past it, the last slot is "+N". */
+export const TYPING_BUBBLE_MAX_AVATARS = 3;
+
+/**
+ * Who the typing bubble at the bottom of a chat stands for: the teammates
+ * typing, then the bot (Eva, Ave) while its live turn shows nothing yet.
+ */
+export function chatTypers(
+  users: readonly TypingUser[],
+  botName: string | null,
+): TypingUser[] {
+  return botName === null
+    ? [...users]
+    : [...users, { userId: BOT_TYPER_ID, firstName: botName }];
+}
+
+/**
+ * The typing bubble's avatars: none when only the bot types (its replies
+ * carry no avatar), else up to `TYPING_BUBBLE_MAX_AVATARS`, the last one
+ * "+N" when more type.
+ */
+export function typingBubbleAvatars(typers: readonly TypingUser[]): {
+  shown: TypingUser[];
+  more: number;
+} {
+  if (!typers.some((typer) => typer.userId !== BOT_TYPER_ID)) {
+    return { shown: [], more: 0 };
+  }
+  if (typers.length <= TYPING_BUBBLE_MAX_AVATARS) {
+    return { shown: [...typers], more: 0 };
+  }
+  const shown = typers.slice(0, TYPING_BUBBLE_MAX_AVATARS - 1);
+  return { shown, more: typers.length - shown.length };
+}
+
+/** The typing bubble's words for screen readers: "Ada and Eva are typing". */
+export function typingAnnouncement(typers: readonly TypingUser[]): string {
+  return typingLabelParts(typers)
+    .map((part) => ("name" in part ? part.name : part.text))
+    .join("");
+}
+
+/**
+ * Whether a live assistant turn shows as the typing bubble, not as its
+ * message: in a bubble chat (Eva's coordinator chat, Ave) the whole turn,
+ * until it asks you something; in any other chat only until its first step
+ * or word, so a session's steps still show as they come.
+ */
+export function liveTurnShowsTypingBubble({
+  bubbleChat,
+  activity,
+  text,
+}: {
+  bubbleChat: boolean;
+  activity: string | undefined;
+  text: string | undefined;
+}): boolean {
+  const steps = parseActivitySteps(activity) ?? [];
+  if (bubbleChat) return collectQuestionSteps(steps).length === 0;
+  return steps.length === 0 && !text;
 }

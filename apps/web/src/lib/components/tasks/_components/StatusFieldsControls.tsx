@@ -23,9 +23,7 @@ import {
   IconInfoCircle,
   IconBrandVercelFilled,
 } from "@tabler/icons-react";
-import { getUserInitials } from "@eva/shared";
 import { UserInitials } from "@eva/shared/user-initials";
-import { Facehash } from "facehash";
 import {
   statusConfig,
   TASK_STATUSES,
@@ -258,7 +256,12 @@ export function ReviewerSelectField({
           {reviewers.map((user) => (
             <SelectItem key={user._id} value={user._id}>
               <div className="flex items-center gap-1.5">
-                <Facehash size={16} name={getUserInitials(user)} enableBlink />
+                <UserInitials
+                  user={user}
+                  size="sm"
+                  hideLastSeen
+                  disableProfileCard
+                />
                 <span data-pii>{getUserDisplayName(user)}</span>
               </div>
             </SelectItem>

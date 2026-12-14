@@ -169,7 +169,7 @@ export function PageToolbar() {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
     >
-      <span style={{ fontWeight: 600, color: "#109182", fontSize: 14 }}>
+      <span style={{ fontWeight: 500, color: "#109182", fontSize: 14 }}>
         Eva
       </span>
       <div style={dividerStyle(appearance)} />

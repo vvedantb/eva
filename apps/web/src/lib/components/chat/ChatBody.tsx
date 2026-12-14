@@ -1,8 +1,8 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   cn,
   ChatDayDivider,
   ChatJumpRail,
-  ChatLastTurn,
   Conversation,
   ConversationContent,
   ConversationScrollButton,
@@ -44,10 +44,14 @@ import {
 } from "@/lib/components/chat/threadFind";
 import { MessageForkDialog } from "@/lib/components/chat/MessageForkDialog";
 import {
+  BUBBLE_CHAT_NAME,
+  findUpdateFolds,
+  foldDividerRow,
   canForkMessage,
   collectForkPrefix,
   forkThreadTitle,
   formatForkPrompt,
+  hasMultiplePeople,
   placeChatUiPanels,
   SANDBOX_CHAT_COPY,
 } from "@eva/shared";
@@ -73,16 +77,11 @@ import { ChatHtmlFrame } from "@/lib/components/chat/generativeHtml/ChatHtmlFram
 import { EnvVarRequestCard } from "@/lib/components/chat/_components/EnvVarRequestCard";
 import { SessionProposalCard } from "@/lib/components/chat/_components/SessionProposalCard";
 import { ChatArtifactCard } from "@/lib/components/artifacts/ChatArtifactCard";
+import { ChatDocumentLinkProvider } from "@/lib/components/chat/ChatDocumentLinkContext";
 import { ChatDocCard } from "@/lib/components/docs/ChatDocCard";
 import { AgentFeedbackCard } from "@/lib/components/chat/feedback/AgentFeedbackCard";
 import { groupChatFeedback } from "@eva/shared/chatFeedback";
-import {
-  startTransition,
-  useDeferredValue,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { startTransition, useDeferredValue, useRef, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
 import type { TranscriptReach } from "@/lib/hooks/useChatTranscript";
@@ -92,7 +91,6 @@ import {
   type Doc,
   type Id,
 } from "@eva/backend";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import type { ChatDraftSeed } from "@/lib/components/chat/useChatDraftSeed";
 import {
   buildMessageHistory,
@@ -116,9 +114,12 @@ import {
 } from "@/lib/components/chat/chatBodyUtils";
 import { findDayBoundaryIds } from "@eva/shared/dayLabel";
 import {
-  ProjectChatTaskCard,
-  type ProjectChatTaskCards,
-} from "@/lib/components/projects/ProjectChatTaskCard";
+  chatTypers,
+  chatTypingRoom,
+  liveTurnShowsTypingBubble,
+} from "@eva/shared/typingPresence";
+import { TypingBubble } from "@/lib/components/chat/TypingIndicator";
+import { useTypingPresence } from "@/lib/hooks/useTypingPresence";
 import { parsePendingQuestion } from "@eva/shared/pendingQuestion";
 
 import {
@@ -164,7 +165,7 @@ export interface ChatBodyProps {
   isRouteActive?: boolean;
   messages: ChatBodyMessage[];
   isLoadingMessages?: boolean;
-  hasOlderHistory?: boolean;
+  hasOlderHistory: boolean | undefined;
   onLoadOlderHistory?: () => void;
   onReachHistory?: (target: TranscriptReach) => void;
   isReachingHistory?: boolean;
@@ -179,6 +180,8 @@ export interface ChatBodyProps {
     toolUseId: string,
     answers: Record<string, string>,
   ) => Promise<void>;
+  pinnedQuestion?: { payload: string; askedAt: number };
+  onClosePinnedQuestion?: (askedAt: number) => Promise<void>;
   isExecuting: boolean;
   isInputDisabled: boolean;
   isArchived?: boolean;
@@ -207,12 +210,11 @@ export interface ChatBodyProps {
   onViewDiff?: (repoRelativePath?: string) => void;
   hasPendingContext?: boolean;
   onOpenAgentsTab?: () => void;
-  projectTaskCards?: ProjectChatTaskCards;
+  onOpenDocument?: (docId: string) => void;
   backgroundAgents?: ReadonlyArray<BackgroundAgentEntry>;
   sandboxRunning?: boolean;
   turnCheckpoint?: TurnCheckpointContext;
   allowEmptySubmit?: boolean;
-  afterMessage?: (messageId: string) => ReactNode;
   onForkTranscript?: (input: {
     throughMessageId: string;
     title: string;
@@ -220,6 +222,7 @@ export interface ChatBodyProps {
   }) => Promise<void>;
   hideJumpRail?: boolean;
   bubbleChat?: BubbleChat;
+  sendsInstantly?: boolean;
   onOpenThread?: (messageId: string) => void;
 }
 
@@ -227,7 +230,18 @@ export function ChatBody(props: ChatBodyProps) {
   return (
     <PendingCitationsProvider>
       <PendingPullRequestsProvider>
-        <ChatBodyInner {...props} />
+        <ChatDocumentLinkProvider
+          value={
+            props.onOpenDocument
+              ? {
+                  repoId: props.repo?.id,
+                  openDocument: props.onOpenDocument,
+                }
+              : null
+          }
+        >
+          <ChatBodyInner {...props} />
+        </ChatDocumentLinkProvider>
       </PendingPullRequestsProvider>
     </PendingCitationsProvider>
   );
@@ -240,7 +254,7 @@ function ChatBodyInner({
   isRouteActive = true,
   messages,
   isLoadingMessages = false,
-  hasOlderHistory = false,
+  hasOlderHistory,
   onLoadOlderHistory,
   onReachHistory,
   isReachingHistory = false,
@@ -252,6 +266,8 @@ function ChatBodyInner({
   streamingPendingQuestion,
   blockingQuestion,
   onAnswerBlockingQuestion,
+  pinnedQuestion,
+  onClosePinnedQuestion,
   isExecuting,
   isInputDisabled,
   isArchived,
@@ -276,15 +292,15 @@ function ChatBodyInner({
   onViewDiff,
   hasPendingContext,
   onOpenAgentsTab,
-  projectTaskCards,
+  onOpenDocument,
   backgroundAgents,
   sandboxRunning,
   turnCheckpoint,
   allowEmptySubmit,
-  afterMessage,
   onForkTranscript,
   hideJumpRail = false,
   bubbleChat,
+  sendsInstantly = false,
   onOpenThread,
 }: ChatBodyProps) {
   const citations = usePendingCitations();
@@ -331,10 +347,13 @@ function ChatBodyInner({
     (snapshots?.items.length ?? 0) > 0 ||
     (webmcp?.items.length ?? 0) > 0 ||
     (pullRequests?.items.length ?? 0) > 0;
-  const simpleView = useSimpleView();
-  const displayMessages = visibleChatMessages(messages, simpleView);
-  const showScopeCheck =
-    useQuery(api.auth.getExperimentalFlags)?.scopeCheck === true;
+  const simpleChatActivity = useSimpleViewPart("chatActivity");
+  const hideGitDetails = useSimpleViewPart("gitDetails");
+  const displayMessages = visibleChatMessages(messages, simpleChatActivity);
+  const experimentalFlags = useQuery(api.auth.getExperimentalFlags);
+  const showScopeCheck = experimentalFlags?.scopeCheck === true;
+  const showJumpRail =
+    !hideJumpRail && experimentalFlags?.hideChatJumpRail !== true;
 
   const lastMessageId = messages.at(-1)?._id;
   const predictionTarget =
@@ -342,11 +361,11 @@ function ChatBodyInner({
       ? { parentId: chatParentId, lastMessageId }
       : undefined;
 
-  const backlogReady = useDeferredValue(displayMessages.length > 0, false);
-  const rowsAnimateIn = useDeferredValue(!isLoadingMessages, false);
   const userMessages = useHeldQuery(
     api.messages.listUserMessagesByParent,
-    chatParentId && isRouteActive ? { parentId: chatParentId } : "skip",
+    chatParentId && isRouteActive && showJumpRail
+      ? { parentId: chatParentId }
+      : "skip",
   );
   const firstLoadedAt = displayMessages[0]?._creationTime;
   const unloadedUserMessages =
@@ -377,6 +396,18 @@ function ChatBodyInner({
   const streamingTarget = findStreamingTargetMessage(displayMessages);
   const streamingTargetId = streamingTarget?._id;
   const assistantBubbles = bubbleChat !== undefined;
+  const typingBubbleTurnId =
+    streamingTarget !== undefined &&
+    streamingTarget.role === "assistant" &&
+    !streamingTarget.content &&
+    streamingTarget.finishedAt === undefined &&
+    liveTurnShowsTypingBubble({
+      bubbleChat: assistantBubbles,
+      activity: deferredStreamingActivity,
+      text: streamingContent,
+    })
+      ? streamingTarget._id
+      : undefined;
   const messageGap = assistantBubbles ? "gap-5" : "gap-3";
 
   const [dismissedQuestionKey, setDismissedQuestionKey] = useState<
@@ -406,6 +437,23 @@ function ChatBodyInner({
     ? parsePendingQuestion(blockingQuestion.payload)
     : null;
   const dockedQuestions = blockingQuestions ?? activePendingQuestion;
+  const pinnedQuestions = pinnedQuestion
+    ? parsePendingQuestion(pinnedQuestion.payload)
+    : null;
+
+  const handlePinnedAnswer = async (answer: string) => {
+    if (!pinnedQuestion) return;
+    const { askedAt } = pinnedQuestion;
+    setIsAnsweringQuestion(true);
+    try {
+      await onSend(answer);
+      if (onClosePinnedQuestion) await onClosePinnedQuestion(askedAt);
+    } catch (error) {
+      setIsAnsweringQuestion(false);
+      throw error;
+    }
+    setIsAnsweringQuestion(false);
+  };
 
   const handleQuestionAnswer = async (answer: string) => {
     if (pendingQuestionRaw) {
@@ -457,6 +505,22 @@ function ChatBodyInner({
   );
 
   const currentUserId = useQuery(api.auth.me);
+  const typing = useTypingPresence(
+    chatTypingRoom(conversationId),
+    currentUserId ?? undefined,
+  );
+  const typingRow = (
+    <TypingBubble
+      typers={chatTypers(
+        typing.typingUsers,
+        typingBubbleTurnId === undefined
+          ? null
+          : bubbleChat
+            ? BUBBLE_CHAT_NAME[bubbleChat]
+            : BUBBLE_CHAT_NAME.coordinator,
+      )}
+    />
+  );
 
   const lastUserMessage = displayMessages[lastUserMessageIndex];
   useAgentReplyChime({
@@ -476,14 +540,17 @@ function ChatBodyInner({
     currentUserId,
   );
   const newBoundaryId = newMessageIds[0];
+  const dividerIds =
+    newBoundaryId === undefined
+      ? dayBoundaryIds
+      : new Set([...dayBoundaryIds, newBoundaryId]);
   const bubbleGroups = findBubbleGroups(displayMessages, {
     currentUserId: currentUserId ?? undefined,
     assistantBubbles,
-    breaksBefore:
-      newBoundaryId === undefined
-        ? dayBoundaryIds
-        : new Set([...dayBoundaryIds, newBoundaryId]),
+    breaksBefore: dividerIds,
   });
+  const multiplePeople = hasMultiplePeople(displayMessages);
+  const updateFolds = findUpdateFolds(displayMessages);
   const { recap, dismiss: dismissRecap, rate: rateRecap } = useChatRecap({
     parentId: chatParentId,
     active: isRouteActive,
@@ -638,19 +705,19 @@ function ChatBodyInner({
     newDivider.markSeen();
   };
 
-  const chatUiPanels = useQuery(
+  const chatUiPanels = useHeldQuery(
     api.chatUi.listByParent,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
-  const htmlRenders = useQuery(
+  const htmlRenders = useHeldQuery(
     api.chatHtml.listByParent,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
-  const envVarRequests = useQuery(
+  const envVarRequests = useHeldQuery(
     api.envVarRequests.listByParent,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
-  const sessionProposals = useQuery(
+  const sessionProposals = useHeldQuery(
     api.sessionProposals.listByParent,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
@@ -693,35 +760,15 @@ function ChatBodyInner({
     hasOlderHistory,
   );
 
-  const chatArtifacts = useQuery(
+  const chatArtifacts = useHeldQuery(
     api.artifacts.listForChat,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
-  const chatDocs = useQuery(
+  const chatDocs = useHeldQuery(
     api.docs.listForChat,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
-  const chatTaskCards = useQuery(
-    api.projects.listChatTaskCards,
-    projectTaskCards ? { projectId: projectTaskCards.projectId } : "skip",
-  );
-  const taskCardOutputs = projectTaskCards
-    ? (chatTaskCards ?? []).map((card) => ({
-        _id: card.key,
-        messageId: card.messageId,
-        createdAt: card.createdAt,
-        node: (
-          <ProjectChatTaskCard
-            key={card.key}
-            taskId={card.taskId}
-            projectId={projectTaskCards.projectId}
-            repoId={projectTaskCards.repoId}
-            onOpenTask={projectTaskCards.onOpenTask}
-          />
-        ),
-      }))
-    : [];
-  const chatFeedback = useQuery(
+  const chatFeedback = useHeldQuery(
     api.feedback.listForChat,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
@@ -738,9 +785,15 @@ function ChatBodyInner({
         _id: doc._id,
         messageId: doc.messageId,
         createdAt: doc.createdAt,
-        node: <ChatDocCard key={doc._id} doc={doc} basePath={repo?.basePath} />,
+        node: (
+          <ChatDocCard
+            key={doc._id}
+            doc={doc}
+            basePath={repo?.basePath}
+            onOpenDocument={onOpenDocument}
+          />
+        ),
       })),
-      ...taskCardOutputs,
       ...feedback.agentReports.map((report) => ({
         _id: report._id,
         messageId: report.messageId,
@@ -757,11 +810,32 @@ function ChatBodyInner({
   };
 
   const otherUserIds = otherUserIdsInChat(displayMessages, currentUserId);
-  const users = useQuery(
+  const users = useHeldQuery(
     api.users.getMany,
     otherUserIds.length > 0 ? { ids: otherUserIds } : "skip",
+    windowKey,
   );
   const firstNames = firstNameByUserId(users ?? []);
+  const chatDataLoading =
+    chatParentId !== undefined &&
+    [
+      chatUiPanels,
+      htmlRenders,
+      envVarRequests,
+      sessionProposals,
+      chatArtifacts,
+      chatDocs,
+      chatFeedback,
+    ].includes(undefined) ||
+    (otherUserIds.length > 0 && users === undefined);
+  const transcriptShown = displayMessages.length > 0 && !chatDataLoading;
+  const backlogReady = useDeferredValue(transcriptShown, false);
+  const showTranscript =
+    transcriptShown && (backlogReady || lastUserMessageIndex <= windowStart);
+  const rowsAnimateIn = useDeferredValue(
+    !isLoadingMessages && !chatDataLoading,
+    false,
+  );
 
   const handleRetryTurn =
     isArchived || isExecuting
@@ -816,6 +890,12 @@ function ChatBodyInner({
   const precedingUserTurns = buildPrecedingUserTurns(displayMessages);
 
   const renderMessage = (message: ChatBodyMessage, isBacklog = false) => {
+    if (message._id === typingBubbleTurnId) return null;
+    if (updateFolds.hidden.has(message._id)) return null;
+    const updateFold = updateFolds.byLastId.get(message._id);
+    const foldRows = updateFold ?? [message];
+    const dayRow = foldDividerRow(foldRows, dayBoundaryIds);
+    const startsNew = foldRows.some((row) => row._id === newBoundaryId);
     const isStreamingTarget = message._id === streamingTargetId;
     const isOtherUser = isOtherUserChatMessage(message, currentUserId);
     const joinsPrevious = bubbleGroups.joinsPrevious.has(message._id);
@@ -834,21 +914,25 @@ function ChatBodyInner({
           joinsPrevious && (assistantBubbles ? "-mt-4" : "-mt-2"),
         )}
       >
-        {dayBoundaryIds.has(message._id) ? (
-          <ChatDayDivider timestamp={message.timestamp} />
-        ) : null}
-        {message._id === newBoundaryId ? (
+        {dayRow ? <ChatDayDivider timestamp={dayRow.timestamp} /> : null}
+        {startsNew ? (
           <ChatNewDivider ref={newDivider.ref} />
         ) : null}
         <ChatMessage
           message={message}
+          updateFold={updateFold}
           animateIn={!isBacklog && rowsAnimateIn}
           repo={repo}
-          showTurnMeta={!simpleView && !joinsNext}
           joinsNext={joinsNext}
+          showEvaSender={!joinsPrevious && multiplePeople}
           showScopeCheck={showScopeCheck}
           isOtherUser={isOtherUser}
           senderFirstName={senderFirstName}
+          sender={
+            isOtherUser
+              ? users?.find((user) => user._id === message.userId)
+              : undefined
+          }
           bubbleChat={bubbleChat}
           isHandoffBoundary={handoffBoundaryIds.has(message._id)}
           turnModel={precedingUser?.model}
@@ -860,10 +944,10 @@ function ChatBodyInner({
           streamingContent={isStreamingTarget ? streamingContent : undefined}
           onOpenFile={onOpenFile}
           onViewDiff={onViewDiff}
-          onOpenAgentsTab={simpleView ? undefined : onOpenAgentsTab}
+          onOpenAgentsTab={simpleChatActivity ? undefined : onOpenAgentsTab}
           backgroundAgents={backgroundAgents}
           sandboxRunning={sandboxRunning}
-          turnCheckpoint={simpleView ? undefined : turnCheckpoint}
+          turnCheckpoint={hideGitDetails ? undefined : turnCheckpoint}
           onRetryTurn={
             message.errorType !== undefined ? handleRetryTurn : undefined
           }
@@ -888,7 +972,6 @@ function ChatBodyInner({
           }
           feedbackComment={feedback.mineByMessageId.get(message._id)?.comment}
         />
-        {afterMessage?.(message._id)}
       </div>
     );
   };
@@ -906,19 +989,21 @@ function ChatBodyInner({
         resize={streamingTargetId ? "smooth" : "instant"}
       >
         <ConversationContent
-          className={cn("p-3 max-w-3xl mx-auto w-full", messageGap)}
+          className={cn("p-3 pb-12 max-w-3xl mx-auto w-full", messageGap)}
           scrollClassName={
-            displayMessages.length > 0 && !backlogReady
+            transcriptShown && !backlogReady
               ? "[container-type:size] [overflow-anchor:none] [scrollbar-color:transparent_transparent]"
               : "[container-type:size] [overflow-anchor:none]"
           }
         >
-          {displayMessages.length === 0 ? (
-            transcriptTail ? (
-              <div className="flex min-h-[calc(100cqh-1.5rem)] flex-col justify-end">
+          {!showTranscript ? (
+            displayMessages.length === 0 && transcriptTail && !chatDataLoading ? (
+              <div className="flex min-h-[calc(100cqh-3.75rem)] flex-col justify-end">
                 {transcriptTail}
               </div>
-            ) : isLoadingMessages ? (
+            ) : isLoadingMessages ||
+              chatDataLoading ||
+              displayMessages.length > 0 ? (
               <ChatTranscriptLoading />
             ) : emptyState ? (
               emptyState
@@ -937,7 +1022,10 @@ function ChatBodyInner({
               />
             )
           ) : lastUserMessageIndex < 0 ? (
-            displayMessages.map((message) => renderMessage(message))
+            <>
+              {displayMessages.map((message) => renderMessage(message))}
+              {typingRow}
+            </>
           ) : (
             <>
               {backlogReady &&
@@ -963,20 +1051,27 @@ function ChatBodyInner({
                     .slice(windowStart, lastUserMessageIndex)
                     .map((message) => renderMessage(message, true))
                 : null}
-              <ChatLastTurn>
-                <div className={cn("flex flex-col", messageGap)}>
-                  {displayMessages
-                    .slice(lastUserMessageIndex)
-                    .map((message) => renderMessage(message))}
-                  {recapCard}
-                </div>
-              </ChatLastTurn>
+              <div className={cn("flex flex-col", messageGap)}>
+                {displayMessages
+                  .slice(lastUserMessageIndex)
+                  .map((message) => renderMessage(message))}
+                {recapCard}
+                {typingRow}
+              </div>
             </>
           )}
-          {lastUserMessageIndex < 0 ? recapCard : null}
-          {displayMessages.length > 0 ? transcriptTail : null}
-          {renderChatUiPanels(panelPlacement.trailing)}
-          {turnOutputPlacement.trailing.map((output) => output.node)}
+          {showTranscript ? (
+            <>
+              {lastUserMessageIndex < 0 ? recapCard : null}
+              {transcriptTail}
+            </>
+          ) : null}
+          {showTranscript || (displayMessages.length === 0 && !chatDataLoading) ? (
+            <>
+              {renderChatUiPanels(panelPlacement.trailing)}
+              {turnOutputPlacement.trailing.map((output) => output.node)}
+            </>
+          ) : null}
         </ConversationContent>
         {newBoundaryId ? (
           <ChatNewMessagesPill
@@ -986,7 +1081,7 @@ function ChatBodyInner({
             onJump={jumpToNewDivider}
           />
         ) : null}
-        <ConversationScrollButton resetKey={conversationId} />
+        <ConversationScrollButton resetKey={conversationId} className="-mb-2" />
         <ChatBottomPin
           glide={streamingTargetId !== undefined && rowsAnimateIn}
         />
@@ -1005,7 +1100,7 @@ function ChatBodyInner({
             smooth
           />
         ) : null}
-        {backlogReady && !hideJumpRail ? (
+        {backlogReady && showJumpRail ? (
           <ChatJumpRail
             messages={jumpRailTicks}
             renderedFromId={windowFirstId}
@@ -1044,10 +1139,18 @@ function ChatBodyInner({
               exit={{ opacity: 0, y: 8 }}
               transition={tokenTransition.base}
             >
+              {pinnedQuestions ? (
+                <ChatQuestionDock
+                  questions={pinnedQuestions}
+                  onAnswer={handlePinnedAnswer}
+                  isLoading={isAnsweringQuestion}
+                  pinned
+                />
+              ) : null}
               <ChatComposer
                 repo={repo}
                 mentionEva={bubbleChat === "coordinator"}
-                conversationId={conversationId}
+                typing={typing}
                 queuedMessages={queuedMessages}
                 queueLabel={queueLabel}
                 heldFollowUps={heldFollowUps}
@@ -1060,6 +1163,7 @@ function ChatBodyInner({
                 modelPicker={modelPicker}
                 onSend={sendWithPendingContext}
                 onCancel={onCancel}
+                sendsInstantly={sendsInstantly}
                 preInputContent={
                   <>
                     <PendingCitationChips />

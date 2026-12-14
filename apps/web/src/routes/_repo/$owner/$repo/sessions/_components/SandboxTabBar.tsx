@@ -1,3 +1,4 @@
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   IconWorld,
   IconWorldFilled,
@@ -22,8 +23,7 @@ import {
 } from "@/lib/components/sandbox/sandboxPaletteCommands";
 import {
   useIsHiddenSandboxTab,
-  useSimpleView,
-} from "@/lib/hooks/useSimpleView";
+} from "@/lib/hooks/simpleViewHidden";
 import { useSandboxRailLabels } from "@/lib/components/sandbox/useSandboxRailLabels";
 import {
   cn,
@@ -71,6 +71,7 @@ interface SandboxTabBarProps {
   enabledTabs?: ReadonlyArray<SandboxTab>;
   customTabs?: ReadonlyArray<Doc<"appTabs">>;
   leadingTabs?: ReadonlyArray<SandboxTabDescriptor>;
+  trailingTabs?: ReadonlyArray<SandboxTabDescriptor>;
   agentBrowsingAt?: number;
   hotkeysEnabled?: boolean;
   className?: string;
@@ -100,6 +101,7 @@ export function SandboxTabBar({
   enabledTabs,
   customTabs,
   leadingTabs = [],
+  trailingTabs = [],
   agentBrowsingAt,
   hotkeysEnabled = true,
   className,
@@ -109,7 +111,7 @@ export function SandboxTabBar({
   collapsed = false,
   onToggle,
 }: SandboxTabBarProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxTabs = useSimpleViewPart("sandboxTabs");
   const isHiddenTab = useIsHiddenSandboxTab();
   const isMobile = useMediaQuery("(max-width: 767px)");
   const { showLabels, setShowLabels } = useSandboxRailLabels();
@@ -124,8 +126,8 @@ export function SandboxTabBar({
   const resolvedTab = isHiddenTab(activeTab) ? "preview" : activeTab;
 
   const showFiles = showFilesTab && !isHiddenTab("files");
-  const showAgents = showAgentsTab && !simpleView;
-  const visibleCustomTabs = simpleView ? [] : (customTabs ?? []);
+  const showAgents = showAgentsTab && !simpleSandboxTabs;
+  const visibleCustomTabs = simpleSandboxTabs ? [] : (customTabs ?? []);
   const customTabSlugs = visibleCustomTabs.map((tab) =>
     slugifyAppTabName(tab.name),
   );
@@ -150,6 +152,7 @@ export function SandboxTabBar({
     documentCount,
       customTabs: visibleCustomTabs,
     }),
+    ...trailingTabs,
   ];
   const iconOnly = !isMobile && !showLabels;
   const collapseLabels = isMobile && tabDescriptors.length > MAX_LABELLED_TABS;
@@ -193,7 +196,7 @@ export function SandboxTabBar({
     showDocumentsTab,
     showFilesTab: showFiles,
     showAgentsTab: showAgents,
-    customTabSlugs,
+    customTabSlugs: [...customTabSlugs, ...trailingTabs.map((tab) => tab.value)],
     leadingTabSlugs: leadingTabs.map((tab) => tab.value),
     showComputerTab: showDesktopItem,
     showEditorTab: showEditorItem,
@@ -226,7 +229,7 @@ export function SandboxTabBar({
     onTabChange: handleTabChange,
     onNewPreview: handleNewPreview,
     newPreviewDisabled,
-    simpleView,
+    simpleSandboxTabs,
     showRailLabels: showLabels,
     onToggleRailLabels: toggleRailLabels,
   });
@@ -260,7 +263,7 @@ export function SandboxTabBar({
             </ListEnter>
           ))}
         </SidePanelTabs.List>
-        {simpleView ? null : (
+        {simpleSandboxTabs ? null : (
           <SandboxTabBarTools
             onNewPreview={handleNewPreview}
             newPreviewDisabled={newPreviewDisabled}

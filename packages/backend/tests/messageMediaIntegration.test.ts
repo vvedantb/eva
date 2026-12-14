@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
 
 describe("message media targeting", () => {
@@ -15,8 +16,7 @@ describe("message media targeting", () => {
         name: "message-media-test",
         installationId: 1,
       });
-      const sessionId = await ctx.db.insert("sessions", {
-        owner: { kind: "standalone" },
+      const sessionId = await insertStandaloneSession(ctx.db, {
         repoId,
         userId,
         title: "Media target test",
@@ -68,15 +68,13 @@ describe("message media targeting", () => {
         name: "message-media-parent-test",
         installationId: 1,
       });
-      const firstSessionId = await ctx.db.insert("sessions", {
-        owner: { kind: "standalone" },
+      const firstSessionId = await insertStandaloneSession(ctx.db, {
         repoId,
         userId,
         title: "First parent",
         status: "active",
       });
-      const secondSessionId = await ctx.db.insert("sessions", {
-        owner: { kind: "standalone" },
+      const secondSessionId = await insertStandaloneSession(ctx.db, {
         repoId,
         userId,
         title: "Second parent",

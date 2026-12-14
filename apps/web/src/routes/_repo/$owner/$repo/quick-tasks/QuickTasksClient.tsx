@@ -25,6 +25,7 @@ import {
 import { QuickTasksKanbanBoard } from "@/lib/components/quick-tasks/QuickTasksKanbanBoard";
 import { QuickTasksListSplit } from "./_components/QuickTasksListSplit";
 import { QuickTaskFullPage } from "./_components/QuickTaskFullPage";
+import { QuickTaskSessionRedirect } from "./_components/QuickTaskSessionRedirect";
 import { useQuickTaskRouteState } from "./_utils/useQuickTaskRouteState";
 import { IconChecklist, IconPlus } from "@tabler/icons-react";
 import { QuickTasksToolbar } from "./_components/QuickTasksToolbar";
@@ -357,24 +358,30 @@ function RepoQuickTasksListSplit() {
                       onToggleSelect={toggleSelect}
                     />
                   ) : (
-                    <QuickTasksListSplit
-                      placement={placement}
-                      columns={columns}
-                      isSelecting={isSelecting}
-                      selectedIds={selectedIds}
-                      onToggleSelect={toggleSelect}
-                      selectedTaskId={selectedTaskId}
-                      selectedTaskStatus={
-                        numIdParam !== undefined ? taskResolve.status : undefined
-                      }
-                      detailTab={routeState?.detailTab}
-                      sandboxTab={
-                        routeState?.surface === "sandbox"
-                          ? routeState.sandboxTab
-                          : undefined
-                      }
-                      navSurface={routeState?.surface ?? "detail"}
-                    />
+                    <QuickTaskSessionRedirect
+                      taskId={selectedTaskId}
+                      sandboxTab={routeState?.sandboxTab}
+                      sessionRecordsOnly
+                    >
+                      <QuickTasksListSplit
+                        placement={placement}
+                        columns={columns}
+                        isSelecting={isSelecting}
+                        selectedIds={selectedIds}
+                        onToggleSelect={toggleSelect}
+                        selectedTaskId={selectedTaskId}
+                        selectedTaskStatus={
+                          numIdParam !== undefined ? taskResolve.status : undefined
+                        }
+                        detailTab={routeState?.detailTab}
+                        sandboxTab={
+                          routeState?.surface === "sandbox"
+                            ? routeState.sandboxTab
+                            : undefined
+                        }
+                        navSurface={routeState?.surface ?? "detail"}
+                      />
+                    </QuickTaskSessionRedirect>
                   )}
                 </TabsTransition>
               </m.div>

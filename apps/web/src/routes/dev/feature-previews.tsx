@@ -181,7 +181,7 @@ function ActivityTracePreview() {
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         Activity timeline
       </p>
-      <h1 className="mt-1 text-xl font-semibold">Trace lines</h1>
+      <h1 className="mt-1 text-xl font-medium">Trace lines</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         {openedFile ? `Opened ${openedFile}` : "Click a file chip to open it."}
       </p>
@@ -229,7 +229,7 @@ function CitePreview() {
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           Cite-selection chips
         </p>
-        <h1 className="mt-1 text-xl font-semibold">Quote Eva, then send</h1>
+        <h1 className="mt-1 text-xl font-medium">Quote Eva, then send</h1>
         <div
           className="mt-8 max-w-xl rounded-lg border border-border bg-card p-5"
           data-message-id={DEMO_ASSISTANT_CITATION.messageId}
@@ -270,7 +270,7 @@ function DiffsFilesPreview() {
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         Diffs → Files
       </p>
-      <h1 className="mt-1 text-xl font-semibold">Open this change in Files</h1>
+      <h1 className="mt-1 text-xl font-medium">Open this change in Files</h1>
       <div className="mt-8 max-w-2xl overflow-hidden rounded-lg border border-border bg-card">
         <div className="flex items-center gap-2 border-b border-border bg-surface-secondary/95 px-3 py-2">
           <span className="min-w-0 flex-1 truncate font-mono text-xs">
@@ -325,7 +325,7 @@ function PrSizePreview() {
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           PR size split
         </p>
-        <h1 className="mt-1 text-xl font-semibold">
+        <h1 className="mt-1 text-xl font-medium">
           How much of this diff is code?
         </h1>
       </div>
@@ -360,7 +360,7 @@ function IgnoreWhitespacePreview() {
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           Ignore whitespace
         </p>
-        <h1 className="mt-1 text-xl font-semibold">Hide indent-only noise</h1>
+        <h1 className="mt-1 text-xl font-medium">Hide indent-only noise</h1>
       </div>
       <div className="mt-8 border-y border-border">
         <DiffsToolbar
@@ -415,7 +415,7 @@ function ContextMeterPreview() {
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         Live context meter
       </p>
-      <h1 className="mt-1 text-xl font-semibold">Window occupancy, live</h1>
+      <h1 className="mt-1 text-xl font-medium">Window occupancy, live</h1>
       <div className="mt-8 flex max-w-xl items-center justify-between rounded-lg border border-border bg-card px-4 py-3">
         <span className="text-sm font-medium">Billing empty state</span>
         <ContextUsageDisplay
@@ -435,7 +435,7 @@ function WebMcpPreview() {
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           WebMCP page tools
         </p>
-        <h1 className="mt-1 text-xl font-semibold">
+        <h1 className="mt-1 text-xl font-medium">
           Call the page, don&apos;t click it
         </h1>
         <div className="mt-8 max-w-2xl overflow-hidden rounded-lg border border-border bg-card">
@@ -449,7 +449,7 @@ function WebMcpPreview() {
             />
           </div>
           <div className="p-6">
-            <h2 className="text-lg font-semibold">Billing</h2>
+            <h2 className="text-lg font-medium">Billing</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               Refund and retry are page tools, not buttons Eva has to hunt.
             </p>
@@ -471,7 +471,7 @@ function SnapshotPreview() {
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           Semantic preview snapshot
         </p>
-        <h1 className="mt-1 text-xl font-semibold">
+        <h1 className="mt-1 text-xl font-medium">
           Page structure, not a screenshot
         </h1>
         <div className="mt-8 max-w-2xl overflow-hidden rounded-lg border border-border bg-card">
@@ -485,7 +485,7 @@ function SnapshotPreview() {
             />
           </div>
           <div className="p-6">
-            <h2 className="text-lg font-semibold">Billing</h2>
+            <h2 className="text-lg font-medium">Billing</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               Current plan: Team. Failed to load invoices.
             </p>
@@ -520,7 +520,7 @@ function ThreadFindPreview() {
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         In-thread find
       </p>
-      <h1 className="mt-1 max-w-xl text-xl font-semibold">
+      <h1 className="mt-1 max-w-xl text-xl font-medium">
         Search this transcript
       </h1>
       <div className="mt-8 max-w-xl space-y-3">
@@ -551,7 +551,7 @@ function MessageForkPreview() {
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         Message fork
       </p>
-      <h1 className="mt-1 text-xl font-semibold">Branch a new chat here</h1>
+      <h1 className="mt-1 text-xl font-medium">Branch a new chat here</h1>
       <div className="mt-8 max-w-xl space-y-3">
         {DEMO_FORK_MESSAGES.map((message) => {
           const included = DEMO_FORK_PREFIX.turns.some(
@@ -609,7 +609,7 @@ function PreviewToolsPreview() {
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Preview tools menu
           </p>
-          <h1 className="mt-1 text-xl font-semibold">
+          <h1 className="mt-1 text-xl font-medium">
             One menu, not seven buttons
           </h1>
           <div className="mt-8 h-96 max-w-3xl overflow-hidden rounded-lg border border-border bg-card">
@@ -703,7 +703,7 @@ function RecapPreview() {
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Chat recap
           </p>
-          <h1 className="mt-1 text-xl font-semibold">
+          <h1 className="mt-1 text-xl font-medium">
             Since when, and was it helpful
           </h1>
           <RecapCards />

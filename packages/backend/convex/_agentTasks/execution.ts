@@ -9,7 +9,12 @@ import {
   authMutation,
   hasTaskAccess,
 } from "../functions";
-import { cancelTaskRunSchedule, scheduleTaskRun } from "./runState";
+import {
+  cancelTaskRunSchedule,
+  scheduleTaskRun,
+  taskScheduledAt,
+} from "./runState";
+import { cancelScheduledProjectTask } from "../_projects/scheduledTasks";
 
 /**
  * Starts a task now. The one start for `startExecution` and "Save and Run" on
@@ -96,7 +101,10 @@ export const scheduleExecution = authMutation({
   },
 });
 
-/** Cancels a previously scheduled task execution. */
+/**
+ * Cancels a previously scheduled task execution. A project task is cancelled
+ * with it (`cancelScheduledProjectTask`).
+ */
 export const cancelScheduledExecution = authMutation({
   args: { id: v.id("agentTasks") },
   returns: v.null(),
@@ -104,14 +112,20 @@ export const cancelScheduledExecution = authMutation({
     const task = await ctx.db.get(args.id);
     if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
       throw new Error("Task not found");
-    const result = await cancelTaskRunSchedule(ctx, args.id);
+    const result =
+      task.projectId !== undefined
+        ? await cancelScheduledProjectTask(ctx, task)
+        : await cancelTaskRunSchedule(ctx, args.id);
     if (!result.ok) throw new Error(result.reason);
     await ctx.db.patch(args.id, { updatedAt: Date.now() });
     return null;
   },
 });
 
-/** Reschedules a task execution to a new time. */
+/**
+ * Reschedules a task execution to a new time. A project task must already be
+ * scheduled: its schedule sits in a batch of its own (`createCoordinatorTasks`).
+ */
 export const updateScheduledExecution = authMutation({
   args: {
     id: v.id("agentTasks"),
@@ -123,6 +137,11 @@ export const updateScheduledExecution = authMutation({
     if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
       throw new Error("Task not found");
     await assertTaskNotArchived(ctx.db, task);
+    if (task.projectId !== undefined && taskScheduledAt(task) === undefined) {
+      throw new Error(
+        "Only a scheduled project task can be moved. Ask the coordinator to create a task with a start time.",
+      );
+    }
     if (args.scheduledAt <= Date.now()) {
       throw new Error("Scheduled time must be in the future");
     }

@@ -23,6 +23,7 @@ type QuickTaskSandboxRouting = {
   onSandboxTabChange: (tab: TaskRouteSandboxTab) => void;
   onExitSandboxView: () => void;
   onOpenFile: (path: string) => void;
+  onOpenDocument: (docId: string) => void;
   onViewDiff: (repoRelativePath?: string) => void;
 };
 

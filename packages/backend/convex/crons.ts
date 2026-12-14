@@ -11,6 +11,13 @@ crons.cron(
   {},
 );
 
+crons.cron(
+  "3-day reminders for waiting mentions and reviews",
+  "0 8 * * *",
+  internal._notifications.reminders.remindWaiting,
+  {},
+);
+
 crons.interval(
   "sandbox auto-stop sweep",
   { minutes: 15 },

@@ -2,10 +2,12 @@ import { describe, expect, it } from "bun:test";
 import {
   projectStatusCountsLine,
   projectTaskFacts,
-  projectTaskPrLine,
+  projectPullRequestLine,
+  projectPullRequestsNewestFirst,
+  projectPullRequestTitle,
   projectTaskPromptAction,
-  projectTaskPullRequests,
   projectTaskSummaryLine,
+  projectTaskView,
   type ProjectTaskView,
   type SummarizableProjectTaskRow,
 } from "@eva/shared/projectView";
@@ -48,6 +50,24 @@ describe("projectTaskSummaryLine", () => {
     expect(
       projectTaskSummaryLine({ status: "in_progress" }, view("blocked", "failed"), none),
     ).toBe("Failed twice");
+  });
+
+  it("puts a stopped review task in Needs you only with an open PR, and its line agrees", () => {
+    const line = (prState: "draft" | "merged" | "open") => {
+      const row = {
+        _id: "t",
+        taskNumber: 12,
+        numId: 640,
+        status: "business_review" as const,
+        prUrl: "https://github.com/acme/web/pull/1788",
+        prState,
+      };
+      const rowView = projectTaskView(row, false);
+      return `${rowView.displayStatus}: ${projectTaskSummaryLine(row, rowView, none)}`;
+    };
+    expect(line("draft")).toBe("idle: #12 · #640 · Draft PR");
+    expect(line("merged")).toBe("idle: #12 · #640 · PR merged");
+    expect(line("open")).toBe("blocked: #12 · #640 · Needs you: review PR #1788");
   });
 
   it("adds the other repo, the phase and the report count", () => {
@@ -93,42 +113,21 @@ describe("projectTaskSummaryLine", () => {
 });
 
 describe("project task PRs and counts", () => {
-  it("lists the tasks with a PR, and reads each one as a line", () => {
-    const rows = [
-      task({ numId: 1, status: "done" }),
-      task({
-        numId: 2,
-        status: "done",
-        prUrl: "https://github.com/acme/web/pull/8357",
-        prState: "merged",
-      }),
-      task({ numId: 3, status: "done", prUrl: "https://x/y", locked: true }),
-    ];
-    const prs = projectTaskPullRequests(rows);
-    expect(prs.map((row) => row.numId)).toEqual([2]);
-    expect(projectTaskPrLine(prs[0])).toBe("#8357 · Merged · via #2");
+  it("lists every PR newest first, each read as its own line", () => {
+    const prs = projectPullRequestsNewestFirst([
+      { prUrl: "https://github.com/acme/web/pull/1800", state: "merged" as const, title: "First", taskTitle: "Fast CI", taskNumId: 18, createdAt: 1 },
+      { prUrl: "https://github.com/acme/web/pull/1803", state: "open" as const, taskTitle: "Fast CI", taskNumId: 18, createdAt: 3 },
+      { prUrl: "https://github.com/acme/api/pull/7", state: "draft" as const, title: "API", repoName: "api", taskTitle: "Sync", taskNumId: 4, createdAt: 2 },
+    ]);
+    expect(prs.map((pr) => projectPullRequestLine(pr))).toEqual([
+      "#1803 · Open · via #18",
+      "#7 · Draft · api · via #4",
+      "#1800 · Merged · via #18",
+    ]);
+    expect(prs.map((pr) => projectPullRequestTitle(pr))).toEqual(["Fast CI", "API", "First"]);
     expect(
-      projectTaskPrLine({ status: "done", prUrl: "https://gitlab.com/a/-/merge_requests/12" }),
-    ).toBe("12 · PR");
-  });
-
-  it("lists a multi-repo task's PRs one per repo, each with its repo", () => {
-    const prs = projectTaskPullRequests([
-      task({
-        numId: 4,
-        status: "code_review",
-        prUrl: "https://github.com/acme/web/pull/12",
-        prState: "open",
-        repoPrs: [
-          { prUrl: "https://github.com/acme/web/pull/12", prState: "merged", repoName: "web" },
-          { prUrl: "https://github.com/acme/api/pull/7", prState: "open", repoName: "api" },
-        ],
-      }),
-    ]);
-    expect(prs.map((row) => projectTaskPrLine(row))).toEqual([
-      "#12 · Merged · web · via #4",
-      "#7 · Open · api · via #4",
-    ]);
+      projectPullRequestLine({ prUrl: "https://gitlab.com/a/-/merge_requests/12", state: "open", taskTitle: "x", createdAt: 0 }),
+    ).toBe("12 · Open");
   });
 
   it("counts the non-empty statuses in list order", () => {
@@ -154,6 +153,7 @@ describe("projectTaskFacts", () => {
     state: "open" as const,
     repoId,
     repoName,
+    createdAt: number,
   });
 
   it("shows the status, the phase and a bare PR number on one repo", () => {
@@ -188,7 +188,7 @@ describe("projectTaskFacts", () => {
     expect(facts.prs.map((row) => row.label)).toEqual(["web #12", "api #7"]);
   });
 
-  it("reads To do for a todo task and Archived once archived", () => {
+  it("reads To do for a todo task and Deleted once deleted", () => {
     expect(
       projectTaskFacts({ _id: "t1", status: "todo" }, repos, []).text,
     ).toBe("To do");
@@ -198,7 +198,7 @@ describe("projectTaskFacts", () => {
         repos,
         [],
       ).text,
-    ).toBe("Archived");
+    ).toBe("Deleted");
   });
 });
 

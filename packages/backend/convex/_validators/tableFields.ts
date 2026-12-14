@@ -157,7 +157,37 @@ export const githubOauthStateFields = {
 export const connectorProviderValidator = v.union(
   v.literal("linear"),
   v.literal("figma"),
+  v.literal("paper"),
+  v.literal("sentry"),
+  v.literal("posthog"),
+  v.literal("vercel"),
+  v.literal("axiom"),
+  v.literal("supabase"),
 );
+
+/** A team's choice for one connector, for all its apps; absent rows use the connector default. */
+export const teamConnectorSettingValidator = v.object({
+  provider: connectorProviderValidator,
+  enabled: v.boolean(),
+  allowWrites: v.optional(v.boolean()),
+});
+
+/**
+ * An app's project for one connector (Sentry project, Vercel project, ...).
+ * Team switches were moved by schema-narrowing-ok: moveConnectorSettingsToTeams
+ */
+export const repoConnectorSettingValidator = v.object({
+  provider: connectorProviderValidator,
+  scope: v.optional(v.string()),
+});
+
+/** One connector's effective choice for an app: the team's on/off and writes, the app's scope. */
+export const appConnectorSettingValidator = v.object({
+  provider: connectorProviderValidator,
+  enabled: v.optional(v.boolean()),
+  allowWrites: v.optional(v.boolean()),
+  scope: v.optional(v.string()),
+});
 
 export const connectorActorValidator = v.union(
   v.literal("user"),
@@ -165,13 +195,23 @@ export const connectorActorValidator = v.union(
 );
 
 /**
- * A user's (or team-shared) OAuth connection to Linear or Figma. Tokens are
- * ciphertext (`encryption.ts`); plaintext exists only inside a node action.
- * Env-var API keys are not stored here — those stay on team/repo env vars and
- * are the fallback when no row exists.
+ * A sign-in's lifecycle. `needsReconnect` is set once the provider refuses to
+ * refresh it, and cleared only by a new sign-in. A missing value is `active`.
+ */
+export const connectedAccountStatusValidator = v.union(
+  v.literal("active"),
+  v.literal("needsReconnect"),
+);
+
+/**
+ * One sign-in to a connector. Without `teamId` it is the user's own; with
+ * `teamId` it is that team's connection and `userId` is the owner who made it.
+ * Tokens are ciphertext (`encryption.ts`); plaintext exists only inside a node
+ * action. Env-var API keys stay on team/repo env vars as the fallback.
  */
 export const connectedAccountFields = {
   userId: v.id("users"),
+  teamId: v.optional(v.id("teams")),
   provider: connectorProviderValidator,
   actor: connectorActorValidator,
   workspaceId: v.optional(v.string()),
@@ -182,18 +222,19 @@ export const connectedAccountFields = {
   refreshToken: v.optional(v.string()),
   refreshTokenExpiresAt: v.optional(v.number()),
   scopes: v.optional(v.string()),
-  shared: v.optional(v.boolean()),
+  status: v.optional(connectedAccountStatusValidator),
   createdAt: v.number(),
   updatedAt: v.number(),
 };
 
-/** CSRF nonce for Linear/Figma OAuth. Consumed on first use, like GitHub. */
+/** CSRF nonce for connector OAuth. Consumed on first use, like GitHub. */
 export const connectorOauthStateFields = {
   nonce: v.string(),
   userId: v.id("users"),
   provider: connectorProviderValidator,
   actor: connectorActorValidator,
   returnPath: v.optional(v.string()),
+  teamId: v.optional(v.id("teams")),
   codeVerifier: v.optional(v.string()),
   expiresAt: v.number(),
 };
@@ -306,6 +347,44 @@ export const turnEntityIdValidator = v.union(
  */
 export const taskRunMarkerValidator = v.object({ mode: runModeValidator });
 
+/**
+ * A message between a project's coordinator and one of its tasks. `to_task`:
+ * the coordinator's message in the task's chat. `to_coordinator`: the task's
+ * report or question in the coordinator's chat. `_projects/exchange.ts` reads
+ * both directions as one read-only thread.
+ */
+export const coordinatorLinkValidator = v.object({
+  projectId: v.id("projects"),
+  taskId: v.id("agentTasks"),
+  direction: v.union(v.literal("to_task"), v.literal("to_coordinator")),
+});
+
+/**
+ * The copy, in the coordinator's own chat, of a message it sent to one task
+ * (`send_chat_message`). It shows on the "Messaged" line; the task gets the
+ * message itself as a `coordinatorLink` row.
+ */
+export const sentToTaskValidator = v.object({
+  projectId: v.id("projects"),
+  taskId: v.id("agentTasks"),
+});
+
+/** Who sent a message no person typed; the chat names it on the system line. */
+export const systemSenderValidator = v.union(
+  v.object({ kind: v.literal("ave") }),
+  v.object({ kind: v.literal("agent"), name: v.string() }),
+  v.object({ kind: v.literal("prCheck") }),
+  v.object({ kind: v.literal("projectUpdate") }),
+  v.object({ kind: v.literal("automation"), name: v.string() }),
+);
+export type SystemSender = Infer<typeof systemSenderValidator>;
+
+/** The coordinator's MCP send to one task, as raw ids from the caller. */
+export const coordinatorTaskArgValidator = v.object({
+  projectId: v.string(),
+  taskId: v.string(),
+});
+
 export const turnFields = {
   entityId: turnEntityIdValidator,
   sessionId: v.optional(v.id("sessions")),
@@ -405,6 +484,14 @@ export const prOriginValidator = v.union(
   v.literal("agent"),
 );
 
+/** The PR's checks at the watch's last read; "none" when it has no checks. */
+export const prCiStateValidator = v.union(
+  v.literal("pending"),
+  v.literal("green"),
+  v.literal("red"),
+  v.literal("none"),
+);
+
 /**
  * The agent's watch on one PR (`watch_pull_request`). Woken from GitHub
  * webhooks, never polled; see `_pullRequests/watch.ts`. Only what the agent was
@@ -414,6 +501,7 @@ export const prWatchValidator = v.object({
   startedAt: v.number(),
   headSha: v.optional(v.string()),
   failedChecks: v.array(v.string()),
+  ciState: v.optional(prCiStateValidator),
   /** Removed: cleared by `dataMigrations:dropPrWatchPassed`; delete both once it has run. */
   passed: v.optional(v.boolean()),
   conflicting: v.boolean(),
@@ -460,6 +548,17 @@ const prSummaryFields = {
  * open turn and the model settings (`sessionClaudeUuid` keys its provider
  * transcript).
  */
+/**
+ * A coordinator's AskUserQuestion, pinned on its chat (`pendingQuestions.post`).
+ * The turn ends at once, so the question outlives it; the answer is the next
+ * user message. `askedAt` keys the close, so an old answer cannot clear a newer
+ * question.
+ */
+export const pinnedQuestionValidator = v.object({
+  payload: v.string(),
+  askedAt: v.number(),
+});
+
 export const sessionChatFields = {
   sessionId: v.id("sessions"),
   repoId: v.id("githubRepos"),
@@ -478,6 +577,7 @@ export const sessionChatFields = {
   claudePersistenceSeed: v.optional(
     v.union(v.id("sessions"), v.id("agentTasks"), v.id("projects")),
   ),
+  pinnedQuestion: v.optional(pinnedQuestionValidator),
   ...chatDaemonEntityFields,
 };
 
@@ -522,6 +622,10 @@ export const agentTaskFields = {
   ...prSummaryFields,
 };
 
+/**
+ * A session. Linked-session groups became projects and left the schema
+ * (schema-narrowing-ok: groupsToProjects).
+ */
 export const sessionFields = {
   ...entityNumIdFields,
   ...softDeleteFields,
@@ -571,19 +675,8 @@ export const sessionFields = {
   repoGroupId: v.optional(v.id("repoGroups")),
   linkedRepoCount: v.optional(v.number()),
   forkedFromSessionId: v.optional(v.id("sessions")),
-  sessionGroupId: v.optional(v.id("sessionGroups")),
   forkSourceSandboxId: v.optional(v.string()),
   forkRestartsSource: v.optional(v.boolean()),
-};
-
-/**
- * Linked sessions across repos: one agent spun up the others. Members point
- * here through `sessions.sessionGroupId`. A group always has two or more
- * members; removing the second-last one dissolves it.
- */
-export const sessionGroupFields = {
-  name: v.optional(v.string()),
-  createdBy: v.id("users"),
 };
 
 /**
@@ -776,11 +869,13 @@ export const githubRepoFields = {
   systemPrompt: v.optional(v.string()),
   logoStorageId: v.optional(v.id("_storage")),
   label: v.optional(v.string()),
+  connectors: v.optional(v.array(repoConnectorSettingValidator)),
 };
 
 /** Eva team (personal or shared). Logo/background resolve to URLs in list/get. */
 export const teamFields = {
   name: v.string(),
+  connectors: v.optional(v.array(teamConnectorSettingValidator)),
   createdBy: v.id("users"),
   createdAt: v.number(),
   isPersonal: v.optional(v.boolean()),
@@ -791,6 +886,7 @@ export const teamFields = {
 export const projectFields = {
   ...entityNumIdFields,
   archivedAt: v.optional(v.number()),
+  completedAt: v.optional(v.number()),
   repoId: v.id("githubRepos"),
   summaryDocId: v.optional(v.id("docs")),
   phaseLabels: v.optional(v.array(v.string())),
@@ -811,6 +907,8 @@ export const projectFields = {
   tags: v.optional(v.array(v.string())),
   lastTurnFinishedAt: v.optional(v.number()),
   lastPersonMessageAt: v.optional(v.number()),
+  /** IANA zone of the browser or phone that last sent to the project chat (`chats.send`). */
+  timeZone: v.optional(v.string()),
   watchedByAve: v.optional(v.id("aveThreads")),
 };
 
@@ -825,6 +923,7 @@ export const repoEventKindValidator = v.union(
   v.literal("pr_opened"),
   v.literal("pr_merged"),
   v.literal("pr_updated"),
+  v.literal("mentioned"),
   v.literal("production_alert"),
 );
 
@@ -1005,7 +1104,12 @@ export const messageFields = {
   model: v.optional(aiModelValidator),
   reasoningLevel: v.optional(reasoningLevelValidator),
   sentViaOrchestrator: v.optional(v.boolean()),
+  systemSender: v.optional(systemSenderValidator),
+  coordinatorLink: v.optional(coordinatorLinkValidator),
+  sentToTask: v.optional(sentToTaskValidator),
   orchestratorNotification: v.optional(v.boolean()),
+  /** A coordinator wake reply that needs nothing from the person (`quiet_reply`). */
+  quietReply: v.optional(v.literal(true)),
   beforeSha: v.optional(v.string()),
   afterSha: v.optional(v.string()),
   beforeShas: v.optional(v.array(repoShaValidator)),
@@ -1074,7 +1178,11 @@ export const queuedMessageFields = {
   interactionMode: v.optional(interactionModeValidator),
   attachmentStorageIds: v.optional(v.array(v.id("_storage"))),
   sentViaOrchestrator: v.optional(v.boolean()),
+  systemSender: v.optional(systemSenderValidator),
+  coordinatorLink: v.optional(coordinatorLinkValidator),
   steer: v.optional(v.union(v.literal("requested"), v.literal("delivering"))),
+  /** Already in the transcript as a sent bubble (instant send): dequeue adds no user row. */
+  shownAsSent: v.optional(v.boolean()),
   replyTo: v.optional(v.id("messages")),
   taskRun: v.optional(taskRunMarkerValidator),
 };
@@ -1597,19 +1705,6 @@ export const previewToolCallFields = {
   createdAt: v.number(),
 };
 
-/** A captured ExitPlanMode plan, linked to the turn that proposed it. */
-export const proposedPlanFields = {
-  sessionId: v.id("sessions"),
-  turnId: v.optional(v.id("turns")),
-  messageId: v.optional(v.id("messages")),
-  planMarkdown: v.string(),
-  captureKey: v.string(),
-  implementedAt: v.optional(v.number()),
-  implementationSessionId: v.optional(v.id("sessions")),
-  createdAt: v.number(),
-  updatedAt: v.number(),
-};
-
 /**
  * A child task's message up to its project's coordinator
  * (`report_to_coordinator`). A `report` is a note; an `ask` is a question that
@@ -1627,25 +1722,14 @@ export const projectTaskReportFields = {
 };
 
 /**
- * Tasks the coordinator created in one tool call, for the task card in its
- * chat. `messageId` is the coordinator turn the call ran in.
+ * Tasks the coordinator created in one tool call; the scheduler wakes it when
+ * the batch finishes. The task card anchor `messageId` left
+ * (schema-narrowing-ok: clearTaskBatchMessageIds), and so did the
+ * `projectChatTaskLinks` table (schema-narrowing-ok: drainProjectChatTaskLinks).
  */
 export const projectTaskBatchFields = {
   projectId: v.id("projects"),
-  messageId: v.optional(v.id("messages")),
   taskIds: v.array(v.id("agentTasks")),
-  createdAt: v.number(),
-};
-
-/**
- * An open task the coordinator acted on in one turn (started, gave work to,
- * retried), for the task card under that reply. Tasks it created come from
- * `projectTaskBatches`. `messageId` is the coordinator turn.
- */
-export const projectChatTaskLinkFields = {
-  projectId: v.id("projects"),
-  messageId: v.id("messages"),
-  taskId: v.id("agentTasks"),
   createdAt: v.number(),
 };
 
@@ -1660,11 +1744,68 @@ export const projectCoordinatorWakeFields = {
     v.literal("failed"),
     v.literal("batch_done"),
     v.literal("triage"),
+    v.literal("turn_end"),
+    v.literal("scheduled_start"),
+    v.literal("routine"),
   ),
+  /** The task the wake is about, so delivery drops a turn end another wake covers. */
+  taskId: v.optional(v.id("agentTasks")),
   key: v.string(),
   text: v.string(),
   createdAt: v.number(),
   sentAt: v.optional(v.number()),
+};
+
+export const projectRoutineEventValidator = v.union(
+  v.literal("pr_merged"),
+  v.literal("ci_failed"),
+  v.literal("pr_feedback"),
+);
+
+export const projectRoutineTriggerValidator = v.union(
+  /** A 5-field cron read in `timeZone` (IANA, the person's browser zone). */
+  v.object({ kind: v.literal("cron"), cron: v.string(), timeZone: v.string() }),
+  /** Fires on these events of PRs of the project's tasks. */
+  v.object({
+    kind: v.literal("event"),
+    events: v.array(projectRoutineEventValidator),
+  }),
+);
+
+/** A fixed backend check a routine runs before it wakes the coordinator. */
+export const projectRoutineGateValidator = v.union(
+  v.literal("task_failed_or_stuck"),
+  v.literal("pr_ci_failing"),
+  v.literal("pr_new_review_comments"),
+);
+
+export const projectRoutineOutcomeValidator = v.union(
+  v.literal("woke"),
+  v.literal("skipped"),
+  v.literal("failed"),
+);
+
+/**
+ * A recurring prompt for a project's coordinator (`_projects/routines.ts`).
+ * Each run wakes the coordinator through `projectCoordinatorWakes`. A cron
+ * routine holds a `cronManager` cron while it is on.
+ */
+export const projectRoutineFields = {
+  projectId: v.id("projects"),
+  title: v.string(),
+  prompt: v.string(),
+  createdBy: v.id("users"),
+  enabled: v.boolean(),
+  trigger: projectRoutineTriggerValidator,
+  gate: v.optional(projectRoutineGateValidator),
+  lastRunAt: v.optional(v.number()),
+  lastOutcome: v.optional(projectRoutineOutcomeValidator),
+  nextRunAt: v.optional(v.number()),
+  /** Failed runs in a row; the routine turns off at `MAX_ROUTINE_FAILURES`. */
+  failureCount: v.number(),
+  cronJobId: v.optional(v.string()),
+  createdAt: v.number(),
+  updatedAt: v.number(),
 };
 
 export const notificationFields = {
@@ -1683,6 +1824,8 @@ export const notificationFields = {
   urgency: v.optional(notificationUrgencyValidator),
   chatTarget: v.optional(v.string()),
   threadRootId: v.optional(v.id("messages")),
+  /** Last 3-day reminder (`_notifications/reminders.ts`); the Inbox sorts it as new from then. */
+  remindedAt: v.optional(v.number()),
 };
 
 export const repoEnvVarFields = {

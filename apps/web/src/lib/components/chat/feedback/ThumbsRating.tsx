@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   cn,
   Button,
@@ -22,28 +22,38 @@ const PROMPTS: Record<FeedbackSentiment, string> = {
   negative: "What went wrong? (optional)",
 };
 
+export type RateHandler = (
+  sentiment: FeedbackSentiment | null,
+  comment?: string,
+) => Promise<unknown>;
+
+const SENTIMENTS: FeedbackSentiment[] = ["positive", "negative"];
+
+type Draft = { sentiment: FeedbackSentiment; text: string } | null;
+
+export function thumbIcon(sentiment: FeedbackSentiment, active: boolean) {
+  if (sentiment === "positive") return active ? IconThumbUpFilled : IconThumbUp;
+  return active ? IconThumbDownFilled : IconThumbDown;
+}
+
 /**
- * Thumbs up / down with a comment box, for a turn or a recap. A click saves
- * the rating at once (`onRate`) and opens the box; clicking the active thumb
- * again clears it.
+ * A rating with its comment box: a thumb saves the rating at once and opens
+ * the box; the active thumb again clears it. `RatingCommentPopover` shows the
+ * box.
  */
-export function ThumbsRating({
+export function useRatingDraft({
   onRate,
   sentiment,
   comment,
-  labels,
 }: {
-  onRate: (sentiment: FeedbackSentiment | null, comment?: string) => Promise<unknown>;
-  sentiment?: FeedbackSentiment;
-  comment?: string;
-  labels: Record<FeedbackSentiment, string>;
+  onRate: RateHandler | undefined;
+  sentiment: FeedbackSentiment | undefined;
+  comment: string | undefined;
 }) {
-  const [draft, setDraft] = useState<{
-    sentiment: FeedbackSentiment;
-    text: string;
-  } | null>(null);
+  const [draft, setDraft] = useState<Draft>(null);
 
   const save = (next: FeedbackSentiment | null, nextComment?: string) => {
+    if (!onRate) return;
     void onRate(next, nextComment).catch(() =>
       toast.error("Could not save feedback"),
     );
@@ -59,40 +69,28 @@ export function ThumbsRating({
     setDraft({ sentiment: next, text: comment ?? "" });
   };
 
+  return { draft, setDraft, save, onThumb };
+}
+
+export function RatingCommentPopover({
+  rating,
+  anchor,
+  children,
+}: {
+  rating: ReturnType<typeof useRatingDraft>;
+  anchor: ReactNode;
+  children?: ReactNode;
+}) {
+  const { draft, setDraft, save } = rating;
   return (
-    <Popover open={draft !== null} onOpenChange={(next) => !next && setDraft(null)}>
-      <PopoverAnchor asChild>
-        <span className="inline-flex items-center gap-0.5">
-          {(["positive", "negative"] as const).map((value) => {
-            const active = sentiment === value;
-            const Icon =
-              value === "positive"
-                ? active
-                  ? IconThumbUpFilled
-                  : IconThumbUp
-                : active
-                  ? IconThumbDownFilled
-                  : IconThumbDown;
-            const label = labels[value];
-            return (
-              <MessageAction
-                key={value}
-                tooltip={active ? "Remove rating" : label}
-                label={label}
-                size="icon-xs"
-                aria-pressed={active}
-                onClick={() => onThumb(value)}
-                className={cn(
-                  "hit-target text-muted-foreground hover:text-foreground",
-                  active && "text-foreground",
-                )}
-              >
-                <Icon className="size-4" />
-              </MessageAction>
-            );
-          })}
-        </span>
-      </PopoverAnchor>
+    <Popover
+      open={draft !== null}
+      onOpenChange={(next) => {
+        if (!next) setDraft(null);
+      }}
+    >
+      {anchor}
+      {children}
       <PopoverContent
         align="start"
         className="w-72 space-y-2 p-3"
@@ -132,5 +130,52 @@ export function ThumbsRating({
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** Inline thumbs with the comment box, for a recap card. */
+export function ThumbsRating({
+  onRate,
+  sentiment,
+  comment,
+  labels,
+}: {
+  onRate: RateHandler;
+  sentiment?: FeedbackSentiment;
+  comment?: string;
+  labels: Record<FeedbackSentiment, string>;
+}) {
+  const rating = useRatingDraft({ onRate, sentiment, comment });
+  return (
+    <RatingCommentPopover
+      rating={rating}
+      anchor={
+        <PopoverAnchor asChild>
+          <span className="inline-flex items-center gap-0.5">
+            {SENTIMENTS.map((value) => {
+              const active = sentiment === value;
+              const Icon = thumbIcon(value, active);
+              const label = labels[value];
+              return (
+                <MessageAction
+                  key={value}
+                  tooltip={active ? "Remove rating" : label}
+                  label={label}
+                  size="icon-xs"
+                  aria-pressed={active}
+                  onClick={() => rating.onThumb(value)}
+                  className={cn(
+                    "hit-target text-muted-foreground hover:text-foreground",
+                    active && "text-foreground",
+                  )}
+                >
+                  <Icon className="size-4" />
+                </MessageAction>
+              );
+            })}
+          </span>
+        </PopoverAnchor>
+      }
+    />
   );
 }

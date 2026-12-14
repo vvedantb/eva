@@ -20,20 +20,20 @@ export interface MoreMenuVisibility {
 }
 
 export function getMoreMenuVisibility({
-  simpleView,
+  hideGitDetails,
   hasActiveRun,
   status,
   isHeader,
   hasPrItems,
 }: {
-  simpleView: boolean;
+  hideGitDetails: boolean;
   hasActiveRun: boolean;
   status: TaskStatus | undefined;
   isHeader: boolean;
   hasPrItems: boolean;
 }): MoreMenuVisibility {
   const showResolveConflicts =
-    !simpleView && taskCanResolveConflicts(status, hasActiveRun);
+    !hideGitDetails && taskCanResolveConflicts(status, hasActiveRun);
   const showMoreMenu = isHeader || showResolveConflicts || hasPrItems;
   return { showResolveConflicts, showMoreMenu };
 }
