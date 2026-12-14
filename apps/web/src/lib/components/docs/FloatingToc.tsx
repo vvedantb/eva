@@ -9,6 +9,7 @@ import { AnimatePresence, m } from "motion/react";
 import {
   assignHeadingIds,
   getHeadingElements,
+  markdownTocItems,
   type TocItem,
 } from "./_utils/tocUtils";
 
@@ -34,16 +35,17 @@ function headingTopInContainer(
 /**
  * Scroll-spy "On this page" navigation for doc content.
  *
- * Scans the rendered DOM after paint, assigns stable ids, and builds the
- * section list from what is actually on screen. Highlights the section at the
- * viewport top while scrolling; clicking a section scrolls it into view.
+ * Builds the section list from the markdown, so it paints with the doc text,
+ * and stamps matching ids on the rendered headings after paint. Highlights the
+ * section at the viewport top while scrolling; clicking a section scrolls it
+ * into view.
  */
 export function FloatingToc({
   containerRef,
   content,
   className,
 }: FloatingTocProps) {
-  const [items, setItems] = useState<TocItem[]>([]);
+  const items = markdownTocItems(content);
   const [scrollActiveId, setScrollActiveId] = useState<string | null>(null);
   const [clickActiveId, setClickActiveId] = useState<string | null>(null);
   const clickScrollingRef = useRef(false);
@@ -54,15 +56,7 @@ export function FloatingToc({
     const container = containerRef.current;
     if (!container) return;
 
-    const scan = () => {
-      const next = assignHeadingIds(container);
-      setItems(next);
-      if (next.length > 0) {
-        setScrollActiveId((current) => current ?? next[0].id);
-      }
-    };
-
-    const raf = requestAnimationFrame(scan);
+    const raf = requestAnimationFrame(() => assignHeadingIds(container));
     return () => cancelAnimationFrame(raf);
   }, [containerRef, content]);
 
@@ -129,7 +123,7 @@ export function FloatingToc({
     items.length >= 2 ? Math.min(...items.map((item) => item.level)) : 0;
 
   return (
-    <AnimatePresence>
+    <AnimatePresence initial={false}>
       {items.length >= 2 ? (
         <m.nav
           key="toc"
