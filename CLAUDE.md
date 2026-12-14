@@ -19,7 +19,8 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Only edit this file when the user explicitly asks. Entries: 1 sentence (~20 words max), not changelog paragraphs.
 - When you learn something is possible, or the user corrects a wrong "can't", propose a one-line rule here and ask before adding.
 - No `unknown` parameters or `isRecord(object: unknown)`: parse external data at the boundary with Zod; when types get hard, rethink the design.
-- Prefer simplicity, small diffs, co-location, explicit behavior, long-term maintainability. No premature abstractions. No new deps unless necessary.
+- Prefer simplicity, co-location, explicit behavior, long-term maintainability. No premature abstractions. No new deps unless necessary.
+- Free to refactor nearby code to leave it better, even if the diff grows; "minimal changes" means no unrelated work.
 - Do not default to `useState`/`useRef` — pick the right state ownership first.
 - Never call a component as a function in render; name hook-calling helpers `use*` (the compiler memoises capitalised calls and skips them).
 - Do not run dev / lint / build unless the user asks.
