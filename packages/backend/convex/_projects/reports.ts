@@ -24,7 +24,10 @@ import {
   type CoordinatorLink,
 } from "./exchange";
 import { taskLabel } from "./scheduler";
-import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
+import {
+  releaseDroppedTaskRun,
+  startTaskRunTurn,
+} from "../_agentTasks/taskRunTurn";
 import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
 import { reopenMergedTask } from "../_agentTasks/reopen";
 import { chatMessageRoute, mentionsEva } from "@eva/shared";
@@ -186,6 +189,7 @@ async function resumeWithAnswer(
     console.error(
       `[project-reports] task=${task._id} did not resume: ${errorMessage(error)}`,
     );
+    await releaseDroppedTaskRun(ctx, task._id);
   }
 }
 

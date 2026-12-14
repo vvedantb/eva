@@ -17,6 +17,7 @@ import {
   projectTaskNeedsYou,
   projectTaskStage,
   projectTaskWaitsForCoordinator,
+  taskWithCoordinator,
   type NeedsYouReason,
   type ProjectStage,
   type ProjectStatus,
@@ -189,8 +190,7 @@ export function projectTaskFactsFromRow(
     status: row.status,
     prState: row.prState,
     approved: row.locked === true || row.approvedAt !== undefined,
-    withCoordinator:
-      row.status === "todo" && row.handedToCoordinatorAt !== undefined,
+    withCoordinator: taskWithCoordinator(row),
     halted: failed && !scheduled ? "failed" : undefined,
     usageLimited: false,
     runPending: false,
@@ -365,7 +365,7 @@ export function projectTaskPromptAction(
   if (state.readOnly || state.hasActiveRun || row.status !== "todo") {
     return undefined;
   }
-  if (row.handedToCoordinatorAt !== undefined) return "with_eva";
+  if (taskWithCoordinator(row)) return "with_eva";
   return row.approvedAt !== undefined ? "start" : undefined;
 }
 

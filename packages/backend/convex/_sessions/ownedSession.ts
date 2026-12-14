@@ -44,10 +44,13 @@ import {
 import { requestSessionSandboxStop } from "./sandbox";
 import { isTerminalTaskStatus } from "./finishedTaskSession";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
-import { markAllRunningExited } from "../backgroundProcesses";
-import { nextSandboxStartAttempt } from "../_sandbox/transitions";
+import {
+  markSessionSandboxClosed,
+  nextSandboxStartAttempt,
+} from "../_sandbox/transitions";
 import { evaChatSettings } from "../_projects/projectAccount";
 import { resolveDefaultProviderAccountId } from "../_userProviderAccounts/defaults";
+import { isSandboxTransitioningStatus } from "../_sandbox/closingStatus";
 
 /** A task's or project's session and its Main chat. */
 export type OwnedSessionContext = {
@@ -327,7 +330,7 @@ export async function ownedSessionBusy(
 ): Promise<boolean> {
   const session = await findOwnedSession(db, owner);
   if (!session) return false;
-  if (session.status === "starting" || session.status === "stopping") {
+  if (isSandboxTransitioningStatus(session.status)) {
     return true;
   }
   return await hasOpenChatTurn(db, session._id);
@@ -393,16 +396,15 @@ export async function syncProjectSessionBranch(
       repoId: session.repoId,
     });
   }
-  await markAllRunningExited(ctx.db, session._id);
-  await ctx.db.patch(session._id, {
-    branchName,
-    sandboxId: undefined,
-    status: "closed",
-    sandboxStartAttempt: nextSandboxStartAttempt(session.sandboxStartAttempt),
-    ptySessionId: undefined,
-    sandboxBranch: undefined,
-    sandboxGitSync: undefined,
-    updatedAt: Date.now(),
+  await markSessionSandboxClosed(ctx, session, {
+    reason: "branch_moved",
+    patch: {
+      branchName,
+      sandboxId: undefined,
+      sandboxStartAttempt: nextSandboxStartAttempt(session.sandboxStartAttempt),
+      sandboxBranch: undefined,
+      sandboxGitSync: undefined,
+    },
   });
 }
 

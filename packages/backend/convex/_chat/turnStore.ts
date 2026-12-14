@@ -1,7 +1,7 @@
 import {
   onTaskRunTurnClosed,
   onTaskRunTurnOpened,
-} from "../_agentTasks/taskRunStatus";
+} from "../_agentTasks/taskRunHooks";
 import { settleTaskOnTurnClose } from "../_agentTasks/settle";
 import { TURN_BACKSTOP_ERROR } from "@eva/shared/agentTurnLimits";
 import { internal } from "../_generated/api";
@@ -22,6 +22,7 @@ import {
   touchAgentFinished,
 } from "../_sandbox/activity";
 import { chatParentIdOf } from "./chatParent";
+import { settleSteersOnTurnClose } from "./steerState";
 import { requestTurnEndWake } from "../_projects/turnEndWake";
 import {
   holdFinishedTaskSession,
@@ -442,6 +443,8 @@ export async function closeTurn(
       lastTurnFinishedAt: finishedAt,
     });
   }
+  const chatId = ctx.db.normalizeId("sessionChats", turn.entityId);
+  if (chatId) await settleSteersOnTurnClose(ctx, chatId);
   const activityRef = activityRefForParentId(
     ctx.db,
     turn.sessionId ?? turn.entityId,

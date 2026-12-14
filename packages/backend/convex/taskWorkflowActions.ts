@@ -497,16 +497,20 @@ async function runDeploymentPollAttempt(
   args: DeploymentPollArgs,
   opts: {
     logPrefix: string;
-    persistQueued: () => Promise<void>;
+    /** Each returns false once a newer push owns the status. */
     persistStatus: (
-      status: DeploymentStatus,
+      status: DeploymentStatus | "gave_up",
       deploymentUrl: string | undefined,
-    ) => Promise<void>;
+    ) => Promise<boolean>;
     reschedule: () => Promise<void>;
   },
 ): Promise<void> {
   const maybeReschedule = async (): Promise<void> => {
-    if (args.attempt < MAX_POLL_ATTEMPTS) await opts.reschedule();
+    if (args.attempt < MAX_POLL_ATTEMPTS) {
+      await opts.reschedule();
+      return;
+    }
+    await opts.persistStatus("gave_up", undefined);
   };
 
   try {
@@ -544,7 +548,7 @@ async function runDeploymentPollAttempt(
       console.log(
         `${opts.logPrefix} Deployment ${snapshot.deploymentId} found but no statuses yet, attempt=${args.attempt} project=${args.deploymentProjectName ?? "none"}`,
       );
-      await opts.persistQueued();
+      if (!(await opts.persistStatus("queued", undefined))) return;
       await maybeReschedule();
       return;
     }
@@ -559,7 +563,9 @@ async function runDeploymentPollAttempt(
     console.log(
       `${opts.logPrefix} ${args.repoOwner}/${args.repoName} branch=${args.branchName}: deployment=${snapshot.deploymentId} env=${snapshot.environment} state=${snapshot.githubState} mapped=${snapshot.mappedStatus} url=${deploymentUrl ?? "none"} project=${args.deploymentProjectName ?? "none"} keepPolling=${shouldKeepPolling}`,
     );
-    await opts.persistStatus(snapshot.mappedStatus, deploymentUrl);
+    if (!(await opts.persistStatus(snapshot.mappedStatus, deploymentUrl))) {
+      return;
+    }
     const shouldReschedule =
       !isTerminalDeploymentStatus(snapshot.mappedStatus) || shouldKeepPolling;
     if (shouldReschedule) await maybeReschedule();
@@ -582,24 +588,19 @@ export const pollSessionDeploymentStatus = internalAction({
     branchName: v.string(),
     deploymentProjectName: v.optional(v.string()),
     attempt: v.number(),
+    generation: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     await runDeploymentPollAttempt(ctx, args, {
       logPrefix: "[session-deployment-poll]",
-      persistQueued: async () => {
-        await ctx.runMutation(internal.sessions.updateDeploymentStatus, {
-          sessionId: args.sessionId,
-          deploymentStatus: "queued",
-        });
-      },
-      persistStatus: async (deploymentStatus, deploymentUrl) => {
-        await ctx.runMutation(internal.sessions.updateDeploymentStatus, {
+      persistStatus: (deploymentStatus, deploymentUrl) =>
+        ctx.runMutation(internal.sessions.updateDeploymentStatus, {
           sessionId: args.sessionId,
           deploymentStatus,
           deploymentUrl,
-        });
-      },
+          generation: args.generation,
+        }),
       reschedule: async () => {
         await ctx.scheduler.runAfter(
           POLL_INTERVAL_MS,

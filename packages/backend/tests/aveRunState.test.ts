@@ -139,7 +139,7 @@ describe("Manager Ave run state", () => {
       await f.owner.mutation(api.ave.send, { content: "two", clientId: "c2", pageContext: PAGE });
       const second = await liveThread(f);
       expect(second?.runId).toBe(first?.runId);
-      expect(second?.rerunRequested).toBe(true);
+      expect(second?.runNext).toBe("rerun");
     },
     TIMEOUT_MS,
   );
@@ -201,8 +201,7 @@ describe("Manager Ave run state", () => {
       await f.owner.mutation(api.ave.cancel, {});
       const thread = await liveThread(f);
       if (!thread?.runId) throw new Error("no run");
-      expect(thread.cancelRequested).toBe(true);
-      expect(thread.rerunRequested).toBeUndefined();
+      expect(thread.runNext).toBe("stop");
       await f.t.mutation(internal._ave.run.finishRun, {
         threadId: thread._id,
         runId: thread.runId,
@@ -210,6 +209,43 @@ describe("Manager Ave run state", () => {
         activityLog: "[]",
       });
       expect((await liveThread(f))?.status).toBe("idle");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a send after a stop stops the run, then answers the send",
+    async () => {
+      const f = await fixture();
+      await f.owner.mutation(api.ave.send, { content: "one", clientId: "c1", pageContext: PAGE });
+      await f.owner.mutation(api.ave.cancel, {});
+      await f.owner.mutation(api.ave.send, { content: "two", clientId: "c2", pageContext: PAGE });
+      const thread = await liveThread(f);
+      if (!thread?.runId) throw new Error("no run");
+      const progress = await f.t.mutation(internal._ave.run.publishProgress, {
+        threadId: thread._id,
+        runId: thread.runId,
+        content: "",
+        activity: "[]",
+      });
+      expect(progress.stop).toBe(true);
+      await f.t.mutation(internal._ave.run.finishRun, {
+        threadId: thread._id,
+        runId: thread.runId,
+        content: "Stopped.",
+        activityLog: "[]",
+      });
+      const after = await liveThread(f);
+      expect(after?.status).toBe("running");
+      expect(after?.runId).not.toBe(thread.runId);
+      if (!after?.runId) throw new Error("no rerun");
+      const rerun = await f.t.mutation(internal._ave.run.publishProgress, {
+        threadId: after._id,
+        runId: after.runId,
+        content: "",
+        activity: "[]",
+      });
+      expect(rerun.stop).toBe(false);
     },
     TIMEOUT_MS,
   );
@@ -266,9 +302,38 @@ describe("wake-ups and watches", () => {
       expect(notification?.content).toContain(
         '[agent-notification] session "Fix the login bug" (vvedantb/eva) finished: completed',
       );
-      expect((await liveThread(f))?.rerunRequested).toBe(true);
+      expect((await liveThread(f))?.runNext).toBe("rerun");
       const session = await f.t.run(async (ctx) => ctx.db.get(f.sessionId));
       expect(session?.watchedByAve).toBeUndefined();
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a child finishing after a stop still wakes Ave",
+    async () => {
+      const f = await fixture();
+      await f.owner.mutation(api.ave.send, { content: "hi", clientId: "c1", pageContext: PAGE });
+      const thread = await liveThread(f);
+      if (!thread?.runId) throw new Error("no run");
+      await f.owner.mutation(api.orchestratorWatch.setSessionWatchedBy, {
+        sessionId: f.sessionId,
+        aveThreadId: thread._id,
+      });
+      await f.owner.mutation(api.ave.cancel, {});
+      await f.t.mutation(internal.orchestratorNotify.notifyOrchestratorOfChild, {
+        child: { kind: "session", sessionId: f.sessionId },
+        status: "completed",
+      });
+      await f.t.mutation(internal._ave.run.finishRun, {
+        threadId: thread._id,
+        runId: thread.runId,
+        content: "Stopped.",
+        activityLog: "[]",
+      });
+      const after = await liveThread(f);
+      expect(after?.status).toBe("running");
+      expect(after?.runId).not.toBe(thread.runId);
     },
     TIMEOUT_MS,
   );

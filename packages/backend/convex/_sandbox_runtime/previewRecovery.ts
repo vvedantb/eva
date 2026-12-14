@@ -8,15 +8,22 @@ import { internal } from "../_generated/api";
 import { getSandboxHandle } from "./helpers";
 import { launchPreviewDevServer } from "./sessions";
 import { sandboxOwnerKey } from "@eva/shared";
+import {
+  isSandboxClosingStatus,
+  isSandboxTransitioningStatus,
+} from "../_sandbox/closingStatus";
 
 async function recoverSessionPreview(
   ctx: ActionCtx,
   args: { sandboxId: string; repoId: Id<"githubRepos">; expectedPort: number },
   session: Doc<"sessions">,
 ): Promise<null> {
-  const status = session.status;
-  if (status === "closed" || status === "stopping" || status === "starting")
+  if (
+    isSandboxClosingStatus(session.status) ||
+    isSandboxTransitioningStatus(session.status)
+  ) {
     return null;
+  }
 
   const { devPort, devCommand } = session;
   if (devPort === undefined || devCommand === undefined) return null;

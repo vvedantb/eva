@@ -1,10 +1,11 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "bun:test";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { decideSteerDelivery } from "../convex/_chat/steer";
 import { modules } from "./_helpers/convexModules";
 import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
+import { closeTurn, findOpenTurn } from "../convex/_chat/turnStore";
 
 const TIMEOUT_MS = 30_000;
 const CLERK_ID = "clerk|steer-test";
@@ -212,6 +213,73 @@ describe("native steer through the daemon claim", () => {
         { id: steerId, steer: undefined },
         { id: earlierId, steer: undefined },
       ]);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+async function closeRunningTurnAndDrain(fixture: Fixture) {
+  const { t, chatId } = fixture;
+  await t.run(async (ctx) => {
+    const turn = await findOpenTurn(ctx, chatId);
+    if (turn) await closeTurn(ctx, turn, "done");
+  });
+  await t.mutation(internal._queues.helpers.drainQueueAfterBackgroundAgents, {
+    parentId: chatId,
+  });
+}
+
+async function userMessages(fixture: Fixture) {
+  return await fixture.t.run(async (ctx) => {
+    const rows = await ctx.db
+      .query("messages")
+      .withIndex("by_parent", (q) => q.eq("parentId", fixture.chatId))
+      .collect();
+    return rows.filter((row) => row.role === "user").map((row) => row.content);
+  });
+}
+
+describe("a steer the turn closes on", () => {
+  test(
+    "an injected but unacked steer is not started again as a turn",
+    async () => {
+      const fixture = await createRunningChatFixture();
+      const { t, chatId, steerId } = fixture;
+
+      await t.mutation(api.queuedMessages.steer, { id: steerId });
+      await t.mutation(api._sessions.workflow.claimPendingTurn, {
+        chatId,
+        model: MODEL,
+        acceptTurn: false,
+        acceptSteer: true,
+      });
+      await closeRunningTurnAndDrain(fixture);
+
+      expect(await userMessages(fixture)).toEqual(["queued first"]);
+      expect((await readState(fixture)).queue).toEqual([]);
+
+      await t.mutation(api._sessions.workflow.claimPendingTurn, {
+        chatId,
+        model: MODEL,
+        acceptTurn: false,
+        acceptSteer: false,
+        steerAcks: [{ id: steerId, delivered: true }],
+      });
+      expect(await userMessages(fixture)).toEqual(["queued first"]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a steer the daemon never took runs as the next turn",
+    async () => {
+      const fixture = await createRunningChatFixture();
+      const { t, steerId } = fixture;
+
+      await t.mutation(api.queuedMessages.steer, { id: steerId });
+      await closeRunningTurnAndDrain(fixture);
+
+      expect(await userMessages(fixture)).toEqual(["use the other API"]);
     },
     TIMEOUT_MS,
   );

@@ -43,7 +43,11 @@ async function sessionChatWithProcess(status: SessionStatus) {
   });
   const release = (sandboxStopped: boolean) =>
     t.run((ctx) =>
-      sessionChatAdapter.release(ctx, ids.chatId, { sandboxStopped }),
+      sessionChatAdapter.release(
+        ctx,
+        ids.chatId,
+        sandboxStopped ? { stoppedSandbox: { sandboxId: "sbx_1" } } : {},
+      ),
     );
   const read = () =>
     t.run(async (ctx) => ({

@@ -89,7 +89,6 @@ import {
   readCancelRequested,
   readStopTaskToolUseIds,
   readTurnLeaseIdentity,
-  readUsageRefreshRequested,
 } from "./claimPendingTurnParse.js";
 import {
   appendClaimedTurnCompletion,
@@ -155,7 +154,6 @@ const settledSubagentToolUseIds = new Set<string>();
 const unsettledBackgroundAgents = new Map<string, BackgroundAgentEntry>();
 const pendingAgentStops = new Set<string>();
 let currentAgentRunner: WarmRunner | null = null;
-let usageRefreshInFlight = false;
 let wakeIdlePump: (() => void) | null = null;
 
 function beginWatchedTurn(): void {
@@ -872,17 +870,6 @@ function startClaimWatcher(agentRunner: WarmRunner): void {
           agentRunner.push(text, "next");
           return true;
         });
-        if (readUsageRefreshRequested(claimed) && !usageRefreshInFlight) {
-          usageRefreshInFlight = true;
-          log("daemon: usage refresh requested — reading SDK plan usage");
-          const report = captureAndReportClaudeUsage({
-            readUsage: agentRunner.readUsage,
-            force: true,
-          });
-          void report.finally(() => {
-            usageRefreshInFlight = false;
-          });
-        }
         const turn = readClaimedTurn(claimed);
         if (turn !== null) {
           await materializeTurnAttachments(turn);

@@ -19,6 +19,7 @@ import {
 import type { AIProvider } from "../validators";
 import { queuedMessageFields } from "../_validators/tableFields";
 import { reclaimQueuedAttachments } from "./attachments";
+import { releaseDroppedQueuedRun } from "../_agentTasks/taskRunTurn";
 import {
   backgroundAgentsExpireAt,
   runningBackgroundAgents,
@@ -42,6 +43,7 @@ import {
   type UsageLimitHold,
 } from "../_queues/usageLimitReset";
 import { findOpenChatQuestion } from "../pendingQuestions";
+import { isSteerRunnable } from "../_chat/steerState";
 import { requestSessionSandboxStart } from "../_sessions/sandbox";
 import { buildSessionPrompt } from "../_sessions/sessionPrompt";
 import { sessionOwner } from "../_sessions/owner";
@@ -62,6 +64,7 @@ import {
   sessionChatStreamingEntityId,
   type SessionChatContext,
 } from "../_sessionChats/helpers";
+import { isSandboxTransitioningStatus } from "../_sandbox/closingStatus";
 
 const BACKGROUND_AGENT_DRAIN_DELAY_MS = 15 * 1000;
 
@@ -71,7 +74,7 @@ function sandboxStateFromStatus(
   status: Doc<"sessions">["status"] | undefined,
 ): QueueSandboxState {
   if (status === "active") return "awake";
-  if (status === "starting" || status === "stopping") return "transitioning";
+  if (isSandboxTransitioningStatus(status)) return "transitioning";
   return "asleep";
 }
 
@@ -234,9 +237,9 @@ async function nextRunnableQueuedMessage(
     .order("asc");
   const askedAt = (await findOpenChatQuestion(ctx.db, id))?.finishedAt;
   const heldBefore = Math.max(askedAt ?? 0, queueHeldAt ?? 0);
-  if (heldBefore === 0) return await queue.first();
   for await (const message of queue) {
-    if (message.createdAt > heldBefore) return message;
+    if (!isSteerRunnable(message.steer)) continue;
+    if (heldBefore === 0 || message.createdAt > heldBefore) return message;
     const stopHoldOnly = askedAt === undefined || message.createdAt > askedAt;
     if (message.shownAsSent === true && stopHoldOnly) return message;
   }
@@ -292,6 +295,7 @@ async function startNextQueuedChatMessage<
   } catch (error) {
     await ctx.db.delete(nextMessage._id);
     await reclaimQueuedAttachments(ctx, nextMessage);
+    await releaseDroppedQueuedRun(ctx, nextMessage);
     const reason =
       error instanceof Error ? error.message : config.defaultStartErrorMessage;
     await config.recordError(ctx, id, `Error: ${reason}`, nextMessage.replyTo);
@@ -310,11 +314,9 @@ async function startNextQueuedChatMessage<
     return false;
   }
 
-  if (trigger === "quiet") {
-    const sandbox = config.sandboxState(entity);
-    if (sandbox === "asleep") await config.wakeSandbox(ctx, entity);
-    if (sandbox !== "awake") return false;
-  }
+  const sandbox = config.sandboxState(entity);
+  if (sandbox === "asleep") await config.wakeSandbox(ctx, entity);
+  if (sandbox !== "awake") return false;
 
   await ctx.db.delete(nextMessage._id);
 
@@ -326,6 +328,7 @@ async function startNextQueuedChatMessage<
   );
   if (!guard.ok) {
     await reclaimQueuedAttachments(ctx, nextMessage);
+    await releaseDroppedQueuedRun(ctx, nextMessage);
     await config.recordError(ctx, id, guard.error, nextMessage.replyTo);
     await notifyWatchingOrchestrator("error");
     return false;
@@ -368,6 +371,7 @@ async function startNextQueuedChatMessage<
   } catch (error) {
     const errorMessage =
       error instanceof Error ? error.message : config.defaultStartErrorMessage;
+    await releaseDroppedQueuedRun(ctx, nextMessage);
     await config.recordError(
       ctx,
       id,

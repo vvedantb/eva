@@ -16,6 +16,12 @@ import { workflow, cancelTrackedWorkflow } from "../workflowManager";
 import { sanitizeSeededApps } from "./sanitizeSeededApps";
 import { findSiblingsOf } from "../_githubRepos/helpers";
 import { listSandboxOwnerRows } from "../_sandbox/owner";
+import {
+  STALE_BUILD_MS,
+  buildAcceptsWrites,
+  canFinishBuild,
+  isBuildStale,
+} from "./buildState";
 
 const snapshotBuildReturnValidator = v.object({
   _id: v.id("snapshotBuilds"),
@@ -23,7 +29,6 @@ const snapshotBuildReturnValidator = v.object({
   ...snapshotBuildFields,
 });
 
-const STALE_BUILD_MS = 30 * 60 * 1000;
 const MAX_CRON_RETRIES = 2;
 
 async function resolveBuildKind(
@@ -36,17 +41,33 @@ async function resolveBuildKind(
   return (repo?.stopCommands?.length ?? 0) > 0 ? "seeded" : "base";
 }
 
+/** Ends a running build as an error and stops its workflow. */
+async function failRunningBuild(
+  ctx: MutationCtx,
+  build: Doc<"snapshotBuilds">,
+  error: string,
+): Promise<void> {
+  if (!canFinishBuild(build.status)) return;
+  await cancelTrackedWorkflow(ctx, build.workflowId);
+  await ctx.db.patch(build._id, {
+    status: "error",
+    error,
+    completedAt: Date.now(),
+  });
+}
+
+/** True while `latestBuild` still blocks a new build; expires it when stale. */
 async function expireStaleBuild(
   ctx: MutationCtx,
-  runningBuild: Doc<"snapshotBuilds"> | null,
+  latestBuild: Doc<"snapshotBuilds"> | null,
 ): Promise<boolean> {
-  if (!runningBuild || runningBuild.status !== "running") return false;
-  if (Date.now() - runningBuild.startedAt > STALE_BUILD_MS) {
-    await ctx.db.patch(runningBuild._id, {
-      status: "error",
-      error: `Build timed out (exceeded ${STALE_BUILD_MS / 60_000} minutes)`,
-      completedAt: Date.now(),
-    });
+  if (!latestBuild || latestBuild.status !== "running") return false;
+  if (isBuildStale(latestBuild, Date.now())) {
+    await failRunningBuild(
+      ctx,
+      latestBuild,
+      `Build timed out (exceeded ${STALE_BUILD_MS / 60_000} minutes)`,
+    );
     return false;
   }
   return true;
@@ -338,7 +359,7 @@ export const completeBuild = internalMutation({
     const build = await ctx.db.get(args.buildId);
     if (!build) return null;
 
-    if (build.status !== "running") return null;
+    if (!canFinishBuild(build.status)) return null;
 
     await ctx.db.patch(args.buildId, {
       status: args.status,
@@ -393,16 +414,11 @@ export const cancelBuild = authMutation({
     if (!config) throw new Error("Snapshot config not found");
     await getRepoWithAccess(ctx.db, config.repoId, ctx.userId);
 
-    if (build.status !== "running") {
+    if (!canFinishBuild(build.status)) {
       throw new Error("Build is not running");
     }
 
-    await cancelTrackedWorkflow(ctx, build.workflowId);
-    await ctx.db.patch(build._id, {
-      status: "error",
-      error: "Cancelled by user",
-      completedAt: Date.now(),
-    });
+    await failRunningBuild(ctx, build, "Cancelled by user");
     return null;
   },
 });
@@ -416,7 +432,7 @@ export const appendLogs = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const build = await ctx.db.get(args.buildId);
-    if (!build) return null;
+    if (!build || !buildAcceptsWrites(build)) return null;
     await ctx.db.patch(args.buildId, {
       logs: build.logs + args.chunk,
     });
@@ -440,7 +456,7 @@ export const recordSeededApp = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const build = await ctx.db.get(args.buildId);
-    if (!build) return null;
+    if (!build || !buildAcceptsWrites(build)) return null;
     const repo = await ctx.db.get(args.repoId);
     const seededApps = [
       ...(build.seededApps ?? []).filter((a) => a.repoId !== args.repoId),

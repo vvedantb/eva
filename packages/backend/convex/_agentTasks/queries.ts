@@ -50,6 +50,7 @@ import {
   liveTaskSandboxStatuses,
 } from "../_sessions/ownedSession";
 import { findOwnedSession, sessionOwnerEntityId } from "../_sessions/owner";
+import { isSandboxRunningOrStartingStatus } from "../_sandbox/closingStatus";
 
 /**
  * A task list row enriched with its latest run, busy state and session
@@ -454,7 +455,7 @@ export const countSandboxTasks = authQuery({
     ], "task");
     const liveSessionTasks = await Promise.all(
       [...sessionStatuses]
-        .filter(([, status]) => status === "active" || status === "starting")
+        .filter(([, status]) => isSandboxRunningOrStartingStatus(status))
         .map(([taskId]) => {
           const id = ctx.db.normalizeId("agentTasks", taskId);
           return id ? ctx.db.get(id) : null;

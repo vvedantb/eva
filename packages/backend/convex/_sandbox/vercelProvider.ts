@@ -855,9 +855,6 @@ class VercelSandboxHandle implements SandboxHandle {
       keepLastSnapshots: KEEP_LAST_SNAPSHOTS,
     });
   }
-  async archive(): Promise<void> {
-    await this.stop();
-  }
 
   private async deleteSnapshotsForSandbox(
     sandboxName: string,

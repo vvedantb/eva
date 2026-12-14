@@ -32,18 +32,17 @@ import {
 } from "./helpers";
 import { resolveNewTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { FALLBACK_GIT_BASE_BRANCH, MAX_CHAT_ATTACHMENTS } from "@eva/shared";
-import { logTaskActivity } from "../taskActivity";
 import { createTaskRunSummary, moveTaskRunSummary } from "./runSummary";
 import { deleteTaskRuns } from "./taskRuns";
 import { seedNewTaskChat } from "./taskChatSeed";
-import { cancelTaskRunSchedule } from "./runState";
+import { transitionTaskStatus } from "./status";
+import { stopTaskRun } from "./taskRunTurn";
 import {
   detachOwnedSession,
   ensureNewTaskSession,
   mirrorOwnerIntoSession,
   retireOwnedSession,
   reviveOwnedSession,
-  syncOwnedSessionWithTaskStatus,
   taskMoveDetachesSession,
 } from "../_sessions/ownedSession";
 import { isTerminalTaskStatus } from "../_sessions/finishedTaskSession";
@@ -68,7 +67,6 @@ import {
   notifyTaskAssignee,
   updateTaskArgs,
 } from "./updateTask";
-import { closeTaskReports } from "../_projects/reports";
 import { handTasksToCoordinator } from "../_projects/scheduler";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
 import { startTaskExecution } from "./execution";
@@ -138,39 +136,22 @@ export const updateStatus = authMutation({
     if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
       throw new Error("Task not found");
     await assertTaskNotArchived(ctx.db, task);
-    if (args.status !== "todo") await cancelTaskRunSchedule(ctx, args.id);
     const previousStatus = task.status;
-    await ctx.db.patch(args.id, {
-      status: args.status,
-      updatedAt: Date.now(),
-    });
+    const moved = await transitionTaskStatus(
+      ctx,
+      args.id,
+      { type: "pick", to: args.status },
+      ctx.userId,
+    );
+    if (!moved.ok) throw new ConvexError(moved.reason);
     if (task.projectId !== undefined && args.status === "todo") {
       await handTasksToCoordinator(ctx, task.projectId, [task._id]);
     }
-
-    if (previousStatus !== args.status) {
-      await logTaskActivity(
-        ctx,
-        args.id,
-        ctx.userId,
-        "status",
-        previousStatus,
-        args.status,
-      );
-    }
-    await syncOwnedSessionWithTaskStatus(
-      ctx,
-      task,
-      previousStatus,
-      args.status,
-    );
-    await reconcileTaskCloseTimes(ctx, args.id);
 
     const enteringCodeReview =
       args.status === "code_review" && previousStatus !== "code_review";
     const enteringCancelled =
       args.status === "cancelled" && previousStatus !== "cancelled";
-    if (enteringCancelled) await closeTaskReports(ctx, task._id);
     const leavingCancelled =
       previousStatus === "cancelled" &&
       args.status !== "cancelled" &&
@@ -306,8 +287,9 @@ export const removeAttachment = authMutation({
 });
 
 /**
- * Archives a task: hidden from lists, its page still opens read-only. Cancels
- * its scheduled run and retires its session (sandbox stopped).
+ * Archives a task: hidden from lists, its page still opens read-only. Stops
+ * its queued run and open question (`stopTaskRun`), cancels its scheduled run
+ * and retires its session (sandbox stopped).
  */
 export const archive = authMutation({
   args: { id: v.id("agentTasks") },
@@ -317,6 +299,7 @@ export const archive = authMutation({
     if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
       throw new Error("Task not found");
     if (task.status === "draft") throw new ConvexError("Delete the draft instead");
+    await stopTaskRun(ctx, task);
     await archiveAgentTask(ctx, args.id);
     if (isSessionRecord(task)) await deleteRecordSession(ctx, task);
     else await retireOwnedSession(ctx, { kind: "task", taskId: args.id });

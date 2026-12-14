@@ -16,6 +16,16 @@ import {
   setPullRequestState,
 } from "../_pullRequests/store";
 import { notifyIfSessionPrsSettled } from "./prSettled";
+import {
+  IDLE_TITLE_REGENERATION,
+  canStartTitleRegeneration,
+  ownsTitleRegeneration,
+  startTitleRegenerationPatch,
+} from "./titleRegeneration";
+import {
+  isCurrentDeploymentPoll,
+  nextDeploymentStatus,
+} from "./deploymentState";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
@@ -63,24 +73,41 @@ export const getBySandboxInternal = internalQuery({
   },
 });
 
-/** Updates the deployment status and optional URL for a session (internal use). */
+/**
+ * Applies one deployment poll result. Returns false when a newer push owns
+ * the status, so the stale chain stops polling.
+ */
 export const updateDeploymentStatus = internalMutation({
   args: {
     sessionId: v.id("sessions"),
-    deploymentStatus: deploymentStatusValidator,
+    deploymentStatus: v.union(deploymentStatusValidator, v.literal("gave_up")),
     deploymentUrl: v.optional(v.string()),
+    generation: v.optional(v.number()),
   },
-  returns: v.null(),
+  returns: v.boolean(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session) return null;
+    if (!session) return false;
+    if (
+      !isCurrentDeploymentPoll(
+        session.deploymentPollGeneration,
+        args.generation,
+      )
+    ) {
+      return false;
+    }
     await ctx.db.patch(args.sessionId, {
-      deploymentStatus: args.deploymentStatus,
+      deploymentStatus: nextDeploymentStatus(
+        session.deploymentStatus,
+        args.deploymentStatus === "gave_up"
+          ? { kind: "gave_up" }
+          : { kind: "poll", status: args.deploymentStatus },
+      ),
       ...(args.deploymentUrl !== undefined && {
         deploymentUrl: args.deploymentUrl,
       }),
     });
-    return null;
+    return true;
   },
 });
 
@@ -201,7 +228,6 @@ export const getTitleContext = internalQuery({
       title: v.string(),
       prUrl: v.optional(v.string()),
       repoId: v.id("githubRepos"),
-      titleRegeneration: v.optional(v.object({ startedAt: v.number() })),
       messages: v.array(
         v.object({
           role: v.string(),
@@ -227,7 +253,6 @@ export const getTitleContext = internalQuery({
       title: session.title,
       prUrl: session.prUrl,
       repoId: session.repoId,
-      titleRegeneration: session.titleRegeneration,
       messages: newestFirst.reverse().map((message) => ({
         role: message.role,
         content: message.content,
@@ -237,29 +262,43 @@ export const getTitleContext = internalQuery({
   },
 });
 
-/** Flags a session as mid-regeneration so the UI can disable the action and show a hint. */
+/**
+ * Starts a title regeneration unless one is already running: check and set in
+ * one transaction, so two clicks cannot both run. Returns false when busy.
+ */
 export const markTitleRegenerating = internalMutation({
-  args: { sessionId: v.id("sessions"), startedAt: v.number() },
-  returns: v.null(),
+  args: { sessionId: v.id("sessions"), token: v.string() },
+  returns: v.boolean(),
   handler: async (ctx, args) => {
-    await ctx.db.patch(args.sessionId, {
-      titleRegeneration: { startedAt: args.startedAt },
-    });
-    return null;
+    const session = await ctx.db.get(args.sessionId);
+    if (!session) return false;
+    const now = Date.now();
+    if (!canStartTitleRegeneration(session, now)) return false;
+    await ctx.db.patch(
+      args.sessionId,
+      startTitleRegenerationPatch(args.token, now),
+    );
+    return true;
   },
 });
 
 /**
- * Finishes a title regeneration. Always clears the in-progress flag; applies
- * the new title only when the model produced something usable that differs
- * from the current one, and mirrors `sessions.update` by syncing a linked PR.
+ * Finishes the title regeneration that holds `token`: clears the in-progress
+ * flag and applies the new title only when the model produced something
+ * usable that differs from the current one, mirroring `sessions.update` by
+ * syncing a linked PR. A run that lost its hold (it went stale and another
+ * started) changes nothing.
  */
 export const applyRegeneratedTitle = internalMutation({
-  args: { sessionId: v.id("sessions"), title: v.optional(v.string()) },
+  args: {
+    sessionId: v.id("sessions"),
+    token: v.string(),
+    title: v.optional(v.string()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session) return null;
+    if (!session || !ownsTitleRegeneration(session, args.token)) return null;
     const title = args.title?.trim();
     const shouldApply =
       title !== undefined &&
@@ -267,7 +306,7 @@ export const applyRegeneratedTitle = internalMutation({
       title !== session.title &&
       title !== DEFAULT_SESSION_TITLE;
     await ctx.db.patch(args.sessionId, {
-      titleRegeneration: undefined,
+      ...IDLE_TITLE_REGENERATION,
       ...(shouldApply ? { title, updatedAt: Date.now() } : {}),
     });
     if (shouldApply) await syncSessionTaskTitle(ctx, session, title);

@@ -2,6 +2,7 @@ import { v, type Infer } from "convex/values";
 import type { MutationCtx } from "../_generated/server";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { ChatEntityId } from "./surfaceAdapters";
+import { applySteerEvent } from "./steerState";
 
 /** Steer args every chat daemon claim accepts. */
 export const steerClaimArgs = {
@@ -29,11 +30,12 @@ export async function drainSteers(
   for (const ack of args.steerAcks ?? []) {
     const id = ctx.db.normalizeId("queuedMessages", ack.id);
     const row = id ? await ctx.db.get(id) : null;
-    if (!row || row.parentId !== entity._id || row.steer !== "delivering") {
-      continue;
-    }
-    if (ack.delivered) await ctx.db.delete(row._id);
-    else await ctx.db.patch(row._id, { steer: undefined });
+    if (!row || row.parentId !== entity._id) continue;
+    await applySteerEvent(
+      ctx,
+      row,
+      ack.delivered ? "acked-delivered" : "acked-rejected",
+    );
   }
   if (
     entity.steerRequestedAt === undefined ||
@@ -52,8 +54,7 @@ export async function drainSteers(
   );
   const handoffs: SteerHandoff[] = [];
   for (const row of queued) {
-    if (row.steer !== "requested") continue;
-    await ctx.db.patch(row._id, { steer: "delivering" });
+    if (!(await applySteerEvent(ctx, row, "claim"))) continue;
     handoffs.push({ id: row._id, text: row.content });
   }
   return handoffs;
