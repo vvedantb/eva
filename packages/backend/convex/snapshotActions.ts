@@ -991,17 +991,19 @@ export const auditSandboxSecurity = internalAction({
     const deployment = resolveConvexDeploymentSlug();
     if (!deployment) throw new Error("Cannot identify sandbox deployment");
     const projects = new Set<string>();
-    const repoIds = await ctx.runQuery(internal.sandboxCleanup.listGithubRepoIds, {});
+    const repoIds = await ctx.runQuery(internal.sandboxCleanup.listVisibleGithubRepoIds, {});
     let checked = 0;
     let drift = 0;
     let staged = 0;
     let failures = 0;
     for (const repoId of repoIds) {
+      let stage = "credentials";
       try {
         const { credentials } = await resolveSandboxCredentials(ctx, repoId);
         const { token, teamId, projectId } = credentials;
         const key = teamId + ":" + projectId;
         if (projects.has(key)) continue;
+        stage = "inventory";
         for await (const vm of await Sandbox.list({ token, teamId, projectId })) {
           if (vm.tags?.[SANDBOX_TAG.deployment] !== deployment) continue;
           checked++;
@@ -1018,6 +1020,7 @@ export const auditSandboxSecurity = internalAction({
         }
         projects.add(key);
       } catch {
+        console.error("[sandbox-security] audit unavailable", { repoId, stage });
         failures++;
       }
     }
