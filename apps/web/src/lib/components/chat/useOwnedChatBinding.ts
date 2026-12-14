@@ -84,6 +84,7 @@ export function useOwnedChatBinding({
         },
     intendedBranch: session?.branchName,
     model,
+    modelPending: owned === undefined || chatModel.isLoading,
     setModel: chatModel.setModel,
     modelOptions,
     displayTraits: resolveTraitsForDisplay(model, traits),

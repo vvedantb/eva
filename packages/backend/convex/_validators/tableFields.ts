@@ -174,14 +174,11 @@ export const teamConnectorSettingValidator = v.object({
 
 /**
  * An app's project for one connector (Sentry project, Vercel project, ...).
- * `enabled` and `allowWrites` are legacy, unused, until
- * `migrations:moveConnectorSettingsToTeams` clears them.
+ * Team switches were moved by schema-narrowing-ok: moveConnectorSettingsToTeams
  */
 export const repoConnectorSettingValidator = v.object({
   provider: connectorProviderValidator,
   scope: v.optional(v.string()),
-  enabled: v.optional(v.boolean()),
-  allowWrites: v.optional(v.boolean()),
 });
 
 /** One connector's effective choice for an app: the team's on/off and writes, the app's scope. */
