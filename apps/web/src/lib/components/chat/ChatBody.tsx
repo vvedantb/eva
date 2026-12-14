@@ -51,6 +51,7 @@ import {
   collectForkPrefix,
   forkThreadTitle,
   formatForkPrompt,
+  hasMultiplePeople,
   placeChatUiPanels,
   SANDBOX_CHAT_COPY,
 } from "@eva/shared";
@@ -90,7 +91,6 @@ import {
   type Doc,
   type Id,
 } from "@eva/backend";
-import { hasMultiplePeople } from "@eva/shared";
 import type { ChatDraftSeed } from "@/lib/components/chat/useChatDraftSeed";
 import {
   buildMessageHistory,
