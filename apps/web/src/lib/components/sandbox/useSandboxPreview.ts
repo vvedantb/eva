@@ -117,14 +117,14 @@ export function useSandboxPreview({
     }
   };
 
-  const fetchPreview = async () => {
+  // One poll loop at a time: each fetch takes a new generation, so a refresh
+  // mid-flight retires the older loop instead of running beside it.
+  const poll = async (generation: number) => {
     if (!sandboxId || !isActive) return;
-    const generation = generationRef.current;
     if (loadedUrlRef.current === null) {
       setIsLoading(true);
     }
     setError(null);
-    stopPolling();
     try {
       const data = await getPreviewUrl({
         sandboxId,
@@ -135,7 +135,6 @@ export function useSandboxPreview({
       });
       if (generation !== generationRef.current) return;
       if (data.ready) {
-        if (generation !== generationRef.current) return;
         const target = stripPreviewGrant(data.url);
         if (loadedUrlRef.current !== target) {
           loadedUrlRef.current = target;
@@ -153,7 +152,7 @@ export function useSandboxPreview({
       } else {
         setIsLoading(true);
         pollingRef.current = setTimeout(() => {
-          void fetchPreview();
+          void poll(generation);
         }, 3000);
       }
     } catch (err) {
@@ -161,6 +160,12 @@ export function useSandboxPreview({
       setError(err instanceof Error ? err.message : "Failed to load preview");
       setIsLoading(false);
     }
+  };
+
+  const fetchPreview = async () => {
+    generationRef.current++;
+    stopPolling();
+    await poll(generationRef.current);
   };
 
   const reloadPreview = async () => {
@@ -172,15 +177,19 @@ export function useSandboxPreview({
      Starts and stops a polling loop against the sandbox and drops cached
      preview grants; all of that is external work, not derivable state. */
   useEffect(() => {
-    if (!isRouteActive || (isActive && !previewOpen)) {
+    // Retiring the generation also drops a fetch still in flight.
+    const retire = () => {
       generationRef.current++;
       stopPolling();
-      return stopPolling;
+    };
+    if (!isRouteActive || (isActive && !previewOpen)) {
+      retire();
+      return retire;
     }
 
     const configChanged = prevConfigKeyRef.current !== configKey;
     prevConfigKeyRef.current = configKey;
-    generationRef.current++;
+    retire();
 
     if (!isActive) {
       loadedUrlRef.current = null;
@@ -189,10 +198,10 @@ export function useSandboxPreview({
       if (sandboxId !== undefined) {
         dropPreviewGroup(sandboxId);
       }
-      return stopPolling;
+      return retire;
     }
     if (!sandboxId) {
-      return stopPolling;
+      return retire;
     }
 
     if (configChanged) {
@@ -200,7 +209,7 @@ export function useSandboxPreview({
       setPreviewInfo(null);
     }
     void fetchPreview();
-    return stopPolling;
+    return retire;
   }, [isRouteActive, previewOpen, isActive, sandboxId, configKey]);
   /* eslint-enable no-effect/no-adjust-state-on-prop-change */
 

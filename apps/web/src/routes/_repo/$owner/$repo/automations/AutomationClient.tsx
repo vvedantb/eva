@@ -33,7 +33,10 @@ import { SystemAutomationSettings } from "./_components/SystemAutomationSettings
 import { AutomationModelSection } from "./_components/AutomationModelSection";
 import { EmailSettingsRows } from "./_components/EmailSettingsRows";
 import { TriggerSection } from "./_components/TriggerSection";
-import { canRunByHand } from "@eva/shared/automations";
+import {
+  canRunByHand,
+  isAutomationRunActive,
+} from "@eva/shared/automations";
 import { automationTriggerOf } from "./_components/trigger";
 import { LatestRun, RunHistory } from "./_components/RunAccordion";
 import { useRepo } from "@/lib/contexts/RepoContext";
@@ -68,9 +71,25 @@ export function AutomationClient({
   const runs = useQuery(api.automations.listRuns, {
     automationId: automation._id,
   });
-  const hasActiveRun = runs?.some(
-    (r) => r.status === "queued" || r.status === "running",
-  );
+  const hasActiveRun = runs?.some((r) => isAutomationRunActive(r.status));
+  // Until runNow answers, the new run is not in `runs`: a second click
+  // would start a second run (or fail and replace "Run started").
+  const [startingRun, setStartingRun] = useState(false);
+  const startRun = async () => {
+    setStartingRun(true);
+    try {
+      await withMutationToast(
+        runNow({ automationId: automation._id }),
+        "Run started",
+        "Couldn't start run",
+        "automation-run-now",
+      );
+    } catch {
+      // The toast already says it failed.
+    } finally {
+      setStartingRun(false);
+    }
+  };
   useEntityDocumentTitle(automation.title);
 
   return (
@@ -100,15 +119,10 @@ export function AutomationClient({
           <Button
             size="sm"
             variant="outline"
-            disabled={hasActiveRun === true || !automation.description}
-            onClick={() =>
-              withMutationToast(
-                runNow({ automationId: automation._id }),
-                "Run started",
-                "Couldn't start run",
-                "automation-run-now",
-              )
+            disabled={
+              startingRun || hasActiveRun === true || !automation.description
             }
+            onClick={() => void startRun()}
           >
             <IconPlayerPlay size={14} />
             Run Now

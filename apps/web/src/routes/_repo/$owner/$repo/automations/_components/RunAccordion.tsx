@@ -26,6 +26,7 @@ import {
 } from "@tabler/icons-react";
 import dayjs from "@eva/shared/dates";
 import { formatDuration } from "@eva/shared/duration";
+import { isAutomationRunActive } from "@eva/shared/automations";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { withMutationToast } from "@/lib/utils/mutationToast";
 import { FindingsList } from "./FindingsList";
@@ -146,7 +147,7 @@ function RunAccordion({
   onAcknowledge: () => void;
   defaultExpanded?: boolean;
 }) {
-  const isActive = run.status === "running" || run.status === "queued";
+  const isActive = isAutomationRunActive(run.status);
   const [expanded, setExpanded] = useState(defaultExpanded ?? isActive);
   const cancelRun = useMutation(api.automations.cancelRun);
 
