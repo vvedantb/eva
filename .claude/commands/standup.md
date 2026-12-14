@@ -21,6 +21,6 @@ Review my git commits from the past workday and generate a standup summary.
 - Keep each bullet to one line, max two sentences.
 - Group related commits into a single bullet rather than listing each commit separately.
 - Focus on WHAT was accomplished, not HOW (no file names or technical details unless they add clarity).
-- If no commits found, say "No commits in the last 24 hours."
+- If no commits found, say "No commits since <the step 1 date in plain words>."
 - Do not include merge commits.
 - Do not include commit hashes in the output.
