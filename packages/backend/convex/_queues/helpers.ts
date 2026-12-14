@@ -328,6 +328,7 @@ async function startNextQueuedChatMessage<
   );
   if (!guard.ok) {
     await reclaimQueuedAttachments(ctx, nextMessage);
+    await releaseDroppedQueuedRun(ctx, nextMessage);
     await config.recordError(ctx, id, guard.error, nextMessage.replyTo);
     await notifyWatchingOrchestrator("error");
     return false;
@@ -370,6 +371,7 @@ async function startNextQueuedChatMessage<
   } catch (error) {
     const errorMessage =
       error instanceof Error ? error.message : config.defaultStartErrorMessage;
+    await releaseDroppedQueuedRun(ctx, nextMessage);
     await config.recordError(
       ctx,
       id,
