@@ -42,6 +42,7 @@ import { type SlashItem } from "@/lib/components/mentions";
 import { useComposerCompact } from "@/lib/components/chat/_components/useComposerCompact";
 import { isComposerVisible } from "@/lib/components/chat/_components/composerVisibility";
 import type { ComposerPredictionTarget } from "@/lib/hooks/useComposerPrediction";
+import type { ComposerPhase } from "@/lib/components/chat/composerPhase";
 import { useShortcut } from "@/lib/hotkeys/useShortcut";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
 import { usePendingPullRequests } from "@/lib/contexts/PendingPullRequestsContext";
@@ -54,6 +55,12 @@ const COMPACT_EDITOR =
   "flex min-h-9 max-h-9 min-w-0 w-auto flex-1 items-center self-center overflow-hidden whitespace-pre! rounded-none px-1 py-2 text-left leading-5 scrollbar-none transition-[min-height,padding] duration-[var(--motion-base)] focus-visible:outline-hidden";
 const EXPANDED_EDITOR =
   "min-h-16 max-h-50 w-full self-stretch overflow-y-auto rounded-none px-4 pt-3.5 pb-1 text-left transition-[min-height,padding] duration-[var(--motion-base)] focus-visible:outline-hidden";
+
+/** Writes into the composer after a submit cleared it (restore on failure). */
+export interface ComposerInputWriter {
+  setInput: (value: string) => void;
+  addFiles: (files: File[]) => void;
+}
 
 interface DataMenuItem {
   id: string;
@@ -74,7 +81,7 @@ export function ComposerInputChrome({
   placeholder,
   isExecuting,
   isInputDisabled,
-  isUploading = false,
+  phase,
   disabledReason,
   onStartSandbox,
   hasPendingContext,
@@ -97,11 +104,14 @@ export function ComposerInputChrome({
   placeholder: string;
   isExecuting: boolean;
   isInputDisabled: boolean;
-  isUploading?: boolean;
+  phase: ComposerPhase;
   disabledReason?: string;
   onStartSandbox?: () => void;
   hasPendingContext: boolean;
-  onPromptSubmit: (message: PromptInputMessage) => void | Promise<void>;
+  onPromptSubmit: (
+    message: PromptInputMessage,
+    input: ComposerInputWriter,
+  ) => void | Promise<void>;
   onCancel: () => Promise<void>;
   sendsInstantly?: boolean;
   seedMentionMap?: Map<string, string>;
@@ -169,7 +179,9 @@ export function ComposerInputChrome({
       transition={springTransition}
       className="flex min-w-0 items-center gap-0.5"
     >
-      <ComposerSpeechButton disabled={isInputDisabled} />
+      {/* A new key per submit stops dictation, so it cannot type the sent
+          text back into the cleared input. */}
+      <ComposerSpeechButton key={phase.attempt} disabled={isInputDisabled} />
       <AnimatePresence initial={false}>
         {isExecuting && !sendsInstantly ? (
           <m.div
@@ -203,7 +215,7 @@ export function ComposerInputChrome({
       <ChatBodySubmit
         disabled={isInputDisabled}
         queues={isExecuting && !sendsInstantly}
-        isUploading={isUploading}
+        phase={phase}
         hasPendingContext={hasPendingContext}
         allowEmptySubmit={allowEmptySubmit}
       />
@@ -220,7 +232,12 @@ export function ComposerInputChrome({
         >
           <PromptInput
             data-mention-popup-anchor=""
-            onSubmit={onPromptSubmit}
+            onSubmit={(message) =>
+              onPromptSubmit(message, {
+                setInput: textInput.setInput,
+                addFiles: attachments.add,
+              })
+            }
             multiple
             maxFiles={MAX_CHAT_ATTACHMENTS}
             maxFileSize={MAX_CHAT_ATTACHMENT_BYTES}
@@ -293,17 +310,18 @@ export function ComposerInputChrome({
 function ChatBodySubmit({
   disabled,
   queues,
-  isUploading,
+  phase,
   hasPendingContext,
   allowEmptySubmit,
 }: {
   disabled: boolean;
   queues: boolean;
-  isUploading: boolean;
+  phase: ComposerPhase;
   hasPendingContext: boolean;
   allowEmptySubmit?: boolean;
 }) {
   const { textInput, attachments } = usePromptInputController();
+  const isUploading = phase.kind === "uploading";
   const isEmpty =
     textInput.value.trim().length === 0 && attachments.files.length === 0;
 
@@ -311,7 +329,7 @@ function ChatBodySubmit({
     <PromptInputSubmit
       disabled={
         disabled ||
-        isUploading ||
+        phase.kind !== "idle" ||
         (isEmpty && !hasPendingContext && !allowEmptySubmit)
       }
       className="size-9"

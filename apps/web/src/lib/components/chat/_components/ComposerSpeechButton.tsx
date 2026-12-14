@@ -1,4 +1,5 @@
 import { IconMicrophone, IconPlayerStop } from "@tabler/icons-react";
+import { useEffect, useRef } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@eva/backend";
 import {
@@ -21,13 +22,25 @@ export function ComposerSpeechButton({ disabled }: { disabled?: boolean }) {
   const flags = useQuery(api.auth.getExperimentalFlags);
   const voiceEnabled = flags?.voiceDictation;
   const { textInput } = usePromptInputController();
+  // The composer remounts this on submit. A stopped recogniser can still
+  // deliver a last result, and a polish can still land: drop both.
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const setInput = (value: string) => {
+    if (mountedRef.current) textInput.setInput(value);
+  };
 
   if (voiceEnabled === true) {
     return (
       <GatewaySpeechButton
         disabled={disabled}
         value={textInput.value}
-        setInput={textInput.setInput}
+        setInput={setInput}
       />
     );
   }
@@ -37,7 +50,7 @@ export function ComposerSpeechButton({ disabled }: { disabled?: boolean }) {
       <WebSpeechButton
         disabled={disabled}
         value={textInput.value}
-        setInput={textInput.setInput}
+        setInput={setInput}
       />
     );
   }

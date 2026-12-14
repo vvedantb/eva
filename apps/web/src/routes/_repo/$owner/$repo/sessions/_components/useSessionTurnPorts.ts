@@ -9,7 +9,7 @@ import {
   type SessionChatSource,
 } from "@/lib/components/chat/sandboxChatTurn";
 import { insertSentTurnOptimistically } from "@/lib/components/chat/useChatSend";
-import { openChatTurnOptimistically } from "@/lib/components/chat/useChatTurnOpen";
+import { openChatTurnOptimistically } from "@/lib/components/chat/useChatTurnExecuting";
 
 /**
  * One session chat's send, bound to the chat. Sends go through `chats.send`,

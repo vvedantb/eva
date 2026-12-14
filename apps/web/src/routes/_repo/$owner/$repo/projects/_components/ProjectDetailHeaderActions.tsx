@@ -18,7 +18,7 @@ import { useProjectMenu } from "@/lib/components/projects/_components/useProject
 import { useRecapChat } from "@/lib/components/chat/useRecapChat";
 import { RecapChatMenuItem } from "@/lib/components/chat/RecapChatMenuItem";
 import { ArchivedLabel } from "@/lib/components/ArchivedLabel";
-import { useChatTurnOpen } from "@/lib/components/chat/useChatTurnOpen";
+import { useChatTurnExecuting } from "@/lib/components/chat/useChatTurnExecuting";
 import { useTaskDetail } from "@/lib/components/tasks/useTaskDetail";
 import { PROJECT_TASK_ROUTING } from "@/lib/components/tasks/useTaskDetailControls";
 import { ProjectArchiveDialog } from "./ProjectArchiveDialog";
@@ -40,7 +40,7 @@ interface ProjectDetailHeaderActionsProps {
   repoId: Id<"githubRepos">;
   sandbox: ProjectSandboxState;
   chatId: Id<"sessionChats"> | undefined;
-  chatTurnOpen: boolean | undefined;
+  chatTurnExecuting: boolean | undefined;
   shownChat: ProjectShownChat;
 }
 
@@ -50,7 +50,7 @@ export function ProjectDetailHeaderActions({
   repoId,
   sandbox,
   chatId,
-  chatTurnOpen,
+  chatTurnExecuting,
   shownChat,
 }: ProjectDetailHeaderActionsProps) {
   const {
@@ -126,7 +126,8 @@ export function ProjectDetailHeaderActions({
                 if (action === "start") void handleStartSandbox();
                 else void handleStopSandbox();
               }}
-              isAssistantResponding={chatTurnOpen === true}
+              isAssistantResponding={chatTurnExecuting === true}
+              sandbox={sandbox.sandbox}
             />
           )}
         </div>
@@ -146,7 +147,7 @@ function ProjectTaskSandboxButton({ taskId }: { taskId: Id<"agentTasks"> }) {
     handleStartSandbox,
     handleStopSandbox,
   } = useTaskDetail(taskId, PROJECT_TASK_ROUTING);
-  const turnOpen = useChatTurnOpen(taskSession.owned?.chatId);
+  const turnExecuting = useChatTurnExecuting(taskSession.owned?.chatId);
   if (isLoading || !(canStartSandbox || isSandboxActive)) return null;
   return (
     <SandboxStartStopButton
@@ -156,7 +157,8 @@ function ProjectTaskSandboxButton({ taskId }: { taskId: Id<"agentTasks"> }) {
         if (action === "start") void handleStartSandbox();
         else void handleStopSandbox();
       }}
-      isAssistantResponding={turnOpen === true}
+      isAssistantResponding={turnExecuting === true}
+      sandbox={taskSession.sandbox}
     />
   );
 }

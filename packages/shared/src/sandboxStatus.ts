@@ -11,8 +11,13 @@ export type SandboxDisplayStatus = SandboxStatus | "error";
  * on its own reads as a sandbox the user put to sleep: that pair is "error".
  */
 export function sandboxDisplayStatus(session: { status: SandboxStatus; sandboxError?: string }): SandboxDisplayStatus {
-  if (session.status === "closed" && (session.sandboxError ?? "") !== "") return "error";
+  if (sandboxStartFailed(session)) return "error";
   return session.status;
+}
+
+/** The sandbox's last start failed (display status "error"); `status` undefined is still loading. */
+export function sandboxStartFailed(sandbox: { status: SandboxStatus | undefined; sandboxError?: string }): boolean {
+  return sandbox.status === "closed" && (sandbox.sandboxError ?? "") !== "";
 }
 
 /** A project's sandbox for its status dot: no sandbox reads as asleep. */

@@ -283,11 +283,15 @@ export function SandboxIframeService({
     autoStartKey,
   ]);
   /* eslint-enable no-effect/no-adjust-state-on-prop-change, no-effect/no-event-handler, no-effect/no-chain-state-updates, no-effect/no-pass-data-to-parent */
+  // Sleep, wake or a new sandbox ends this service: its URL died with the old
+  // VM, so every state goes back to idle (Start, or the cached URL above).
   useEffect(
     () => () => {
       generation.current += 1;
       stopPolling();
-      setState((current) => (current === "starting" ? "idle" : current));
+      setState("idle");
+      setUrl(null);
+      setError(null);
     },
     [sandboxId, isActive],
   );

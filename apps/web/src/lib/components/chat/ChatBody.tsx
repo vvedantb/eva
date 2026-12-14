@@ -456,6 +456,7 @@ function ChatBodyInner({
   };
 
   const handleQuestionAnswer = async (answer: string) => {
+    const previousDismissedKey = dismissedQuestionKey;
     if (pendingQuestionRaw) {
       setDismissedQuestionKey(pendingQuestionRaw);
     }
@@ -463,6 +464,8 @@ function ChatBodyInner({
     try {
       await onSend(answer);
     } catch (error) {
+      // The answer never went out: show the question again.
+      setDismissedQuestionKey(previousDismissedKey);
       setIsAnsweringQuestion(false);
       throw error;
     }

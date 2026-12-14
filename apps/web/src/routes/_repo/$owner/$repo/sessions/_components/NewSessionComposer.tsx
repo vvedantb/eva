@@ -127,6 +127,7 @@ export function NewSessionComposer() {
         error instanceof Error ? error.message : "Couldn't create session";
       toast.error(message);
       setIsSubmitting(false);
+      throw error;
     }
   };
 

@@ -1,4 +1,4 @@
-import type { SandboxStatus } from "./sandboxStatus";
+import { sandboxStartFailed, type SandboxStatus } from "./sandboxStatus";
 import type { TaskStatus } from "./taskMeta";
 
 /** Task statuses whose review sandbox can be woken at any time (the preview of the work). */
@@ -67,7 +67,7 @@ export function sandboxAutoWakeEligible({
   return (
     status === "closed" &&
     sandboxId !== undefined &&
-    (sandboxError ?? "") === "" &&
+    !sandboxStartFailed({ status, sandboxError }) &&
     canStart &&
     isBusy === false
   );

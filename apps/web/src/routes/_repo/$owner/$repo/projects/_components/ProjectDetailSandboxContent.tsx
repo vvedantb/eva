@@ -39,7 +39,7 @@ interface ProjectDetailSandboxContentProps {
   basePath: string;
   sandboxTab: ProjectSandboxTab;
   sandbox: ProjectSandboxState;
-  chatTurnOpen: boolean | undefined;
+  chatTurnExecuting: boolean | undefined;
   sandboxRailWidthPx: number;
   expandRightSignal: number;
   onThreadOpen: (messageId: string) => void;
@@ -62,7 +62,7 @@ export function ProjectDetailSandboxContent({
   basePath,
   sandboxTab,
   sandbox,
-  chatTurnOpen,
+  chatTurnExecuting,
   sandboxRailWidthPx,
   expandRightSignal,
   onThreadOpen,
@@ -129,7 +129,7 @@ export function ProjectDetailSandboxContent({
         sandboxId: projectSandboxId,
         sandboxError: sandbox.sandbox.sandboxError,
         canStart: !isArchived,
-        isBusy: chatTurnOpen,
+        isBusy: chatTurnExecuting,
       })}
       isArchived={isArchived}
       collapsed={collapsed}

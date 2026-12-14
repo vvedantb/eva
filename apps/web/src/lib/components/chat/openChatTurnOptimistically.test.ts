@@ -3,7 +3,7 @@ import type { OptimisticLocalStore } from "convex/browser";
 import type { FunctionReturnType } from "convex/server";
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { openChatTurnOptimistically } from "./useChatTurnOpen";
+import { openChatTurnOptimistically } from "./useChatTurnExecuting";
 
 const CHAT_ID = z.custom<Id<"sessionChats">>().parse("chat_1");
 

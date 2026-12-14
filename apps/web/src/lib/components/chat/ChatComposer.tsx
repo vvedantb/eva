@@ -69,6 +69,7 @@ import type {
 } from "@/lib/components/chat/chatBodyUtils";
 import type { ComposerPredictionTarget } from "@/lib/hooks/useComposerPrediction";
 import { useQueuedMessageMutations } from "@eva/shared/queuedMessageMutations";
+import { catchMutationError } from "@/lib/utils/mutationToast";
 import { PendingSketchDrain } from "@/lib/components/chat/_components/PendingSketchDrain";
 
 /** localStorage-backed draft seed (no Convex row — new session, Manager Ave). */
@@ -340,10 +341,18 @@ export function ChatComposer({
         {...(queueLabel !== undefined ? { label: queueLabel } : {})}
         renderContent={renderQueuedContent}
         onEdit={async (id, content) => {
-          await updateQueuedMessage({ id, content });
+          await catchMutationError(
+            updateQueuedMessage({ id, content }),
+            "Couldn't save the queued message",
+            "queued-message-edit",
+          );
         }}
         onDelete={async (id) => {
-          await deleteQueuedMessage({ id });
+          await catchMutationError(
+            deleteQueuedMessage({ id }),
+            "Couldn't delete the queued message",
+            "queued-message-delete",
+          );
         }}
         onReorder={async (orderedIds) => {
           const parentId = queuedMessages[0]?.parentId;

@@ -72,7 +72,7 @@ export function useSessionChatHeader({
         isToggling={isSandboxToggling}
         onToggle={onSandboxToggle}
         isAssistantResponding={isAssistantResponding}
-        hasStartError={sandboxError !== undefined}
+        sandbox={session}
       />
       <SessionHeaderMenu
         session={session}

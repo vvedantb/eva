@@ -487,6 +487,7 @@ export {
   MID_TURN_SLEEP_HINT,
   projectSandboxDisplayStatus,
   sandboxDisplayStatus,
+  sandboxStartFailed,
   showsSandboxStatusDot,
   SLEEP_EVA_LABEL,
   WAKE_EVA_LABEL,

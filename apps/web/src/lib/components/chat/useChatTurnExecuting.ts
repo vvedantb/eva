@@ -1,36 +1,30 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { OptimisticLocalStore } from "convex/browser";
-import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import type { FunctionArgs } from "convex/server";
+import { isChatTurnExecuting } from "@eva/shared";
+import { useChatTranscript } from "@/lib/hooks/useChatTranscript";
 
 type ChatTurnEntityId = FunctionArgs<
   typeof api.turns.getChatStatus
 >["entityId"];
 
 /**
- * One chat's (session, task or project) open durable turn: `null` when none,
- * `undefined` while it loads. Pass it to `isChatTurnExecuting` with the
- * transcript wherever the chat is rendered.
+ * Whether one chat has a turn executing, by the same rule its open chat uses
+ * (`isChatTurnExecuting`): a stale open status does not count once the turn's
+ * reply has finished. For headers, footers and auto-wake on a page that shows
+ * the chat. `undefined` while the status loads, which callers treat as busy.
  */
-export function useChatTurnStatus(
+export function useChatTurnExecuting(
   entityId: ChatTurnEntityId | undefined,
-): FunctionReturnType<typeof api.turns.getChatStatus> | undefined {
-  return useQuery(
+): boolean | undefined {
+  const status = useQuery(
     api.turns.getChatStatus,
     entityId === undefined ? "skip" : { entityId },
   );
-}
-
-/**
- * Whether one chat has a turn open, for surfaces that show a running badge
- * without the transcript. Synthetic turns count, so a daemon-minted
- * continuation shows as working. `undefined` while the status loads.
- */
-export function useChatTurnOpen(
-  entityId: ChatTurnEntityId | undefined,
-): boolean | undefined {
-  const status = useChatTurnStatus(entityId);
-  return status === undefined ? undefined : status !== null;
+  const messages = useChatTranscript(entityId ?? "skip");
+  if (status === undefined) return undefined;
+  return isChatTurnExecuting({ status, messages });
 }
 
 /**

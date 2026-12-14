@@ -2,7 +2,7 @@ import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { projectEvaPath } from "@eva/shared";
 import { useState, useEffect } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useChatTurnOpen } from "@/lib/components/chat/useChatTurnOpen";
+import { useChatTurnExecuting } from "@/lib/components/chat/useChatTurnExecuting";
 import { useChatUnread } from "@/lib/components/sandbox/useChatUnread";
 import { useMutation } from "convex/react";
 import { useNavigate } from "@tanstack/react-router";
@@ -62,7 +62,7 @@ export function ProjectDetailClient({
   const sandbox = useProjectSandbox(projectId);
   const { isSandboxActive, sandboxId: projectSandboxId } = sandbox;
   const chatId = sandbox.projectSession.owned?.chatId;
-  const chatTurnOpen = useChatTurnOpen(chatId);
+  const chatTurnExecuting = useChatTurnExecuting(chatId);
   const chatUnread = useChatUnread(chatId);
 
   const prewarmSessionChatDaemon = useMutation(
@@ -172,8 +172,8 @@ export function ProjectDetailClient({
           ? "overview"
           : (taskTabs.selected ?? "eva")
       }
-      evaRunning={chatTurnOpen === true}
-      evaUnread={chatUnread && chatTurnOpen !== true}
+      evaRunning={chatTurnExecuting === true}
+      evaUnread={chatUnread && chatTurnExecuting !== true}
       isArchived={project?.archivedAt !== undefined}
       onSelectOverview={taskTabs.selectOverview}
       onSelect={taskTabs.select}
@@ -202,7 +202,7 @@ export function ProjectDetailClient({
           repoId={repo._id}
           sandbox={sandbox}
           chatId={chatId}
-          chatTurnOpen={chatTurnOpen}
+          chatTurnExecuting={chatTurnExecuting}
           shownChat={shownChat}
         />
       }
@@ -226,7 +226,7 @@ export function ProjectDetailClient({
             basePath={basePath}
             sandboxTab={sandboxTab}
             sandbox={sandbox}
-            chatTurnOpen={chatTurnOpen}
+            chatTurnExecuting={chatTurnExecuting}
             sandboxRailWidthPx={sandboxRailWidthPx}
             expandRightSignal={expandRightSignal}
             onThreadOpen={openThread}

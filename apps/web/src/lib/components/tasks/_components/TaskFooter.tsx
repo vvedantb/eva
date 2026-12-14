@@ -50,7 +50,10 @@ interface TaskFooterProps {
   isSandboxActive: boolean;
   isSandboxStarting: boolean;
   isSandboxStopping: boolean;
-  sandbox:Pick<OwnedSandboxFields, "sandboxGitSync" | "gitTarget">;
+  sandbox: Pick<
+    OwnedSandboxFields,
+    "sandboxGitSync" | "gitTarget" | "status" | "sandboxError"
+  >;
   canCreatePr: boolean;
   isCreatingPr: boolean;
   onCreatePr: () => void;
@@ -285,6 +288,7 @@ export function TaskFooter({
                     else onStopSandbox();
                   }}
                   isAssistantResponding={sleepBlockedMidTurn}
+                  sandbox={sandbox}
                   size={buttonSize}
                 />
               </m.div>

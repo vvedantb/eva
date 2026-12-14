@@ -8,6 +8,7 @@ import {
 import { IconPlayerPlay, IconPlayerStop } from "@tabler/icons-react";
 import { api } from "@eva/backend";
 import { useQuery } from "convex/react";
+import { sandboxStartFailed, type SandboxStatus } from "@eva/shared";
 import {
   SleepControlTooltip,
   SLEEP_EVA_LABEL,
@@ -30,16 +31,18 @@ export function SandboxStartStopButton({
   isToggling,
   onToggle,
   isAssistantResponding = false,
-  hasStartError = false,
+  sandbox,
   size = "sm",
 }: {
   isActive: boolean;
   isToggling: boolean;
   onToggle: (action: "start" | "stop") => void;
   isAssistantResponding?: boolean;
-  hasStartError?: boolean;
+  /** Its status and last start error: a failed start shows the retry. */
+  sandbox: { status: SandboxStatus | undefined; sandboxError?: string };
   size?: "sm" | "default";
 }) {
+  const hasStartError = sandboxStartFailed(sandbox);
   const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const idlePause = useQuery(
     api.sandboxIdlePause.getSandboxIdlePauseSettings,

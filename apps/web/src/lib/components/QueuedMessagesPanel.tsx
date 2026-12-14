@@ -244,11 +244,12 @@ export function QueuedMessagesPanel<TId extends string>({
   onReorder,
   onSteer,
 }: QueuedMessagesPanelProps<TId>) {
-  const [editingItem, setEditingItem] = useState<QueuedMessageItem<TId> | null>(
-    null,
-  );
-  const [deletingItem, setDeletingItem] =
-    useState<QueuedMessageItem<TId> | null>(null);
+  // Dialogs hold ids, not snapshots: once the message leaves the queue (it
+  // started, or someone else removed it) its dialog closes.
+  const [editingId, setEditingId] = useState<TId | null>(null);
+  const [deletingId, setDeletingId] = useState<TId | null>(null);
+  const editingItem = items.find((item) => item.id === editingId) ?? null;
+  const deletingItem = items.find((item) => item.id === deletingId) ?? null;
   const [draftContent, setDraftContent] = useState("");
   const [draftForId, setDraftForId] = useState<TId | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -260,17 +261,16 @@ export function QueuedMessagesPanel<TId extends string>({
     setIsDeleting(true);
     try {
       await onDelete(item.id);
-      setDeletingItem(null);
-    } catch (error) {
-      setIsDeleting(false);
-      throw error;
+      setDeletingId(null);
+    } catch {
+      // The host toasts the failure; keep the dialog.
     }
     setIsDeleting(false);
   };
 
-  const editingId = editingItem?.id ?? null;
-  if (editingId !== draftForId) {
-    setDraftForId(editingId);
+  const openEditId = editingItem?.id ?? null;
+  if (openEditId !== draftForId) {
+    setDraftForId(openEditId);
     setDraftContent(editingItem?.content ?? "");
   }
 
@@ -339,12 +339,14 @@ export function QueuedMessagesPanel<TId extends string>({
                             index={index}
                             draggable={draggable}
                             renderContent={renderContent}
-                            onEditClick={onEdit ? setEditingItem : undefined}
+                            onEditClick={
+                              onEdit ? (entry) => setEditingId(entry.id) : undefined
+                            }
                             onDeleteClick={
                               onDelete
                                 ? (item) =>
                                     requestConfirm(
-                                      () => setDeletingItem(item),
+                                      () => setDeletingId(item.id),
                                       () => {
                                         void deleteQueued(item);
                                       },
@@ -377,7 +379,7 @@ export function QueuedMessagesPanel<TId extends string>({
         open={editingItem !== null}
         onOpenChange={(open) => {
           if (!open) {
-            setEditingItem(null);
+            setEditingId(null);
           }
         }}
       >
@@ -391,7 +393,7 @@ export function QueuedMessagesPanel<TId extends string>({
             rows={12}
           />
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setEditingItem(null)}>
+            <Button variant="ghost" onClick={() => setEditingId(null)}>
               Cancel
             </Button>
             <Button
@@ -405,10 +407,9 @@ export function QueuedMessagesPanel<TId extends string>({
                 setIsSaving(true);
                 try {
                   await onEdit(editingItem.id, draftContent);
-                  setEditingItem(null);
-                } catch (error) {
-                  setIsSaving(false);
-                  throw error;
+                  setEditingId(null);
+                } catch {
+                  // The host toasts the failure; keep the draft.
                 }
                 setIsSaving(false);
               }}
@@ -423,7 +424,7 @@ export function QueuedMessagesPanel<TId extends string>({
         open={deletingItem !== null}
         onOpenChange={(open) => {
           if (!open) {
-            setDeletingItem(null);
+            setDeletingId(null);
           }
         }}
       >
@@ -435,7 +436,7 @@ export function QueuedMessagesPanel<TId extends string>({
             Remove this queued prompt before it runs?
           </p>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeletingItem(null)}>
+            <Button variant="ghost" onClick={() => setDeletingId(null)}>
               Cancel
             </Button>
             <Button
