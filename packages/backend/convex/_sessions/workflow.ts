@@ -25,6 +25,7 @@ import {
   daemonClaimResultValidator,
 } from "../validators";
 import { resolveSessionBaseBranch } from "./baseBranch";
+import { nextDeploymentPollGeneration } from "./deploymentState";
 import { parseFirstJsonValue } from "../_shared/llmJson";
 import { recordCompletionLog } from "../_agentJobs/completion";
 import {
@@ -613,11 +614,20 @@ export const scheduleSessionDeploymentTracking = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await ctx.db.patch(args.sessionId, { deploymentStatus: "queued" });
+    const session = await ctx.db.get(args.sessionId);
+    if (!session) return null;
+    const generation = nextDeploymentPollGeneration(
+      session.deploymentPollGeneration,
+    );
+    await ctx.db.patch(args.sessionId, {
+      deploymentStatus: "queued",
+      deploymentPollGeneration: generation,
+    });
     await ctx.scheduler.runAfter(
       30_000,
       internal.taskWorkflowActions.pollSessionDeploymentStatus,
       {
+        generation,
         sessionId: args.sessionId,
         installationId: args.installationId,
         repoOwner: args.repoOwner,

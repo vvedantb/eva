@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { authQuery, authMutation, hasRepoAccess } from "../functions";
 import { allocateNumId, filterActiveEntities } from "../numId";
-import { safeDeleteCron, safeReplaceCron } from "../cronManager";
+import { safeReplaceCron } from "../cronManager";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import type { DatabaseReader, DatabaseWriter } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -12,6 +12,8 @@ import {
   SYSTEM_AUTOMATIONS,
 } from "./systemAutomations";
 import { automationTriggerValidator } from "../validators";
+import { automationLifecyclePatch } from "./lifecycle";
+import { deleteAutomation } from "./runs";
 
 const systemAutomationEntry = v.object({
   key: v.string(),
@@ -133,14 +135,14 @@ export const installSystemAutomation = authMutation({
 
     const revived = await ctx.db.get(id);
     if (!revived) throw new Error("Automation not found");
+    const lifecycle = automationLifecyclePatch(revived, "reinstall", now);
     await ctx.db.patch(id, {
-      deletedAt: undefined,
-      enabled: true,
+      ...lifecycle,
       cronSchedule,
       updatedAt: now,
       cronJobId: await safeReplaceCron(ctx, {
         name: `automation-${String(id)}`,
-        cronspec: automationCronspec({ ...revived, enabled: true, cronSchedule }),
+        cronspec: automationCronspec({ ...revived, ...lifecycle, cronSchedule }),
         handler: internal.automations.triggerAutomation,
         args: { automationId: id },
       }),
@@ -160,17 +162,7 @@ export const uninstallSystemAutomation = authMutation({
   handler: async (ctx, args) => {
     await authorizeInstall(ctx.db, ctx.userId, args.repoId, args.key);
     const install = await findInstall(ctx.db, args.repoId, args.key);
-    if (!install || install.deletedAt !== undefined) return null;
-
-    await safeDeleteCron(ctx, `automation-${String(install._id)}`);
-
-    const now = Date.now();
-    await ctx.db.patch(install._id, {
-      enabled: false,
-      cronJobId: undefined,
-      deletedAt: now,
-      updatedAt: now,
-    });
+    if (install) await deleteAutomation(ctx, install);
     return null;
   },
 });

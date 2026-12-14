@@ -1,6 +1,10 @@
 import { v } from "convex/values";
 import type { GenericDatabaseReader } from "convex/server";
-import { internalMutation, internalQuery } from "../_generated/server";
+import {
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+} from "../_generated/server";
 import { internal } from "../_generated/api";
 import {
   automationRunFields,
@@ -22,6 +26,8 @@ import { automationsVisibleInRepo, loadRunWithAccess } from "./helpers";
 import { stopAgentJob } from "../_agentJobs/slot";
 import { syncCheckRunLater } from "./checkRun";
 import { postRunCommentLater } from "./prComment";
+import { safeDeleteCron } from "../cronManager";
+import { automationLifecycle, automationLifecyclePatch } from "./lifecycle";
 
 /** Lists the most recent 50 runs for a given automation, newest first. */
 export const listRuns = authQuery({
@@ -279,20 +285,56 @@ export const cancelRun = authMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const { run } = await loadRunWithAccess(ctx.db, ctx.userId, args.runId);
-    if (isTerminalRunStatus(run.status)) return null;
-
-    await stopAgentJob(
-      ctx,
-      { kind: "automation", id: args.runId },
-      run.activeWorkflowId,
-      { state: "cancelled" },
-    );
-    await ctx.db.patch(args.runId, {
-      status: "cancelled",
-      finishedAt: Date.now(),
-      activeWorkflowId: undefined,
-    });
-    await syncCheckRunLater(ctx, run);
+    await cancelAutomationRun(ctx, run);
     return null;
   },
 });
+
+async function cancelAutomationRun(
+  ctx: MutationCtx,
+  run: Doc<"automationRuns">,
+): Promise<void> {
+  if (isTerminalRunStatus(run.status)) return;
+  await stopAgentJob(
+    ctx,
+    { kind: "automation", id: run._id },
+    run.activeWorkflowId,
+    { state: "cancelled" },
+  );
+  await ctx.db.patch(run._id, {
+    status: "cancelled",
+    finishedAt: Date.now(),
+    activeWorkflowId: undefined,
+  });
+  await syncCheckRunLater(ctx, run);
+}
+
+const IN_FLIGHT_RUN_STATUSES: ReadonlyArray<Doc<"automationRuns">["status"]> =
+  ["queued", "running"];
+
+/**
+ * Moves an automation to deleted: unregisters its cron and cancels queued and
+ * running runs. The row and run history stay. No-op when already deleted.
+ */
+export async function deleteAutomation(
+  ctx: MutationCtx,
+  automation: Doc<"automations">,
+): Promise<void> {
+  if (automationLifecycle(automation) === "deleted") return;
+  const now = Date.now();
+  await safeDeleteCron(ctx, `automation-${String(automation._id)}`);
+  await ctx.db.patch(automation._id, {
+    ...automationLifecyclePatch(automation, "delete", now),
+    cronJobId: undefined,
+    updatedAt: now,
+  });
+  for (const status of IN_FLIGHT_RUN_STATUSES) {
+    const runs = await ctx.db
+      .query("automationRuns")
+      .withIndex("by_automation_and_status", (q) =>
+        q.eq("automationId", automation._id).eq("status", status),
+      )
+      .take(READ_PAGE_SIZE);
+    for (const run of runs) await cancelAutomationRun(ctx, run);
+  }
+}

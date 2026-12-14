@@ -633,6 +633,8 @@ export const sessionFields = {
   userId: v.id("users"),
   title: v.string(),
   titleRegeneration: v.optional(v.object({ startedAt: v.number() })),
+  /** The run holding `titleRegeneration` (`_sessions/titleRegeneration.ts`). */
+  titleRegenerationToken: v.optional(v.string()),
   branchName: v.optional(v.string()),
   baseBranch: v.optional(v.string()),
   stackOnPrNumber: v.optional(v.number()),
@@ -663,6 +665,8 @@ export const sessionFields = {
   terminalPanes: v.optional(v.array(terminalPaneValidator)),
   deploymentStatus: v.optional(deploymentStatusValidator),
   deploymentUrl: v.optional(v.string()),
+  /** Bumped per push; only the newest deployment poll chain may write. */
+  deploymentPollGeneration: v.optional(v.number()),
   ...chatDaemonEntityFields,
   lastTurnFinishedAt: v.optional(v.number()),
   lastPersonMessageAt: v.optional(v.number()),
@@ -1824,6 +1828,9 @@ export const notificationFields = {
   createdAt: v.number(),
   contextLabel: v.optional(v.string()),
   emailedAt: v.optional(v.number()),
+  /** A sender's hold on the row while it emails (`_notifications/emailClaim.ts`). */
+  emailClaimToken: v.optional(v.string()),
+  emailClaimedAt: v.optional(v.number()),
   archivedAt: v.optional(v.number()),
   commentId: v.optional(v.union(v.id("taskComments"), v.id("docComments"))),
   urgency: v.optional(notificationUrgencyValidator),

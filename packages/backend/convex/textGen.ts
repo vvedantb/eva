@@ -1,10 +1,10 @@
 "use node";
 
+import { randomUUID } from "node:crypto";
 import { ActionCache } from "@convex-dev/action-cache";
 import { generateText } from "ai";
 import { FLEX_GATEWAY_PROVIDER_OPTIONS } from "@vvedantb/server/ai";
 import {
-  isTitleRegenerating,
   selectTagsByProbability,
   TASK_TAGS,
   TASK_TAG_DESCRIPTIONS,
@@ -147,28 +147,29 @@ export const regenerateSessionTitle = action({
     });
     if (!context) throw new Error("Session not found");
     await getActionRepoWithAccess(ctx, context.repoId);
-    if (isTitleRegenerating(context.titleRegeneration, Date.now())) {
-      throw new Error("Title regeneration already running");
-    }
     const digest = buildTitleDigest(context.messages);
     if (!digest) throw new Error("Nothing to title yet");
 
-    await ctx.runMutation(internal.sessions.markTitleRegenerating, {
-      sessionId: args.sessionId,
-      startedAt: Date.now(),
-    });
+    const token = randomUUID();
+    const started = await ctx.runMutation(
+      internal.sessions.markTitleRegenerating,
+      { sessionId: args.sessionId, token },
+    );
+    if (!started) throw new Error("Title regeneration already running");
     let title: string;
     try {
       title = await generateRegeneratedTitle("session", context.title, digest);
     } catch (error) {
       await ctx.runMutation(internal.sessions.applyRegeneratedTitle, {
         sessionId: args.sessionId,
+        token,
         title: undefined,
       });
       throw error;
     }
     await ctx.runMutation(internal.sessions.applyRegeneratedTitle, {
       sessionId: args.sessionId,
+      token,
       title,
     });
     if (!title) throw new Error("The model returned an empty title");

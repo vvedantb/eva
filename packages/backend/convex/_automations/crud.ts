@@ -8,7 +8,7 @@ import {
 } from "../validators";
 import { authQuery, authMutation, hasRepoAccess } from "../functions";
 import { allocateNumId, entityVisible } from "../numId";
-import { safeDeleteCron, safeReplaceCron } from "../cronManager";
+import { safeReplaceCron } from "../cronManager";
 import type { Doc } from "../_generated/dataModel";
 import {
   getAutomationWithAccess,
@@ -16,6 +16,8 @@ import {
   resolveAutomationRepoId,
 } from "./helpers";
 import { resolveCanonicalRepoId } from "../_githubRepos/helpers";
+import { deleteAutomation } from "./runs";
+import { assertAutomationLive, automationLifecyclePatch } from "./lifecycle";
 import { assertProviderAccountUsableBy } from "../_userProviderAccounts/defaults";
 import { CHANGELOG_AUTOMATION_TITLE } from "../_changelog/entry";
 import {
@@ -183,6 +185,7 @@ export const update = authMutation({
       args.id,
       ctx.userId,
     );
+    assertAutomationLive(automation);
 
     if (automation.systemKey !== undefined) {
       const editsDefinition =
@@ -234,7 +237,13 @@ export const update = authMutation({
         automation.createdBy,
       );
     }
-    if (args.enabled !== undefined) patch.enabled = args.enabled;
+    if (args.enabled !== undefined) {
+      patch.enabled = automationLifecyclePatch(
+        automation,
+        args.enabled ? "enable" : "disable",
+        Date.now(),
+      ).enabled;
+    }
     if (args.readOnly !== undefined) patch.readOnly = args.readOnly;
     if (args.actionsEnabled !== undefined)
       patch.actionsEnabled = args.actionsEnabled;
@@ -273,7 +282,7 @@ export const update = authMutation({
   },
 });
 
-/** Soft-deletes an automation: stops cron scheduling but keeps the row and runs. */
+/** Soft-deletes an automation: stops cron scheduling and in-flight runs, keeps the row and run history. */
 export const remove = authMutation({
   args: { id: v.id("automations") },
   returns: v.null(),
@@ -283,15 +292,7 @@ export const remove = authMutation({
     if (!(await hasRepoAccess(ctx.db, automation.repoId, ctx.userId))) {
       throw new Error("Not authorized");
     }
-    const cronName = `automation-${String(args.id)}`;
-    await safeDeleteCron(ctx, cronName);
-
-    await ctx.db.patch(args.id, {
-      enabled: false,
-      cronJobId: undefined,
-      deletedAt: Date.now(),
-      updatedAt: Date.now(),
-    });
+    await deleteAutomation(ctx, automation);
     return null;
   },
 });

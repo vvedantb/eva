@@ -7,7 +7,6 @@ import {
 } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { filterActiveEntities } from "../numId";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { findChatForPrUrl, type PrChat } from "../_github/evaPrOwnership";
 import {
@@ -38,6 +37,10 @@ import { syncCheckRunLater } from "../_automations/checkRun";
 import { findReposByOwnerAndName } from "../_githubRepos/helpers";
 import { chatEntityKindValidator } from "../_validators/enums";
 import { fireProjectRoutineEvents } from "../_projects/routineRun";
+import {
+  automationFires,
+  automationLifecycle,
+} from "../_automations/lifecycle";
 
 function headShaList(headSha: string | undefined): string[] | undefined {
   return headSha === undefined ? undefined : [headSha];
@@ -137,7 +140,7 @@ export const dispatch = internalMutation({
       repo: Doc<"githubRepos">;
     }> = [];
     for (const repo of repos) {
-      const automations = filterActiveEntities(
+      const automations = (
         await readAllPages((cursor) =>
           pagedReader(ctx.db)
             .query("automations")
@@ -145,8 +148,8 @@ export const dispatch = internalMutation({
               q.eq("repoId", repo._id).eq("enabled", true),
             )
             .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-        ),
-      );
+        )
+      ).filter(automationFires);
       for (const automation of automations) {
         if (triggerMatchesEvent(automationTrigger(automation), event)) {
           matched.push({ automation, repo });
@@ -242,7 +245,9 @@ export const receiveAlert = internalMutation({
   handler: async (ctx, { automationId, secretHash, alert }) => {
     const id = ctx.db.normalizeId("automations", automationId);
     const stored = id === null ? null : await ctx.db.get(id);
-    if (stored === null || stored.deletedAt !== undefined) return "not_found";
+    if (stored === null || automationLifecycle(stored) === "deleted") {
+      return "not_found";
+    }
     if (!triggerHasEvent(automationTrigger(stored), "production_alert")) {
       return "not_found";
     }
@@ -253,7 +258,7 @@ export const receiveAlert = internalMutation({
     ) {
       return "unauthorized";
     }
-    if (alert === null || !stored.enabled) return "ignored";
+    if (alert === null || !automationFires(stored)) return "ignored";
     const repo = await ctx.db.get(stored.repoId);
     if (repo === null) return "not_found";
     const queued = await queueEventRun(
@@ -365,9 +370,7 @@ export const getFlushContext = internalQuery({
     const run = await ctx.db.get(runId);
     if (!run || run.status !== "queued") return null;
     const stored = await ctx.db.get(run.automationId);
-    if (!stored || !stored.enabled || stored.deletedAt !== undefined) {
-      return null;
-    }
+    if (!stored || !automationFires(stored)) return null;
     const repo = await ctx.db.get(stored.repoId);
     if (!repo) return null;
     const automation = resolveAutomationDoc(stored);
@@ -480,7 +483,7 @@ export const noteCiPassed = internalMutation({
           )
           .paginate({ cursor, numItems: READ_PAGE_SIZE }),
       );
-      for (const automation of automations) {
+      for (const automation of automations.filter(automationFires)) {
         if (!triggerHasEvent(automationTrigger(automation), "ci_failed")) {
           continue;
         }

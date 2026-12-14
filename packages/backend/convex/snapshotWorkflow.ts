@@ -256,10 +256,17 @@ export const snapshotBuildWorkflow = workflow.define({
         });
         prepSandboxId = null;
 
-        await step.runMutation(internal.repoSnapshots.setBaseSnapshotId, {
-          repoSnapshotId: args.repoSnapshotId,
-          baseSnapshotId: effectiveBaseId,
-        });
+        const baseApplied = await step.runMutation(
+          internal.repoSnapshots.setBaseSnapshotId,
+          {
+            repoSnapshotId: args.repoSnapshotId,
+            baseSnapshotId: effectiveBaseId,
+            buildId: args.buildId,
+          },
+        );
+        // The build ended (timed out or cancelled): leave the newer state alone.
+        // `=== false`, not `!`: steps journaled before deploy replay as null.
+        if (baseApplied === false) return;
         rebuiltBaseSnapshotId = effectiveBaseId;
 
         if (
@@ -481,11 +488,16 @@ export const snapshotBuildWorkflow = workflow.define({
       });
       prepSandboxId = null;
 
-      await step.runMutation(internal.repoSnapshots.setSeededSnapshotName, {
-        repoId: appRepoId,
-        seededSnapshotName: effectiveSeededName,
-        ...(seededFingerprint !== null ? { seededFingerprint } : {}),
-      });
+      const seededApplied = await step.runMutation(
+        internal.repoSnapshots.setSeededSnapshotName,
+        {
+          repoId: appRepoId,
+          seededSnapshotName: effectiveSeededName,
+          buildId: args.buildId,
+          ...(seededFingerprint !== null ? { seededFingerprint } : {}),
+        },
+      );
+      if (seededApplied === false) return;
       await step.runMutation(internal.repoSnapshots.recordSeededApp, {
         buildId: args.buildId,
         repoId: appRepoId,

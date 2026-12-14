@@ -28,6 +28,7 @@ import { automationAction, resolveAutomationDoc } from "./systemAutomations";
 import { startAgentJob } from "../_agentJobs/slot";
 import { reconcileProviderAccountForModel } from "../_userProviderAccounts/defaults";
 import { canRunByHand } from "../_automationEvents/labels";
+import { assertAutomationLive, automationFires } from "./lifecycle";
 
 async function hasRunInFlightOnTarget(
   ctx: MutationCtx,
@@ -172,7 +173,7 @@ export const triggerAutomation = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const automation = await ctx.db.get(args.automationId);
-    if (!automation || !automation.enabled) return null;
+    if (!automation || !automationFires(automation)) return null;
     if (automationAction(automation) !== "run") return null;
 
     const repo = await ctx.db.get(automation.repoId);
@@ -196,6 +197,7 @@ export const runNow = authMutation({
       args.automationId,
       ctx.userId,
     );
+    assertAutomationLive(stored);
     const automation = resolveAutomationDoc(stored);
     if (!automation.description) {
       throw new Error("Automation has no description/prompt configured");
@@ -237,7 +239,7 @@ export const startEventRun = internalMutation({
     }
     const automation = await ctx.db.get(run.automationId);
     const repo = automation ? await ctx.db.get(automation.repoId) : null;
-    if (!automation || !automation.enabled || !repo) {
+    if (!automation || !automationFires(automation) || !repo) {
       await ctx.db.patch(args.runId, {
         status: "error",
         error: "Automation is disabled or its repo is gone",
