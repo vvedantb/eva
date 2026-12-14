@@ -2,6 +2,7 @@ import type { FunctionReturnType } from "convex/server";
 import type { Id, api } from "@eva/backend";
 import { m, AnimatePresence } from "motion/react";
 import { Virtuoso } from "react-virtuoso";
+import { firstPaintItemCount } from "@/lib/components/virtualFirstPaint";
 import {
   KanbanColumn,
   KANBAN_COLUMN_WIDTH_CLASS,
@@ -112,6 +113,7 @@ function VirtualProjectColumn({
         <Virtuoso
           customScrollParent={scrollParent}
           totalCount={projects.length}
+          initialItemCount={firstPaintItemCount(projects.length)}
           overscan={200}
           itemContent={(index) => {
             const project = projects[index];

@@ -4,6 +4,7 @@ import {
   quickTaskCountLabel,
 } from "@eva/shared/quickTaskColumns";
 import { Virtuoso } from "react-virtuoso";
+import { firstPaintItemCount } from "@/lib/components/virtualFirstPaint";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, taskScheduledAt } from "@eva/backend";
 import type { Id } from "@eva/backend";
@@ -227,6 +228,7 @@ export function QuickTasksListView({
                           <Virtuoso
                             customScrollParent={scrollParent}
                             totalCount={items.length}
+                            initialItemCount={firstPaintItemCount(items.length)}
                             overscan={200}
                             endReached={column.loadMore}
                             itemContent={(index) => {
