@@ -2630,8 +2630,7 @@ var BG_SHELL_ID_RE = /running in (?:the )?background.*?ID:?\\s*([\\w-]+)/i;
 var pendingBashToolUses = /* @__PURE__ */ new Map();
 var pendingKillShellUses = /* @__PURE__ */ new Map();
 var eventQueue = [];
-var flushInFlight = false;
-var flushCooldownUntil = 0;
+var drain = { phase: "idle" };
 function trimMap(map, cap) {
   while (map.size > cap) {
     const first = map.keys().next();
@@ -2689,19 +2688,14 @@ function canFlushBackgroundShells() {
 }
 async function flushBackgroundShellQueue() {
   if (!canFlushBackgroundShells()) return;
-  if (flushInFlight) return;
-  if (Date.now() < flushCooldownUntil) return;
-  if (eventQueue.length === 0) return;
-  flushInFlight = true;
+  if (drain.phase === "sending") return;
+  if (drain.phase === "backoff" && Date.now() < drain.until) return;
   const sessionId = ENTITY_ID;
-  if (typeof sessionId !== "string" || sessionId.length === 0) {
-    flushInFlight = false;
-    return;
-  }
-  try {
-    while (eventQueue.length > 0) {
-      const event = eventQueue[0];
-      if (!event) break;
+  if (typeof sessionId !== "string" || sessionId.length === 0) return;
+  let event = drain.phase === "backoff" ? drain.event : eventQueue.shift();
+  while (event) {
+    drain = { phase: "sending", event };
+    try {
       if (event.kind === "register") {
         const registerArgs = {
           sessionId,
@@ -2723,16 +2717,16 @@ async function flushBackgroundShellQueue() {
           { sessionId, shellId: event.shellId }
         );
       }
-      eventQueue.shift();
+    } catch (error) {
+      drain = { phase: "backoff", event, until: Date.now() + FLUSH_FAILURE_COOLDOWN_MS };
+      log(
+        "backgroundShells flush failed: " + (error instanceof Error ? error.message : String(error))
+      );
+      return;
     }
-  } catch (error) {
-    flushCooldownUntil = Date.now() + FLUSH_FAILURE_COOLDOWN_MS;
-    log(
-      "backgroundShells flush failed: " + (error instanceof Error ? error.message : String(error))
-    );
-  } finally {
-    flushInFlight = false;
+    event = eventQueue.shift();
   }
+  drain = { phase: "idle" };
 }
 
 // callback-src/runtime/usageLimits.ts
@@ -6733,7 +6727,33 @@ function sameGoal(a, b) {
 var goal;
 var modelWorkedThisTurn = false;
 var backgroundTaskCount = 0;
-var writeChain = Promise.resolve();
+function createGoalWriter(persist, retry) {
+  let state = { phase: "idle" };
+  async function write(value) {
+    state = { phase: "writing", desired: value };
+    try {
+      await persist(value);
+    } catch {
+      state = { phase: "retry", desired: state.desired };
+      retry(() => {
+        if (state.phase === "retry") void write(state.desired);
+      });
+      return;
+    }
+    if (!sameGoal(value, state.desired)) {
+      void write(state.desired);
+    } else {
+      state = { phase: "idle", acknowledged: value };
+    }
+  }
+  return (desired) => {
+    if (state.phase !== "idle") {
+      state.desired = desired;
+    } else if (state.acknowledged === void 0 || !sameGoal(state.acknowledged, desired)) {
+      void write(desired);
+    }
+  };
+}
 function goalJson(value) {
   if (value === null) return null;
   return {
@@ -6743,19 +6763,25 @@ function goalJson(value) {
     ...value.lastCheck === void 0 ? {} : { lastCheck: value.lastCheck }
   };
 }
+var persistGoal = createGoalWriter(
+  async (value) => {
+    if (!UPDATE_GOAL_MUTATION) return;
+    const args = buildEntityMutationArgs(ENTITY_ID_FIELD, ENTITY_ID, {
+      goal: goalJson(value)
+    });
+    await callConvexWithRetry("mutation", UPDATE_GOAL_MUTATION, args);
+  },
+  (resume) => {
+    log("daemon: retrying latest goal after sync failure");
+    setTimeout(resume, 1e4).unref();
+  }
+);
 function setGoal(next) {
   if (goal !== void 0 && sameGoal(goal, next)) return;
   goal = next;
-  const mutation = UPDATE_GOAL_MUTATION;
-  if (!mutation) return;
+  if (!UPDATE_GOAL_MUTATION) return;
   log("daemon: goal " + (next === null ? "cleared" : next.status));
-  const args = buildEntityMutationArgs(ENTITY_ID_FIELD, ENTITY_ID, {
-    goal: goalJson(next)
-  });
-  writeChain = writeChain.then(async () => {
-    await callConvexWithRetry("mutation", mutation, args);
-  }).catch(() => {
-  });
+  persistGoal(next);
 }
 function trackClaudeGoalFrame(message) {
   if (message.type === "system" && message.subtype === "background_tasks_changed" && Array.isArray(message.tasks)) {
