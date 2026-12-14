@@ -15,7 +15,7 @@ import {
 } from "@vvedantb/ui";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
-import { newProjectSubmitBlocker } from "@eva/shared";
+import { newProjectSubmitBlocker, projectEvaPath } from "@eva/shared";
 import type { Id } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { useBaseBranchState } from "@/lib/hooks/useBaseBranchState";
@@ -116,7 +116,7 @@ export function NewProjectModal({
       } else {
         navigate({
           to: toInternalRepoHref(
-            `${basePath}/projects/${projectId}/sandbox/documents`,
+            projectEvaPath(basePath, projectId, "documents"),
           ),
         });
       }

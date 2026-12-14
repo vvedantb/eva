@@ -1,4 +1,5 @@
 import { Activity, type ReactNode } from "react";
+import { projectEvaPath } from "@eva/shared";
 import type { Id } from "@eva/backend";
 import { ProjectOverviewTab } from "@/lib/components/projects/ProjectOverviewTab";
 import type { ProjectView } from "@/lib/components/projects/useProjectTaskTabs";
@@ -13,12 +14,13 @@ interface ProjectDetailMainContentProps {
   chatTabs: ReactNode;
   coordinatorContent: ReactNode;
   basePath: string;
+  onOpenTask: (numId: number) => void;
 }
 
 /**
  * The project body: the coordinator (kept alive while hidden; the header and
  * tab row top its chat column, as on a session page), else the header and
- * tab row over the overview (the Project tab).
+ * tab row over the Details tab.
  */
 export function ProjectDetailMainContent({
   projectId,
@@ -28,13 +30,11 @@ export function ProjectDetailMainContent({
   chatTabs,
   coordinatorContent,
   basePath,
+  onOpenTask,
 }: ProjectDetailMainContentProps) {
   const projectSegment = entityPathSegment(project);
-  const projectHref = projectSegment
-    ? `${basePath}/projects/${projectSegment}`
-    : `${basePath}/projects`;
   const documentsHref = projectSegment
-    ? `${projectHref}/sandbox/documents`
+    ? projectEvaPath(basePath, projectSegment, "documents")
     : undefined;
 
   return (
@@ -54,7 +54,7 @@ export function ProjectDetailMainContent({
             title={project.title}
             description={project.description}
             readOnly={project.archivedAt !== undefined}
-            projectHref={projectHref}
+            onOpenTask={onOpenTask}
             documentsHref={documentsHref}
           />
         </>

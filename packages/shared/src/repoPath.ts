@@ -126,6 +126,26 @@ export function parseEvaTaskLink(
 }
 
 /**
+ * Web path of a project's Eva (coordinator) chat: `<basePath>/projects/<P>/eva`,
+ * and `/eva/<panel>` with a side panel tab open (`review/diffs/unified`, …).
+ * `/projects/<P>` redirects here.
+ */
+export function projectEvaPath(basePath: string, projectNumId: number | string, panel?: string): string {
+  const path = `${basePath}/projects/${projectNumId}/eva`;
+  return panel === undefined ? path : `${path}/${panel}`;
+}
+
+/** `projectEvaPath` for a githubRepos row. */
+export function projectEvaHref(repo: RepoPathFields, projectNumId: number, panel?: string): string {
+  return projectEvaPath(repoBasePath(repo), projectNumId, panel);
+}
+
+/** Web path of a project's Details tab: `<basePath>/projects/<P>/details`. */
+export function projectDetailsPath(basePath: string, projectNumId: number | string): string {
+  return `${basePath}/projects/${projectNumId}/details`;
+}
+
+/**
  * Web path of one project task: the project page with that task's chat tab
  * open and selected (`<basePath>/projects/<project>/<task>`). `panelTab` names
  * a side panel tab other than the task's default one.

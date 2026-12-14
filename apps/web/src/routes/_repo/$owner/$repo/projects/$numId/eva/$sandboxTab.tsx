@@ -30,7 +30,7 @@ function redirectToProjectReview(args: {
 
   if (dest.kind === "summary") {
     throw redirect({
-      to: "/$owner/$repo/projects/$numId/sandbox/review/summary",
+      to: "/$owner/$repo/projects/$numId/eva/review/summary",
       params: {
         owner: args.owner,
         repo: args.repo,
@@ -48,7 +48,7 @@ function redirectToProjectReview(args: {
 
   if (dest.kind === "timeline") {
     throw redirect({
-      to: "/$owner/$repo/projects/$numId/sandbox/review/timeline",
+      to: "/$owner/$repo/projects/$numId/eva/review/timeline",
       params: {
         owner: args.owner,
         repo: args.repo,
@@ -65,7 +65,7 @@ function redirectToProjectReview(args: {
   }
 
   throw redirect({
-    to: "/$owner/$repo/projects/$numId/sandbox/review/diffs/$diffView",
+    to: "/$owner/$repo/projects/$numId/eva/review/diffs/$diffView",
     params: {
       owner: args.owner,
       repo: args.repo,
@@ -83,7 +83,7 @@ function redirectToProjectReview(args: {
 }
 
 export const Route = createFileRoute(
-  "/_repo/$owner/$repo/projects/$numId/sandbox/$sandboxTab",
+  "/_repo/$owner/$repo/projects/$numId/eva/$sandboxTab",
 )({
   beforeLoad: ({ params, search }) => {
     const corrupted = splitCorruptedSandboxTabParam(params.sandboxTab);
@@ -108,7 +108,7 @@ export const Route = createFileRoute(
           ? corrupted.tab
           : PROJECT_DEFAULT_SANDBOX_TAB;
       throw redirect({
-        to: "/$owner/$repo/projects/$numId/sandbox/$sandboxTab",
+        to: "/$owner/$repo/projects/$numId/eva/$sandboxTab",
         params: {
           owner: params.owner,
           repo: params.repo,
@@ -125,7 +125,7 @@ export const Route = createFileRoute(
     }
     if (isLegacyDesktopSandboxTab(params.sandboxTab)) {
       throw redirect({
-        to: "/$owner/$repo/projects/$numId/sandbox/$sandboxTab",
+        to: "/$owner/$repo/projects/$numId/eva/$sandboxTab",
         params: {
           owner: params.owner,
           repo: params.repo,
@@ -149,7 +149,7 @@ export const Route = createFileRoute(
     }
     if (!isProjectSandboxTab(params.sandboxTab)) {
       throw redirect({
-        to: "/$owner/$repo/projects/$numId/sandbox/$sandboxTab",
+        to: "/$owner/$repo/projects/$numId/eva/$sandboxTab",
         params: {
           owner: params.owner,
           repo: params.repo,

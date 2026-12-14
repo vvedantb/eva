@@ -21,8 +21,9 @@ export function isProjectTaskTab(value: string): value is ProjectTaskTab {
 export const MAX_PROJECT_TASK_TABS = 5;
 
 /**
- * The project's task tabs, in order: `?tasks=` plus the selected task (the
- * path, `/projects/P/T`) when it is not in the list.
+ * The project's task tabs, in order: the stored open tabs
+ * (`useProjectOpenTaskTabs`) plus the selected task (the path,
+ * `/projects/P/T`) when it is not in the list.
  * Repeats go; past the limit the oldest tabs close, never the selected one.
  */
 export function projectTaskTabList(
@@ -38,27 +39,6 @@ export function projectTaskTabList(
   const room = MAX_PROJECT_TASK_TABS - (selected === null ? 0 : 1);
   const kept = new Set(others.slice(Math.max(0, others.length - room)));
   return all.filter((numId) => numId === selected || kept.has(numId));
-}
-
-/**
- * The open task tabs as the URL keeps them (`?tasks=`): the selected task
- * leaves the list when it is last, as `projectTaskTabList` adds it back there.
- */
-export function projectTaskTabsInUrl(
-  list: ReadonlyArray<number>,
-  selected: number | null,
-): number[] {
-  return list.at(-1) === selected ? list.slice(0, -1) : [...list];
-}
-
-/** `projectTaskTabsInUrl` as a router search value: `903`, `903,907` or absent. */
-export function projectTaskTabsSearchValue(
-  list: ReadonlyArray<number>,
-  selected: number | null,
-) {
-  const kept = projectTaskTabsInUrl(list, selected);
-  if (kept.length === 0) return undefined;
-  return kept.length === 1 ? kept[0] : kept.join(",");
 }
 
 /**
@@ -88,18 +68,40 @@ export function visibleProjectTaskTabs(
 export const PROJECT_TASK_OPEN_TAB = "task-review" satisfies ProjectTaskTab;
 
 /**
- * The panel tab a task URL names after the task (`/projects/P/T/<tab>`): the
- * project's Tasks list or one of the task's tabs. Undefined for the task's
- * open tab (`PROJECT_TASK_OPEN_TAB`) and every other tab, which the bare task
- * URL shows.
+ * The panel path under `/projects/P/eva/` for a coordinator tab: its own name,
+ * and Review's unified diffs (`review/diffs/unified`).
  */
-export function projectTaskPanelPathTab(
-  tab: string,
-): "tasks" | ProjectTaskTab | undefined {
+export function projectEvaPanel(tab: ProjectSandboxTab): string {
+  return tab === "review" ? "review/diffs/unified" : tab;
+}
+
+const TASK_TAB_PREFIX = "task-";
+
+/**
+ * The path segment a task URL names after the task (`/projects/P/T/<panel>`):
+ * `tasks` (the project's Tasks list) or a task tab without its `task-` prefix
+ * (`preview`, `files`, …). Undefined for the task's open tab
+ * (`PROJECT_TASK_OPEN_TAB`) and every other tab, which the bare task URL shows.
+ */
+export function projectTaskPanelSegment(tab: string): string | undefined {
   if (tab === "tasks") return tab;
   return isProjectTaskTab(tab) && tab !== PROJECT_TASK_OPEN_TAB
-    ? tab
+    ? tab.slice(TASK_TAB_PREFIX.length)
     : undefined;
+}
+
+/**
+ * The panel tab a task URL's segment names (`projectTaskPanelSegment`), or
+ * undefined. An older `task-…` segment reads the same.
+ */
+export function projectTaskPanelFromSegment(
+  segment: string,
+): "tasks" | ProjectTaskTab | undefined {
+  if (segment === "tasks") return segment;
+  const tab = segment.startsWith(TASK_TAB_PREFIX)
+    ? segment
+    : `${TASK_TAB_PREFIX}${segment}`;
+  return isProjectTaskTab(tab) ? tab : undefined;
 }
 
 /**

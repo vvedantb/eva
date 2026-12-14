@@ -2,7 +2,7 @@ import { reopenProject } from "../_projects/completion";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
-import { entityHref } from "@eva/shared";
+import { entityHref, projectEvaHref, projectTaskHref } from "@eva/shared";
 import { taskHref } from "../_agentTasks/taskHref";
 import {
   authMutation,
@@ -257,10 +257,10 @@ export async function ownedSessionHref(
   const project = await db.get(task.projectId);
   const repo = project ? await db.get(project.repoId) : null;
   if (!project || !repo) return null;
-  const projectHref = entityHref("project", repo, project.numId);
+  if (project.numId === undefined) return entityHref("project", repo, undefined);
   return task.numId === undefined
-    ? projectHref
-    : `${projectHref}?tasks=${task.numId}&task=${task.numId}`;
+    ? projectEvaHref(repo, project.numId)
+    : projectTaskHref(repo, project.numId, task.numId);
 }
 
 /**

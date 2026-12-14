@@ -380,14 +380,6 @@ export const subagentParser = parseAsString.withOptions(tabOptions);
 /** The open reply thread in a coordinator chat: its root message id. */
 export const replyThreadParser = parseAsString.withOptions(tabOptions);
 
-/**
- * A project's open task tabs (`?tasks=903,907`), in tab order. The selected
- * one is the path (`/projects/P/T`) and leaves the list when it is last.
- */
-export const projectTaskTabsParser = parseAsArrayOf(parseAsInteger)
-  .withDefault([])
-  .withOptions(tabOptions);
-
 export const branchParser = parseAsString
   .withDefault("main")
   .withOptions(searchOptions);

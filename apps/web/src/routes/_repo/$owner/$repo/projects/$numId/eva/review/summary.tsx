@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute(
-  "/_repo/$owner/$repo/projects/$numId/sandbox/review/prs",
+  "/_repo/$owner/$repo/projects/$numId/eva/review/summary",
 )({
   component: () => null,
 });

@@ -130,15 +130,17 @@ export function entityPath(location: EntityLocation): string | undefined {
 
 /**
  * The Preview tab under that path. A session puts its sandbox tabs directly on
- * the chat route; a quick task and a project nest theirs under `/sandbox`.
+ * the chat route; a quick task nests them under `/sandbox`, a project under
+ * its Eva chat (`/eva`).
  */
 export function entityPreviewPath(
   location: EntityLocation,
 ): string | undefined {
   const base = entityPath(location);
   if (base === undefined) return undefined;
-  return location.kind === "session"
-    ? `${base}/preview`
+  if (location.kind === "session") return `${base}/preview`;
+  return location.kind === "project"
+    ? `${base}/eva/preview`
     : `${base}/sandbox/preview`;
 }
 

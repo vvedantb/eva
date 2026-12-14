@@ -1,6 +1,6 @@
 import { Activity, type ReactNode } from "react";
 import type { Id, SandboxOwner } from "@eva/backend";
-import { sandboxAutoWakeEligible } from "@eva/shared";
+import { projectEvaPath, sandboxAutoWakeEligible } from "@eva/shared";
 import { ProjectSandboxPanel } from "@/lib/components/projects/ProjectSandboxPanel";
 import { ProjectSandboxChatPanel } from "@/lib/components/projects/ProjectSandboxChatPanel";
 import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
@@ -172,7 +172,7 @@ export function ProjectDetailSandboxContent({
           entityLabel="task"
           backTo={
             projectPathSegment
-              ? `${basePath}/projects/${projectPathSegment}/sandbox/tasks`
+              ? projectEvaPath(basePath, projectPathSegment, "tasks")
               : undefined
           }
           backLabel="Back to tasks"

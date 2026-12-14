@@ -5,7 +5,7 @@ import {
 } from "./_generated/server";
 import { v, type Infer } from "convex/values";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
-import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
+import { entityHref, projectEvaPath, projectTaskPath, repoBasePath } from "@eva/shared";
 import { taskHref } from "./_agentTasks/taskHref";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
@@ -102,10 +102,10 @@ export async function createNotification(
       } else if (task?.numId !== undefined) {
         href = await taskHref(ctx.db, repo, task);
       } else if (project?.numId !== undefined) {
-        href = entityHref("project", repo, project.numId);
-        if (params.threadRootId !== undefined) {
-          href = `${href}/sandbox/replies?thread=${params.threadRootId}`;
-        }
+        href =
+          params.threadRootId !== undefined
+            ? `${projectEvaPath(baseHref, project.numId, "replies")}?thread=${params.threadRootId}`
+            : projectEvaPath(baseHref, project.numId);
       } else if (session?.numId !== undefined) {
         href = entityHref("session", repo, session.numId);
       } else {

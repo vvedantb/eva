@@ -19,56 +19,55 @@ import {
   isProjectSandboxTab,
   PROJECT_DEFAULT_SANDBOX_TAB,
   PROJECT_TASK_OPEN_TAB,
-  projectTaskPanelPathTab,
-  projectTaskTabList,
-  projectTaskTabsSearchValue,
+  projectTaskPanelFromSegment,
   type ProjectSandboxTab,
 } from "@/lib/components/projects/projectSandboxTabs";
 import type { ProjectView } from "@/lib/components/projects/useProjectTaskTabs";
 import { ProjectDetailClient } from "../ProjectDetailClient";
 
-const SANDBOX_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/sandbox";
-const SANDBOX_REVIEW_ROUTE_ID =
-  "/_repo/$owner/$repo/projects/$numId/sandbox/review";
-const OVERVIEW_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/overview";
+const EVA_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/eva";
+const EVA_REVIEW_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/eva/review";
+const DETAILS_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/details";
 
-const legacyTaskSearch = z.object({
-  task: z.coerce.number().int().positive(),
+const legacyTabsSearch = z.object({
+  task: z.coerce.number().int().positive().optional(),
   tasks: z.union([z.number(), z.string()]).optional(),
 });
 
 /**
  * Project shell. Owns the whole detail page — header and body — so
- * switching Project/Eva, a coordinator rail tab, or a task tab swaps the
+ * switching Details/Eva, a coordinator rail tab, or a task tab swaps the
  * body only and leaves the header mounted. Every child route renders `null`;
- * they exist for their params and `beforeLoad` redirects. A task tab is
- * `/projects/P/T`; an older `?task=T` link redirects there.
+ * they exist for their params and `beforeLoad` redirects. Eva is
+ * `/projects/P/eva`, a task tab `/projects/P/T`; older `?task=T` and
+ * `?tasks=` links redirect to those paths with no query.
  */
 export const Route = createFileRoute("/_repo/$owner/$repo/projects/$numId")({
   staticData: { title: "Projects" },
-  beforeLoad: ({ params, search }) => {
-    const legacy = legacyTaskSearch.safeParse(search);
+  beforeLoad: ({ params, search, location }) => {
+    const legacy = legacyTabsSearch.safeParse(search);
     if (!legacy.success) return;
     const { task, tasks } = legacy.data;
-    const list = projectTaskTabList(
-      String(tasks ?? "")
-        .split(",")
-        .flatMap((text) => parseRouteNumId(text) ?? []),
-      task,
-    );
+    if (task === undefined && tasks === undefined) return;
+    const rest = { ...search, task: undefined, tasks: undefined };
+    if (task !== undefined) {
+      throw redirect({
+        to: "/$owner/$repo/projects/$numId/$taskNumId",
+        params: {
+          owner: params.owner,
+          repo: params.repo,
+          numId: params.numId,
+          taskNumId: String(task),
+        },
+        search: rest,
+        replace: true,
+      });
+    }
+    const query = new URLSearchParams(location.searchStr);
+    query.delete("tasks");
+    const queryText = query.toString();
     throw redirect({
-      to: "/$owner/$repo/projects/$numId/$taskNumId",
-      params: {
-        owner: params.owner,
-        repo: params.repo,
-        numId: params.numId,
-        taskNumId: String(task),
-      },
-      search: {
-        ...search,
-        task: undefined,
-        tasks: projectTaskTabsSearchValue(list, task),
-      },
+      href: `${location.pathname}${queryText ? `?${queryText}` : ""}`,
       replace: true,
     });
   },
@@ -79,14 +78,14 @@ function ProjectDetailShell() {
   const { numId } = Route.useParams();
   const { basePath, repoId } = useRepo();
   const params = useParams({ strict: false });
-  const isSandboxSurface = useRouterState({
-    select: (s) => s.matches.some((m) => m.routeId === SANDBOX_ROUTE_ID),
+  const isEvaSurface = useRouterState({
+    select: (s) => s.matches.some((m) => m.routeId === EVA_ROUTE_ID),
   });
-  const isSandboxReview = useRouterState({
-    select: (s) => s.matches.some((m) => m.routeId === SANDBOX_REVIEW_ROUTE_ID),
+  const isEvaReview = useRouterState({
+    select: (s) => s.matches.some((m) => m.routeId === EVA_REVIEW_ROUTE_ID),
   });
-  const isOverviewTab = useRouterState({
-    select: (s) => s.matches.some((m) => m.routeId === OVERVIEW_ROUTE_ID),
+  const isDetailsTab = useRouterState({
+    select: (s) => s.matches.some((m) => m.routeId === DETAILS_ROUTE_ID),
   });
 
   const project = useProjectByNumId(numId, repoId);
@@ -98,7 +97,7 @@ function ProjectDetailShell() {
   const taskPanelTabParam =
     typeof params.detailTab === "string" ? params.detailTab : undefined;
 
-  const view: ProjectView = isOverviewTab ? "overview" : "coordinator";
+  const view: ProjectView = isDetailsTab ? "overview" : "coordinator";
   const selectedTaskNumId =
     taskNumId === undefined ? null : parseRouteNumId(taskNumId);
 
@@ -120,10 +119,10 @@ function ProjectDetailShell() {
           selectedTaskNumId={selectedTaskNumId}
           sandboxTab={
             selectedTaskNumId !== null
-              ? (projectTaskPanelPathTab(taskPanelTabParam ?? "") ??
+              ? (projectTaskPanelFromSegment(taskPanelTabParam ?? "") ??
                 PROJECT_TASK_OPEN_TAB)
-              : isSandboxSurface
-                ? sandboxTabFrom(sandboxTabParam, isSandboxReview)
+              : isEvaSurface
+                ? sandboxTabFrom(sandboxTabParam, isEvaReview)
                 : PROJECT_DEFAULT_SANDBOX_TAB
           }
         />

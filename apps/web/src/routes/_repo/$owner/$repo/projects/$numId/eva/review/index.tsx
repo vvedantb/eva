@@ -2,13 +2,13 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { reviewPathFromSearch } from "@/lib/search-params";
 
 export const Route = createFileRoute(
-  "/_repo/$owner/$repo/projects/$numId/sandbox/review/",
+  "/_repo/$owner/$repo/projects/$numId/eva/review/",
 )({
   beforeLoad: ({ params, search }) => {
     const dest = reviewPathFromSearch(search);
     if (dest.kind === "summary") {
       throw redirect({
-        to: "/$owner/$repo/projects/$numId/sandbox/review/summary",
+        to: "/$owner/$repo/projects/$numId/eva/review/summary",
         params: {
           owner: params.owner,
           repo: params.repo,
@@ -24,7 +24,7 @@ export const Route = createFileRoute(
     }
     if (dest.kind === "timeline") {
       throw redirect({
-        to: "/$owner/$repo/projects/$numId/sandbox/review/timeline",
+        to: "/$owner/$repo/projects/$numId/eva/review/timeline",
         params: {
           owner: params.owner,
           repo: params.repo,
@@ -39,7 +39,7 @@ export const Route = createFileRoute(
       });
     }
     throw redirect({
-      to: "/$owner/$repo/projects/$numId/sandbox/review/diffs/$diffView",
+      to: "/$owner/$repo/projects/$numId/eva/review/diffs/$diffView",
       params: {
         owner: params.owner,
         repo: params.repo,
