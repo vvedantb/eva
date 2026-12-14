@@ -928,6 +928,11 @@ function ChatBodyInner({
           showScopeCheck={showScopeCheck}
           isOtherUser={isOtherUser}
           senderFirstName={senderFirstName}
+          sender={
+            isOtherUser
+              ? users?.find((user) => user._id === message.userId)
+              : undefined
+          }
           bubbleChat={bubbleChat}
           isHandoffBoundary={handoffBoundaryIds.has(message._id)}
           turnModel={precedingUser?.model}
