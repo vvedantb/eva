@@ -63,6 +63,7 @@ import {
   isReadOnlySandboxOwner,
   sessionSandboxProfile,
 } from "../_sessions/owner";
+import { isSandboxClosingStatus } from "../_sandbox/closingStatus";
 
 /**
  * Starts the app server in Preview Console (Vercel tmux) so Console can show
@@ -289,8 +290,7 @@ async function sessionStopRequested(
   });
   return (
     !session ||
-    session.status === "stopping" ||
-    session.status === "closed" ||
+    isSandboxClosingStatus(session.status) ||
     isSupersededStart(session.sandboxStartAttempt, startAttempt)
   );
 }
@@ -1081,6 +1081,7 @@ async function prepareSessionSandboxInternal(
     if (!args.hasLinkedRepos) {
       await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
         sessionId: args.sessionId,
+        startAttempt: args.startAttempt,
       });
     }
 
@@ -1267,6 +1268,7 @@ async function prepareSessionSandboxInternal(
       );
       await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
         sessionId: args.sessionId,
+        startAttempt: args.startAttempt,
       });
       await ctx.runMutation(internal.sessions.sandboxStartupWarning, {
         sessionId: args.sessionId,
@@ -1387,11 +1389,7 @@ export const startSessionSandbox = internalAction({
       const sessionBefore = await ctx.runQuery(internal.sessions.getInternal, {
         id: args.sessionId,
       });
-      if (
-        sessionBefore &&
-        (sessionBefore.status === "stopping" ||
-          sessionBefore.status === "closed")
-      ) {
+      if (sessionBefore && isSandboxClosingStatus(sessionBefore.status)) {
         console.log(
           `[sandbox][sessions] startSessionSandbox aborted sessionId=${args.sessionId} status=${sessionBefore.status}`,
         );
@@ -1466,6 +1464,16 @@ export const startSessionSandbox = internalAction({
       const sessionAfter = await ctx.runQuery(internal.sessions.getInternal, {
         id: args.sessionId,
       });
+      const superseded = isSupersededStart(
+        sessionAfter?.sandboxStartAttempt,
+        args.startAttempt,
+      );
+      if (superseded) {
+        console.log(
+          `[sandbox][sessions] startSessionSandbox failure ignored: attempt ${args.startAttempt} superseded by ${sessionAfter?.sandboxStartAttempt} sessionId=${args.sessionId}`,
+        );
+        return null;
+      }
       if (
         sessionAfter &&
         sessionAfter.status === "active" &&
@@ -1483,11 +1491,7 @@ export const startSessionSandbox = internalAction({
         });
         return null;
       }
-      const superseded = isSupersededStart(
-        sessionAfter?.sandboxStartAttempt,
-        args.startAttempt,
-      );
-      if (args.repoId && stopId && !superseded) {
+      if (args.repoId && stopId) {
         try {
           await ctx.runAction(internal.sandbox.stopSandbox, {
             sandboxId: stopId,

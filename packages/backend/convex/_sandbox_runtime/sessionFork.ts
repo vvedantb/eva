@@ -10,6 +10,7 @@ import { getSandboxHandle } from "./helpers";
 import { isSandboxGoneError } from "./sandboxErrors";
 import { errorMessage } from "@vvedantb/server";
 import { sleep } from "../_shared/async";
+import { isSandboxRunningOrStartingStatus } from "../_sandbox/closingStatus";
 
 type ForkSource = FunctionReturnType<typeof internal.sessions.getForkSource>;
 
@@ -65,8 +66,7 @@ export const forkSession = authAction({
     });
     if (!source.sandboxId) throw new ConvexError(NO_SANDBOX);
     if (source.hasOpenTurn) throw new ConvexError(TURN_OPEN);
-    const wasRunning =
-      source.status === "active" || source.status === "starting";
+    const wasRunning = isSandboxRunningOrStartingStatus(source.status);
     if (wasRunning) {
       await ctx.runMutation(internal.sessions.requestStopSandbox, {
         sessionId: args.sessionId,

@@ -385,7 +385,7 @@ async function finalizeExpiredChatTurn<TId extends ChatEntityId, TEntity>(
       entity,
       turn.workflowId,
       alert,
-      { sandboxStopped },
+      sandboxStopped ? { stoppedSandbox: { sandboxId: turn.sandboxId } } : {},
     );
   } else if (entity && turn.placeholderMessageId !== undefined) {
     const message = await ctx.db.get(turn.placeholderMessageId);

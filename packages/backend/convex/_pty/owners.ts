@@ -2,6 +2,7 @@ import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { sandboxOwnerValidator, type SandboxOwner } from "../_sandbox/owner";
+import { isSandboxClosingStatus } from "../_sandbox/closingStatus";
 
 /** A PTY belongs to a session's sandbox. */
 export const ownerArg = sandboxOwnerValidator;
@@ -10,10 +11,6 @@ export interface ResolvedOwner {
   sandboxId: string;
   repoId: Id<"githubRepos">;
   isStoppingOrClosed: boolean;
-}
-
-function isStoppingOrClosed(status: string | undefined): boolean {
-  return status === "stopping" || status === "closed";
 }
 
 export async function resolveOwner(
@@ -28,6 +25,6 @@ export async function resolveOwner(
   return {
     sandboxId: session.sandboxId,
     repoId: session.repoId,
-    isStoppingOrClosed: isStoppingOrClosed(session.status),
+    isStoppingOrClosed: isSandboxClosingStatus(session.status),
   };
 }

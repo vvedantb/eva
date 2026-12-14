@@ -15,12 +15,15 @@ import {
 import type { WorkflowId } from "@convex-dev/workflow";
 import { STALL_ALERT_TEXT } from "./stallRetry";
 import { agentJobOwner, type AgentJobOwner } from "../_agentJobs/owner";
-import { markAllRunningExited } from "../backgroundProcesses";
+import { markSessionSandboxClosed } from "../_sandbox/transitions";
 import {
   loadSessionChat,
   sessionChatStreamingEntityId,
   type SessionChatContext,
 } from "../_sessionChats/helpers";
+
+/** The VM a dead turn ran on, seen stopped by the lease reconcile. */
+export type StoppedSandbox = { sandboxId: string | undefined };
 
 /** A standalone system-alert message surfaced when a stale turn is torn down. */
 export type ChatAlert = { text: string; detail?: string };
@@ -60,7 +63,7 @@ export type ChatSurfaceAdapter<TId extends ChatEntityId, TEntity> = {
   release: (
     ctx: MutationCtx,
     id: TId,
-    opts: { sandboxStopped: boolean },
+    opts: { stoppedSandbox?: StoppedSandbox },
   ) => Promise<void>;
   finalizeOrphanTurn: (ctx: MutationCtx, id: TId) => Promise<void>;
   afterStallFinalize: (
@@ -137,14 +140,13 @@ const sessionChatAdapter: ChatSurfaceAdapter<
       pendingTurn: undefined,
       updatedAt: Date.now(),
     });
-    if (opts.sandboxStopped) {
+    if (opts.stoppedSandbox) {
       const chat = await ctx.db.get(id);
       const session = chat ? await ctx.db.get(chat.sessionId) : null;
-      if (session?.status === "active") {
-        await markAllRunningExited(ctx.db, session._id);
-        await ctx.db.patch(session._id, {
-          status: "closed",
-          updatedAt: Date.now(),
+      if (session) {
+        await markSessionSandboxClosed(ctx, session, {
+          reason: "vm_gone",
+          observedSandboxId: opts.stoppedSandbox.sandboxId,
         });
       }
     }

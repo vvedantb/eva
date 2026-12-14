@@ -145,7 +145,6 @@ export interface SandboxHandle {
     opts?: { resumeAfterStop?: boolean },
   ): Promise<void>;
   stop(): Promise<void>;
-  archive(): Promise<void>;
   extendTimeout(durationMs: number): Promise<void>;
   delete(options?: {
     preserveSnapshotIds?: ReadonlyArray<string>;

@@ -89,6 +89,11 @@ import {
 import { errorMessage } from "@vvedantb/server";
 import { insertTurnFollowUp } from "../_messages/replies";
 import { isStandaloneSession, sessionOwnerTaskId } from "./owner";
+import {
+  canActivateSandbox,
+  discardUntrackedSandbox,
+  isTurnSandboxCurrent,
+} from "../_sandbox/transitions";
 
 export const sessionCompleteEvent = defineEvent({
   name: "sessionComplete",
@@ -180,6 +185,7 @@ export const sessionSandboxStartupWorkflow = workflow.define({
 
     await step.runMutation(internal.sessions.clearSandboxSetupPending, {
       sessionId: args.sessionId,
+      startAttempt: args.startAttempt,
     });
   },
 });
@@ -216,6 +222,10 @@ export const sessionExecuteWorkflow = workflow.define({
       userId: args.userId,
     });
     const sessionId = data.sessionId;
+    const turnObservation = {
+      sandboxId: data.sandboxId,
+      startAttempt: data.sandboxStartAttempt,
+    };
 
     let sandboxId: string | null = null;
     let validatedSandboxId: string | null = null;
@@ -279,11 +289,26 @@ export const sessionExecuteWorkflow = workflow.define({
       );
       sandboxId = prepared.sandboxId;
 
-      await step.runMutation(internal.sessionWorkflow.updateSandboxId, {
-        sessionId,
-        sandboxId,
-        branchName: data.branchName,
-      });
+      const tracked = await step.runMutation(
+        internal.sessionWorkflow.updateSandboxId,
+        {
+          sessionId,
+          sandboxId,
+          branchName: data.branchName,
+          observed: turnObservation,
+        },
+      );
+      if (tracked === false) {
+        await step.runMutation(internal.sessionWorkflow.saveResult, {
+          chatId: args.chatId,
+          turnId: args.turnId,
+          success: false,
+          result: null,
+          error: SANDBOX_CHANGED_ERROR,
+          activityLog: null,
+        });
+        return;
+      }
       if ((data.linkedRepoCount ?? 0) > 0) {
         await prepareLinkedRepoSteps(step, {
           sessionId,
@@ -320,6 +345,8 @@ export const sessionExecuteWorkflow = workflow.define({
     });
     await step.runMutation(internal.sessionWorkflow.clearSessionClosedStatus, {
       sessionId,
+      sandboxId,
+      observed: turnObservation,
     });
 
     if (usesChatDaemon(data.model)) {
@@ -735,6 +762,7 @@ export const getSessionData = internalQuery({
     sessionId: v.id("sessions"),
     sessionPersistenceId: sessionChatPersistenceIdValidator,
     sandboxId: v.optional(v.string()),
+    sandboxStartAttempt: v.optional(v.number()),
     status: sessionStatusValidator,
     repoOwner: v.string(),
     repoName: v.string(),
@@ -786,6 +814,7 @@ export const getSessionData = internalQuery({
       sessionId: session._id,
       sessionPersistenceId: sessionChatPersistenceId(chat),
       sandboxId: session.sandboxId,
+      sandboxStartAttempt: session.sandboxStartAttempt,
       status: session.status,
       repoOwner: repo.owner,
       repoName: repo.name,
@@ -805,28 +834,48 @@ export const getSessionData = internalQuery({
   },
 });
 
-/** Updates the session's sandbox ID and optionally its branch name after sandbox preparation. */
+const SANDBOX_CHANGED_ERROR =
+  "The sandbox changed while this turn was starting. Send the message again.";
+
+const turnSandboxObservationValidator = v.object({
+  sandboxId: v.optional(v.string()),
+  startAttempt: v.optional(v.number()),
+});
+
+/**
+ * Records the VM a turn prepared. False when the session moved on (a newer
+ * Start, a stop, Mark done) since the turn read it: the turn's VM is then
+ * discarded unless the session tracks it, and the turn ends.
+ */
 export const updateSandboxId = internalMutation({
   args: {
     sessionId: v.id("sessions"),
     sandboxId: v.string(),
     branchName: v.optional(v.string()),
+    observed: v.optional(turnSandboxObservationValidator),
   },
-  returns: v.null(),
+  returns: v.boolean(),
   handler: async (ctx, args) => {
-    const updates: {
-      sandboxId: string;
-      branchName?: string;
-      updatedAt: number;
-    } = {
-      sandboxId: args.sandboxId,
-      updatedAt: Date.now(),
-    };
-    if (args.branchName) {
-      updates.branchName = args.branchName;
+    const session = await ctx.db.get(args.sessionId);
+    if (!session) return false;
+    if (!isTurnSandboxCurrent(session, args.sandboxId, args.observed)) {
+      console.log(
+        `[sessionWorkflow] updateSandboxId ignored sessionId=${args.sessionId} sandboxId=${args.sandboxId} tracked=${session.sandboxId ?? "none"} status=${session.status}`,
+      );
+      await discardUntrackedSandbox(ctx, {
+        sandboxId: args.sandboxId,
+        trackedSandboxId: session.sandboxId,
+        repoId: session.repoId,
+        isNew: args.sandboxId !== args.observed?.sandboxId,
+      });
+      return false;
     }
-    await ctx.db.patch(args.sessionId, updates);
-    return null;
+    await ctx.db.patch(args.sessionId, {
+      sandboxId: args.sandboxId,
+      ...(args.branchName ? { branchName: args.branchName } : {}),
+      updatedAt: Date.now(),
+    });
+    return true;
   },
 });
 
@@ -847,7 +896,9 @@ export const updateSandboxId = internalMutation({
  *
  * Only "closed" is cleared, never "stopping": a stop that is genuinely in
  * flight must win over a turn that raced it, and the stop path flips the status
- * itself when it settles.
+ * itself when it settles. And only for the VM the session still tracks, with
+ * no newer Start and no Mark done since the turn read it
+ * (`isTurnSandboxCurrent`).
  *
  * This does not weaken the `prewarmNeverResurrects` contract. It runs only
  * after the workflow validated the VM as running, and the page-open guard in
@@ -855,11 +906,25 @@ export const updateSandboxId = internalMutation({
  * cannot wake its sandbox.
  */
 export const clearSessionClosedStatus = internalMutation({
-  args: { sessionId: v.id("sessions") },
+  args: {
+    sessionId: v.id("sessions"),
+    sandboxId: v.optional(v.string()),
+    observed: v.optional(turnSandboxObservationValidator),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const session = await ctx.db.get(args.sessionId);
-    if (!session || session.status !== "closed") return null;
+    if (!session || !canActivateSandbox(session.status, "turn_validated")) {
+      return null;
+    }
+    const turnSandboxId = args.sandboxId ?? session.sandboxId;
+    if (
+      turnSandboxId === undefined ||
+      session.sandboxId !== turnSandboxId ||
+      !isTurnSandboxCurrent(session, turnSandboxId, args.observed)
+    ) {
+      return null;
+    }
     await ctx.db.patch(args.sessionId, {
       status: "active",
       sandboxError: undefined,
@@ -1012,14 +1077,12 @@ export const claimPendingTurn = authMutation({
       attachmentUrls: [],
       stopTaskToolUseIds: [],
       cancelRequested: false,
-      usageRefreshRequested: false,
     } satisfies {
       prompt: null;
       turnLifecycle: "legacy";
       attachmentUrls: string[];
       stopTaskToolUseIds: string[];
       cancelRequested: boolean;
-      usageRefreshRequested: boolean;
     };
     const chatId = await resolveDaemonChatId(ctx.db, args);
     if (chatId === null) return emptyClaim;
@@ -1029,8 +1092,6 @@ export const claimPendingTurn = authMutation({
       if (!(await hasRepoAccess(ctx.db, chat.repoId, ctx.userId)))
         throw new Error("Not authorized");
     }
-
-    const usageRefreshRequested = chat.usageRefreshRequestedAt !== undefined;
 
     const stopTaskToolUseIds = chat.pendingTaskStops ?? [];
     if (stopTaskToolUseIds.length > 0) {
@@ -1048,7 +1109,6 @@ export const claimPendingTurn = authMutation({
       ...emptyClaim,
       stopTaskToolUseIds,
       cancelRequested,
-      usageRefreshRequested,
       steers,
     };
 
@@ -1104,7 +1164,6 @@ export const claimPendingTurn = authMutation({
       attachmentUrls,
       stopTaskToolUseIds,
       cancelRequested,
-      usageRefreshRequested,
       steers,
       interactionMode: "default" as const,
     };

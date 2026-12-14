@@ -4,7 +4,6 @@ export {
   killSandboxProcess,
   stopSandbox,
   deleteSandbox,
-  archiveSandbox,
   verifySandboxLiveness,
   captureStalledTurnDiagnostics,
 } from "./_sandbox_runtime/lifecycle";

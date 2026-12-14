@@ -28,16 +28,6 @@ export function readCancelRequested(result: JsonValue): boolean {
   return payload.cancelRequested === true;
 }
 
-/**
- * Reads the plan-usage refresh flag. Level-triggered until the refresh
- * action clears it. Missing (old servers) is `false`.
- */
-export function readUsageRefreshRequested(result: JsonValue): boolean {
-  const payload = unwrapConvexMutationPayload(result);
-  if (!payload) return false;
-  return payload.usageRefreshRequested === true;
-}
-
 /** Reads the durable turn lease identity returned by claimPendingTurn. */
 export function readTurnLeaseIdentity(
   result: JsonValue,

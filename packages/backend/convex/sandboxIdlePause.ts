@@ -44,6 +44,7 @@ import {
   sandboxActivitySourceValidator,
   sandboxIdlePauseModeValidator,
 } from "./_validators/tableFields";
+import { isSandboxRunningOrStartingStatus } from "./_sandbox/closingStatus";
 
 const MAX_PAUSES_PER_RUN = 25;
 
@@ -417,8 +418,7 @@ async function resolveSandboxOwnerState(
     const candidate = await inspectSession(ctx, session._id);
     if (!candidate) continue;
     if (
-      candidate.status === "active" ||
-      candidate.status === "starting" ||
+      isSandboxRunningOrStartingStatus(candidate.status) ||
       candidate.busy ||
       candidate.present
     ) {

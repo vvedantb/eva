@@ -389,7 +389,7 @@ describe("a stale session chat turn torn down by the backstop", () => {
         context,
         "chat-workflow",
         { text: alertText },
-        { sandboxStopped: true },
+        { stoppedSandbox: { sandboxId: undefined } },
       );
     });
   }

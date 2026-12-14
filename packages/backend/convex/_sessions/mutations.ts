@@ -376,16 +376,11 @@ export const markDone = authMutation({
       return null;
     }
     assertStandaloneSession(session, "be marked done on its own");
-    if (session.sandboxId) await requestSessionSandboxStop(ctx, session._id);
+    if (session.status !== "closed") {
+      await requestSessionSandboxStop(ctx, session._id);
+    }
     const fresh = await ctx.db.get(session._id);
     if (!fresh) return null;
-    if (fresh.sandboxId) {
-      await ctx.scheduler.runAfter(0, internal.sandbox.archiveSandbox, {
-        sandboxId: fresh.sandboxId,
-        repoId: fresh.repoId,
-      });
-    }
-    await ctx.db.patch(fresh._id, { status: "closed" });
     await archiveSession(ctx, fresh);
     return null;
   },

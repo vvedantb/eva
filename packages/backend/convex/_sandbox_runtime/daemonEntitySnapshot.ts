@@ -7,6 +7,8 @@ import {
 import { pendingTurnValidator } from "../_validators/tableFields";
 import { DAEMON_CLAIM_PAUSE_MS } from "../_chat/daemonClaimPause";
 import { openTurnWorkflowId } from "../_chat/turnProjection";
+import { isSandboxClosingStatus } from "../_sandbox/closingStatus";
+import { markSessionSandboxClosed } from "../_sandbox/transitions";
 
 const emptyDaemonEntitySnapshot = {
   pendingTurn: undefined,
@@ -143,18 +145,16 @@ export const isEntitySandboxStopRequested = internalQuery({
   },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    const isStopped = (status: string | undefined) =>
-      status === "stopping" || status === "closed";
     if (args.entityTable === "sessionChats") {
       const chatId = ctx.db.normalizeId("sessionChats", args.entityId);
       const chat = chatId ? await ctx.db.get(chatId) : null;
       if (!chat) return true;
       const session = await ctx.db.get(chat.sessionId);
-      return !session || isStopped(session.status);
+      return !session || isSandboxClosingStatus(session.status);
     }
     const id = ctx.db.normalizeId("sessions", args.entityId);
     const doc = id ? await ctx.db.get(id) : null;
-    return !doc || isStopped(doc.status);
+    return !doc || isSandboxClosingStatus(doc.status);
   },
 });
 
@@ -227,11 +227,11 @@ export const reconcileStoppedSandboxStatus = internalMutation({
     if (!id) return null;
     const doc = await ctx.db.get(id);
     if (!doc) return null;
-    if (doc.sandboxId !== args.sandboxId) {
-      return null;
-    }
-    if (doc.status !== "active") return null;
-    await ctx.db.patch(id, { status: "closed", updatedAt: Date.now() });
+    const closed = await markSessionSandboxClosed(ctx, doc, {
+      reason: "vm_gone",
+      observedSandboxId: args.sandboxId,
+    });
+    if (!closed) return null;
     console.log(
       `[sandbox] reconcileStoppedSandboxStatus: sessions ${id} active → closed (sandbox ${args.sandboxId} not running)`,
     );

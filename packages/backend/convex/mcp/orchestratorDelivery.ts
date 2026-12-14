@@ -3,6 +3,7 @@ import {
   type AIModel,
   type ChatEntityKind,
 } from "../validators";
+import { isSandboxTransitioningStatus } from "../_sandbox/closingStatus";
 
 /**
  * The model an MCP send runs on. The stored model is the fallback when the
@@ -31,7 +32,7 @@ export function decideSandboxStartPlan(
   status: string | undefined,
 ): SandboxStartPlan {
   if (status === "active") return "run";
-  if (status === "starting" || status === "stopping") return "wait";
+  if (isSandboxTransitioningStatus(status)) return "wait";
   return "start";
 }
 

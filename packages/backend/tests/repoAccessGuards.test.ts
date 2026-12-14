@@ -56,7 +56,6 @@ async function fixture() {
       userId: ownerUserId,
       title: "Fix the login bug",
       status: "active",
-      ptySessionId: "pty_owner",
     });
     const taskId = await ctx.db.insert("agentTasks", {
       title: "Owner task",
