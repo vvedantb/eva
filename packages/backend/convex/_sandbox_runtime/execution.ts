@@ -31,7 +31,6 @@ import {
   sessionClaudeUuid,
   restartUnresponsiveSandbox,
 } from "./helpers";
-import { restoreRuntimeCredentials } from "./git";
 import { writeSandboxFile } from "./sandboxFiles";
 import { computeStartupFingerprint } from "../_evaConfig/config";
 import {
@@ -108,6 +107,7 @@ import {
   writeBranchPublishPolicy,
   EPHEMERAL_LIFECYCLE,
   SESSION_LIFECYCLE,
+  restoreRuntimeCredentials,
 } from "./git";
 import { deleteSandboxAndCredentials } from "./gitCredentials";
 import {

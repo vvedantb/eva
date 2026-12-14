@@ -12,7 +12,6 @@ import {
   resolvePublicConvexCloudUrl,
   resolvePublicConvexSiteUrl,
 } from "../_env/publicConvexUrls";
-import { RUNTIME_DIR } from "../_sandbox/vercelEnvFile";
 import { prepareRuntimeDirectory } from "./gitCredentials";
 import { writeSandboxFile } from "./sandboxFiles";
 import { streamingHeartbeatHmacMessage } from "./callbackAuth";
@@ -24,6 +23,7 @@ import {
   CLAUDE_CLI_INSTALL_DIR,
   CODEX_CLI_INSTALL_DIR,
   EVA_ENV_SOURCE_CMD,
+  RUNTIME_DIR,
 } from "../_sandbox/vercelEnvFile";
 import { CALLBACK_SCRIPT } from "./callbackScript";
 import { CALLBACK_SCRIPT_FINGERPRINT } from "./callbackScriptFingerprint";

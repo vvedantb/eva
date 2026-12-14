@@ -408,7 +408,6 @@ export async function restoreRuntimeCredentials(
   await ensureGitCredentialHelper(ctx, sandbox, repo.installationId, repo);
 }
 
-/** Creates a new sandbox with GitHub auth and git configuration. */
 async function createSandbox(
   client: SandboxClient,
   gitAccess: SandboxGitAccess,
