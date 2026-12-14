@@ -657,7 +657,7 @@ function AssistantTurnContent({
   const content = (
     <MessageContent
       className={
-        bubble === "ave"
+        bubble
           ? "rounded-surface bg-surface-secondary py-2 group-[.is-assistant]:px-3"
           : "px-1 py-2"
       }
@@ -725,10 +725,7 @@ function AssistantTurnContent({
         <EvaSenderRow />
       ) : null}
       <div
-        className={cn(
-          "min-w-0",
-          bubble === "ave" ? "w-fit max-w-full" : "max-w-full",
-        )}
+        className={cn("min-w-0 w-fit max-w-full", bubble === "coordinator" && "mt-1")}
       >
         {content}
       </div>
