@@ -377,7 +377,10 @@ export async function installRuntimeEnv(
   env: Record<string, string>,
 ) {
   await prepareRuntimeDirectory(sandbox);
-  await writeSandboxFile(sandbox, RUNTIME_ENV, renderEvaEnvFile(env));
+  const shellEnv = { ...env };
+  delete shellEnv.CODEX_AUTH_JSON;
+  delete shellEnv.CODEX_AUTH_JSON_BASE64;
+  await writeSandboxFile(sandbox, RUNTIME_ENV, renderEvaEnvFile(shellEnv));
   await writeSandboxFile(
     sandbox,
     EVA_ENV_FILE,

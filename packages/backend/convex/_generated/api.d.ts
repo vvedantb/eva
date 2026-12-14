@@ -482,6 +482,7 @@ import type * as emojiSuggestions from "../emojiSuggestions.js";
 import type * as encryption from "../encryption.js";
 import type * as envVarRequests from "../envVarRequests.js";
 import type * as envVarRequestsActions from "../envVarRequestsActions.js";
+import type * as codexCredentials from "../codexCredentials.js";
 import type * as envVarResolver from "../envVarResolver.js";
 import type * as evaluationReports from "../evaluationReports.js";
 import type * as evaluationWorkflow from "../evaluationWorkflow.js";
@@ -1113,6 +1114,7 @@ declare const fullApi: ApiFromModules<{
   encryption: typeof encryption;
   envVarRequests: typeof envVarRequests;
   envVarRequestsActions: typeof envVarRequestsActions;
+  codexCredentials: typeof codexCredentials;
   envVarResolver: typeof envVarResolver;
   evaluationReports: typeof evaluationReports;
   evaluationWorkflow: typeof evaluationWorkflow;

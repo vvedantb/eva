@@ -1,4 +1,5 @@
 "use node";
+import { codexLaunchEnv } from "../_envVars/codexRefresh";
 import { randomToken, sha256Hex } from "@vvedantb/server";
 import { createHash } from "crypto";
 import { redactSecrets } from "@eva/shared/redactSecrets";
@@ -675,6 +676,14 @@ export async function signAndLaunchScript(
   }
 
   const provider = getAIModelProvider(normalizeAIModel(opts.model));
+  if (provider === "codex") {
+    const auth = await codexLaunchEnv(ctx, {
+      repoId,
+      ownerUserId: credentialOwnerUserId,
+      accountId: opts.providerAccountId,
+    });
+    extraEnvVars = { ...extraEnvVars, ...auth };
+  }
   let harnessCatalogToken: string | undefined;
   if (provider === "claude") {
     harnessCatalogToken = randomToken(32, "hex");

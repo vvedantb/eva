@@ -51,6 +51,7 @@ import {
 import { uploadCallbackScriptBundle } from "./launch";
 import { materializeAttachmentsToSandbox } from "./attachments";
 import { buildAttachmentPromptNote } from "@eva/shared/attachmentLabels";
+import { codexLaunchEnv } from "../_envVars/codexRefresh";
 import { resolveProviderAccountCredentialRevision } from "../envVarResolver";
 import {
   buildConvexBackgroundScriptBody,
@@ -1337,7 +1338,7 @@ function buildDaemonOptsSig(
   normalizedModel: string,
   allowedTools: string | undefined,
   providerAccountId: string | undefined,
-  providerAccountCredentialRevision: number | undefined,
+  providerAccountCredentialRevision: number | string | undefined,
   streamingEntityId: string,
   traits: TraitEnvInput,
   systemPrompt: string | undefined,
@@ -1445,6 +1446,13 @@ async function runPrewarmEntityDaemon(
       return { prewarmed: false };
     }
     const systemPrompt = chatSystemPrompt(normalizedModel);
+    const codexEnv = getAIModelProvider(normalizedModel) === "codex"
+      ? await codexLaunchEnv(ctx, {
+          repoId: args.repoId,
+          ownerUserId: args.credentialOwnerUserId ?? args.userId,
+          accountId: args.providerAccountId,
+        })
+      : undefined;
     const providerAccountCredentialRevision = args.providerAccountId
       ? await resolveProviderAccountCredentialRevision(
           ctx,
@@ -1457,7 +1465,9 @@ async function runPrewarmEntityDaemon(
       normalizedModel,
       args.allowedTools,
       args.providerAccountId,
-      providerAccountCredentialRevision,
+      codexEnv
+        ? createHash("sha256").update(codexEnv.CODEX_AUTH_JSON ?? "").digest("hex")
+        : providerAccountCredentialRevision,
       streamingEntityId,
       {
         reasoningLevel: args.reasoningLevel,
