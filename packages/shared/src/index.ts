@@ -166,6 +166,7 @@ export {
   isOtherUserChatMessage,
   isQuietReply,
   isSystemSentMessage,
+  hasMultiplePeople,
   otherUserIdsInChat,
   PROJECT_UPDATE_LABEL,
   systemMessageLabel,

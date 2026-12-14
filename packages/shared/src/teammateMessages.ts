@@ -162,6 +162,24 @@ export function isOtherUserChatMessage(
   );
 }
 
+/** Whether more than one person (a human sender) has posted. Eva, Ave, tasks and system lines do not count. */
+export function hasMultiplePeople(
+  messages: ReadonlyArray<ChatUserAttribution>,
+): boolean {
+  const people = new Set<string>();
+  for (const message of messages) {
+    if (
+      message.role === "user" &&
+      !message.isSystemAlert &&
+      !isSystemSentMessage(message) &&
+      message.userId !== undefined
+    ) {
+      people.add(message.userId);
+    }
+  }
+  return people.size > 1;
+}
+
 /** Sorted unique teammate ids that need a name lookup. Empty → skip the query. */
 export function otherUserIdsInChat<TUserId extends string>(
   messages: ReadonlyArray<ChatUserAttribution<TUserId>>,
