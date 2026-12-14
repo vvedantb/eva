@@ -58,10 +58,11 @@ export interface BgRequestMap {
     payload: { pageUrl: string; pins: Record<string, StoredPin> };
     response: BgResult<DoneOk>;
   };
-  CREATE_ANNOTATION_TASK: {
+  SAVE_ANNOTATION_TASK: {
     payload: {
       pageUrl: string;
       title: string;
+      target: { kind: "create" } | { kind: "update"; taskId: string };
       pinId: string;
       elementContext?: ExtractedContext;
     };
@@ -69,7 +70,7 @@ export interface BgRequestMap {
       pinId: string;
       taskId: string;
       userId?: string;
-      creatorInitials: string;
+      creatorInitials?: string;
     }>;
   };
   RUN_ANNOTATION_TASK: {
@@ -134,7 +135,7 @@ export const BG_REQUEST_TYPES: ReadonlySet<string> = new Set<BgRequestType>([
   "GET_TOOLBAR_VISIBILITY",
   "LOAD_ANNOTATIONS",
   "SAVE_ANNOTATIONS",
-  "CREATE_ANNOTATION_TASK",
+  "SAVE_ANNOTATION_TASK",
   "RUN_ANNOTATION_TASK",
   "RUN_ALL_ANNOTATIONS",
   "LIST_PROJECTS",

@@ -60,24 +60,34 @@ export function saveAnnotations(
   });
 }
 
-export function createAnnotationTask(
-  payload: BgRequestMap["CREATE_ANNOTATION_TASK"]["payload"],
-): Promise<BgRequestMap["CREATE_ANNOTATION_TASK"]["response"]> {
+export function saveAnnotationTask(
+  payload: BgRequestMap["SAVE_ANNOTATION_TASK"]["payload"],
+): Promise<BgRequestMap["SAVE_ANNOTATION_TASK"]["response"]> {
   return withAuth(async (client) => {
-    const repoId = await resolveRepoForUrl(client, payload.pageUrl);
     const description = buildContextDescription(
       payload.title,
       payload.pageUrl,
       payload.elementContext,
     );
-    const [taskId, meUserId, creatorInitials] = await Promise.all([
-      client.mutation(api.agentTasks.createQuickTask, {
-        repoId,
+    if (payload.target.kind === "update") {
+      const { taskId } = payload.target;
+      if (!isTaskId(taskId)) throw new Error("Invalid task id");
+      await client.mutation(api.agentTasks.update, {
+        id: taskId,
+        title: payload.title,
         description,
-      }),
+      });
+      return { pinId: payload.pinId, taskId };
+    }
+    const [repoId, meUserId, creatorInitials] = await Promise.all([
+      resolveRepoForUrl(client, payload.pageUrl),
       client.query(api.auth.me, {}),
       getCreatorInitials(),
     ]);
+    const taskId = await client.mutation(api.agentTasks.createQuickTask, {
+      repoId,
+      description,
+    });
     return {
       pinId: payload.pinId,
       taskId: String(taskId),

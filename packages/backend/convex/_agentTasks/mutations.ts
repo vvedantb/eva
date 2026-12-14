@@ -71,7 +71,11 @@ import {
 import { closeTaskReports } from "../_projects/reports";
 import { handTasksToCoordinator } from "../_projects/scheduler";
 import { initialTitle, scheduleGeneratedTitle } from "../_shared/ownerTitle";
-import { startTaskExecution } from "./execution";
+import {
+  scheduleTaskExecution,
+  startTaskExecution,
+  taskSubmission,
+} from "./execution";
 
 const STATUS_CHANGE_NOTIFY: ReadonlySet<string> = new Set([
   "code_review",
@@ -494,14 +498,18 @@ export const createQuickTask = authMutation({
     ...newTaskFields,
     description: v.string(),
     run: v.optional(v.boolean()),
+    scheduledAt: v.optional(v.number()),
   },
   returns: v.id("agentTasks"),
   handler: async (ctx, args) => {
-    const { run, ...fields } = args;
+    const { run, scheduledAt, ...fields } = args;
+    const submission = taskSubmission(run, scheduledAt);
     const taskId = await createTodoTask(ctx, fields, {
-      start: run === true,
+      start: submission.kind === "run",
     });
-    if (run && args.projectId === undefined) {
+    if (submission.kind === "schedule") {
+      await scheduleTaskExecution(ctx, taskId, submission.at);
+    } else if (submission.kind === "run" && args.projectId === undefined) {
       await startTaskExecution(ctx, taskId);
     }
     return taskId;
