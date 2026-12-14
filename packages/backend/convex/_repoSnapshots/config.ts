@@ -10,6 +10,15 @@ import { safeDeleteCron, safeReplaceCron } from "../cronManager";
 import { computeSeedFingerprint } from "../_evaConfig/config";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { findSiblingsOf } from "../_githubRepos/helpers";
+import { buildAcceptsWrites } from "./buildState";
+
+/** No build id (an older workflow) writes as before. */
+async function buildStillRunning(
+  db: GenericDatabaseReader<DataModel>,
+  buildId: Id<"snapshotBuilds"> | undefined,
+): Promise<boolean> {
+  return buildId === undefined || buildAcceptsWrites(await db.get(buildId));
+}
 
 function resolveCronspec(schedule: string): string | null {
   if (schedule === "manual") return null;
@@ -189,17 +198,20 @@ export const getCurrentSeedFingerprint = internalQuery({
  * Sets (or clears) an app repo's seeded snapshot name and its seed fingerprint.
  * The build passes the fingerprint it read at seed launch, so a `.eva/` push
  * that lands mid-build cannot stamp the old snapshot with the new inputs.
+ * With `buildId`, returns false and writes nothing once that build has ended.
  */
 export const setSeededSnapshotName = internalMutation({
   args: {
     repoId: v.id("githubRepos"),
     seededSnapshotName: v.union(v.string(), v.null()),
     seededFingerprint: v.optional(v.string()),
+    buildId: v.optional(v.id("snapshotBuilds")),
   },
-  returns: v.null(),
+  returns: v.boolean(),
   handler: async (ctx, args) => {
+    if (!(await buildStillRunning(ctx.db, args.buildId))) return false;
     const repo = await ctx.db.get(args.repoId);
-    if (!repo) return null;
+    if (!repo) return false;
     await ctx.db.patch(args.repoId, {
       seededSnapshotName: args.seededSnapshotName ?? undefined,
       seededFingerprint:
@@ -208,7 +220,7 @@ export const setSeededSnapshotName = internalMutation({
           : (args.seededFingerprint ??
             (await currentSeedFingerprint(ctx.db, repo))),
     });
-    return null;
+    return true;
   },
 });
 
@@ -266,19 +278,25 @@ export const listAllProtectedSnapshotIds = internalQuery({
   },
 });
 
-/** Stores the Vercel base Image snapshot id (`snap_*`) after a successful capture. */
+/**
+ * Stores the Vercel base Image snapshot id (`snap_*`) after a successful
+ * capture. With `buildId`, returns false and writes nothing once that build
+ * has ended.
+ */
 export const setBaseSnapshotId = internalMutation({
   args: {
     repoSnapshotId: v.id("repoSnapshots"),
     baseSnapshotId: v.string(),
+    buildId: v.optional(v.id("snapshotBuilds")),
   },
-  returns: v.null(),
+  returns: v.boolean(),
   handler: async (ctx, args) => {
+    if (!(await buildStillRunning(ctx.db, args.buildId))) return false;
     await ctx.db.patch(args.repoSnapshotId, {
       baseSnapshotId: args.baseSnapshotId,
       updatedAt: Date.now(),
     });
-    return null;
+    return true;
   },
 });
 

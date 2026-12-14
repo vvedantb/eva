@@ -26,6 +26,12 @@ import {
   waitsForReply,
   type RoutableNotification,
 } from "@eva/shared/notificationRouting";
+import {
+  PENDING_EMAIL_PATCH,
+  claimEmailPatch,
+  emailDelivery,
+  markEmailedPatch,
+} from "./_notifications/emailClaim";
 
 const DIGEST_NOTIFICATION_LIMIT = 50;
 
@@ -221,7 +227,7 @@ export async function remindNotification(
   await ctx.db.patch(notification._id, {
     read: false,
     remindedAt: now,
-    emailedAt: undefined,
+    ...PENDING_EMAIL_PATCH,
   });
   const routable: RoutableNotification = {
     type: notification.type,
@@ -481,6 +487,7 @@ export const getDigestRecipients = internalQuery({
         .query("users")
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
+    const now = Date.now();
     const recipients = [];
     for (const user of users) {
       if (!user.email) continue;
@@ -497,7 +504,7 @@ export const getDigestRecipients = internalQuery({
         .filter(
           (n) =>
             n.createdAt >= args.since &&
-            n.emailedAt === undefined &&
+            emailDelivery(n, now) === "pending" &&
             notificationEmailFor(n, email) !== "none",
         )
         .slice(0, DIGEST_NOTIFICATION_LIMIT);
@@ -559,9 +566,10 @@ export const getUnreadEmailableForUser = internalQuery({
       )
       .order("desc")
       .take(DIGEST_SCAN_LIMIT);
+    const now = Date.now();
     const relevant = unread.filter(
       (n) =>
-        n.emailedAt === undefined &&
+        emailDelivery(n, now) === "pending" &&
         notificationEmailFor(n, email) === "instant",
     );
     if (relevant.length === 0) return null;
@@ -582,14 +590,37 @@ export const getUnreadEmailableForUser = internalQuery({
   },
 });
 
-/** Stamps emailedAt on the given notifications so they are not emailed again. */
+/**
+ * Claims the still-pending rows among `notificationIds` for one sender and
+ * returns them. A sender emails only what it claimed, so two senders racing
+ * over the same rows (instant sends of one burst, or the digest) email once.
+ */
+export const claimForEmail = internalMutation({
+  args: { notificationIds: v.array(v.id("notifications")), token: v.string() },
+  returns: v.array(v.id("notifications")),
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const claimed: Array<Id<"notifications">> = [];
+    for (const id of args.notificationIds) {
+      const n = await ctx.db.get(id);
+      if (!n || emailDelivery(n, now) !== "pending") continue;
+      await ctx.db.patch(id, claimEmailPatch(args.token, now));
+      claimed.push(id);
+    }
+    return claimed;
+  },
+});
+
+/** Marks the rows this sender claimed as emailed, so nothing emails them again. */
 export const markEmailed = internalMutation({
-  args: { notificationIds: v.array(v.id("notifications")) },
+  args: { notificationIds: v.array(v.id("notifications")), token: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
     const now = Date.now();
     for (const id of args.notificationIds) {
-      await ctx.db.patch(id, { emailedAt: now });
+      const n = await ctx.db.get(id);
+      const patch = n && markEmailedPatch(n, args.token, now);
+      if (patch) await ctx.db.patch(id, patch);
     }
     return null;
   },
