@@ -18,6 +18,7 @@ import {
   AccordionItem,
   AccordionTrigger,
   AccordionContent,
+  CenteredSpinner,
   ListEnter,
   useFirstPaintGate,
 } from "@vvedantb/ui";
@@ -148,8 +149,11 @@ export function ProjectTaskListPanel({
     failedTaskIds,
     archivedTasks,
   );
+  const projectPullRequests = useQuery(api.pullRequests.listForProject, {
+    projectId,
+  });
   const pullRequests = projectPullRequestsNewestFirst(
-    useQuery(api.pullRequests.listForProject, { projectId }) ?? [],
+    projectPullRequests ?? [],
   );
 
   const groups = [
@@ -175,6 +179,13 @@ export function ProjectTaskListPanel({
     );
   };
 
+  if (
+    repos === undefined ||
+    projectPullRequests === undefined ||
+    notesByTask === undefined
+  ) {
+    return <CenteredSpinner label="Loading tasks" />;
+  }
   if (sections.length === 0) {
     return <p className="px-5 py-2 text-sm text-muted-foreground">No tasks</p>;
   }

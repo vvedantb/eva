@@ -1,5 +1,6 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Id } from "@eva/backend";
+import { CenteredSpinner } from "@vvedantb/ui";
 import { projectStatusCountsLine } from "@eva/shared/projectView";
 import { ProjectProgressBar } from "./ProjectProgressBar";
 import { ProjectTaskListPanel } from "./ProjectTaskListPanel";
@@ -56,16 +57,20 @@ export function ProjectTasksPanel({
         ) : null}
       </div>
       <div className="min-h-0 flex-1">
-        <ProjectTaskListPanel
-          projectId={projectId}
-          tasks={tasks ?? []}
-          archivedTasks={archivedTasks ?? []}
-          readOnly={isArchived}
-          failedTaskIds={failedTaskIds}
-          onSelectTask={openTask}
-          openTaskIds={openTaskIds}
-          homeRepoId={repoId}
-        />
+        {tasks === undefined || archivedTasks === undefined ? (
+          <CenteredSpinner label="Loading tasks" />
+        ) : (
+          <ProjectTaskListPanel
+            projectId={projectId}
+            tasks={tasks}
+            archivedTasks={archivedTasks}
+            readOnly={isArchived}
+            failedTaskIds={failedTaskIds}
+            onSelectTask={openTask}
+            openTaskIds={openTaskIds}
+            homeRepoId={repoId}
+          />
+        )}
       </div>
     </div>
   );

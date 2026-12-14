@@ -60,6 +60,7 @@ export function useSessionChatBinding({
     },
     intendedBranch: session.branchName,
     model,
+    modelPending: chatModel.isLoading,
     setModel: chatModel.setModel,
     modelOptions,
     displayTraits: resolveTraitsForDisplay(model, traits),

@@ -54,6 +54,7 @@ import {
 } from "@tabler/icons-react";
 import { copyMessageLink } from "@/lib/components/chat/messageLink";
 import { UserMessageAvatar } from "@/lib/components/UserMessageAvatar";
+import type { UserInitialsFields } from "@eva/shared";
 import type {
   BubbleChat,
   ChatBodyMessage,
@@ -125,6 +126,7 @@ interface ChatMessageProps {
   showScopeCheck?: boolean;
   isOtherUser?: boolean;
   senderFirstName?: string;
+  sender?: UserInitialsFields;
   bubbleChat?: BubbleChat;
   joinsNext?: boolean;
   showEvaSender?: boolean;
@@ -167,6 +169,7 @@ export function ChatMessage({
   showScopeCheck = false,
   isOtherUser = false,
   senderFirstName,
+  sender,
   bubbleChat,
   joinsNext = false,
   showEvaSender = false,
@@ -294,6 +297,7 @@ export function ChatMessage({
                   repo={repo}
                   isOtherUser={isOtherUser}
                   senderFirstName={senderFirstName}
+                  sender={sender}
                   joinsNext={joinsNext}
                   isHandoffBoundary={isHandoffBoundary}
                   belowContent={belowContent}
@@ -420,6 +424,7 @@ function UserTurn({
   repo,
   isOtherUser,
   senderFirstName,
+  sender,
   joinsNext,
   isHandoffBoundary,
   belowContent,
@@ -431,6 +436,7 @@ function UserTurn({
   repo?: ChatRepo;
   isOtherUser: boolean;
   senderFirstName?: string;
+  sender?: UserInitialsFields;
   isHandoffBoundary: boolean;
   belowContent?: ReactNode;
   artifacts?: ReactNode;
@@ -458,6 +464,7 @@ function UserTurn({
         message={message}
         repo={repo}
         isOtherUser={isOtherUser}
+        sender={sender}
         joinsNext={joinsNext}
         bubble={bubble}
       />
@@ -481,12 +488,14 @@ function UserTurnBubble({
   message,
   repo,
   isOtherUser,
+  sender,
   joinsNext,
   bubble,
 }: {
   message: ChatBodyMessage;
   repo?: ChatRepo;
   isOtherUser: boolean;
+  sender?: UserInitialsFields;
   joinsNext: boolean;
   bubble: BubbleChat | undefined;
 }) {
@@ -494,7 +503,9 @@ function UserTurnBubble({
     <div className="flex min-w-0 max-w-full items-end gap-2">
       {isOtherUser ? (
         <div className="size-4 shrink-0">
-          {joinsNext ? null : <UserMessageAvatar userId={message.userId} />}
+          {joinsNext ? null : (
+            <UserMessageAvatar userId={message.userId} user={sender} />
+          )}
         </div>
       ) : null}
       <MessageContent

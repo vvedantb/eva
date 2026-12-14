@@ -294,6 +294,7 @@ export function SandboxChatPanel({
         )}
         modelPicker={{
           model,
+          pending: binding.modelPending,
           setModel: queueGate.setModel,
           modelOptions: binding.modelOptions,
           accounts: binding.accounts,
@@ -343,7 +344,7 @@ export function SandboxChatPanel({
           />
         }
         draft={draftBundle}
-        isDraftLoading={isDraftLoading}
+        isDraftLoading={isDraftLoading || binding.chatPending}
         onOpenFile={onOpenFile}
         onViewDiff={onViewDiff}
         hasPendingContext={hasPendingReviewComments}

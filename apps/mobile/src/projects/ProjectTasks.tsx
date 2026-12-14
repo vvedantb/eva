@@ -66,9 +66,14 @@ export function ProjectTasks({
   const projectPrs = useQuery(api.pullRequests.listForProject, { projectId: project._id });
   const actions = useQuickTaskActions({ repos: [repo], users, projects });
   const [toggled, toggle] = toggledProjectTaskStatuses.useSet("all");
-  const sections = tasks === undefined ? [] : projectTaskStatusSections(tasks, failedTaskIds, archivedTasks ?? []);
 
-  if (tasks === undefined) {
+  if (
+    tasks === undefined ||
+    archivedTasks === undefined ||
+    projectPrs === undefined ||
+    repos === undefined ||
+    notesByTask === undefined
+  ) {
     return (
       <SkeletonList
         label="Loading tasks"
@@ -78,10 +83,11 @@ export function ProjectTasks({
       />
     );
   }
+  const sections = projectTaskStatusSections(tasks, failedTaskIds, archivedTasks);
   const live = project.archivedAt === undefined;
-  const reposById = new Map((repos ?? []).map((entry) => [String(entry._id), entry]));
-  const numIdById = new Map([...tasks, ...(archivedTasks ?? [])].map((task) => [String(task._id), task.numId]));
-  const pullRequests = projectPullRequestsNewestFirst(projectPrs ?? []);
+  const reposById = new Map(repos.map((entry) => [String(entry._id), entry]));
+  const numIdById = new Map([...tasks, ...archivedTasks].map((task) => [String(task._id), task.numId]));
+  const pullRequests = projectPullRequestsNewestFirst(projectPrs);
   const status = projectStatusFromRows(tasks, failedTaskIds, project.completedAt);
   const groups = [
     ...sections.map((section) => ({
