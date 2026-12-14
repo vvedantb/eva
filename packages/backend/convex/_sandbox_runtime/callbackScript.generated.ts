@@ -2156,11 +2156,6 @@ function readCancelRequested(result) {
   if (!payload) return false;
   return payload.cancelRequested === true;
 }
-function readUsageRefreshRequested(result) {
-  const payload = unwrapConvexMutationPayload(result);
-  if (!payload) return false;
-  return payload.usageRefreshRequested === true;
-}
 function readTurnLeaseIdentity(result) {
   const payload = unwrapConvexMutationPayload(result);
   if (!payload) return null;
@@ -6768,7 +6763,6 @@ var settledSubagentToolUseIds = /* @__PURE__ */ new Set();
 var unsettledBackgroundAgents = /* @__PURE__ */ new Map();
 var pendingAgentStops = /* @__PURE__ */ new Set();
 var currentAgentRunner = null;
-var usageRefreshInFlight = false;
 var wakeIdlePump = null;
 function beginWatchedTurn() {
   turnActive = true;
@@ -7391,17 +7385,6 @@ function startClaimWatcher(agentRunner) {
           agentRunner.push(text, "next");
           return true;
         });
-        if (readUsageRefreshRequested(claimed) && !usageRefreshInFlight) {
-          usageRefreshInFlight = true;
-          log("daemon: usage refresh requested \\u2014 reading SDK plan usage");
-          const report = captureAndReportClaudeUsage({
-            readUsage: agentRunner.readUsage,
-            force: true
-          });
-          void report.finally(() => {
-            usageRefreshInFlight = false;
-          });
-        }
         const turn = readClaimedTurn(claimed);
         if (turn !== null) {
           await materializeTurnAttachments(turn);
