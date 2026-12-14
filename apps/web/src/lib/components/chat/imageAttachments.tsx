@@ -63,6 +63,16 @@ export function useUploadChatAttachments() {
   };
 }
 
+/** A submitted attachment back as a `File`, to put it into the composer again. */
+export async function fileFromPart(
+  file: PromptInputMessage["files"][number],
+): Promise<File> {
+  const blob = await (await fetch(file.url)).blob();
+  return new File([blob], file.filename ?? "attachment", {
+    type: file.mediaType,
+  });
+}
+
 /** Failed attachments as one line of toast copy: up to three names, then a count. */
 export function describeFailedAttachments(
   failed: ReadonlyArray<{ name: string }>,

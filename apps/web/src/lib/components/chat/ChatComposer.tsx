@@ -12,8 +12,8 @@ import type {
 } from "@vvedantb/ui";
 import {
   describeFailedAttachments,
+  fileFromPart,
   useUploadChatAttachments,
-  type ChatAttachmentUploads,
 } from "@/lib/components/chat/imageAttachments";
 import { ChatDraftSync } from "@/lib/components/chat/ChatDraftSync";
 import { LocalChatDraftSync } from "@/lib/components/chat/LocalChatDraftSync";
@@ -21,7 +21,17 @@ import type { ChatDraftSeed } from "@/lib/components/chat/useChatDraftSeed";
 import { ChatTypeToFocus } from "@/lib/components/chat/ChatTypeToFocus";
 import { PromptInputTypingBridge } from "@/lib/components/chat/PromptInputTypingBridge";
 import type { TypingPresence } from "@/lib/hooks/useTypingPresence";
-import { ComposerInputChrome } from "@/lib/components/chat/_components/ComposerInputChrome";
+import {
+  ComposerInputChrome,
+  type ComposerInputWriter,
+} from "@/lib/components/chat/_components/ComposerInputChrome";
+import {
+  IDLE_COMPOSER,
+  mayRestoreDraft,
+  nextComposerPhase,
+  type ComposerEvent,
+  type ComposerPhase,
+} from "@/lib/components/chat/composerPhase";
 import {
   ComposerDock,
   ComposerStash,
@@ -171,7 +181,6 @@ export function ChatComposer({
   );
   const mentionRef = useRef<MentionTextareaHandle>(null);
   const uploadChatAttachments = useUploadChatAttachments();
-  const [isUploading, setIsUploading] = useState(false);
   const readiness = useDraftReadiness();
   const judgesDraft = messageHistory.length === 0;
   const {
@@ -182,48 +191,87 @@ export function ChatComposer({
   } = useQueuedMessageMutations(queuedMessages[0]?.parentId);
   const seed = draft ?? localDraft;
 
-  const handleSubmit = async (
+  const phaseRef = useRef<ComposerPhase>(IDLE_COMPOSER);
+  const [phase, setPhase] = useState<ComposerPhase>(IDLE_COMPOSER);
+  // The ref answers a second submit in the same tick; the state paints.
+  const dispatch = (event: ComposerEvent) => {
+    const next = nextComposerPhase(phaseRef.current, event);
+    if (next !== phaseRef.current) {
+      phaseRef.current = next;
+      setPhase(next);
+    }
+    return next;
+  };
+
+  const restoreDraft = async (
     text: string,
     files: PromptInputMessage["files"],
+    input: ComposerInputWriter,
+  ) => {
+    input.setInput(text);
+    if (files.length === 0) return;
+    input.addFiles(await Promise.all(files.map(fileFromPart)));
+  };
+
+  const runSubmit = async (
+    attempt: number,
+    content: string,
+    text: string,
+    files: PromptInputMessage["files"],
+    input: ComposerInputWriter,
+  ) => {
+    try {
+      let uploaded: Id<"_storage">[] = [];
+      if (files.length > 0) {
+        const uploads = await uploadChatAttachments(files);
+        if (uploads.failed.length > 0) {
+          toast.error(
+            `Couldn't upload ${describeFailedAttachments(uploads.failed)}`,
+            {
+              id: "composer-attachments",
+              description: "Remove them or try again.",
+            },
+          );
+          throw new Error("Chat attachments failed to upload");
+        }
+        uploaded = uploads.ids;
+        dispatch({ type: "uploaded", attempt });
+      }
+      readiness.reset();
+      await onSend(content, uploaded.length > 0 ? uploaded : undefined);
+    } catch {
+      if (mayRestoreDraft(phaseRef.current, attempt)) {
+        await restoreDraft(text, files, input);
+      }
+    } finally {
+      dispatch({ type: "settled", attempt });
+    }
+  };
+
+  // Returns at once so PromptInput clears now, not after the send: text typed
+  // while the message uploads or sends stays. A rejection keeps the input.
+  const handlePromptSubmit = (
+    { text, files }: PromptInputMessage,
+    input: ComposerInputWriter,
   ) => {
     const visible = text.trim();
-    let uploads: ChatAttachmentUploads = { ids: [], failed: [] };
-    if (files.length > 0) {
-      setIsUploading(true);
-      try {
-        uploads = await uploadChatAttachments(files);
-      } catch (error) {
-        setIsUploading(false);
-        throw error;
-      }
-      setIsUploading(false);
-    }
-    if (uploads.failed.length > 0) {
-      toast.error(
-        `Couldn't upload ${describeFailedAttachments(uploads.failed)}`,
-        {
-          id: "composer-attachments",
-          description: "Remove them or try again.",
-        },
-      );
-      throw new Error("Chat attachments failed to upload");
-    }
     if (
       !visible &&
-      uploads.ids.length === 0 &&
+      files.length === 0 &&
       !hasPendingContext &&
       !allowEmptySubmit
     ) {
       return;
     }
+    if (isInputDisabled || phaseRef.current.kind !== "idle") {
+      return Promise.reject(new Error("Composer is busy"));
+    }
+    const { attempt } = dispatch({
+      type: "submit",
+      hasFiles: files.length > 0,
+    });
     const content = mentionRef.current?.tokenize(visible) ?? visible;
-    readiness.reset();
-    await onSend(content, uploads.ids.length > 0 ? uploads.ids : undefined);
-  };
-
-  const handlePromptSubmit = async ({ text, files }: PromptInputMessage) => {
-    if (isInputDisabled) return;
-    await handleSubmit(text, files);
+    void runSubmit(attempt, content, text, files, input);
   };
 
   const queuedMessageItems = queuedMessages.map((message) => ({
@@ -324,7 +372,7 @@ export function ChatComposer({
       placeholder={isExecuting ? "Add a follow-up..." : placeholder}
       isExecuting={isExecuting}
       isInputDisabled={isInputDisabled}
-      isUploading={isUploading}
+      phase={phase}
       disabledReason={disabledReason}
       onStartSandbox={onStartSandbox}
       hasPendingContext={hasPendingContext}
@@ -338,6 +386,7 @@ export function ChatComposer({
       predictionTarget={predictionTarget}
       warnFor={(text) => judgesDraft && shouldNudge(readiness.resultFor(text))}
       onDraftChange={(text) => {
+        dispatch({ type: "edit" });
         suggestions.noteDraft(text);
         if (judgesDraft) readiness.noteChange(text);
       }}
