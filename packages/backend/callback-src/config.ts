@@ -275,6 +275,9 @@ const AI_THINKING_ENABLED = process.env.AI_THINKING_ENABLED || "";
 const AI_CONTEXT_1M = process.env.AI_CONTEXT_1M || "";
 const AI_FAST_MODE = process.env.AI_FAST_MODE || "";
 
+/** JSON Schema the final answer must match (Agent SDK `outputFormat`). */
+export const OUTPUT_SCHEMA_JSON = process.env.AI_OUTPUT_SCHEMA || "";
+
 const CLAUDE_EFFORT_LEVELS = new Set(["low", "medium", "high", "xhigh", "max"]);
 
 export const claudeEffort =
@@ -298,25 +301,13 @@ export const cursorFastMode = PROVIDER === "cursor" && AI_FAST_MODE === "1";
 export const cursorUse1mContext =
   PROVIDER === "cursor" && AI_CONTEXT_1M === "1";
 
-/** User turned thinking off (traits toggle or Claude effort "off"). */
+/** User turned thinking off with the traits toggle (models with `thinkingToggle`). */
 export const claudeThinkingDisabled =
-  AI_THINKING_ENABLED === "0" ||
-  (PROVIDER === "claude" && REASONING_EFFORT === "off");
+  PROVIDER === "claude" && AI_THINKING_ENABLED === "0";
 
-function buildSettingsJson(): string {
-  const settings: {
-    attribution: { commit: string; pr: string };
-    alwaysThinkingEnabled?: false;
-  } = {
-    attribution: { commit: "", pr: "" },
-  };
-  if (claudeThinkingDisabled) {
-    settings.alwaysThinkingEnabled = false;
-  }
-  return JSON.stringify(settings);
-}
-
-export const settingsJson = buildSettingsJson();
+export const settingsJson = JSON.stringify({
+  attribution: { commit: "", pr: "" },
+});
 const claudeModelBase = MODEL.startsWith("claude:")
   ? MODEL.slice("claude:".length)
   : MODEL;

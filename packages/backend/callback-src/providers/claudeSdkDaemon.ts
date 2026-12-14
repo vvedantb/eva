@@ -41,6 +41,7 @@ import { trimBufferHead } from "../runtime/buffers.js";
 import {
   syncClaudeStateToPersist,
   prepareClaudeSessionState,
+  withContextLossNotice,
 } from "../session/claudeSession.js";
 import {
   buildSdkOptions,
@@ -791,7 +792,7 @@ async function startRealAgentTurn(
   sawAssistantThisTurn = { value: false };
   beginWatchedTurn();
   await agentRunner.setPermissionMode("default");
-  agentRunner.push(turn.prompt);
+  agentRunner.push(withContextLossNotice(turn.prompt));
   S.activeAttemptStartedAt = agentTurnStartedAt;
   agentTurnOutput = "";
   log("daemon: real turn started");

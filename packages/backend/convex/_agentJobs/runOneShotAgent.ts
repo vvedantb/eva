@@ -32,6 +32,7 @@ type AgentJobAgent = Pick<
   LaunchArgs,
   | "model"
   | "allowedTools"
+  | "outputSchema"
   | "reasoningLevel"
   | "thinkingEnabled"
   | "use1mContext"
