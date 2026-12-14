@@ -92,15 +92,22 @@ export const list = authQuery({
 });
 
 /**
- * Live projects in the repo whose coordinator sandbox is awake (active or
- * starting): the rail badge count. Same awake rule as
- * `agentTasks.countSandboxTasks`, so both badges mean the same thing.
+ * Owners of the live projects in the repo whose coordinator sandbox is awake
+ * (active or starting): the rail badge. Same awake rule as
+ * `agentTasks.countSandboxTasks`. The client applies the list's "Show all
+ * projects" filter (`filterProjectsOwnedBy`), so the badge counts what the
+ * list shows.
  */
-export const countSandboxProjects = authQuery({
+export const listAwakeProjectOwners = authQuery({
   args: { repoId: v.id("githubRepos") },
-  returns: v.number(),
+  returns: v.array(
+    v.object({
+      userId: v.id("users"),
+      projectLead: v.optional(v.id("users")),
+    }),
+  ),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return 0;
+    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return [];
     const sessionStatuses = await liveOwnedSessionStatuses(
       ctx.db,
       [args.repoId],
@@ -116,7 +123,7 @@ export const countSandboxProjects = authQuery({
     );
     return filterUnarchived(
       awakeProjects.filter((project) => project !== null),
-    ).length;
+    ).map(({ userId, projectLead }) => ({ userId, projectLead }));
   },
 });
 

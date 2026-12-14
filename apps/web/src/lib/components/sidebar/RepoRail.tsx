@@ -6,7 +6,10 @@ import { Fragment } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useQueries } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
+import { usePerAppRows } from "@eva/shared/appFilter";
+import { filterProjectsOwnedBy } from "@eva/shared/projectView";
 import { IconSearch } from "@tabler/icons-react";
 import {
   cn,
@@ -31,6 +34,7 @@ import { RailAccountMenu } from "@/lib/components/sidebar/RailAccountMenu";
 import { RailMentionsHoverCard } from "@/lib/components/sidebar/RailMentionsHoverCard";
 import { RailSettingsMenu } from "@/lib/components/sidebar/RailSettingsMenu";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
+import { useProjectsSidebarSettings } from "@/lib/components/sidebar/useProjectsSidebarSettings";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useSearch } from "@/lib/contexts/SearchContext";
 import { useThemeMode } from "@/lib/hooks/useThemeMode";
@@ -94,17 +98,14 @@ function TodayUnreadBadge() {
 }
 
 const QUICK_TASKS_SANDBOX_COUNT = api.agentTasks.countSandboxTasks;
-const PROJECTS_SANDBOX_COUNT = api.projects.countSandboxProjects;
 
-function useAwakeSandboxTotalAcrossRepos(
-  query: typeof QUICK_TASKS_SANDBOX_COUNT | typeof PROJECTS_SANDBOX_COUNT,
-): number {
+function useAwakeQuickTaskTotal(): number {
   const repos = useQuery(api.githubRepos.list, {});
   const counts: Record<string, number | Error | undefined> = useQueries(
     Object.fromEntries(
       (repos ?? []).map((repo) => [
         repo._id,
-        { query, args: { repoId: repo._id } },
+        { query: QUICK_TASKS_SANDBOX_COUNT, args: { repoId: repo._id } },
       ]),
     ),
   );
@@ -114,8 +115,28 @@ function useAwakeSandboxTotalAcrossRepos(
   );
 }
 
+type AwakeProjectOwner = FunctionReturnType<
+  typeof api.projects.listAwakeProjectOwners
+>[number];
+
+/** Awake projects the Projects list shows: only yours unless "Show all projects" is on. */
+function useAwakeProjectCount(): number | undefined {
+  const repos = useQuery(api.githubRepos.list, {});
+  const awake = usePerAppRows<AwakeProjectOwner>(
+    api.projects.listAwakeProjectOwners,
+    "awake-project-owners",
+    repos?.map((repo) => repo._id),
+  );
+  const [settings] = useProjectsSidebarSettings();
+  const currentUserId = useQuery(api.auth.me, settings.showAll ? "skip" : {});
+  const listed = settings.showAll
+    ? awake
+    : filterProjectsOwnedBy(awake, currentUserId);
+  return listed?.length;
+}
+
 function QuickTasksLiveBadge() {
-  const total = useAwakeSandboxTotalAcrossRepos(QUICK_TASKS_SANDBOX_COUNT);
+  const total = useAwakeQuickTaskTotal();
   return (
     <CountPop label={countLabel(total)} className={RAIL_BADGE_LIVE_CLASS} />
   );
@@ -127,9 +148,7 @@ function AutomationsUnreadBadge() {
 
 function RepoRailLiveData(props: RepoRailProps) {
   const activeSessionCount = useQuery(api.githubRepos.countActiveSessions);
-  const activeProjectCount = useAwakeSandboxTotalAcrossRepos(
-    PROJECTS_SANDBOX_COUNT,
-  );
+  const activeProjectCount = useAwakeProjectCount();
   return (
     <RepoRailView
       {...props}
