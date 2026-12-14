@@ -157,6 +157,12 @@ export const EXPERIMENTAL_FLAG_GROUPS = listEveryFlag([
         description:
           "After a reply that changes code, check each change against your request. A chip under the reply flags changes you did not ask for or were not told about (new turns only).",
       },
+      {
+        key: "reviewComments",
+        title: "Review comments",
+        description:
+          "Mark a session Ready for review. Comments then wait in the chat until someone sends them to Eva. @Eva still wakes her.",
+      },
     ],
   },
   {

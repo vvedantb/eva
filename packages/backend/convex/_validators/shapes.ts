@@ -293,6 +293,7 @@ export const experimentalFlagKeyValidator = v.union(
   v.literal("viewPrsChip"),
   v.literal("popOutPreview"),
   v.literal("hideChatJumpRail"),
+  v.literal("reviewComments"),
 );
 
 /**
@@ -346,6 +347,7 @@ export const experimentalFlagsFields = {
   popOutPreview: v.optional(v.boolean()),
   sidebarHoverPin: v.optional(v.boolean()),
   hideChatJumpRail: v.optional(v.boolean()),
+  reviewComments: v.optional(v.boolean()),
 };
 
 export const experimentalFlagsValidator = v.object(experimentalFlagsFields);
@@ -380,6 +382,7 @@ export const resolvedExperimentalFlagsValidator = v.object({
   viewPrsChip: v.boolean(),
   popOutPreview: v.boolean(),
   hideChatJumpRail: v.boolean(),
+  reviewComments: v.boolean(),
 });
 
 /**

@@ -22,6 +22,7 @@ export {
   update,
   markDone,
   reopen,
+  setInReview,
   updatePlanContent,
   ensureOwned,
 } from "./_sessions/mutations";

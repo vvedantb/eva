@@ -686,6 +686,7 @@ export const sessionFields = {
   forkedFromSessionId: v.optional(v.id("sessions")),
   forkSourceSandboxId: v.optional(v.string()),
   forkRestartsSource: v.optional(v.boolean()),
+  reviewStartedAt: v.optional(v.number()),
 };
 
 /**
@@ -1082,6 +1083,17 @@ export const storedPreviewAnnotationValidator = v.object({
   resolvedBy: v.optional(v.id("users")),
 });
 
+/**
+ * Prototype (flag `reviewComments`): a quiet comment left while its session
+ * was ready for review. It started no turn; `sentAt` is set once a person
+ * sends it to Eva (`sessionWorkflow.sendReviewComment`).
+ */
+export const reviewCommentValidator = v.object({
+  label: v.union(v.literal("discussion"), v.literal("change_request")),
+  sentAt: v.optional(v.number()),
+  sentBy: v.optional(v.id("users")),
+});
+
 export const messageFields = {
   role: roleValidator,
   content: v.string(),
@@ -1127,6 +1139,7 @@ export const messageFields = {
   replyCount: v.optional(v.number()),
   lastReplyAt: v.optional(v.number()),
   replierIds: v.optional(v.array(v.id("users"))),
+  reviewComment: v.optional(reviewCommentValidator),
 };
 
 /**

@@ -64,7 +64,11 @@ export {
   EVA_MENTION_ID,
   EVA_MENTION_ITEM,
   mentionsEva,
+  REVIEW_COMMENT_COPY,
+  reviewCommentPrompt,
+  reviewCommentRoute,
   type ChatMessageRoute,
+  type ReviewCommentLabel,
 } from "./chatMessageRoute";
 export {
   SANDBOX_STOPPED_ALERT,
