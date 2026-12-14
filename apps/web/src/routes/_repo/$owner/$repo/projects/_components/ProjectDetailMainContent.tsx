@@ -1,9 +1,9 @@
 import { Activity, type ReactNode } from "react";
+import { projectEvaPath } from "@eva/shared";
 import type { Id } from "@eva/backend";
 import { ProjectOverviewTab } from "@/lib/components/projects/ProjectOverviewTab";
-import { ProjectTaskView } from "@/lib/components/projects/ProjectTaskView";
 import type { ProjectView } from "@/lib/components/projects/useProjectTaskTabs";
-import { entityPathSegment, type EntityResolveStatus } from "@/lib/numId";
+import { entityPathSegment } from "@/lib/numId";
 import type { ProjectDetailProject } from "./projectDetailHelpers";
 
 interface ProjectDetailMainContentProps {
@@ -14,14 +14,13 @@ interface ProjectDetailMainContentProps {
   chatTabs: ReactNode;
   coordinatorContent: ReactNode;
   basePath: string;
-  selectedTaskId?: Id<"agentTasks">;
-  selectedTaskStatus?: EntityResolveStatus;
+  onOpenTask: (numId: number) => void;
 }
 
 /**
  * The project body: the coordinator (kept alive while hidden; the header and
  * tab row top its chat column, as on a session page), else the header and
- * tab row over the overview (the Project tab) or a task's full page.
+ * tab row over the Details tab.
  */
 export function ProjectDetailMainContent({
   projectId,
@@ -31,15 +30,11 @@ export function ProjectDetailMainContent({
   chatTabs,
   coordinatorContent,
   basePath,
-  selectedTaskId,
-  selectedTaskStatus,
+  onOpenTask,
 }: ProjectDetailMainContentProps) {
   const projectSegment = entityPathSegment(project);
-  const projectHref = projectSegment
-    ? `${basePath}/projects/${projectSegment}`
-    : `${basePath}/projects`;
   const documentsHref = projectSegment
-    ? `${projectHref}/sandbox/documents`
+    ? projectEvaPath(basePath, projectSegment, "documents")
     : undefined;
 
   return (
@@ -49,33 +44,21 @@ export function ProjectDetailMainContent({
           {coordinatorContent}
         </div>
       </Activity>
-      {view === "coordinator" ? null : (
+      {view === "overview" ? (
         <>
           {header}
           {chatTabs}
-          {view === "overview" ? (
-            <ProjectOverviewTab
-              projectId={projectId}
-              repoId={project.repoId}
-              title={project.title}
-              description={project.description}
-              readOnly={project.archivedAt !== undefined}
-              projectHref={projectHref}
-              documentsHref={documentsHref}
-            />
-          ) : (
-            <ProjectTaskView
-              projectId={projectId}
-              repoId={project.repoId}
-              projectNumId={project.numId}
-              coordinatorHref={`${projectHref}/sandbox/tasks`}
-              documentsHref={documentsHref}
-              taskId={selectedTaskId}
-              taskStatus={selectedTaskStatus}
-            />
-          )}
+          <ProjectOverviewTab
+            projectId={projectId}
+            repoId={project.repoId}
+            title={project.title}
+            description={project.description}
+            readOnly={project.archivedAt !== undefined}
+            onOpenTask={onOpenTask}
+            documentsHref={documentsHref}
+          />
         </>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -1,9 +1,6 @@
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useNavigate } from "@tanstack/react-router";
 import { api, type Id } from "@eva/backend";
 import { projectStatusCountsLine } from "@eva/shared/projectView";
-import { entityPathSegment } from "@/lib/numId";
-import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { ProjectProgressBar } from "./ProjectProgressBar";
 import { ProjectTaskListPanel } from "./ProjectTaskListPanel";
 import { useProjectTaskStatus } from "./useProjectStatus";
@@ -13,25 +10,20 @@ import { useProjectTaskStatus } from "./useProjectStatus";
  * chat for new tasks), a thin progress bar and the counts as one muted line,
  * then the tasks grouped Needs you, Working, Idle, Archived (with the tasks
  * archived on their own) as list sections. A row opens the task as a chat tab beside Eva
- * (`onOpenTask`), else its full page; rows open as tabs are marked. An
- * archived project's list is read-only.
+ * (`onOpenTask`); rows open as tabs are marked. An archived project's list is
+ * read-only.
  */
 export function ProjectTasksPanel({
   projectId,
-  projectNumId,
   repoId,
-  basePath,
   openTaskIds,
   onOpenTask,
 }: {
   projectId: Id<"projects">;
-  projectNumId: number | undefined;
   repoId: Id<"githubRepos">;
-  basePath: string;
-  openTaskIds?: ReadonlySet<string>;
-  onOpenTask?: (taskNumId: number) => void;
+  openTaskIds: ReadonlySet<string>;
+  onOpenTask: (taskNumId: number) => void;
 }) {
-  const navigate = useNavigate();
   const { tasks, failedTaskIds, status } = useProjectTaskStatus(
     projectId,
     repoId,
@@ -42,23 +34,12 @@ export function ProjectTasksPanel({
   });
   const isArchived =
     useQuery(api.projects.get, { id: projectId })?.archivedAt !== undefined;
-  const projectSegment = entityPathSegment({ numId: projectNumId });
 
   const openTask = (taskId: Id<"agentTasks">) => {
     const task = [...(tasks ?? []), ...(archivedTasks ?? [])].find(
       (row) => row._id === taskId,
     );
-    if (onOpenTask && task?.numId !== undefined) {
-      onOpenTask(task.numId);
-      return;
-    }
-    const taskSegment = task ? entityPathSegment(task) : null;
-    if (!projectSegment || !taskSegment) return;
-    void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectSegment}/${taskSegment}`,
-      ),
-    });
+    if (task?.numId !== undefined) onOpenTask(task.numId);
   };
 
   return (

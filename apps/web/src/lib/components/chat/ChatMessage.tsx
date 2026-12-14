@@ -9,7 +9,7 @@ import {
   ProviderIcon,
   Markdown,
 } from "@vvedantb/ui";
-import { memo, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { AnimatePresence, m } from "motion/react";
 import { CHAT_MARKDOWN_COMPONENTS } from "@/lib/components/chat/ChatMarkdownLink";
 import {
@@ -73,10 +73,9 @@ import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import {
   ForwardedTaskMedia,
-  SystemLineGroupLine,
   SystemSentLine,
-} from "@/lib/components/chat/SystemLineGroupLine";
-import type { SystemLineGroup } from "@eva/shared/coordinatorExchange";
+  UpdateFoldLine,
+} from "@/lib/components/chat/UpdateFold";
 
 const EVA_ICON = <IconEva title="Eva" size={20} />;
 
@@ -120,7 +119,7 @@ function MessageMetaLine({
 
 interface ChatMessageProps {
   message: ChatBodyMessage;
-  systemLines?: SystemLineGroup<ChatBodyMessage>;
+  updateFold?: ChatBodyMessage[];
   animateIn?: boolean;
   repo?: ChatRepo;
   showScopeCheck?: boolean;
@@ -128,7 +127,7 @@ interface ChatMessageProps {
   senderFirstName?: string;
   bubbleChat?: BubbleChat;
   joinsNext?: boolean;
-  joinsPrevious?: boolean;
+  showEvaSender?: boolean;
   isHandoffBoundary?: boolean;
   turnModel?: string;
   turnReasoningLevel?: string;
@@ -160,9 +159,9 @@ interface ChatMessageProps {
   feedbackComment?: string;
 }
 
-export const ChatMessage = memo(function ChatMessage({
+export function ChatMessage({
   message,
-  systemLines,
+  updateFold,
   animateIn = true,
   repo,
   showScopeCheck = false,
@@ -170,7 +169,7 @@ export const ChatMessage = memo(function ChatMessage({
   senderFirstName,
   bubbleChat,
   joinsNext = false,
-  joinsPrevious = false,
+  showEvaSender = false,
   isHandoffBoundary = false,
   turnModel,
   turnReasoningLevel,
@@ -278,7 +277,7 @@ export const ChatMessage = memo(function ChatMessage({
           {systemSent ? (
             <SystemSentTurn
               message={message}
-              systemLines={systemLines}
+              updateFold={updateFold}
               belowContent={belowContent}
               artifacts={artifacts}
             />
@@ -307,7 +306,7 @@ export const ChatMessage = memo(function ChatMessage({
                   turnState={turnState}
                   showScopeCheck={showScopeCheck}
                   bubble={bubbleChat}
-                  joinsPrevious={joinsPrevious}
+                  showEvaSender={showEvaSender}
                   turnModel={turnModel}
                   streamingActivity={streamingActivity}
                   streamingContent={streamingContent}
@@ -346,7 +345,7 @@ export const ChatMessage = memo(function ChatMessage({
       {checkpoint.dialogs}
     </>
   );
-});
+}
 
 function turnCopySource(content: string, streamingContent?: string): string {
   return content.trim().length > 0 ? content : (streamingContent ?? "");
@@ -393,23 +392,23 @@ function buildLinkAction(
 
 function SystemSentTurn({
   message,
-  systemLines,
+  updateFold,
   belowContent,
   artifacts,
 }: {
   message: ChatBodyMessage;
-  systemLines?: SystemLineGroup<ChatBodyMessage>;
+  updateFold?: ChatBodyMessage[];
   belowContent?: ReactNode;
   artifacts?: ReactNode;
 }) {
   return (
     <div className="flex w-full flex-col gap-2">
-      {systemLines ? (
-        <SystemLineGroupLine group={systemLines} />
+      {updateFold ? (
+        <UpdateFoldLine messages={updateFold} />
       ) : (
         <SystemSentLine message={message} />
       )}
-      <ForwardedTaskMedia messages={systemLines?.messages ?? [message]} />
+      <ForwardedTaskMedia messages={updateFold ?? [message]} />
       {belowContent}
       {artifacts}
     </div>
@@ -525,7 +524,7 @@ interface AssistantTurnProps {
   turnState: ReturnType<typeof getAssistantTurnState>;
   showScopeCheck: boolean;
   bubble: BubbleChat | undefined;
-  joinsPrevious: boolean;
+  showEvaSender: boolean;
   turnModel?: string;
   streamingActivity?: string;
   streamingContent?: string;
@@ -545,7 +544,7 @@ function AssistantTurn({
   turnState,
   showScopeCheck,
   bubble,
-  joinsPrevious,
+  showEvaSender,
   turnModel,
   streamingActivity,
   streamingContent,
@@ -574,7 +573,7 @@ function AssistantTurn({
     <>
       <AssistantTurnContent
         bubble={bubble}
-        joinsPrevious={joinsPrevious}
+        showEvaSender={showEvaSender}
         message={message}
         turnState={turnState}
         streamingActivity={streamingActivity}
@@ -622,7 +621,7 @@ function AssistantTurnContent({
   turnErrorTitle,
   panelTabs,
   bubble,
-  joinsPrevious,
+  showEvaSender,
 }: Omit<
   AssistantTurnProps,
   "showScopeCheck" | "turnModel" | "artifacts"
@@ -657,7 +656,7 @@ function AssistantTurnContent({
   const content = (
     <MessageContent
       className={
-        bubble === "ave"
+        bubble
           ? "rounded-surface bg-surface-secondary py-2 group-[.is-assistant]:px-3"
           : "px-1 py-2"
       }
@@ -721,14 +720,11 @@ function AssistantTurnContent({
 
   return bubble ? (
     <div className="w-full min-w-0">
-      {bubble === "coordinator" && !joinsPrevious ? (
+      {bubble === "coordinator" && showEvaSender ? (
         <EvaSenderRow />
       ) : null}
       <div
-        className={cn(
-          "min-w-0",
-          bubble === "ave" ? "w-fit max-w-full" : "max-w-full",
-        )}
+        className={cn("min-w-0 w-fit max-w-full", bubble === "coordinator" && "mt-1")}
       >
         {content}
       </div>

@@ -8,7 +8,7 @@ export {
   listTaskProgress,
   getProjectPrCreationData,
   listStatusesForRepo,
-  countSandboxProjects,
+  listAwakeProjectOwners,
 } from "./_projects/queries";
 
 export { create, update, archive, unarchive, setCompleted } from "./_projects/mutations";

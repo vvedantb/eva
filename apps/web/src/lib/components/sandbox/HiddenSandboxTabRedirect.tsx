@@ -5,7 +5,7 @@ import { isHiddenSandboxTab } from "@/lib/hooks/simpleViewHidden";
 
 type HiddenSandboxTabRedirectTo =
   | "/$owner/$repo/sessions/$numId/$sandboxTab"
-  | "/$owner/$repo/projects/$numId/sandbox/$sandboxTab"
+  | "/$owner/$repo/projects/$numId/eva/$sandboxTab"
   | "/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab";
 
 interface HiddenSandboxTabRedirectProps {

@@ -6,7 +6,7 @@ import { ProjectSummarySection } from "./ProjectSummarySection";
 import { useProjectTaskStatus } from "./useProjectStatus";
 
 /**
- * Overview tab: title, project context, the 30-day progress chart and the
+ * Details tab: title, project context, the 30-day progress chart and the
  * summary on the left, every project field in a single column on the right. Same two-column shape as the task detail page.
  */
 export function ProjectOverviewTab({
@@ -15,7 +15,7 @@ export function ProjectOverviewTab({
   title,
   description,
   documentsHref,
-  projectHref,
+  onOpenTask,
   readOnly,
 }: {
   projectId: Id<"projects">;
@@ -23,7 +23,7 @@ export function ProjectOverviewTab({
   title: string;
   description: string | undefined;
   documentsHref: string | undefined;
-  projectHref: string | undefined;
+  onOpenTask: (numId: number) => void;
   readOnly: boolean;
 }) {
   const { status } = useProjectTaskStatus(projectId, repoId);
@@ -41,7 +41,7 @@ export function ProjectOverviewTab({
             clamp={false}
             readOnly={readOnly}
           />
-          <ProjectProgressChart projectId={projectId} projectHref={projectHref} />
+          <ProjectProgressChart projectId={projectId} onOpenTask={onOpenTask} />
           <ProjectSummarySection
             projectId={projectId}
             status={status}

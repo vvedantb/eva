@@ -1,5 +1,5 @@
 import { v, type Infer } from "convex/values";
-import { repoBasePath } from "@eva/shared";
+import { projectTaskHref } from "@eva/shared";
 import {
   internalMutation,
   type DatabaseReader,
@@ -153,7 +153,7 @@ export const coordinatorExchangeTasks = authQuery({
           title: task.title,
           path:
             repo && project?.numId !== undefined && task.numId !== undefined
-              ? `${repoBasePath(repo)}/projects/${project.numId}/${task.numId}/activity`
+              ? projectTaskHref(repo, project.numId, task.numId)
               : undefined,
         };
       }),

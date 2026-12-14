@@ -43,13 +43,15 @@ import {
   findThreadMatches,
 } from "@/lib/components/chat/threadFind";
 import { MessageForkDialog } from "@/lib/components/chat/MessageForkDialog";
-import { findSystemLineGroups } from "@eva/shared/coordinatorExchange";
 import {
   BUBBLE_CHAT_NAME,
+  findUpdateFolds,
+  foldDividerRow,
   canForkMessage,
   collectForkPrefix,
   forkThreadTitle,
   formatForkPrompt,
+  hasMultiplePeople,
   placeChatUiPanels,
   SANDBOX_CHAT_COPY,
 } from "@eva/shared";
@@ -163,7 +165,7 @@ export interface ChatBodyProps {
   isRouteActive?: boolean;
   messages: ChatBodyMessage[];
   isLoadingMessages?: boolean;
-  hasOlderHistory?: boolean;
+  hasOlderHistory: boolean | undefined;
   onLoadOlderHistory?: () => void;
   onReachHistory?: (target: TranscriptReach) => void;
   isReachingHistory?: boolean;
@@ -252,7 +254,7 @@ function ChatBodyInner({
   isRouteActive = true,
   messages,
   isLoadingMessages = false,
-  hasOlderHistory = false,
+  hasOlderHistory,
   onLoadOlderHistory,
   onReachHistory,
   isReachingHistory = false,
@@ -359,8 +361,6 @@ function ChatBodyInner({
       ? { parentId: chatParentId, lastMessageId }
       : undefined;
 
-  const backlogReady = useDeferredValue(displayMessages.length > 0, false);
-  const rowsAnimateIn = useDeferredValue(!isLoadingMessages, false);
   const userMessages = useHeldQuery(
     api.messages.listUserMessagesByParent,
     chatParentId && isRouteActive && showJumpRail
@@ -549,9 +549,8 @@ function ChatBodyInner({
     assistantBubbles,
     breaksBefore: dividerIds,
   });
-  const systemLines = findSystemLineGroups(displayMessages, {
-    breaksBefore: dividerIds,
-  });
+  const multiplePeople = hasMultiplePeople(displayMessages);
+  const updateFolds = findUpdateFolds(displayMessages);
   const { recap, dismiss: dismissRecap, rate: rateRecap } = useChatRecap({
     parentId: chatParentId,
     active: isRouteActive,
@@ -706,19 +705,19 @@ function ChatBodyInner({
     newDivider.markSeen();
   };
 
-  const chatUiPanels = useQuery(
+  const chatUiPanels = useHeldQuery(
     api.chatUi.listByParent,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
-  const htmlRenders = useQuery(
+  const htmlRenders = useHeldQuery(
     api.chatHtml.listByParent,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
-  const envVarRequests = useQuery(
+  const envVarRequests = useHeldQuery(
     api.envVarRequests.listByParent,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
-  const sessionProposals = useQuery(
+  const sessionProposals = useHeldQuery(
     api.sessionProposals.listByParent,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
@@ -761,17 +760,34 @@ function ChatBodyInner({
     hasOlderHistory,
   );
 
-  const chatArtifacts = useQuery(
+  const chatArtifacts = useHeldQuery(
     api.artifacts.listForChat,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
-  const chatDocs = useQuery(
+  const chatDocs = useHeldQuery(
     api.docs.listForChat,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
-  const chatFeedback = useQuery(
+  const chatFeedback = useHeldQuery(
     api.feedback.listForChat,
     chatParentId ? { parentId: chatParentId } : "skip",
+  );
+  const cardsLoading =
+    chatParentId !== undefined &&
+    [
+      chatUiPanels,
+      htmlRenders,
+      envVarRequests,
+      sessionProposals,
+      chatArtifacts,
+      chatDocs,
+      chatFeedback,
+    ].includes(undefined);
+  const transcriptShown = displayMessages.length > 0 && !cardsLoading;
+  const backlogReady = useDeferredValue(transcriptShown, false);
+  const rowsAnimateIn = useDeferredValue(
+    !isLoadingMessages && !cardsLoading,
+    false,
   );
   const feedback = groupChatFeedback(chatFeedback ?? [], currentUserId);
   const turnOutputPlacement = placeChatUiPanels(
@@ -871,9 +887,11 @@ function ChatBodyInner({
 
   const renderMessage = (message: ChatBodyMessage, isBacklog = false) => {
     if (message._id === typingBubbleTurnId) return null;
-    if (systemLines.hidden.has(message._id)) return null;
-    const systemLineGroup = systemLines.byLastId.get(message._id);
-    const dividerRow = systemLineGroup?.messages[0] ?? message;
+    if (updateFolds.hidden.has(message._id)) return null;
+    const updateFold = updateFolds.byLastId.get(message._id);
+    const foldRows = updateFold ?? [message];
+    const dayRow = foldDividerRow(foldRows, dayBoundaryIds);
+    const startsNew = foldRows.some((row) => row._id === newBoundaryId);
     const isStreamingTarget = message._id === streamingTargetId;
     const isOtherUser = isOtherUserChatMessage(message, currentUserId);
     const joinsPrevious = bubbleGroups.joinsPrevious.has(message._id);
@@ -892,19 +910,17 @@ function ChatBodyInner({
           joinsPrevious && (assistantBubbles ? "-mt-4" : "-mt-2"),
         )}
       >
-        {dayBoundaryIds.has(dividerRow._id) ? (
-          <ChatDayDivider timestamp={dividerRow.timestamp} />
-        ) : null}
-        {dividerRow._id === newBoundaryId ? (
+        {dayRow ? <ChatDayDivider timestamp={dayRow.timestamp} /> : null}
+        {startsNew ? (
           <ChatNewDivider ref={newDivider.ref} />
         ) : null}
         <ChatMessage
           message={message}
-          systemLines={systemLineGroup}
+          updateFold={updateFold}
           animateIn={!isBacklog && rowsAnimateIn}
           repo={repo}
           joinsNext={joinsNext}
-          joinsPrevious={joinsPrevious}
+          showEvaSender={!joinsPrevious && multiplePeople}
           showScopeCheck={showScopeCheck}
           isOtherUser={isOtherUser}
           senderFirstName={senderFirstName}
@@ -966,17 +982,17 @@ function ChatBodyInner({
         <ConversationContent
           className={cn("p-3 pb-12 max-w-3xl mx-auto w-full", messageGap)}
           scrollClassName={
-            displayMessages.length > 0 && !backlogReady
+            transcriptShown && !backlogReady
               ? "[container-type:size] [overflow-anchor:none] [scrollbar-color:transparent_transparent]"
               : "[container-type:size] [overflow-anchor:none]"
           }
         >
-          {displayMessages.length === 0 ? (
-            transcriptTail ? (
+          {!transcriptShown ? (
+            transcriptTail && !cardsLoading ? (
               <div className="flex min-h-[calc(100cqh-3.75rem)] flex-col justify-end">
                 {transcriptTail}
               </div>
-            ) : isLoadingMessages ? (
+            ) : isLoadingMessages || cardsLoading ? (
               <ChatTranscriptLoading />
             ) : emptyState ? (
               emptyState
@@ -1033,10 +1049,18 @@ function ChatBodyInner({
               </div>
             </>
           )}
-          {lastUserMessageIndex < 0 ? recapCard : null}
-          {displayMessages.length > 0 ? transcriptTail : null}
-          {renderChatUiPanels(panelPlacement.trailing)}
-          {turnOutputPlacement.trailing.map((output) => output.node)}
+          {transcriptShown ? (
+            <>
+              {lastUserMessageIndex < 0 ? recapCard : null}
+              {transcriptTail}
+            </>
+          ) : null}
+          {cardsLoading ? null : (
+            <>
+              {renderChatUiPanels(panelPlacement.trailing)}
+              {turnOutputPlacement.trailing.map((output) => output.node)}
+            </>
+          )}
         </ConversationContent>
         {newBoundaryId ? (
           <ChatNewMessagesPill

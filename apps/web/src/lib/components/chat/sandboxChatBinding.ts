@@ -32,6 +32,7 @@ import {
  */
 export interface SandboxChatBinding {
   entity: ChatEntityRef | undefined;
+  chatPending: boolean;
   ownerLabel: "session" | "task" | "project";
   prOwner: PrOwnerRef;
   active: boolean;

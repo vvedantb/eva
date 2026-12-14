@@ -21,11 +21,13 @@ export interface PanelPlacement<Panel extends PlaceablePanel> {
  * hides rows, or the anchor is missing), the panel goes under the newest
  * rendered row created at or before it. A panel older than the loaded window
  * waits for that history to load, so it never jumps to the end of the chat.
+ * `hasOlderHistory` is undefined until the chat knows whether rows sit above
+ * the window: such a panel waits then too, and goes last only on `false`.
  */
 export function placeChatUiPanels<Panel extends PlaceablePanel>(
   panels: readonly Panel[],
   messages: readonly PlacementMessage[],
-  hasOlderHistory: boolean,
+  hasOlderHistory: boolean | undefined,
 ): PanelPlacement<Panel> {
   const ordered = [...panels].sort((a, b) => a.createdAt - b.createdAt);
   const visibleIds = new Set(messages.map((message) => message._id));
@@ -40,7 +42,7 @@ export function placeChatUiPanels<Panel extends PlaceablePanel>(
             (message) => message._creationTime <= panel.createdAt,
           )?._id;
     if (anchor === undefined) {
-      if (!hasOlderHistory) trailing.push(panel);
+      if (hasOlderHistory === false) trailing.push(panel);
       continue;
     }
     const existing = byMessageId.get(anchor);

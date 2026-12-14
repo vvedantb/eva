@@ -124,3 +124,67 @@ export function parseEvaTaskLink(
   const link = parseEvaEntityLink(href, appOrigin);
   return link?.section === "quick-tasks" ? link : null;
 }
+
+/**
+ * Web path of a project's Eva (coordinator) chat: `<basePath>/projects/<P>/eva`,
+ * and `/eva/<panel>` with a side panel tab open (`review/diffs/unified`, …).
+ * `/projects/<P>` redirects here.
+ */
+export function projectEvaPath(basePath: string, projectNumId: number | string, panel?: string): string {
+  const path = `${basePath}/projects/${projectNumId}/eva`;
+  return panel === undefined ? path : `${path}/${panel}`;
+}
+
+/** `projectEvaPath` for a githubRepos row. */
+export function projectEvaHref(repo: RepoPathFields, projectNumId: number, panel?: string): string {
+  return projectEvaPath(repoBasePath(repo), projectNumId, panel);
+}
+
+/** Web path of a project's Details tab: `<basePath>/projects/<P>/details`. */
+export function projectDetailsPath(basePath: string, projectNumId: number | string): string {
+  return `${basePath}/projects/${projectNumId}/details`;
+}
+
+/**
+ * Web path of one project task: the project page with that task's chat tab
+ * open and selected (`<basePath>/projects/<project>/<task>`). `panelTab` names
+ * a side panel tab other than the task's default one.
+ */
+export function projectTaskPath(
+  basePath: string,
+  projectNumId: number | string,
+  taskNumId: number,
+  panelTab?: string,
+): string {
+  const path = `${basePath}/projects/${projectNumId}/${taskNumId}`;
+  return panelTab === undefined ? path : `${path}/${panelTab}`;
+}
+
+/** `projectTaskPath` for a githubRepos row. */
+export function projectTaskHref(repo: RepoPathFields, projectNumId: number, taskNumId: number): string {
+  return projectTaskPath(repoBasePath(repo), projectNumId, taskNumId);
+}
+
+/** A project task a link names: its project's and its own numId. */
+export interface ProjectTaskLink {
+  projectNumId: number;
+  taskNumId: number;
+}
+
+const isDigits = (text: string | null | undefined): text is string => text != null && /^\d+$/.test(text);
+
+/**
+ * Reads a project task link: `/…/projects/<project>/<task>[/…]`, or an older
+ * link's `/…/projects/<project>/…?task=<task>`. Null for every other link.
+ */
+export function parseProjectTaskHref(href: string): ProjectTaskLink | null {
+  const [path = "", query = ""] = (href.split("#")[0] ?? "").split("?");
+  const segments = path.split("/");
+  const index = segments.findIndex((segment, at) => segment === "projects" && isDigits(segments[at + 1]));
+  if (index < 0) return null;
+  const projectText = segments[index + 1];
+  const after = segments[index + 2];
+  const taskText = isDigits(after) ? after : new URLSearchParams(query).get("task");
+  if (!isDigits(projectText) || !isDigits(taskText)) return null;
+  return { projectNumId: Number(projectText), taskNumId: Number(taskText) };
+}
