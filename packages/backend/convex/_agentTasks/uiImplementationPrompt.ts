@@ -42,6 +42,6 @@ export function buildSummarySection(uiTask: boolean): string {
   const defaultRules = `- If user-facing routes changed, one bullet naming them (e.g. "/settings/billing — manage billing"). If none (backend-only, schema, cron, etc.), one bullet: "No user-facing routes changed."`;
 
   return `## Summary
-After committing, output 3–5 bullet lines for a non-technical reader (plain text, each line starting with "- "). Max ~12 words per line. Outcomes only — no headings, code, jargon, file paths, or function names. Say what users can do differently, not how it was built.
+After committing, output 3–5 short bullet lines for a non-technical reader (plain text, each line starting with "- "). Outcomes only — no headings, code, jargon, file paths, or function names. Say what users can do differently, not how it was built.
 ${uiTask ? uiRules : defaultRules}`;
 }

@@ -78,7 +78,7 @@ export function buildRootDirectoryInstruction(rootDirectory: string): string {
  * with no tie-break (prompt audit, Dec 2026).
  */
 export const RESPONSE_LENGTH_INSTRUCTION =
-  "\n\nResponse length: by default, 1–3 short bullet lines with outcomes only; no process, paths, jargon or code. When the user's Custom Instructions ask for a different length or detail, follow them instead.";
+  "\n\nResponse length: by default, keep replies short enough to scan at a glance: outcomes only; no process, paths, jargon or code. When the user's Custom Instructions ask for a different length or detail, follow them instead.";
 
 /**
  * Writing style for every chat reply: ASD-STE100 Simplified Technical English,

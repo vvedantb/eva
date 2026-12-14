@@ -10,7 +10,7 @@ export function buildAutomationPrompt(
   rootDirectory: string,
 ): string {
   const typecheckCommand = buildTypecheckCommand(rootDirectory);
-  return `You are in implementation mode: edit the source files directly.
+  return `Implement this automation by editing the source files directly.
 
 ## Automation: ${title}
 ## Prompt: ${description}
@@ -23,7 +23,7 @@ export function buildAutomationPrompt(
 5. Leave the branch unpushed. Eva publishes branch "${branchName}" after you finish successfully.
 
 ## Summary
-After committing, output 3–5 bullet lines (plain text, each starting with "- "). Max ~12 words per line. Outcomes only — no code, file paths, or implementation detail. This will be added to the PR description.
+After committing, output 3–5 short bullet lines (plain text, each starting with "- "). Outcomes only — no code, file paths, or implementation detail. This will be added to the PR description.
 
 ## Rules:
 - Create no .md plan files. Run no lint, test or dev servers other than the typecheck, because they slow the run.
@@ -32,7 +32,7 @@ After committing, output 3–5 bullet lines (plain text, each starting with "- "
 - Install with the package manager that matches the lockfile.
 - Prefix shell commands with timeouts: \`timeout 120 npm install\`, \`timeout 30 gh ...\`
 - For gh: \`GH_PROMPT_DISABLED=1 timeout 30 gh ...\`
-- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failure cannot stall or hide silently.
+- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.
 ${buildRootDirectoryInstruction(rootDirectory)}`;
 }
 
@@ -67,7 +67,7 @@ Deliverable rules:
 - Run no git command that changes state (add, commit, push, checkout -b).
 - Do not use agent-browser, screenshots or recordings.
 - Prefix shell commands with timeouts: \`timeout 60 npm test\`
-- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failure cannot stall or hide silently.
+- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.
 ${buildRootDirectoryInstruction(rootDirectory)}`;
 }
 
@@ -118,6 +118,6 @@ You may include narrative text before the JSON block for context, but the JSON b
 - Run no git command that changes state (add, commit, push, checkout -b).
 - Do not use agent-browser, screenshots or recordings.
 - Prefix shell commands with timeouts: \`timeout 60 npm test\`
-- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failure cannot stall or hide silently.
+- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.
 ${buildRootDirectoryInstruction(rootDirectory)}`;
 }

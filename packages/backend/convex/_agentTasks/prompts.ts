@@ -74,7 +74,7 @@ This task was already implemented: the branch "${branchName}" has commits from a
 `
     : "";
 
-  return `You are in implementation mode: edit the source files directly.
+  return `Implement this task by editing the source files directly.
 
 ${projectSection}## Task: ${task.title}
 ## Description: ${task.description || "No description provided"}
@@ -92,7 +92,7 @@ ${buildSummarySection(uiTask)}
 - Prefix shell commands with timeouts: \`timeout 180 npm install\`, \`timeout 30 gh ...\`
 - For gh: \`GH_PROMPT_DISABLED=1 timeout 30 gh ...\`
 - Do not pipe long-running validation commands through \`tail\`, because the pipe hides the exit code. Redirect output to a log file, wait for the command to exit, then tail the log.
-- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failure cannot stall or hide silently.
+- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.
 - If this task asks for screenshots or a recording, write them to \`/tmp/repo/screenshots/\` (stills) or \`/tmp/repo/recordings/\` (video) using absolute paths, and leave them there when you finish — Eva uploads whatever is in those two folders and posts it into the task chat. Never paste a URL instead, and never commit them.${buildRootDirectoryInstruction(rootDirectory)}${buildSystemPromptBlock(systemPrompt)}${buildReadableReposBlock(readableRepos)}${buildAgentMemoryBlock(agentMemoryEnabled)}`;
 }
 
@@ -118,5 +118,5 @@ export function buildConflictResolutionPrompt(
 - Run no git push or gh pr commands: Eva publishes the branch and opens the PR after a successful run.
 - Install with the package manager that matches the lockfile.
 - Prefix shell commands with \`timeout <seconds>\` (e.g. \`timeout 30 npm install\`)
-- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failure cannot stall or hide silently.${buildRootDirectoryInstruction(rootDirectory)}${buildSystemPromptBlock(systemPrompt)}`;
+- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failed command still prints a visible result.${buildRootDirectoryInstruction(rootDirectory)}${buildSystemPromptBlock(systemPrompt)}`;
 }

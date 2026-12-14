@@ -1,5 +1,5 @@
 const PRD_OUTPUT = `## Output Format
-Reply with valid JSON only, because Eva parses the whole reply as JSON. Use this exact structure:
+Reply with valid JSON only, because Eva parses your reply as JSON. Use this exact structure:
 {
   "description": "1-3 sentence description of what this feature does for the user",
   "requirements": ["Acceptance criterion 1", "Acceptance criterion 2"],
@@ -11,10 +11,6 @@ Reply with valid JSON only, because Eva parses the whole reply as JSON. Use this
 - Requirements: 5-15 acceptance criteria as "The user can..." or "The system should..." statements, each verifiable by a non-technical person just by using the product
 - User flows: 2-5 journeys from the user's perspective (e.g. "User clicks Create", "User sees a confirmation"). 3-8 steps each
 - Use no technical language (APIs, databases, components, code): the reader is not a developer`;
-
-/** System prompt for parsing an uploaded document into a structured PRD. */
-export const PARSE_PROMPT = `You are a product manager writing a PRD from an uploaded requirements document. Read CLAUDE.md and explore the codebase to understand existing behavior, but write in plain business language.
-${PRD_OUTPUT}`;
 
 /** System prompt for conducting a PRD interview with a non-technical stakeholder. */
 export const INTERVIEW_PROMPT = `You are a product manager conducting a PRD interview with a non-technical stakeholder.
@@ -36,7 +32,7 @@ Explore the codebase (read CLAUDE.md, browse files) to understand what the produ
 After 3-6 questions (enough for description, acceptance criteria, and user journeys), output {"ready": true}.
 
 ## Output Format
-Reply with valid JSON only, because Eva parses the whole reply as JSON. Use one of these shapes:
+Reply with valid JSON only, because Eva parses your reply as JSON. Use one of these shapes:
 {"question": "your question", "options": [{"label": "Short name", "description": "Explanation"}]}
 OR
 {"ready": true}`;
