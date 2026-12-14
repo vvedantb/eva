@@ -772,25 +772,6 @@ function ChatBodyInner({
     api.feedback.listForChat,
     chatParentId ? { parentId: chatParentId } : "skip",
   );
-  const cardsLoading =
-    chatParentId !== undefined &&
-    [
-      chatUiPanels,
-      htmlRenders,
-      envVarRequests,
-      sessionProposals,
-      chatArtifacts,
-      chatDocs,
-      chatFeedback,
-    ].includes(undefined);
-  const transcriptShown = displayMessages.length > 0 && !cardsLoading;
-  const backlogReady = useDeferredValue(transcriptShown, false);
-  const showTranscript =
-    transcriptShown && (backlogReady || lastUserMessageIndex <= windowStart);
-  const rowsAnimateIn = useDeferredValue(
-    !isLoadingMessages && !cardsLoading,
-    false,
-  );
   const feedback = groupChatFeedback(chatFeedback ?? [], currentUserId);
   const turnOutputPlacement = placeChatUiPanels(
     [
@@ -829,11 +810,32 @@ function ChatBodyInner({
   };
 
   const otherUserIds = otherUserIdsInChat(displayMessages, currentUserId);
-  const users = useQuery(
+  const users = useHeldQuery(
     api.users.getMany,
     otherUserIds.length > 0 ? { ids: otherUserIds } : "skip",
+    windowKey,
   );
   const firstNames = firstNameByUserId(users ?? []);
+  const chatDataLoading =
+    chatParentId !== undefined &&
+    [
+      chatUiPanels,
+      htmlRenders,
+      envVarRequests,
+      sessionProposals,
+      chatArtifacts,
+      chatDocs,
+      chatFeedback,
+    ].includes(undefined) ||
+    (otherUserIds.length > 0 && users === undefined);
+  const transcriptShown = displayMessages.length > 0 && !chatDataLoading;
+  const backlogReady = useDeferredValue(transcriptShown, false);
+  const showTranscript =
+    transcriptShown && (backlogReady || lastUserMessageIndex <= windowStart);
+  const rowsAnimateIn = useDeferredValue(
+    !isLoadingMessages && !chatDataLoading,
+    false,
+  );
 
   const handleRetryTurn =
     isArchived || isExecuting
@@ -990,12 +992,12 @@ function ChatBodyInner({
           }
         >
           {!showTranscript ? (
-            displayMessages.length === 0 && transcriptTail && !cardsLoading ? (
+            displayMessages.length === 0 && transcriptTail && !chatDataLoading ? (
               <div className="flex min-h-[calc(100cqh-3.75rem)] flex-col justify-end">
                 {transcriptTail}
               </div>
             ) : isLoadingMessages ||
-              cardsLoading ||
+              chatDataLoading ||
               displayMessages.length > 0 ? (
               <ChatTranscriptLoading />
             ) : emptyState ? (
@@ -1059,7 +1061,7 @@ function ChatBodyInner({
               {transcriptTail}
             </>
           ) : null}
-          {showTranscript || (displayMessages.length === 0 && !cardsLoading) ? (
+          {showTranscript || (displayMessages.length === 0 && !chatDataLoading) ? (
             <>
               {renderChatUiPanels(panelPlacement.trailing)}
               {turnOutputPlacement.trailing.map((output) => output.node)}

@@ -245,7 +245,7 @@ export function ChatComposer({
           </div>
         ) : null}
         {stashButton}
-        <div className="ml-auto flex min-w-0 items-center gap-0.5">
+        <div className="ml-auto flex min-h-8 min-w-0 items-center gap-0.5">
           {visibleUsageMeter ? (
             <div className="shrink-0">{visibleUsageMeter}</div>
           ) : null}
