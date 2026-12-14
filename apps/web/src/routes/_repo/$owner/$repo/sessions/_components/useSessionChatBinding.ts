@@ -47,6 +47,7 @@ export function useSessionChatBinding({
 
   return {
     entity: { kind: "session", sessionId, chatId },
+    chatPending: false,
     ownerLabel: "session",
     prOwner: { kind: "session", sessionId },
     active: isRouteActive,

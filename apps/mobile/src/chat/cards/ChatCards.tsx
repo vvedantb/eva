@@ -43,15 +43,16 @@ export type TurnOutput = {
  * turn outputs (`create_artifact` artifacts, `create_eva_doc` docs, `submit_feedback` reports), each
  * placed under its turn, else under the newest row before it, else after the
  * last message, as the web `ChatBody`. One query each per chat. The
- * transcript loads in pages: while `hasOlderHistory`, a card whose turn is
- * above the loaded rows waits for that page, as the web, instead of falling
- * to the end of the chat.
+ * transcript loads in pages: unless `hasOlderHistory` is false, a card whose
+ * turn is above the loaded rows waits for that page, as the web, instead of
+ * falling to the end of the chat. `loading` is true until every card query
+ * answered: the chat waits for it, so no card pops in under a painted row.
  */
 export function useChatCards(
   parentId: Doc<"messages">["parentId"] | undefined,
   rows: readonly PlacementMessage[],
   agentReports: readonly ChatFeedbackRow[],
-  hasOlderHistory: boolean,
+  hasOlderHistory: boolean | undefined,
   repoId?: Id<"githubRepos">,
   projectId?: Id<"projects">,
 ) {
@@ -121,7 +122,10 @@ export function useChatCards(
     rows,
     hasOlderHistory,
   );
-  return { cards, outputs };
+  const loading =
+    parentId !== undefined &&
+    [panels, htmlRenders, envVarRequests, sessionProposals, artifacts, docs].includes(undefined);
+  return { cards, outputs, loading };
 }
 
 /** A turn's cards, `gap-2` apart, as the web's `belowContent`. */

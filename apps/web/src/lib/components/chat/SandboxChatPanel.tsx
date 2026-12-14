@@ -262,7 +262,10 @@ export function SandboxChatPanel({
         chatParentId={parentId}
         isRouteActive={active}
         messages={chatMessages}
-        isLoadingMessages={parentId !== undefined && messages === undefined}
+        isLoadingMessages={
+          binding.chatPending ||
+          (parentId !== undefined && messages === undefined)
+        }
         hasOlderHistory={history.hasOlder}
         onLoadOlderHistory={history.loadOlder}
         onReachHistory={history.reach}
