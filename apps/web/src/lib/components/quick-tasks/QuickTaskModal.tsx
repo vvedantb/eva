@@ -605,7 +605,6 @@ export function QuickTaskModal({
   const createQuickTask = useMutation(api.agentTasks.createQuickTask);
   const saveDraft = useMutation(api.agentTasks.saveDraft);
   const activateDraft = useMutation(api.agentTasks.activateDraft);
-  const scheduleExecution = useMutation(api.agentTasks.scheduleExecution);
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
   const submitLabels = newTaskSubmitLabels(scheduledAt);
   const { removeDraft, drafts } = useQuickTaskDrafts(repo._id);
@@ -689,11 +688,13 @@ export function QuickTaskModal({
     const taskTags = undefinedIfEmpty(selectedTags);
     const taskTraits = toRunTraitArgs(traits);
     setIsLoading(true);
-    const scheduleAfterSave = run ? null : scheduledAt;
+    const submit = run ? { run: true } : { scheduledAt: scheduledAt ?? undefined };
+    const errorMessage = submit.scheduledAt !== undefined
+      ? "Couldn't schedule task. Check the time and try again."
+      : "Couldn't create task";
     try {
       const attachmentStorageIds = await attachments.upload();
       const taskAttachmentIds = undefinedIfEmpty(attachmentStorageIds);
-      let taskId = activeDraftId;
       if (activeDraftId) {
         await catchMutationError(
           activateDraft({
@@ -706,13 +707,13 @@ export function QuickTaskModal({
             tags: taskTags,
             assignedTo,
             attachmentStorageIds: taskAttachmentIds,
-            run,
+            ...submit,
           }),
-          "Couldn't create task",
+          errorMessage,
           "task-create",
         );
       } else {
-        taskId = await catchMutationError(
+        await catchMutationError(
           createQuickTask({
             repoId: repo._id,
             description: taskDescription,
@@ -725,20 +726,11 @@ export function QuickTaskModal({
             assignedTo,
             priority,
             attachmentStorageIds: taskAttachmentIds,
-            run,
+            ...submit,
           }),
-          "Couldn't create task",
+          errorMessage,
           "task-create",
         );
-      }
-      if (taskId) {
-        if (scheduleAfterSave !== null) {
-          await catchMutationError(
-            scheduleExecution({ id: taskId, scheduledAt: scheduleAfterSave }),
-            "Task saved, but couldn't schedule it",
-            "task-schedule",
-          );
-        }
       }
       resetForm();
       onClose();

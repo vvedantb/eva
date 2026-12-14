@@ -117,7 +117,6 @@ function NewQuickTaskForm({
   const createQuickTask = useMutation(api.agentTasks.createQuickTask);
   const saveDraft = useMutation(api.agentTasks.saveDraft);
   const activateDraft = useMutation(api.agentTasks.activateDraft);
-  const scheduleExecution = useMutation(api.agentTasks.scheduleExecution);
   const drafts = useQuery(api.agentTasks.listDrafts, repoArgs);
   const navigation = useNavigation();
 
@@ -218,13 +217,11 @@ function NewQuickTaskForm({
       tags: tags.length > 0 ? tags : undefined,
       assignedTo,
       attachmentStorageIds: attachments.storageIds.length > 0 ? attachments.storageIds : undefined,
-      run,
+      ...(run ? { run: true } : { scheduledAt: scheduledAt ?? undefined }),
     };
     try {
-      let taskId = activeDraftId;
       if (activeDraftId) await activateDraft({ id: activeDraftId, ...fields });
-      else taskId = await createQuickTask({ repoId: repo._id, ...fields, projectId, priority });
-      if (taskId && scheduledAt !== null && !run) await scheduleExecution({ id: taskId, scheduledAt });
+      else await createQuickTask({ repoId: repo._id, ...fields, projectId, priority });
       leave();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't create task");
