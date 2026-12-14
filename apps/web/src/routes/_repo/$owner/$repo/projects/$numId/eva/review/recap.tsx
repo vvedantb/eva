@@ -2,11 +2,11 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 /** Legacy review tab, folded into Summary when the tabs became three. */
 export const Route = createFileRoute(
-  "/_repo/$owner/$repo/projects/$numId/sandbox/review/checks",
+  "/_repo/$owner/$repo/projects/$numId/eva/review/recap",
 )({
   beforeLoad: ({ params, search }) => {
     throw redirect({
-      to: "/$owner/$repo/projects/$numId/sandbox/review/summary",
+      to: "/$owner/$repo/projects/$numId/eva/review/summary",
       params,
       search,
       replace: true,

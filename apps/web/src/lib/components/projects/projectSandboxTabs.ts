@@ -8,6 +8,8 @@ const PROJECT_TASK_TABS = [
   "task-preview",
   "task-browser",
   "task-review",
+  "task-files",
+  "task-agents",
 ] as const;
 export type ProjectTaskTab = (typeof PROJECT_TASK_TABS)[number];
 
@@ -19,8 +21,9 @@ export function isProjectTaskTab(value: string): value is ProjectTaskTab {
 export const MAX_PROJECT_TASK_TABS = 5;
 
 /**
- * The project's task tabs, in order: `?tasks=` plus the selected task (the
- * path, `/projects/P/T`) when it is not in the list.
+ * The project's task tabs, in order: the stored open tabs
+ * (`useProjectOpenTaskTabs`) plus the selected task (the path,
+ * `/projects/P/T`) when it is not in the list.
  * Repeats go; past the limit the oldest tabs close, never the selected one.
  */
 export function projectTaskTabList(
@@ -39,39 +42,22 @@ export function projectTaskTabList(
 }
 
 /**
- * The open task tabs as the URL keeps them (`?tasks=`): the selected task
- * leaves the list when it is last, as `projectTaskTabList` adds it back there.
+ * The selected task's tabs that have content: Preview, Browser and Files while
+ * its sandbox runs; Review once it has a PR. Files also shows while a file
+ * link opened it (`open`), and Agents only then, as Replies shows only while a
+ * thread is open. A task is its chat, so a task with none has no tabs.
  */
-export function projectTaskTabsInUrl(
-  list: ReadonlyArray<number>,
-  selected: number | null,
-): number[] {
-  return list.at(-1) === selected ? list.slice(0, -1) : [...list];
-}
-
-/** `projectTaskTabsInUrl` as a router search value: `903`, `903,907` or absent. */
-export function projectTaskTabsSearchValue(
-  list: ReadonlyArray<number>,
-  selected: number | null,
-) {
-  const kept = projectTaskTabsInUrl(list, selected);
-  if (kept.length === 0) return undefined;
-  return kept.length === 1 ? kept[0] : kept.join(",");
-}
-
-/**
- * The selected task's tabs that have content: Preview and Browser while its
- * sandbox runs; Review once it has a PR. A task is its chat, so a task with
- * neither has no tabs.
- */
-export function visibleProjectTaskTabs(task: {
-  sandboxStatus?: string;
-  prUrl?: string;
-}): ProjectTaskTab[] {
+export function visibleProjectTaskTabs(
+  task: { sandboxStatus?: string; prUrl?: string },
+  open?: string,
+): ProjectTaskTab[] {
   const running = task.sandboxStatus === "active";
-  return PROJECT_TASK_TABS.filter((tab) =>
-    tab === "task-review" ? task.prUrl !== undefined : running,
-  );
+  return PROJECT_TASK_TABS.filter((tab) => {
+    if (tab === open) return true;
+    if (tab === "task-review") return task.prUrl !== undefined;
+    if (tab === "task-agents") return false;
+    return running;
+  });
 }
 
 /**
@@ -82,18 +68,40 @@ export function visibleProjectTaskTabs(task: {
 export const PROJECT_TASK_OPEN_TAB = "task-review" satisfies ProjectTaskTab;
 
 /**
- * The panel tab a task URL names after the task (`/projects/P/T/<tab>`): the
- * project's Tasks list or one of the task's tabs. Undefined for the task's
- * open tab (`PROJECT_TASK_OPEN_TAB`) and every other tab, which the bare task
- * URL shows.
+ * The panel path under `/projects/P/eva/` for a coordinator tab: its own name,
+ * and Review's unified diffs (`review/diffs/unified`).
  */
-export function projectTaskPanelPathTab(
-  tab: string,
-): "tasks" | ProjectTaskTab | undefined {
+export function projectEvaPanel(tab: ProjectSandboxTab): string {
+  return tab === "review" ? "review/diffs/unified" : tab;
+}
+
+const TASK_TAB_PREFIX = "task-";
+
+/**
+ * The path segment a task URL names after the task (`/projects/P/T/<panel>`):
+ * `tasks` (the project's Tasks list) or a task tab without its `task-` prefix
+ * (`preview`, `files`, …). Undefined for the task's open tab
+ * (`PROJECT_TASK_OPEN_TAB`) and every other tab, which the bare task URL shows.
+ */
+export function projectTaskPanelSegment(tab: string): string | undefined {
   if (tab === "tasks") return tab;
   return isProjectTaskTab(tab) && tab !== PROJECT_TASK_OPEN_TAB
-    ? tab
+    ? tab.slice(TASK_TAB_PREFIX.length)
     : undefined;
+}
+
+/**
+ * The panel tab a task URL's segment names (`projectTaskPanelSegment`), or
+ * undefined. An older `task-…` segment reads the same.
+ */
+export function projectTaskPanelFromSegment(
+  segment: string,
+): "tasks" | ProjectTaskTab | undefined {
+  if (segment === "tasks") return segment;
+  const tab = segment.startsWith(TASK_TAB_PREFIX)
+    ? segment
+    : `${TASK_TAB_PREFIX}${segment}`;
+  return isProjectTaskTab(tab) ? tab : undefined;
 }
 
 /**

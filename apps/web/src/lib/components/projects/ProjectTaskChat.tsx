@@ -8,16 +8,20 @@ import { PROJECT_TASK_ROUTING } from "@/lib/components/tasks/useTaskDetailContro
 
 /**
  * An open task tab's own chat, in the project's chat column. An archived
- * task's chat is read-only. A diff shows the panel's Review (else the task's
- * default panel tab); the panel has no Files or Agents for a task.
+ * task's chat is read-only. A file opens the panel's Files, Agents its
+ * Agents, and a diff its Review (else the task's default panel tab).
  */
 export function ProjectTaskChat({
   taskId,
   onShowReview,
+  onShowAgents,
+  onOpenFile,
   headerLeft,
 }: {
   taskId: Id<"agentTasks">;
   onShowReview: () => void;
+  onShowAgents: () => void;
+  onOpenFile: (path: string) => void;
   headerLeft?: ReactNode;
 }) {
   const {
@@ -43,14 +47,19 @@ export function ProjectTaskChat({
     );
   }
   return (
-    <SandboxSurfaceProviders onOpenDiffsTab={onShowReview}>
+    <SandboxSurfaceProviders
+      onOpenFile={onOpenFile}
+      onOpenDiffsTab={onShowReview}
+    >
       <TaskSandboxChatPanel
         taskId={taskId}
         isSandboxActive={isSandboxActive}
         isSandboxToggling={isSandboxStarting || isSandboxStopping}
         isSandboxStopping={isSandboxStopping}
         sandboxStartupActivity={sandboxStartupActivity}
+        onOpenFile={onOpenFile}
         onViewDiff={onShowReview}
+        onOpenAgentsTab={onShowAgents}
         isArchived={isArchived}
         headerLeft={headerLeft}
         onSandboxToggle={

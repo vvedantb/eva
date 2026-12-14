@@ -1,9 +1,14 @@
 import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useNavigate } from "@tanstack/react-router";
-import { useQueryStates } from "nuqs";
+import { useLocalStorage } from "usehooks-ts";
 import { api, type Id } from "@eva/backend";
-import { parseProjectTaskHref, projectTaskPath } from "@eva/shared";
+import {
+  parseProjectTaskHref,
+  projectDetailsPath,
+  projectEvaPath,
+  projectTaskPath,
+} from "@eva/shared";
 import {
   projectLinkedTaskNumId,
   projectTaskView,
@@ -11,11 +16,13 @@ import {
 import type { ChatTaskLinks } from "@/lib/components/chat/ChatTaskLinkContext";
 import {
   IconBrowser,
+  IconFileText,
+  IconFileTextFilled,
   IconGitPullRequest,
+  IconRobot,
   IconWorld,
   IconWorldFilled,
 } from "@tabler/icons-react";
-import { projectTaskTabsParser } from "@/lib/search-params";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { requestComposerFocus } from "@/lib/components/chat/composerFocusRequest";
 import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
@@ -23,10 +30,9 @@ import {
   isProjectTaskTab,
   PROJECT_DEFAULT_SANDBOX_TAB,
   PROJECT_TASK_OPEN_TAB,
-  projectTaskPanelPathTab,
+  projectEvaPanel,
+  projectTaskPanelSegment,
   projectTaskTabList,
-  projectTaskTabsInUrl,
-  projectTaskTabsSearchValue,
   type ProjectSandboxTab,
   type ProjectTaskTab,
 } from "./projectSandboxTabs";
@@ -53,6 +59,20 @@ const TASK_TAB_DESCRIPTORS: {
     label: "Review",
     icon: { kind: "component", Icon: IconGitPullRequest },
   },
+  "task-files": {
+    value: "task-files",
+    label: "Files",
+    icon: {
+      kind: "component",
+      Icon: IconFileText,
+      ActiveIcon: IconFileTextFilled,
+    },
+  },
+  "task-agents": {
+    value: "task-agents",
+    label: "Agents",
+    icon: { kind: "component", Icon: IconRobot },
+  },
 };
 
 /** The rail descriptors of the selected task's tabs. */
@@ -61,7 +81,7 @@ export function projectTaskRailTabs(tabs: ReadonlyArray<ProjectTaskTab>) {
 }
 
 /**
- * What the project page body shows: the overview (`/overview`) or the
+ * What the project page body shows: the Details tab (`/details`) or the
  * coordinator (Eva or a task tab beside the sandbox).
  */
 export type ProjectView = "overview" | "coordinator";
@@ -75,21 +95,28 @@ export interface ProjectTaskTabs {
   selectOverview: () => void;
   close: (numId: number) => void;
   showTab: (tab: ProjectTaskTab) => void;
+  openFile: (path: string) => void;
   showPanelTab: (tab: ProjectSandboxTab) => void;
   askEva: () => void;
 }
 
+function storedTaskTabs(value: number[]): number[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((numId) => Number.isInteger(numId));
+}
+
 /**
- * The project's chat tabs, in the URL. The selected task is the path
- * (`/projects/P/T`, `projectTaskPath`; Eva is `/projects/P/sandbox/<tab>`),
- * and `?tasks=` holds the other open task tabs. A task tab opens on
- * `PROJECT_TASK_OPEN_TAB` (its Review, else its default tab), except from the
- * panel's Tasks list, which keeps the panel tab (`openKeepingPanelTab`; the
- * path names it after the task, `projectTaskPanelPathTab`). Eva's tab returns
- * to the coordinator tab it left. The Project tab is `/overview`, which keeps
- * the open task tabs.
+ * The project's chat tabs. The URL holds only what is shown: Eva is
+ * `/projects/P/eva[/<panel>]`, a task `/projects/P/T[/<panel>]`
+ * (`projectTaskPath`), Details `/projects/P/details`. The open task tabs are
+ * a per-project list in local storage, not URL state; the selected task is
+ * always in it. A task tab opens on `PROJECT_TASK_OPEN_TAB` (its Review, else
+ * its default tab), except from the panel's Tasks list, which keeps the panel
+ * tab (`openKeepingPanelTab`; the path names it, `projectTaskPanelSegment`).
+ * Eva's tab returns to the coordinator tab it left.
  */
 export function useProjectTaskTabs({
+  projectId,
   basePath,
   projectPathSegment,
   selected,
@@ -97,6 +124,7 @@ export function useProjectTaskTabs({
   view,
   onShowPanel,
 }: {
+  projectId: Id<"projects">;
   basePath: string;
   projectPathSegment: string | null;
   selected: number | null;
@@ -105,8 +133,11 @@ export function useProjectTaskTabs({
   onShowPanel: () => void;
 }): ProjectTaskTabs {
   const navigate = useNavigate();
-  const [params, setParams] = useQueryStates({ tasks: projectTaskTabsParser });
-  const numIds = projectTaskTabList(params.tasks, selected);
+  const [stored, setStored] = useLocalStorage<number[]>(
+    `eva:project-task-tabs:${projectId}`,
+    [],
+  );
+  const numIds = projectTaskTabList(storedTaskTabs(stored), selected);
   const [coordinatorTab, setCoordinatorTab] = useState<ProjectSandboxTab>(
     PROJECT_DEFAULT_SANDBOX_TAB,
   );
@@ -124,23 +155,21 @@ export function useProjectTaskTabs({
   ) => {
     if (!projectPathSegment) return;
     keepCoordinatorTab();
+    setStored([...list]);
     const path =
       next === null
-        ? `${basePath}/projects/${projectPathSegment}/sandbox/${coordinatorTab}`
+        ? projectEvaPath(
+            basePath,
+            projectPathSegment,
+            projectEvaPanel(coordinatorTab),
+          )
         : projectTaskPath(
             basePath,
             projectPathSegment,
             next,
-            projectTaskPanelPathTab(taskTab),
+            projectTaskPanelSegment(taskTab),
           );
-    await navigate({
-      to: toInternalRepoHref(path),
-      search: (prev) => ({
-        ...prev,
-        tasks: projectTaskTabsSearchValue(list, next),
-      }),
-      replace,
-    });
+    await navigate({ to: toInternalRepoHref(path), search: true, replace });
   };
 
   const open = (numId: number) => {
@@ -165,14 +194,12 @@ export function useProjectTaskTabs({
   const selectOverview = () => {
     if (!projectPathSegment || view === "overview") return;
     keepCoordinatorTab();
+    setStored(numIds);
     void navigate({
       to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/overview`,
+        projectDetailsPath(basePath, projectPathSegment),
       ),
-      search: (prev) => ({
-        ...prev,
-        tasks: projectTaskTabsSearchValue(numIds, null),
-      }),
+      search: true,
     });
   };
 
@@ -187,41 +214,37 @@ export function useProjectTaskTabs({
   const close = (numId: number) => {
     const rest = numIds.filter((id) => id !== numId);
     if (numId !== selected) {
-      void setParams(
-        { tasks: projectTaskTabsInUrl(rest, selected) },
-        { history: "replace" },
-      );
+      setStored(rest);
       return;
     }
     const index = numIds.indexOf(numId);
     void go(rest, index > 0 ? numIds[index - 1] : null, true);
   };
 
-  const showPanelTab = (tab: ProjectSandboxTab) => {
+  const showPanelTab = (tab: ProjectSandboxTab, file?: string) => {
     if (!projectPathSegment) return;
-    const projectPath = `${basePath}/projects/${projectPathSegment}`;
-    const taskPath =
+    const path =
       selected !== null && (tab === "tasks" || isProjectTaskTab(tab))
         ? projectTaskPath(
             basePath,
             projectPathSegment,
             selected,
-            projectTaskPanelPathTab(tab),
+            projectTaskPanelSegment(tab),
           )
-        : null;
+        : projectEvaPath(basePath, projectPathSegment, projectEvaPanel(tab));
     void navigate({
-      to: toInternalRepoHref(
-        taskPath ??
-          (tab === "review"
-            ? `${projectPath}/sandbox/review/diffs/unified`
-            : `${projectPath}/sandbox/${tab}`),
-      ),
-      search: true,
+      to: toInternalRepoHref(path),
+      search: file === undefined ? true : (prev) => ({ ...prev, file }),
     });
   };
 
   const showTab = (tab: ProjectTaskTab) => {
     showPanelTab(tab);
+    onShowPanel();
+  };
+
+  const openFile = (path: string) => {
+    showPanelTab("task-files", path);
     onShowPanel();
   };
 
@@ -234,6 +257,7 @@ export function useProjectTaskTabs({
     selectOverview,
     close,
     showTab,
+    openFile,
     showPanelTab,
     askEva,
   };

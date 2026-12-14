@@ -1,4 +1,5 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import { projectEvaPath } from "@eva/shared";
 import { useState, useEffect } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useChatTurnOpen } from "@/lib/components/chat/useChatTurnOpen";
@@ -73,14 +74,14 @@ export function ProjectDetailClient({
   }, [chatId, isSandboxActive, projectSandboxId, prewarmSessionChatDaemon]);
 
   const projectPathSegment = entityPathSegment({ numId: projectNumId });
+  const evaHref = (segment: string, panel: string) =>
+    toInternalRepoHref(projectEvaPath(basePath, segment, panel));
   const [expandRightSignal, setExpandRightSignal] = useState(0);
 
   const openThread = (messageId: string) => {
     if (!projectPathSegment) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/replies`,
-      ),
+      to: evaHref(projectPathSegment, "replies"),
       search: (prev) => ({ ...prev, thread: messageId }),
     });
     setExpandRightSignal((n) => n + 1);
@@ -89,15 +90,14 @@ export function ProjectDetailClient({
   const closeThread = () => {
     if (!projectPathSegment) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/replies`,
-      ),
+      to: evaHref(projectPathSegment, "replies"),
       search: (prev) => ({ ...prev, thread: undefined }),
       replace: true,
     });
   };
 
   const taskTabs = useProjectTaskTabs({
+    projectId,
     basePath,
     projectPathSegment,
     selected: selectedTaskNumId,
@@ -119,9 +119,7 @@ export function ProjectDetailClient({
     if (simpleSandboxTabs) return;
     if (!projectPathSegment) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/files`,
-      ),
+      to: evaHref(projectPathSegment, "files"),
       search: (prev) => ({ ...prev, file: path }),
     });
   };
@@ -130,9 +128,7 @@ export function ProjectDetailClient({
     if (simpleSandboxTabs) return;
     if (!projectPathSegment) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/review/diffs/unified`,
-      ),
+      to: evaHref(projectPathSegment, "review/diffs/unified"),
       search: (prev) => ({
         ...prev,
         ...(repoRelativePath ? { diffFile: repoRelativePath } : {}),
@@ -144,9 +140,7 @@ export function ProjectDetailClient({
   useAgentBrowsingAutoSwitch(sandbox.sandbox.agentBrowsingAt, () => {
     if (!projectPathSegment || taskTabs.selected !== null) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/browser`,
-      ),
+      to: evaHref(projectPathSegment, "browser"),
       search: true,
     });
     setExpandRightSignal((n) => n + 1);
@@ -155,9 +149,7 @@ export function ProjectDetailClient({
   const openDocument = (docId: string) => {
     if (!projectPathSegment) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/documents`,
-      ),
+      to: evaHref(projectPathSegment, "documents"),
       search: (prev) => ({ ...prev, panelItem: docId }),
     });
     setExpandRightSignal((n) => n + 1);
@@ -166,24 +158,19 @@ export function ProjectDetailClient({
   const openAgentsTab = () => {
     if (!projectPathSegment) return;
     void navigate({
-      to: toInternalRepoHref(
-        `${basePath}/projects/${projectPathSegment}/sandbox/agents`,
-      ),
+      to: evaHref(projectPathSegment, "agents"),
       search: true,
     });
     setExpandRightSignal((n) => n + 1);
   };
 
-  const { selectedRow, selectedLoading } = taskTabRows;
   const chatTabs = (
     <ProjectChatTabs
       rows={taskTabRows.rows}
       selected={
         view === "overview"
           ? "overview"
-          : selectedRow === undefined && !selectedLoading
-            ? "eva"
-            : taskTabs.selected
+          : (taskTabs.selected ?? "eva")
       }
       evaRunning={chatTurnOpen === true}
       evaUnread={chatUnread && chatTurnOpen !== true}
@@ -255,6 +242,7 @@ export function ProjectDetailClient({
           />
         }
         basePath={basePath}
+        onOpenTask={taskTabs.open}
       />
     </div>
   );

@@ -1,6 +1,5 @@
 import { Suspense, use, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useNavigate } from "@tanstack/react-router";
 import { api, type Id } from "@eva/backend";
 import dayjs from "@eva/shared/dates";
 import {
@@ -9,7 +8,6 @@ import {
   progressDayDetail,
   type ProgressTaskName,
 } from "@eva/shared/projectProgress";
-import { hrefToNavigateOptions, toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { useChartAnimation } from "@/lib/components/analytics/chartMotion";
 import { useQuantizedNow } from "@/lib/hooks/useQuantizedNow";
 
@@ -147,12 +145,11 @@ function ProgressCanvas({
  */
 export function ProjectProgressChart({
   projectId,
-  projectHref,
+  onOpenTask,
 }: {
   projectId: Id<"projects">;
-  projectHref: string | undefined;
+  onOpenTask: (numId: number) => void;
 }) {
-  const navigate = useNavigate();
   const [tzOffsetMinutes] = useState(() => new Date().getTimezoneOffset());
   const nowMs = useQuantizedNow(PROJECT_PROGRESS_CLOCK_MS);
   const chart = useQuery(api.projects.progressChart, {
@@ -165,12 +162,7 @@ export function ProjectProgressChart({
   const day = selected === null ? undefined : chart.days[selected];
   const detail = day ? progressDayDetail(day, chart.tasks) : undefined;
   const openTask = (task: ProgressTaskName<Id<"agentTasks">>) => {
-    if (!projectHref || task.numId === undefined) return;
-    navigate(
-      hrefToNavigateOptions(
-        toInternalRepoHref(`${projectHref}/${task.numId}`),
-      ),
-    );
+    if (task.numId !== undefined) onOpenTask(task.numId);
   };
   const empty =
     chart.totals.shipped === 0 && chart.totals.archived === 0 && chart.totals.open === 0;

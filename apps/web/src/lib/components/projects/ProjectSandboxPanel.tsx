@@ -4,6 +4,7 @@ import { useQueryState } from "nuqs";
 import { ReplyThreadList } from "@/lib/components/chat/replies/ReplyThreadList";
 import { ReplyThreadView } from "@/lib/components/chat/replies/ReplyThreadView";
 import { MESSAGE_LINK_PARAM } from "@eva/shared/messageLink";
+import { projectEvaPath } from "@eva/shared";
 import { messageLinkParser, replyThreadParser } from "@/lib/search-params";
 import { KeepAlivePane } from "@/lib/components/sandbox/KeepAlivePane";
 import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
@@ -95,6 +96,7 @@ interface ProjectSandboxPanelProps {
   openTaskIds: ReadonlySet<string>;
   onOpenTask: (taskNumId: number) => void;
   onSelectTab: (tab: ProjectSandboxTab) => void;
+  onOpenTaskFile: (path: string) => void;
 }
 
 export function ProjectSandboxPanel({
@@ -124,6 +126,7 @@ export function ProjectSandboxPanel({
   openTaskIds,
   onOpenTask,
   onSelectTab,
+  onOpenTaskFile,
 }: ProjectSandboxPanelProps) {
   const [threadId, setThreadId] = useQueryState("thread", replyThreadParser);
   const [, setLinkedMessage] = useQueryState(
@@ -141,7 +144,9 @@ export function ProjectSandboxPanel({
     repoId,
   );
   const taskSelected = selectedTask !== undefined || selectedTaskLoading;
-  const taskTabs = selectedTask ? visibleProjectTaskTabs(selectedTask) : [];
+  const taskTabs = selectedTask
+    ? visibleProjectTaskTabs(selectedTask, sandboxTab)
+    : [];
   const activeTab: ProjectSandboxTab = taskSelected
     ? sandboxTab === "tasks" ||
       (isProjectTaskTab(sandboxTab) && taskTabs.includes(sandboxTab))
@@ -198,7 +203,7 @@ export function ProjectSandboxPanel({
       typeof repoParam === "string" ? (
         <HiddenSandboxTabRedirect
           activeTab={activeTab}
-          to="/$owner/$repo/projects/$numId/sandbox/$sandboxTab"
+          to="/$owner/$repo/projects/$numId/eva/$sandboxTab"
           params={{
             owner: ownerParam,
             repo: repoParam,
@@ -254,6 +259,7 @@ export function ProjectSandboxPanel({
               tab={activeTab}
               collapsed={collapsed}
               onSelectTab={onSelectTab}
+              onOpenFile={onOpenTaskFile}
             />
           ) : null}
           <KeepAlivePane
@@ -313,7 +319,11 @@ export function ProjectSandboxPanel({
                 projectPathSegment && !collapsed
                   ? {
                       owner,
-                      returnTo: `${basePath}/projects/${projectPathSegment}/sandbox/preview`,
+                      returnTo: projectEvaPath(
+                        basePath,
+                        projectPathSegment,
+                        "preview",
+                      ),
                       title,
                     }
                   : undefined
