@@ -12,12 +12,12 @@ import {
 import { buildTypecheckCommand } from "../_sandbox_runtime/typecheckCommand";
 
 /**
- * A reviewer change request prepared for a re-run prompt.
- * `commitText` is the mention-resolved request used for the edit commit subject;
+ * A task comment prepared for a re-run prompt.
+ * `commitText` is the mention-resolved comment used for the edit commit subject;
  * `promptText` is the author/date-annotated version shown to the agent. Keeping
  * them separate stops the `[author · date]` annotation leaking into commits.
  */
-export type ChangeRequestPromptInput = {
+export type TaskCommentPromptInput = {
   commitText: string;
   promptText: string;
 };
@@ -30,7 +30,7 @@ export function buildImplementationPrompt(
   rootDirectory: string,
   _repoOwner: string,
   _repoName: string,
-  changeRequests?: ChangeRequestPromptInput[],
+  taskComments?: TaskCommentPromptInput[],
   projectContext?: { title: string; description?: string },
   systemPrompt?: string,
   previousRunSummary?: string,
@@ -40,15 +40,15 @@ export function buildImplementationPrompt(
   const commitScope = isQuickTask
     ? "feat"
     : `feat(task-${task.taskNumber ?? task.title})`;
-  const latestChangeRequest =
-    changeRequests?.[changeRequests.length - 1]?.commitText.trim();
-  const editCommitTitle = latestChangeRequest
-    ? latestChangeRequest
+  const latestTaskComment =
+    taskComments?.[taskComments.length - 1]?.commitText.trim();
+  const editCommitTitle = latestTaskComment
+    ? latestTaskComment
         .replace(/\s+/g, " ")
         .replace(/"/g, '\\"')
         .slice(0, 120)
     : task.title;
-  const commitMessage = changeRequests?.length
+  const commitMessage = taskComments?.length
     ? `edit: ${editCommitTitle}`
     : `${commitScope}: ${task.title}`;
   const typecheckCommand = buildTypecheckCommand(rootDirectory);
@@ -60,12 +60,12 @@ export function buildImplementationPrompt(
   const previousRunSection = previousRunSummary
     ? `\n\n### What the previous run completed:\n${previousRunSummary}`
     : "";
-  const changeRequestSection =
-    changeRequests && changeRequests.length > 0
-      ? `\n## Change Requests (from reviewer):
-${changeRequests.map((r, i) => `${i + 1}. ${r.promptText}`).join("\n")}
+  const taskCommentSection =
+    taskComments && taskComments.length > 0
+      ? `\n## Task comments:
+${taskComments.map((c, i) => `${i + 1}. ${c.promptText}`).join("\n")}
 
-This task was already implemented: the branch "${branchName}" has commits from a previous run. Address only the change requests above, and keep the finished work as it is.${previousRunSection}\n`
+People left these comments on the task. The branch "${branchName}" already has commits from a previous run. Address the comments above, and keep the finished work as it is.${previousRunSection}\n`
       : "";
 
   const projectSection = projectContext
@@ -78,7 +78,7 @@ This task was already implemented: the branch "${branchName}" has commits from a
 
 ${projectSection}## Task: ${task.title}
 ## Description: ${task.description || "No description provided"}
-${changeRequestSection}
+${taskCommentSection}
 
 ## Steps:
 ${buildImplementationSteps(typecheckCommand, commitMessage, branchName, uiTask)}

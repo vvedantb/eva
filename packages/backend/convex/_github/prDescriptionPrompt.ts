@@ -1,7 +1,7 @@
 import { stripBlock, upsertBlockAboveFooter } from "./prBodyBlocks";
 
 /** Markers that delimit the generated block inside a PR body. Everything
- * outside them (Task / Change Requests / Summary sections and the Eva footer)
+ * outside them (Task / Task comments / Summary sections and the Eva footer)
  * is owned by `prBody.ts`; everything inside is rewritten on every push. */
 export const PR_DESCRIPTION_START = "<!-- eva-pr-description -->";
 export const PR_DESCRIPTION_END = "<!-- /eva-pr-description -->";

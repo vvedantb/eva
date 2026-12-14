@@ -28,17 +28,11 @@ const taskCommentValidator = v.object({
 });
 
 function commentNotificationMessage(
-  requestsChanges: boolean | undefined,
   projectId: Id<"projects"> | undefined,
   content: string,
 ): string {
   const scopeLabel = projectId ? "project task" : "quick task";
   const summary = truncateNotificationText(content);
-  if (requestsChanges) {
-    return summary
-      ? `Changes requested on this ${scopeLabel}: "${summary}"`
-      : `Changes requested on this ${scopeLabel}.`;
-  }
   return summary
     ? `New comment on this ${scopeLabel}: "${summary}"`
     : `New comment added on this ${scopeLabel}.`;
@@ -69,7 +63,7 @@ async function notifyCommentMentions(
       projectId: task.projectId,
       taskId: task._id,
       commentId: args.commentId,
-      message: commentNotificationMessage(false, task.projectId, args.content),
+      message: commentNotificationMessage(task.projectId, args.content),
       urgency: "normal",
     });
     args.skip.add(mentionedUserId);
@@ -98,7 +92,6 @@ export const create = authMutation({
     taskId: v.id("agentTasks"),
     content: v.string(),
     parentId: v.optional(v.id("taskComments")),
-    requestsChanges: v.optional(v.boolean()),
   },
   returns: v.id("taskComments"),
   handler: async (ctx, args) => {
@@ -121,18 +114,11 @@ export const create = authMutation({
       createdAt: Date.now(),
     });
 
-    if (args.requestsChanges) {
-      await ctx.db.patch(args.taskId, {
-        pendingChangeRequestCommentId: commentId,
-      });
-    }
-
     await deleteDraftForTarget(ctx.db, ctx.userId, args.taskId, args.parentId);
 
     const notifiedUserIds = new Set<string>([ctx.userId]);
     const authorName = await authorDisplayName(ctx, ctx.userId);
     const commentMessage = commentNotificationMessage(
-      false,
       task.projectId,
       args.content,
     );
@@ -168,15 +154,9 @@ export const create = authMutation({
 
     await notifySubscribers(ctx, {
       taskId: args.taskId,
-      type: args.requestsChanges ? "changes_requested" : "comment_added",
-      title: args.requestsChanges
-        ? `${authorName} requested changes on "${task.title}"`
-        : `New comment on "${task.title}"`,
-      message: commentNotificationMessage(
-        args.requestsChanges,
-        task.projectId,
-        args.content,
-      ),
+      type: "comment_added",
+      title: `New comment on "${task.title}"`,
+      message: commentMessage,
       repoId: task.repoId,
       projectId: task.projectId,
       commentId,
