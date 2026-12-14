@@ -19,6 +19,7 @@ import { sessionValidator } from "./helpers";
 import {
   filterStartedSessions,
   isSessionArchived,
+  filterListedSessions,
   listRepoSessionsByArchive,
 } from "./archive";
 import {
@@ -145,11 +146,14 @@ async function gatherLinkedSessions(
     sessionIds.push(link.sessionId);
   }
   const fetched = await Promise.all(sessionIds.map((id) => db.get(id)));
-  const sessions = fetched.filter(
-    (session): session is Doc<"sessions"> =>
-      session !== null &&
-      session.deletedAt === undefined &&
-      isSessionArchived(session) === archived,
+  const sessions = await filterListedSessions(
+    db,
+    fetched.filter(
+      (session): session is Doc<"sessions"> =>
+        session !== null &&
+        session.deletedAt === undefined &&
+        isSessionArchived(session) === archived,
+    ),
   );
   const primaryRepoIds = [...new Set(sessions.map((s) => s.repoId))];
   const primaryRepoDocs = await Promise.all(
