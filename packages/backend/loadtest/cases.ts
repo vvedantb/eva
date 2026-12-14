@@ -84,7 +84,7 @@ const FIRST_PAGE = (numItems: number) => ({ numItems, cursor: null });
 export const CASES: ReadonlyArray<QueryCase> = [
   q("auth.me", "every page", api.auth.me, () => ({})),
   q("githubRepos.list", "sidebar repo picker", api.githubRepos.list, () => ({})),
-  q("githubRepos.countActiveSessions", "sidebar badges", api.githubRepos.countActiveSessions, () => ({})),
+  q("githubRepos.listActiveSessionStarters", "sidebar badges", api.githubRepos.listActiveSessionStarters, () => ({})),
   q("githubRepos.listActiveSandboxCounts", "sidebar badges", api.githubRepos.listActiveSandboxCounts, () => ({})),
   q("sessions.list", "sessions sidebar", api.sessions.list, (r) => ({ repoId: r.repoId })),
   q("sessions.listRepos", "session header", api.sessions.listRepos, (r) => ({ sessionId: r.sessionId })),

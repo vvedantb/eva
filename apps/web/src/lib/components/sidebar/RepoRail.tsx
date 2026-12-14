@@ -10,6 +10,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import { filterProjectsOwnedBy } from "@eva/shared/projectView";
+import { filterSessionsStartedBy } from "@eva/shared";
 import { IconSearch } from "@tabler/icons-react";
 import {
   cn,
@@ -35,6 +36,7 @@ import { RailMentionsHoverCard } from "@/lib/components/sidebar/RailMentionsHove
 import { RailSettingsMenu } from "@/lib/components/sidebar/RailSettingsMenu";
 import { ShortcutKbd } from "@/lib/components/ui/Kbd";
 import { useProjectsSidebarSettings } from "@/lib/components/sidebar/useProjectsSidebarSettings";
+import { useSessionsSidebarSettings } from "@/lib/components/sidebar/useSessionsSidebarSettings";
 import { useSidebar } from "@/lib/contexts/SidebarContext";
 import { useSearch } from "@/lib/contexts/SearchContext";
 import { useThemeMode } from "@/lib/hooks/useThemeMode";
@@ -134,6 +136,16 @@ function useAwakeProjectCount(): number | undefined {
   return listed?.length;
 }
 
+function useActiveSessionCount(): number | undefined {
+  const active = useQuery(api.githubRepos.listActiveSessionStarters);
+  const { settings } = useSessionsSidebarSettings();
+  const currentUserId = useQuery(api.auth.me, settings.showAll ? "skip" : {});
+  const listed = settings.showAll
+    ? active
+    : filterSessionsStartedBy(active, currentUserId);
+  return listed?.length;
+}
+
 function QuickTasksLiveBadge() {
   const total = useAwakeQuickTaskTotal();
   return (
@@ -146,7 +158,7 @@ function AutomationsUnreadBadge() {
 }
 
 function RepoRailLiveData(props: RepoRailProps) {
-  const activeSessionCount = useQuery(api.githubRepos.countActiveSessions);
+  const activeSessionCount = useActiveSessionCount();
   const activeProjectCount = useAwakeProjectCount();
   return (
     <RepoRailView

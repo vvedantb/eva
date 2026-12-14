@@ -59,10 +59,19 @@ export const list = authQuery({
   },
 });
 
-/** Counts active sessions (status active, not archived) the user can see. */
-export const countActiveSessions = authQuery({
+/**
+ * Starters of the active sessions (status active, not archived) the user can
+ * see: the rail badge. The client applies the list's "Show all sessions"
+ * filter (`filterSessionsStartedBy`), so the badge counts what the list shows.
+ */
+export const listActiveSessionStarters = authQuery({
   args: {},
-  returns: v.number(),
+  returns: v.array(
+    v.object({
+      userId: v.id("users"),
+      createdBy: v.optional(v.id("users")),
+    }),
+  ),
   handler: async (ctx) => {
     const repos = await gatherAccessibleRepos(ctx.db, ctx.userId, false);
     const perRepo = await Promise.all(
@@ -75,12 +84,12 @@ export const countActiveSessions = authQuery({
             )
             .take(64),
         );
-        return sessions.filter(
-          (s) => isStandaloneSession(s) && !isSessionArchived(s),
-        ).length;
+        return sessions
+          .filter((s) => isStandaloneSession(s) && !isSessionArchived(s))
+          .map(({ userId, createdBy }) => ({ userId, createdBy }));
       }),
     );
-    return perRepo.reduce((total, n) => total + n, 0);
+    return perRepo.flat();
   },
 });
 
