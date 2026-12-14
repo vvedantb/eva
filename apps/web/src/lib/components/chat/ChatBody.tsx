@@ -165,7 +165,7 @@ export interface ChatBodyProps {
   isRouteActive?: boolean;
   messages: ChatBodyMessage[];
   isLoadingMessages?: boolean;
-  hasOlderHistory?: boolean;
+  hasOlderHistory: boolean | undefined;
   onLoadOlderHistory?: () => void;
   onReachHistory?: (target: TranscriptReach) => void;
   isReachingHistory?: boolean;
@@ -254,7 +254,7 @@ function ChatBodyInner({
   isRouteActive = true,
   messages,
   isLoadingMessages = false,
-  hasOlderHistory = false,
+  hasOlderHistory,
   onLoadOlderHistory,
   onReachHistory,
   isReachingHistory = false,

@@ -1,0 +1,7 @@
+## Chat first load: no old cards or stale rows before the latest messages - 2026-12-14
+
+- Root cause 1: on open, a chat loads its newest 10 messages, then asks the server whether older messages exist. Until that answer came back, `hasOlder` read `false`. Card placement (`placeChatUiPanels`) then put every card whose message was not loaded (old plan docs, panels, artifacts) at the bottom of the chat. They disappeared a moment later. Project chats showed this most, because their old plan doc cards sit far above the newest 10 messages.
+- Fix: `hasOlder` is now `undefined` while unknown (web `useOlderTranscript`, phone `useChatTranscript`). `placeChatUiPanels` puts an unplaced card last only when `hasOlderHistory === false`. `ChatBody` takes `hasOlderHistory: boolean | undefined` with no default; Manager Ave passes `false`.
+- Root cause 2 (web): `useChatTranscript` held the first-load tail. When a chat came back after its live subscription lapsed (a hidden `<Activity>` pane or cached shell, after the 60 s query cache), it showed that old tail until the live rows landed. Now the hook holds the last rows it painted for that chat, and the tail only seeds the live args.
+- Root cause 3 (web): a task or project chat showed its "asleep" empty state while its owned session was still loading. `SandboxChatBinding.chatPending` is now true until then, and the chat shows the normal loading state.
+- Sessions, quick tasks and projects share this code, so all three get the fix. The phone gets fix 1.
