@@ -23,7 +23,9 @@ import { useRefreshUsage } from "./useRefreshUsage";
  * - Popover: every credential, one section each. Opening it refreshes every
  *   reading; there is no manual refresh button.
  *
- * Hidden in simple view, and when the viewer has no Claude credential.
+ * Hidden in simple view, and when the viewer has no Claude credential. While
+ * the reading loads, an invisible tile keeps its place so the rail does not
+ * grow under the viewer.
  */
 export function UsageLimitsIndicator() {
   const hideUsageDetails = useSimpleViewPart("usageDetails");
@@ -38,8 +40,38 @@ export function UsageLimitsIndicator() {
   const label = useCountUpDisplay(summary?.label ?? "—");
   const { refresh, pending } = useRefreshUsage();
 
-  if (hideUsageDetails || entries === undefined || entries.length === 0) {
+  if (hideUsageDetails || entries?.length === 0) {
     return null;
+  }
+
+  const meter = (
+    <span className="flex flex-col items-center gap-1">
+      <span
+        className={`font-medium text-2xs tabular-nums ${USAGE_TONE_TEXT_CLASS[summary?.tone ?? "neutral"]}`}
+      >
+        {label}
+      </span>
+      <UsageBar
+        utilization={summary?.utilization ?? 0}
+        tone={summary?.tone ?? "neutral"}
+        className="w-6 shrink-0"
+      />
+    </span>
+  );
+
+  if (entries === undefined) {
+    return (
+      <Sidebar.RailItem
+        label="Plan usage"
+        showTooltip={false}
+        disabled
+        aria-hidden
+        tabIndex={-1}
+        className="invisible"
+      >
+        {meter}
+      </Sidebar.RailItem>
+    );
   }
 
   return (
@@ -49,20 +81,7 @@ export function UsageLimitsIndicator() {
       }}
     >
       <PopoverTrigger asChild>
-        <Sidebar.RailItem label="Plan usage">
-          <span className="flex flex-col items-center gap-1">
-            <span
-              className={`font-medium text-2xs tabular-nums ${USAGE_TONE_TEXT_CLASS[summary?.tone ?? "neutral"]}`}
-            >
-              {label}
-            </span>
-            <UsageBar
-              utilization={summary?.utilization ?? 0}
-              tone={summary?.tone ?? "neutral"}
-              className="w-6 shrink-0"
-            />
-          </span>
-        </Sidebar.RailItem>
+        <Sidebar.RailItem label="Plan usage">{meter}</Sidebar.RailItem>
       </PopoverTrigger>
       <PopoverContent
         side="right"
