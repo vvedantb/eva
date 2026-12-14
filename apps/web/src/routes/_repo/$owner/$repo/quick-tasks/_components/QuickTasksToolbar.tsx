@@ -85,7 +85,6 @@ interface QuickTasksToolbarProps {
   searchQuery: string;
   onSearchChange: (v: string | null) => void;
   hasQuickTasks: boolean;
-  /** The tasks are still loading: the toolbar keeps its place but stays hidden until it knows which controls to show. */
   pending: boolean;
   isSelecting: boolean;
   onStartSelecting?: () => void;

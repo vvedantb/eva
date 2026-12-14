@@ -270,7 +270,7 @@ function VirtualKanbanColumn<T extends BaseTask>({
       scrollRef={(node) => {
         scrollRef(node);
         if (!node || seen) return undefined;
-        if (isNearView(node)) {
+        if (isAlreadyNearView(node)) {
           setSeen(true);
           return undefined;
         }
@@ -309,12 +309,7 @@ function VirtualKanbanColumn<T extends BaseTask>({
 
 const NEAR_VIEW_PX = 64;
 
-/**
- * A column already on screen mounts its cards in the same commit, so the board
- * does not paint empty columns first. The observer only covers columns
- * scrolled out of view.
- */
-function isNearView(column: HTMLElement): boolean {
+function isAlreadyNearView(column: HTMLElement): boolean {
   const scroller = column.closest("[data-kanban-scroller]");
   if (!scroller) return true;
   const box = column.getBoundingClientRect();
