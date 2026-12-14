@@ -344,7 +344,7 @@ export function SandboxChatPanel({
           />
         }
         draft={draftBundle}
-        isDraftLoading={isDraftLoading}
+        isDraftLoading={isDraftLoading || binding.chatPending}
         onOpenFile={onOpenFile}
         onViewDiff={onViewDiff}
         hasPendingContext={hasPendingReviewComments}
