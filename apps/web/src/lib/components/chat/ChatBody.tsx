@@ -84,6 +84,7 @@ import { groupChatFeedback } from "@eva/shared/chatFeedback";
 import { startTransition, useDeferredValue, useRef, useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
+import { useChatTeammates } from "@/lib/hooks/useChatTeammates";
 import type { TranscriptReach } from "@/lib/hooks/useChatTranscript";
 import {
   api,
@@ -102,9 +103,7 @@ import {
   findBubbleGroups,
   findStreamingTargetMessage,
   findTurnWindowStart,
-  firstNameByUserId,
   isOtherUserChatMessage,
-  otherUserIdsInChat,
   TRANSCRIPT_TURN_WINDOW,
   visibleChatMessages,
   type ChatBodyMessage,
@@ -809,13 +808,7 @@ function ChatBodyInner({
     return outputs ? outputs.map((output) => output.node) : undefined;
   };
 
-  const otherUserIds = otherUserIdsInChat(displayMessages, currentUserId);
-  const users = useHeldQuery(
-    api.users.getMany,
-    otherUserIds.length > 0 ? { ids: otherUserIds } : "skip",
-    windowKey,
-  );
-  const firstNames = firstNameByUserId(users ?? []);
+  const teammates = useChatTeammates(displayMessages, currentUserId, windowKey);
   const chatDataLoading =
     chatParentId !== undefined &&
     [
@@ -827,7 +820,7 @@ function ChatBodyInner({
       chatDocs,
       chatFeedback,
     ].includes(undefined) ||
-    (otherUserIds.length > 0 && users === undefined);
+    teammates.loading;
   const transcriptShown = displayMessages.length > 0 && !chatDataLoading;
   const backlogReady = useDeferredValue(transcriptShown, false);
   const showTranscript =
@@ -902,7 +895,7 @@ function ChatBodyInner({
     const joinsNext = bubbleGroups.joinsNext.has(message._id);
     const senderFirstName =
       isOtherUser && message.userId && !joinsPrevious
-        ? firstNames.get(message.userId)
+        ? teammates.firstNames.get(message.userId)
         : undefined;
     const precedingUser = precedingUserTurns.get(message._id);
 
@@ -929,8 +922,8 @@ function ChatBodyInner({
           isOtherUser={isOtherUser}
           senderFirstName={senderFirstName}
           sender={
-            isOtherUser
-              ? users?.find((user) => user._id === message.userId)
+            isOtherUser && message.userId
+              ? teammates.byId.get(message.userId)
               : undefined
           }
           bubbleChat={bubbleChat}

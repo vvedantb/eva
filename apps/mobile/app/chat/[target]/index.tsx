@@ -9,14 +9,12 @@ import {
   chatStreamingEntityId,
   collectForkPrefix,
   findStreamingTargetMessage,
-  firstNameByUserId,
   forkThreadTitle,
   formatForkPrompt,
   isChatTurnExecuting,
   isOtherUserChatMessage,
   messageAttachments,
   type ResolvedMediaEntry,
-  otherUserIdsInChat,
   appendReviewCommentsToPrompt,
   prNumberFromGithubUrl,
   SANDBOX_CHAT_COPY,
@@ -84,6 +82,7 @@ import { ThreadSummary } from "@/chat/ThreadSummary";
 import { ForwardedTaskMedia, SystemSentLine, UpdateFoldLine } from "@/chat/UpdateFold";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
+import { useChatTeammates } from "@/chat/useChatTeammates";
 import { EvaReply, EvaSenderRow, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
 import { ProjectChatProvider } from "@/chat/DocLinkText";
 import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutput } from "@/chat/cards/ChatCards";
@@ -183,8 +182,7 @@ export default function ChatScreen() {
     parentId && chat?.project !== undefined ? { parentId } : "skip",
   );
   const pending = threadTurn ? null : chatQuestion;
-  const teammateIds = otherUserIdsInChat(messages ?? [], me ?? undefined);
-  const teammates = useQuery(api.users.getMany, teammateIds.length > 0 ? { ids: teammateIds } : "skip");
+  const teammates = useChatTeammates(messages ?? [], me ?? undefined, parentId ?? null);
   const stop = useMutation(api.chats.stop);
   const startSession = useMutation(api.chats.start);
   const rate = useMutation(api.feedback.rateTurn);
@@ -255,15 +253,13 @@ export default function ChatScreen() {
   const multiplePeople = hasMultiplePeople(visible);
   const updateFolds = findUpdateFolds(visible);
   const newestFirst = [...visible].reverse();
-  const transcriptLoading = parentId !== undefined && (messages === undefined || cardsLoading || feedbackRows === undefined);
+  const transcriptLoading = parentId !== undefined && (messages === undefined || cardsLoading || feedbackRows === undefined || teammates.loading);
   const listRows = transcriptLoading ? [] : newestFirst.filter((message) => !updateFolds.hidden.has(message._id));
   const precedingUserTurns = buildPrecedingUserTurns(messages ?? []);
   const questions = pending ? parsePendingQuestion(pending.payload) : null;
   const savedRaw = visible[visible.length - 1]?.pendingQuestion;
   const savedQuestions = parsePendingQuestion(savedRaw);
   const savedQuestion = savedRaw && savedQuestions ? { raw: savedRaw, questions: savedQuestions } : null;
-  const teammateNames = firstNameByUserId(teammates ?? []);
-  const teammateById = new Map((teammates ?? []).map((user) => [user._id, user]));
   const newestMessage = messages?.[messages.length - 1];
   const webUrl = (path: string) => `${WEB_URL}${path}`;
   const sessionTarget = chat.session
@@ -536,10 +532,10 @@ export default function ChatScreen() {
                 joinsNext={bubbleGroups.joinsNext.has(message._id)}
                 senderName={
                   fromTeammate && message.userId && !bubbleGroups.joinsPrevious.has(message._id)
-                    ? teammateNames.get(message.userId)
+                    ? teammates.firstNames.get(message.userId)
                     : undefined
                 }
-                teammate={fromTeammate && message.userId ? teammateById.get(message.userId) : undefined}
+                teammate={fromTeammate && message.userId ? teammates.byId.get(message.userId) : undefined}
                 live={message._id === liveReplyId ? streamingEntityId : undefined}
                 turn={message.role === "assistant" ? precedingUserTurns.get(message._id) : undefined}
                 menuFor={menuFor}

@@ -67,7 +67,7 @@ export default function ReplyThreadScreen() {
       headerRight={<ThreadFollowButton rootId={rootId} state={readState} />}
     />
   );
-  if (thread === undefined || chat === undefined) {
+  if (thread === undefined || chat === undefined || users === undefined) {
     return (
       <View className="flex-1">
         {header}
