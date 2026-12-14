@@ -1278,12 +1278,43 @@ async function postSignedForm(url, body, label) {
   }
   return res.text();
 }
+var renewal = process.env.EVA_VM_RENEWAL;
+delete process.env.EVA_VM_RENEWAL;
+var accessToken = CONVEX_TOKEN;
+var refreshAt = Date.now() + 12 * 6e4;
+var refreshing;
+async function renewVmToken(ticket) {
+  const response = await fetchWithTimeout(CONVEX_URL + "/api/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      path: "sandboxJwt:renewVm",
+      args: { renewal: ticket },
+      format: "json"
+    })
+  });
+  const data = await readResponseJson(response);
+  if (!response.ok || !isJsonObject(data) || typeof data.value !== "string") {
+    throw new Error("Sandbox session renewal failed");
+  }
+  accessToken = data.value;
+  refreshAt = Date.now() + 12 * 6e4;
+  return accessToken;
+}
+async function currentVmToken() {
+  if (!renewal || Date.now() < refreshAt) return accessToken;
+  refreshing ??= renewVmToken(renewal).finally(() => {
+    refreshing = void 0;
+  });
+  return refreshing;
+}
 async function callConvex(type, path3, args) {
   const endpoint = type === "mutation" ? "/api/mutation" : "/api/action";
   const headers = {
     "Content-Type": "application/json"
   };
-  if (CONVEX_TOKEN) headers["Authorization"] = "Bearer " + CONVEX_TOKEN;
+  const token = await currentVmToken();
+  if (token) headers["Authorization"] = "Bearer " + token;
   const res = await fetchWithTimeout(CONVEX_URL + endpoint, {
     method: "POST",
     headers,
@@ -2369,7 +2400,7 @@ async function ensureGithubToken(params) {
 async function refreshDaemonGithubTokenFromEnv() {
   return ensureGithubToken({
     convexUrl: CONVEX_URL,
-    convexToken: CONVEX_TOKEN,
+    convexToken: await currentVmToken(),
     repoId: REPO_ID
   });
 }

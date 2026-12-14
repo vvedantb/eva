@@ -2,6 +2,8 @@
 
 import type { SnapshotState } from "./_sandbox_runtime/snapshotStates";
 import { v } from "convex/values";
+import { networkDrift } from "./_sandbox/networkPolicy";
+import { EPHEMERAL_SNAPSHOT_TTL_MS } from "./_sandbox/vercelSnapshotOptions";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { quote } from "shell-quote";
@@ -46,7 +48,7 @@ import {
   resolveCodexCliVersion,
 } from "./_sandbox_runtime/launch";
 import { Sandbox, Snapshot } from "@vercel/sandbox";
-import { SANDBOX_TAG, foreignSandboxDeployment } from "./_sandbox/tags";
+import { SANDBOX_TAG, foreignSandboxDeployment, resolveConvexDeploymentSlug } from "./_sandbox/tags";
 import {
   CHROME_RUNTIME_LIBRARY_PACKAGES,
   CORE_TOOLCHAIN_PACKAGES,
@@ -977,6 +979,51 @@ export const purgeOrphanSnapshotsScheduled = internalAction({
       internal.snapshotActions.purgeUnreferencedVercelSnapshotsAll,
       { minIdleMs: SCHEDULED_PURGE_MIN_IDLE_MS },
     );
+    return null;
+  },
+});
+
+/** Read-only inventory. Never log credentials, domain lists or repository data. */
+export const auditSandboxSecurity = internalAction({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const deployment = resolveConvexDeploymentSlug();
+    if (!deployment) throw new Error("Cannot identify sandbox deployment");
+    const projects = new Set<string>();
+    const repoIds = await ctx.runQuery(internal.sandboxCleanup.listGithubRepoIds, {});
+    let checked = 0;
+    let drift = 0;
+    let staged = 0;
+    let failures = 0;
+    for (const repoId of repoIds) {
+      try {
+        const { credentials } = await resolveSandboxCredentials(ctx, repoId);
+        const { token, teamId, projectId } = credentials;
+        const key = teamId + ":" + projectId;
+        if (projects.has(key)) continue;
+        for await (const vm of await Sandbox.list({ token, teamId, projectId })) {
+          if (vm.tags?.[SANDBOX_TAG.deployment] !== deployment) continue;
+          checked++;
+          const network = networkDrift(vm.tags, vm.networkPolicy);
+          if (network === "not-enforced") staged++;
+          const retention = vm.persistent
+            ? vm.snapshotExpiration !== 0 || vm.keepLastSnapshots?.count !== 1 ||
+              vm.keepLastSnapshots.deleteEvicted !== true
+            : vm.snapshotExpiration !== EPHEMERAL_SNAPSHOT_TTL_MS;
+          if (retention || (network && network !== "not-enforced")) {
+            drift++;
+            console.error("[sandbox-security] drift", vm.name, { network, retention });
+          }
+        }
+        projects.add(key);
+      } catch {
+        failures++;
+      }
+    }
+    if (staged) console.warn("[sandbox-security] awaiting egress rollout", { staged });
+    console.log("[sandbox-security]", { checked, drift, staged, failures });
+    if (drift || failures) throw new Error("Sandbox policy audit failed. Check sandbox-security logs.");
     return null;
   },
 });

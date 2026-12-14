@@ -234,6 +234,7 @@ export async function ensureSandboxRunning(
   options: {
     timeoutSeconds?: number;
     onRestoring?: () => Promise<void>;
+    onStarted?: () => Promise<void>;
     skipDocker?: boolean;
     skipExecProbe?: boolean;
     resumeAfterStop?: boolean;
@@ -309,6 +310,7 @@ export async function ensureSandboxRunning(
   console.log(
     `[sandbox] ensureSandboxRunning: sandbox.start() completed in ${Date.now() - startStartedAt}ms`,
   );
+  await options.onStarted?.();
   if (!options.skipExecProbe) {
     await execHandle(sandbox, "echo 1", 5);
   }
@@ -640,12 +642,15 @@ export async function signAndLaunchScript(
     linkedRepos = linkedRows;
   }
 
-  const { sandboxToken, mcpToken } = await ctx.runAction(
+  const { sandboxToken, mcpToken, renewal } = await ctx.runAction(
     internal.sandboxJwt.mintSandboxSessionTokens,
     {
       userId,
       repoId,
       enableMcp: opts.enableMcp !== false,
+      session: launchSession
+        ? { sandboxId: sandbox.id, attempt: launchSession.sandboxStartAttempt ?? 0 }
+        : undefined,
       entityId: launchSession ? String(launchSession._id) : entityId,
       ...(launchChat ? { chatId: entityId } : {}),
       readOnlyGit:
@@ -699,6 +704,7 @@ export async function signAndLaunchScript(
       {
         ...opts,
         extraEnvVars,
+        renewal,
         mcpToken: mcpToken?.token,
         mcpBaseUrl,
         systemSkillsJson: JSON.stringify({ skills: systemSkillStubs }),

@@ -83,6 +83,8 @@ jobs:
         # imports nothing from the repo, so --changed never selects it, and
         # narrowing would hide a bad byte added to any file. It runs on every PR.
         cd packages/backend && bun test tests/sourceEncoding.test.ts
+        cd packages/backend && bun test tests/sandboxSecurity.test.ts tests/sandboxIdentityContract.test.ts tests/sandboxSiblingReadAccess.test.ts tests/previewProxyGrantPort.test.ts tests/previewProxyGrantStrip.test.ts tests/previewProxyCookieRewrite.test.ts
+        cd apps/web && bun test src/lib/components/sandbox/previewWebMcp.test.ts
         # The schema-gate node test is not bun test and reads the schema from
         # disk, so --changed cannot select it. On a PR it and the check below
         # skip when no schema, migration or schema-gate script file changed.

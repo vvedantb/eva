@@ -1,7 +1,7 @@
 "use node";
 
 import { requiredEnv, errorMessage } from "@vvedantb/server";
-import { createHmac } from "crypto";
+import { createHmac, randomUUID } from "crypto";
 import { quote } from "shell-quote";
 import { redactSecrets } from "@eva/shared/redactSecrets";
 import { z } from "zod";
@@ -12,6 +12,8 @@ import {
   resolvePublicConvexCloudUrl,
   resolvePublicConvexSiteUrl,
 } from "../_env/publicConvexUrls";
+import { RUNTIME_DIR } from "../_sandbox/vercelEnvFile";
+import { prepareRuntimeDirectory } from "./gitCredentials";
 import { writeSandboxFile } from "./sandboxFiles";
 import { streamingHeartbeatHmacMessage } from "./callbackAuth";
 import { DAEMON_PID_LIVE_FN, entityDaemonPaths } from "./daemonPaths";
@@ -350,6 +352,7 @@ export async function launchScript(
     extraEnvVars?: Record<string, string>;
     claudeSessionId?: string;
     mcpToken?: string;
+    renewal?: string;
     mcpBaseUrl?: string;
     systemSkillsJson?: string;
     claimMutation?: string;
@@ -429,7 +432,6 @@ export async function launchScript(
   );
   const envParts = [
     `CONVEX_URL=${quote([convexUrl])}`,
-    `CONVEX_TOKEN=${quote([convexToken])}`,
     `ENTITY_ID=${quote([entityId])}`,
     `COMPLETION_MUTATION=${quote([completionMutation])}`,
     `ENTITY_ID_FIELD=${quote([entityIdField])}`,
@@ -502,7 +504,6 @@ export async function launchScript(
     }
   }
   if (opts.mcpBaseUrl && opts.mcpToken) {
-    envParts.push(`EVA_MCP_AUTH=${quote([opts.mcpToken])}`);
     envParts.push(`EVA_MCP_BASE_URL=${quote([opts.mcpBaseUrl])}`);
   }
   for (const [key, val] of Object.entries(
@@ -517,7 +518,7 @@ export async function launchScript(
     "#!/usr/bin/env bash",
     "set -euo pipefail",
     EVA_ENV_SOURCE_CMD,
-    "rm -f /tmp/run-design.pid /tmp/run-design.ready /tmp/eva-mcp.json",
+    "rm -f /tmp/run-design.pid /tmp/run-design.ready /tmp/eva-mcp.json /tmp/eva-launch-runner.sh",
     ...exportLines,
     'rm -f "$0"',
     "if command -v flock >/dev/null 2>&1; then",
@@ -528,19 +529,24 @@ export async function launchScript(
     "echo $! > /tmp/run-design.pid",
     'echo -600 | sudo -n tee "/proc/$(cat /tmp/run-design.pid)/oom_score_adj" >/dev/null 2>&1 || true',
   ].join("\n");
-  await writeSandboxFile(
-    sandbox,
-    "/tmp/eva-launch-runner.sh",
-    runnerLaunchScript,
-  );
+  const launchPath = `${RUNTIME_DIR}/launch-${randomUUID()}.sh`;
+  await prepareRuntimeDirectory(sandbox);
+  await writeSandboxFile(sandbox, launchPath, runnerLaunchScript);
   await execHandle(
     sandbox,
     "rm -f /tmp/run-design.pid /tmp/run-design.ready /tmp/run-design.done",
     5,
   );
   await sandbox.execDetached(
-    "chmod +x /tmp/eva-launch-runner.sh && /tmp/eva-launch-runner.sh",
-    { timeoutSeconds: 15 },
+    `bash ${launchPath}`,
+    {
+      timeoutSeconds: 15,
+      env: {
+        CONVEX_TOKEN: convexToken,
+        ...(opts.renewal ? { EVA_VM_RENEWAL: opts.renewal } : {}),
+        ...(opts.mcpBaseUrl && opts.mcpToken ? { EVA_MCP_AUTH: opts.mcpToken } : {}),
+      },
+    },
   );
   await waitForRunnerReady(sandbox, entityId, {
     runnerLockPath,

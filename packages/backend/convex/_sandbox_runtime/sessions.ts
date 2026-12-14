@@ -18,6 +18,7 @@ import {
   WORKSPACE_DIR,
 } from "./helpers";
 import {
+  restoreRuntimeCredentials,
   checkoutSessionBranch,
   getUserCheckedOutBranch,
   hasLocalBranch,
@@ -32,10 +33,7 @@ import {
   SESSION_LIFECYCLE,
 } from "./git";
 import { SandboxGoneError, isSandboxGoneError } from "./sandboxErrors";
-import {
-  deleteSandboxAndCredentials,
-  ensureGitCredentialHelper,
-} from "./gitCredentials";
+import { deleteSandboxAndCredentials } from "./gitCredentials";
 import { ensureSwapFile } from "./swap";
 import type { SandboxClient, SandboxHandle } from "../_sandbox/provider";
 import { sandboxOwnerKey, sandboxStartupEntityId } from "@eva/shared";
@@ -312,12 +310,12 @@ async function resumeReusedSandbox(
   ctx: GenericActionCtx<DataModel>,
   handle: SandboxHandle,
   opts: {
-    installationId: number;
     repoOwner: string;
     repoName: string;
     branchName: string;
     baseBranch: string;
     onRestoring: () => Promise<void>;
+    repoId: Id<"githubRepos">;
     onEarlyReady: () => Promise<void>;
     shouldAbort?: () => Promise<boolean>;
   },
@@ -351,14 +349,12 @@ async function resumeReusedSandbox(
     onRestoring: opts.onRestoring,
   });
   await abortIfStopRequested();
+  await restoreRuntimeCredentials(ctx, handle, opts.repoId);
+  await abortIfStopRequested();
   await opts.onEarlyReady();
   await ensureSwapFile(handle);
   await ensureDockerDaemon(handle);
   await abortIfStopRequested();
-  await ensureGitCredentialHelper(ctx, handle, opts.installationId, {
-    owner: opts.repoOwner,
-    name: opts.repoName,
-  });
   const userBranch = await getUserCheckedOutBranch(handle, opts.branchName);
   if (userBranch) {
     logSession(
@@ -737,7 +733,6 @@ async function prepareSessionSandboxInternal(
             sandboxDetails,
             () =>
               resumeReusedSandbox(ctx, handle, {
-                installationId: args.installationId,
                 repoOwner: args.repoOwner,
                 repoName: args.repoName,
                 branchName: args.branchName,
@@ -749,6 +744,7 @@ async function prepareSessionSandboxInternal(
                     completedSteps,
                     "Resuming sandbox...",
                   ),
+                repoId: args.repoId,
                 onEarlyReady: async () => {
                   await ctx.runMutation(internal.sessions.sandboxReady, {
                     sessionId: args.sessionId,

@@ -315,7 +315,7 @@ http.route({
 
     const credential = await ctx.runAction(
       internal.githubAuth.mintInstallationToken,
-      { installationId: resolved.installationId },
+      { installationId: resolved.installationId, name: resolved.name },
     );
     return Response.json({ username: "x-access-token", ...credential });
   }),

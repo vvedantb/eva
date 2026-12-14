@@ -9,7 +9,7 @@ import { encryptValue } from "./encryption";
 import { assertActionTeamAccess, getActionRepoWithAccess } from "./functions";
 import { getSandboxHandle } from "./_sandbox_runtime/helpers";
 import { writeSandboxFile } from "./_sandbox_runtime/sandboxFiles";
-import { EVA_ENV_FILE, renderEvaEnvFile } from "./_sandbox/vercelEnvFile";
+import { RUNTIME_DIR, RUNTIME_ENV, renderEvaEnvFile } from "./_sandbox/vercelEnvFile";
 import { savedReply } from "./_envVarRequests/replies";
 
 async function writeLive(
@@ -20,10 +20,10 @@ async function writeLive(
   if (request.sandboxId === undefined) return false;
   const handle = await getSandboxHandle(ctx, request.repoId, request.sandboxId);
   if (handle.state !== "running") return false;
-  const tmp = `/tmp/eva-env-${randomUUID()}.sh`;
+  const tmp = `${RUNTIME_DIR}/eva-env-${randomUUID()}.sh`;
   await writeSandboxFile(handle, tmp, renderEvaEnvFile({ [request.key]: value }));
   const result = await handle.exec(
-    `cat ${tmp} >> ${EVA_ENV_FILE}; status=$?; rm -f ${tmp}; exit $status`,
+    `cat ${tmp} >> ${RUNTIME_ENV}; status=$?; rm -f ${tmp}; exit $status`,
     { cwd: "/", timeoutSeconds: 15 },
   );
   return result.exitCode === 0;

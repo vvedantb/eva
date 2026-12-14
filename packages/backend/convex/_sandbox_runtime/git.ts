@@ -20,7 +20,9 @@ import {
   SANDBOX_GIT_WRITE,
   type SandboxGitAccess,
 } from "../githubAuth";
-import type { DataModel } from "../_generated/dataModel";
+import type { DataModel, Id } from "../_generated/dataModel";
+import { internal } from "../_generated/api";
+import { resolveSandboxCredentials } from "../envVarResolver";
 import type {
   SandboxClient,
   SandboxHandle,
@@ -47,6 +49,7 @@ import { writeSandboxFile } from "./sandboxFiles";
 import {
   deleteSandboxAndCredentials,
   ensureGitCredentialHelper,
+  prepareRuntimeDirectory,
 } from "./gitCredentials";
 import { isMissingRemoteRefFetchFailure } from "../_git/remoteRef";
 import { gitRemoteAuthPrefix } from "./gitRemoteCommand";
@@ -59,6 +62,8 @@ import { ensureSwapFile } from "./swap";
 import { PACKAGE_HELPER_SCRIPT, pkgInstall } from "./packageManager";
 import {
   AGENT_CLI_PATH_LINE,
+  RUNTIME_ENV,
+  RUNTIME_ENV_LOADER,
   COREPACK_SANDBOX_ENV,
 } from "../_sandbox/vercelEnvFile";
 import {
@@ -365,9 +370,45 @@ export async function retryGitNetworkOperation<T>(
   );
 }
 
+/** Keep the persistent shell hook free of credentials, including on legacy restores. */
+export async function installRuntimeEnv(
+  sandbox: SandboxHandle,
+  installationId: number,
+  env: Record<string, string>,
+) {
+  await prepareRuntimeDirectory(sandbox);
+  await writeSandboxFile(sandbox, RUNTIME_ENV, renderEvaEnvFile(env));
+  await writeSandboxFile(
+    sandbox,
+    EVA_ENV_FILE,
+    renderEvaEnvFile({
+      VNC_RESOLUTION: "1920x1080",
+      ...COREPACK_SANDBOX_ENV,
+      ...DRIVE_CACHE_ENV,
+      INSTALLATION_ID: String(installationId),
+    }) + RUNTIME_ENV_LOADER + AGENT_CLI_PATH_LINE,
+  );
+}
+
+/** A stop clears tmpfs. Rehydrate before any resumed daemon uses the sandbox. */
+export async function restoreRuntimeCredentials(
+  ctx: ActionCtx,
+  sandbox: SandboxHandle,
+  repoId: Id<"githubRepos">,
+) {
+  const [repo, { sandboxEnvVars }] = await Promise.all([
+    ctx.runQuery(internal.githubRepos.getInternal, { id: repoId }),
+    resolveSandboxCredentials(ctx, repoId),
+  ]);
+  if (!repo) throw new Error("Missing sandbox repository");
+  await installRuntimeEnv(sandbox, repo.installationId, { ...sandboxEnvVars, REPO_ID: repoId });
+  await ensureGitCredentialHelper(ctx, sandbox, repo.installationId, repo);
+}
+
 /** Creates a new sandbox with GitHub auth and git configuration. */
-export async function createSandbox(
+async function createSandbox(
   client: SandboxClient,
+  gitAccess: SandboxGitAccess,
   installationId: number,
   sandboxEnvVars: Record<string, string>,
   lifecycle: SandboxLifecycle,
@@ -377,7 +418,6 @@ export async function createSandbox(
   forkFrom?: string,
   driveCacheRole: DriveCacheRole = DRIVE_CACHE_READER,
   vcpus?: number,
-  gitAccess: SandboxGitAccess = SANDBOX_GIT_WRITE,
 ): Promise<SandboxHandle> {
   const repoId = sandboxEnvVars.REPO_ID;
   const driveMountMode: SandboxMount["mode"] =
@@ -395,8 +435,6 @@ export async function createSandbox(
       (snapshotName || forkFrom
         ? SNAPSHOT_SANDBOX_READY_TIMEOUT_SECONDS
         : DEFAULT_SANDBOX_READY_TIMEOUT_SECONDS);
-
-    const tokenPromise = mintSandboxGitToken(installationId, gitAccess);
 
     const sandbox = await client.create({
       snapshot: snapshotName,
@@ -433,20 +471,9 @@ export async function createSandbox(
       `createSandbox: created id=${sandbox.id}, cpu=${sandbox.cpu}, memory=${sandbox.memory}, disk=${sandbox.disk}`,
     );
     try {
-      const { token } = await tokenPromise;
+      const { token } = await mintSandboxGitToken(installationId, gitAccess);
       await runLoggedGitStep("createSandbox.writeEvaEnv", sandbox.id, () =>
-        writeSandboxFile(
-          sandbox,
-          EVA_ENV_FILE,
-          renderEvaEnvFile({
-            VNC_RESOLUTION: "1920x1080",
-            ...COREPACK_SANDBOX_ENV,
-            ...DRIVE_CACHE_ENV,
-            ...sandboxEnvVars,
-            GITHUB_TOKEN: token,
-            INSTALLATION_ID: String(installationId),
-          }) + AGENT_CLI_PATH_LINE,
-        ),
+        installRuntimeEnv(sandbox, installationId, { ...sandboxEnvVars, GITHUB_TOKEN: token }),
       );
       if (onSandboxAcquired) {
         await onSandboxAcquired(sandbox);
@@ -1024,7 +1051,7 @@ export async function cloneRepoInto(
   if (onProgress) await onProgress("Cloning repository...");
   const { token: githubToken } = await mintSandboxGitToken(
     installationId,
-    gitAccess,
+    gitAccess.kind === "read" ? gitAccess : { kind: "write", repo: { name } },
   );
   const repoUrl = `https://github.com/${owner}/${name}.git`;
 
@@ -1630,6 +1657,7 @@ export async function createSandboxAndPrepareRepo(
 ): Promise<PreparedSandbox> {
   let sandbox: SandboxHandle | undefined;
   try {
+    const scopedAccess: SandboxGitAccess = gitAccess.kind === "read" ? gitAccess : { kind: "write", repo: { name } };
     const details = `${owner}/${name}, forkFrom=${forkFrom ?? "none"}, snapshot=${snapshotName ?? "none"}, syncStrategy=${syncStrategy.mode}`;
     return await runLoggedGitStep(
       "createSandboxAndPrepareRepo",
@@ -1640,6 +1668,7 @@ export async function createSandboxAndPrepareRepo(
         try {
           sandbox = await createSandbox(
             client,
+            scopedAccess,
             installationId,
             sandboxEnvVars,
             lifecycle,
@@ -1649,7 +1678,6 @@ export async function createSandboxAndPrepareRepo(
             forkFrom,
             driveCacheRole,
             vcpus,
-            gitAccess,
           );
         } catch (err) {
           if (!forkFrom && effectiveSnapshot && isSnapshotUnusableError(err)) {
@@ -1661,6 +1689,7 @@ export async function createSandboxAndPrepareRepo(
             effectiveSnapshot = undefined;
             sandbox = await createSandbox(
               client,
+              scopedAccess,
               installationId,
               sandboxEnvVars,
               lifecycle,
@@ -1670,7 +1699,6 @@ export async function createSandboxAndPrepareRepo(
               undefined,
               driveCacheRole,
               vcpus,
-              gitAccess,
             );
           } else {
             throw err;
@@ -1763,6 +1791,7 @@ export async function getOrCreateSandbox(
         installationId,
         owner,
         name,
+        sandboxEnvVars,
         syncStrategy,
         onProgress,
       );
@@ -1805,6 +1834,7 @@ async function tryResumeSandbox(
   installationId: number,
   owner: string,
   name: string,
+  sandboxEnvVars: Record<string, string>,
   syncStrategy: RepoSyncStrategy,
   onProgress?: (label: string) => Promise<void>,
 ): Promise<SandboxHandle | null> {
@@ -1838,6 +1868,7 @@ async function tryResumeSandbox(
           ? () => onProgress("Resuming sandbox...")
           : undefined,
       });
+      await installRuntimeEnv(sandbox, installationId, sandboxEnvVars);
       await ensureGitCredentialHelper(ctx, sandbox, installationId, {
         owner,
         name,

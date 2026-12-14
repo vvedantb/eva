@@ -294,6 +294,7 @@ import type * as _sandbox_factory from "../_sandbox/factory.js";
 import type * as _sandbox_ffmpegInstall from "../_sandbox/ffmpegInstall.js";
 import type * as _sandbox_idlePolicy from "../_sandbox/idlePolicy.js";
 import type * as _sandbox_networkIssue from "../_sandbox/networkIssue.js";
+import type * as _sandbox_networkPolicy from "../_sandbox/networkPolicy.js";
 import type * as _sandbox_owner from "../_sandbox/owner.js";
 import type * as _sandbox_provider from "../_sandbox/provider.js";
 import type * as _sandbox_resolveExistingSandboxId from "../_sandbox/resolveExistingSandboxId.js";
@@ -924,6 +925,7 @@ declare const fullApi: ApiFromModules<{
   "_sandbox/ffmpegInstall": typeof _sandbox_ffmpegInstall;
   "_sandbox/idlePolicy": typeof _sandbox_idlePolicy;
   "_sandbox/networkIssue": typeof _sandbox_networkIssue;
+  "_sandbox/networkPolicy": typeof _sandbox_networkPolicy;
   "_sandbox/owner": typeof _sandbox_owner;
   "_sandbox/provider": typeof _sandbox_provider;
   "_sandbox/resolveExistingSandboxId": typeof _sandbox_resolveExistingSandboxId;

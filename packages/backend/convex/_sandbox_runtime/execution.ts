@@ -31,6 +31,7 @@ import {
   sessionClaudeUuid,
   restartUnresponsiveSandbox,
 } from "./helpers";
+import { restoreRuntimeCredentials } from "./git";
 import { writeSandboxFile } from "./sandboxFiles";
 import { computeStartupFingerprint } from "../_evaConfig/config";
 import {
@@ -167,7 +168,9 @@ export const validateSandbox = internalAction({
     let sandbox: SandboxHandle | undefined;
     try {
       sandbox = await getSandboxHandle(ctx, args.repoId, args.sandboxId);
+      const handle = sandbox;
       await ensureSandboxRunning(sandbox, {
+        onStarted: () => restoreRuntimeCredentials(ctx, handle, args.repoId),
         timeoutSeconds: ARCHIVED_SANDBOX_READY_TIMEOUT_SECONDS,
         skipDocker: args.skipDocker,
       });
@@ -179,6 +182,7 @@ export const validateSandbox = internalAction({
         );
         try {
           await restartUnresponsiveSandbox(sandbox);
+          await restoreRuntimeCredentials(ctx, sandbox, args.repoId);
           return { healthy: true };
         } catch (restartError) {
           console.warn(
@@ -472,6 +476,7 @@ export const runBackgroundCommands = internalAction({
           );
           try {
             await restartUnresponsiveSandbox(sandbox);
+            await restoreRuntimeCredentials(ctx, sandbox, args.repoId);
             errors.length = 0;
             launched = 0;
             launchedConvex = false;
@@ -789,6 +794,8 @@ async function buildPreviewUrl(
   }
 
   const previewPublicJwk = getPreviewGrantPublicJwk();
+  const webAppUrl = tryGetEvaBaseUrl();
+  if (!webAppUrl) throw new Error("Preview authentication requires WEB_APP_URL");
   const fixedVercelProxyPort = previewProxyPort(args.port);
   let previewPort = fixedVercelProxyPort;
   const proxyTargetPort = upstreamPort;
@@ -803,7 +810,7 @@ async function buildPreviewUrl(
           publicKeyJwk: previewPublicJwk,
           sandboxId: args.sandboxId,
           repoId: args.repoId,
-          webAppUrl: tryGetEvaBaseUrl() ?? "",
+          webAppUrl,
           inject: args.navigationSync === true,
           authPort: fixedVercelProxyPort,
           sessionSecret: previewSessionSecret(
@@ -1616,6 +1623,7 @@ async function runPrewarmEntityDaemon(
 
       if (await skipIfStopped()) return { prewarmed: false };
       await ensureSandboxRunning(sandbox, {
+        onStarted: () => restoreRuntimeCredentials(ctx, sandbox, args.repoId),
         timeoutSeconds: ARCHIVED_SANDBOX_READY_TIMEOUT_SECONDS,
         skipDocker: true,
       });
