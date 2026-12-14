@@ -55,6 +55,6 @@
     "tailwindcss": "^4.3.3",
     "tailwindcss-animate": "^1.0.7",
     "typescript": "7.0.1-rc",
-    "vite": "^6.3.5"
+    "vite": "^6.4.6"
   }
 }
