@@ -46,6 +46,7 @@ export function useChatModel(
     providerAccountId: Id<"userProviderAccounts"> | null,
   ) => Promise<void>;
   isSwitchingAccount: boolean;
+  isLoading: boolean;
 } {
   const chat = useHeldQuery(
     api.sessionChats.get,
@@ -126,5 +127,7 @@ export function useChatModel(
       chat === undefined ? undefined : (chat?.providerAccountId ?? null),
     setProviderAccountId: switchProviderAccount,
     isSwitchingAccount,
+    isLoading:
+      active && typeof chatSource === "string" && chat === undefined,
   };
 }

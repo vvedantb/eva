@@ -294,6 +294,7 @@ export function SandboxChatPanel({
         )}
         modelPicker={{
           model,
+          pending: binding.modelPending,
           setModel: queueGate.setModel,
           modelOptions: binding.modelOptions,
           accounts: binding.accounts,

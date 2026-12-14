@@ -42,6 +42,7 @@ export interface SandboxChatBinding {
     | undefined;
   intendedBranch?: string;
   model: AIModel;
+  modelPending: boolean;
   setModel: (model: AIModel) => void;
   modelOptions: ChatModelPicker["modelOptions"];
   displayTraits: NonNullable<ChatModelPicker["displayTraits"]>;

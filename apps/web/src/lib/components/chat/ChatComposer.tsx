@@ -1,5 +1,6 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
+  cn,
   PromptInputProvider,
   toast,
   usePromptInputController,
@@ -74,6 +75,8 @@ export type LocalChatDraft = {
  */
 export interface ChatModelPicker {
   model: AIModel;
+  /** True while the chat's model is still loading: the picker keeps its place but stays hidden. */
+  pending?: boolean;
   setModel: (model: AIModel) => void;
   modelOptions: ReadonlyArray<ModelOption<AIModel>>;
   accounts?: ReadonlyArray<ModelAccount>;
@@ -247,7 +250,12 @@ export function ChatComposer({
             <div className="shrink-0">{visibleUsageMeter}</div>
           ) : null}
           {visibleModelPicker ? (
-            <div className="min-w-0 max-sm:shrink sm:shrink-0">
+            <div
+              className={cn(
+                "min-w-0 max-sm:shrink sm:shrink-0",
+                visibleModelPicker.pending && "invisible",
+              )}
+            >
               <ModelSelectWithTraits
                 value={visibleModelPicker.model}
                 options={visibleModelPicker.modelOptions}
