@@ -39,18 +39,18 @@ export function TeamDetailClient({
   const navigate = useNavigate();
   const simpleNavigation = useSimpleViewPart("navigation");
   const team = useQuery(api.teams.get, { id: teamId });
-  const members =
-    useQuery(api.teamMembers.list, team ? { teamId: team._id } : "skip") ?? [];
-  const repos =
-    useQuery(
-      api.githubRepos.listByTeam,
-      team && !simpleNavigation ? { teamId: team._id } : "skip",
-    ) ?? [];
-  const allRepos =
-    useQuery(
-      api.githubRepos.list,
-      simpleNavigation ? "skip" : { includeHidden: true },
-    ) ?? [];
+  const members = useQuery(
+    api.teamMembers.list,
+    team ? { teamId: team._id } : "skip",
+  );
+  const repos = useQuery(
+    api.githubRepos.listByTeam,
+    team && !simpleNavigation ? { teamId: team._id } : "skip",
+  );
+  const allRepos = useQuery(
+    api.githubRepos.list,
+    simpleNavigation ? "skip" : { includeHidden: true },
+  );
   const teamEnvVars = useQuery(
     api.teamEnvVars.list,
     team && !simpleNavigation ? { teamId: team._id } : "skip",
@@ -84,6 +84,9 @@ export function TeamDetailClient({
     );
   }
 
+  const tabLoading =
+    ((tab === "activity" || tab === "members") && members === undefined) ||
+    (tab === "codebases" && (repos === undefined || allRepos === undefined));
   const isOwner = team.userRole === "owner";
   const displayName = team.displayName ?? team.name;
 
@@ -233,8 +236,11 @@ export function TeamDetailClient({
       </div>
 
       <TabsTransition value={tab} order={teamDetailTabs}>
-        {tab === "activity" ? <TeamActivityTab members={members} /> : null}
-        {tab === "members" ? (
+        {tabLoading ? <CenteredSpinner label="Loading team" /> : null}
+        {members !== undefined && tab === "activity" ? (
+          <TeamActivityTab members={members} />
+        ) : null}
+        {members !== undefined && tab === "members" ? (
           <TeamMembersTab
             teamId={team._id}
             teamName={displayName}
@@ -242,7 +248,9 @@ export function TeamDetailClient({
             isOwner={isOwner}
           />
         ) : null}
-        {simpleNavigation ? null : tab === "codebases" ? (
+        {simpleNavigation ||
+        repos === undefined ||
+        allRepos === undefined ? null : tab === "codebases" ? (
           <TeamReposTab
             teamId={team._id}
             repos={repos}

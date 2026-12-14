@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
+import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { SettingsPage } from "@/lib/components/settings/SettingsPage";
@@ -16,6 +17,7 @@ import {
   DialogFooter,
   SettingsSection,
   SettingsEmptyState,
+  CenteredSpinner,
   Badge,
 } from "@vvedantb/ui";
 import { IconPencil, IconPlug } from "@tabler/icons-react";
@@ -26,6 +28,9 @@ export function McpConfigClient() {
   const { repo, repoId } = useRepo();
   const updateMcpRootPrompt = useMutation(api.githubRepos.updateMcpRootPrompt);
 
+  const connectors = useQuery(api.connectedAccounts.listRepoConnectors, {
+    repoId,
+  });
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
@@ -60,6 +65,14 @@ export function McpConfigClient() {
   };
 
   const isDirty = draft !== prompt;
+
+  if (connectors === undefined) {
+    return (
+      <SettingsPage title="MCP Config">
+        <CenteredSpinner label="Loading MCP config" />
+      </SettingsPage>
+    );
+  }
 
   return (
     <SettingsPage title="MCP Config">
@@ -127,7 +140,11 @@ export function McpConfigClient() {
         )}
       </SettingsSection>
 
-      <RepoConnectionsSection repoId={repoId} teamId={repo.teamId} />
+      <RepoConnectionsSection
+        repoId={repoId}
+        teamId={repo.teamId}
+        connectors={connectors}
+      />
 
       <SettingsSection
         title="Repo MCP servers (.eva/mcp.json)"
