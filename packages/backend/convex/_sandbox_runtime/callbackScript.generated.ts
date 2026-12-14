@@ -274,6 +274,7 @@ var REASONING_EFFORT = process.env.AI_REASONING_EFFORT || "";
 var AI_THINKING_ENABLED = process.env.AI_THINKING_ENABLED || "";
 var AI_CONTEXT_1M = process.env.AI_CONTEXT_1M || "";
 var AI_FAST_MODE = process.env.AI_FAST_MODE || "";
+var OUTPUT_SCHEMA_JSON = process.env.AI_OUTPUT_SCHEMA || "";
 var CLAUDE_EFFORT_LEVELS = /* @__PURE__ */ new Set(["low", "medium", "high", "xhigh", "max"]);
 var claudeEffort = PROVIDER === "claude" && CLAUDE_EFFORT_LEVELS.has(REASONING_EFFORT) ? REASONING_EFFORT : "";
 var CODEX_REASONING_EFFORT = {
@@ -5414,11 +5415,8 @@ function readSyntheticResult(output) {
         found.durationMs = readNumberField2(parsed, "duration_ms");
         found.totalCostUsd = readNumberField2(parsed, "total_cost_usd");
         found.model = typeof parsed.model === "string" ? parsed.model : "";
-        if (typeof parsed.result === "string") {
-          found.resultText = parsed.result;
-        } else if (parsed.result !== void 0) {
-          found.resultText = JSON.stringify(parsed.result);
-        }
+        const resultText = resultEventText(parsed);
+        if (resultText !== null) found.resultText = resultText;
         if (parsed.usage && typeof parsed.usage === "object" && !Array.isArray(parsed.usage)) {
           found.inputTokens = readNumberField2(parsed.usage, "input_tokens");
           found.outputTokens = readNumberField2(parsed.usage, "output_tokens");
@@ -5529,10 +5527,9 @@ function extractResultEvent(output) {
       const parsed = tryParseJsonObject(clean);
       if (!parsed) continue;
       if (parsed.type === "result") {
-        const r = parsed.result ?? "";
         const withProvider = JSON.stringify({ ...parsed, provider: "claude" });
         resultEvent = {
-          result: typeof r === "string" ? r : JSON.stringify(r),
+          result: resultEventText(parsed) ?? "",
           isError: Boolean(parsed.is_error),
           rawResultEvent: withProvider
         };
@@ -5791,6 +5788,11 @@ async function uploadAndAttachSandboxMedia(target2) {
 }
 function hasToolActivity() {
   return callbackState.accumulatedSteps.some((step) => TOOL_STEP_TYPES.has(step.type));
+}
+function resultEventText(parsed) {
+  const answer = parsed.structured_output ?? parsed.result;
+  if (answer === void 0) return null;
+  return typeof answer === "string" ? answer : JSON.stringify(answer);
 }
 
 // callback-src/providers/index.ts
@@ -6181,6 +6183,8 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
   }
   const effortOption = claudeEffort === "low" || claudeEffort === "medium" || claudeEffort === "high" || claudeEffort === "xhigh" || claudeEffort === "max" ? { effort: claudeEffort } : {};
   const thinkingOption = claudeThinkingDisabled ? { thinking: { type: "disabled" } } : { thinking: { type: "adaptive", display: "summarized" } };
+  const outputSchema = OUTPUT_SCHEMA_JSON ? tryParseJsonObject(OUTPUT_SCHEMA_JSON) : null;
+  const outputFormatOption = outputSchema ? { outputFormat: { type: "json_schema", schema: outputSchema } } : {};
   return {
     cwd: WORK_DIR,
     ...WORKSPACE_ROOT ? { additionalDirectories: [WORKSPACE_ROOT] } : {},
@@ -6210,6 +6214,7 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {},
     ...effortOption,
     ...thinkingOption,
+    ...outputFormatOption,
     hooks: { PreToolUse: [{ matcher: "Bash", hooks: [warnOnLowMemory] }] }
   };
 }

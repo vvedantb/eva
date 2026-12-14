@@ -17,6 +17,7 @@ import {
   MAX_TOTAL_RUNTIME_MS,
   NO_OUTPUT_CHECK_INTERVAL_MS,
   NO_OUTPUT_TIMEOUT_MS,
+  OUTPUT_SCHEMA_JSON,
   SYSTEM_PROMPT,
   WORK_DIR,
   WORKSPACE_ROOT,
@@ -389,6 +390,13 @@ function buildSdkOptionsFromParts(
     ? { thinking: { type: "disabled" } }
     : { thinking: { type: "adaptive", display: "summarized" } };
 
+  const outputSchema = OUTPUT_SCHEMA_JSON
+    ? tryParseJsonObject(OUTPUT_SCHEMA_JSON)
+    : null;
+  const outputFormatOption: Pick<SdkOptions, "outputFormat"> = outputSchema
+    ? { outputFormat: { type: "json_schema", schema: outputSchema } }
+    : {};
+
   return {
     cwd: WORK_DIR,
     ...(WORKSPACE_ROOT ? { additionalDirectories: [WORKSPACE_ROOT] } : {}),
@@ -424,6 +432,7 @@ function buildSdkOptionsFromParts(
       : {}),
     ...effortOption,
     ...thinkingOption,
+    ...outputFormatOption,
     hooks: { PreToolUse: [{ matcher: "Bash", hooks: [warnOnLowMemory] }] },
   };
 }

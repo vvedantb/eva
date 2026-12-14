@@ -87,8 +87,8 @@ export const aiModelValidator = v.union(
 
 /**
  * Abstract, provider-neutral reasoning effort levels for the traits menu.
- * Threaded to the sandbox as `AI_REASONING_EFFORT` (always for Claude, else
- * only for a non-default level; see `buildTraitsExecutionPayload`); mapped per provider in `callback-src/config.ts` (Claude
+ * Threaded to the sandbox as `AI_REASONING_EFFORT` (always for Claude, see
+ * `launchReasoningLevel`; else only for a non-default level); mapped per provider in `callback-src/config.ts` (Claude
  * `--effort`, Codex `model_reasoning_effort`).
  */
 export const REASONING_LEVELS = [
@@ -745,12 +745,23 @@ export function modelTraitSummary(
 }
 
 /**
- * Build execution payload: only non-default trait overrides are included so the
- * runner uses each model's native defaults when the user has not changed them.
- * Claude is the exception for effort: it always gets the resolved level,
- * because Claude Code and the API disagree on defaults (Opus 5.5 API: medium,
- * Claude Code: its own), so an omitted level can run at a level the menu did
- * not show.
+ * Effort a sandbox run gets. Claude always runs at an explicit level (the
+ * menu default when none was picked), because Claude Code and the API
+ * disagree on defaults: an omitted level ran Opus 5.5 at its API default
+ * (medium) or at Claude Code's own. Other providers keep their native default.
+ */
+export function launchReasoningLevel(
+  model: string | null | undefined,
+  level: ReasoningLevel | undefined,
+): ReasoningLevel | undefined {
+  return getAIModelProvider(model) === "claude"
+    ? resolveReasoningLevel(model, level)
+    : level;
+}
+
+/**
+ * Build execution payload: only non-default trait overrides are included.
+ * The sandbox launch fills Claude's default effort (`launchReasoningLevel`).
  */
 export function buildTraitsExecutionPayload(
   model: string | null | undefined,
@@ -761,8 +772,7 @@ export function buildTraitsExecutionPayload(
 
   if (traits.reasoning) {
     const resolved = resolveReasoningLevel(model, stored.effortLevel);
-    const alwaysSend = getAIModelProvider(model) === "claude";
-    if (resolved && (alwaysSend || resolved !== traits.reasoning.default)) {
+    if (resolved && resolved !== traits.reasoning.default) {
       payload.reasoningLevel = resolved;
     }
   }

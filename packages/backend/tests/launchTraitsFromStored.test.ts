@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
   buildTraitsExecutionPayload,
+  launchReasoningLevel,
   launchTraitsFromStored,
 } from "../convex/_validators/aiModels";
 
 describe("launchTraitsFromStored", () => {
-  test("keeps Claude effort explicit and drops the other defaults", () => {
+  test("drops every model default for a Claude model", () => {
     const stored = {
       reasoningLevel: "high",
       thinkingEnabled: true,
@@ -14,7 +15,7 @@ describe("launchTraitsFromStored", () => {
     } as const;
 
     expect(launchTraitsFromStored("claude:claude-fable-5-2", stored)).toEqual(
-      { reasoningLevel: "high" },
+      {},
     );
 
     expect(launchTraitsFromStored("claude:claude-fable-5-2", stored)).toEqual(
@@ -78,25 +79,31 @@ describe("launchTraitsFromStored", () => {
         reasoningLevel: "high",
         use1mContext: true,
       }),
-    ).toEqual({ reasoningLevel: "high", use1mContext: true });
+    ).toEqual({ use1mContext: true });
   });
 
-  test("Opus sends High and its medium default explicitly", () => {
+  test("undefined stored traits produce an empty payload", () => {
+    expect(launchTraitsFromStored("claude:sonnet", {})).toEqual({});
+    expect(launchTraitsFromStored(undefined, {})).toEqual({});
+  });
+  test("Opus High is sent: it is not the Opus default", () => {
     expect(
       launchTraitsFromStored("claude:opus", { reasoningLevel: "high" }),
     ).toEqual({ reasoningLevel: "high" });
-    expect(launchTraitsFromStored("claude:opus", {})).toEqual({
-      reasoningLevel: "medium",
-    });
+  });
+});
+
+describe("launchReasoningLevel", () => {
+  test("Claude runs at an explicit level, the menu default when none is set", () => {
+    expect(launchReasoningLevel("claude:opus", undefined)).toBe("medium");
+    expect(launchReasoningLevel("claude:sonnet", undefined)).toBe("high");
+    expect(launchReasoningLevel("claude:opus", "xhigh")).toBe("xhigh");
+    expect(launchReasoningLevel(undefined, undefined)).toBe("high");
   });
 
-  test("undefined stored traits send only the Claude default effort", () => {
-    expect(launchTraitsFromStored("claude:sonnet", {})).toEqual({
-      reasoningLevel: "high",
-    });
-    expect(launchTraitsFromStored(undefined, {})).toEqual({
-      reasoningLevel: "high",
-    });
-    expect(launchTraitsFromStored("claude:haiku", {})).toEqual({});
+  test("Claude without an effort trait and other providers keep the input", () => {
+    expect(launchReasoningLevel("claude:haiku", undefined)).toBeUndefined();
+    expect(launchReasoningLevel("cursor:grok-4.6", undefined)).toBeUndefined();
+    expect(launchReasoningLevel("codex:gpt-5.6-sol", "low")).toBe("low");
   });
 });

@@ -275,6 +275,9 @@ const AI_THINKING_ENABLED = process.env.AI_THINKING_ENABLED || "";
 const AI_CONTEXT_1M = process.env.AI_CONTEXT_1M || "";
 const AI_FAST_MODE = process.env.AI_FAST_MODE || "";
 
+/** JSON Schema the final answer must match (Agent SDK `outputFormat`). */
+export const OUTPUT_SCHEMA_JSON = process.env.AI_OUTPUT_SCHEMA || "";
+
 const CLAUDE_EFFORT_LEVELS = new Set(["low", "medium", "high", "xhigh", "max"]);
 
 export const claudeEffort =
