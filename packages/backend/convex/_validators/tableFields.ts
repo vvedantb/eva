@@ -1133,6 +1133,11 @@ export const aveThreadFields = {
   runId: v.optional(v.string()),
   runStartedAt: v.optional(v.number()),
   runMessageId: v.optional(v.id("aveMessages")),
+  /** What the running run does next (`_ave/runState.ts`). Unset: go idle. */
+  runNext: v.optional(
+    v.union(v.literal("rerun"), v.literal("stop"), v.literal("restart")),
+  ),
+  /** Legacy pair `runNext` replaced. Read only for runs in flight at deploy. */
   rerunRequested: v.optional(v.boolean()),
   cancelRequested: v.optional(v.boolean()),
   readAt: v.optional(v.number()),

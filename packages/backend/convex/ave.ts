@@ -6,6 +6,7 @@ import {
 } from "./_validators/tableFields";
 import { resolvePageEntity } from "./_ave/pageEntity";
 import { clearStreamingActivity } from "./streaming";
+import { clearedRunNext } from "./_ave/runState";
 import {
   findLiveThread,
   getOrCreateLiveThread,
@@ -140,8 +141,8 @@ export const cancel = authMutation({
     const thread = await findLiveThread(ctx.db, ctx.userId);
     if (!thread || thread.status !== "running") return null;
     await ctx.db.patch(thread._id, {
-      cancelRequested: true,
-      rerunRequested: undefined,
+      ...clearedRunNext,
+      runNext: "stop",
       updatedAt: Date.now(),
     });
     return null;
@@ -165,8 +166,7 @@ export const reset = authMutation({
       status: "idle",
       runId: undefined,
       runMessageId: undefined,
-      rerunRequested: undefined,
-      cancelRequested: true,
+      ...clearedRunNext,
       updatedAt: now,
     });
     await clearStreamingActivity(ctx, String(thread._id));

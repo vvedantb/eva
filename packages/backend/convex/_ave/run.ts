@@ -9,6 +9,12 @@ import { AVE_CONTEXT_ROWS, type AveContextRow } from "./context";
 import { buildAveInstructions } from "./prompt";
 import { avePageContextValidator } from "../_validators/tableFields";
 import { startRun } from "./threads";
+import {
+  clearedRunNext,
+  readRunNext,
+  shouldRerun,
+  shouldStopRun,
+} from "./runState";
 
 async function fencedThread(
   ctx: MutationCtx,
@@ -110,7 +116,7 @@ export const publishProgress = internalMutation({
       currentActivity: args.activity,
       currentContent: args.content,
     });
-    return { stop: thread.cancelRequested === true };
+    return { stop: shouldStopRun(readRunNext(thread)) };
   },
 });
 
@@ -157,7 +163,7 @@ async function settleRun(
   }
   await clearStreamingActivity(ctx, String(threadId));
 
-  if (thread.rerunRequested === true && thread.cancelRequested !== true) {
+  if (shouldRerun(readRunNext(thread))) {
     await startRun(ctx, threadId, now);
     return;
   }
@@ -166,8 +172,7 @@ async function settleRun(
     runId: undefined,
     runStartedAt: undefined,
     runMessageId: undefined,
-    rerunRequested: undefined,
-    cancelRequested: undefined,
+    ...clearedRunNext,
     updatedAt: now,
   });
 }

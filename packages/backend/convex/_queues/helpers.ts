@@ -42,6 +42,7 @@ import {
   type UsageLimitHold,
 } from "../_queues/usageLimitReset";
 import { findOpenChatQuestion } from "../pendingQuestions";
+import { isSteerRunnable } from "../_chat/steerState";
 import { requestSessionSandboxStart } from "../_sessions/sandbox";
 import { buildSessionPrompt } from "../_sessions/sessionPrompt";
 import { sessionOwner } from "../_sessions/owner";
@@ -234,9 +235,9 @@ async function nextRunnableQueuedMessage(
     .order("asc");
   const askedAt = (await findOpenChatQuestion(ctx.db, id))?.finishedAt;
   const heldBefore = Math.max(askedAt ?? 0, queueHeldAt ?? 0);
-  if (heldBefore === 0) return await queue.first();
   for await (const message of queue) {
-    if (message.createdAt > heldBefore) return message;
+    if (!isSteerRunnable(message.steer)) continue;
+    if (heldBefore === 0 || message.createdAt > heldBefore) return message;
     const stopHoldOnly = askedAt === undefined || message.createdAt > askedAt;
     if (message.shownAsSent === true && stopHoldOnly) return message;
   }
