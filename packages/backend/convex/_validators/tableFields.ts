@@ -610,7 +610,6 @@ export const agentTaskFields = {
   baseBranch: v.optional(v.string()),
   branchName: v.optional(v.string()),
   run: v.optional(taskRunValidator),
-  pendingChangeRequestCommentId: v.optional(v.id("taskComments")),
   lastTurnFinishedAt: v.optional(v.number()),
   lastPersonMessageAt: v.optional(v.number()),
   watchedByAve: v.optional(v.id("aveThreads")),

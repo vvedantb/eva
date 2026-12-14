@@ -50,12 +50,12 @@ function buildTaskPullRequestBody(params: {
   projectId: Id<"projects"> | undefined;
   taskDescription: string | undefined;
   rootDirectory: string;
-  changeRequests: string[];
+  taskComments: string[];
   relatedPrs: readonly SiblingPr[];
 }): string {
   const sections = buildTaskPrSections(
     params.taskDescription,
-    params.changeRequests,
+    params.taskComments,
   );
   const evaUrl = buildEvaTaskUrl(
     params.repoOwner,
@@ -137,7 +137,7 @@ async function openTaskPr(
       projectId: data.projectId,
       taskDescription: data.taskDescription,
       rootDirectory: data.rootDirectory,
-      changeRequests: data.changeRequests,
+      taskComments: data.taskComments,
       relatedPrs: data.relatedPrs,
     }),
     labels: taskPullRequestLabels({

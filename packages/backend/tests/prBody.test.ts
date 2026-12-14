@@ -9,7 +9,7 @@ import {
 } from "../convex/prBody";
 import { insertPrDescription } from "../convex/_github/prDescriptionPrompt";
 
-test("buildTaskPrSections numbers change requests", () => {
+test("buildTaskPrSections numbers task comments", () => {
   const sections = buildTaskPrSections("Ship the toggle", [
     "Bump contrast",
     "Fix focus ring",
@@ -18,7 +18,7 @@ test("buildTaskPrSections numbers change requests", () => {
   expect(sections).toEqual([
     { heading: "Task", content: "Ship the toggle" },
     {
-      heading: "Change Requests",
+      heading: "Task comments",
       content: "1. Bump contrast\n2. Fix focus ring",
     },
   ]);

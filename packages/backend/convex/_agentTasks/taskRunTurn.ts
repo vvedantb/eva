@@ -91,9 +91,8 @@ export async function startTaskRunTurn(
     .withIndex("by_task", (q) => q.eq("taskId", task._id))
     .unique();
   const previousRunStartedAt = summary?.lastRunStartedAt;
-  const commentId = p.commentId ?? task.pendingChangeRequestCommentId;
-  const comment = commentId
-    ? (await ctx.db.get(commentId))?.content
+  const comment = p.commentId
+    ? (await ctx.db.get(p.commentId))?.content
     : undefined;
   const context = await ensureWorkSession(ctx, { kind: "task", task });
   let chat = context.mainChat;
@@ -128,7 +127,6 @@ export async function startTaskRunTurn(
   await setTaskLastRunStartedAt(ctx, task._id, repoId, now);
   await ctx.db.patch(task._id, {
     status: "in_progress",
-    pendingChangeRequestCommentId: undefined,
     updatedAt: now,
   });
   await syncOwnedSessionWithTaskStatus(ctx, task, task.status, "in_progress");

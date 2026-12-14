@@ -16,7 +16,7 @@ test("338552394: reviewer name and date annotations never leak into the edit com
       fc.array(requestTextArb, { minLength: 1, maxLength: 4 }),
       fc.boolean(),
       (texts, isQuickTask) => {
-        const changeRequests = texts.map((text, index) => ({
+        const taskComments = texts.map((text, index) => ({
           commitText: text,
           promptText: `[REVIEWERQ${index}X · 4 Jun 2026] ${text}`,
         }));
@@ -27,11 +27,12 @@ test("338552394: reviewer name and date annotations never leak into the edit com
           "",
           "owner",
           "repo",
-          changeRequests,
+          taskComments,
         );
+        expect(prompt).toContain("## Task comments:");
         const latest = texts[texts.length - 1] ?? "";
         expect(prompt).toContain(`edit: ${latest.slice(0, 120)}`);
-        changeRequests.forEach((_, index) => {
+        taskComments.forEach((_, index) => {
           expect(occurrences(prompt, `REVIEWERQ${index}X`)).toBe(1);
         });
       },
