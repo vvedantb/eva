@@ -75,7 +75,6 @@ export type LocalChatDraft = {
  */
 export interface ChatModelPicker {
   model: AIModel;
-  /** True while the chat's model is still loading: the picker keeps its place but stays hidden. */
   pending?: boolean;
   setModel: (model: AIModel) => void;
   modelOptions: ReadonlyArray<ModelOption<AIModel>>;
