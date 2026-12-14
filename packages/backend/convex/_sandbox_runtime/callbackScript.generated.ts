@@ -274,6 +274,7 @@ var REASONING_EFFORT = process.env.AI_REASONING_EFFORT || "";
 var AI_THINKING_ENABLED = process.env.AI_THINKING_ENABLED || "";
 var AI_CONTEXT_1M = process.env.AI_CONTEXT_1M || "";
 var AI_FAST_MODE = process.env.AI_FAST_MODE || "";
+var OUTPUT_SCHEMA_JSON = process.env.AI_OUTPUT_SCHEMA || "";
 var CLAUDE_EFFORT_LEVELS = /* @__PURE__ */ new Set(["low", "medium", "high", "xhigh", "max"]);
 var claudeEffort = PROVIDER === "claude" && CLAUDE_EFFORT_LEVELS.has(REASONING_EFFORT) ? REASONING_EFFORT : "";
 var CODEX_REASONING_EFFORT = {
@@ -288,17 +289,10 @@ var codexReasoningEffort = PROVIDER === "codex" ? CODEX_REASONING_EFFORT[REASONI
 var codexFastMode = PROVIDER === "codex" && AI_FAST_MODE === "1";
 var cursorFastMode = PROVIDER === "cursor" && AI_FAST_MODE === "1";
 var cursorUse1mContext = PROVIDER === "cursor" && AI_CONTEXT_1M === "1";
-var claudeThinkingDisabled = AI_THINKING_ENABLED === "0" || PROVIDER === "claude" && REASONING_EFFORT === "off";
-function buildSettingsJson() {
-  const settings = {
-    attribution: { commit: "", pr: "" }
-  };
-  if (claudeThinkingDisabled) {
-    settings.alwaysThinkingEnabled = false;
-  }
-  return JSON.stringify(settings);
-}
-var settingsJson = buildSettingsJson();
+var claudeThinkingDisabled = PROVIDER === "claude" && AI_THINKING_ENABLED === "0";
+var settingsJson = JSON.stringify({
+  attribution: { commit: "", pr: "" }
+});
 var claudeModelBase = MODEL.startsWith("claude:") ? MODEL.slice("claude:".length) : MODEL;
 var normalizedClaudeModel = PROVIDER === "claude" && AI_CONTEXT_1M === "1" ? \`\${claudeModelBase}[1m]\` : claudeModelBase;
 var normalizedCodexModel = MODEL.startsWith("codex:") ? MODEL.slice("codex:".length) : MODEL;
@@ -2404,6 +2398,18 @@ function buildClaudeStartupStep() {
     detail: "Launching Claude process..."
   };
 }
+var CONTEXT_LOST_NOTICE = "Note from Eva: the saved conversation for this chat could not be restored, so this turn starts without it. Earlier messages and instructions are not available to you. Check git status and git log for the work so far, and ask the user if you need context.";
+var contextLostReason = null;
+function markClaudeContextLost(reason) {
+  contextLostReason = reason;
+  log("claude context lost: " + reason);
+}
+function withContextLossNotice(prompt) {
+  if (contextLostReason === null) return prompt;
+  pushNoticeStep("Earlier context lost", contextLostReason);
+  contextLostReason = null;
+  return CONTEXT_LOST_NOTICE + "\\n\\n" + prompt;
+}
 function readClaudeSessionState() {
   if (!existsSync4(CLAUDE_LOCAL_STATE_FILE)) {
     return null;
@@ -2515,8 +2521,8 @@ function resolveClaudeSessionMode() {
     )) {
       return { mode: "resume", sessionId: persistedState.resumeSessionId };
     }
-    log(
-      "resolveClaudeSessionMode: persisted state without transcript, starting fresh session"
+    markClaudeContextLost(
+      "The saved Claude transcript was missing, so a fresh session started."
     );
     return { mode: "session", sessionId: configuredSessionId };
   }
@@ -3011,7 +3017,7 @@ function readStringArray(value) {
   }
   return out;
 }
-function pushNoticeStep(label, detail) {
+function pushNoticeStep2(label, detail) {
   return [
     {
       kind: "push_step",
@@ -3129,12 +3135,12 @@ function parseModelReroute(event) {
   const subtype = trimmedString(event.subtype);
   if (subtype === "model_reroute" || subtype === "model_fallback") {
     const reason = trimmedString(event.reason) ?? trimmedString(event.message) ?? trimmedString(event.content);
-    return pushNoticeStep("Model rerouted", reason);
+    return pushNoticeStep2("Model rerouted", reason);
   }
   if (subtype === "informational") {
     const content = trimmedString(event.content);
     if (content && (content.toLowerCase().includes("rerouted") || content.toLowerCase().includes("fallback model"))) {
-      return pushNoticeStep("Model rerouted", content);
+      return pushNoticeStep2("Model rerouted", content);
     }
   }
   return null;
@@ -3213,11 +3219,11 @@ function parseClaudeSdkTaxonomy(event) {
   }
   completeActiveStatusStep();
   if (subtype === "compact_boundary") {
-    return pushNoticeStep("Context compacted");
+    return pushNoticeStep2("Context compacted");
   }
   if (subtype === "files_persisted") {
     const names = readFileNamesFromPersisted(event);
-    return pushNoticeStep(
+    return pushNoticeStep2(
       "Files persisted",
       names.length > 0 ? names : void 0
     );
@@ -3261,7 +3267,7 @@ function parseClaudeSdkTaxonomy(event) {
     for (const taskId of newly) {
       const description = descriptions.get(taskId);
       events.push(
-        ...pushNoticeStep("Agent moved to background", description ?? taskId)
+        ...pushNoticeStep2("Agent moved to background", description ?? taskId)
       );
     }
     return events;
@@ -4323,7 +4329,7 @@ function appendResponseText(added) {
   callbackState.accumulatedSteps.push(step);
   stepStartedAt.set(step, Date.now());
 }
-function pushNoticeStep2(label, detail) {
+function pushNoticeStep(label, detail) {
   pushProgressStep({ type: "notice", label, detail, status: "complete" });
 }
 function pushSteerStep(text) {
@@ -5409,11 +5415,8 @@ function readSyntheticResult(output) {
         found.durationMs = readNumberField2(parsed, "duration_ms");
         found.totalCostUsd = readNumberField2(parsed, "total_cost_usd");
         found.model = typeof parsed.model === "string" ? parsed.model : "";
-        if (typeof parsed.result === "string") {
-          found.resultText = parsed.result;
-        } else if (parsed.result !== void 0) {
-          found.resultText = JSON.stringify(parsed.result);
-        }
+        const resultText = resultEventText(parsed);
+        if (resultText !== null) found.resultText = resultText;
         if (parsed.usage && typeof parsed.usage === "object" && !Array.isArray(parsed.usage)) {
           found.inputTokens = readNumberField2(parsed.usage, "input_tokens");
           found.outputTokens = readNumberField2(parsed.usage, "output_tokens");
@@ -5524,10 +5527,9 @@ function extractResultEvent(output) {
       const parsed = tryParseJsonObject(clean);
       if (!parsed) continue;
       if (parsed.type === "result") {
-        const r = parsed.result ?? "";
         const withProvider = JSON.stringify({ ...parsed, provider: "claude" });
         resultEvent = {
-          result: typeof r === "string" ? r : JSON.stringify(r),
+          result: resultEventText(parsed) ?? "",
           isError: Boolean(parsed.is_error),
           rawResultEvent: withProvider
         };
@@ -5786,6 +5788,11 @@ async function uploadAndAttachSandboxMedia(target2) {
 }
 function hasToolActivity() {
   return callbackState.accumulatedSteps.some((step) => TOOL_STEP_TYPES.has(step.type));
+}
+function resultEventText(parsed) {
+  const answer = parsed.structured_output ?? parsed.result;
+  if (answer === void 0) return null;
+  return typeof answer === "string" ? answer : JSON.stringify(answer);
 }
 
 // callback-src/providers/index.ts
@@ -6175,7 +6182,9 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     delete env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS;
   }
   const effortOption = claudeEffort === "low" || claudeEffort === "medium" || claudeEffort === "high" || claudeEffort === "xhigh" || claudeEffort === "max" ? { effort: claudeEffort } : {};
-  const thinkingOption = claudeThinkingDisabled ? {} : { thinking: { type: "adaptive", display: "summarized" } };
+  const thinkingOption = claudeThinkingDisabled ? { thinking: { type: "disabled" } } : { thinking: { type: "adaptive", display: "summarized" } };
+  const outputSchema = OUTPUT_SCHEMA_JSON ? tryParseJsonObject(OUTPUT_SCHEMA_JSON) : null;
+  const outputFormatOption = outputSchema ? { outputFormat: { type: "json_schema", schema: outputSchema } } : {};
   return {
     cwd: WORK_DIR,
     ...WORKSPACE_ROOT ? { additionalDirectories: [WORKSPACE_ROOT] } : {},
@@ -6205,6 +6214,7 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {},
     ...effortOption,
     ...thinkingOption,
+    ...outputFormatOption,
     hooks: { PreToolUse: [{ matcher: "Bash", hooks: [warnOnLowMemory] }] }
   };
 }
@@ -6230,8 +6240,9 @@ async function runClaudeSdkAttempt(sessionMode) {
   let sawZeroWorkTaskNotification = false;
   const sdk = await loadSdk();
   let effectiveMode = sessionMode;
+  const turnPrompt = withContextLossNotice(readTurnPrompt());
   let q = sdk.query({
-    prompt: readTurnPrompt(),
+    prompt: turnPrompt,
     options: buildSdkOptions(effectiveMode)
   });
   const interrupt = async () => {
@@ -6293,7 +6304,7 @@ async function runClaudeSdkAttempt(sessionMode) {
         );
         sawZeroWorkTaskNotification = false;
         q = sdk.query({
-          prompt: readTurnPrompt(),
+          prompt: turnPrompt,
           options: buildSdkOptions(effectiveMode)
         });
         await consumeQuery();
@@ -6301,15 +6312,15 @@ async function runClaudeSdkAttempt(sessionMode) {
     } catch (error) {
       const messageText = error instanceof Error ? error.message : String(error);
       if (effectiveMode.mode === "resume" && effectiveMode.sessionId && messageText.includes("No conversation found with session ID")) {
-        log(
-          "runClaudeSdkAttempt: resume target missing \\u2014 retrying as a new session with the same id"
-        );
         recordSdkRetry(messageText);
+        markClaudeContextLost(
+          "Claude could not find the saved conversation, so a fresh session started."
+        );
         sawResult = false;
         resultIsError = false;
         effectiveMode = { mode: "session", sessionId: effectiveMode.sessionId };
         q = sdk.query({
-          prompt: readTurnPrompt(),
+          prompt: withContextLossNotice(turnPrompt),
           options: buildSdkOptions(effectiveMode)
         });
         await consumeQuery();
@@ -7310,7 +7321,7 @@ async function startRealAgentTurn(turn, agentRunner) {
   sawAssistantThisTurn = { value: false };
   beginWatchedTurn();
   await agentRunner.setPermissionMode("default");
-  agentRunner.push(turn.prompt);
+  agentRunner.push(withContextLossNotice(turn.prompt));
   callbackState.activeAttemptStartedAt = agentTurnStartedAt;
   agentTurnOutput = "";
   log("daemon: real turn started");
@@ -9491,7 +9502,7 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
         );
         recordSdkRetry(error.message);
         resetForRecovery(agent);
-        pushNoticeStep2(
+        pushNoticeStep(
           "Started a fresh Cursor agent",
           "The saved agent could not be restored, so Eva recovered with a clean context."
         );
@@ -9503,7 +9514,7 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
         );
         recordSdkRetry(error.message);
         resetForRecovery(agent);
-        pushNoticeStep2(
+        pushNoticeStep(
           "Retrying the saved Cursor agent",
           "The run stalled before any output, so Eva reopened the same agent to keep its context."
         );
@@ -9517,7 +9528,7 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
             );
             recordSdkRetry(retryError.message);
             resetForRecovery(agent);
-            pushNoticeStep2(
+            pushNoticeStep(
               "Started a fresh Cursor agent",
               "The saved agent could not be restored, so Eva recovered with a clean context."
             );

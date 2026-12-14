@@ -17,6 +17,7 @@ import {
   MAX_TOTAL_RUNTIME_MS,
   NO_OUTPUT_CHECK_INTERVAL_MS,
   NO_OUTPUT_TIMEOUT_MS,
+  OUTPUT_SCHEMA_JSON,
   SYSTEM_PROMPT,
   WORK_DIR,
   WORKSPACE_ROOT,
@@ -26,7 +27,11 @@ import {
   settingsJson,
 } from "../config.js";
 import { evaMcpServers, hasRepoMcpFile } from "../evaMcp.js";
-import { buildClaudeStartupStep } from "../session/claudeSession.js";
+import {
+  buildClaudeStartupStep,
+  markClaudeContextLost,
+  withContextLossNotice,
+} from "../session/claudeSession.js";
 import { emitParsedStreamLine } from "../parse/streamRouter.js";
 import {
   recordSdkAttemptFailure,
@@ -382,8 +387,15 @@ function buildSdkOptionsFromParts(
       : {};
 
   const thinkingOption: Pick<SdkOptions, "thinking"> = claudeThinkingDisabled
-    ? {}
+    ? { thinking: { type: "disabled" } }
     : { thinking: { type: "adaptive", display: "summarized" } };
+
+  const outputSchema = OUTPUT_SCHEMA_JSON
+    ? tryParseJsonObject(OUTPUT_SCHEMA_JSON)
+    : null;
+  const outputFormatOption: Pick<SdkOptions, "outputFormat"> = outputSchema
+    ? { outputFormat: { type: "json_schema", schema: outputSchema } }
+    : {};
 
   return {
     cwd: WORK_DIR,
@@ -420,6 +432,7 @@ function buildSdkOptionsFromParts(
       : {}),
     ...effortOption,
     ...thinkingOption,
+    ...outputFormatOption,
     hooks: { PreToolUse: [{ matcher: "Bash", hooks: [warnOnLowMemory] }] },
   };
 }
@@ -462,8 +475,9 @@ export async function runClaudeSdkAttempt(
 
   const sdk = await loadSdk();
   let effectiveMode = sessionMode;
+  const turnPrompt = withContextLossNotice(readTurnPrompt());
   let q = sdk.query({
-    prompt: readTurnPrompt(),
+    prompt: turnPrompt,
     options: buildSdkOptions(effectiveMode),
   });
 
@@ -531,7 +545,7 @@ export async function runClaudeSdkAttempt(
         );
         sawZeroWorkTaskNotification = false;
         q = sdk.query({
-          prompt: readTurnPrompt(),
+          prompt: turnPrompt,
           options: buildSdkOptions(effectiveMode),
         });
         await consumeQuery();
@@ -544,15 +558,15 @@ export async function runClaudeSdkAttempt(
         effectiveMode.sessionId &&
         messageText.includes("No conversation found with session ID")
       ) {
-        log(
-          "runClaudeSdkAttempt: resume target missing — retrying as a new session with the same id",
-        );
         recordSdkRetry(messageText);
+        markClaudeContextLost(
+          "Claude could not find the saved conversation, so a fresh session started.",
+        );
         sawResult = false;
         resultIsError = false;
         effectiveMode = { mode: "session", sessionId: effectiveMode.sessionId };
         q = sdk.query({
-          prompt: readTurnPrompt(),
+          prompt: withContextLossNotice(turnPrompt),
           options: buildSdkOptions(effectiveMode),
         });
         await consumeQuery();

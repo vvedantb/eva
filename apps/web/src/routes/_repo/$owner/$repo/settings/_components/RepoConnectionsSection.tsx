@@ -1,7 +1,7 @@
-import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import { api, type Id } from "@eva/backend";
+import type { FunctionReturnType } from "convex/server";
 import { Input, SettingsField, SettingsSection } from "@vvedantb/ui";
 import { CONNECTOR_LOGOS } from "@/lib/components/connections/connectorLogos";
 import { catchMutationError } from "@/lib/utils/mutationToast";
@@ -13,15 +13,16 @@ import { catchMutationError } from "@/lib/utils/mutationToast";
 export function RepoConnectionsSection({
   repoId,
   teamId,
+  connectors,
 }: {
   repoId: Id<"githubRepos">;
   teamId: Id<"teams"> | undefined;
+  connectors: FunctionReturnType<
+    typeof api.connectedAccounts.listRepoConnectors
+  >;
 }) {
-  const connectors = useQuery(api.connectedAccounts.listRepoConnectors, {
-    repoId,
-  });
   const setScope = useMutation(api.connectedAccounts.setRepoConnectorScope);
-  const scoped = (connectors ?? []).filter(
+  const scoped = connectors.filter(
     (connector) => connector.enabled && connector.scopeField,
   );
   if (scoped.length === 0) return null;

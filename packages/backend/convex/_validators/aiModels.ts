@@ -87,8 +87,8 @@ export const aiModelValidator = v.union(
 
 /**
  * Abstract, provider-neutral reasoning effort levels for the traits menu.
- * Threaded to the sandbox as `AI_REASONING_EFFORT` only when the user picks a
- * non-default level; mapped per provider in `callback-src/config.ts` (Claude
+ * Threaded to the sandbox as `AI_REASONING_EFFORT` (always for Claude, see
+ * `launchReasoningLevel`; else only for a non-default level); mapped per provider in `callback-src/config.ts` (Claude
  * `--effort`, Codex `model_reasoning_effort`).
  */
 export const REASONING_LEVELS = [
@@ -123,7 +123,6 @@ export const DEFAULT_REASONING_LEVEL: ReasoningLevel = "medium";
 export interface ModelReasoningTraits {
   levels: ReadonlyArray<ReasoningLevel>;
   default: ReasoningLevel;
-  providerDefault?: ReasoningLevel;
   ultrathink?: boolean;
 }
 
@@ -158,7 +157,6 @@ const CLAUDE_REASONING_FULL: ModelReasoningTraits = {
 const CLAUDE_REASONING_OPUS: ModelReasoningTraits = {
   ...CLAUDE_REASONING_FULL,
   default: "medium",
-  providerDefault: "high",
 };
 
 const CLAUDE_REASONING_NO_XHIGH: ModelReasoningTraits = {
@@ -747,8 +745,23 @@ export function modelTraitSummary(
 }
 
 /**
- * Build execution payload: only non-default trait overrides are included so the
- * runner uses each model's native defaults when the user has not changed them.
+ * Effort a sandbox run gets. Claude always runs at an explicit level (the
+ * menu default when none was picked), because Claude Code and the API
+ * disagree on defaults: an omitted level ran Opus 5.5 at its API default
+ * (medium) or at Claude Code's own. Other providers keep their native default.
+ */
+export function launchReasoningLevel(
+  model: string | null | undefined,
+  level: ReasoningLevel | undefined,
+): ReasoningLevel | undefined {
+  return getAIModelProvider(model) === "claude"
+    ? resolveReasoningLevel(model, level)
+    : level;
+}
+
+/**
+ * Build execution payload: only non-default trait overrides are included.
+ * The sandbox launch fills Claude's default effort (`launchReasoningLevel`).
  */
 export function buildTraitsExecutionPayload(
   model: string | null | undefined,
@@ -758,10 +771,8 @@ export function buildTraitsExecutionPayload(
   const payload: ModelTraitsExecutionArgs = {};
 
   if (traits.reasoning) {
-    const { default: defaultLevel, providerDefault = defaultLevel } =
-      traits.reasoning;
     const resolved = resolveReasoningLevel(model, stored.effortLevel);
-    if (resolved && resolved !== providerDefault) {
+    if (resolved && resolved !== traits.reasoning.default) {
       payload.reasoningLevel = resolved;
     }
   }

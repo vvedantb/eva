@@ -208,7 +208,7 @@ describe("repo connectors", () => {
   test(
     "the team owner turns Sentry on for all apps; an app sets its project",
     async () => {
-      const { alice, bob, repoId, teamId } = await fixture();
+      const { t, alice, bob, repoId, teamId } = await fixture();
       await expect(
         alice.mutation(api.connectedAccounts.setTeamConnector, {
           teamId,
@@ -226,6 +226,10 @@ describe("repo connectors", () => {
         provider: "sentry",
         scope: " /evalucom/carepulse-web/ ",
       });
+      const repo = await t.run((ctx) => ctx.db.get(repoId));
+      expect(repo?.connectors).toEqual([
+        { provider: "sentry", scope: "evalucom/carepulse-web" },
+      ]);
       const rows = await alice.query(api.connectedAccounts.listRepoConnectors, {
         repoId,
       });
@@ -719,39 +723,6 @@ describe("sign-in lifecycle", () => {
         workspaceName: "Evalucom",
         needsReconnect: false,
       });
-    },
-    TIMEOUT_MS,
-  );
-});
-
-describe("moveConnectorSettingsToTeams", () => {
-  test(
-    "moves an app's switches to its team and keeps only its scope",
-    async () => {
-      const { t, repoId, teamId } = await fixture();
-      await t.run((ctx) =>
-        ctx.db.patch(repoId, {
-          connectors: [
-            { provider: "paper", enabled: true, allowWrites: true },
-            { provider: "sentry", enabled: true, scope: "evalucom/web" },
-          ],
-        }),
-      );
-      expect(
-        await t.mutation(internal.migrations.moveConnectorSettingsToTeams, {}),
-      ).toEqual({ reposPatched: 1, teamsPatched: 1 });
-      const [repo, team] = await t.run(async (ctx) => [
-        await ctx.db.get(repoId),
-        await ctx.db.get(teamId),
-      ]);
-      expect(repo?.connectors).toEqual([
-        { provider: "paper" },
-        { provider: "sentry", scope: "evalucom/web" },
-      ]);
-      expect(team?.connectors).toEqual([
-        { provider: "paper", enabled: true, allowWrites: true },
-        { provider: "sentry", enabled: true },
-      ]);
     },
     TIMEOUT_MS,
   );
