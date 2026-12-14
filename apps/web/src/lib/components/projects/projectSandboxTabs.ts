@@ -19,8 +19,8 @@ export function isProjectTaskTab(value: string): value is ProjectTaskTab {
 export const MAX_PROJECT_TASK_TABS = 5;
 
 /**
- * The project's task tabs, in order: `?tasks=` plus the selected `?task=`
- * when it is not in the list (an old `?task=` link opens that one tab).
+ * The project's task tabs, in order: `?tasks=` plus the selected task (the
+ * path, `/projects/P/T`) when it is not in the list.
  * Repeats go; past the limit the oldest tabs close, never the selected one.
  */
 export function projectTaskTabList(
@@ -36,6 +36,27 @@ export function projectTaskTabList(
   const room = MAX_PROJECT_TASK_TABS - (selected === null ? 0 : 1);
   const kept = new Set(others.slice(Math.max(0, others.length - room)));
   return all.filter((numId) => numId === selected || kept.has(numId));
+}
+
+/**
+ * The open task tabs as the URL keeps them (`?tasks=`): the selected task
+ * leaves the list when it is last, as `projectTaskTabList` adds it back there.
+ */
+export function projectTaskTabsInUrl(
+  list: ReadonlyArray<number>,
+  selected: number | null,
+): number[] {
+  return list.at(-1) === selected ? list.slice(0, -1) : [...list];
+}
+
+/** `projectTaskTabsInUrl` as a router search value: `903`, `903,907` or absent. */
+export function projectTaskTabsSearchValue(
+  list: ReadonlyArray<number>,
+  selected: number | null,
+) {
+  const kept = projectTaskTabsInUrl(list, selected);
+  if (kept.length === 0) return undefined;
+  return kept.length === 1 ? kept[0] : kept.join(",");
 }
 
 /**
@@ -59,6 +80,21 @@ export function visibleProjectTaskTabs(task: {
  * task on `tasks` shows the project's Tasks list.
  */
 export const PROJECT_TASK_OPEN_TAB = "task-review" satisfies ProjectTaskTab;
+
+/**
+ * The panel tab a task URL names after the task (`/projects/P/T/<tab>`): the
+ * project's Tasks list or one of the task's tabs. Undefined for the task's
+ * open tab (`PROJECT_TASK_OPEN_TAB`) and every other tab, which the bare task
+ * URL shows.
+ */
+export function projectTaskPanelPathTab(
+  tab: string,
+): "tasks" | ProjectTaskTab | undefined {
+  if (tab === "tasks") return tab;
+  return isProjectTaskTab(tab) && tab !== PROJECT_TASK_OPEN_TAB
+    ? tab
+    : undefined;
+}
 
 /**
  * The panel tab a selected task shows when the URL names none of its tabs:

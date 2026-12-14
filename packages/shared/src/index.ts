@@ -256,10 +256,14 @@ export {
   parseEvaDocLink,
   parseEvaEntityLink,
   parseEvaTaskLink,
+  parseProjectTaskHref,
+  projectTaskHref,
+  projectTaskPath,
   repoBasePath,
   REPO_SECTIONS,
   type EvaEntityLink,
   type EvaLinkSection,
+  type ProjectTaskLink,
 } from "./repoPath";
 export {
   PRIORITY_LABELS,

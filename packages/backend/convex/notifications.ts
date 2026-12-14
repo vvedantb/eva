@@ -5,7 +5,7 @@ import {
 } from "./_generated/server";
 import { v, type Infer } from "convex/values";
 import { isInternalAppHref } from "@eva/shared/safeUrl";
-import { entityHref, repoBasePath } from "@eva/shared";
+import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
 import { taskHref } from "./_agentTasks/taskHref";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
@@ -98,7 +98,7 @@ export async function createNotification(
       if (doc?.numId !== undefined) {
         href = `${baseHref}/docs/${doc.numId}/content`;
       } else if (project?.numId !== undefined && task?.numId !== undefined) {
-        href = `${baseHref}/projects/${project.numId}/${task.numId}/activity`;
+        href = projectTaskPath(baseHref, project.numId, task.numId);
       } else if (task?.numId !== undefined) {
         href = await taskHref(ctx.db, repo, task);
       } else if (project?.numId !== undefined) {

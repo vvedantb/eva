@@ -10,7 +10,7 @@ import { isSessionArchived } from "../_sessions/archive";
 import { sessionOwnerEntityId, findWorkSession } from "../_sessions/owner";
 import { chatSeedSettings } from "../_sessions/ownedSession";
 import { findWorkChat } from "../_sessions/ownerState";
-import { entityHref, repoBasePath } from "@eva/shared";
+import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
 import { taskHref } from "../_agentTasks/taskHref";
 import { storedComposerTraits } from "../_shared/composerTraits";
 import {
@@ -169,8 +169,8 @@ export async function resolveMobileChat(
           : undefined;
     const base = repoBasePath(repo);
     const taskWebPath =
-      project?.numId !== undefined
-        ? `${base}/projects/${project.numId}/${task.numId ?? ""}/activity`
+      project?.numId !== undefined && task.numId !== undefined
+        ? projectTaskPath(base, project.numId, task.numId)
         : await taskHref(db, repo, task);
     const [owned, seed] = await Promise.all([
       findWorkChat(db, { kind: "task", task }),
