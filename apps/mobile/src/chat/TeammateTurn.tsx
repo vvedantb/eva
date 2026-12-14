@@ -69,15 +69,6 @@ export function EvaSenderRow() {
 }
 
 /**
- * Eva's reply in the project coordinator chat, as the web `assistantBubble`:
- * plain text at full width, with no bubble, so people's bubbles and Eva's
- * answers read apart. Its `EvaSenderRow` sits above.
- */
-export function EvaReply({ children }: { children: ReactNode }) {
-  return <View className="min-w-0 max-w-full px-1">{children}</View>;
-}
-
-/**
  * Ave's reply in Manager Ave's chat, as the web `bubbleChat="ave"`: its own
  * filled bubble on the left, sized to the text, with no reasoning trace.
  */
@@ -88,6 +79,11 @@ export function AveReply({ children }: { children: ReactNode }) {
       {children}
     </MessageContent>
   );
+}
+
+/** Eva's reply in the project coordinator chat: the same tinted bubble as `AveReply`, under its `EvaSenderRow`. */
+export function EvaReply({ children }: { children: ReactNode }) {
+  return <AveReply>{children}</AveReply>;
 }
 
 function SideBubble({
