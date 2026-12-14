@@ -65,7 +65,7 @@ export function buildImplementationPrompt(
       ? `\n## Change Requests (from reviewer):
 ${changeRequests.map((r, i) => `${i + 1}. ${r.promptText}`).join("\n")}
 
-IMPORTANT: This task was already implemented. The branch "${branchName}" has commits from a previous run. Focus ONLY on addressing the change requests above. Do NOT redo work that was already completed successfully.${previousRunSection}\n`
+This task was already implemented: the branch "${branchName}" has commits from a previous run. Address only the change requests above, and keep the finished work as it is.${previousRunSection}\n`
       : "";
 
   const projectSection = projectContext
@@ -74,7 +74,7 @@ IMPORTANT: This task was already implemented. The branch "${branchName}" has com
 `
     : "";
 
-  return `You are in IMPLEMENTATION MODE. DIRECTLY edit source code files.
+  return `You are in implementation mode: edit the source files directly.
 
 ${projectSection}## Task: ${task.title}
 ## Description: ${task.description || "No description provided"}
@@ -86,14 +86,13 @@ ${buildImplementationSteps(typecheckCommand, commitMessage, branchName, uiTask)}
 ${buildSummarySection(uiTask)}
 
 ## Rules:
-- Do NOT create .md plan files or run lint/test/dev commands (except typecheck in step 3)
-- Do NOT commit or push if typecheck fails. Fix the errors first.
-- Do NOT run git push or gh pr commands. Eva handles publishing and PR creation after your successful completion.
-- Use lockfile for package manager.
+- Create no .md plan files. Run no lint, test or dev commands other than the typecheck, because they are slow and the dev server is not yours to start.
+- Run no git push or gh pr commands: Eva publishes the branch and opens the PR after a successful run.
+- Install with the package manager that matches the lockfile.
 - Prefix shell commands with timeouts: \`timeout 180 npm install\`, \`timeout 30 gh ...\`
 - For gh: \`GH_PROMPT_DISABLED=1 timeout 30 gh ...\`
-- Do NOT pipe long-running validation commands through \`tail\`; redirect output to a log file, wait for the command to exit, then tail the log.
-- NEVER use \`sleep\` or \`2>/dev/null\` without \`|| echo "fallback"\`
+- Do not pipe long-running validation commands through \`tail\`, because the pipe hides the exit code. Redirect output to a log file, wait for the command to exit, then tail the log.
+- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failure cannot stall or hide silently.
 - If this task asks for screenshots or a recording, write them to \`/tmp/repo/screenshots/\` (stills) or \`/tmp/repo/recordings/\` (video) using absolute paths, and leave them there when you finish — Eva uploads whatever is in those two folders and posts it into the task chat. Never paste a URL instead, and never commit them.${buildRootDirectoryInstruction(rootDirectory)}${buildSystemPromptBlock(systemPrompt)}${buildReadableReposBlock(readableRepos)}${buildAgentMemoryBlock(agentMemoryEnabled)}`;
 }
 
@@ -106,20 +105,18 @@ export function buildConflictResolutionPrompt(
   _repoName: string,
   systemPrompt?: string,
 ): string {
-  return `You are resolving merge conflicts. Do NOT re-implement or change any feature — only resolve conflicts and ensure compatibility with the latest base branch.
+  return `You are resolving merge conflicts. Resolve the conflicts and make the branch work with the latest base branch; change no feature.
 
 ## Steps:
 1. Run: git fetch origin
 2. Run: git merge origin/${baseBranch}
 3. If there are merge conflicts, resolve them — keep the task branch's implementation intent intact but adapt it to work with the latest base branch changes
 4. Run: git add -A -- ':!*.png' ':!*.jpg' ':!*.jpeg' ':!*.gif' ':!*.webp' ':!*.webm' ':!*.mp4' ':!*.mov' ':!screenshots/' ':!recordings/' && git commit -m "fix: resolve merge conflicts with ${baseBranch}"
-5. Do NOT push. The platform publishes branch "${branchName}" after you finish successfully.
+5. Leave the branch unpushed. Eva publishes branch "${branchName}" after you finish successfully.
 
 ## Rules:
-- Do NOT re-implement or change the feature — only resolve conflicts and ensure compatibility
-- Keep the task's implementation intent intact
-- Do NOT run git push or gh pr commands. Eva handles publishing and PR creation after your successful completion.
-- Use lockfile for package manager.
+- Run no git push or gh pr commands: Eva publishes the branch and opens the PR after a successful run.
+- Install with the package manager that matches the lockfile.
 - Prefix shell commands with \`timeout <seconds>\` (e.g. \`timeout 30 npm install\`)
-- NEVER use \`sleep\` or \`2>/dev/null\` without \`|| echo "fallback"\`${buildRootDirectoryInstruction(rootDirectory)}${buildSystemPromptBlock(systemPrompt)}`;
+- Add \`|| echo "fallback"\` to any \`sleep\` or \`2>/dev/null\`, so a failure cannot stall or hide silently.${buildRootDirectoryInstruction(rootDirectory)}${buildSystemPromptBlock(systemPrompt)}`;
 }

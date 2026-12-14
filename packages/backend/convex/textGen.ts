@@ -548,7 +548,7 @@ Rules:
 - Then at most two short paragraphs, separated by a blank line: first what was built or decided, then what is waiting on the user (approvals, questions, unpushed work, failures).
 - Write them as normal sentences. Never start a paragraph with a label such as "Built:" or "Waiting on the user:".
 - If nothing is waiting on the user, leave that out; do not say so.
-- Hard limit: 80 words in total. Cut detail before you go over. Plain prose, no headings, no bullet lists, no code or backticks.
+- Keep it to about 80 words, so the user can read it at a glance. Cut detail before you go over. Plain prose, no headings, no bullet lists, no code or backticks.
 - Write in the third person about the agent ("the agent", or no subject); never copy its "I" sentences.
 - State only facts from the transcript. Do not invent names, numbers or results.${chips}
 
