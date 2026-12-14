@@ -11,11 +11,31 @@ import { clearLastResults } from "@eva/shared/pagedColumns";
 const PREFETCH_HOLD_MS = 30_000;
 
 let convexAuthenticated = false;
+let authWaiters: Array<() => void> = [];
 
 /** Tracks the Convex session; its end drops the last query results, as they belong to the signed-out user. */
 export function setConvexAuthenticated(value: boolean) {
   convexAuthenticated = value;
-  if (!value) clearLastResults();
+  if (!value) {
+    clearLastResults();
+    return;
+  }
+  const waiters = authWaiters;
+  authWaiters = [];
+  for (const resolve of waiters) resolve();
+}
+
+/**
+ * Resolves once sign-in has reached Convex. A loader that must read before
+ * its page draws awaits it: a cold link runs before the Convex session starts.
+ * A sign-in that never reaches Convex leaves it pending; `AuthGate` then
+ * leaves the page.
+ */
+export function whenConvexAuthenticated(): Promise<void> {
+  if (convexAuthenticated) return Promise.resolve();
+  return new Promise((resolve) => {
+    authWaiters.push(resolve);
+  });
 }
 
 /**

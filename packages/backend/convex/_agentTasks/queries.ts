@@ -328,32 +328,53 @@ export const get = authQuery({
 });
 
 /**
- * The session page a quick task (or a developer session's task record) opens
- * at: `/sessions/<numId>`. `isSessionRecord` marks a developer session, which
- * keeps the session layout. Null for a project task or a task with no session
- * yet (a draft).
+ * The session page an old `/quick-tasks/<numId>` link opens at, in one read
+ * (`quickTaskLinkHref` in `@eva/shared` builds the address). `isSessionRecord`
+ * marks a developer session, which keeps the session layout. Null for a
+ * project task, a task with no session yet (a draft), or no access.
  */
-export const sessionPage = authQuery({
-  args: { taskId: v.id("agentTasks") },
+export const sessionPageByNumId = authQuery({
+  args: { repoId: v.id("githubRepos"), numId: v.number() },
   returns: v.union(
-    v.object({ numId: v.number(), isSessionRecord: v.boolean() }),
+    v.object({
+      sessionId: v.id("sessions"),
+      numId: v.number(),
+      isSessionRecord: v.boolean(),
+    }),
     v.null(),
   ),
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.taskId);
-    if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId))) return null;
-    if (task.projectId !== undefined) return null;
+    const task = await visibleTaskByNumId(ctx, args.repoId, args.numId);
+    if (!task || task.projectId !== undefined) return null;
     const session = await findOwnedSession(ctx.db, {
       kind: "task",
       taskId: task._id,
     });
     if (session?.numId === undefined) return null;
     return {
+      sessionId: session._id,
       numId: session.numId,
       isSessionRecord: session.owner.kind === "standalone",
     };
   },
 });
+
+/** The repo's task with this numId, archived ones too, or null without access. */
+async function visibleTaskByNumId(
+  ctx: QueryCtx & { userId: Id<"users"> },
+  repoId: Id<"githubRepos">,
+  numId: number,
+): Promise<Doc<"agentTasks"> | null> {
+  if (!(await hasRepoAccess(ctx.db, repoId, ctx.userId))) return null;
+  const task = await ctx.db
+    .query("agentTasks")
+    .withIndex("by_repo_and_numId", (q) =>
+      q.eq("repoId", repoId).eq("numId", numId),
+    )
+    .first();
+  if (!task || !isTaskVisibleTo(task, ctx.userId)) return null;
+  return task;
+}
 
 /**
  * Resolves a task's attached files to signed URLs + content types, in the order
@@ -392,17 +413,8 @@ export const getByNumId = authQuery({
     numId: v.number(),
   },
   returns: v.union(agentTaskValidator, v.null()),
-  handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return null;
-    const task = await ctx.db
-      .query("agentTasks")
-      .withIndex("by_repo_and_numId", (q) =>
-        q.eq("repoId", args.repoId).eq("numId", args.numId),
-      )
-      .first();
-    if (!task || !isTaskVisibleTo(task, ctx.userId)) return null;
-    return task;
-  },
+  handler: async (ctx, args) =>
+    await visibleTaskByNumId(ctx, args.repoId, args.numId),
 });
 
 const ACTIVE_TASK_STATUSES: ReadonlySet<Doc<"agentTasks">["status"]> = new Set(

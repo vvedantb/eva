@@ -25,7 +25,7 @@ import {
 import { QuickTasksKanbanBoard } from "@/lib/components/quick-tasks/QuickTasksKanbanBoard";
 import { QuickTasksListSplit } from "./_components/QuickTasksListSplit";
 import { QuickTaskFullPage } from "./_components/QuickTaskFullPage";
-import { QuickTaskSessionRedirect } from "./_components/QuickTaskSessionRedirect";
+import { useQuickTaskSessionHref } from "./_utils/useQuickTaskSessionHref";
 import { useQuickTaskRouteState } from "./_utils/useQuickTaskRouteState";
 import { IconChecklist, IconPlus } from "@tabler/icons-react";
 import { QuickTasksToolbar } from "./_components/QuickTasksToolbar";
@@ -95,6 +95,10 @@ function RepoQuickTasksListSplit() {
     scrollKey: `${owner}/${name}`,
   };
   const taskResolve = useAgentTaskByNumId(numIdParam, repoId);
+  const sessionHref = useQuickTaskSessionHref(taskResolve.numId, {
+    sandboxTab: routeState?.sandboxTab,
+    sessionRecordsOnly: true,
+  });
   const selectedTaskId =
     taskResolve.status === "ready"
       ? (taskResolve.convexId ?? undefined)
@@ -246,6 +250,10 @@ function RepoQuickTasksListSplit() {
     return <Navigate to={taskResolve.redirectTo} search={true} replace />;
   }
 
+  if (sessionHref) {
+    return <Navigate to={sessionHref} search={true} replace />;
+  }
+
   return (
     <>
       <PageWrapper
@@ -359,30 +367,24 @@ function RepoQuickTasksListSplit() {
                       onToggleSelect={toggleSelect}
                     />
                   ) : (
-                    <QuickTaskSessionRedirect
-                      taskId={selectedTaskId}
-                      sandboxTab={routeState?.sandboxTab}
-                      sessionRecordsOnly
-                    >
-                      <QuickTasksListSplit
-                        placement={placement}
-                        columns={columns}
-                        isSelecting={isSelecting}
-                        selectedIds={selectedIds}
-                        onToggleSelect={toggleSelect}
-                        selectedTaskId={selectedTaskId}
-                        selectedTaskStatus={
-                          numIdParam !== undefined ? taskResolve.status : undefined
-                        }
-                        detailTab={routeState?.detailTab}
-                        sandboxTab={
-                          routeState?.surface === "sandbox"
-                            ? routeState.sandboxTab
-                            : undefined
-                        }
-                        navSurface={routeState?.surface ?? "detail"}
-                      />
-                    </QuickTaskSessionRedirect>
+                    <QuickTasksListSplit
+                      placement={placement}
+                      columns={columns}
+                      isSelecting={isSelecting}
+                      selectedIds={selectedIds}
+                      onToggleSelect={toggleSelect}
+                      selectedTaskId={selectedTaskId}
+                      selectedTaskStatus={
+                        numIdParam !== undefined ? taskResolve.status : undefined
+                      }
+                      detailTab={routeState?.detailTab}
+                      sandboxTab={
+                        routeState?.surface === "sandbox"
+                          ? routeState.sandboxTab
+                          : undefined
+                      }
+                      navSurface={routeState?.surface ?? "detail"}
+                    />
                   )}
                 </TabsTransition>
               </m.div>

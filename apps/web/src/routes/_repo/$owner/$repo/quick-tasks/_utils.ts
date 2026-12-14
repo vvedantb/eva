@@ -6,6 +6,7 @@ import {
   type QuickTaskPageRow,
 } from "@eva/shared/quickTaskColumns";
 import { useQueryStates } from "nuqs";
+import { z } from "zod";
 import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import {
@@ -41,6 +42,24 @@ const LOCAL_DEFAULTS: QuickTaskLocalFilters = {
 };
 
 const STORAGE_KEY = "quick-task-filters-v2";
+
+const storedLocalFilters = z.object({ view: z.enum(QUICK_TASK_VIEWS) });
+
+/**
+ * The view `useQuickTaskFilters` saved, read outside React (the route loader
+ * decides before the page draws). The default for a missing or unreadable
+ * entry.
+ */
+export function readQuickTaskView(): QuickTaskView {
+  const raw = window.localStorage.getItem(STORAGE_KEY);
+  if (raw === null) return LOCAL_DEFAULTS.view;
+  try {
+    const stored = storedLocalFilters.safeParse(JSON.parse(raw));
+    return stored.success ? stored.data.view : LOCAL_DEFAULTS.view;
+  } catch {
+    return LOCAL_DEFAULTS.view;
+  }
+}
 
 export function useQuickTaskFilters(): [
   QuickTaskFilters,

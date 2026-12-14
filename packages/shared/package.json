@@ -37,6 +37,7 @@
     "./pagedColumns": "./src/pagedColumns.ts",
     "./queryCache": "./src/queryCache.ts",
     "./quickTaskColumns": "./src/quickTaskColumns.ts",
+    "./quickTaskSessionPage": "./src/quickTaskSessionPage.ts",
     "./standupTimeline": "./src/standupTimeline.ts",
     "./linearImport": "./src/linearImport.ts",
     "./appHref": "./src/appHref.ts",
