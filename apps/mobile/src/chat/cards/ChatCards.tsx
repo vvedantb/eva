@@ -45,7 +45,8 @@ export type TurnOutput = {
  * last message, as the web `ChatBody`. One query each per chat. The
  * transcript loads in pages: unless `hasOlderHistory` is false, a card whose
  * turn is above the loaded rows waits for that page, as the web, instead of
- * falling to the end of the chat.
+ * falling to the end of the chat. `loading` is true until every card query
+ * answered: the chat waits for it, so no card pops in under a painted row.
  */
 export function useChatCards(
   parentId: Doc<"messages">["parentId"] | undefined,
@@ -121,7 +122,10 @@ export function useChatCards(
     rows,
     hasOlderHistory,
   );
-  return { cards, outputs };
+  const loading =
+    parentId !== undefined &&
+    [panels, htmlRenders, envVarRequests, sessionProposals, artifacts, docs].includes(undefined);
+  return { cards, outputs, loading };
 }
 
 /** A turn's cards, `gap-2` apart, as the web's `belowContent`. */

@@ -204,7 +204,7 @@ export default function ChatScreen() {
         message._id === liveReplyId,
   );
   const { mineByMessageId: mine, agentReports } = groupChatFeedback(feedbackRows ?? [], me ?? undefined);
-  const { cards, outputs } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chat?.repoId, chat?.project?.id);
+  const { cards, outputs, loading: cardsLoading } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chat?.repoId, chat?.project?.id);
   const [seenRows] = useState(createSeenRows);
   const restore = useTurnRestore();
   const messageMenu = useMessageMenu(restore.request);
@@ -255,7 +255,8 @@ export default function ChatScreen() {
   const multiplePeople = hasMultiplePeople(visible);
   const updateFolds = findUpdateFolds(visible);
   const newestFirst = [...visible].reverse();
-  const listRows = newestFirst.filter((message) => !updateFolds.hidden.has(message._id));
+  const transcriptLoading = parentId !== undefined && (messages === undefined || cardsLoading || feedbackRows === undefined);
+  const listRows = transcriptLoading ? [] : newestFirst.filter((message) => !updateFolds.hidden.has(message._id));
   const precedingUserTurns = buildPrecedingUserTurns(messages ?? []);
   const questions = pending ? parsePendingQuestion(pending.payload) : null;
   const savedRaw = visible[visible.length - 1]?.pendingQuestion;
@@ -477,7 +478,7 @@ export default function ChatScreen() {
             ) : undefined
           }
           ListEmptyComponent={
-            messages === undefined && parentId !== undefined ? (
+            transcriptLoading ? (
               <CenteredSpinner label="Loading messages" />
             ) : (messages?.length ?? 0) === 0 ? (
               projectTask && showsProjectTaskPrompt(projectTask) ? (
@@ -491,7 +492,7 @@ export default function ChatScreen() {
           }
           ListHeaderComponent={
             <>
-              {recap && visible.length > 0 ? (
+              {recap && visible.length > 0 && !transcriptLoading ? (
                 <View className={`pt-3 ${THREAD_INSET}`}>
                   <RecapCard kind={recap.kind} since={recap.since}
                     text={recap.text}
@@ -505,12 +506,12 @@ export default function ChatScreen() {
                   <Shimmer>Working…</Shimmer>
                 </View>
               ) : null}
-              {cards.trailing.length > 0 ? (
+              {cards.trailing.length > 0 && !transcriptLoading ? (
                 <View className={`pt-3 ${THREAD_INSET}`}>
                   <InlineCards cards={cards.trailing} rowKey="trailing" onReply={panelReply} onOpenWebChat={openWebChat} />
                 </View>
               ) : null}
-              {outputs.trailing.length > 0 ? (
+              {outputs.trailing.length > 0 && !transcriptLoading ? (
                 <View className={`pt-2 ${THREAD_INSET}`}>
                   <TurnOutputs outputs={outputs.trailing} />
                 </View>
