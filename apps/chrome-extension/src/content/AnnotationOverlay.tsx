@@ -339,12 +339,6 @@ function PinComponent({
   );
 }
 
-type AnnotationEditor =
-  | { kind: "closed"; pinId: null }
-  | { kind: "editing"; pinId: string }
-  | { kind: "saving"; pinId: string }
-  | { kind: "failed"; pinId: string; message: string };
-
 interface InputCardProps {
   pinId: string;
   position: { x: number; y: number };
@@ -353,7 +347,6 @@ interface InputCardProps {
   elementHtml: string;
   selectedText?: string;
   isEdit: boolean;
-  editor: AnnotationEditor;
   status?: TaskStatus;
   creatorInitials?: string;
   onTask: (pinId: string, text: string) => void;
@@ -370,7 +363,6 @@ function InputCard({
   elementHtml,
   selectedText,
   isEdit,
-  editor,
   status,
   creatorInitials,
   onTask,
@@ -383,7 +375,6 @@ function InputCard({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const appearance = useSyncExternalStore(subscribeAppearance, getAppearance);
   const locked =
-    editor.kind === "saving" ||
     status === "in_progress" ||
     status === "business_review" ||
     status === "code_review";
@@ -399,14 +390,13 @@ function InputCard({
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       e.stopPropagation();
-      if (locked) return;
       if (e.key === "Enter" && !e.shiftKey && text.trim()) {
         e.preventDefault();
         onTask(pinId, text.trim());
       }
       if (e.key === "Escape") onCancel(pinId);
     },
-    [locked, text, pinId, onTask, onCancel],
+    [text, pinId, onTask, onCancel],
   );
 
   return (
@@ -518,12 +508,6 @@ function InputCard({
           style={{ boxSizing: "border-box", display: "block" }}
         />
       </div>
-      {editor.kind === "failed" && (
-        <div role="alert" className="px-3 pb-2 text-xs text-red-500">{editor.message}</div>
-      )}
-      {editor.kind === "saving" && (
-        <div role="status" className="px-3 pb-2 text-xs">Saving task...</div>
-      )}
       {!locked && (
         <div
           className={`flex items-center justify-between px-3 pb-3 border-t ${cardFooterBorderClasses(appearance)}`}
@@ -698,16 +682,8 @@ export function AnnotationOverlay() {
   );
 
   const [pins, setPins] = useState<Map<string, PinData>>(new Map());
-  const [editor, setEditor] = useState<AnnotationEditor>({ kind: "closed", pinId: null });
-  const activeInputId = editor.pinId;
-  const editorRef = useRef(editor);
-  const transitionEditor = useCallback((next: AnnotationEditor) => {
-    editorRef.current = next;
-    setEditor(next);
-  }, []);
-  const setActiveInputId = useCallback((pinId: string | null) => {
-    transitionEditor(pinId === null ? { kind: "closed", pinId } : { kind: "editing", pinId });
-  }, [transitionEditor]);
+  const [activeInputId, setActiveInputId] = useState<string | null>(null);
+  const [activeInputIsEdit, setActiveInputIsEdit] = useState(false);
   const [tooltipId, setTooltipId] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<{
     top: number;
@@ -730,10 +706,14 @@ export function AnnotationOverlay() {
   const pinUserIdRef = useRef(new Map<string, string>());
   const pinInitialsRef = useRef(new Map<string, string>());
   const pinsRef = useRef(pins);
+  const activeInputIdRef = useRef(activeInputId);
 
   useEffect(() => {
     pinsRef.current = pins;
   }, [pins]);
+  useEffect(() => {
+    activeInputIdRef.current = activeInputId;
+  }, [activeInputId]);
 
   useEffect(() => {
     if (ext.remotePins === null) return;
@@ -789,7 +769,7 @@ export function AnnotationOverlay() {
     setTooltipId(null);
     setHighlight(null);
     setTextHighlightRects([]);
-  }, [ext.remotePins, setActiveInputId]);
+  }, [ext.remotePins]);
 
   const persistAnnotations = useCallback(
     (currentPins: Map<string, PinData>) => {
@@ -814,13 +794,12 @@ export function AnnotationOverlay() {
         };
       }
       updateCurrentPins(stored);
-      return requestBackground("SAVE_ANNOTATIONS", {
+      void requestBackground("SAVE_ANNOTATIONS", {
         pageUrl: getPageUrl(),
         pins: stored,
       }).then((res) => {
         if (!res.ok && res.code === "not_signed_in") setSignedOut(true);
-        return res.ok;
-      }).catch(() => false);
+      });
     },
     [],
   );
@@ -864,8 +843,78 @@ export function AnnotationOverlay() {
     [persistAnnotations],
   );
 
+  const handlePinClick = useCallback(
+    (id: string) => {
+      if (activeInputIdRef.current === id) {
+        setActiveInputId(null);
+        setHighlight(null);
+        setTextHighlightRects([]);
+        return;
+      }
+      setTooltipId(null);
+      setActiveInputId(id);
+      setActiveInputIsEdit(true);
+      setHighlight(null);
+      setTextHighlightRects([]);
+      showPinHighlight(id);
+    },
+    [showPinHighlight],
+  );
+
+  const handlePinHover = useCallback(
+    (id: string) => {
+      if (activeInputIdRef.current) return;
+      setTooltipId(id);
+      showPinHighlight(id);
+    },
+    [showPinHighlight],
+  );
+
+  const handlePinLeave = useCallback(() => {
+    setTooltipId(null);
+    if (!activeInputIdRef.current) setHighlight(null);
+    setTextHighlightRects([]);
+  }, []);
+
+  const handleInputTask = useCallback(
+    (pinId: string, text: string) => {
+      void requestBackground("CREATE_ANNOTATION_TASK", {
+        pageUrl: window.location.href,
+        title: text,
+        pinId,
+        elementContext: pinContextsRef.current.get(pinId) ?? undefined,
+      }).then((res) => {
+        if (res.ok) {
+          notifyTasksCreated(
+            [{ pinId: res.pinId, taskId: res.taskId }],
+            res.userId,
+            res.creatorInitials,
+          );
+        } else if (res.code === "not_signed_in") {
+          setSignedOut(true);
+        }
+      });
+      setPins((prev) => {
+        const next = new Map(prev);
+        const pin = next.get(pinId);
+        if (!pin) return prev;
+        const updated = { ...pin, text, saved: true };
+        if (!pin.saved) {
+          pinCounterRef.current++;
+          updated.number = pinCounterRef.current;
+        }
+        next.set(pinId, updated);
+        persistAnnotations(next);
+        return next;
+      });
+      setActiveInputId(null);
+      setHighlight(null);
+      setTextHighlightRects([]);
+    },
+    [persistAnnotations],
+  );
+
   const handleInputCancel = useCallback((pinId: string) => {
-    if (editorRef.current.kind === "saving") return;
     const pin = pinsRef.current.get(pinId);
     if (pin && !pin.saved) {
       setPins((prev) => {
@@ -881,101 +930,7 @@ export function AnnotationOverlay() {
     setActiveInputId(null);
     setHighlight(null);
     setTextHighlightRects([]);
-  }, [setActiveInputId]);
-
-  const handlePinClick = useCallback(
-    (id: string) => {
-      if (editorRef.current.kind === "saving") return;
-      const active = editorRef.current.pinId;
-      if (active) handleInputCancel(active);
-      if (active === id) return;
-      setTooltipId(null);
-      setActiveInputId(id);
-      setHighlight(null);
-      setTextHighlightRects([]);
-      showPinHighlight(id);
-    },
-    [handleInputCancel, setActiveInputId, showPinHighlight],
-  );
-
-  const handlePinHover = useCallback(
-    (id: string) => {
-      if (editorRef.current.pinId) return;
-      setTooltipId(id);
-      showPinHighlight(id);
-    },
-    [showPinHighlight],
-  );
-
-  const handlePinLeave = useCallback(() => {
-    setTooltipId(null);
-    if (!editorRef.current.pinId) setHighlight(null);
-    setTextHighlightRects([]);
   }, []);
-
-  const handleInputTask = useCallback(
-    async (pinId: string, text: string) => {
-      const current = editorRef.current;
-      if (current.pinId !== pinId || current.kind === "saving") return;
-      const saving: AnnotationEditor = { kind: "saving", pinId };
-      transitionEditor(saving);
-      const taskId = pinTaskIdsRef.current.get(pinId);
-      const pageUrl = getPageUrl();
-      const result = await requestBackground("SAVE_ANNOTATION_TASK", {
-        target: taskId ? { kind: "update", taskId } : { kind: "create" },
-        pageUrl,
-        title: text,
-        pinId,
-        elementContext: pinContextsRef.current.get(pinId),
-      }).catch(() => null);
-      if (editorRef.current !== saving) return;
-      if (getPageUrl() !== pageUrl) {
-        setActiveInputId(null);
-        return;
-      }
-      if (!result?.ok) {
-        if (result?.code === "not_signed_in") setSignedOut(true);
-        transitionEditor({
-          kind: "failed",
-          pinId,
-          message: result?.message ?? "Could not save the task. Try again.",
-        });
-        return;
-      }
-      const next = new Map(pinsRef.current);
-      const pin = next.get(pinId);
-      if (!pin) {
-        setActiveInputId(null);
-        return;
-      }
-      pinTaskIdsRef.current.set(pinId, result.taskId);
-      if (result.userId) pinUserIdRef.current.set(pinId, result.userId);
-      if (result.creatorInitials) pinInitialsRef.current.set(pinId, result.creatorInitials);
-      if (!taskId) setPinStatuses((prev) => ({ ...prev, [pinId]: "todo" }));
-      next.set(pinId, {
-        ...pin,
-        text,
-        saved: true,
-        number: pin.saved ? pin.number : ++pinCounterRef.current,
-      });
-      pinsRef.current = next;
-      setPins(next);
-      const persisted = await persistAnnotations(next);
-      if (editorRef.current !== saving) return;
-      if (!persisted) {
-        transitionEditor({
-          kind: "failed",
-          pinId,
-          message: "Task saved. Save again to retry linking the annotation.",
-        });
-        return;
-      }
-      setActiveInputId(null);
-      setHighlight(null);
-      setTextHighlightRects([]);
-    },
-    [persistAnnotations, setActiveInputId, transitionEditor],
-  );
 
   const handleRunEva = useCallback((pinId: string) => {
     const taskId = pinTaskIdsRef.current.get(pinId);
@@ -986,7 +941,7 @@ export function AnnotationOverlay() {
     setActiveInputId(null);
     setHighlight(null);
     setTextHighlightRects([]);
-  }, [setActiveInputId]);
+  }, []);
 
   const handleInputDelete = useCallback(
     (pinId: string) => {
@@ -1000,14 +955,13 @@ export function AnnotationOverlay() {
       pinElementsRef.current.delete(pinId);
       pinSelectorsRef.current.delete(pinId);
       pinTextRef.current.delete(pinId);
-      pinTaskIdsRef.current.delete(pinId);
       pinUserIdRef.current.delete(pinId);
       pinInitialsRef.current.delete(pinId);
       setActiveInputId(null);
       setHighlight(null);
       setTextHighlightRects([]);
     },
-    [persistAnnotations, setActiveInputId],
+    [persistAnnotations],
   );
 
   /* eslint-disable no-effect/no-external-store-subscription --
@@ -1016,7 +970,17 @@ export function AnnotationOverlay() {
   useEffect(() => {
     if (!ext.active) {
       hoveredRef.current = null;
-      if (editorRef.current.pinId) handleInputCancel(editorRef.current.pinId);
+      if (activeInputIdRef.current) {
+        const pin = pinsRef.current.get(activeInputIdRef.current);
+        if (pin && !pin.saved) {
+          setPins((prev) => {
+            const next = new Map(prev);
+            if (activeInputIdRef.current) next.delete(activeInputIdRef.current);
+            return next;
+          });
+        }
+        setActiveInputId(null);
+      }
       setHighlight(null);
       setTextHighlightRects([]);
       document.body.style.cursor = "";
@@ -1027,14 +991,14 @@ export function AnnotationOverlay() {
     let mouseDownPos: { x: number; y: number } | null = null;
 
     function handleMouseDown(e: MouseEvent) {
-      if (editorRef.current.pinId) return;
+      if (activeInputIdRef.current) return;
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest("[data-eva-overlay]")) return;
       mouseDownPos = { x: e.clientX, y: e.clientY };
     }
 
     function handleMouseUp(e: MouseEvent) {
-      if (editorRef.current.pinId) {
+      if (activeInputIdRef.current) {
         mouseDownPos = null;
         return;
       }
@@ -1115,11 +1079,12 @@ export function AnnotationOverlay() {
       setHighlight(null);
       setTextHighlightRects([]);
       setActiveInputId(pinId);
+      setActiveInputIsEdit(false);
       mouseDownPos = null;
     }
 
     function handleMouseMove(e: MouseEvent) {
-      if (editorRef.current.pinId) return;
+      if (activeInputIdRef.current) return;
       if (mouseDownPos) return;
       const target = document.elementFromPoint(e.clientX, e.clientY);
       if (!target || !(target instanceof HTMLElement)) return;
@@ -1155,23 +1120,44 @@ export function AnnotationOverlay() {
       document.removeEventListener("mouseout", handleMouseOut, true);
       document.body.style.cursor = "";
     };
-  }, [ext.active, handleInputCancel, setActiveInputId]);
+  }, [ext.active]);
   /* eslint-enable no-effect/no-external-store-subscription */
 
   useEffect(() => {
     if (pins.size === 0 && !ext.active) return;
 
     function handlePassiveClick(e: MouseEvent) {
-      if (editorRef.current.kind === "saving") return;
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest("[data-eva-overlay]")) return;
-      if (editorRef.current.pinId && !_ext.active) handleInputCancel(editorRef.current.pinId);
+      if (activeInputIdRef.current && !_ext.active) {
+        const pin = pinsRef.current.get(activeInputIdRef.current);
+        if (pin && !pin.saved) {
+          setPins((prev) => {
+            const next = new Map(prev);
+            if (activeInputIdRef.current) next.delete(activeInputIdRef.current);
+            return next;
+          });
+        }
+        setActiveInputId(null);
+        setHighlight(null);
+        setTextHighlightRects([]);
+      }
     }
 
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key !== "Escape" || editorRef.current.kind === "saving") return;
-      if (editorRef.current.pinId) {
-        handleInputCancel(editorRef.current.pinId);
+      if (e.key !== "Escape") return;
+      if (activeInputIdRef.current) {
+        const pin = pinsRef.current.get(activeInputIdRef.current);
+        if (pin && !pin.saved) {
+          setPins((prev) => {
+            const next = new Map(prev);
+            if (activeInputIdRef.current) next.delete(activeInputIdRef.current);
+            return next;
+          });
+        }
+        setActiveInputId(null);
+        setHighlight(null);
+        setTextHighlightRects([]);
         e.preventDefault();
         return;
       }
@@ -1187,7 +1173,7 @@ export function AnnotationOverlay() {
       document.removeEventListener("click", handlePassiveClick, true);
       document.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [pins.size > 0 || ext.active, handleInputCancel]);
+  }, [pins.size > 0 || ext.active]);
 
   useEffect(() => {
     const onCreated = ({
@@ -1325,7 +1311,6 @@ export function AnnotationOverlay() {
 
           {activePin && activeInputId && (
             <InputCard
-              key={activeInputId}
               pinId={activeInputId}
               position={{ x: activePin.x, y: activePin.y }}
               initialText={activePin.text}
@@ -1335,8 +1320,7 @@ export function AnnotationOverlay() {
                 ""
               }
               selectedText={pinTextRef.current.get(activeInputId)}
-              isEdit={Boolean(ext.currentPins[activeInputId]?.taskId)}
-              editor={editor}
+              isEdit={activeInputIsEdit}
               status={activeInputId ? pinStatuses[activeInputId] : undefined}
               creatorInitials={pinInitialsRef.current.get(activeInputId)}
               onTask={handleInputTask}

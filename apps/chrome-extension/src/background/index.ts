@@ -7,7 +7,7 @@ import {
 import {
   loadAnnotations,
   saveAnnotations,
-  saveAnnotationTask,
+  createAnnotationTask,
   runAnnotationTask,
   runAllAnnotations,
   listProjects,
@@ -74,8 +74,8 @@ function handleRequest(
       return loadAnnotations(message.payload);
     case "SAVE_ANNOTATIONS":
       return saveAnnotations(message.payload);
-    case "SAVE_ANNOTATION_TASK":
-      return saveAnnotationTask(message.payload);
+    case "CREATE_ANNOTATION_TASK":
+      return createAnnotationTask(message.payload);
     case "RUN_ANNOTATION_TASK":
       return runAnnotationTask(message.payload);
     case "RUN_ALL_ANNOTATIONS":
