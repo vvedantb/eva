@@ -1,285 +1,380 @@
-"use client";
-
-import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api, type Id } from "@eva/backend";
-import { sandboxComposerState, SANDBOX_CHAT_COPY } from "@eva/shared";
-import { toast } from "@vvedantb/ui";
+import { sandboxChatEmptyState, sandboxComposerState } from "@eva/shared";
 import { sandboxStartupTail } from "@/lib/components/StreamingActivityDisplay";
-import { SandboxChatHeaderActions } from "@/lib/components/sandbox/SandboxStartStopButton";
 import { useRepo } from "@/lib/contexts/RepoContext";
-import { useProviderAccountHandoff } from "@/lib/hooks/useProviderAccountHandoff";
-import { ChatBody, type ChatSendOptions } from "./ChatBody";
-import { readableSendError } from "./chatBodyUtils";
+import {
+  useOlderTranscript,
+  type TranscriptMessage,
+} from "@/lib/hooks/useChatTranscript";
+import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
+import { catchMutationError } from "@/lib/utils/mutationToast";
+import { ChatBody, type ChatBodyProps } from "./ChatBody";
 import { SandboxBranchChip } from "./SandboxBranchChip";
 import {
   sandboxTurnSettings,
   useSandboxChatTranscript,
   type SandboxChatBinding,
 } from "./sandboxChatBinding";
-import { SandboxChatPreInput } from "./SandboxChatPreInput";
+import {
+  SandboxChatPreInput,
+  SandboxChatStatusChips,
+} from "./SandboxChatPreInput";
 import {
   buildSandboxChatSurface,
   startSandboxHandler,
 } from "./sandboxChatSurface";
-import { sandboxChatKeys, sendSandboxTurn } from "./sandboxChatTurn";
+import { sandboxChatKeys } from "./sandboxChatTurn";
+import type { BubbleChat } from "./chatBodyUtils";
 import { SubagentThreadLayer } from "./SubagentThreadLayer";
+import { OwnerContextUsage } from "@/lib/components/context-usage";
+import { ViewPrsChip } from "./ViewPrsChip";
+import { useQueryState } from "nuqs";
+import type { ReactNode } from "react";
+import { replyThreadParser } from "@/lib/search-params";
+import { ThreadTurnStatus } from "@/lib/components/chat/replies/ThreadTurnStatus";
 import { useChatQueueGate } from "./useChatQueueGate";
+import { useChatSend, type ChatTurnSendOptions } from "./useChatSend";
 import { useSandboxChatDraft } from "./useSandboxChatDraft";
+import { sendsInstantly } from "@eva/shared/instantSend";
 
-/** What the page around a task or project sandbox chat hands it. */
+/** What the page around a sandbox chat hands it. */
 export interface SandboxChatPanelProps {
   isSandboxActive: boolean;
   isSandboxToggling?: boolean;
-  /** Startup steps while the preview sandbox wakes; undefined otherwise. */
+  isSandboxStopping?: boolean;
   sandboxStartupActivity?: string;
-  /** Opens the Files tab and loads this sandbox path in the file viewer. */
   onOpenFile?: (path: string) => void;
-  /** Opens Review diffs; optional repo-relative path scrolls to that file. */
   onViewDiff?: (repoRelativePath?: string) => void;
-  /** Opens the Agents sandbox tab (used by the sub-agent CTA row in the chat). */
   onOpenAgentsTab?: () => void;
+  onOpenDocument?: (docId: string) => void;
   onSandboxToggle?: (action: "start" | "stop") => void;
+  isArchived?: boolean;
+  headerLeft?: ReactNode;
 }
 
+/** The live chat state a host's slots read. */
+export interface SandboxChatState {
+  isExecuting: boolean;
+  messages: TranscriptMessage[] | undefined;
+  queuedCount: number;
+  handleSend: (
+    content: string,
+    attachmentStorageIds?: Id<"_storage">[],
+    options?: ChatTurnSendOptions,
+  ) => Promise<void>;
+}
+
+interface SandboxChatSlots {
+  frame?: (chat: ReactNode, state: SandboxChatState) => ReactNode;
+  beforeBanner?: (state: SandboxChatState) => ReactNode;
+  statusChips?: ReactNode;
+  transcriptTail?: (state: SandboxChatState) => ReactNode;
+  onForkTranscript?: ChatBodyProps["onForkTranscript"];
+  turnCheckpoint?: ChatBodyProps["turnCheckpoint"];
+}
+
+const OWNER_TITLE: Record<SandboxChatBinding["ownerLabel"], string> = {
+  session: "Session",
+  task: "Task",
+  project: "Project",
+};
+
 /**
- * The sandbox chat for a quick task or a project. The entity only supplies a
- * binding; the transcript, send rule, failure toast, queue gate, account
- * handoff and blocking question are the same for both.
+ * The sandbox chat for a session, a quick task, a project task or a
+ * project. The owner only supplies a binding (and a session its slots); the
+ * transcript, send rule, failure toasts, queue gate, account handoff,
+ * blocking question, empty state and read-only rules are the same for all.
  */
 export function SandboxChatPanel({
   binding,
   isSandboxActive,
   isSandboxToggling = false,
+  isSandboxStopping = false,
   sandboxStartupActivity,
   onOpenFile,
   onViewDiff,
   onOpenAgentsTab,
+  onOpenDocument,
   onSandboxToggle,
-}: SandboxChatPanelProps & { binding: SandboxChatBinding }) {
+  isArchived = false,
+  headerLeft,
+  bubbleChat,
+  replyThreads = false,
+  onThreadOpen,
+  emptyState,
+  frame,
+  beforeBanner,
+  statusChips,
+  transcriptTail,
+  onForkTranscript,
+  turnCheckpoint,
+}: SandboxChatPanelProps &
+  SandboxChatSlots & {
+    binding: SandboxChatBinding;
+    bubbleChat?: BubbleChat;
+    replyThreads?: boolean;
+    onThreadOpen?: (messageId: string) => void;
+    emptyState?: ReactNode;
+  }) {
   const { repo, basePath } = useRepo();
-  const { entity, doc, model, firstRun } = binding;
+  const [, setThreadId] = useQueryState("thread", replyThreadParser);
+  const { entity, doc, model, ownerLabel, active } = binding;
   const { parentId, streamingEntityId, draftTarget } = sandboxChatKeys(entity);
+  const liveParentId = active ? parentId : undefined;
   const { messages, isExecuting } = useSandboxChatTranscript(binding);
-  const queuedMessages = useQuery(api.queuedMessages.listByParent, {
-    parentId,
+  const history = useOlderTranscript({
+    parentId: liveParentId ?? "skip",
+    live: messages,
+    active,
   });
-  const chatStreaming = useQuery(api.streaming.get, {
-    entityId: streamingEntityId,
-  });
-  // The first run streams to its own row while it owns the bubble.
-  const streaming = firstRun?.isInProgress ? firstRun.streaming : chatStreaming;
-  // Same entityId the sandbox posts with (the entity id, not the stream key).
-  const blockingQuestion = useQuery(api.pendingQuestions.getActive, {
-    entityId: parentId,
-  });
-  const answerPendingQuestion = useMutation(api.pendingQuestions.answer);
-  const setDraft = useMutation(api.drafts.set);
-  const { draftBundle, isDraftLoading } = useSandboxChatDraft(draftTarget);
-  const { isSwitchingAccount, switchProviderAccount } =
-    useProviderAccountHandoff({
-      persist: binding.persistAccount,
-      prewarm: binding.prewarm,
-    });
-
-  const setProviderAccountId = async (next: string | null) => {
-    if (!binding.isOwner) return;
-    await switchProviderAccount(binding.resolveAccountId(next) ?? null);
+  const queuedMessages = useHeldQuery(
+    api.queuedMessages.listByParent,
+    liveParentId ? { parentId: liveParentId } : "skip",
+  );
+  const chatStreaming = useHeldQuery(
+    api.streaming.get,
+    active && streamingEntityId ? { entityId: streamingEntityId } : "skip",
+  );
+  const threadTurn = useHeldQuery(
+    api.messages.openThreadTurn,
+    replyThreads && liveParentId ? { parentId: liveParentId } : "skip",
+  );
+  const streaming = threadTurn ? undefined : chatStreaming;
+  const openThread = (messageId: string) => {
+    if (onThreadOpen) onThreadOpen(messageId);
+    else void setThreadId(messageId);
   };
+  const blockingQuestion = useHeldQuery(
+    api.pendingQuestions.getActive,
+    liveParentId ? { entityId: liveParentId } : "skip",
+  );
+  const answerPendingQuestion = useMutation(api.pendingQuestions.answer);
+  const pinnedQuestion = useHeldQuery(
+    api.pendingQuestions.getPinned,
+    liveParentId ? { entityId: liveParentId } : "skip",
+  );
+  const closePinnedQuestion = useMutation(api.pendingQuestions.closePinned);
+  const { draftBundle, isDraftLoading } = useSandboxChatDraft(draftTarget);
+  const accountId = binding.providerAccountId ?? null;
 
   const queueGate = useChatQueueGate({
     parentId,
     messages: messages ?? [],
     queuedMessages: queuedMessages ?? [],
     model,
-    accountId: binding.providerAccountId,
-    accounts: binding.pickerAccounts,
+    accountId,
+    accounts: binding.accounts,
     resolveAccountId: binding.resolveAccountId,
     isSandboxActive,
     setModel: binding.setModel,
-    setAccount: setProviderAccountId,
+    setAccount: (next) =>
+      binding.switchProviderAccount(binding.resolveAccountId(next) ?? null),
   });
   const composer = sandboxComposerState({
     isSandboxActive,
-    isSwitchingAccount,
+    isSwitchingAccount: binding.isSwitchingAccount,
     isExecuting,
     isUsageLimitHeld: queueGate.isUsageLimitHeld,
   });
+  const empty = sandboxChatEmptyState({
+    isSandboxActive,
+    isSandboxStopping,
+    isSandboxToggling,
+    activeTitle: `Ask Eva anything about this ${ownerLabel}'s running sandbox.`,
+  });
 
-  // A thrown send rolls the whole turn back (no placeholder, no workflow) and
-  // the composer has already cleared, so the prompt only exists here. The toast
-  // owns the failure and hands the text back through the same `drafts` row the
-  // composer reads (same contract as useChatSend).
-  const raiseSendFailure = (errorMessage: string, draftContent: string) => {
-    toast.error("Couldn't send your message", {
-      id: `${entity.kind}-chat-send`,
-      description: readableSendError(errorMessage),
-      action: {
-        label: "Restore draft",
-        onClick: () => {
-          void setDraft({
-            target: draftTarget,
-            content: draftContent,
-          });
-        },
-      },
-    });
-  };
-
-  const handleSend = async (
-    content: string,
-    attachmentStorageIds?: Id<"_storage">[],
-    options?: ChatSendOptions,
-  ) => {
-    // What the user typed. A ChatBody send has already appended its citation /
-    // snapshot / WebMCP blocks to `content`, and that XML is not theirs to
-    // re-edit, so the restore has to use the pre-append text.
-    const draftContent = options?.draftContent ?? content;
-    // Hoisted out of the `try`: React Compiler bails on the whole file when it
-    // meets expression-level control flow inside one (eva/no-value-block-in-try).
-    const mode = isExecuting || composer.queuesSends ? "queue" : "start";
-    const settings = sandboxTurnSettings(binding);
-    try {
-      await sendSandboxTurn(
-        binding.ports,
-        settings,
-        { message: content, attachmentStorageIds },
-        mode,
-      );
-    } catch (error) {
-      raiseSendFailure(
-        error instanceof Error ? error.message : "",
-        draftContent,
-      );
-      // Rethrow: the caller tells a delivered send from a failed one by whether
-      // this settles, and keeps its pending chips on a failure.
-      throw error;
-    }
-  };
-
-  const handleCancel = async () => {
-    await binding.cancel();
-  };
+  const { handleSend, handleCancel, hasPendingReviewComments } = useChatSend({
+    ports: binding.ports,
+    settings: sandboxTurnSettings(binding),
+    cancel: binding.cancel,
+    draftTarget,
+    isExecuting,
+    queuesSends: composer.queuesSends,
+  });
 
   const handleAnswerBlockingQuestion = async (
     toolUseId: string,
     answers: Record<string, string>,
   ) => {
-    await answerPendingQuestion({
-      entityId: parentId,
-      toolUseId,
-      answer: JSON.stringify(answers),
-    });
+    if (!parentId) return;
+    await catchMutationError(
+      answerPendingQuestion({
+        entityId: parentId,
+        toolUseId,
+        answer: JSON.stringify(answers),
+      }),
+      "Couldn't submit answer",
+      "sandbox-pending-answer",
+    );
   };
 
-  // `accounts`, not `pickerAccounts`: the synthetic owner row exists only for
-  // non-owners, who never see the usage-limit recovery card.
+  const handleClosePinnedQuestion = async (askedAt: number) => {
+    if (!parentId) return;
+    await catchMutationError(
+      closePinnedQuestion({ entityId: parentId, askedAt }),
+      "Couldn't close the question",
+      "sandbox-pinned-question",
+    );
+  };
+
   const chatSurface = buildSandboxChatSurface({
     entity,
     repoId: repo._id,
     model,
     isExecuting,
+    isReadOnly: isArchived,
     doc,
-    isOwner: binding.isOwner,
+    canSwitchAccount: !isArchived && binding.providerAccountId !== undefined,
     messages,
+    queuedMessages,
     accounts: binding.accounts,
     resolveAccountId: binding.resolveAccountId,
-    switchProviderAccount,
+    switchProviderAccount: binding.switchProviderAccount,
     isSandboxActive,
-    sendCommand: (command) => handleSend(command),
+    sendCommand: isArchived
+      ? undefined
+      : (command) =>
+          handleSend(command, undefined, { skipReviewComments: true }),
   });
 
-  const chatMessages = [...(firstRun?.turn ?? []), ...(messages ?? [])];
-  const usageAccountLabel =
-    binding.providerAccountId === null
-      ? "Team"
-      : (binding.pickerAccounts.find(
-          (account) => account.id === binding.providerAccountId,
-        )?.label ?? "Selected account");
+  const state: SandboxChatState = {
+    isExecuting,
+    messages,
+    queuedCount: queuedMessages?.length ?? 0,
+    handleSend,
+  };
+  const chatMessages = history.messages ?? messages ?? [];
+  const isSandboxStarting = isSandboxToggling && !isSandboxStopping;
+
+  const chat = (
+    <SubagentThreadLayer
+      surface={chatSurface}
+      parentTitle={doc?.title ?? OWNER_TITLE[ownerLabel]}
+      messages={chatMessages}
+      streamingActivity={streaming?.currentActivity}
+      sandboxRunning={isSandboxActive}
+      onOpenFile={onOpenFile}
+    >
+      <ChatBody
+        repo={{ id: repo._id, basePath }}
+        conversationId={parentId ?? `${ownerLabel}-chat`}
+        chatParentId={parentId}
+        isRouteActive={active}
+        messages={chatMessages}
+        isLoadingMessages={
+          binding.chatPending ||
+          (parentId !== undefined && messages === undefined)
+        }
+        hasOlderHistory={history.hasOlder}
+        onLoadOlderHistory={history.loadOlder}
+        onReachHistory={history.reach}
+        isReachingHistory={history.isReaching}
+        queuedMessages={queuedMessages ?? []}
+        queueLabel={queueGate.queueLabel(isExecuting)}
+        streamingActivity={streaming?.currentActivity}
+        streamingContent={streaming?.currentContent}
+        streamingPendingQuestion={streaming?.pendingQuestion}
+        blockingQuestion={threadTurn ? undefined : (blockingQuestion ?? undefined)}
+        onAnswerBlockingQuestion={handleAnswerBlockingQuestion}
+        pinnedQuestion={pinnedQuestion ?? undefined}
+        onClosePinnedQuestion={handleClosePinnedQuestion}
+        isExecuting={isExecuting}
+        isInputDisabled={composer.isInputDisabled}
+        isArchived={isArchived}
+        placeholder={composer.placeholder}
+        emptyStateTitle={empty.title}
+        emptyStateDescription={empty.description}
+        emptyState={emptyState}
+        disabledReason={composer.disabledReason}
+        onStartSandbox={startSandboxHandler(
+          isSandboxActive,
+          isSandboxToggling,
+          isArchived ? undefined : onSandboxToggle,
+        )}
+        modelPicker={{
+          model,
+          pending: binding.modelPending,
+          setModel: queueGate.setModel,
+          modelOptions: binding.modelOptions,
+          accounts: binding.accounts,
+          accountId,
+          onAccountChange: queueGate.setAccount,
+          displayTraits: binding.displayTraits,
+          onTraitsChange: binding.onTraitsChange,
+        }}
+        onSend={handleSend}
+        onCancel={handleCancel}
+        sendsInstantly={sendsInstantly(ownerLabel)}
+        onForkTranscript={onForkTranscript}
+        turnCheckpoint={turnCheckpoint}
+        preInputContent={
+          <>
+            {threadTurn ? (
+              <ThreadTurnStatus
+                preview={threadTurn.preview}
+                hasQuestion={threadTurn.hasQuestion}
+                onOpen={() => openThread(threadTurn.rootId)}
+              />
+            ) : null}
+            <SandboxChatPreInput
+              surface={chatSurface}
+              beforeBanner={beforeBanner?.(state)}
+            />
+          </>
+        }
+        composerChips={
+          <SandboxChatStatusChips surface={chatSurface}>
+            <ViewPrsChip owner={binding.prOwner} />
+            {statusChips}
+          </SandboxChatStatusChips>
+        }
+        usageMeter={
+          <OwnerContextUsage
+            repoId={repo._id}
+            owner={binding.prOwner}
+            chatId={entity?.chatId}
+          />
+        }
+        underCardLeading={
+          <SandboxBranchChip
+            branch={doc?.sandboxBranch}
+            isSandboxActive={isSandboxActive}
+            intendedBranch={binding.intendedBranch}
+          />
+        }
+        draft={draftBundle}
+        isDraftLoading={isDraftLoading || binding.chatPending}
+        onOpenFile={onOpenFile}
+        onViewDiff={onViewDiff}
+        hasPendingContext={hasPendingReviewComments}
+        onOpenAgentsTab={onOpenAgentsTab}
+        onOpenDocument={onOpenDocument}
+        bubbleChat={bubbleChat}
+        onOpenThread={replyThreads ? openThread : undefined}
+        backgroundAgents={doc?.backgroundAgents}
+        sandboxRunning={isSandboxActive}
+        transcriptTail={
+          transcriptTail?.(state) ??
+          sandboxStartupTail(
+            sandboxStartupActivity,
+            isSandboxStarting && !isSandboxActive && !isExecuting,
+          )
+        }
+      />
+    </SubagentThreadLayer>
+  );
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col">
-      <SandboxChatHeaderActions
-        repoId={repo._id}
-        model={model}
-        providerAccountId={binding.providerAccountId}
-        usageAccountLabel={usageAccountLabel}
-      />
-      <SubagentThreadLayer
-        surface={chatSurface}
-        parentTitle={doc?.title ?? (entity.kind === "task" ? "Task" : "Project")}
-        messages={chatMessages}
-        streamingActivity={streaming?.currentActivity}
-        sandboxRunning={isSandboxActive}
-        onOpenFile={onOpenFile}
-      >
-        <ChatBody
-          repo={{ id: repo._id, basePath }}
-          conversationId={parentId}
-          chatParentId={parentId}
-          messages={chatMessages}
-          isLoadingMessages={messages === undefined}
-          queuedMessages={queuedMessages ?? []}
-          queueLabel={queueGate.queueLabel(isExecuting)}
-          streamingActivity={streaming?.currentActivity}
-          streamingContent={streaming?.currentContent}
-          streamingPendingQuestion={streaming?.pendingQuestion}
-          blockingQuestion={blockingQuestion ?? undefined}
-          onAnswerBlockingQuestion={handleAnswerBlockingQuestion}
-          isExecuting={isExecuting}
-          isInputDisabled={composer.isInputDisabled}
-          placeholder={composer.placeholder}
-          emptyStateTitle={
-            isSandboxActive
-              ? `Ask Eva anything about this ${entity.kind}'s running sandbox.`
-              : SANDBOX_CHAT_COPY.asleepTitle
-          }
-          emptyStateDescription={
-            isSandboxActive
-              ? SANDBOX_CHAT_COPY.activeDescription
-              : SANDBOX_CHAT_COPY.asleepDescription
-          }
-          disabledReason={composer.disabledReason}
-          onStartSandbox={startSandboxHandler(
-            isSandboxActive,
-            isSandboxToggling,
-            onSandboxToggle,
-          )}
-          modelPicker={{
-            model,
-            setModel: queueGate.setModel,
-            modelOptions: binding.modelOptions,
-            accounts: binding.pickerAccounts,
-            accountId: binding.providerAccountId,
-            onAccountChange: queueGate.setAccount,
-            displayTraits: binding.displayTraits,
-            onTraitsChange: binding.onTraitsChange,
-          }}
-          onSend={handleSend}
-          onCancel={handleCancel}
-          preInputContent={<SandboxChatPreInput surface={chatSurface} />}
-          underCardLeading={
-            <SandboxBranchChip
-              branch={doc?.sandboxBranch}
-              isSandboxActive={isSandboxActive}
-              intendedBranch={binding.intendedBranch}
-            />
-          }
-          draft={draftBundle}
-          isDraftLoading={isDraftLoading}
-          onOpenFile={onOpenFile}
-          onViewDiff={onViewDiff}
-          onOpenAgentsTab={onOpenAgentsTab}
-          backgroundAgents={doc?.backgroundAgents}
-          sandboxRunning={isSandboxActive}
-          transcriptTail={sandboxStartupTail(
-            sandboxStartupActivity,
-            sandboxStartupActivity !== undefined &&
-              !isSandboxActive &&
-              !isExecuting,
-          )}
-        />
-      </SubagentThreadLayer>
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col">
+      {frame ? (
+        frame(chat, state)
+      ) : (
+        <>
+          {headerLeft}
+          {chat}
+        </>
+      )}
       {queueGate.switchDialog}
     </div>
   );

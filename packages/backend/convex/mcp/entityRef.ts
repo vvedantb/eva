@@ -3,29 +3,21 @@ import { z } from "zod";
 import type { ActionCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { repoBasePath } from "../_githubRepos/helpers";
+import { entityHref } from "@eva/shared";
 import { canonicalPrUrl } from "./sessionRef";
 import {
+  APP_PARAM_DESCRIPTION,
   matchRepoByName,
   mcpGetContext,
   mcpListUserRepos,
   type McpCredentials,
 } from "./toolShared";
-
-// Leaf module shared by tools.ts and entityTools.ts. Holds the one definition
-// of "which session, quick task or project did the caller mean", so every tool
-// that acts on an existing chat resolves it — and checks access — identically.
+import { CHAT_ENTITY_KINDS } from "../_validators/enums";
+import { projectCallerOf, projectTargetRefusal } from "./projectScope";
 
 /** The three chat surfaces an MCP caller can name. */
-export const ENTITY_KINDS = ["session", "task", "project"] as const;
+export const ENTITY_KINDS = CHAT_ENTITY_KINDS;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
-
-/** Eva url segment for each surface, for the path echoed back to the caller. */
-export const ENTITY_PATH_SEGMENT: Record<EntityKind, string> = {
-  session: "sessions",
-  task: "quick-tasks",
-  project: "projects",
-};
 
 /**
  * Repo selector shared by the repo-scoped tools. `repoId` is the normal path;
@@ -48,9 +40,7 @@ export const repoRefArgs = {
   app: z
     .string()
     .optional()
-    .describe(
-      'App name within a monorepo (e.g. "web"). Used with repoName when a repo has multiple apps.',
-    ),
+    .describe(APP_PARAM_DESCRIPTION),
 };
 
 /** Naming one existing chat: Convex id, PR link, or numId plus kind and repo. */
@@ -108,10 +98,11 @@ export interface EntityTarget {
   repoOwner: string;
   repoName: string;
   repoRootDirectory?: string;
-  /** Preview VM state, `"closed"` when the entity has never started one. */
   sandboxStatus: string;
   sandboxId?: string;
   devPort?: number;
+  sandboxSessionId?: string;
+  projectId?: string;
 }
 
 /** Everything needed to name one entity's place in Eva's url structure. */
@@ -126,25 +117,30 @@ export interface EntityLocation {
 /** The `owner/name/sessions/42` path a caller can open in Eva, when numbered. */
 export function entityPath(location: EntityLocation): string | undefined {
   if (location.numId === undefined) return undefined;
-  const basePath = repoBasePath({
-    owner: location.repoOwner,
-    name: location.repoName,
-    rootDirectory: location.repoRootDirectory,
-  });
-  return `${basePath}/${ENTITY_PATH_SEGMENT[location.kind]}/${location.numId}`;
+  return entityHref(
+    location.kind,
+    {
+      owner: location.repoOwner,
+      name: location.repoName,
+      rootDirectory: location.repoRootDirectory,
+    },
+    location.numId,
+  );
 }
 
 /**
  * The Preview tab under that path. A session puts its sandbox tabs directly on
- * the chat route; a quick task and a project nest theirs under `/sandbox`.
+ * the chat route; a quick task nests them under `/sandbox`, a project under
+ * its Eva chat (`/eva`).
  */
 export function entityPreviewPath(
   location: EntityLocation,
 ): string | undefined {
   const base = entityPath(location);
   if (base === undefined) return undefined;
-  return location.kind === "session"
-    ? `${base}/preview`
+  if (location.kind === "session") return `${base}/preview`;
+  return location.kind === "project"
+    ? `${base}/eva/preview`
     : `${base}/sandbox/preview`;
 }
 
@@ -178,6 +174,11 @@ export function entitySummary(target: EntityTarget): EntitySummary {
  * answer that no link existed. Naming no chat therefore means "the one I am
  * running in", which the sandbox token already states. Shared by every tool
  * whose natural target is the caller's own chat.
+ *
+ * A task's or project's chat runs in that owner's hidden session, so its token
+ * names the session; "the one I am running in" is then the owner
+ * (`credentials.owner`): a coordinator means its project, a child task its
+ * task.
  */
 export function withSelfDefault<Ref extends EntityRef>(
   ref: Ref,
@@ -185,8 +186,15 @@ export function withSelfDefault<Ref extends EntityRef>(
 ): Ref {
   const named =
     ref.id !== undefined || ref.prUrl !== undefined || ref.numId !== undefined;
+  if (named) return ref;
+  const { owner } = credentials;
+  if (owner !== undefined) {
+    return owner.kind === "project"
+      ? { ...ref, id: owner.projectId, kind: "project" }
+      : { ...ref, id: owner.taskId, kind: "task" };
+  }
   const { entityId, entityKind } = credentials;
-  if (named || entityId === undefined || entityKind === undefined) return ref;
+  if (entityId === undefined || entityKind === undefined) return ref;
   return { ...ref, id: entityId, kind: entityKind };
 }
 
@@ -206,7 +214,6 @@ export function withSelfDefault<Ref extends EntityRef>(
 export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
   const { scopedRepoId } = credentials;
 
-  /** The check the web mutations run: does this user reach this repo? */
   async function assertUserRepoAccess(
     repoId: string,
     userId: string,
@@ -220,10 +227,6 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
     }
   }
 
-  /**
-   * Credential-grade check: the user check plus the token pin. Manager Ave
-   * carries no `scopedRepoId`, so it reaches every repo the user can reach.
-   */
   async function assertRepoAccess(
     repoId: string,
     userId: string,
@@ -252,14 +255,10 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
     return { repoId: matched.repo.id };
   }
 
-  /**
-   * Turns whichever reference the caller gave into one chat they may act on.
-   * "No such chat" and "exists but you cannot reach it" come back as the same
-   * sentence, so a stranger's id confirms nothing.
-   */
   async function resolveEntityTarget(
     ref: EntityRef,
     userId: string,
+    intent: "read" | "write" = "write",
   ): Promise<{ target: EntityTarget } | ReturnType<typeof toolErrorResult>> {
     const { id, prUrl, numId, kind } = ref;
     if (id === undefined && prUrl === undefined && numId === undefined) {
@@ -273,8 +272,6 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
       );
     }
 
-    // Parsed here, not in the lookup, so a mistyped link gets a useful
-    // sentence instead of a bare "nothing found".
     let canonicalPr: string | undefined;
     if (prUrl !== undefined) {
       const parsed = canonicalPrUrl(prUrl);
@@ -286,8 +283,6 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
       canonicalPr = parsed;
     }
 
-    // Only the numId path needs a repo — it is the one ref that is not unique
-    // on its own.
     let scopeRepoId: string | undefined;
     if (id === undefined && canonicalPr === undefined) {
       const repo = await resolveRepoRef(ref, userId);
@@ -305,19 +300,28 @@ export function entityAccess(ctx: ActionCtx, credentials: McpCredentials) {
       );
     }
 
-    // Re-checked per user (the lookup already filtered on access; this is the
-    // belt for the braces). Deliberately not the token pin — see entityAccess.
     await assertUserRepoAccess(target.repoId, userId);
+
+    const refusal = projectTargetRefusal(
+      projectCallerOf(credentials.owner),
+      target,
+      intent,
+    );
+    if (refusal !== null) return toolErrorResult(refusal);
 
     return { target };
   }
 
-  /** The caller's own chat when the ref names none, else the one it names. */
   async function resolveChat(
     ref: EntityRef,
+    intent: "read" | "write" = "write",
   ): Promise<{ target: EntityTarget } | ReturnType<typeof toolErrorResult>> {
     const { userId } = await mcpGetContext(ctx, credentials.clerkUserId);
-    return resolveEntityTarget(withSelfDefault(ref, credentials), userId);
+    return resolveEntityTarget(
+      withSelfDefault(ref, credentials),
+      userId,
+      intent,
+    );
   }
 
   return {

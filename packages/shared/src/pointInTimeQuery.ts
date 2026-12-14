@@ -1,0 +1,82 @@
+import { api } from "@eva/backend";
+import type { Id } from "@eva/backend";
+import { type ConvexReactClient, useConvex } from "convex/react";
+import { useSyncExternalStore } from "react";
+
+type Entry<Result> = {
+  result: Result | undefined;
+  fetchedAt: number;
+  loading: boolean;
+  listeners: Set<() => void>;
+};
+
+/**
+ * A query read once, not followed live: each args key fetches on first use
+ * and again when a reader mounts after `maxAgeMs`. For lists whose freshness
+ * does not matter enough to re-run them on every write they read.
+ */
+export function pointInTimeQuery<Args, Result>(
+  fetch: (client: ConvexReactClient, args: Args) => Promise<Result>,
+  maxAgeMs: number,
+) {
+  const entries = new Map<string, Entry<Result>>();
+
+  const entryFor = (key: string): Entry<Result> => {
+    const existing = entries.get(key);
+    if (existing) return existing;
+    const entry: Entry<Result> = {
+      result: undefined,
+      fetchedAt: 0,
+      loading: false,
+      listeners: new Set(),
+    };
+    entries.set(key, entry);
+    return entry;
+  };
+
+  const refresh = (client: ConvexReactClient, key: string, args: Args) => {
+    const entry = entryFor(key);
+    if (entry.loading || Date.now() - entry.fetchedAt < maxAgeMs) return;
+    entry.loading = true;
+    fetch(client, args).then(
+      (result) => {
+        entry.result = result;
+        entry.fetchedAt = Date.now();
+        entry.loading = false;
+        for (const listener of entry.listeners) listener();
+      },
+      (error: Error) => {
+        entry.loading = false;
+        console.error("pointInTimeQuery fetch failed", error);
+      },
+    );
+  };
+
+  return function usePointInTimeQuery(args: Args | "skip"): Result | undefined {
+    const client = useConvex();
+    const key = args === "skip" ? null : JSON.stringify(args);
+    const subscribe = (listener: () => void) => {
+      if (key === null || args === "skip") return () => {};
+      const entry = entryFor(key);
+      entry.listeners.add(listener);
+      refresh(client, key, args);
+      return () => {
+        entry.listeners.delete(listener);
+      };
+    };
+    const snapshot = () =>
+      key === null ? undefined : entries.get(key)?.result;
+    return useSyncExternalStore(subscribe, snapshot, snapshot);
+  };
+}
+
+/**
+ * Data `@` candidates for a repo (`mentions.listData`). Every composer used
+ * to follow this live, and it re-ran on each session, task or doc write in
+ * the repo. The picker can show a list up to a minute old.
+ */
+export const useMentionData = pointInTimeQuery(
+  (client, args: { repoId: Id<"githubRepos"> }) =>
+    client.query(api.mentions.listData, args),
+  60_000,
+);

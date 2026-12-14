@@ -9,7 +9,13 @@ import { useRepo } from "@/lib/contexts/RepoContext";
 import { useDocByNumId } from "@/lib/useResolveByNumId";
 import { EntityNumIdGate } from "@/lib/components/EntityNumIdGate";
 import type { FunctionReturnType } from "convex/server";
-import { Button, Tabs, TabsList, TabsTrigger } from "@vvedantb/ui";
+import {
+  Button,
+  Tabs,
+  TabsList,
+  TabsTransition,
+  TabsTrigger,
+} from "@vvedantb/ui";
 import { IconPlayerPlay } from "@tabler/icons-react";
 import { BranchSelect } from "@/lib/components/BranchSelect";
 import { CodeTestingContent } from "../_components/CodeTestingContent";
@@ -21,14 +27,13 @@ export const Route = createFileRoute(
   component: TestingArenaDetailRoute,
 });
 
-/** Primary arena tabs. Unknown path segments fall back to `code`. */
-type ArenaTab = "code" | "browser";
+const ARENA_TABS = ["code", "browser"] as const;
+type ArenaTab = (typeof ARENA_TABS)[number];
 
 function toArenaTab(value: string): ArenaTab {
   return value === "browser" ? "browser" : "code";
 }
 
-/** Non-null doc shape the detail body works with, once the gate has resolved it. */
 type ArenaDoc = NonNullable<FunctionReturnType<typeof api.docs.getByNumId>>;
 
 function TestingArenaDetailRoute() {
@@ -57,7 +62,6 @@ function TestingArenaDetail({ doc, tab }: { doc: ArenaDoc; tab: ArenaTab }) {
   const scenarios = useQuery(api.arenaScenarios.listByDoc, {
     docId: doc._id,
   });
-  // Reports from before browser runs existed have no kind: they are code runs.
   const codeReports = reports?.filter((r) => (r.kind ?? "code") === "code");
   const browserReports = reports?.filter((r) => r.kind === "browser");
   const tabReports = tab === "code" ? codeReports : browserReports;
@@ -74,7 +78,6 @@ function TestingArenaDetail({ doc, tab }: { doc: ArenaDoc; tab: ArenaTab }) {
   const [isStarting, setIsStarting] = useState(false);
   const [branch, setBranch] = useQueryState("branch", branchParser);
 
-  // PR runs do not block a manual run, so only manual runs count here.
   const hasActiveRun =
     tabReports?.some(
       (r) =>
@@ -91,8 +94,6 @@ function TestingArenaDetail({ doc, tab }: { doc: ArenaDoc; tab: ArenaTab }) {
 
   const handleRunTest = async () => {
     setIsStarting(true);
-    // Resolved before the try: React Compiler bails on the whole file when a
-    // conditional expression sits inside a try/catch.
     const args = {
       docId: doc._id,
       repoId: repo._id,
@@ -130,7 +131,7 @@ function TestingArenaDetail({ doc, tab }: { doc: ArenaDoc; tab: ArenaTab }) {
           >
             <TabsList
               size="sm"
-              className="tabs-segmented"
+              variant="segmented"
               aria-label="Test type"
             >
               <TabsTrigger value="code">Code</TabsTrigger>
@@ -142,8 +143,6 @@ function TestingArenaDetail({ doc, tab }: { doc: ArenaDoc; tab: ArenaTab }) {
           <BranchSelect
             value={branch}
             onValueChange={setBranch}
-            // `shrink-0` + a wider floor below `sm`: as a flex child next to
-            // "Run Test" it otherwise shrank until the branch read as one letter.
             className="h-7 w-24 text-xs max-sm:h-10 max-sm:w-32 max-sm:shrink-0 sm:w-36"
           />
           <Button
@@ -157,7 +156,12 @@ function TestingArenaDetail({ doc, tab }: { doc: ArenaDoc; tab: ArenaTab }) {
           </Button>
         </div>
       </div>
-      <div className="flex-1 min-h-0 overflow-hidden">
+      <TabsTransition
+        value={tab}
+        order={ARENA_TABS}
+        className="flex-1 min-h-0 overflow-hidden"
+        panelClassName="h-full"
+      >
         {tab === "code" ? (
           <CodeTestingContent
             reports={codeReports}
@@ -171,7 +175,7 @@ function TestingArenaDetail({ doc, tab }: { doc: ArenaDoc; tab: ArenaTab }) {
             streamingActivity={streaming?.currentActivity}
           />
         )}
-      </div>
+      </TabsTransition>
     </div>
   );
 }

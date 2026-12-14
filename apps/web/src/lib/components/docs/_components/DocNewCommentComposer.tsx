@@ -1,5 +1,3 @@
-"use client";
-
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
@@ -29,8 +27,6 @@ export function DocNewCommentComposer({
   const submit = async (resolutionTarget?: "agent" | "human") => {
     if (!content.trim()) return;
     setIsSubmitting(true);
-    // Ternaries inside the `try`, and a `try`/`finally` with no `catch`, each
-    // bail the React Compiler out of this whole file. See CLAUDE.md.
     const askingEva = resolutionTarget === "agent";
     const errorMessage = askingEva
       ? "Couldn't ask Eva"
@@ -60,7 +56,7 @@ export function DocNewCommentComposer({
   return (
     <div>
       {anchorText && (
-        <div className="mb-2 rounded border border-border bg-muted/50 px-2 py-1 text-xs text-muted-foreground line-clamp-2 italic">
+        <div className="mb-2 rounded border border-border bg-surface-secondary/50 px-2 py-1 text-xs text-muted-foreground line-clamp-2 italic">
           &ldquo;{anchorText}&rdquo;
         </div>
       )}

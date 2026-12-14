@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Button,
   Dialog,
@@ -50,10 +48,8 @@ export function PreviewWebMcpDialog({
             <ul className="space-y-3">
               {discovery.tools.map((tool, index) => (
                 <li
-                  // A hostile page may publish the same name twice; index keeps
-                  // the key unique.
                   key={`${index}:${tool.name}`}
-                  className="rounded-md border border-border bg-muted/40 px-3 py-2"
+                  className="rounded-md border border-border bg-surface-secondary/40 px-3 py-2"
                   data-testid={`webmcp-tool-${tool.name}`}
                 >
                   <div className="flex items-baseline gap-2">

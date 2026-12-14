@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef } from "react";
 import { useQueryState } from "nuqs";
 import { useStickToBottomContext } from "use-stick-to-bottom";
@@ -9,7 +7,8 @@ import { messageLinkParser } from "@/lib/search-params";
 
 /**
  * The current page URL aimed at one message. The rest of the URL stays
- * (`?chat=2`, `?subagent=…`), so the link opens the same chat it came from.
+ * (the task in a project path, `?subagent=…`), so the link opens the same
+ * chat it came from.
  */
 export function messageLinkUrl(messageId: string): string {
   return messageLinkHref(window.location.href, messageId);
@@ -28,29 +27,37 @@ export function useLinkedMessageId(): string | null {
 }
 
 /**
- * Scrolls a linked message into view once its row is in the DOM. Mount it
+ * Scrolls one message into view once its row is in the DOM: a shared link
+ * (`?message=`, centred) or a jump-rail tick (`start`, smooth). Mount it
  * inside `<Conversation>`, keyed by the message id, after the row renders.
  *
  * A ref callback, not an effect: this node mounts in the same commit as the
  * rows, so its attach is the "the row exists now" signal. `stopScroll` comes
- * first, or stick-to-bottom pulls an opening chat back down to the end.
+ * first, or stick-to-bottom pulls the chat back down to the end; a jump that
+ * waited on older history may find the chat locked to the bottom again.
  */
-export function ChatLinkedMessageScroll({ messageId }: { messageId: string }) {
+export function ChatMessageScroll({
+  messageId,
+  block,
+  smooth = false,
+}: {
+  messageId: string;
+  block: ScrollLogicalPosition;
+  smooth?: boolean;
+}) {
   const { scrollRef, stopScroll } = useStickToBottomContext();
-  // React re-attaches a ref whose callback identity changes; scroll only once.
   const scrolledRef = useRef(false);
 
   const ref = (node: HTMLSpanElement | null) => {
     if (!node || scrolledRef.current) return;
     scrolledRef.current = true;
     stopScroll();
-    // One frame of slack: the rows are still laying out on the first commit.
     requestAnimationFrame(() => {
       scrollRef.current
         ?.querySelector<HTMLElement>(
           `[data-message-id="${CSS.escape(messageId)}"]`,
         )
-        ?.scrollIntoView({ block: "center" });
+        ?.scrollIntoView({ block, behavior: smooth ? "smooth" : "auto" });
     });
   };
 

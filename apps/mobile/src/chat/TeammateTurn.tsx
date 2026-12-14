@@ -1,7 +1,9 @@
+import { BUBBLE_CHAT_NAME } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { MessageContent } from "@vvedantb/native-ui/ai";
 import type { ReactNode } from "react";
 import { Text, View, type ViewStyle } from "react-native";
+import { IconEva } from "@vvedantb/native-ui/brand";
 import { InitialsAvatar } from "@/ui/InitialsAvatar";
 import { useScheme } from "@/ui/theme";
 
@@ -21,7 +23,7 @@ export function TeammateName({ name }: { name: string }) {
     <Text
       numberOfLines={1}
       className="font-instrument-sans-medium pl-9"
-      style={{ fontSize: 11, lineHeight: 16, letterSpacing: 0.11, fontWeight: "500", color: theme.mutedForeground }}
+      style={{ fontSize: 11, lineHeight: 16, fontWeight: "500", color: theme.mutedForeground }}
     >
       {name}
     </Text>
@@ -35,17 +37,75 @@ export function TeammateName({ name }: { name: string }) {
  */
 export function TeammateBubble({
   sender,
+  joinsNext,
   children,
 }: {
-  /** The sender's profile; undefined while it loads. */
   sender: { firstName?: string; lastName?: string; fullName?: string } | undefined;
+  joinsNext: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <SideBubble avatar={<InitialsAvatar user={sender} size={16} />} joinsNext={joinsNext}>
+      {children}
+    </SideBubble>
+  );
+}
+
+/** The Eva mark and "Eva" above a coordinator reply, as the web `EvaSenderRow`. */
+export function EvaSenderRow() {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <View className="flex-row items-center gap-2 px-1">
+      <IconEva title="Eva" size={16} />
+      <Text
+        numberOfLines={1}
+        className="font-instrument-sans-medium"
+        style={{ fontSize: 11, lineHeight: 16, fontWeight: "500", color: theme.mutedForeground }}
+      >
+        {BUBBLE_CHAT_NAME.coordinator}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * Ave's reply in Manager Ave's chat, as the web `bubbleChat="ave"`: its own
+ * filled bubble on the left, sized to the text, with no reasoning trace.
+ */
+export function AveReply({ children }: { children: ReactNode }) {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <MessageContent bubble="tint" className="shrink self-start px-3 py-2" style={{ backgroundColor: theme.secondary }}>
+      {children}
+    </MessageContent>
+  );
+}
+
+/** Eva's reply in the project coordinator chat: the same tinted bubble as `AveReply`, under its `EvaSenderRow`. */
+export function EvaReply({ children }: { children: ReactNode }) {
+  return <AveReply>{children}</AveReply>;
+}
+
+function SideBubble({
+  avatar,
+  joinsNext,
+  className,
+  children,
+}: {
+  avatar: ReactNode;
+  joinsNext: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   const theme = EVA_THEME[useScheme()];
   return (
-    <View className="min-w-0 max-w-full flex-row items-end gap-2">
-      <InitialsAvatar user={sender} size={16} />
-      <MessageContent bubble="tint" className="shrink" style={{ backgroundColor: theme.secondary, borderBottomLeftRadius: 0 }}>
+    <View className={`min-w-0 max-w-full flex-row items-end gap-2 ${className ?? ""}`}>
+      <View className="size-4">{joinsNext ? null : avatar}</View>
+      <MessageContent
+        bubble="tint"
+        className="shrink px-4 py-3"
+        style={joinsNext ? { backgroundColor: theme.secondary } : { backgroundColor: theme.secondary, borderBottomLeftRadius: 0 }}
+      >
         {children}
       </MessageContent>
     </View>

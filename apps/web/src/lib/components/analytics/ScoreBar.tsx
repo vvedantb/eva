@@ -1,8 +1,5 @@
-"use client";
-
 import { useEffect, useState } from "react";
-import { cn } from "@eva/ui";
-import { useDisablePageMotion } from "@vvedantb/ui";
+import { cn, useDisablePageMotion } from "@vvedantb/ui";
 
 const SEGMENTS = 32;
 

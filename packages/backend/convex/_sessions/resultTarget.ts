@@ -1,12 +1,9 @@
 import { errorMessage } from "@vvedantb/server";
+import {
+  isDiskFullErrorText,
+  SANDBOX_DISK_FULL_ADVICE,
+} from "../_sandbox_runtime/sandboxFiles";
 
-/**
- * Which message a finished turn's result belongs on, and which leftover bubbles
- * to drop.
- *
- * Generic over the message type so Convex docs pass straight in and tests can
- * use plain objects; only the fields the decision reads are named.
- */
 type AssistantReply = {
   role: string;
   content: string;
@@ -14,6 +11,7 @@ type AssistantReply = {
   isSyntheticTurn?: boolean;
   finishedAt?: number;
   errorType?: string;
+  runId?: string;
 };
 
 export const PUBLISH_FAILURE_MARKER =
@@ -61,6 +59,39 @@ export function delayedPublishFailureError(
     return undefined;
   }
   return error;
+}
+
+/** Chat alert posted when a turn's branch could not be published. */
+export const PUBLISH_FAILURE_ALERT_TITLE = "Failed to publish session branch";
+
+/**
+ * The publish failure that followed the last finished turn, or undefined. The
+ * alert is a chat row the agent never sees, so without this an agent kept
+ * working for 11 turns while each publish failed (carepulse-ts project 12,
+ * Dec 2026). `history` is oldest first; the current turn's user message and
+ * placeholder, and other alerts, are skipped.
+ */
+export function lastTurnPublishFailure(
+  history: readonly {
+    role: string;
+    content: string;
+    isSystemAlert?: boolean;
+    errorDetail?: string;
+  }[],
+): string | undefined {
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    const message = history[index];
+    if (message.isSystemAlert === true) {
+      if (message.content === PUBLISH_FAILURE_ALERT_TITLE) {
+        return message.errorDetail ?? PUBLISH_FAILURE_ALERT_TITLE;
+      }
+      continue;
+    }
+    if (message.role === "assistant" && message.content.trim() !== "") {
+      return undefined;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -125,16 +156,18 @@ export function assistantReplyContent(args: {
   result: string | null;
   error: string | null;
 }): string {
-  return args.success
-    ? args.result || "I couldn't process your message."
-    : `Error: ${args.error || "Unknown error during execution."}`;
+  if (args.success) return args.result || "I couldn't process your message.";
+  const error = args.error || "Unknown error during execution.";
+  return isDiskFullErrorText(error)
+    ? `Error: Sandbox disk is full. ${SANDBOX_DISK_FULL_ADVICE}\n\n${error}`
+    : `Error: ${error}`;
 }
 
-/** An assistant bubble this turn owns — not an alert, not a synthetic turn. */
 function isOwnReply(message: AssistantReply): boolean {
   return (
     message.role === "assistant" &&
     message.isSystemAlert !== true &&
-    message.isSyntheticTurn !== true
+    message.isSyntheticTurn !== true &&
+    message.runId === undefined
   );
 }

@@ -1,5 +1,3 @@
-"use client";
-
 import { createContext, useContext, useState, type ReactNode } from "react";
 import {
   addPullRequestContext,
@@ -8,7 +6,6 @@ import {
 
 interface PendingPullRequestsValue {
   readonly items: ReadonlyArray<PullRequestContext>;
-  /** No-op when a chip for the same URL is already attached. */
   add: (pr: PullRequestContext) => void;
   remove: (url: string) => void;
 }

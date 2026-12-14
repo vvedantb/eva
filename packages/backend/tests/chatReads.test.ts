@@ -1,18 +1,11 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { computeHasUnread, isOwnChat } from "../convex/chatReads";
 import schema from "../convex/schema";
+import { modules } from "./_helpers/convexModules";
 
-/**
- * The unread rule shared by the three chat list queries and `isUnread`. Only
- * "my" chats light up: owner, creator, project member, or a chat the user has
- * opened before (a read row exists). Teammates' chats stay quiet otherwise.
- */
-
-const modules = import.meta.glob("../convex/**/*.ts");
 const TIMEOUT_MS = 30_000;
 
-/** Real ids keep the tests cast-free; nothing else touches the database. */
 async function twoUsers() {
   const t = convexTest(schema, modules);
   return t.run(async (ctx) => ({
@@ -44,7 +37,7 @@ describe("computeHasUnread", () => {
   const base = {
     isOwn: true,
     hasReadRow: false,
-    lastTurnFinishedAt: 200,
+    lastActivityAt: 200,
     lastReadAt: undefined,
   };
 
@@ -52,8 +45,8 @@ describe("computeHasUnread", () => {
     expect(computeHasUnread(base)).toBe(true);
   });
 
-  test("a chat that never finished a turn is never unread (no backfill)", () => {
-    expect(computeHasUnread({ ...base, lastTurnFinishedAt: undefined })).toBe(
+  test("a chat with no activity is never unread (no backfill)", () => {
+    expect(computeHasUnread({ ...base, lastActivityAt: undefined })).toBe(
       false,
     );
   });

@@ -1,5 +1,4 @@
-"use client";
-
+import { taskCanResolveConflicts } from "@eva/shared";
 import type { ReactNode } from "react";
 import {
   Button,
@@ -9,99 +8,54 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   ConfirmSkipHint,
+  Spinner,
   skipConfirmTitle,
-  CopyLinkMenuItem,
 } from "@vvedantb/ui";
 import { IconHammer, IconDots } from "@tabler/icons-react";
-import {
-  BusyMenuIcon,
-  SandboxCommandMenuItems,
-} from "@/lib/components/sandbox/SandboxCommandMenuItems";
 import type { TaskStatus } from "../TaskStatusBadge";
 
 export interface MoreMenuVisibility {
   showResolveConflicts: boolean;
-  showRunStartupCommands: boolean;
-  showRunDevServer: boolean;
-  showRunBackgroundCommands: boolean;
-  hasSandboxCommandItems: boolean;
   showMoreMenu: boolean;
 }
 
-// Simple view hides the git/sandbox plumbing: conflict resolution and the
-// startup/dev/background command runners. The footer menu then has nothing
-// left and drops out entirely; the header menu stays for Copy link.
 export function getMoreMenuVisibility({
-  simpleView,
+  hideGitDetails,
   hasActiveRun,
   status,
-  canStartSandbox,
-  isSandboxActive,
   isHeader,
   hasPrItems,
 }: {
-  simpleView: boolean;
+  hideGitDetails: boolean;
   hasActiveRun: boolean;
   status: TaskStatus | undefined;
-  canStartSandbox: boolean;
-  isSandboxActive: boolean;
   isHeader: boolean;
   hasPrItems: boolean;
 }): MoreMenuVisibility {
   const showResolveConflicts =
-    !simpleView &&
-    !hasActiveRun &&
-    (status === "code_review" || status === "business_review");
-  const showRunStartupCommands = !simpleView && canStartSandbox;
-  const showRunDevServer = !simpleView && isSandboxActive && canStartSandbox;
-  const showRunBackgroundCommands =
-    !simpleView && isSandboxActive && canStartSandbox;
-  const hasSandboxCommandItems =
-    showRunStartupCommands || showRunDevServer || showRunBackgroundCommands;
-  const showMoreMenu =
-    isHeader || showResolveConflicts || hasSandboxCommandItems || hasPrItems;
-  return {
-    showResolveConflicts,
-    showRunStartupCommands,
-    showRunDevServer,
-    showRunBackgroundCommands,
-    hasSandboxCommandItems,
-    showMoreMenu,
-  };
+    !hideGitDetails && taskCanResolveConflicts(status, hasActiveRun);
+  const showMoreMenu = isHeader || showResolveConflicts || hasPrItems;
+  return { showResolveConflicts, showMoreMenu };
 }
 
-interface TaskFooterMoreMenuProps {
+export interface TaskFooterMoreMenuProps {
   visibility: MoreMenuVisibility;
   prLinks: { hasItems: boolean; items: ReactNode };
-  isHeader: boolean;
   buttonSize: "default" | "sm";
   iconSize: number;
   isStarting: boolean;
-  isRetryingStartupCommands: boolean;
-  isRunningDevServer: boolean;
-  isRunningBackgroundCommands: boolean;
   onResolveConfirm: () => void;
-  onRunStartupCommands: () => void;
-  onRunDevServer: () => void;
-  onRunBackgroundCommands: () => void;
 }
 
 export function TaskFooterMoreMenu({
   visibility,
   prLinks,
-  isHeader,
   buttonSize,
   iconSize,
   isStarting,
-  isRetryingStartupCommands,
-  isRunningDevServer,
-  isRunningBackgroundCommands,
   onResolveConfirm,
-  onRunStartupCommands,
-  onRunDevServer,
-  onRunBackgroundCommands,
 }: TaskFooterMoreMenuProps) {
-  const { showResolveConflicts, hasSandboxCommandItems } = visibility;
+  const { showResolveConflicts } = visibility;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -114,53 +68,56 @@ export function TaskFooterMoreMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {showResolveConflicts && (
-          <DropdownMenuItem
-            onClick={onResolveConfirm}
-            disabled={isStarting}
-            title={skipConfirmTitle("Resolve Conflicts")}
-          >
-            <BusyMenuIcon busy={isStarting}>
-              <IconHammer size={14} />
-            </BusyMenuIcon>
-            Resolve Conflicts
-            <ConfirmSkipHint />
-          </DropdownMenuItem>
-        )}
-        {showResolveConflicts && hasSandboxCommandItems ? (
-          <DropdownMenuSeparator />
-        ) : null}
-        <SandboxCommandMenuItems
-          startupCommands={{
-            show: visibility.showRunStartupCommands,
-            busy: isRetryingStartupCommands,
-            onRun: onRunStartupCommands,
-          }}
-          devServer={{
-            show: visibility.showRunDevServer,
-            busy: isRunningDevServer,
-            onRun: onRunDevServer,
-          }}
-          backgroundCommands={{
-            show: visibility.showRunBackgroundCommands,
-            busy: isRunningBackgroundCommands,
-            onRun: onRunBackgroundCommands,
-          }}
+        <TaskSandboxMenuItems
+          visibility={visibility}
+          isStarting={isStarting}
+          onResolveConfirm={onResolveConfirm}
         />
-        {(showResolveConflicts || hasSandboxCommandItems) &&
-        prLinks.hasItems ? (
+        {showResolveConflicts && prLinks.hasItems ? (
           <DropdownMenuSeparator />
         ) : null}
         {prLinks.items}
-        {isHeader ? (
-          <>
-            {(showResolveConflicts ||
-              hasSandboxCommandItems ||
-              prLinks.hasItems) && <DropdownMenuSeparator />}
-            <CopyLinkMenuItem iconSize={14} />
-          </>
-        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+export type TaskSandboxMenuItemsProps = Pick<
+  TaskFooterMoreMenuProps,
+  "visibility" | "isStarting" | "onResolveConfirm"
+>;
+
+/** Resolve Conflicts; the task header reuses it. */
+export function TaskSandboxMenuItems({
+  visibility,
+  isStarting,
+  onResolveConfirm,
+}: TaskSandboxMenuItemsProps) {
+  return visibility.showResolveConflicts ? (
+    <DropdownMenuItem
+      onClick={onResolveConfirm}
+      disabled={isStarting}
+      title={skipConfirmTitle("Resolve Conflicts")}
+    >
+      <BusyMenuIcon busy={isStarting}>
+        <IconHammer size={14} />
+      </BusyMenuIcon>
+      Resolve Conflicts
+      <ConfirmSkipHint />
+    </DropdownMenuItem>
+  ) : null;
+}
+
+function BusyMenuIcon({
+  busy,
+  children,
+}: {
+  busy: boolean;
+  children: ReactNode;
+}) {
+  return busy ? (
+    <Spinner variant="circle" size="sm" className="size-3.5" />
+  ) : (
+    children
   );
 }

@@ -1,15 +1,9 @@
-import { useState } from "react";
+import { Activity, useState } from "react";
 import { createFileRoute, Outlet, useParams } from "@tanstack/react-router";
 import { CachedSessionShell } from "./_components/CachedSessionShell";
 
-/** Cap mounted session shells so Preview iframes / PTYs stay bounded. */
-const MAX_CACHED_SESSIONS = 5;
+const MAX_CACHED_SESSIONS = 3;
 
-/**
- * One cached shell's identity. Repo is captured at cache time because bare
- * numIds collide across apps and this layout survives `$owner/$repo` param
- * changes — a shell must keep resolving against the repo it was opened in.
- */
 interface CachedSessionEntry {
   key: string;
   owner: string;
@@ -35,9 +29,9 @@ function entryFromParams(params: {
 }
 
 /**
- * Sessions section layout. Keeps the last few opened session shells mounted
- * (hidden) so switching sessions — including across apps — does not remount
- * Preview iframes. `/sessions` (no `$numId`) still renders the new-session
+ * Sessions section layout. Keeps the last few opened session shells in a
+ * hidden `<Activity>` so switching sessions — including across apps — does not
+ * remount Preview iframes. `/sessions` (no `$numId`) still renders the new-session
  * composer via Outlet.
  */
 export const Route = createFileRoute("/_repo/$owner/$repo/sessions")({
@@ -53,8 +47,6 @@ function SessionsLayout() {
     activeEntry !== undefined ? [activeEntry] : [],
   );
 
-  // Render-phase sync (not an effect): promote the active session to the
-  // front of the cache before its shell renders.
   if (activeEntry !== undefined && cached[0]?.key !== activeEntry.key) {
     setCached(
       [activeEntry, ...cached.filter((e) => e.key !== activeEntry.key)].slice(
@@ -72,24 +64,16 @@ function SessionsLayout() {
       {cached.map((entry) => {
         const isActive = entry.key === activeEntry?.key;
         return (
-          <div
-            key={entry.key}
-            // Flex column: the shell's per-entry RepoGate sizes itself with
-            // `flex-1`, which is inert in a block parent (height collapses and
-            // the composer falls below the fold).
-            className={
-              isActive ? "flex h-full min-h-0 flex-col" : "hidden"
-            }
-            // Keep inactive shells out of the a11y tree while mounted.
-            aria-hidden={!isActive}
-          >
-            <CachedSessionShell
-              numId={entry.numId}
-              owner={entry.owner}
-              repoParam={entry.repoParam}
-              isActiveRoute={isActive}
-            />
-          </div>
+          <Activity key={entry.key} mode={isActive ? "visible" : "hidden"}>
+            <div className="flex h-full min-h-0 flex-col">
+              <CachedSessionShell
+                numId={entry.numId}
+                owner={entry.owner}
+                repoParam={entry.repoParam}
+                isActiveRoute={isActive}
+              />
+            </div>
+          </Activity>
         );
       })}
     </div>

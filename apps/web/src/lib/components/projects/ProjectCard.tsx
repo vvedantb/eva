@@ -1,53 +1,45 @@
-"use client";
-
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import { AppTag } from "@/lib/components/AppLogo";
+import type { RepoWithLogo } from "@/lib/utils/repoGrouping";
 import type { Id } from "@eva/backend";
-import { useState, type MouseEvent } from "react";
-import { useQuery } from "convex-helpers/react/cache/hooks";
-import { api } from "@eva/backend";
-import { useUpdateProject } from "@/lib/components/projects/useUpdateProject";
+import type { MouseEvent } from "react";
 import { UserInitials } from "@eva/shared/user-initials";
-import { IconDots, IconListCheck, IconSparkles } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
+import { compactRelativeTime } from "@eva/shared/dates";
+import { IconDots } from "@tabler/icons-react";
 import {
+  cn,
   AvatarStack,
-  Badge,
   ContextMenu,
   ContextMenuTrigger,
   ContextMenuContent,
-  BorderBeam,
-  Button,
   Checkbox,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
-  Input,
   LIST_ROW_CONTROL_CLASS,
   ListRow,
-  Textarea,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  MarqueeOnHover,
   UnreadDot,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import { type ProjectPhase } from "@/lib/components/projects/ProjectPhaseBadge";
+import {
+  projectListNeedsYouLabel,
+  type ProjectListStatus,
+} from "@eva/shared/projectView";
 import { ProjectCardMenuItems } from "./_components/ProjectCardMenuItems";
+import { useProjectMenu } from "./_components/useProjectMenu";
 import {
   SANDBOX_STATUS_STYLES,
   showsSandboxStatusDot,
   type SandboxStatus,
 } from "@/lib/components/sandbox/sandboxStatusStyles";
-import { useSimpleView } from "@/lib/hooks/useSimpleView";
 import { AwaitingAnswerMark } from "@/lib/components/ui/AwaitingAnswerMark";
+import { NeedsYouMark } from "@/lib/components/ui/NeedsYouMark";
 import { EntityNumLabel } from "@/lib/components/ui/EntityNumLabel";
-import { ProjectProgressBar } from "./ProjectProgressBar";
 import { CARD_KEBAB_CLASS } from "@/lib/components/ui/cardKebab";
 
 interface ProjectCardProps {
@@ -58,35 +50,29 @@ interface ProjectCardProps {
   rawInput?: string;
   branchName?: string;
   numId?: number;
-  repoFullName: string;
   createdAt: number;
   accentColor: string;
   members?: Array<Id<"users">>;
   projectLead?: Id<"users">;
-  phase: ProjectPhase;
-  planningMode: "interview" | "tasks_only";
-  isBuilding?: boolean;
+  status?: ProjectListStatus;
   sandboxStatus?: SandboxStatus;
-  /** Finished project chat reply the user has not seen (`api.projects.list`). */
   hasUnread?: boolean;
-  /** The project chat waits on a blocking question; the "?" mark replaces the status dot. */
   isAwaitingAnswer?: boolean;
   isActive?: boolean;
   isSelecting?: boolean;
   isSelected?: boolean;
-  /** `shiftKey` asks the owner for a range selection from its anchor. */
   onToggleSelect?: (event: { shiftKey: boolean }) => void;
-  /** Public (slash) path; rendered via router Link so rewrites own the href. */
   href?: string;
-  /**
-   * Plain-click handler. Call `event.preventDefault()` to cancel Link
-   * navigation (e.g. while a dialog is open).
-   */
   onClick?: (event: MouseEvent<HTMLElement>) => void;
-  onDelete: () => void;
+  archived?: boolean;
+  completed?: boolean;
+  onArchive: () => void;
+  repoId: Id<"githubRepos">;
+  app?: RepoWithLogo;
 }
 
 export function ProjectCard({
+  app,
   projectId,
   userId,
   title,
@@ -94,13 +80,11 @@ export function ProjectCard({
   rawInput,
   branchName,
   numId,
-  repoFullName,
+  createdAt,
   accentColor,
   members,
   projectLead,
-  phase,
-  planningMode,
-  isBuilding = false,
+  status,
   sandboxStatus,
   hasUnread = false,
   isAwaitingAnswer = false,
@@ -110,15 +94,25 @@ export function ProjectCard({
   onToggleSelect,
   href,
   onClick,
-  onDelete,
+  archived,
+  completed,
+  onArchive,
+  repoId,
 }: ProjectCardProps) {
-  const simpleView = useSimpleView();
-  const [editOpen, setEditOpen] = useState(false);
-  const [editTitle, setEditTitle] = useState(title);
-  const [editDescription, setEditDescription] = useState(description ?? "");
-  const updateProject = useUpdateProject(projectId);
-  const currentUserId = useQuery(api.auth.me);
-  const users = useQuery(api.users.listAll);
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
+  const { menuProps, dialogs, isEditOpen } = useProjectMenu({
+    repoId,
+    projectId,
+    title,
+    description,
+    projectLead,
+    href,
+    showOpenInNewTab: true,
+    branchName,
+    archived,
+    completed,
+    onArchive,
+  });
   const memberIds = [
     ...new Set(
       [projectLead, ...(members ?? [])].filter(
@@ -127,42 +121,12 @@ export function ProjectCard({
     ),
   ];
   const previewText = description ?? rawInput;
+  const needsYouLabel = status ? projectListNeedsYouLabel(status) : undefined;
 
   const MAX_AVATARS = 3;
   const allAvatarIds = memberIds.length > 0 ? memberIds : [userId];
   const shownAvatarIds = allAvatarIds.slice(0, MAX_AVATARS);
   const hiddenCount = allAvatarIds.length - MAX_AVATARS;
-
-  const menuProps = {
-    projectId,
-    title,
-    phase,
-    projectLead,
-    currentUserId,
-    users,
-    href,
-    branchName,
-    repoFullName,
-    onPhaseChange: (nextPhase: ProjectPhase) => {
-      void updateProject({ id: projectId, phase: nextPhase });
-    },
-    onLeadChange: (value: string) => {
-      if (value === "none") {
-        void updateProject({ id: projectId, projectLead: null });
-        return;
-      }
-      const matchedUser = (users ?? []).find((u) => u._id === value);
-      const leadId = currentUserId === value ? currentUserId : matchedUser?._id;
-      if (!leadId) return;
-      void updateProject({ id: projectId, projectLead: leadId });
-    },
-    onEdit: () => {
-      setEditTitle(title);
-      setEditDescription(description ?? "");
-      setEditOpen(true);
-    },
-    onDelete,
-  };
 
   const cardContent = (
     <ListRow
@@ -175,14 +139,12 @@ export function ProjectCard({
         ) : undefined
       }
       onClick={
-        editOpen || isSelecting || onClick
+        isEditOpen || isSelecting || onClick
           ? (event) => {
-              if (editOpen) {
+              if (isEditOpen) {
                 event.preventDefault();
                 return;
               }
-              // While selecting, the whole card is a selection target — the
-              // stretched link would otherwise navigate away mid-selection.
               if (isSelecting) {
                 event.preventDefault();
                 onToggleSelect?.({ shiftKey: event.shiftKey });
@@ -199,10 +161,6 @@ export function ProjectCard({
         {isSelecting ? (
           <Checkbox
             checked={isSelected}
-            // One handler, not `onClick` + `onCheckedChange`: Radix composes
-            // its own toggle after ours and skips it once the event is
-            // default-prevented, so this reads the shift modifier without
-            // toggling twice.
             onClick={(event) => {
               event.stopPropagation();
               event.preventDefault();
@@ -212,9 +170,14 @@ export function ProjectCard({
           />
         ) : null}
         <div className="min-w-0 flex-1">
+          {app ? (
+            <div className="mb-1">
+              <AppTag repo={app} />
+            </div>
+          ) : null}
           <div className="flex min-w-0 items-baseline gap-1.5">
             <EntityNumLabel numId={numId} />
-            <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 tracking-[-0.01em] text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
+            <MarqueeOnHover className="min-w-0 flex-1 text-2sm font-medium leading-5 text-foreground transition-colors duration-[var(--motion-base)] group-hover:text-primary">
               {title}
             </MarqueeOnHover>
           </div>
@@ -240,8 +203,17 @@ export function ProjectCard({
             </TooltipTrigger>
             <TooltipContent>Eva asked you a question</TooltipContent>
           </Tooltip>
+        ) : needsYouLabel !== undefined ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="relative mt-[3px] flex items-center hit-target">
+                <NeedsYouMark />
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{needsYouLabel}</TooltipContent>
+          </Tooltip>
         ) : sandboxStatus &&
-          showsSandboxStatusDot(sandboxStatus, simpleView) ? (
+          showsSandboxStatusDot(sandboxStatus, simpleSandboxControls) ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <span
@@ -256,39 +228,11 @@ export function ProjectCard({
             </TooltipContent>
           </Tooltip>
         ) : null}
-        {/* `mt-[7px]` centres the 6px dot on the 20px title line. */}
         <UnreadDot show={hasUnread} className="mt-[7px]" />
       </div>
 
-      <div className="flex flex-wrap items-center gap-1">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Badge
-              variant="secondary"
-              className="gap-0.5 px-1.5 py-0 text-3xs font-medium leading-4"
-            >
-              {planningMode === "interview" ? (
-                <IconSparkles className="size-2.5 shrink-0" />
-              ) : (
-                <IconListCheck className="size-2.5 shrink-0" />
-              )}
-              {planningMode === "interview" ? "Interview" : "Tasks only"}
-            </Badge>
-          </TooltipTrigger>
-          <TooltipContent>
-            {planningMode === "interview"
-              ? "Created with AI interview and generated plan"
-              : "Created as a tasks-only container"}
-          </TooltipContent>
-        </Tooltip>
-      </div>
-
       <div className="mt-0.5 pt-0.5">
-        <ProjectProgressBar
-          projectId={projectId}
-          className="h-1 bg-secondary/80"
-        />
-        <div className="mt-2 flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <AvatarStack size={18} className="-space-x-0.5">
               {shownAvatarIds.map((id) => (
@@ -301,9 +245,10 @@ export function ProjectCard({
               </span>
             ) : null}
           </div>
-          {/* Touch has no right-click, so below `sm` the same items get a
-              visible kebab. `LIST_ROW_CONTROL_CLASS` lifts it above the row's
-              stretched link overlay, which is at z-1. */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="shrink-0 text-2xs tabular-nums text-muted-foreground/70">
+              {compactRelativeTime(createdAt)}
+            </span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -311,7 +256,6 @@ export function ProjectCard({
                 aria-label="Project actions"
                 onClick={(e) => e.stopPropagation()}
                 className={cn(
-                  "ml-auto max-sm:shrink-0",
                   CARD_KEBAB_CLASS,
                   LIST_ROW_CONTROL_CLASS,
                 )}
@@ -326,68 +270,17 @@ export function ProjectCard({
               <ProjectCardMenuItems variant="dropdown" {...menuProps} />
             </DropdownMenuContent>
           </DropdownMenu>
+          </div>
         </div>
       </div>
 
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent onClick={(event) => event.stopPropagation()}>
-          <DialogHeader>
-            <DialogTitle>Edit Project</DialogTitle>
-          </DialogHeader>
-          <form
-            onSubmit={async (event) => {
-              event.preventDefault();
-              await updateProject({
-                id: projectId,
-                title: editTitle,
-                description: editDescription || undefined,
-              });
-              setEditOpen(false);
-            }}
-            className="flex flex-col gap-4"
-          >
-            <Input
-              placeholder="Title"
-              value={editTitle}
-              onChange={(event) => setEditTitle(event.target.value)}
-              autoFocus
-            />
-            <Textarea
-              placeholder="Description"
-              value={editDescription}
-              onChange={(event) => setEditDescription(event.target.value)}
-              rows={6}
-              className="min-h-[160px] resize-y"
-            />
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setEditOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={!editTitle.trim()}>
-                Save
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {dialogs}
     </ListRow>
-  );
-
-  const wrappedCard = isBuilding ? (
-    <BorderBeam active colorVariant="progress" className="rounded-surface">
-      {cardContent}
-    </BorderBeam>
-  ) : (
-    cardContent
   );
 
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>{wrappedCard}</ContextMenuTrigger>
+      <ContextMenuTrigger asChild>{cardContent}</ContextMenuTrigger>
       <ContextMenuContent onClick={(e) => e.stopPropagation()}>
         <ProjectCardMenuItems variant="context" {...menuProps} />
       </ContextMenuContent>

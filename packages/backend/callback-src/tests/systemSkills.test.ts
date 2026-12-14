@@ -7,26 +7,21 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, expect, test, vi } from "vitest";
-import type * as callbackConfig from "../config.js";
+import { beforeEach, expect, mock, test } from "bun:test";
 import {
   parseSystemSkillsFile,
   reconcileSystemSkills,
   renderExcludeContent,
 } from "../runtime/systemSkills.js";
 
-// A throwaway dir stands in for the sandbox checkout.
-const workspace = vi.hoisted((): { dir: string } => ({ dir: "" }));
+const workspace: { dir: string } = { dir: "" };
 
-vi.mock("../config.js", async (importOriginal) => {
-  const original = await importOriginal<typeof callbackConfig>();
-  return {
-    ...original,
-    get WORK_DIR() {
-      return workspace.dir;
-    },
-  };
-});
+const originalConfig = { ...(await import("../config.js")) };
+function setWorkspace(dir: string): void {
+  workspace.dir = dir;
+  mock.module("../config.js", () => ({ ...originalConfig, WORK_DIR: dir }));
+}
+setWorkspace("");
 
 const MARKER = "<!-- eva:system-skill -->";
 
@@ -40,7 +35,7 @@ function writeSkill(root: string, name: string, body: string): void {
 }
 
 beforeEach(() => {
-  workspace.dir = mkdtempSync(join(tmpdir(), "system-skills-"));
+  setWorkspace(mkdtempSync(join(tmpdir(), "system-skills-")));
 });
 
 test("parseSystemSkillsFile reads the launch payload", () => {
@@ -63,7 +58,6 @@ test("parseSystemSkillsFile treats an empty list as a real instruction", () => {
 });
 
 test("parseSystemSkillsFile returns null on unusable input", () => {
-  // Null means "leave the checkout alone" — never prune on a bad payload.
   expect(parseSystemSkillsFile("not json")).toBeNull();
   expect(parseSystemSkillsFile("[]")).toBeNull();
   expect(parseSystemSkillsFile(JSON.stringify({ skills: "eva-capture" }))).toBeNull();
@@ -105,7 +99,6 @@ test("renderExcludeContent removes the block when nothing is installed", () => {
   expect(renderExcludeContent("", [])).toBe("");
 });
 
-// Regression: stubs only went to `.agents/skills`, which Claude Code never reads.
 test("reconcileSystemSkills writes each stub into both skill roots", () => {
   const stub = `${MARKER}\n# capture`;
   reconcileSystemSkills([{ name: "eva-capture", stub }]);

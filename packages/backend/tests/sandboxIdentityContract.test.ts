@@ -1,7 +1,7 @@
 import { decodeJwt, exportJWK, generateKeyPair } from "jose";
 import type { UserIdentity } from "convex/server";
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import {
@@ -12,18 +12,7 @@ import {
 } from "../convex/_auth/sandboxIdentity";
 import { SANDBOX_JWT_ISSUER } from "../convex/sandboxAuthConfig";
 import { signSandboxUserJwt } from "../convex/sandboxJwt";
-
-/**
- * The in-VM daemon holds CONVEX_TOKEN, a JWT for the launching user, and agent
- * code in the VM can read it. MCP `runAsUser` signs a token with the same
- * issuer, so only the `evaMcp` claim on the MCP token tells the two apart.
- *
- * Fail-safe rule: `rejectSandboxCaller` goes only on functions that MCP and the
- * daemon never call. If Convex ever stopped surfacing the claim, MCP tokens
- * would look like VM tokens, and this rule means nothing legitimate breaks.
- * The rule is checked in review (callers listed in the PR), not here: tests
- * must not read source files (CLAUDE.md, Tests).
- */
+import { modules } from "./_helpers/convexModules";
 
 const CLERK: UserIdentity = {
   issuer: "https://clerk.example.com",
@@ -91,7 +80,6 @@ describe("token minting", () => {
 });
 
 describe("guards end to end", () => {
-  const modules = import.meta.glob("../convex/**/*.ts");
 
   async function fixture() {
     const t = convexTest(schema, modules);
@@ -169,8 +157,6 @@ describe("guards end to end", () => {
     });
   }, 30_000);
 
-  // A new Clerk account (unknown `sub`) whose token carries an existing
-  // user's email address.
   const NEWCOMER: UserIdentity = {
     issuer: CLERK.issuer,
     subject: "user_newcomer",

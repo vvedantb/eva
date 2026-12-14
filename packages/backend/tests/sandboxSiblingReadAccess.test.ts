@@ -1,23 +1,15 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { listReadableSiblingRepos } from "../convex/_githubRepos/sandboxRead";
+import { modules } from "./_helpers/convexModules";
 
-/**
- * A sandbox's git credential helper sends the repository git asked about, so
- * the backend can hand a read-only single-repo token for a sibling codebase
- * the sandbox owner can reach in eva — and nothing else. These tests pin who
- * gets a token, who gets 403, and that the home repo keeps its full token.
- */
-
-const modules = import.meta.glob("../convex/**/*.ts");
 
 const SECRET = "sandbox-secret-abc";
 const SANDBOX_ID = "sbx_home";
 
-/** Home repo the sandbox is bound to, plus one sibling repo shared by a team. */
 async function fixture(options: {
   entity?: "session" | "task" | "project";
   siblingHidden?: boolean;
@@ -82,34 +74,48 @@ async function fixture(options: {
       createdAt: now,
     });
 
-    if (entityKind === "session") {
-      await ctx.db.insert("sessions", {
-        repoId: homeRepoId,
-        userId: ownerUserId,
-        title: "Sibling read session",
-        status: "active",
-        sandboxId: SANDBOX_ID,
-      });
-    } else if (entityKind === "task") {
-      await ctx.db.insert("agentTasks", {
-        repoId: homeRepoId,
-        title: "Sibling read task",
-        status: "in_progress",
-        createdAt: now,
-        updatedAt: now,
-        createdBy: ownerUserId,
-        sandboxId: SANDBOX_ID,
-      });
-    } else {
-      await ctx.db.insert("projects", {
-        repoId: homeRepoId,
-        userId: ownerUserId,
-        title: "Sibling read project",
-        phase: "in_progress",
-        rawInput: "build it",
-        sandboxId: SANDBOX_ID,
-      });
-    }
+    const owner =
+      entityKind === "task"
+        ? {
+            kind: "task" as const,
+            taskId: await ctx.db.insert("agentTasks", {
+              repoId: homeRepoId,
+              title: "Sibling read task",
+              status: "in_progress",
+              createdAt: now,
+              updatedAt: now,
+              createdBy: ownerUserId,
+            }),
+          }
+        : entityKind === "project"
+          ? {
+              kind: "project" as const,
+              projectId: await ctx.db.insert("projects", {
+                repoId: homeRepoId,
+                userId: ownerUserId,
+                title: "Sibling read project",
+                rawInput: "build it",
+              }),
+            }
+          : {
+              kind: "standalone" as const,
+              taskId: await ctx.db.insert("agentTasks", {
+                repoId: homeRepoId,
+                title: "Sibling read session",
+                status: "in_progress",
+                createdAt: now,
+                updatedAt: now,
+                createdBy: ownerUserId,
+              }),
+            };
+    await ctx.db.insert("sessions", {
+      owner,
+      repoId: homeRepoId,
+      userId: ownerUserId,
+      title: "Sibling read session",
+      status: "active",
+      sandboxId: SANDBOX_ID,
+    });
 
     return { ownerUserId, homeRepoId, siblingRepoId, teamId };
   });
@@ -180,7 +186,6 @@ describe("resolveCredentialRequest — sibling repositories", () => {
   test("sandboxReadExcluded on any app row denies the whole repository", async () => {
     const { t, ids } = await fixture({});
     await t.run(async (ctx) => {
-      // Second app row of the same GitHub repo carries the opt-out.
       await ctx.db.insert("githubRepos", {
         owner: "AcmeOrg",
         name: "design-system",
@@ -246,10 +251,6 @@ describe("resolveCredentialRequest — sibling repositories", () => {
 });
 
 describe("resolveCredentialRequest — sandboxes bound to no entity", () => {
-  // Snapshot seed-prep sandboxes and ephemeral automation / test-gen /
-  // evaluation runs have no session, task or project row. The helper install
-  // pins their home repository on the credential row instead; without that
-  // pin every private-repo fetch and push 403'd (prod, 10–15 Sep 2026).
   async function orphanFixture(options: { pinHome: boolean }) {
     const t = convexTest(schema, modules);
     await t.run(async (ctx) => {
@@ -291,9 +292,6 @@ describe("resolveCredentialRequest — sandboxes bound to no entity", () => {
     );
   });
 
-  // The write half of the fix. Every sandbox create and resume reinstalls the
-  // helper, which is how legacy rows are meant to recover — so the upsert's
-  // patch branch must pin the repository, not only its insert branch.
   test("a first install pins the home repository on a new row", async () => {
     const t = convexTest(schema, modules);
     await t.mutation(internal.sandboxGitCredentials.upsertForSandbox, {
@@ -322,7 +320,6 @@ describe("resolveCredentialRequest — sandboxes bound to no entity", () => {
     expect(
       await resolve(t, "evalucom/carepulse-ts.git", "rotated-secret"),
     ).toEqual({ kind: "home", installationId: 9 });
-    // One row per sandbox: the rotation retires the previous secret.
     expect(await resolve(t, "evalucom/carepulse-ts.git")).toEqual({
       kind: "denied",
       reason: "unknown secret",
@@ -352,8 +349,8 @@ describe("resolveCredentialRequest — sandboxes bound to no entity", () => {
 });
 
 describe("resolveCredentialRequest — entity kinds", () => {
-  test.each(["session", "task", "project"] as const)(
-    "sandbox bound via a %s resolves its owner",
+  test.each(["session", "task"] as const)(
+    "sandbox bound via a %s's session resolves its owner",
     async (entity) => {
       const { t, ids } = await fixture({ entity });
       const result = await resolve(t, "AcmeOrg/design-system.git");
@@ -364,6 +361,17 @@ describe("resolveCredentialRequest — entity kinds", () => {
       });
     },
   );
+
+  test("a project coordinator's sandbox only ever gets read-only tokens", async () => {
+    const { t } = await fixture({ entity: "project" });
+    expect(await resolve(t, "AcmeOrg/design-system.git")).toMatchObject({
+      kind: "read_only",
+      installationId: 2,
+      owner: "AcmeOrg",
+      name: "design-system",
+    });
+    expect(await resolve(t, undefined)).toMatchObject({ kind: "read_only" });
+  });
 });
 
 describe("listReadableSiblingRepos", () => {
@@ -378,7 +386,6 @@ describe("listReadableSiblingRepos", () => {
         rootDirectory: "packages/tokens",
         teamId: ids.teamId,
       });
-      // A second app row of the home repo must not leak back in either.
       await ctx.db.insert("githubRepos", {
         owner: "vvedantb",
         name: "eva",

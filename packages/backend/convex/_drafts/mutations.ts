@@ -38,7 +38,6 @@ export const set = authMutation({
       return null;
     }
 
-    // Build the insert payload by spreading only the FK fields that match the kind.
     const base = {
       userId: ctx.userId,
       repoId,
@@ -52,16 +51,6 @@ export const set = authMutation({
         ...base,
         taskId: args.target.taskId,
         parentCommentId: args.target.parentCommentId,
-      });
-    } else if (args.target.kind === "taskChat") {
-      await ctx.db.insert("drafts", {
-        ...base,
-        taskId: args.target.taskId,
-      });
-    } else if (args.target.kind === "projectChat") {
-      await ctx.db.insert("drafts", {
-        ...base,
-        projectId: args.target.projectId,
       });
     } else {
       await ctx.db.insert("drafts", {

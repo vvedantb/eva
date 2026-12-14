@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { z } from "zod";
 import type { Id } from "@eva/backend";
 import {
@@ -13,13 +13,6 @@ import {
   openPreviewMiniPlayer,
   type PreviewMiniPlayerTarget,
 } from "./previewMiniPlayerStore";
-
-/**
- * The mini-player must float exactly when the user leaves a visible preview
- * behind — not on the keyed remounts the pane performs while it stays on
- * screen, and not after the user dismissed it. The host reports attach and
- * detach; this store decides.
- */
 
 const owner = {
   kind: "session" as const,
@@ -42,7 +35,6 @@ function target(
   };
 }
 
-/** queueMicrotask callbacks run once the current task yields. */
 function flushMicrotasks(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }

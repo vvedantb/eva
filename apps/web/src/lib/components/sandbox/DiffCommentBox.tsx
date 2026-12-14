@@ -1,5 +1,3 @@
-"use client";
-
 import { Button, Textarea, tokenTransition } from "@vvedantb/ui";
 import { IconMessage, IconTrash } from "@tabler/icons-react";
 import { AnimatePresence, m } from "motion/react";

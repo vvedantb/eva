@@ -1,9 +1,5 @@
 import type { SystemSkillHydration } from "./registry";
 
-/**
- * Variation directions, applied in order: variation `a` takes the first, `b` the
- * second, and so on. Ported from the old design-mode prompt.
- */
 const VARIATION_STRATEGIES = [
   "a — Clean/conventional: clarity, familiar patterns, straightforward navigation",
   "b — Creative/bold: unconventional layout, striking hierarchy, unique interactions",
@@ -89,7 +85,7 @@ Rules for every variation:
 - Prioritise distinctive design and WCAG accessibility.
 
 ## Step 5 — Verify
-Load each \`http://localhost:${devPort}/design-preview?v=<label>\` and confirm it renders. Eva auto-starts the dev server after every sandbox start and a cold compile takes 1-2 minutes, so retry before concluding it is down, and NEVER start a second dev server. Fix any variation that errors or renders blank.
+Load each \`http://localhost:${devPort}/design-preview?v=<label>\` and confirm it renders. Call eva MCP \`start_dev_server\` first: Eva does not start the dev server with the sandbox. A cold compile takes 1-2 minutes, so retry before concluding it is down, and NEVER start a second dev server. Fix any variation that errors or renders blank.
 
 Committing the variation files is fine — Eva pushes the branch after the turn.
 

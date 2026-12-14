@@ -1,26 +1,22 @@
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { v, type Infer } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
-import { prStateValidator } from "../validators";
+import { chatEntityKindValidator, prStateValidator } from "../validators";
 import { mcpPullRequestValidator, toMcpPullRequests } from "./queries";
 import {
   listOwnerPullRequests,
   sessionRepoPullRequest,
-  taskPrUrl,
+  loadTaskPrUrl,
   type PrOwnerRef,
 } from "../_pullRequests/store";
-import { slugifyAppTabName } from "../appTabSlug";
+import { slugifyAppTabName } from "@eva/shared/appTabSlug";
 import { previewConsoleSessionName } from "../_pty/consoleSessionName";
-
-// Backs the chat-self MCP tools (chatSelfTools.ts). Internal on purpose: the
-// tool has already resolved the chat through `resolveEntityTarget`, which is
-// where the per-user access check lives, so this only reads what it was named.
-
-const chatKindValidator = v.union(
-  v.literal("session"),
-  v.literal("task"),
-  v.literal("project"),
-);
+import { sandboxOwnerKey } from "@eva/shared";
+import {
+  findOwnedSession,
+  findWorkSession,
+} from "../_sessions/owner";
+import { SMALL_SET_LIMIT } from "../_shared/readLimits";
 
 const chatDetailsValidator = v.object({
   baseBranch: v.optional(v.string()),
@@ -29,7 +25,6 @@ const chatDetailsValidator = v.object({
   devPort: v.optional(v.number()),
   devCommand: v.optional(v.string()),
   previewPath: v.optional(v.string()),
-  /** `session-<id>` / `task-<id>` / `project-<id>`, the Console launcher's owner key. */
   ownerKey: v.string(),
   consoleTmuxSession: v.string(),
   repoRootDirectory: v.optional(v.string()),
@@ -46,7 +41,6 @@ const chatDetailsValidator = v.object({
       enabled: v.boolean(),
     }),
   ),
-  /** Every PR linked to the chat, primary first, then newest first. */
   pullRequests: v.array(mcpPullRequestValidator),
   linkedRepos: v.array(
     v.object({
@@ -69,10 +63,9 @@ type ChatOwnerFields = Pick<
   "baseBranch" | "prUrl" | "prState" | "devPort" | "devCommand" | "previewPath"
 > & { ownerKey: string; owner: PrOwnerRef };
 
-/** The per-surface fields; everything else is shared repo config. */
 async function ownerFields(
   ctx: QueryCtx,
-  kind: Infer<typeof chatKindValidator>,
+  kind: Infer<typeof chatEntityKindValidator>,
   id: string,
 ): Promise<ChatOwnerFields | null> {
   if (kind === "session") {
@@ -81,7 +74,7 @@ async function ownerFields(
     if (!session) return null;
     return {
       owner: { kind: "session", sessionId: session._id },
-      ownerKey: `session-${session._id}`,
+      ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
       baseBranch: session.baseBranch,
       prUrl: session.prUrl,
       prState: session.prState,
@@ -94,29 +87,36 @@ async function ownerFields(
     const taskId = ctx.db.normalizeId("agentTasks", id);
     const task = taskId ? await ctx.db.get(taskId) : null;
     if (!task) return null;
+    const session = await findWorkSession(ctx.db, task);
+    if (!session) return null;
     return {
       owner: { kind: "task", taskId: task._id },
-      ownerKey: `task-${task._id}`,
+      ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
       baseBranch: task.baseBranch,
-      prUrl: await taskPrUrl(ctx.db, task),
+      prUrl: await loadTaskPrUrl(ctx.db, task),
       prState: task.prState,
-      devPort: task.devPort,
-      devCommand: task.devCommand,
-      previewPath: task.previewPath,
+      devPort: session.devPort,
+      devCommand: session.devCommand,
+      previewPath: session.previewPath,
     };
   }
   const projectId = ctx.db.normalizeId("projects", id);
   const project = projectId ? await ctx.db.get(projectId) : null;
   if (!project) return null;
+  const session = await findOwnedSession(ctx.db, {
+    kind: "project",
+    projectId: project._id,
+  });
+  if (!session) return null;
   return {
     owner: { kind: "project", projectId: project._id },
-    ownerKey: `project-${project._id}`,
+    ownerKey: sandboxOwnerKey({ kind: "session", sessionId: session._id }),
     baseBranch: project.baseBranch,
     prUrl: project.prUrl,
     prState: project.prState,
-    devPort: project.devPort,
-    devCommand: project.devCommand,
-    previewPath: project.previewPath,
+    devPort: session.devPort,
+    devCommand: session.devCommand,
+    previewPath: session.previewPath,
   };
 }
 
@@ -139,15 +139,14 @@ function linkedRepoRow(
 
 /**
  * Everything `get_chat_context`, `get_dev_server_logs` and
- * `restart_dev_server` need about one chat beyond what `resolveEntityTarget`
+ * `start_dev_server` need about one chat beyond what `resolveEntityTarget`
  * returns. The entity's own dev port/command win over the repo defaults, the
  * same precedence the Preview pane uses.
  */
 export const getChatDetails = internalQuery({
   args: {
-    kind: chatKindValidator,
+    kind: chatEntityKindValidator,
     id: v.string(),
-    /** The repo `resolveEntityTarget` settled on (a project task's comes from its project). */
     repoId: v.id("githubRepos"),
   },
   returns: v.union(v.null(), chatDetailsValidator),
@@ -160,12 +159,12 @@ export const getChatDetails = internalQuery({
       ctx.db
         .query("appTabs")
         .withIndex("by_repo", (q) => q.eq("repoId", repoId))
-        .collect(),
+        .take(SMALL_SET_LIMIT),
       sessionId
         ? ctx.db
             .query("sessionRepos")
             .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-            .collect()
+            .take(SMALL_SET_LIMIT)
         : [],
     ]);
     if (!fields || !repo) return null;
@@ -193,6 +192,36 @@ export const getChatDetails = internalQuery({
         })),
       pullRequests: toMcpPullRequests(prs),
       linkedRepos: links.map((link) => linkedRepoRow(link, prs)),
+    };
+  },
+});
+
+/**
+ * The repo an env var tool names with repoId/repoName, for `list_env_vars` and
+ * `request_env_var` when it is not the chat's own. Callers check access first.
+ */
+export const getEnvVarRepo = internalQuery({
+  args: { repoId: v.string() },
+  returns: v.union(
+    v.object({
+      repoId: v.id("githubRepos"),
+      owner: v.string(),
+      name: v.string(),
+      rootDirectory: v.optional(v.string()),
+      teamId: v.optional(v.id("teams")),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const repoId = ctx.db.normalizeId("githubRepos", args.repoId);
+    const repo = repoId === null ? null : await ctx.db.get(repoId);
+    if (!repo) return null;
+    return {
+      repoId: repo._id,
+      owner: repo.owner,
+      name: repo.name,
+      rootDirectory: repo.rootDirectory,
+      teamId: repo.teamId,
     };
   },
 });

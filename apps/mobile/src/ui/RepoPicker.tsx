@@ -1,32 +1,57 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconBrandGithub, IconChevronDown } from "@tabler/icons-react-native";
-import { SheetRow } from "@vvedantb/native-ui/primitives";
+import { IconBrandGithub, IconChevronDown, type IconProps } from "@tabler/icons-react-native";
+import { EmptyState, SheetRow } from "@vvedantb/native-ui/primitives";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
-import { Pressable, Text } from "react-native";
+import { Fragment, useState, type ComponentType, type ReactNode } from "react";
+import { Pressable, Text, View } from "react-native";
+import { z } from "zod";
 import { FooterSheet } from "@/chat/ComposerFooter";
+import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { RepoLogo } from "@/ui/RepoLogo";
 import { useScheme, XS_TRACKING } from "@/ui/theme";
 
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
+const lastRepo = persistedStore<string | null>("repo", null, jsonParser(z.string().nullable()));
+
 /**
- * The repo a per-repo section of the Sessions tab shows (Quick Tasks,
- * Reviews), kept in the URL (`?repo=`) as the web keeps it in its path, so
- * both sections stay on one repo. Default: the first repo.
+ * The repo last picked on this device. The web stays on a repo because its
+ * path holds it (`/owner/repo/...`) and the browser reopens the last page; a
+ * phone screen opened with no repo starts on this one instead of the first.
+ */
+export function useLastRepoId(): string | null {
+  return lastRepo.useValue("last");
+}
+
+/** Remembers `repoId` as the repo to start on (`useLastRepoId`). */
+export function rememberRepo(repoId: string) {
+  lastRepo.set("last", repoId);
+}
+
+/**
+ * The repo a per-repo section of a tab shows (Quick Tasks and Reviews in
+ * Sessions; Projects, Documents, Automations and Today in Projects), kept in the
+ * URL (`?repo=`) as the web keeps it in its path, so a tab's sections stay
+ * on one repo. With none in the URL, the repo last picked (`useLastRepoId`),
+ * else the first.
  */
 export function useRepoParam() {
   const router = useRouter();
   const { repo: repoParam } = useLocalSearchParams<{ repo?: string }>();
   const repos = useQuery(api.githubRepos.list, {});
-  const repo = repos?.find((candidate) => candidate._id === repoParam) ?? repos?.[0];
+  const last = useLastRepoId();
+  const repo =
+    repos?.find((candidate) => candidate._id === repoParam) ?? repos?.find((candidate) => candidate._id === last) ?? repos?.[0];
   return {
     repos,
     repo,
-    setRepo: (repoId: Id<"githubRepos">) => router.setParams({ repo: repoId }),
+    setRepo: (repoId: Id<"githubRepos">) => {
+      rememberRepo(repoId);
+      router.setParams({ repo: repoId });
+    },
   };
 }
 
@@ -108,5 +133,34 @@ export function RepoSheet({
         />
       ))}
     </FooterSheet>
+  );
+}
+
+/**
+ * A per-repo section (`?repo=`, `useRepoParam`): `placeholder` while the
+ * repos load, "No repos" with `icon` when there are none, else the picker
+ * over `children` for the repo, keyed on it so its state starts fresh.
+ */
+export function RepoSection({
+  icon,
+  placeholder,
+  children,
+}: {
+  icon: ComponentType<IconProps>;
+  placeholder: ReactNode;
+  children: (repo: Repo) => ReactNode;
+}) {
+  const { repos, repo, setRepo } = useRepoParam();
+  if (repos === undefined) return placeholder;
+  if (!repo) {
+    return <EmptyState icon={icon} title="No repos" description="Connect a repo on the web. It shows up here." />;
+  }
+  return (
+    <View className="flex-1">
+      <View className="px-4">
+        <RepoPicker repos={repos} value={repo} onChange={setRepo} />
+      </View>
+      <Fragment key={repo._id}>{children(repo)}</Fragment>
+    </View>
   );
 }

@@ -1,12 +1,9 @@
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { NotificationIconName, NotificationTone } from "@eva/shared";
 import {
-  IconAlertTriangle,
   IconArchive,
   IconAt,
   IconCheck,
-  IconExclamationCircle,
-  IconFileExport,
   IconGitMerge,
   IconGitPullRequestClosed,
   IconInfoCircle,
@@ -14,13 +11,11 @@ import {
   IconMessageQuestion,
   IconMessageReply,
   IconPencil,
-  IconPlayerPlay,
   IconProgress,
-  IconRepeat,
   IconUserPlus,
   type IconProps,
 } from "@tabler/icons-react-native";
-import { palette, tokens, withAlpha } from "@vvedantb/native-ui/theme";
+import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { ComponentType } from "react";
 import type { Scheme } from "@/ui/theme";
 
@@ -29,8 +24,6 @@ import type { Scheme } from "@/ui/theme";
  * each type's icon name, label and tone (the same map as the web inbox).
  */
 export const NOTIFICATION_ICONS: Record<NotificationIconName, ComponentType<IconProps>> = {
-  Repeat: IconRepeat,
-  FileExport: IconFileExport,
   Check: IconCheck,
   UserPlus: IconUserPlus,
   Progress: IconProgress,
@@ -38,9 +31,6 @@ export const NOTIFICATION_ICONS: Record<NotificationIconName, ComponentType<Icon
   Pencil: IconPencil,
   MessageReply: IconMessageReply,
   At: IconAt,
-  PlayerPlay: IconPlayerPlay,
-  ExclamationCircle: IconExclamationCircle,
-  AlertTriangle: IconAlertTriangle,
   InfoCircle: IconInfoCircle,
   Archive: IconArchive,
   GitMerge: IconGitMerge,
@@ -55,11 +45,11 @@ export const NOTIFICATION_ICONS: Record<NotificationIconName, ComponentType<Icon
 export function toneColors(tone: NotificationTone, scheme: Scheme): { glyph: string; tint: string } {
   switch (tone) {
     case "secondary":
-      return { glyph: palette.defaultForeground[scheme], tint: palette.default[scheme] };
+      return { glyph: EVA_THEME[scheme].secondaryForeground, tint: EVA_THEME[scheme].secondary };
     case "muted":
-      return { glyph: tokens.color.muted[scheme], tint: EVA_THEME[scheme].muted };
+      return { glyph: EVA_THEME[scheme].mutedForeground, tint: EVA_THEME[scheme].muted };
     default: {
-      const glyph = palette[tone === "destructive" ? "danger" : tone][scheme];
+      const glyph = EVA_THEME[scheme][tone];
       return { glyph, tint: withAlpha(glyph, 0.1) };
     }
   }

@@ -7,6 +7,7 @@ export {
   detectMonorepoApps,
   listAllAvailableRepos,
   connectRepo,
+  importDetectedApps,
 } from "./_github/api";
 
 export {
@@ -25,7 +26,13 @@ export {
   getCompareDiff,
 } from "./_github/prDiff";
 
-export { listPullRequests, getPullRequestHeader } from "./_github/pullRequests";
+export {
+  listPullRequests,
+  getPullRequestHeader,
+  getPullRequestCard,
+} from "./_github/pullRequests";
+
+export { getIssueCard } from "./_github/issues";
 
 export { getEvaMergeShare } from "./_github/mergeShare";
 

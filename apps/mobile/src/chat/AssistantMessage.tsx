@@ -1,7 +1,10 @@
-import { collectChangedFiles } from "@eva/shared";
+import { api } from "@eva/backend";
+import { BUBBLE_CHAT_NAME, splitStepsAtQuestions, stripErrorPrefix } from "@eva/shared";
+import { chatTypers, liveTurnShowsTypingBubble } from "@eva/shared/typingPresence";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { parseActivityLog, type ActivityLogStep } from "@eva/shared/activityTrace";
 import {
+  IconAlertTriangle,
   IconAnchor,
   IconBook2,
   IconBrain,
@@ -16,6 +19,7 @@ import {
   IconListCheck,
   IconMessage,
   IconPencil,
+  IconPlayerStop,
   IconSearch,
   IconSitemap,
   IconSteeringWheel,
@@ -26,6 +30,7 @@ import {
 } from "@tabler/icons-react-native";
 import {
   ACTIVITY_MAX_VISIBLE_BLOCKS,
+  ActivityQuestionCard,
   activityChildRows,
   activityRowKey,
   activitySegmentKey,
@@ -49,23 +54,23 @@ import {
   type ActivityRow,
   type ActivitySegment,
   type AgentTraceStatus,
+  Shimmer,
 } from "@vvedantb/native-ui/ai";
 import { Markdown } from "@vvedantb/native-ui/markdown";
-import { Spinner, Text } from "@vvedantb/native-ui/primitives";
-import { tokens } from "@vvedantb/native-ui/theme";
-import * as Clipboard from "expo-clipboard";
-import { useState, type ComponentType, type ReactNode } from "react";
+import { renderChatLink } from "@/chat/DocLinkText";
+import { Button, Spinner, Text } from "@vvedantb/native-ui/primitives";
+import { withAlpha } from "@vvedantb/native-ui/theme";
+import { useQuery } from "convex/react";
+import type { ResolvedMediaEntry } from "@eva/shared";
+import { useDeferredValue, useState, type ComponentType, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
+import { copyText } from "@/ui/copyText";
 import { textColor, useScheme } from "@/ui/theme";
-import { ChangedFilesCard } from "./ChangedFilesCard";
+import { ChatUiPanelTabs } from "./cards/ChatUiPanelTabs";
+import { AgentMedia } from "./media/AgentMedia";
 import { StepDetail } from "./StepDetail";
+import { TypingBubble } from "./TypingIndicator";
 
-/** The code block's and table's copy buttons, as the web. */
-const copyText = async (text: string) => {
-  await Clipboard.setStringAsync(text);
-};
-
-/** Same icon per step type as the web trace (`activityStepConfig` in @vvedantb/ui). `status` draws a spinner. */
 const STEP_ICONS: Record<Exclude<ActivityLogStep["type"], "status">, ComponentType<IconProps>> = {
   read: IconFileSearch,
   edit: IconPencil,
@@ -88,7 +93,6 @@ const STEP_ICONS: Record<Exclude<ActivityLogStep["type"], "status">, ComponentTy
   steer: IconSteeringWheel,
 };
 
-/** Shell steps take the glyph of what they ran (web `iconForStep`): a search, git, or the terminal. */
 const COMMAND_ICONS = { inspect: IconSearch, git: IconGitBranch, terminal: IconTerminal2 } as const;
 
 function StepIcon({ step }: { step: ActivityLogStep }) {
@@ -118,10 +122,8 @@ function MutedText({ size, children }: { size: "text-xs" | "text-sm"; children: 
   );
 }
 
-/** Where a row's step sits in the parsed log, to load its trimmed detail (`StepDetail`). */
 type RowProps = { row: ActivityRow; steps: ActivityLogStep[]; messageId: string };
 
-/** The web `TodoChecklist`: a status glyph per item, done items struck through, waiting ones faded. */
 function TodoChecklist({ step }: { step: ActivityLogStep }) {
   const scheme = useScheme();
   const muted = textColor(scheme, "muted");
@@ -143,10 +145,9 @@ function TodoChecklist({ step }: { step: ActivityLogStep }) {
             ) : todo.status === "in_progress" ? (
               <Spinner size="sm" decorative />
             ) : (
-              <IconCircle size={14} color={tokens.color.muted[scheme]} />
+              <IconCircle size={14} color={EVA_THEME[scheme].mutedForeground} />
             )}
           </View>
-          {/* Web `leading-snug` (1.375). */}
           <Text
             className={todo.status === "in_progress" ? "flex-1 font-instrument-sans-medium text-sm" : "flex-1 font-instrument-sans text-sm"}
             style={[
@@ -163,7 +164,6 @@ function TodoChecklist({ step }: { step: ActivityLogStep }) {
   );
 }
 
-/** A to-do snapshot as one line with done/total, folding open to the checklist (web `ActivityTodosLine`). */
 function TodosRow({ step }: { step: ActivityLogStep }) {
   const active = step.status === "active";
   const todos = step.todos ?? [];
@@ -184,7 +184,6 @@ function TodosRow({ step }: { step: ActivityLogStep }) {
   );
 }
 
-/** A subagent's own thinking, behind "Thought  12s" (web `ActivityReasoningLine`). */
 function ReasoningRow({ step }: { step: ActivityLogStep }) {
   const active = step.status === "active";
   const seconds = activityStepSeconds(step);
@@ -207,12 +206,6 @@ function ReasoningRow({ step }: { step: ActivityLogStep }) {
   );
 }
 
-/**
- * One step as the web `ActivityStepRow`: a short verb, a file chip or the
- * command, and the time it took ("Created toCsv.ts  ›", "Ran pnpm test  4s").
- * A step with a command, output or edits opens to them; a subagent opens to
- * the steps it ran ("3 steps"), up to 8 and "+N more".
- */
 function StepRow({ row, steps, messageId }: RowProps) {
   const { step } = row;
   if (step.type === "todos") return <TodosRow step={step} />;
@@ -228,7 +221,6 @@ function StepRow({ row, steps, messageId }: RowProps) {
   const head = (
     <>
       <StepIcon step={step} />
-      {/* A long command cuts off; the verb before a chip keeps its width. */}
       <AgentTraceTitle shimmer={active} className={chip ? "shrink-0" : undefined}>
         {presentation.text}
       </AgentTraceTitle>
@@ -246,7 +238,6 @@ function StepRow({ row, steps, messageId }: RowProps) {
   }
   const index = steps.indexOf(step);
   return (
-    // Subagent rows start open so the steps they ran stay in view, as the web.
     <AgentTraceCollapsible defaultOpen={children.shown.length > 0}>
       <AgentTraceCollapsibleTrigger
         trailing={
@@ -263,7 +254,7 @@ function StepRow({ row, steps, messageId }: RowProps) {
           {chip ? null : descriptionText}
         </AgentTraceLine>
       </AgentTraceCollapsibleTrigger>
-      <AgentTraceCollapsibleContent className="gap-2">
+      <AgentTraceCollapsibleContent className="gap-1">
         {hasDetail ? <StepDetail step={step} index={index} messageId={messageId} /> : null}
         {children.shown.map((child, childIndex) => (
           <StepRow key={activityRowKey(child, childIndex)} row={child} steps={steps} messageId={messageId} />
@@ -274,12 +265,6 @@ function StepRow({ row, steps, messageId }: RowProps) {
   );
 }
 
-/**
- * A run of tool steps behind one summary line ("Searched the code, read
- * files"), as the web `ActivityActionGroup`: the first step's icon, open while
- * a step in it runs, the steps behind a rail when open. The summary stays
- * muted when a step in it failed; the failed row is red once open.
- */
 function StepRun({ rows, steps, messageId }: { rows: ActivityRow[]; steps: ActivityLogStep[]; messageId: string }) {
   const active = rows.some(({ step }) => step.status === "active");
   const first = rows[0]?.step;
@@ -291,7 +276,7 @@ function StepRun({ rows, steps, messageId }: { rows: ActivityRow[]; steps: Activ
           <AgentTraceTitle shimmer={active}>{deriveActionGroupSummary(rows.map(({ step }) => step))}</AgentTraceTitle>
         </AgentTraceLine>
       </AgentTraceCollapsibleTrigger>
-      <AgentTraceCollapsibleContent className="gap-2">
+      <AgentTraceCollapsibleContent>
         {rows.map((row, index) => (
           <StepRow key={activityRowKey(row, index)} row={row} steps={steps} messageId={messageId} />
         ))}
@@ -304,7 +289,6 @@ function Segment({ segment, steps, messageId }: { segment: ActivitySegment; step
   if (segment.kind === "actions") return <StepRun rows={segment.rows} steps={steps} messageId={messageId} />;
   if (segment.kind === "row") return <StepRow row={segment.row} steps={steps} messageId={messageId} />;
   const text = segment.step.detail?.trim();
-  // Web `ActivityReasoningBlock`: the reasoning as the reply's markdown, `my-1`.
   return text ? (
     <View className="my-1">
       <Markdown onCopyCode={copyText} onCopyTable={copyText}>
@@ -314,11 +298,6 @@ function Segment({ segment, steps, messageId }: { segment: ActivitySegment; step
   ) : null;
 }
 
-/**
- * The timeline blocks with the web cap: past 8, a settled turn shows the
- * first 8 and "Show N more" after them; a live one the newest 8, with the
- * toggle above.
- */
 function SegmentList({ segments, steps, messageId, live }: { segments: ActivitySegment[]; steps: ActivityLogStep[]; messageId: string; live: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const overflow = segments.length - ACTIVITY_MAX_VISIBLE_BLOCKS;
@@ -328,7 +307,6 @@ function SegmentList({ segments, steps, messageId, live }: { segments: ActivityS
         ? segments.slice(overflow)
         : segments.slice(0, ACTIVITY_MAX_VISIBLE_BLOCKS)
       : segments;
-  // Keys follow the full list, so a block keeps its fold state when the cap moves.
   const offset = overflow > 0 && !expanded && live ? overflow : 0;
   const toggle: ReactNode =
     overflow > 0 ? (
@@ -352,54 +330,168 @@ function SegmentList({ segments, steps, messageId, live }: { segments: ActivityS
   );
 }
 
+function LiveStatus({ steps }: { steps: ActivityLogStep[] }) {
+  const work = steps.filter((step) => step.type !== "response");
+  const current = work.find((step) => step.status === "active") ?? work[0];
+  return (
+    <View className="flex-row items-center gap-2">
+      <Spinner size="sm" decorative />
+      <Shimmer duration={2.5}>{current?.label ?? "Working..."}</Shimmer>
+    </View>
+  );
+}
+
+/** The live status line on its own, for a stream that is not a reply (the session summary while it writes). */
+export function LiveActivityStatus({ activityLog }: { activityLog: string | undefined }) {
+  return <LiveStatus steps={parseActivityLog(activityLog)} />;
+}
+
 /**
  * An agent reply: its trace as the web's folded `ActivityTasks` (reasoning as
  * prose, each run of tool steps behind a summary line, to-dos and notices on
- * their own lines), all behind "Worked for …" once the turn finished, then
- * the reply as markdown (native-ui `/markdown`, the web `markdown.css` scale),
- * then the files the turn changed (the web `ChangedFilesCard`) once it has
- * text or has finished.
+ * their own lines), all behind "Worked for …" once the turn finished (none
+ * with `hideTrace`), then the reply as markdown (native-ui `/markdown`, the
+ * web `markdown.css` scale), then the screenshots and recordings the agent posted
+ * (the web `AgentMedia`). With `tabPanels` (the turn's agent-composed cards)
+ * the reply is behind a "Text" tab and the cards in front ("UI"), as the web.
  */
 export function AssistantMessage({
   messageId,
   content,
   activityLog,
   duration,
-  isLatestAssistantTurn,
-  onOpenDiff,
+  hideTrace = false,
+  media,
+  tabPanels,
+  live = false,
+  failure,
+  stopped = false,
 }: {
-  /** For loading a trimmed step's full detail. */
   messageId: string;
   content: string;
   activityLog?: string;
-  /** How long the turn ran ("2m", the web `formatDuration`), once it finished. Folds the trace behind "Worked for …". */
   duration?: string;
-  /** The latest reply opens its changed files, as the web. */
-  isLatestAssistantTurn: boolean;
-  /** Opens the diff screen at a changed file. Without it (simple view, as the web) there is no card. */
-  onOpenDiff?: (path: string | undefined) => void;
+  hideTrace?: boolean;
+  media?: ResolvedMediaEntry[];
+  tabPanels?: ReactNode;
+  live?: boolean;
+  failure?: { title: string; onRetry?: () => void };
+  stopped?: boolean;
 }) {
   const steps = parseActivityLog(activityLog);
   const segments = foldedActivitySegments(steps);
-  // The web skips a reply still streaming its first text (`getAssistantTurnState`).
-  const settled = content !== "" || duration !== undefined;
-  const changedFiles = onOpenDiff && settled ? collectChangedFiles(steps) : [];
-  const trace = <SegmentList segments={segments} steps={steps} messageId={messageId} live={duration === undefined} />;
+  const [foldOpen, setFoldOpen] = useState(false);
+  const chunks = splitStepsAtQuestions(steps);
+  const traceLive = duration === undefined;
+  const trace =
+    chunks.length === 1 ? (
+      <SegmentList segments={segments} steps={steps} messageId={messageId} live={traceLive} />
+    ) : (
+      chunks.map((chunk, index) => (
+        <View key={chunk.question?.toolUseId ?? index} className="gap-2">
+          <SegmentList
+            segments={foldedActivitySegments(chunk.steps)}
+            steps={chunk.steps}
+            messageId={messageId}
+            live={traceLive && index === chunks.length - 1}
+          />
+          {chunk.question ? <ActivityQuestionCard questions={chunk.question.questions ?? []} answers={chunk.question.answers} /> : null}
+        </View>
+      ))
+    );
+  const traceShowsQuestions = !hideTrace && segments.length > 0 && (duration === undefined || foldOpen);
+  const foldedQuestions = traceShowsQuestions ? [] : chunks.flatMap((chunk) => (chunk.question ? [chunk.question] : []));
+  const prose = (
+    <Markdown onCopyCode={copyText} onCopyTable={copyText} renderLink={renderChatLink}>
+      {content}
+    </Markdown>
+  );
   return (
     <>
-      {segments.length === 0 ? null : duration !== undefined ? (
-        <AgentTraceFold duration={duration}>{trace}</AgentTraceFold>
+      {hideTrace ? null : segments.length === 0 ? (
+        live ? (
+          <AgentTrace>
+            <LiveStatus steps={steps} />
+          </AgentTrace>
+        ) : null
+      ) : duration !== undefined ? (
+        <AgentTraceFold duration={duration} open={foldOpen} onOpenChange={setFoldOpen}>
+          {trace}
+        </AgentTraceFold>
       ) : (
         <AgentTrace>{trace}</AgentTrace>
       )}
-      {content.trim() !== "" ? (
-        <Markdown onCopyCode={copyText} onCopyTable={copyText}>
-          {content}
-        </Markdown>
+      {foldedQuestions.map((step, index) => (
+        <ActivityQuestionCard key={step.toolUseId ?? index} questions={step.questions ?? []} answers={step.answers} />
+      ))}
+      {failure ? (
+        <TurnErrorNotice title={failure.title} detail={stripErrorPrefix(content)} onRetry={failure.onRetry} />
+      ) : content.trim() !== "" ? (
+        tabPanels ? (
+          <ChatUiPanelTabs panel={tabPanels} text={prose} />
+        ) : (
+          prose
+        )
       ) : null}
-      {onOpenDiff ? (
-        <ChangedFilesCard files={changedFiles} isLatestAssistantTurn={isLatestAssistantTurn} onOpenDiff={onOpenDiff} />
-      ) : null}
+      {stopped ? <StoppedLine /> : null}
+      {media ? <AgentMedia entries={media} /> : null}
     </>
+  );
+}
+
+function StoppedLine() {
+  const muted = EVA_THEME[useScheme()].mutedForeground;
+  return (
+    <View accessibilityRole="text" className="mt-1 flex-row items-center gap-1">
+      <IconPlayerStop size={12} color={muted} />
+      <Text className="font-instrument-sans text-xs" style={{ color: muted }}>
+        Stopped
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * The reply of the turn that is running, drawn from the chat's streaming row
+ * (`api.streaming.get`) as the web `ChatBody` streaming bubble: the live
+ * timeline, then the streamed text. Only this row reads the stream, so a token
+ * re-renders it and not the transcript. The activity is deferred, as the web:
+ * the text the user reads commits first, and the timeline (a large JSON
+ * payload) re-renders at transition priority.
+ */
+export function LiveAssistantMessage({ streamingEntityId, messageId }: { streamingEntityId: string; messageId: string }) {
+  const streaming = useQuery(api.streaming.get, { entityId: streamingEntityId });
+  const activity = useDeferredValue(streaming?.currentActivity);
+  if (liveTurnShowsTypingBubble({ bubbleChat: false, activity, text: streaming?.currentContent })) {
+    return <TypingBubble typers={chatTypers([], BUBBLE_CHAT_NAME.coordinator)} />;
+  }
+  return (
+    <AssistantMessage messageId={messageId} content={streaming?.currentContent ?? ""} activityLog={activity} live />
+  );
+}
+
+function TurnErrorNotice({ title, detail, onRetry }: { title: string; detail: string; onRetry?: () => void }) {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <View accessibilityRole="alert" className="flex-row items-start gap-2 rounded-xl px-3 py-2.5" style={{ backgroundColor: withAlpha(theme.destructive, 0.1) }}>
+      <View className="pt-0.5">
+        <IconAlertTriangle size={16} color={theme.destructive} />
+      </View>
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text className="font-instrument-sans-medium text-sm" style={{ color: theme.foreground, fontWeight: "500" }}>
+          {title}
+        </Text>
+        {detail ? (
+          <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
+            {detail}
+          </Text>
+        ) : null}
+      </View>
+      {onRetry ? (
+        <Button size="sm" variant="outline" fullWidth={false} onPress={onRetry}>
+          Retry
+        </Button>
+      ) : null}
+    </View>
   );
 }

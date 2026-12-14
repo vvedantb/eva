@@ -18,12 +18,6 @@ import {
 import {
   Button,
   CenteredSpinner,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -31,23 +25,27 @@ import {
   DropdownMenuTrigger,
   EmptyState,
   HeaderIconButton,
+  Pager,
   Spinner,
   Tabs,
   TabsList,
   TabsTrigger,
 } from "@vvedantb/native-ui/primitives";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
-import { tokens, useLargerText } from "@vvedantb/native-ui/theme";
+import { useLargerText } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useAction, useQuery } from "convex/react";
 import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { Linking, Pressable, ScrollView, Text, View, type ViewStyle } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
+import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DiffOptions } from "@/diff/DiffOptions";
 import { usePendingLineComments, usePrDiff } from "@/diff/prDiffStore";
 import { prStatusAppearance, ToneIcon, toneColour } from "@/reviews/prAppearance";
+import { PrCloseDialog, type PrCloseTarget } from "@/reviews/PrCloseDialog";
 import { RenameDialog } from "@/reviews/PrMetaEdit";
 import { PrPrimaryAction } from "@/reviews/PrPrimaryAction";
 import { ReviewCode } from "@/reviews/ReviewCode";
@@ -58,7 +56,6 @@ import { useActionResult } from "@/reviews/useActionResult";
 import { useStartReviewSession } from "@/reviews/useStartReviewSession";
 import { type Scheme, useScheme } from "@/ui/theme";
 
-/** The web review tabs, in its order: Summary, Timeline, Code. */
 const REVIEW_TABS = ["summary", "timeline", "code"] as const;
 type ReviewTab = (typeof REVIEW_TABS)[number];
 const TAB_LABEL: Record<ReviewTab, string> = { summary: "Summary", timeline: "Timeline", code: "Code" };
@@ -89,13 +86,12 @@ export default function ReviewScreen() {
     (force) => (repoId === undefined ? Promise.reject(new Error("Repo not found")) : getOverview({ repoId, prNumber, force })),
     "Couldn't load pull request",
   );
-  // After a deep link, Back opens the Reviews list.
-  const back = () => goBackOrReplace(router, "/sessions?section=reviews");
+  const back = () => goBackOrReplace(router, "/reviews");
   const bare = (body: ReactNode) => (
     <View className="flex-1" style={{ paddingTop: insets.top + 8 }}>
       <View className="flex-row px-3 pb-2">
         <HeaderIconButton label="Back" onPress={back}>
-          <IconChevronLeft size={20} color={tokens.color.foreground[scheme]} />
+          <IconChevronLeft size={20} color={EVA_THEME[scheme].foreground} />
         </HeaderIconButton>
       </View>
       {body}
@@ -133,13 +129,6 @@ export default function ReviewScreen() {
   );
 }
 
-/**
- * The loaded pull request: the header with the tab row, both tabs, and the
- * bottom bar. The tab is a route param set in place (`setParams`), so a switch
- * adds no history and Back still leaves the pull request. Timeline and Code
- * mount on their first visit, so reading Summary does not download the diff,
- * and then stay mounted with their scroll, as the web keeps every tab mounted.
- */
 function ReviewTabs({
   repo,
   overview,
@@ -166,25 +155,20 @@ function ReviewTabs({
   const [visited, setVisited] = useState<ReadonlySet<ReviewTab>>(new Set([tab]));
   const [composing, setComposing] = useState(false);
   const [composerMode, setComposerMode] = useState<ComposerMode>("comment");
-  const codeMounted = visited.has("code") || tab === "code";
-  const timelineMounted = visited.has("timeline") || tab === "timeline";
-  const diff = usePrDiff(codeMounted ? pr : null);
+  const index = Math.max(0, REVIEW_TABS.indexOf(tab));
+  const progress = useSharedValue(index);
+  const diff = usePrDiff(visited.has("code") || tab === "code" ? pr : null);
   const pending = usePendingLineComments(pr).comments.length;
   const isOpen = overview.status === "open";
+  const select = (next: ReviewTab) => {
+    if (!visited.has(next)) setVisited(new Set([...visited, next]));
+    onTabChange(next);
+  };
 
   const nav = (
-    // As high as Code's ⋯ (a `HeaderIconButton`, 48; 56 with larger text) on
-    // every tab, so the tabs and the content do not move when it shows.
     <View className={`${largerText ? "min-h-14" : "min-h-12"} flex-row items-center gap-2 px-1`}>
-      <Tabs
-        value={tab}
-        onValueChange={(value: string) => {
-          const next = REVIEW_TABS.find((candidate) => candidate === value) ?? "summary";
-          if (!visited.has(next)) setVisited(new Set([...visited, next]));
-          onTabChange(next);
-        }}
-      >
-        <TabsList size="sm" className="self-start">
+      <Tabs value={tab} onValueChange={(value: string) => select(REVIEW_TABS.find((candidate) => candidate === value) ?? "summary")}>
+        <TabsList size="sm" className="self-start" progress={progress}>
           {REVIEW_TABS.map((value) => (
             <TabsTrigger key={value} value={value}>
               {TAB_LABEL[value]}
@@ -192,7 +176,6 @@ function ReviewTabs({
           ))}
         </TabsList>
       </Tabs>
-      {/* Code's controls, at the tab row's right end as on the web. */}
       <View className="ml-auto">
         {tab === "code" ? (
           <DiffOptions pr={pr} refreshing={diff.state.status === "ready" && diff.state.refreshing} onRefresh={diff.reload} />
@@ -204,43 +187,46 @@ function ReviewTabs({
   return (
     <View className="flex-1">
       <ReviewHeader repoId={repoId} overview={overview} refreshing={refreshing} onRefresh={onRefresh} onBack={onBack} scheme={scheme} nav={nav} />
-      <ScrollView
-        className="flex-1"
-        style={tab === "summary" ? undefined : HIDDEN}
-        contentContainerStyle={{ paddingBottom: 16 }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <ReviewSummary
-          repoId={repoId}
-          overview={overview}
-          prUrl={githubPrUrl(repo.owner, repo.name, overview.number)}
-          defaultModel={repo.defaultModel}
-          onChanged={onRefresh}
-        />
-      </ScrollView>
-      {timelineMounted ? (
-        <View className="flex-1" style={tab === "timeline" ? undefined : HIDDEN}>
-          <ReviewTimeline repoId={repoId} overview={overview} />
-        </View>
-      ) : null}
-      {codeMounted ? (
-        <View className="flex-1" style={tab === "code" ? undefined : HIDDEN}>
-          <ReviewCode
-            pr={pr}
-            state={diff.state}
-            onOpenFile={(path) =>
-              router.push({
-                pathname: "/review/[repoId]/[prNumber]/file",
-                params: { repoId, prNumber: String(overview.number), path },
-              })
-            }
-          />
-        </View>
-      ) : null}
-      {/* The web header's Merge and its floating composer, in thumb reach. */}
+      <Pager
+        index={index}
+        count={REVIEW_TABS.length}
+        progress={progress}
+        onIndexChange={(page) => select(REVIEW_TABS[page] ?? "summary")}
+        renderPage={(page) => {
+          switch (REVIEW_TABS[page]) {
+            case "timeline":
+              return <ReviewTimeline repoId={repoId} overview={overview} />;
+            case "code":
+              return (
+                <ReviewCode
+                  pr={pr}
+                  state={diff.state}
+                  onOpenFile={(path) =>
+                    router.push({
+                      pathname: "/review/[repoId]/[prNumber]/file",
+                      params: { repoId, prNumber: String(overview.number), path },
+                    })
+                  }
+                />
+              );
+            default:
+              return (
+                <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
+                  <ReviewSummary
+                    repoId={repoId}
+                    overview={overview}
+                    prUrl={githubPrUrl(repo.owner, repo.name, overview.number)}
+                    defaultModel={repo.defaultModel}
+                    onChanged={onRefresh}
+                  />
+                </ScrollView>
+              );
+          }
+        }}
+      />
       <View
         className="flex-row items-center gap-2 px-4 pt-2"
-        style={{ paddingBottom: Math.max(insets.bottom, 8), borderTopWidth: 1, borderColor: tokens.color.border[scheme] }}
+        style={{ paddingBottom: Math.max(insets.bottom, 8), borderTopWidth: 1, borderColor: EVA_THEME[scheme].border }}
       >
         <View className="min-w-0 flex-1">
           <PrPrimaryAction repoId={repoId} overview={overview} onDone={onRefresh} />
@@ -251,7 +237,6 @@ function ReviewTabs({
             pending > 0 ? `Review pull request, ${pending} ${pending === 1 ? "comment" : "comments"} pending` : "Comment on pull request"
           }
           onPress={() => {
-            // As the web composer: pending line comments open it on Review.
             setComposerMode(pending > 0 ? "review" : "comment");
             setComposing(true);
           }}
@@ -264,7 +249,7 @@ function ReviewTabs({
               className="absolute -top-1 -right-1 h-4 min-w-4 items-center justify-center rounded-full px-1"
               style={{ backgroundColor: EVA_THEME[scheme].primary }}
             >
-              <Text className="font-instrument-sans-semibold" style={{ fontSize: 10, lineHeight: 12, fontWeight: "600", color: EVA_THEME[scheme].primaryForeground, fontVariant: ["tabular-nums"] }}>
+              <Text className="font-instrument-sans-medium" style={{ fontSize: 10, lineHeight: 12, fontWeight: "500", color: EVA_THEME[scheme].primaryForeground, fontVariant: ["tabular-nums"] }}>
                 {pending}
               </Text>
             </View>
@@ -285,19 +270,6 @@ function ReviewTabs({
   );
 }
 
-/** A tab kept mounted while another shows. */
-const HIDDEN: ViewStyle = { display: "none" };
-
-/**
- * The web `ReviewHeader`: Back (phones expect one), the state pill, `head →
- * base` and the ⋯ menu (Refresh, Copy link, View on GitHub, Rename; on an
- * open pull request Stack a new session and Close without merging, behind
- * the web confirm; its dots turn into a spinner while a refresh or a close
- * runs); then the title with `#N` linking to GitHub; then the blocker, when
- * there is one worth a line, with its fix (a session on the head branch, as
- * the web `PrRemedyButton`, no confirm); then the tabs. Rename sits in this
- * menu (chose: the web has it on the Reviews list row's menu).
- */
 function ReviewHeader({
   repoId,
   overview,
@@ -310,38 +282,18 @@ function ReviewHeader({
   repoId: Id<"githubRepos">;
   overview: PrOverview;
   refreshing: boolean;
-  /** Reads the overview again: Refresh, and after a close or a rename. */
   onRefresh: () => void;
   onBack: () => void;
   scheme: Scheme;
-  /** The tab row, last, as the web header ends in its tabs. */
   nav: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const theme = EVA_THEME[scheme];
-  const update = useAction(api.github.updatePullRequest);
   const remedySession = useStartReviewSession(repoId);
   const [renaming, setRenaming] = useState(false);
-  const [confirmingClose, setConfirmingClose] = useState(false);
-  const [closing, setClosing] = useState(false);
+  const [closeTarget, setCloseTarget] = useState<PrCloseTarget | null>(null);
   const isOpen = overview.status === "open";
-  const close = () => {
-    setClosing(true);
-    update({ repoId, prNumber: overview.number, state: "closed" }).then(
-      () => {
-        setClosing(false);
-        setConfirmingClose(false);
-        toast.success(`Pull request #${overview.number} closed`);
-        onRefresh();
-      },
-      (cause: Error) => {
-        setClosing(false);
-        toast.error(cause.message || "Could not close the branch");
-      },
-    );
-  };
-  // The web `useStackNewSession`: the new-session screen on this repo, from the head branch.
   const stackNewSession = () =>
     router.push({
       pathname: "/session/new",
@@ -357,7 +309,7 @@ function ReviewHeader({
     );
 
   return (
-    <View className="gap-2 px-3 pb-3" style={{ paddingTop: insets.top + 8, borderBottomWidth: 1, borderColor: tokens.color.border[scheme] }}>
+    <View className="gap-2 px-3 pb-3" style={{ paddingTop: insets.top + 8, borderBottomWidth: 1, borderColor: EVA_THEME[scheme].border }}>
       <View className="flex-row items-center gap-2">
         <HeaderIconButton label="Back" onPress={onBack}>
           <IconChevronLeft size={20} color={theme.foreground} />
@@ -373,8 +325,6 @@ function ReviewHeader({
             {overview.headRef}
           </Text>
           <IconArrowNarrowRight size={14} color={theme.mutedForeground} />
-          {/* The head gives up its width first, so the base stays whole, as the web;
-              only a base past half the row truncates. */}
           <Text numberOfLines={1} className="font-instrument-sans shrink-0 text-sm" style={{ color: theme.mutedForeground, maxWidth: "50%" }}>
             {overview.baseRef}
           </Text>
@@ -384,9 +334,9 @@ function ReviewHeader({
             accessibilityLabel={refreshing ? "Refreshing pull request" : "More pull request actions"}
             hitSlop={4}
             className="h-11 w-11 items-center justify-center rounded-full active:opacity-70"
-            style={{ backgroundColor: tokens.color.surfaceSecondary[scheme] }}
+            style={{ backgroundColor: EVA_THEME[scheme].muted }}
           >
-            {refreshing || closing ? <Spinner size="sm" decorative /> : <IconDots size={18} color={theme.foreground} />}
+            {refreshing ? <Spinner size="sm" decorative /> : <IconDots size={18} color={theme.foreground} />}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem icon={IconRefresh} disabled={refreshing} onSelect={onRefresh}>
@@ -395,7 +345,7 @@ function ReviewHeader({
             <DropdownMenuItem icon={IconLink} onSelect={copyLink}>
               Copy link
             </DropdownMenuItem>
-            <DropdownMenuItem icon={IconExternalLink} onSelect={() => void Linking.openURL(overview.htmlUrl)}>
+            <DropdownMenuItem icon={IconExternalLink} onSelect={() => void openExternalUrl(overview.htmlUrl)}>
               View on GitHub
             </DropdownMenuItem>
             <DropdownMenuItem icon={IconPencil} onSelect={() => setRenaming(true)}>
@@ -407,8 +357,11 @@ function ReviewHeader({
                   Stack a new session
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                {/* Closing notifies every reviewer and stops CI, so it asks first, as the web. */}
-                <DropdownMenuItem icon={IconGitPullRequestClosed} destructive disabled={closing} onSelect={() => setConfirmingClose(true)}>
+                <DropdownMenuItem
+                  icon={IconGitPullRequestClosed}
+                  destructive
+                  onSelect={() => setCloseTarget({ repoId, prNumber: overview.number })}
+                >
                   Close without merging
                 </DropdownMenuItem>
               </>
@@ -421,7 +374,7 @@ function ReviewHeader({
         <Text
           accessibilityRole="link"
           accessibilityLabel={`Pull request #${overview.number} on GitHub`}
-          onPress={() => void Linking.openURL(overview.htmlUrl)}
+          onPress={() => void openExternalUrl(overview.htmlUrl)}
           className="font-instrument-sans"
           style={{ color: theme.mutedForeground, fontWeight: "400" }}
         >
@@ -429,7 +382,6 @@ function ReviewHeader({
         </Text>
       </Text>
       {blocker === null ? null : (
-        // 44 high when it holds the fix, so the fix is a whole target without slop over the title or the tabs.
         <View className={blocker.remedy === null ? "flex-row items-center gap-1.5 px-1" : "min-h-11 flex-row items-center gap-1.5 px-1"}>
           <ToneIcon tone={blocker.tone} scheme={scheme} size={13} />
           <Text className="font-instrument-sans-medium min-w-0 shrink text-xs" style={{ color: toneColour(blocker.tone, scheme), fontWeight: "500" }}>
@@ -458,43 +410,17 @@ function ReviewHeader({
         title={overview.title}
         onSaved={onRefresh}
       />
-      <Dialog
-        open={confirmingClose}
+      <PrCloseDialog
+        target={closeTarget}
         onOpenChange={(open) => {
-          // Closing mid-request would hide the only progress the user sees.
-          if (!closing) setConfirmingClose(open);
+          if (!open) setCloseTarget(null);
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{`Close pull request #${overview.number} without merging?`}</DialogTitle>
-            <DialogDescription>Reviewers are notified and CI stops. You can reopen it later.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" disabled={closing} onPress={() => setConfirmingClose(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              loading={closing}
-              disabled={closing}
-              leftIcon={<IconGitPullRequestClosed size={16} color={theme.destructiveForeground} />}
-              onPress={close}
-            >
-              {closing ? "Closing" : "Close pull request"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onClosed={onRefresh}
+      />
     </View>
   );
 }
 
-/**
- * The web `PrRemedyButton`: the blocker's fix as a link in the blocker's own
- * colour at the line's end (a session on the head branch with the fix asked
- * for). It fills the 44 high line and pads its width to 44 or more.
- */
 function RemedyLink({ label, colour, starting, onPress }: { label: string; colour: string; starting: boolean; onPress: () => void }) {
   return (
     <Pressable
@@ -507,7 +433,7 @@ function RemedyLink({ label, colour, starting, onPress }: { label: string; colou
       className="ml-auto min-h-11 min-w-11 flex-row items-center gap-1 self-stretch pl-2 active:opacity-70"
       style={{ opacity: starting ? 0.7 : 1 }}
     >
-      <Text className="font-instrument-sans-medium text-xs" style={{ color: colour, fontWeight: "500" }}>
+      <Text className="font-instrument-sans-medium text-sm" style={{ color: colour, fontWeight: "500" }}>
         {label}
       </Text>
       {starting ? <Spinner size="sm" decorative /> : <IconArrowUpRight size={13} color={colour} />}

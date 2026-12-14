@@ -4,12 +4,11 @@ import { internalAction } from "../_generated/server";
 import { sleep } from "../_shared/async";
 
 const POLL_INTERVAL_MS = 250;
-/** Below the 10-minute action ceiling. The gate also clears when setup fails. */
 const MAX_WAIT_MS = 8 * 60 * 1000;
 
 /**
- * Waits until a new session's sandbox is on the latest base branch with
- * current dependencies (`sandboxSetupPending` cleared). Daemon providers get
+ * Waits until a new session's sandbox is on the latest base branch
+ * (`sandboxSetupPending` cleared). Daemon providers get
  * this from claimPendingTurn; one-shot providers (OpenCode) push their prompt
  * at launch, so without this they ran against the snapshot's stale checkout.
  * Returns the wait in ms. Never throws: on timeout the launch goes ahead.

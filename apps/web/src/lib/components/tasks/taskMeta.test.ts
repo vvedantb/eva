@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import {
   QUICK_TASK_LIST_DEFAULTS,
   applyQuickTaskFilters,
@@ -12,8 +12,6 @@ import {
   statusWorkflowOrder,
   toggleQuickTaskStatus,
 } from "@eva/shared";
-
-// The task status, number and priority helpers the web and the phone share.
 
 describe("task meta", () => {
   it("groups tasks into every status section in workflow order, keeping input order and dropping drafts", () => {
@@ -33,11 +31,10 @@ describe("task meta", () => {
     ]);
   });
 
-  it("opens the quick-task list on tasks outside projects, newest update first", () => {
+  it("opens the quick-task list without drafts, newest update first", () => {
     const shown = applyQuickTaskFilters(
       [
         { id: "old", title: "Old", status: "todo" as const, createdAt: 1, updatedAt: 1 },
-        { id: "in-project", title: "P", status: "todo" as const, createdAt: 1, updatedAt: 3, projectId: "p1" },
         { id: "draft", title: "D", status: "draft" as const, createdAt: 1, updatedAt: 4 },
         { id: "new", title: "New", status: "todo" as const, createdAt: 1, updatedAt: 2 },
       ],
@@ -57,7 +54,6 @@ describe("task meta", () => {
     ];
     const pick = (patch: Partial<typeof QUICK_TASK_LIST_DEFAULTS>) =>
       applyQuickTaskFilters(tasks, { ...QUICK_TASK_LIST_DEFAULTS, ...patch }, now).map((task) => task.id);
-    // The search reads the title and the description.
     expect(pick({ q: "FOOTER", sortField: "priority" })).toEqual(["b", "a", "c"]);
     expect(pick({ timeRange: "30d", sortField: "created", sortDir: "asc" })).toEqual(["b", "a"]);
     expect(pick({ user: "u1", tags: ["ui"] })).toEqual(["a"]);
@@ -67,14 +63,12 @@ describe("task meta", () => {
   });
 
   it("names the active filters as chips and clears them back to the defaults", () => {
-    const filters = { ...QUICK_TASK_LIST_DEFAULTS, project: "all", assignee: "u1", statuses: toggleQuickTaskStatus(QUICK_TASK_LIST_DEFAULTS.statuses, "done") };
-    expect(quickTaskFilterChips(filters, { project: () => undefined, user: () => "Ada" })).toEqual([
-      { key: "project", text: "All Projects" },
+    const filters = { ...QUICK_TASK_LIST_DEFAULTS, assignee: "u1", statuses: toggleQuickTaskStatus(QUICK_TASK_LIST_DEFAULTS.statuses, "done") };
+    expect(quickTaskFilterChips(filters, { user: () => "Ada" })).toEqual([
       { key: "assignee", text: "Code reviewer: ", person: "Ada" },
       { key: "statuses", text: "5 Statuses" },
     ]);
-    expect(quickTaskFilterChips({ ...filters, ...clearedQuickTaskFilters() }, { project: () => undefined, user: () => undefined })).toEqual([]);
-    // The last status cannot be turned off: an empty filter would hide every task.
+    expect(quickTaskFilterChips({ ...filters, ...clearedQuickTaskFilters() }, { user: () => undefined })).toEqual([]);
     expect(toggleQuickTaskStatus(["todo"], "todo")).toEqual(["todo"]);
   });
 

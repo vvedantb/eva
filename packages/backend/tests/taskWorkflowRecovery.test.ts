@@ -1,31 +1,30 @@
-import { expect, test } from "vitest";
+import { expect, test } from "bun:test";
+import { isSandboxNetworkIssue } from "../convex/_sandbox/networkIssue";
 import {
-  isDaytonaNetworkIssue,
   isUsageLimitError,
   parseUsageLimitResetTime,
-} from "../convex/_taskWorkflow/recovery";
+} from "../convex/_queues/usageLimitReset";
 
-test("isDaytonaNetworkIssue requires daytona/sandbox marker plus network/status", () => {
+test("isSandboxNetworkIssue requires sandbox/snapshot marker plus network/status", () => {
+  expect(isSandboxNetworkIssue("Sandbox timed out: status code 503")).toBe(
+    true,
+  );
   expect(
-    isDaytonaNetworkIssue("Daytona sandbox timed out: status code 503"),
-  ).toBe(true);
-  expect(
-    isDaytonaNetworkIssue(
+    isSandboxNetworkIssue(
       "sandbox failed to become ready within the timeout period",
     ),
   ).toBe(true);
-  expect(isDaytonaNetworkIssue("plain fetch failed with econnreset")).toBe(
+  expect(isSandboxNetworkIssue("plain fetch failed with econnreset")).toBe(
     false,
   );
 });
 
-test("isDaytonaNetworkIssue ignores sandbox exec failures and base-branch fetch", () => {
-  // Agent command failures must not trigger infrastructure auto-retry.
-  expect(isDaytonaNetworkIssue("sandbox exec failed: command not found")).toBe(
+test("isSandboxNetworkIssue ignores sandbox exec failures and base-branch fetch", () => {
+  expect(isSandboxNetworkIssue("sandbox exec failed: command not found")).toBe(
     false,
   );
   expect(
-    isDaytonaNetworkIssue("Failed to fetch latest base branch from remote"),
+    isSandboxNetworkIssue("Failed to fetch latest base branch from remote"),
   ).toBe(false);
 });
 

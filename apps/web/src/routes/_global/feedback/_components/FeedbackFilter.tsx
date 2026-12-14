@@ -26,7 +26,7 @@ export function FeedbackFilter<Value extends string>({
           onChange(options.find((option) => option.value === next)?.value ?? null)
         }
       >
-        <TabsList size="sm" className="tabs-segmented" aria-label={label}>
+        <TabsList size="sm" variant="segmented" aria-label={label}>
           <TabsTrigger value={ALL} className="px-3 py-1 text-xs">
             All
           </TabsTrigger>

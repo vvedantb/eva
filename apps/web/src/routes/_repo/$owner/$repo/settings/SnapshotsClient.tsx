@@ -1,6 +1,4 @@
-"use client";
-
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -9,6 +7,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useNavigate } from "@tanstack/react-router";
 import {
   isSnapshotSettingsTab,
+  snapshotSettingsTabs,
   type SnapshotSettingsTab,
 } from "@/lib/search-params";
 import { useRepo } from "@/lib/contexts/RepoContext";
@@ -16,29 +15,19 @@ import { SettingsPage } from "@/lib/components/settings/SettingsPage";
 import {
   Button,
   CenteredSpinner,
-  Spinner,
   Switch,
   Tabs,
   TabsList,
+  TabsTransition,
   TabsTrigger,
-  tokenTransition,
   SettingsSection,
   SettingsEmptyState,
-  ListEnter,
 } from "@vvedantb/ui";
-import { AnimatePresence, m } from "motion/react";
 import { EvaConfigSection } from "@/lib/components/evaConfig/EvaConfigSection";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared";
 import { CronScheduleCard } from "@/lib/components/CronScheduleCard";
-import {
-  IconCamera,
-  IconFile,
-  IconPlayerPlay,
-  IconTrash,
-  IconUpload,
-} from "@tabler/icons-react";
-import { formatDurationMs } from "@eva/shared/duration";
-import { formatFileSize } from "./_utils";
+import { IconCamera, IconTrash } from "@tabler/icons-react";
+import { formatBuildDuration } from "@eva/shared/snapshotStatus";
 import { RebuildRequiredWarning } from "./_components/RebuildRequiredWarning";
 import { BuildRow } from "./_components/BuildRow";
 import { SnapshotStatusTab } from "./_components/SnapshotStatusTab";
@@ -48,12 +37,6 @@ import {
   withMutationToast,
 } from "@/lib/utils/mutationToast";
 
-/** Every command box on this page is a monospace, resizable textarea. */
-
-/**
- * Shown on the Status and Builds tabs when no snapshot config exists yet —
- * both tabs are empty until the Configuration tab has been filled in.
- */
 function NoSnapshotConfigured() {
   return (
     <div className="rounded-surface bg-card">
@@ -84,7 +67,6 @@ function SnapshotsTabsNav({
         <TabsTrigger value="configuration">Configuration</TabsTrigger>
         <TabsTrigger value="status">Status</TabsTrigger>
         <TabsTrigger value="builds">Builds</TabsTrigger>
-        <TabsTrigger value="config-files">Config Files</TabsTrigger>
       </TabsList>
     </Tabs>
   );
@@ -110,7 +92,6 @@ export function SnapshotsClient({
   const startBuild = useMutation(api.repoSnapshots.startBuild);
   const cancelBuild = useMutation(api.repoSnapshots.cancelBuild);
 
-  // UI-only state (not data)
   const [building, setBuilding] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [expandedBuild, setExpandedBuild] = useState<string | null>(null);
@@ -125,7 +106,6 @@ export function SnapshotsClient({
         "snapshot-config-delete",
       );
     } catch {
-      // Toast already shown.
     }
   };
 
@@ -135,7 +115,6 @@ export function SnapshotsClient({
     try {
       await startBuild({ repoSnapshotId: snapshot._id, appRepoId: repoId });
     } catch {
-      // Error already shown in UI via build status
     }
     setBuilding(false);
   };
@@ -149,7 +128,6 @@ export function SnapshotsClient({
         "snapshot-build-cancel",
       );
     } catch {
-      // Toast already shown; the build row still shows its live status.
     }
     setCancelling(false);
   };
@@ -189,55 +167,42 @@ export function SnapshotsClient({
       }
       tabs={tabs}
     >
-      <AnimatePresence mode="wait" initial={false}>
-        <m.div
-          key={activeTab}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={tokenTransition.fast}
-        >
-          {activeTab === "configuration" ? (
-            <SnapshotConfigurationTab repoId={repoId} snapshot={snapshot} />
-          ) : null}
+      <TabsTransition value={activeTab} order={snapshotSettingsTabs}>
+        {activeTab === "configuration" ? (
+          <SnapshotConfigurationTab repoId={repoId} snapshot={snapshot} />
+        ) : null}
 
-          {activeTab === "status" ? (
-            snapshot ? (
-              <SnapshotStatusTab
-                snapshot={snapshot}
-                builds={builds}
-                seededApps={seededApps}
-                building={building}
-                cancelling={cancelling}
-                onRebuild={handleRebuild}
-                onCancelBuild={handleCancelBuild}
-              />
-            ) : (
-              <NoSnapshotConfigured />
-            )
-          ) : null}
-
-          {activeTab === "builds" ? (
-            <SnapshotBuildsTab
+        {activeTab === "status" ? (
+          snapshot ? (
+            <SnapshotStatusTab
               snapshot={snapshot}
               builds={builds}
-              expandedBuild={expandedBuild}
-              onExpandedBuildChange={setExpandedBuild}
+              seededApps={seededApps}
+              building={building}
               cancelling={cancelling}
+              onRebuild={handleRebuild}
               onCancelBuild={handleCancelBuild}
             />
-          ) : null}
+          ) : (
+            <NoSnapshotConfigured />
+          )
+        ) : null}
 
-          {activeTab === "config-files" ? (
-            <ConfigFilesSection repoId={repoId} snapshotId={snapshot?._id} />
-          ) : null}
-        </m.div>
-      </AnimatePresence>
+        {activeTab === "builds" ? (
+          <SnapshotBuildsTab
+            snapshot={snapshot}
+            builds={builds}
+            expandedBuild={expandedBuild}
+            onExpandedBuildChange={setExpandedBuild}
+            cancelling={cancelling}
+            onCancelBuild={handleCancelBuild}
+          />
+        ) : null}
+      </TabsTransition>
     </SettingsPage>
   );
 }
 
-/** Configuration tab: schedule, build branch and command boxes, saved on change/blur. */
 function SnapshotConfigurationTab({
   repoId,
   snapshot,
@@ -249,9 +214,7 @@ function SnapshotConfigurationTab({
   const saveRepoSnapshot = useMutation(api.repoSnapshots.saveRepoSnapshot);
   const setSnapshotEnabled = useMutation(api.repoSnapshots.setSnapshotEnabled);
 
-  // Derive values directly from Convex
   const schedule = snapshot?.schedule ?? "manual";
-  // Snapshots build from the repo's default branch (the branch `.eva/` syncs from).
   const buildBranch = repo.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH;
   const isEnabled = snapshot?.enabled === true;
 
@@ -269,7 +232,6 @@ function SnapshotConfigurationTab({
 
       <SettingsSection
         title="Branch"
-        description="When disabled, scheduled rebuilds are paused. Manual rebuilds still work."
         action={
           snapshot ? (
             <Switch
@@ -306,14 +268,7 @@ function SnapshotConfigurationTab({
   );
 }
 
-function formatBuildDuration(build: Builds[number]) {
-  if (build.completedAt) {
-    return formatDurationMs(build.completedAt - build.startedAt);
-  }
-  return build.status === "running" ? "Running..." : "-";
-}
 
-/** Builds tab: build history table, or an empty state. */
 function SnapshotBuildsTab({
   snapshot,
   builds,
@@ -332,7 +287,6 @@ function SnapshotBuildsTab({
   return (
     <>
       {snapshot && builds && builds.length > 0 ? (
-        // Rows own their padding so the table spans the card's full width.
         <SettingsSection title="Build History" bodyVariant="list">
           <div className="overflow-x-auto">
             <table className="w-full text-xs sm:min-w-[420px] max-sm:min-w-[620px]">
@@ -342,7 +296,6 @@ function SnapshotBuildsTab({
                   <th className="px-2 py-2 font-medium sm:px-4">Date</th>
                   <th className="px-2 py-2 font-medium sm:px-4">Duration</th>
                   <th className="px-2 py-2 font-medium sm:px-4">Trigger</th>
-                  <th className="px-2 py-2 font-medium sm:px-4">Provider</th>
                   <th className="px-2 py-2 font-medium sm:px-4">Type</th>
                   <th className="px-2 py-2 font-medium sm:px-4">Status</th>
                   <th className="px-2 py-2 font-medium sm:px-4">Seeded</th>
@@ -386,299 +339,5 @@ function SnapshotBuildsTab({
         <NoSnapshotConfigured />
       )}
     </>
-  );
-}
-
-/**
- * Chunk size for splitting large file uploads. Convex enforces a 2-minute
- * server-side timeout on upload POSTs, so a 600MB single upload reliably stalls
- * once the server stops draining the TCP receive buffer. 100MB chunks finish
- * well within the timeout on broadband connections (~8s at 100Mbps, ~80s at
- * 10Mbps) and the snapshot/sandbox builder concatenates them back with `cat`.
- */
-const UPLOAD_CHUNK_SIZE_BYTES = 100 * 1024 * 1024;
-
-/** Extracts the storage ID from Convex's upload URL response body. */
-function parseStorageIdResponse(text: string): Id<"_storage"> | null {
-  try {
-    const response = JSON.parse(text);
-    return typeof response.storageId === "string" ? response.storageId : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Config files section for uploading files to be baked into snapshots. */
-function ConfigFilesSection({
-  repoId,
-  snapshotId,
-}: {
-  repoId: Id<"githubRepos">;
-  snapshotId?: Id<"repoSnapshots">;
-}) {
-  const files = useQuery(api.sandboxConfigFiles.list, { repoId });
-  const generateUploadUrl = useMutation(
-    api.sandboxConfigFiles.generateUploadUrl,
-  );
-  const saveFile = useMutation(api.sandboxConfigFiles.save);
-  const removeFile = useMutation(api.sandboxConfigFiles.remove);
-  const startBuild = useMutation(api.repoSnapshots.startBuild);
-
-  const [uploading, setUploading] = useState(false);
-  const [uploadedBytes, setUploadedBytes] = useState(0);
-  const [totalBytes, setTotalBytes] = useState(0);
-  const [chunkIndex, setChunkIndex] = useState(0);
-  const [chunkCount, setChunkCount] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const totalChunks = Math.max(
-      1,
-      Math.ceil(file.size / UPLOAD_CHUNK_SIZE_BYTES),
-    );
-
-    setUploading(true);
-    setUploadedBytes(0);
-    setTotalBytes(file.size);
-    setChunkIndex(0);
-    setChunkCount(totalChunks);
-    setError(null);
-
-    let uploadError: Error | undefined;
-    // Built before the try: React Compiler bails on the whole file when a
-    // logical expression sits inside a try/catch.
-    const contentType = file.type || "application/octet-stream";
-    // Upload each chunk: fresh upload URL per chunk, POST the slice, collect
-    // storage IDs. Sequential keeps memory bounded and progress monotonic;
-    // parallelism would only help for many small chunks, which isn't our case.
-    //
-    // Declared outside the try and called from inside it — errors still reach
-    // the same catch — because React Compiler bails on the whole file when a
-    // loop sits inside a try/catch. It reports failures via uploadError, same
-    // as when the loop was inline.
-    const uploadChunks = async () => {
-      const ids: Id<"_storage">[] = [];
-      for (let i = 0; i < totalChunks; i++) {
-        const start = i * UPLOAD_CHUNK_SIZE_BYTES;
-        const end = Math.min(start + UPLOAD_CHUNK_SIZE_BYTES, file.size);
-        const chunk = file.slice(start, end);
-        setChunkIndex(i + 1);
-
-        const uploadUrl = await generateUploadUrl({ repoId });
-        const result = await fetch(uploadUrl, {
-          method: "POST",
-          headers: { "Content-Type": contentType },
-          body: chunk,
-        });
-        const responseText = await result.text();
-        if (!result.ok) {
-          uploadError = new Error(
-            `Upload failed at chunk ${i + 1}/${totalChunks} (status ${result.status}): ${responseText}`,
-          );
-          break;
-        }
-        const storageId = parseStorageIdResponse(responseText);
-        if (!storageId) {
-          uploadError = new Error(
-            `Invalid response from storage at chunk ${i + 1}/${totalChunks}`,
-          );
-          break;
-        }
-        ids.push(storageId);
-        setUploadedBytes(end);
-      }
-      return ids;
-    };
-
-    try {
-      const chunkIds = await uploadChunks();
-
-      if (!uploadError) {
-        // Save file record with all chunk IDs in order
-        await saveFile({
-          repoId,
-          chunks: chunkIds,
-          fileName: file.name,
-          fileSize: file.size,
-        });
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Upload failed";
-      setError(message);
-      setUploading(false);
-      setUploadedBytes(0);
-      setTotalBytes(0);
-      setChunkIndex(0);
-      setChunkCount(0);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
-      return;
-    }
-    if (uploadError) {
-      setError(uploadError.message);
-    }
-    setUploading(false);
-    setUploadedBytes(0);
-    setTotalBytes(0);
-    setChunkIndex(0);
-    setChunkCount(0);
-    // Reset file input
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-  };
-
-  const handleRebuild = async () => {
-    if (!snapshotId) return;
-    try {
-      await startBuild({ repoSnapshotId: snapshotId, appRepoId: repoId });
-    } catch {
-      // Error shown via build status
-    }
-  };
-
-  return (
-    <div className="space-y-8">
-      <RebuildRequiredWarning />
-
-      <SettingsSection
-        title={
-          <>
-            Sandbox Config Files{" "}
-            <span className="font-normal text-muted-foreground">
-              (optional — seeded snapshots only)
-            </span>
-          </>
-        }
-        description={
-          <>
-            Files uploaded here are copied into the codebase root when a sandbox
-            starts. They are also available at{" "}
-            <code>/home/eva/sandbox-config/</code> and{" "}
-            <code>/tmp/sandbox-config/</code>. Only needed when app startup
-            commands reference sensitive seeds (e.g. SQL dumps) that cannot live
-            in git. Base Image rebuilds do not require any files here.
-          </>
-        }
-        bodyClassName="space-y-4 px-4 py-4"
-      >
-        {error && (
-          <div className="rounded-control border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-            {error}
-          </div>
-        )}
-
-        {/* Upload button */}
-        <div className="flex max-sm:flex-wrap items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            onChange={handleUpload}
-            disabled={uploading}
-            className="hidden"
-            id="config-file-upload"
-          />
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {uploading ? (
-              <>
-                <Spinner size="sm" className="mr-1.5" />
-                {totalBytes === 0
-                  ? "Preparing..."
-                  : `Chunk ${chunkIndex}/${chunkCount} • ${formatFileSize(uploadedBytes)} / ${formatFileSize(totalBytes)}`}
-              </>
-            ) : (
-              <>
-                <IconUpload size={14} className="mr-1.5" />
-                Upload File
-              </>
-            )}
-          </Button>
-          {snapshotId && files && files.length > 0 && (
-            <Button size="sm" onClick={handleRebuild}>
-              <IconPlayerPlay size={14} className="mr-1.5" />
-              Rebuild Snapshot
-            </Button>
-          )}
-        </div>
-
-        {/* Files table */}
-        {files && files.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="text-left text-muted-foreground">
-                  <th className="px-2 py-2 font-medium">File Name</th>
-                  <th className="px-2 py-2 font-medium">Size</th>
-                  <th className="px-2 py-2 font-medium">Uploaded</th>
-                  <th className="px-2 py-2 font-medium w-10" />
-                </tr>
-              </thead>
-              <tbody>
-                {files.map((file, index) => (
-                  <ListEnter
-                    key={file._id}
-                    as="tr"
-                    index={index}
-                    className="hover:bg-muted/30"
-                  >
-                    <td className="px-2 py-2 font-mono max-sm:break-all">
-                      {file.fileName}
-                    </td>
-                    <td className="px-2 py-2">
-                      {formatFileSize(file.fileSize)}
-                    </td>
-                    <td className="px-2 py-2">
-                      {new Date(file.createdAt).toLocaleDateString("en-GB", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </td>
-                    <td className="px-2 py-2">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          void withMutationToast(
-                            removeFile({ id: file._id }),
-                            "File removed",
-                            "Couldn't remove file",
-                            "snapshot-config-file-delete",
-                          )
-                        }
-                        aria-label={`Remove ${file.fileName}`}
-                        className="max-sm:hit-target size-6 p-0"
-                      >
-                        <IconTrash size={14} />
-                      </Button>
-                    </td>
-                  </ListEnter>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : files && files.length === 0 ? (
-          <SettingsEmptyState
-            icon={IconFile}
-            title="No config files yet"
-            description="Upload files to include in snapshot builds."
-          />
-        ) : (
-          <div className="flex items-center justify-center py-4">
-            <Spinner size="sm" />
-          </div>
-        )}
-      </SettingsSection>
-    </div>
   );
 }

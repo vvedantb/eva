@@ -8,29 +8,40 @@ import {
   type Id,
   type StoredModelTraits,
 } from "@eva/backend";
-import { carriedAccountForProvider, defaultAccountForProvider, toPickerAccounts } from "@eva/shared";
+import { EVA_THEME } from "@eva/shared/evaTheme";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared/gitDefaults";
-import { useUser } from "@clerk/clerk-expo";
+import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
+import { useUser } from "@clerk/expo";
 import { IconBrandGithub, IconChevronDown, IconStack2 } from "@tabler/icons-react-native";
 import { PromptInput } from "@vvedantb/native-ui/ai";
 import { RouterStackPageHeader } from "@vvedantb/native-ui/expo-router";
-import { CenteredSpinner, EmptyState } from "@vvedantb/native-ui/primitives";
-import { tokens, withAlpha } from "@vvedantb/native-ui/theme";
+import { CenteredSpinner, EmptyState, KeyboardAvoidingView } from "@vvedantb/native-ui/primitives";
+import { withAlpha } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { z } from "zod";
 import { AttachButton } from "@/chat/AttachButton";
 import { BaseBranchChip } from "@/chat/BranchChips";
-import { ComposerFooter, ComposerHeader } from "@/chat/ComposerFooter";
+import { ComposerFooter, composerHeader } from "@/chat/ComposerFooter";
 import { MentionMenu } from "@/chat/MentionMenu";
 import { ModelChip } from "@/chat/ModelChip";
+import { ComposerSuggestions } from "@/chat/ComposerSuggestions";
+import { useSkillSuggestions } from "@/chat/useSkillSuggestions";
 import { useAttachments } from "@/chat/useAttachments";
 import { useMentionComposer } from "@/chat/useMentionComposer";
+import { jsonParser, persistedStore } from "@/storage/persistedStore";
 import { RepoLogo } from "@/ui/RepoLogo";
-import { repoName, RepoSheet } from "@/ui/RepoPicker";
+import { rememberRepo, repoName, useLastRepoId } from "@/ui/RepoPicker";
+import { CodebasesSheet, LinkedCodebaseChips, useCodebases } from "@/sessions/CodebasesSheet";
 import { useScheme } from "@/ui/theme";
+import { EvaAurora } from "@/ui/EvaAurora";
+import { useChatCompletionHint } from "@/chat/useCompletionHint";
+import { useNewWorkAccount } from "@/chat/useNewWorkAccount";
+
+const newSessionDrafts = persistedStore<string | null>("newSessionDraft", null, jsonParser(z.string()));
 
 /**
  * A new session, as the web sessions landing (`NewSessionComposer`): "Sam,
@@ -51,29 +62,24 @@ export default function NewSessionScreen() {
   const scheme = useScheme();
   const { user } = useUser();
   const repos = useQuery(api.githubRepos.list, {});
-  const startSession = useMutation(api.mobile.startSession);
+  const startSession = useMutation(api.chats.start);
   const attachments = useAttachments();
   const [picked, setPicked] = useState<Id<"githubRepos"> | null>(null);
   const [pickingRepo, setPickingRepo] = useState(false);
   const [sending, setSending] = useState(false);
-  // The web landing: model and traits start from the repo defaults, a pick
-  // overrides them; the base branch re-seeds to each repo's own default
-  // (`useBaseBranchState`), so it is kept with the repo it was picked for.
   const [pickedModel, setPickedModel] = useState<AIModel | null>(null);
   const [pickedTraits, setPickedTraits] = useState<StoredModelTraits>({});
   const [pickedBranch, setPickedBranch] = useState<{ repoId: Id<"githubRepos">; branch: string } | null>(null);
-  // The web landing's account: undefined follows the user's own account for
-  // the model's provider (else Team), a pick holds; null is Team.
-  const [pickedAccount, setPickedAccount] = useState<Id<"userProviderAccounts"> | null | undefined>(undefined);
-  const accounts = toPickerAccounts(useQuery(api.userProviderAccounts.listSelectable, {}) ?? []);
-  const repo = repos?.find((candidate) => candidate._id === (picked ?? repoParam)) ?? repos?.[0];
+  const lastRepoId = useLastRepoId();
+  const repo = repos?.find((candidate) => candidate._id === (picked ?? repoParam ?? lastRepoId)) ?? repos?.[0];
+  const codebases = useCodebases(repos);
   const firstName = user?.firstName?.trim();
-  const foreground = tokens.color.foreground[scheme];
-  const muted = tokens.color.muted[scheme];
+  const foreground = EVA_THEME[scheme].foreground;
+  const muted = EVA_THEME[scheme].mutedForeground;
 
   const model = pickedModel ?? normalizeAIModel(repo?.defaultModel);
+  const account = useNewWorkAccount(model);
   const traits: StoredModelTraits = { ...(repo ? storedTraitsFromRepoDefaults(repo) : {}), ...pickedTraits };
-  // The stack belongs to the repo it was opened for.
   const stack =
     repo !== undefined && repo._id === repoParam && stackBase !== undefined && Number.isInteger(Number(stackOn))
       ? { prNumber: Number(stackOn), base: stackBase }
@@ -82,11 +88,18 @@ export default function NewSessionScreen() {
     repo && pickedBranch?.repoId === repo._id
       ? pickedBranch.branch
       : (stack?.base ?? repo?.defaultBaseBranch ?? FALLBACK_GIT_BASE_BRANCH);
-  // Picking another branch abandons the stack: the session's PR would no longer sit on that pull request.
   const stackOnPrNumber = stack !== null && baseBranch === stack.base ? stack.prNumber : undefined;
-  const composer = useMentionComposer(repo?._id, getAIModelProvider(model));
-  const providerAccountId = pickedAccount === undefined ? defaultAccountForProvider(accounts, getAIModelProvider(model)) : pickedAccount;
-
+  const savedDraft = newSessionDrafts.useValue(repo?._id ?? "");
+  const composer = useMentionComposer(repo?._id, getAIModelProvider(model), (tokenized) => {
+    if (repo) newSessionDrafts.set(repo._id, tokenized);
+  });
+  const completion = useInlineSuggestion(composer.text, useChatCompletionHint(repo?._id));
+  const suggestions = useSkillSuggestions(composer.skills, composer.text);
+  const [shownDraft, setShownDraft] = useState<{ repoId: string; loaded: boolean } | null>(null);
+  if (repo && (shownDraft?.repoId !== repo._id || (!shownDraft.loaded && savedDraft !== null && composer.text === ""))) {
+    setShownDraft({ repoId: repo._id, loaded: savedDraft !== null });
+    composer.load(savedDraft ?? "");
+  }
   const handleSend = async (prompt: string) => {
     if (!repo || sending) return;
     if (attachments.uploading) {
@@ -95,7 +108,6 @@ export default function NewSessionScreen() {
     }
     setSending(true);
     try {
-      // The resolved traits (model defaults included), as the web snapshots them.
       const display = resolveTraitsForDisplay(model, traits);
       const { sessionId } = await startSession({
         repoId: repo._id,
@@ -108,7 +120,8 @@ export default function NewSessionScreen() {
         thinkingEnabled: display.thinkingEnabled,
         use1mContext: display.use1mContext,
         fastMode: display.fastMode,
-        providerAccountId,
+        providerAccountId: account.account.value,
+        ...codebases.startArgs(),
       });
       router.replace({ pathname: "/chat/[target]", params: { target: sessionId } });
     } catch (error) {
@@ -119,18 +132,17 @@ export default function NewSessionScreen() {
 
   return (
     <View className="flex-1">
+      <EvaAurora />
       <RouterStackPageHeader title="New session" fallbackHref="/sessions" />
       {repos === undefined ? (
         <CenteredSpinner label="Loading repos" />
       ) : repos.length === 0 ? (
-        // As the new quick task screen.
         <EmptyState icon={IconBrandGithub} title="No repos" description="Connect a repo on the web. It shows up here." />
       ) : (
-        // The web landing at 390: `p-4` in a column 10 short of the right edge.
+        <KeyboardAvoidingView style={{ flex: 1 }}>
         <View className="flex-1 justify-center gap-3 pl-4 pr-[26px]">
-          {/* Web: text-xl semibold tracking-tight, centred, the repo picker inline (logo or GitHub mark, name underlined at 30%). */}
           <View className="flex-row flex-wrap items-center justify-center gap-x-2 gap-y-1">
-            <Text className="font-instrument-sans-semibold text-xl" style={{ color: foreground, fontWeight: "600", letterSpacing: -0.5 }}>
+            <Text className="font-instrument-sans-medium text-xl" style={{ color: foreground, fontWeight: "500" }}>
               {firstName ? `${firstName}, what are we building for` : "What are we building for"}
             </Text>
             <Pressable
@@ -138,18 +150,17 @@ export default function NewSessionScreen() {
               accessibilityLabel={`Repo: ${repo ? repoName(repo) : "none"}`}
               accessibilityState={{ expanded: pickingRepo }}
               onPress={() => setPickingRepo(true)}
-              // The headline keeps its 28 line; the slop makes the target 44.
               hitSlop={{ top: 8, bottom: 8 }}
-              className="flex-row items-center gap-1.5 active:opacity-70"
+              className="max-w-full flex-row items-center gap-1.5 active:opacity-70"
             >
-              {/* The web `CodebasesPicker`: the logo at 28, else the GitHub mark. */}
               <RepoLogo logoUrl={repo?.logoUrl} size={28} fallback={<IconBrandGithub size={28} color={muted} />} />
               <Text
-                className="font-instrument-sans-semibold text-xl"
+                numberOfLines={1}
+                className="font-instrument-sans-medium min-w-0 shrink text-xl"
                 style={{
                   color: foreground,
-                  fontWeight: "600",
-                  letterSpacing: -0.5,
+                  fontWeight: "500",
+                 
                   textDecorationLine: "underline",
                   textDecorationColor: withAlpha(foreground, 0.3),
                 }}
@@ -158,25 +169,50 @@ export default function NewSessionScreen() {
               </Text>
               <IconChevronDown size={16} color={foreground} />
             </Pressable>
-            <RepoSheet open={pickingRepo} onOpenChange={setPickingRepo} repos={repos} value={repo} onChange={setPicked} />
-            <Text className="font-instrument-sans-semibold text-xl" style={{ color: foreground, fontWeight: "600", letterSpacing: -0.5 }}>
+            <CodebasesSheet
+              open={pickingRepo}
+              onOpenChange={setPickingRepo}
+              repos={repos}
+              primary={repo}
+              codebases={codebases}
+              onPickPrimary={(repoId) => {
+                setPicked(repoId);
+                rememberRepo(repoId);
+              }}
+            />
+            <Text className="font-instrument-sans-medium text-xl" style={{ color: foreground, fontWeight: "500" }}>
               ?
             </Text>
           </View>
+          <LinkedCodebaseChips codebases={codebases} />
+          <ComposerSuggestions
+            onPaste={() => void attachments.paste()}
+            skills={suggestions.chips}
+            onPickSkill={(item) => {
+              composer.insertSkill(item);
+              suggestions.dismiss(item.id);
+            }}
+            completion={completion.suggestion}
+            onUseCompletion={(rest) => composer.setText(`${composer.text}${rest}`)}
+          />
           <PromptInput
             layout="inline"
             shape="pill"
             disabled={!repo || sending}
             status={sending ? "submitted" : "ready"}
             value={composer.text}
-            onChangeText={composer.setText}
-            menu={composer.menu ? <MentionMenu menu={composer.menu} onPick={composer.pick} /> : null}
+            onChangeText={(next) => {
+              composer.setText(next);
+              suggestions.noteDraft(next);
+            }}
+            menu={composer.menu ? <MentionMenu menu={composer.menu} onPick={composer.pick} onDismiss={composer.dismiss} /> : null}
             onSubmit={(prompt) => void handleSend(prompt)}
             placeholder="Ask Eva anything..."
+            onPasteImages={attachments.pasteFiles}
             leading={
-              <AttachButton onPress={() => void attachments.pick()} />
+              <AttachButton attachments={attachments} />
             }
-            header={<ComposerHeader attachments={attachments} composer={composer} />}
+            header={composerHeader(attachments, composer)}
             footer={
               repo ? (
                 <ComposerFooter
@@ -206,10 +242,9 @@ export default function NewSessionScreen() {
                       traits={traits}
                       onModelChange={(next) => {
                         setPickedModel(next);
-                        // An explicit account survives a switch within its provider, as the web.
-                        if (pickedAccount !== undefined) setPickedAccount(carriedAccountForProvider(accounts, pickedAccount, getAIModelProvider(next)));
+                        account.onModelChange(next);
                       }}
-                      account={{ accounts, value: providerAccountId, onChange: setPickedAccount }}
+                      account={account.account}
                       onTraitsChange={(partial) => setPickedTraits((current) => ({ ...current, ...partial }))}
                     />
                   }
@@ -218,6 +253,7 @@ export default function NewSessionScreen() {
             }
           />
         </View>
+        </KeyboardAvoidingView>
       )}
     </View>
   );

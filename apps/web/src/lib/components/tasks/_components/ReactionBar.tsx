@@ -1,8 +1,6 @@
-﻿"use client";
-
 import { AnimatePresence, m } from "motion/react";
-import { cn } from "@eva/ui";
 import {
+  cn,
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
@@ -10,7 +8,7 @@ import {
 } from "@vvedantb/ui";
 import { UserInitials } from "@eva/shared/user-initials";
 import { EmojiReactionPicker } from "./EmojiReactionPicker";
-import type { ReactionGroup } from "./TaskReactionsProvider";
+import type { ReactionGroup } from "@eva/shared/taskDetail";
 
 interface ReactionBarProps {
   groups: ReactionGroup[];
@@ -46,13 +44,10 @@ export function ReactionBar({ groups, toggle }: ReactionBarProps) {
                   onClick={() => toggle(group.emoji)}
                   aria-pressed={group.reactedByMe}
                   className={cn(
-                    // 24px chips are not a tap target, and they sit 4px apart, so
-                    // they grow to the 40px floor below `sm` rather than bleeding
-                    // into each other with `hit-target`.
                     "flex h-10 items-center gap-1 rounded-full border px-2 text-xs leading-none transition-colors sm:h-6",
                     group.reactedByMe
                       ? "border-primary bg-primary/10 text-foreground"
-                      : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
+                      : "border-border bg-surface-secondary/40 text-muted-foreground hover:bg-surface-secondary hover:text-foreground",
                   )}
                 >
                   <span className="text-sm leading-none">{group.emoji}</span>

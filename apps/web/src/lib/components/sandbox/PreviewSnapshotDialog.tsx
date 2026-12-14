@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Button,
   Dialog,
@@ -28,8 +26,6 @@ export function PreviewSnapshotDialog({
   onAddToChat?: (snapshot: PreviewSnapshot) => void;
 }) {
   if (!snapshot) return null;
-  // The review dialog is the only human control on this path, so it renders the
-  // exact selection formatSnapshotPrompt sends — never a shorter preview of it.
   const selected = selectSnapshotForPrompt(snapshot);
 
   return (
@@ -129,7 +125,7 @@ export function PreviewSnapshotDialog({
             <img
               src={snapshot.screenshotDataUrl}
               alt="Preview snapshot"
-              className="max-h-48 rounded-md bg-muted object-contain"
+              className="max-h-48 rounded-md bg-surface-secondary object-contain"
             />
           ) : null}
         </DialogBody>

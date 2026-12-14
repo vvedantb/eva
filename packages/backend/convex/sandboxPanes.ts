@@ -1,7 +1,11 @@
 import { v } from "convex/values";
+import { terminalHistoryTail } from "@eva/shared";
 import { authMutation, authQuery } from "./functions";
 import type { Doc } from "./_generated/dataModel";
-import { terminalPaneValidator } from "./validators";
+import {
+  previewPanePathValidator,
+  terminalPaneValidator,
+} from "./validators";
 import {
   patchSandboxOwner,
   resolveSandboxOwnerForUser,
@@ -12,13 +16,15 @@ import {
 import {
   assertStickyPreviewPort,
   normalizeStickyPreviewPath,
-  truncateTerminalHistoryTail,
 } from "./_sandbox/stickyPreview";
 
 type TerminalPane = NonNullable<Doc<"sessions">["terminalPanes"]>[number];
 
+const MAX_PREVIEW_PANE_PATHS = 16;
+
 const viewStateValidator = v.object({
   previewPath: v.optional(v.string()),
+  previewPanePaths: v.optional(v.array(previewPanePathValidator)),
   terminalHistoryTail: v.optional(v.string()),
   agentBrowsingAt: v.optional(v.number()),
 });
@@ -36,8 +42,6 @@ function nextPane(
   count: number,
   createdAt: number,
 ): TerminalPane {
-  // `count` includes the default console pane at index 0, so the first
-  // user-created terminal is "Terminal 1".
   return {
     id: `${ownerKey}-terminal-${createdAt}`,
     title: `Terminal ${count}`,
@@ -45,7 +49,6 @@ function nextPane(
   };
 }
 
-/** Existing panes, or a fresh list seeded with the stable default pane. */
 function panesOrDefault(
   owner: ResolvedSandboxOwner,
   createdAt: number,
@@ -129,14 +132,24 @@ export const getViewState = authQuery({
     if (!owner) return null;
     return {
       previewPath: owner.doc.previewPath,
+      previewPanePaths: owner.doc.previewPanePaths,
       terminalHistoryTail: owner.doc.terminalHistoryTail,
       agentBrowsingAt: owner.doc.agentBrowsingAt,
     };
   },
 });
 
+/**
+ * Sticky Preview path of one pane. No `paneId` writes the main pane (the
+ * agent's set_preview_path); a `paneId` writes that extra pane only, so one
+ * pane's navigation never moves the others.
+ */
 export const setPreviewPath = authMutation({
-  args: { owner: sandboxOwnerValidator, path: v.string() },
+  args: {
+    owner: sandboxOwnerValidator,
+    path: v.string(),
+    paneId: v.optional(v.string()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const owner = await resolveSandboxOwnerOrThrow(
@@ -144,8 +157,20 @@ export const setPreviewPath = authMutation({
       ctx.userId,
       args.owner,
     );
-    const previewPath = normalizeStickyPreviewPath(args.path);
-    await patchSandboxOwner(ctx.db, owner, { previewPath });
+    const path = normalizeStickyPreviewPath(args.path);
+    const { paneId } = args;
+    if (paneId === undefined) {
+      await patchSandboxOwner(ctx.db, owner, { previewPath: path });
+      return null;
+    }
+    const others = (owner.doc.previewPanePaths ?? []).filter(
+      (entry) => entry.paneId !== paneId,
+    );
+    await patchSandboxOwner(ctx.db, owner, {
+      previewPanePaths: [...others, { paneId, path }].slice(
+        -MAX_PREVIEW_PANE_PATHS,
+      ),
+    });
     return null;
   },
 });
@@ -174,8 +199,9 @@ export const setTerminalHistoryTail = authMutation({
       ctx.userId,
       args.owner,
     );
-    const terminalHistoryTail = truncateTerminalHistoryTail(args.tail);
-    await patchSandboxOwner(ctx.db, owner, { terminalHistoryTail });
+    await patchSandboxOwner(ctx.db, owner, {
+      terminalHistoryTail: terminalHistoryTail(args.tail),
+    });
     return null;
   },
 });

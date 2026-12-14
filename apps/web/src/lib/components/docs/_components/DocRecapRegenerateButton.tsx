@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -42,7 +40,6 @@ export function DocRecapRegenerateButton({
         "doc-regenerate-recap",
       );
     } catch {
-      // The toast already reported it.
     }
     setBusy(false);
   };

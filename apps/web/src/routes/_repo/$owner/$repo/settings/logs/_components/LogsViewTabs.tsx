@@ -8,6 +8,9 @@ const VIEWS: ReadonlyArray<{ value: LogView; label: string }> = [
   { value: "project", label: "Project" },
 ];
 
+/** The views left to right; gives `TabsTransition` its direction. */
+export const LOG_VIEW_ORDER = VIEWS.map((view) => view.value);
+
 function isLogView(value: string): value is LogView {
   return VIEWS.some((view) => view.value === value);
 }
@@ -26,7 +29,7 @@ export function LogsViewTabs({ value, onChange }: LogsViewTabsProps) {
         if (isLogView(next)) onChange(next);
       }}
     >
-      <TabsList className="tabs-segmented h-8">
+      <TabsList variant="segmented" className="h-8">
         {VIEWS.map((view) => (
           <TabsTrigger
             key={view.value}

@@ -1,44 +1,27 @@
-import { statSync, watch, type FSWatcher } from "fs";
+import { statSync, watch } from "fs";
 import { COMMIT_EXCLUDE_PATHSPECS } from "@eva/shared/gitDefaults";
 import { ENTITY_ID, ENTITY_ID_FIELD, WORK_DIR } from "../config.js";
 import { callConvexWithRetry } from "../http/convexClient.js";
 import { log } from "../utils.js";
 import { git, readCurrentBranch } from "./gitExec.js";
 
-/**
- * Reports the branch the sandbox checkout is actually on, plus how much of its
- * work is not on GitHub yet, so the UI can show both live. Deliberately independent of the turn lifecycle: the user can `git
- * checkout` in the Terminal panel with no turn running, and heartbeats only fire
- * while the daemon holds a turn lease.
- */
-
-/** Cheap enough to run on every tick; bounded so a wedged git cannot stall us. */
 const GIT_TIMEOUT_MS = 5_000;
-/** Backstop for inotify events the kernel dropped (or a worktree pointer file). */
 const POLL_INTERVAL_MS = 15_000;
-/** A checkout rewrites HEAD several times; wait for it to settle. */
 const DEBOUNCE_MS = 300;
 
-export type BranchTarget =
-  | { kind: "session"; sessionId: string }
-  | { kind: "sessionChat"; chatId: string }
-  | { kind: "task"; taskId: string }
-  | { kind: "project"; projectId: string };
+export type BranchTarget = { kind: "sessionChat"; chatId: string };
 
 /**
  * Maps the launcher's `ENTITY_ID_FIELD` / `ENTITY_ID` pair onto the mutation's
- * target union. Null for any other owner (arena runs, automations) — those have
- * no document to report onto.
+ * target union. Only a chat turn (`chatId`) reports; any other owner (docs,
+ * reports, automations) has no sandbox branch to show.
  */
 export function resolveBranchTarget(
   field: string | undefined,
   id: string | undefined,
 ): BranchTarget | null {
   if (typeof id !== "string" || id.length === 0) return null;
-  if (field === "sessionId") return { kind: "session", sessionId: id };
   if (field === "chatId") return { kind: "sessionChat", chatId: id };
-  if (field === "taskId") return { kind: "task", taskId: id };
-  if (field === "projectId") return { kind: "project", projectId: id };
   return null;
 }
 
@@ -57,7 +40,6 @@ export function formatBranch(
   return sha.length > 0 ? sha : null;
 }
 
-/** Work on the checked-out branch that origin does not have yet. */
 type GitSync = { uncommittedFiles: number; unpushedCommits: number };
 export type GitState = { branch: string; sync: GitSync | null };
 
@@ -90,12 +72,6 @@ function readWatchedBranch(): string | null {
   return formatBranch(abbrev, short.ok ? short.stdout : "");
 }
 
-/**
- * Counts with the turn-end commit's exclusions, so they match what "Commit &
- * push" would publish. Unpushed is measured against every origin ref: a new
- * branch forked from `origin/main` counts only its own commits. Null when git
- * cannot answer — the branch is still reported.
- */
 function readGitSync(): GitSync | null {
   const status = git(
     ["status", "--porcelain", "--", ".", ...COMMIT_EXCLUDE_PATHSPECS],
@@ -122,9 +98,7 @@ function readGitState(): GitState | null {
 
 let target: BranchTarget | null = null;
 let lastReported: GitState | null = null;
-let pollInterval: NodeJS.Timeout | null = null;
 let debounceTimer: NodeJS.Timeout | null = null;
-let headWatcher: FSWatcher | null = null;
 let checkInFlight = false;
 let recheckQueued = false;
 let started = false;
@@ -133,7 +107,6 @@ async function runCheckLoop(): Promise<void> {
   const activeTarget = target;
   if (activeTarget === null) return;
   if (checkInFlight) {
-    // A checkout landed mid-send; re-read once the in-flight call settles.
     recheckQueued = true;
     return;
   }
@@ -156,7 +129,6 @@ async function runCheckLoop(): Promise<void> {
           });
           lastReported = state;
         } catch (error) {
-          // Leave lastReported alone so the next tick retries this state.
           log(
             "branchWatcher: report failed: " +
               (error instanceof Error ? error.message : String(error)),
@@ -184,9 +156,7 @@ function scheduleCheck(): void {
 
 function watchHeadIn(gitDir: string): void {
   try {
-    // Watch the directory, not `.git/HEAD`: git replaces HEAD by writing a temp
-    // file and renaming it, so a watcher on the file follows the dead inode.
-    headWatcher = watch(gitDir, (_event, filename) => {
+    const headWatcher = watch(gitDir, (_event, filename) => {
       if (filename !== "HEAD") return;
       scheduleCheck();
     });
@@ -235,31 +205,10 @@ export function startBranchWatcher(): void {
     log("branchWatcher: " + gitDir + " is not a directory; polling only");
   }
 
-  pollInterval = setInterval(() => {
+  const pollInterval = setInterval(() => {
     void runCheckLoop();
   }, POLL_INTERVAL_MS);
-  // Never keep the process alive: a one-shot run exits as soon as its turn
-  // completes, and this is best-effort telemetry.
   pollInterval.unref();
 
   void runCheckLoop();
-}
-
-/** Releases the timers and the inotify handle. */
-export function stopBranchWatcher(): void {
-  if (pollInterval) {
-    clearInterval(pollInterval);
-    pollInterval = null;
-  }
-  if (debounceTimer) {
-    clearTimeout(debounceTimer);
-    debounceTimer = null;
-  }
-  if (headWatcher) {
-    headWatcher.close();
-    headWatcher = null;
-  }
-  target = null;
-  lastReported = null;
-  started = false;
 }

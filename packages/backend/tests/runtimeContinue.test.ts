@@ -4,14 +4,14 @@ import {
   TURN_MAX_RUNTIME_ERROR,
 } from "@eva/shared/agentTurnLimits";
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { queueRuntimeContinue } from "../convex/_chat/runtimeContinue";
 import schema from "../convex/schema";
+import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
-const modules = import.meta.glob("../convex/**/*.ts");
 const TIMEOUT_MS = 30_000;
 
-/** A task chat whose newest turn is `prompt` → `reply`; returns its queue after one continue pass. */
 async function queueAfterTurn(prompt: string, reply: string, passes = 1) {
   const t = convexTest(schema, modules);
   return await t.run(async (ctx) => {
@@ -23,13 +23,16 @@ async function queueAfterTurn(prompt: string, reply: string, passes = 1) {
       connectedBy: userId,
     });
     const now = Date.now();
-    const taskId = await ctx.db.insert("agentTasks", {
-      title: "Long load test",
-      status: "code_review",
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: userId,
+      userId: userId,
+      title: "Long load test",
+      status: "closed",
+    });
+    const taskId = await ctx.db.insert("sessionChats", {
+      sessionId,
+      repoId,
+      userId: userId,
     });
     await ctx.db.insert("messages", {
       parentId: taskId,

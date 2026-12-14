@@ -1,36 +1,57 @@
+import { Activity, type ReactNode } from "react";
 import type { Id, SandboxOwner } from "@eva/backend";
-import { IconTerminal2 } from "@tabler/icons-react";
+import { projectEvaPath, sandboxAutoWakeEligible } from "@eva/shared";
 import { ProjectSandboxPanel } from "@/lib/components/projects/ProjectSandboxPanel";
 import { ProjectSandboxChatPanel } from "@/lib/components/projects/ProjectSandboxChatPanel";
 import { ResizablePanelLayout } from "@/lib/components/ResizablePanelLayout";
-import { PendingPreviewSnapshotsProvider } from "@/lib/contexts/PendingPreviewSnapshotsContext";
-import { PendingWebMcpProvider } from "@/lib/contexts/PendingWebMcpContext";
-import { OpenSandboxFileProvider } from "@/lib/contexts/OpenSandboxFileContext";
-import { SandboxEmptyRailFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
+import { SandboxSurfaceProviders } from "@/lib/components/sandbox/SandboxSurfaceProviders";
+import { ProjectTasksPanel } from "@/lib/components/projects/ProjectTasksPanel";
+import { ProjectTaskChat } from "@/lib/components/projects/ProjectTaskChat";
+import type { ProjectSandboxTab } from "@/lib/components/projects/projectSandboxTabs";
+import {
+  useProjectChatTaskLinks,
+  type ProjectTaskTabRows,
+  type ProjectTaskTabs,
+} from "@/lib/components/projects/useProjectTaskTabs";
+import { ChatTaskLinkProvider } from "@/lib/components/chat/ChatTaskLinkContext";
+import { entityPathSegment } from "@/lib/numId";
+import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import {
   SandboxWorkspace,
   type TerminalPanelApi,
 } from "@/lib/components/sandbox/SandboxWorkspace";
 import type { SandboxPanesApi } from "@/lib/components/sandbox/useSandboxPanes";
-import type { TaskRouteSandboxTab } from "@/lib/search-params";
 import type {
   ProjectDetailProject,
   ProjectSandboxState,
 } from "./projectDetailHelpers";
+
+interface SandboxPanelContext {
+  rightPanelCollapsed: boolean;
+  onToggleRightPanel: () => void;
+}
 
 interface ProjectDetailSandboxContentProps {
   projectId: Id<"projects">;
   projectNumId?: number;
   project: ProjectDetailProject;
   repoId: Id<"githubRepos">;
-  sandboxTab?: TaskRouteSandboxTab;
+  basePath: string;
+  sandboxTab: ProjectSandboxTab;
   sandbox: ProjectSandboxState;
   chatTurnOpen: boolean | undefined;
   sandboxRailWidthPx: number;
   expandRightSignal: number;
+  onThreadOpen: (messageId: string) => void;
+  onCloseThread: () => void;
+  taskTabs: ProjectTaskTabs;
+  taskTabRows: ProjectTaskTabRows;
+  header: ReactNode;
+  chatTabs: ReactNode;
   openFile: (path: string) => void;
   openDiffs: (repoRelativePath?: string) => void;
   openAgentsTab: () => void;
+  openDocument: (docId: string) => void;
 }
 
 export function ProjectDetailSandboxContent({
@@ -38,137 +59,208 @@ export function ProjectDetailSandboxContent({
   projectNumId,
   project,
   repoId,
+  basePath,
   sandboxTab,
   sandbox,
   chatTurnOpen,
   sandboxRailWidthPx,
   expandRightSignal,
+  onThreadOpen,
+  onCloseThread,
+  taskTabs,
+  taskTabRows,
+  header,
+  chatTabs,
   openFile,
   openDiffs,
   openAgentsTab,
+  openDocument,
 }: ProjectDetailSandboxContentProps) {
   const {
-    canStartSandbox,
     isSandboxActive,
     isSandboxStarting,
     isSandboxStopping,
     sandboxStartupActivity,
     sandboxId: projectSandboxId,
     handleStartSandbox,
-    handleStopSandbox,
+    handleSandboxToggle,
   } = sandbox;
+  const isArchived = project.archivedAt !== undefined;
+  const projectPathSegment = entityPathSegment({ numId: projectNumId });
+  const { rows, selectedRow, selectedLoading } = taskTabRows;
+  const onEva = taskTabs.selected === null;
+  const taskNotFound =
+    !onEva && selectedRow === undefined && !selectedLoading;
+  const chatTaskLinks = useProjectChatTaskLinks(
+    projectId,
+    projectPathSegment ? `${basePath}/projects/${projectPathSegment}` : null,
+    repoId,
+    taskTabs,
+  );
 
-  const tab = sandboxTab ?? "preview";
-  // Always mount the sandbox panel when the project can have one so tabs
-  // stay reachable while stopped — same as sessions. Panes self-gate.
   const projectSandboxPanel = (
     panes: SandboxPanesApi,
     owner: SandboxOwner,
     terminalPanel: TerminalPanelApi,
     collapsed: boolean,
     onToggle: () => void,
-  ) =>
-    canStartSandbox ||
-    projectSandboxId ||
-    isSandboxActive ||
-    isSandboxStarting ||
-    isSandboxStopping ? (
-      <ProjectSandboxPanel
-        projectId={projectId}
-        projectNumId={projectNumId}
-        title={project.title}
-        sandboxId={projectSandboxId}
-        isActive={isSandboxActive}
-        repoId={repoId}
-        prUrl={project.prUrl}
-        devPort={project.devPort}
-        devCommand={project.devCommand}
-        owner={owner}
-        panes={panes}
-        terminalPanel={terminalPanel}
-        backgroundAgents={project.backgroundAgents}
-        sandboxTab={tab}
-        onStartSandbox={
-          canStartSandbox && !isSandboxStopping ? handleStartSandbox : undefined
-        }
-        isSandboxStarting={isSandboxStarting}
-        autoWakeEligible={
-          project.reviewProjectSandboxStatus === "closed" &&
-          projectSandboxId !== undefined &&
-          canStartSandbox &&
-          project.activeBuildWorkflowId === undefined &&
-          // Still loading counts as busy: never wake under a live turn.
-          chatTurnOpen === false
-        }
-        collapsed={collapsed}
-        onToggle={onToggle}
-      />
-    ) : (
-      <SandboxEmptyRailFrame collapsed={collapsed} onToggle={onToggle}>
-        <div className="flex flex-col items-center gap-3 text-center">
-          <IconTerminal2 size={32} className="text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">
-            Sandbox is not available for this project yet
-          </p>
-        </div>
-      </SandboxEmptyRailFrame>
-    );
+  ) => (
+    <ProjectSandboxPanel
+      projectId={projectId}
+      projectSession={sandbox.projectSession}
+      projectNumId={projectNumId}
+      title={project.title}
+      sandboxId={projectSandboxId}
+      isActive={isSandboxActive}
+      repoId={repoId}
+      prUrl={project.prUrl}
+      devPort={sandbox.sandbox.devPort}
+      devCommand={sandbox.sandbox.devCommand}
+      owner={owner}
+      panes={panes}
+      terminalPanel={terminalPanel}
+      sandboxTab={sandboxTab}
+      onStartSandbox={
+        isSandboxStopping || isArchived ? undefined : handleStartSandbox
+      }
+      isSandboxStarting={isSandboxStarting}
+      autoWakeEligible={sandboxAutoWakeEligible({
+        status: sandbox.sandbox.status,
+        sandboxId: projectSandboxId,
+        sandboxError: sandbox.sandbox.sandboxError,
+        canStart: !isArchived,
+        isBusy: chatTurnOpen,
+      })}
+      isArchived={isArchived}
+      collapsed={collapsed}
+      onToggle={onToggle}
+      onCloseThread={onCloseThread}
+      selectedTask={selectedRow}
+      selectedTaskLoading={selectedLoading}
+      openTaskIds={new Set(rows.map(({ row }) => row._id))}
+      onOpenTask={taskTabs.openKeepingPanelTab}
+      onSelectTab={taskTabs.showPanelTab}
+      onOpenTaskFile={taskTabs.openFile}
+    />
+  );
 
+  const evaChat = (
+    <ProjectSandboxChatPanel
+      headerLeft={chatTabs}
+      projectId={projectId}
+      projectSession={sandbox.projectSession}
+      isSandboxActive={isSandboxActive}
+      isSandboxToggling={isSandboxStarting || isSandboxStopping}
+      isSandboxStopping={isSandboxStopping}
+      sandboxStartupActivity={sandboxStartupActivity}
+      onOpenFile={openFile}
+      onViewDiff={openDiffs}
+      onOpenAgentsTab={openAgentsTab}
+      onOpenDocument={openDocument}
+      onThreadOpen={onThreadOpen}
+      isArchived={isArchived}
+      onSandboxToggle={handleSandboxToggle}
+    />
+  );
+
+  const chatColumn = () => (
+    <div className="flex h-full min-h-0 flex-col">
+      {header}
+      {!onEva && selectedRow === undefined ? chatTabs : null}
+      {taskNotFound ? (
+        <EntityNotFound
+          entityLabel="task"
+          backTo={
+            projectPathSegment
+              ? projectEvaPath(basePath, projectPathSegment, "tasks")
+              : undefined
+          }
+          backLabel="Back to tasks"
+        />
+      ) : null}
+      <Activity mode={onEva ? "visible" : "hidden"}>
+        <div className="flex min-h-0 flex-1 flex-col">
+          <ChatTaskLinkProvider value={chatTaskLinks}>
+            {evaChat}
+          </ChatTaskLinkProvider>
+        </div>
+      </Activity>
+      {rows.map(({ row }) => (
+        <Activity
+          key={row._id}
+          mode={row._id === selectedRow?._id ? "visible" : "hidden"}
+        >
+          <div className="flex min-h-0 flex-1 flex-col">
+            <ProjectTaskChat
+              taskId={row._id}
+              onShowReview={() => taskTabs.showTab("task-review")}
+              onShowAgents={() => taskTabs.showTab("task-agents")}
+              onOpenFile={taskTabs.openFile}
+              headerLeft={chatTabs}
+            />
+          </div>
+        </Activity>
+      ))}
+    </div>
+  );
+
+  const layout = (rightPanel: (ctx: SandboxPanelContext) => ReactNode) => (
+    <ResizablePanelLayout
+      key={projectId}
+      storageKey="project-sandbox-panel"
+      chatPane="left"
+      collapsedStorageKey={`project-sandbox-panel:${projectId}`}
+      leftDefaultSize="40%"
+      leftMinWidthPx={350}
+      rightMinWidthPx={300}
+      rightCollapsedSizePx={sandboxRailWidthPx}
+      seamlessSeparator
+      defaultRightCollapsed={false}
+      expandRightSignal={expandRightSignal}
+      mobilePaneLabels={{ left: "Chat", right: "Sandbox" }}
+      leftPanel={chatColumn}
+      rightPanel={rightPanel}
+    />
+  );
+
+  const { owner } = sandbox.sandbox;
   return (
-    <PendingPreviewSnapshotsProvider>
-      <PendingWebMcpProvider>
-        <OpenSandboxFileProvider onOpenFile={openFile}>
-          <SandboxWorkspace
-            ownerKind="project"
-            ownerId={projectId}
-            storageScope={`project:${projectId}`}
-            sandboxId={projectSandboxId}
-            isActive={isSandboxActive}
-            terminalPanes={project.terminalPanes}
-          >
-            {(panes, owner, terminalPanel) => (
-              <ResizablePanelLayout
-                storageKey="project-sandbox-panel"
-                leftDefaultSize="40%"
-                leftMinWidthPx={350}
-                rightMinWidthPx={300}
-                rightCollapsedSizePx={sandboxRailWidthPx}
-                defaultRightCollapsed={false}
-                expandRightSignal={expandRightSignal}
-                mobilePaneLabels={{ left: "Chat", right: "Sandbox" }}
-                leftPanel={() => (
-                  <ProjectSandboxChatPanel
-                    projectId={projectId}
-                    isSandboxActive={isSandboxActive}
-                    isSandboxToggling={isSandboxStarting || isSandboxStopping}
-                    sandboxStartupActivity={sandboxStartupActivity}
-                    onOpenFile={openFile}
-                    onViewDiff={openDiffs}
-                    onOpenAgentsTab={openAgentsTab}
-                    onSandboxToggle={
-                      canStartSandbox || isSandboxActive
-                        ? (action) => {
-                            if (action === "start") void handleStartSandbox();
-                            else void handleStopSandbox();
-                          }
-                        : undefined
-                    }
-                  />
-                )}
-                rightPanel={({ rightPanelCollapsed, onToggleRightPanel }) =>
-                  projectSandboxPanel(
-                    panes,
-                    owner,
-                    terminalPanel,
-                    rightPanelCollapsed,
-                    onToggleRightPanel,
-                  )
-                }
-              />
-            )}
-          </SandboxWorkspace>
-        </OpenSandboxFileProvider>
-      </PendingWebMcpProvider>
-    </PendingPreviewSnapshotsProvider>
+    <SandboxSurfaceProviders
+      onOpenFile={openFile}
+      onOpenDiffsTab={() => openDiffs()}
+    >
+      {owner ? (
+        <SandboxWorkspace
+          owner={owner}
+          storageScope={`project:${projectId}`}
+          sandboxId={projectSandboxId}
+          isActive={isSandboxActive}
+          terminalPanes={sandbox.sandbox.terminalPanes}
+        >
+          {(panes, workspaceOwner, terminalPanel) =>
+            layout(({ rightPanelCollapsed, onToggleRightPanel }) =>
+              projectSandboxPanel(
+                panes,
+                workspaceOwner,
+                terminalPanel,
+                rightPanelCollapsed,
+                onToggleRightPanel,
+              ),
+            )
+          }
+        </SandboxWorkspace>
+      ) : (
+        layout(() => (
+          <div className="flex h-full min-h-0 flex-col">
+            <ProjectTasksPanel
+              projectId={projectId}
+              repoId={repoId}
+              openTaskIds={new Set(rows.map(({ row }) => row._id))}
+              onOpenTask={taskTabs.openKeepingPanelTab}
+            />
+          </div>
+        ))
+      )}
+    </SandboxSurfaceProviders>
   );
 }

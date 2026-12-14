@@ -1,19 +1,66 @@
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
+import {
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+} from "../_generated/server";
 import { authQuery, hasRepoAccess } from "../functions";
 import { prStateValidator, sessionRepoFields } from "../validators";
 import { resolveSessionBaseBranch } from "./baseBranch";
-import { PRIMARY_REPO_DIR } from "../_sandbox_runtime/workspaceLayout";
 import {
+  linkedRepoDir,
+  PRIMARY_REPO_DIR,
+} from "../_sandbox_runtime/workspaceLayout";
+import {
+  findPrimaryPullRequest,
   listOwnerPullRequests,
   sessionRepoPullRequest,
 } from "../_pullRequests/store";
+import { sessionOwnerTaskId } from "./owner";
+import { buildSessionBranchName } from "../_git/branchNames";
 
 /**
- * The repos checked out in one session's sandbox: the primary (`sessions.repoId`,
- * always at `/tmp/repo`) plus every `sessionRepos` row cloned beside it under
- * `/tmp/workspace`.
+ * Inserts the session's linked repos: one `sessionRepos` row each, checked
+ * out on the session's own branch name off its own default base, and sets
+ * `linkedRepoCount`. The rows are the sandbox's clone list, so they must exist
+ * before the sandbox starts. The one insert for a multi-repo session
+ * (`createSession`) and a multi-repo task's session (`insertWorkSession`).
  */
+export async function insertSessionRepos(
+  ctx: MutationCtx,
+  session: { sessionId: Id<"sessions">; branchName: string },
+  linkedRepos: readonly Doc<"githubRepos">[],
+  installDependencies: boolean,
+): Promise<void> {
+  if (linkedRepos.length === 0) return;
+  for (const linkedRepo of linkedRepos) {
+    await ctx.db.insert("sessionRepos", {
+      sessionId: session.sessionId,
+      repoId: linkedRepo._id,
+      owner: linkedRepo.owner,
+      name: linkedRepo.name,
+      installationId: linkedRepo.installationId,
+      path: linkedRepoDir(linkedRepo.name),
+      branchName: session.branchName,
+      baseBranch: resolveSessionBaseBranch(
+        { baseBranch: undefined },
+        linkedRepo,
+      ),
+      installDependencies,
+      ...(linkedRepo.devPort !== undefined
+        ? { devPort: linkedRepo.devPort }
+        : {}),
+      ...(linkedRepo.devCommand !== undefined
+        ? { devCommand: linkedRepo.devCommand }
+        : {}),
+    });
+  }
+  await ctx.db.patch(session.sessionId, {
+    linkedRepoCount: linkedRepos.length,
+  });
+}
 
 /** Full `sessionRepos` document, for internal callers. */
 export const sessionRepoValidator = v.object({
@@ -22,14 +69,8 @@ export const sessionRepoValidator = v.object({
   ...sessionRepoFields,
 });
 
-/**
- * One checked-out repo, primary or linked. A single shape for both so the UI
- * renders one list; the fields only a clone has (`installDependencies`,
- * `clonedAt`, `devPort`, `sessionRepoId`) are absent on the primary row.
- */
 const sessionRepoListItemValidator = v.object({
   kind: v.union(v.literal("primary"), v.literal("linked")),
-  /** The `sessionRepos` row this came from. Absent on the primary. */
   sessionRepoId: v.optional(v.id("sessionRepos")),
   repoId: v.id("githubRepos"),
   owner: v.string(),
@@ -58,12 +99,19 @@ export const listRepos = authQuery({
 
     const repo = await ctx.db.get(session.repoId);
     if (!repo) return [];
-    const branchName = session.branchName ?? `eva/session-${session._id}`;
+    const branchName = session.branchName ?? buildSessionBranchName(session._id);
     const prs = await listOwnerPullRequests(ctx.db, {
       kind: "session",
       sessionId: session._id,
     });
-    const primaryPr = sessionRepoPullRequest(prs, undefined);
+    const ownerTaskId = sessionOwnerTaskId(session);
+    const primaryPr =
+      ownerTaskId === undefined
+        ? sessionRepoPullRequest(prs, undefined)
+        : await findPrimaryPullRequest(ctx.db, {
+            kind: "task",
+            taskId: ownerTaskId,
+          });
     const primary = {
       kind: "primary" as const,
       repoId: repo._id,
@@ -81,14 +129,14 @@ export const listRepos = authQuery({
       prState: primaryPr?.state,
     };
 
-    const links = await ctx.db
-      .query("sessionRepos")
-      .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
-      .collect();
+    const links = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessionRepos")
+        .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const linked = await Promise.all(
       links.map(async (link) => {
-        // The repo row may have been deleted under the session; the link still
-        // knows its own owner/name, so only presentation fields are lost.
         const linkedRepo = await ctx.db.get(link.repoId);
         const linkedPr = sessionRepoPullRequest(prs, link._id);
         return {
@@ -130,10 +178,12 @@ export const listLinkedReposInternal = internalQuery({
   args: { sessionId: v.id("sessions") },
   returns: v.array(sessionRepoValidator),
   handler: async (ctx, args) =>
-    await ctx.db
-      .query("sessionRepos")
-      .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
-      .collect(),
+    await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessionRepos")
+        .withIndex("by_session", (q) => q.eq("sessionId", args.sessionId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ),
 });
 
 /** Records clone completion for one linked repo. */

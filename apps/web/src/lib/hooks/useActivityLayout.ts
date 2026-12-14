@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex/react";
 import { api } from "@eva/backend";
 import type { ActivityLayout } from "@vvedantb/ui";

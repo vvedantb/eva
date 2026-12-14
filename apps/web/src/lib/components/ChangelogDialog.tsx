@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@eva/backend";
@@ -24,7 +22,6 @@ import {
 } from "@/lib/dev/preview";
 
 export function ChangelogDialog() {
-  // Keyed by preview search so reopening `?changelog` resets dismiss without an effect.
   const [dismissedPreviewKey, setDismissedPreviewKey] = useState<string | null>(
     null,
   );

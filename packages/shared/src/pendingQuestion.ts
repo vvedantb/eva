@@ -1,13 +1,5 @@
 import { z } from "zod";
 
-/**
- * The agent's blocking question (AskUserQuestion input), stored as JSON on
- * `pendingQuestions.payload` and on streaming rows. Shared by the web chat,
- * the mobile app and the backend push text.
- *
- * A question with any malformed field (or option) is dropped via
- * `.catch(null)` + filter rather than failing the whole payload.
- */
 const questionSchema = z.object({
   question: z.string(),
   header: z.string(),
@@ -52,4 +44,19 @@ export function buildStructuredAnswer(
       : (selected[0] ?? "");
   });
   return result;
+}
+
+/**
+ * A question the agent saved on its reply (not a blocking one), answered as a
+ * chat message, as the web dock sends it: `Q: <question>` and `A: <answer>`
+ * per question, in order, a blank line apart. `answers` is
+ * `buildStructuredAnswer`'s shape.
+ */
+export function formatQuestionAnswers(
+  questions: ReadonlyArray<ParsedQuestion>,
+  answers: Readonly<Record<string, string>>,
+): string {
+  return questions
+    .map((question) => `Q: ${question.question}\nA: ${answers[question.question] ?? ""}`)
+    .join("\n\n");
 }

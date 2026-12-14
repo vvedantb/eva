@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useRef } from "react";
 import { useQueryStates } from "nuqs";
 import { designVariationParser, viewModeParser } from "@/lib/search-params";
@@ -28,7 +26,6 @@ import {
   variationKeyFromIndex,
 } from "../_utils/designVariations";
 
-/** Tab label for a zero-based variation index: 0 -> "A". */
 function variationLetter(index: number): string {
   return String.fromCharCode(65 + index);
 }
@@ -36,19 +33,16 @@ function variationLetter(index: number): string {
 interface DesignVariationsPanelProps {
   previewUrl: string | null;
   sandboxRunning: boolean;
-  isArchived: boolean;
   isExecuting: boolean;
   latestVariations: DesignVariation[];
   isSandboxStarting: boolean;
   onStartSandbox: () => void;
-  /** Hands the composer a prompt for the variation on screen. */
   onUseVariation: (letter: string, label: string) => void;
 }
 
 export function DesignVariationsPanel({
   previewUrl,
   sandboxRunning,
-  isArchived,
   isExecuting,
   latestVariations,
   isSandboxStarting,
@@ -100,7 +94,7 @@ export function DesignVariationsPanel({
               <p className="text-sm">
                 {isExecuting
                   ? "Generating designs..."
-                  : "Run /eva-design in the composer — variations will appear here."}
+                  : "Run /eva-design in the composer."}
               </p>
             </div>
           </m.div>
@@ -176,7 +170,7 @@ export function DesignVariationsPanel({
                 <TabsContent
                   key={i}
                   value={String(i)}
-                  className="relative m-0 min-h-0 flex-1 bg-muted/30"
+                  className="relative m-0 min-h-0 flex-1 bg-surface-secondary/30"
                 >
                   <div
                     className={`absolute inset-0 transition-[width,height,inset] duration-[var(--motion-fast)] ${view === "mobile" ? "mx-auto my-auto aspect-9/16 max-h-full overflow-hidden rounded-surface border border-border bg-background" : ""}`}
@@ -202,23 +196,19 @@ export function DesignVariationsPanel({
                           ) : (
                             <>
                               <p className="mb-2 text-sm">
-                                {isArchived
-                                  ? "Sandbox not available for archived sessions"
-                                  : "Sandbox not running"}
+                                Sandbox not running
                               </p>
-                              {!isArchived && (
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  onClick={onStartSandbox}
-                                  disabled={isSandboxStarting}
-                                >
-                                  <IconPlayerPlay size={14} />
-                                  {isSandboxStarting
-                                    ? "Starting..."
-                                    : "Wake up Eva"}
-                                </Button>
-                              )}
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={onStartSandbox}
+                                disabled={isSandboxStarting}
+                              >
+                                <IconPlayerPlay size={14} />
+                                {isSandboxStarting
+                                  ? "Starting..."
+                                  : "Wake up Eva"}
+                              </Button>
                             </>
                           )}
                         </div>
@@ -228,22 +218,20 @@ export function DesignVariationsPanel({
                 </TabsContent>
               ))}
               <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2">
-                {!isArchived && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="h-7 shrink-0 gap-1 text-xs"
-                    onClick={() =>
-                      onUseVariation(
-                        variationLetter(activeTabIndex),
-                        latestVariations[activeTabIndex]?.label ?? "",
-                      )
-                    }
-                  >
-                    <IconCheck size={14} />
-                    Use this design
-                  </Button>
-                )}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-7 shrink-0 gap-1 text-xs"
+                  onClick={() =>
+                    onUseVariation(
+                      variationLetter(activeTabIndex),
+                      latestVariations[activeTabIndex]?.label ?? "",
+                    )
+                  }
+                >
+                  <IconCheck size={14} />
+                  Use this design
+                </Button>
                 <p className="truncate text-xs text-muted-foreground">
                   {latestVariations[activeTabIndex]?.label}
                 </p>

@@ -1,3 +1,4 @@
+
 /**
  * When local and origin/<branch> have both moved, Eva merges the remote tip
  * rather than rebasing (rebasing a merged-in base replays hundreds of
@@ -25,32 +26,6 @@ export function parseGitNameOnlyList(output: string): string[] {
 }
 
 /**
- * Eva only ever rewrites history on GitHub for branches it created. The same
- * rule guards the user-confirmed session force-push (`_sessions/sandbox.ts`).
- */
-export function isEvaOwnedBranch(branchName: string): boolean {
-  return branchName.startsWith("eva/");
-}
-
-/**
- * A chat's side branch is `<chat branch>-<slug>`: the agent pushes it and opens
- * its own PR, which Eva links to the chat. When the user asks the agent to
- * check one out, publish follows the sandbox onto it instead of refusing
- * (session 89, evalucom/carepulse-ts, Oct 2026: every turn on PR #2487's
- * branch failed with "Failed to publish session branch").
- */
-export function isChatSideBranch(
-  currentBranch: string,
-  chatBranch: string,
-): boolean {
-  return (
-    isEvaOwnedBranch(chatBranch) &&
-    currentBranch.length > chatBranch.length + 1 &&
-    currentBranch.startsWith(`${chatBranch}-`)
-  );
-}
-
-/**
  * A diverged local branch rewrote its own history — rebase onto a new base,
  * reset, amend — exactly when the remote tip is a commit the local branch
  * itself used to point at. The sandbox then already held every remote commit
@@ -69,11 +44,6 @@ export function rewrittenBranchIsOwnHistory(
   return tip.length > 0 && localBranchReflogShas.includes(tip);
 }
 
-/**
- * The message and its detector live together: the web app offers a one-click
- * force-push recovery for exactly this refusal, so the wording and the
- * `publishErrorNeedsForcePush` check must never drift apart.
- */
 const REWRITTEN_BRANCH_MARKER = "into a rewritten local branch";
 
 /**

@@ -2,6 +2,7 @@ import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import { IconCode } from "@tabler/icons-react";
+import { EDITOR_PORT } from "@eva/shared";
 import {
   SandboxIframeService,
   type StartResult,
@@ -13,7 +14,6 @@ interface EditorPanelProps {
   sandboxId: string | undefined;
   isActive: boolean;
   repoId: Id<"githubRepos">;
-  /** Idle pause on: the Eva wake link replaces the raw sandbox URL. */
   externalHref?: string;
   wake?: SandboxWake;
 }
@@ -50,7 +50,7 @@ export function EditorPanel({
       sandboxId={sandboxId}
       isActive={isActive}
       repoId={repoId}
-      port={8080}
+      port={EDITOR_PORT}
       startAction={startAction}
       stopAction={stopAction}
       maxAttempts={20}

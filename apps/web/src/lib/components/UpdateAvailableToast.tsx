@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect } from "react";
 import { startUpdateAvailableWatcher, toast } from "@vvedantb/ui";
 import { convex } from "@/lib/convex";

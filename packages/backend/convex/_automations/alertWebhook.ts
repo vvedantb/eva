@@ -5,17 +5,11 @@ import type { DatabaseReader } from "../_generated/server";
 import { authMutation, authQuery, hasRepoAccess } from "../functions";
 import { resolvePublicConvexSiteUrl } from "../_env/publicConvexUrls";
 import { automationTrigger } from "./systemAutomations";
-
-/**
- * The inbound webhook of a `production_alert` automation. Each install gets
- * its own URL (it names the automation) and its own bearer secret. Only the
- * secret's hash is stored, so the plain value is shown once, when generated.
- */
+import { triggerHasEvent } from "../_automationEvents/labels";
 
 /** Route prefix in `http.ts`; the automation id follows it. */
 export const AXIOM_ALERT_PATH_PREFIX = "/api/alerts/axiom/";
 
-/** The automation, when it exists, takes alerts, and the user may see it. */
 async function alertAutomation(
   db: DatabaseReader,
   userId: Id<"users">,
@@ -23,8 +17,7 @@ async function alertAutomation(
 ): Promise<Doc<"automations"> | null> {
   const automation = await db.get(id);
   if (automation === null || automation.deletedAt !== undefined) return null;
-  const trigger = automationTrigger(automation);
-  if (trigger.kind !== "event" || trigger.event !== "production_alert") {
+  if (!triggerHasEvent(automationTrigger(automation), "production_alert")) {
     return null;
   }
   if (!(await hasRepoAccess(db, automation.repoId, userId))) return null;

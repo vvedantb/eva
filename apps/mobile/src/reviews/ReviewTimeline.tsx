@@ -26,20 +26,22 @@ import { withAlpha } from "@vvedantb/native-ui/theme";
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState, type ComponentType, type ReactNode } from "react";
-import { FlatList, Linking, Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, Text, View } from "react-native";
+import { openExternalUrl } from "@/openExternalUrl";
 import { prStatusAppearance, ToneIcon } from "@/reviews/prAppearance";
-import { CommentCard, PrAvatar, TEXT_2XS, TEXT_XS } from "@/reviews/ReviewSummary";
+import { CommentCard, PrAvatar, TEXT_SM, TEXT_XS } from "@/reviews/ReviewSummary";
 import { timeAgo } from "@/ui/format";
 import { type Scheme, useScheme } from "@/ui/theme";
+import { LIST_WINDOW } from "@/ui/listWindow";
 
-/** The full commit list, read on demand (the web `usePrCommits`). */
 type CommitsLoad =
   | { status: "idle" | "loading" }
   | { status: "error"; message: string }
   | { status: "ready"; data: FunctionReturnType<typeof api.github.getPullRequestCommits> };
 
-/** The web rail's gutter: a 32 marker column, then 16 to the row's text (`pl-12`). */
 const GUTTER = 32;
+
+const ROW_HEIGHT = 64;
 
 /**
  * The web Timeline tab at phone width: one rail down the left and every event
@@ -54,7 +56,6 @@ const GUTTER = 32;
 export function ReviewTimeline({ repoId, overview }: { repoId: Id<"githubRepos">; overview: PrOverview }) {
   const scheme = useScheme();
   const getCommits = useAction(api.github.getPullRequestCommits);
-  // The overview carries GitHub's first page of commits, the oldest; Load more reads the rest.
   const [all, setAll] = useState<CommitsLoad>({ status: "idle" });
   const commits = all.status === "ready" ? all.data.commits : overview.commits;
   const rows = groupTimelineRows([...buildPrTimeline({ ...overview, commits })].reverse());
@@ -85,10 +86,11 @@ export function ReviewTimeline({ repoId, overview }: { repoId: Id<"githubRepos">
           </Text>
         ) : null}
       </View>
-    ) : null;
+    ) : undefined;
 
   return (
     <FlatList
+      {...LIST_WINDOW}
       data={rows}
       keyExtractor={(row) => row.key}
       ListHeaderComponent={header}
@@ -108,13 +110,12 @@ export function ReviewTimeline({ repoId, overview }: { repoId: Id<"githubRepos">
   );
 }
 
-/** The web rail: a 1 px line through the gutter, broken by each row's marker; it stops at the last row. */
 function Rail({ last, scheme, children }: { last: boolean; scheme: Scheme; children: ReactNode }) {
   return (
-    <View className="pb-5">
+    <View className="pb-2">
       <View
         className="absolute"
-        style={{ left: GUTTER / 2 - 0.5, top: 0, bottom: last ? undefined : 0, height: last ? 20 : undefined, width: 1, backgroundColor: EVA_THEME[scheme].border }}
+        style={{ left: GUTTER / 2 - 0.5, top: 0, bottom: last ? undefined : 0, height: last ? ROW_HEIGHT / 2 : undefined, width: 1, backgroundColor: EVA_THEME[scheme].border }}
       />
       {children}
     </View>
@@ -147,7 +148,6 @@ function TimelineRowView({
   );
 }
 
-/** The marker on the rail: the canvas colour masks the line behind it. */
 function Marker({ scheme, children }: { scheme: Scheme; children: ReactNode }) {
   return (
     <View className="items-center justify-center" style={{ width: GUTTER, height: GUTTER, backgroundColor: EVA_THEME[scheme].background }}>
@@ -164,22 +164,20 @@ function IconMarker({ icon: Icon, color, scheme }: { icon: ComponentType<IconPro
   );
 }
 
-/** A row: the marker in the gutter, then the text, 16 to its right. */
 function Row({ marker, children }: { marker: ReactNode; children: ReactNode }) {
   return (
-    <View className="flex-row items-start gap-4">
+    <View className="flex-row items-center gap-4" style={{ minHeight: ROW_HEIGHT }}>
       {marker}
-      <View className="min-w-0 flex-1 py-1.5">{children}</View>
+      <View className="min-w-0 flex-1 py-2">{children}</View>
     </View>
   );
 }
 
 function When({ at, scheme }: { at: number | string | null; scheme: Scheme }) {
   if (at === null || at === 0) return null;
-  return <Text style={[TEXT_2XS, { color: EVA_THEME[scheme].mutedForeground }]}>{timeAgo(typeof at === "number" ? at : new Date(at).getTime())}</Text>;
+  return <Text style={[TEXT_XS, { color: EVA_THEME[scheme].mutedForeground }]}>{timeAgo(typeof at === "number" ? at : new Date(at).getTime())}</Text>;
 }
 
-/** A push: the headline, the short sha, the author and when. A tap opens it on GitHub. */
 function CommitRow({ commit, scheme }: { commit: PrOverview["commits"][number]; scheme: Scheme }) {
   const theme = EVA_THEME[scheme];
   const sha = commit.sha.slice(0, 7);
@@ -188,8 +186,8 @@ function CommitRow({ commit, scheme }: { commit: PrOverview["commits"][number]; 
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={`Commit ${sha}: ${headline}. Open on GitHub`}
-      onPress={() => void Linking.openURL(commit.htmlUrl)}
-      className="min-h-11 active:opacity-70"
+      onPress={() => void openExternalUrl(commit.htmlUrl)}
+      className="active:opacity-70"
     >
       <Row
         marker={
@@ -202,12 +200,12 @@ function CommitRow({ commit, scheme }: { commit: PrOverview["commits"][number]; 
           )
         }
       >
-        <Text numberOfLines={1} className="font-instrument-sans-semibold" style={[TEXT_XS, { color: theme.foreground, fontWeight: "600" }]}>
+        <Text numberOfLines={1} className="font-instrument-sans-medium" style={[TEXT_SM, { color: theme.foreground, fontWeight: "500" }]}>
           {headline}
         </Text>
         <View className="mt-1 flex-row flex-wrap items-center gap-x-2">
-          <Text style={[TEXT_2XS, { color: theme.mutedForeground, fontFamily: "monospace" }]}>{sha}</Text>
-          {commit.authorLogin === null ? null : <Text style={[TEXT_2XS, { color: theme.mutedForeground }]}>{commit.authorLogin}</Text>}
+          <Text style={[TEXT_XS, { color: theme.mutedForeground, fontFamily: "monospace" }]}>{sha}</Text>
+          {commit.authorLogin === null ? null : <Text style={[TEXT_XS, { color: theme.mutedForeground }]}>{commit.authorLogin}</Text>}
           <When at={commit.committedAt} scheme={scheme} />
         </View>
       </Row>
@@ -215,10 +213,6 @@ function CommitRow({ commit, scheme }: { commit: PrOverview["commits"][number]; 
   );
 }
 
-/**
- * A run of remarks folded behind one row naming how many, from how many
- * authors and when; the first author's face fades while folded, as the web.
- */
 function Conversation({
   events,
   comments,
@@ -246,7 +240,8 @@ function Conversation({
         accessibilityState={{ expanded: open }}
         accessibilityLabel={`${events.length} ${events.length === 1 ? "comment" : "comments"}`}
         onPress={() => setOpen(!open)}
-        className="min-h-11 flex-row items-center gap-4 active:opacity-70"
+        className="flex-row items-center gap-4 active:opacity-70"
+        style={{ minHeight: ROW_HEIGHT }}
       >
         {first === undefined ? (
           <IconMarker icon={IconMessage} color={theme.mutedForeground} scheme={scheme} />
@@ -258,12 +253,12 @@ function Conversation({
           </Marker>
         )}
         <View className="min-w-0 flex-1 py-2" style={{ opacity: open ? 1 : 0.6 }}>
-          <Text className="font-instrument-sans-semibold" style={[TEXT_XS, { color: open ? theme.foreground : theme.mutedForeground, fontWeight: "600" }]}>
+          <Text className="font-instrument-sans-medium" style={[TEXT_SM, { color: open ? theme.foreground : theme.mutedForeground, fontWeight: "500" }]}>
             {`${events.length} ${events.length === 1 ? "comment" : "comments"}`}
           </Text>
           <View className="flex-row gap-1">
-            <Text style={[TEXT_2XS, { color: theme.mutedForeground }]}>{`${authors.length} ${authors.length === 1 ? "author" : "authors"}`}</Text>
-            <Text style={[TEXT_2XS, { color: theme.mutedForeground }]}>·</Text>
+            <Text style={[TEXT_XS, { color: theme.mutedForeground }]}>{`${authors.length} ${authors.length === 1 ? "author" : "authors"}`}</Text>
+            <Text style={[TEXT_XS, { color: theme.mutedForeground }]}>·</Text>
             <When at={events[0]?.at ?? null} scheme={scheme} />
           </View>
         </View>
@@ -283,19 +278,12 @@ function Conversation({
   );
 }
 
-/** Sentence form of a verdict, so the rail reads as prose. */
 function verdictAction(state: string): string {
   if (state === "APPROVED") return "approved these changes";
   if (state === "CHANGES_REQUESTED") return "requested changes";
   return "had a review dismissed";
 }
 
-/**
- * A verdict: the reviewer's face with the verdict's glyph pinned to it, the
- * sentence and when, then the summary. The web links the login to GitHub; a
- * login is no thumb target, so the face, sentence and time are one 44 high
- * link, as a commit row, and the summary sits under it.
- */
 function VerdictRow({ review, stale, scheme }: { review: PrOverview["reviewEvents"][number]; stale: boolean; scheme: Scheme }) {
   const theme = EVA_THEME[scheme];
   return (
@@ -303,8 +291,8 @@ function VerdictRow({ review, stale, scheme }: { review: PrOverview["reviewEvent
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={`${review.authorLogin} ${verdictAction(review.state)}. Open on GitHub`}
-        onPress={() => void Linking.openURL(review.htmlUrl)}
-        className="min-h-11 active:opacity-70"
+        onPress={() => void openExternalUrl(review.htmlUrl)}
+        className="active:opacity-70"
       >
         <Row
           marker={
@@ -323,14 +311,14 @@ function VerdictRow({ review, stale, scheme }: { review: PrOverview["reviewEvent
           }
         >
           <View className="flex-row flex-wrap items-center gap-x-1.5">
-            <Text className="font-instrument-sans-semibold" style={[TEXT_XS, { color: theme.foreground, fontWeight: "600" }]}>
+            <Text className="font-instrument-sans-medium" style={[TEXT_SM, { color: theme.foreground, fontWeight: "500" }]}>
               {review.authorLogin}
             </Text>
-            <Text style={[TEXT_XS, { color: theme.mutedForeground }]}>{verdictAction(review.state)}</Text>
+            <Text style={[TEXT_SM, { color: theme.mutedForeground }]}>{verdictAction(review.state)}</Text>
           </View>
           <View className="mt-0.5 flex-row items-center gap-2">
             <When at={review.submittedAt} scheme={scheme} />
-            {stale ? <Text style={[TEXT_2XS, { color: theme.mutedForeground }]}>· before the latest push</Text> : null}
+            {stale ? <Text style={[TEXT_XS, { color: theme.mutedForeground }]}>· before the latest push</Text> : null}
           </View>
         </Row>
       </Pressable>
@@ -349,7 +337,6 @@ const LIFECYCLE = {
   closed: { icon: IconGitPullRequestClosed, label: "closed this pull request" },
 } as const;
 
-/** The opening, the merge (in the merged violet) or the close (in red). */
 function LifecycleRow({
   kind,
   at,
@@ -368,10 +355,10 @@ function LifecycleRow({
   return (
     <Row marker={<IconMarker icon={LIFECYCLE[kind].icon} color={color} scheme={scheme} />}>
       <View className="flex-row flex-wrap items-center gap-1.5">
-        <Text className="font-instrument-sans-semibold" style={[TEXT_XS, { color: theme.foreground, fontWeight: "600" }]}>
+        <Text className="font-instrument-sans-medium" style={[TEXT_SM, { color: theme.foreground, fontWeight: "500" }]}>
           {actor ?? "Someone"}
         </Text>
-        <Text style={[TEXT_XS, { color: theme.mutedForeground }]}>{LIFECYCLE[kind].label}</Text>
+        <Text style={[TEXT_SM, { color: theme.mutedForeground }]}>{LIFECYCLE[kind].label}</Text>
       </View>
       <View className="mt-0.5">
         <When at={at} scheme={scheme} />

@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY } from "@eva/shared/previewFrameMessages";
 
 /** Section headings on the Shortcuts settings page, in render order. */
 export const SHORTCUT_GROUPS = [
@@ -11,23 +12,10 @@ export const SHORTCUT_GROUPS = [
 export type ShortcutGroup = (typeof SHORTCUT_GROUPS)[number];
 
 export interface ShortcutDef {
-  /** Row title on the settings page. */
   name: string;
-  /** Row subtitle: what pressing the key actually does. */
   description: string;
   group: ShortcutGroup;
-  /**
-   * The combo in force until the user rebinds it. Typed as a string here
-   * because this package has no hotkey library, but `as const` below keeps the
-   * literal, so the web app's `resolveBinding` fails to compile if any default
-   * is not a valid `Hotkey`.
-   */
   defaultHotkey: string;
-  /**
-   * Set only for shortcuts that occupy a run of numbered slots (the rail's
-   * "jump to app N"). The binding's key must be a digit, and slots 2..N derive
-   * their combo by substituting that digit.
-   */
   slots?: number;
 }
 
@@ -65,6 +53,12 @@ export const SHORTCUT_DEFS = {
     group: "Global",
     defaultHotkey: "Control+Alt+B",
   },
+  toggleManagerAve: {
+    name: "Toggle Manager Ave",
+    description: "Open or minimise the Manager Ave chat.",
+    group: "Global",
+    defaultHotkey: "Control+M",
+  },
   showShortcuts: {
     name: "Show keyboard shortcuts",
     description: "Open the shortcut cheatsheet.",
@@ -72,9 +66,9 @@ export const SHORTCUT_DEFS = {
     defaultHotkey: "Mod+/",
   },
   jumpToApp: {
-    name: "Jump to app 1–9",
+    name: "Pick app 1–9",
     description:
-      "Open the first to ninth app in the rail. The key must be a digit; the other eight slots follow the same modifiers.",
+      "Pick the first to ninth app in the app filter. The key must be a digit; the other eight slots follow the same modifiers.",
     group: "Navigation",
     defaultHotkey: "Alt+1",
     slots: 9,
@@ -133,8 +127,6 @@ export const SHORTCUT_DEFS = {
     description:
       "Step through the open sandbox tabs. Rebind to Shift+Tab to restore the old default.",
     group: "Sandbox",
-    // Sits in the same Control+Alt family as the panel toggle. Shift+punctuation
-    // is deliberately unavailable — it is keyboard-layout dependent.
     defaultHotkey: "Control+Alt+ArrowRight",
   },
   cycleSandboxTabBack: {
@@ -143,8 +135,14 @@ export const SHORTCUT_DEFS = {
     group: "Sandbox",
     defaultHotkey: "Control+Alt+ArrowLeft",
   },
+  previewSelectElement: {
+    name: "Select element in preview",
+    description:
+      "Turn Select element on or off in the preview, to add the next comment.",
+    group: "Sandbox",
+    defaultHotkey: PREVIEW_SELECT_ELEMENT_DEFAULT_HOTKEY,
+  },
   togglePreviewConsole: {
-    // Keep the stored id stable so existing user overrides continue to work.
     name: "Toggle terminal panel",
     description: "Open or close the terminal panel beneath the workspace.",
     group: "Sandbox",

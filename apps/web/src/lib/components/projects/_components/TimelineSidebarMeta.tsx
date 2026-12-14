@@ -1,7 +1,6 @@
-"use client";
-
-import type { FunctionReturnType } from "convex/server";
-import type { api, Id } from "@eva/backend";
+import type { Id } from "@eva/backend";
+import type { ProjectStatus } from "@eva/shared/projectStatus";
+import { projectArchivedShare } from "@eva/shared/projectView";
 import {
   AvatarStack,
   Tooltip,
@@ -10,22 +9,15 @@ import {
 } from "@vvedantb/ui";
 import { UserInitials } from "@eva/shared/user-initials";
 
-type ProjectProgress = FunctionReturnType<
-  typeof api.projects.listTaskProgress
->[number];
-
 interface TimelineSidebarMetaProps {
-  progress?: ProjectProgress;
+  counts?: ProjectStatus["counts"];
   lead?: Id<"users">;
   members?: Id<"users">[];
-  /** Shown when a project has neither a lead nor members. */
   fallbackUserId: Id<"users">;
 }
 
 const MAX_AVATARS = 2;
 
-/** Linear-style circular progress ring (donut). Track + accent arc for the
- *  completed share; an empty track when there are no tasks. */
 function ProgressRing({ pct }: { pct: number }) {
   const size = 14;
   const stroke = 2;
@@ -44,7 +36,7 @@ function ProgressRing({ pct }: { pct: number }) {
         cy={size / 2}
         r={radius}
         fill="none"
-        stroke="rgb(var(--border))"
+        stroke="var(--border)"
         strokeWidth={stroke}
       />
       {pct > 0 && (
@@ -53,7 +45,7 @@ function ProgressRing({ pct }: { pct: number }) {
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="rgb(var(--primary))"
+          stroke="var(--accent)"
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={circumference}
@@ -67,7 +59,7 @@ function ProgressRing({ pct }: { pct: number }) {
 /** Trailing content for a timeline sidebar row: a completion ring + the
  *  lead/member avatars. Presentational; progress is supplied by the parent. */
 export function TimelineSidebarMeta({
-  progress,
+  counts,
   lead,
   members,
   fallbackUserId,
@@ -83,9 +75,9 @@ export function TimelineSidebarMeta({
   const shown = all.slice(0, MAX_AVATARS);
   const hidden = all.length - shown.length;
 
-  const total = progress?.total ?? 0;
-  const done = progress?.done ?? 0;
-  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+  const { archived, total, percent: pct } = counts
+    ? projectArchivedShare(counts)
+    : { archived: 0, total: 0, percent: 0 };
 
   return (
     <div className="flex items-center gap-2">
@@ -96,7 +88,9 @@ export function TimelineSidebarMeta({
           </span>
         </TooltipTrigger>
         <TooltipContent>
-          {total > 0 ? `${done}/${total} tasks done · ${pct}%` : "No tasks yet"}
+          {total > 0
+            ? `${archived}/${total} tasks archived · ${pct}%`
+            : "No tasks yet"}
         </TooltipContent>
       </Tooltip>
       <AvatarStack size={18} className="-space-x-1">

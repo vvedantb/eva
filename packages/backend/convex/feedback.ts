@@ -10,6 +10,13 @@ import {
 import { latestChatMessageId, resolveChatParent } from "./_chat/chatParent";
 import { chatEntityKindValidator } from "./_validators/enums";
 import {
+  READ_PAGE_SIZE,
+  SMALL_SET_LIMIT,
+  WIDE_LIMIT,
+  pagedReader,
+  readAllPages,
+} from "./_shared/readLimits";
+import {
   callerCanSeeChatSource,
   chatSourceArgFromFields,
   chatSourceFieldsForEntityId,
@@ -19,18 +26,8 @@ import {
   type RepoCache,
 } from "./_chatSource/helpers";
 
-/**
- * Feedback on Eva turns. Two writers share one table:
- * - the user, through thumbs up / down on a finished turn (`rateTurn`);
- * - the agent, through the `submit_feedback` MCP tool (`createFromAgent`)
- *   when the user shows clear frustration or praise.
- * The transcript reads one chat's rows (`listForChat`); the global Feedback
- * page reads the newest rows across every chat the caller can open (`list`).
- */
-
 /** Longest comment kept; feedback is a short note, not a report. */
 export const FEEDBACK_COMMENT_MAX = 2_000;
-/** Newest rows the Feedback page scans before access checks. */
 const FEEDBACK_SCAN_LIMIT = 500;
 
 const feedbackRowValidator = v.object({
@@ -54,7 +51,7 @@ export const listForChat = authQuery({
     return await ctx.db
       .query("feedback")
       .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
-      .collect();
+      .take(WIDE_LIMIT);
   },
 });
 
@@ -65,8 +62,6 @@ export const listForChat = authQuery({
  */
 export const rateTurn = authMutation({
   args: {
-    // A plain string: the transcript keys rows by string ids (optimistic
-    // turns have no real id yet), so the id is checked here.
     messageId: v.string(),
     sentiment: v.union(feedbackSentimentValidator, v.null()),
     comment: v.optional(v.string()),
@@ -84,7 +79,7 @@ export const rateTurn = authMutation({
       .withIndex("by_message_and_user", (q) =>
         q.eq("messageId", messageId).eq("userId", ctx.userId),
       )
-      .collect();
+      .take(SMALL_SET_LIMIT);
     const existing = rows.find((row) => row.author === "user");
 
     if (args.sentiment === null) {
@@ -94,7 +89,6 @@ export const rateTurn = authMutation({
     const comment =
       args.comment === undefined ? existing?.comment : cleanComment(args.comment);
     if (existing) {
-      // `comment: undefined` unsets the field (an emptied comment box).
       await ctx.db.patch(existing._id, { sentiment: args.sentiment, comment });
       return null;
     }
@@ -108,6 +102,64 @@ export const rateTurn = authMutation({
       parentId: message.parentId,
       ...(repoId ? { repoId } : {}),
       messageId,
+      userId: ctx.userId,
+      author: "user",
+      sentiment: args.sentiment,
+      ...(comment ? { comment } : {}),
+      createdAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+/**
+ * Sets, changes or clears the caller's thumbs on their recap of a chat, as
+ * `rateTurn` does for a turn. One row per user per recap; it outlives the
+ * recap row, so the Feedback page keeps it after Dismiss.
+ */
+export const rateRecap = authMutation({
+  args: {
+    recapId: v.id("chatRecaps"),
+    sentiment: v.union(feedbackSentimentValidator, v.null()),
+    comment: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const recap = await ctx.db.get(args.recapId);
+    if (!recap || recap.userId !== ctx.userId) {
+      throw new Error("Only your own recap can take feedback.");
+    }
+    await assertMessageParentAccess(ctx.db, recap.parentId, ctx.userId);
+    const rows = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("feedback")
+        .withIndex("by_parent", (q) => q.eq("parentId", recap.parentId))
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
+    const existing = rows.find(
+      (row) => row.recapId === recap._id && row.userId === ctx.userId,
+    );
+
+    if (args.sentiment === null) {
+      if (existing) await ctx.db.delete(existing._id);
+      return null;
+    }
+    const comment =
+      args.comment === undefined ? existing?.comment : cleanComment(args.comment);
+    if (existing) {
+      await ctx.db.patch(existing._id, { sentiment: args.sentiment, comment });
+      return null;
+    }
+    const source = await chatSourceFieldsForEntityId(
+      ctx.db,
+      String(recap.parentId),
+    );
+    const repoId = source ? await repoIdForSource(ctx.db, source) : undefined;
+    await ctx.db.insert("feedback", {
+      ...source,
+      parentId: recap.parentId,
+      ...(repoId ? { repoId } : {}),
+      recapId: recap._id,
       userId: ctx.userId,
       author: "user",
       sentiment: args.sentiment,
@@ -146,7 +198,6 @@ export const createFromAgent = internalMutation({
   args: {
     entityKind: chatEntityKindValidator,
     entityId: v.string(),
-    // The MCP context carries the users id as a plain string.
     userId: v.string(),
     sentiment: feedbackSentimentValidator,
     comment: v.string(),
@@ -185,6 +236,7 @@ const feedbackListRowValidator = v.object({
   comment: v.optional(v.string()),
   createdAt: v.number(),
   messageId: v.optional(v.id("messages")),
+  recapId: v.optional(v.id("chatRecaps")),
   repoId: v.optional(v.id("githubRepos")),
   userName: v.optional(v.string()),
   source: chatSourceSummaryValidator,
@@ -240,6 +292,7 @@ export const list = authQuery({
         ...(row.comment ? { comment: row.comment } : {}),
         createdAt: row.createdAt,
         ...(row.messageId ? { messageId: row.messageId } : {}),
+        ...(row.recapId ? { recapId: row.recapId } : {}),
         ...(row.repoId ? { repoId: row.repoId } : {}),
         ...(name ? { userName: name } : {}),
         source,

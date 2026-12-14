@@ -3,6 +3,7 @@ import type { DataModel, Doc, Id } from "../_generated/dataModel";
 import { resolveCanonicalRepoId } from "../_githubRepos/helpers";
 import { hasRepoAccess } from "../functions";
 import { filterActiveEntities } from "../numId";
+import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { resolveAutomationDoc } from "./systemAutomations";
 
 export { buildAutomationRunBranchName } from "../_git/branchNames";
@@ -49,10 +50,12 @@ export async function listAutomationsForRepo(
     repoId,
     await resolveCanonicalRepoId(db, repoId),
     (id) =>
-      db
-        .query("automations")
-        .withIndex("by_repo", (q) => q.eq("repoId", id))
-        .collect(),
+      readAllPages((cursor) =>
+        pagedReader(db)
+          .query("automations")
+          .withIndex("by_repo", (q) => q.eq("repoId", id))
+          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+      ),
   );
 }
 

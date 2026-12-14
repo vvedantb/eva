@@ -20,6 +20,7 @@ import {
 import {
   checkoutSessionBranch,
   getUserCheckedOutBranch,
+  hasLocalBranch,
   createSandboxAndPrepareRepo,
   fetchBranchRefs,
   forcePushBranchToOrigin,
@@ -27,7 +28,6 @@ import {
   isUnresolvedGitIndexError,
   recoverUnresolvedGitIndex,
   retryGitNetworkOperation,
-  copySandboxConfigFilesToWorkspace,
   dependencyInstallCommand,
   SESSION_LIFECYCLE,
 } from "./git";
@@ -38,11 +38,7 @@ import {
 } from "./gitCredentials";
 import { ensureSwapFile } from "./swap";
 import type { SandboxClient, SandboxHandle } from "../_sandbox/provider";
-import {
-  sandboxOwnerKey,
-  sandboxStartupEntityId,
-  type SandboxOwner,
-} from "../_sandbox/owner";
+import { sandboxOwnerKey, sandboxStartupEntityId } from "@eva/shared";
 import type { ProgressStep } from "./startupProgress";
 import { isSupersededStart } from "../_sandbox/transitions";
 import {
@@ -54,16 +50,28 @@ import {
   launchDevServerInVercelConsole,
   launchLinkedRepoDevServerInVercelConsole,
 } from "../_pty/launchDevServerInVercelConsole";
-import { runStartupCommandsDirect } from "./execution";
+import {
+  prewarmSessionChatDaemon,
+  runStartupCommandsDirect,
+} from "./execution";
 import { resolveVercelConsoleDevCommand } from "./vercelAppPorts";
 import type { GenericActionCtx } from "convex/server";
 import { startDesktopWithChrome } from "./desktop";
 import { sleep } from "../_shared/async";
+import { SANDBOX_GIT_WRITE } from "../githubAuth";
+import {
+  isReadOnlySandboxOwner,
+  sessionSandboxProfile,
+} from "../_sessions/owner";
 
 /**
  * Starts the app server in Preview Console (Vercel tmux) so Console can show
  * logs. `ownerKey` must match the Preview Console PTY owner
  * (`session-*` / `task-*` / `project-*`).
+ *
+ * Sandbox start never calls this: the server starts on demand, when a preview
+ * URL is requested (Preview tab, `/p/` link, MCP `get_preview_url`, through
+ * `ensureSessionPreviewServices`) or when an agent calls `start_dev_server`.
  *
  * Eva launches `exec next|vite -p <listen>` so customer package.json `-p`
  * flags cannot bind the wrong port. Proxy owns 3000.
@@ -104,7 +112,7 @@ export async function launchPreviewDevServer(
  */
 export async function startServicesWithRestoreAlert(
   ctx: GenericActionCtx<DataModel>,
-  parentId: Id<"sessions"> | Id<"agentTasks"> | Id<"projects">,
+  parentId: Id<"sessions">,
   handle: SandboxHandle,
   rootDir: string,
   repo: Doc<"githubRepos"> | null,
@@ -123,7 +131,6 @@ export async function startServicesWithRestoreAlert(
   return { port: services.port, devCommand: services.devCommand };
 }
 
-/** Per-app dev server overrides loaded from the githubRepos doc. */
 function devOverrides(
   repo: Doc<"githubRepos"> | null,
 ): { devPort?: number; devCommand?: string } | undefined {
@@ -133,12 +140,10 @@ function devOverrides(
   return { devPort: repo.devPort, devCommand: repo.devCommand };
 }
 
-/** Logs a session-scoped message with the sandbox/sessions prefix. */
 function logSession(message: string): void {
   console.log(`[sandbox][sessions] ${message}`);
 }
 
-/** Runs an async step with timing logs and error reporting. */
 async function runLoggedSessionStep<T>(
   label: string,
   details: string,
@@ -156,16 +161,10 @@ async function runLoggedSessionStep<T>(
     console.error(
       `[sandbox][sessions] ${label} failed after ${formatDurationMsShort(Date.now() - startedAt)}${details ? ` (${details})` : ""}: ${error instanceof Error ? error.message : String(error)}`,
     );
-    // Prefix the step label so downstream error surfaces (sandboxStartupWarning
-    // errorDetail) say which step failed. Mutate rather than wrap to preserve
-    // instanceof checks (e.g. SandboxStartAbortedError in startSessionSandbox).
     if (
       error instanceof Error &&
       !(error instanceof SandboxStartAbortedError)
     ) {
-      // Message-less errors keep recurring here (~5min into startup) with no
-      // identifying info; persist the constructor and top stack frames so the
-      // next occurrence tells us which layer threw.
       const anonymousDetail = `failed with no error message (constructor=${error.constructor.name}, stack: ${(error.stack ?? "none").split("\n").slice(0, 4).join(" | ").slice(0, 400)})`;
       error.message = `${label}: ${errorMessage(error, anonymousDetail)}`;
     }
@@ -173,7 +172,6 @@ async function runLoggedSessionStep<T>(
   }
 }
 
-/** One log line for a background/startup command run, or null when nothing ran. */
 function describeCommandRun(
   kind: "background" | "startup",
   result: { ran: boolean; commandCount: number; errors: string[] },
@@ -185,7 +183,6 @@ function describeCommandRun(
   return `${verb} ${result.commandCount} ${kind} command(s)${errors}`;
 }
 
-/** Launches the repo's background commands as a logged step. Returns whether they ran. */
 async function runBackgroundCommandsStep(
   ctx: GenericActionCtx<DataModel>,
   step: string,
@@ -207,7 +204,6 @@ async function runBackgroundCommandsStep(
   });
 }
 
-/** Runs the repo's startup commands as a logged step. Returns per-command errors. */
 async function runStartupCommandsStep(
   ctx: GenericActionCtx<DataModel>,
   step: string,
@@ -226,17 +222,12 @@ async function runStartupCommandsStep(
   });
 }
 
-/** Checks out a session branch with automatic retry on transient git errors. */
 async function checkoutSessionBranchWithRetry(
   sandbox: SandboxHandle,
   branchName: string,
   baseBranch: string,
 ): Promise<void> {
   const maxAttempts = 3;
-  // One-shot: a reused VM whose previous run died mid-merge refuses every
-  // checkout with "needs merge; resolve your current index first" — abort the
-  // stale operation and retry. If recovery does not clear it, the next failure
-  // throws as before; nothing else is reset away.
   let recoveredUnresolvedIndex = false;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
@@ -261,7 +252,6 @@ async function checkoutSessionBranchWithRetry(
         try {
           await recoverUnresolvedGitIndex(sandbox);
         } catch (recoverError) {
-          // Best-effort: the retried checkout below surfaces the real state.
           logSession(
             `checkoutSessionBranchWithRetry unresolved-index recovery failed (branch=${branchName}, base=${baseBranch}): ${errorMessage(recoverError, "recovery failed")}`,
           );
@@ -282,13 +272,6 @@ async function checkoutSessionBranchWithRetry(
   }
 }
 
-/**
- * Thrown by a resume/start when the user has requested a stop mid-flight. The
- * start action catches it, ensures the (possibly woken) VM is stopped, and
- * defers the terminal status to the stop flow — so a Stop that races a Start
- * never leaves a live orphan VM, a stuck `stopping` row, or a false
- * "Sandbox Error" for what was really a stop.
- */
 class SandboxStartAbortedError extends Error {
   constructor(message: string) {
     super(message);
@@ -296,10 +279,6 @@ class SandboxStartAbortedError extends Error {
   }
 }
 
-/**
- * True once this start should give up: Stop was clicked, the session is
- * gone, or a newer start superseded it.
- */
 async function sessionStopRequested(
   ctx: GenericActionCtx<DataModel>,
   sessionId: Id<"sessions">,
@@ -316,11 +295,6 @@ async function sessionStopRequested(
   );
 }
 
-/**
- * Stop can land after early-ready and still leave reuse launching Convex and
- * the preview server. Those steps used to keep going, then a 6-minute readiness
- * watcher posted "startup unfinished" against the closed chat (session 125).
- */
 async function abortReuseIfSessionStopped(
   ctx: GenericActionCtx<DataModel>,
   sessionId: Id<"sessions">,
@@ -334,54 +308,6 @@ async function abortReuseIfSessionStopped(
   }
 }
 
-/** True once this task start should give up (stop, gone, or superseded). */
-async function taskStopRequested(
-  ctx: GenericActionCtx<DataModel>,
-  taskId: Id<"agentTasks">,
-  startAttempt?: number,
-): Promise<boolean> {
-  const task = await ctx.runQuery(internal.agentTasks.getInternal, {
-    id: taskId,
-  });
-  return (
-    !task ||
-    task.reviewTaskSandboxStatus === "stopping" ||
-    task.reviewTaskSandboxStatus === "closed" ||
-    isSupersededStart(task.sandboxStartAttempt, startAttempt)
-  );
-}
-
-/** True once this project start should give up (stop, gone, or superseded). */
-async function projectStopRequested(
-  ctx: GenericActionCtx<DataModel>,
-  projectId: Id<"projects">,
-  startAttempt?: number,
-): Promise<boolean> {
-  const project = await ctx.runQuery(internal.projects.getInternal, {
-    id: projectId,
-  });
-  return (
-    !project ||
-    project.reviewProjectSandboxStatus === "stopping" ||
-    project.reviewProjectSandboxStatus === "closed" ||
-    isSupersededStart(project.sandboxStartAttempt, startAttempt)
-  );
-}
-
-/**
- * Shared resume ordering for reused sandboxes across session/task/project
- * reuse flows. Owns the drift-prone sequence so a fix lands in one place, not
- * four: wait for the VM (skipping docker + the ~14s post-resume exec probe),
- * unlock the UI via `onEarlyReady` as soon as it reports running, then start
- * docker, self-heal the git credential helper, and check out the branch.
- *
- * Callers supply the entity-specific progress message (`onRestoring`), the
- * early-ready mutation (`onEarlyReady`), and a `shouldAbort` predicate that
- * reports the user's stop intent. `shouldAbort` is polled before waking the VM
- * and before each post-wake exec, so a Stop that races this resume aborts
- * (throwing {@link SandboxStartAbortedError}) instead of running commands
- * against a stopping sandbox (which 422s) or resurrecting a stopped one.
- */
 async function resumeReusedSandbox(
   ctx: GenericActionCtx<DataModel>,
   handle: SandboxHandle,
@@ -403,15 +329,10 @@ async function resumeReusedSandbox(
       );
     }
   };
-  // Don't wake a VM the user has already asked to stop.
   await abortIfStopRequested();
   try {
     await handle.refresh();
   } catch (refreshErr) {
-    // Rethrown as a typed verdict, not a prefixed string: the caller that
-    // decides whether to mint a replacement re-inspects this error, and a
-    // string prefix is exactly the signal that used to be forgeable by any
-    // command output that happened to be quoted into a message.
     if (isSandboxGoneError(refreshErr)) {
       throw new SandboxGoneError(
         `sandbox gone on refresh: ${errorMessage(refreshErr, "refresh failed")}`,
@@ -425,41 +346,35 @@ async function resumeReusedSandbox(
   await ensureSandboxRunning(handle, {
     timeoutSeconds: RESUME_READY_TIMEOUT_SECONDS,
     skipDocker: true,
-    // Skip the ~14s post-resume exec probe: start() already verified the
-    // session reports running, and the git steps right after early-ready
-    // surface any real failure.
     skipExecProbe: true,
-    // Explicit user start: if the previous run's stop is still snapshotting,
-    // wait it out and resume instead of refusing. `shouldAbort` above still
-    // catches a genuine user Stop.
     resumeAfterStop: true,
     onRestoring: opts.onRestoring,
   });
-  // A Stop may have landed while start() was waking the VM — bail before the
-  // exec steps rather than run commands against a now-stopping sandbox.
   await abortIfStopRequested();
-  // Unlock chat/tabs as soon as the VM is up — docker/git/services continue.
   await opts.onEarlyReady();
-  // ensureSandboxRunning skipped the per-boot bootstrap to unlock sooner; pay
-  // it here, swap first, before any service can spike memory.
   await ensureSwapFile(handle);
   await ensureDockerDaemon(handle);
   await abortIfStopRequested();
-  // Self-heal: rotate the per-sandbox secret + reinstall the helper every
-  // resume so in-sandbox `git pull` and any subsequent fetch authenticate
-  // without relying on a stale URL-embedded token.
   await ensureGitCredentialHelper(ctx, handle, opts.installationId, {
     owner: opts.repoOwner,
     name: opts.repoName,
   });
-  // Respect a branch the user switched to; only fresh sandboxes are forced
-  // onto the session branch (their disk never held the user's checkout).
   const userBranch = await getUserCheckedOutBranch(handle, opts.branchName);
   if (userBranch) {
     logSession(
       `resumeReusedSandbox keeping user branch ${userBranch} (session branch=${opts.branchName})`,
     );
     return;
+  }
+  if (!(await hasLocalBranch(handle, opts.branchName))) {
+    await syncSessionRefsForRestore(
+      handle,
+      opts.repoOwner,
+      opts.repoName,
+      opts.branchName,
+      opts.baseBranch,
+      { refreshBase: true },
+    );
   }
   await checkoutSessionBranchWithRetry(
     handle,
@@ -468,17 +383,12 @@ async function resumeReusedSandbox(
   );
 }
 
-/** Syncs remote refs for session restore, falling back to base branch if session branch is missing. */
 async function syncSessionRefsForRestore(
   sandbox: SandboxHandle,
   repoOwner: string,
   repoName: string,
   branchName: string,
   baseBranch: string,
-  // When set, also fetch the base branch so `origin/<base>` is refreshed to the
-  // latest commit before the branch is (re)created from it — otherwise a new
-  // session inherits whatever stale base the snapshot baked. Opt-in so the
-  // task/project restore callers keep their session-branch-only fetch.
   opts?: { refreshBase?: boolean },
 ): Promise<void> {
   const branchesToFetch = opts?.refreshBase
@@ -511,13 +421,11 @@ async function syncSessionRefsForRestore(
     );
     return;
   }
-  // checkoutSessionBranch resolves the base start point in the same exec.
   logSession(
     `syncSessionRefsForRestore remote session branch missing, falling back to base branch restore (repo=${repoOwner}/${repoName}, branch=${branchName}, base=${baseBranch})`,
   );
 }
 
-/** Installs project dependencies after snapshot restore, with retry on transient failures. */
 async function installSnapshotDependenciesWithRetry(
   sandbox: SandboxHandle,
   rootDir: string,
@@ -525,8 +433,6 @@ async function installSnapshotDependenciesWithRetry(
   const pm = await detectPackageManager(sandbox, rootDir);
   const workspaceRoot = workspaceDirShell();
   const dir = rootDir ? `${workspaceRoot}/${rootDir}` : workspaceRoot;
-  // pnpm workspaces must install from the lockfile root (usually the repo root),
-  // not from a nested app rootDirectory that only has package.json.
   const installCwd = pm === "pnpm" ? workspaceRoot : dir;
   const installCommand = dependencyInstallCommand(pm, installCwd);
   const timeoutSeconds = pm === "pnpm" ? 240 : 180;
@@ -539,12 +445,6 @@ async function installSnapshotDependenciesWithRetry(
   );
 }
 
-/**
- * Whether Node and/or Python dependency manifests drifted between the
- * snapshot's baked commit (`bakedSha`) and HEAD. Split so a Python-only change
- * does not trigger a Node reinstall (which can fail on yarn repos and kill the
- * session).
- */
 async function lockfileDrifted(
   sandbox: SandboxHandle,
   rootDir: string,
@@ -557,14 +457,9 @@ async function lockfileDrifted(
       : pm === "yarn"
         ? "yarn.lock"
         : "package-lock.json";
-  // pnpm resolves its lockfile at the workspace (lockfile) root; npm/yarn keep
-  // it beside the app package.json under rootDir.
   const lockPath =
     pm === "pnpm" || !rootDir ? lockfile : `${rootDir}/${lockfile}`;
   const workspaceRoot = workspaceDirShell();
-  // `git diff --quiet` exits 1 on difference, which execHandle would throw on —
-  // trap both outcomes into printed markers and read those instead. Missing
-  // Python paths diff clean (no drift).
   const out = await execHandle(
     sandbox,
     [
@@ -587,16 +482,6 @@ type TryReuseSandboxOptions = {
   fallbackOnPrepareError?: boolean;
 };
 
-/**
- * Attempts to reuse an existing sandbox by running a preparation function on it.
- * Only a missing/deleted/unresumable sandbox should fall through to creating a
- * replacement; failed preparation on a found sandbox usually means the old
- * filesystem is still the user's source of truth and must not be silently
- * abandoned — except when the resume itself proves the snapshot is gone.
- *
- * `label` prefixes the diagnostic logs so different callers stay
- * distinguishable in the logs.
- */
 async function tryReuseSandboxWith<T>(
   label: string,
   get: (id: string) => Promise<T>,
@@ -622,8 +507,6 @@ async function tryReuseSandboxWith<T>(
     await prepareFn(sandbox);
   } catch (error) {
     const message = errorMessage(error, "preparation failed");
-    // Snapshot gone / resume deadline: fall through even when
-    // fallbackOnPrepareError is false — otherwise sessions hang then hard-fail.
     if (isSandboxGoneError(error)) {
       logSession(
         `${label} found unresumable sandbox ${existingSandboxId}; creating replacement: ${message}`,
@@ -642,11 +525,6 @@ async function tryReuseSandboxWith<T>(
   return sandbox;
 }
 
-/**
- * After reuse returns null, refuse to mint a replacement while the old id is
- * still a live VM. A false "sandbox gone" matcher used to orphan the original
- * and leave two running boxes billed against the same session.
- */
 async function refuseReplacementIfStillAlive(
   client: SandboxClient,
   existingSandboxId: string,
@@ -667,7 +545,6 @@ async function refuseReplacementIfStillAlive(
   );
 }
 
-/** Reuse a provider-neutral sandbox handle by id (see {@link tryReuseSandboxWith}). */
 function tryReuseSandboxHandle(
   client: SandboxClient,
   existingSandboxId: string | undefined,
@@ -694,15 +571,6 @@ type SessionSandboxPreparationArgs = {
   baseBranch: string;
   repoId: Id<"githubRepos">;
   startDesktop: boolean;
-  /**
-   * True when the session also has `sessionRepos` rows to clone into
-   * `/tmp/workspace`. Set by both `startSandbox` paths (create and resume —
-   * a resume that falls through to a fresh sandbox has to re-clone them) so
-   * the setup-pending flag stays armed until
-   * `sessionSandboxStartupWorkflow` has provisioned every row. Absent
-   * (`prepareSessionSandbox`, used by `sessionExecuteWorkflow`) behaves as
-   * false: that path runs mid-session, long after provisioning.
-   */
   hasLinkedRepos?: boolean;
 };
 
@@ -712,15 +580,11 @@ type PreparedSessionSandbox = {
   usedSnapshot: boolean;
   sandboxDetails: string;
   branchName: string;
-  /** Present when startSessionServices completed; absent on early-ready soft keep. */
   devPort?: number;
   devCommand?: string;
-  /** True when an existing sandbox id was unresumable and we created fresh. */
   resumeFellBack: boolean;
-  /** The Vercel sandbox id (Vercel is the only sandbox provider). */
 };
 
-/** Emits progress steps to a streaming entity for UI updates. */
 async function emitProgress(
   ctx: GenericActionCtx<DataModel>,
   entityId: string,
@@ -737,7 +601,6 @@ async function emitProgress(
   });
 }
 
-/** Clears the streaming activity for an entity when startup is done. */
 async function clearProgress(
   ctx: GenericActionCtx<DataModel>,
   entityId: string,
@@ -748,7 +611,6 @@ async function clearProgress(
   });
 }
 
-/** Emits session sandbox startup progress steps to streaming for UI updates. */
 function emitSessionProgress(
   ctx: GenericActionCtx<DataModel>,
   sessionId: Id<"sessions">,
@@ -763,7 +625,6 @@ function emitSessionProgress(
   );
 }
 
-/** Marks the final step complete and clears streaming. */
 function completeSessionProgress(
   ctx: GenericActionCtx<DataModel>,
   sessionId: Id<"sessions">,
@@ -774,63 +635,44 @@ function completeSessionProgress(
   );
 }
 
-/** Emits task sandbox startup progress steps to streaming for UI updates. */
-function emitTaskProgress(
+const STAGED_TURN_WAIT_MS = 3_000;
+const STAGED_TURN_POLL_MS = 100;
+
+async function launchStagedChatDaemons(
   ctx: GenericActionCtx<DataModel>,
-  taskId: Id<"agentTasks">,
-  completedSteps: ProgressStep[],
-  activeLabel: string,
+  sessionId: Id<"sessions">,
 ): Promise<void> {
-  return emitProgress(
-    ctx,
-    sandboxStartupEntityId({ kind: "task", taskId }),
-    completedSteps,
-    activeLabel,
-  );
+  const startedAt = Date.now();
+  try {
+    while (Date.now() - startedAt < STAGED_TURN_WAIT_MS) {
+      const staged = await ctx.runQuery(
+        internal.sessions.stagedChatDaemonPrewarms,
+        { sessionId },
+      );
+      if (staged.length > 0) {
+        await Promise.all(
+          staged.map((prewarmArgs) =>
+            prewarmSessionChatDaemon(ctx, prewarmArgs),
+          ),
+        );
+        logSession(
+          `launchStagedChatDaemons sessionId=${sessionId} chats=${staged.length} elapsed=${Date.now() - startedAt}ms`,
+        );
+        return;
+      }
+      await sleep(STAGED_TURN_POLL_MS);
+    }
+  } catch (error) {
+    logSession(
+      `launchStagedChatDaemons failed sessionId=${sessionId}: ${errorMessage(error, "launch failed")}`,
+    );
+  }
 }
 
-/** Clears task sandbox startup streaming when done. */
-function completeTaskProgress(
-  ctx: GenericActionCtx<DataModel>,
-  taskId: Id<"agentTasks">,
-): Promise<void> {
-  return clearProgress(ctx, sandboxStartupEntityId({ kind: "task", taskId }));
-}
-
-/** Emits project sandbox startup progress steps to streaming for UI updates. */
-function emitProjectProgress(
-  ctx: GenericActionCtx<DataModel>,
-  projectId: Id<"projects">,
-  completedSteps: ProgressStep[],
-  activeLabel: string,
-): Promise<void> {
-  return emitProgress(
-    ctx,
-    sandboxStartupEntityId({ kind: "project", projectId }),
-    completedSteps,
-    activeLabel,
-  );
-}
-
-/** Clears project sandbox startup streaming when done. */
-function completeProjectProgress(
-  ctx: GenericActionCtx<DataModel>,
-  projectId: Id<"projects">,
-): Promise<void> {
-  return clearProgress(
-    ctx,
-    sandboxStartupEntityId({ kind: "project", projectId }),
-  );
-}
-
-/** Core logic for preparing a session sandbox: reuses existing or creates new, syncs refs, and starts services. */
 async function prepareSessionSandboxInternal(
   ctx: GenericActionCtx<DataModel>,
   args: SessionSandboxPreparationArgs,
 ): Promise<PreparedSessionSandbox> {
-  // Total wall-clock budget for this call, logged at every exit point below
-  // so slow session starts can be attributed to reuse vs. fresh-create vs.
-  // provider without re-deriving it from scattered per-step timings.
   const startedAt = Date.now();
   const actionDetails = `sessionId=${args.sessionId}, repo=${args.repoOwner}/${args.repoName}, branch=${args.branchName}, base=${args.baseBranch}, existingSandboxId=${args.existingSandboxId ?? "none"}`;
   const completedSteps: ProgressStep[] = [];
@@ -841,37 +683,28 @@ async function prepareSessionSandboxInternal(
     completedSteps,
     "Loading repository config...",
   );
-  const repo = await runLoggedSessionStep(
-    "loadSessionRepo",
-    actionDetails,
-    () =>
+  const [repo, launchSession, client] = await Promise.all([
+    runLoggedSessionStep("loadSessionRepo", actionDetails, () =>
       ctx.runQuery(internal.githubRepos.getInternal, {
         id: args.repoId,
       }),
-  );
+    ),
+    ctx.runQuery(internal.sessions.getInternal, {
+      id: args.sessionId,
+    }),
+    runLoggedSessionStep("resolveSessionSandboxClient", actionDetails, () =>
+      resolveSandboxClientOnly(ctx, args.repoId),
+    ),
+  ]);
   const rootDir = repo?.rootDirectory ?? "";
-  const launchSession = await ctx.runQuery(internal.sessions.getInternal, {
-    id: args.sessionId,
-  });
+  const profile = sessionSandboxProfile(launchSession?.owner);
+  const readOnly =
+    launchSession !== null && isReadOnlySandboxOwner(launchSession.owner);
   completedSteps.push({
     type: "tool",
     label: "Loading repository config...",
     status: "complete",
   });
-
-  await emitSessionProgress(
-    ctx,
-    args.sessionId,
-    completedSteps,
-    "Resolving sandbox context...",
-  );
-  // Resume path: credentials-only client (no full env decrypt). Full context
-  // (env map + snapshot) loads only if reuse fails and we create.
-  const client = await runLoggedSessionStep(
-    "resolveSessionSandboxClient",
-    actionDetails,
-    () => resolveSandboxClientOnly(ctx, args.repoId),
-  );
   const reuseId = args.existingSandboxId;
   logSession(
     `prepareSessionSandbox client resolved (${actionDetails}, rootDir=${rootDir || "."})`,
@@ -889,6 +722,7 @@ async function prepareSessionSandboxInternal(
     "Checking existing sandbox...",
   );
   let reusedResult: PreparedSessionSandbox | null = null;
+  let stagedDaemonLaunch: Promise<void> = Promise.resolve();
   const reusedHandle = await runLoggedSessionStep(
     "tryReuseSessionSandbox",
     actionDetails,
@@ -913,7 +747,6 @@ async function prepareSessionSandboxInternal(
                     ctx,
                     args.sessionId,
                     completedSteps,
-                    // Vercel resume is snapshot wake, not Daytona cold storage.
                     "Resuming sandbox...",
                   ),
                 onEarlyReady: async () => {
@@ -924,22 +757,30 @@ async function prepareSessionSandboxInternal(
                     branchName: args.branchName,
                     isNew: false,
                     usedSnapshot: false,
-                    // Services are relaunched below; keep the Preview heal off
-                    // this sandbox until then so it cannot double-launch them.
                     markServicesPending: true,
                   });
+                  stagedDaemonLaunch = launchStagedChatDaemons(
+                    ctx,
+                    args.sessionId,
+                  );
                 },
                 shouldAbort: () =>
                   sessionStopRequested(ctx, args.sessionId, args.startAttempt),
               }),
           );
-          // No setupBranch here: resumeReusedSandbox already owns the branch
-          // step, and a `checkout -B` would undo a branch the user switched to.
-          await runLoggedSessionStep(
-            "reuseSessionSandbox.copyConfigFiles",
-            sandboxDetails,
-            () => copySandboxConfigFilesToWorkspace(handle),
-          );
+          if (!profile.runsServices) {
+            reusedResult = {
+              sandbox: handle,
+              isNew: false,
+              usedSnapshot: false,
+              sandboxDetails,
+              branchName: args.branchName,
+              devPort: undefined,
+              devCommand: undefined,
+              resumeFellBack: false,
+            };
+            return;
+          }
           const services = await runLoggedSessionStep(
             "reuseSessionSandbox.startSessionServices",
             sandboxDetails,
@@ -1002,30 +843,10 @@ async function prepareSessionSandboxInternal(
             handle.id,
             args.startAttempt,
           );
-          // Resume is the only path that can relaunch linked repos' dev
-          // servers: they were cloned by `prepareLinkedRepo` (run once, from
-          // `sessionSandboxStartupWorkflow`, on the session's first-ever
-          // create) and never re-run on a plain resume. Rows a create hasn't
-          // reached yet (`clonedAt` unset) are silently skipped — nothing to
-          // restart until they exist on disk. The read overlaps the primary
-          // launch so it costs no extra round trip.
-          const [, linkedRows] = await Promise.all([
-            runLoggedSessionStep(
-              "reuseSessionSandbox.launchDevServer",
-              sandboxDetails,
-              () =>
-                launchPreviewDevServer(
-                  handle,
-                  `session-${args.sessionId}`,
-                  devCommand,
-                  devPort,
-                  rootDir,
-                ),
-            ),
-            ctx.runQuery(internal.sessions.listLinkedReposInternal, {
-              sessionId: args.sessionId,
-            }),
-          ]);
+          const linkedRows = await ctx.runQuery(
+            internal.sessions.listLinkedReposInternal,
+            { sessionId: args.sessionId },
+          );
           for (const linkedRow of linkedRows) {
             if (
               linkedRow.clonedAt === undefined ||
@@ -1040,7 +861,7 @@ async function prepareSessionSandboxInternal(
               () =>
                 launchLinkedRepoDevServerInVercelConsole(
                   handle,
-                  `session-${args.sessionId}-${linkedRow.name}`,
+                  `${sandboxOwnerKey({ kind: "session", sessionId: args.sessionId })}-${linkedRow.name}`,
                   linkedRow.path,
                   linkedRow.devCommand ?? "",
                   linkedRow.devPort ?? 0,
@@ -1058,11 +879,9 @@ async function prepareSessionSandboxInternal(
             resumeFellBack: false,
           };
         },
-        // Never silently create a replacement when the existing sandbox is
-        // still reachable — that orphans the old VM and loses workspace state.
         { fallbackOnPrepareError: false },
       ),
-  );
+  ).finally(() => stagedDaemonLaunch);
   if (reusedHandle && reusedResult) {
     await completeSessionProgress(ctx, args.sessionId);
     logSession(
@@ -1079,7 +898,6 @@ async function prepareSessionSandboxInternal(
     status: "complete",
   });
 
-  // Create path needs full env map + snapshot — load only after reuse failed.
   const { sandboxEnvVars, snapshotName } = await runLoggedSessionStep(
     "resolveSessionSandboxContext",
     actionDetails,
@@ -1089,17 +907,10 @@ async function prepareSessionSandboxInternal(
         branch: args.branchName,
       }),
   );
-  // A forked session's first sandbox is a Vercel fork of the source sandbox
-  // (DBs included). A replacement for an expired fork sandbox boots the repo
-  // snapshot instead, since the source may be gone by then.
   const forkFrom =
     reuseId === undefined ? launchSession?.forkSourceSandboxId : undefined;
   const bootsFromImage = Boolean(snapshotName) || forkFrom !== undefined;
   if (forkFrom) {
-    // Check the source before forking: a create failure is too opaque to tell
-    // "source deleted" from a transient. A gone source can never be forked, so
-    // drop it — the next Start boots the repo snapshot instead of failing
-    // forever — and still restart the source if the fork had stopped it.
     try {
       await client.get(forkFrom);
     } catch (error) {
@@ -1137,10 +948,6 @@ async function prepareSessionSandboxInternal(
     "Creating sandbox...",
   );
 
-  // Mark the session active as soon as the sandbox exists so the UI can chat /
-  // open tabs while branch checkout + services finish in the background.
-  // Snapshot restore is sub-second; the remaining work is what used to make
-  // "new session" feel like 10–60s.
   let earlyReadyEmitted = false;
   const preparing = runLoggedSessionStep(
     "createSessionSandboxAndPrepareRepo",
@@ -1158,8 +965,6 @@ async function prepareSessionSandboxInternal(
         async (sandbox) => {
           if (earlyReadyEmitted) return;
           earlyReadyEmitted = true;
-          // Seed configured app port/command immediately so Preview doesn't
-          // fall back to 3000 while startSessionServices is still running.
           const configured = repo ? devOverrides(repo) : undefined;
           await ctx.runMutation(internal.sessions.sandboxReady, {
             sessionId: args.sessionId,
@@ -1169,15 +974,7 @@ async function prepareSessionSandboxInternal(
             isNew: true,
             usedSnapshot: bootsFromImage,
             resumeFellBack: reuseId !== undefined,
-            // Snapshot restores keep a stale checkout + baked modules; gate the
-            // queued first turn until the base pull + install below finish.
-            // Linked repos gate it too, regardless of snapshot — they still
-            // need to be cloned/installed after this action returns (see
-            // `sessionSandboxStartupWorkflow`), and the workflow — not this
-            // action — clears the gate once they're done.
             markSetupPending: bootsFromImage || args.hasLinkedRepos === true,
-            // Background + startup commands have not run yet on this fresh VM;
-            // keep the Preview heal off it until final-ready clears the flag.
             markServicesPending: true,
             ...(configured?.devPort !== undefined
               ? { devPort: configured.devPort }
@@ -1190,15 +987,19 @@ async function prepareSessionSandboxInternal(
         undefined,
         { mode: "none" },
         undefined,
-        false,
+        !profile.runsServices,
         forkFrom,
-        undefined, // driveCacheRole
-        true, // deferDocker: awaited below, before services need it
+        undefined,
+        true,
+        profile.vcpus,
+        readOnly
+          ? {
+              kind: "read",
+              repo: { githubId: repo?.githubId, name: args.repoName },
+            }
+          : SANDBOX_GIT_WRITE,
       ),
   );
-  // The fork has been taken (or has failed) once this settles: only now is it
-  // safe to start the source again. Settled on both outcomes so a failed fork
-  // never leaves the source parked; a retry forks the same source again.
   const prepared = forkFrom
     ? await preparing.finally(() =>
         ctx.runMutation(internal.sessions.settleForkSource, {
@@ -1209,11 +1010,6 @@ async function prepareSessionSandboxInternal(
     : await preparing;
   const handle = prepared.sandbox;
   const sandboxDetails = `${actionDetails}, sandboxId=${handle.id}, usedSnapshot=${prepared.usedSnapshot ? "true" : "false"}`;
-  // Any setup step below (ref sync, branch checkout, config restore, seeded-
-  // runtime restore, dev server) can throw. If early-ready already marked the
-  // session active, the user may already be chatting — never delete that VM.
-  // Only delete on failure when the UI never unlocked (no early-ready), else
-  // the sandbox leaks unreferenced.
   let resolvedDevPort: number | undefined;
   let resolvedDevCommand: string | undefined;
   try {
@@ -1223,13 +1019,6 @@ async function prepareSessionSandboxInternal(
       status: "complete",
     });
 
-    // Snapshot restore leaves HEAD at the (possibly stale) baked commit whose
-    // lockfile the baked node_modules were installed against. Capture it before
-    // the checkout below moves HEAD to the latest base, so we can tell whether
-    // deps drifted and an install is actually needed. Runs alongside the ref
-    // fetch (which never moves HEAD) and is awaited before the checkout.
-    // Best-effort: on failure resolve null and force an install rather than
-    // skip a needed one.
     const bakedShaPromise: Promise<string | null> = prepared.usedSnapshot
       ? execHandle(handle, `cd ${workspaceDirShell()} && git rev-parse HEAD`, 15)
           .then((output) => output.trim())
@@ -1257,8 +1046,6 @@ async function prepareSessionSandboxInternal(
           args.repoName,
           args.branchName,
           args.baseBranch,
-          // Refresh origin/<base> so a brand-new session branch is created from
-          // the latest base commit, not the snapshot's stale baked base.
           { refreshBase: true },
         ),
     );
@@ -1291,16 +1078,13 @@ async function prepareSessionSandboxInternal(
       status: "complete",
     });
 
-    // No `setupBranch` here: the checkout above already left the session
-    // branch checked out with its upstream pinned, so setupBranch could only
-    // resolve `localBranch` and re-run `checkout -B <branch> <branch>` — ~1.5s
-    // of pure repeat on the first-turn gate.
+    if (!args.hasLinkedRepos) {
+      await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
+        sessionId: args.sessionId,
+      });
+    }
 
-    // Now on the latest base: reinstall only when the lockfile actually drifted
-    // from the snapshot's baked commit, so the common no-dep-change session keeps
-    // its fast baked node_modules. Fresh-clone (non-snapshot) sessions already
-    // installed inside createSandboxAndPrepareRepo, so this is snapshot-only.
-    if (prepared.usedSnapshot) {
+    if (prepared.usedSnapshot && profile.runsServices) {
       await emitSessionProgress(
         ctx,
         args.sessionId,
@@ -1343,45 +1127,22 @@ async function prepareSessionSandboxInternal(
       });
     }
 
-    // Code is on the latest base and deps are current — release the gate so the
-    // daemon can claim the queued first turn. Dev server / background / startup
-    // commands below keep warming without blocking the agent. No-op when the
-    // gate was never set (non-snapshot path).
-    // Linked repos: leave the gate set. `sessionSandboxStartupWorkflow` still
-    // has to clone/install every `sessionRepos` row after this action returns,
-    // and it — not this action — clears the gate once that finishes (or fails).
-    if (!args.hasLinkedRepos) {
-      await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
-        sessionId: args.sessionId,
-      });
-    }
-
-    // Restore baked config files from /home/eva/sandbox-config into the workspace.
-    // Skipped when usedSnapshot: createSandboxAndPrepareRepo already ran this
-    // exact copy (force: true) on the snapshot-restore path, and the
-    // checkout step above does not touch untracked files, so
-    // re-copying here would be a pure duplicate on the common Vercel path.
-    await emitSessionProgress(
-      ctx,
-      args.sessionId,
-      completedSteps,
-      "Restoring config files...",
-    );
-    if (!prepared.usedSnapshot) {
-      await runLoggedSessionStep(
-        "newSessionSandbox.copyConfigFiles",
-        sandboxDetails,
-        () =>
-          copySandboxConfigFilesToWorkspace(handle, {
-            force: true,
-          }),
+    if (!profile.runsServices) {
+      await completeSessionProgress(ctx, args.sessionId);
+      logSession(
+        `prepareSessionSandboxInternal summary: elapsed=${formatDurationMsShort(Date.now() - startedAt)}, path=new-coordinator, isNew=true, usedSnapshot=${prepared.usedSnapshot} (${sandboxDetails})`,
       );
+      return {
+        sandbox: handle,
+        isNew: true,
+        usedSnapshot: prepared.usedSnapshot,
+        sandboxDetails,
+        branchName: args.branchName,
+        devPort: undefined,
+        devCommand: undefined,
+        resumeFellBack: reuseId !== undefined,
+      };
     }
-    completedSteps.push({
-      type: "tool",
-      label: "Restoring config files...",
-      status: "complete",
-    });
 
     await emitSessionProgress(
       ctx,
@@ -1389,8 +1150,6 @@ async function prepareSessionSandboxInternal(
       completedSteps,
       "Starting dev server...",
     );
-    // Deferred at create so it overlapped the repo prep above. Services,
-    // background and startup commands may need dockerd (e.g. Supabase).
     await prepared.dockerReady;
     const services = await runLoggedSessionStep(
       "newSessionSandbox.startSessionServices",
@@ -1468,15 +1227,9 @@ async function prepareSessionSandboxInternal(
       {
         sandboxId: handle.id,
         repoId: args.repoId,
-        // Seeded snapshots ship `/tmp/.startup-commands-done` from the build;
-        // force re-bootstrap on every fresh session sandbox so dockerd and
-        // local services come back after Vercel snapshot restore.
         force: prepared.usedSnapshot ? true : undefined,
       },
     );
-    // runStartupCommands collects per-command failures instead of throwing, so
-    // without this they only reach transient console logs — surface them on the
-    // session so the user can see why services are missing.
     if (startupCommandErrors.length > 0) {
       await ctx.runMutation(internal.sessions.sandboxStartupWarning, {
         sessionId: args.sessionId,
@@ -1491,23 +1244,6 @@ async function prepareSessionSandboxInternal(
       label: "Running startup commands...",
       status: "complete",
     });
-
-    if (resolvedDevCommand !== undefined && resolvedDevPort !== undefined) {
-      const command = resolvedDevCommand;
-      const port = resolvedDevPort;
-      await runLoggedSessionStep(
-        "newSessionSandbox.launchDevServer",
-        sandboxDetails,
-        () =>
-          launchPreviewDevServer(
-            handle,
-            `session-${args.sessionId}`,
-            command,
-            port,
-            rootDir,
-          ),
-      );
-    }
 
     await completeSessionProgress(ctx, args.sessionId);
     logSession(
@@ -1525,15 +1261,10 @@ async function prepareSessionSandboxInternal(
     };
   } catch (setupError) {
     const setupMessage = errorMessage(setupError, "setup failed");
-    // Early-ready already unlocked chat on this VM. Deleting/closing here is
-    // what nuked tomato-* mid-conversation when startup commands timed out.
     if (earlyReadyEmitted) {
       console.warn(
         `[sandbox][sessions] post-ready setup failed for ${handle.id}; keeping sandbox (session already active): ${setupMessage}`,
       );
-      // Setup failed after early-ready gated the turn — release the gate so the
-      // queued first turn still runs (against baked deps) rather than hanging
-      // forever behind a flag that will never clear.
       await ctx.runMutation(internal.sessions.clearSandboxSetupPending, {
         sessionId: args.sessionId,
       });
@@ -1541,22 +1272,6 @@ async function prepareSessionSandboxInternal(
         sessionId: args.sessionId,
         error: setupMessage,
       });
-      // Best-effort: still put the app server in Console if we got that far.
-      if (resolvedDevCommand !== undefined && resolvedDevPort !== undefined) {
-        try {
-          await launchPreviewDevServer(
-            handle,
-            `session-${args.sessionId}`,
-            resolvedDevCommand,
-            resolvedDevPort,
-            rootDir,
-          );
-        } catch (launchError) {
-          console.warn(
-            `[sandbox][sessions] soft-keep console launch failed for ${handle.id}: ${errorMessage(launchError, "launch failed")}`,
-          );
-        }
-      }
       try {
         await completeSessionProgress(ctx, args.sessionId);
       } catch {}
@@ -1596,7 +1311,6 @@ export const performForcePushBranch = internalAction({
     repoOwner: v.string(),
     repoName: v.string(),
     branchName: v.string(),
-    /** When set, force-push this linked repo's clone instead of the primary. */
     sessionRepoId: v.optional(v.id("sessionRepos")),
   },
   returns: v.null(),
@@ -1658,15 +1372,7 @@ export const startSessionSandbox = internalAction({
     branchName: v.string(),
     baseBranch: v.string(),
     repoId: v.optional(v.id("githubRepos")),
-    /**
-     * True when the session also has `sessionRepos` rows to clone into
-     * `/tmp/workspace`. This action does not clone them: it arms
-     * `sandboxSetupPending` and leaves it armed so the caller —
-     * `sessionSandboxStartupWorkflow` — can run `prepareLinkedRepo` per row
-     * and clear the gate once every row has been attempted.
-     */
     hasLinkedRepos: v.optional(v.boolean()),
-    /** Fences ready / failure writes to this start; see `_sandbox/transitions.ts`. */
     startAttempt: v.optional(v.number()),
   },
   returns: v.null(),
@@ -1678,8 +1384,6 @@ export const startSessionSandbox = internalAction({
       if (!args.repoId) {
         throw new Error("repoId is required for startSessionSandbox");
       }
-      // User may have clicked Stop after this action was scheduled. Abort before
-      // any resume:true / create — otherwise we wake a VM the UI already left.
       const sessionBefore = await ctx.runQuery(internal.sessions.getInternal, {
         id: args.sessionId,
       });
@@ -1729,16 +1433,10 @@ export const startSessionSandbox = internalAction({
       );
     } catch (e) {
       const stopId = args.existingSandboxId;
-      // A Stop that raced this Start. The resume may have briefly woken the VM,
-      // so still stop it (idempotent with finalizeStopSandbox), but leave the
-      // session status to the stop flow's markSandboxClosed — do NOT mark a
-      // start error, or Eva shows a false "Sandbox Error" and the row can stick
-      // in `stopping` while the two paths fight over status.
       if (e instanceof SandboxStartAbortedError) {
         console.log(
           `[sandbox][sessions] startSessionSandbox aborted by stop sessionId=${args.sessionId}: ${e.message}`,
         );
-        // Superseded, not stopped: the newer start is using this VM.
         const superseded = isSupersededStart(
           (
             await ctx.runQuery(internal.sessions.getInternal, {
@@ -1765,8 +1463,6 @@ export const startSessionSandbox = internalAction({
       console.error(
         `[sandbox][sessions] startSessionSandbox failed after ${formatDurationMsShort(Date.now() - actionStartedAt)} (${actionDetails}): ${failMessage}`,
       );
-      // Safety net: early-ready already flipped the session active with a live
-      // sandbox. Never stop/close that — the user may already be mid-chat.
       const sessionAfter = await ctx.runQuery(internal.sessions.getInternal, {
         id: args.sessionId,
       });
@@ -1778,9 +1474,6 @@ export const startSessionSandbox = internalAction({
         console.warn(
           `[sandbox][sessions] startSessionSandbox failed after early-ready; keeping active sessionId=${args.sessionId} sandboxId=${sessionAfter.sandboxId}: ${failMessage}`,
         );
-        // Final-ready never ran, so the Preview-heal gate armed at early-ready
-        // would stay armed for the life of this sandbox and permanently
-        // suppress background-daemon healing on it.
         await ctx.runMutation(internal.sessions.clearSandboxServicesPending, {
           sessionId: args.sessionId,
         });
@@ -1790,14 +1483,10 @@ export const startSessionSandbox = internalAction({
         });
         return null;
       }
-      // A newer start took over (Start pressed again) and may be resuming
-      // this same VM: stopping it here would kill that start mid-resume.
-      // `sandboxError` below ignores this stale attempt anyway.
       const superseded = isSupersededStart(
         sessionAfter?.sandboxStartAttempt,
         args.startAttempt,
       );
-      // No early-ready — stop any id we were asked to reuse and mark closed.
       if (args.repoId && stopId && !superseded) {
         try {
           await ctx.runAction(internal.sandbox.stopSandbox, {
@@ -1854,584 +1543,5 @@ export const prepareSessionSandbox = internalAction({
     return {
       sandboxId: prepared.sandbox.id,
     };
-  },
-});
-
-/** Task and project preview sandboxes share one start path; the owner picks the hooks. */
-type PreviewOwner = Extract<SandboxOwner, { kind: "task" | "project" }>;
-
-type PreviewSandboxPreparationArgs = {
-  owner: PreviewOwner;
-  /** Fences ready / failure writes to this start; see `_sandbox/transitions.ts`. */
-  startAttempt?: number;
-  existingSandboxId?: string;
-  installationId: number;
-  repoOwner: string;
-  repoName: string;
-  branchName: string;
-  baseBranch: string;
-  repoId: Id<"githubRepos">;
-  forceStartupCommands?: boolean;
-  /** Skip background/startup commands and the dev server launch (e.g. project interview only reads files). */
-  skipStartupCommands?: boolean;
-};
-
-type PreviewSandboxReady = {
-  sandboxId: string;
-  isNew: boolean;
-  devPort?: number;
-  devCommand?: string;
-};
-
-/** The owner-specific parts of a preview sandbox start; everything else is shared. */
-type PreviewOwnerHooks = {
-  label: "Task" | "Project";
-  /** `taskId=…` / `projectId=…` for logs. */
-  detail: string;
-  /** Preview Console PTY owner key (`task-*` / `project-*`). */
-  ownerKey: string;
-  parentId: Id<"agentTasks"> | Id<"projects">;
-  /**
-   * Task: delete a just-created sandbox when setup fails so it does not leak.
-   * Project: the sandbox is recorded via `afterCreate`, so it is tracked, not orphaned.
-   */
-  deleteOnSetupFailure: boolean;
-  emit: (completedSteps: ProgressStep[], activeLabel: string) => Promise<void>;
-  /** Clears the startup progress. */
-  complete: () => Promise<void>;
-  /** Stop clicked, owner gone, or a newer start superseded this one. */
-  stopRequested: () => Promise<boolean>;
-  /** The owner's current start attempt, to tell "superseded" from "stopped". */
-  currentStartAttempt: () => Promise<number | undefined>;
-  /**
-   * False: this start no longer owns the sandbox (stale attempt, or a stop
-   * landed). The caller must give up without creating or touching a VM.
-   */
-  starting: () => Promise<boolean>;
-  afterCreate: (sandboxId: string) => Promise<void>;
-  ready: (ready: PreviewSandboxReady) => Promise<void>;
-  error: (message: string) => Promise<void>;
-};
-
-function previewOwnerHooks(
-  ctx: GenericActionCtx<DataModel>,
-  owner: PreviewOwner,
-  startAttempt: number | undefined,
-): PreviewOwnerHooks {
-  const ownerKey = sandboxOwnerKey(owner);
-  if (owner.kind === "task") {
-    const { taskId } = owner;
-    return {
-      label: "Task",
-      detail: `taskId=${taskId}`,
-      ownerKey,
-      parentId: taskId,
-      deleteOnSetupFailure: true,
-      emit: (completedSteps, activeLabel) =>
-        emitTaskProgress(ctx, taskId, completedSteps, activeLabel),
-      complete: () => completeTaskProgress(ctx, taskId),
-      stopRequested: () => taskStopRequested(ctx, taskId, startAttempt),
-      currentStartAttempt: async () =>
-        (await ctx.runQuery(internal.agentTasks.getInternal, { id: taskId }))
-          ?.sandboxStartAttempt,
-      // The task start request already marked `starting` and took the attempt.
-      starting: async () => true,
-      afterCreate: async () => {},
-      ready: async (ready) => {
-        await ctx.runMutation(internal.agentTasks.taskSandboxReady, {
-          taskId,
-          startAttempt,
-          ...ready,
-        });
-      },
-      error: async (error) => {
-        await ctx.runMutation(internal.agentTasks.taskSandboxError, {
-          taskId,
-          startAttempt,
-          error,
-        });
-      },
-    };
-  }
-  const { projectId } = owner;
-  return {
-    label: "Project",
-    detail: `projectId=${projectId}`,
-    ownerKey,
-    parentId: projectId,
-    deleteOnSetupFailure: false,
-    emit: (completedSteps, activeLabel) =>
-      emitProjectProgress(ctx, projectId, completedSteps, activeLabel),
-    complete: () => completeProjectProgress(ctx, projectId),
-    stopRequested: () => projectStopRequested(ctx, projectId, startAttempt),
-    currentStartAttempt: async () =>
-      (await ctx.runQuery(internal.projects.getInternal, { id: projectId }))
-        ?.sandboxStartAttempt,
-    starting: () =>
-      ctx.runMutation(internal.projects.projectSandboxStarting, {
-        projectId,
-        startAttempt,
-      }),
-    afterCreate: async (sandboxId) => {
-      await ctx.runMutation(internal.projects.projectSandboxAllocated, {
-        projectId,
-        startAttempt,
-        sandboxId,
-      });
-    },
-    ready: async (ready) => {
-      await ctx.runMutation(internal.projects.projectSandboxReady, {
-        projectId,
-        startAttempt,
-        ...ready,
-      });
-    },
-    error: async (error) => {
-      await ctx.runMutation(internal.projects.projectSandboxError, {
-        projectId,
-        startAttempt,
-        error,
-      });
-    },
-  };
-}
-
-function previewActionDetails(
-  hooks: PreviewOwnerHooks,
-  args: PreviewSandboxPreparationArgs,
-): string {
-  return `${hooks.detail}, repo=${args.repoOwner}/${args.repoName}, branch=${args.branchName}, base=${args.baseBranch}, existingSandboxId=${args.existingSandboxId ?? "none"}`;
-}
-
-/** Core logic for preparing a task/project preview sandbox: reuses existing or creates new, syncs refs, and starts services. */
-async function preparePreviewSandboxInternal(
-  ctx: GenericActionCtx<DataModel>,
-  args: PreviewSandboxPreparationArgs,
-  hooks: PreviewOwnerHooks,
-): Promise<PreparedSessionSandbox> {
-  const actionDetails = previewActionDetails(hooks, args);
-  const completedSteps: ProgressStep[] = [];
-  const completeStep = (label: string): void => {
-    completedSteps.push({ type: "tool", label, status: "complete" });
-  };
-
-  await hooks.emit(completedSteps, "Loading repository config...");
-  const repo = await runLoggedSessionStep(
-    `load${hooks.label}Repo`,
-    actionDetails,
-    () =>
-      ctx.runQuery(internal.githubRepos.getInternal, {
-        id: args.repoId,
-      }),
-  );
-  const rootDir = repo?.rootDirectory ?? "";
-  completeStep("Loading repository config...");
-
-  await hooks.emit(completedSteps, "Resolving sandbox context...");
-  const client = await runLoggedSessionStep(
-    `resolve${hooks.label}SandboxClient`,
-    actionDetails,
-    () => resolveSandboxClientOnly(ctx, args.repoId),
-  );
-  const reuseId = args.existingSandboxId;
-  logSession(
-    `prepare${hooks.label}PreviewSandbox client resolved (${actionDetails}, rootDir=${rootDir || "."})`,
-  );
-  completeStep("Resolving sandbox context...");
-
-  await hooks.emit(completedSteps, "Checking existing sandbox...");
-  let reusedResult: PreparedSessionSandbox | null = null;
-  const prepareReusedPreviewSandbox = async (
-    handle: SandboxHandle,
-  ): Promise<void> => {
-    const sandboxDetails = `${actionDetails}, sandboxId=${handle.id}`;
-    await hooks.emit(completedSteps, "Resuming existing sandbox...");
-    await runLoggedSessionStep(
-      `reuse${hooks.label}Sandbox.prepare`,
-      sandboxDetails,
-      () =>
-        resumeReusedSandbox(ctx, handle, {
-          installationId: args.installationId,
-          repoOwner: args.repoOwner,
-          repoName: args.repoName,
-          branchName: args.branchName,
-          baseBranch: args.baseBranch,
-          onRestoring: () => hooks.emit(completedSteps, "Resuming sandbox..."),
-          onEarlyReady: () =>
-            hooks.ready({ sandboxId: handle.id, isNew: false }),
-          shouldAbort: hooks.stopRequested,
-        }),
-    );
-    completeStep("Resuming existing sandbox...");
-    // Restore baked config files from /home/eva/sandbox-config into the workspace.
-    // The snapshot ships them; this re-copies in case `git clean -fd` wiped them.
-    await hooks.emit(completedSteps, "Restoring config files...");
-    await runLoggedSessionStep(
-      `reuse${hooks.label}Sandbox.copyConfigFiles`,
-      sandboxDetails,
-      () => copySandboxConfigFilesToWorkspace(handle),
-    );
-    completeStep("Restoring config files...");
-    await hooks.emit(completedSteps, "Starting dev server...");
-    const { port: devPort, devCommand } = await runLoggedSessionStep(
-      `reuse${hooks.label}Sandbox.startSessionServices`,
-      sandboxDetails,
-      () =>
-        startServicesWithRestoreAlert(
-          ctx,
-          hooks.parentId,
-          handle,
-          rootDir,
-          repo,
-        ),
-    );
-    completeStep("Starting dev server...");
-    if (!args.skipStartupCommands) {
-      // Background before startup — startup may wait on bg logs (e.g. Convex ready).
-      await hooks.emit(completedSteps, "Launching background commands...");
-      await runBackgroundCommandsStep(
-        ctx,
-        `reuse${hooks.label}Sandbox.runBackgroundCommands`,
-        sandboxDetails,
-        { sandboxId: handle.id, repoId: args.repoId },
-      );
-      completeStep("Launching background commands...");
-      // Resume Start = background only (Convex/etc.). Do not re-run seed/import
-      // startupCommands — that is one-time on create, or via Retry startup.
-      if (args.forceStartupCommands) {
-        await hooks.emit(completedSteps, "Running startup commands...");
-        await runStartupCommandsStep(
-          ctx,
-          `reuse${hooks.label}Sandbox.runStartupCommands`,
-          sandboxDetails,
-          { sandboxId: handle.id, repoId: args.repoId, force: true },
-        );
-        completeStep("Running startup commands...");
-      }
-      // Same as sessions: put the app in Preview Console (Vercel tmux).
-      await runLoggedSessionStep(
-        `reuse${hooks.label}Sandbox.launchDevServer`,
-        sandboxDetails,
-        () =>
-          launchPreviewDevServer(
-            handle,
-            hooks.ownerKey,
-            devCommand,
-            devPort,
-            rootDir,
-          ),
-      );
-    }
-    reusedResult = {
-      sandbox: handle,
-      isNew: false,
-      usedSnapshot: false,
-      sandboxDetails,
-      branchName: args.branchName,
-      devPort,
-      devCommand,
-      resumeFellBack: false,
-    };
-  };
-  const reused = await runLoggedSessionStep(
-    `tryReuse${hooks.label}Sandbox`,
-    actionDetails,
-    () =>
-      tryReuseSandboxHandle(client, reuseId, prepareReusedPreviewSandbox, {
-        fallbackOnPrepareError: false,
-      }),
-  );
-  if (reused && reusedResult) {
-    return reusedResult;
-  }
-  if (reuseId) {
-    await refuseReplacementIfStillAlive(client, reuseId);
-  }
-  completeStep("Checking existing sandbox...");
-
-  const { sandboxEnvVars, snapshotName } = await runLoggedSessionStep(
-    `resolve${hooks.label}SandboxContext`,
-    actionDetails,
-    () =>
-      resolveSandboxContext(ctx, args.repoId, { branch: args.branchName }),
-  );
-
-  await hooks.emit(completedSteps, "Creating sandbox...");
-  const prepared = await runLoggedSessionStep(
-    `create${hooks.label}SandboxAndPrepareRepo`,
-    `${actionDetails}, snapshot=${snapshotName ?? "none"}`,
-    () =>
-      createSandboxAndPrepareRepo(
-        ctx,
-        client,
-        args.installationId,
-        args.repoOwner,
-        args.repoName,
-        sandboxEnvVars,
-        SESSION_LIFECYCLE,
-        snapshotName,
-        undefined,
-        undefined,
-        { mode: "none" },
-      ),
-  );
-  const handle = prepared.sandbox;
-  const sandboxDetails = `${actionDetails}, sandboxId=${handle.id}, usedSnapshot=${prepared.usedSnapshot ? "true" : "false"}`;
-  await hooks.afterCreate(handle.id);
-  try {
-    completeStep("Creating sandbox...");
-
-    await hooks.emit(completedSteps, "Syncing repository refs...");
-    await runLoggedSessionStep(
-      `new${hooks.label}Sandbox.syncRefsForRestore`,
-      sandboxDetails,
-      () =>
-        syncSessionRefsForRestore(
-          handle,
-          args.repoOwner,
-          args.repoName,
-          args.branchName,
-          args.baseBranch,
-        ),
-    );
-    completeStep("Syncing repository refs...");
-
-    await hooks.emit(completedSteps, "Checking out branch...");
-    await runLoggedSessionStep(
-      `new${hooks.label}Sandbox.checkoutBranch`,
-      sandboxDetails,
-      () =>
-        checkoutSessionBranchWithRetry(
-          handle,
-          args.branchName,
-          args.baseBranch,
-        ),
-    );
-    completeStep("Checking out branch...");
-
-    // Restore baked config files from /home/eva/sandbox-config into the workspace.
-    // Skipped when usedSnapshot: createSandboxAndPrepareRepo already ran this
-    // exact copy (force: true) on the snapshot-restore path — see the
-    // matching comment in prepareSessionSandboxInternal.
-    await hooks.emit(completedSteps, "Restoring config files...");
-    if (!prepared.usedSnapshot) {
-      await runLoggedSessionStep(
-        `new${hooks.label}Sandbox.copyConfigFiles`,
-        sandboxDetails,
-        () =>
-          copySandboxConfigFilesToWorkspace(handle, {
-            force: true,
-          }),
-      );
-    }
-    completeStep("Restoring config files...");
-
-    await hooks.emit(completedSteps, "Starting dev server...");
-    const { port: devPort, devCommand } = await runLoggedSessionStep(
-      `new${hooks.label}Sandbox.startSessionServices`,
-      sandboxDetails,
-      () =>
-        startServicesWithRestoreAlert(
-          ctx,
-          hooks.parentId,
-          handle,
-          rootDir,
-          repo,
-        ),
-    );
-    completeStep("Starting dev server...");
-
-    if (!args.skipStartupCommands) {
-      // Background before startup — startup may wait on bg logs (e.g. Convex ready).
-      await hooks.emit(completedSteps, "Launching background commands...");
-      await runBackgroundCommandsStep(
-        ctx,
-        `new${hooks.label}Sandbox.runBackgroundCommands`,
-        sandboxDetails,
-        { sandboxId: handle.id, repoId: args.repoId },
-      );
-      completeStep("Launching background commands...");
-
-      await hooks.emit(completedSteps, "Running startup commands...");
-      await runStartupCommandsStep(
-        ctx,
-        `new${hooks.label}Sandbox.runStartupCommands`,
-        sandboxDetails,
-        {
-          sandboxId: handle.id,
-          repoId: args.repoId,
-          force: args.forceStartupCommands,
-        },
-      );
-      completeStep("Running startup commands...");
-
-      await runLoggedSessionStep(
-        `new${hooks.label}Sandbox.launchDevServer`,
-        sandboxDetails,
-        () =>
-          launchPreviewDevServer(
-            handle,
-            hooks.ownerKey,
-            devCommand,
-            devPort,
-            rootDir,
-          ),
-      );
-    }
-
-    return {
-      sandbox: handle,
-      isNew: true,
-      usedSnapshot: prepared.usedSnapshot,
-      sandboxDetails,
-      branchName: args.branchName,
-      devPort,
-      devCommand,
-      resumeFellBack: reuseId !== undefined,
-    };
-  } catch (setupError) {
-    if (hooks.deleteOnSetupFailure) {
-      console.warn(
-        `[sandbox][sessions] deleting failed new ${args.owner.kind} sandbox ${handle.id}: ${errorMessage(setupError, "setup failed")}`,
-      );
-      await deleteSandboxAndCredentials(ctx, handle);
-    }
-    throw setupError;
-  }
-}
-
-/**
- * Starts a task/project preview sandbox end-to-end and notifies the owner of
- * readiness or error. Records the error and rethrows; a stop that races the
- * start returns the existing id after a best-effort stop.
- */
-async function runPreviewStart(
-  ctx: GenericActionCtx<DataModel>,
-  args: PreviewSandboxPreparationArgs,
-): Promise<{ sandboxId: string }> {
-  const hooks = previewOwnerHooks(ctx, args.owner, args.startAttempt);
-  const actionName = `start${hooks.label}PreviewSandbox`;
-  const actionStartedAt = Date.now();
-  const actionDetails = previewActionDetails(hooks, args);
-  logSession(`${actionName} invoked (${actionDetails})`);
-  try {
-    if (!(await hooks.starting())) {
-      // A failed earlier try already closed this attempt, a stop landed, or
-      // a newer attempt took over. Creating a VM now would leave it running
-      // behind a closed owner, so give up before touching anything.
-      logSession(
-        `${actionName} skipped: start no longer owned (${actionDetails})`,
-      );
-      await hooks.complete();
-      if (args.startAttempt === undefined) {
-        // Untokened callers (the project interview) need a sandbox to continue.
-        throw new Error(
-          `The ${args.owner.kind} sandbox is stopping. Try again.`,
-        );
-      }
-      return { sandboxId: "" };
-    }
-    const prepared = await preparePreviewSandboxInternal(ctx, args, hooks);
-    await runLoggedSessionStep(
-      prepared.isNew
-        ? `new${hooks.label}Sandbox.sandboxReady`
-        : `reuse${hooks.label}Sandbox.sandboxReady`,
-      prepared.sandboxDetails,
-      () =>
-        hooks.ready({
-          sandboxId: prepared.sandbox.id,
-          isNew: prepared.isNew,
-          devPort: prepared.devPort,
-          devCommand: prepared.devCommand,
-        }),
-    );
-    await hooks.complete();
-    logSession(
-      `${actionName} completed in ${formatDurationMsShort(Date.now() - actionStartedAt)} (${prepared.sandboxDetails})`,
-    );
-    return { sandboxId: prepared.sandbox.id };
-  } catch (e) {
-    if (e instanceof SandboxStartAbortedError) {
-      console.log(
-        `[sandbox][sessions] ${actionName} aborted by stop ${hooks.detail}: ${e.message}`,
-      );
-      const stopId = args.existingSandboxId;
-      // Superseded, not stopped: the newer start owns the VM and progress.
-      const superseded = isSupersededStart(
-        await hooks.currentStartAttempt(),
-        args.startAttempt,
-      );
-      if (superseded) return { sandboxId: stopId ?? "" };
-      await hooks.complete();
-      if (stopId) {
-        try {
-          await ctx.runAction(internal.sandbox.stopSandbox, {
-            sandboxId: stopId,
-            repoId: args.repoId,
-          });
-        } catch {}
-      }
-      return { sandboxId: stopId ?? "" };
-    }
-    console.error(
-      `[sandbox][sessions] ${actionName} failed after ${formatDurationMsShort(Date.now() - actionStartedAt)} (${actionDetails}): ${errorMessage(e, "Unknown error")}`,
-    );
-    await hooks.complete();
-    await hooks.error(errorMessage(e, "Unknown error"));
-    throw e;
-  }
-}
-
-/**
- * Starts a project preview sandbox end-to-end and notifies the project of
- * readiness or error. Returns the sandbox id on success so callers (e.g. the
- * interview/spec workflows) can launch agents on it without re-querying the
- * project doc — `projectSandboxReady` has already persisted it as well, so the
- * project card/sidebar indicator lights up.
- */
-export const startProjectPreviewSandbox = internalAction({
-  args: {
-    projectId: v.id("projects"),
-    existingSandboxId: v.optional(v.string()),
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    branchName: v.string(),
-    baseBranch: v.string(),
-    repoId: v.id("githubRepos"),
-    forceStartupCommands: v.optional(v.boolean()),
-    skipStartupCommands: v.optional(v.boolean()),
-    /** Fences ready / failure writes to this start; see `_sandbox/transitions.ts`. */
-    startAttempt: v.optional(v.number()),
-  },
-  returns: v.object({ sandboxId: v.string() }),
-  handler: (ctx, { projectId, ...args }) =>
-    runPreviewStart(ctx, { owner: { kind: "project", projectId }, ...args }),
-});
-
-/** Starts a task preview sandbox end-to-end and notifies the task of readiness or error. */
-export const startTaskPreviewSandbox = internalAction({
-  args: {
-    taskId: v.id("agentTasks"),
-    existingSandboxId: v.optional(v.string()),
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    branchName: v.string(),
-    baseBranch: v.string(),
-    repoId: v.id("githubRepos"),
-    forceStartupCommands: v.optional(v.boolean()),
-    /** Fences ready / failure writes to this start; see `_sandbox/transitions.ts`. */
-    startAttempt: v.optional(v.number()),
-  },
-  returns: v.null(),
-  handler: async (ctx, { taskId, ...args }) => {
-    try {
-      await runPreviewStart(ctx, { owner: { kind: "task", taskId }, ...args });
-    } catch {
-      // runPreviewStart already logged the failure and recorded it on the
-      // task; a task preview start never fails its caller.
-    }
-    return null;
   },
 });

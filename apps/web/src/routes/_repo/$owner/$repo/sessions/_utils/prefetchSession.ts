@@ -1,6 +1,10 @@
 import { api } from "@eva/backend";
+import {
+  chatStreamingEntityId,
+  transcriptLiveArgs,
+  transcriptTailArgs,
+} from "@eva/shared";
 import { convex } from "@/lib/convex";
-import { transcriptTailArgs } from "@/lib/hooks/useChatTranscript";
 import { prefetchRepo, prewarm } from "@/lib/convexPrefetch";
 import { parseRouteNumId } from "@/lib/numId";
 
@@ -22,27 +26,21 @@ export async function prefetchSession(params: {
   if (numId === null) return;
   const repo = await prefetchRepo(params);
   if (!repo) return;
-  // Warm first, then read: `convex.query` reuses the warm subscription, so the
-  // result is not dropped and refetched between the two.
   const byNumId = { repoId: repo._id, numId };
   prewarm(api.sessions.getByNumId, byNumId);
   const session = await convex.query(api.sessions.getByNumId, byNumId);
   if (!session) return;
   const sessionId = session._id;
   prewarm(api.sessions.get, { id: sessionId });
-  prewarm(api.sessionChats.listForSession, { sessionId });
-  prewarm(api.turns.listSessionChatStatuses, { sessionId });
   prewarm(api.sessionChats.resolveForSession, { sessionId });
   const chat = await convex.query(api.sessionChats.resolveForSession, {
     sessionId,
   });
   if (!chat) return;
   prewarm(api.queuedMessages.listByParent, { parentId: chat._id });
-  prewarm(api.streaming.get, { entityId: chat._id });
-  // Tail first, then the full list, in the order `useChatTranscript` asks for
-  // them: sent together, the small tail would wait for the full list.
+  prewarm(api.streaming.get, { entityId: chatStreamingEntityId(chat._id) });
   const tailArgs = transcriptTailArgs(chat._id);
   prewarm(api.messages.listByParent, tailArgs);
-  await convex.query(api.messages.listByParent, tailArgs);
-  prewarm(api.messages.listByParent, { parentId: chat._id });
+  const tail = await convex.query(api.messages.listByParent, tailArgs);
+  prewarm(api.messages.listByParent, transcriptLiveArgs(chat._id, tail));
 }

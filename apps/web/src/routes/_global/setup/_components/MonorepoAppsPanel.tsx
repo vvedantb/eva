@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Spinner, Surface } from "@vvedantb/ui";
+import { Button, Input, Spinner, Surface } from "@vvedantb/ui";
 import { IconCheck, IconFolder } from "@tabler/icons-react";
 
 export interface MonorepoApp {
@@ -88,13 +88,13 @@ export function MonorepoAppsPanel({
         );
       })}
       <div className="flex items-center gap-2 pt-2">
-        <input
+        <Input
           type="text"
           placeholder="Custom root directory..."
           aria-label="Custom root directory"
           value={customRootDir}
           onChange={(e) => setCustomRootDir(e.target.value)}
-          className="max-sm:min-w-0 flex-1 rounded-control border border-border bg-background px-2 py-1.5 text-sm"
+          className="h-9 flex-1"
         />
         <Button
           size="sm"

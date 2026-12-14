@@ -1,5 +1,4 @@
-"use client";
-
+import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { Link } from "@tanstack/react-router";
 import {
   GLOBAL_SETTINGS_NAV,
@@ -12,8 +11,7 @@ import {
 } from "@/lib/components/sidebar/SharedLayoutNav";
 import {
   isSimpleViewHiddenGlobalSettingsPath,
-  useSimpleView,
-} from "@/lib/hooks/useSimpleView";
+} from "@/lib/hooks/simpleViewHidden";
 
 interface GlobalSettingsSidebarProps {
   pathname: string;
@@ -25,9 +23,9 @@ export function GlobalSettingsSidebar({
   pathname,
   onNavigate,
 }: GlobalSettingsSidebarProps) {
-  const simpleView = useSimpleView();
+  const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const showTesting = import.meta.env.DEV;
-  const nav = simpleView
+  const nav = simpleSandboxControls
     ? GLOBAL_SETTINGS_NAV.filter(
         (item) => !isSimpleViewHiddenGlobalSettingsPath(item.href),
       )

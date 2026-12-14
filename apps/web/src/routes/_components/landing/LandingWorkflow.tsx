@@ -1,7 +1,5 @@
-"use client";
-
 import { IconArrowDownRight } from "@tabler/icons-react";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { LANDING_PILLARS } from "./landingContent";
 import {
   LANDING_CARD,
@@ -32,11 +30,11 @@ export function LandingWorkflow() {
                 href={`#${pillar.id}`}
                 className={cn(
                   LANDING_CARD,
-                  "motion-base group flex h-full flex-col p-6 hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+                  "motion-base group flex h-full flex-col p-6 hover:bg-surface-secondary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
                 )}
               >
                 <div className="flex items-start justify-between">
-                  <span className="landing-display text-5xl font-semibold tabular-nums text-foreground/15 motion-base group-hover:text-foreground/30">
+                  <span className="landing-display text-5xl font-medium tabular-nums text-foreground/15 motion-base group-hover:text-foreground/30">
                     {pillar.step}
                   </span>
                   <IconArrowDownRight
@@ -45,7 +43,7 @@ export function LandingWorkflow() {
                     className="motion-base text-muted-foreground group-hover:translate-x-0.5 group-hover:translate-y-0.5 group-hover:text-foreground"
                   />
                 </div>
-                <p className="mt-10 text-lg font-semibold tracking-tight text-foreground">
+                <p className="mt-10 text-lg font-medium tracking-tight text-foreground">
                   {pillar.label}
                 </p>
                 <p className="mt-1.5 text-pretty text-sm leading-relaxed text-muted-foreground">

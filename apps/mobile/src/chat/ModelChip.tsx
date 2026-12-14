@@ -22,38 +22,29 @@ import { tokens } from "@vvedantb/native-ui/theme";
 import { useQuery } from "convex/react";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { FooterSheet, useFooterChipColor } from "@/chat/ComposerFooter";
+import { FOOTER_CHIP, FooterSheet, useFooterChipColor } from "@/chat/ComposerFooter";
 import { useScheme } from "@/ui/theme";
 
 /** What the model chip shows and changes: the composer's model and its stored traits. */
 export type ModelPick = {
   repoId: Id<"githubRepos">;
   model: AIModel;
-  /** Stored traits; absent fields are the model's defaults. */
-  traits: StoredModelTraits;
+  traits?: StoredModelTraits;
   onModelChange: (model: AIModel) => void;
-  /** Called with only the trait that changed. */
-  onTraitsChange: (partial: StoredModelTraits) => void;
-  /**
-   * The provider account the model runs on, as the web picker's Team and
-   * personal rows. Absent: Team only (the chat's account is not this user's to change).
-   */
+  onTraitsChange?: (partial: StoredModelTraits) => void;
   account?: AccountPick;
 };
 
 export type AccountPick = {
   accounts: ReadonlyArray<PickerAccount>;
-  /** The chosen account; null is Team. */
   value: Id<"userProviderAccounts"> | null;
   onChange: (accountId: Id<"userProviderAccounts"> | null) => void;
 };
 
-/** One entry of the web picker rail: a provider's Team credential, or one account of it. */
 type Instance = { key: string; provider: AIProvider; accountId: Id<"userProviderAccounts"> | null; label: string };
 
 const teamKey = (provider: string) => `team:${provider}`;
 
-/** The web `buildPickerInstances`: per provider, Team first, then its accounts. */
 function pickerInstances(providers: AIProvider[], accounts: ReadonlyArray<PickerAccount>): Instance[] {
   return providers.flatMap((provider) => [
     { key: teamKey(provider), provider, accountId: null, label: providerLabel(provider) },
@@ -63,16 +54,11 @@ function pickerInstances(providers: AIProvider[], accounts: ReadonlyArray<Picker
   ]);
 }
 
-/** The web `providerInstanceInitials`: "Work laptop" → "WL", "mine" → "MI". */
 function instanceInitials(label: string): string {
   const [first = "", second] = label.replace(/[_-]+/g, " ").split(/\s+/u).filter(Boolean);
   return second ? `${first.charAt(0)}${second.charAt(0)}`.toUpperCase() : first.slice(0, 2).toUpperCase();
 }
 
-/**
- * The web `InstanceIcon`: the provider mark and, when the provider has more
- * than Team, the account's initials on a small badge at its corner.
- */
 function InstanceIcon({ instance, size, badge }: { instance: Instance; size: number; badge: boolean }) {
   const theme = EVA_THEME[useScheme()];
   return (
@@ -83,7 +69,7 @@ function InstanceIcon({ instance, size, badge }: { instance: Instance; size: num
           className="absolute -bottom-0.5 -right-0.5 h-3 min-w-3 items-center justify-center rounded-full px-0.5"
           style={{ backgroundColor: theme.secondary, borderWidth: 1.5, borderColor: theme.popover }}
         >
-          <Text style={{ fontSize: 7, lineHeight: 8, fontWeight: "600", color: theme.mutedForeground }}>
+          <Text style={{ fontSize: 7, lineHeight: 8, fontWeight: "500", color: theme.mutedForeground }}>
             {instanceInitials(instance.label)}
           </Text>
         </View>
@@ -103,11 +89,10 @@ function InstanceIcon({ instance, size, badge }: { instance: Instance; size: num
  * name. A row picks the model and its account and closes the sheet; a trait
  * pick keeps it open, as the web panel.
  */
-export function ModelChip({ repoId, model, traits, onModelChange, onTraitsChange, account }: ModelPick) {
+export function ModelChip({ repoId, model, traits = {}, onModelChange, onTraitsChange, account }: ModelPick) {
   const color = useFooterChipColor();
   const theme = EVA_THEME[useScheme()];
   const [open, setOpen] = useState(false);
-  // The web rail: null follows the chosen model and account.
   const [tab, setTab] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const availability = useQuery(api.githubRepos.getProviderAvailability, { repoId });
@@ -121,7 +106,6 @@ export function ModelChip({ repoId, model, traits, onModelChange, onTraitsChange
   const accountInstance = instances.find((instance) => accountValue !== null && instance.key === accountValue);
   const current = accountInstance ?? instances.find((instance) => instance.key === teamKey(selected?.provider ?? ""));
   const shown = instances.find((instance) => instance.key === tab) ?? current ?? instances[0];
-  // While a personal account runs the model, its provider's Team is dimmed, as the web.
   const dimmedKey = accountInstance ? teamKey(accountInstance.provider) : undefined;
   const query = search.trim().toLowerCase();
   const rows = (query ? instances : shown ? [shown] : []).flatMap((instance) =>
@@ -154,7 +138,7 @@ export function ModelChip({ repoId, model, traits, onModelChange, onTraitsChange
         }
         label={label}
         suffix={summary.suffix}
-        weight="normal"
+        {...FOOTER_CHIP}
         color={color}
         accessibilityLabel={`Model: ${[label, summary.suffix, summary.fast ? "Fast" : undefined, accountInstance?.label].filter(Boolean).join(", ")}`}
         expanded={open}
@@ -166,12 +150,11 @@ export function ModelChip({ repoId, model, traits, onModelChange, onTraitsChange
         title="Model"
         header={
           <>
-            <TraitRows model={model} traits={traits} onChange={onTraitsChange} />
+            {onTraitsChange ? <TraitRows model={model} traits={traits} onChange={onTraitsChange} /> : null}
             <View className="px-2">
               <SearchInput size="md" value={search} onChange={setSearch} label="Search models" placeholder="Search models..." />
             </View>
             {!query && instances.length > 1 ? (
-              // The web rail of marks, as a row of 44 tabs above the list.
               <View accessibilityRole="tablist" className="flex-row flex-wrap gap-1 px-1">
                 {instances.map((instance) => (
                   <Pressable
@@ -205,7 +188,6 @@ export function ModelChip({ repoId, model, traits, onModelChange, onTraitsChange
               <SheetRow
                 leading={<InstanceIcon instance={instance} size={20} badge={perProvider(instance.provider) > 1} />}
                 title={option.label}
-                // The web row footer: the provider, then the account's name.
                 detail={instance.accountId ? `${providerLabel(option.provider)} · ${instance.label}` : providerLabel(option.provider)}
                 active={option.id === model && instance.key === current?.key}
                 onPress={() => {
@@ -224,16 +206,8 @@ export function ModelChip({ repoId, model, traits, onModelChange, onTraitsChange
 
 type TraitOption = { value: string; label: string };
 
-/** The web trait label and option type: `text-[0.6875rem] leading-4 font-medium`. */
 const TRAIT_TEXT = { fontSize: 11, lineHeight: 16, fontWeight: "500" } as const;
 
-/**
- * The web `TraitsPanel` rows the model has (Reasoning, Speed, Context,
- * Thinking), each a label and a radio row of options. The web keeps rows the
- * model lacks as "No options available" so a popover does not jump; a sheet
- * grows from the bottom, so they are left out. Ultrathink, which rewrites the
- * web prompt, is not offered.
- */
 function TraitRows({
   model,
   traits,
@@ -253,7 +227,6 @@ function TraitRows({
       value: display.effortLevel ?? reasoning.default,
       options: reasoning.levels.map((level) => ({ value: level, label: getReasoningLevelLabel(level) })),
       onPick: (value) => {
-        // Narrow the picked string back to one of the model's own levels.
         const level: ReasoningLevel | undefined = reasoning.levels.find((entry) => entry === value);
         if (level) onChange({ effortLevel: level });
       },
@@ -302,12 +275,6 @@ function TraitRows({
   );
 }
 
-/**
- * One web `TraitSegment`: the muted label in a `w-[4.75rem]` column, then
- * the options. Each option is 36 high with slop to
- * 44 (the web `h-6`, 24, is a pointer size); the chosen one is on the
- * background in the foreground colour, as the web.
- */
 function TraitRow({
   label,
   value,
@@ -321,7 +288,6 @@ function TraitRow({
 }) {
   const theme = EVA_THEME[useScheme()];
   return (
-    // `items-start`, the label on the first line of options, as the web.
     <View className="flex-row items-start gap-2.5">
       <Text
         className="w-[76px] shrink-0 pt-2.5 font-instrument-sans-medium"

@@ -1,5 +1,3 @@
-"use client";
-
 import { Surface } from "@vvedantb/ui";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { SetUpWithEvaButton } from "@/lib/components/evaConfig/SetUpWithEvaButton";

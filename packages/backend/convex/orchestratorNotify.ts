@@ -9,23 +9,17 @@ import {
 } from "./orchestratorShared";
 import { requestRun } from "./_ave/threads";
 import { findMainChat } from "./_sessionChats/helpers";
+import { findWorkChat } from "./_sessions/ownerState";
 
-/** Everything the wake-up message needs about the child that just finished. */
 type ChildSummary = {
   threadId: Id<"aveThreads">;
   kindLabel: string;
   title: string;
-  /** Optional because a quick task can exist before a repo is attached. */
   repoId: Id<"githubRepos"> | undefined;
-  parentId: ChildParentId;
+  parentId: ChildParentId | undefined;
 };
 
-/** Where the child's messages hang off: a session's turns live on its chats. */
-type ChildParentId =
-  | Id<"sessionChats">
-  | Id<"sessions">
-  | Id<"agentTasks">
-  | Id<"projects">;
+type ChildParentId = Id<"sessionChats"> | Id<"sessions">;
 
 async function loadChildSummary(
   ctx: MutationCtx,
@@ -34,8 +28,6 @@ async function loadChildSummary(
   if (child.kind === "session") {
     const session = await ctx.db.get(child.sessionId);
     if (!session || session.watchedByAve === undefined) return null;
-    // A session has no messages of its own; read the chat whose turn ended,
-    // else Main (sandbox-start failures name only the session).
     const chatId =
       child.chatId ?? (await findMainChat(ctx.db, session._id))?._id;
     return {
@@ -49,26 +41,27 @@ async function loadChildSummary(
   if (child.kind === "project") {
     const project = await ctx.db.get(child.projectId);
     if (!project || project.watchedByAve === undefined) return null;
+    const owned = await findWorkChat(ctx.db, { kind: "project", project });
     return {
       threadId: project.watchedByAve,
       kindLabel: "project",
       title: project.title,
       repoId: project.repoId,
-      parentId: project._id,
+      parentId: owned?.chat._id,
     };
   }
   const task = await ctx.db.get(child.taskId);
   if (!task || task.watchedByAve === undefined) return null;
+  const owned = await findWorkChat(ctx.db, { kind: "task", task });
   return {
     threadId: task.watchedByAve,
     kindLabel: "task",
     title: task.title,
     repoId: task.repoId,
-    parentId: task._id,
+    parentId: owned?.chat._id,
   };
 }
 
-/** Drops the watch pointer: after each wake-up, or once its thread is gone. */
 async function clearWatch(
   ctx: MutationCtx,
   child: OrchestratorNotifyChild,
@@ -84,16 +77,14 @@ async function clearWatch(
   await ctx.db.patch(child.taskId, { watchedByAve: undefined });
 }
 
-/**
- * Reads the child's newest non-empty assistant row and hands it to
- * {@link decideChildOutcome}, which owns the labelling rules (and is unit
- * tested in `tests/orchestratorOutcome.test.ts`).
- */
 async function resolveChildOutcome(
   ctx: MutationCtx,
-  parentId: ChildParentId,
+  parentId: ChildParentId | undefined,
   reportedStatus: string,
 ): Promise<{ status: string; tail: string | undefined }> {
+  if (parentId === undefined) {
+    return decideChildOutcome(undefined, reportedStatus);
+  }
   const recent = await ctx.db
     .query("messages")
     .withIndex("by_parent", (q) => q.eq("parentId", parentId))
@@ -120,7 +111,6 @@ async function resolveChildOutcome(
 export const notifyOrchestratorOfChild = internalMutation({
   args: {
     child: orchestratorNotifyChildValidator,
-    /** Terminal state of the child, e.g. "completed", "error", "cancelled". */
     status: v.string(),
   },
   returns: v.null(),

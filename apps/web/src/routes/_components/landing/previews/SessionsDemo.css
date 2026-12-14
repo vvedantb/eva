@@ -115,7 +115,7 @@
 .sd .sd-page-title {
   color: var(--ss-text-strong);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .sd .sd-filler {
@@ -158,7 +158,7 @@
 
 .sd .sd-continue[data-on] {
   background: var(--ss-accent);
-  color: rgb(var(--primary-foreground));
+  color: var(--accent-foreground);
 }
 
 /* Terminal: one output pane, mono */

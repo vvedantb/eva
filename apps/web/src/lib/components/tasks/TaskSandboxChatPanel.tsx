@@ -1,205 +1,60 @@
-"use client";
-
-import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useAction, useMutation } from "convex/react";
-import {
-  api,
-  buildTraitsExecutionPayload,
-  DEFAULT_AI_MODEL,
-  normalizeAIModel,
-  resolveTraitsForDisplay,
-  type Id,
-  type StoredModelTraits,
-} from "@eva/backend";
-import { patchLoadedQuery } from "@vvedantb/server";
-import { composerTraitFields, storedComposerTraits, toRunTraitArgs } from "@eva/shared";
-import { openChatTurnOptimistically } from "@/lib/components/chat/useChatTurnOpen";
+import { api, type Id } from "@eva/backend";
+import { showsProjectTaskPrompt } from "@eva/shared/projectView";
 import {
   SandboxChatPanel,
   type SandboxChatPanelProps,
 } from "@/lib/components/chat/SandboxChatPanel";
 import type { SandboxChatBinding } from "@/lib/components/chat/sandboxChatBinding";
-import {
-  buildFirstRunChatTurn,
-  findFirstRunChatTurnRun,
-  isRunInProgress,
-  taskRunStreamingEntityId,
-} from "@/lib/components/tasks/firstRunChatTurn";
-import { useRepo } from "@/lib/contexts/RepoContext";
-import {
-  useAvailableAiModels,
-  useTaskOwnerProviderAccounts,
-} from "@/lib/hooks/useAvailableAiModels";
+import { useOwnedChatBinding } from "@/lib/components/chat/useOwnedChatBinding";
+import { useTaskOwnerProviderAccounts } from "@/lib/hooks/useAvailableAiModels";
+import { ProjectTaskPromptCard } from "@/lib/components/projects/ProjectTaskPromptCard";
+import { useTaskSession } from "./useTaskSession";
 
-type TaskChatTask = FunctionReturnType<typeof api.agentTasks.get> | undefined;
-type TaskChatRun =
-  | FunctionReturnType<typeof api.agentRuns.listByTask>[number]
-  | undefined;
-
+/**
+ * A task's sandbox chat. A project task in To Do with an empty chat shows its
+ * prompt card there (`ProjectTaskPromptCard`).
+ */
 export function TaskSandboxChatPanel({
   taskId,
   ...panel
 }: SandboxChatPanelProps & { taskId: Id<"agentTasks"> }) {
   const binding = useTaskChatBinding(taskId);
-  return <SandboxChatPanel binding={binding} {...panel} />;
+  const task = useQuery(api.agentTasks.get, { id: taskId });
+  return (
+    <SandboxChatPanel
+      binding={binding}
+      emptyState={
+        task && showsProjectTaskPrompt(task) ? (
+          <ProjectTaskPromptCard taskId={taskId} />
+        ) : undefined
+      }
+      {...panel}
+    />
+  );
 }
 
 /**
- * The task side of the sandbox chat. Model, account and traits stay on the
- * task doc (shared with the activity composer); traits are sticky on Convex
- * like sessions. A quick task also brings its first run as the opening turn.
+ * The task side of the sandbox chat: the Main chat of the task's own
+ * session, whose sticky model, traits and account drive the composer. Every
+ * run of the task is a task-mode turn in this chat
+ * (`_agentTasks/taskRunTurn.ts`).
  */
 export function useTaskChatBinding(
   taskId: Id<"agentTasks">,
 ): SandboxChatBinding {
-  const { repo } = useRepo();
   const task = useQuery(api.agentTasks.get, { id: taskId });
-  const firstRun = useTaskFirstRunChatTurn(taskId, task);
-
-  const addMessage = useMutation(api.agentTaskChatWorkflow.addMessage);
-  const startExecute = useMutation(
-    api.agentTaskChatWorkflow.startExecute,
-  ).withOptimisticUpdate((localStore, args) =>
-    openChatTurnOptimistically(localStore, args.taskId),
-  );
-  const enqueueMessage = useMutation(api.agentTaskChatWorkflow.enqueueMessage);
-  const cancelExecution = useMutation(
-    api.agentTaskChatWorkflow.cancelExecution,
-  );
-  // The first run is its own workflow, not a chat turn, so Stop has to reach
-  // the task workflow while it owns the bubble.
-  const cancelFirstRun = useMutation(api.taskWorkflow.cancelExecution);
-  const prewarmChatDaemonNow = useAction(
-    api.agentTaskChatWorkflow.prewarmChatDaemonNow,
-  );
-  const updateTask = useMutation(api.agentTasks.update);
-  const setTraits = useMutation(api.agentTasks.setTraits).withOptimisticUpdate(
-    (localStore, args) => {
-      patchLoadedQuery(
-        localStore,
-        api.agentTasks.get,
-        { id: args.id },
-        (cur) => cur && { ...cur, ...composerTraitFields(args) },
-      );
+  const taskSession = useTaskSession(taskId, task);
+  const accounts = useTaskOwnerProviderAccounts(taskId);
+  return useOwnedChatBinding({
+    ownedSession: taskSession,
+    ownerLabel: "task",
+    prOwner: { kind: "task", taskId },
+    title: task?.title,
+    common: {
+      accounts: accounts.options,
+      resolveAccountId: accounts.resolveId,
     },
-  );
-
-  const model = normalizeAIModel(
-    task?.model ?? repo.defaultModel ?? DEFAULT_AI_MODEL,
-  );
-  const storedTraits: StoredModelTraits = storedComposerTraits(task);
-  const { options: modelOptions } = useAvailableAiModels(repo._id, model);
-  const { options: accounts, resolveId: resolveAccountId } =
-    useTaskOwnerProviderAccounts(taskId);
-  const currentUserId = useQuery(api.auth.me);
-  const isOwner =
-    currentUserId !== undefined &&
-    task?.createdBy !== undefined &&
-    currentUserId === task.createdBy;
-
-  return {
-    entity: { kind: "task", taskId },
-    doc: task,
-    model,
-    setModel: (next) => {
-      void updateTask({ id: taskId, model: normalizeAIModel(next) });
-    },
-    modelOptions,
-    displayTraits: resolveTraitsForDisplay(model, storedTraits),
-    executionTraits: buildTraitsExecutionPayload(model, storedTraits),
-    onTraitsChange: (partial) => {
-      void setTraits({ id: taskId, ...toRunTraitArgs(partial) });
-    },
-    providerAccountId: task?.providerAccountId ?? null,
-    accounts,
-    pickerAccounts: accounts,
-    resolveAccountId,
-    isOwner,
-    persistAccount: (providerAccountId) =>
-      updateTask({ id: taskId, providerAccountId }),
-    prewarm: () => prewarmChatDaemonNow({ taskId }),
-    ports: {
-      add: (args) => addMessage({ taskId, ...args }),
-      start: (args) => startExecute({ taskId, ...args }),
-      enqueue: (args) => enqueueMessage({ taskId, ...args }),
-    },
-    cancel: () =>
-      firstRun.isInProgress
-        ? cancelFirstRun({ taskId })
-        : cancelExecution({ taskId }),
-    firstRun,
-  };
-}
-
-// Quick tasks open the chat with the first run rendered as a normal turn:
-// the task prompt as the user message, the run's activity log + summary as
-// the assistant reply. From the moment the run starts, so its steps stream
-// here rather than into a timeline accordion on the task page (see
-// firstRunChatTurn.ts).
-function useTaskFirstRunChatTurn(
-  taskId: Id<"agentTasks">,
-  task: TaskChatTask,
-): NonNullable<SandboxChatBinding["firstRun"]> {
-  const isQuickTask = task != null && task.projectId === undefined;
-  const runs = useQuery(
-    api.agentRuns.listByTask,
-    isQuickTask ? { taskId } : "skip",
-  );
-  const firstRun = findFirstRunChatTurnRun(runs);
-  const isInProgress =
-    firstRun !== undefined && isRunInProgress(firstRun.status);
-  // The log row is only written when the run completes, so an in-flight run
-  // reads its live activity off the streaming row instead.
-  const activityLog = useQuery(
-    api.agentRuns.getActivityLog,
-    firstRun && !isInProgress ? { id: firstRun._id } : "skip",
-  );
-  const streaming = useQuery(
-    api.streaming.get,
-    firstRun && isInProgress
-      ? { entityId: taskRunStreamingEntityId(firstRun._id) }
-      : "skip",
-  );
-  const { taskAttachments, firstRunMedia } = useFirstRunMediaQueries(
-    taskId,
-    task,
-    firstRun,
-  );
-  const turn =
-    task && firstRun && (isInProgress || activityLog !== undefined)
-      ? buildFirstRunChatTurn({
-          task,
-          run: firstRun,
-          activityLog: activityLog ?? null,
-          ...(taskAttachments !== undefined
-            ? { attachments: taskAttachments }
-            : {}),
-          ...(firstRunMedia !== undefined ? { media: firstRunMedia } : {}),
-        })
-      : [];
-  return { isInProgress, streaming, turn };
-}
-
-function useFirstRunMediaQueries(
-  taskId: Id<"agentTasks">,
-  task: TaskChatTask,
-  firstRun: TaskChatRun,
-) {
-  const taskAttachments = useQuery(
-    api.agentTasks.listAttachments,
-    firstRun && (task?.attachmentStorageIds?.length ?? 0) > 0
-      ? { taskId }
-      : "skip",
-  );
-  // Screenshots and recordings the run left behind, uploaded by the sandbox as
-  // it finished. Only resolved when the run says it has some, so a text-only
-  // run costs no extra query.
-  const firstRunMedia = useQuery(
-    api.agentRuns.getMedia,
-    firstRun && (firstRun.mediaStorageIds?.length ?? 0) > 0
-      ? { id: firstRun._id }
-      : "skip",
-  );
-  return { taskAttachments, firstRunMedia };
+    stopTarget: { taskId },
+  });
 }

@@ -1,13 +1,12 @@
-"use client";
-
+import { DOC_COMMENT_ERRORS } from "@eva/shared/docComments";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { UserInitials } from "@eva/shared/user-initials";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Button,
   LIST_ROW_CONTROL_CLASS,
   Textarea,
@@ -23,7 +22,6 @@ import { useCommentAnchor } from "@/lib/hooks/useCommentAnchor";
 
 type DocComment = FunctionReturnType<typeof api.docComments.listByDoc>[number];
 
-/** 24px beside a pointer, a full 40px tap target below `sm`. */
 const THREAD_ACTION_CLASS = "h-6 px-1.5 text-xs max-sm:h-10 max-sm:px-3";
 
 export function DocCommentThread({
@@ -46,8 +44,6 @@ export function DocCommentThread({
   const [replyContent, setReplyContent] = useState("");
   const [isReplying, setIsReplying] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  // A notification for a reply carries the reply's id, but the whole thread
-  // renders as one card — so the card is what scrolls and flashes.
   const { ref: anchorRef, isAnchored } = useCommentAnchor(
     root._id,
     (anchorId) => replies.some((reply) => reply._id === anchorId),
@@ -58,7 +54,6 @@ export function DocCommentThread({
   /* eslint-disable no-effect/no-event-handler --
      The click happens on a highlight inside the editor, in a different subtree;
      all this thread can do is scroll itself once it learns it is active. */
-  // Bring the thread into view when its highlight is clicked in the editor.
   useEffect(() => {
     if (isActive) {
       rootRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -75,13 +70,12 @@ export function DocCommentThread({
           content: replyContent.trim(),
           parentId: root._id,
         }),
-        "Couldn't post reply",
+        DOC_COMMENT_ERRORS.reply,
         "doc-comment-reply",
       );
       setReplyContent("");
       setIsReplying(false);
     } catch {
-      // toast already shown
     }
   };
 
@@ -94,13 +88,10 @@ export function DocCommentThread({
       data-comment-id={root._id}
       className={cn(
         "relative border-b border-border p-3 transition-colors",
-        isActive && "bg-accent/50 ring-1 ring-inset ring-ring",
+        isActive && "bg-accent-soft/50 ring-1 ring-inset ring-ring",
         isAnchored && "t-anchor-flash",
       )}
     >
-      {/* A real button stretched across the thread rather than `onClick` on the
-          wrapper, which had no role and no keyboard path. The thread's own
-          controls sit above it with `LIST_ROW_CONTROL_CLASS`. */}
       <button
         type="button"
         aria-label="Scroll to the commented text"
@@ -108,7 +99,7 @@ export function DocCommentThread({
         className="absolute inset-0 z-1 cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/35"
       />
       {root.anchorText && (
-        <div className="mb-2 rounded border border-border bg-muted/50 px-2 py-1 text-xs text-muted-foreground line-clamp-2 italic">
+        <div className="mb-2 rounded border border-border bg-surface-secondary/50 px-2 py-1 text-xs text-muted-foreground line-clamp-2 italic">
           &ldquo;{root.anchorText}&rdquo;
         </div>
       )}
@@ -147,7 +138,7 @@ export function DocCommentThread({
             onClick={() => {
               catchMutationError(
                 setResolved({ id: root._id, resolved: true }),
-                "Couldn't resolve comment",
+                DOC_COMMENT_ERRORS.resolve,
                 "doc-comment-resolve",
               );
             }}
@@ -163,7 +154,7 @@ export function DocCommentThread({
             onClick={() => {
               catchMutationError(
                 setResolved({ id: root._id, resolved: false }),
-                "Couldn't reopen comment",
+                DOC_COMMENT_ERRORS.reopen,
                 "doc-comment-reopen",
               );
             }}
@@ -230,8 +221,6 @@ export function DocCommentThread({
   );
 }
 
-/** Resolves a comment author's display name, accounting for the query's
- *  loading (undefined) and not-found (null) states. */
 function authorDisplayName(
   user: FunctionReturnType<typeof api.users.get> | undefined,
 ): string {
@@ -248,7 +237,6 @@ function authorDisplayName(
 
 function DocCommentItem({ comment }: { comment: DocComment }) {
   const isDeleted = comment.deletedAt !== undefined;
-  // Cached query — dedupes with the UserInitials avatar's own users.get fetch.
   const author = useQuery(
     api.users.get,
     comment.authorId ? { id: comment.authorId } : "skip",

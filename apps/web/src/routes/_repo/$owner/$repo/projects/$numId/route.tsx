@@ -1,9 +1,11 @@
 import {
   createFileRoute,
   Navigate,
+  redirect,
   useParams,
   useRouterState,
 } from "@tanstack/react-router";
+import { z } from "zod";
 
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { EntityNumIdGate } from "@/lib/components/EntityNumIdGate";
@@ -11,45 +13,79 @@ import {
   useAgentTaskByNumId,
   useProjectByNumId,
 } from "@/lib/useResolveByNumId";
+import { parseRouteNumId } from "@/lib/numId";
+import { sandboxTabIdFromParam } from "@/lib/search-params";
 import {
-  isTaskRouteSandboxTab,
-  sandboxTabIdFromParam,
-  type TaskRouteSandboxTab,
-} from "@/lib/search-params";
-import { isTaskDetailTab } from "@/lib/components/tasks/_components/task-detail-constants";
-import type { ProjectMainTab } from "@/lib/components/projects/ProjectMainTabs";
+  isProjectSandboxTab,
+  PROJECT_DEFAULT_SANDBOX_TAB,
+  PROJECT_TASK_OPEN_TAB,
+  projectTaskPanelFromSegment,
+  type ProjectSandboxTab,
+} from "@/lib/components/projects/projectSandboxTabs";
+import type { ProjectView } from "@/lib/components/projects/useProjectTaskTabs";
 import { ProjectDetailClient } from "../ProjectDetailClient";
 
-const SANDBOX_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/sandbox";
-const SANDBOX_REVIEW_ROUTE_ID =
-  "/_repo/$owner/$repo/projects/$numId/sandbox/review";
-const OVERVIEW_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/overview";
+const EVA_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/eva";
+const EVA_REVIEW_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/eva/review";
+const DETAILS_ROUTE_ID = "/_repo/$owner/$repo/projects/$numId/details";
+
+const legacyTabsSearch = z.object({
+  task: z.coerce.number().int().positive().optional(),
+  tasks: z.union([z.number(), z.string()]).optional(),
+});
 
 /**
- * Project shell. Owns the whole detail page — header tabs and body — so
- * switching Overview/Tasks/Sandbox, opening a task or crossing into the
- * sandbox swaps the body only and leaves the header mounted. Every child
- * route renders `null`; they exist for their params and `beforeLoad` redirects.
+ * Project shell. Owns the whole detail page — header and body — so
+ * switching Details/Eva, a coordinator rail tab, or a task tab swaps the
+ * body only and leaves the header mounted. Every child route renders `null`;
+ * they exist for their params and `beforeLoad` redirects. Eva is
+ * `/projects/P/eva`, a task tab `/projects/P/T`; older `?task=T` and
+ * `?tasks=` links redirect to those paths with no query.
  */
 export const Route = createFileRoute("/_repo/$owner/$repo/projects/$numId")({
   staticData: { title: "Projects" },
+  beforeLoad: ({ params, search, location }) => {
+    const legacy = legacyTabsSearch.safeParse(search);
+    if (!legacy.success) return;
+    const { task, tasks } = legacy.data;
+    if (task === undefined && tasks === undefined) return;
+    const rest = { ...search, task: undefined, tasks: undefined };
+    if (task !== undefined) {
+      throw redirect({
+        to: "/$owner/$repo/projects/$numId/$taskNumId",
+        params: {
+          owner: params.owner,
+          repo: params.repo,
+          numId: params.numId,
+          taskNumId: String(task),
+        },
+        search: rest,
+        replace: true,
+      });
+    }
+    const query = new URLSearchParams(location.searchStr);
+    query.delete("tasks");
+    const queryText = query.toString();
+    throw redirect({
+      href: `${location.pathname}${queryText ? `?${queryText}` : ""}`,
+      replace: true,
+    });
+  },
   component: ProjectDetailShell,
 });
 
 function ProjectDetailShell() {
   const { numId } = Route.useParams();
   const { basePath, repoId } = useRepo();
-  // Child params (`taskNumId`, `detailTab`, `sandboxTab`) belong to routes this
-  // layout renders in place of an Outlet, so read them loosely.
   const params = useParams({ strict: false });
-  const isSandboxSurface = useRouterState({
-    select: (s) => s.matches.some((m) => m.routeId === SANDBOX_ROUTE_ID),
+  const isEvaSurface = useRouterState({
+    select: (s) => s.matches.some((m) => m.routeId === EVA_ROUTE_ID),
   });
-  const isSandboxReview = useRouterState({
-    select: (s) => s.matches.some((m) => m.routeId === SANDBOX_REVIEW_ROUTE_ID),
+  const isEvaReview = useRouterState({
+    select: (s) => s.matches.some((m) => m.routeId === EVA_REVIEW_ROUTE_ID),
   });
-  const isOverviewTab = useRouterState({
-    select: (s) => s.matches.some((m) => m.routeId === OVERVIEW_ROUTE_ID),
+  const isDetailsTab = useRouterState({
+    select: (s) => s.matches.some((m) => m.routeId === DETAILS_ROUTE_ID),
   });
 
   const project = useProjectByNumId(numId, repoId);
@@ -58,16 +94,13 @@ function ProjectDetailShell() {
   const task = useAgentTaskByNumId(taskNumId, repoId);
   const sandboxTabParam =
     typeof params.sandboxTab === "string" ? params.sandboxTab : undefined;
+  const taskPanelTabParam =
+    typeof params.detailTab === "string" ? params.detailTab : undefined;
 
-  const mainTab: ProjectMainTab = isOverviewTab ? "overview" : "work";
-  const detailTab =
-    typeof params.detailTab === "string" && isTaskDetailTab(params.detailTab)
-      ? params.detailTab
-      : undefined;
+  const view: ProjectView = isDetailsTab ? "overview" : "coordinator";
+  const selectedTaskNumId =
+    taskNumId === undefined ? null : parseRouteNumId(taskNumId);
 
-  // A legacy `$taskNumId` redirects on its own once the project segment is
-  // canonical — `replaceRouteIdSegment` only touches its own segment, so the two
-  // hops converge without either knowing about the other.
   if (task.redirectTo !== null) {
     return <Navigate to={task.redirectTo} search={true} replace />;
   }
@@ -82,20 +115,16 @@ function ProjectDetailShell() {
         <ProjectDetailClient
           projectId={projectDoc._id}
           projectNumId={project.numId ?? undefined}
-          surface={isSandboxSurface ? "sandbox" : "main"}
-          mainTab={mainTab}
+          view={view}
+          selectedTaskNumId={selectedTaskNumId}
           sandboxTab={
-            isSandboxSurface
-              ? sandboxTabFrom(sandboxTabParam, isSandboxReview)
-              : undefined
+            selectedTaskNumId !== null
+              ? (projectTaskPanelFromSegment(taskPanelTabParam ?? "") ??
+                PROJECT_TASK_OPEN_TAB)
+              : isEvaSurface
+                ? sandboxTabFrom(sandboxTabParam, isEvaReview)
+                : PROJECT_DEFAULT_SANDBOX_TAB
           }
-          // The task pane owns its own loading / not-found states so the task
-          // list never unmounts while switching between tasks.
-          selectedTaskId={
-            taskNumId === undefined ? undefined : (task.convexId ?? undefined)
-          }
-          selectedTaskStatus={taskNumId === undefined ? undefined : task.status}
-          detailTab={detailTab}
         />
       )}
     </EntityNumIdGate>
@@ -105,11 +134,11 @@ function ProjectDetailShell() {
 function sandboxTabFrom(
   sandboxTabParam: string | undefined,
   isReview: boolean,
-): TaskRouteSandboxTab {
+): ProjectSandboxTab {
   if (isReview) return "review";
   if (sandboxTabParam !== undefined) {
     const tabId = sandboxTabIdFromParam(sandboxTabParam);
-    if (isTaskRouteSandboxTab(tabId)) return tabId;
+    if (isProjectSandboxTab(tabId)) return tabId;
   }
-  return "preview";
+  return PROJECT_DEFAULT_SANDBOX_TAB;
 }

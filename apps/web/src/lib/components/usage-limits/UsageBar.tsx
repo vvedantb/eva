@@ -1,8 +1,8 @@
-import { cn } from "@eva/ui";
-import { USAGE_TONE_FILL_CLASS, type UsageTone } from "./_utils";
+import { cn } from "@vvedantb/ui";
+import { type UsageTone } from "@eva/shared/usageLimits";
+import { USAGE_TONE_FILL_CLASS } from "./toneClasses";
 
 interface UsageBarProps {
-  /** Percentage of the window consumed, 0-100. */
   utilization: number;
   tone: UsageTone;
   className?: string;
@@ -20,7 +20,7 @@ export function UsageBar({ utilization, tone, className }: UsageBarProps) {
     <div
       aria-hidden
       className={cn(
-        "relative h-1 w-full overflow-hidden rounded-full bg-muted",
+        "relative h-1 w-full overflow-hidden rounded-full bg-surface-secondary",
         className,
       )}
     >

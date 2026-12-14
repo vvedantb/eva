@@ -1,6 +1,11 @@
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
+import {
+  pagedReader,
+  READ_PAGE_SIZE,
+  readAllPages,
+} from "../_shared/readLimits";
 
 type LegacySessionJson = {
   startupRequestedAt?: number;
@@ -39,7 +44,11 @@ export const removeSessionStartupRequestedAt = internalMutation({
   returns: v.object({ sessionsPatched: v.number() }),
   handler: async (ctx) => {
     let sessionsPatched = 0;
-    const sessions = await ctx.db.query("sessions").collect();
+    const sessions = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("sessions")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     for (const session of sessions) {
       const cleaned = stripLegacySessionFields(session);
       if (!cleaned) {

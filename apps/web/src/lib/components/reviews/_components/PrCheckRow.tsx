@@ -37,7 +37,7 @@ export function PrCheckRow({ check }: { check: PrCheck }) {
       href={check.htmlUrl}
       target="_blank"
       rel="noopener noreferrer"
-      className="block rounded-md px-1.5 py-1 hover:bg-muted/50"
+      className="block rounded-md px-1.5 py-1 hover:bg-surface-secondary/50"
     >
       {row}
     </a>

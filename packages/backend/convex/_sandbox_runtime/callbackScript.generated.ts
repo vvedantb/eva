@@ -10,6 +10,7 @@ import { existsSync } from "fs";
 var TURN_MAX_RUNTIME_MS = 3 * 60 * 60 * 1e3;
 var TURN_BACKSTOP_MS = TURN_MAX_RUNTIME_MS + 30 * 60 * 1e3;
 var TURN_MAX_RUNTIME_HOURS = TURN_MAX_RUNTIME_MS / 36e5;
+var TURN_BACKSTOP_ERROR = \`Turn exceeded the \${TURN_BACKSTOP_MS / 36e5}-hour limit\`;
 var TURN_MAX_RUNTIME_ERROR = "The assistant exceeded the maximum turn runtime.";
 var ATTEMPT_MAX_RUNTIME_ERROR_FRAGMENT = "terminated after max runtime of";
 var TURN_CONTINUE_DISPLAY = \`Continue: the last turn hit the \${TURN_MAX_RUNTIME_HOURS}-hour limit.\`;
@@ -96,14 +97,11 @@ var CLAUDE_PRICING_PER_MILLION = {
   "claude-haiku-4-5": anthropicRow(1, 0.1, 1.25, 5)
 };
 var CODEX_PRICING_PER_MILLION = {
-  // OpenAI API list prices (per 1M tokens).
-  // GPT-6 Astra — third-party report of the OpenAI pricing page, read
   // 2026-09-11; verify against https://developers.openai.com/api/docs/pricing.
   "gpt-6-astra": { input: 10, cached: 1, output: 50 },
   "gpt-5.6-sol": { input: 5, cached: 0.5, output: 30 },
   "gpt-5.6-terra": { input: 2, cached: 0.2, output: 12 },
   "gpt-5.6-luna": { input: 0.2, cached: 0.02, output: 1.2 },
-  // Legacy — kept so in-flight sandboxes still cost-account correctly.
   "gpt-5.5": { input: 5, cached: 0.5, output: 30 },
   "gpt-5.5-pro": { input: 30, cached: 30, output: 180 },
   "gpt-5.4": { input: 1.25, cached: 0.125, output: 10 },
@@ -141,13 +139,7 @@ var REQUIRE_TASK_COMMIT = process.env.REQUIRE_TASK_COMMIT === "true";
 var PROVIDER = process.env.AI_PROVIDER || "claude";
 var MODEL = process.env.AI_MODEL || process.env.CLAUDE_MODEL || "claude:sonnet";
 var ALLOWED_TOOLS = process.env.ALLOWED_TOOLS || "Read,Glob,Grep";
-var QUESTION_ANSWERING_ENTITY_FIELDS = /* @__PURE__ */ new Set([
-  "sessionId",
-  "chatId",
-  "taskId",
-  "projectId"
-]);
-var BLOCKING_QUESTIONS_ENABLED = RUN_ID === null && ENTITY_ID_FIELD !== void 0 && QUESTION_ANSWERING_ENTITY_FIELDS.has(ENTITY_ID_FIELD);
+var BLOCKING_QUESTIONS_ENABLED = RUN_ID === null && ENTITY_ID_FIELD === "chatId";
 var CALLBACK_SCRIPT_FP = process.env.CALLBACK_SCRIPT_FP || "";
 var DAEMON_OPTS_SIG = process.env.EVA_DAEMON_OPTS || "";
 var CURSOR_TURN_WORKER_PROMPT_FILE = process.env.EVA_CURSOR_TURN_WORKER_PROMPT_FILE || "";
@@ -285,8 +277,6 @@ var AI_FAST_MODE = process.env.AI_FAST_MODE || "";
 var CLAUDE_EFFORT_LEVELS = /* @__PURE__ */ new Set(["low", "medium", "high", "xhigh", "max"]);
 var claudeEffort = PROVIDER === "claude" && CLAUDE_EFFORT_LEVELS.has(REASONING_EFFORT) ? REASONING_EFFORT : "";
 var CODEX_REASONING_EFFORT = {
-  // GPT-5.6 Sol/Terra/Luna: none through \`max\`. GPT-6 Astra accepts
-  // low through \`max\` — the picker never offers "off" for it.
   off: "none",
   low: "low",
   medium: "medium",
@@ -401,16 +391,14 @@ import {
 } from "fs";
 
 // ../shared/src/redactSecrets.ts
+var TOKEN_START = String.raw\`(?:(?<![A-Za-z0-9_])|(?<=%[0-9A-Fa-f]{2}))\`;
 var SECRET_PATTERNS = [
   [/gh[spour]_[A-Za-z0-9_]+/g, "***"],
-  [/\\bgithub_pat_[A-Za-z0-9_]+/g, "***"],
-  [/\\bsk-[A-Za-z0-9_-]{10,}\\b/g, "***"],
-  [/\\bAKIA[0-9A-Z]{16}\\b/g, "***"],
-  // Length floor keeps prose ("the bearer of bad news") intact in chat text.
+  [new RegExp(String.raw\`\${TOKEN_START}github_pat_[A-Za-z0-9_]+\`, "g"), "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}sk-[A-Za-z0-9_-]{10,}\\b\`, "g"), "***"],
+  [new RegExp(String.raw\`\${TOKEN_START}AKIA[0-9A-Z]{16}\\b\`, "g"), "***"],
   [/(?<=\\bBearer\\s+)[A-Za-z0-9._~+/=-]{20,}/gi, "***"],
-  [/\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9._-]+/g, "***"],
-  // URL userinfo: \`https://user:secret@host\` keeps the user, drops the secret.
-  // The secret stops at \`/\`, so \`//localhost:5173/@fs/x\` is not userinfo.
+  [new RegExp(String.raw\`\${TOKEN_START}eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9._-]+\`, "g"), "***"],
   [/\\/\\/([^/\\s:@]+):[^@\\s/]+@/g, "//\$1:***@"]
 ];
 function redactSecrets(text) {
@@ -892,8 +880,7 @@ function elapsedAttemptMs() {
 }
 
 // callback-src/evaMcp.ts
-var LINEAR_MCP_DEFAULT_URL = "https://mcp.linear.app/mcp";
-var FIGMA_MCP_DEFAULT_URL = "https://mcp.figma.com/mcp";
+var EVA_CONNECTOR_MCP_ENV = "EVA_CONNECTOR_MCP";
 function buildEvaMcpServers({
   auth,
   baseUrl
@@ -907,59 +894,58 @@ function buildEvaMcpServers({
     }
   };
 }
-function takeBearerServer(env, name, authKey, urlKey, fallbackUrl) {
-  const auth = env[authKey];
-  const url = env[urlKey] || (auth ? fallbackUrl : void 0);
-  delete env[authKey];
-  delete env[urlKey];
-  if (!auth || !url) return { servers: {}, handoff: {} };
+function connectorServer(entry) {
   return {
-    servers: {
-      [name]: {
-        type: "http",
-        url,
-        headers: { Authorization: \`Bearer \${auth}\` }
-      }
-    },
-    handoff: {
-      [authKey]: auth,
-      [urlKey]: url
-    }
+    type: "http",
+    url: entry.url,
+    headers: { Authorization: \`Bearer \${entry.auth}\` }
   };
+}
+function stringField(value, key) {
+  const field = value[key];
+  return typeof field === "string" && field.length > 0 ? field : null;
+}
+function parseConnectorMcpEntries(text) {
+  const parsed = text ? tryParseJson(text) : null;
+  if (!Array.isArray(parsed)) return [];
+  return parsed.flatMap((item) => {
+    if (!isJsonObject2(item)) return [];
+    const name = stringField(item, "name");
+    const url = stringField(item, "url");
+    const auth = stringField(item, "auth");
+    if (!name || !url || !auth) return [];
+    return [
+      {
+        name,
+        label: stringField(item, "label") ?? name,
+        url,
+        auth
+      }
+    ];
+  });
 }
 function consumeEvaMcpEnvironment(env) {
-  const eva = buildEvaMcpServers({
-    auth: env.EVA_MCP_AUTH,
-    baseUrl: env.EVA_MCP_BASE_URL
-  });
   const evaAuth = env.EVA_MCP_AUTH;
   const evaBase = env.EVA_MCP_BASE_URL;
+  const connectorText = env[EVA_CONNECTOR_MCP_ENV];
   delete env.EVA_MCP_AUTH;
   delete env.EVA_MCP_BASE_URL;
-  const linear = takeBearerServer(
-    env,
-    "linear",
-    "LINEAR_MCP_AUTH",
-    "LINEAR_MCP_URL",
-    LINEAR_MCP_DEFAULT_URL
-  );
-  const figma = takeBearerServer(
-    env,
-    "figma",
-    "FIGMA_MCP_AUTH",
-    "FIGMA_MCP_URL",
-    FIGMA_MCP_DEFAULT_URL
-  );
+  delete env[EVA_CONNECTOR_MCP_ENV];
+  const servers = buildEvaMcpServers({
+    auth: evaAuth,
+    baseUrl: evaBase
+  });
+  for (const entry of parseConnectorMcpEntries(connectorText)) {
+    if (entry.name !== "eva") servers[entry.name] = connectorServer(entry);
+  }
   return {
-    servers: { ...eva, ...linear.servers, ...figma.servers },
+    servers,
     workerHandoffEnv: {
       ...evaAuth && evaBase ? { EVA_MCP_AUTH: evaAuth, EVA_MCP_BASE_URL: evaBase } : {},
-      ...linear.handoff,
-      ...figma.handoff
+      ...connectorText ? { [EVA_CONNECTOR_MCP_ENV]: connectorText } : {}
     }
   };
 }
-var RESERVED_MCP_SERVER_NAMES = /* @__PURE__ */ new Set(["eva", "linear", "figma"]);
 function isJsonObject2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -1039,8 +1025,8 @@ function mergeRepoMcpServers(evaServers, repoServers) {
   const kept = {};
   const warnings = [];
   for (const [name, server] of Object.entries(repoServers)) {
-    if (RESERVED_MCP_SERVER_NAMES.has(name)) {
-      warnings.push("skipped server " + name + ": name is reserved for Eva");
+    if (name === "eva" || name in evaServers) {
+      warnings.push("skipped server " + name + ": Eva provides " + name);
     } else {
       kept[name] = server;
     }
@@ -1075,9 +1061,6 @@ import { readdirSync as readdirSync3 } from "fs";
 import { homedir } from "os";
 
 // callback-src/providers/daemonPaths.ts
-var LEGACY_DAEMON_PID = "/tmp/eva-daemon.pid";
-var LEGACY_DAEMON_ENTITY = "/tmp/eva-daemon.entity";
-var LEGACY_DAEMON_OPTS = "/tmp/eva-daemon.opts";
 function resolveDaemonPaths(entityIdField = ENTITY_ID_FIELD, entityId = ENTITY_ID) {
   const field = entityIdField ?? "sessionId";
   const id = entityId ?? "";
@@ -1086,13 +1069,6 @@ function resolveDaemonPaths(entityIdField = ENTITY_ID_FIELD, entityId = ENTITY_I
     pid: \`/tmp/eva-daemon.\${suffix}.pid\`,
     entity: \`/tmp/eva-daemon.\${suffix}.entity\`,
     opts: \`/tmp/eva-daemon.\${suffix}.opts\`
-  };
-}
-function resolveLegacySessionDaemonPaths() {
-  return {
-    pid: LEGACY_DAEMON_PID,
-    entity: LEGACY_DAEMON_ENTITY,
-    opts: LEGACY_DAEMON_OPTS
   };
 }
 
@@ -1133,7 +1109,7 @@ function getLeaseTerminalReason() {
   return terminalReason;
 }
 function isSameTurnLease(a, b) {
-  if (a === null || b === null) return a === b;
+  if (b === null) return false;
   return a.turnId === b.turnId && a.leaseGeneration === b.leaseGeneration;
 }
 function decideTurnLeaseExit(input) {
@@ -1173,13 +1149,79 @@ function noteHeartbeatResponse(response, sentUnder) {
   const current = getCurrentTurnLease();
   if (!isSameTurnLease(sentUnder, current)) {
     log(
-      "stale turn lease verdict ignored (" + reason + ") sentUnder=" + String(sentUnder?.turnId) + " current=" + String(current?.turnId)
+      "stale turn lease verdict ignored (" + reason + ") sentUnder=" + sentUnder.turnId + " current=" + String(current?.turnId)
     );
     return false;
   }
   terminalReason = reason;
   log("turn lease terminal (" + reason + ") turnId=" + String(current?.turnId));
   return true;
+}
+
+// callback-src/runtime/vmMemory.ts
+import { readFileSync as readFileSync3 } from "fs";
+var VM_MEMORY_SAMPLE_INTERVAL_MS = 3e4;
+var lastSampleAt = 0;
+function parseMeminfo(text) {
+  const kb = (key) => {
+    const match = new RegExp(\`^\${key}:\\\\s+(\\\\d+) kB\$\`, "m").exec(text);
+    return match ? Number(match[1]) : null;
+  };
+  const total = kb("MemTotal");
+  const available = kb("MemAvailable");
+  const swapTotal = kb("SwapTotal");
+  const swapFree = kb("SwapFree");
+  if (total === null || available === null || swapTotal === null || swapFree === null) {
+    return null;
+  }
+  return {
+    memTotalMb: Math.round(total / 1024),
+    memAvailableMb: Math.round(available / 1024),
+    swapTotalMb: Math.round(swapTotal / 1024),
+    swapUsedMb: Math.round((swapTotal - swapFree) / 1024)
+  };
+}
+function parseOomKills(vmstat) {
+  const match = /^oom_kill (\\d+)\$/m.exec(vmstat);
+  return match ? Number(match[1]) : null;
+}
+function readVmMemory() {
+  try {
+    return parseMeminfo(readFileSync3("/proc/meminfo", "utf8"));
+  } catch {
+    return null;
+  }
+}
+function readOomKills() {
+  try {
+    return parseOomKills(readFileSync3("/proc/vmstat", "utf8"));
+  } catch {
+    return null;
+  }
+}
+function appendVmMemory(body, now = Date.now()) {
+  if (now - lastSampleAt < VM_MEMORY_SAMPLE_INTERVAL_MS) return;
+  const sample = readVmMemory();
+  if (sample === null) return;
+  lastSampleAt = now;
+  body.set("memTotalMb", String(sample.memTotalMb));
+  body.set("memAvailableMb", String(sample.memAvailableMb));
+  body.set("swapUsedMb", String(sample.swapUsedMb));
+  const oomKills = readOomKills();
+  if (oomKills !== null) body.set("oomKills", String(oomKills));
+}
+var LOW_MEMORY_AVAILABLE_MB = 1024;
+function isLowMemory(sample) {
+  return sample.memAvailableMb < LOW_MEMORY_AVAILABLE_MB || sample.swapTotalMb > 0 && sample.swapUsedMb * 2 > sample.swapTotalMb;
+}
+function lowMemoryNotice(sample = readVmMemory()) {
+  if (sample === null || !isLowMemory(sample)) return null;
+  return [
+    \`Eva: this sandbox is low on memory (\${sample.memAvailableMb} MB RAM free, \${sample.swapUsedMb} of \${sample.swapTotalMb} MB swap used).\`,
+    "A memory-heavy command now can freeze the VM and end this turn.",
+    "Avoid full-repo type checks, builds and test suites; check one package or file instead.",
+    "Never start a second dev server."
+  ].join(" ");
 }
 
 // callback-src/http/convexClient.ts
@@ -1296,6 +1338,7 @@ async function callStreamingHeartbeatTouchOnce(entityId) {
     body.set("hmac", STREAMING_HMAC);
     body.set("touchOnly", "1");
     appendTurnLease(body, identity);
+    appendVmMemory(body);
     const response2 = await postSignedForm(
       CONVEX_SITE_URL + "/api/streaming/heartbeat",
       body,
@@ -1323,6 +1366,7 @@ async function callStreamingHeartbeatOnce(entityId, currentActivity, currentCont
     body.set("currentActivity", currentActivity);
     body.set("currentContent", currentContent || "");
     appendTurnLease(body, identity);
+    appendVmMemory(body);
     if (pendingQuestion) {
       body.set("pendingQuestion", pendingQuestion);
     }
@@ -1383,19 +1427,14 @@ async function callStreamingHeartbeatTouch(entityId) {
 // callback-src/parse/stepBudget.ts
 var STEP_FIELD_CAPS = {
   command: 600,
-  /** One-line bash \`detail\` on the step row (the full text rides \`command\`). */
   commandDetail: 300,
   output: 1200,
   editSide: 1e3,
   editsMax: 4,
   filesMax: 10,
   contentPreview: 1e3,
-  /** Reasoning prose per burst; head-capped so one turn's thinking cannot
-   * dominate the payload. Prose rides \`detail\` (see applyReasoningSnapshot). */
   reasoning: 6e3,
-  /** Reply text the agent writes between tool runs, per run; head-capped. */
   response: 4e3,
-  /** Soft ceiling for the whole steps JSON payload (under Convex 1 MiB). */
   jsonBytes: 600 * 1024
 };
 function headCap(text, max) {
@@ -1830,7 +1869,6 @@ var CURSOR_HEURISTIC_TOOL_STEPS = [
     matches: (tool) => tool.includes("glob") || tool.includes("list"),
     toStep: (f) => searchStep("files", f.query || f.path || void 0)
   },
-  // Before grep/search: every web-search name also contains "search".
   {
     matches: (tool) => tool.includes("websearch") || tool.includes("web_search"),
     toStep: (f) => webStep("search", f.query || void 0)
@@ -1919,9 +1957,6 @@ function toolCallToStep(name, input) {
         status: "active"
       };
     }
-    // Subagent spawn. Named \`Agent\` since claude-code v2.1.63; older CLIs emit
-    // \`Task\`. Match both so subagent runs are always recognised (a bare \`Task\`
-    // previously fell through to the generic "Using Task..." row).
     case "Agent":
     case "Task": {
       const prompt = trimmedString(input.prompt);
@@ -2066,7 +2101,6 @@ var CODEX_ITEM_STEPS = [
   },
   {
     matches: (type) => type.includes("command") || type.includes("shell") || type.includes("bash") || type.includes("exec"),
-    // The row detail is capped like every other provider's bash step.
     toStep: (f) => bashStep(
       f.commandValue,
       "Running command...",
@@ -2144,6 +2178,50 @@ function readTurnLeaseIdentity(result) {
   return { turnId, leaseGeneration };
 }
 
+// ../shared/src/branchPublish.ts
+var EVA_BRANCH_PREFIX = "eva/";
+function isEvaOwnedBranch(branchName) {
+  return branchName.startsWith(EVA_BRANCH_PREFIX);
+}
+function isChatSideBranch(currentBranch, chatBranch) {
+  return isEvaOwnedBranch(chatBranch) && currentBranch.length > chatBranch.length + 1 && currentBranch.startsWith(\`\${chatBranch}-\`);
+}
+function isDetachedHead(currentBranch) {
+  return currentBranch === "" || currentBranch === "HEAD";
+}
+function planBranchPublish(facts) {
+  const { currentBranch, chatBranch } = facts;
+  if (currentBranch === chatBranch) {
+    return { action: "publish", branch: chatBranch };
+  }
+  if (isChatSideBranch(currentBranch, chatBranch)) {
+    return facts.pinned ? {
+      action: "skip",
+      reason: \`side branch \${currentBranch} is left unpublished by the branch policy\`
+    } : { action: "publish", branch: currentBranch };
+  }
+  if (isDetachedHead(currentBranch)) {
+    if (!facts.chatBranchExists) {
+      return {
+        action: "refuse",
+        reason: \`sandbox is on a detached HEAD and \${chatBranch} does not exist\`
+      };
+    }
+    if (facts.strayCommits > 0) {
+      return {
+        action: "refuse",
+        reason: \`sandbox is on a detached HEAD with \${facts.strayCommits} commit(s) on no branch. Run \\\`git switch -c <name>\\\` to keep them, then \\\`git switch \${chatBranch}\\\`\`
+      };
+    }
+    return { action: "switch-to-chat" };
+  }
+  if (!facts.chatBranchExists) return { action: "create-chat" };
+  return {
+    action: "refuse",
+    reason: \`sandbox is on \${currentBranch}, not \${chatBranch}. Run \\\`git switch \${chatBranch}\\\`\`
+  };
+}
+
 // callback-src/runtime/turnCheckpoint.ts
 var turnStartSha = "";
 var turnStartShas = [];
@@ -2164,18 +2242,10 @@ function resetTurnCheckpoint() {
   turnStartSha = "";
   turnStartShas = [];
 }
-var CHECKPOINTED_ENTITY_ID_FIELDS = /* @__PURE__ */ new Set([
-  "sessionId",
-  "chatId",
-  "taskId",
-  "projectId"
-]);
 function appendTurnCheckpoint(args) {
-  if (ENTITY_ID_FIELD === void 0 || !CHECKPOINTED_ENTITY_ID_FIELDS.has(ENTITY_ID_FIELD)) {
-    return;
-  }
+  if (ENTITY_ID_FIELD !== "chatId") return;
   if (RUN_ID || turnStartSha === "") return;
-  if (!readCurrentBranch().startsWith("eva/")) return;
+  if (!isEvaOwnedBranch(readCurrentBranch())) return;
   const afterSha = readGitHeadSha();
   if (afterSha === "") return;
   args.beforeSha = turnStartSha;
@@ -2248,7 +2318,7 @@ function routeClaimedTurn(input) {
 }
 
 // callback-src/runtime/daemonProcess.ts
-import { readFileSync as readFileSync5, unlinkSync, writeFileSync as writeFileSync7 } from "fs";
+import { readFileSync as readFileSync6, unlinkSync, writeFileSync as writeFileSync7 } from "fs";
 
 // callback-src/providers/githubToken.ts
 function tokenFromActionResponse(data) {
@@ -2263,8 +2333,7 @@ function tokenFromActionResponse(data) {
 }
 async function fetchInstallationToken(params) {
   try {
-    const fetchFn = params.fetchFn ?? fetchWithTimeout;
-    const response = await fetchFn(params.convexUrl + "/api/action", {
+    const response = await fetchWithTimeout(params.convexUrl + "/api/action", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -2283,9 +2352,9 @@ async function fetchInstallationToken(params) {
     return { token: null };
   }
 }
-function applyGithubTokenToEnv(env, token) {
-  env.GITHUB_TOKEN = token;
-  env.GH_TOKEN = token;
+function applyGithubTokenToEnv(token) {
+  process.env.GITHUB_TOKEN = token;
+  process.env.GH_TOKEN = token;
 }
 async function ensureGithubToken(params) {
   const convexUrl = params.convexUrl;
@@ -2297,11 +2366,10 @@ async function ensureGithubToken(params) {
   const result = await fetchInstallationToken({
     convexUrl,
     convexToken,
-    repoId,
-    fetchFn: params.fetchFn
+    repoId
   });
   if (result.token === null) return { refreshed: false };
-  applyGithubTokenToEnv(params.env ?? process.env, result.token);
+  applyGithubTokenToEnv(result.token);
   return { refreshed: true };
 }
 async function refreshDaemonGithubTokenFromEnv() {
@@ -2313,7 +2381,7 @@ async function refreshDaemonGithubTokenFromEnv() {
 }
 
 // callback-src/session/claudeSession.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync3, writeFileSync as writeFileSync2 } from "fs";
+import { existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "fs";
 function buildClaudeStartupStep() {
   if (callbackState.waitingForFirstAssistantEvent && callbackState.claudeInitAt > 0) {
     const elapsedSeconds = Math.max(
@@ -2341,7 +2409,7 @@ function readClaudeSessionState() {
     return null;
   }
   const parsed = tryParseJsonObject(
-    readFileSync3(CLAUDE_LOCAL_STATE_FILE, "utf8")
+    readFileSync4(CLAUDE_LOCAL_STATE_FILE, "utf8")
   );
   if (!parsed) return null;
   const resumeSessionId = typeof parsed.resumeSessionId === "string" ? parsed.resumeSessionId.trim() : "";
@@ -2421,7 +2489,7 @@ function hydratePersistedClaudeState() {
 function ensureClaudeWorkspaceTrust() {
   const configPath = CLAUDE_RUNTIME_CONFIG_DIR + "/.claude.json";
   mkdirSync2(CLAUDE_RUNTIME_CONFIG_DIR, { recursive: true });
-  const parsed = existsSync4(configPath) ? tryParseJsonObject(readFileSync3(configPath, "utf8")) : null;
+  const parsed = existsSync4(configPath) ? tryParseJsonObject(readFileSync4(configPath, "utf8")) : null;
   const config = parsed ? { ...parsed } : {};
   const rawProjects = config.projects;
   const projects = rawProjects && typeof rawProjects === "object" && !Array.isArray(rawProjects) ? { ...rawProjects } : {};
@@ -2580,7 +2648,7 @@ function trackClaudeToolResult(toolUseId, resultText, isError) {
   });
 }
 function canFlushBackgroundShells() {
-  return PROVIDER === "claude" && (ENTITY_ID_FIELD === "sessionId" || ENTITY_ID_FIELD === "chatId") && typeof ENTITY_ID === "string" && ENTITY_ID.length > 0;
+  return PROVIDER === "claude" && ENTITY_ID_FIELD === "chatId" && typeof ENTITY_ID === "string" && ENTITY_ID.length > 0;
 }
 async function flushBackgroundShellQueue() {
   if (!canFlushBackgroundShells()) return;
@@ -2861,9 +2929,6 @@ function buildUsageLimitReportArgs(repoId, provider, providerAccountId, snapshot
   return {
     repoId,
     provider,
-    // Stored on the row so the UI can say why a reading has no windows. The
-    // server also reads it for merge-vs-replace, and still accepts the older
-    // \`snapshotComplete\` boolean from callback bundles baked before this.
     completeness: snapshot.completeness,
     ...providerAccountId ? { providerAccountId } : {},
     ...snapshot.subscriptionType === void 0 ? {} : { subscriptionType: snapshot.subscriptionType },
@@ -3487,7 +3552,7 @@ var claudeAdapter = {
 import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync4 } from "fs";
 
 // callback-src/session/createSessionStore.ts
-import { existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync4, writeFileSync as writeFileSync3 } from "fs";
+import { existsSync as existsSync5, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync3 } from "fs";
 function createSessionStore(config) {
   const readSessionState = () => {
     const statePath = existsSync5(config.localStateFile) ? config.localStateFile : existsSync5(config.persistStateFile) ? config.persistStateFile : "";
@@ -3495,7 +3560,7 @@ function createSessionStore(config) {
       return null;
     }
     try {
-      const parsed = JSON.parse(readFileSync4(statePath, "utf8"));
+      const parsed = JSON.parse(readFileSync5(statePath, "utf8"));
       if (!isJsonObject(parsed)) {
         return null;
       }
@@ -3543,20 +3608,11 @@ function createSessionStore(config) {
       label + "(state)"
     );
   };
-  const resolveResumeId = () => {
-    const persisted = readSessionState();
-    if (!persisted) return null;
-    if (config.resumeField === "resumeThreadId") {
-      return persisted.resumeThreadId ?? null;
-    }
-    return persisted.resumeSessionId ?? null;
-  };
   return {
     readSessionState,
     writeSessionState,
     hydratePersistedState,
-    syncStateToPersist,
-    resolveResumeId
+    syncStateToPersist
   };
 }
 
@@ -3567,10 +3623,7 @@ var store = createSessionStore({
   localStateFile: CODEX_LOCAL_STATE_FILE,
   persistStateFile: CODEX_PERSIST_STATE_FILE,
   resumeField: "resumeThreadId",
-  getActiveId: () => callbackState.activeCodexThreadId,
-  setActiveId: (id) => {
-    callbackState.activeCodexThreadId = id;
-  }
+  getActiveId: () => callbackState.activeCodexThreadId
 });
 var readCodexSessionState = store.readSessionState;
 var writeCodexSessionState = store.writeSessionState;
@@ -3616,9 +3669,7 @@ function buildCodexRuntimeConfig(rawValue, encodedValue, fastMode = codexFastMod
   const configuredValue = rawValue || (encodedValue ? decodeBase64(encodedValue) : "");
   const preservedLines = configuredValue ? configuredValue.split(/\\r?\\n/).filter((line) => {
     const trimmed = line.trim().toLowerCase();
-    return !trimmed.startsWith("sandbox_mode") && !trimmed.startsWith("approval_policy") && // Eva owns the Fast toggle; account config must not silently opt in.
-    !trimmed.startsWith("service_tier") && // Drop any configured reasoning effort; the session lever wins when set.
-    !(codexReasoningEffort && trimmed.startsWith("model_reasoning_effort"));
+    return !trimmed.startsWith("sandbox_mode") && !trimmed.startsWith("approval_policy") && !trimmed.startsWith("service_tier") && !(codexReasoningEffort && trimmed.startsWith("model_reasoning_effort"));
   }) : [];
   const normalizedPreservedLines = preservedLines.filter((line) => line.trim());
   const runtimeLines = [
@@ -3780,10 +3831,7 @@ var store2 = createSessionStore({
   localStateFile: CURSOR_LOCAL_STATE_FILE,
   persistStateFile: CURSOR_PERSIST_STATE_FILE,
   resumeField: "resumeSessionId",
-  getActiveId: () => callbackState.activeCursorSessionId,
-  setActiveId: (id) => {
-    callbackState.activeCursorSessionId = id;
-  }
+  getActiveId: () => callbackState.activeCursorSessionId
 });
 var readCursorSessionState = store2.readSessionState;
 var writeCursorSessionState = store2.writeSessionState;
@@ -4021,10 +4069,7 @@ var store3 = createSessionStore({
   localStateFile: OPENCODE_LOCAL_STATE_FILE,
   persistStateFile: OPENCODE_PERSIST_STATE_FILE,
   resumeField: "resumeSessionId",
-  getActiveId: () => callbackState.activeOpencodeSessionId,
-  setActiveId: (id) => {
-    callbackState.activeOpencodeSessionId = id;
-  }
+  getActiveId: () => callbackState.activeOpencodeSessionId
 });
 var readOpencodeSessionState = store3.readSessionState;
 var writeOpencodeSessionState = store3.writeSessionState;
@@ -4444,6 +4489,7 @@ function measureTickStallMs(input) {
 
 // ../shared/src/gitDefaults.ts
 var AUTO_PUBLISH_BRANCH_GIT_CONFIG = "eva.autoPublishBranch";
+var CHAT_BRANCH_GIT_CONFIG = "eva.chatBranch";
 var COMMIT_EXCLUDE_PATHSPECS = [
   ":!*.png",
   ":!*.jpg",
@@ -4465,10 +4511,7 @@ var POLL_INTERVAL_MS = 15e3;
 var DEBOUNCE_MS = 300;
 function resolveBranchTarget(field, id) {
   if (typeof id !== "string" || id.length === 0) return null;
-  if (field === "sessionId") return { kind: "session", sessionId: id };
   if (field === "chatId") return { kind: "sessionChat", chatId: id };
-  if (field === "taskId") return { kind: "task", taskId: id };
-  if (field === "projectId") return { kind: "project", projectId: id };
   return null;
 }
 function formatBranch(abbrevRef, shortSha) {
@@ -4519,9 +4562,7 @@ function readGitState() {
 }
 var target = null;
 var lastReported = null;
-var pollInterval = null;
 var debounceTimer = null;
-var headWatcher = null;
 var checkInFlight = false;
 var recheckQueued = false;
 var started = false;
@@ -4575,7 +4616,7 @@ function scheduleCheck() {
 }
 function watchHeadIn(gitDir) {
   try {
-    headWatcher = watch(gitDir, (_event, filename) => {
+    const headWatcher = watch(gitDir, (_event, filename) => {
       if (filename !== "HEAD") return;
       scheduleCheck();
     });
@@ -4612,7 +4653,7 @@ function startBranchWatcher() {
   } else {
     log("branchWatcher: " + gitDir + " is not a directory; polling only");
   }
-  pollInterval = setInterval(() => {
+  const pollInterval = setInterval(() => {
     void runCheckLoop();
   }, POLL_INTERVAL_MS);
   pollInterval.unref();
@@ -4714,22 +4755,57 @@ function persistTurnWork() {
     requestGitStateCheck();
   }
 }
+function readGitConfig(key) {
+  const value = git(["config", "--get", key]);
+  return value.ok ? value.stdout : "";
+}
+function settleTurnCheckout() {
+  const pinnedBranch = readGitConfig(AUTO_PUBLISH_BRANCH_GIT_CONFIG);
+  const currentAtStart = readCurrentBranch();
+  const chatBranch = readGitConfig(CHAT_BRANCH_GIT_CONFIG) || pinnedBranch || (isEvaOwnedBranch(currentAtStart) ? currentAtStart : "");
+  if (!isEvaOwnedBranch(chatBranch)) return null;
+  for (let step = 0; step < 2; step += 1) {
+    const currentBranch = step === 0 ? currentAtStart : readCurrentBranch();
+    const plan = planBranchPublish({
+      currentBranch,
+      chatBranch,
+      chatBranchExists: git([
+        "show-ref",
+        "--verify",
+        "--quiet",
+        \`refs/heads/\${chatBranch}\`
+      ]).ok,
+      pinned: pinnedBranch === chatBranch,
+      strayCommits: isDetachedHead(currentBranch) ? Number(
+        git(["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes"]).stdout
+      ) || 0 : 0
+    });
+    switch (plan.action) {
+      case "publish":
+        return plan.branch;
+      case "switch-to-chat": {
+        const sw = git(["switch", chatBranch]);
+        log(
+          \`persistTurnWork: detached HEAD; switch to \${chatBranch} \${sw.ok ? "ok" : "failed: " + sw.out.slice(0, 200)}\`
+        );
+        if (!sw.ok) return null;
+        break;
+      }
+      case "create-chat":
+        log(\`persistTurnWork: skipped \\u2014 no local \${chatBranch}; left to the workflow publish\`);
+        return null;
+      case "skip":
+      case "refuse":
+        log(\`persistTurnWork: skipped \\u2014 \${plan.reason}\`);
+        return null;
+    }
+  }
+  return null;
+}
 function commitAndPushTurnWork() {
   const startedAt = Date.now();
-  const branch = readCurrentBranch();
-  if (!branch.startsWith("eva/")) {
-    if (branch) {
-      log(\`persistTurnWork: skipped \\u2014 branch "\${branch}" is not eva-owned\`);
-    }
-    return;
-  }
-  const pinned = git(["config", "--get", AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
-  if (pinned.ok && pinned.stdout.length > 0 && pinned.stdout !== branch) {
-    log(
-      \`persistTurnWork: skipped \\u2014 branch "\${branch}" is not the chat branch "\${pinned.stdout}"\`
-    );
-    return;
-  }
+  const branch = settleTurnCheckout();
+  if (branch === null) return;
   const dirty = git(["status", "--porcelain"]);
   if (dirty.ok && dirty.out.length > 0) {
     git(COMMIT_ADD_ARGS);
@@ -4779,6 +4855,20 @@ var flushInterval = null;
 var heartbeatInterval = null;
 var activeFlush = null;
 var flushRequested = false;
+var forceRequested = false;
+var lastSentShape = "";
+var TEXT_ONLY_SEND_INTERVAL_MS = 1e3;
+function streamingShape() {
+  const complete = callbackState.accumulatedSteps.filter(
+    (step) => step.status === "complete"
+  ).length;
+  return [
+    callbackState.accumulatedSteps.length,
+    complete,
+    callbackState.transientThinkingStep?.label ?? "",
+    callbackState.pendingQuestionData
+  ].join("|");
+}
 function ownsHeartbeatLease() {
   return canSendTurnHeartbeat(getTurnOwnership());
 }
@@ -4789,6 +4879,7 @@ function buildStreamingPayload() {
 }
 function markHeartbeatSuccess(payload) {
   callbackState.lastSentPayload = payload;
+  lastSentShape = streamingShape();
   callbackState.lastSentContent = callbackState.currentStreamedContent;
   callbackState.lastStreamingSentAt = Date.now();
   if (callbackState.consecutiveHeartbeatFailures > 0) {
@@ -4841,7 +4932,7 @@ async function sendStreamingHeartbeatUpdate(payload) {
     return false;
   }
 }
-async function flushStreamingPass() {
+async function flushStreamingPass(force) {
   if (!ownsHeartbeatLease()) {
     void flushBackgroundShellQueue();
     return;
@@ -4866,7 +4957,9 @@ async function flushStreamingPass() {
   const contentChanged = callbackState.currentStreamedContent !== callbackState.lastSentContent;
   const activityChanged = payload !== callbackState.lastSentPayload;
   if (hasNew || contentChanged || activityChanged) {
-    await sendStreamingHeartbeatUpdate(payload);
+    if (force || streamingShape() !== lastSentShape || Date.now() - callbackState.lastStreamingSentAt >= TEXT_ONLY_SEND_INTERVAL_MS) {
+      await sendStreamingHeartbeatUpdate(payload);
+    }
   } else if (callbackState.inFlightToolUses > 0 && Date.now() - callbackState.lastStreamingSentAt > 15e3) {
     const entityId = STREAMING_ENTITY_ID ?? "";
     if (entityId) {
@@ -4880,15 +4973,18 @@ async function drainRequestedFlushes() {
   callbackState.flushInProgress = true;
   try {
     do {
+      const force = forceRequested;
       flushRequested = false;
-      await flushStreamingPass();
+      forceRequested = false;
+      await flushStreamingPass(force);
     } while (flushRequested);
   } finally {
     callbackState.flushInProgress = false;
   }
 }
-function flushStreaming() {
+function flushStreaming(options = {}) {
   flushRequested = true;
+  if (options.force) forceRequested = true;
   if (activeFlush) return activeFlush;
   const flush = drainRequestedFlushes();
   activeFlush = flush;
@@ -4997,7 +5093,7 @@ async function stopStreamingLoops() {
   callbackState.streamingLoopsStopped = true;
   if (flushInterval) clearInterval(flushInterval);
   if (heartbeatInterval) clearInterval(heartbeatInterval);
-  await flushStreaming();
+  await flushStreaming({ force: true });
 }
 var LEASE_EXIT_GRACE_MS = 500;
 var leaseExitScheduled = false;
@@ -5054,9 +5150,6 @@ var DAEMON_CLAIM_POLL_TIMING = {
   idleExitMs: 45 * 60 * 1e3,
   fencePollIntervalMs: 5e3,
   fastPollIntervalMs: 50,
-  // Mid-turn the claim only drains cancel/stop-task flags (no turn can be
-  // handed over), so 250ms keeps Stop instant while cutting the busiest
-  // phase's claim reads ~5x versus the 50ms handoff cadence.
   busyPollIntervalMs: 250,
   idlePollIntervalMs: 1e3,
   fastPollWindowMs: 3e4
@@ -5083,7 +5176,7 @@ function pidAlive(pid) {
 function isCallbackRunnerPid(pid) {
   if (!pidAlive(pid)) return false;
   try {
-    return readFileSync5(\`/proc/\${pid}/cmdline\`, "utf8").includes(
+    return readFileSync6(\`/proc/\${pid}/cmdline\`, "utf8").includes(
       "run-design.mjs"
     );
   } catch {
@@ -5101,7 +5194,7 @@ function writeOomScoreAdj(target2, score) {
 function callbackBundleWentStale(expectedFingerprint) {
   if (!expectedFingerprint) return false;
   try {
-    return readFileSync5(CALLBACK_FINGERPRINT_PATH, "utf8").trim() !== expectedFingerprint;
+    return readFileSync6(CALLBACK_FINGERPRINT_PATH, "utf8").trim() !== expectedFingerprint;
   } catch {
     return false;
   }
@@ -5111,7 +5204,7 @@ function callbackScriptWentStale() {
 }
 function readPidFromFile(pidPath) {
   try {
-    return Number(readFileSync5(pidPath, "utf8").trim());
+    return Number(readFileSync6(pidPath, "utf8").trim());
   } catch {
     return Number.NaN;
   }
@@ -5127,9 +5220,8 @@ function entityMutationArgs(fields) {
 }
 function claimDaemonPidfileBoot(params) {
   const currentPid = params.currentPid ?? process.pid;
-  const isRival = params.isRival ?? isCallbackRunnerPid;
   const rivalPid = readPidFromFile(params.paths.pid);
-  if (!Number.isNaN(rivalPid) && rivalPid !== currentPid && isRival(rivalPid)) {
+  if (!Number.isNaN(rivalPid) && rivalPid !== currentPid && isCallbackRunnerPid(rivalPid)) {
     return { status: "rival_alive", rivalPid };
   }
   writeFileSync7(params.paths.pid, String(currentPid));
@@ -5140,13 +5232,7 @@ function claimDaemonPidfileBoot(params) {
 function cleanOwnedDaemonMarkers(params) {
   const currentPid = params.currentPid ?? process.pid;
   if (readPidFromFile(params.paths.pid) !== currentPid) return;
-  const legacy = params.includeLegacySessionPaths ? resolveLegacySessionDaemonPaths() : null;
-  const targets = [
-    params.paths.pid,
-    params.paths.entity,
-    params.paths.opts,
-    ...legacy ? [legacy.pid, legacy.entity, legacy.opts] : []
-  ];
+  const targets = [params.paths.pid, params.paths.entity, params.paths.opts];
   for (const path3 of targets) {
     try {
       unlinkSync(path3);
@@ -5155,10 +5241,7 @@ function cleanOwnedDaemonMarkers(params) {
   }
 }
 function cleanOwnedMarkers(paths2) {
-  cleanOwnedDaemonMarkers({
-    paths: paths2,
-    includeLegacySessionPaths: ENTITY_ID_FIELD === "sessionId"
-  });
+  cleanOwnedDaemonMarkers({ paths: paths2 });
 }
 function startDaemonDepositionFence(params) {
   let deposedLogged = false;
@@ -5226,7 +5309,7 @@ import {
   existsSync as existsSync6,
   lstatSync,
   mkdirSync as mkdirSync6,
-  readFileSync as readFileSync6,
+  readFileSync as readFileSync7,
   readdirSync as readdirSync2,
   renameSync,
   writeFileSync as writeFileSync8
@@ -5373,8 +5456,6 @@ function extractResultEvent(output) {
           outputTokens: found.outputTokens,
           cacheReadInputTokens: found.cacheReadTokens,
           cacheCreationInputTokens: found.cacheWriteTokens,
-          // OpenCode reports the model the server actually served the turn
-          // with; Cursor's runner does not, so fall back to the configured id.
           model: found.model || (PROVIDER === "opencode" ? normalizedOpencodeModel : normalizedCursorModel)
         })
       };
@@ -5517,7 +5598,7 @@ function resolveProviderAttemptOutcome(attempt, resultEvent) {
   return { success: runSucceededWithResult, error: null };
 }
 async function drainStreamingAndCompleteSteps() {
-  await flushStreaming();
+  await flushStreaming({ force: true });
   for (const step of callbackState.accumulatedSteps) step.status = "complete";
 }
 async function reconcileStreamingAndPersist() {
@@ -5574,7 +5655,7 @@ async function uploadMediaFile(filePath, mimeType) {
   );
   const urlValue = urlRes && typeof urlRes === "object" && !Array.isArray(urlRes) && urlRes.value && typeof urlRes.value === "string" ? urlRes.value : "";
   if (!urlValue) throw new Error("Missing upload URL");
-  const fileData = readFileSync6(filePath);
+  const fileData = readFileSync7(filePath);
   const uploadRes = await fetchWithTimeout(
     urlValue,
     {
@@ -5597,23 +5678,14 @@ async function attachChatMediaIfAny(uploaded, target2) {
   if (uploaded.length === 0) return;
   const mediaArgs = {
     parentId: ENTITY_ID ?? "",
-    mediaStorageIds: uploaded.map((item) => item.storageId)
+    mediaStorageIds: uploaded.map((item) => item.storageId),
+    mediaNames: Object.fromEntries(
+      uploaded.map((item) => [item.storageId, item.fileName])
+    )
   };
   if (target2.messageId) mediaArgs.messageId = target2.messageId;
   if (target2.turnId) mediaArgs.turnId = target2.turnId;
   await callConvexWithRetry("action", "screenshots:attachMedia", mediaArgs, 3);
-}
-async function attachRunMediaIfAny(uploaded) {
-  if (uploaded.length === 0) return;
-  await callConvexWithRetry(
-    "mutation",
-    "agentRuns:attachMedia",
-    {
-      id: RUN_ID ?? "",
-      mediaStorageIds: uploaded.map((item) => item.storageId)
-    },
-    3
-  );
 }
 var REDACTED_COMPLETION_FIELDS = [
   "result",
@@ -5630,7 +5702,6 @@ async function sendTurnCompletion(mutation, args) {
   await callConvexWithRetry("mutation", mutation, args);
 }
 async function deliverCompletionWithMedia(completionArgs) {
-  if (RUN_ID) await uploadAndAttachSandboxMedia({});
   const { turnId } = completionArgs;
   await sendTurnCompletion(COMPLETION_MUTATION ?? "", completionArgs);
   if (!RUN_ID) {
@@ -5659,7 +5730,7 @@ async function uploadAndAttachSandboxMedia(target2) {
   const uploaded = [];
   const seenDigests = /* @__PURE__ */ new Set();
   const isDuplicate = (filePath) => {
-    const digest = createHash("sha256").update(readFileSync6(filePath)).digest("hex");
+    const digest = createHash("sha256").update(readFileSync7(filePath)).digest("hex");
     if (seenDigests.has(digest)) return true;
     seenDigests.add(digest);
     return false;
@@ -5708,11 +5779,7 @@ async function uploadAndAttachSandboxMedia(target2) {
     }
   }
   try {
-    if (RUN_ID) {
-      await attachRunMediaIfAny(uploaded);
-    } else {
-      await attachChatMediaIfAny(uploaded, target2);
-    }
+    await attachChatMediaIfAny(uploaded, target2);
   } catch (e) {
     console.error("Failed to attach sandbox media:", e);
   }
@@ -5805,7 +5872,7 @@ function handleRealtimeStreamLine(line) {
 
 // callback-src/providers/claudeSdk.ts
 import { execSync } from "child_process";
-import { existsSync as existsSync7, readFileSync as readFileSync7 } from "fs";
+import { existsSync as existsSync7, readFileSync as readFileSync8 } from "fs";
 import { dirname } from "path";
 
 // callback-src/runtime/pendingQuestion.ts
@@ -5818,16 +5885,18 @@ function readClaimedAnswer(result) {
   const answer = payload.answer;
   return typeof answer === "string" ? answer : null;
 }
-async function postQuestion(toolUseId, payload) {
-  await callConvexWithRetry("mutation", "pendingQuestions:post", {
+var QUESTION_PINNED_MESSAGE = "Eva pinned this question in the chat. The person's answer arrives later as a new user message. End your turn now with one short line, and keep other work moving: do not ask again and do not wait.";
+async function postQuestionBlocks(toolUseId, payload) {
+  const result = await callConvexWithRetry("mutation", "pendingQuestions:post", {
     entityId: ENTITY_ID ?? "",
     toolUseId,
     payload
   });
+  return unwrapConvexMutationPayload(result)?.blocks !== false;
 }
-async function pollForAnswer(toolUseId, signal, waitMs = QUESTION_WAIT_MS) {
+async function pollForAnswer(toolUseId, signal) {
   const args = { entityId: ENTITY_ID ?? "", toolUseId };
-  const deadline = Date.now() + waitMs;
+  const deadline = Date.now() + QUESTION_WAIT_MS;
   while (!signal.aborted) {
     const timedOut = Date.now() >= deadline;
     const result = await callConvexWithRetry(
@@ -5868,7 +5937,9 @@ function buildCanUseTool() {
     log("canUseTool: AskUserQuestion \\u2014 posting question, awaiting user answer");
     try {
       const payload = JSON.stringify(input);
-      await postQuestion(toolUseId, payload);
+      if (!await postQuestionBlocks(toolUseId, payload)) {
+        return { behavior: "deny", message: QUESTION_PINNED_MESSAGE };
+      }
       const outcome = await pollForAnswer(toolUseId, options.signal);
       if (outcome.kind === "cancelled") {
         return { behavior: "deny", message: "The question was cancelled." };
@@ -5974,7 +6045,7 @@ var SDK_LOCAL_PREFIX = "/home/eva/.eva-agent-sdk";
 function installedPackageVersion(packageRoot) {
   try {
     const manifest = JSON.parse(
-      readFileSync7(packageRoot + "/package.json", "utf8")
+      readFileSync8(packageRoot + "/package.json", "utf8")
     );
     if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) {
       return null;
@@ -6078,6 +6149,7 @@ function buildSdkOptions(sessionMode) {
   return buildSdkOptionsFromParts(sessionMode, extraArgs);
 }
 var EVA_SDK_SYSTEM_APPEND = "You are running inside Eva, a platform that runs coding agents in remote sandboxes against GitHub repos. Treat the workspace as the active repo checkout.";
+var UNSUPPORTED_TOOLS = ["EnterPlanMode", "ExitPlanMode"];
 function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
   const allowedToolsOption = tools === "agent" && ALLOWED_TOOLS ? { allowedTools: ALLOWED_TOOLS.split(",") } : { allowedTools: [] };
   const permissionOption = tools === "agent" ? {
@@ -6096,29 +6168,16 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
     DISABLE_TELEMETRY: "1",
     DISABLE_AUTOUPDATER: "1",
     DISABLE_ERROR_REPORTING: "1",
-    // Always defer MCP/tool schemas (agent turns only). "auto" made the CLI
-    // await a count_tokens API call before the first request to test a ~10%
-    // threshold: one more API round trip (≥0.12s measured) before every
-    // daemon's first token. With MCP servers still connecting (see below) that
-    // count saw only built-ins, so the first request also went out without
-    // ToolSearch.
     ENABLE_TOOL_SEARCH: "true",
-    // Do not hold the first turn until every HTTP MCP server (eva, linear,
-    // figma) connects. Measured on a warm daemon: init 1.8–2.9s → ~0.1s and
-    // first token ~3s sooner. The servers still join mid-turn; ToolSearch
-    // reaches them and the CLI tells the model a pending server "is still
-    // connecting" instead of reporting its tools missing.
     CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "0"
   };
-  if (CLAIM_MUTATION || ENTITY_ID_FIELD === "sessionId" || ENTITY_ID_FIELD === "chatId") {
+  if (CLAIM_MUTATION || ENTITY_ID_FIELD === "chatId") {
     delete env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS;
   }
   const effortOption = claudeEffort === "low" || claudeEffort === "medium" || claudeEffort === "high" || claudeEffort === "xhigh" || claudeEffort === "max" ? { effort: claudeEffort } : {};
   const thinkingOption = claudeThinkingDisabled ? {} : { thinking: { type: "adaptive", display: "summarized" } };
   return {
     cwd: WORK_DIR,
-    // Multi-repo sessions only: lets Claude read/edit linked repo clones
-    // under the workspace root without moving cwd off the primary repo.
     ...WORKSPACE_ROOT ? { additionalDirectories: [WORKSPACE_ROOT] } : {},
     model: normalizedClaudeModel,
     pathToClaudeCodeExecutable: claudeExecutablePath(),
@@ -6134,27 +6193,30 @@ function buildSdkOptionsFromParts(sessionMode, extraArgs, tools = "agent") {
       append: EVA_SDK_SYSTEM_APPEND
     },
     ...permissionOption,
-    // Emit token-level partial (\`stream_event\`) messages so claudeParseLine can
-    // stream text deltas into the reply live (dedup guards the final message).
     includePartialMessages: true,
-    // Forward each subagent's text too (not only its tool calls), so its child
-    // thread view can show the whole transcript. claudeParseLine keeps it out
-    // of the parent's reply.
     forwardSubagentText: true,
     ...allowedToolsOption,
+    disallowedTools: UNSUPPORTED_TOOLS,
     env,
     ...sessionMode.mode === "session" && sessionMode.sessionId ? { sessionId: sessionMode.sessionId } : {},
     ...sessionMode.mode === "resume" && sessionMode.sessionId ? { resume: sessionMode.sessionId } : {},
     extraArgs,
-    // A repo with \`.eva/mcp.json\` gets the merged set from Eva; its own
-    // \`.mcp.json\` would then add duplicates, such as a second \`eva\`. Repos
-    // without one keep loading \`.mcp.json\` as before.
     ...hasRepoMcpFile ? { strictMcpConfig: true } : {},
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {},
     ...effortOption,
-    ...thinkingOption
+    ...thinkingOption,
+    hooks: { PreToolUse: [{ matcher: "Bash", hooks: [warnOnLowMemory] }] }
   };
 }
+var warnOnLowMemory = async () => {
+  const notice = lowMemoryNotice();
+  return notice === null ? {} : {
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      additionalContext: notice
+    }
+  };
+};
 async function runClaudeSdkAttempt(sessionMode) {
   beginSdkAttempt("runClaudeSdkAttempt", sessionMode, buildClaudeStartupStep);
   let attemptOutput = "";
@@ -6281,29 +6343,56 @@ async function runClaudeSdkAttempt(sessionMode) {
 
 // callback-src/runtime/turnAttachments.ts
 import { writeFileSync as writeFileSync9 } from "fs";
-function attachmentExtensionForMimeType(mimeType) {
-  const type = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
-  switch (type) {
-    case "image/jpeg":
-      return ".jpg";
-    case "image/gif":
-      return ".gif";
-    case "image/webp":
-      return ".webp";
-    case "image/svg+xml":
-      return ".svg";
-    case "image/png":
-      return ".png";
-    case "text/html":
-      return ".html";
-    case "text/markdown":
-      return ".md";
-    case "text/plain":
-      return ".txt";
-    default:
-      return type.startsWith("image/") ? ".png" : ".bin";
-  }
+
+// ../shared/src/attachmentLabels.ts
+function normalizeContentType(contentType) {
+  return (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 }
+var MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+var SANDBOX_EXTENSIONS = {
+  "image/jpeg": ".jpg",
+  "image/gif": ".gif",
+  "image/webp": ".webp",
+  "image/svg+xml": ".svg",
+  "image/png": ".png",
+  "text/html": ".html",
+  "text/markdown": ".md",
+  "text/plain": ".txt",
+  "text/csv": ".csv",
+  "application/json": ".json",
+  "application/pdf": ".pdf",
+  "application/zip": ".zip",
+  "application/x-zip-compressed": ".zip",
+  "application/gzip": ".gz",
+  "application/x-tar": ".tar",
+  "application/msword": ".doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "application/vnd.ms-excel": ".xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+  "application/vnd.ms-powerpoint": ".ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+  "application/rtf": ".rtf"
+};
+function attachmentExtensionForMimeType(mimeType) {
+  const type = normalizeContentType(mimeType);
+  const known = SANDBOX_EXTENSIONS[type];
+  if (known) return known;
+  return type.startsWith("image/") ? ".png" : ".bin";
+}
+function attachmentSandboxPath(index, extension) {
+  return \`/tmp/eva-attachment-\${index}\${extension}\`;
+}
+function buildAttachmentPromptNote(paths2) {
+  if (paths2.length === 0) return "";
+  const list = paths2.map((p) => \`- \${p}\`).join("\\n");
+  return \`
+
+---
+The user attached the following file(s). Read them before responding; convert documents such as .docx or .pdf with a shell tool if your file-reading tool cannot open them:
+\${list}\`;
+}
+
+// callback-src/runtime/turnAttachments.ts
 async function materializeTurnAttachments(turn) {
   if (turn.attachmentUrls.length === 0) return;
   const paths2 = [];
@@ -6316,9 +6405,12 @@ async function materializeTurnAttachments(turn) {
         log(\`daemon: attachment download failed status=\${response.status}\`);
         continue;
       }
-      const path3 = \`/tmp/eva-attachment-\${index}\${attachmentExtensionForMimeType(
-        response.headers.get("content-type") ?? ""
-      )}\`;
+      const path3 = attachmentSandboxPath(
+        index,
+        attachmentExtensionForMimeType(
+          response.headers.get("content-type") ?? ""
+        )
+      );
       writeFileSync9(path3, new Uint8Array(await response.arrayBuffer()));
       paths2.push(path3);
     } catch (error) {
@@ -6328,7 +6420,7 @@ async function materializeTurnAttachments(turn) {
     }
   }
   if (paths2.length === 0) return;
-  turn.prompt += "\\n\\n---\\nThe user attached the following file(s). Read them with your file-reading tool before responding:\\n" + paths2.map((path3) => \`- \${path3}\`).join("\\n");
+  turn.prompt += buildAttachmentPromptNote(paths2);
 }
 
 // callback-src/runtime/steering.ts
@@ -7141,9 +7233,6 @@ async function ensureSyntheticTurn() {
     const result = await callConvexWithRetry(
       "mutation",
       OPEN_SYNTHETIC_TURN_MUTATION ?? "",
-      // This daemon's own model, so the server stamps the synthetic reply's
-      // provider checkpoint from what actually ran the turn — the sticky
-      // composer pick can move to another provider while this turn is open.
       entityMutationArgs({ model: MODEL })
     );
     const messageId = readSyntheticTurnMessageId(result);
@@ -8398,12 +8487,12 @@ var finalText = "";
 var exitWithError = false;
 var threadTotalUsage = null;
 var turnStartUsage = null;
-function stringField(value, field) {
+function stringField2(value, field) {
   const object = asJsonObject(value);
   return typeof object[field] === "string" ? object[field] : "";
 }
 function nestedId(value, field) {
-  return stringField(asJsonObject(value)[field], "id");
+  return stringField2(asJsonObject(value)[field], "id");
 }
 function resetTurnState2() {
   resetDaemonTurnStreamingState();
@@ -8695,12 +8784,12 @@ async function runCodexAppServerDaemon() {
 
 // callback-src/providers/cursorSdkDaemon.ts
 import { spawn as spawn3 } from "child_process";
-import { readFileSync as readFileSync9, unlinkSync as unlinkSync2, writeFileSync as writeFileSync11 } from "fs";
+import { readFileSync as readFileSync10, unlinkSync as unlinkSync2, writeFileSync as writeFileSync11 } from "fs";
 
 // callback-src/providers/cursorSdk.ts
 import {
   mkdirSync as mkdirSync7,
-  readFileSync as readFileSync8,
+  readFileSync as readFileSync9,
   renameSync as renameSync2,
   statSync as statSync4,
   writeFileSync as writeFileSync10
@@ -8872,7 +8961,7 @@ function readCachedCursorModelResolution() {
     const ageMs = Date.now() - statSync4(CURSOR_MODEL_RESOLUTION_CACHE_FILE).mtimeMs;
     if (ageMs > CURSOR_MODEL_RESOLUTION_MAX_AGE_MS) return null;
     const cached = JSON.parse(
-      readFileSync8(CURSOR_MODEL_RESOLUTION_CACHE_FILE, "utf8")
+      readFileSync9(CURSOR_MODEL_RESOLUTION_CACHE_FILE, "utf8")
     );
     if (!isJsonObject(cached)) {
       return null;
@@ -9058,14 +9147,13 @@ function attributeCursorTurnRawCents(before, after) {
 var COST_LOOKUP_RETRY_DELAYS_MS = [2e3, 2e3];
 async function resolveCursorTurnCostUsd(deps) {
   if (!deps.before) return void 0;
-  const delays = deps.retryDelaysMs ?? COST_LOOKUP_RETRY_DELAYS_MS;
   for (let attempt = 0; ; attempt++) {
     const after = await deps.fetchAfter();
     const rawCents = after ? attributeCursorTurnRawCents(deps.before, after) : null;
     if (rawCents !== null) {
       return Math.round(rawCents / 100 * 1e6) / 1e6;
     }
-    const delayMs = delays[attempt];
+    const delayMs = COST_LOOKUP_RETRY_DELAYS_MS[attempt];
     if (delayMs === void 0) return void 0;
     await deps.sleep(delayMs);
   }
@@ -9141,19 +9229,12 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
   const sqlite = await loadCursorSdkSqlite();
   mkdirSync7(CURSOR_SDK_STORE_DIR, { recursive: true });
   const store4 = await sqlite.SqliteLocalAgentStore.open({
-    // Same directory the agent runs in, so stored agents stay keyed to the
-    // workspace they were created against (AGENT_CWD is WORK_DIR unless a
-    // multi-repo session roots the harness at the workspace instead).
     workspaceRef: AGENT_CWD,
     stateRoot: CURSOR_SDK_STORE_DIR
   });
   const options = {
     apiKey: (process.env.CURSOR_API_KEY || "").trim(),
     model: await resolveCursorModelSelection(sdk),
-    // Manual smoke test (tests/linkedReposHarness.manual.md) decides whether
-    // Cursor can edit outside cwd in a multi-repo session; if not, set
-    // EVA_LINKED_REPOS_CWD_ROOT=1 to root cwd at the workspace instead — no
-    // rebuild needed.
     local: { cwd: AGENT_CWD, store: store4 },
     ...Object.keys(evaMcpServers).length > 0 ? { mcpServers: evaMcpServers } : {}
   };
@@ -9353,7 +9434,6 @@ async function runCursorSdkAttempt(sessionMode, overrides = {}) {
       is_error: outcome.isError,
       result: outcome.resultText,
       duration_ms: outcome.durationMs,
-      // Omitted when Cursor reported no cost; the parser then defaults to 0.
       ...outcome.costUsd === void 0 ? {} : { total_cost_usd: outcome.costUsd },
       usage: {
         input_tokens: outcome.usage.inputTokens,
@@ -9518,7 +9598,7 @@ function readCursorTurnWorkerClaim() {
   if (!CURSOR_TURN_WORKER_PROMPT_FILE) {
     throw new Error("Cursor turn worker prompt file is missing");
   }
-  const prompt = readFileSync9(CURSOR_TURN_WORKER_PROMPT_FILE, "utf8");
+  const prompt = readFileSync10(CURSOR_TURN_WORKER_PROMPT_FILE, "utf8");
   if (!CURSOR_TURN_WORKER_TURN_ID || CURSOR_TURN_WORKER_LEASE_GENERATION <= 0) {
     throw new Error("Cursor turn worker received an invalid durable lease");
   }
@@ -9589,16 +9669,13 @@ function spawnCursorTurnWorker(turn, promptFile) {
 function resetTurnState3() {
   resetDaemonTurnStreamingState();
 }
-function buildTurnCompletion(attempt) {
-  return resolveProviderAttemptOutcome(
-    attempt,
-    extractResultEvent(attempt.output)
-  );
-}
 async function finalizeTurn3(attempt) {
   await drainStreamingAndCompleteSteps();
   const resultEvent = extractResultEvent(attempt.output);
-  const { success, error } = buildTurnCompletion(attempt);
+  const { success, error } = resolveProviderAttemptOutcome(
+    attempt,
+    resultEvent
+  );
   const completionArgs = buildTurnCompletionPayload({
     success,
     result: resultEvent?.result ?? callbackState.rawOutput,
@@ -9859,7 +9936,7 @@ import {
   existsSync as existsSync8,
   mkdirSync as mkdirSync8,
   readdirSync as readdirSync4,
-  readFileSync as readFileSync10,
+  readFileSync as readFileSync11,
   rmSync,
   writeFileSync as writeFileSync12
 } from "fs";
@@ -9921,7 +9998,7 @@ function isEvaStub(directory) {
   const skillFile = \`\${directory}/SKILL.md\`;
   if (!existsSync8(skillFile)) return false;
   try {
-    return readFileSync10(skillFile, "utf8").includes(SYSTEM_SKILL_MARKER);
+    return readFileSync11(skillFile, "utf8").includes(SYSTEM_SKILL_MARKER);
   } catch {
     return false;
   }
@@ -9963,7 +10040,7 @@ function updateGitExclude(names) {
   if (!existsSync8(gitDir)) return;
   const infoDir = \`\${gitDir}/info\`;
   const excludeFile = \`\${infoDir}/exclude\`;
-  const existing = existsSync8(excludeFile) ? readFileSync10(excludeFile, "utf8") : "";
+  const existing = existsSync8(excludeFile) ? readFileSync11(excludeFile, "utf8") : "";
   const next = renderExcludeContent(existing, names);
   if (next === existing) return;
   mkdirSync8(infoDir, { recursive: true });
@@ -9992,7 +10069,7 @@ function materializeSystemSkills() {
       return;
     }
     const skills = parseSystemSkillsFile(
-      readFileSync10(SYSTEM_SKILLS_STATE_FILE, "utf8")
+      readFileSync11(SYSTEM_SKILLS_STATE_FILE, "utf8")
     );
     if (skills === null) {
       log("[system-skills] state file unreadable \\u2014 skipping");
@@ -10011,7 +10088,7 @@ import {
   existsSync as existsSync9,
   mkdirSync as mkdirSync9,
   openSync,
-  readFileSync as readFileSync11,
+  readFileSync as readFileSync12,
   rmSync as rmSync2,
   statSync as statSync5,
   writeFileSync as writeFileSync13
@@ -10028,7 +10105,7 @@ var LOG_TAIL_BYTES = 4e3;
 var opencodeServerBaseUrl = "http://127.0.0.1:" + String(OPENCODE_SERVER_PORT);
 function readOpencodeServerLogTail(maxBytes = LOG_TAIL_BYTES) {
   try {
-    const contents = readFileSync11(SERVER_LOG_FILE, "utf8");
+    const contents = readFileSync12(SERVER_LOG_FILE, "utf8");
     return contents.length > maxBytes ? contents.slice(-maxBytes) : contents;
   } catch {
     return "";
@@ -10046,7 +10123,7 @@ async function probeHealth(timeoutMs = HEALTH_PROBE_TIMEOUT_MS) {
 }
 function readRecordedPid() {
   try {
-    const parsed = tryParseJsonObject(readFileSync11(SERVER_STATE_FILE, "utf8"));
+    const parsed = tryParseJsonObject(readFileSync12(SERVER_STATE_FILE, "utf8"));
     if (!parsed) return 0;
     return typeof parsed.pid === "number" && parsed.pid > 0 ? parsed.pid : 0;
   } catch {
@@ -10058,7 +10135,7 @@ function killRecordedServer() {
   if (!pid) return;
   let cmdline = "";
   try {
-    cmdline = readFileSync11("/proc/" + String(pid) + "/cmdline", "utf8");
+    cmdline = readFileSync12("/proc/" + String(pid) + "/cmdline", "utf8");
   } catch {
     return;
   }
@@ -10080,14 +10157,8 @@ function spawnServer() {
         "--port=" + String(OPENCODE_SERVER_PORT)
       ],
       {
-        // Manual smoke test (tests/linkedReposHarness.manual.md) decides
-        // whether Opencode can edit outside cwd in a multi-repo session; if
-        // not, set EVA_LINKED_REPOS_CWD_ROOT=1 to root cwd at the workspace
-        // instead — no rebuild needed.
         cwd: AGENT_CWD,
         env: { ...process.env },
-        // Detached: the server must outlive this turn's callback process so the
-        // next turn reuses it instead of paying a cold start.
         detached: true,
         stdio: ["ignore", logFd, logFd]
       }
@@ -10337,10 +10408,6 @@ async function runOpencodeSdkAttempt(sessionMode) {
   ]);
   const client = sdk.createOpencodeClient({
     baseUrl,
-    // Manual smoke test (tests/linkedReposHarness.manual.md) decides whether
-    // Opencode can edit outside cwd in a multi-repo session; if not, set
-    // EVA_LINKED_REPOS_CWD_ROOT=1 to root cwd at the workspace instead — no
-    // rebuild needed.
     directory: AGENT_CWD
   });
   const mcpRegistered = ensureEvaMcpServers(client);
@@ -10688,7 +10755,7 @@ try {
   }
   const initialSessionMode = prepareProviderSessionState();
   const firstAttempt = await runProviderAttempt(initialSessionMode);
-  await flushStreaming();
+  await flushStreaming({ force: true });
   let finalCode = firstAttempt.code;
   let finalTimedOutForNoOutput = Boolean(firstAttempt.timedOutForNoOutput);
   let finalTimedOutForMaxRuntime = Boolean(firstAttempt.timedOutForMaxRuntime);

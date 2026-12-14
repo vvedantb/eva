@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
@@ -31,7 +29,7 @@ export function SessionRepoBadges({ sessionId }: SessionRepoBadgesProps) {
           <span
             key={repo.repoId}
             title={`${repo.owner}/${repo.name}`}
-            className="inline-flex min-w-0 max-w-28 items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-xs text-muted-foreground"
+            className="inline-flex min-w-0 max-w-28 items-center gap-1 rounded-full bg-surface-secondary px-1.5 py-0.5 text-xs text-muted-foreground"
           >
             <RepoAppMark repo={repo} />
             <span className="min-w-0 truncate">{label}</span>

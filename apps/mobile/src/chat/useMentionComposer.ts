@@ -20,26 +20,22 @@ import {
   type MentionTrigger,
 } from "@eva/shared";
 import { useQuery } from "convex/react";
+import { useMentionData } from "@eva/shared/pointInTimeQuery";
 import { useState } from "react";
 
-/**
- * The composer text as the person reads it (`@Ada`, `/review`), with the
- * label → id of each pick so a send carries the web's tokens. Changes as one.
- */
 type Draft = {
   text: string;
   mentionMap: ReadonlyMap<string, string>;
   skillMap: ReadonlyMap<string, string>;
-  /** The chip the last pick inserted (see `isInsertedTokenTrigger`). */
   inserted: InsertedToken | null;
+  dismissed: boolean;
 };
 
-const EMPTY_DRAFT: Draft = { text: "", mentionMap: new Map(), skillMap: new Map(), inserted: null };
+const EMPTY_DRAFT: Draft = { text: "", mentionMap: new Map(), skillMap: new Map(), inserted: null, dismissed: false };
 
 /** A pick still in the draft text: an `@` mention or a `/` skill, by its label. */
 export type ComposerPick = { kind: MentionChipKind; label: string };
 
-/** The labels of `map` whose `@Label` (or `/Label`) is still in `text`. */
 function labelsIn(text: string, map: ReadonlyMap<string, string>, pattern: (labels: string[]) => RegExp): string[] {
   return [...map.keys()].filter((label) => pattern([label]).test(text));
 }
@@ -48,9 +44,7 @@ function labelsIn(text: string, map: ReadonlyMap<string, string>, pattern: (labe
 export type MentionMenuState = {
   trigger: MentionTrigger;
   rows: MentionItem[];
-  /** Ids of teammates among the `@` rows (people and data tokens look alike). */
   peopleIds: ReadonlySet<string>;
-  /** Whether there is anything to list at all, before the query filters it. */
   hasAny: boolean;
 };
 
@@ -62,13 +56,28 @@ export type MentionMenuState = {
  * `@eva/shared`), and `tokenize` builds the web's wire text on send.
  *
  * As the web on a touch screen, Return while the picker lists something picks
- * the first row instead of adding a line.
+ * the first row instead of adding a line. `initialTokenized` (a saved draft's
+ * text) seeds the first draft, its tokens as picks.
  */
-export function useMentionComposer(repoId: Id<"githubRepos"> | undefined, provider: AIProvider | undefined) {
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+export function useMentionComposer(
+  repoId: Id<"githubRepos"> | undefined,
+  provider: AIProvider | undefined,
+  onChange?: (tokenized: string) => void,
+  extraPeople: readonly MentionItem[] = [],
+  initialTokenized = "",
+) {
+  const [draft, setDraft] = useState<Draft>(() => {
+    if (initialTokenized === "") return EMPTY_DRAFT;
+    const loaded = tokenizedToEditable(initialTokenized);
+    return { text: loaded.displayText, mentionMap: loaded.mentionMap, skillMap: loaded.skillMap, inserted: null, dismissed: false };
+  });
+  const edit = (next: Draft) => {
+    setDraft(next);
+    if (next.text !== draft.text) onChange?.(tokenizeMentionText(next.text, next));
+  };
   const args = repoId ? { repoId } : "skip";
   const members = useQuery(api.teamMembers.listForRepo, args);
-  const data = useQuery(api.mentions.listData, args);
+  const data = useMentionData(args);
   const repoSkills = useQuery(api.repoSkills.listByRepo, args);
   const systemSkills = useQuery(api.repoSystemSkills.listForRepo, args);
   const catalogProvider = harnessCatalogProvider(provider);
@@ -77,15 +86,16 @@ export function useMentionComposer(repoId: Id<"githubRepos"> | undefined, provid
     catalogProvider && repoId ? { provider: catalogProvider } : "skip",
   );
 
-  const { items, peopleIds } = mergeMentionItems(peopleMentionItems(members ?? []), dataMentionItems(data ?? []));
+  const merged = mergeMentionItems(peopleMentionItems(members ?? []), dataMentionItems(data ?? []));
+  const items = [...extraPeople, ...merged.items];
+  const peopleIds = new Set([...merged.peopleIds, ...extraPeople.map((item) => item.id)]);
   const skills = repoId ? skillSlashItems(repoSkills ?? [], systemSkills ?? [], provider, harnessCatalog?.skills) : [];
 
-  // The web chat composer always has a `/` empty state ("No available skills."), so `/` always opens.
   const found = findMentionTrigger(draft.text, items.length > 0, true);
   const trigger = found && !isInsertedTokenTrigger(draft.text, found.startIndex, draft.inserted) ? found : null;
   const pool = trigger?.kind === "slash" ? skills : items;
   const menu: MentionMenuState | null =
-    trigger && shouldShowMentionPicker(trigger, { mentions: items.length, skills: skills.length, hasEmptySkills: true })
+    trigger && !draft.dismissed && shouldShowMentionPicker(trigger, { mentions: items.length, skills: skills.length, hasEmptySkills: true })
       ? { trigger, rows: filterMentionItems(pool, trigger.query), peopleIds, hasAny: pool.length > 0 }
       : null;
 
@@ -93,9 +103,10 @@ export function useMentionComposer(repoId: Id<"githubRepos"> | undefined, provid
     if (!trigger) return;
     const accepted = acceptMentionTrigger(draft.text, trigger, item.label);
     const slash = trigger.kind === "slash";
-    setDraft({
+    edit({
       text: accepted.value,
       inserted: accepted.inserted,
+      dismissed: false,
       mentionMap: slash ? draft.mentionMap : new Map(draft.mentionMap).set(item.label, item.id),
       skillMap: slash ? new Map(draft.skillMap).set(item.label, item.id) : draft.skillMap,
     });
@@ -107,41 +118,64 @@ export function useMentionComposer(repoId: Id<"githubRepos"> | undefined, provid
       pick(first);
       return;
     }
-    // An emptied field (cleared, or sent) drops the picks, as the web editor.
     if (text === "") {
-      setDraft(EMPTY_DRAFT);
+      edit(EMPTY_DRAFT);
       return;
     }
-    // The guard holds only while the chip it names is still there.
     const inserted = draft.inserted && text.startsWith(draft.inserted.token, draft.inserted.startIndex) ? draft.inserted : null;
-    setDraft({ ...draft, text, inserted });
+    edit({ ...draft, text, inserted, dismissed: false });
   };
 
-  /** Adds stored tokenized text (a stash entry) after the draft, as the web stash restore. */
+  const insertSkill = (item: MentionItem) => {
+    const token = `/${item.label}`;
+    const needsSpace = draft.text.length > 0 && !/\s$/.test(draft.text);
+    edit({
+      ...draft,
+      text: `${draft.text}${needsSpace ? " " : ""}${token} `,
+      inserted: { startIndex: draft.text.length + (needsSpace ? 1 : 0), token },
+      dismissed: false,
+      skillMap: new Map(draft.skillMap).set(item.label, item.id),
+    });
+  };
+
+  const dismiss = () => setDraft({ ...draft, dismissed: true });
+
   const restore = (tokenized: string) => {
     const restored = tokenizedToEditable(tokenized);
-    setDraft({
+    edit({
       text: draft.text.trim() === "" ? restored.displayText : `${draft.text}\n\n${restored.displayText}`,
       mentionMap: new Map([...draft.mentionMap, ...restored.mentionMap]),
       skillMap: new Map([...draft.skillMap, ...restored.skillMap]),
       inserted: null,
+      dismissed: false,
     });
   };
 
-  /** Takes a pick out: each `@Label` (or `/Label`) and the space after it, and its id. */
   const removePick = (pick: ComposerPick) => {
     const pattern = (pick.kind === "slash" ? buildSkillPattern : buildMentionPattern)([pick.label]);
     const without = (map: ReadonlyMap<string, string>) => new Map([...map].filter(([label]) => label !== pick.label));
     const text = draft.text.replace(new RegExp(`${pattern.source} ?`, "g"), "");
     if (text.trim() === "") {
-      setDraft(EMPTY_DRAFT);
+      edit(EMPTY_DRAFT);
       return;
     }
-    setDraft({
+    edit({
       text,
       inserted: null,
+      dismissed: false,
       mentionMap: pick.kind === "at" ? without(draft.mentionMap) : draft.mentionMap,
       skillMap: pick.kind === "slash" ? without(draft.skillMap) : draft.skillMap,
+    });
+  };
+
+  const load = (tokenized: string) => {
+    const loaded = tokenizedToEditable(tokenized);
+    setDraft({
+      text: loaded.displayText,
+      mentionMap: loaded.mentionMap,
+      skillMap: loaded.skillMap,
+      inserted: null,
+      dismissed: false,
     });
   };
 
@@ -152,14 +186,16 @@ export function useMentionComposer(repoId: Id<"githubRepos"> | undefined, provid
 
   return {
     text: draft.text,
-    /** The picks still in the text, `@` mentions first, as chips above the field. */
     picks,
     removePick,
     setText,
     menu,
     pick,
+    dismiss,
     restore,
-    /** The wire text for a send: each `@Label` / `/Label` picked becomes its token. */
+    skills,
+    insertSkill,
+    load,
     tokenize: (text: string) => tokenizeMentionText(text, draft),
   };
 }

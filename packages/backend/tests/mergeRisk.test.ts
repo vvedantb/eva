@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import {
   assessMergeRisk,
   formatMergeRisk,
@@ -56,6 +56,44 @@ describe("assessMergeRisk", () => {
   test("a large change is medium even on safe paths", () => {
     const risk = assessMergeRisk([file("src/big.ts", { additions: 900 })]);
     expect(risk.level).toBe("medium");
+  });
+});
+
+describe("comment-only changes", () => {
+  const commentsOnly = [
+    "@@ -1,6 +1,2 @@",
+    "-// Checks the session before every call.",
+    "-/**",
+    "- * Long explanation.",
+    "- */",
+    "+",
+    " export function check() {}",
+  ].join("\n");
+
+  test("a comments-only edit to an auth file is low and says so", () => {
+    const risk = assessMergeRisk([
+      file("convex/auth.ts", { patch: commentsOnly, additions: 1, deletions: 4 }),
+    ]);
+    expect(risk).toEqual({ level: "low", findings: [], cosmeticOnly: true });
+    expect(formatMergeRisk(risk)).toContain("Comments and blank lines only");
+  });
+
+  test("a code line, a trailing comment or a JS private field still counts", () => {
+    for (const line of ["+const ok = true; // now true", "+  #count = 0;"]) {
+      const risk = assessMergeRisk([
+        file("convex/auth.ts", { patch: `@@ -1 +1 @@\n${line}` }),
+      ]);
+      expect(risk.level).toBe("high");
+    }
+  });
+
+  test("comment-only files are left out of the other rules", () => {
+    const risk = assessMergeRisk([
+      file("convex/auth.ts", { patch: commentsOnly }),
+      file("package.json"),
+    ]);
+    expect(risk.level).toBe("medium");
+    expect(risk.findings.map((f) => f.reason)).toEqual(["Dependency change."]);
   });
 });
 

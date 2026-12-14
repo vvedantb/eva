@@ -1,6 +1,4 @@
-"use client";
-
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "@eva/backend";
 import {
@@ -19,14 +17,9 @@ export function GrokBotSettingsClient() {
   const setWebhook = useAction(api.grokBotActions.setWebhook);
   const clearSettings = useMutation(api.grokBot.clearSettings);
 
-  const [url, setUrl] = useState("");
+  const [urlDraft, setUrlDraft] = useState<string | null>(null);
   const [key, setKey] = useState("");
-
-  useEffect(() => {
-    if (settings) {
-      setUrl(settings.url ?? "");
-    }
-  }, [settings]);
+  const url = urlDraft ?? settings?.url ?? "";
 
   if (settings === undefined) {
     return (
@@ -58,7 +51,7 @@ export function GrokBotSettingsClient() {
   const handleClear = () => {
     void clearSettings({})
       .then(() => {
-        setUrl("");
+        setUrlDraft(null);
         setKey("");
         mutationSuccess("Grok Bot webhook cleared", "grok-bot-webhook-clear");
       })
@@ -74,7 +67,6 @@ export function GrokBotSettingsClient() {
     <SettingsPage title="Grok Bot">
       <SettingsSection
         title="Routine webhook"
-        description="Paste the webhook from a Grok Bot routine (When to run → Webhook). Eva agents call request_local_computer to start a run. A 200 only means the Bot started — not that local work finished. Local files need the Grok Bot desktop app and local-computer approval."
         footer={
           <div className="flex items-center gap-2">
             {settings.hasKey || settings.url ? (
@@ -101,7 +93,7 @@ export function GrokBotSettingsClient() {
               spellCheck={false}
               placeholder="https://api2.cursor.sh/automations/webhook/…"
               value={url}
-              onChange={(event) => setUrl(event.target.value)}
+              onChange={(event) => setUrlDraft(event.target.value)}
             />
           </SettingsField>
           <SettingsField

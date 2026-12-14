@@ -1,12 +1,10 @@
-"use client";
-
 import { useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { useMutation } from "convex/react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
-import { cn } from "@eva/ui";
 import {
+  cn,
   Button,
   Checkbox,
   Collapsible,
@@ -16,8 +14,8 @@ import {
   Spinner,
   tokenTransition,
   ListEnter,
-  MarqueeOnHover,
 } from "@vvedantb/ui";
+import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
 import { AnimatePresence, m } from "motion/react";
 import {
   IconChevronDown,
@@ -77,8 +75,6 @@ export function IssuesList({ report }: { report: EvaluationReport }) {
     if (selected.size === 0) return;
     const count = selected.size;
     setIsCreating(true);
-    // Ternaries inside the `try`, and a `try`/`finally` with no `catch`, each
-    // bail the React Compiler out of this whole file. See CLAUDE.md.
     const plural = count === 1 ? "" : "s";
     const successMessage = autoRun
       ? `Created and started ${count} task${plural}`
@@ -193,7 +189,7 @@ function IssueRow({
     <Collapsible
       open={expanded}
       onOpenChange={setExpanded}
-      className="rounded-surface bg-muted/40 overflow-hidden"
+      className="rounded-surface bg-surface-secondary/40 overflow-hidden"
     >
       <div className="group flex items-center gap-3 px-3 py-2.5">
         <Checkbox
@@ -248,7 +244,7 @@ function IssueRow({
               {issue.filePaths.map((fp) => (
                 <span
                   key={fp}
-                  className="inline-block max-sm:max-w-full max-sm:break-all rounded bg-muted px-1.5 py-0.5 text-xs font-mono"
+                  className="inline-block max-sm:max-w-full max-sm:break-all rounded bg-surface-secondary px-1.5 py-0.5 text-xs font-mono"
                 >
                   {fp}
                 </span>

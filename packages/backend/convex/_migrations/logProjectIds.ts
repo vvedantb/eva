@@ -1,5 +1,10 @@
 import { internalMutation } from "../_generated/server";
 import { v } from "convex/values";
+import {
+  pagedReader,
+  READ_PAGE_SIZE,
+  readAllPages,
+} from "../_shared/readLimits";
 
 const TASK_SCOPED_ENTITY_TYPES = new Set(["quickTask", "task-chat"]);
 
@@ -13,7 +18,11 @@ export const backfillLogProjectIds = internalMutation({
   returns: v.object({ patched: v.number() }),
   handler: async (ctx) => {
     let patched = 0;
-    const logs = await ctx.db.query("logs").collect();
+    const logs = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("logs")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
 
     for (const entry of logs) {
       if (entry.projectId !== undefined) continue;

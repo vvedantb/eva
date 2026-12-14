@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Popover,
   PopoverTrigger,
@@ -12,12 +10,10 @@ import {
   CommandItem,
 } from "@vvedantb/ui";
 import { IconUserPlus, IconCheck } from "@tabler/icons-react";
-import { getUserInitials } from "@eva/shared";
 import { UserInitials } from "@eva/shared/user-initials";
-import { Facehash } from "facehash";
 import type { FunctionReturnType } from "convex/server";
 import type { api, Id } from "@eva/backend";
-import { getUserDisplayName } from "@/lib/components/tasks/_components/task-detail-constants";
+import { getUserDisplayName } from "@eva/shared/taskDetail";
 import { QUICK_TASK_OPTION_BADGE_CLASS } from "@/lib/components/quick-tasks/_utils/optionBadge";
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
@@ -76,10 +72,11 @@ export function AssigneeSelector({
                   value={getUserDisplayName(user)}
                   onSelect={() => setAssignedTo(user._id)}
                 >
-                  <Facehash
-                    size={16}
-                    name={getUserInitials(user)}
-                    enableBlink
+                  <UserInitials
+                    user={user}
+                    size="sm"
+                    hideLastSeen
+                    disableProfileCard
                   />
                   <span data-pii>{getUserDisplayName(user)}</span>
                   {assignedTo === user._id && (

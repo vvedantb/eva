@@ -1,15 +1,16 @@
-"use client";
-
-import { toast, convexErrorMessage } from "@vvedantb/ui";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import { convexErrorMessage } from "@vvedantb/ui";
 import { useAction, useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
+import { taskCanStartSandbox } from "@eva/shared";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import type { SandboxSurface } from "@/lib/components/sandbox/SandboxSurfaceTabs";
 import type { TaskDetailTab } from "./_components/task-detail-constants";
 import type { TaskRouteSandboxTab } from "@/lib/search-params";
+import { useSandboxControls } from "@/lib/components/sandbox/useSandboxLifecycle";
+import type { TaskSession } from "./useTaskSession";
+import type { OwnedSandboxFields } from "@/lib/components/sandbox/useOwnedSession";
 
 type QuickTaskDetailRouting = {
   detailTab: TaskDetailTab;
@@ -21,27 +22,25 @@ type QuickTaskSandboxRouting = {
   sandboxTab: TaskRouteSandboxTab;
   onSandboxTabChange: (tab: TaskRouteSandboxTab) => void;
   onExitSandboxView: () => void;
-  /** Opens Files tab with `?file=` set (chat file chips). */
   onOpenFile: (path: string) => void;
-  /** Opens Review diffs; optional repo-relative path scrolls to that file. */
+  onOpenDocument: (docId: string) => void;
   onViewDiff: (repoRelativePath?: string) => void;
 };
 
-type ProjectTaskDetailRouting = {
-  detailTab: TaskDetailTab;
-  onDetailTabChange: (tab: TaskDetailTab) => void;
-};
-
+/**
+ * `project-task`: a project task opened from its coordinator's Tasks tab. It
+ * shows only its chat and sandbox; the sandbox tab is local (`?file=` /
+ * `?diffFile=` still pick Files / Review on load).
+ */
 export type UseTaskDetailRouting =
   | { mode: "quick-detail"; quick: QuickTaskDetailRouting }
   | { mode: "quick-sandbox"; quick: QuickTaskSandboxRouting }
-  | { mode: "project-detail"; project: ProjectTaskDetailRouting };
+  | { mode: "project-task" };
 
-const PREVIEW_SANDBOX_ALLOWED_STATUSES = [
-  "code_review",
-  "business_review",
-  "done",
-];
+/** A project task's own chat and sandbox, as on its full page. */
+export const PROJECT_TASK_ROUTING: UseTaskDetailRouting = {
+  mode: "project-task",
+};
 
 type TaskDetailTask = FunctionReturnType<typeof api.agentTasks.get> | undefined;
 
@@ -53,15 +52,11 @@ export function useTaskDetailTab(routing: UseTaskDetailRouting | undefined) {
   const activeTab: TaskDetailTab =
     routing?.mode === "quick-detail"
       ? routing.quick.detailTab
-      : routing?.mode === "project-detail"
-        ? routing.project.detailTab
-        : internalActiveTab;
+      : internalActiveTab;
 
   const setActiveTab = (tab: TaskDetailTab) => {
     if (routing?.mode === "quick-detail") {
       routing.quick.onDetailTabChange(tab);
-    } else if (routing?.mode === "project-detail") {
-      routing.project.onDetailTabChange(tab);
     } else {
       setInternalActiveTab(tab);
     }
@@ -70,16 +65,13 @@ export function useTaskDetailTab(routing: UseTaskDetailRouting | undefined) {
   return { activeTab, setActiveTab };
 }
 
-/** Agent run start / stop / resolve-conflicts and PR creation. */
+/** Agent run start / resolve-conflicts and PR creation. */
 export function useTaskExecutionControls(taskId: Id<"agentTasks">) {
   const startExecution = useMutation(api.agentTasks.startExecution);
-  const cancelExecution = useMutation(api.taskWorkflow.cancelExecution);
   const createTaskPrAction = useAction(api.taskWorkflowActions.createTaskPr);
 
   const [isCreatingPr, setIsCreatingPr] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
-  const [isStopping, setIsStopping] = useState(false);
-  const [showStopConfirm, setShowStopConfirm] = useState(false);
   const [showResolveConfirm, setShowResolveConfirm] = useState(false);
   const [executionError, setExecutionError] = useState<string | null>(null);
 
@@ -107,17 +99,6 @@ export function useTaskExecutionControls(taskId: Id<"agentTasks">) {
     setIsStarting(false);
   };
 
-  const handleStopExecution = async () => {
-    setIsStopping(true);
-    try {
-      await cancelExecution({ taskId });
-    } catch (err) {
-      console.error("Failed to stop execution:", err);
-      toast.error("Could not stop the run. Try again.");
-    }
-    setIsStopping(false);
-  };
-
   const handleCreatePr = async () => {
     setIsCreatingPr(true);
     try {
@@ -131,58 +112,35 @@ export function useTaskExecutionControls(taskId: Id<"agentTasks">) {
   return {
     executionError,
     setExecutionError,
-    showStopConfirm,
-    setShowStopConfirm,
     showResolveConfirm,
     setShowResolveConfirm,
     isStarting,
-    isStopping,
     isCreatingPr,
     handleStartExecution,
-    handleStopExecution,
     handleResolveConflicts,
     handleCreatePr,
   };
 }
 
-/**
- * A task moved back to `todo` after it already ran keeps its branch, so it
- * previews like a reviewed task rather than offering a first run again.
- * Mirrors `isPreviewSandboxAllowed` in the backend.
- */
-function deriveSandboxFlags(task: TaskDetailTask, hasRuns: boolean) {
-  const canStartSandbox =
-    task?.status !== undefined &&
-    (PREVIEW_SANDBOX_ALLOWED_STATUSES.includes(task.status) ||
-      (task.status === "todo" && hasRuns));
-
-  const isSandboxActive = task?.reviewTaskSandboxStatus === "active";
-  const isSandboxStartingFromStatus =
-    task?.reviewTaskSandboxStatus === "starting";
-  const isSandboxStoppingFromStatus =
-    task?.reviewTaskSandboxStatus === "stopping";
-  const hasReviewSandbox = task?.sandboxId !== undefined;
-  const canViewSandbox =
-    canStartSandbox ||
-    hasReviewSandbox ||
-    isSandboxActive ||
-    isSandboxStartingFromStatus ||
-    isSandboxStoppingFromStatus;
-
-  return {
-    canStartSandbox,
-    isSandboxActive,
-    isSandboxStartingFromStatus,
-    isSandboxStoppingFromStatus,
-    canViewSandbox,
-  };
+function canViewTaskSandbox(
+  task: TaskDetailTask,
+  sandbox: OwnedSandboxFields,
+  hasRuns: boolean,
+): boolean {
+  return (
+    taskCanStartSandbox(task?.status, hasRuns) ||
+    sandbox.sandboxId !== undefined ||
+    sandbox.status === "active" ||
+    sandbox.status === "starting" ||
+    sandbox.status === "stopping"
+  );
 }
 
 function resolveShowSandbox(
   routing: UseTaskDetailRouting | undefined,
   embeddedShowSandbox: boolean,
 ) {
-  return routing?.mode === "quick-sandbox"
+  return routing?.mode === "quick-sandbox" || routing?.mode === "project-task"
     ? true
     : routing?.mode === "quick-detail"
       ? false
@@ -194,6 +152,7 @@ function createSurfaceSelector(
   setEmbeddedShowSandbox: (show: boolean) => void,
 ) {
   return (surface: SandboxSurface) => {
+    if (routing?.mode === "project-task") return;
     if (surface === "sandbox") {
       if (routing?.mode === "quick-sandbox") return;
       if (routing?.mode === "quick-detail") {
@@ -212,140 +171,56 @@ function createSurfaceSelector(
   };
 }
 
-/** Review sandbox lifecycle, startup / dev-server commands and surface toggle. */
+/**
+ * Review sandbox lifecycle, startup / dev-server commands and surface toggle.
+ * A task's sandbox is its session's: a quick task's own, a project task's
+ * project's (`useTaskSession`).
+ */
 export function useTaskSandboxControls({
   taskId,
   task,
+  taskSession,
   hasRuns,
   routing,
-  setExecutionError,
 }: {
   taskId: Id<"agentTasks">;
   task: TaskDetailTask;
+  taskSession: TaskSession;
   hasRuns: boolean;
   routing: UseTaskDetailRouting | undefined;
-  setExecutionError: (message: string | null) => void;
 }) {
-  const startTaskSandboxMutation = useMutation(api.agentTasks.startTaskSandbox);
-  const stopTaskSandboxMutation = useMutation(api.agentTasks.stopTaskSandbox);
-  const retryStartupCommandsMutation = useMutation(
-    api.agentTasks.retryStartupCommands,
-  );
-  const runDevServerMutation = useMutation(api.agentTasks.runDevServer);
-  const runBackgroundCommandsMutation = useMutation(
-    api.agentTasks.runBackgroundCommands,
-  );
-
+  const startSessionSandbox = useMutation(api.sessions.startSandbox);
+  const stopWorkSandbox = useMutation(api.sessions.stopWorkSandbox);
+  const { sandbox } = taskSession;
   const [embeddedShowSandbox, setEmbeddedShowSandbox] = useState(false);
-  const [isSandboxStarting, setIsSandboxStarting] = useState(false);
-  const [isSandboxStopping, setIsSandboxStopping] = useState(false);
-  const [isRetryingStartupCommands, setIsRetryingStartupCommands] =
-    useState(false);
-  const [isRunningDevServer, setIsRunningDevServer] = useState(false);
-  const [isRunningBackgroundCommands, setIsRunningBackgroundCommands] =
-    useState(false);
-  const [showRunDevServerConfirm, setShowRunDevServerConfirm] = useState(false);
-  const [showStartupCommandsConfirm, setShowStartupCommandsConfirm] =
-    useState(false);
 
-  const flags = deriveSandboxFlags(task, hasRuns);
-  const sandboxStartupStreaming = useQuery(
-    api.streaming.get,
-    flags.isSandboxStartingFromStatus
-      ? { entityId: `task-sandbox-startup-${taskId}` }
-      : "skip",
-  );
-
-  const openSandboxAfterStart = () => {
-    if (routing?.mode === "quick-detail") {
-      routing.quick.onOpenSandboxView("preview");
-    } else {
-      setEmbeddedShowSandbox(true);
-    }
-  };
-
-  const handleStartSandbox = async () => {
-    setIsSandboxStarting(true);
-    try {
-      await startTaskSandboxMutation({ taskId });
-      openSandboxAfterStart();
-    } catch (err) {
-      console.error("Failed to start sandbox:", err);
-      toast.error("Could not start the sandbox. Try again.");
-    }
-    setIsSandboxStarting(false);
-  };
-
-  const handleStopSandbox = async () => {
-    setIsSandboxStopping(true);
-    try {
-      await stopTaskSandboxMutation({ taskId });
-    } catch (err) {
-      console.error("Failed to stop sandbox:", err);
-      toast.error("Could not stop the sandbox. Try again.");
-    }
-    setIsSandboxStopping(false);
-  };
-
-  const handleRetryStartupCommands = async () => {
-    setIsRetryingStartupCommands(true);
-    try {
-      await retryStartupCommandsMutation({ taskId });
-      openSandboxAfterStart();
-    } catch (err) {
-      console.error("Failed to retry startup commands:", err);
-      toast.error("Could not rerun the startup commands. Try again.");
-    }
-    setIsRetryingStartupCommands(false);
-  };
-
-  const handleRunDevServer = async () => {
-    setIsRunningDevServer(true);
-    try {
-      await runDevServerMutation({ taskId });
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to run dev server";
-      setExecutionError(message);
-    }
-    setIsRunningDevServer(false);
-  };
-
-  const handleRunBackgroundCommands = async () => {
-    setIsRunningBackgroundCommands(true);
-    try {
-      await runBackgroundCommandsMutation({ taskId });
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Failed to run background commands";
-      setExecutionError(message);
-    }
-    setIsRunningBackgroundCommands(false);
-  };
+  const controls = useSandboxControls({
+    status: sandbox.status,
+    owner: sandbox.owner,
+    start: async () => {
+      const { sessionId } = await taskSession.ensure();
+      return await startSessionSandbox({ sessionId });
+    },
+    stop: () => stopWorkSandbox({ target: { taskId } }),
+    onStarted: () => {
+      if (routing?.mode === "quick-detail") {
+        routing.quick.onOpenSandboxView("preview");
+      } else {
+        setEmbeddedShowSandbox(true);
+      }
+    },
+  });
 
   return {
-    showStartupCommandsConfirm,
-    setShowStartupCommandsConfirm,
-    showRunDevServerConfirm,
-    setShowRunDevServerConfirm,
-
-    canStartSandbox: flags.canStartSandbox,
-    canViewSandbox: flags.canViewSandbox,
+    canStartSandbox: taskCanStartSandbox(task?.status, hasRuns),
+    canViewSandbox: canViewTaskSandbox(task, sandbox, hasRuns),
     showSandbox: resolveShowSandbox(routing, embeddedShowSandbox),
-    isSandboxActive: flags.isSandboxActive,
-    isSandboxStarting: isSandboxStarting || flags.isSandboxStartingFromStatus,
-    sandboxStartupActivity: sandboxStartupStreaming?.currentActivity,
-    isSandboxStopping: isSandboxStopping || flags.isSandboxStoppingFromStatus,
-    handleStartSandbox,
-    handleStopSandbox,
+    isSandboxActive: controls.isSandboxActive,
+    isSandboxStarting: controls.isSandboxStarting,
+    sandboxStartupActivity: controls.sandboxStartupActivity,
+    isSandboxStopping: controls.isSandboxStopping,
+    handleStartSandbox: controls.handleStartSandbox,
+    handleStopSandbox: controls.handleStopSandbox,
     handleSelectSurface: createSurfaceSelector(routing, setEmbeddedShowSandbox),
-    handleRetryStartupCommands,
-    isRetryingStartupCommands,
-    handleRunDevServer,
-    isRunningDevServer,
-    handleRunBackgroundCommands,
-    isRunningBackgroundCommands,
   };
 }

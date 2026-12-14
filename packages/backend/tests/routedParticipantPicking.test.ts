@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import {
   candidateQuestionId,
   MAX_PICKED,
@@ -8,12 +8,6 @@ import {
   selectByProbability,
   type CandidateProfile,
 } from "../convex/_routedThreads/participantPicking";
-
-/**
- * Who a routed question reaches is decided entirely by these functions, and
- * both ways they can be wrong are quiet: too generous and a question pings
- * half the team, too strict and it reaches nobody and the agent stalls.
- */
 
 function profile(
   name: string,

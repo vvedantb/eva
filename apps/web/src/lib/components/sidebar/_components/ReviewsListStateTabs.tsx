@@ -1,9 +1,7 @@
-"use client";
-
 import { Tabs, TabsList, TabsTrigger } from "@vvedantb/ui";
 import type { PullRequestListState } from "@/lib/search-params";
 
-const PR_LIST_STATES = ["open", "closed", "all"] as const;
+export const PR_LIST_STATES = ["open", "closed", "all"] as const;
 
 function isPullRequestListState(value: string): value is PullRequestListState {
   for (const state of PR_LIST_STATES) {
@@ -29,7 +27,7 @@ export function ReviewsListStateTabs({
         if (isPullRequestListState(value)) onChange(value);
       }}
     >
-      <TabsList className="tabs-segmented h-8 w-full">
+      <TabsList variant="segmented" className="h-8 w-full">
         <TabsTrigger value="open" className="flex-1 px-2.5 py-1 text-xs">
           Open
         </TabsTrigger>

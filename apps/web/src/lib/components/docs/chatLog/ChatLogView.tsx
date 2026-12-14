@@ -1,8 +1,6 @@
-"use client";
-
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQueryState } from "nuqs";
-import { cn } from "@eva/ui";
+import { cn } from "@vvedantb/ui";
 import { IconDownload, IconPlus } from "@tabler/icons-react";
 import {
   CHAT_LOG_KIND_LABELS,
@@ -17,7 +15,8 @@ import {
   sessionSourceViewAllClass,
 } from "@/lib/components/sandbox/SessionSourcePane";
 import type { ChatSourceArg } from "@/lib/components/sandbox/chatSource";
-import { chatLogKindParser, chatLogKinds } from "@/lib/search-params";
+import { CHAT_LOG_ENTRY_KINDS } from "@eva/backend";
+import { chatLogKindParser } from "@/lib/search-params";
 import { downloadMarkdownFile } from "@/lib/utils/downloadMarkdownFile";
 import { AddLogEntryDialog } from "./AddLogEntryDialog";
 import { ChatLogEntryCard } from "./ChatLogEntryCard";
@@ -26,10 +25,6 @@ import type { ChatLogEntry } from "./useChatLog";
 
 type LogItem = { entry: ChatLogEntry; history: ChatLogEntry[] };
 
-/**
- * Entries nothing has replaced, each with the older versions it replaced
- * (newest first), so the timeline shows one row per finding or decision.
- */
 function currentWithHistory(entries: ChatLogEntry[]): LogItem[] {
   const byId = new Map(entries.map((entry) => [entry._id, entry]));
   const olderThan = (entry: ChatLogEntry) =>
@@ -38,7 +33,6 @@ function currentWithHistory(entries: ChatLogEntry[]): LogItem[] {
     .filter((entry) => entry.supersededById === undefined)
     .map((entry) => {
       const history: ChatLogEntry[] = [];
-      // Bounded by the entry count, so a malformed chain cannot loop.
       for (
         let older = olderThan(entry);
         older && history.length < entries.length;
@@ -50,7 +44,6 @@ function currentWithHistory(entries: ChatLogEntry[]): LogItem[] {
     });
 }
 
-/** Items grouped by day, newest day first; items within a day oldest first. */
 function groupByDay(items: LogItem[]) {
   const days: Array<{ day: string; items: LogItem[] }> = [];
   for (const item of items) {
@@ -71,10 +64,12 @@ export function ChatLogView({
   source,
   entries,
   onBack,
+  entrySource,
 }: {
   source: ChatSourceArg;
   entries: ChatLogEntry[];
   onBack: () => void;
+  entrySource?: (entry: ChatLogEntry) => ReactNode;
 }) {
   const [kindFilter, setKindFilter] = useQueryState(
     "logKind",
@@ -120,7 +115,7 @@ export function ChatLogView({
         </>
       }
     >
-      <div className="scrollbar scroll-fade min-h-0 flex-1 overflow-y-auto bg-muted/40">
+      <div className="scrollbar scroll-fade min-h-0 flex-1 overflow-y-auto bg-surface-secondary/40">
         {entries.length === 0 ? (
           <SessionSourceEmpty
             icon={<ChatLogIcon size={20} />}
@@ -148,7 +143,7 @@ export function ChatLogView({
               role="radiogroup"
               aria-label="Filter by kind"
             >
-              {[null, ...chatLogKinds].map((kind) => (
+              {[null, ...CHAT_LOG_ENTRY_KINDS].map((kind) => (
                 <button
                   key={kind ?? "all"}
                   type="button"
@@ -159,7 +154,7 @@ export function ChatLogView({
                     "motion-press rounded-md px-2 py-0.5 text-xs active:scale-[0.96]",
                     kindFilter === kind
                       ? "bg-card font-medium text-foreground"
-                      : "text-muted-foreground hover:bg-muted",
+                      : "text-muted-foreground hover:bg-surface-secondary",
                   )}
                 >
                   {kind === null ? "All" : CHAT_LOG_KIND_LABELS[kind]}
@@ -176,6 +171,7 @@ export function ChatLogView({
                     key={entry._id}
                     entry={entry}
                     history={history}
+                    source={entrySource?.(entry)}
                   />
                 ))}
               </section>

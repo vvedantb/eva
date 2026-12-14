@@ -1,12 +1,12 @@
 export {
   list,
-  listActiveSandboxCounts,
-  countActiveSessions,
+  listActiveSessionStarters,
   get,
   getAccessibleForAction,
   getByIdString,
   getProviderAvailability,
   getByOwnerAndName,
+  findAccessibleIdByOwnerAndName,
   getTeamIdForRepo,
   getLogoUrl,
   listByTeam,
@@ -34,6 +34,7 @@ export {
 
 export {
   upsert,
+  syncDetectedApp,
   syncConnectedStatus,
   cleanupStaleSubApps,
   cleanupMonorepoRoots,

@@ -1,5 +1,3 @@
-"use client";
-
 import { CommandItem } from "@vvedantb/ui";
 import { IconFile, IconFileText, IconX } from "@tabler/icons-react";
 import { relativeTime } from "@/lib/components/artifacts/_format";
@@ -29,7 +27,7 @@ export function ComposerStashItem({
     <CommandItem
       value={entry._id}
       onSelect={onSelect}
-      className="group flex cursor-pointer items-center gap-2 text-xs aria-selected:bg-muted"
+      className="group flex cursor-pointer items-center gap-2 text-xs aria-selected:bg-surface-secondary"
     >
       <IconFileText
         aria-hidden
@@ -67,7 +65,7 @@ export function ComposerStashItem({
       <button
         type="button"
         aria-label="Delete stash"
-        className="reveal-on-hover max-sm:hit-target shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="reveal-on-hover max-sm:hit-target shrink-0 rounded-md p-1 text-muted-foreground hover:bg-surface-secondary hover:text-foreground"
         onClick={(event) => {
           event.stopPropagation();
           onDelete();

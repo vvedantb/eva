@@ -1,6 +1,11 @@
 import { internalMutation } from "../_generated/server";
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
+import {
+  pagedReader,
+  READ_PAGE_SIZE,
+  readAllPages,
+} from "../_shared/readLimits";
 
 /**
  * Seeds taskSubscribers for tasks that predate the subscribers feature: each
@@ -16,7 +21,11 @@ export const backfillTaskSubscribers = internalMutation({
   }),
   handler: async (ctx) => {
     let subscribersCreated = 0;
-    const tasks = await ctx.db.query("agentTasks").collect();
+    const tasks = await readAllPages((cursor) =>
+      pagedReader(ctx.db)
+        .query("agentTasks")
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    );
     const now = Date.now();
 
     for (const task of tasks) {

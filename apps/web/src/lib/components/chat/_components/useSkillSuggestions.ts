@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useAction } from "convex/react";
+import { useAction, useQuery } from "convex/react";
 import { api } from "@eva/backend";
 import type { SlashItem } from "@/lib/components/mentions";
 import {
@@ -7,7 +7,7 @@ import {
   shouldSuggestFor,
   SUGGEST_IDLE_MS,
   type SkillSuggestionResponse,
-} from "@/lib/components/chat/_components/skillSuggestionsPick";
+} from "@eva/shared/skillSuggestions";
 import { useIdleCallback } from "@vvedantb/ui";
 
 /**
@@ -24,6 +24,8 @@ export function useSkillSuggestions(skillItems: ReadonlyArray<SlashItem>): {
   chips: SlashItem[];
   dismiss: (id: string) => void;
 } {
+  const enabled =
+    useQuery(api.auth.getExperimentalFlags)?.skillSuggestions ?? false;
   const suggest = useAction(api.skillSuggestions.suggest);
   const [evaluated, setEvaluated] = useState<{
     forText: string;
@@ -45,20 +47,24 @@ export function useSkillSuggestions(skillItems: ReadonlyArray<SlashItem>): {
       })),
     })
       .then((response) => setEvaluated({ forText: text, response }))
-      // Background hint: a failed evaluation just leaves the chips hidden.
       .catch(() => {});
   });
 
   const noteDraft = (text: string) => {
+    if (!enabled) return;
     setLatestText(text);
     if (!shouldSuggestFor(text)) return;
     schedule(text);
   };
 
-  const chips = pickSkillSuggestions(
-    evaluated && evaluated.forText === latestText ? evaluated.response : null,
-    { text: latestText, skillItems, dismissed },
-  );
+  const chips = enabled
+    ? pickSkillSuggestions(
+        evaluated && evaluated.forText === latestText
+          ? evaluated.response
+          : null,
+        { text: latestText, skillItems, dismissed },
+      )
+    : [];
 
   const dismiss = (id: string) => {
     setDismissed((prev) => new Set(prev).add(id));

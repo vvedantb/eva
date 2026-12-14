@@ -1,17 +1,15 @@
 import { z } from "zod";
 
 /** Mirrors the backend's `sandboxIdlePauseModeValidator`. */
-export type SandboxIdlePauseMode = "off" | "dry-run" | "on";
+export type SandboxIdlePauseMode = "off" | "on";
 
 export const PREVIEW_WAKE_KINDS = ["session", "task", "project"] as const;
 export type PreviewWakeKind = (typeof PREVIEW_WAKE_KINDS)[number];
 
 export interface PreviewWakeParams {
   kind: PreviewWakeKind;
-  /** Convex document id of the session, quick task or project. */
   id: string;
   port?: number;
-  /** App route to land on, e.g. "/demo/referral-portal". */
   path?: string;
 }
 

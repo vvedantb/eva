@@ -1,15 +1,14 @@
-"use client";
-
 import { forwardRef } from "react";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { UserProfileHoverCardBody } from "@eva/shared/user-initials";
-import { cn } from "@eva/ui";
+import { cn, fieldFocusClass } from "@vvedantb/ui";
 import {
   MentionEditor,
   type MentionEditorHandle,
   DataMentionHoverCardBody,
   mergeMentionItems,
 } from "@/lib/components/mentions";
+import type { MentionItem } from "@eva/shared";
 import { useDataMentionItems } from "@/lib/hooks/useDataMentionItems";
 import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
 import { useDataMentionNavigate } from "@/lib/useDataMentionNavigate";
@@ -21,12 +20,11 @@ interface CommentMentionInputProps {
   onValueChange: (value: string) => void;
   placeholder?: string;
   className?: string;
-  /** Submit on Enter (Shift+Enter inserts a newline). */
   onEnterSubmit?: () => void;
   initialMentionMap?: Map<string, string>;
   initialSkillMap?: Map<string, string>;
-  /** When true, blocks all input. Used while a draft is loading. */
   disabled?: boolean;
+  extraPeopleItems?: MentionItem[];
 }
 
 export const CommentMentionInput = forwardRef<
@@ -42,6 +40,7 @@ export const CommentMentionInput = forwardRef<
     initialMentionMap,
     initialSkillMap,
     disabled,
+    extraPeopleItems = [],
   },
   ref,
 ) {
@@ -49,7 +48,10 @@ export const CommentMentionInput = forwardRef<
   const peopleItems = usePeopleMentionItems(repo._id);
   const dataItems = useDataMentionItems(repo._id);
   const navigateToData = useDataMentionNavigate(basePath, repo._id);
-  const { items, peopleIds } = mergeMentionItems(peopleItems, dataItems);
+  const merged = mergeMentionItems(peopleItems, dataItems);
+  const extraIds = new Set(extraPeopleItems.map((item) => item.id));
+  const items = [...extraPeopleItems, ...merged.items];
+  const peopleIds = new Set([...merged.peopleIds, ...extraIds]);
 
   return (
     <MentionEditor
@@ -64,7 +66,7 @@ export const CommentMentionInput = forwardRef<
         void navigateToData(id);
       }}
       renderMentionChipHoverCard={(id) =>
-        peopleIds.has(id) ? (
+        extraIds.has(id) ? null : peopleIds.has(id) ? (
           <UserProfileHoverCardBody userId={id} />
         ) : (
           <DataMentionHoverCardBody entityId={id} repoId={repo._id} />
@@ -76,9 +78,8 @@ export const CommentMentionInput = forwardRef<
       initialSkillMap={initialSkillMap}
       disabled={disabled}
       className={cn(
-        // Focus stays a single hairline (ring width 1): a 2px ring around an
-        // already-bordered box read as a heavy double edge.
-        "min-h-9 max-h-40 overflow-y-auto rounded-control border border-input bg-card px-3 py-2 pr-12 transition-[border-color,box-shadow] focus-visible:border-ring/45 focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring/20",
+        "min-h-9 max-h-40 overflow-y-auto rounded-field border border-border bg-field-background px-3 py-2 pr-12 transition-[border-color,box-shadow]",
+        fieldFocusClass,
         className,
       )}
     />

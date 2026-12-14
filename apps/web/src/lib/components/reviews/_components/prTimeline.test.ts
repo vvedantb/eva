@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { buildPrTimeline, groupTimelineRows } from "@eva/shared";
 import { overview } from "./prOverviewFixture";
 import type { PrComment, PrCommit, PrReviewEvent } from "./prOverviewMeta";
@@ -44,7 +44,6 @@ function comment(partial: Partial<PrComment>): PrComment {
   return { ...BASE_COMMENT, ...partial };
 }
 
-/** Timestamp helper — the timeline only cares about relative order, not real dates. */
 function at(ms: number): string {
   return new Date(ms).toISOString();
 }

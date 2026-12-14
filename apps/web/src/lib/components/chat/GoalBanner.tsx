@@ -1,22 +1,13 @@
-"use client";
-
 import { Badge, Button, Spinner, tokenTransition } from "@vvedantb/ui";
 import type { AgentGoal } from "@eva/backend";
 import { IconTargetArrow, IconX } from "@tabler/icons-react";
 import { AnimatePresence, m } from "motion/react";
 import { useState } from "react";
-
-/** Claude's own command; the daemon clears the banner when Claude confirms. */
-const CLEAR_GOAL_COMMAND = "/goal clear";
-
-function goalDetail(goal: AgentGoal): string {
-  if (goal.status === "complete") return "Claude judged this goal met.";
-  if (goal.checks === 0) return "Claude keeps working until this is met.";
-  const times = goal.checks === 1 ? "1 time" : `${goal.checks} times`;
-  return goal.lastCheck
-    ? `Not met after ${times}: ${goal.lastCheck}`
-    : `Not met after ${times}.`;
-}
+import {
+  CLEAR_GOAL_COMMAND,
+  goalDetail,
+  goalStatusLabel,
+} from "@eva/shared/agentGoal";
 
 /**
  * Claude's native `/goal` for this chat, above the composer: the objective,
@@ -33,8 +24,6 @@ export function GoalBanner({
 
   const handleClear = (send: (command: string) => Promise<void>) => {
     setIsClearing(true);
-    // The send path already toasts its own failure. Cleanup is duplicated
-    // across `then`/`catch`: React Compiler cannot compile a `finally`.
     void send(CLEAR_GOAL_COMMAND)
       .then(() => setIsClearing(false))
       .catch(() => setIsClearing(false));
@@ -45,7 +34,7 @@ export function GoalBanner({
       {goal === undefined ? null : (
         <m.div
           key="goal"
-          className="mb-2 flex items-start gap-2.5 rounded-surface bg-muted p-3"
+          className="mb-2 flex items-start gap-2.5 rounded-surface bg-surface-secondary p-3"
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 8 }}
@@ -64,7 +53,7 @@ export function GoalBanner({
                 variant={goal.status === "complete" ? "success" : "secondary"}
                 className="h-5 shrink-0 px-1.5 text-3xs font-medium"
               >
-                {goal.status === "complete" ? "Met" : "Active"}
+                {goalStatusLabel(goal)}
               </Badge>
             </div>
             <p

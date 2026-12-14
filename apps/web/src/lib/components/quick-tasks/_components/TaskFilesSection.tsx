@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { IconPaperclip } from "@tabler/icons-react";
@@ -7,8 +5,7 @@ import { toast, useRequestConfirm, ConfirmDialog } from "@vvedantb/ui";
 import { api, type Id } from "@eva/backend";
 import { AttachmentCard } from "@/lib/components/attachments/AttachmentCard";
 import {
-  CHAT_ATTACHMENT_ACCEPT,
-  isImageContentType,
+  isTextAttachment,
   labelForAttachment,
 } from "@/lib/components/attachments/attachmentMeta";
 import { TextAttachmentModal } from "@/lib/components/attachments/TextAttachmentModal";
@@ -20,7 +17,6 @@ interface TaskFilesSectionProps {
   onAdd: (files: File[]) => void;
   onRemove: (key: string) => void;
   onReplace: (key: string, file: File) => void;
-  /** The draft this composer is editing, when its files are already in storage. */
   draftTaskId: Id<"agentTasks"> | null;
 }
 
@@ -51,7 +47,6 @@ export function TaskFilesSection({
 }: TaskFilesSectionProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const removeAttachment = useMutation(api.agentTasks.removeAttachment);
-  // The stored file awaiting confirmation, held until confirm or cancel.
   const [pending, setPending] = useState<{
     key: string;
     storageId: Id<"_storage">;
@@ -62,8 +57,6 @@ export function TaskFilesSection({
   const [open, setOpen] = useState<OpenTextAttachment | null>(null);
 
   const requestRemove = (attachment: TaskAttachment) => {
-    // Not stored yet, or stored but not yet attached to a draft (a failed
-    // submit): dropping it locally is all we can do.
     if (!attachment.storageId || !draftTaskId) {
       onRemove(attachment.key);
       return;
@@ -88,8 +81,6 @@ export function TaskFilesSection({
   }) => {
     if (!draftTaskId) return;
     setIsRemoving(true);
-    // Reset is duplicated into the catch instead of using `finally`: React
-    // Compiler bails on the whole file when it meets a `finally` clause.
     try {
       await withMutationToast(
         removeAttachment({
@@ -119,8 +110,6 @@ export function TaskFilesSection({
       const title = labelForAttachment(attachment.name, attachment.contentType);
       const filename = attachment.name ?? "pasted-text.txt";
       const mediaType = attachment.contentType || "text/plain";
-      // Hydrated drafts have storageId + no local File — open read-only so
-      // editing would not orphan the stored blob.
       const readOnly =
         attachment.file === null && attachment.storageId !== null;
 
@@ -177,9 +166,9 @@ export function TaskFilesSection({
                 url={attachment.url}
                 onRemove={() => requestRemove(attachment)}
                 onOpen={
-                  isImageContentType(attachment.contentType)
-                    ? undefined
-                    : () => openTextAttachment(attachment)
+                  isTextAttachment(attachment.name, attachment.contentType)
+                    ? () => openTextAttachment(attachment)
+                    : undefined
                 }
               />
             ))}
@@ -191,7 +180,7 @@ export function TaskFilesSection({
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground"
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-surface-secondary/80 hover:text-foreground"
         >
           <IconPaperclip size={14} />
           <span>Attach files</span>
@@ -200,11 +189,9 @@ export function TaskFilesSection({
           ref={inputRef}
           type="file"
           multiple
-          accept={CHAT_ATTACHMENT_ACCEPT}
           className="hidden"
           onChange={(e) => {
             onAdd(Array.from(e.target.files ?? []));
-            // Reset so picking the same file again still fires onChange.
             e.target.value = "";
           }}
         />

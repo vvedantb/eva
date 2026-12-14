@@ -21,7 +21,7 @@ export function EmptyOnboarding({ connectUrl }: { connectUrl: string }) {
         {steps.map((step, i) => (
           <div key={step.num} className="flex items-center gap-2">
             <div
-              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-[background-color,color,box-shadow] ${
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-medium transition-[background-color,color,box-shadow] ${
                 step.active
                   ? "bg-primary text-background ring-2 ring-primary/25 ring-offset-1 ring-offset-background"
                   : "bg-secondary text-muted-foreground"
@@ -55,11 +55,11 @@ export function EmptyOnboarding({ connectUrl }: { connectUrl: string }) {
         <div className="relative mb-6 flex items-center justify-center">
           <div className="absolute h-32 w-32 rounded-full bg-primary/5 blur-3xl" />
           <div className="absolute h-20 w-20 rounded-full bg-primary/10 blur-xl" />
-          <div className="relative flex h-14 w-14 items-center justify-center rounded-surface border border-border bg-muted/40 ring-1 ring-primary/15">
+          <div className="relative flex h-14 w-14 items-center justify-center rounded-surface border border-border bg-surface-secondary/40 ring-1 ring-primary/15">
             <IconBrandGithub size={26} className="text-primary" />
           </div>
         </div>
-        <h2 className="mb-2 text-xl font-semibold tracking-tight text-foreground text-balance">
+        <h2 className="mb-2 text-xl font-medium tracking-tight text-foreground text-balance">
           Connect your GitHub
         </h2>
         <p className="mb-6 text-sm leading-relaxed text-muted-foreground">
@@ -78,7 +78,7 @@ export function EmptyOnboarding({ connectUrl }: { connectUrl: string }) {
       </div>
 
       <div className="w-full max-w-lg">
-        <p className="mb-3 text-center text-2xs font-medium uppercase tracking-widest text-muted-foreground">
+        <p className="mb-3 text-center text-2xs font-medium uppercase tracking-wide text-muted-foreground">
           What you&apos;ll get access to
         </p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

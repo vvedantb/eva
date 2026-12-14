@@ -1,23 +1,16 @@
 import { convexTest } from "convex-test";
 import workflow from "@convex-dev/workflow/test";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { cancelTrackedWorkflow } from "../convex/workflowManager";
+import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
-/**
- * `authMutation` / `authQuery` only authenticate. Each public function below
- * took an id and acted on it without checking the caller can access its
- * repo, so any signed-in user could edit, clear or run AI work on another
- * team's doc, project, session or task. A stranger must now be refused.
- */
-
-const modules = import.meta.glob("../convex/**/*.ts");
 const TIMEOUT_MS = 30_000;
 const OWNER = "clerk|access-owner";
 const STRANGER = "clerk|access-stranger";
 
-// Starts schedule workflow steps; keep them from running after the test.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
 });
@@ -56,10 +49,9 @@ async function fixture() {
       userId: ownerUserId,
       title: "Billing",
       rawInput: "billing",
-      phase: "finalized",
       numId: 1,
     });
-    const sessionId = await ctx.db.insert("sessions", {
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: ownerUserId,
       title: "Fix the login bug",
@@ -140,22 +132,13 @@ describe("public functions refuse callers without repo access", () => {
     async () => {
       const f = await fixture();
       await expect(
-        f.stranger.mutation(api.projects.startDevelopment, {
-          projectId: f.projectId,
+        f.stranger.mutation(api.projects.update, {
+          id: f.projectId,
+          title: "x",
         }),
       ).rejects.toThrow("Not authorized");
       await expect(
-        f.stranger.mutation(api.projectInterviewWorkflow.startInterview, {
-          projectId: f.projectId,
-          featureDescription: "x",
-          previousAnswers: [],
-        }),
-      ).rejects.toThrow("Not authorized");
-      await expect(
-        f.stranger.mutation(api.projectInterviewWorkflow.startSpec, {
-          projectId: f.projectId,
-          featureDescription: "x",
-        }),
+        f.stranger.mutation(api.projects.archive, { id: f.projectId }),
       ).rejects.toThrow("Not authorized");
     },
     TIMEOUT_MS,
@@ -213,7 +196,6 @@ describe("the doc workflow slot", () => {
       await expect(
         f.owner.mutation(api.testGenWorkflow.startTestGen, { docId: f.docId }),
       ).rejects.toThrow("Another document task is still running");
-      // A second interview start is refused, not a second workflow.
       await expect(
         f.owner.mutation(api.docInterviewWorkflow.startGenerate, {
           docId: f.docId,
@@ -229,12 +211,6 @@ describe("the doc workflow slot", () => {
     TIMEOUT_MS,
   );
 
-  /**
-   * The busy guard asks the workflow component, not the slot field. A slot
-   * left behind by a workflow that ended without clearing it (crash, cancel,
-   * component cleanup) must read as free, or the user is locked out of every
-   * doc task until the 2h watchdog runs.
-   */
   test(
     "a slot left by an ended or unknown workflow does not block a new start",
     async () => {
@@ -249,7 +225,6 @@ describe("the doc workflow slot", () => {
       const interviewId = await slot();
       expect(interviewId).toBeDefined();
 
-      // The workflow ends, but its id stays in the slot.
       await f.t.run(async (ctx) => {
         await cancelTrackedWorkflow(ctx, interviewId);
         await ctx.db.patch(f.docId, { activeWorkflowId: interviewId });
@@ -261,7 +236,6 @@ describe("the doc workflow slot", () => {
       expect(testGenId).toBeDefined();
       expect(testGenId).not.toBe(interviewId);
 
-      // An id the component no longer knows also reads as free.
       await f.t.run(async (ctx) => {
         await cancelTrackedWorkflow(ctx, testGenId);
         await ctx.db.patch(f.docId, { activeWorkflowId: "wf_gone" });
@@ -282,7 +256,7 @@ describe("pending questions", () => {
     "a stranger cannot read, replace or answer another team's question",
     async () => {
       const f = await fixture();
-      const entityId = String(f.taskId);
+      const entityId = String(f.sessionId);
       await f.owner.mutation(api.pendingQuestions.post, {
         entityId,
         toolUseId: "tool_1",

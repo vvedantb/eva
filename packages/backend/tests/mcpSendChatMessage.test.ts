@@ -1,32 +1,21 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "bun:test";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { recordPullRequest } from "../convex/_pullRequests/store";
 import { canonicalPrUrl } from "../convex/mcp/sessionRef";
 import { MCP_CLAUDE_MODELS } from "../convex/mcp/toolShared";
-import {
-  buildChatMessageCalls,
-  resolveAgentDelivery,
-  type ChatTargetKind,
-} from "../convex/mcp/orchestratorDelivery";
+import { resolveAgentModel } from "../convex/mcp/orchestratorDelivery";
 import { normalizeAIModel } from "../convex/_validators/aiModels";
 import { z } from "zod";
+import { modules } from "./_helpers/convexModules";
+import { insertStandaloneSession } from "../convex/_sessions/sessionTask";
 
-const modules = import.meta.glob("../convex/**/*.ts");
-
-/** Loading the chat-workflow module graph costs seconds on a cold worker. */
-const TIMEOUT_MS = 30_000;
 
 const PR_URL = "https://github.com/vvedantb/eva/pull/664";
 const TASK_PR_URL = "https://github.com/vvedantb/eva/pull/665";
 const PROJECT_PR_URL = "https://github.com/vvedantb/eva/pull/666";
 
-/**
- * Owner with one of each chat surface — session, quick task (with the run that
- * opened its PR) and project — plus an unrelated user who owns nothing here.
- * Every surface takes numId 42 so the ambiguity a bare number carries is real.
- */
 async function fixture() {
   const t = convexTest(schema, modules);
   const ids = await t.run(async (ctx) => {
@@ -45,7 +34,7 @@ async function fixture() {
       installationId: 2,
       connectedBy: strangerUserId,
     });
-    const sessionId = await ctx.db.insert("sessions", {
+    const sessionId = await insertStandaloneSession(ctx.db, {
       repoId,
       userId: ownerUserId,
       title: "Fix the login bug",
@@ -53,7 +42,7 @@ async function fixture() {
       numId: 42,
       branchName: "eva/session-login",
     });
-    const strangerSessionId = await ctx.db.insert("sessions", {
+    const strangerSessionId = await insertStandaloneSession(ctx.db, {
       repoId: otherRepoId,
       userId: strangerUserId,
       title: "Not yours",
@@ -69,14 +58,8 @@ async function fixture() {
       updatedAt: now,
       createdBy: ownerUserId,
     });
-    // A task's PR names the run that opened it.
-    const runId = await ctx.db.insert("agentRuns", {
-      taskId,
-      status: "success",
-      logs: [],
-    });
     await recordPullRequest(ctx, {
-      owner: { kind: "task", taskId, runId },
+      owner: { kind: "task", taskId },
       repoId,
       prUrl: TASK_PR_URL,
       state: "open",
@@ -87,7 +70,6 @@ async function fixture() {
       repoId,
       userId: ownerUserId,
       title: "Billing revamp",
-      phase: "in_progress",
       rawInput: "revamp billing",
       numId: 42,
       branchName: "eva/project-billing",
@@ -141,7 +123,6 @@ describe("resolving the chat an MCP caller named", () => {
       { userId: f.ownerUserId, prUrl: sidePrUrl },
     );
     expect(resolved?.targetId).toBe(f.sessionId);
-    // The chat's own PR is still the one it reports.
     expect(resolved?.prUrl).toBe(PR_URL);
   });
 
@@ -197,8 +178,7 @@ describe("resolving the chat an MCP caller named", () => {
       );
       expect(resolved?.kind).toBe("project");
       expect(resolved?.targetId).toBe(f.projectId);
-      // A project tracks a phase where a session tracks a status.
-      expect(resolved?.status).toBe("in_progress");
+      expect(resolved?.status).toBe("todo");
     }
   });
 
@@ -223,8 +203,6 @@ describe("resolving the chat an MCP caller named", () => {
 
   test("a Convex id is never mistaken for another table's row", async () => {
     const f = await fixture();
-    // The id belongs to a task, so a session-only search must miss rather than
-    // fall through to the task.
     expect(
       await f.t.query(internal.mcp.queries.resolveChatTargetForUser, {
         userId: f.ownerUserId,
@@ -259,8 +237,6 @@ describe("resolving the chat an MCP caller named", () => {
 
   test("a chat in a repo the caller cannot reach resolves to nothing", async () => {
     const f = await fixture();
-    // Named exactly right — the only thing missing is access, and the answer is
-    // the same null a bogus id gets, so no session is confirmed to exist.
     const resolved = await f.t.query(
       internal.mcp.queries.resolveChatTargetForUser,
       { userId: f.ownerUserId, id: f.strangerSessionId },
@@ -270,7 +246,6 @@ describe("resolving the chat an MCP caller named", () => {
 
   test("a numId is not enough on its own, and belongs to its own repo only", async () => {
     const f = await fixture();
-    // No kind: 42 names a session, a task and a project at once.
     expect(
       await f.t.query(internal.mcp.queries.resolveChatTargetForUser, {
         userId: f.ownerUserId,
@@ -311,18 +286,24 @@ describe("resolving the chat an MCP caller named", () => {
     ).toBeNull();
 
     await f.t.run(async (ctx) => {
-      const deletedAt = Date.now();
-      await ctx.db.patch(f.sessionId, { deletedAt });
-      await ctx.db.patch(f.taskId, { deletedAt });
-      await ctx.db.patch(f.projectId, { deletedAt });
+      const at = Date.now();
+      await ctx.db.patch(f.sessionId, { deletedAt: at });
+      await ctx.db.patch(f.taskId, { archivedAt: at });
+      await ctx.db.patch(f.projectId, { archivedAt: at });
     });
-    for (const id of [f.sessionId, f.taskId, f.projectId]) {
+    expect(
+      await f.t.query(internal.mcp.queries.resolveChatTargetForUser, {
+        userId: f.ownerUserId,
+        id: f.sessionId,
+      }),
+    ).toBeNull();
+    for (const id of [f.taskId, f.projectId]) {
       expect(
         await f.t.query(internal.mcp.queries.resolveChatTargetForUser, {
           userId: f.ownerUserId,
           id,
         }),
-      ).toBeNull();
+      ).not.toBeNull();
     }
   });
 
@@ -383,151 +364,6 @@ describe("PR links the tool accepts", () => {
   });
 });
 
-describe("what a send does to the chat", () => {
-  const KINDS: ChatTargetKind[] = ["session", "task", "project"];
-
-  test("an idle session chat gets a user message and then a turn", () => {
-    // A session send is addressed to one of its chats (resolved upstream by
-    // `sessionChats:resolveDeliveryChat`), so both mutations take `chatId`.
-    const calls = buildChatMessageCalls({
-      kind: "session",
-      id: "c1",
-      message: "keep going",
-      delivery: resolveAgentDelivery({ isBusy: false, storedModel: "opus" }),
-      sentViaOrchestrator: false,
-    });
-
-    expect(calls.map((call) => call.fn)).toEqual([
-      "_sessions/mutations:addMessage",
-      "_sessions/execution:startExecute",
-    ]);
-    expect(calls[0]?.args).toEqual({
-      chatId: "c1",
-      role: "user",
-      content: "keep going",
-      model: "claude:opus",
-      sentViaOrchestrator: false,
-    });
-    expect(calls[1]?.args).toEqual({
-      chatId: "c1",
-      message: "keep going",
-      model: "claude:opus",
-    });
-  });
-
-  test("an idle quick task chat runs on the task's own chat workflow", () => {
-    const calls = buildChatMessageCalls({
-      kind: "task",
-      id: "t1",
-      message: "keep going",
-      delivery: resolveAgentDelivery({ isBusy: false, storedModel: "sonnet" }),
-      sentViaOrchestrator: false,
-    });
-
-    expect(calls.map((call) => call.fn)).toEqual([
-      "agentTaskChatWorkflow:addMessage",
-      "agentTaskChatWorkflow:startExecute",
-    ]);
-    expect(calls[0]?.args.taskId).toBe("t1");
-    expect(calls[1]?.args).toEqual({
-      taskId: "t1",
-      message: "keep going",
-      model: "claude:sonnet",
-    });
-  });
-
-  test("an idle project chat runs on the project's own chat workflow", () => {
-    const calls = buildChatMessageCalls({
-      kind: "project",
-      id: "p1",
-      message: "keep going",
-      delivery: resolveAgentDelivery({ isBusy: false, storedModel: "opus" }),
-      sentViaOrchestrator: false,
-    });
-
-    expect(calls.map((call) => call.fn)).toEqual([
-      "projectChatWorkflow:addMessage",
-      "projectChatWorkflow:startExecute",
-    ]);
-    expect(calls[0]?.args.projectId).toBe("p1");
-  });
-
-  test("a busy chat queues one message instead of starting a second turn", () => {
-    for (const kind of KINDS) {
-      const calls = buildChatMessageCalls({
-        kind,
-        id: "x1",
-        message: "and this next",
-        delivery: resolveAgentDelivery({ isBusy: true }),
-        sentViaOrchestrator: true,
-      });
-
-      expect(calls).toHaveLength(1);
-      expect(calls[0]?.fn).toContain("enqueueMessage");
-      expect(Object.values(calls[0]?.args ?? {})).toContain("x1");
-    }
-  });
-
-  test("the via-master badge only goes where a validator declares it", () => {
-    // Convex rejects an argument no validator declares. Project chat has no
-    // `sentViaOrchestrator` — the master session cannot drive a project — so
-    // passing one there would fail the send outright.
-    for (const kind of KINDS) {
-      const args = [false, true].flatMap((isBusy) =>
-        buildChatMessageCalls({
-          kind,
-          id: "x1",
-          message: "hi",
-          delivery: resolveAgentDelivery({ isBusy }),
-          sentViaOrchestrator: true,
-        }).flatMap((call) => Object.keys(call.args)),
-      );
-      expect(args.includes("sentViaOrchestrator")).toBe(kind !== "project");
-    }
-  });
-
-  test("no send path creates a task, session or project", () => {
-    const everyCall = KINDS.flatMap((kind) =>
-      [false, true].flatMap((isBusy) =>
-        buildChatMessageCalls({
-          kind,
-          id: "x1",
-          message: "hi",
-          delivery: resolveAgentDelivery({ isBusy }),
-          sentViaOrchestrator: false,
-        }),
-      ),
-    );
-    for (const call of everyCall) {
-      expect(call.fn).not.toContain("create");
-      // Only the three chat surfaces' own modules are ever called.
-      expect(
-        /^(_sessions\/|agentTaskChatWorkflow:|projectChatWorkflow:)/.test(
-          call.fn,
-        ),
-      ).toBe(true);
-    }
-  });
-
-  test("no argument is sent that the chat mutations do not declare", () => {
-    // Sessions lost their plan/edit `mode` long ago, but the MCP send kept
-    // passing one. Convex rejects an argument no validator declares, so that
-    // leftover failed the whole send.
-    const args = KINDS.flatMap((kind) =>
-      [false, true].flatMap((isBusy) =>
-        buildChatMessageCalls({
-          kind,
-          id: "x1",
-          message: "hi",
-          delivery: resolveAgentDelivery({ isBusy }),
-          sentViaOrchestrator: false,
-        }).flatMap((call) => Object.keys(call.args)),
-      ),
-    );
-    expect(args).not.toContain("mode");
-  });
-});
-
 describe("user-MCP watch resolves the live Manager Ave thread", () => {
   test("the owner’s live thread is returned, a stranger’s is not", async () => {
     const f = await fixture();
@@ -577,89 +413,6 @@ describe("user-MCP watch resolves the live Manager Ave thread", () => {
   });
 });
 
-describe("MCP follow-up on a completed/closed-sandbox quick task", () => {
-  test(
-    "markTaskSandboxStartingForChat flips closed to starting so ready is accepted",
-    async () => {
-      const f = await fixture();
-      const now = Date.now();
-      const taskId = await f.t.run(async (ctx) => {
-        return await ctx.db.insert("agentTasks", {
-          repoId: f.repoId,
-          title: "Closed sandbox follow-up",
-          status: "business_review",
-          numId: 470,
-          createdAt: now,
-          updatedAt: now,
-          createdBy: f.ownerUserId,
-          sandboxId: "sbx_closed",
-          reviewTaskSandboxStatus: "closed",
-        });
-      });
-
-      await f.t.mutation(
-        internal.agentTaskChatWorkflow.markTaskSandboxStartingForChat,
-        { taskId },
-      );
-
-      const after = await f.t.run(async (ctx) => ctx.db.get(taskId));
-      expect(after?.reviewTaskSandboxStatus).toBe("starting");
-
-      const activity = await f.t.run(async (ctx) =>
-        ctx.db
-          .query("streamingActivity")
-          .withIndex("by_entity", (q) =>
-            q.eq("entityId", `task-sandbox-startup-${taskId}`),
-          )
-          .first(),
-      );
-      expect(activity?.currentActivity).toContain("Starting sandbox...");
-    },
-    TIMEOUT_MS,
-  );
-
-  test("waitForTaskPreviewSandboxActive is ready only when status is active", async () => {
-    const f = await fixture();
-    const now = Date.now();
-    const { closedId, activeId } = await f.t.run(async (ctx) => {
-      const closedId = await ctx.db.insert("agentTasks", {
-        repoId: f.repoId,
-        title: "Closed",
-        status: "business_review",
-        numId: 471,
-        createdAt: now,
-        updatedAt: now,
-        createdBy: f.ownerUserId,
-        reviewTaskSandboxStatus: "closed",
-      });
-      const activeId = await ctx.db.insert("agentTasks", {
-        repoId: f.repoId,
-        title: "Active",
-        status: "business_review",
-        numId: 472,
-        createdAt: now,
-        updatedAt: now,
-        createdBy: f.ownerUserId,
-        reviewTaskSandboxStatus: "active",
-      });
-      return { closedId, activeId };
-    });
-
-    expect(
-      await f.t.action(
-        internal._agentTasks.sandbox.waitForTaskPreviewSandboxActive,
-        { taskId: closedId, timeoutMs: 1 },
-      ),
-    ).toEqual({ ready: false });
-    expect(
-      await f.t.action(
-        internal._agentTasks.sandbox.waitForTaskPreviewSandboxActive,
-        { taskId: activeId, timeoutMs: 1 },
-      ),
-    ).toEqual({ ready: true });
-  });
-});
-
 describe("user MCP accepts fable on per-turn sends and runs it as Eva's Fable model", () => {
   const schema = z.enum(MCP_CLAUDE_MODELS);
 
@@ -678,12 +431,8 @@ describe("user MCP accepts fable on per-turn sends and runs it as Eva's Fable mo
 
   test("send_chat_message canonicalizes fable", () => {
     expect(normalizeAIModel("fable")).toBe("claude:claude-fable-5-2");
-    expect(
-      resolveAgentDelivery({
-        isBusy: false,
-        requestedModel: "fable",
-        storedModel: "cursor:grok-4.6",
-      }).model,
-    ).toBe("claude:claude-fable-5-2");
+    expect(resolveAgentModel("fable", "cursor:grok-4.6")).toBe(
+      "claude:claude-fable-5-2",
+    );
   });
 });

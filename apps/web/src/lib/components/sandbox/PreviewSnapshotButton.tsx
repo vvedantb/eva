@@ -1,8 +1,7 @@
-"use client";
-
 import { useState } from "react";
 import { Spinner, toast, WebPreviewNavigationButton } from "@vvedantb/ui";
 import { IconListTree } from "@tabler/icons-react";
+import { PREVIEW_FRAME_MESSAGE } from "@eva/shared/previewFrameMessages";
 import { parseSnapshotInbound } from "@/lib/components/sandbox/previewSnapshot";
 import { PreviewSnapshotDialog } from "@/lib/components/sandbox/PreviewSnapshotDialog";
 import { usePendingPreviewSnapshots } from "@/lib/contexts/PendingPreviewSnapshotsContext";
@@ -13,7 +12,6 @@ const CAPTURE_TIMEOUT_MS = 20_000;
 
 interface PreviewSnapshotOptions {
   iframeElement: HTMLIFrameElement | null;
-  /** Opens the dialog with this snapshot instead of capturing (demo / tests). */
   seedSnapshot?: PreviewSnapshot;
 }
 
@@ -72,7 +70,10 @@ export function usePreviewSnapshot({
     }
 
     window.addEventListener("message", onMessage);
-    postToFrame(frame, { type: "eva-preview-snapshot-capture", requestId });
+    postToFrame(frame, {
+      type: PREVIEW_FRAME_MESSAGE.snapshotCapture,
+      requestId,
+    });
   }
 
   const dialog = (

@@ -1,0 +1,5 @@
+dist/
+jobs/
+.venv/
+__pycache__/
+jobs-cut/

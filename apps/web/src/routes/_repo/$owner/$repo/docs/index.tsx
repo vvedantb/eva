@@ -1,7 +1,5 @@
-import { EmptyState } from "@vvedantb/ui";
 import { createFileRoute } from "@tanstack/react-router";
-import { IconFileText } from "@tabler/icons-react";
-import { OpenNavigationButton } from "@/lib/components/sidebar/OpenNavigationButton";
+import { RailSectionEmptyState } from "@/lib/components/sidebar/RailSectionEmptyState";
 
 export const Route = createFileRoute("/_repo/$owner/$repo/docs/")({
   staticData: { title: "Documents" },
@@ -9,15 +7,5 @@ export const Route = createFileRoute("/_repo/$owner/$repo/docs/")({
 });
 
 function DocsIndexPage() {
-  return (
-    <div className="flex min-h-0 flex-1 items-center justify-center">
-      <EmptyState.Root>
-        <EmptyState.Icon icon={IconFileText} size={24} />
-        <EmptyState.Title>Select a document to view</EmptyState.Title>
-        <EmptyState.Actions>
-          {<OpenNavigationButton label="Browse documents" className="mt-6" />}
-        </EmptyState.Actions>
-      </EmptyState.Root>
-    </div>
-  );
+  return <RailSectionEmptyState section="docs" />;
 }

@@ -10,17 +10,16 @@ import {
   isInstallationAllowed,
   parseRepoPath,
 } from "./_sandbox_runtime/gitCredentialsPath";
+import { isReadOnlySandboxOwner } from "./_sessions/owner";
+import { SMALL_SET_LIMIT } from "./_shared/readLimits";
 
 /** Upserts the credential row for a sandbox, replacing any prior secret. */
 export const upsertForSandbox = internalMutation({
   args: {
     sandboxId: v.string(),
     installationId: v.number(),
-    // Every installation the sandbox may mint a token for, primary included.
-    // Absent (or primary-only) for an ordinary single-repo session.
     installationIds: v.optional(v.array(v.number())),
     secret: v.string(),
-    // The sandbox's own repository; see resolveCredentialRequest.
     repoOwner: v.string(),
     repoName: v.string(),
   },
@@ -30,12 +29,6 @@ export const upsertForSandbox = internalMutation({
       .query("sandboxGitCredentials")
       .withIndex("by_sandbox_id", (q) => q.eq("sandboxId", args.sandboxId))
       .unique();
-    // Union, never replace. `ensureGitCredentialHelper` re-runs on every
-    // resume knowing only the primary installation, and once per linked repo
-    // knowing only that one — replacing here dropped a multi-repo session's
-    // other installations and `/api/git-credentials` then 403'd their pushes.
-    // A sandbox only ever serves one session, so the union can only ever hold
-    // that session's own repos.
     const merged = Array.from(
       new Set([
         ...(existing?.installationIds ?? []),
@@ -43,8 +36,6 @@ export const upsertForSandbox = internalMutation({
         args.installationId,
       ]),
     );
-    // Single-repo sessions keep the field absent, as before multi-repo:
-    // `allowedInstallationIds` falls back to the scalar `installationId`.
     const installationIds = merged.length > 1 ? merged : undefined;
     if (existing) {
       await ctx.db.patch(existing._id, {
@@ -70,7 +61,6 @@ export const upsertForSandbox = internalMutation({
   },
 });
 
-/** The repository a credential row was installed for, when the row pins one. */
 function pinnedHomeRepo(
   row: Doc<"sandboxGitCredentials">,
 ): { owner: string; name: string } | null {
@@ -78,15 +68,14 @@ function pinnedHomeRepo(
   return { owner: row.repoOwner, name: row.repoName };
 }
 
-/** The eva entity a sandbox belongs to: who owns it and which repo is its home. */
 async function lookupSandboxOwner(
   db: GenericDatabaseReader<DataModel>,
   sandboxId: string,
 ): Promise<{
   userId: Id<"users">;
   repoId: Id<"githubRepos">;
-  /** Only sessions can carry linked repos (multi-repo sessions). */
   sessionId?: Id<"sessions">;
+  readOnly: boolean;
 } | null> {
   const session = await db
     .query("sessions")
@@ -97,34 +86,49 @@ async function lookupSandboxOwner(
       userId: session.userId,
       repoId: session.repoId,
       sessionId: session._id,
+      readOnly: isReadOnlySandboxOwner(session.owner),
     };
   }
 
-  const project = await db
-    .query("projects")
-    .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
-    .first();
-  if (project) return { userId: project.userId, repoId: project.repoId };
-
-  const task = await db
-    .query("agentTasks")
-    .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
-    .first();
-  if (!task) return null;
-  if (task.repoId) return { userId: task.createdBy, repoId: task.repoId };
-  if (task.projectId) {
-    const taskProject = await db.get(task.projectId);
-    if (taskProject) {
-      return { userId: task.createdBy, repoId: taskProject.repoId };
-    }
-  }
   return null;
 }
 
-/**
- * The `sessionRepos` row for a repository a multi-repo session cloned beside
- * its primary, or null when the session did not link that repository.
- */
+async function readOnlyCredential(
+  db: GenericDatabaseReader<DataModel>,
+  entity: { userId: Id<"users">; repoId: Id<"githubRepos"> },
+  sandboxId: string,
+  requested: { owner: string; name: string } | null,
+) {
+  const homeRepo = await db.get(entity.repoId);
+  if (!homeRepo) {
+    return { kind: "denied" as const, reason: "home repository missing" };
+  }
+  const target =
+    requested === null || isSameGitHubRepo(homeRepo, requested)
+      ? homeRepo
+      : await resolveSiblingReadAccess(
+          db,
+          entity.userId,
+          entity.repoId,
+          requested.owner,
+          requested.name,
+        );
+  if (!target) {
+    return {
+      kind: "denied" as const,
+      reason: `no access to ${requested?.owner}/${requested?.name}`,
+    };
+  }
+  return {
+    kind: "read_only" as const,
+    installationId: target.installationId,
+    owner: target.owner,
+    name: target.name,
+    githubId: target.githubId,
+    sandboxId,
+  };
+}
+
 async function linkedSessionRepo(
   db: GenericDatabaseReader<DataModel>,
   sessionId: Id<"sessions">,
@@ -133,12 +137,15 @@ async function linkedSessionRepo(
   const rows = await db
     .query("sessionRepos")
     .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
-    .collect();
+    .take(SMALL_SET_LIMIT);
   return rows.find((row) => isSameGitHubRepo(row, repo)) ?? null;
 }
 
 /**
  * Decides what token a sandbox credential request may have.
+ *
+ * A project coordinator's sandbox (a project-owned session) gets a read-only
+ * token for whatever it may read, never a push token (`readOnlyCredential`).
  *
  * `path` is the repository git asked about (`owner/repo.git`, sent because the
  * helper sets `credential.useHttpPath`). No path, or the sandbox's own home
@@ -176,6 +183,14 @@ export const resolveCredentialRequest = internalQuery({
       sandboxId: v.string(),
       userId: v.id("users"),
     }),
+    v.object({
+      kind: v.literal("read_only"),
+      installationId: v.number(),
+      owner: v.string(),
+      name: v.string(),
+      githubId: v.optional(v.number()),
+      sandboxId: v.string(),
+    }),
     v.object({ kind: v.literal("denied"), reason: v.string() }),
   ),
   handler: async (ctx, args) => {
@@ -185,21 +200,24 @@ export const resolveCredentialRequest = internalQuery({
       .unique();
     if (!row) return { kind: "denied" as const, reason: "unknown secret" };
 
-    // No path: an old baked helper script, or a fetch from before
-    // `useHttpPath` rolled out. Mint for the sandbox's primary installation.
     const requested =
       args.path === undefined ? null : parseRepoPath(args.path);
+
+    const owner = await lookupSandboxOwner(ctx.db, row.sandboxId);
+    if (owner?.readOnly) {
+      return await readOnlyCredential(ctx.db, owner, row.sandboxId, requested);
+    }
+
     if (!requested) {
       return { kind: "home" as const, installationId: row.installationId };
     }
 
-    // Rows written before the pin fall through to the entity's repository.
     const pinned = pinnedHomeRepo(row);
     if (pinned && isSameGitHubRepo(pinned, requested)) {
       return { kind: "home" as const, installationId: row.installationId };
     }
 
-    const entity = await lookupSandboxOwner(ctx.db, row.sandboxId);
+    const entity = owner;
     if (!entity) {
       return {
         kind: "denied" as const,
@@ -215,13 +233,6 @@ export const resolveCredentialRequest = internalQuery({
       return { kind: "home" as const, installationId: row.installationId };
     }
 
-    // A multi-repo session's linked repo needs a full token to push, and it may
-    // live under another GitHub App installation than the primary. Two guards:
-    // the session must actually have linked that repository, and the
-    // installation must be on the allow-list the helper install recorded — so a
-    // sandbox can never mint for an installation its own session does not use.
-    // Checked after the home repository (which keeps the primary installation)
-    // and before the sibling token (which is scoped to contents only).
     const linked = entity.sessionId
       ? await linkedSessionRepo(ctx.db, entity.sessionId, requested)
       : null;

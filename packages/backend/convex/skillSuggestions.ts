@@ -1,6 +1,7 @@
 "use node";
 
 import { v } from "convex/values";
+import { api } from "./_generated/api";
 import { action } from "./_generated/server";
 import { readBoolean, readChoice } from "./_jev/answers";
 import { evaluateDecision } from "./_jev/client";
@@ -38,6 +39,8 @@ export const suggest = action({
   ): Promise<{ needsSkill: number; suggestions: RankedSuggestion[] }> => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
+    const flags = await ctx.runQuery(api.auth.getExperimentalFlags, {});
+    if (!flags.skillSuggestions) return { needsSkill: 0, suggestions: [] };
 
     const text = args.text.slice(0, MAX_SUGGESTION_TEXT_CHARS);
     const candidates = dedupeCandidates(args.candidates);

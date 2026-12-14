@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
 import {
   Badge,
@@ -20,16 +18,10 @@ import {
 } from "@tabler/icons-react";
 import {
   buildStructuredAnswer,
+  formatQuestionAnswers,
   type ParsedQuestion,
 } from "@eva/shared/pendingQuestion";
 
-/**
- * The pressable surface of an option card. A stretched native `<button>` rather
- * than `role="button" tabIndex={0}` plus a hand-written Enter/Space handler on
- * the card div — see `list-row.tsx` for why the native element has to own the
- * role and the keyboard behaviour. Nested controls (the "Other" text field) opt
- * back above it with `LIST_ROW_CONTROL_CLASS`.
- */
 const OPTION_OVERLAY_CLASS =
   "absolute inset-0 z-1 cursor-pointer rounded-surface focus-visible:outline-hidden";
 
@@ -41,17 +33,9 @@ interface MultipleChoiceQuestionProps {
   options?: OptionItem[];
   questions?: QuestionItem[];
   onAnswer: (answer: string) => void;
-  /**
-   * When provided, submitting calls this with a structured map (question text →
-   * selected label; multi-select joined as a comma-separated string) INSTEAD of
-   * {@link onAnswer}'s `Q:/A:` string. Used for blocking AskUserQuestion, where
-   * the answer becomes a real tool_result rather than a new chat message.
-   */
   onAnswerStructured?: (answers: Record<string, string>) => void;
   isLoading?: boolean;
   questionNumber?: number;
-  // Optional controls appended to the submit row (e.g. a question counter and
-  // a Clear button) so callers can keep them on the same line as the action.
   trailingControls?: ReactNode;
 }
 
@@ -111,24 +95,15 @@ export function MultipleChoiceQuestion({
     ? (customAnswers[currentStep] ?? "").trim().length > 0
     : (answers[currentStep] ?? []).length > 0;
 
-  const formatAnswer = () => {
-    return resolvedQuestions
-      .map((rq, idx) => {
-        const answer = otherActive[idx]
-          ? (customAnswers[idx] ?? "").trim()
-          : (answers[idx] ?? []).join(", ");
-        return `Q: ${rq.question}\nA: ${answer}`;
-      })
-      .join("\n\n");
-  };
-
-  // Structured answer keyed by question text; shape shared with mobile.
   const buildAnswer = () =>
     buildStructuredAnswer(resolvedQuestions, (_, idx) =>
       otherActive[idx]
         ? [(customAnswers[idx] ?? "").trim()]
         : (answers[idx] ?? []),
     );
+
+  const formatAnswer = () =>
+    formatQuestionAnswers(resolvedQuestions, buildAnswer());
 
   const handleNext = () => {
     if (!currentHasAnswer || isLoading) return;
@@ -163,12 +138,12 @@ export function MultipleChoiceQuestion({
           transition={tokenTransition.base}
         >
           <div className="flex items-center justify-between">
-            <p className="text-[15px] font-semibold leading-snug text-foreground">
+            <p className="text-[15px] font-medium leading-snug text-foreground">
               {q.question}
             </p>
             <div className="flex items-center gap-1.5 shrink-0 ml-2">
               {q.header && (
-                <Badge variant="secondary" className="text-3xs font-semibold">
+                <Badge variant="secondary" className="text-3xs font-medium">
                   {q.header}
                 </Badge>
               )}
@@ -191,8 +166,8 @@ export function MultipleChoiceQuestion({
                   key={`${option.label}-${optIdx}`}
                   className={`relative shadow-none transition-[background-color,border-color,box-shadow] duration-[var(--motion-fast)] has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring/35 ${
                     isSelected
-                      ? "border-primary bg-accent ring-1 ring-primary"
-                      : "border-transparent bg-secondary hover:bg-muted"
+                      ? "border-primary bg-accent-soft ring-1 ring-primary"
+                      : "border-transparent bg-secondary hover:bg-surface-secondary"
                   } ${isLoading ? "pointer-events-none opacity-50" : ""}`}
                 >
                   <button
@@ -208,7 +183,7 @@ export function MultipleChoiceQuestion({
                     <span
                       className={`
                     w-6 h-6 rounded-md flex items-center justify-center shrink-0 mt-0.5
-                    text-2xs font-bold tracking-wide transition-[background-color,border-color,box-shadow] duration-[var(--motion-fast)]
+                    text-2xs font-medium transition-[background-color,border-color,box-shadow] duration-[var(--motion-fast)]
                     ${
                       isSelected
                         ? "bg-primary text-primary-foreground"
@@ -240,8 +215,8 @@ export function MultipleChoiceQuestion({
             <Card
               className={`relative shadow-none transition-[background-color,border-color,box-shadow] duration-[var(--motion-fast)] has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring/35 ${
                 otherActive[currentStep]
-                  ? "border-primary bg-accent ring-1 ring-primary"
-                  : "border-transparent bg-secondary hover:bg-muted"
+                  ? "border-primary bg-accent-soft ring-1 ring-primary"
+                  : "border-transparent bg-secondary hover:bg-surface-secondary"
               } ${isLoading ? "pointer-events-none opacity-50" : ""}`}
             >
               <button

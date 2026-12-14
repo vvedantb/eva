@@ -16,17 +16,14 @@ export type McpServerDefinition =
 
 export type McpServers = Record<string, McpServerDefinition>;
 
-type EvaMcpEnvironment = {
-  EVA_MCP_AUTH?: string;
-  EVA_MCP_BASE_URL?: string;
-  LINEAR_MCP_AUTH?: string;
-  LINEAR_MCP_URL?: string;
-  FIGMA_MCP_AUTH?: string;
-  FIGMA_MCP_URL?: string;
-};
+const EVA_CONNECTOR_MCP_ENV = "EVA_CONNECTOR_MCP";
 
-const LINEAR_MCP_DEFAULT_URL = "https://mcp.linear.app/mcp";
-const FIGMA_MCP_DEFAULT_URL = "https://mcp.figma.com/mcp";
+export interface ConnectorMcpEntry {
+  name: string;
+  label: string;
+  url: string;
+  auth: string;
+}
 
 export function buildEvaMcpServers({
   auth,
@@ -45,84 +42,78 @@ export function buildEvaMcpServers({
   };
 }
 
-function takeBearerServer(
-  env: EvaMcpEnvironment,
-  name: string,
-  authKey: keyof EvaMcpEnvironment,
-  urlKey: keyof EvaMcpEnvironment,
-  fallbackUrl: string,
-): { servers: McpServers; handoff: Record<string, string> } {
-  const auth = env[authKey];
-  const url = env[urlKey] || (auth ? fallbackUrl : undefined);
-  delete env[authKey];
-  delete env[urlKey];
-  if (!auth || !url) return { servers: {}, handoff: {} };
+function connectorServer(entry: ConnectorMcpEntry): McpServerDefinition {
   return {
-    servers: {
-      [name]: {
-        type: "http",
-        url,
-        headers: { Authorization: `Bearer ${auth}` },
-      },
-    },
-    handoff: {
-      [authKey]: auth,
-      [urlKey]: url,
-    },
+    type: "http",
+    url: entry.url,
+    headers: { Authorization: `Bearer ${entry.auth}` },
   };
 }
 
-export function consumeEvaMcpEnvironment(env: EvaMcpEnvironment): {
+function stringField(value: JsonObject, key: string): string | null {
+  const field = value[key];
+  return typeof field === "string" && field.length > 0 ? field : null;
+}
+
+/** Parses `EVA_CONNECTOR_MCP` (set by Convex at launch); bad entries are skipped. */
+export function parseConnectorMcpEntries(
+  text: string | undefined,
+): ConnectorMcpEntry[] {
+  const parsed = text ? tryParseJson(text) : null;
+  if (!Array.isArray(parsed)) return [];
+  return parsed.flatMap((item): ConnectorMcpEntry[] => {
+    if (!isJsonObject(item)) return [];
+    const name = stringField(item, "name");
+    const url = stringField(item, "url");
+    const auth = stringField(item, "auth");
+    if (!name || !url || !auth) return [];
+    return [
+      {
+        name,
+        label: stringField(item, "label") ?? name,
+        url,
+        auth,
+      },
+    ];
+  });
+}
+
+export function consumeEvaMcpEnvironment(
+  env: Record<string, string | undefined>,
+): {
   servers: McpServers;
   workerHandoffEnv: Record<string, string>;
 } {
-  const eva = buildEvaMcpServers({
-    auth: env.EVA_MCP_AUTH,
-    baseUrl: env.EVA_MCP_BASE_URL,
-  });
-  // The callback keeps the MCP descriptor in memory. Removing the transport
-  // variables stops agent tools and unrelated child processes inheriting the
-  // bearer token through their environment.
   const evaAuth = env.EVA_MCP_AUTH;
   const evaBase = env.EVA_MCP_BASE_URL;
+  const connectorText = env[EVA_CONNECTOR_MCP_ENV];
   delete env.EVA_MCP_AUTH;
   delete env.EVA_MCP_BASE_URL;
+  delete env[EVA_CONNECTOR_MCP_ENV];
 
-  const linear = takeBearerServer(
-    env,
-    "linear",
-    "LINEAR_MCP_AUTH",
-    "LINEAR_MCP_URL",
-    LINEAR_MCP_DEFAULT_URL,
-  );
-  const figma = takeBearerServer(
-    env,
-    "figma",
-    "FIGMA_MCP_AUTH",
-    "FIGMA_MCP_URL",
-    FIGMA_MCP_DEFAULT_URL,
-  );
+  const servers: McpServers = buildEvaMcpServers({
+    auth: evaAuth,
+    baseUrl: evaBase,
+  });
+  for (const entry of parseConnectorMcpEntries(connectorText)) {
+    if (entry.name !== "eva") servers[entry.name] = connectorServer(entry);
+  }
 
   return {
-    servers: { ...eva, ...linear.servers, ...figma.servers },
+    servers,
     workerHandoffEnv: {
       ...(evaAuth && evaBase
         ? { EVA_MCP_AUTH: evaAuth, EVA_MCP_BASE_URL: evaBase }
         : {}),
-      ...linear.handoff,
-      ...figma.handoff,
+      ...(connectorText ? { [EVA_CONNECTOR_MCP_ENV]: connectorText } : {}),
     },
   };
 }
-
-/** Eva's own server names; a repo `.eva/mcp.json` entry can never replace them. */
-const RESERVED_MCP_SERVER_NAMES = new Set(["eva", "linear", "figma"]);
 
 function isJsonObject(value: JsonValue | undefined): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Thrown inside one server's parse; the message becomes the skip warning. */
 class SkipServer extends Error {}
 
 function substituteVars(
@@ -219,8 +210,8 @@ export function parseRepoMcpConfig(
 }
 
 /**
- * Repo servers first, Eva's after, so the reserved names always win. Dropped
- * repo entries are reported rather than silently shadowed.
+ * Repo servers first, Eva's after, so `eva` and every injected connector win
+ * over a repo entry with the same name. Dropped entries are reported.
  */
 export function mergeRepoMcpServers(
   evaServers: McpServers,
@@ -229,8 +220,8 @@ export function mergeRepoMcpServers(
   const kept: McpServers = {};
   const warnings: string[] = [];
   for (const [name, server] of Object.entries(repoServers)) {
-    if (RESERVED_MCP_SERVER_NAMES.has(name)) {
-      warnings.push("skipped server " + name + ": name is reserved for Eva");
+    if (name === "eva" || name in evaServers) {
+      warnings.push("skipped server " + name + ": Eva provides " + name);
     } else {
       kept[name] = server;
     }
@@ -245,10 +236,6 @@ const REPO_MCP_PATH = join(WORK_DIR, ".eva", "mcp.json");
  */
 export const hasRepoMcpFile = existsSync(REPO_MCP_PATH);
 
-/**
- * Reads `<WORK_DIR>/.eva/mcp.json`. The Cursor turn worker re-imports this
- * module and re-reads the file itself, so repo servers need no handoff.
- */
 function loadRepoMcpServers(evaServers: McpServers): McpServers {
   if (!hasRepoMcpFile) return evaServers;
   let text: string;
