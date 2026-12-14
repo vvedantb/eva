@@ -168,7 +168,6 @@ npx convex env set VAR value
 - `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY`, `CLERK_JWT_ISSUER_DOMAIN` — MCP sign-in (Clerk OAuth)
 - `SENDGRID_API_KEY` — email
 - `EMAIL_ENV` — email routing
-- `EXTENSION_ADMIN_KEY`, `EXTENSION_ID` — Chrome extension updates
 - `TASK_PROOF_CAPTURE_ENABLED` — screenshot/video capture
 
 **8. Add sandbox credentials** (Team Settings → Environment Variables)
@@ -259,7 +258,7 @@ Standard iframe security. Not Eva-specific.
 | Package                 | Name                   | Description                                            |
 | ----------------------- | ---------------------- | ------------------------------------------------------ |
 | `apps/web`              | `@eva/web`             | Dashboard: repos, sessions, tasks, settings            |
-| `apps/chrome-extension` | `eva-assist-extension` | On-page toolbar to annotate apps and file tasks        |
+| `apps/mobile`           | `@eva/mobile`          | Mobile app for sessions, tasks and reviews             |
 | `packages/backend`      | `@eva/backend`         | Convex backend, workflows, in-sandbox callback runtime |
 | `packages/shared`       | `@eva/shared`          | Shared constants and types                             |
 | `packages/ui`           | `@eva/ui`              | eva config for `@vvedantb/ui` components               |
@@ -282,7 +281,6 @@ No named volumes: Vercel Drives still beta. Session state persists via snapshots
 - **Typecheck Convex** (no dev server): `cd packages/backend && npx convex codegen --typecheck enable`
 - **Lint**: `pnpm lint` (oxlint)
 - **Dead code**: `pnpm deadcode` (knip)
-- **Chrome extension**: `pnpm ext:dev`, `pnpm ext:build`, `pnpm ext:release`
 - **Note**: `schemaValidation` disabled in `packages/backend/convex/schema.ts` for development convenience
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [CLAUDE.md](CLAUDE.md) for conventions.

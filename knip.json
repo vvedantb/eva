@@ -44,10 +44,6 @@
         "tailwindcss"
       ]
     },
-    "apps/chrome-extension": {
-      "entry": ["src/background/index.ts", "src/content/index.ts"],
-      "project": ["src/**/*.{ts,tsx}"]
-    },
     "packages/backend": {
       "entry": [
         "convex/**/*.ts",

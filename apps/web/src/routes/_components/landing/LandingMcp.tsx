@@ -1,4 +1,4 @@
-import { IconArrowRight, IconBrowser, IconCheck } from "@tabler/icons-react";
+import { IconArrowRight, IconCheck } from "@tabler/icons-react";
 import { m, type Variants } from "motion/react";
 import { cn } from "@vvedantb/ui";
 import { LANDING_MCP_CALLS, LANDING_MCP_CARDS } from "./landingContent";
@@ -19,7 +19,6 @@ const CALL_ROW: Variants = {
   show: { opacity: 1, y: 0, transition: { duration: 0.25 } },
 };
 
-/** MCP in both directions, plus the Chrome extension as a closing note. */
 export function LandingMcp() {
   return (
     <LandingSection id="mcp">
@@ -70,22 +69,6 @@ export function LandingMcp() {
               </div>
             );
           })}
-        </div>
-
-        <div className="mt-3 flex items-start gap-4 rounded-surface bg-surface-secondary/50 p-7">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-background">
-            <IconBrowser size={18} className="text-primary" aria-hidden />
-          </div>
-          <div className="space-y-1.5">
-            <h3 className="text-lg font-medium tracking-tight text-foreground">
-              Chrome extension
-            </h3>
-            <p className="text-pretty text-sm leading-relaxed text-muted-foreground">
-              An on-page toolbar for the app you are building. Annotate what is
-              wrong where you found it, and file the task without switching
-              tabs.
-            </p>
-          </div>
         </div>
       </LandingReveal>
     </LandingSection>

@@ -632,33 +632,6 @@ export const listArchived = authQuery({
   },
 });
 
-type TaskStatusRow = {
-  id: Id<"agentTasks">;
-  status: Doc<"agentTasks">["status"];
-};
-
-/** Returns the status of the given tasks the caller can access. */
-export const getStatusesByIds = authQuery({
-  args: { ids: v.array(v.id("agentTasks")) },
-  returns: v.array(
-    v.object({
-      id: v.id("agentTasks"),
-      status: taskStatusValidator,
-    }),
-  ),
-  handler: async (ctx, args) => {
-    const statuses: TaskStatusRow[] = [];
-    for (const id of args.ids) {
-      const task = await ctx.db.get(id);
-      if (task && (await hasTaskAccess(ctx.db, task, ctx.userId))) {
-        statuses.push({ id: task._id, status: task.status });
-      }
-    }
-    return statuses;
-  },
-});
-
-
 const OPEN_TASK_TITLE_LIMIT = 150;
 
 /**
