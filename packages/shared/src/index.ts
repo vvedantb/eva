@@ -154,6 +154,13 @@ export {
 export {
   BUBBLE_CHAT_NAME,
   findBubbleGroups,
+  findUpdateFolds,
+  foldDividerRow,
+  foldsIntoUpdates,
+  updateFoldLabel,
+  UPDATE_FOLD_COLLAPSE_LABEL,
+  UPDATE_FOLD_EXPAND_LABEL,
+  type FoldableChatRow,
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
