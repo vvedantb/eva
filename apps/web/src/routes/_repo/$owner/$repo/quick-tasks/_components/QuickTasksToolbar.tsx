@@ -21,6 +21,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   ToggleSearch,
+  cn,
 } from "@vvedantb/ui";
 import {
   IconPlus,
@@ -84,6 +85,8 @@ interface QuickTasksToolbarProps {
   searchQuery: string;
   onSearchChange: (v: string | null) => void;
   hasQuickTasks: boolean;
+  /** The tasks are still loading: the toolbar keeps its place but stays hidden until it knows which controls to show. */
+  pending: boolean;
   isSelecting: boolean;
   onStartSelecting?: () => void;
   onCreateTask: () => void;
@@ -101,6 +104,7 @@ export function QuickTasksToolbar({
   searchQuery,
   onSearchChange,
   hasQuickTasks,
+  pending,
   isSelecting,
   onStartSelecting,
   onCreateTask,
@@ -163,7 +167,12 @@ export function QuickTasksToolbar({
   };
 
   return (
-    <div className="flex max-sm:min-w-0 max-sm:flex-wrap items-center max-sm:justify-end gap-1.5 sm:gap-2">
+    <div
+      className={cn(
+        "flex max-sm:min-w-0 max-sm:flex-wrap items-center max-sm:justify-end gap-1.5 sm:gap-2",
+        pending && "invisible",
+      )}
+    >
       {leading}
       <ToggleSearch
         value={searchQuery}

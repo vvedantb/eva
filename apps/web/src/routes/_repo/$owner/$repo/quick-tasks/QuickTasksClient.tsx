@@ -267,6 +267,7 @@ function RepoQuickTasksListSplit() {
             searchQuery={q}
             onSearchChange={(v) => setParams({ q: v ?? "" })}
             hasQuickTasks={hasAnyTasks}
+            pending={tasks === undefined || drafts === undefined}
             isSelecting={isSelecting}
             onStartSelecting={selection.enter}
             onCreateTask={() => setIsCreating(true)}

@@ -201,6 +201,7 @@ export function QuickTasksAllClient({
             searchQuery={q}
             onSearchChange={(v) => setParams({ q: v ?? "" })}
             hasQuickTasks={hasAnyTasks}
+            pending={tasks === undefined || drafts === undefined}
             isSelecting={selection.isSelecting}
             onStartSelecting={appFilter.selected ? selection.enter : undefined}
             onCreateTask={() => setIsCreating(true)}
