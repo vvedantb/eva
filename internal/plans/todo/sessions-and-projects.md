@@ -275,14 +275,13 @@ Agreed 15 December 2026: there is no such thing as a quick task any more. Every 
 - Writers: creating a quick task (Board, phone, MCP `create_task` without a project, business users) creates a standalone session with its record, as `createSession` does, but saved for later when asked. Running it sends the prompt as its first message (today's task Run).
 - Web: the Quick Tasks page goes (`routes/_repo/$owner/$repo/quick-tasks`, `QuickTasksClient`, its list, split pane and bulk bar). `/quick-tasks/N` keeps redirecting to `/sessions/N`; `/quick-tasks` redirects to the Sessions Board. The Board stays and already lists both. `QuickTaskSessionView` goes; its Task tab moves into the session page.
 - Phone: `app/quick-task/[taskId].tsx` and `new.tsx` become the session's Task tab and "+ New"; the Quick Tasks section folds into Sessions. The chat screen gets the same Task | Sandbox switch.
-- Kept: task runs, schedules, drafts. Settle on merge: see open questions.
+- Kept: task runs, schedules, drafts.
 
 **PRs.**
 1. **Merge** (backend, web and phone together, with the phone release). Readers accept both owner shapes until the migration ran; writers make the new shape only. Run the migration once after deploy.
 2. **Cleanup** (after the migration ran). Remove the old-shape readers and the migration; also drop B10's comment tables and its migration.
 
-**Open questions.**
-1. Settle on merge: quick tasks go Done when their PR merges; developer sessions wait for Mark as Done (B9). After the merge every session is the same kind. Which rule wins: Done on merge for all, or Mark as Done for all?
+**Settle on merge (decided 15 December 2026): Done on merge for every session.** Today's quick task rule (`settleTaskPrs`) applies to all: every PR merged or closed → Done if any merged, else Cancelled; the session retires as a Done quick task does today (sandbox stops, 48h delete). This replaces B9's "a merged session stays live until Mark as Done" and its "PR merged · Mark as Done" bar (`SettledPrBar`, web and phone), which go in this PR. The merge notification stays. Mark as Done stays for sessions with no PR or an open one; a new message still reopens a done session.
 
 ### B2 plan: three statuses, review by mention, one "Needs you" (draft, 10 December 2026)
 
