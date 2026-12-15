@@ -21,7 +21,7 @@ type Users = FunctionReturnType<typeof api.users.listAll>;
 
 /**
  * Sits on the task detail tabs row and shows who follows the task. Subscribers
- * are notified of comments, meaningful status changes, and PR events. The self
+ * are notified of meaningful status changes and PR events. The self
  * toggle manages the current user's subscription; the picker adds or removes
  * teammates.
  */

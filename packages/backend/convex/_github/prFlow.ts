@@ -312,7 +312,7 @@ export const createDraftSessionRepoPr = internalAction({
         );
     const body = appendRelatedPrsSection(
       buildPrBody(
-        task ? buildTaskPrSections(task.description, []) : [],
+        task ? buildTaskPrSections(task.description) : [],
         evaUrl,
       ),
       siblingPrs,

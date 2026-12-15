@@ -1,16 +1,37 @@
 import { useEffect, useRef } from "react";
 import StarterKit from "@tiptap/starter-kit";
+import { Mark } from "@tiptap/core";
 import { Markdown } from "@tiptap/markdown";
 import { useTiptapSync } from "@convex-dev/prosemirror-sync/tiptap";
 import { useMutation } from "convex/react";
 import { api } from "@eva/backend";
 import type { Id } from "@eva/backend";
 
+/**
+ * The old doc comment anchor mark, now inert. Saved docs still hold it, and
+ * ProseMirror cannot load a doc with a mark its schema does not know.
+ */
+export const LegacyDocCommentMark = Mark.create({
+  name: "docComment",
+  excludes: "",
+  inclusive: false,
+  addAttributes() {
+    return { anchorId: { default: null, renderHTML: () => ({}) } };
+  },
+  parseHTML() {
+    return [{ tag: "span[data-comment-anchor]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["span", HTMLAttributes, 0];
+  },
+});
+
 /** TipTap extensions every Eva doc editor starts from. */
 export const baseDocEditorExtensions = [
   StarterKit.configure({
     heading: { levels: [1, 2, 3, 4, 5, 6] },
   }),
+  LegacyDocCommentMark,
   Markdown.configure({
     markedOptions: { gfm: true },
   }),

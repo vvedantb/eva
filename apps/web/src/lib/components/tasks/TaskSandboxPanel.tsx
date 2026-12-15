@@ -13,6 +13,10 @@ import { withBrowserTab } from "@/lib/components/sandbox/withBrowserTab";
 import { SandboxPanelFrame } from "@/lib/components/sandbox/SandboxPanelFrame";
 import { LazyFilesPanel } from "@/lib/components/sandbox/lazySandboxPanes";
 import { useTaskChatBinding } from "./TaskSandboxChatPanel";
+import {
+  REPLIES_TAB,
+  RepliesPane,
+} from "@/lib/components/chat/replies/RepliesPane";
 import { useSourceArtifacts } from "@/lib/components/artifacts/useSourceArtifacts";
 import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
 
@@ -40,7 +44,7 @@ interface TaskSandboxPanelProps {
 
 /**
  * Right-side sandbox panel for a quick task — mirrors the session sandbox
- * panel (Preview, Browser, Diffs, Files, Editor/Computer via +).
+ * panel (Preview, Browser, Diffs, Files, Editor/Computer via +, Replies).
  * PRD stays session-only.
  *
  * The reads every rail shares are `useSandboxRail`; the shared tabs are
@@ -124,6 +128,7 @@ export function TaskSandboxPanel({
           hasRunningAgents={hasRunningAgents}
           artifactCount={artifactCount}
           documentCount={documentCount}
+          trailingTabs={[REPLIES_TAB]}
           agentBrowsingAt={rail.agentBrowsingAt}
           fileList={fileList}
           consoleDock={panes.consoleDock}
@@ -132,6 +137,7 @@ export function TaskSandboxPanel({
       }
     >
       <div className="h-full overflow-hidden">
+        <RepliesPane binding={chatBinding} active={tabBarValue === "replies"} />
         <SandboxRailPanes
           activeTab={tabBarValue}
           artifactSource={artifactSource}

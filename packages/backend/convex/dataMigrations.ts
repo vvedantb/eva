@@ -20,6 +20,10 @@ import {
 import { findOwnedSession } from "./_sessions/owner";
 import { recordTaskRun } from "./_agentTasks/taskRuns";
 import {
+  moveTaskComments,
+  retargetCommentNotification,
+} from "./_migrations/commentsToReplies";
+import {
   listOwnerPullRequests,
   schedulePullRequestAction,
   syncOwnerPrSummary,
@@ -360,3 +364,58 @@ export const backfillTaskRuns = dataMigrations.define({
     );
   },
 });
+
+/**
+ * Task comments become replies in the task's chat (B10). Each live comment
+ * with an author moves under the task's prompt, oldest first, a whole task
+ * at a time (`moveTaskComments`); authorless notes and deleted comments are
+ * removed. A moved comment keeps `movedToMessageId`, so it is safe to re-run.
+ * The rows are read again first, as an earlier row of the batch may have
+ * moved or removed this one.
+ */
+export const commentsToReplies = dataMigrations.define({
+  table: "taskComments",
+  batchSize: 10,
+  migrateOne: async (ctx, row) => {
+    const comment = await ctx.db.get(row._id);
+    if (!comment || comment.movedToMessageId !== undefined) return;
+    await moveTaskComments(ctx, comment.taskId);
+  },
+});
+
+/** Points comment notifications at the moved replies' thread (`retargetCommentNotification`). */
+export const retargetCommentNotifications = dataMigrations.define({
+  table: "notifications",
+  migrateOne: async (ctx, notification) => {
+    await retargetCommentNotification(ctx, notification);
+  },
+});
+
+/** Task reactions are gone with comments. */
+export const dropTaskReactions = dataMigrations.define({
+  table: "taskReactions",
+  migrateOne: async (ctx, reaction) => {
+    await ctx.db.delete(reaction._id);
+  },
+});
+
+/** Task comment drafts are gone with comments. */
+export const dropTaskCommentDrafts = dataMigrations.define({
+  table: "drafts",
+  migrateOne: async (ctx, draft) => {
+    if (draft.kind === "taskComment") await ctx.db.delete(draft._id);
+  },
+});
+
+/**
+ * B10, in order: comments to replies, then their notifications, reactions
+ * and drafts. Run once after the deploy:
+ *
+ *   npx convex run dataMigrations:runCommentsToReplies --prod
+ */
+export const runCommentsToReplies = dataMigrations.runner([
+  internal.dataMigrations.commentsToReplies,
+  internal.dataMigrations.retargetCommentNotifications,
+  internal.dataMigrations.dropTaskReactions,
+  internal.dataMigrations.dropTaskCommentDrafts,
+]);

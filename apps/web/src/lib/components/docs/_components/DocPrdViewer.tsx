@@ -9,7 +9,6 @@ import { patchLoadedQuery } from "@vvedantb/server";
 import { entityPathSegment } from "@/lib/numId";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { isDocViewerTab, type DocViewerTab } from "@/lib/search-params";
-import { useCommentAnchorId } from "@/lib/hooks/useCommentAnchor";
 import {
   ActivityTasks,
   Button,
@@ -40,12 +39,12 @@ import {
   IconExternalLink,
   IconSettings,
   IconPlayerStop,
-  IconMessage,
   IconHistory,
   IconPencilCheck,
 } from "@tabler/icons-react";
 import { DocInterviewDialog } from "../DocInterviewDialog";
 import { DocContentTab } from "./DocContentTab";
+import { toggleDocSidePanel, type DocSidePanel } from "./docSidePanel";
 import { HtmlPreviewFrame } from "./HtmlPreviewFrame";
 import { DocModeSwitcher } from "./DocModeSwitcher";
 import { DocPresenceFacepile } from "./DocPresenceFacepile";
@@ -79,11 +78,6 @@ export function DocPrdViewer({
   const { basePath } = useRepo();
   const streaming = useQuery(api.streaming.get, { entityId: doc._id });
   const streamingSteps = parseActivitySteps(streaming?.currentActivity);
-  const docComments =
-    useQuery(api.docComments.listByDoc, { docId: doc._id }) ?? [];
-  const openCommentCount = docComments.filter(
-    (c) => !c.parentId && c.resolvedAt === undefined,
-  ).length;
   const [interviewOpen, setInterviewOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [testGenConfirmOpen, setTestGenConfirmOpen] = useState(false);
@@ -91,30 +85,14 @@ export function DocPrdViewer({
   const [isTriggeringTestGen, setIsTriggeringTestGen] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
   const [copied, setCopied] = useState(false);
-  const commentAnchorId = useCommentAnchorId();
-  const [commentsOpen, setCommentsOpen] = useState(
-    () => commentAnchorId !== null,
-  );
-  const [historyPanelOpen, setHistoryPanelOpen] = useState(false);
-  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [sidePanel, setSidePanel] = useState<DocSidePanel>(null);
   const [suggestionCount, setSuggestionCount] = useState(0);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const toggleComments = () => {
-    setCommentsOpen((v) => !v);
-    setHistoryPanelOpen(false);
-    setSuggestionsOpen(false);
-  };
-  const toggleHistory = () => {
-    setHistoryPanelOpen((v) => !v);
-    setCommentsOpen(false);
-    setSuggestionsOpen(false);
-  };
-  const toggleSuggestions = () => {
-    setSuggestionsOpen((v) => !v);
-    setCommentsOpen(false);
-    setHistoryPanelOpen(false);
-  };
+  const toggleHistory = () =>
+    setSidePanel((current) => toggleDocSidePanel(current, "history"));
+  const toggleSuggestions = () =>
+    setSidePanel((current) => toggleDocSidePanel(current, "suggestions"));
 
   const handleDocTabChange = (value: string) => {
     if (!isDocViewerTab(value)) return;
@@ -351,38 +329,21 @@ export function DocPrdViewer({
           actions={
             <div className="flex items-center gap-1">
               {activeTab === "content" && (
-                <>
-                  <Button
-                    shape="rounded"
-                    size="sm"
-                    variant={suggestionsOpen ? "secondary" : "ghost"}
-                    className="h-7 px-2 max-sm:h-10 max-sm:px-3"
-                    onClick={toggleSuggestions}
-                  >
-                    <IconPencilCheck size={14} aria-hidden />
-                    <span className="text-xs">Suggestions</span>
-                    {suggestionCount > 0 && (
-                      <span className="ml-1 text-xs text-muted-foreground">
-                        {suggestionCount}
-                      </span>
-                    )}
-                  </Button>
-                  <Button
-                    shape="rounded"
-                    size="sm"
-                    variant={commentsOpen ? "secondary" : "ghost"}
-                    className="h-7 px-2 max-sm:h-10 max-sm:px-3"
-                    onClick={toggleComments}
-                  >
-                    <IconMessage size={14} aria-hidden />
-                    <span className="text-xs">Comments</span>
-                    {openCommentCount > 0 && (
-                      <span className="ml-1 text-xs text-muted-foreground">
-                        {openCommentCount}
-                      </span>
-                    )}
-                  </Button>
-                </>
+                <Button
+                  shape="rounded"
+                  size="sm"
+                  variant={sidePanel === "suggestions" ? "secondary" : "ghost"}
+                  className="h-7 px-2 max-sm:h-10 max-sm:px-3"
+                  onClick={toggleSuggestions}
+                >
+                  <IconPencilCheck size={14} aria-hidden />
+                  <span className="text-xs">Suggestions</span>
+                  {suggestionCount > 0 && (
+                    <span className="ml-1 text-xs text-muted-foreground">
+                      {suggestionCount}
+                    </span>
+                  )}
+                </Button>
               )}
             </div>
           }
@@ -409,12 +370,8 @@ export function DocPrdViewer({
               >
                 <DocContentTab
                   doc={doc}
-                  commentsOpen={commentsOpen}
-                  onToggleComments={toggleComments}
-                  historyOpen={historyPanelOpen}
-                  onToggleHistory={toggleHistory}
-                  suggestionsOpen={suggestionsOpen}
-                  onToggleSuggestions={toggleSuggestions}
+                  sidePanel={sidePanel}
+                  onCloseSidePanel={() => setSidePanel(null)}
                   onSuggestionCount={setSuggestionCount}
                 />
               </TabsContent>

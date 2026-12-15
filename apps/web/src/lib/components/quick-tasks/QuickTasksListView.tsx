@@ -295,7 +295,6 @@ export function QuickTasksListView({
                                           orderedIds: sectionIds,
                                         })
                                       }
-                                      repoId={task.repoId}
                                     />
                                       );
                                       return placement.scopeCard

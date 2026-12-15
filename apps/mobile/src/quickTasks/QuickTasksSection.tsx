@@ -6,7 +6,6 @@ import {
   TASK_TAGS,
   clearedQuickTaskFilters,
   hasActiveQuickTaskFilters,
-  perRepoQueryCache,
   quickTaskTodoDrafts,
   runAllPlan,
   startAll,
@@ -29,7 +28,7 @@ import { impactHaptic } from "@vvedantb/native-ui/haptics";
 import { Button, ConfirmDialog, EmptyState, SkeletonList, SkeletonRow } from "@vvedantb/native-ui/primitives";
 import { useLargerText } from "@vvedantb/native-ui/theme";
 import { toast } from "@vvedantb/native-ui/toast";
-import { useMutation, useQueries, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useRouter } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
@@ -54,14 +53,6 @@ import { LIST_WINDOW } from "@/ui/listWindow";
 type QuickTask = QuickTaskPageRow;
 type Project = FunctionReturnType<typeof api.projects.list>[number];
 
-const draftMarkQueries = perRepoQueryCache<typeof api.drafts.listMarks, Id<"githubRepos">>();
-
-function useDraftCommentTaskIds(repoIds: readonly Id<"githubRepos">[]): Set<string> {
-  const results: Record<string, { taskIds: Id<"agentTasks">[] } | Error | undefined> = useQueries(
-    draftMarkQueries(api.drafts.listMarks, "quick-task-draft-marks", repoIds),
-  );
-  return new Set(Object.values(results).flatMap((marks) => (marks === undefined || marks instanceof Error ? [] : marks.taskIds)));
-}
 type ListItem = { kind: "draft"; draft: QuickTaskDraft } | { kind: "task"; task: QuickTask };
 
 /** The new-task screen, on the app the filter picked (else the screen's own pick), as the web "New Task". */
@@ -181,7 +172,6 @@ function QuickTaskList({
   const { openNew } = useQuickTaskRepo();
   const tasks = columns.tasks;
   const drafts = usePerAppRows<QuickTaskDraft>(api.agentTasks.listDrafts, "quick-task-drafts", repoIds);
-  const draftTaskIds = useDraftCommentTaskIds(repoIds);
   const projects = usePerAppRows<Project>(api.projects.list, "projects", repoIds);
   const currentUserId = useQuery(api.auth.me, {});
   const startExecution = useMutation(api.agentTasks.startExecution);
@@ -348,7 +338,6 @@ function QuickTaskList({
                         task={task}
                         status={status}
                         hasError={errors.has(task._id)}
-                        hasDraftComment={draftTaskIds.has(task._id)}
                         creator={users?.find((user) => user._id === task.createdBy)}
                         app={appOf?.(task.repoId)}
                         onLongPress={() => actions.openSheet(task)}

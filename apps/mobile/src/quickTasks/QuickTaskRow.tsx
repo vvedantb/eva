@@ -2,7 +2,7 @@ import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import { taskScheduledAt, type api } from "@eva/backend";
 import { TASK_STATUS_LABELS, firstNameFromUser, formatEntityNumLabel, type DisplayTaskStatus } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { IconClock, IconFileText, IconPencil, IconTag, type IconProps } from "@tabler/icons-react-native";
+import { IconClock, IconFileText, IconTag, type IconProps } from "@tabler/icons-react-native";
 import { Checkbox, SurfaceRow } from "@vvedantb/native-ui/primitives";
 import { withAlpha } from "@vvedantb/native-ui/theme";
 import type { FunctionReturnType } from "convex/server";
@@ -110,7 +110,6 @@ export function QuickTaskRow({
   status,
   hasError,
   creator,
-  hasDraftComment,
   app,
   onLongPress,
   selection,
@@ -119,7 +118,6 @@ export function QuickTaskRow({
   status: DisplayTaskStatus;
   hasError: boolean;
   creator: User | undefined;
-  hasDraftComment: boolean;
   app?: App;
   onLongPress?: () => void;
   selection?: { checked: boolean; onToggle: () => void };
@@ -146,7 +144,6 @@ export function QuickTaskRow({
     showError ? "Latest run failed" : undefined,
     task.isAwaitingAnswer ? "Eva asked you a question" : showWorking ? "Eva is replying" : showSandbox ? sandbox.label : undefined,
     showUnread ? "Unread" : undefined,
-    hasDraftComment ? "Draft comment" : undefined,
     scheduled,
   ]
     .filter(Boolean)
@@ -208,7 +205,7 @@ export function QuickTaskRow({
         </View>
       </View>
 
-      {(task.tags && task.tags.length > 0) || hasDraftComment ? (
+      {task.tags && task.tags.length > 0 ? (
         <View className="flex-row flex-wrap items-center gap-1">
           {(task.tags ?? []).slice(0, MAX_TAGS).map((tag) => (
             <View
@@ -233,7 +230,6 @@ export function QuickTaskRow({
               {`+${task.tags.length - MAX_TAGS}`}
             </Text>
           ) : null}
-          {hasDraftComment ? <MetaPill icon={IconPencil} label="Draft comment" /> : null}
         </View>
       ) : null}
 

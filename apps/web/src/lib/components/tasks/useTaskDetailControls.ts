@@ -25,6 +25,7 @@ type QuickTaskSandboxRouting = {
   onOpenFile: (path: string) => void;
   onOpenDocument: (docId: string) => void;
   onViewDiff: (repoRelativePath?: string) => void;
+  onOpenThread: (rootId: string) => void;
 };
 
 /**

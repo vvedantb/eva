@@ -111,6 +111,14 @@ function CachedSessionShellInner({
     });
   };
 
+  const openThread = (rootId: string) => {
+    void navigate({
+      to: "/$owner/$repo/sessions/$numId/$sandboxTab",
+      params: { ...sessionParams, sandboxTab: "replies" },
+      search: (prev) => ({ ...prev, thread: rootId }),
+    });
+  };
+
   const onSandboxTabChange = (next: string) => {
     if (next === "review") {
       void navigate({
@@ -156,6 +164,7 @@ function CachedSessionShellInner({
                 onSandboxTabChange={onSandboxTabChange}
                 onOpenFile={openFile}
                 onOpenDocument={openDocument}
+                onOpenThread={openThread}
                 onViewDiff={simpleSandboxTabs ? undefined : openDiffs}
                 isRouteActive={isTreeActive}
               />

@@ -838,14 +838,9 @@ export const patchPrRecapStatus = internalMutation({
   },
 });
 
-const reviewerFeedbackItemValidator = v.object({
-  anchorText: v.optional(v.string()),
-  content: v.string(),
-});
-
 /**
- * Upserts a pending recap doc and starts prRecapWorkflow. Shared by the panel
- * Generate button and "Revise recap" from agent-targeted comments.
+ * Upserts a pending recap doc and starts prRecapWorkflow (the panel's
+ * Generate button and the automatic recap).
  */
 export const startPrRecap = internalMutation({
   args: {
@@ -859,8 +854,6 @@ export const startPrRecap = internalMutation({
     prTitle: v.string(),
     headSha: v.string(),
     pendingPlaceholder: v.optional(v.string()),
-    reviewerFeedback: v.optional(v.array(reviewerFeedbackItemValidator)),
-    consumeAgentCommentIds: v.optional(v.array(v.id("docComments"))),
     model: v.optional(aiModelValidator),
     ...modelTraitsExecutionFields,
   },
@@ -882,11 +875,7 @@ export const startPrRecap = internalMutation({
       throw new Error("Repository not found");
     }
 
-    const placeholder =
-      args.pendingPlaceholder ??
-      (args.reviewerFeedback && args.reviewerFeedback.length > 0
-        ? "_Revising recap from feedback…_"
-        : "_Generating recap…_");
+    const placeholder = args.pendingPlaceholder ?? "_Generating recap…_";
 
     const prRecapOrigin = (await isEvaOwnedPullRequest(ctx, args.prUrl))
       ? "eva"
@@ -917,8 +906,6 @@ export const startPrRecap = internalMutation({
         prUrl: args.prUrl,
         prTitle: args.prTitle,
         headSha: args.headSha,
-        reviewerFeedback: args.reviewerFeedback,
-        consumeAgentCommentIds: args.consumeAgentCommentIds,
         model,
         reasoningLevel: args.reasoningLevel,
         thinkingEnabled: args.thinkingEnabled,
@@ -928,76 +915,6 @@ export const startPrRecap = internalMutation({
     );
 
     return { docId, workflowId };
-  },
-});
-
-/** Starts a recap revision workflow from queued agent-targeted comments. */
-export const reviseRecapFromFeedback = authMutation({
-  args: { docId: v.id("docs") },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const doc = await ctx.db.get(args.docId);
-    if (!doc || doc.kind !== "pr-recap") {
-      throw new Error("PR recap not found");
-    }
-    if (!(await hasCodebaseRepoAccess(ctx.db, doc.repoId, ctx.userId))) {
-      throw new Error("Not authorized");
-    }
-    const pendingIds = doc.pendingAgentCommentIds ?? [];
-    if (pendingIds.length === 0) {
-      throw new Error("No pending agent feedback to revise from");
-    }
-    if (doc.activeWorkflowId) {
-      throw new Error("A recap revision is already in progress");
-    }
-    if (
-      doc.prUrl === undefined ||
-      doc.prNumber === undefined ||
-      doc.headSha === undefined
-    ) {
-      throw new Error("PR recap is missing pull request metadata");
-    }
-
-    const commentRows = await Promise.all(
-      pendingIds.map((commentId) => ctx.db.get(commentId)),
-    );
-    const reviewerFeedback = commentRows
-      .filter((comment) => comment !== null)
-      .map((comment) => ({
-        anchorText: comment.anchorText,
-        content: comment.content,
-      }));
-
-    const siblings = await findSiblingRepos(ctx.db, doc.repoId);
-    const workflowRepo =
-      siblings.find((repo) => repo.rootDirectory === undefined) ?? siblings[0];
-    if (!workflowRepo) {
-      throw new Error("Repository not found");
-    }
-
-    const titleMatch = doc.title.match(/^PR #\d+ — (.+)$/);
-    const prTitle = titleMatch ? titleMatch[1] : doc.title;
-
-    await ctx.runMutation(internal.docs.startPrRecap, {
-      repoId: workflowRepo._id,
-      userId: ctx.userId,
-      installationId: workflowRepo.installationId,
-      owner: workflowRepo.owner,
-      name: workflowRepo.name,
-      prUrl: doc.prUrl,
-      prNumber: doc.prNumber,
-      prTitle,
-      headSha: doc.headSha,
-      reviewerFeedback,
-      consumeAgentCommentIds: pendingIds,
-      model: doc.prRecapModel,
-      reasoningLevel: doc.reasoningLevel,
-      thinkingEnabled: doc.thinkingEnabled,
-      use1mContext: doc.use1mContext,
-      fastMode: doc.fastMode,
-    });
-
-    return null;
   },
 });
 

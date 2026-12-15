@@ -6,14 +6,11 @@ import {
   AccordionTrigger,
   ActivityTasks,
   Badge,
-  Button,
-  Separator,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@vvedantb/ui";
-import { IconArrowUp } from "@tabler/icons-react";
 import { TaskStatusBadge } from "@/lib/components/tasks/TaskStatusBadge";
 import {
   TASK_DETAIL_TAB_LIST_CLASS,
@@ -27,7 +24,6 @@ import {
 } from "./landingTaskDetailFixtures";
 
 const MOCK_RUN_ID = "landing-mock-run";
-const THREAD_SEPARATOR_CLASS = "bg-foreground/5 dark:bg-foreground/5";
 
 function LandingMockAvatar({
   initials,
@@ -107,8 +103,6 @@ export function LandingTaskDetailMock() {
           </TabsList>
 
           <TabsContent value="activity" className="mt-4 space-y-4">
-            <LandingMockComposer />
-
             <LandingMockSystemAlert />
 
             <Accordion type="multiple" defaultValue={[MOCK_RUN_ID]}>
@@ -146,34 +140,8 @@ export function LandingTaskDetailMock() {
                 </AccordionContent>
               </AccordionItem>
             </Accordion>
-
-            <LandingMockCommentThread />
           </TabsContent>
         </Tabs>
-      </div>
-    </div>
-  );
-}
-
-function LandingMockComposer() {
-  return (
-    <div className="overflow-hidden rounded-surface border border-input bg-card">
-      <div
-        aria-hidden
-        className="min-h-14 px-3 py-2.5 text-sm text-muted-foreground"
-      >
-        Add a comment…
-      </div>
-      <div className="flex items-center justify-end gap-2 px-2 pb-2">
-        <Button
-          size="icon"
-          className="size-8"
-          disabled
-          tabIndex={-1}
-          aria-hidden
-        >
-          <IconArrowUp size={16} />
-        </Button>
       </div>
     </div>
   );
@@ -194,36 +162,3 @@ function LandingMockSystemAlert() {
   );
 }
 
-function LandingMockCommentThread() {
-  return (
-    <div className="space-y-3 rounded-surface bg-surface-secondary/40 p-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <LandingMockAvatar initials="AK" />
-          <span className="truncate text-sm font-medium text-foreground">
-            Alex Kim
-          </span>
-        </div>
-        <span className="shrink-0 text-xs text-muted-foreground">1h ago</span>
-      </div>
-      <p className="text-sm leading-relaxed text-muted-foreground">
-        Can we tighten the error copy when the postcode format is invalid?
-      </p>
-      <div className="space-y-3 pl-4">
-        <Separator className={THREAD_SEPARATOR_CLASS} />
-        <div className="flex items-start gap-2">
-          <LandingMockAvatar initials="YO" className="size-6 text-[9px]" />
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-foreground">You</span>
-              <span className="text-xs text-muted-foreground">45m ago</span>
-            </div>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              On it — queued a quick task for Eva.
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}

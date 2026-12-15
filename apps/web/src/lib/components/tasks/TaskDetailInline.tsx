@@ -180,6 +180,18 @@ export function TaskDetailInline({
     handleSandboxTabChange("agents");
     setExpandRightSignal((n) => n + 1);
   };
+  const openThread = (rootId: string) => {
+    if (routing?.mode === "quick-sandbox") {
+      routing.quick.onOpenThread(rootId);
+    } else {
+      void navigate({
+        to: ".",
+        search: (prev) => ({ ...prev, thread: rootId }),
+      });
+      setEmbeddedSandboxTab("replies");
+    }
+    setExpandRightSignal((n) => n + 1);
+  };
 
   useAgentBrowsingAutoSwitch(sandbox.agentBrowsingAt, () => {
     handleSandboxTabChange("browser");
@@ -305,6 +317,7 @@ export function TaskDetailInline({
           onOpenFile={openFile}
           onViewDiff={openDiffs}
           onOpenAgentsTab={openAgentsTab}
+          onThreadOpen={openThread}
           onOpenDocument={
             routing?.mode === "quick-sandbox" ? openDocument : undefined
           }

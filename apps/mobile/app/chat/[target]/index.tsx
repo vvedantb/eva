@@ -179,7 +179,7 @@ export default function ChatScreen() {
   const sandbox = useSessionSandbox(chat?.session?.id);
   const threadTurn = useQuery(
     api.messages.openThreadTurn,
-    parentId && chat?.project !== undefined ? { parentId } : "skip",
+    parentId ? { parentId } : "skip",
   );
   const pending = threadTurn ? null : chatQuestion;
   const teammates = useChatTeammates(messages ?? [], me ?? undefined, parentId ?? null);
@@ -331,7 +331,7 @@ export default function ChatScreen() {
     };
   };
   const canOpenThread = (message: { isSystemAlert?: boolean; content: string }) =>
-    chat.project !== undefined && message.isSystemAlert !== true && message.content.trim() !== "";
+    message.isSystemAlert !== true && message.content.trim() !== "";
   const openThread = (rootId: string) =>
     router.push({ pathname: "/chat/[target]/thread/[rootId]", params: { target, rootId } });
   const menuFor = (messageId: string) => {
@@ -545,7 +545,7 @@ export default function ChatScreen() {
                 onPanelReply={panelReply}
                 onRetryTurn={message.errorType !== undefined ? retryFor(message._id) : undefined}
                 onOpenWebChat={openWebChat}
-                onOpenThread={chat.project !== undefined ? openThread : undefined}
+                onOpenThread={openThread}
               />
             );
           }}

@@ -1,11 +1,4 @@
-import {
-  api,
-  getAIModelProvider,
-  normalizeAIModel,
-  taskScheduledAt,
-  type AIModel,
-  type Id,
-} from "@eva/backend";
+import { api, taskScheduledAt } from "@eva/backend";
 import { useTaskChatModel } from "@/quickTasks/useTaskChatModel";
 import {
   PRIORITY_LABELS,
@@ -13,10 +6,6 @@ import {
   formatEntityNumLabel,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import {
-  taskReplyTypingRoom,
-  taskTypingRoom,
-} from "@eva/shared/typingPresence";
 import {
   canEditTaskText,
   getUserDisplayName,
@@ -32,7 +21,6 @@ import {
   IconTag,
   IconUserPlus,
 } from "@tabler/icons-react-native";
-import { PromptInput } from "@vvedantb/native-ui/ai";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
 import {
@@ -46,20 +34,11 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import dayjs from "dayjs";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import {
-  KeyboardAwareScrollView,
-  type KeyboardAwareScrollViewRef,
-} from "react-native-keyboard-controller";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ComposerMentionChips } from "@/chat/MentionChip";
-import { MentionMenu } from "@/chat/MentionMenu";
-import { TypingBubble } from "@/chat/TypingIndicator";
-import { useDraftSync, type DraftTarget } from "@/chat/useDraftSync";
-import { useMentionComposer } from "@/chat/useMentionComposer";
 import { ScheduleSheet } from "@/ui/ScheduleSheet";
-import { useTypingPresence } from "@/chat/useTypingPresence";
 import { TaskFiles } from "@/quickTasks/TaskFiles";
 import {
   PrioritySheet,
@@ -71,13 +50,8 @@ import {
 import { FooterSheet } from "@/chat/ComposerFooter";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
-import { TaskActivity, useTaskReactions } from "@/quickTasks/TaskActivity";
-import {
-  CommentModeChip,
-  TaskSubscribers,
-  useCommentMutations,
-  type CommentMode,
-} from "@/quickTasks/TaskDiscussion";
+import { TaskActivity } from "@/quickTasks/TaskActivity";
+import { TaskSubscribers } from "@/quickTasks/TaskSubscribers";
 import { useQuickTaskActions } from "@/quickTasks/useQuickTaskActions";
 import { useTaskGitActions } from "@/sandbox/OwnedSandboxActions";
 import { FieldGroup, FieldRow } from "@/ui/FieldRows";
@@ -97,10 +71,9 @@ type Field = "status" | "priority" | "reviewer" | "tags" | "project";
  * One quick task, as the web task page (`TaskDetailInline`) on a phone, in one
  * column: the number and title, the description, the attachments, the web
  * Properties pane (Status, Priority, Code Reviewer, Labels, Project, each a
- * sheet that writes at once), then Activity (subscribers, the timeline, and
- * each comment's menu: reactions, Reply, Edit, Copy text, Delete) and the
- * comment box, which also replies and edits. The header
- * "…" is the row's long-press menu. The bottom bar opens the task chat (with
+ * sheet that writes at once), then Activity (subscribers and the timeline).
+ * Discussion lives in the task chat. The header "…" is the row's long-press
+ * menu. The bottom bar opens the task chat (with
  * the unread dot) and, when the web shows it, Run Eva. The title and the
  * description edit in place while the web allows it (`canEditTaskText`).
  * Routes as `/quick-task/<taskId>?repo=<repoId>&numId=<numId>`; the task
@@ -193,9 +166,7 @@ function TaskOverview({
     readOnly,
   });
   const theme = EVA_THEME[useScheme()];
-  const currentUserId = useQuery(api.auth.me, {});
   const updateTask = useMutation(api.agentTasks.update);
-  const reactionsFor = useTaskReactions(task._id, users, currentUserId);
   const taskModel = useTaskChatModel(task._id);
 
   const editable = !readOnly && runFacts !== undefined && canEditTaskText(task.status, hasActiveRun);
@@ -213,13 +184,6 @@ function TaskOverview({
     setScheduling(false);
     write.then(() => toast.success(done)).catch(() => toast.error(failure));
   };
-  const comments = useCommentMutations(task._id);
-  const [commentMode, setCommentMode] = useState<CommentMode>({ kind: "new" });
-  const scroll = useRef<KeyboardAwareScrollViewRef>(null);
-  const changeCommentMode = (mode: CommentMode) => {
-    setCommentMode(mode);
-    if (mode.kind !== "new") scroll.current?.scrollToEnd({ animated: true });
-  };
 
   return (
     <View className="flex-1">
@@ -230,7 +194,6 @@ function TaskOverview({
       />
       {archived ? <ArchivedBar kind="task" /> : null}
       <KeyboardAwareScrollView
-        ref={scroll}
         bottomOffset={16}
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
@@ -276,7 +239,6 @@ function TaskOverview({
             repoId={repo._id}
             model={taskModel}
             editable={editable}
-            reactions={reactionsFor("description", task._id)}
             onSave={(description) =>
               update({ description }, "Couldn't save the description")
             }
@@ -301,35 +263,9 @@ function TaskOverview({
               createdAt={task.createdAt}
               creator={creator}
               users={users}
-              reactionsFor={reactionsFor}
-              currentUserId={currentUserId}
-              readOnly={readOnly}
-              onReply={(comment) => changeCommentMode({ kind: "reply", comment })}
-              onEdit={(comment) => changeCommentMode({ kind: "edit", comment })}
-              onDelete={(id) => {
-                comments.remove(id);
-                if (
-                  commentMode.kind !== "new" &&
-                  commentMode.comment._id === id
-                )
-                  setCommentMode({ kind: "new" });
-              }}
             />
           </View>
         </FieldGroup>
-        <View className="mt-4">
-          {currentUserId && !readOnly ? (
-            <CommentComposer
-              currentUserId={currentUserId}
-              taskId={task._id}
-              repoId={repo._id}
-              model={taskModel}
-              users={users}
-              mode={commentMode}
-              onModeChange={changeCommentMode}
-            />
-          ) : null}
-        </View>
       </KeyboardAwareScrollView>
       <ScheduleSheet
         open={scheduling}
@@ -486,136 +422,6 @@ function TaskProperties({
         }
       />
     </>
-  );
-}
-
-const COMMENT_PLACEHOLDER: Record<CommentMode["kind"], string> = {
-  new: "Add a comment...",
-  reply: "Leave a reply...",
-  edit: "Edit comment...",
-};
-
-function CommentComposer({
-  currentUserId,
-  taskId,
-  repoId,
-  model,
-  users,
-  mode,
-  onModeChange,
-}: {
-  currentUserId: Id<"users">;
-  taskId: Id<"agentTasks">;
-  repoId: Id<"githubRepos">;
-  model: AIModel | undefined;
-  users: User[] | undefined;
-  mode: CommentMode;
-  onModeChange: (mode: CommentMode) => void;
-}) {
-  const draftTargetFor = (next: CommentMode): DraftTarget | null =>
-    next.kind === "edit"
-      ? null
-      : {
-          kind: "taskComment",
-          taskId,
-          parentCommentId: next.kind === "reply" ? next.comment._id : undefined,
-        };
-  const draft = useDraftSync(draftTargetFor(mode));
-  const typing = useTypingPresence(
-    mode.kind === "reply"
-      ? taskReplyTypingRoom(mode.comment._id)
-      : taskTypingRoom(taskId),
-    currentUserId,
-  );
-  const composer = useMentionComposer(
-    repoId,
-    getAIModelProvider(normalizeAIModel(model)),
-    (tokenized) => {
-      draft.save(tokenized);
-      if (tokenized) typing.onActivity();
-    },
-  );
-  const comments = useCommentMutations(taskId);
-  const [sending, setSending] = useState(false);
-  const [shownMode, setShownMode] = useState(mode);
-  const modeChanged = shownMode !== mode;
-  if (modeChanged) {
-    setShownMode(mode);
-    const target = draftTargetFor(mode);
-    composer.load(
-      mode.kind === "edit"
-        ? mode.comment.content
-        : ((target && draft.lastKnown(target)) ?? ""),
-    );
-  } else {
-    draft.pull(composer);
-  }
-  const send = async (text: string) => {
-    const content = composer.tokenize(text).trim();
-    if (!content) return;
-    setSending(true);
-    try {
-      if (mode.kind === "edit") {
-        if (content !== mode.comment.content)
-          await comments.update({ id: mode.comment._id, content });
-      } else {
-        await comments.create({
-          taskId,
-          content,
-          parentId: mode.kind === "reply" ? mode.comment._id : undefined,
-        });
-      }
-      typing.stopTyping();
-      composer.setText("");
-      onModeChange({ kind: "new" });
-    } catch {
-      toast.error(
-        mode.kind === "edit"
-          ? "Couldn't save the comment"
-          : "Couldn't post the comment",
-      );
-    }
-    setSending(false);
-  };
-  return (
-    <View>
-      <TypingBubble typers={typing.typingUsers} />
-      <PromptInput
-        value={composer.text}
-        onChangeText={composer.setText}
-        status={sending ? "submitted" : "ready"}
-        disabled={sending}
-        replyTo={
-          mode.kind === "new" ? undefined : (
-            <CommentModeChip
-              mode={mode}
-              users={users}
-              onDismiss={() => onModeChange({ kind: "new" })}
-            />
-          )
-        }
-        menu={
-          composer.menu ? (
-            <MentionMenu
-              menu={composer.menu}
-              onPick={composer.pick}
-              onDismiss={composer.dismiss}
-            />
-          ) : null
-        }
-        header={
-          composer.picks.length > 0 ? (
-            <ComposerMentionChips
-              picks={composer.picks}
-              onRemove={composer.removePick}
-            />
-          ) : undefined
-        }
-        onSubmit={(text) => void send(text)}
-        placeholder={COMMENT_PLACEHOLDER[mode.kind]}
-        accessibilityLabel={COMMENT_PLACEHOLDER[mode.kind].replace("...", "")}
-      />
-    </View>
   );
 }
 

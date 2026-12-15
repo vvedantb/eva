@@ -114,6 +114,12 @@ export function QuickTaskTaskPageContent({
               search: (prev) => ({ ...prev, panelItem: docId }),
             });
           },
+          onOpenThread: (rootId: string) => {
+            void navigate({
+              to: toInternalRepoHref(paths.sandbox("replies")),
+              search: (prev) => ({ ...prev, thread: rootId }),
+            });
+          },
           onViewDiff: (repoRelativePath?: string) => {
             if (simpleSandboxTabs) return;
             void navigate({

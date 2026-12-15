@@ -25,6 +25,7 @@ import {
 } from "@tabler/icons-react";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { requestComposerFocus } from "@/lib/components/chat/composerFocusRequest";
+import { REPLIES_TAB } from "@/lib/components/chat/replies/RepliesPane";
 import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
 import {
   isProjectTaskTab,
@@ -73,6 +74,7 @@ const TASK_TAB_DESCRIPTORS: {
     label: "Agents",
     icon: { kind: "component", Icon: IconRobot },
   },
+  "task-replies": { ...REPLIES_TAB, value: "task-replies" },
 };
 
 /** The rail descriptors of the selected task's tabs. */
@@ -97,6 +99,7 @@ export interface ProjectTaskTabs {
   showTab: (tab: ProjectTaskTab) => void;
   openFile: (path: string) => void;
   showPanelTab: (tab: ProjectSandboxTab) => void;
+  openThread: (rootId: string) => void;
   askEva: () => void;
 }
 
@@ -108,7 +111,8 @@ function storedTaskTabs(value: number[]): number[] {
 /**
  * The project's chat tabs. The URL holds only what is shown: Eva is
  * `/projects/P/eva[/<panel>]`, a task `/projects/P/T[/<panel>]`
- * (`projectTaskPath`), Details `/projects/P/details`. The open task tabs are
+ * (`projectTaskPath`), Details `/projects/P/details`. A reply thread opens in
+ * the shown chat's Replies tab (`?thread=`). The open task tabs are
  * a per-project list in local storage, not URL state; the selected task is
  * always in it. A task tab opens on `PROJECT_TASK_OPEN_TAB` (its Review, else
  * its default tab), except from the panel's Tasks list, which keeps the panel
@@ -248,6 +252,24 @@ export function useProjectTaskTabs({
     onShowPanel();
   };
 
+  const openThread = (rootId: string) => {
+    if (!projectPathSegment) return;
+    const path =
+      selected === null
+        ? projectEvaPath(basePath, projectPathSegment, "replies")
+        : projectTaskPath(
+            basePath,
+            projectPathSegment,
+            selected,
+            projectTaskPanelSegment("task-replies"),
+          );
+    void navigate({
+      to: toInternalRepoHref(path),
+      search: (prev) => ({ ...prev, thread: rootId }),
+    });
+    onShowPanel();
+  };
+
   return {
     numIds,
     selected,
@@ -259,6 +281,7 @@ export function useProjectTaskTabs({
     showTab,
     openFile,
     showPanelTab,
+    openThread,
     askEva,
   };
 }

@@ -1,31 +1,7 @@
 import { expect, test } from "bun:test";
 import { buildImplementationPrompt } from "../convex/_agentTasks/prompts";
 
-test("buildImplementationPrompt uses commitText for edit commits, not reviewer annotations", () => {
-  const prompt = buildImplementationPrompt(
-    { title: "Add dark mode", description: "Toggle theme", taskNumber: 12 },
-    "eva/task-12",
-    false,
-    "apps/web",
-    "vvedantb",
-    "eva",
-    [
-      {
-        commitText: "fix hover contrast on sidebar",
-        promptText:
-          "fix hover contrast on sidebar [alice · 2026-07-01] please bump contrast",
-      },
-    ],
-  );
-
-  expect(prompt).toContain("edit: fix hover contrast on sidebar");
-  expect(prompt).not.toContain("edit: fix hover contrast on sidebar [alice");
-  expect(prompt).toContain(
-    "1. fix hover contrast on sidebar [alice · 2026-07-01] please bump contrast",
-  );
-});
-
-test("buildImplementationPrompt uses feat scope without change requests", () => {
+test("buildImplementationPrompt uses the task scope for project tasks", () => {
   const prompt = buildImplementationPrompt(
     { title: "Add dark mode", taskNumber: 12 },
     "eva/task-12",

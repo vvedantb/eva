@@ -164,7 +164,6 @@ export function QuickTasksKanbanBoard({
                 orderedIds: idsByStatus.get(task.status),
               })
             }
-            repoId={task.repoId}
           />
           );
           return placement.scopeCard ? placement.scopeCard(task, card) : card;
@@ -189,7 +188,6 @@ export function QuickTasksKanbanBoard({
               createdAt={task.createdAt}
               isSelecting={isSelecting}
               isSelected={selectedIds.has(task._id)}
-              repoId={task.repoId}
             />
           );
           return placement.scopeCard ? placement.scopeCard(task, card) : card;
