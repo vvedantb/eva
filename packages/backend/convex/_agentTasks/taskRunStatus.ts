@@ -1,7 +1,7 @@
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { findWorkSession } from "../_sessions/owner";
+import { findWorkSession, loadSessionTask } from "../_sessions/owner";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { findMainChat } from "../_sessionChats/helpers";
 import { recordTaskRun } from "./taskRuns";
@@ -133,9 +133,8 @@ async function sessionTask(
   sessionId: Id<"sessions"> | undefined,
 ): Promise<Doc<"agentTasks"> | null> {
   if (sessionId === undefined) return null;
-  const owner = (await db.get(sessionId))?.owner;
-  if (owner?.kind !== "task") return null;
-  return await db.get(owner.taskId);
+  const session = await db.get(sessionId);
+  return session ? await loadSessionTask(db, session) : null;
 }
 
 async function askFiledSince(

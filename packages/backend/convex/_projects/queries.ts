@@ -93,8 +93,7 @@ export const list = authQuery({
 
 /**
  * Owners of the live projects in the repo whose coordinator sandbox is awake
- * (active or starting): the rail badge. Same awake rule as
- * `agentTasks.countSandboxTasks`. The client applies the list's "Show all
+ * (active or starting): the rail badge. The client applies the list's "Show all
  * projects" filter (`filterProjectsOwnedBy`), so the badge counts what the
  * list shows.
  */

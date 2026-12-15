@@ -34,7 +34,7 @@ export function CreatedTimelineItem({
         <span data-pii className="font-medium text-foreground">
           {actorName}
         </span>
-        {" created the quick task"}
+        {" created the session"}
         <span className="text-muted-foreground/50" aria-hidden>
           {" "}
           ·{" "}

@@ -44,6 +44,7 @@ interface RowContext {
   failedTaskIds: ReadonlySet<string>;
   notesByTask: ReadonlyMap<string, ProjectTaskNotes>;
   basePath: string;
+  projectNumId: number | undefined;
   homeRepoId: Id<"githubRepos">;
   reposById: ReadonlyMap<string, RepoAppMarkRepo>;
   numIdOf: (taskId: string) => number | undefined;
@@ -75,6 +76,7 @@ function ProjectTaskRowFor({
       })}
       onSelectTask={context.onSelectTask}
       basePath={context.basePath}
+      projectNumId={context.projectNumId}
       readOnly={context.readOnly}
     />
   );
@@ -140,6 +142,7 @@ export function ProjectTaskListPanel({
     (repos ?? []).map((repo) => [repo._id, repo]),
   );
 
+  const project = useQuery(api.projects.get, { id: projectId });
   const notesByTask = useProjectTaskNotes(projectId);
   const numIdById = new Map(
     [...tasks, ...archivedTasks].map((task) => [String(task._id), task.numId]),
@@ -196,6 +199,7 @@ export function ProjectTaskListPanel({
     failedTaskIds,
     notesByTask,
     basePath,
+    projectNumId: project?.numId,
     homeRepoId,
     reposById,
     numIdOf: (taskId) => numIdById.get(taskId),

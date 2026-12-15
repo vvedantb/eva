@@ -18,8 +18,12 @@ import {
   taskRunPending,
 } from "./_agentTasks/settle";
 import { findOwnedSession } from "./_sessions/owner";
+import { quickTaskToSession } from "./_sessions/quickTaskToSession";
 import { recordTaskRun } from "./_agentTasks/taskRuns";
 import {
+  drainMovedTaskComment,
+  dropCommentDraft,
+  dropStaleCommentNotification,
   moveTaskComments,
   retargetCommentNotification,
 } from "./_migrations/commentsToReplies";
@@ -419,3 +423,79 @@ export const runCommentsToReplies = dataMigrations.runner([
   internal.dataMigrations.dropTaskReactions,
   internal.dataMigrations.dropTaskCommentDrafts,
 ]);
+
+/** Deletes the moved task comments (`drainMovedTaskComment`). */
+export const drainTaskComments = dataMigrations.define({
+  table: "taskComments",
+  migrateOne: async (ctx, comment) => {
+    await drainMovedTaskComment(ctx, comment);
+  },
+});
+
+/** Deletes every doc comment (none in prod on 15 December 2026). */
+export const drainDocComments = dataMigrations.define({
+  table: "docComments",
+  migrateOne: async (ctx, comment) => {
+    await ctx.db.delete(comment._id);
+  },
+});
+
+/** Unsets `docs.pendingAgentCommentIds`, which nothing writes any more. */
+export const clearDocPendingAgentComments = dataMigrations.define({
+  table: "docs",
+  migrateOne: async (ctx, doc) => {
+    if (doc.pendingAgentCommentIds !== undefined) {
+      await ctx.db.patch(doc._id, { pendingAgentCommentIds: undefined });
+    }
+  },
+});
+
+/** Deletes the notifications `retargetCommentNotifications` left (`dropStaleCommentNotification`). */
+export const dropStaleCommentNotifications = dataMigrations.define({
+  table: "notifications",
+  migrateOne: async (ctx, notification) => {
+    await dropStaleCommentNotification(ctx, notification);
+  },
+});
+
+/** Deletes the drafts that hold a task comment field (`dropCommentDraft`). */
+export const dropCommentDrafts = dataMigrations.define({
+  table: "drafts",
+  migrateOne: async (ctx, draft) => {
+    await dropCommentDraft(ctx, draft);
+  },
+});
+
+/**
+ * Clears what is left of comments, so the cleanup PR can drop the
+ * `taskComments` and `docComments` tables and the comment fields. Run once
+ * after `runCommentsToReplies` finished:
+ *
+ *   npx convex run dataMigrations:runClearCommentData --prod
+ */
+export const runClearCommentData = dataMigrations.runner([
+  internal.dataMigrations.drainTaskComments,
+  internal.dataMigrations.drainDocComments,
+  internal.dataMigrations.clearDocPendingAgentComments,
+  internal.dataMigrations.dropStaleCommentNotifications,
+  internal.dataMigrations.dropCommentDrafts,
+]);
+
+/**
+ * B11: every standalone quick task becomes a standalone session
+ * (`quickTaskToSession`): its session's owner, its record's origin, its PR
+ * rows and its chat's docs, artifacts and log entries move; a live quick
+ * task with no session gets one. Project tasks and drafts stay. Safe to
+ * re-run: a converted task has `origin: "session"` and is skipped. Run once
+ * after the deploy, after B10's `runCommentsToReplies`:
+ *
+ *   npx convex run dataMigrations:quickTasksToSessions --prod
+ */
+export const quickTasksToSessions = dataMigrations.define({
+  table: "agentTasks",
+  batchSize: 10,
+  migrateOne: async (ctx, task) => {
+    if (task.projectId !== undefined || task.origin === "session") return;
+    await quickTaskToSession(ctx, task._id);
+  },
+});

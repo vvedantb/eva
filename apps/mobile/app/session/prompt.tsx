@@ -44,18 +44,19 @@ import { useNewWorkAccount } from "@/chat/useNewWorkAccount";
 type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
 
 /**
- * A new quick task, as the web `QuickTaskModal` on a phone: a full screen in
+ * A new session from a prompt (the Board's "+"), as the web `QuickTaskModal`
+ * on a phone: a full screen in
  * place of the dialog. The repo (the web takes it from the page), one prompt
  * ("Describe the task…"; the server titles the task from it), then the web
  * option chips, each opening a bottom sheet: priority, code reviewer, model
  * and traits with its provider account (own, teammates' shared, or Team, as
  * the web `useProviderAccounts`), base branch (locked to the project's when a project is
  * picked), tags and project. "Save" and "Save and Run" sit at the bottom in
- * thumb reach and call the web's `agentTasks.createQuickTask`: "Save" files
- * the task in To Do (a project task goes to the project's coordinator), "Save and Run" (`run`)
+ * thumb reach and call the web's `agentTasks.createQuickTask`: "Save" saves
+ * the session for later in To Do (a project task goes to the project's coordinator), "Save and Run" (`run`)
  * starts it (a project task is approved, so the project's scheduler runs
- * it). The screen then goes back to the list, as the dialog closes (to Quick
- * Tasks after a deep link). Files attach with the chat's picker
+ * it). The screen then goes back, as the dialog closes (to the Sessions
+ * Board after a deep link). Files attach with the chat's picker
  * (`AttachButton`).
  *
  * Drafts are the web's: leaving with a prompt saves one
@@ -70,10 +71,10 @@ type Repo = FunctionReturnType<typeof api.githubRepos.list>[number];
  * skills, the readiness check, "New project..." and the keyboard
  * shortcut (Return is a newline, as the phone's session composer).
  */
-export default function NewQuickTaskScreen() {
+export default function NewSessionFromPromptScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ repoId?: string; draftId?: string }>();
-  const leave = () => goBackOrReplace(router, "/sessions?section=quick-tasks");
+  const leave = () => goBackOrReplace(router, "/sessions?section=board");
   const repos = useQuery(api.githubRepos.list, {});
   const lastRepoId = useLastRepoId();
   const first =
@@ -90,10 +91,10 @@ export default function NewQuickTaskScreen() {
       </Screen>
     );
   }
-  return <NewQuickTaskForm repos={repos} initialRepo={first} initialDraft={initialDraft} onLeave={leave} />;
+  return <NewSessionFromPromptForm repos={repos} initialRepo={first} initialDraft={initialDraft} onLeave={leave} />;
 }
 
-function NewQuickTaskForm({
+function NewSessionFromPromptForm({
   repos,
   initialRepo,
   initialDraft,
@@ -330,7 +331,7 @@ function NewQuickTaskForm({
 function Screen({ onBack, children }: { onBack: () => void; children: ReactNode }) {
   return (
     <View className="flex-1">
-      <StackPageHeader title="New Quick Task" onBack={onBack} />
+      <StackPageHeader title="New Session" onBack={onBack} />
       {children}
     </View>
   );

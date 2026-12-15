@@ -1,64 +1,44 @@
 /**
- * The session page an old `/quick-tasks/<numId>` link opens at
- * (`agentTasks.sessionPageByNumId`). `isSessionRecord` marks a developer
- * session's task record, which opens as that session.
+ * The session an old `/quick-tasks/<numId>` link opens
+ * (`agentTasks.sessionPageByNumId`): a quick task is a session now.
  */
 export interface QuickTaskSessionPage {
   sessionId: string;
   numId: number;
-  isSessionRecord: boolean;
 }
 
-/** The `/sessions/N/<segment>` that shows a quick task's Task surface. */
-export const QUICK_TASK_SESSION_DETAIL_SEGMENT = "task";
+/** The `/sessions/N/<segment>` that shows a session's Task surface. */
+export const SESSION_TASK_SEGMENT = "task";
 
 /**
- * A quick task's surface at its session's address: the Task surface at
- * `/sessions/N/task`, a sandbox tab at `/sessions/N/<tab>`, Review at its
- * unified diffs.
+ * A session's surface at its address: the Task surface at `/sessions/N/task`
+ * (`sandboxTab` undefined), a sandbox tab at `/sessions/N/<tab>`, Review at
+ * its unified diffs.
  */
-export function quickTaskSessionHref(
+export function sessionSurfaceHref(
   basePath: string,
   sessionNumId: number,
   sandboxTab: string | undefined,
 ): string {
   const session = `${basePath}/sessions/${sessionNumId}`;
-  if (sandboxTab === undefined) {
-    return `${session}/${QUICK_TASK_SESSION_DETAIL_SEGMENT}`;
-  }
+  if (sandboxTab === undefined) return `${session}/${SESSION_TASK_SEGMENT}`;
   return sandboxTab === "review"
     ? `${session}/review/diffs/unified`
     : `${session}/${sandboxTab}`;
 }
 
 /**
- * Whether a quick-task link leaves for its session. A session record always
- * does. A quick task does too, except where the caller keeps quick tasks in
- * place (`sessionRecordsOnly`: the web Quick Tasks list pane, the phone task
- * screen).
- */
-export function quickTaskOpensSession(
-  page: QuickTaskSessionPage | null,
-  sessionRecordsOnly: boolean,
-): page is QuickTaskSessionPage {
-  if (page === null) return false;
-  return page.isSessionRecord || !sessionRecordsOnly;
-}
-
-/**
- * Where an old `/quick-tasks/<numId>` link opens on the web, or null when it
- * stays (a draft, a project task, or a quick task in the list pane). A session
- * record opens its session page; a quick task opens its Task surface, or the
- * sandbox tab the old address named.
+ * Where an old `/quick-tasks/<numId>` link opens on the web: its session, at
+ * the sandbox tab the old address named, else at the session's own default.
  */
 export function quickTaskLinkHref(
   basePath: string,
-  page: QuickTaskSessionPage | null,
-  options: { sandboxTab: string | undefined; sessionRecordsOnly: boolean },
-): string | null {
-  if (!quickTaskOpensSession(page, options.sessionRecordsOnly)) return null;
-  if (page.isSessionRecord) return `${basePath}/sessions/${page.numId}`;
-  return quickTaskSessionHref(basePath, page.numId, options.sandboxTab);
+  page: QuickTaskSessionPage,
+  sandboxTab: string | undefined,
+): string {
+  return sandboxTab === undefined
+    ? `${basePath}/sessions/${page.numId}`
+    : sessionSurfaceHref(basePath, page.numId, sandboxTab);
 }
 
 /**
@@ -76,4 +56,31 @@ export function quickTaskSessionPageArgs(
     ...(appName ? { appName } : {}),
     numId,
   };
+}
+
+/** A session owner as clients read it (`sessions.owner`). */
+export type SessionOwnerShape<TaskId> =
+  | { kind: "standalone"; taskId: TaskId }
+  | { kind: "task"; taskId: TaskId }
+  | { kind: "project" };
+
+/**
+ * The task record behind a session's Task tab: a standalone session's own,
+ * or the task that owns it. Old shape until `quickTasksToSessions` runs: a
+ * quick task's session is still owned by its task (`kind: "task"`); the
+ * caller sends one whose task has a project to the project instead.
+ */
+export function sessionTaskId<TaskId>(
+  owner: SessionOwnerShape<TaskId>,
+): TaskId | undefined {
+  return owner.kind === "project" ? undefined : owner.taskId;
+}
+
+/**
+ * Which side of the Task | Sandbox switch a session opens on when its
+ * address names neither: Task while it is saved for later (Draft, To do),
+ * Sandbox once its work has started.
+ */
+export function sessionOpensOnTask(status: string | undefined): boolean {
+  return status === "draft" || status === "todo";
 }

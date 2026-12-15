@@ -83,7 +83,7 @@ function RailRow({
         <Text style={strong}>
           {creator ? getUserDisplayName(creator) : "Someone"}
         </Text>
-        {" created the quick task"}
+        {" created the session"}
       </>
     );
   } else {

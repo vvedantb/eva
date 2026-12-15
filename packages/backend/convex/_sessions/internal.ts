@@ -16,7 +16,7 @@ import {
   recordPullRequest,
   setPullRequestState,
 } from "../_pullRequests/store";
-import { notifyIfSessionPrsSettled } from "./prSettled";
+import { settleSessionPrs } from "./prSettled";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
@@ -142,7 +142,7 @@ export const setSessionPrState = internalMutation({
     if (!row) return null;
     await setPullRequestState(ctx, row, { state: args.prState });
     await ctx.db.patch(args.sessionId, { updatedAt: Date.now() });
-    await notifyIfSessionPrsSettled(ctx, args.sessionId, row.state);
+    await settleSessionPrs(ctx, args.sessionId, row.state);
     return null;
   },
 });

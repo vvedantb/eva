@@ -1,18 +1,10 @@
 import { usePerAppRows } from "@eva/shared/appFilter";
-import { useLocalStorage } from "usehooks-ts";
 import {
   useQuickTaskColumns as useSharedQuickTaskColumns,
   type QuickTaskColumns,
   type QuickTaskPageRow,
 } from "@eva/shared/quickTaskColumns";
 import { useQueryStates } from "nuqs";
-import {
-  QUICK_TASK_FILTERS_STORAGE_KEY,
-  QUICK_TASK_LOCAL_DEFAULTS,
-  QUICK_TASK_VIEWS,
-  type QuickTaskLocalFilters,
-  type QuickTaskView,
-} from "./_utils/quickTaskViewStorage";
 import type { FunctionReturnType } from "convex/server";
 import { api, type Id } from "@eva/backend";
 import {
@@ -31,22 +23,11 @@ import {
   quickTaskTagsParser,
 } from "@/lib/search-params";
 
-export { QUICK_TASK_VIEWS, type QuickTaskView };
-
-interface QuickTaskFilters extends QuickTaskListFilters {
-  view: QuickTaskView;
-}
-
+/** The Board's filters, in the URL. */
 export function useQuickTaskFilters(): [
-  QuickTaskFilters,
-  (patch: Partial<QuickTaskFilters>) => void,
+  QuickTaskListFilters,
+  (patch: Partial<QuickTaskListFilters>) => void,
 ] {
-  const [localFilters, setLocalFilters] =
-    useLocalStorage<QuickTaskLocalFilters>(
-      QUICK_TASK_FILTERS_STORAGE_KEY,
-      QUICK_TASK_LOCAL_DEFAULTS,
-    );
-
   const [urlFilters, setUrlFilters] = useQueryStates({
     q: searchParser,
     user: quickTaskUserParser,
@@ -58,26 +39,15 @@ export function useQuickTaskFilters(): [
     statuses: statusesParser,
   });
 
-  const merged = { ...QUICK_TASK_LOCAL_DEFAULTS, ...localFilters };
-  const local: QuickTaskLocalFilters = {
-    view: merged.view === "list" ? "list" : "kanban",
-  };
   const { sortField, sortDir, ...url } = urlFilters;
-  const filters: QuickTaskFilters = {
-    ...local,
+  const filters: QuickTaskListFilters = {
     ...url,
     sortField: sortField ?? QUICK_TASK_SORT_DEFAULTS.sortField,
     sortDir: sortDir ?? QUICK_TASK_SORT_DEFAULTS.sortDir,
   };
 
-  const setParams = (patch: Partial<QuickTaskFilters>) => {
-    const { view, ...urlPatch } = patch;
-    if (view !== undefined) {
-      setLocalFilters((prev) => ({ ...prev, view }));
-    }
-    if (Object.keys(urlPatch).length > 0) {
-      void setUrlFilters(urlPatch);
-    }
+  const setParams = (patch: Partial<QuickTaskListFilters>) => {
+    void setUrlFilters(patch);
   };
 
   return [filters, setParams];

@@ -7,11 +7,11 @@ import { AssignTasksModal } from "@/lib/components/quick-tasks/AssignTasksModal"
 import { ChangeStatusModal } from "@/lib/components/quick-tasks/ChangeStatusModal";
 import { RunTasksModal } from "@/lib/components/quick-tasks/RunTasksModal";
 import { ScheduleTasksModal } from "@/lib/components/quick-tasks/ScheduleTasksModal";
-import type { BulkAction } from "./QuickTasksBulkBar";
+import type { BulkAction } from "./BoardBulkBar";
 
 type Task = FunctionReturnType<typeof api.agentTasks.getAllTasks>[number];
 
-interface QuickTasksBulkModalsProps {
+interface BoardBulkModalsProps {
   activeBulkAction: BulkAction | null;
   onCloseBulkAction: () => void;
   selectedTaskIds: Set<Id<"agentTasks">>;
@@ -19,13 +19,13 @@ interface QuickTasksBulkModalsProps {
   onSuccess: () => void;
 }
 
-export function QuickTasksBulkModals({
+export function BoardBulkModals({
   activeBulkAction,
   onCloseBulkAction,
   selectedTaskIds,
   selectedTasks,
   onSuccess,
-}: QuickTasksBulkModalsProps) {
+}: BoardBulkModalsProps) {
   return (
     <>
       <GroupTasksModal

@@ -11,10 +11,7 @@ import { hasOpenChatTurn } from "../_chat/turnProjection";
 import type { SessionChatContext } from "../_sessionChats/helpers";
 import { stopTaskRun } from "../_agentTasks/taskRunTurn";
 import { cancelChatExecution } from "./execution";
-import {
-  sessionOwner,
-  findWorkSession,
-} from "./owner";
+import { findWorkSession, loadSessionTask } from "./owner";
 import { findWorkChat } from "./ownerState";
 import { requestSessionSandboxStop } from "./sandbox";
 
@@ -32,8 +29,7 @@ export async function stopChat(
   ctx: MutationCtx,
   context: SessionChatContext,
 ): Promise<void> {
-  const owner = sessionOwner(context.session);
-  const task = owner.kind === "task" ? await ctx.db.get(owner.taskId) : null;
+  const task = await loadSessionTask(ctx.db, context.session);
   await stopOwnerTurn(ctx, task, context);
 }
 

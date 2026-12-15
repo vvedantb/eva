@@ -89,7 +89,11 @@ import {
 } from "../_sessionChats/helpers";
 import { errorMessage } from "@vvedantb/server";
 import { insertTurnFollowUp } from "../_messages/replies";
-import { isStandaloneSession, sessionOwnerTaskId } from "./owner";
+import {
+  isStandaloneSession,
+  sessionOwnerTaskId,
+  sessionRecordTaskId,
+} from "./owner";
 
 export const sessionCompleteEvent = defineEvent({
   name: "sessionComplete",
@@ -532,9 +536,9 @@ export const sessionExecuteWorkflow = workflow.define({
         alert: { chatId: args.chatId },
       });
     }
-    if (data.ownerTaskId !== undefined) {
+    if (data.recordTaskId !== undefined) {
       await step.runMutation(internal._agentTasks.settle.settleTaskAfterTurn, {
-        taskId: data.ownerTaskId,
+        taskId: data.recordTaskId,
       });
     }
   },
@@ -737,6 +741,7 @@ export const getSessionData = internalQuery({
     sandboxSetupPending: v.boolean(),
     ownsPullRequests: v.optional(v.boolean()),
     ownerTaskId: v.optional(v.id("agentTasks")),
+    recordTaskId: v.optional(v.id("agentTasks")),
   }),
   handler: async (ctx, args) => {
     const [{ chat, session }, user, triggeringUserMessage] = await Promise.all([
@@ -788,6 +793,7 @@ export const getSessionData = internalQuery({
       sandboxSetupPending: session.sandboxSetupPending === true,
       ownsPullRequests: isStandaloneSession(session),
       ownerTaskId: sessionOwnerTaskId(session),
+      recordTaskId: sessionRecordTaskId(session),
     };
   },
 });

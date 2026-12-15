@@ -2,7 +2,6 @@ import { taskRunFailure } from "./_agentTasks/taskRunStatus";
 import { v } from "convex/values";
 import { entityHref, projectTaskPath, repoBasePath } from "@eva/shared";
 import { taskHref } from "./_agentTasks/taskHref";
-import { isSessionRecord } from "./_sessions/sessionTask";
 import {
   needsYouGroupForProjectTask,
   needsYouGroupForQuickTask,
@@ -17,6 +16,7 @@ import { gatherAccessibleRepos } from "./_githubRepos/helpers";
 import { loadProjectTaskRows } from "./_projects/taskTable";
 import { findOpenAsk } from "./_projects/reports";
 import { isSessionArchived } from "./_sessions/archive";
+import { isSessionRecord } from "./_sessions/sessionTask";
 import { LIST_LIMIT, SMALL_SET_LIMIT } from "./_shared/readLimits";
 
 const needsYouRowValidator = v.object({
@@ -279,7 +279,7 @@ async function quickTaskRows(
   ]);
   const quick = (tasks: Doc<"agentTasks">[]) =>
     tasks.filter((task) => task.projectId === undefined && !isSessionRecord(task));
-  const todoTasks = quick(todo);
+  const todoTasks = todo.filter((task) => task.projectId === undefined);
   const failures = await Promise.all(
     todoTasks.map((task) => taskRunFailure(db, task)),
   );

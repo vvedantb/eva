@@ -5,8 +5,6 @@ import {
   SandboxErrorNotice,
   useSessionSandboxError,
 } from "@/lib/components/sandbox/SandboxErrorNotice";
-import { SessionSwitcher } from "./SessionSwitcher";
-import { SessionRepoBadges } from "./SessionRepoBadges";
 import { SessionHeaderMenu } from "./SessionHeaderMenu";
 import { canSendSessionForReview } from "../_utils/sessionReadOnly";
 import { PrMergeConfetti } from "@/lib/components/celebration/PrMergeConfetti";
@@ -25,7 +23,7 @@ interface SessionChatHeaderArgs {
 }
 
 /**
- * Builds the session chat header slots. Named `use*` because ChatPanel invokes
+ * Builds the session's header actions. Named `use*` because ChatPanel invokes
  * it during render: a PascalCase helper would look pure to React Compiler,
  * which then skips the call on a cache hit and drops `useSessionSandboxError`.
  */
@@ -45,13 +43,6 @@ export function useSessionChatHeader({
   const canSendForReview =
     session.archive === undefined && canSendSessionForReview(session);
   const sandboxError = useSessionSandboxError(sessionId);
-
-  const headerLeft = (
-    <>
-      <SessionSwitcher sessionId={sessionId} title={session.title} />
-      <SessionRepoBadges sessionId={sessionId} />
-    </>
-  );
 
   const headerRight = (
     <>
@@ -84,5 +75,5 @@ export function useSessionChatHeader({
     </>
   );
 
-  return { headerLeft, headerRight };
+  return headerRight;
 }

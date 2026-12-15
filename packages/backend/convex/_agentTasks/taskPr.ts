@@ -8,13 +8,14 @@ import { queueSystemChatMessage } from "../_sessions/execution";
 import {
   findPullRequestByUrl,
   recordPullRequest,
+  taskPrOwner,
   type PrState,
 } from "../_pullRequests/store";
 
 /**
- * Links a PR opened for a task. Every task (a quick task or a project's child
- * task) owns its PR, and it becomes the task's primary: the PR of the branch
- * Eva works on. When the PR is already tracked its state is kept, and the
+ * Links a PR opened for a task to whoever holds the task's PRs
+ * (`taskPrOwner`: a quick task's session, a project task itself), as its
+ * primary: the PR of the branch Eva works on. When the PR is already tracked its state is kept, and the
  * webhook corrects it within seconds.
  */
 export async function recordTaskPullRequest(
@@ -27,9 +28,15 @@ export async function recordTaskPullRequest(
 ): Promise<void> {
   const task = await ctx.db.get(args.taskId);
   if (!task || task.repoId === undefined) return;
-  const existing = await findPullRequestByUrl(ctx.db, args.prUrl);
+  const [existing, owner] = await Promise.all([
+    findPullRequestByUrl(ctx.db, args.prUrl),
+    taskPrOwner(ctx.db, task._id),
+  ]);
   await recordPullRequest(ctx, {
-    owner: { kind: "task", taskId: task._id },
+    owner:
+      owner.kind === "session"
+        ? { kind: "session", sessionId: owner.sessionId }
+        : { kind: "task", taskId: task._id },
     repoId: task.repoId,
     prUrl: args.prUrl,
     state: existing?.state ?? args.state ?? "draft",

@@ -25,6 +25,7 @@ import {
   setPullRequestState,
   setPullRequestWatch,
   startPullRequestWatch,
+  taskPrOwner,
   taskRelatedPrLinks,
   type PrOwnerRef,
 } from "./store";
@@ -84,10 +85,14 @@ export const listForOwner = authQuery({
   returns: v.array(pullRequestListItemValidator),
   handler: async (ctx, args) => {
     if (!(await canReadOwner(ctx.db, args.owner, ctx.userId))) return [];
-    const own = await listOwnerPullRequests(ctx.db, args.owner);
-    const linked =
+    const owner =
       args.owner.kind === "task"
-        ? await listTaskLinkedPullRequests(ctx.db, args.owner.taskId)
+        ? await taskPrOwner(ctx.db, args.owner.taskId)
+        : args.owner;
+    const own = await listOwnerPullRequests(ctx.db, owner);
+    const linked =
+      owner.kind === "task"
+        ? await listTaskLinkedPullRequests(ctx.db, owner.taskId)
         : [];
     const readable = await Promise.all(
       linked.map((row) => hasRepoAccess(ctx.db, row.repoId, ctx.userId)),

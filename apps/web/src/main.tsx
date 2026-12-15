@@ -74,7 +74,7 @@ const router = createRouter({
 });
 
 const ENTITY_PREFIX =
-  /^(.*?\/(?:sessions|quick-tasks|projects|reviews|docs|testing-arena)\/[^/]+)(?:\/|$)/;
+  /^(.*?\/(?:sessions|projects|reviews|docs|testing-arena)\/[^/]+)(?:\/|$)/;
 
 function isSameEntity(from: string, to: string): boolean {
   const entity = ENTITY_PREFIX.exec(from)?.[1];

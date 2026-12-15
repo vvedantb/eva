@@ -52,6 +52,37 @@ export function sessionRecordTaskId(
   return owner.kind === "project" ? undefined : owner.taskId;
 }
 
+/**
+ * The task record behind a session, whatever its owner: a standalone
+ * session's own, or the task that owns it (a project task, or a quick task
+ * in the old shape until `quickTasksToSessions` runs). Null for a project's
+ * session or a record that is gone. Code that needs "the session's task"
+ * reads it here, so both owner shapes work.
+ */
+export async function loadSessionTask(
+  db: DatabaseReader,
+  session: OwnerFields,
+): Promise<Doc<"agentTasks"> | null> {
+  const taskId = sessionRecordTaskId(session);
+  return taskId === undefined ? null : await db.get(taskId);
+}
+
+/**
+ * Old shape until `quickTasksToSessions` runs: a quick task (a task with no
+ * project) whose session is still owned by the task, not standalone. Every
+ * old-shape reader asks here, so the cleanup PR removes them in one place.
+ */
+export function isOldQuickTaskSession(
+  session: OwnerFields,
+  task: Pick<Doc<"agentTasks">, "projectId"> | null,
+): boolean {
+  return (
+    sessionOwner(session).kind === "task" &&
+    task !== null &&
+    task.projectId === undefined
+  );
+}
+
 export function sessionOwner(session: OwnerFields): SessionOwner {
   return session.owner;
 }
@@ -171,6 +202,17 @@ export function sessionOwnerProjectId(
 ): Id<"projects"> | undefined {
   const owner = sessionOwner(session);
   return owner.kind === "project" ? owner.projectId : undefined;
+}
+
+/**
+ * The task or project a session's work shows under on lists (Board cards,
+ * task rows): its task record, a standalone session's included, else its
+ * project.
+ */
+export function sessionWorkEntityId(
+  session: OwnerFields,
+): Id<"agentTasks"> | Id<"projects"> | undefined {
+  return sessionRecordTaskId(session) ?? sessionOwnerProjectId(session);
 }
 
 /**

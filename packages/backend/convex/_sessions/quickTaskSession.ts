@@ -2,6 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { reconcileTaskCloseTimes } from "../_agentTasks/closeTimes";
 import { finishedSessionTaskStatus } from "./sessionTask";
+import { isOldQuickTaskSession, loadSessionTask } from "./owner";
 import {
   mirrorOwnerIntoSession,
   retireOwnedSession,
@@ -9,19 +10,23 @@ import {
 } from "./ownedSession";
 
 /**
- * The quick task a Sessions list row stands for: the task that owns the
- * session and has no project. Null for a standalone session or a project's.
+ * Old shape until `quickTasksToSessions` runs (`isOldQuickTaskSession`): the
+ * quick task a Sessions list row stands for, a task with no project that
+ * still owns its session. Null for a standalone session or a project's.
+ * The session mutations route such a row through the helpers below.
  */
 export async function quickTaskOfSession(
   ctx: MutationCtx,
   session: Doc<"sessions">,
 ): Promise<Doc<"agentTasks"> | null> {
-  if (session.owner.kind !== "task") return null;
-  const task = await ctx.db.get(session.owner.taskId);
-  return task && task.projectId === undefined ? task : null;
+  const task = await loadSessionTask(ctx.db, session);
+  return task && isOldQuickTaskSession(session, task) ? task : null;
 }
 
-/** Renames a quick task from its Sessions list row; its session mirrors it. */
+/**
+ * Old shape until `quickTasksToSessions` runs: renames a quick task from its
+ * Sessions list row; its session mirrors it.
+ */
 export async function renameQuickTask(
   ctx: MutationCtx,
   task: Doc<"agentTasks">,
@@ -32,7 +37,8 @@ export async function renameQuickTask(
 }
 
 /**
- * Marks a quick task's session done from its Sessions list row: the task
+ * Old shape until `quickTasksToSessions` runs: marks a quick task's session
+ * done from its Sessions list row: the task
  * becomes Done or Cancelled (`finishedSessionTaskStatus`) and stays on the
  * Board; a task's own Delete hides it instead.
  */
@@ -51,7 +57,8 @@ export async function archiveQuickTask(
 }
 
 /**
- * Reopens a finished quick task (Undo on Mark done): a Done or Cancelled
+ * Old shape until `quickTasksToSessions` runs: reopens a finished quick task
+ * (Undo on Mark done): a Done or Cancelled
  * one goes back to In progress, and its session is live again.
  */
 export async function restoreQuickTask(

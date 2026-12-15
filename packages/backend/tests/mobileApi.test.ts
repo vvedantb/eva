@@ -164,7 +164,7 @@ describe("mobile api", () => {
       const project = await asUser.query(api.chats.get, { target: ids.projectId });
       const closed = await asUser.query(api.chats.get, { target: ids.closedChatId });
       expect(session).toMatchObject({ kind: "session", canReply: true, model: "codex:gpt-5.6-sol" });
-      expect(task).toMatchObject({ kind: "task", canReply: true, model: "claude:opus" });
+      expect(task).toMatchObject({ kind: "session", canReply: true, model: "claude:opus", session: { taskId: ids.taskId } });
       expect(project).toMatchObject({ kind: "project", canReply: true, webPath: "/vvedantb/eva/projects/3" });
       expect(closed).toMatchObject({ canReply: false });
     },
@@ -423,7 +423,11 @@ describe("mobile api", () => {
       expect(await asUser.query(api.chats.get, { target: ids.sessionId })).not.toHaveProperty("prUrl");
       await t.run(async (ctx) => {
         await ctx.db.patch(ids.sessionId, { prUrl });
-        await ctx.db.patch(ids.taskId, { prUrl });
+        const taskSession = await ctx.db
+          .query("sessions")
+          .withIndex("by_owner_task", (q) => q.eq("owner.taskId", ids.taskId))
+          .unique();
+        if (taskSession) await ctx.db.patch(taskSession._id, { prUrl });
         await ctx.db.patch(ids.projectId, { prUrl: projectPr });
       });
       expect(await asUser.query(api.chats.get, { target: ids.sessionId })).toMatchObject({ prUrl });
@@ -468,14 +472,14 @@ describe("mobile api", () => {
       const { t, ids, asUser } = await fixture();
       const { chatId } = await asUser.mutation(api.sessions.ensureOwned, { owner: { kind: "task", taskId: ids.taskId } });
       expect(await asUser.query(api.chats.get, { target: ids.taskId })).toMatchObject({
-        kind: "task",
+        kind: "session",
         parentId: chatId,
         model: "claude:opus",
-        task: { id: ids.taskId, sessionChatId: chatId },
+        session: { taskId: ids.taskId, chatId },
       });
       await asUser.mutation(api.chats.setModel, { target: ids.taskId, model: "claude:sonnet", reasoningLevel: "low" });
       expect(await asUser.query(api.chats.get, { target: chatId })).toMatchObject({
-        kind: "task",
+        kind: "session",
         model: "claude:sonnet",
         traits: { effortLevel: "low" },
       });
@@ -660,7 +664,7 @@ describe("mobile api", () => {
         ["done", []],
         ["cancelled", []],
       ]);
-      expect(await asUser.query(api.chats.get, { target: taskId })).toMatchObject({ kind: "task", canReply: true });
+      expect(await asUser.query(api.chats.get, { target: taskId })).toMatchObject({ kind: "session", canReply: true });
     },
     TIMEOUT_MS,
   );

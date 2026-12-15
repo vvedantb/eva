@@ -12,7 +12,6 @@ import { useTaskSession } from "./useTaskSession";
 import type { OwnedSandboxFields } from "@/lib/components/sandbox/useOwnedSession";
 import {
   type UseTaskDetailRouting,
-  useTaskDetailTab,
   useTaskExecutionControls,
   useTaskSandboxControls,
 } from "./useTaskDetailControls";
@@ -117,12 +116,10 @@ export function useTaskDetail(
     hasRuns: data.hasRuns,
     routing,
   });
-  const tab = useTaskDetailTab(routing);
 
   return {
     ...data,
     ...deriveRunSummary(data),
-    ...tab,
     ...execution,
     ...sandbox,
     canStartSandbox: sandbox.canStartSandbox && !data.isArchived,
