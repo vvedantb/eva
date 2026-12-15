@@ -224,12 +224,14 @@ function VoiceInputButton({
   isPolishing,
   isLoading,
   onToggle,
+  onWarm,
 }: {
   isListening: boolean;
   isConnecting: boolean;
   isPolishing: boolean;
   isLoading: boolean;
   onToggle: () => void;
+  onWarm: () => void;
 }) {
   return (
     <Tooltip>
@@ -239,6 +241,8 @@ function VoiceInputButton({
           size="icon"
           variant={isListening && !isConnecting ? "destructive" : "secondary"}
           onClick={onToggle}
+          onPointerEnter={onWarm}
+          onFocus={onWarm}
           disabled={isLoading || isPolishing}
           className="h-8 w-8"
           aria-label={
@@ -592,8 +596,12 @@ export function QuickTaskModal({
   const editorRef = useRef<DescriptionMentionEditorHandle>(null);
   const flags = useQuery(api.auth.getExperimentalFlags);
   const voiceEnabled = flags?.voiceDictation;
-  const { isListening, isConnecting, toggle } =
-    useGatewayDictation(setDescription);
+  const {
+    isListening,
+    isConnecting,
+    toggle,
+    warm: warmDictation,
+  } = useGatewayDictation(setDescription);
   const { isPolishing, handleToggle } = useTranscriptPolish({
     value: description,
     setInput: setDescription,
@@ -879,6 +887,7 @@ export function QuickTaskModal({
                 isPolishing={isPolishing}
                 isLoading={isLoading}
                 onToggle={() => handleToggle({ isListening, toggle })}
+                onWarm={warmDictation}
               />
             ) : null}
             {appPicker}
