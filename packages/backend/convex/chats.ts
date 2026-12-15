@@ -88,6 +88,8 @@ async function rememberProjectTimeZone(
  * The whole decision of `send` for one caller. The web and phone mutation and
  * the preview-link HTTP route (`previewComments.sendForUser`) both run it, so
  * a message from a direct sandbox link takes the same path as one from the app.
+ * A message that `@`-mentions only teammates stays quiet, except as the first
+ * message of a task's or project's chat, which creates the chat and runs.
  */
 export async function sendChatMessage(
   ctx: AuthMutationCtx,
@@ -120,6 +122,7 @@ export async function sendChatMessage(
           normalizeAIModel(context.chat.lastModel ?? chat.model),
           attachmentStorageIds,
         ),
+    personTyped: chat.parentId !== undefined,
   });
   return null;
 }

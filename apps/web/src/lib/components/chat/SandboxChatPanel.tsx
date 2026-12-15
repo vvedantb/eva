@@ -176,6 +176,7 @@ export function SandboxChatPanel({
   });
 
   const { handleSend, handleCancel, hasPendingReviewComments } = useChatSend({
+    repoId: repo._id,
     ports: binding.ports,
     settings: sandboxTurnSettings(binding),
     cancel: binding.cancel,

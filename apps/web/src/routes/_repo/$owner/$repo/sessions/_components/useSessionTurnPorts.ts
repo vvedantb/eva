@@ -19,7 +19,8 @@ import { openChatTurnOptimistically } from "@/lib/components/chat/useChatTurnOpe
  * expects to start paints the user bubble and opens the turn at once; the
  * server's rows replace that paint when the mutation lands. In an owner's
  * chat that sends instantly (`@eva/shared/instantSend`), a send that would
- * queue paints the user bubble too. `accounts` labels the optimistic user
+ * queue paints the user bubble too, as does a send for teammates only, which
+ * starts no turn. `accounts` labels the optimistic user
  * bubble's credential. A quick task's chat passes a resolver until its
  * session exists (`useTaskSession`). Every send carries the browser's time
  * zone, which a project keeps for its coordinator.
@@ -47,7 +48,7 @@ export function useSessionTurnPorts(
                 );
                 openChatTurnOptimistically(localStore, chatId);
               })
-            : instant
+            : instant || expected === "post"
               ? send.withOptimisticUpdate((localStore) =>
                   insertSentTurnOptimistically(
                     localStore,

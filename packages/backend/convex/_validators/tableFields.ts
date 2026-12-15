@@ -1110,6 +1110,8 @@ export const messageFields = {
   orchestratorNotification: v.optional(v.boolean()),
   /** A coordinator wake reply that needs nothing from the person (`quiet_reply`). */
   quietReply: v.optional(v.literal(true)),
+  /** A person's message that `@`-mentions only teammates: it started no Eva turn (`_sessions/quietMessages.ts`). */
+  quiet: v.optional(v.literal(true)),
   beforeSha: v.optional(v.string()),
   afterSha: v.optional(v.string()),
   beforeShas: v.optional(v.array(repoShaValidator)),

@@ -43,9 +43,10 @@ export type SandboxTurnSendArgs = Omit<
 /**
  * How the client expects a send to land. The server alone decides; this only
  * picks the optimistic paint: "start" shows the user bubble and opens the
- * turn at once, "queue" waits for the queue row.
+ * turn at once, "queue" waits for the queue row, "post" (a message for
+ * teammates only, `expectedChatMessageRoute`) shows the user bubble alone.
  */
-export type SandboxTurnExpectation = "queue" | "start";
+export type SandboxTurnExpectation = "queue" | "start" | "post";
 
 /** One chat's mutations, with the chat already bound. */
 export interface SandboxTurnPorts {

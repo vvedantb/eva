@@ -19,6 +19,7 @@ import { buildSessionBranchName } from "../_git/branchNames";
 import { sandboxOwnerKey, taskPrUrl } from "@eva/shared";
 import { loadSessionTask, sessionOwner } from "./owner";
 import { lastTurnPublishFailure } from "./resultTarget";
+import { peopleSaidBlock } from "./quietMessages";
 import { formatInTimeZone } from "@eva/shared/timeZone";
 import {
   formatProjectTaskTable,
@@ -145,7 +146,6 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - Change routines with update_routine, set_routine_enabled, delete_routine and list_routines.
 - A 'Routine "…" ran' line is a routine wake. Act on its prompt: create tasks, message tasks, or do nothing. Do not create a task that an open task already covers. Keep the reply to one line.
 - People's asks arrive in this chat or handed to you; group related ones into one task. A handed task never starts by itself: add it to an open task that covers its area (send_chat_message to that task, then merge_task_into), or start it as its own task with start_task. Then reply with where each one went.
-- Messages between people that @mention someone else are not for you; leave them to that person. When a message @mentions you and others, answer only your part.
 - A running task does not see your summary updates. If it must know something now, message it with send_chat_message.
 - Answer a task's question with send_chat_message to that task. If you cannot, ask the person with AskUserQuestion (2–3 options). Eva pins the question in this chat and ends your turn; the answer arrives as a new message. Never wait for it: keep tasks that do not depend on it moving.
 - Every question to the person must stand alone: name the task as a link, say in one line what it is doing, say why you ask, and say what each option means.
@@ -211,7 +211,8 @@ async function ownerPromptContext(
 
 /**
  * Builds the agent prompt for a chat turn (doc `@` mentions resolved, custom
- * instructions + system prompt folded in). Shared single source of truth so
+ * instructions + system prompt folded in, led by the people-only messages
+ * since the last turn: `peopleSaidBlock`). Shared single source of truth so
  * both the workflow's `getSessionData` query and the daemon-pull staging in the queue
  * dequeue produce byte-identical prompts — the daemon must run exactly what
  * the workflow would have handed it, never a second variant. Takes
@@ -247,7 +248,8 @@ export async function buildSessionPrompt(
   const bareCommand = bareHarnessCommandPrompt(resolvedMessage, args.model);
   if (bareCommand !== null) return { prompt: bareCommand, branchName };
 
-  const [readableRepos, linkedRepoRows, owner, history] = await Promise.all([
+  const [readableRepos, linkedRepoRows, owner, history, peopleSaid] =
+    await Promise.all([
     listReadableSiblingRepos(ctx.db, session.userId, repo._id),
     readAllPages((cursor) =>
       pagedReader(ctx.db)
@@ -257,6 +259,7 @@ export async function buildSessionPrompt(
     ),
     ownerPromptContext(ctx, session, resolvedMessage),
     readHandoffHistory(ctx, chat._id),
+    peopleSaidBlock(ctx, chat._id),
   ]);
   const handoff = detectModelHandoffFromMessages(
     history,
@@ -302,6 +305,7 @@ export async function buildSessionPrompt(
   if (prefixBlock) {
     prompt = `${prefixBlock}\n\n${prompt}`;
   }
+  prompt = joinBlocks(peopleSaid, prompt);
   const publishFailure = lastTurnPublishFailure(history);
   if (publishFailure !== undefined) {
     prompt = `Eva could not publish your branch ${branchName} after the last turn, so that work is not on GitHub yet. Fix the sandbox checkout first, then continue. Error: ${publishFailure}\n\n${prompt}`;

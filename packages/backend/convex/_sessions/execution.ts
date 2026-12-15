@@ -53,6 +53,7 @@ import {
 } from "./ownedSession";
 import { sessionAccountHolder } from "../_projects/projectAccount";
 import { reopenDoneSession } from "./archive";
+import { postQuietPersonMessage } from "./quietMessages";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
   notifyChatMentions,
@@ -575,8 +576,10 @@ export const getDaemonPrewarmData = internalQuery({
 /**
  * MCP's send (`send_chat_message`, `send_agent_message`) to the chat it
  * resolved: the same path as `chats.send`, so the server alone decides
- * whether it runs now or queues. Internal because MCP names its caller by
- * Clerk id; the access check is the one `chats.send` makes.
+ * whether it runs now or queues. An agent sends it, so a mention of
+ * teammates only still runs (`personTyped: false`). Internal because MCP
+ * names its caller by Clerk id; the access check is the one `chats.send`
+ * makes.
  */
 export const sendFromMcp = internalMutation({
   args: {
@@ -609,6 +612,7 @@ export const sendFromMcp = internalMutation({
         model: args.model,
         providerAccountId: args.providerAccountId,
       },
+      personTyped: false,
       sentViaOrchestrator: args.sentViaOrchestrator,
       systemSender: args.systemSender,
       coordinatorLink,
@@ -703,7 +707,10 @@ export const addReply = authMutation({
  * Queues a user message on a session chat and sends it at once when the chat
  * is idle. The caller checks repo access. Shared by `chats.send` (both apps)
  * and MCP's `sendFromMcp`. Returns whether the message started a turn,
- * queued, or was stored as a comment.
+ * queued, or was stored as a quiet comment between people. `personTyped`:
+ * a person typed it into an existing chat, so a message that `@`-mentions
+ * only teammates stays quiet (`postQuietPersonMessage`); agent and system
+ * sends and a new chat's first message always run.
  */
 export async function sendSessionChatMessage(
   ctx: MutationCtx,
@@ -714,42 +721,56 @@ export async function sendSessionChatMessage(
     displayContent?: string;
     annotation?: Infer<typeof previewAnnotationValidator>;
     settings: TurnSettings;
+    personTyped: boolean;
     sentViaOrchestrator?: boolean;
     systemSender?: SystemSender;
     coordinatorLink?: CoordinatorLink;
   },
 ): Promise<Infer<typeof sendOutcomeValidator>> {
   const { chat } = params.context;
-  const session = await reopenDoneSession(
-    ctx,
-    await reviveCoordinatorSession(ctx, params.context.session),
-  );
-  await touchUserActivity(ctx, sessionActivityRef(session), {
+  const revived = await reviveCoordinatorSession(ctx, params.context.session);
+  const shownContent = params.displayContent ?? params.content;
+  await touchUserActivity(ctx, sessionActivityRef(revived), {
     source: "chat",
     userId: params.userId,
   });
   const mentionedIds = await notifyChatMentions(ctx, {
-    content: params.displayContent ?? params.content,
+    content: shownContent,
     authorUserId: params.userId,
-    surface: { kind: "session", session, chat },
+    surface: { kind: "session", session: revived, chat },
   });
   await recordPersonChatPost(ctx, {
     parentId: chat._id,
     authorId: params.userId,
     mentionedIds,
   });
+  const mayStayQuiet =
+    params.personTyped &&
+    params.systemSender === undefined &&
+    params.sentViaOrchestrator !== true &&
+    params.coordinatorLink === undefined;
+  if (
+    mayStayQuiet &&
+    (await postQuietPersonMessage(ctx, {
+      chatId: chat._id,
+      userId: params.userId,
+      mentionedIds,
+      row: {
+        content: shownContent,
+        attachmentStorageIds: params.settings.attachmentStorageIds,
+        annotation: params.annotation,
+      },
+    }))
+  ) {
+    return "posted";
+  }
+  await reopenDoneSession(ctx, revived);
   const routed = await routePersonChatMessage(ctx, {
     context: params.context,
     userId: params.userId,
     message: params.content,
-    userRow: {
-      content: params.displayContent ?? params.content,
-      attachmentStorageIds: params.settings.attachmentStorageIds,
-      annotation: params.annotation,
-    },
   });
   if (routed === "started") return "started";
-  if (routed === "posted") return "posted";
   const queuedId = await enqueueChatMessage(ctx, params);
   await drainChatQueueQuietly(ctx, chat._id);
   if ((await ctx.db.get(queuedId)) === null) return "started";
@@ -818,8 +839,8 @@ export async function queueTaskRunMessage(
 /**
  * A person's message to a task's or project's chat (a new project's first
  * message): its first send creates the owner's session chat
- * (`ensureOwnerChat`), then it runs on that chat's sticky picks. The caller
- * checks access.
+ * (`ensureOwnerChat`), then it runs on that chat's sticky picks, even when
+ * it mentions only teammates. The caller checks access.
  */
 export async function sendOwnerChatMessage(
   ctx: MutationCtx,
@@ -838,6 +859,7 @@ export async function sendOwnerChatMessage(
       context.chat,
       normalizeAIModel(context.chat.lastModel),
     ),
+    personTyped: false,
   });
 }
 
