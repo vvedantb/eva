@@ -53,7 +53,7 @@ import {
   restoreRecordSession,
 } from "../_sessions/recordSession";
 import { moveSessionIntoProject } from "../_sessions/addToProject";
-import { quickTaskToSession } from "../_sessions/quickTaskToSession";
+import { taskLeavesProject } from "../_sessions/leaveProject";
 import { findOwnedSession } from "../_sessions/owner";
 import {
   applyPrLifecycleTransition,
@@ -143,7 +143,7 @@ export const update = authMutation({
       await handTasksToCoordinator(ctx, targetProject._id, [task._id]);
     }
     if (updated.projectId === undefined) {
-      if (task.projectId !== undefined) await quickTaskToSession(ctx, task._id);
+      if (task.projectId !== undefined) await taskLeavesProject(ctx, task._id);
       else if (detaches) await ensureNewTaskSession(ctx, task._id);
     }
     await logTaskUpdateActivity(ctx, task, args);

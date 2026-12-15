@@ -8,7 +8,6 @@ import {
 } from "../_pullRequests/store";
 import { findOwnedSession } from "./owner";
 import { ensureWorkSession } from "./ownedSession";
-import { deleteRecordSession } from "./recordSession";
 
 async function moveChatSourceRowsToSession(
   ctx: MutationCtx,
@@ -57,32 +56,23 @@ async function movePullRequestsToSession(
   await syncOwnerPrSummary(ctx, { kind: "session", sessionId });
 }
 
-/** What `quickTaskToSession` did with one task. */
-export type QuickTaskConversion = "converted" | "skipped";
-
 /**
- * Makes a quick task (a task with no project) a standalone session, the
- * reverse of "Add to project" (`moveSessionIntoProject`): its session's owner
- * becomes `{ kind: "standalone", taskId }` and the task is the session's
- * record (`origin: "session"`). Its PR rows move from the task to the
- * session, as a standalone session's are, and so do the docs, artifacts and
- * log entries its chat wrote. A live task with no session yet gets one, as a
- * new quick task does (`ensureWorkSession`: no sandbox). A deleted task's
- * session is deleted with it (`deleteRecordSession`); a deleted task with no
- * session stays as it is. Project tasks and drafts are skipped. Idempotent:
- * a second pass finds nothing left to move.
+ * A task moved out of its project becomes a standalone session, the reverse
+ * of "Add to project" (`moveSessionIntoProject`): its session's owner becomes
+ * `{ kind: "standalone", taskId }` and the task is the session's record
+ * (`origin: "session"`). Its PR rows move from the task to the session, as a
+ * standalone session's are, and so do the docs, artifacts and log entries
+ * its chat wrote. A task with no session yet gets one (`ensureWorkSession`:
+ * no sandbox), except a draft, which has none until it is saved.
  */
-export async function quickTaskToSession(
+export async function taskLeavesProject(
   ctx: MutationCtx,
   taskId: Id<"agentTasks">,
-): Promise<QuickTaskConversion> {
+): Promise<void> {
   const task = await ctx.db.get(taskId);
-  if (!task || task.projectId !== undefined || task.status === "draft") {
-    return "skipped";
-  }
-  const deleted = task.archivedAt !== undefined;
+  if (!task || task.projectId !== undefined) return;
   const found = await findOwnedSession(ctx.db, { kind: "task", taskId });
-  if (!found && deleted) return "skipped";
+  if (!found && task.status === "draft") return;
   const session =
     found ?? (await ensureWorkSession(ctx, { kind: "task", task })).session;
   if (session.owner.kind !== "standalone") {
@@ -98,9 +88,4 @@ export async function quickTaskToSession(
   }
   await movePullRequestsToSession(ctx, taskId, session._id);
   await moveChatSourceRowsToSession(ctx, taskId, session._id);
-  if (deleted) {
-    const current = await ctx.db.get(taskId);
-    if (current) await deleteRecordSession(ctx, current);
-  }
-  return "converted";
 }

@@ -33,7 +33,6 @@ interface SessionTaskPageProps {
   routeTab: string | undefined;
   isActiveRoute: boolean;
   sandbox: ReactNode;
-  projectFallback: ReactNode;
   onSurfaceChange: (surface: SandboxSurface) => void;
 }
 
@@ -51,7 +50,6 @@ export function SessionTaskPage({
   routeTab,
   isActiveRoute,
   sandbox,
-  projectFallback,
   onSurfaceChange,
 }: SessionTaskPageProps) {
   const task = useQuery(api.agentTasks.get, { id: taskId });
@@ -73,7 +71,6 @@ export function SessionTaskPage({
     );
   }
   if (task === null) return <EntityNotFound entityLabel="session" />;
-  if (task.projectId !== undefined) return projectFallback;
   if (routeTab === undefined) {
     if (!isActiveRoute) return null;
     return (

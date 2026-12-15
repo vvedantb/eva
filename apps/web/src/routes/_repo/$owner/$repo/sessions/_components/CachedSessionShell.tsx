@@ -183,7 +183,6 @@ function CachedSessionShellInner({
               params={sessionParams}
               routeTab={sandboxTab}
               isActiveRoute={isActiveRoute}
-              projectFallback={redirect}
               onSurfaceChange={onSurfaceChange}
               sandbox={
                 <SessionDetailClient

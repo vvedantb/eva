@@ -4,7 +4,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/vercelSnapshotOptions";
 import { syncSessionTaskArchive } from "./sessionTask";
-import { isOldQuickTaskSession } from "./owner";
 
 type ArchiveFields = Pick<Doc<"sessions">, "archive">;
 
@@ -110,63 +109,10 @@ export async function clearDeletedSessionSandbox(
 }
 
 /**
- * The sessions that list in a Sessions sidebar: standalone ones, and (old
- * shape until `quickTasksToSessions` runs, `isOldQuickTaskSession`) quick
- * tasks' sessions still owned by their task. A project's coordinator
- * session and its tasks' sessions, including one moved in by "Add to
- * project", list under the project instead.
- */
-export async function filterListedSessions(
-  db: DatabaseReader,
-  sessions: Doc<"sessions">[],
-): Promise<Doc<"sessions">[]> {
-  const tasks = await Promise.all(
-    sessions.map((session) =>
-      session.owner.kind === "task" ? db.get(session.owner.taskId) : null,
-    ),
-  );
-  return sessions.filter(
-    (session, index) =>
-      session.owner.kind === "standalone" ||
-      isOldQuickTaskSession(session, tasks[index] ?? null),
-  );
-}
-
-function listByOwnerKind(
-  db: DatabaseReader,
-  repoId: Id<"githubRepos">,
-  kind: "standalone" | "task",
-  archived: boolean,
-  newest: number | undefined,
-): Promise<Doc<"sessions">[]> {
-  const query = db
-    .query("sessions")
-    .withIndex("by_repo_owner_deleted_and_archived_at", (q) => {
-      const notDeleted = q
-        .eq("repoId", repoId)
-        .eq("owner.kind", kind)
-        .eq("deletedAt", undefined);
-      return archived
-        ? notDeleted.gte("archive.archivedAt", 0)
-        : notDeleted.eq("archive.archivedAt", undefined);
-    });
-  return newest === undefined
-    ? query.collect()
-    : query.order("desc").take(newest);
-}
-
-function newestFirst(archived: boolean) {
-  return (a: Doc<"sessions">, b: Doc<"sessions">) =>
-    archived
-      ? (b.archive?.archivedAt ?? 0) - (a.archive?.archivedAt ?? 0)
-      : b._creationTime - a._creationTime;
-}
-
-/**
- * A repo's non-deleted listed sessions, live or archived: the standalone ones
- * and (old shape until `quickTasksToSessions` runs) every task-owned quick
- * task's session. A project's sessions list under the project instead. `newest` reads only that many,
- * newest first (archived: most recently archived).
+ * A repo's non-deleted listed sessions, live or archived: the standalone
+ * ones (a quick task is one). A project's sessions, including one moved in
+ * by "Add to project", list under the project instead. `newest` reads only
+ * that many, newest first (archived: most recently archived).
  */
 export async function listRepoSessionsByArchive(
   db: DatabaseReader,
@@ -174,13 +120,20 @@ export async function listRepoSessionsByArchive(
   archived: boolean,
   newest?: number,
 ): Promise<Doc<"sessions">[]> {
-  const [standalone, taskOwned] = await Promise.all([
-    listByOwnerKind(db, repoId, "standalone", archived, newest),
-    listByOwnerKind(db, repoId, "task", archived, undefined),
-  ]);
-  const listed = [...standalone, ...(await filterListedSessions(db, taskOwned))];
-  if (newest === undefined) return listed;
-  return listed.sort(newestFirst(archived)).slice(0, newest);
+  const query = db
+    .query("sessions")
+    .withIndex("by_repo_owner_deleted_and_archived_at", (q) => {
+      const notDeleted = q
+        .eq("repoId", repoId)
+        .eq("owner.kind", "standalone")
+        .eq("deletedAt", undefined);
+      return archived
+        ? notDeleted.gte("archive.archivedAt", 0)
+        : notDeleted.eq("archive.archivedAt", undefined);
+    });
+  return newest === undefined
+    ? await query.collect()
+    : await query.order("desc").take(newest);
 }
 
 /**

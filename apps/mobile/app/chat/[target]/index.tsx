@@ -150,9 +150,8 @@ const SESSION_TABS: readonly { value: "task" | "sandbox"; label: string }[] = [
 /**
  * One chat (session, project task or project; a project task's chat is the
  * task, with its status and PR line under the title and, before its first
- * run, its prompt card in place of the empty chat). A standalone session (or a
- * projectless task's session before `quickTasksToSessions` runs) gets the web
- * Task | Sandbox switch under the header (`?tab=`): Task is its task record
+ * run, its prompt card in place of the empty chat). A standalone session gets
+ * the web Task | Sandbox switch under the header (`?tab=`): Task is its task record
  * (`SessionTaskTab`), Sandbox the chat. Without `?tab=` it opens on Task while
  * saved for later (`sessionOpensOnTask`), else on Sandbox. The chat is the transcript with the web
  * message actions (a teammate's turn on the left with their avatar and first

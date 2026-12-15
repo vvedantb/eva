@@ -26,7 +26,6 @@ import {
   prRecapOriginValidator,
   prRecapStatusValidator,
   priorityValidator,
-  reactionTargetValidator,
   roleUserValidator,
   roleValidator,
   routedAuthorKindValidator,
@@ -1198,30 +1197,9 @@ export const taskActivityFields = {
 };
 
 /**
- * Removed: task comments. `dataMigrations:commentsToReplies` moves each one
- * into its task's chat as a reply and stamps `movedToMessageId`; B11's
- * cleanup PR drops the table.
+ * Who follows a task. Task comments and reactions left the schema
+ * (schema-narrowing-ok: drainTaskComments, schema-narrowing-ok: dropTaskReactions).
  */
-export const taskCommentFields = {
-  taskId: v.id("agentTasks"),
-  content: v.string(),
-  authorId: v.optional(v.id("users")),
-  parentId: v.optional(v.id("taskComments")),
-  deletedAt: v.optional(v.number()),
-  createdAt: v.number(),
-  movedToMessageId: v.optional(v.id("messages")),
-};
-
-/** Removed: task reactions. `dataMigrations:commentsToReplies` deletes the rows. */
-export const taskReactionFields = {
-  taskId: v.id("agentTasks"),
-  targetType: reactionTargetValidator,
-  targetId: v.string(),
-  emoji: v.string(),
-  userId: v.id("users"),
-  createdAt: v.number(),
-};
-
 export const taskSubscriberFields = {
   taskId: v.id("agentTasks"),
   userId: v.id("users"),
@@ -1364,6 +1342,11 @@ export const feedbackFields = {
   createdAt: v.number(),
 };
 
+/**
+ * A doc. Doc comments left the schema
+ * (schema-narrowing-ok: drainDocComments), and so did their
+ * `pendingAgentCommentIds` (schema-narrowing-ok: clearDocPendingAgentComments).
+ */
 export const docFields = {
   ...entityNumIdFields,
   ...softDeleteFields,
@@ -1385,8 +1368,6 @@ export const docFields = {
   prRecapError: v.optional(v.string()),
   prRecapModel: v.optional(aiModelValidator),
   ...modelTraitsExecutionFields,
-  /** Removed with doc comments; never set any more. */
-  pendingAgentCommentIds: v.optional(v.array(v.id("docComments"))),
   description: v.optional(v.string()),
   userFlows: v.optional(v.array(userFlowValidator)),
   requirements: v.optional(v.array(v.string())),
@@ -1410,21 +1391,6 @@ export const docFields = {
   createdBy: v.optional(v.id("users")),
   createdAt: v.number(),
   updatedAt: v.number(),
-};
-
-/** Removed: doc comments (no rows in prod). B11's cleanup PR drops the table. */
-export const docCommentFields = {
-  docId: v.id("docs"),
-  content: v.string(),
-  authorId: v.optional(v.id("users")),
-  parentId: v.optional(v.id("docComments")),
-  anchorId: v.optional(v.string()),
-  anchorText: v.optional(v.string()),
-  resolutionTarget: v.optional(v.union(v.literal("agent"), v.literal("human"))),
-  resolvedAt: v.optional(v.number()),
-  resolvedBy: v.optional(v.id("users")),
-  deletedAt: v.optional(v.number()),
-  createdAt: v.number(),
 };
 
 export const docSubscriberFields = {
@@ -1453,16 +1419,13 @@ export const docVersionDraftFields = {
 };
 
 /**
- * An unsent composer draft. Removed: `kind: "taskComment"`, `taskId` and
- * `parentCommentId` (task comments); `dataMigrations:commentsToReplies`
- * deletes those rows, and B11's cleanup PR drops the fields.
+ * An unsent composer draft. Task comment drafts left with task comments
+ * (schema-narrowing-ok: dropCommentDrafts).
  */
 export const draftFields = {
   userId: v.id("users"),
   repoId: v.id("githubRepos"),
-  kind: v.union(v.literal("taskComment"), v.literal("sessionChat")),
-  taskId: v.optional(v.id("agentTasks")),
-  parentCommentId: v.optional(v.id("taskComments")),
+  kind: v.literal("sessionChat"),
   projectId: v.optional(v.id("projects")),
   sessionId: v.optional(v.id("sessions")),
   chatId: v.optional(v.id("sessionChats")),
@@ -1817,6 +1780,10 @@ export const projectRoutineFields = {
   updatedAt: v.number(),
 };
 
+/**
+ * An inbox notification. Comment notifications became thread replies and
+ * `commentId` left (schema-narrowing-ok: dropStaleCommentNotifications).
+ */
 export const notificationFields = {
   userId: v.id("users"),
   type: notificationTypeValidator,
@@ -1829,8 +1796,6 @@ export const notificationFields = {
   contextLabel: v.optional(v.string()),
   emailedAt: v.optional(v.number()),
   archivedAt: v.optional(v.number()),
-  /** Removed: `dataMigrations:commentsToReplies` retargets these rows to the reply thread. */
-  commentId: v.optional(v.union(v.id("taskComments"), v.id("docComments"))),
   urgency: v.optional(notificationUrgencyValidator),
   chatTarget: v.optional(v.string()),
   threadRootId: v.optional(v.id("messages")),
