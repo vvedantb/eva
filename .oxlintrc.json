@@ -7,7 +7,8 @@
     {
       "name": "no-effect",
       "specifier": "@vvedantb/config/oxlint/no-effect.mjs"
-    }
+    },
+    { "name": "eva", "specifier": "./scripts/oxlint/eva-plugin.mjs" }
   ],
   "categories": {
     "correctness": "error",
@@ -48,6 +49,7 @@
     "no-effect/no-initialize-state": "error",
     "vvedantb/no-is-record": "error",
     "vvedantb/no-tab-search-param": "error",
+    "eva/no-href-redirect": "error",
     "vvedantb/convex-no-collect-in-query": "error",
     "vvedantb/convex-no-filter-in-query": "error",
     "vvedantb/convex-no-time-or-random-in-queries": "error",
