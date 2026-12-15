@@ -30,7 +30,7 @@ export function CoordinatorExchangeMessages({ taskId }: { taskId: string }) {
       {exchange.messages.map((message) => {
         const fromCoordinator = coordinatorLineShowsEva(message.direction);
         return (
-          <View key={message._id} className={fromCoordinator ? "gap-1 self-start" : "gap-1 self-end"} style={{ maxWidth: "95%" }}>
+          <View key={message._id} className={fromCoordinator ? "gap-1 self-start" : "gap-1 self-end"} style={fromCoordinator ? { width: "95%" } : { maxWidth: "95%" }}>
             <View className={fromCoordinator ? "flex-row items-center gap-1.5" : "flex-row items-center gap-1.5 self-end"}>
               {fromCoordinator ? <IconEva title="Eva" size={14} /> : null}
               <Text numberOfLines={1} className="font-instrument-sans-medium shrink text-xs" style={{ color: theme.foreground }}>

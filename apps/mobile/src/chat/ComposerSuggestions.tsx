@@ -5,6 +5,13 @@ import { useClipboardHasImage } from "@/chat/clipboardImage";
 
 const CHIP_ENTER = FadeIn.duration(150).reduceMotion(ReduceMotion.System);
 
+const CHIP_MAX_CHARS = 36;
+
+function clipChip(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > CHIP_MAX_CHARS ? `${line.slice(0, CHIP_MAX_CHARS - 1).trimEnd()}…` : line;
+}
+
 const NO_SKILLS: readonly MentionItem[] = [];
 
 /**
@@ -45,7 +52,9 @@ export function ComposerSuggestions({
     <Animated.View entering={CHIP_ENTER}>
       <Suggestions className="pb-2" contentContainerClassName="px-3">
         {prediction !== null ? (
-          <Suggestion suggestion={prediction} onPress={() => onUsePrediction?.(prediction)} testID="prediction-chip" />
+          <Suggestion suggestion={prediction} onPress={() => onUsePrediction?.(prediction)} testID="prediction-chip">
+            {clipChip(prediction)}
+          </Suggestion>
         ) : null}
         {completion !== undefined ? <CompletionSuggestion completion={completion} onUse={(rest) => onUseCompletion?.(rest)} /> : null}
         {hasImage ? <Suggestion suggestion="Paste image" onPress={onPaste} testID="paste-image-chip" /> : null}
@@ -66,7 +75,7 @@ export function ComposerSuggestions({
 export function CompletionSuggestion({ completion, onUse }: { completion: string; onUse: (rest: string) => void }) {
   return (
     <Suggestion suggestion={`Finish with "${completion.trim()}"`} onPress={() => onUse(completion)} testID="completion-chip">
-      {`…${completion.trimEnd()}`}
+      {`…${clipChip(completion)}`}
     </Suggestion>
   );
 }

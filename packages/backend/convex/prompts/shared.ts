@@ -72,9 +72,13 @@ export function buildRootDirectoryInstruction(rootDirectory: string): string {
   return `\nMonorepo: this session is for "${rootDirectory}". Start there. Change shared packages and backend when the task needs them. Leave other apps alone unless asked.`;
 }
 
-/** Reply-length constraint appended to every session turn prompt. */
+/**
+ * Default reply length for every session turn. The user's Custom Instructions
+ * are a deliberate choice, so they win; without that line the two clashed
+ * with no tie-break (prompt audit, Dec 2026).
+ */
 export const RESPONSE_LENGTH_INSTRUCTION =
-  "\n\nResponse length: Hyper-concise — 1–3 short bullet lines max. Outcomes only; no process, paths, jargon, or code.";
+  "\n\nResponse length: by default, keep replies short enough to scan at a glance: outcomes only; no process, paths, jargon or code. When the user's Custom Instructions ask for a different length or detail, follow them instead.";
 
 /**
  * Writing style for every chat reply: ASD-STE100 Simplified Technical English,

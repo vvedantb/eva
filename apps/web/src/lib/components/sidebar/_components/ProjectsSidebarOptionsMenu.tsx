@@ -1,5 +1,6 @@
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -20,15 +21,19 @@ import {
   PROJECT_LIST_GROUPINGS,
   PROJECT_LIST_SORT_LABELS,
   PROJECT_LIST_SORT_ORDERS,
+  SHOW_ALL_PROJECTS_LABEL,
 } from "@eva/shared/projectView";
 import { SidebarOptionsTrigger } from "@/lib/components/sidebar/_components/SidebarOptionsTrigger";
 import { useProjectsGrouping } from "@/lib/components/sidebar/useProjectsGrouping";
-import { useProjectsSidebarSort } from "@/lib/components/sidebar/useProjectsSidebarSort";
+import { useProjectsSidebarSettings } from "@/lib/components/sidebar/useProjectsSidebarSettings";
 
-/** Projects panel options: Group by, Sort apps (grouped by app), Sort projects. */
+/**
+ * Projects panel options: Group by, Sort apps (grouped by app), Sort projects,
+ * Show all projects.
+ */
 export function ProjectsSidebarOptionsMenu() {
   const [grouping, setGrouping] = useProjectsGrouping();
-  const [sort, setSort] = useProjectsSidebarSort();
+  const [sort, setSort] = useProjectsSidebarSettings();
   return (
     <DropdownMenu>
       <SidebarOptionsTrigger />
@@ -97,6 +102,13 @@ export function ProjectsSidebarOptionsMenu() {
             </DropdownMenuRadioGroup>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+        <DropdownMenuCheckboxItem
+          checked={sort.showAll}
+          onCheckedChange={(checked) => setSort({ showAll: checked === true })}
+          onSelect={(e) => e.preventDefault()}
+        >
+          {SHOW_ALL_PROJECTS_LABEL}
+        </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

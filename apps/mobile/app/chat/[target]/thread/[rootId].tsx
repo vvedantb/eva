@@ -4,6 +4,7 @@ import {
   chatStreamingEntityId,
   EVA_MENTION_ITEM,
   findStreamingTargetMessage,
+  hasMultiplePeople,
   threadAnswerContent,
   threadPendingQuestion,
 } from "@eva/shared";
@@ -66,7 +67,7 @@ export default function ReplyThreadScreen() {
       headerRight={<ThreadFollowButton rootId={rootId} state={readState} />}
     />
   );
-  if (thread === undefined || chat === undefined) {
+  if (thread === undefined || chat === undefined || users === undefined) {
     return (
       <View className="flex-1">
         {header}
@@ -105,11 +106,12 @@ export default function ReplyThreadScreen() {
       .finally(() => setSending(false));
   };
 
+  const multiplePeople = hasMultiplePeople([thread.root, ...thread.replies]);
   const replyBubble = (message: (typeof thread.replies)[number]) => {
     if (message.role === "assistant") {
       return (
         <View className="gap-1">
-          <EvaSenderRow />
+          {multiplePeople ? <EvaSenderRow /> : null}
           <EvaReply>
             {message._id === liveId && streamingEntityId ? (
               <LiveAssistantMessage streamingEntityId={streamingEntityId} messageId={message._id} />

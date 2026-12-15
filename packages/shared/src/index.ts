@@ -1,4 +1,4 @@
-export { userInitials } from "./components/userInitials";
+export { userInitials, type UserInitialsFields } from "./components/userInitials";
 export { FALLBACK_GIT_BASE_BRANCH } from "./gitDefaults";
 export {
   isThemeMode,
@@ -154,10 +154,19 @@ export {
 export {
   BUBBLE_CHAT_NAME,
   findBubbleGroups,
+  findUpdateFolds,
+  foldDividerRow,
+  foldsIntoUpdates,
+  updateFoldLabel,
+  UPDATE_FOLD_COLLAPSE_LABEL,
+  UPDATE_FOLD_EXPAND_LABEL,
+  type FoldableChatRow,
   firstNameByUserId,
   firstNameFromUser,
   isOtherUserChatMessage,
+  isQuietReply,
   isSystemSentMessage,
+  hasMultiplePeople,
   otherUserIdsInChat,
   PROJECT_UPDATE_LABEL,
   systemMessageLabel,
@@ -254,10 +263,18 @@ export {
   entityHref,
   parseEvaDocLink,
   parseEvaEntityLink,
+  parseEvaTaskLink,
+  parseProjectTaskHref,
+  projectDetailsPath,
+  projectEvaHref,
+  projectEvaPath,
+  projectTaskHref,
+  projectTaskPath,
   repoBasePath,
   REPO_SECTIONS,
   type EvaEntityLink,
   type EvaLinkSection,
+  type ProjectTaskLink,
 } from "./repoPath";
 export {
   PRIORITY_LABELS,

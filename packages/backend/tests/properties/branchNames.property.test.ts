@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import fc from "fast-check";
 import type { Id } from "../../convex/_generated/dataModel";
+import { EVA_BRANCH_PREFIX } from "@eva/shared/branchPublish";
 import {
-  EVA_BRANCH_PREFIX,
   buildAutomationRunBranchName,
   buildProjectBranchName,
 } from "../../convex/_git/branchNames";

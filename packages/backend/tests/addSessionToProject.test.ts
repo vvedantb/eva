@@ -170,7 +170,7 @@ describe("add a session to a project", () => {
         ]),
       );
       expect(href).toBe(
-        `/vvedantb/eva/projects/7?tasks=${state.task?.numId}&task=${state.task?.numId}`,
+        `/vvedantb/eva/projects/7/${state.task?.numId}`,
       );
       expect(
         await f.asUser.query(api.sessions.ownerPageHref, {

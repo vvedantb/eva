@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import {
-  buildTestGenBranchName,
-  EVA_BRANCH_PREFIX,
-} from "../convex/_git/branchNames";
-import { isEvaOwnedBranch } from "../convex/_sandbox_runtime/divergedPublish";
+import { EVA_BRANCH_PREFIX, isEvaOwnedBranch } from "@eva/shared/branchPublish";
+import { buildTestGenBranchName } from "../convex/_git/branchNames";
 
 describe("every branch Eva publishes stays under the eva/ prefix", () => {
   test("the builders agree on the prefix", () => {

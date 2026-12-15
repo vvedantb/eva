@@ -8,7 +8,6 @@ import {
   type Id,
   type StoredModelTraits,
 } from "@eva/backend";
-import { carriedAccountForProvider, defaultAccountForProvider, toPickerAccounts } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import { FALLBACK_GIT_BASE_BRANCH } from "@eva/shared/gitDefaults";
 import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
@@ -40,6 +39,7 @@ import { CodebasesSheet, LinkedCodebaseChips, useCodebases } from "@/sessions/Co
 import { useScheme } from "@/ui/theme";
 import { EvaAurora } from "@/ui/EvaAurora";
 import { useChatCompletionHint } from "@/chat/useCompletionHint";
+import { useNewWorkAccount } from "@/chat/useNewWorkAccount";
 
 const newSessionDrafts = persistedStore<string | null>("newSessionDraft", null, jsonParser(z.string()));
 
@@ -70,8 +70,6 @@ export default function NewSessionScreen() {
   const [pickedModel, setPickedModel] = useState<AIModel | null>(null);
   const [pickedTraits, setPickedTraits] = useState<StoredModelTraits>({});
   const [pickedBranch, setPickedBranch] = useState<{ repoId: Id<"githubRepos">; branch: string } | null>(null);
-  const [pickedAccount, setPickedAccount] = useState<Id<"userProviderAccounts"> | null | undefined>(undefined);
-  const accounts = toPickerAccounts(useQuery(api.userProviderAccounts.listSelectable, {}) ?? []);
   const lastRepoId = useLastRepoId();
   const repo = repos?.find((candidate) => candidate._id === (picked ?? repoParam ?? lastRepoId)) ?? repos?.[0];
   const codebases = useCodebases(repos);
@@ -80,6 +78,7 @@ export default function NewSessionScreen() {
   const muted = EVA_THEME[scheme].mutedForeground;
 
   const model = pickedModel ?? normalizeAIModel(repo?.defaultModel);
+  const account = useNewWorkAccount(model);
   const traits: StoredModelTraits = { ...(repo ? storedTraitsFromRepoDefaults(repo) : {}), ...pickedTraits };
   const stack =
     repo !== undefined && repo._id === repoParam && stackBase !== undefined && Number.isInteger(Number(stackOn))
@@ -101,8 +100,6 @@ export default function NewSessionScreen() {
     setShownDraft({ repoId: repo._id, loaded: savedDraft !== null });
     composer.load(savedDraft ?? "");
   }
-  const providerAccountId = pickedAccount === undefined ? defaultAccountForProvider(accounts, getAIModelProvider(model)) : pickedAccount;
-
   const handleSend = async (prompt: string) => {
     if (!repo || sending) return;
     if (attachments.uploading) {
@@ -123,7 +120,7 @@ export default function NewSessionScreen() {
         thinkingEnabled: display.thinkingEnabled,
         use1mContext: display.use1mContext,
         fastMode: display.fastMode,
-        providerAccountId,
+        providerAccountId: account.account.value,
         ...codebases.startArgs(),
       });
       router.replace({ pathname: "/chat/[target]", params: { target: sessionId } });
@@ -245,9 +242,9 @@ export default function NewSessionScreen() {
                       traits={traits}
                       onModelChange={(next) => {
                         setPickedModel(next);
-                        if (pickedAccount !== undefined) setPickedAccount(carriedAccountForProvider(accounts, pickedAccount, getAIModelProvider(next)));
+                        account.onModelChange(next);
                       }}
-                      account={{ accounts, value: providerAccountId, onChange: setPickedAccount }}
+                      account={account.account}
                       onTraitsChange={(partial) => setPickedTraits((current) => ({ ...current, ...partial }))}
                     />
                   }

@@ -1,7 +1,7 @@
 import { api, type Id } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { PROJECT_DOCUMENT_PARAM, PROJECT_DOCUMENTS_TAB } from "@eva/shared/projectView";
-import { parseEvaDocLink } from "@eva/shared";
+import { PROJECT_DOCUMENT_PARAM, PROJECT_DOCUMENTS_TAB, projectLinkedTaskNumId } from "@eva/shared/projectView";
+import { parseEvaDocLink, parseEvaTaskLink, type EvaEntityLink } from "@eva/shared";
 import { useQuery } from "convex/react";
 import * as WebBrowser from "expo-web-browser";
 import { useRouter } from "expo-router";
@@ -18,14 +18,52 @@ export function ProjectChatProvider({ value, children }: { value: ProjectChat | 
   return <ProjectChatContext value={value}>{children}</ProjectChatContext>;
 }
 
-/** The `renderLink` of chat markdown: an Eva doc link in a project chat opens that doc in the project's Documents tab. */
+/**
+ * The `renderLink` of chat markdown, in a project chat: an Eva doc link opens that doc in the project's
+ * Documents tab, and a link to one of the project's tasks opens that task's chat, as its Tasks list row does.
+ */
 export function renderChatLink(href: string, text: string) {
-  const link = parseEvaDocLink(href, new URL(WEB_URL).origin);
-  return link === null ? undefined : <DocLinkText href={href} text={text} numId={link.numId} />;
+  const origin = new URL(WEB_URL).origin;
+  const docLink = parseEvaDocLink(href, origin);
+  if (docLink !== null) return <DocLinkText href={href} text={text} numId={docLink.numId} />;
+  const taskLink = parseEvaTaskLink(href, origin);
+  if (taskLink !== null) return <TaskLinkText href={href} text={text} link={taskLink} />;
+  return undefined;
+}
+
+function openOnWeb(href: string) {
+  void WebBrowser.openBrowserAsync(href.startsWith("/") ? `${WEB_URL}${href}` : href);
+}
+
+function TaskLinkText({ href, text, link }: { href: string; text: string; link: EvaEntityLink }) {
+  const router = useRouter();
+  const project = use(ProjectChatContext);
+  const target = useQuery(api.mentions.getEntityByPath, project ? link : "skip");
+  const tasks = useQuery(api.agentTasks.listByProject, project ? { projectId: project.projectId } : "skip");
+  const archivedTasks = useQuery(api.agentTasks.listByProject, project ? { projectId: project.projectId, archived: true } : "skip");
+  const taskId = target?.entityId;
+  const opensTask =
+    taskId !== undefined && projectLinkedTaskNumId([...(tasks ?? []), ...(archivedTasks ?? [])], taskId) !== undefined;
+  const open = () => {
+    if (opensTask) {
+      router.push({ pathname: "/chat/[target]", params: { target: taskId } });
+      return;
+    }
+    openOnWeb(href);
+  };
+  return <LinkText text={text} onPress={open} />;
+}
+
+function LinkText({ text, onPress }: { text: string; onPress: () => void }) {
+  const theme = EVA_THEME[useScheme()];
+  return (
+    <Text onPress={onPress} accessibilityRole="link" style={{ color: theme.primary, textDecorationLine: "underline" }}>
+      {text}
+    </Text>
+  );
 }
 
 function DocLinkText({ href, text, numId }: { href: string; text: string; numId: number }) {
-  const theme = EVA_THEME[useScheme()];
   const router = useRouter();
   const project = use(ProjectChatContext);
   const docs = useQuery(api.docs.listForSource, project ? { source: { kind: "project", projectId: project.projectId } } : "skip");
@@ -38,11 +76,7 @@ function DocLinkText({ href, text, numId }: { href: string; text: string; numId:
       });
       return;
     }
-    void WebBrowser.openBrowserAsync(href.startsWith("/") ? `${WEB_URL}${href}` : href);
+    openOnWeb(href);
   };
-  return (
-    <Text onPress={open} accessibilityRole="link" style={{ color: theme.primary, textDecorationLine: "underline" }}>
-      {text}
-    </Text>
-  );
+  return <LinkText text={text} onPress={open} />;
 }

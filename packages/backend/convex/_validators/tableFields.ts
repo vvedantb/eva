@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { deploymentPoll } from "../_deployment/poll";
 import {
   aiModelValidator,
   aiProviderValidator,
@@ -165,10 +166,26 @@ export const connectorProviderValidator = v.union(
   v.literal("supabase"),
 );
 
-/** A repo's choice for one connector; absent rows use the connector default. */
-export const repoConnectorSettingValidator = v.object({
+/** A team's choice for one connector, for all its apps; absent rows use the connector default. */
+export const teamConnectorSettingValidator = v.object({
   provider: connectorProviderValidator,
   enabled: v.boolean(),
+  allowWrites: v.optional(v.boolean()),
+});
+
+/**
+ * An app's project for one connector (Sentry project, Vercel project, ...).
+ * Team switches were moved by schema-narrowing-ok: moveConnectorSettingsToTeams
+ */
+export const repoConnectorSettingValidator = v.object({
+  provider: connectorProviderValidator,
+  scope: v.optional(v.string()),
+});
+
+/** One connector's effective choice for an app: the team's on/off and writes, the app's scope. */
+export const appConnectorSettingValidator = v.object({
+  provider: connectorProviderValidator,
+  enabled: v.optional(v.boolean()),
   allowWrites: v.optional(v.boolean()),
   scope: v.optional(v.string()),
 });
@@ -179,13 +196,23 @@ export const connectorActorValidator = v.union(
 );
 
 /**
- * A user's (or team-shared) OAuth connection to a connector (Linear, Figma, Paper, Sentry, PostHog). Tokens are
- * ciphertext (`encryption.ts`); plaintext exists only inside a node action.
- * Env-var API keys are not stored here — those stay on team/repo env vars and
- * are the fallback when no row exists.
+ * A sign-in's lifecycle. `needsReconnect` is set once the provider refuses to
+ * refresh it, and cleared only by a new sign-in. A missing value is `active`.
+ */
+export const connectedAccountStatusValidator = v.union(
+  v.literal("active"),
+  v.literal("needsReconnect"),
+);
+
+/**
+ * One sign-in to a connector. Without `teamId` it is the user's own; with
+ * `teamId` it is that team's connection and `userId` is the owner who made it.
+ * Tokens are ciphertext (`encryption.ts`); plaintext exists only inside a node
+ * action. Env-var API keys stay on team/repo env vars as the fallback.
  */
 export const connectedAccountFields = {
   userId: v.id("users"),
+  teamId: v.optional(v.id("teams")),
   provider: connectorProviderValidator,
   actor: connectorActorValidator,
   workspaceId: v.optional(v.string()),
@@ -196,7 +223,7 @@ export const connectedAccountFields = {
   refreshToken: v.optional(v.string()),
   refreshTokenExpiresAt: v.optional(v.number()),
   scopes: v.optional(v.string()),
-  shared: v.optional(v.boolean()),
+  status: v.optional(connectedAccountStatusValidator),
   createdAt: v.number(),
   updatedAt: v.number(),
 };
@@ -208,6 +235,7 @@ export const connectorOauthStateFields = {
   provider: connectorProviderValidator,
   actor: connectorActorValidator,
   returnPath: v.optional(v.string()),
+  teamId: v.optional(v.id("teams")),
   codeVerifier: v.optional(v.string()),
   expiresAt: v.number(),
 };
@@ -583,7 +611,6 @@ export const agentTaskFields = {
   baseBranch: v.optional(v.string()),
   branchName: v.optional(v.string()),
   run: v.optional(taskRunValidator),
-  pendingChangeRequestCommentId: v.optional(v.id("taskComments")),
   lastTurnFinishedAt: v.optional(v.number()),
   lastPersonMessageAt: v.optional(v.number()),
   watchedByAve: v.optional(v.id("aveThreads")),
@@ -634,6 +661,7 @@ export const sessionFields = {
   devPort: v.optional(v.number()),
   devCommand: v.optional(v.string()),
   terminalPanes: v.optional(v.array(terminalPaneValidator)),
+  deploymentPoll: v.optional(deploymentPoll),
   deploymentStatus: v.optional(deploymentStatusValidator),
   deploymentUrl: v.optional(v.string()),
   ...chatDaemonEntityFields,
@@ -848,6 +876,7 @@ export const githubRepoFields = {
 /** Eva team (personal or shared). Logo/background resolve to URLs in list/get. */
 export const teamFields = {
   name: v.string(),
+  connectors: v.optional(v.array(teamConnectorSettingValidator)),
   createdBy: v.id("users"),
   createdAt: v.number(),
   isPersonal: v.optional(v.boolean()),
@@ -895,6 +924,7 @@ export const repoEventKindValidator = v.union(
   v.literal("pr_opened"),
   v.literal("pr_merged"),
   v.literal("pr_updated"),
+  v.literal("mentioned"),
   v.literal("production_alert"),
 );
 
@@ -1079,6 +1109,8 @@ export const messageFields = {
   coordinatorLink: v.optional(coordinatorLinkValidator),
   sentToTask: v.optional(sentToTaskValidator),
   orchestratorNotification: v.optional(v.boolean()),
+  /** A coordinator wake reply that needs nothing from the person (`quiet_reply`). */
+  quietReply: v.optional(v.literal(true)),
   beforeSha: v.optional(v.string()),
   afterSha: v.optional(v.string()),
   beforeShas: v.optional(v.array(repoShaValidator)),

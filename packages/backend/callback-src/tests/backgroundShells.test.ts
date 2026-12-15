@@ -31,6 +31,22 @@ afterEach(() => {
 });
 
 describe("backgroundShells", () => {
+  it("does not evict or acknowledge another event while sending", async () => {
+    const shells = await loadForSession();
+    function register(id: number) {
+      const key = "tool_" + id;
+      shells.trackClaudeToolUse("Bash", { command: "sleep 1" }, key);
+      shells.trackClaudeToolResult(key, "running in background ID: bash_" + id, false);
+    }
+    register(0);
+    const pending = shells.flushBackgroundShellQueue();
+    for (let i = 1; i <= 20; i++) register(i);
+    await pending;
+    expect(convexCalls.map(call => call.args.key)).toEqual(
+      Array.from({length: 21}, (_, i) => "tool_" + i),
+    );
+  });
+
   it.each([
     ["Command running in background with ID: bash_2", "bash_2"],
     ["The command is running in the background with ID bash_3.", "bash_3"],

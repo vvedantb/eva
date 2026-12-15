@@ -14,6 +14,7 @@ import {
   execHandle,
   getSandboxHandle,
 } from "../_sandbox_runtime/helpers";
+import { restoreRuntimeCredentials } from "../_sandbox_runtime/git";
 import { writeSandboxFile } from "../_sandbox_runtime/sandboxFiles";
 import { sandboxStillWanted } from "../_sandbox_runtime/execution";
 import {
@@ -118,7 +119,10 @@ export const generatePrDescription = internalAction({
       let text: string;
       try {
         if (restore) {
-          await ensureSandboxRunning(sandbox, { resumeAfterStop: true });
+          await ensureSandboxRunning(sandbox, {
+            resumeAfterStop: true,
+            onStarted: () => restoreRuntimeCredentials(ctx, sandbox, args.repoId),
+          });
         }
         await Promise.all([
           resolveClaudeCliVersion().then((version) =>

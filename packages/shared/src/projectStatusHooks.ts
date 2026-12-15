@@ -64,9 +64,9 @@ export function projectStatusHooks(useQuery: typeof convexUseQuery) {
 
   function useProjectTaskNotes(
     projectId: Id<"projects">,
-  ): ReadonlyMap<string, ProjectTaskNotes> {
+  ): ReadonlyMap<string, ProjectTaskNotes> | undefined {
     const reports = useQuery(api.projects.listTaskReports, { projectId });
-    return projectTaskNotesByTask(reports ?? []);
+    return reports === undefined ? undefined : projectTaskNotesByTask(reports);
   }
 
   return { useProjectTaskStatus, useProjectListStatuses, useProjectTaskNotes };

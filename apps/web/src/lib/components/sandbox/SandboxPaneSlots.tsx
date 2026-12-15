@@ -191,6 +191,9 @@ export function SandboxPaneSlots({
           >
             <WebPreviewPanel
               isActive={isActive}
+              isShown={
+                resolvedTab === "preview" && resolvedPreviewActive === id
+              }
               sandboxId={sandboxId}
               previewInfo={preview.previewInfo}
               isLoading={preview.isLoading}

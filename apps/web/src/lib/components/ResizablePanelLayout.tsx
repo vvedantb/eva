@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  // oxlint-disable-next-line vvedantb/no-manual-memo -- This file opts out with "use no memo", so the compiler does not memoise the toggle.
   useCallback,
   useEffect,
   useRef,

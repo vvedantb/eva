@@ -1,10 +1,11 @@
+import { internal } from "../_generated/api";
+import { advanceDeploymentPoll, deploymentAttempt, pollObservation, POLL_INTERVAL_MS } from "../_deployment/poll";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { syncSessionTaskTitle } from "./sessionTask";
 import { v, type Infer } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { DEFAULT_SESSION_TITLE, sessionValidator } from "./helpers";
 import {
-  deploymentStatusValidator,
   prStateValidator,
   repoShaValidator,
 } from "../validators";
@@ -63,23 +64,23 @@ export const getBySandboxInternal = internalQuery({
   },
 });
 
-/** Updates the deployment status and optional URL for a session (internal use). */
+/** Commit only the expected attempt and schedule its successor in the same transaction. */
 export const updateDeploymentStatus = internalMutation({
-  args: {
-    sessionId: v.id("sessions"),
-    deploymentStatus: deploymentStatusValidator,
-    deploymentUrl: v.optional(v.string()),
-  },
+  args: { ...deploymentAttempt, observation: pollObservation },
   returns: v.null(),
-  handler: async (ctx, args) => {
+  handler: async (ctx, { observation, ...args }) => {
     const session = await ctx.db.get(args.sessionId);
     if (!session) return null;
-    await ctx.db.patch(args.sessionId, {
-      deploymentStatus: args.deploymentStatus,
-      ...(args.deploymentUrl !== undefined && {
-        deploymentUrl: args.deploymentUrl,
-      }),
-    });
+    const next = advanceDeploymentPoll(session, args, observation);
+    if (!next) return null;
+    await ctx.db.patch(args.sessionId, next);
+    if (next.deploymentPoll.phase === "polling") {
+      await ctx.scheduler.runAfter(
+        POLL_INTERVAL_MS,
+        internal.taskWorkflowActions.pollSessionDeploymentStatus,
+        { ...args, generation: next.deploymentPoll.generation, attempt: next.deploymentPoll.attempt },
+      );
+    }
     return null;
   },
 });

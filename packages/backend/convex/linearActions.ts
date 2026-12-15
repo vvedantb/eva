@@ -3,9 +3,8 @@
 import { v } from "convex/values";
 import { z } from "zod";
 import { authAction, getActionRepoWithAccess } from "./functions";
+import { LINEAR_MCP_URL } from "./_connectors/providers";
 import { resolveConnectorToken } from "./_connectors/resolve";
-
-const LINEAR_API_URL = "https://api.linear.app/graphql";
 
 interface LinearIssue {
   identifier: string;
@@ -13,17 +12,68 @@ interface LinearIssue {
   description: string;
 }
 
-const linearIssueSchema = z.object({
-  identifier: z.string(),
+const toolResultSchema = z.object({
+  result: z
+    .object({
+      isError: z.boolean().optional(),
+      content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
+    })
+    .optional(),
+});
+
+const mcpIssueSchema = z.object({
+  id: z.string(),
   title: z.string(),
-  description: z.string().catch(""),
+  description: z.string().nullish().transform((value) => value ?? ""),
 });
 
-const linearResponseSchema = z.object({
-  data: z.record(z.string(), linearIssueSchema.nullable().catch(null)),
-});
+function sseOrJsonPayload(body: string): string {
+  const dataLine = body
+    .split("\n")
+    .find((line) => line.startsWith("data:"));
+  return dataLine ? dataLine.slice("data:".length) : body;
+}
 
-/** Fetches Linear issues by their identifiers using the Linear GraphQL API. */
+async function fetchIssue(
+  token: string,
+  identifier: string,
+): Promise<LinearIssue | null> {
+  const response = await fetch(LINEAR_MCP_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "get_issue", arguments: { id: identifier } },
+    }),
+  });
+  const body = await response.text();
+  if (!response.ok) {
+    throw new Error(
+      `Linear request failed (${response.status}): ${body.slice(0, 300)}`,
+    );
+  }
+  const result = toolResultSchema.parse(JSON.parse(sseOrJsonPayload(body))).result;
+  const text = result?.content.find((item) => item.type === "text")?.text;
+  if (!result || result.isError || !text) return null;
+  const issue = mcpIssueSchema.safeParse(JSON.parse(text));
+  if (!issue.success) return null;
+  return {
+    identifier: issue.data.id,
+    title: issue.data.title,
+    description: issue.data.description,
+  };
+}
+
+/**
+ * Fetches Linear issues through Linear's MCP `get_issue` tool. The MCP server
+ * takes both Eva's Linear sign-in and a personal `LINEAR_API_KEY`.
+ */
 export const fetchIssues = authAction({
   args: {
     repoId: v.id("githubRepos"),
@@ -44,9 +94,7 @@ export const fetchIssues = authAction({
       "linear",
       args.repoId,
     );
-    const apiKey = picked?.token;
-
-    if (!apiKey) {
+    if (!picked) {
       throw new Error(
         "Connect Linear in Settings → Connections, or add LINEAR_API_KEY to team or repo env vars.",
       );
@@ -62,59 +110,9 @@ export const fetchIssues = authAction({
       throw new Error("Linear issue identifiers must be 100 characters or less");
     }
 
-    const variables = Object.fromEntries(
-      args.identifiers.map((identifier, index) => [`issue${index}`, identifier]),
+    const issues = await Promise.all(
+      args.identifiers.map((identifier) => fetchIssue(picked.token, identifier)),
     );
-    const variableDeclarations = args.identifiers
-      .map((_identifier, index) => `$issue${index}: String!`)
-      .join(", ");
-
-    const fieldsQuery = `
-      query (${variableDeclarations}) {
-        ${args.identifiers
-          .map(
-            (_identifier, idx) => `
-          issue${idx}: issue(id: $issue${idx}) {
-            identifier
-            title
-            description
-          }
-        `,
-          )
-          .join("\n")}
-      }
-    `;
-
-    const response = await fetch(LINEAR_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: apiKey,
-      },
-      body: JSON.stringify({ query: fieldsQuery, variables }),
-    });
-
-    if (!response.ok) {
-      const text = await response.text();
-      throw new Error(
-        `Linear API request failed (${response.status}): ${text}`,
-      );
-    }
-
-    const parsed = linearResponseSchema.safeParse(await response.json());
-
-    if (!parsed.success) {
-      throw new Error("Invalid Linear API response: missing data field");
-    }
-
-    const results: LinearIssue[] = [];
-
-    for (let i = 0; i < args.identifiers.length; i++) {
-      const issue = parsed.data.data[`issue${i}`];
-      if (!issue) continue;
-      results.push(issue);
-    }
-
-    return results;
+    return issues.filter((issue) => issue !== null);
   },
 });

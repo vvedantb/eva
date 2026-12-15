@@ -6,24 +6,33 @@ import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import { useAgentTaskByNumId } from "@/lib/useResolveByNumId";
 import { useQuickTaskRouteState } from "../_utils/useQuickTaskRouteState";
 import { QuickTaskDetailShell } from "./QuickTaskDetailShell";
-import { QuickTaskSessionRedirect } from "./QuickTaskSessionRedirect";
+import { useQuickTaskSessionHref } from "../_utils/useQuickTaskSessionHref";
 import { QuickTaskTaskPageContent } from "./QuickTaskTaskPageContent";
 
 /**
  * A quick task address outside list view. It opens at its session's address
- * (`QuickTaskSessionRedirect`); a task with no session yet (a draft) stays
- * here. It reads only the task, so opening it does not wait on the board.
+ * (`useQuickTaskSessionHref`); a task with no session yet (a draft) stays
+ * here. It reads only the task and its session page, side by side, so it does
+ * not wait on the board.
  */
 export function QuickTaskFullPage({ numIdParam }: { numIdParam: string }) {
   const { basePath, repoId } = useRepo();
   const routeState = useQuickTaskRouteState();
   const taskResolve = useAgentTaskByNumId(numIdParam, repoId);
+  const sessionHref = useQuickTaskSessionHref(taskResolve.numId, {
+    sandboxTab: routeState?.sandboxTab,
+    sessionRecordsOnly: false,
+  });
 
   if (taskResolve.redirectTo !== null) {
     return <Navigate to={taskResolve.redirectTo} search={true} replace />;
   }
 
-  if (taskResolve.status === "loading") {
+  if (sessionHref) {
+    return <Navigate to={sessionHref} search={true} replace />;
+  }
+
+  if (taskResolve.status === "loading" || sessionHref === undefined) {
     return (
       <PageWrapper title="Quick Tasks" fillHeight layout="flush">
         <CenteredSpinner label="Loading task" />
@@ -44,22 +53,17 @@ export function QuickTaskFullPage({ numIdParam }: { numIdParam: string }) {
   }
 
   return (
-    <QuickTaskSessionRedirect
+    <QuickTaskDetailShell
       taskId={taskResolve.convexId}
+      taskNumId={taskResolve.numId ?? undefined}
+      detailTab={routeState.detailTab}
+      navSurface={routeState.surface}
       sandboxTab={routeState.sandboxTab}
     >
-      <QuickTaskDetailShell
+      <QuickTaskTaskPageContent
         taskId={taskResolve.convexId}
-        taskNumId={taskResolve.numId ?? undefined}
-        detailTab={routeState.detailTab}
-        navSurface={routeState.surface}
-        sandboxTab={routeState.sandboxTab}
-      >
-        <QuickTaskTaskPageContent
-          taskId={taskResolve.convexId}
-          routeState={routeState}
-        />
-      </QuickTaskDetailShell>
-    </QuickTaskSessionRedirect>
+        routeState={routeState}
+      />
+    </QuickTaskDetailShell>
   );
 }

@@ -24,6 +24,7 @@ export function projectCallerOf(
 
 const COORDINATOR_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "update_project_summary",
+  "quiet_reply",
   "retry_task",
   "start_task",
   "merge_task_into",

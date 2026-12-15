@@ -42,10 +42,8 @@ export function getPreviewGrantPublicJwk(): JWK {
 }
 
 /**
- * HMAC key (hex) for the proxy's session cookie on one sandbox port. Derived,
- * not random, so a proxy restart (sandbox resume, new script version) keeps
- * every open cookie valid and the visitor skips the sign-in handoff. It is a
- * one-way HMAC of the private key: knowing it does not reveal the grant key.
+ * Per-port key material. The proxy mixes in a fresh nonce at startup so a
+ * resumed sandbox requires a fresh preview session.
  */
 export function previewSessionSecret(sandboxId: string, port: number): string {
   const d = readPrivateJwk().d;
@@ -133,6 +131,7 @@ export async function signPreviewGrant(params: {
     .setSubject(params.sub)
     .setIssuer(PREVIEW_GRANT_ISSUER)
     .setAudience(PREVIEW_GRANT_AUDIENCE)
+    .setJti(crypto.randomUUID())
     .setIssuedAt(now)
     .setExpirationTime(now + PREVIEW_GRANT_TTL_SECONDS)
     .sign(key);

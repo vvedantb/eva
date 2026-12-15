@@ -105,6 +105,8 @@ describe("previewProxy unpartitionedCookieDeletion", () => {
 const responseHeadersFactory = new Function(
   [
     "const targetPort = 3000;",
+    'const SESSION_COOKIE = "__eva_preview_session";',
+    'const COMMENTS_COOKIE = "__eva_preview_comments";',
     extractFunctionSource("function rewriteLocationHeader(value, route) {"),
     rewriteSetCookieSource,
     unpartitionedCookieDeletionSource,
@@ -279,4 +281,12 @@ describe("previewProxy document.cookie patch wiring", () => {
     expect(patchAt).toBeGreaterThanOrEqual(0);
     expect(convexAt).toBeGreaterThan(patchAt);
   });
+});
+
+test("reserved proxy cookies stay out of app requests", () => {
+  const cookies = new Function(
+    "SESSION_COOKIE", "COMMENTS_COOKIE",
+    extractFunctionSource("function appCookies(value) {") + "\nreturn appCookies;",
+  )("__eva_preview_session", "__eva_preview_comments");
+  expect(cookies("__eva_preview_session=a; sid=b; __eva_preview_comments=c")).toBe("sid=b");
 });

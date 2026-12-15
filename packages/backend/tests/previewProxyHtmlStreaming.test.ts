@@ -45,6 +45,7 @@ const handleUpstreamFactory = new Function(
   "clientReq",
   "clientRes",
   [
+    "const AUTH_PORT = targetPort;",
     "function buildInjectionTag() { return INJECTION_TAG; }",
     'const NOVNC_CDN_RFB = "https://cdn.example.test/rfb.js";',
     'const ACTIVITY_SCRIPT_TAG = "<script data-eva-preview-activity>PING</script>";',

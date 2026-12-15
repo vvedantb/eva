@@ -36,12 +36,12 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v44";
+const SCRIPT_VERSION = "stream-v45";
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
 interface PreviewProxyAuthParams {
-  publicKeyJwk: JWK | null;
+  publicKeyJwk: JWK;
   sandboxId: string;
   repoId: string;
   webAppUrl: string;
@@ -170,12 +170,9 @@ if (!Number.isInteger(proxyPort) || proxyPort <= 0 || proxyPort > 65535) {
 }
 
 // ---------------------------------------------------------------------------
-// Auth gate. These constants are interpolated by the Convex-side builder. When
-// no public key is configured GATE_ENABLED is false and the proxy behaves as
-// the original pass-through (legacy mode), so previews keep working until the
-// PREVIEW_GRANT_PRIVATE_KEY + WEB_APP_URL env vars are set.
+// Preview authentication is required on every external connection.
 // ---------------------------------------------------------------------------
-const PUBLIC_KEY_JWK = ${params.publicKeyJwk ? JSON.stringify(params.publicKeyJwk) : "null"};
+const PUBLIC_KEY_JWK = ${JSON.stringify(params.publicKeyJwk)};
 const SANDBOX_ID = ${JSON.stringify(params.sandboxId)};
 const REPO_ID = ${JSON.stringify(params.repoId)};
 const WEB_APP_URL = ${JSON.stringify(params.webAppUrl)};
@@ -192,7 +189,7 @@ const SCRIPT_VERSION = ${JSON.stringify(SCRIPT_VERSION)};
 // the on-screen ping does not count by itself: a hidden tab still polls and
 // reconnects, which kept task 262 awake for hours with nobody watching.
 const ACTIVITY_URL = ${JSON.stringify(params.activityUrl ?? "")};
-const ACTIVITY_HMAC = ${JSON.stringify(params.activityHmac ?? "")};
+const ACTIVITY_HMAC = process.env.EVA_PROXY_ACTIVITY_HMAC || "";
 const ACTIVITY_INTERVAL_MS = ${ACTIVITY_HEARTBEAT_INTERVAL_MS};
 const ACTIVITY_ENABLED = ACTIVITY_URL.length > 0 && ACTIVITY_HMAC.length > 0;
 let activityPending = false;
@@ -239,7 +236,7 @@ if (ACTIVITY_ENABLED) {
   // Never keep the process alive on our own account.
   if (typeof activityTimer.unref === "function") activityTimer.unref();
 }
-const GATE_ENABLED = PUBLIC_KEY_JWK !== null && WEB_APP_URL.length > 0;
+if (!PUBLIC_KEY_JWK || !WEB_APP_URL) throw new Error("Missing preview authentication configuration");
 // Port shown to /preview-auth and matched against grant claims. May differ from
 // targetPort when the proxy fronts an internal-only upstream (Vercel desktop).
 const AUTH_PORT = ${params.authPort ?? "targetPort"};
@@ -250,19 +247,17 @@ const BUFFER_WHOLE_HTML =
   targetPort === ${VERCEL_DESKTOP_INTERNAL_PORT} ||
   targetPort === ${VERCEL_EDITOR_INTERNAL_PORT};
 
-let PUBLIC_KEY = null;
-if (GATE_ENABLED) {
-  try {
-    PUBLIC_KEY = crypto.createPublicKey({ key: PUBLIC_KEY_JWK, format: "jwk" });
-  } catch (e) {
-    console.error("Eva preview proxy: invalid grant public key", e);
-  }
-}
+const PUBLIC_KEY = crypto.createPublicKey({ key: PUBLIC_KEY_JWK, format: "jwk" });
 // Secret for the proxy's own session cookie. The proxy only holds the grant's
 // public key (cannot mint long-lived grants), so it exchanges a validated
 // short-lived grant for an HMAC session cookie it can verify itself. Convex
-// derives the secret per sandbox port, so a proxy restart keeps cookies valid.
-const SESSION_SECRET = Buffer.from(${JSON.stringify(params.sessionSecret)}, "hex");
+// supplies per-port key material. A new proxy invalidates old cookies.
+const sessionKey = Buffer.from(process.env.EVA_PROXY_SESSION_SECRET || "", "hex");
+const SESSION_SECRET = crypto.createHmac("sha256", sessionKey).update(crypto.randomBytes(32)).digest();
+delete process.env.EVA_PROXY_SESSION_SECRET;
+delete process.env.EVA_PROXY_ACTIVITY_HMAC;
+if (sessionKey.length < 32) throw new Error("Missing preview session secret");
+const redeemedGrants = new Map();
 
 function b64urlToBuf(s) {
   let v = String(s).replace(/-/g, "+").replace(/_/g, "/");
@@ -308,13 +303,22 @@ function verifyGrant(token) {
     if (!ok) return null;
     const payload = JSON.parse(b64urlToBuf(parts[1]).toString("utf8"));
     const now = Math.floor(Date.now() / 1000);
-    if (typeof payload.exp !== "number" || payload.exp < now) return null;
+    if (typeof payload.exp !== "number" || payload.exp <= now) return null;
     if (payload.iss !== EXPECTED_ISS) return null;
     const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
     if (aud.indexOf(EXPECTED_AUD) === -1) return null;
     if (payload.sandboxId !== SANDBOX_ID) return null;
     // A grant opens only the port it was minted for.
     if (payload.port !== AUTH_PORT) return null;
+    if (typeof payload.jti !== "string" || !payload.jti) return null;
+    // The desktop proxy also authenticates the noVNC upgrade with this grant.
+    if (AUTH_PORT !== 6080) {
+      for (const [id, exp] of redeemedGrants) {
+        if (exp <= now) redeemedGrants.delete(id);
+      }
+      if (redeemedGrants.has(payload.jti)) return null;
+      redeemedGrants.set(payload.jti, payload.exp);
+    }
     return payload;
   } catch {
     return null;
@@ -341,7 +345,7 @@ function verifySession(token) {
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
     const payload = JSON.parse(b64urlToBuf(parts[0]).toString("utf8"));
     const now = Math.floor(Date.now() / 1000);
-    if (typeof payload.exp !== "number" || payload.exp < now) return null;
+    if (typeof payload.exp !== "number" || payload.exp <= now) return null;
     if (payload.sandboxId !== SANDBOX_ID) return null;
     return payload;
   } catch {
@@ -422,7 +426,6 @@ function requestSubject(req) {
 }
 
 function authorize(clientReq, clientRes) {
-  if (!GATE_ENABLED) return true;
   // In-sandbox clients (Inngest, BASE_APP_URL, agent-browser) hit the proxy on
   // exposed 3000 via localhost — must not require a preview grant.
   if (isLoopbackRequest(clientReq)) return true;
@@ -436,7 +439,7 @@ function authorize(clientReq, clientRes) {
   } catch {}
 
   const isGet = (clientReq.method || "GET").toUpperCase() === "GET";
-  if (isGet && parsed && STATIC_ASSET_RE.test(parsed.pathname)) {
+  if (AUTH_PORT === 6080 && isGet && parsed && STATIC_ASSET_RE.test(parsed.pathname)) {
     return true;
   }
 
@@ -444,13 +447,14 @@ function authorize(clientReq, clientRes) {
   const session = cookies[SESSION_COOKIE];
   const hasSession = Boolean(session && verifySession(session));
 
-  // The grant is a five-minute bearer token, so it must never stay in the
+  // The grant is a short-lived bearer token, so it must never stay in the
   // browser-facing URL. Eva mints a fresh one on every preview load, so a GET
   // that already has a session still 302s to the clean URL; otherwise the
   // iframe (and any link the app builds from location) keeps the token.
   const grant = parsed ? parsed.searchParams.get(GRANT_PARAM) : null;
   if (grant && parsed) {
-    const claims = hasSession ? null : verifyGrant(grant);
+    const verified = verifyGrant(grant);
+    const claims = hasSession ? null : verified;
     if (claims || (hasSession && isGet)) {
       parsed.searchParams.delete(GRANT_PARAM);
       const headers = {
@@ -1150,10 +1154,12 @@ function responseHeaders(
       const cookies = Array.isArray(value) ? value : [String(value)];
       const out = [];
       for (const cookie of cookies) {
+        const key = String(cookie).split("=", 1)[0].trim();
+        if (key === SESSION_COOKIE || key === COMMENTS_COOKIE) continue;
         out.push(unpartitionedCookieDeletion(String(cookie)));
         out.push(rewriteSetCookie(String(cookie)));
       }
-      headers[name] = out;
+      if (out.length) headers[name] = out;
       continue;
     }
 
@@ -1174,6 +1180,13 @@ function responseHeaders(
   return headers;
 }
 
+function appCookies(value) {
+  return String(value).split(";").filter(function keep(part) {
+    const name = part.split("=", 1)[0].trim();
+    return name !== SESSION_COOKIE && name !== COMMENTS_COOKIE;
+  }).join(";").trim();
+}
+
 function requestHeaders(clientHeaders, routePort) {
   const headers = {};
   for (const name of Object.keys(clientHeaders)) {
@@ -1181,6 +1194,11 @@ function requestHeaders(clientHeaders, routePort) {
     if (lower === "host") continue;
     if (lower === "accept-encoding") continue;
 
+    if (lower === "cookie") {
+      const cookies = appCookies(clientHeaders[name]);
+      if (cookies) headers[name] = cookies;
+      continue;
+    }
     const value = clientHeaders[name];
     if (value === undefined) continue;
     headers[name] = value;
@@ -1246,7 +1264,7 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
   // Strip a (consumed/stale) grant param before forwarding so it never leaks
   // to the dev server's own request logs.
   let routePath = path;
-  if (GATE_ENABLED && routePath.indexOf(GRANT_PARAM) !== -1) {
+  if (routePath.indexOf(GRANT_PARAM) !== -1) {
     try {
       const u = new URL(routePath, "https://127.0.0.1");
       u.searchParams.delete(GRANT_PARAM);
@@ -1280,7 +1298,7 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
       try {
         pathname = new URL(route.path, "https://127.0.0.1").pathname;
       } catch {}
-      const addCors = STATIC_ASSET_RE.test(pathname);
+      const addCors = AUTH_PORT === 6080 && STATIC_ASSET_RE.test(pathname);
 
       // Loopback clients (in-sandbox agent browser, curl, Inngest) talk plain
       // http to localhost — leave their cookies untouched.
@@ -1396,7 +1414,7 @@ server.on("upgrade", function handleUpgrade(req, socket, head) {
   // missing on the upgrade request, which left noVNC stuck on "Loading".
   // Accept either a valid session cookie OR a grant on the upgrade URL
   // (DesktopPanel forwards __eva_grant via noVNC's path query param).
-  if (GATE_ENABLED && !isLoopbackRequest(req)) {
+  if (!isLoopbackRequest(req)) {
     const cookies = parseCookies(req.headers["cookie"]);
     const session = cookies[SESSION_COOKIE];
     let authorized = Boolean(session && verifySession(session));
@@ -1421,7 +1439,7 @@ server.on("upgrade", function handleUpgrade(req, socket, head) {
   if (countsAsActivity(req)) noteExternalActivity(requestSubject(req));
   // Strip grant from the upstream path so websockify sees a clean /websockify.
   let upgradeUrl = req.url || "/";
-  if (GATE_ENABLED && upgradeUrl.indexOf(GRANT_PARAM) !== -1) {
+  if (upgradeUrl.indexOf(GRANT_PARAM) !== -1) {
     try {
       const u = new URL(upgradeUrl, "https://127.0.0.1");
       u.searchParams.delete(GRANT_PARAM);
@@ -1437,6 +1455,11 @@ server.on("upgrade", function handleUpgrade(req, socket, head) {
     for (const name of Object.keys(req.headers)) {
       const value = req.headers[name];
       if (value === undefined) continue;
+      if (name.toLowerCase() === "cookie") {
+        const cookies = appCookies(value);
+        if (cookies) lines.push("cookie: " + cookies);
+        continue;
+      }
       if (name.toLowerCase() === "host") {
         lines.push("host: 127.0.0.1:" + String(route.port));
         continue;
@@ -1531,6 +1554,12 @@ async function launchProxy(
   await execHandle(sandbox, command, 15, "/tmp");
   await sandbox.execDetached(
     `EVA_PREVIEW_TARGET_PORT=${targetPort} EVA_PREVIEW_PROXY_PORT=${proxyPort} node '${scriptPath}' > '${logPath}' 2>&1`,
+    {
+      env: {
+        EVA_PROXY_SESSION_SECRET: authParams.sessionSecret,
+        EVA_PROXY_ACTIVITY_HMAC: authParams.activityHmac ?? "",
+      },
+    },
   );
   await execHandle(
     sandbox,

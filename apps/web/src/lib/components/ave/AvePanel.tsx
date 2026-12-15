@@ -12,7 +12,7 @@ import {
   ViewTransitionSuspense,
 } from "@vvedantb/ui";
 import { AveMark } from "@/lib/components/ave/AveMark";
-import { AVE_HEADER_BUTTON_CLASS } from "@/lib/components/ave/aveHeaderButton";
+import { AVE_HEADER_BUTTON_CLASS } from "@/lib/components/ave/aveHeaderButtonClass";
 import { PANEL_POSITION_STYLE } from "@/lib/components/ave/useAveLauncherPosition";
 
 const AvePanelBody = lazy(() =>

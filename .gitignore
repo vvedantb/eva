@@ -6,6 +6,7 @@ screenshots
 .env.local
 .env*
 !.env.example
+*.pem
 dist
 tsconfig.buildinfo
 packages/backend/callback-src/.build

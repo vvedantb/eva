@@ -12,7 +12,7 @@ import {
   STREAMING_HEARTBEAT_MAX_RETRIES,
 } from "../config.js";
 import type { ConvexCallType, JsonObject, JsonValue } from "../types.js";
-import { log, readResponseJson } from "../utils.js";
+import { isJsonObject, log, readResponseJson } from "../utils.js";
 import {
   getCurrentTurnLease,
   noteHeartbeatResponse,
@@ -111,6 +111,39 @@ async function postSignedForm(
   return res.text();
 }
 
+const renewal = process.env.EVA_VM_RENEWAL;
+delete process.env.EVA_VM_RENEWAL;
+let accessToken = CONVEX_TOKEN;
+let refreshAt = Date.now() + 12 * 60_000;
+let refreshing: Promise<string> | undefined;
+
+async function renewVmToken(ticket: string): Promise<string> {
+  const response = await fetchWithTimeout(CONVEX_URL + "/api/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      path: "sandboxJwt:renewVm",
+      args: { renewal: ticket },
+      format: "json",
+    }),
+  });
+  const data = await readResponseJson(response);
+  if (!response.ok || !isJsonObject(data) || typeof data.value !== "string") {
+    throw new Error("Sandbox session renewal failed");
+  }
+  accessToken = data.value;
+  refreshAt = Date.now() + 12 * 60_000;
+  return accessToken;
+}
+
+export async function currentVmToken(): Promise<string | undefined> {
+  if (!renewal || Date.now() < refreshAt) return accessToken;
+  refreshing ??= renewVmToken(renewal).finally(() => {
+    refreshing = undefined;
+  });
+  return refreshing;
+}
+
 async function callConvex(
   type: ConvexCallType,
   path: string,
@@ -120,7 +153,8 @@ async function callConvex(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  if (CONVEX_TOKEN) headers["Authorization"] = "Bearer " + CONVEX_TOKEN;
+  const token = await currentVmToken();
+  if (token) headers["Authorization"] = "Bearer " + token;
   const res = await fetchWithTimeout(CONVEX_URL + endpoint, {
     method: "POST",
     headers,

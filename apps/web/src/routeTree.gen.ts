@@ -96,8 +96,9 @@ import { Route as RepoOwnerRepoDocsNumIdIndexRouteImport } from './routes/_repo/
 import { Route as RepoOwnerRepoDocsNumIdDocTabRouteImport } from './routes/_repo/$owner/$repo/docs/$numId/$docTab'
 import { Route as RepoOwnerRepoProjectsNumIdIndexRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/index'
 import { Route as RepoOwnerRepoProjectsNumIdTaskNumIdRouteRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/$taskNumId/route'
+import { Route as RepoOwnerRepoProjectsNumIdDetailsRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/details'
+import { Route as RepoOwnerRepoProjectsNumIdEvaRouteRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/route'
 import { Route as RepoOwnerRepoProjectsNumIdOverviewRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/overview'
-import { Route as RepoOwnerRepoProjectsNumIdSandboxRouteRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/route'
 import { Route as RepoOwnerRepoQuickTasksNumIdIndexRouteImport } from './routes/_repo/$owner/$repo/quick-tasks/$numId/index'
 import { Route as RepoOwnerRepoQuickTasksNumIdDetailTabRouteImport } from './routes/_repo/$owner/$repo/quick-tasks/$numId/$detailTab'
 import { Route as RepoOwnerRepoReviewsPrNumberIndexRouteImport } from './routes/_repo/$owner/$repo/reviews/$prNumber/index'
@@ -114,8 +115,9 @@ import { Route as RepoOwnerRepoTestingArenaNumIdIndexRouteImport } from './route
 import { Route as RepoOwnerRepoTestingArenaNumIdArenaTabRouteImport } from './routes/_repo/$owner/$repo/testing-arena/$numId/$arenaTab'
 import { Route as RepoOwnerRepoProjectsNumIdTaskNumIdIndexRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/$taskNumId/index'
 import { Route as RepoOwnerRepoProjectsNumIdTaskNumIdDetailTabRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/$taskNumId/$detailTab'
-import { Route as RepoOwnerRepoProjectsNumIdSandboxSandboxTabRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/$sandboxTab'
-import { Route as RepoOwnerRepoProjectsNumIdSandboxReviewRouteRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/review/route'
+import { Route as RepoOwnerRepoProjectsNumIdEvaSandboxTabRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/$sandboxTab'
+import { Route as RepoOwnerRepoProjectsNumIdEvaReviewRouteRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/review/route'
+import { Route as RepoOwnerRepoProjectsNumIdSandboxSplatRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/$'
 import { Route as RepoOwnerRepoQuickTasksNumIdSandboxSandboxTabRouteImport } from './routes/_repo/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab'
 import { Route as RepoOwnerRepoQuickTasksNumIdSandboxReviewRouteRouteImport } from './routes/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/route'
 import { Route as RepoOwnerRepoSessionsNumIdPrIndexRouteImport } from './routes/_repo/$owner/$repo/sessions/$numId/pr/index'
@@ -130,15 +132,15 @@ import { Route as RepoOwnerRepoSessionsNumIdReviewPrsRouteImport } from './route
 import { Route as RepoOwnerRepoSessionsNumIdReviewRecapRouteImport } from './routes/_repo/$owner/$repo/sessions/$numId/review/recap'
 import { Route as RepoOwnerRepoSessionsNumIdReviewSummaryRouteImport } from './routes/_repo/$owner/$repo/sessions/$numId/review/summary'
 import { Route as RepoOwnerRepoSessionsNumIdReviewTimelineRouteImport } from './routes/_repo/$owner/$repo/sessions/$numId/review/timeline'
-import { Route as RepoOwnerRepoProjectsNumIdSandboxReviewIndexRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/review/index'
-import { Route as RepoOwnerRepoProjectsNumIdSandboxReviewChecksRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/review/checks'
-import { Route as RepoOwnerRepoProjectsNumIdSandboxReviewCommitsRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/review/commits'
-import { Route as RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs/route'
-import { Route as RepoOwnerRepoProjectsNumIdSandboxReviewOverviewRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/review/overview'
-import { Route as RepoOwnerRepoProjectsNumIdSandboxReviewPrsRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/review/prs'
-import { Route as RepoOwnerRepoProjectsNumIdSandboxReviewRecapRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/review/recap'
-import { Route as RepoOwnerRepoProjectsNumIdSandboxReviewSummaryRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/review/summary'
-import { Route as RepoOwnerRepoProjectsNumIdSandboxReviewTimelineRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/review/timeline'
+import { Route as RepoOwnerRepoProjectsNumIdEvaReviewIndexRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/review/index'
+import { Route as RepoOwnerRepoProjectsNumIdEvaReviewChecksRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/review/checks'
+import { Route as RepoOwnerRepoProjectsNumIdEvaReviewCommitsRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/review/commits'
+import { Route as RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/review/diffs/route'
+import { Route as RepoOwnerRepoProjectsNumIdEvaReviewOverviewRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/review/overview'
+import { Route as RepoOwnerRepoProjectsNumIdEvaReviewPrsRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/review/prs'
+import { Route as RepoOwnerRepoProjectsNumIdEvaReviewRecapRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/review/recap'
+import { Route as RepoOwnerRepoProjectsNumIdEvaReviewSummaryRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/review/summary'
+import { Route as RepoOwnerRepoProjectsNumIdEvaReviewTimelineRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/review/timeline'
 import { Route as RepoOwnerRepoQuickTasksNumIdSandboxReviewIndexRouteImport } from './routes/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/index'
 import { Route as RepoOwnerRepoQuickTasksNumIdSandboxReviewChecksRouteImport } from './routes/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/checks'
 import { Route as RepoOwnerRepoQuickTasksNumIdSandboxReviewCommitsRouteImport } from './routes/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/commits'
@@ -152,8 +154,8 @@ import { Route as RepoOwnerRepoSessionsNumIdPrDiffsIndexRouteImport } from './ro
 import { Route as RepoOwnerRepoSessionsNumIdPrDiffsDiffViewRouteImport } from './routes/_repo/$owner/$repo/sessions/$numId/pr/diffs/$diffView'
 import { Route as RepoOwnerRepoSessionsNumIdReviewDiffsIndexRouteImport } from './routes/_repo/$owner/$repo/sessions/$numId/review/diffs/index'
 import { Route as RepoOwnerRepoSessionsNumIdReviewDiffsDiffViewRouteImport } from './routes/_repo/$owner/$repo/sessions/$numId/review/diffs/$diffView'
-import { Route as RepoOwnerRepoProjectsNumIdSandboxReviewDiffsIndexRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs/index'
-import { Route as RepoOwnerRepoProjectsNumIdSandboxReviewDiffsDiffViewRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs/$diffView'
+import { Route as RepoOwnerRepoProjectsNumIdEvaReviewDiffsIndexRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/review/diffs/index'
+import { Route as RepoOwnerRepoProjectsNumIdEvaReviewDiffsDiffViewRouteImport } from './routes/_repo/$owner/$repo/projects/$numId/eva/review/diffs/$diffView'
 import { Route as RepoOwnerRepoQuickTasksNumIdSandboxReviewDiffsIndexRouteImport } from './routes/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs/index'
 import { Route as RepoOwnerRepoQuickTasksNumIdSandboxReviewDiffsDiffViewRouteImport } from './routes/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs/$diffView'
 
@@ -631,16 +633,22 @@ const RepoOwnerRepoProjectsNumIdTaskNumIdRouteRoute =
     path: '/$taskNumId',
     getParentRoute: () => RepoOwnerRepoProjectsNumIdRouteRoute,
   } as any)
+const RepoOwnerRepoProjectsNumIdDetailsRoute =
+  RepoOwnerRepoProjectsNumIdDetailsRouteImport.update({
+    id: '/details',
+    path: '/details',
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdRouteRoute,
+  } as any)
+const RepoOwnerRepoProjectsNumIdEvaRouteRoute =
+  RepoOwnerRepoProjectsNumIdEvaRouteRouteImport.update({
+    id: '/eva',
+    path: '/eva',
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdRouteRoute,
+  } as any)
 const RepoOwnerRepoProjectsNumIdOverviewRoute =
   RepoOwnerRepoProjectsNumIdOverviewRouteImport.update({
     id: '/overview',
     path: '/overview',
-    getParentRoute: () => RepoOwnerRepoProjectsNumIdRouteRoute,
-  } as any)
-const RepoOwnerRepoProjectsNumIdSandboxRouteRoute =
-  RepoOwnerRepoProjectsNumIdSandboxRouteRouteImport.update({
-    id: '/sandbox',
-    path: '/sandbox',
     getParentRoute: () => RepoOwnerRepoProjectsNumIdRouteRoute,
   } as any)
 const RepoOwnerRepoQuickTasksNumIdIndexRoute =
@@ -739,17 +747,23 @@ const RepoOwnerRepoProjectsNumIdTaskNumIdDetailTabRoute =
     path: '/$detailTab',
     getParentRoute: () => RepoOwnerRepoProjectsNumIdTaskNumIdRouteRoute,
   } as any)
-const RepoOwnerRepoProjectsNumIdSandboxSandboxTabRoute =
-  RepoOwnerRepoProjectsNumIdSandboxSandboxTabRouteImport.update({
+const RepoOwnerRepoProjectsNumIdEvaSandboxTabRoute =
+  RepoOwnerRepoProjectsNumIdEvaSandboxTabRouteImport.update({
     id: '/$sandboxTab',
     path: '/$sandboxTab',
-    getParentRoute: () => RepoOwnerRepoProjectsNumIdSandboxRouteRoute,
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdEvaRouteRoute,
   } as any)
-const RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute =
-  RepoOwnerRepoProjectsNumIdSandboxReviewRouteRouteImport.update({
+const RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute =
+  RepoOwnerRepoProjectsNumIdEvaReviewRouteRouteImport.update({
     id: '/review',
     path: '/review',
-    getParentRoute: () => RepoOwnerRepoProjectsNumIdSandboxRouteRoute,
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdEvaRouteRoute,
+  } as any)
+const RepoOwnerRepoProjectsNumIdSandboxSplatRoute =
+  RepoOwnerRepoProjectsNumIdSandboxSplatRouteImport.update({
+    id: '/sandbox/$',
+    path: '/sandbox/$',
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdRouteRoute,
   } as any)
 const RepoOwnerRepoQuickTasksNumIdSandboxSandboxTabRoute =
   RepoOwnerRepoQuickTasksNumIdSandboxSandboxTabRouteImport.update({
@@ -835,59 +849,59 @@ const RepoOwnerRepoSessionsNumIdReviewTimelineRoute =
     path: '/timeline',
     getParentRoute: () => RepoOwnerRepoSessionsNumIdReviewRouteRoute,
   } as any)
-const RepoOwnerRepoProjectsNumIdSandboxReviewIndexRoute =
-  RepoOwnerRepoProjectsNumIdSandboxReviewIndexRouteImport.update({
+const RepoOwnerRepoProjectsNumIdEvaReviewIndexRoute =
+  RepoOwnerRepoProjectsNumIdEvaReviewIndexRouteImport.update({
     id: '/',
     path: '/',
-    getParentRoute: () => RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute,
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute,
   } as any)
-const RepoOwnerRepoProjectsNumIdSandboxReviewChecksRoute =
-  RepoOwnerRepoProjectsNumIdSandboxReviewChecksRouteImport.update({
+const RepoOwnerRepoProjectsNumIdEvaReviewChecksRoute =
+  RepoOwnerRepoProjectsNumIdEvaReviewChecksRouteImport.update({
     id: '/checks',
     path: '/checks',
-    getParentRoute: () => RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute,
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute,
   } as any)
-const RepoOwnerRepoProjectsNumIdSandboxReviewCommitsRoute =
-  RepoOwnerRepoProjectsNumIdSandboxReviewCommitsRouteImport.update({
+const RepoOwnerRepoProjectsNumIdEvaReviewCommitsRoute =
+  RepoOwnerRepoProjectsNumIdEvaReviewCommitsRouteImport.update({
     id: '/commits',
     path: '/commits',
-    getParentRoute: () => RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute,
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute,
   } as any)
-const RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRoute =
-  RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRouteImport.update({
+const RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRoute =
+  RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRouteImport.update({
     id: '/diffs',
     path: '/diffs',
-    getParentRoute: () => RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute,
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute,
   } as any)
-const RepoOwnerRepoProjectsNumIdSandboxReviewOverviewRoute =
-  RepoOwnerRepoProjectsNumIdSandboxReviewOverviewRouteImport.update({
+const RepoOwnerRepoProjectsNumIdEvaReviewOverviewRoute =
+  RepoOwnerRepoProjectsNumIdEvaReviewOverviewRouteImport.update({
     id: '/overview',
     path: '/overview',
-    getParentRoute: () => RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute,
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute,
   } as any)
-const RepoOwnerRepoProjectsNumIdSandboxReviewPrsRoute =
-  RepoOwnerRepoProjectsNumIdSandboxReviewPrsRouteImport.update({
+const RepoOwnerRepoProjectsNumIdEvaReviewPrsRoute =
+  RepoOwnerRepoProjectsNumIdEvaReviewPrsRouteImport.update({
     id: '/prs',
     path: '/prs',
-    getParentRoute: () => RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute,
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute,
   } as any)
-const RepoOwnerRepoProjectsNumIdSandboxReviewRecapRoute =
-  RepoOwnerRepoProjectsNumIdSandboxReviewRecapRouteImport.update({
+const RepoOwnerRepoProjectsNumIdEvaReviewRecapRoute =
+  RepoOwnerRepoProjectsNumIdEvaReviewRecapRouteImport.update({
     id: '/recap',
     path: '/recap',
-    getParentRoute: () => RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute,
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute,
   } as any)
-const RepoOwnerRepoProjectsNumIdSandboxReviewSummaryRoute =
-  RepoOwnerRepoProjectsNumIdSandboxReviewSummaryRouteImport.update({
+const RepoOwnerRepoProjectsNumIdEvaReviewSummaryRoute =
+  RepoOwnerRepoProjectsNumIdEvaReviewSummaryRouteImport.update({
     id: '/summary',
     path: '/summary',
-    getParentRoute: () => RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute,
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute,
   } as any)
-const RepoOwnerRepoProjectsNumIdSandboxReviewTimelineRoute =
-  RepoOwnerRepoProjectsNumIdSandboxReviewTimelineRouteImport.update({
+const RepoOwnerRepoProjectsNumIdEvaReviewTimelineRoute =
+  RepoOwnerRepoProjectsNumIdEvaReviewTimelineRouteImport.update({
     id: '/timeline',
     path: '/timeline',
-    getParentRoute: () => RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute,
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute,
   } as any)
 const RepoOwnerRepoQuickTasksNumIdSandboxReviewIndexRoute =
   RepoOwnerRepoQuickTasksNumIdSandboxReviewIndexRouteImport.update({
@@ -967,19 +981,17 @@ const RepoOwnerRepoSessionsNumIdReviewDiffsDiffViewRoute =
     path: '/$diffView',
     getParentRoute: () => RepoOwnerRepoSessionsNumIdReviewDiffsRouteRoute,
   } as any)
-const RepoOwnerRepoProjectsNumIdSandboxReviewDiffsIndexRoute =
-  RepoOwnerRepoProjectsNumIdSandboxReviewDiffsIndexRouteImport.update({
+const RepoOwnerRepoProjectsNumIdEvaReviewDiffsIndexRoute =
+  RepoOwnerRepoProjectsNumIdEvaReviewDiffsIndexRouteImport.update({
     id: '/',
     path: '/',
-    getParentRoute: () =>
-      RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRoute,
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRoute,
   } as any)
-const RepoOwnerRepoProjectsNumIdSandboxReviewDiffsDiffViewRoute =
-  RepoOwnerRepoProjectsNumIdSandboxReviewDiffsDiffViewRouteImport.update({
+const RepoOwnerRepoProjectsNumIdEvaReviewDiffsDiffViewRoute =
+  RepoOwnerRepoProjectsNumIdEvaReviewDiffsDiffViewRouteImport.update({
     id: '/$diffView',
     path: '/$diffView',
-    getParentRoute: () =>
-      RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRoute,
+    getParentRoute: () => RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRoute,
   } as any)
 const RepoOwnerRepoQuickTasksNumIdSandboxReviewDiffsIndexRoute =
   RepoOwnerRepoQuickTasksNumIdSandboxReviewDiffsIndexRouteImport.update({
@@ -1077,11 +1089,12 @@ export interface FileRoutesByFullPath {
   '/$owner/$repo/settings/': typeof RepoOwnerRepoSettingsIndexRoute
   '/$owner/$repo/testing-arena/': typeof RepoOwnerRepoTestingArenaIndexRoute
   '/$owner/$repo/projects/$numId/$taskNumId': typeof RepoOwnerRepoProjectsNumIdTaskNumIdRouteRouteWithChildren
-  '/$owner/$repo/projects/$numId/sandbox': typeof RepoOwnerRepoProjectsNumIdSandboxRouteRouteWithChildren
+  '/$owner/$repo/projects/$numId/eva': typeof RepoOwnerRepoProjectsNumIdEvaRouteRouteWithChildren
   '/$owner/$repo/sessions/$numId/pr': typeof RepoOwnerRepoSessionsNumIdPrRouteRouteWithChildren
   '/$owner/$repo/sessions/$numId/review': typeof RepoOwnerRepoSessionsNumIdReviewRouteRouteWithChildren
   '/$owner/$repo/automations/$numId/$automationTab': typeof RepoOwnerRepoAutomationsNumIdAutomationTabRoute
   '/$owner/$repo/docs/$numId/$docTab': typeof RepoOwnerRepoDocsNumIdDocTabRoute
+  '/$owner/$repo/projects/$numId/details': typeof RepoOwnerRepoProjectsNumIdDetailsRoute
   '/$owner/$repo/projects/$numId/overview': typeof RepoOwnerRepoProjectsNumIdOverviewRoute
   '/$owner/$repo/quick-tasks/$numId/$detailTab': typeof RepoOwnerRepoQuickTasksNumIdDetailTabRoute
   '/$owner/$repo/reviews/$prNumber/$reviewTab': typeof RepoOwnerRepoReviewsPrNumberReviewTabRoute
@@ -1098,12 +1111,13 @@ export interface FileRoutesByFullPath {
   '/$owner/$repo/settings/env-variables/': typeof RepoOwnerRepoSettingsEnvVariablesIndexRoute
   '/$owner/$repo/settings/snapshots/': typeof RepoOwnerRepoSettingsSnapshotsIndexRoute
   '/$owner/$repo/testing-arena/$numId/': typeof RepoOwnerRepoTestingArenaNumIdIndexRoute
-  '/$owner/$repo/projects/$numId/sandbox/review': typeof RepoOwnerRepoProjectsNumIdSandboxReviewRouteRouteWithChildren
+  '/$owner/$repo/projects/$numId/eva/review': typeof RepoOwnerRepoProjectsNumIdEvaReviewRouteRouteWithChildren
   '/$owner/$repo/quick-tasks/$numId/sandbox/review': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewRouteRouteWithChildren
   '/$owner/$repo/sessions/$numId/pr/diffs': typeof RepoOwnerRepoSessionsNumIdPrDiffsRouteRouteWithChildren
   '/$owner/$repo/sessions/$numId/review/diffs': typeof RepoOwnerRepoSessionsNumIdReviewDiffsRouteRouteWithChildren
   '/$owner/$repo/projects/$numId/$taskNumId/$detailTab': typeof RepoOwnerRepoProjectsNumIdTaskNumIdDetailTabRoute
-  '/$owner/$repo/projects/$numId/sandbox/$sandboxTab': typeof RepoOwnerRepoProjectsNumIdSandboxSandboxTabRoute
+  '/$owner/$repo/projects/$numId/eva/$sandboxTab': typeof RepoOwnerRepoProjectsNumIdEvaSandboxTabRoute
+  '/$owner/$repo/projects/$numId/sandbox/$': typeof RepoOwnerRepoProjectsNumIdSandboxSplatRoute
   '/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab': typeof RepoOwnerRepoQuickTasksNumIdSandboxSandboxTabRoute
   '/$owner/$repo/sessions/$numId/pr/recap': typeof RepoOwnerRepoSessionsNumIdPrRecapRoute
   '/$owner/$repo/sessions/$numId/review/checks': typeof RepoOwnerRepoSessionsNumIdReviewChecksRoute
@@ -1116,15 +1130,15 @@ export interface FileRoutesByFullPath {
   '/$owner/$repo/projects/$numId/$taskNumId/': typeof RepoOwnerRepoProjectsNumIdTaskNumIdIndexRoute
   '/$owner/$repo/sessions/$numId/pr/': typeof RepoOwnerRepoSessionsNumIdPrIndexRoute
   '/$owner/$repo/sessions/$numId/review/': typeof RepoOwnerRepoSessionsNumIdReviewIndexRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/diffs': typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRouteWithChildren
+  '/$owner/$repo/projects/$numId/eva/review/diffs': typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRouteWithChildren
   '/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewDiffsRouteRouteWithChildren
-  '/$owner/$repo/projects/$numId/sandbox/review/checks': typeof RepoOwnerRepoProjectsNumIdSandboxReviewChecksRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/commits': typeof RepoOwnerRepoProjectsNumIdSandboxReviewCommitsRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/overview': typeof RepoOwnerRepoProjectsNumIdSandboxReviewOverviewRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/prs': typeof RepoOwnerRepoProjectsNumIdSandboxReviewPrsRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/recap': typeof RepoOwnerRepoProjectsNumIdSandboxReviewRecapRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/summary': typeof RepoOwnerRepoProjectsNumIdSandboxReviewSummaryRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/timeline': typeof RepoOwnerRepoProjectsNumIdSandboxReviewTimelineRoute
+  '/$owner/$repo/projects/$numId/eva/review/checks': typeof RepoOwnerRepoProjectsNumIdEvaReviewChecksRoute
+  '/$owner/$repo/projects/$numId/eva/review/commits': typeof RepoOwnerRepoProjectsNumIdEvaReviewCommitsRoute
+  '/$owner/$repo/projects/$numId/eva/review/overview': typeof RepoOwnerRepoProjectsNumIdEvaReviewOverviewRoute
+  '/$owner/$repo/projects/$numId/eva/review/prs': typeof RepoOwnerRepoProjectsNumIdEvaReviewPrsRoute
+  '/$owner/$repo/projects/$numId/eva/review/recap': typeof RepoOwnerRepoProjectsNumIdEvaReviewRecapRoute
+  '/$owner/$repo/projects/$numId/eva/review/summary': typeof RepoOwnerRepoProjectsNumIdEvaReviewSummaryRoute
+  '/$owner/$repo/projects/$numId/eva/review/timeline': typeof RepoOwnerRepoProjectsNumIdEvaReviewTimelineRoute
   '/$owner/$repo/quick-tasks/$numId/sandbox/review/checks': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewChecksRoute
   '/$owner/$repo/quick-tasks/$numId/sandbox/review/commits': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewCommitsRoute
   '/$owner/$repo/quick-tasks/$numId/sandbox/review/overview': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewOverviewRoute
@@ -1134,13 +1148,13 @@ export interface FileRoutesByFullPath {
   '/$owner/$repo/quick-tasks/$numId/sandbox/review/timeline': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewTimelineRoute
   '/$owner/$repo/sessions/$numId/pr/diffs/$diffView': typeof RepoOwnerRepoSessionsNumIdPrDiffsDiffViewRoute
   '/$owner/$repo/sessions/$numId/review/diffs/$diffView': typeof RepoOwnerRepoSessionsNumIdReviewDiffsDiffViewRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/': typeof RepoOwnerRepoProjectsNumIdSandboxReviewIndexRoute
+  '/$owner/$repo/projects/$numId/eva/review/': typeof RepoOwnerRepoProjectsNumIdEvaReviewIndexRoute
   '/$owner/$repo/quick-tasks/$numId/sandbox/review/': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewIndexRoute
   '/$owner/$repo/sessions/$numId/pr/diffs/': typeof RepoOwnerRepoSessionsNumIdPrDiffsIndexRoute
   '/$owner/$repo/sessions/$numId/review/diffs/': typeof RepoOwnerRepoSessionsNumIdReviewDiffsIndexRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/diffs/$diffView': typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsDiffViewRoute
+  '/$owner/$repo/projects/$numId/eva/review/diffs/$diffView': typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsDiffViewRoute
   '/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs/$diffView': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewDiffsDiffViewRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/diffs/': typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsIndexRoute
+  '/$owner/$repo/projects/$numId/eva/review/diffs/': typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsIndexRoute
   '/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs/': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewDiffsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -1207,9 +1221,10 @@ export interface FileRoutesByTo {
   '/$owner/$repo/sessions': typeof RepoOwnerRepoSessionsIndexRoute
   '/$owner/$repo/settings': typeof RepoOwnerRepoSettingsIndexRoute
   '/$owner/$repo/testing-arena': typeof RepoOwnerRepoTestingArenaIndexRoute
-  '/$owner/$repo/projects/$numId/sandbox': typeof RepoOwnerRepoProjectsNumIdSandboxRouteRouteWithChildren
+  '/$owner/$repo/projects/$numId/eva': typeof RepoOwnerRepoProjectsNumIdEvaRouteRouteWithChildren
   '/$owner/$repo/automations/$numId/$automationTab': typeof RepoOwnerRepoAutomationsNumIdAutomationTabRoute
   '/$owner/$repo/docs/$numId/$docTab': typeof RepoOwnerRepoDocsNumIdDocTabRoute
+  '/$owner/$repo/projects/$numId/details': typeof RepoOwnerRepoProjectsNumIdDetailsRoute
   '/$owner/$repo/projects/$numId/overview': typeof RepoOwnerRepoProjectsNumIdOverviewRoute
   '/$owner/$repo/quick-tasks/$numId/$detailTab': typeof RepoOwnerRepoQuickTasksNumIdDetailTabRoute
   '/$owner/$repo/reviews/$prNumber/$reviewTab': typeof RepoOwnerRepoReviewsPrNumberReviewTabRoute
@@ -1227,7 +1242,8 @@ export interface FileRoutesByTo {
   '/$owner/$repo/settings/snapshots': typeof RepoOwnerRepoSettingsSnapshotsIndexRoute
   '/$owner/$repo/testing-arena/$numId': typeof RepoOwnerRepoTestingArenaNumIdIndexRoute
   '/$owner/$repo/projects/$numId/$taskNumId/$detailTab': typeof RepoOwnerRepoProjectsNumIdTaskNumIdDetailTabRoute
-  '/$owner/$repo/projects/$numId/sandbox/$sandboxTab': typeof RepoOwnerRepoProjectsNumIdSandboxSandboxTabRoute
+  '/$owner/$repo/projects/$numId/eva/$sandboxTab': typeof RepoOwnerRepoProjectsNumIdEvaSandboxTabRoute
+  '/$owner/$repo/projects/$numId/sandbox/$': typeof RepoOwnerRepoProjectsNumIdSandboxSplatRoute
   '/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab': typeof RepoOwnerRepoQuickTasksNumIdSandboxSandboxTabRoute
   '/$owner/$repo/sessions/$numId/pr/recap': typeof RepoOwnerRepoSessionsNumIdPrRecapRoute
   '/$owner/$repo/sessions/$numId/review/checks': typeof RepoOwnerRepoSessionsNumIdReviewChecksRoute
@@ -1240,13 +1256,13 @@ export interface FileRoutesByTo {
   '/$owner/$repo/projects/$numId/$taskNumId': typeof RepoOwnerRepoProjectsNumIdTaskNumIdIndexRoute
   '/$owner/$repo/sessions/$numId/pr': typeof RepoOwnerRepoSessionsNumIdPrIndexRoute
   '/$owner/$repo/sessions/$numId/review': typeof RepoOwnerRepoSessionsNumIdReviewIndexRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/checks': typeof RepoOwnerRepoProjectsNumIdSandboxReviewChecksRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/commits': typeof RepoOwnerRepoProjectsNumIdSandboxReviewCommitsRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/overview': typeof RepoOwnerRepoProjectsNumIdSandboxReviewOverviewRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/prs': typeof RepoOwnerRepoProjectsNumIdSandboxReviewPrsRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/recap': typeof RepoOwnerRepoProjectsNumIdSandboxReviewRecapRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/summary': typeof RepoOwnerRepoProjectsNumIdSandboxReviewSummaryRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/timeline': typeof RepoOwnerRepoProjectsNumIdSandboxReviewTimelineRoute
+  '/$owner/$repo/projects/$numId/eva/review/checks': typeof RepoOwnerRepoProjectsNumIdEvaReviewChecksRoute
+  '/$owner/$repo/projects/$numId/eva/review/commits': typeof RepoOwnerRepoProjectsNumIdEvaReviewCommitsRoute
+  '/$owner/$repo/projects/$numId/eva/review/overview': typeof RepoOwnerRepoProjectsNumIdEvaReviewOverviewRoute
+  '/$owner/$repo/projects/$numId/eva/review/prs': typeof RepoOwnerRepoProjectsNumIdEvaReviewPrsRoute
+  '/$owner/$repo/projects/$numId/eva/review/recap': typeof RepoOwnerRepoProjectsNumIdEvaReviewRecapRoute
+  '/$owner/$repo/projects/$numId/eva/review/summary': typeof RepoOwnerRepoProjectsNumIdEvaReviewSummaryRoute
+  '/$owner/$repo/projects/$numId/eva/review/timeline': typeof RepoOwnerRepoProjectsNumIdEvaReviewTimelineRoute
   '/$owner/$repo/quick-tasks/$numId/sandbox/review/checks': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewChecksRoute
   '/$owner/$repo/quick-tasks/$numId/sandbox/review/commits': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewCommitsRoute
   '/$owner/$repo/quick-tasks/$numId/sandbox/review/overview': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewOverviewRoute
@@ -1256,13 +1272,13 @@ export interface FileRoutesByTo {
   '/$owner/$repo/quick-tasks/$numId/sandbox/review/timeline': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewTimelineRoute
   '/$owner/$repo/sessions/$numId/pr/diffs/$diffView': typeof RepoOwnerRepoSessionsNumIdPrDiffsDiffViewRoute
   '/$owner/$repo/sessions/$numId/review/diffs/$diffView': typeof RepoOwnerRepoSessionsNumIdReviewDiffsDiffViewRoute
-  '/$owner/$repo/projects/$numId/sandbox/review': typeof RepoOwnerRepoProjectsNumIdSandboxReviewIndexRoute
+  '/$owner/$repo/projects/$numId/eva/review': typeof RepoOwnerRepoProjectsNumIdEvaReviewIndexRoute
   '/$owner/$repo/quick-tasks/$numId/sandbox/review': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewIndexRoute
   '/$owner/$repo/sessions/$numId/pr/diffs': typeof RepoOwnerRepoSessionsNumIdPrDiffsIndexRoute
   '/$owner/$repo/sessions/$numId/review/diffs': typeof RepoOwnerRepoSessionsNumIdReviewDiffsIndexRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/diffs/$diffView': typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsDiffViewRoute
+  '/$owner/$repo/projects/$numId/eva/review/diffs/$diffView': typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsDiffViewRoute
   '/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs/$diffView': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewDiffsDiffViewRoute
-  '/$owner/$repo/projects/$numId/sandbox/review/diffs': typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsIndexRoute
+  '/$owner/$repo/projects/$numId/eva/review/diffs': typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsIndexRoute
   '/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewDiffsIndexRoute
 }
 export interface FileRoutesById {
@@ -1349,11 +1365,12 @@ export interface FileRoutesById {
   '/_repo/$owner/$repo/settings/': typeof RepoOwnerRepoSettingsIndexRoute
   '/_repo/$owner/$repo/testing-arena/': typeof RepoOwnerRepoTestingArenaIndexRoute
   '/_repo/$owner/$repo/projects/$numId/$taskNumId': typeof RepoOwnerRepoProjectsNumIdTaskNumIdRouteRouteWithChildren
-  '/_repo/$owner/$repo/projects/$numId/sandbox': typeof RepoOwnerRepoProjectsNumIdSandboxRouteRouteWithChildren
+  '/_repo/$owner/$repo/projects/$numId/eva': typeof RepoOwnerRepoProjectsNumIdEvaRouteRouteWithChildren
   '/_repo/$owner/$repo/sessions/$numId/pr': typeof RepoOwnerRepoSessionsNumIdPrRouteRouteWithChildren
   '/_repo/$owner/$repo/sessions/$numId/review': typeof RepoOwnerRepoSessionsNumIdReviewRouteRouteWithChildren
   '/_repo/$owner/$repo/automations/$numId/$automationTab': typeof RepoOwnerRepoAutomationsNumIdAutomationTabRoute
   '/_repo/$owner/$repo/docs/$numId/$docTab': typeof RepoOwnerRepoDocsNumIdDocTabRoute
+  '/_repo/$owner/$repo/projects/$numId/details': typeof RepoOwnerRepoProjectsNumIdDetailsRoute
   '/_repo/$owner/$repo/projects/$numId/overview': typeof RepoOwnerRepoProjectsNumIdOverviewRoute
   '/_repo/$owner/$repo/quick-tasks/$numId/$detailTab': typeof RepoOwnerRepoQuickTasksNumIdDetailTabRoute
   '/_repo/$owner/$repo/reviews/$prNumber/$reviewTab': typeof RepoOwnerRepoReviewsPrNumberReviewTabRoute
@@ -1370,12 +1387,13 @@ export interface FileRoutesById {
   '/_repo/$owner/$repo/settings/env-variables/': typeof RepoOwnerRepoSettingsEnvVariablesIndexRoute
   '/_repo/$owner/$repo/settings/snapshots/': typeof RepoOwnerRepoSettingsSnapshotsIndexRoute
   '/_repo/$owner/$repo/testing-arena/$numId/': typeof RepoOwnerRepoTestingArenaNumIdIndexRoute
-  '/_repo/$owner/$repo/projects/$numId/sandbox/review': typeof RepoOwnerRepoProjectsNumIdSandboxReviewRouteRouteWithChildren
+  '/_repo/$owner/$repo/projects/$numId/eva/review': typeof RepoOwnerRepoProjectsNumIdEvaReviewRouteRouteWithChildren
   '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewRouteRouteWithChildren
   '/_repo/$owner/$repo/sessions/$numId/pr/diffs': typeof RepoOwnerRepoSessionsNumIdPrDiffsRouteRouteWithChildren
   '/_repo/$owner/$repo/sessions/$numId/review/diffs': typeof RepoOwnerRepoSessionsNumIdReviewDiffsRouteRouteWithChildren
   '/_repo/$owner/$repo/projects/$numId/$taskNumId/$detailTab': typeof RepoOwnerRepoProjectsNumIdTaskNumIdDetailTabRoute
-  '/_repo/$owner/$repo/projects/$numId/sandbox/$sandboxTab': typeof RepoOwnerRepoProjectsNumIdSandboxSandboxTabRoute
+  '/_repo/$owner/$repo/projects/$numId/eva/$sandboxTab': typeof RepoOwnerRepoProjectsNumIdEvaSandboxTabRoute
+  '/_repo/$owner/$repo/projects/$numId/sandbox/$': typeof RepoOwnerRepoProjectsNumIdSandboxSplatRoute
   '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab': typeof RepoOwnerRepoQuickTasksNumIdSandboxSandboxTabRoute
   '/_repo/$owner/$repo/sessions/$numId/pr/recap': typeof RepoOwnerRepoSessionsNumIdPrRecapRoute
   '/_repo/$owner/$repo/sessions/$numId/review/checks': typeof RepoOwnerRepoSessionsNumIdReviewChecksRoute
@@ -1388,15 +1406,15 @@ export interface FileRoutesById {
   '/_repo/$owner/$repo/projects/$numId/$taskNumId/': typeof RepoOwnerRepoProjectsNumIdTaskNumIdIndexRoute
   '/_repo/$owner/$repo/sessions/$numId/pr/': typeof RepoOwnerRepoSessionsNumIdPrIndexRoute
   '/_repo/$owner/$repo/sessions/$numId/review/': typeof RepoOwnerRepoSessionsNumIdReviewIndexRoute
-  '/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs': typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRouteWithChildren
+  '/_repo/$owner/$repo/projects/$numId/eva/review/diffs': typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRouteWithChildren
   '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewDiffsRouteRouteWithChildren
-  '/_repo/$owner/$repo/projects/$numId/sandbox/review/checks': typeof RepoOwnerRepoProjectsNumIdSandboxReviewChecksRoute
-  '/_repo/$owner/$repo/projects/$numId/sandbox/review/commits': typeof RepoOwnerRepoProjectsNumIdSandboxReviewCommitsRoute
-  '/_repo/$owner/$repo/projects/$numId/sandbox/review/overview': typeof RepoOwnerRepoProjectsNumIdSandboxReviewOverviewRoute
-  '/_repo/$owner/$repo/projects/$numId/sandbox/review/prs': typeof RepoOwnerRepoProjectsNumIdSandboxReviewPrsRoute
-  '/_repo/$owner/$repo/projects/$numId/sandbox/review/recap': typeof RepoOwnerRepoProjectsNumIdSandboxReviewRecapRoute
-  '/_repo/$owner/$repo/projects/$numId/sandbox/review/summary': typeof RepoOwnerRepoProjectsNumIdSandboxReviewSummaryRoute
-  '/_repo/$owner/$repo/projects/$numId/sandbox/review/timeline': typeof RepoOwnerRepoProjectsNumIdSandboxReviewTimelineRoute
+  '/_repo/$owner/$repo/projects/$numId/eva/review/checks': typeof RepoOwnerRepoProjectsNumIdEvaReviewChecksRoute
+  '/_repo/$owner/$repo/projects/$numId/eva/review/commits': typeof RepoOwnerRepoProjectsNumIdEvaReviewCommitsRoute
+  '/_repo/$owner/$repo/projects/$numId/eva/review/overview': typeof RepoOwnerRepoProjectsNumIdEvaReviewOverviewRoute
+  '/_repo/$owner/$repo/projects/$numId/eva/review/prs': typeof RepoOwnerRepoProjectsNumIdEvaReviewPrsRoute
+  '/_repo/$owner/$repo/projects/$numId/eva/review/recap': typeof RepoOwnerRepoProjectsNumIdEvaReviewRecapRoute
+  '/_repo/$owner/$repo/projects/$numId/eva/review/summary': typeof RepoOwnerRepoProjectsNumIdEvaReviewSummaryRoute
+  '/_repo/$owner/$repo/projects/$numId/eva/review/timeline': typeof RepoOwnerRepoProjectsNumIdEvaReviewTimelineRoute
   '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/checks': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewChecksRoute
   '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/commits': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewCommitsRoute
   '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/overview': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewOverviewRoute
@@ -1406,13 +1424,13 @@ export interface FileRoutesById {
   '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/timeline': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewTimelineRoute
   '/_repo/$owner/$repo/sessions/$numId/pr/diffs/$diffView': typeof RepoOwnerRepoSessionsNumIdPrDiffsDiffViewRoute
   '/_repo/$owner/$repo/sessions/$numId/review/diffs/$diffView': typeof RepoOwnerRepoSessionsNumIdReviewDiffsDiffViewRoute
-  '/_repo/$owner/$repo/projects/$numId/sandbox/review/': typeof RepoOwnerRepoProjectsNumIdSandboxReviewIndexRoute
+  '/_repo/$owner/$repo/projects/$numId/eva/review/': typeof RepoOwnerRepoProjectsNumIdEvaReviewIndexRoute
   '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewIndexRoute
   '/_repo/$owner/$repo/sessions/$numId/pr/diffs/': typeof RepoOwnerRepoSessionsNumIdPrDiffsIndexRoute
   '/_repo/$owner/$repo/sessions/$numId/review/diffs/': typeof RepoOwnerRepoSessionsNumIdReviewDiffsIndexRoute
-  '/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs/$diffView': typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsDiffViewRoute
+  '/_repo/$owner/$repo/projects/$numId/eva/review/diffs/$diffView': typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsDiffViewRoute
   '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs/$diffView': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewDiffsDiffViewRoute
-  '/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs/': typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsIndexRoute
+  '/_repo/$owner/$repo/projects/$numId/eva/review/diffs/': typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsIndexRoute
   '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs/': typeof RepoOwnerRepoQuickTasksNumIdSandboxReviewDiffsIndexRoute
 }
 export interface FileRouteTypes {
@@ -1498,11 +1516,12 @@ export interface FileRouteTypes {
     | '/$owner/$repo/settings/'
     | '/$owner/$repo/testing-arena/'
     | '/$owner/$repo/projects/$numId/$taskNumId'
-    | '/$owner/$repo/projects/$numId/sandbox'
+    | '/$owner/$repo/projects/$numId/eva'
     | '/$owner/$repo/sessions/$numId/pr'
     | '/$owner/$repo/sessions/$numId/review'
     | '/$owner/$repo/automations/$numId/$automationTab'
     | '/$owner/$repo/docs/$numId/$docTab'
+    | '/$owner/$repo/projects/$numId/details'
     | '/$owner/$repo/projects/$numId/overview'
     | '/$owner/$repo/quick-tasks/$numId/$detailTab'
     | '/$owner/$repo/reviews/$prNumber/$reviewTab'
@@ -1519,12 +1538,13 @@ export interface FileRouteTypes {
     | '/$owner/$repo/settings/env-variables/'
     | '/$owner/$repo/settings/snapshots/'
     | '/$owner/$repo/testing-arena/$numId/'
-    | '/$owner/$repo/projects/$numId/sandbox/review'
+    | '/$owner/$repo/projects/$numId/eva/review'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review'
     | '/$owner/$repo/sessions/$numId/pr/diffs'
     | '/$owner/$repo/sessions/$numId/review/diffs'
     | '/$owner/$repo/projects/$numId/$taskNumId/$detailTab'
-    | '/$owner/$repo/projects/$numId/sandbox/$sandboxTab'
+    | '/$owner/$repo/projects/$numId/eva/$sandboxTab'
+    | '/$owner/$repo/projects/$numId/sandbox/$'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab'
     | '/$owner/$repo/sessions/$numId/pr/recap'
     | '/$owner/$repo/sessions/$numId/review/checks'
@@ -1537,15 +1557,15 @@ export interface FileRouteTypes {
     | '/$owner/$repo/projects/$numId/$taskNumId/'
     | '/$owner/$repo/sessions/$numId/pr/'
     | '/$owner/$repo/sessions/$numId/review/'
-    | '/$owner/$repo/projects/$numId/sandbox/review/diffs'
+    | '/$owner/$repo/projects/$numId/eva/review/diffs'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs'
-    | '/$owner/$repo/projects/$numId/sandbox/review/checks'
-    | '/$owner/$repo/projects/$numId/sandbox/review/commits'
-    | '/$owner/$repo/projects/$numId/sandbox/review/overview'
-    | '/$owner/$repo/projects/$numId/sandbox/review/prs'
-    | '/$owner/$repo/projects/$numId/sandbox/review/recap'
-    | '/$owner/$repo/projects/$numId/sandbox/review/summary'
-    | '/$owner/$repo/projects/$numId/sandbox/review/timeline'
+    | '/$owner/$repo/projects/$numId/eva/review/checks'
+    | '/$owner/$repo/projects/$numId/eva/review/commits'
+    | '/$owner/$repo/projects/$numId/eva/review/overview'
+    | '/$owner/$repo/projects/$numId/eva/review/prs'
+    | '/$owner/$repo/projects/$numId/eva/review/recap'
+    | '/$owner/$repo/projects/$numId/eva/review/summary'
+    | '/$owner/$repo/projects/$numId/eva/review/timeline'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review/checks'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review/commits'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review/overview'
@@ -1555,13 +1575,13 @@ export interface FileRouteTypes {
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review/timeline'
     | '/$owner/$repo/sessions/$numId/pr/diffs/$diffView'
     | '/$owner/$repo/sessions/$numId/review/diffs/$diffView'
-    | '/$owner/$repo/projects/$numId/sandbox/review/'
+    | '/$owner/$repo/projects/$numId/eva/review/'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review/'
     | '/$owner/$repo/sessions/$numId/pr/diffs/'
     | '/$owner/$repo/sessions/$numId/review/diffs/'
-    | '/$owner/$repo/projects/$numId/sandbox/review/diffs/$diffView'
+    | '/$owner/$repo/projects/$numId/eva/review/diffs/$diffView'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs/$diffView'
-    | '/$owner/$repo/projects/$numId/sandbox/review/diffs/'
+    | '/$owner/$repo/projects/$numId/eva/review/diffs/'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -1628,9 +1648,10 @@ export interface FileRouteTypes {
     | '/$owner/$repo/sessions'
     | '/$owner/$repo/settings'
     | '/$owner/$repo/testing-arena'
-    | '/$owner/$repo/projects/$numId/sandbox'
+    | '/$owner/$repo/projects/$numId/eva'
     | '/$owner/$repo/automations/$numId/$automationTab'
     | '/$owner/$repo/docs/$numId/$docTab'
+    | '/$owner/$repo/projects/$numId/details'
     | '/$owner/$repo/projects/$numId/overview'
     | '/$owner/$repo/quick-tasks/$numId/$detailTab'
     | '/$owner/$repo/reviews/$prNumber/$reviewTab'
@@ -1648,7 +1669,8 @@ export interface FileRouteTypes {
     | '/$owner/$repo/settings/snapshots'
     | '/$owner/$repo/testing-arena/$numId'
     | '/$owner/$repo/projects/$numId/$taskNumId/$detailTab'
-    | '/$owner/$repo/projects/$numId/sandbox/$sandboxTab'
+    | '/$owner/$repo/projects/$numId/eva/$sandboxTab'
+    | '/$owner/$repo/projects/$numId/sandbox/$'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab'
     | '/$owner/$repo/sessions/$numId/pr/recap'
     | '/$owner/$repo/sessions/$numId/review/checks'
@@ -1661,13 +1683,13 @@ export interface FileRouteTypes {
     | '/$owner/$repo/projects/$numId/$taskNumId'
     | '/$owner/$repo/sessions/$numId/pr'
     | '/$owner/$repo/sessions/$numId/review'
-    | '/$owner/$repo/projects/$numId/sandbox/review/checks'
-    | '/$owner/$repo/projects/$numId/sandbox/review/commits'
-    | '/$owner/$repo/projects/$numId/sandbox/review/overview'
-    | '/$owner/$repo/projects/$numId/sandbox/review/prs'
-    | '/$owner/$repo/projects/$numId/sandbox/review/recap'
-    | '/$owner/$repo/projects/$numId/sandbox/review/summary'
-    | '/$owner/$repo/projects/$numId/sandbox/review/timeline'
+    | '/$owner/$repo/projects/$numId/eva/review/checks'
+    | '/$owner/$repo/projects/$numId/eva/review/commits'
+    | '/$owner/$repo/projects/$numId/eva/review/overview'
+    | '/$owner/$repo/projects/$numId/eva/review/prs'
+    | '/$owner/$repo/projects/$numId/eva/review/recap'
+    | '/$owner/$repo/projects/$numId/eva/review/summary'
+    | '/$owner/$repo/projects/$numId/eva/review/timeline'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review/checks'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review/commits'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review/overview'
@@ -1677,13 +1699,13 @@ export interface FileRouteTypes {
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review/timeline'
     | '/$owner/$repo/sessions/$numId/pr/diffs/$diffView'
     | '/$owner/$repo/sessions/$numId/review/diffs/$diffView'
-    | '/$owner/$repo/projects/$numId/sandbox/review'
+    | '/$owner/$repo/projects/$numId/eva/review'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review'
     | '/$owner/$repo/sessions/$numId/pr/diffs'
     | '/$owner/$repo/sessions/$numId/review/diffs'
-    | '/$owner/$repo/projects/$numId/sandbox/review/diffs/$diffView'
+    | '/$owner/$repo/projects/$numId/eva/review/diffs/$diffView'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs/$diffView'
-    | '/$owner/$repo/projects/$numId/sandbox/review/diffs'
+    | '/$owner/$repo/projects/$numId/eva/review/diffs'
     | '/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs'
   id:
     | '__root__'
@@ -1769,11 +1791,12 @@ export interface FileRouteTypes {
     | '/_repo/$owner/$repo/settings/'
     | '/_repo/$owner/$repo/testing-arena/'
     | '/_repo/$owner/$repo/projects/$numId/$taskNumId'
-    | '/_repo/$owner/$repo/projects/$numId/sandbox'
+    | '/_repo/$owner/$repo/projects/$numId/eva'
     | '/_repo/$owner/$repo/sessions/$numId/pr'
     | '/_repo/$owner/$repo/sessions/$numId/review'
     | '/_repo/$owner/$repo/automations/$numId/$automationTab'
     | '/_repo/$owner/$repo/docs/$numId/$docTab'
+    | '/_repo/$owner/$repo/projects/$numId/details'
     | '/_repo/$owner/$repo/projects/$numId/overview'
     | '/_repo/$owner/$repo/quick-tasks/$numId/$detailTab'
     | '/_repo/$owner/$repo/reviews/$prNumber/$reviewTab'
@@ -1790,12 +1813,13 @@ export interface FileRouteTypes {
     | '/_repo/$owner/$repo/settings/env-variables/'
     | '/_repo/$owner/$repo/settings/snapshots/'
     | '/_repo/$owner/$repo/testing-arena/$numId/'
-    | '/_repo/$owner/$repo/projects/$numId/sandbox/review'
+    | '/_repo/$owner/$repo/projects/$numId/eva/review'
     | '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review'
     | '/_repo/$owner/$repo/sessions/$numId/pr/diffs'
     | '/_repo/$owner/$repo/sessions/$numId/review/diffs'
     | '/_repo/$owner/$repo/projects/$numId/$taskNumId/$detailTab'
-    | '/_repo/$owner/$repo/projects/$numId/sandbox/$sandboxTab'
+    | '/_repo/$owner/$repo/projects/$numId/eva/$sandboxTab'
+    | '/_repo/$owner/$repo/projects/$numId/sandbox/$'
     | '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab'
     | '/_repo/$owner/$repo/sessions/$numId/pr/recap'
     | '/_repo/$owner/$repo/sessions/$numId/review/checks'
@@ -1808,15 +1832,15 @@ export interface FileRouteTypes {
     | '/_repo/$owner/$repo/projects/$numId/$taskNumId/'
     | '/_repo/$owner/$repo/sessions/$numId/pr/'
     | '/_repo/$owner/$repo/sessions/$numId/review/'
-    | '/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs'
+    | '/_repo/$owner/$repo/projects/$numId/eva/review/diffs'
     | '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs'
-    | '/_repo/$owner/$repo/projects/$numId/sandbox/review/checks'
-    | '/_repo/$owner/$repo/projects/$numId/sandbox/review/commits'
-    | '/_repo/$owner/$repo/projects/$numId/sandbox/review/overview'
-    | '/_repo/$owner/$repo/projects/$numId/sandbox/review/prs'
-    | '/_repo/$owner/$repo/projects/$numId/sandbox/review/recap'
-    | '/_repo/$owner/$repo/projects/$numId/sandbox/review/summary'
-    | '/_repo/$owner/$repo/projects/$numId/sandbox/review/timeline'
+    | '/_repo/$owner/$repo/projects/$numId/eva/review/checks'
+    | '/_repo/$owner/$repo/projects/$numId/eva/review/commits'
+    | '/_repo/$owner/$repo/projects/$numId/eva/review/overview'
+    | '/_repo/$owner/$repo/projects/$numId/eva/review/prs'
+    | '/_repo/$owner/$repo/projects/$numId/eva/review/recap'
+    | '/_repo/$owner/$repo/projects/$numId/eva/review/summary'
+    | '/_repo/$owner/$repo/projects/$numId/eva/review/timeline'
     | '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/checks'
     | '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/commits'
     | '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/overview'
@@ -1826,13 +1850,13 @@ export interface FileRouteTypes {
     | '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/timeline'
     | '/_repo/$owner/$repo/sessions/$numId/pr/diffs/$diffView'
     | '/_repo/$owner/$repo/sessions/$numId/review/diffs/$diffView'
-    | '/_repo/$owner/$repo/projects/$numId/sandbox/review/'
+    | '/_repo/$owner/$repo/projects/$numId/eva/review/'
     | '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/'
     | '/_repo/$owner/$repo/sessions/$numId/pr/diffs/'
     | '/_repo/$owner/$repo/sessions/$numId/review/diffs/'
-    | '/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs/$diffView'
+    | '/_repo/$owner/$repo/projects/$numId/eva/review/diffs/$diffView'
     | '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs/$diffView'
-    | '/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs/'
+    | '/_repo/$owner/$repo/projects/$numId/eva/review/diffs/'
     | '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs/'
   fileRoutesById: FileRoutesById
 }
@@ -2459,18 +2483,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdTaskNumIdRouteRouteImport
       parentRoute: typeof RepoOwnerRepoProjectsNumIdRouteRoute
     }
+    '/_repo/$owner/$repo/projects/$numId/details': {
+      id: '/_repo/$owner/$repo/projects/$numId/details'
+      path: '/details'
+      fullPath: '/$owner/$repo/projects/$numId/details'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdDetailsRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdRouteRoute
+    }
+    '/_repo/$owner/$repo/projects/$numId/eva': {
+      id: '/_repo/$owner/$repo/projects/$numId/eva'
+      path: '/eva'
+      fullPath: '/$owner/$repo/projects/$numId/eva'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdEvaRouteRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdRouteRoute
+    }
     '/_repo/$owner/$repo/projects/$numId/overview': {
       id: '/_repo/$owner/$repo/projects/$numId/overview'
       path: '/overview'
       fullPath: '/$owner/$repo/projects/$numId/overview'
       preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdOverviewRouteImport
-      parentRoute: typeof RepoOwnerRepoProjectsNumIdRouteRoute
-    }
-    '/_repo/$owner/$repo/projects/$numId/sandbox': {
-      id: '/_repo/$owner/$repo/projects/$numId/sandbox'
-      path: '/sandbox'
-      fullPath: '/$owner/$repo/projects/$numId/sandbox'
-      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxRouteRouteImport
       parentRoute: typeof RepoOwnerRepoProjectsNumIdRouteRoute
     }
     '/_repo/$owner/$repo/quick-tasks/$numId/': {
@@ -2585,19 +2616,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdTaskNumIdDetailTabRouteImport
       parentRoute: typeof RepoOwnerRepoProjectsNumIdTaskNumIdRouteRoute
     }
-    '/_repo/$owner/$repo/projects/$numId/sandbox/$sandboxTab': {
-      id: '/_repo/$owner/$repo/projects/$numId/sandbox/$sandboxTab'
+    '/_repo/$owner/$repo/projects/$numId/eva/$sandboxTab': {
+      id: '/_repo/$owner/$repo/projects/$numId/eva/$sandboxTab'
       path: '/$sandboxTab'
-      fullPath: '/$owner/$repo/projects/$numId/sandbox/$sandboxTab'
-      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxSandboxTabRouteImport
-      parentRoute: typeof RepoOwnerRepoProjectsNumIdSandboxRouteRoute
+      fullPath: '/$owner/$repo/projects/$numId/eva/$sandboxTab'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdEvaSandboxTabRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdEvaRouteRoute
     }
-    '/_repo/$owner/$repo/projects/$numId/sandbox/review': {
-      id: '/_repo/$owner/$repo/projects/$numId/sandbox/review'
+    '/_repo/$owner/$repo/projects/$numId/eva/review': {
+      id: '/_repo/$owner/$repo/projects/$numId/eva/review'
       path: '/review'
-      fullPath: '/$owner/$repo/projects/$numId/sandbox/review'
-      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewRouteRouteImport
-      parentRoute: typeof RepoOwnerRepoProjectsNumIdSandboxRouteRoute
+      fullPath: '/$owner/$repo/projects/$numId/eva/review'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewRouteRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdEvaRouteRoute
+    }
+    '/_repo/$owner/$repo/projects/$numId/sandbox/$': {
+      id: '/_repo/$owner/$repo/projects/$numId/sandbox/$'
+      path: '/sandbox/$'
+      fullPath: '/$owner/$repo/projects/$numId/sandbox/$'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxSplatRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdRouteRoute
     }
     '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab': {
       id: '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/$sandboxTab'
@@ -2697,68 +2735,68 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RepoOwnerRepoSessionsNumIdReviewTimelineRouteImport
       parentRoute: typeof RepoOwnerRepoSessionsNumIdReviewRouteRoute
     }
-    '/_repo/$owner/$repo/projects/$numId/sandbox/review/': {
-      id: '/_repo/$owner/$repo/projects/$numId/sandbox/review/'
+    '/_repo/$owner/$repo/projects/$numId/eva/review/': {
+      id: '/_repo/$owner/$repo/projects/$numId/eva/review/'
       path: '/'
-      fullPath: '/$owner/$repo/projects/$numId/sandbox/review/'
-      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewIndexRouteImport
-      parentRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute
+      fullPath: '/$owner/$repo/projects/$numId/eva/review/'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewIndexRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute
     }
-    '/_repo/$owner/$repo/projects/$numId/sandbox/review/checks': {
-      id: '/_repo/$owner/$repo/projects/$numId/sandbox/review/checks'
+    '/_repo/$owner/$repo/projects/$numId/eva/review/checks': {
+      id: '/_repo/$owner/$repo/projects/$numId/eva/review/checks'
       path: '/checks'
-      fullPath: '/$owner/$repo/projects/$numId/sandbox/review/checks'
-      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewChecksRouteImport
-      parentRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute
+      fullPath: '/$owner/$repo/projects/$numId/eva/review/checks'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewChecksRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute
     }
-    '/_repo/$owner/$repo/projects/$numId/sandbox/review/commits': {
-      id: '/_repo/$owner/$repo/projects/$numId/sandbox/review/commits'
+    '/_repo/$owner/$repo/projects/$numId/eva/review/commits': {
+      id: '/_repo/$owner/$repo/projects/$numId/eva/review/commits'
       path: '/commits'
-      fullPath: '/$owner/$repo/projects/$numId/sandbox/review/commits'
-      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewCommitsRouteImport
-      parentRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute
+      fullPath: '/$owner/$repo/projects/$numId/eva/review/commits'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewCommitsRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute
     }
-    '/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs': {
-      id: '/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs'
+    '/_repo/$owner/$repo/projects/$numId/eva/review/diffs': {
+      id: '/_repo/$owner/$repo/projects/$numId/eva/review/diffs'
       path: '/diffs'
-      fullPath: '/$owner/$repo/projects/$numId/sandbox/review/diffs'
-      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRouteImport
-      parentRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute
+      fullPath: '/$owner/$repo/projects/$numId/eva/review/diffs'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute
     }
-    '/_repo/$owner/$repo/projects/$numId/sandbox/review/overview': {
-      id: '/_repo/$owner/$repo/projects/$numId/sandbox/review/overview'
+    '/_repo/$owner/$repo/projects/$numId/eva/review/overview': {
+      id: '/_repo/$owner/$repo/projects/$numId/eva/review/overview'
       path: '/overview'
-      fullPath: '/$owner/$repo/projects/$numId/sandbox/review/overview'
-      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewOverviewRouteImport
-      parentRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute
+      fullPath: '/$owner/$repo/projects/$numId/eva/review/overview'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewOverviewRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute
     }
-    '/_repo/$owner/$repo/projects/$numId/sandbox/review/prs': {
-      id: '/_repo/$owner/$repo/projects/$numId/sandbox/review/prs'
+    '/_repo/$owner/$repo/projects/$numId/eva/review/prs': {
+      id: '/_repo/$owner/$repo/projects/$numId/eva/review/prs'
       path: '/prs'
-      fullPath: '/$owner/$repo/projects/$numId/sandbox/review/prs'
-      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewPrsRouteImport
-      parentRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute
+      fullPath: '/$owner/$repo/projects/$numId/eva/review/prs'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewPrsRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute
     }
-    '/_repo/$owner/$repo/projects/$numId/sandbox/review/recap': {
-      id: '/_repo/$owner/$repo/projects/$numId/sandbox/review/recap'
+    '/_repo/$owner/$repo/projects/$numId/eva/review/recap': {
+      id: '/_repo/$owner/$repo/projects/$numId/eva/review/recap'
       path: '/recap'
-      fullPath: '/$owner/$repo/projects/$numId/sandbox/review/recap'
-      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewRecapRouteImport
-      parentRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute
+      fullPath: '/$owner/$repo/projects/$numId/eva/review/recap'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewRecapRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute
     }
-    '/_repo/$owner/$repo/projects/$numId/sandbox/review/summary': {
-      id: '/_repo/$owner/$repo/projects/$numId/sandbox/review/summary'
+    '/_repo/$owner/$repo/projects/$numId/eva/review/summary': {
+      id: '/_repo/$owner/$repo/projects/$numId/eva/review/summary'
       path: '/summary'
-      fullPath: '/$owner/$repo/projects/$numId/sandbox/review/summary'
-      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewSummaryRouteImport
-      parentRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute
+      fullPath: '/$owner/$repo/projects/$numId/eva/review/summary'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewSummaryRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute
     }
-    '/_repo/$owner/$repo/projects/$numId/sandbox/review/timeline': {
-      id: '/_repo/$owner/$repo/projects/$numId/sandbox/review/timeline'
+    '/_repo/$owner/$repo/projects/$numId/eva/review/timeline': {
+      id: '/_repo/$owner/$repo/projects/$numId/eva/review/timeline'
       path: '/timeline'
-      fullPath: '/$owner/$repo/projects/$numId/sandbox/review/timeline'
-      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewTimelineRouteImport
-      parentRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute
+      fullPath: '/$owner/$repo/projects/$numId/eva/review/timeline'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewTimelineRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute
     }
     '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/': {
       id: '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/'
@@ -2851,19 +2889,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RepoOwnerRepoSessionsNumIdReviewDiffsDiffViewRouteImport
       parentRoute: typeof RepoOwnerRepoSessionsNumIdReviewDiffsRouteRoute
     }
-    '/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs/': {
-      id: '/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs/'
+    '/_repo/$owner/$repo/projects/$numId/eva/review/diffs/': {
+      id: '/_repo/$owner/$repo/projects/$numId/eva/review/diffs/'
       path: '/'
-      fullPath: '/$owner/$repo/projects/$numId/sandbox/review/diffs/'
-      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsIndexRouteImport
-      parentRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRoute
+      fullPath: '/$owner/$repo/projects/$numId/eva/review/diffs/'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsIndexRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRoute
     }
-    '/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs/$diffView': {
-      id: '/_repo/$owner/$repo/projects/$numId/sandbox/review/diffs/$diffView'
+    '/_repo/$owner/$repo/projects/$numId/eva/review/diffs/$diffView': {
+      id: '/_repo/$owner/$repo/projects/$numId/eva/review/diffs/$diffView'
       path: '/$diffView'
-      fullPath: '/$owner/$repo/projects/$numId/sandbox/review/diffs/$diffView'
-      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsDiffViewRouteImport
-      parentRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRoute
+      fullPath: '/$owner/$repo/projects/$numId/eva/review/diffs/$diffView'
+      preLoaderRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsDiffViewRouteImport
+      parentRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRoute
     }
     '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs/': {
       id: '/_repo/$owner/$repo/quick-tasks/$numId/sandbox/review/diffs/'
@@ -3384,97 +3422,103 @@ const RepoOwnerRepoProjectsNumIdTaskNumIdRouteRouteWithChildren =
     RepoOwnerRepoProjectsNumIdTaskNumIdRouteRouteChildren,
   )
 
-interface RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRouteChildren {
-  RepoOwnerRepoProjectsNumIdSandboxReviewDiffsDiffViewRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsDiffViewRoute
-  RepoOwnerRepoProjectsNumIdSandboxReviewDiffsIndexRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsIndexRoute
+interface RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRouteChildren {
+  RepoOwnerRepoProjectsNumIdEvaReviewDiffsDiffViewRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsDiffViewRoute
+  RepoOwnerRepoProjectsNumIdEvaReviewDiffsIndexRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsIndexRoute
 }
 
-const RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRouteChildren: RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRouteChildren =
+const RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRouteChildren: RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRouteChildren =
   {
-    RepoOwnerRepoProjectsNumIdSandboxReviewDiffsDiffViewRoute:
-      RepoOwnerRepoProjectsNumIdSandboxReviewDiffsDiffViewRoute,
-    RepoOwnerRepoProjectsNumIdSandboxReviewDiffsIndexRoute:
-      RepoOwnerRepoProjectsNumIdSandboxReviewDiffsIndexRoute,
+    RepoOwnerRepoProjectsNumIdEvaReviewDiffsDiffViewRoute:
+      RepoOwnerRepoProjectsNumIdEvaReviewDiffsDiffViewRoute,
+    RepoOwnerRepoProjectsNumIdEvaReviewDiffsIndexRoute:
+      RepoOwnerRepoProjectsNumIdEvaReviewDiffsIndexRoute,
   }
 
-const RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRouteWithChildren =
-  RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRoute._addFileChildren(
-    RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRouteChildren,
+const RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRouteWithChildren =
+  RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRoute._addFileChildren(
+    RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRouteChildren,
   )
 
-interface RepoOwnerRepoProjectsNumIdSandboxReviewRouteRouteChildren {
-  RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRouteWithChildren
-  RepoOwnerRepoProjectsNumIdSandboxReviewChecksRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewChecksRoute
-  RepoOwnerRepoProjectsNumIdSandboxReviewCommitsRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewCommitsRoute
-  RepoOwnerRepoProjectsNumIdSandboxReviewOverviewRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewOverviewRoute
-  RepoOwnerRepoProjectsNumIdSandboxReviewPrsRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewPrsRoute
-  RepoOwnerRepoProjectsNumIdSandboxReviewRecapRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewRecapRoute
-  RepoOwnerRepoProjectsNumIdSandboxReviewSummaryRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewSummaryRoute
-  RepoOwnerRepoProjectsNumIdSandboxReviewTimelineRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewTimelineRoute
-  RepoOwnerRepoProjectsNumIdSandboxReviewIndexRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewIndexRoute
+interface RepoOwnerRepoProjectsNumIdEvaReviewRouteRouteChildren {
+  RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRouteWithChildren
+  RepoOwnerRepoProjectsNumIdEvaReviewChecksRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewChecksRoute
+  RepoOwnerRepoProjectsNumIdEvaReviewCommitsRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewCommitsRoute
+  RepoOwnerRepoProjectsNumIdEvaReviewOverviewRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewOverviewRoute
+  RepoOwnerRepoProjectsNumIdEvaReviewPrsRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewPrsRoute
+  RepoOwnerRepoProjectsNumIdEvaReviewRecapRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewRecapRoute
+  RepoOwnerRepoProjectsNumIdEvaReviewSummaryRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewSummaryRoute
+  RepoOwnerRepoProjectsNumIdEvaReviewTimelineRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewTimelineRoute
+  RepoOwnerRepoProjectsNumIdEvaReviewIndexRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewIndexRoute
 }
 
-const RepoOwnerRepoProjectsNumIdSandboxReviewRouteRouteChildren: RepoOwnerRepoProjectsNumIdSandboxReviewRouteRouteChildren =
+const RepoOwnerRepoProjectsNumIdEvaReviewRouteRouteChildren: RepoOwnerRepoProjectsNumIdEvaReviewRouteRouteChildren =
   {
-    RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRoute:
-      RepoOwnerRepoProjectsNumIdSandboxReviewDiffsRouteRouteWithChildren,
-    RepoOwnerRepoProjectsNumIdSandboxReviewChecksRoute:
-      RepoOwnerRepoProjectsNumIdSandboxReviewChecksRoute,
-    RepoOwnerRepoProjectsNumIdSandboxReviewCommitsRoute:
-      RepoOwnerRepoProjectsNumIdSandboxReviewCommitsRoute,
-    RepoOwnerRepoProjectsNumIdSandboxReviewOverviewRoute:
-      RepoOwnerRepoProjectsNumIdSandboxReviewOverviewRoute,
-    RepoOwnerRepoProjectsNumIdSandboxReviewPrsRoute:
-      RepoOwnerRepoProjectsNumIdSandboxReviewPrsRoute,
-    RepoOwnerRepoProjectsNumIdSandboxReviewRecapRoute:
-      RepoOwnerRepoProjectsNumIdSandboxReviewRecapRoute,
-    RepoOwnerRepoProjectsNumIdSandboxReviewSummaryRoute:
-      RepoOwnerRepoProjectsNumIdSandboxReviewSummaryRoute,
-    RepoOwnerRepoProjectsNumIdSandboxReviewTimelineRoute:
-      RepoOwnerRepoProjectsNumIdSandboxReviewTimelineRoute,
-    RepoOwnerRepoProjectsNumIdSandboxReviewIndexRoute:
-      RepoOwnerRepoProjectsNumIdSandboxReviewIndexRoute,
+    RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRoute:
+      RepoOwnerRepoProjectsNumIdEvaReviewDiffsRouteRouteWithChildren,
+    RepoOwnerRepoProjectsNumIdEvaReviewChecksRoute:
+      RepoOwnerRepoProjectsNumIdEvaReviewChecksRoute,
+    RepoOwnerRepoProjectsNumIdEvaReviewCommitsRoute:
+      RepoOwnerRepoProjectsNumIdEvaReviewCommitsRoute,
+    RepoOwnerRepoProjectsNumIdEvaReviewOverviewRoute:
+      RepoOwnerRepoProjectsNumIdEvaReviewOverviewRoute,
+    RepoOwnerRepoProjectsNumIdEvaReviewPrsRoute:
+      RepoOwnerRepoProjectsNumIdEvaReviewPrsRoute,
+    RepoOwnerRepoProjectsNumIdEvaReviewRecapRoute:
+      RepoOwnerRepoProjectsNumIdEvaReviewRecapRoute,
+    RepoOwnerRepoProjectsNumIdEvaReviewSummaryRoute:
+      RepoOwnerRepoProjectsNumIdEvaReviewSummaryRoute,
+    RepoOwnerRepoProjectsNumIdEvaReviewTimelineRoute:
+      RepoOwnerRepoProjectsNumIdEvaReviewTimelineRoute,
+    RepoOwnerRepoProjectsNumIdEvaReviewIndexRoute:
+      RepoOwnerRepoProjectsNumIdEvaReviewIndexRoute,
   }
 
-const RepoOwnerRepoProjectsNumIdSandboxReviewRouteRouteWithChildren =
-  RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute._addFileChildren(
-    RepoOwnerRepoProjectsNumIdSandboxReviewRouteRouteChildren,
+const RepoOwnerRepoProjectsNumIdEvaReviewRouteRouteWithChildren =
+  RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute._addFileChildren(
+    RepoOwnerRepoProjectsNumIdEvaReviewRouteRouteChildren,
   )
 
-interface RepoOwnerRepoProjectsNumIdSandboxRouteRouteChildren {
-  RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute: typeof RepoOwnerRepoProjectsNumIdSandboxReviewRouteRouteWithChildren
-  RepoOwnerRepoProjectsNumIdSandboxSandboxTabRoute: typeof RepoOwnerRepoProjectsNumIdSandboxSandboxTabRoute
+interface RepoOwnerRepoProjectsNumIdEvaRouteRouteChildren {
+  RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute: typeof RepoOwnerRepoProjectsNumIdEvaReviewRouteRouteWithChildren
+  RepoOwnerRepoProjectsNumIdEvaSandboxTabRoute: typeof RepoOwnerRepoProjectsNumIdEvaSandboxTabRoute
 }
 
-const RepoOwnerRepoProjectsNumIdSandboxRouteRouteChildren: RepoOwnerRepoProjectsNumIdSandboxRouteRouteChildren =
+const RepoOwnerRepoProjectsNumIdEvaRouteRouteChildren: RepoOwnerRepoProjectsNumIdEvaRouteRouteChildren =
   {
-    RepoOwnerRepoProjectsNumIdSandboxReviewRouteRoute:
-      RepoOwnerRepoProjectsNumIdSandboxReviewRouteRouteWithChildren,
-    RepoOwnerRepoProjectsNumIdSandboxSandboxTabRoute:
-      RepoOwnerRepoProjectsNumIdSandboxSandboxTabRoute,
+    RepoOwnerRepoProjectsNumIdEvaReviewRouteRoute:
+      RepoOwnerRepoProjectsNumIdEvaReviewRouteRouteWithChildren,
+    RepoOwnerRepoProjectsNumIdEvaSandboxTabRoute:
+      RepoOwnerRepoProjectsNumIdEvaSandboxTabRoute,
   }
 
-const RepoOwnerRepoProjectsNumIdSandboxRouteRouteWithChildren =
-  RepoOwnerRepoProjectsNumIdSandboxRouteRoute._addFileChildren(
-    RepoOwnerRepoProjectsNumIdSandboxRouteRouteChildren,
+const RepoOwnerRepoProjectsNumIdEvaRouteRouteWithChildren =
+  RepoOwnerRepoProjectsNumIdEvaRouteRoute._addFileChildren(
+    RepoOwnerRepoProjectsNumIdEvaRouteRouteChildren,
   )
 
 interface RepoOwnerRepoProjectsNumIdRouteRouteChildren {
   RepoOwnerRepoProjectsNumIdTaskNumIdRouteRoute: typeof RepoOwnerRepoProjectsNumIdTaskNumIdRouteRouteWithChildren
-  RepoOwnerRepoProjectsNumIdSandboxRouteRoute: typeof RepoOwnerRepoProjectsNumIdSandboxRouteRouteWithChildren
+  RepoOwnerRepoProjectsNumIdEvaRouteRoute: typeof RepoOwnerRepoProjectsNumIdEvaRouteRouteWithChildren
+  RepoOwnerRepoProjectsNumIdDetailsRoute: typeof RepoOwnerRepoProjectsNumIdDetailsRoute
   RepoOwnerRepoProjectsNumIdOverviewRoute: typeof RepoOwnerRepoProjectsNumIdOverviewRoute
   RepoOwnerRepoProjectsNumIdIndexRoute: typeof RepoOwnerRepoProjectsNumIdIndexRoute
+  RepoOwnerRepoProjectsNumIdSandboxSplatRoute: typeof RepoOwnerRepoProjectsNumIdSandboxSplatRoute
 }
 
 const RepoOwnerRepoProjectsNumIdRouteRouteChildren: RepoOwnerRepoProjectsNumIdRouteRouteChildren =
   {
     RepoOwnerRepoProjectsNumIdTaskNumIdRouteRoute:
       RepoOwnerRepoProjectsNumIdTaskNumIdRouteRouteWithChildren,
-    RepoOwnerRepoProjectsNumIdSandboxRouteRoute:
-      RepoOwnerRepoProjectsNumIdSandboxRouteRouteWithChildren,
+    RepoOwnerRepoProjectsNumIdEvaRouteRoute:
+      RepoOwnerRepoProjectsNumIdEvaRouteRouteWithChildren,
+    RepoOwnerRepoProjectsNumIdDetailsRoute:
+      RepoOwnerRepoProjectsNumIdDetailsRoute,
     RepoOwnerRepoProjectsNumIdOverviewRoute:
       RepoOwnerRepoProjectsNumIdOverviewRoute,
     RepoOwnerRepoProjectsNumIdIndexRoute: RepoOwnerRepoProjectsNumIdIndexRoute,
+    RepoOwnerRepoProjectsNumIdSandboxSplatRoute:
+      RepoOwnerRepoProjectsNumIdSandboxSplatRoute,
   }
 
 const RepoOwnerRepoProjectsNumIdRouteRouteWithChildren =

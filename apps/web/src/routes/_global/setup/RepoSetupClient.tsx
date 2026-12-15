@@ -1,4 +1,5 @@
-import { useEffect, useState, useRef } from "react";
+import { pendingRoots, repoAdditionKey, updateAddition } from "./repoAdditions";
+import { useEffect, useReducer, useState, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
 import { api, GITHUB_AUTH_REQUIRED } from "@eva/backend";
@@ -31,9 +32,9 @@ export function RepoSetupClient({
   const [error, setError] = useState<string | null>(null);
   const [needsGitHubAuth, setNeedsGitHubAuth] = useState(false);
   const [authorizing, setAuthorizing] = useState(false);
-  const [addedRepos, setAddedRepos] = useState<Set<string>>(new Set());
-  const [addingRepos, setAddingRepos] = useState<Set<string>>(new Set());
-  const [failures, setFailures] = useState<Record<string, string>>({});
+  const [additions, dispatch] = useReducer(updateAddition, {});
+  const pending = pendingRoots(repos, additions);
+  const adding = Object.values(additions).some((entry) => entry?.phase === "adding");
   const [expandedRepo, setExpandedRepo] = useState<string | null>(null);
   const [monorepoApps, setMonorepoApps] = useState<
     Record<string, MonorepoApp[]>
@@ -92,19 +93,12 @@ export function RepoSetupClient({
   };
 
   const addRepoEntry = async (repo: GitHubRepo, rootDirectory?: string) => {
-    const key = rootDirectory
-      ? `${repo.fullName}:${rootDirectory}`
-      : repo.fullName;
-    if (addedRepos.has(key)) return true;
+    const key = repoAdditionKey(repo.fullName, rootDirectory);
+    const previous = additions[key];
+    if (previous?.phase === "added") return true;
+    if (previous?.phase === "adding") return false;
 
-    setAddingRepos((prev) => new Set(prev).add(key));
-    setFailures((prev) => {
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
-
-    let added = false;
+    dispatch({ key, phase: "adding" });
     try {
       await connectRepo({
         owner: repo.owner,
@@ -112,29 +106,23 @@ export function RepoSetupClient({
         installationId: Number(installationId),
         rootDirectory,
       });
-      setAddedRepos((prev) => new Set([...prev, key]));
-      added = true;
+      dispatch({ key, phase: "added" });
+      return true;
     } catch (err) {
       const reason = userFacingErrorMessage(
         err instanceof Error ? err : null,
         "Something went wrong.",
       );
-      setFailures((prev) => ({ ...prev, [key]: reason }));
+      dispatch({ key, phase: "failed", reason });
       if (rootDirectory) toast.error(`Couldn't add ${key}. ${reason}`);
+      return false;
     }
-    setAddingRepos((prev) => {
-      const next = new Set(prev);
-      next.delete(key);
-      return next;
-    });
-    return added;
   };
 
   const handleAddAll = async () => {
-    if (syncing) return;
+    if (syncing || adding || pending.length === 0) return;
     setSyncing(true);
 
-    const pending = repos.filter((repo) => !addedRepos.has(repo.fullName));
     const results = await Promise.all(
       pending.map((repo) => addRepoEntry(repo)),
     );
@@ -219,9 +207,7 @@ export function RepoSetupClient({
 
         <RepoSetupList
           repos={repos}
-          addedKeys={addedRepos}
-          addingKeys={addingRepos}
-          failures={failures}
+          additions={additions}
           expandedRepo={expandedRepo}
           monorepoApps={monorepoApps}
           detectingMonorepo={detectingMonorepo}
@@ -234,7 +220,7 @@ export function RepoSetupClient({
           <Button
             className="flex-1"
             onClick={handleAddAll}
-            disabled={syncing || repos.length === addedRepos.size}
+            disabled={syncing || adding || pending.length === 0}
           >
             {syncing ? <Spinner size="sm" /> : null}
             {syncing ? "Adding codebases" : "Add All & Continue"}

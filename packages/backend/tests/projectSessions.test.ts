@@ -256,3 +256,58 @@ describe("projects on sessions", () => {
     TIMEOUT_MS,
   );
 });
+
+test(
+  "a person with a personal account starts a project: Eva's chat and a child task run on it, not Team",
+  async () => {
+    const f = await fixture();
+    const accountId = await f.t.run(async (ctx) => {
+      const now = Date.now();
+      return await ctx.db.insert("userProviderAccounts", {
+        userId: f.userId,
+        provider: "claude",
+        label: "Mine",
+        credentials: [],
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+    const projectId = await f.asUser.mutation(api.projects.create, {
+      repoId: f.repoId,
+      rawInput: "Ship it",
+    });
+    const eva = await f.asUser.mutation(api.sessions.ensureOwned, {
+      owner: { kind: "project", projectId },
+    });
+    const taskId = await f.t.run(async (ctx) => {
+      const now = Date.now();
+      return await ctx.db.insert("agentTasks", {
+        repoId: f.repoId,
+        projectId,
+        title: "Child task",
+        status: "todo",
+        numId: 2,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: f.userId,
+      });
+    });
+    const child = await f.asUser.mutation(api.sessions.ensureOwned, {
+      owner: { kind: "task", taskId },
+    });
+    const [evaAccount, childAccount, holder] = await f.t.run(async (ctx) => {
+      const session = await ctx.db.get(child.sessionId);
+      if (!session) throw new Error("session missing");
+      const childChat = await ctx.db.get(child.chatId);
+      return [
+        (await ctx.db.get(eva.chatId))?.providerAccountId,
+        childChat?.providerAccountId,
+        await sessionAccountHolder(ctx.db, session, childChat?.providerAccountId),
+      ];
+    });
+    expect(evaAccount).toBe(accountId);
+    expect(childAccount).toBe(accountId);
+    expect(holder).toBe(f.userId);
+  },
+  TIMEOUT_MS,
+);

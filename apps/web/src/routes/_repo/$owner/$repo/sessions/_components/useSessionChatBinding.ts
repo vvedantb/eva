@@ -47,6 +47,7 @@ export function useSessionChatBinding({
 
   return {
     entity: { kind: "session", sessionId, chatId },
+    chatPending: false,
     ownerLabel: "session",
     prOwner: { kind: "session", sessionId },
     active: isRouteActive,
@@ -59,6 +60,7 @@ export function useSessionChatBinding({
     },
     intendedBranch: session.branchName,
     model,
+    modelPending: chatModel.isLoading,
     setModel: chatModel.setModel,
     modelOptions,
     displayTraits: resolveTraitsForDisplay(model, traits),

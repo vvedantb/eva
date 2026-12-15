@@ -19,6 +19,7 @@ import {
   EVENT_RUN_MAX_WAIT_MS,
   EVENT_RUN_RETRY_MS,
   prEventHeadBranch,
+  prEventHeadSha,
   repoEventValidator,
   withLatestHead,
 } from "../_automationEvents/events";
@@ -27,6 +28,26 @@ import { automationAction, resolveAutomationDoc } from "./systemAutomations";
 import { startAgentJob } from "../_agentJobs/slot";
 import { reconcileProviderAccountForModel } from "../_userProviderAccounts/defaults";
 import { canRunByHand } from "../_automationEvents/labels";
+
+async function hasRunInFlightOnTarget(
+  ctx: MutationCtx,
+  automationId: Id<"automations">,
+  targetUrl: string,
+): Promise<boolean> {
+  const runs = await readAllPages((cursor) =>
+    pagedReader(ctx.db)
+      .query("automationRuns")
+      .withIndex("by_automation_and_targetUrl", (q) =>
+        q.eq("automationId", automationId).eq("targetUrl", targetUrl),
+      )
+      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+  );
+  return runs.some(
+    (run) =>
+      run.status === "running" ||
+      (run.status === "queued" && run.activeWorkflowId !== undefined),
+  );
+}
 
 async function hasRunInFlight(
   ctx: MutationCtx,
@@ -207,7 +228,10 @@ export const startEventRun = internalMutation({
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (!run || run.status !== "queued") return null;
-    if (await onlyAutomationPushes(ctx, run.headShas)) {
+    if (
+      args.event.kind !== "mentioned" &&
+      (await onlyAutomationPushes(ctx, run.headShas))
+    ) {
       await ctx.db.delete(args.runId);
       return null;
     }
@@ -222,7 +246,11 @@ export const startEventRun = internalMutation({
       await syncCheckRunLater(ctx, run);
       return null;
     }
-    if (await hasRunInFlight(ctx, automation._id)) {
+    const busy =
+      args.event.kind === "mentioned" && run.targetUrl !== undefined
+        ? await hasRunInFlightOnTarget(ctx, automation._id, run.targetUrl)
+        : await hasRunInFlight(ctx, automation._id);
+    if (busy) {
       if (Date.now() - run.startedAt > EVENT_RUN_MAX_WAIT_MS) {
         await ctx.db.patch(args.runId, {
           status: "error",
@@ -240,7 +268,11 @@ export const startEventRun = internalMutation({
       return null;
     }
     const prBranch = prEventHeadBranch(args.event);
-    const context = describeRepoEvent(withLatestHead(args.event, run.headSha));
+    const headSha = run.headSha ?? prEventHeadSha(args.event);
+    if (run.headSha === undefined && headSha !== undefined) {
+      await ctx.db.patch(args.runId, { headSha });
+    }
+    const context = describeRepoEvent(withLatestHead(args.event, headSha));
     await startAutomationRun(ctx, automation, repo, {
       runId: args.runId,
       context:

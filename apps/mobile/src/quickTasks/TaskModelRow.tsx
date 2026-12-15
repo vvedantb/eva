@@ -13,8 +13,7 @@ import { useChatModelPick } from "@/chat/useChatModelPick";
  */
 export function TaskModelRow({ taskId, repoId, readOnly }: { taskId: Id<"agentTasks">; repoId: Id<"githubRepos">; readOnly: boolean }) {
   const chat = useQuery(api.chats.get, { target: taskId });
-  const me = useQuery(api.auth.me, {});
-  const modelPick = useChatModelPick(taskId, chat, me ?? undefined);
+  const modelPick = useChatModelPick(taskId, chat);
   if (readOnly || !modelPick.pick) return null;
   return (
     <View accessibilityLabel="Model" className="min-h-12 flex-row items-center px-2">

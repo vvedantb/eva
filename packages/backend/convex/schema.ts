@@ -369,13 +369,6 @@ const schema = defineSchema({
   docVersionDrafts: defineTable(docVersionDraftFields).index("by_doc", [
     "docId",
   ]),
-  annotations: defineTable({
-    userId: v.id("users"),
-    pageUrl: v.string(),
-    pins: v.string(),
-    updatedAt: v.number(),
-  }).index("by_user_and_url", ["userId", "pageUrl"]),
-
   evaluationReports: defineTable(evaluationReportFields)
     .index("by_repo", ["repoId"])
     .index("by_doc", ["docId"]),
@@ -417,12 +410,6 @@ const schema = defineSchema({
     .index("by_user", ["userId"])
     .index("by_token", ["token"]),
   repoEnvVars: defineTable(repoEnvVarFields).index("by_repo", ["repoId"]),
-  extensionReleases: defineTable({
-    version: v.string(),
-    crxStorageId: v.id("_storage"),
-    releasedAt: v.number(),
-    notes: v.optional(v.string()),
-  }).index("by_version", ["version"]),
   repoSnapshots: defineTable(repoSnapshotFields).index("by_repo", ["repoId"]),
   snapshotBuilds: defineTable(snapshotBuildFields)
     .index("by_repo_snapshot", ["repoSnapshotId"])
@@ -478,7 +465,8 @@ const schema = defineSchema({
     .index("by_expires_at", ["expiresAt"]),
   connectedAccounts: defineTable(connectedAccountFields)
     .index("by_user", ["userId"])
-    .index("by_user_and_provider", ["userId", "provider"]),
+    .index("by_user_provider_team", ["userId", "provider", "teamId"])
+    .index("by_team_and_provider", ["teamId", "provider"]),
   connectorOauthStates: defineTable(connectorOauthStateFields)
     .index("by_nonce", ["nonce"])
     .index("by_expires_at", ["expiresAt"]),

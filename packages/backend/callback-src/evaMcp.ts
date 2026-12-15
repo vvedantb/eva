@@ -1,5 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
+import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { WORK_DIR } from "./config.js";
 import type { JsonObject, JsonValue } from "./types.js";
@@ -17,8 +16,6 @@ export type McpServerDefinition =
 
 export type McpServers = Record<string, McpServerDefinition>;
 
-declare const EVA_READ_ONLY_MCP_PROXY_SOURCE: string;
-
 const EVA_CONNECTOR_MCP_ENV = "EVA_CONNECTOR_MCP";
 
 export interface ConnectorMcpEntry {
@@ -26,8 +23,6 @@ export interface ConnectorMcpEntry {
   label: string;
   url: string;
   auth: string;
-  readOnlyProxy: boolean;
-  readTools: string[];
 }
 
 export function buildEvaMcpServers({
@@ -47,24 +42,7 @@ export function buildEvaMcpServers({
   };
 }
 
-function readOnlyProxyServer(entry: ConnectorMcpEntry): McpServerDefinition {
-  const scriptPath = join(tmpdir(), "eva-read-only-mcp-proxy.mjs");
-  writeFileSync(scriptPath, EVA_READ_ONLY_MCP_PROXY_SOURCE, { mode: 0o700 });
-  return {
-    type: "stdio",
-    command: process.execPath,
-    args: [scriptPath],
-    env: {
-      EVA_PROXY_MCP_NAME: entry.label,
-      EVA_PROXY_MCP_URL: entry.url,
-      EVA_PROXY_MCP_AUTH: entry.auth,
-      EVA_PROXY_MCP_READ_TOOLS: entry.readTools.join(","),
-    },
-  };
-}
-
 function connectorServer(entry: ConnectorMcpEntry): McpServerDefinition {
-  if (entry.readOnlyProxy) return readOnlyProxyServer(entry);
   return {
     type: "http",
     url: entry.url,
@@ -95,10 +73,6 @@ export function parseConnectorMcpEntries(
         label: stringField(item, "label") ?? name,
         url,
         auth,
-        readOnlyProxy: item.readOnlyProxy === true,
-        readTools: Array.isArray(item.readTools)
-          ? item.readTools.filter((tool) => typeof tool === "string")
-          : [],
       },
     ];
   });

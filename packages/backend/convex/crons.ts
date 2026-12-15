@@ -88,4 +88,11 @@ crons.cron(
   {},
 );
 
+crons.cron(
+  "sandbox security audit",
+  "15 5 * * *",
+  internal.snapshotActions.auditSandboxSecurity,
+  {},
+);
+
 export default crons;

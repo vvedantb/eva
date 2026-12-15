@@ -56,6 +56,16 @@ export function buildUrlWithPath(baseUrl: string, path: string): string {
   }
 }
 
+/** Loads a path in the preview iframe, the way the address bar does. */
+export function navigatePreviewIframe(
+  iframe: HTMLIFrameElement,
+  previewUrl: string,
+  path: string,
+): void {
+  setPreviewDocumentLoading(iframe, true);
+  iframe.src = buildUrlWithPath(previewUrl, path);
+}
+
 function readIframeHref(iframe: HTMLIFrameElement | null): string | null {
   const frameWindow = iframe?.contentWindow;
   if (!frameWindow) return null;
@@ -255,8 +265,7 @@ export function PreviewNavBar({
     const nextPath = normalizePreviewPath(path);
     settlePath(nextPath);
     notifyPathChange(nextPath);
-    setPreviewDocumentLoading(iframe, true);
-    iframe.src = buildUrlWithPath(previewUrl, nextPath);
+    navigatePreviewIframe(iframe, previewUrl, nextPath);
   }
 
   function commitPort() {

@@ -1,4 +1,4 @@
-import { repoBasePath, type RepoPathFields } from "./repoPath";
+import { parseProjectTaskHref, repoBasePath, type RepoPathFields } from "./repoPath";
 
 export type AppLinkTarget =
   | { kind: "task"; numId: number }
@@ -19,18 +19,18 @@ const isNumber = (segment: string | undefined): segment is string => segment !==
 
 /**
  * The phone-openable item a repo link names, or null (a section list, drafts,
- * automations, settings: the web only). A project task's link,
- * `/projects/<project>/<task>/activity`, names the task.
+ * automations, settings: the web only). A project task's link
+ * (`parseProjectTaskHref`) names the task.
  */
 export function parseAppHref(href: string): AppLinkTarget | null {
+  const projectTask = parseProjectTaskHref(href);
+  if (projectTask !== null) return { kind: "task", numId: projectTask.taskNumId };
   const path = href.split(/[?#]/)[0] ?? "";
   const segments = path.split("/").filter(Boolean).slice(2);
   for (let index = 0; index < segments.length; index += 1) {
     const kind = SECTIONS[segments[index] ?? ""];
     const first = segments[index + 1];
     if (!kind || !isNumber(first)) continue;
-    const second = segments[index + 2];
-    if (kind === "project" && isNumber(second)) return { kind: "task", numId: Number(second) };
     if (kind === "review") return { kind, prNumber: Number(first) };
     return { kind, numId: Number(first) };
   }

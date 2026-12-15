@@ -16,5 +16,5 @@ export const Route = createFileRoute("/_global/setup/$id")({
 function RepoSetupPage() {
   const { id } = Route.useParams();
   const { auto } = Route.useSearch();
-  return <RepoSetupClient installationId={id} autoSync={auto === "true"} />;
+  return <RepoSetupClient key={id} installationId={id} autoSync={auto === "true"} />;
 }

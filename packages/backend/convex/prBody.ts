@@ -3,12 +3,12 @@ import { upsertBlockAboveFooter } from "./_github/prBodyBlocks";
 
 type PrSection = { heading: string; content: string };
 
-/** Builds the Task / Change Requests sections used in task PR bodies.
+/** Builds the Task / Task comments sections used in task PR bodies.
  * Shared between the workflow's auto PR step and the manual Create PR action
  * so both produce identical output. */
 export function buildTaskPrSections(
   taskDescription: string | undefined,
-  changeRequests: string[],
+  taskComments: string[],
 ): PrSection[] {
   const sections: PrSection[] = [
     {
@@ -17,10 +17,10 @@ export function buildTaskPrSections(
     },
   ];
 
-  if (changeRequests.length > 0) {
+  if (taskComments.length > 0) {
     sections.push({
-      heading: "Change Requests",
-      content: changeRequests.map((cr, i) => `${i + 1}. ${cr}`).join("\n"),
+      heading: "Task comments",
+      content: taskComments.map((c, i) => `${i + 1}. ${c}`).join("\n"),
     });
   }
 

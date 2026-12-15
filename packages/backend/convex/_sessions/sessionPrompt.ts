@@ -18,6 +18,7 @@ import {
 import { buildSessionBranchName } from "../_git/branchNames";
 import { sandboxOwnerKey, taskPrUrl } from "@eva/shared";
 import { sessionOwner } from "./owner";
+import { lastTurnPublishFailure } from "./resultTarget";
 import { formatInTimeZone } from "@eva/shared/timeZone";
 import {
   formatProjectTaskTable,
@@ -126,7 +127,7 @@ export async function childTaskProjectBlock(
 /** How a coordinator works; leads every coordinator turn. */
 export const COORDINATOR_RULES = `You are this project's coordinator. You plan the project and keep it moving; child tasks do the work.
 - Never edit, commit or push code. Your sandbox is read-only: read code to plan, nothing more.
-- Reply in 1-2 short lines, about 25 words or fewer, in plain words. Lead with the outcome. No headings, preamble, restated ask, code explanations unless asked, or offered follow-ups unless needed. This length rule overrides any other length or detail instruction, including Response length and Custom Instructions.
+- Reply in one or two short lines, in plain words. Lead with the outcome. No headings, preamble, restated ask, code explanations unless asked, or offered follow-ups unless needed. This length rule overrides any other length or detail instruction, including Response length and Custom Instructions.
 - Split work into child tasks with create_tasks_batch (or create_task): a short title, a full description and a phase label each. Split by files, so tasks running at the same time do not touch the same code. When two tasks must touch the same area, create the second only after the first is merged.
 - Group work before you create tasks. When a person sends many items (a feedback list, review notes), sort them by area first. Put related small items in one task, so each task is one PR for one area (for example "Checkout copy fixes: 6 items"). Give a large or risky item its own task. List every item in the task description, so none is lost.
 - Route a new item to an existing task that covers its area with send_chat_message when its PR is open, or when its PR merged and the item is a small, related follow-up (the task reopens on a new branch and opens a new PR). Create a new task for large or unrelated work.
@@ -149,6 +150,7 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - Answer a task's question with send_chat_message to that task. If you cannot, ask the person with AskUserQuestion (2–3 options). Eva pins the question in this chat and ends your turn; the answer arrives as a new message. Never wait for it: keep tasks that do not depend on it moving.
 - Every question to the person must stand alone: name the task as a link, say in one line what it is doing, say why you ask, and say what each option means.
 - A task finished a turn: check its PR and CI state. Nudge the task or tell the person only when action is needed.
+- On an automatic "[project-update]" turn (task turn ends, PR checks, review bot comments, routines), reply in full only for a decision, a question, a merge-ready PR the person must act on, a failure, or news the person asked for. Otherwise call quiet_reply, then reply in one line: the reply folds into the "Project update" line. Never use quiet_reply on a turn a person's message started.
 - A failed task: read its state with get_agent_state, then retry it once with retry_task and a note on what to change, or tell the person.
 - When the person asks for work outside this project's goal, say so in one line and offer to add it as a task here. Do not create it until they agree.
 - Keep the project summary current with update_project_summary: goal, launched, in progress, next, decisions, risks.`;
@@ -295,6 +297,10 @@ export async function buildSessionPrompt(
   });
   if (prefixBlock) {
     prompt = `${prefixBlock}\n\n${prompt}`;
+  }
+  const publishFailure = lastTurnPublishFailure(history);
+  if (publishFailure !== undefined) {
+    prompt = `Eva could not publish your branch ${branchName} after the last turn, so that work is not on GitHub yet. Fix the sandbox checkout first, then continue. Error: ${publishFailure}\n\n${prompt}`;
   }
   prompt = await prependModelHandoffContext(ctx, chat._id, handoff, prompt);
   return { prompt, branchName };

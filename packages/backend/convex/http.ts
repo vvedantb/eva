@@ -17,7 +17,13 @@ import {
   CONNECTOR_CLIENT_METADATA_PATH,
   connectorRedirectUri,
   metadataClientId,
+  safeConnectorReturnPath,
 } from "./_connectors/providers";
+import { CONNECTOR_GATEWAY_PATH_PREFIX } from "./_connectors/launchEntry";
+import {
+  connectorGateway,
+  connectorGatewayGet,
+} from "./_connectors/gateway";
 import { parseHarnessCatalogReport } from "./_harnessSkills/report";
 import {
   previewActivityHmacMessage,
@@ -309,7 +315,7 @@ http.route({
 
     const credential = await ctx.runAction(
       internal.githubAuth.mintInstallationToken,
-      { installationId: resolved.installationId },
+      { installationId: resolved.installationId, name: resolved.name },
     );
     return Response.json({ username: "x-access-token", ...credential });
   }),
@@ -350,71 +356,6 @@ http.route({
         "Cache-Control": "public, max-age=3600",
       },
     });
-  }),
-});
-
-const EXTENSION_ID = process.env.EXTENSION_ID ?? "eva-extension";
-
-http.route({
-  path: "/api/updates/extension/updates.xml",
-  method: "GET",
-  handler: httpAction(async (ctx) => {
-    const release = await ctx.runQuery(
-      internal.extensionReleases.getLatestInternal,
-      {},
-    );
-
-    if (!release) {
-      const xml = `<?xml version='1.0' encoding='UTF-8'?>
-<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>
-  <app appid='${EXTENSION_ID}'>
-    <updatecheck status='noupdate' />
-  </app>
-</gupdate>`;
-      return new Response(xml, {
-        headers: {
-          "Content-Type": "application/xml",
-          "Cache-Control": "no-cache",
-        },
-      });
-    }
-
-    const siteUrl = process.env.CONVEX_SITE_URL ?? "";
-    const crxUrl = release.crxUrl ?? `${siteUrl}/api/updates/extension/eva.crx`;
-
-    const xml = `<?xml version='1.0' encoding='UTF-8'?>
-<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>
-  <app appid='${EXTENSION_ID}'>
-    <updatecheck codebase='${crxUrl}' version='${release.version}' />
-  </app>
-</gupdate>`;
-
-    return new Response(xml, {
-      headers: {
-        "Content-Type": "application/xml",
-        "Cache-Control": "no-cache",
-      },
-    });
-  }),
-});
-
-http.route({
-  path: "/api/updates/extension/eva.crx",
-  method: "GET",
-  handler: httpAction(async (ctx) => {
-    const release = await ctx.runQuery(
-      internal.extensionReleases.getLatestInternal,
-      {},
-    );
-
-    if (!release?.crxUrl) {
-      return Response.json(
-        { error: "No extension release found. Run ext:release first." },
-        { status: 404 },
-      );
-    }
-
-    return Response.redirect(release.crxUrl, 302);
   }),
 });
 
@@ -557,7 +498,11 @@ http.route({
       return new Response("Invalid signature", { status: 401 });
     }
 
-    const repoEvents = parseRepoEvents(event ?? "", body);
+    const repoEvents = parseRepoEvents(
+      event ?? "",
+      body,
+      process.env.GITHUB_APP_SLUG,
+    );
     const ciPassed = parseCiPassed(event ?? "", body);
     for (const repoEvent of repoEvents) {
       await ctx.scheduler.runAfter(
@@ -770,13 +715,7 @@ http.route({
 
 function connectorAuthReturnUrl(returnPath: string | null): string {
   const webAppUrl = tryGetEvaBaseUrl() ?? "";
-  const path =
-    returnPath &&
-    returnPath.startsWith("/settings") &&
-    !returnPath.includes("//")
-      ? returnPath
-      : "/settings/connections";
-  return `${webAppUrl}${path}`;
+  return `${webAppUrl}${safeConnectorReturnPath(returnPath)}`;
 }
 
 http.route({
@@ -829,6 +768,7 @@ http.route({
     try {
       await ctx.runAction(internal._connectors.oauth.completeAuthorization, {
         userId: claim.userId,
+        owner: claim.owner,
         provider: claim.provider,
         actor: claim.actor,
         code,
@@ -841,6 +781,19 @@ http.route({
 
     return Response.redirect(connectorAuthReturnUrl(claim.returnPath), 302);
   }),
+});
+
+for (const method of ["POST", "DELETE"] as const) {
+  http.route({
+    pathPrefix: CONNECTOR_GATEWAY_PATH_PREFIX,
+    method,
+    handler: connectorGateway,
+  });
+}
+http.route({
+  pathPrefix: CONNECTOR_GATEWAY_PATH_PREFIX,
+  method: "GET",
+  handler: connectorGatewayGet,
 });
 
 registerMcpRoutes(http, {

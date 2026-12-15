@@ -1,5 +1,6 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
+  cn,
   PromptInputProvider,
   toast,
   usePromptInputController,
@@ -74,6 +75,7 @@ export type LocalChatDraft = {
  */
 export interface ChatModelPicker {
   model: AIModel;
+  pending?: boolean;
   setModel: (model: AIModel) => void;
   modelOptions: ReadonlyArray<ModelOption<AIModel>>;
   accounts?: ReadonlyArray<ModelAccount>;
@@ -242,12 +244,17 @@ export function ChatComposer({
           </div>
         ) : null}
         {stashButton}
-        <div className="ml-auto flex min-w-0 items-center gap-0.5">
+        <div className="ml-auto flex min-h-8 min-w-0 items-center gap-0.5">
           {visibleUsageMeter ? (
             <div className="shrink-0">{visibleUsageMeter}</div>
           ) : null}
           {visibleModelPicker ? (
-            <div className="min-w-0 max-sm:shrink sm:shrink-0">
+            <div
+              className={cn(
+                "min-w-0 max-sm:shrink sm:shrink-0",
+                visibleModelPicker.pending && "invisible",
+              )}
+            >
               <ModelSelectWithTraits
                 value={visibleModelPicker.model}
                 options={visibleModelPicker.modelOptions}

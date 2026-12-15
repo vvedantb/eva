@@ -6,6 +6,8 @@
       "project": ["scripts/*.{ts,mjs}"]
     },
     "apps/web": {
+      "entry": ["src/previewAuth/main.tsx"],
+      "ignoreDependencies": ["react-day-picker"],
       "project": ["src/**/*.{ts,tsx}"],
       "ignore": ["src/lib/stageshow/**"]
     },
@@ -14,6 +16,7 @@
       "project": ["app/**/*.tsx", "src/**/*.{ts,tsx}", "app.config.ts"],
       "ignoreDependencies": [
         "@babel/core",
+        "@babel/plugin-transform-react-jsx",
         "@expo/metro-runtime",
         "@expo/vector-icons",
         "@rn-primitives/select",
@@ -41,10 +44,6 @@
         "tailwindcss"
       ]
     },
-    "apps/chrome-extension": {
-      "entry": ["src/background/index.ts", "src/content/index.ts"],
-      "project": ["src/**/*.{ts,tsx}"]
-    },
     "packages/backend": {
       "entry": [
         "convex/**/*.ts",
@@ -64,7 +63,7 @@
     }
   },
   "ignoreDependencies": ["@tiptap/pm", "lint-staged", "shadow-plugin"],
-  "ignoreBinaries": ["setsid"],
+  "ignoreBinaries": ["setsid", "fmt", "printf", "agent-browser"],
   "ignoreIssues": {
     ".husky/**": ["binaries"],
     "packages/backend/convex/prosemirrorSync.ts": ["exports"],

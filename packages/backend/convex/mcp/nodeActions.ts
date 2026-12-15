@@ -57,6 +57,7 @@ const internalTokenClaims = z.object({
   sub: z.string(),
   iss: z.literal("eva"),
   aud: z.literal("mcp-internal"),
+  session: z.object({ sandboxId: z.string(), attempt: z.number() }).optional(),
   repoId: z.string(),
   entityId: z.string().optional(),
   entityKind: z.literal("session").optional(),
@@ -77,6 +78,7 @@ async function verifyInternalToken(token: string) {
     return {
       clerkUserId: claims.data.sub,
       scopedRepoId: claims.data.repoId,
+      session: claims.data.session,
       ...(claims.data.entityId !== undefined
         ? { entityId: claims.data.entityId }
         : {}),
@@ -104,9 +106,22 @@ export const verifyAccessToken = internalAction({
     }),
     v.null(),
   ),
-  handler: async (_ctx, { token }) => {
+  handler: async (ctx, { token }) => {
     const sandbox = await verifyInternalToken(token);
-    if (sandbox) return sandbox;
+    if (sandbox) {
+      const { session, ...identity } = sandbox;
+      if (session) {
+        if (!identity.entityId || identity.entityKind !== "session") return null;
+        const allowed = await ctx.runQuery(internal.sandboxGitCredentials.activeSessionAccess, {
+          ...session,
+          sessionId: identity.entityId,
+          repoId: identity.scopedRepoId,
+          clerkId: identity.clerkUserId,
+        });
+        if (!allowed) return null;
+      }
+      return identity;
+    }
 
     const verified = await verifyClerkAccessToken(
       () => getClerkClient(createClerkClient),
@@ -205,7 +220,7 @@ async function signUserJwt(clerkUserId: string): Promise<string> {
 
   userJwtCache.set(clerkUserId, {
     jwt,
-    expiresAt: Date.now() + 55 * 60 * 1000,
+    expiresAt: Date.now() + 13 * 60 * 1000,
   });
 
   return jwt;

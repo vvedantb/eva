@@ -1,4 +1,5 @@
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
+import { quickTaskSessionHref } from "@eva/shared/quickTaskSessionPage";
 import type { Id } from "@eva/backend";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { useNavigate, useParams } from "@tanstack/react-router";
@@ -43,19 +44,14 @@ export function quickTaskListPaths(
   };
 }
 
-/** The `/sessions/N/<segment>` that shows a quick task's Task surface. */
-export const QUICK_TASK_SESSION_DETAIL_SEGMENT = "task";
-
 /** `QuickTaskPaths` for a quick task opened at its session's address. */
 export function quickTaskSessionPaths(
   basePath: string,
   sessionNumId: number,
 ): QuickTaskPaths {
-  const session = `${basePath}/sessions/${sessionNumId}`;
   return {
-    detail: `${session}/${QUICK_TASK_SESSION_DETAIL_SEGMENT}`,
-    sandbox: (tab) =>
-      tab === "review" ? `${session}/review/diffs/unified` : `${session}/${tab}`,
+    detail: quickTaskSessionHref(basePath, sessionNumId, undefined),
+    sandbox: (tab) => quickTaskSessionHref(basePath, sessionNumId, tab),
     close: `${basePath}/sessions`,
   };
 }

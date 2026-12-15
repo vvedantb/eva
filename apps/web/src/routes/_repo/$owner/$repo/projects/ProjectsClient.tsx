@@ -27,6 +27,7 @@ import {
   DropdownMenuTrigger,
   EmptyState,
   ToggleSearch,
+  cn,
 } from "@vvedantb/ui";
 import { NewProjectModal } from "@/lib/components/projects/NewProjectModal";
 import {
@@ -197,7 +198,12 @@ export function ProjectsClient({ view }: { view: ProjectView }) {
   };
 
   const toolbarContent = (
-    <div className="flex max-sm:flex-wrap items-center max-sm:justify-end gap-1.5 sm:gap-2">
+    <div
+      className={cn(
+        "flex max-sm:flex-wrap items-center max-sm:justify-end gap-1.5 sm:gap-2",
+        projects === undefined && "invisible",
+      )}
+    >
       <AppFilter
         value={appFilter.value}
         onChange={appFilter.setValue}

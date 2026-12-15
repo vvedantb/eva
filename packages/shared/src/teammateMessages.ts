@@ -15,14 +15,27 @@ export type ChatUserAttribution<TUserId extends string = string> = {
   sentViaOrchestrator?: boolean;
   systemSender?: SystemSender;
   orchestratorNotification?: boolean;
+  quietReply?: boolean;
 };
 
 /**
- * A user-role row no person typed: MCP sends, automations, PR-watch wake-ups,
- * coordinator ↔ task messages. It shows as a centered system line, not a
- * user bubble.
+ * A coordinator reply to an automatic wake-up turn that needs nothing from
+ * the person (the coordinator called `quiet_reply`). It shows as a system
+ * line and folds with its neighbours (`findUpdateFolds`).
+ */
+export function isQuietReply(
+  message: Pick<ChatUserAttribution, "role" | "quietReply">,
+): boolean {
+  return message.role === "assistant" && message.quietReply === true;
+}
+
+/**
+ * A row that shows as a centered system line, not a bubble: a user-role row
+ * no person typed (MCP sends, automations, PR-watch wake-ups, coordinator ↔
+ * task messages), or a quiet wake reply (`isQuietReply`).
  */
 export function isSystemSentMessage(message: ChatUserAttribution): boolean {
+  if (isQuietReply(message)) return true;
   return (
     message.role === "user" &&
     (message.sentViaOrchestrator === true ||
@@ -31,10 +44,90 @@ export function isSystemSentMessage(message: ChatUserAttribution): boolean {
   );
 }
 
+/** The fields of a chat row that decide whether it folds. */
+export type FoldableChatRow = ChatUserAttribution & {
+  errorType?: string;
+  pendingQuestion?: string;
+};
+
+/**
+ * An automatic line that folds into the "N updates" row: sends to and from
+ * tasks, project updates, quiet replies and status lines. Failures, alerts,
+ * questions, full Eva replies and people's messages never fold.
+ */
+export function foldsIntoUpdates(row: FoldableChatRow): boolean {
+  return (
+    row.isSystemAlert !== true &&
+    row.errorType === undefined &&
+    row.pendingQuestion === undefined &&
+    isSystemSentMessage(row)
+  );
+}
+
+/**
+ * Runs of two or more consecutive automatic lines (`foldsIntoUpdates`), each
+ * shown as one "N updates · View" row. A row that never folds ends the run;
+ * dividers (a new day, the "NEW" line) do not, so the row draws them above
+ * itself (`foldDividerRow`).
+ *
+ * The last row of a run shows the fold (`byLastId`); the others are `hidden`.
+ * The last row is the one a split transcript (older turns not loaded yet)
+ * always has.
+ */
+export function findUpdateFolds<
+  TId extends string,
+  TMessage extends FoldableChatRow & { _id: TId },
+>(
+  messages: ReadonlyArray<TMessage>,
+): { byLastId: Map<TId, TMessage[]>; hidden: Set<TId> } {
+  const byLastId = new Map<TId, TMessage[]>();
+  const hidden = new Set<TId>();
+  let run: TMessage[] = [];
+  const close = () => {
+    const last = run[run.length - 1];
+    if (last && run.length > 1) {
+      byLastId.set(last._id, run);
+      for (const message of run) {
+        if (message._id !== last._id) hidden.add(message._id);
+      }
+    }
+    run = [];
+  };
+  for (const message of messages) {
+    if (foldsIntoUpdates(message)) {
+      run.push(message);
+    } else {
+      close();
+    }
+  }
+  close();
+  return { byLastId, hidden };
+}
+
+/** The first row of a fold that a divider sits on; it shows above the fold. */
+export function foldDividerRow<TMessage extends { _id: string }>(
+  rows: ReadonlyArray<TMessage>,
+  dividerIds: ReadonlySet<string>,
+): TMessage | undefined {
+  return rows.find((row) => dividerIds.has(row._id));
+}
+
+/** "5 updates": the text of a fold row. */
+export function updateFoldLabel(count: number): string {
+  return `${count} updates`;
+}
+
+export const UPDATE_FOLD_EXPAND_LABEL = "View";
+export const UPDATE_FOLD_COLLAPSE_LABEL = "Hide";
+
 /** The line a system-sent message shows when no coordinator link names it. */
 export function systemMessageLabel(
-  message: Pick<ChatUserAttribution, "orchestratorNotification" | "systemSender">,
+  message: Pick<
+    ChatUserAttribution,
+    "role" | "orchestratorNotification" | "systemSender" | "quietReply"
+  >,
 ): string {
+  if (isQuietReply(message)) return QUIET_REPLY_LABEL;
   const sender = message.systemSender;
   if (sender?.kind === "ave") return `Message from ${BUBBLE_CHAT_NAME.ave}`;
   if (sender?.kind === "agent") return `Message from ${sender.name}`;
@@ -51,6 +144,9 @@ export const VIEW_MESSAGE_LABEL = "View message";
 /** The coordinator's automatic wake-up turn ("[project-update] …"). */
 export const PROJECT_UPDATE_LABEL = "Project update";
 
+/** A quiet wake reply's own line inside an expanded "Project update" group. */
+export const QUIET_REPLY_LABEL = "Reply from Eva";
+
 /** Teammate user turn (not yours). Missing ids → treat as own to avoid layout flash. */
 export function isOtherUserChatMessage(
   message: ChatUserAttribution,
@@ -64,6 +160,24 @@ export function isOtherUserChatMessage(
     currentUserId !== undefined &&
     message.userId !== currentUserId
   );
+}
+
+/** Whether more than one person (a human sender) has posted. Eva, Ave, tasks and system lines do not count. */
+export function hasMultiplePeople(
+  messages: ReadonlyArray<ChatUserAttribution>,
+): boolean {
+  const people = new Set<string>();
+  for (const message of messages) {
+    if (
+      message.role === "user" &&
+      !message.isSystemAlert &&
+      !isSystemSentMessage(message) &&
+      message.userId !== undefined
+    ) {
+      people.add(message.userId);
+    }
+  }
+  return people.size > 1;
 }
 
 /** Sorted unique teammate ids that need a name lookup. Empty → skip the query. */

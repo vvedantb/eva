@@ -9,12 +9,15 @@ import {
   authMutation,
   authQuery,
   getRepoWithAccess,
+  getTeamMembership,
+  requireTeamOwner,
 } from "./functions";
 import {
   connectorActorValidator,
   connectorProviderValidator,
 } from "./validators";
 import {
+  appConnectorSettings,
   isConnectorEnabled,
   isConnectorReadOnly,
 } from "./_connectors/launchEntry";
@@ -25,15 +28,13 @@ import {
   isOAuthConfigured,
   normalizeConnectorScope,
   readOAuthClient,
+  safeConnectorReturnPath,
   type ConnectorProvider,
 } from "./_connectors/providers";
-import {
-  findSharedConnection,
-  OAUTH_STATE_TTL_MS,
-} from "./_connectors/tokens";
+import { findConnection, OAUTH_STATE_TTL_MS } from "./_connectors/tokens";
+import { repoConnectorSettings } from "./_connectors/repoSettings";
 import { SMALL_SET_LIMIT } from "./_shared/readLimits";
-
-const STATE_PATH_PREFIX = "/settings";
+import { resolveDisplayName } from "./teams";
 
 const statusValidator = v.object({
   provider: connectorProviderValidator,
@@ -48,17 +49,10 @@ const statusValidator = v.object({
   workspaceName: v.union(v.string(), v.null()),
   accountLabel: v.union(v.string(), v.null()),
   actor: v.union(connectorActorValidator, v.null()),
-  shared: v.boolean(),
   envKey: v.union(v.string(), v.null()),
-  envTeamName: v.union(v.string(), v.null()),
+  teamName: v.union(v.string(), v.null()),
+  needsReconnect: v.boolean(),
 });
-
-function safeReturnPath(path: string | undefined): string {
-  if (!path || !path.startsWith(STATE_PATH_PREFIX) || path.includes("//")) {
-    return "/settings/connections";
-  }
-  return path;
-}
 
 async function createPkce(): Promise<{ verifier: string; challenge: string }> {
   const verifier = randomToken(32, "base64url");
@@ -74,8 +68,9 @@ async function envFallbackForUser(
   userId: Id<"users">,
   provider: ConnectorProvider,
 ): Promise<{ key: string; teamName: string } | null> {
-  const keys: readonly string[] = CONNECTORS[provider].envKeys;
-  if (keys.length === 0) return null;
+  const spec = CONNECTORS[provider];
+  if (!spec.mcpAcceptsEnvKey) return null;
+  const keys: readonly string[] = spec.envKeys;
   const memberships = await ctx.db
     .query("teamMembers")
     .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -85,7 +80,10 @@ async function envFallbackForUser(
     const hit = doc?.vars.find((entry) => keys.includes(entry.key));
     if (!hit) continue;
     const team = await ctx.db.get(membership.teamId);
-    return { key: hit.key, teamName: team?.name ?? "Team" };
+    return {
+      key: hit.key,
+      teamName: team ? await resolveDisplayName(ctx, team, userId) : "Team",
+    };
   }
   return null;
 }
@@ -94,34 +92,39 @@ async function connectorStatus(
   ctx: QueryCtx,
   userId: Id<"users">,
   provider: ConnectorProvider,
+  teamId: Id<"teams"> | null,
 ) {
-  const row = await ctx.db
-    .query("connectedAccounts")
-    .withIndex("by_user_and_provider", (q) =>
-      q.eq("userId", userId).eq("provider", provider),
-    )
-    .first();
-  const team = row ? null : await findSharedConnection(ctx.db, userId, provider);
+  const own = await findConnection(ctx.db, { kind: "user", userId }, provider);
+  const team =
+    own || !teamId
+      ? null
+      : await findConnection(ctx.db, { kind: "team", teamId }, provider);
   const env =
-    row || team ? null : await envFallbackForUser(ctx, userId, provider);
-  const source = row
-    ? ("oauth" as const)
-    : team
-      ? ("team" as const)
-      : env
-        ? ("env" as const)
-        : ("none" as const);
+    own || team ? null : await envFallbackForUser(ctx, userId, provider);
+  const row = own ?? team;
+  const repoTeam = team && teamId ? await ctx.db.get(teamId) : null;
+  const teamName = team
+    ? repoTeam
+      ? await resolveDisplayName(ctx, repoTeam, userId)
+      : "Team"
+    : (env?.teamName ?? null);
   return {
     provider,
     label: CONNECTORS[provider].label,
     oauthConfigured: isOAuthConfigured(provider),
-    source,
+    source: own
+      ? ("oauth" as const)
+      : team
+        ? ("team" as const)
+        : env
+          ? ("env" as const)
+          : ("none" as const),
     workspaceName: row?.workspaceName ?? null,
-    accountLabel: row?.accountLabel ?? team?.accountLabel ?? null,
+    accountLabel: row?.accountLabel ?? null,
     actor: row?.actor ?? null,
-    shared: row?.shared === true,
     envKey: env?.key ?? null,
-    envTeamName: env?.teamName ?? null,
+    teamName,
+    needsReconnect: row?.status === "needsReconnect",
   };
 }
 
@@ -135,15 +138,29 @@ export const listStatuses = authQuery({
   handler: async (ctx) =>
     await Promise.all(
       CONNECTOR_PROVIDERS.map((provider) =>
-        connectorStatus(ctx, ctx.userId, provider),
+        connectorStatus(ctx, ctx.userId, provider, null),
       ),
     ),
+});
+
+const writesValidator = v.union(
+  v.literal("allowed"),
+  v.literal("optIn"),
+  v.literal("never"),
+);
+
+const teamConnectorUseValidator = v.object({
+  provider: connectorProviderValidator,
+  label: v.string(),
+  enabled: v.boolean(),
+  writes: writesValidator,
+  readOnly: v.boolean(),
 });
 
 const repoConnectorValidator = v.object({
   status: statusValidator,
   enabled: v.boolean(),
-  writes: v.union(v.literal("allowed"), v.literal("optIn"), v.literal("never")),
+  writes: writesValidator,
   readOnly: v.boolean(),
   scope: v.union(v.string(), v.null()),
   scopeField: v.union(
@@ -158,12 +175,17 @@ export const listRepoConnectors = authQuery({
   returns: v.array(repoConnectorValidator),
   handler: async (ctx, args) => {
     const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
-    const settings = repo.connectors ?? [];
+    const settings = await repoConnectorSettings(ctx, repo);
     return await Promise.all(
       CONNECTOR_PROVIDERS.map(async (provider) => {
         const spec = CONNECTORS[provider];
         return {
-          status: await connectorStatus(ctx, ctx.userId, provider),
+          status: await connectorStatus(
+            ctx,
+            ctx.userId,
+            provider,
+            repo.teamId ?? null,
+          ),
           enabled: isConnectorEnabled(provider, settings),
           writes: spec.writes.kind,
           readOnly: isConnectorReadOnly(provider, settings),
@@ -179,73 +201,90 @@ export const listRepoConnectors = authQuery({
   },
 });
 
-/** Turns a connector on or off for one app, and sets its writes and scope. */
-export const setRepoConnector = authMutation({
+/** Sets which project of a connector one app uses (Sentry project, Vercel project, ...). */
+export const setRepoConnectorScope = authMutation({
   args: {
     repoId: v.id("githubRepos"),
     provider: connectorProviderValidator,
-    enabled: v.optional(v.boolean()),
-    allowWrites: v.optional(v.boolean()),
-    scope: v.optional(v.string()),
+    scope: v.string(),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const repo = await getRepoWithAccess(ctx.db, args.repoId, ctx.userId);
-    const settings = repo.connectors ?? [];
-    const current = settings.find(
-      (setting) => setting.provider === args.provider,
-    );
-    if (
-      args.allowWrites !== undefined &&
-      CONNECTORS[args.provider].writes.kind !== "optIn"
-    ) {
-      throw new Error(
-        `${CONNECTORS[args.provider].label} writes cannot be changed`,
-      );
-    }
-    const scope =
-      args.scope === undefined
-        ? current?.scope
-        : (normalizeConnectorScope(args.provider, args.scope) ?? undefined);
-    const next = {
-      provider: args.provider,
-      enabled:
-        args.enabled ??
-        current?.enabled ??
-        CONNECTORS[args.provider].defaultEnabled,
-      allowWrites: args.allowWrites ?? current?.allowWrites,
-      scope,
-    };
+    const scope = normalizeConnectorScope(args.provider, args.scope) ?? undefined;
     await ctx.db.patch(args.repoId, {
       connectors: [
-        ...settings.filter((setting) => setting.provider !== args.provider),
-        next,
+        ...(repo.connectors ?? []).filter(
+          (setting) => setting.provider !== args.provider,
+        ),
+        { provider: args.provider, scope },
       ],
     });
     return null;
   },
 });
 
+const TEAM_OWNER_ONLY = "Only team owners can manage team connections";
+
+/** Turns a connector on or off for all the team's apps, and sets whether it may write. */
+export const setTeamConnector = authMutation({
+  args: {
+    teamId: v.id("teams"),
+    provider: connectorProviderValidator,
+    enabled: v.optional(v.boolean()),
+    allowWrites: v.optional(v.boolean()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requireTeamOwner(ctx.db, args.teamId, ctx.userId, TEAM_OWNER_ONLY);
+    const spec = CONNECTORS[args.provider];
+    if (args.allowWrites !== undefined && spec.writes.kind !== "optIn") {
+      throw new Error(`${spec.label} writes cannot be changed`);
+    }
+    const team = await ctx.db.get(args.teamId);
+    if (!team) throw new Error("Team not found");
+    const settings = team.connectors ?? [];
+    const current = settings.find(
+      (setting) => setting.provider === args.provider,
+    );
+    await ctx.db.patch(args.teamId, {
+      connectors: [
+        ...settings.filter((setting) => setting.provider !== args.provider),
+        {
+          provider: args.provider,
+          enabled: args.enabled ?? current?.enabled ?? spec.defaultEnabled,
+          allowWrites: args.allowWrites ?? current?.allowWrites,
+        },
+      ],
+    });
+    return null;
+  },
+});
+
+
+/** Starts a sign-in for the caller, or for `teamId` when a team owner connects the team. */
 export const startOAuth = authMutation({
   args: {
     provider: connectorProviderValidator,
-    actor: v.optional(connectorActorValidator),
     returnPath: v.optional(v.string()),
+    teamId: v.optional(v.id("teams")),
   },
   returns: v.string(),
   handler: async (ctx, args) => {
-    const spec = CONNECTORS[args.provider];
-    const { clientId } = readOAuthClient(args.provider);
+    if (args.teamId) {
+      await requireTeamOwner(ctx.db, args.teamId, ctx.userId, TEAM_OWNER_ONLY);
+    }
+    const { oauth, clientId } = readOAuthClient(args.provider);
     requiredEnv("CONVEX_SITE_URL");
-    const actor = args.actor ?? "user";
     const { verifier, challenge } = await createPkce();
     const nonce = crypto.randomUUID();
     await ctx.db.insert("connectorOauthStates", {
       nonce,
       userId: ctx.userId,
       provider: args.provider,
-      actor,
-      returnPath: safeReturnPath(args.returnPath),
+      actor: "user",
+      returnPath: safeConnectorReturnPath(args.returnPath),
+      teamId: args.teamId,
       codeVerifier: verifier,
       expiresAt: Date.now() + OAUTH_STATE_TTL_MS,
     });
@@ -254,45 +293,89 @@ export const startOAuth = authMutation({
       redirect_uri: connectorRedirectUri(),
       response_type: "code",
       state: nonce,
-      scope: spec.scopes,
+      scope: oauth.scopes,
       code_challenge: challenge,
       code_challenge_method: "S256",
-      ...spec.extraParams,
+      ...oauth.extraParams,
     });
-    if (args.provider === "linear") {
-      params.set("actor", actor);
-    }
-    return `${spec.authorizeUrl}?${params.toString()}`;
+    return `${oauth.authorizeUrl}?${params.toString()}`;
   },
 });
 
 export const disconnect = authAction({
-  args: { provider: connectorProviderValidator },
+  args: {
+    provider: connectorProviderValidator,
+    teamId: v.optional(v.id("teams")),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const { teamId } = args;
+    if (
+      teamId &&
+      !(await ctx.runQuery(internal._connectors.tokens.isTeamOwner, {
+        teamId,
+        userId: ctx.userId,
+      }))
+    ) {
+      throw new Error(TEAM_OWNER_ONLY);
+    }
     await ctx.runAction(internal._connectors.oauth.revokeAndDelete, {
-      userId: ctx.userId,
+      owner: teamId
+        ? { kind: "team", teamId }
+        : { kind: "user", userId: ctx.userId },
       provider: args.provider,
     });
     return null;
   },
 });
 
-export const setShared = authMutation({
-  args: {
-    provider: connectorProviderValidator,
-    shared: v.boolean(),
-  },
-  returns: v.null(),
+/** A team's connections, for its Connections tab. Owners manage them; members see them. */
+export const listTeamConnections = authQuery({
+  args: { teamId: v.id("teams") },
+  returns: v.union(
+    v.object({
+      canManage: v.boolean(),
+      statuses: v.array(statusValidator),
+      apps: v.array(teamConnectorUseValidator),
+    }),
+    v.null(),
+  ),
   handler: async (ctx, args) => {
-    const row = await ctx.db
-      .query("connectedAccounts")
-      .withIndex("by_user_and_provider", (q) =>
-        q.eq("userId", ctx.userId).eq("provider", args.provider),
-      )
-      .first();
-    if (!row) throw new Error("Not connected");
-    await ctx.db.patch(row._id, { shared: args.shared, updatedAt: Date.now() });
-    return null;
+    const [team, membership] = await Promise.all([
+      ctx.db.get(args.teamId),
+      getTeamMembership(ctx.db, args.teamId, ctx.userId),
+    ]);
+    if (!team || !membership) return null;
+    const teamName = await resolveDisplayName(ctx, team, ctx.userId);
+    const statuses = await Promise.all(
+      CONNECTOR_PROVIDERS.map(async (provider) => {
+        const row = await findConnection(
+          ctx.db,
+          { kind: "team", teamId: args.teamId },
+          provider,
+        );
+        return {
+          provider,
+          label: CONNECTORS[provider].label,
+          oauthConfigured: isOAuthConfigured(provider),
+          source: row ? ("oauth" as const) : ("none" as const),
+          workspaceName: row?.workspaceName ?? null,
+          accountLabel: row?.accountLabel ?? null,
+          actor: row?.actor ?? null,
+          envKey: null,
+          teamName,
+          needsReconnect: row?.status === "needsReconnect",
+        };
+      }),
+    );
+    const settings = appConnectorSettings(team.connectors ?? [], []);
+    const apps = CONNECTOR_PROVIDERS.map((provider) => ({
+      provider,
+      label: CONNECTORS[provider].label,
+      enabled: isConnectorEnabled(provider, settings),
+      writes: CONNECTORS[provider].writes.kind,
+      readOnly: isConnectorReadOnly(provider, settings),
+    }));
+    return { canManage: membership.role === "owner", statuses, apps };
   },
 });

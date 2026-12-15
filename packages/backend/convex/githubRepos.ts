@@ -1,6 +1,6 @@
 export {
   list,
-  countActiveSessions,
+  listActiveSessionStarters,
   get,
   getAccessibleForAction,
   getByIdString,

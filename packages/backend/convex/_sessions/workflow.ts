@@ -1,3 +1,4 @@
+import { deploymentTarget, POLL_INTERVAL_MS, startDeploymentPoll } from "../_deployment/poll";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { drainSteers, steerClaimArgs } from "../_chat/steerClaim";
 import { v } from "convex/values";
@@ -32,7 +33,10 @@ import {
   scheduleQueueDrainAfterBackgroundAgents,
 } from "../_queues/helpers";
 import { z } from "zod";
-import { formatDelayedPublishFailureError } from "./resultTarget";
+import {
+  formatDelayedPublishFailureError,
+  PUBLISH_FAILURE_ALERT_TITLE,
+} from "./resultTarget";
 import {
   applyChatTurnResult,
   insertAssistantPlaceholderIfNeeded,
@@ -572,31 +576,17 @@ async function checkOutFreshTaskBranch(
 
 /** Queues deployment status polling for a session branch after a successful execute. */
 export const scheduleSessionDeploymentTracking = internalMutation({
-  args: {
-    sessionId: v.id("sessions"),
-    installationId: v.number(),
-    repoOwner: v.string(),
-    repoName: v.string(),
-    repoId: v.id("githubRepos"),
-    branchName: v.string(),
-    deploymentProjectName: v.optional(v.string()),
-  },
+  args: deploymentTarget,
   returns: v.null(),
   handler: async (ctx, args) => {
-    await ctx.db.patch(args.sessionId, { deploymentStatus: "queued" });
+    const session = await ctx.db.get(args.sessionId);
+    if (!session) return null;
+    const next = startDeploymentPoll(session.deploymentPoll);
+    await ctx.db.patch(args.sessionId, next);
     await ctx.scheduler.runAfter(
-      30_000,
+      POLL_INTERVAL_MS,
       internal.taskWorkflowActions.pollSessionDeploymentStatus,
-      {
-        sessionId: args.sessionId,
-        installationId: args.installationId,
-        repoOwner: args.repoOwner,
-        repoName: args.repoName,
-        repoId: args.repoId,
-        branchName: args.branchName,
-        deploymentProjectName: args.deploymentProjectName,
-        attempt: 0,
-      },
+      { ...args, generation: next.deploymentPoll.generation, attempt: 0 },
     );
     return null;
   },
@@ -939,7 +929,7 @@ export const saveResult = internalMutation({
       result: args.result,
       error: args.error,
       activityLog: args.activityLog,
-      alertTitle: "Failed to publish session branch",
+      alertTitle: PUBLISH_FAILURE_ALERT_TITLE,
       pendingQuestion: args.pendingQuestion,
       model: args.model,
       content:

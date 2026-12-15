@@ -194,11 +194,8 @@ function readSyntheticResult(output: string): SyntheticResult {
         found.durationMs = readNumberField(parsed, "duration_ms");
         found.totalCostUsd = readNumberField(parsed, "total_cost_usd");
         found.model = typeof parsed.model === "string" ? parsed.model : "";
-        if (typeof parsed.result === "string") {
-          found.resultText = parsed.result;
-        } else if (parsed.result !== undefined) {
-          found.resultText = JSON.stringify(parsed.result);
-        }
+        const resultText = resultEventText(parsed);
+        if (resultText !== null) found.resultText = resultText;
         if (
           parsed.usage &&
           typeof parsed.usage === "object" &&
@@ -344,10 +341,9 @@ export function extractResultEvent(output: string): ResultEvent | null {
       const parsed = tryParseJsonObject(clean);
       if (!parsed) continue;
       if (parsed.type === "result") {
-        const r = parsed.result ?? "";
         const withProvider = JSON.stringify({ ...parsed, provider: "claude" });
         resultEvent = {
-          result: typeof r === "string" ? r : JSON.stringify(r),
+          result: resultEventText(parsed) ?? "",
           isError: Boolean(parsed.is_error),
           rawResultEvent: withProvider,
         };
@@ -772,4 +768,14 @@ export async function uploadAndAttachSandboxMedia(
 
 export function hasToolActivity(): boolean {
   return S.accumulatedSteps.some((step) => TOOL_STEP_TYPES.has(step.type));
+}
+
+/**
+ * The answer text of a result event. A run with an `outputFormat` schema
+ * carries its answer in `structured_output`, which wins over the free text.
+ */
+export function resultEventText(parsed: JsonObject): string | null {
+  const answer = parsed.structured_output ?? parsed.result;
+  if (answer === undefined) return null;
+  return typeof answer === "string" ? answer : JSON.stringify(answer);
 }

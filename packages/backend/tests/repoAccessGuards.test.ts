@@ -160,19 +160,14 @@ describe("public functions refuse callers without repo access", () => {
   );
 
   test(
-    "sessions and tasks",
+    "only authorized users can read task details",
     async () => {
       const f = await fixture();
-      expect(
-        await f.stranger.query(api.agentTasks.getStatusesByIds, {
-          ids: [f.taskId],
-        }),
-      ).toEqual([]);
-      expect(
-        await f.owner.query(api.agentTasks.getStatusesByIds, {
-          ids: [f.taskId],
-        }),
-      ).toEqual([{ id: f.taskId, status: "todo" }]);
+      expect(await f.stranger.query(api.agentTasks.get, { id: f.taskId })).toBeNull();
+      expect(await f.owner.query(api.agentTasks.get, { id: f.taskId })).toMatchObject({
+        _id: f.taskId,
+        status: "todo",
+      });
     },
     TIMEOUT_MS,
   );

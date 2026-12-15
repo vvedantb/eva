@@ -6,14 +6,23 @@ import { formatDurationMsShort } from "@eva/shared/duration";
 import { redactSecrets } from "@eva/shared/redactSecrets";
 import {
   AUTO_PUBLISH_BRANCH_GIT_CONFIG,
+  CHAT_BRANCH_GIT_CONFIG,
   COMMIT_EXCLUDE_PATHSPECS,
 } from "@eva/shared/gitDefaults";
+import {
+  isEvaOwnedBranch,
+  planBranchPublish,
+  type CheckoutFacts,
+  type PublishPlan,
+} from "@eva/shared/branchPublish";
 import {
   mintSandboxGitToken,
   SANDBOX_GIT_WRITE,
   type SandboxGitAccess,
 } from "../githubAuth";
-import type { DataModel } from "../_generated/dataModel";
+import type { DataModel, Id } from "../_generated/dataModel";
+import { internal } from "../_generated/api";
+import { resolveSandboxCredentials } from "../envVarResolver";
 import type {
   SandboxClient,
   SandboxHandle,
@@ -40,12 +49,11 @@ import { writeSandboxFile } from "./sandboxFiles";
 import {
   deleteSandboxAndCredentials,
   ensureGitCredentialHelper,
+  prepareRuntimeDirectory,
 } from "./gitCredentials";
 import { isMissingRemoteRefFetchFailure } from "../_git/remoteRef";
 import { gitRemoteAuthPrefix } from "./gitRemoteCommand";
 import {
-  isChatSideBranch,
-  isEvaOwnedBranch,
   parseGitNameOnlyList,
   rewrittenBranchIsOwnHistory,
   rewrittenBranchPublishError,
@@ -54,6 +62,8 @@ import { ensureSwapFile } from "./swap";
 import { PACKAGE_HELPER_SCRIPT, pkgInstall } from "./packageManager";
 import {
   AGENT_CLI_PATH_LINE,
+  RUNTIME_ENV,
+  RUNTIME_ENV_LOADER,
   COREPACK_SANDBOX_ENV,
 } from "../_sandbox/vercelEnvFile";
 import {
@@ -360,9 +370,47 @@ export async function retryGitNetworkOperation<T>(
   );
 }
 
-/** Creates a new sandbox with GitHub auth and git configuration. */
-export async function createSandbox(
+/** Keep the persistent shell hook free of credentials, including on legacy restores. */
+export async function installRuntimeEnv(
+  sandbox: SandboxHandle,
+  installationId: number,
+  env: Record<string, string>,
+) {
+  await prepareRuntimeDirectory(sandbox);
+  const shellEnv = { ...env };
+  delete shellEnv.CODEX_AUTH_JSON;
+  delete shellEnv.CODEX_AUTH_JSON_BASE64;
+  await writeSandboxFile(sandbox, RUNTIME_ENV, renderEvaEnvFile(shellEnv));
+  await writeSandboxFile(
+    sandbox,
+    EVA_ENV_FILE,
+    renderEvaEnvFile({
+      VNC_RESOLUTION: "1920x1080",
+      ...COREPACK_SANDBOX_ENV,
+      ...DRIVE_CACHE_ENV,
+      INSTALLATION_ID: String(installationId),
+    }) + RUNTIME_ENV_LOADER + AGENT_CLI_PATH_LINE,
+  );
+}
+
+/** A stop clears tmpfs. Rehydrate before any resumed daemon uses the sandbox. */
+export async function restoreRuntimeCredentials(
+  ctx: ActionCtx,
+  sandbox: SandboxHandle,
+  repoId: Id<"githubRepos">,
+) {
+  const [repo, { sandboxEnvVars }] = await Promise.all([
+    ctx.runQuery(internal.githubRepos.getInternal, { id: repoId }),
+    resolveSandboxCredentials(ctx, repoId),
+  ]);
+  if (!repo) throw new Error("Missing sandbox repository");
+  await installRuntimeEnv(sandbox, repo.installationId, { ...sandboxEnvVars, REPO_ID: repoId });
+  await ensureGitCredentialHelper(ctx, sandbox, repo.installationId, repo);
+}
+
+async function createSandbox(
   client: SandboxClient,
+  gitAccess: SandboxGitAccess,
   installationId: number,
   sandboxEnvVars: Record<string, string>,
   lifecycle: SandboxLifecycle,
@@ -372,7 +420,6 @@ export async function createSandbox(
   forkFrom?: string,
   driveCacheRole: DriveCacheRole = DRIVE_CACHE_READER,
   vcpus?: number,
-  gitAccess: SandboxGitAccess = SANDBOX_GIT_WRITE,
 ): Promise<SandboxHandle> {
   const repoId = sandboxEnvVars.REPO_ID;
   const driveMountMode: SandboxMount["mode"] =
@@ -390,8 +437,6 @@ export async function createSandbox(
       (snapshotName || forkFrom
         ? SNAPSHOT_SANDBOX_READY_TIMEOUT_SECONDS
         : DEFAULT_SANDBOX_READY_TIMEOUT_SECONDS);
-
-    const tokenPromise = mintSandboxGitToken(installationId, gitAccess);
 
     const sandbox = await client.create({
       snapshot: snapshotName,
@@ -428,20 +473,9 @@ export async function createSandbox(
       `createSandbox: created id=${sandbox.id}, cpu=${sandbox.cpu}, memory=${sandbox.memory}, disk=${sandbox.disk}`,
     );
     try {
-      const { token } = await tokenPromise;
+      const { token } = await mintSandboxGitToken(installationId, gitAccess);
       await runLoggedGitStep("createSandbox.writeEvaEnv", sandbox.id, () =>
-        writeSandboxFile(
-          sandbox,
-          EVA_ENV_FILE,
-          renderEvaEnvFile({
-            VNC_RESOLUTION: "1920x1080",
-            ...COREPACK_SANDBOX_ENV,
-            ...DRIVE_CACHE_ENV,
-            ...sandboxEnvVars,
-            GITHUB_TOKEN: token,
-            INSTALLATION_ID: String(installationId),
-          }) + AGENT_CLI_PATH_LINE,
-        ),
+        installRuntimeEnv(sandbox, installationId, { ...sandboxEnvVars, GITHUB_TOKEN: token }),
       );
       if (onSandboxAcquired) {
         await onSandboxAcquired(sandbox);
@@ -1019,7 +1053,7 @@ export async function cloneRepoInto(
   if (onProgress) await onProgress("Cloning repository...");
   const { token: githubToken } = await mintSandboxGitToken(
     installationId,
-    gitAccess,
+    gitAccess.kind === "read" ? gitAccess : { kind: "write", repo: { name } },
   );
   const repoUrl = `https://github.com/${owner}/${name}.git`;
 
@@ -1144,6 +1178,81 @@ async function localBranchReflogShas(
   }
 }
 
+async function readCheckoutFacts(
+  sandbox: SandboxHandle,
+  chatBranch: string,
+  workspaceDir: string,
+): Promise<CheckoutFacts> {
+  const localRef = quote([`refs/heads/${chatBranch}`]);
+  const pinKey = quote([AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
+  const [currentBranch = "", exists = "", pinned = "", stray = ""] = (
+    await execGitCommand(
+      sandbox,
+      `cd ${workspaceDir} && b="$(git branch --show-current)" && echo "$b|$(git show-ref --verify --quiet ${localRef} && echo 1 || echo 0)|$(git config --get ${pinKey} || true)|$(if [ -z "$b" ]; then git rev-list --count HEAD --not --branches --remotes; else echo 0; fi)"`,
+      15,
+    )
+  )
+    .trim()
+    .split("|");
+  return {
+    currentBranch,
+    chatBranch,
+    chatBranchExists: exists === "1",
+    pinned: pinned === chatBranch,
+    strayCommits: Number(stray) || 0,
+  };
+}
+
+async function settleCheckoutForPublish(
+  sandbox: SandboxHandle,
+  chatBranch: string,
+  workspaceDir: string,
+): Promise<Extract<PublishPlan, { action: "publish" | "skip" }>> {
+  for (let step = 0; step < 2; step += 1) {
+    const plan = planBranchPublish(
+      await readCheckoutFacts(sandbox, chatBranch, workspaceDir),
+    );
+    switch (plan.action) {
+      case "publish":
+      case "skip":
+        return plan;
+      case "refuse":
+        throw new Error(`Refusing to publish ${chatBranch}: ${plan.reason}`);
+      case "switch-to-chat":
+        logGit(
+          `settleCheckoutForPublish: sandbox on a detached HEAD; switching back to ${chatBranch}`,
+        );
+        try {
+          await execGitCommand(
+            sandbox,
+            `cd ${workspaceDir} && git switch ${quote([chatBranch])}`,
+            15,
+          );
+        } catch (error) {
+          throw new Error(
+            `Refusing to publish ${chatBranch}: sandbox is on a detached HEAD and \`git switch ${chatBranch}\` failed, likely because uncommitted changes conflict with it: ${errorMessage(error)}`,
+            { cause: error },
+          );
+        }
+        break;
+      case "create-chat":
+        logGit(
+          `settleCheckoutForPublish: sandbox stranded with no local ${chatBranch}; creating it at HEAD`,
+        );
+        await execGitCommand(
+          sandbox,
+          `cd ${workspaceDir} && git switch -c ${quote([chatBranch])}`,
+          15,
+        );
+        await pinBranchUpstream(sandbox, chatBranch);
+        break;
+    }
+  }
+  throw new Error(
+    `Refusing to publish ${chatBranch}: the checkout did not settle on a branch`,
+  );
+}
+
 async function synchronizeBranchForPublish(
   sandbox: SandboxHandle,
   owner: string,
@@ -1156,37 +1265,6 @@ async function synchronizeBranchForPublish(
   }
 
   const workspaceDir = workspaceDirOverride ?? workspaceDirShell();
-  const currentBranch = (
-    await execGitCommand(
-      sandbox,
-      `cd ${workspaceDir} && git branch --show-current`,
-      10,
-    )
-  ).trim();
-  if (currentBranch !== branchName) {
-    const quotedLocalHeadRef = quote([`refs/heads/${branchName}`]);
-    const localBranchState = (
-      await execGitCommand(
-        sandbox,
-        `cd ${workspaceDir} && ((git show-ref --verify --quiet ${quotedLocalHeadRef} && echo exists) || echo missing)`,
-        10,
-      )
-    ).trim();
-    if (currentBranch === "" || localBranchState !== "missing") {
-      throw new Error(
-        `Refusing to publish ${branchName}: sandbox is on ${currentBranch || "detached HEAD"}`,
-      );
-    }
-    logGit(
-      `synchronizeBranchForPublish: sandbox stranded on ${currentBranch} with no local ${branchName}; creating it at HEAD`,
-    );
-    await execGitCommand(
-      sandbox,
-      `cd ${workspaceDir} && git switch -c ${quote([branchName])}`,
-      15,
-    );
-    await pinBranchUpstream(sandbox, branchName);
-  }
 
   const fetched = await fetchBranchRefs(sandbox, owner, name, [branchName], {
     prune: false,
@@ -1282,25 +1360,6 @@ async function synchronizeBranchForPublish(
   );
 }
 
-async function isAutoPublishPinned(
-  sandbox: SandboxHandle,
-  workspaceDir: string,
-  chatBranch: string,
-): Promise<boolean> {
-  try {
-    const pinned = (
-      await execGitCommand(
-        sandbox,
-        `cd ${workspaceDir} && (git config --get ${quote([AUTO_PUBLISH_BRANCH_GIT_CONFIG])} || true)`,
-        10,
-      )
-    ).trim();
-    return pinned === chatBranch;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Pushes the current branch to origin with retry logic.
  *
@@ -1321,51 +1380,54 @@ export async function pushBranchToOrigin(
   const details = `${owner}/${name}, branch=${branchName}`;
   return await runLoggedGitStep("pushBranchToOrigin", details, async () => {
     const workspaceDir = opts?.workspaceDir ?? workspaceDirShell();
-    const currentBranch = (
-      await execGitCommand(
-        sandbox,
-        `cd ${workspaceDir} && git branch --show-current`,
-        10,
-      )
-    ).trim();
-    if (isChatSideBranch(currentBranch, branchName)) {
-      if (await isAutoPublishPinned(sandbox, workspaceDir, branchName)) {
-        logGit(
-          `pushBranchToOrigin: sandbox is on side branch ${currentBranch}; left unpublished by the branch policy (${details})`,
-        );
-        return { pushed: false, published: false };
-      }
-      logGit(
-        `pushBranchToOrigin: sandbox is on side branch ${currentBranch}; publishing it instead (${details})`,
-      );
-      await publishCheckedOutBranch(sandbox, owner, name, currentBranch, {
-        ...opts,
-        workspaceDir,
-      });
+    const plan = await settleCheckoutForPublish(
+      sandbox,
+      branchName,
+      workspaceDir,
+    );
+    if (plan.action === "skip") {
+      logGit(`pushBranchToOrigin: ${plan.reason} (${details})`);
       return { pushed: false, published: false };
     }
-    return await publishCheckedOutBranch(sandbox, owner, name, branchName, {
-      ...opts,
-      workspaceDir,
-    });
+    if (plan.branch !== branchName) {
+      logGit(
+        `pushBranchToOrigin: sandbox is on side branch ${plan.branch}; publishing it instead (${details})`,
+      );
+    }
+    const result = await publishCheckedOutBranch(
+      sandbox,
+      owner,
+      name,
+      plan.branch,
+      { ...opts, workspaceDir },
+    );
+    return plan.branch === branchName
+      ? result
+      : { pushed: false, published: false };
   });
 }
 
 /**
- * Pins turn-end auto-publish to `pinnedBranch`, or unpins it (null). Read by
- * the callback's `persistTurnWork` and by `pushBranchToOrigin`, so both
- * publish paths follow one per-turn setting.
+ * Per-turn branch policy for both publishers (`planBranchPublish`): names the
+ * chat branch, and pins auto-publish to it (`manualSideBranchPublish`) or
+ * unpins it. Read by the callback's `persistTurnWork` and by
+ * `pushBranchToOrigin`.
  */
-export async function writeAutoPublishPolicy(
+export async function writeBranchPublishPolicy(
   sandbox: SandboxHandle,
-  pinnedBranch: string | null,
+  policy: { chatBranch: string; pinned: boolean },
 ): Promise<void> {
-  const key = quote([AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
-  const command =
-    pinnedBranch === null
-      ? `git config --unset ${key} || true`
-      : `git config ${key} ${quote([pinnedBranch])}`;
-  await execGitCommand(sandbox, `cd ${workspaceDirShell()} && ${command}`, 10);
+  const chatKey = quote([CHAT_BRANCH_GIT_CONFIG]);
+  const pinKey = quote([AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
+  const branch = quote([policy.chatBranch]);
+  const pin = policy.pinned
+    ? `git config ${pinKey} ${branch}`
+    : `(git config --unset ${pinKey} || true)`;
+  await execGitCommand(
+    sandbox,
+    `cd ${workspaceDirShell()} && git config ${chatKey} ${branch} && ${pin}`,
+    10,
+  );
 }
 
 /**
@@ -1597,6 +1659,7 @@ export async function createSandboxAndPrepareRepo(
 ): Promise<PreparedSandbox> {
   let sandbox: SandboxHandle | undefined;
   try {
+    const scopedAccess: SandboxGitAccess = gitAccess.kind === "read" ? gitAccess : { kind: "write", repo: { name } };
     const details = `${owner}/${name}, forkFrom=${forkFrom ?? "none"}, snapshot=${snapshotName ?? "none"}, syncStrategy=${syncStrategy.mode}`;
     return await runLoggedGitStep(
       "createSandboxAndPrepareRepo",
@@ -1607,6 +1670,7 @@ export async function createSandboxAndPrepareRepo(
         try {
           sandbox = await createSandbox(
             client,
+            scopedAccess,
             installationId,
             sandboxEnvVars,
             lifecycle,
@@ -1616,7 +1680,6 @@ export async function createSandboxAndPrepareRepo(
             forkFrom,
             driveCacheRole,
             vcpus,
-            gitAccess,
           );
         } catch (err) {
           if (!forkFrom && effectiveSnapshot && isSnapshotUnusableError(err)) {
@@ -1628,6 +1691,7 @@ export async function createSandboxAndPrepareRepo(
             effectiveSnapshot = undefined;
             sandbox = await createSandbox(
               client,
+              scopedAccess,
               installationId,
               sandboxEnvVars,
               lifecycle,
@@ -1637,7 +1701,6 @@ export async function createSandboxAndPrepareRepo(
               undefined,
               driveCacheRole,
               vcpus,
-              gitAccess,
             );
           } else {
             throw err;
@@ -1730,6 +1793,7 @@ export async function getOrCreateSandbox(
         installationId,
         owner,
         name,
+        sandboxEnvVars,
         syncStrategy,
         onProgress,
       );
@@ -1772,6 +1836,7 @@ async function tryResumeSandbox(
   installationId: number,
   owner: string,
   name: string,
+  sandboxEnvVars: Record<string, string>,
   syncStrategy: RepoSyncStrategy,
   onProgress?: (label: string) => Promise<void>,
 ): Promise<SandboxHandle | null> {
@@ -1805,6 +1870,7 @@ async function tryResumeSandbox(
           ? () => onProgress("Resuming sandbox...")
           : undefined,
       });
+      await installRuntimeEnv(sandbox, installationId, sandboxEnvVars);
       await ensureGitCredentialHelper(ctx, sandbox, installationId, {
         owner,
         name,

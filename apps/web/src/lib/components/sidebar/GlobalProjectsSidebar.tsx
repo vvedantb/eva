@@ -6,9 +6,11 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "@eva/backend";
 import { usePerAppRows } from "@eva/shared/appFilter";
 import {
+  filterProjectsOwnedBy,
   PROJECT_LIST_STAGES,
   PROJECT_STAGE_LABELS,
   projectListLeadingMark,
+  projectActivityAt,
   projectListStage,
   sortProjectAppsForList,
   sortProjectsForList,
@@ -41,6 +43,7 @@ import {
 } from "@/lib/components/sandbox/sandboxStatusStyles";
 import { SessionStatusLeading } from "@/lib/components/sidebar/SidebarSessionItem";
 import { SidebarListHoverCard } from "@/lib/components/sidebar/SidebarListHoverCard";
+import { SidebarRowTime } from "@/lib/components/sidebar/_components/SidebarRowTime";
 import { RailViewTabs } from "@/lib/components/sidebar/_components/RailViewTabs";
 import {
   RepoSectionGroup,
@@ -55,7 +58,7 @@ import {
   sidebarNavLinkClass,
 } from "@/lib/components/sidebar/SharedLayoutNav";
 import { useProjectsGrouping } from "@/lib/components/sidebar/useProjectsGrouping";
-import { useProjectsSidebarSort } from "@/lib/components/sidebar/useProjectsSidebarSort";
+import { useProjectsSidebarSettings } from "@/lib/components/sidebar/useProjectsSidebarSettings";
 import { useSidebarAppGroupOpen } from "@/lib/components/sidebar/useSidebarAppGroupOpen";
 import { AppRepoScope } from "@/lib/contexts/RepoContext";
 import { entityPathSegment } from "@/lib/numId";
@@ -75,7 +78,8 @@ interface SidebarNavProps {
 /**
  * Cross-app Projects list for the rail: List | Board, then the projects as
  * collapsible groups of flat rows, one per app or one per stage (the options
- * menu's Group by, sorted by its Sort apps and Sort projects). Only To Do
+ * menu's Group by, sorted by its Sort apps and Sort projects). Only the
+ * person's own projects unless "Show all projects" is on. Only To Do
  * and In Progress projects (`PROJECT_LIST_STAGES`): Done ones stay on the
  * Board and the projects page.
  */
@@ -140,11 +144,15 @@ function useSidebarProjectRows(repos: RepoWithLogo[]) {
     "project-statuses",
     ids,
   );
-  const [sort] = useProjectsSidebarSort();
+  const [sort] = useProjectsSidebarSettings();
+  const currentUserId = useQuery(api.auth.me, sort.showAll ? "skip" : {});
+  const visible = sort.showAll
+    ? projects
+    : filterProjectsOwnedBy(projects, currentUserId);
   const statusById = new Map<string, ProjectStatusRow>(
     (statusRows ?? []).map((row) => [row.projectId, row]),
   );
-  const listed = projects?.filter((project) =>
+  const listed = visible?.filter((project) =>
     PROJECT_LIST_STAGES.includes(
       projectListStage(project, statusById.get(project._id)),
     ),
@@ -453,6 +461,7 @@ function SidebarProjectRow({
               >
                 {leading}
                 <span className="min-w-0 flex-1 truncate">{project.title}</span>
+                <SidebarRowTime at={projectActivityAt(project)} />
                 <UnreadDot show={project.hasUnread} />
               </Link>
             </SidebarListHoverCard>

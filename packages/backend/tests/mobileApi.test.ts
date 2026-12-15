@@ -471,7 +471,6 @@ describe("mobile api", () => {
         kind: "task",
         parentId: chatId,
         model: "claude:opus",
-        accountOwnerId: ids.userId,
         task: { id: ids.taskId, sessionChatId: chatId },
       });
       await asUser.mutation(api.chats.setModel, { target: ids.taskId, model: "claude:sonnet", reasoningLevel: "low" });
@@ -503,9 +502,7 @@ describe("mobile api", () => {
       await asUser.mutation(api.sessionChats.setProviderAccountId, { chatId: ids.chatId, providerAccountId: accountId });
       const chat = await asUser.query(api.chats.get, { target: ids.sessionId });
       expect(chat).toMatchObject({ providerAccountId: accountId, session: { chatId: ids.chatId } });
-      expect(chat).not.toHaveProperty("accountOwnerId");
       expect(await asUser.query(api.chats.get, { target: ids.projectId })).toMatchObject({
-        accountOwnerId: ids.userId,
         project: { id: ids.projectId },
       });
     },
@@ -583,6 +580,41 @@ describe("mobile api", () => {
         stackOnPrNumber: 7,
       });
       expect(await t.run((ctx) => ctx.db.get(stacked.sessionId))).toMatchObject({ baseBranch: "feature", stackOnPrNumber: 7 });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a failed schedule rolls back both creation and draft activation before retry",
+    async () => {
+      const { t, ids, asUser } = await fixture();
+      const input = { repoId: ids.repoId, description: "Schedule once" };
+      const expired = Date.now() - 100;
+      const scheduledAt = Date.now() + 60_000;
+      await expect(asUser.mutation(api.agentTasks.createQuickTask, {
+        ...input, scheduledAt: expired,
+      })).rejects.toThrow("Scheduled time must be in the future");
+      await expect(asUser.mutation(api.agentTasks.createQuickTask, {
+        ...input, scheduledAt, run: true,
+      })).rejects.toThrow("cannot run now");
+      const created = await asUser.mutation(api.agentTasks.createQuickTask, {
+        ...input, scheduledAt,
+      });
+      const rows = await asUser.query(api.agentTasks.getAllTasks, { repoId: ids.repoId });
+      expect(rows.filter((task) => task.title === input.description)).toHaveLength(1);
+      const draft = await asUser.mutation(api.agentTasks.saveDraft, input);
+      const activation = { id: draft, description: input.description };
+      await expect(asUser.mutation(api.agentTasks.activateDraft, {
+        ...activation, scheduledAt: expired,
+      })).rejects.toThrow("Scheduled time must be in the future");
+      expect(await t.run((ctx) => ctx.db.get(draft))).toMatchObject({ status: "draft" });
+      await asUser.mutation(api.agentTasks.activateDraft, { ...activation, scheduledAt });
+      for (const id of [created, draft]) {
+        expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({
+          status: "todo",
+          run: { state: "scheduled", at: scheduledAt },
+        });
+      }
     },
     TIMEOUT_MS,
   );

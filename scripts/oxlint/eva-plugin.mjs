@@ -1,52 +1,49 @@
-const MANUAL_MEMO_HOOKS = new Set(["useMemo", "useCallback"]);
+const message =
+  "Do not throw `redirect({ href })` from a route. A hover preload follows the redirect with `buildLocation`, which ignores `href`, so it loads the same route again and loops until the tab freezes. Pass `to` (and `search`) instead, for example with `hrefToNavigateOptions(href)`.";
 
-const noManualMemo = {
-  meta: {
-    type: "problem",
-    messages: {
-      banned:
-        'React Compiler memoises for you, so remove {{name}}. Only a file that opts out with "use no memo" may memoise by hand.',
-    },
-  },
-  create(context) {
-    const found = [];
-    let optedOut = false;
-    return {
-      ExpressionStatement(node) {
-        if (node.directive === "use no memo") optedOut = true;
-      },
-      ImportDeclaration(node) {
-        if (node.source.value !== "react") return;
-        for (const specifier of node.specifiers) {
-          if (
-            specifier.type === "ImportSpecifier" &&
-            MANUAL_MEMO_HOOKS.has(specifier.imported.name)
-          ) {
-            found.push({ node: specifier, name: specifier.imported.name });
-          }
-        }
-      },
-      MemberExpression(node) {
-        if (
-          node.object.type === "Identifier" &&
-          node.object.name === "React" &&
-          node.property.type === "Identifier" &&
-          MANUAL_MEMO_HOOKS.has(node.property.name)
-        ) {
-          found.push({ node, name: node.property.name });
-        }
-      },
-      "Program:exit"() {
-        if (optedOut) return;
-        for (const { node, name } of found) {
-          context.report({ node, messageId: "banned", data: { name } });
-        }
-      },
-    };
-  },
-};
+function isHrefProperty(property) {
+  return (
+    property.type === "Property" &&
+    !property.computed &&
+    ((property.key.type === "Identifier" && property.key.name === "href") ||
+      (property.key.type === "Literal" && property.key.value === "href"))
+  );
+}
 
+/** Repo-local oxlint rules. `no-href-redirect` flags TanStack Router `redirect()` calls that pass `href`. */
 export default {
   meta: { name: "eva" },
-  rules: { "no-manual-memo": noManualMemo },
+  rules: {
+    "no-href-redirect": {
+      meta: { type: "problem", docs: { description: message } },
+      create(context) {
+        const routerRedirects = new Set();
+        return {
+          ImportDeclaration(node) {
+            if (node.source.value !== "@tanstack/react-router") return;
+            for (const specifier of node.specifiers) {
+              if (
+                specifier.type === "ImportSpecifier" &&
+                specifier.imported.name === "redirect"
+              ) {
+                routerRedirects.add(specifier.local.name);
+              }
+            }
+          },
+          CallExpression(node) {
+            if (
+              node.callee.type !== "Identifier" ||
+              !routerRedirects.has(node.callee.name)
+            ) {
+              return;
+            }
+            const options = node.arguments[0];
+            if (options?.type !== "ObjectExpression") return;
+            const href = options.properties.find(isHrefProperty);
+            if (href) context.report({ node: href, message });
+          },
+        };
+      },
+    },
+  },
 };

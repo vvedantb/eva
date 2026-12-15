@@ -1,9 +1,19 @@
 import { convexTest } from "convex-test";
-import { afterEach, describe, expect, test } from "bun:test";
+import { SignJWT } from "jose";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { api, internal } from "../convex/_generated/api";
 import { encryptValue } from "../convex/encryption";
 import schema from "../convex/schema";
-import { connectorMcpEntry } from "../convex/_connectors/launchEntry";
+import {
+  connectorMcpEntry as gatewayEntry,
+  connectorUpstream,
+} from "../convex/_connectors/launchEntry";
+import {
+  filterToolsList,
+  isReadTool,
+  parseRpcBody,
+  parseUpstreamBody,
+} from "../convex/_connectors/readOnlyGate";
 import { modules } from "./_helpers/convexModules";
 import { stubEnv, unstubAllEnvs } from "./_helpers/env";
 
@@ -11,49 +21,95 @@ const TIMEOUT_MS = 30_000;
 const ALICE = "clerk|repo-connectors-alice";
 const BOB = "clerk|repo-connectors-bob";
 const oauth = { token: "tok", source: "oauth" } as const;
+const GATEWAY = { baseUrl: "https://eva.example", auth: "sandbox-jwt" };
+
+function connectorMcpEntry(
+  ...[provider, token, settings]: Parameters<typeof connectorUpstream>
+) {
+  const entry = gatewayEntry(provider, token, settings, GATEWAY);
+  const upstream = connectorUpstream(provider, token, settings);
+  return entry && upstream
+    ? {
+        ...entry,
+        url: upstream.url,
+        readOnlyProxy: upstream.readTools !== null,
+        readTools: upstream.readTools ?? [],
+      }
+    : null;
+}
 
 async function fixture() {
   const t = convexTest(schema, modules);
-  const repoId = await t.run(async (ctx) => {
+  const { repoId, teamId } = await t.run(async (ctx) => {
     const now = Date.now();
     const alice = await ctx.db.insert("users", { clerkId: ALICE });
     const bob = await ctx.db.insert("users", { clerkId: BOB });
     const teamId = await ctx.db.insert("teams", {
       name: "Evalucom",
-      createdBy: alice,
+      createdBy: bob,
       createdAt: now,
     });
-    for (const userId of [alice, bob]) {
+    for (const [userId, role] of [
+      [alice, "member"],
+      [bob, "owner"],
+    ] as const) {
       await ctx.db.insert("teamMembers", {
         teamId,
         userId,
-        role: "member",
+        role,
         joinedAt: now,
       });
     }
-    await ctx.db.insert("connectedAccounts", {
-      userId: bob,
+    const sentry = {
       provider: "sentry",
       actor: "user",
       accessToken: "cipher",
       accessTokenExpiresAt: now + 60_000,
-      accountLabel: "bob@evalucom.co.uk",
-      shared: true,
       createdAt: now,
       updatedAt: now,
+    } as const;
+    await ctx.db.insert("connectedAccounts", {
+      ...sentry,
+      userId: bob,
+      accountLabel: "bob@evalucom.co.uk",
     });
-    return await ctx.db.insert("githubRepos", {
+    await ctx.db.insert("connectedAccounts", {
+      ...sentry,
+      userId: bob,
+      teamId,
+      accountLabel: "ops@evalucom.co.uk",
+    });
+    const repoId = await ctx.db.insert("githubRepos", {
       owner: "evalucom",
       name: "carepulse-ts",
       installationId: 1,
       connectedBy: alice,
       teamId,
     });
+    return { repoId, teamId };
   });
-  return { t, repoId, alice: t.withIdentity({ subject: ALICE }) };
+  return {
+    t,
+    repoId,
+    teamId,
+    alice: t.withIdentity({ subject: ALICE }),
+    bob: t.withIdentity({ subject: BOB }),
+  };
 }
 
 describe("connector launch entries", () => {
+  test("the sandbox gets Eva's gateway, never the provider token", () => {
+    expect(gatewayEntry("paper", oauth, [], GATEWAY)).toMatchObject({
+      url: "https://eva.example/api/connector-mcp/paper",
+      auth: "sandbox-jwt",
+    });
+    expect(connectorUpstream("paper", oauth, [])).toEqual({
+      url: "https://mcp.paper.design",
+      auth: "tok",
+      readTools: [],
+    });
+  });
+
   test("defaults: Paper read-only proxy, Sentry and PostHog off", () => {
     expect(connectorMcpEntry("paper", oauth, [])).toMatchObject({
       url: "https://mcp.paper.design",
@@ -127,17 +183,53 @@ describe("connector launch entries", () => {
   });
 });
 
+describe("read-only gate", () => {
+  test("hides and blocks tools not marked or listed as reads", () => {
+    const tools = [
+      { name: "get_file", annotations: { readOnlyHint: true } },
+      { name: "create_file", annotations: { readOnlyHint: false } },
+      { name: "rename_file" },
+      { name: "queryDataset", annotations: { readOnlyHint: false } },
+    ];
+    const sse = `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: 1, result: { tools } })}\n\n`;
+    const [reply] = parseUpstreamBody("text/event-stream", sse);
+    expect(
+      filterToolsList(reply, ["queryDataset"]).result?.tools?.map((t) => t.name),
+    ).toEqual(["get_file", "queryDataset"]);
+    expect(isReadTool({ name: "rename_file" }, [])).toBe(false);
+    expect(parseRpcBody('[{"jsonrpc":"2.0","id":1,"method":"tools/call"}]')).toMatchObject({
+      batch: true,
+      messages: [{ method: "tools/call" }],
+    });
+  });
+});
+
 describe("repo connectors", () => {
   test(
-    "a repo turns Sentry on with a scope and sees the teammate's shared sign-in",
+    "the team owner turns Sentry on for all apps; an app sets its project",
     async () => {
-      const { alice, repoId } = await fixture();
-      await alice.mutation(api.connectedAccounts.setRepoConnector, {
-        repoId,
+      const { t, alice, bob, repoId, teamId } = await fixture();
+      await expect(
+        alice.mutation(api.connectedAccounts.setTeamConnector, {
+          teamId,
+          provider: "sentry",
+          enabled: true,
+        }),
+      ).rejects.toThrow("Only team owners");
+      await bob.mutation(api.connectedAccounts.setTeamConnector, {
+        teamId,
         provider: "sentry",
         enabled: true,
+      });
+      await alice.mutation(api.connectedAccounts.setRepoConnectorScope, {
+        repoId,
+        provider: "sentry",
         scope: " /evalucom/carepulse-web/ ",
       });
+      const repo = await t.run((ctx) => ctx.db.get(repoId));
+      expect(repo?.connectors).toEqual([
+        { provider: "sentry", scope: "evalucom/carepulse-web" },
+      ]);
       const rows = await alice.query(api.connectedAccounts.listRepoConnectors, {
         repoId,
       });
@@ -146,8 +238,49 @@ describe("repo connectors", () => {
         enabled: true,
         readOnly: true,
         scope: "evalucom/carepulse-web",
-        status: { source: "team", accountLabel: "bob@evalucom.co.uk" },
+        status: {
+          source: "team",
+          teamName: "Evalucom",
+          accountLabel: "ops@evalucom.co.uk",
+        },
       });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "only team owners connect or disconnect a team; members see its connections",
+    async () => {
+      stubEnv("CONVEX_SITE_URL", "https://eva.example");
+      const { alice, bob, teamId } = await fixture();
+      await expect(
+        alice.mutation(api.connectedAccounts.startOAuth, {
+          provider: "sentry",
+          teamId,
+        }),
+      ).rejects.toThrow("Only team owners");
+      await expect(
+        alice.action(api.connectedAccounts.disconnect, {
+          provider: "sentry",
+          teamId,
+        }),
+      ).rejects.toThrow("Only team owners");
+      expect(
+        await bob.mutation(api.connectedAccounts.startOAuth, {
+          provider: "sentry",
+          teamId,
+          returnPath: `/teams/${teamId}/connections`,
+        }),
+      ).toStartWith("https://mcp.sentry.dev/oauth/authorize?");
+      const seen = await alice.query(
+        api.connectedAccounts.listTeamConnections,
+        { teamId },
+      );
+      expect(seen?.canManage).toBe(false);
+      expect(
+        seen?.statuses.find((status) => status.provider === "sentry"),
+      ).toMatchObject({ source: "oauth", accountLabel: "ops@evalucom.co.uk" });
+      unstubAllEnvs();
     },
     TIMEOUT_MS,
   );
@@ -155,17 +288,17 @@ describe("repo connectors", () => {
   test(
     "rejects a bad scope and writes on a read-only connector",
     async () => {
-      const { alice, repoId } = await fixture();
+      const { alice, bob, repoId, teamId } = await fixture();
       await expect(
-        alice.mutation(api.connectedAccounts.setRepoConnector, {
+        alice.mutation(api.connectedAccounts.setRepoConnectorScope, {
           repoId,
           provider: "posthog",
           scope: "not-a-number",
         }),
       ).rejects.toThrow("Project ID");
       await expect(
-        alice.mutation(api.connectedAccounts.setRepoConnector, {
-          repoId,
+        bob.mutation(api.connectedAccounts.setTeamConnector, {
+          teamId,
           provider: "posthog",
           allowWrites: true,
         }),
@@ -176,10 +309,57 @@ describe("repo connectors", () => {
 });
 
 describe("sandbox launch env", () => {
-  afterEach(() => unstubAllEnvs());
+  afterEach(() => {
+    unstubAllEnvs();
+    mock.restore();
+  });
 
   test(
-    "injects the repo's enabled connectors with a teammate's shared token",
+    "no OAuth token enters the sandbox, so none can expire there",
+    async () => {
+      stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
+      const t = convexTest(schema, modules);
+      const { alice, repoId } = await t.run(async (ctx) => {
+        const now = Date.now();
+        const alice = await ctx.db.insert("users", { clerkId: ALICE });
+        for (const provider of ["linear", "paper"] as const) {
+          await ctx.db.insert("connectedAccounts", {
+            userId: alice,
+            provider,
+            actor: "user",
+            accessToken: encryptValue(`oauth-${provider}`),
+            accessTokenExpiresAt: now + 5 * 60_000,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+        const repoId = await ctx.db.insert("githubRepos", {
+          owner: "evalucom",
+          name: "carepulse-ts",
+          installationId: 1,
+          connectedBy: alice,
+        });
+        return { alice, repoId };
+      });
+
+      const env = await t.action(internal._connectors.resolve.resolveLaunchEnv, {
+        userId: alice,
+        repoId,
+        gateway: GATEWAY,
+      });
+      expect(Object.keys(env)).toEqual(["EVA_CONNECTOR_MCP"]);
+      expect(JSON.stringify(env)).not.toContain("oauth-");
+      expect(
+        JSON.parse(env.EVA_CONNECTOR_MCP ?? "[]").map(
+          (entry: { name: string }) => entry.name,
+        ),
+      ).toEqual(["linear", "paper"]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "uses the repo team's connection, never another team's or a teammate's own sign-in",
     async () => {
       stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
       const t = convexTest(schema, modules);
@@ -191,6 +371,10 @@ describe("sandbox launch env", () => {
           name: "Evalucom",
           createdBy: alice,
           createdAt: now,
+          connectors: [
+            { provider: "sentry", enabled: true },
+            { provider: "posthog", enabled: true },
+          ],
         });
         for (const userId of [alice, bob]) {
           await ctx.db.insert("teamMembers", {
@@ -200,27 +384,42 @@ describe("sandbox launch env", () => {
             joinedAt: now,
           });
         }
-        for (const provider of ["sentry", "posthog", "paper"] as const) {
-          await ctx.db.insert("connectedAccounts", {
-            userId: bob,
-            provider,
-            actor: "user",
-            accessToken: encryptValue(`bob-${provider}`),
-            accessTokenExpiresAt: now + 60 * 60_000,
-            shared: provider !== "paper",
-            createdAt: now,
-            updatedAt: now,
-          });
-        }
+        const otherTeamId = await ctx.db.insert("teams", {
+          name: "Side project",
+          createdBy: alice,
+          createdAt: now,
+        });
+        const token = (value: string) => ({
+          actor: "user" as const,
+          accessToken: encryptValue(value),
+          accessTokenExpiresAt: now + 60 * 60_000,
+          createdAt: now,
+          updatedAt: now,
+        });
+        await ctx.db.insert("connectedAccounts", {
+          ...token("evalucom-sentry"),
+          userId: bob,
+          teamId,
+          provider: "sentry",
+        });
+        await ctx.db.insert("connectedAccounts", {
+          ...token("side-posthog"),
+          userId: alice,
+          teamId: otherTeamId,
+          provider: "posthog",
+        });
+        await ctx.db.insert("connectedAccounts", {
+          ...token("bob-own-paper"),
+          userId: bob,
+          provider: "paper",
+        });
         const repoId = await ctx.db.insert("githubRepos", {
           owner: "evalucom",
           name: "carepulse-ts",
           installationId: 1,
           connectedBy: alice,
           teamId,
-          connectors: [
-            { provider: "sentry", enabled: true, scope: "evalucom/web" },
-          ],
+          connectors: [{ provider: "sentry", scope: "evalucom/web" }],
         });
         return { alice, repoId };
       });
@@ -230,18 +429,300 @@ describe("sandbox launch env", () => {
         {
           userId: alice,
           repoId,
+          gateway: GATEWAY,
         },
       );
       expect(JSON.parse(env.EVA_CONNECTOR_MCP ?? "[]")).toEqual([
         {
           name: "sentry",
           label: "Sentry",
-          url: "https://mcp.sentry.dev/mcp/evalucom/web",
-          auth: "bob-sentry",
-          readOnlyProxy: true,
-          readTools: [],
+          url: "https://eva.example/api/connector-mcp/sentry",
+          auth: "sandbox-jwt",
         },
       ]);
+      expect(
+        await t.action(internal._connectors.resolve.resolveGatewayTarget, {
+          clerkUserId: ALICE,
+          repoId,
+          provider: "sentry",
+          rejected: null,
+        }),
+      ).toEqual({
+        url: "https://mcp.sentry.dev/mcp/evalucom/web",
+        auth: "evalucom-sentry",
+        readTools: [],
+      });
+
+      await t.run(async (ctx) => {
+        const now = Date.now();
+        await ctx.db.insert("connectedAccounts", {
+          userId: alice,
+          provider: "sentry",
+          actor: "user",
+          accessToken: encryptValue("alice-own-sentry"),
+          accessTokenExpiresAt: now + 60 * 60_000,
+          createdAt: now,
+          updatedAt: now,
+        });
+      });
+      expect(
+        (
+          await t.action(internal._connectors.resolve.resolveGatewayTarget, {
+            clerkUserId: ALICE,
+            repoId,
+            provider: "sentry",
+            rejected: null,
+          })
+        )?.auth,
+      ).toBe("alice-own-sentry");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "the gateway hides and blocks Paper write tools and forwards reads with the live token",
+    async () => {
+      stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
+      stubEnv("MCP_INTERNAL_SECRET", "internal-secret");
+      const upstreamCalls: { body: string; auth: string | null }[] = [];
+      const tools = [
+        { name: "get_screenshot", annotations: { readOnlyHint: true } },
+        { name: "write_html", annotations: { readOnlyHint: false } },
+      ];
+      spyOn(globalThis, "fetch").mockImplementation((_url, init) => {
+        const body = String(init?.body ?? "");
+        upstreamCalls.push({
+          body,
+          auth: new Headers(init?.headers).get("authorization"),
+        });
+        const { id, method } = JSON.parse(body);
+        const result =
+          method === "tools/list" ? { tools } : { content: [{ type: "text", text: "ok" }] };
+        return Promise.resolve(
+          new Response(
+            `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id, result })}\n\n`,
+            { headers: { "content-type": "text/event-stream" } },
+          ),
+        );
+      });
+      const t = convexTest(schema, modules);
+      const repoId = await t.run(async (ctx) => {
+        const now = Date.now();
+        const alice = await ctx.db.insert("users", { clerkId: ALICE });
+        await ctx.db.insert("connectedAccounts", {
+          userId: alice,
+          provider: "paper",
+          actor: "user",
+          accessToken: encryptValue("paper-live"),
+          accessTokenExpiresAt: now + 5 * 60_000,
+          createdAt: now,
+          updatedAt: now,
+        });
+        return await ctx.db.insert("githubRepos", {
+          owner: "evalucom",
+          name: "carepulse-ts",
+          installationId: 1,
+          connectedBy: alice,
+        });
+      });
+      const jwt = await new SignJWT({ repoId: String(repoId) })
+        .setProtectedHeader({ alg: "HS256" })
+        .setSubject(ALICE)
+        .setIssuer("eva")
+        .setAudience("mcp-internal")
+        .setExpirationTime("1h")
+        .sign(new TextEncoder().encode("internal-secret"));
+      const call = (message: object) =>
+        t.fetch("/api/connector-mcp/paper", {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${jwt}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", ...message }),
+        });
+
+      const listed = await (await call({ id: 1, method: "tools/list" })).json();
+      expect(listed.result.tools.map((tool: { name: string }) => tool.name)).toEqual([
+        "get_screenshot",
+      ]);
+      const blocked = await (
+        await call({ id: 2, method: "tools/call", params: { name: "write_html" } })
+      ).json();
+      expect(blocked.result.isError).toBe(true);
+      const read = await call({
+        id: 3,
+        method: "tools/call",
+        params: { name: "get_screenshot" },
+      });
+      expect(await read.text()).toContain('"text":"ok"');
+      expect(upstreamCalls.some((c) => c.body.includes("write_html"))).toBe(false);
+      expect(upstreamCalls.every((c) => c.auth === "Bearer paper-live")).toBe(true);
+      expect((await t.fetch("/api/connector-mcp/paper", { method: "POST" })).status).toBe(401);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "the gateway refreshes an expired Paper token, and one Paper rejected early",
+    async () => {
+      stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
+      stubEnv("CONVEX_SITE_URL", "https://eva.example");
+      let issued = 0;
+      spyOn(globalThis, "fetch").mockImplementation(() => {
+        issued += 1;
+        return Promise.resolve(
+          Response.json({
+            access_token: `paper-${issued}`,
+            refresh_token: `refresh-${issued}`,
+            expires_in: 300,
+          }),
+        );
+      });
+      const t = convexTest(schema, modules);
+      const repoId = await t.run(async (ctx) => {
+        const now = Date.now();
+        const alice = await ctx.db.insert("users", { clerkId: ALICE });
+        await ctx.db.insert("connectedAccounts", {
+          userId: alice,
+          provider: "paper",
+          actor: "user",
+          accessToken: encryptValue("paper-expired"),
+          accessTokenExpiresAt: now - 1,
+          refreshToken: encryptValue("refresh-0"),
+          createdAt: now,
+          updatedAt: now,
+        });
+        return await ctx.db.insert("githubRepos", {
+          owner: "evalucom",
+          name: "carepulse-ts",
+          installationId: 1,
+          connectedBy: alice,
+        });
+      });
+      const target = (rejected: string | null) =>
+        t.action(internal._connectors.resolve.resolveGatewayTarget, {
+          clerkUserId: ALICE,
+          repoId,
+          provider: "paper",
+          rejected,
+        });
+
+      expect((await target(null))?.auth).toBe("paper-1");
+      expect((await target(null))?.auth).toBe("paper-1");
+      expect((await target("paper-1"))?.auth).toBe("paper-2");
+      expect(issued).toBe(2);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("sign-in lifecycle", () => {
+  afterEach(() => {
+    unstubAllEnvs();
+    mock.restore();
+  });
+
+  async function expiredPaper() {
+    stubEnv("ENCRYPTION_KEY", "ab".repeat(32));
+    stubEnv("CONVEX_SITE_URL", "https://eva.example");
+    const t = convexTest(schema, modules);
+    const { rowId, repoId } = await t.run(async (ctx) => {
+      const now = Date.now();
+      const userId = await ctx.db.insert("users", { clerkId: ALICE });
+      const rowId = await ctx.db.insert("connectedAccounts", {
+        userId,
+        provider: "paper",
+        actor: "user",
+        accessToken: encryptValue("paper-expired"),
+        accessTokenExpiresAt: now - 1,
+        refreshToken: encryptValue("refresh-0"),
+        createdAt: now,
+        updatedAt: now,
+      });
+      const repoId = await ctx.db.insert("githubRepos", {
+        owner: "evalucom",
+        name: "carepulse-ts",
+        installationId: 1,
+        connectedBy: userId,
+      });
+      return { rowId, repoId };
+    });
+    const resolve = () =>
+      t.action(internal._connectors.resolve.resolveGatewayTarget, {
+        clerkUserId: ALICE,
+        repoId,
+        provider: "paper",
+        rejected: null,
+      });
+    const paperStatus = async () =>
+      (
+        await t.withIdentity({ subject: ALICE }).query(
+          api.connectedAccounts.listStatuses,
+          {},
+        )
+      ).find((row) => row.provider === "paper");
+    return { t, rowId, resolve, paperStatus };
+  }
+
+  test(
+    "a disconnect during a refresh is not undone by the refresh",
+    async () => {
+      const { t, rowId, resolve } = await expiredPaper();
+      spyOn(globalThis, "fetch").mockImplementation(async () => {
+        await t.run((ctx) => ctx.db.delete(rowId));
+        return Response.json({ access_token: "paper-1", expires_in: 300 });
+      });
+      expect(await resolve()).toBeNull();
+      expect(
+        await t.run((ctx) => ctx.db.query("connectedAccounts").collect()),
+      ).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "a refused refresh shows Reconnect needed and is not retried",
+    async () => {
+      const { resolve, paperStatus } = await expiredPaper();
+      const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(() =>
+        Promise.resolve(
+          Response.json({ error: "invalid_grant" }, { status: 400 }),
+        ),
+      );
+      expect(await resolve()).toBeNull();
+      expect(await resolve()).toBeNull();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(await paperStatus()).toMatchObject({
+        source: "oauth",
+        needsReconnect: true,
+      });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "an unrelated edit during a refresh does not discard the new token",
+    async () => {
+      const { t, rowId, resolve, paperStatus } = await expiredPaper();
+      spyOn(globalThis, "fetch").mockImplementation(async () => {
+        await t.run((ctx) =>
+          ctx.db.patch(rowId, {
+            workspaceName: "Evalucom",
+            updatedAt: Date.now() + 1,
+          }),
+        );
+        return Response.json({
+          access_token: "paper-1",
+          refresh_token: "refresh-1",
+          expires_in: 300,
+        });
+      });
+      expect((await resolve())?.auth).toBe("paper-1");
+      expect(await paperStatus()).toMatchObject({
+        workspaceName: "Evalucom",
+        needsReconnect: false,
+      });
     },
     TIMEOUT_MS,
   );

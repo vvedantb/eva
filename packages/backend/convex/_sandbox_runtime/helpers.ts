@@ -1,4 +1,5 @@
 "use node";
+import { codexLaunchEnv } from "../_envVars/codexRefresh";
 import { randomToken, sha256Hex } from "@vvedantb/server";
 import { createHash } from "crypto";
 import { redactSecrets } from "@eva/shared/redactSecrets";
@@ -234,6 +235,7 @@ export async function ensureSandboxRunning(
   options: {
     timeoutSeconds?: number;
     onRestoring?: () => Promise<void>;
+    onStarted?: () => Promise<void>;
     skipDocker?: boolean;
     skipExecProbe?: boolean;
     resumeAfterStop?: boolean;
@@ -309,6 +311,7 @@ export async function ensureSandboxRunning(
   console.log(
     `[sandbox] ensureSandboxRunning: sandbox.start() completed in ${Date.now() - startStartedAt}ms`,
   );
+  await options.onStarted?.();
   if (!options.skipExecProbe) {
     await execHandle(sandbox, "echo 1", 5);
   }
@@ -640,12 +643,15 @@ export async function signAndLaunchScript(
     linkedRepos = linkedRows;
   }
 
-  const { sandboxToken, mcpToken } = await ctx.runAction(
+  const { sandboxToken, mcpToken, renewal } = await ctx.runAction(
     internal.sandboxJwt.mintSandboxSessionTokens,
     {
       userId,
       repoId,
       enableMcp: opts.enableMcp !== false,
+      session: launchSession
+        ? { sandboxId: sandbox.id, attempt: launchSession.sandboxStartAttempt ?? 0 }
+        : undefined,
       entityId: launchSession ? String(launchSession._id) : entityId,
       ...(launchChat ? { chatId: entityId } : {}),
       readOnlyGit:
@@ -659,14 +665,25 @@ export async function signAndLaunchScript(
 
   const mcpBaseUrl = mcpToken ? (process.env.CONVEX_SITE_URL ?? "") : "";
 
-  if (opts.enableMcp !== false) {
-    const connectorEnv = await resolveConnectorLaunchEnv(ctx, userId, repoId);
+  if (mcpToken && mcpBaseUrl) {
+    const connectorEnv = await resolveConnectorLaunchEnv(ctx, userId, repoId, {
+      baseUrl: mcpBaseUrl,
+      auth: mcpToken.token,
+    });
     if (Object.keys(connectorEnv).length > 0) {
       extraEnvVars = { ...extraEnvVars, ...connectorEnv };
     }
   }
 
   const provider = getAIModelProvider(normalizeAIModel(opts.model));
+  if (provider === "codex") {
+    const auth = await codexLaunchEnv(ctx, {
+      repoId,
+      ownerUserId: credentialOwnerUserId,
+      accountId: opts.providerAccountId,
+    });
+    extraEnvVars = { ...extraEnvVars, ...auth };
+  }
   let harnessCatalogToken: string | undefined;
   if (provider === "claude") {
     harnessCatalogToken = randomToken(32, "hex");
@@ -696,6 +713,7 @@ export async function signAndLaunchScript(
       {
         ...opts,
         extraEnvVars,
+        renewal,
         mcpToken: mcpToken?.token,
         mcpBaseUrl,
         systemSkillsJson: JSON.stringify({ skills: systemSkillStubs }),

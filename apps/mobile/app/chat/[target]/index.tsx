@@ -3,21 +3,18 @@ import { api, findUsageLimitHold, getAIModelProvider, isHeldByUsageLimit, normal
 import { groupChatFeedback } from "@eva/shared/chatFeedback";
 import { findNewMessageIds, useChatReadState, useChatRecap } from "@eva/shared/chatReadState";
 import { findDayBoundaryIds } from "@eva/shared/dayLabel";
-import { findSystemLineGroups, type SystemLineGroup } from "@eva/shared/coordinatorExchange";
 import { sendsInstantly } from "@eva/shared/instantSend";
 import {
   buildPrecedingUserTurns,
   chatStreamingEntityId,
   collectForkPrefix,
   findStreamingTargetMessage,
-  firstNameByUserId,
   forkThreadTitle,
   formatForkPrompt,
   isChatTurnExecuting,
   isOtherUserChatMessage,
   messageAttachments,
   type ResolvedMediaEntry,
-  otherUserIdsInChat,
   appendReviewCommentsToPrompt,
   prNumberFromGithubUrl,
   SANDBOX_CHAT_COPY,
@@ -28,6 +25,9 @@ import {
   turnErrorTitle,
   visibleChatMessages,
   findBubbleGroups,
+  hasMultiplePeople,
+  findUpdateFolds,
+  foldDividerRow,
   isSystemSentMessage,
   BUBBLE_CHAT_NAME,
   EVA_MENTION_ITEM,
@@ -79,9 +79,10 @@ import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
-import { ForwardedTaskMedia, SystemLineGroupLine, SystemSentLine } from "@/chat/SystemLineGroupLine";
+import { ForwardedTaskMedia, SystemSentLine, UpdateFoldLine } from "@/chat/UpdateFold";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
+import { useChatTeammates } from "@/chat/useChatTeammates";
 import { EvaReply, EvaSenderRow, TEAMMATE_FOOTER_INSET, TEAMMATE_SIDE, TeammateBubble, TeammateName } from "@/chat/TeammateTurn";
 import { ProjectChatProvider } from "@/chat/DocLinkText";
 import { InlineCards, TurnOutputs, useChatCards, type InlineCard, type TurnOutput } from "@/chat/cards/ChatCards";
@@ -181,8 +182,7 @@ export default function ChatScreen() {
     parentId && chat?.project !== undefined ? { parentId } : "skip",
   );
   const pending = threadTurn ? null : chatQuestion;
-  const teammateIds = otherUserIdsInChat(messages ?? [], me ?? undefined);
-  const teammates = useQuery(api.users.getMany, teammateIds.length > 0 ? { ids: teammateIds } : "skip");
+  const teammates = useChatTeammates(messages ?? [], me ?? undefined, parentId ?? null);
   const stop = useMutation(api.chats.stop);
   const startSession = useMutation(api.chats.start);
   const rate = useMutation(api.feedback.rateTurn);
@@ -202,7 +202,7 @@ export default function ChatScreen() {
         message._id === liveReplyId,
   );
   const { mineByMessageId: mine, agentReports } = groupChatFeedback(feedbackRows ?? [], me ?? undefined);
-  const { cards, outputs } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chat?.repoId, chat?.project?.id);
+  const { cards, outputs, loading: cardsLoading } = useChatCards(parentId, visible, agentReports, transcript.hasOlder, chat?.repoId, chat?.project?.id);
   const [seenRows] = useState(createSeenRows);
   const restore = useTurnRestore();
   const messageMenu = useMessageMenu(restore.request);
@@ -250,16 +250,16 @@ export default function ChatScreen() {
     assistantBubbles: chat.project !== undefined,
     breaksBefore: dividerIds,
   });
-  const systemLines = findSystemLineGroups(visible, { breaksBefore: dividerIds });
+  const multiplePeople = hasMultiplePeople(visible);
+  const updateFolds = findUpdateFolds(visible);
   const newestFirst = [...visible].reverse();
-  const listRows = newestFirst.filter((message) => !systemLines.hidden.has(message._id));
+  const transcriptLoading = parentId !== undefined && (messages === undefined || cardsLoading || feedbackRows === undefined || teammates.loading);
+  const listRows = transcriptLoading ? [] : newestFirst.filter((message) => !updateFolds.hidden.has(message._id));
   const precedingUserTurns = buildPrecedingUserTurns(messages ?? []);
   const questions = pending ? parsePendingQuestion(pending.payload) : null;
   const savedRaw = visible[visible.length - 1]?.pendingQuestion;
   const savedQuestions = parsePendingQuestion(savedRaw);
   const savedQuestion = savedRaw && savedQuestions ? { raw: savedRaw, questions: savedQuestions } : null;
-  const teammateNames = firstNameByUserId(teammates ?? []);
-  const teammateById = new Map((teammates ?? []).map((user) => [user._id, user]));
   const newestMessage = messages?.[messages.length - 1];
   const webUrl = (path: string) => `${WEB_URL}${path}`;
   const sessionTarget = chat.session
@@ -474,7 +474,7 @@ export default function ChatScreen() {
             ) : undefined
           }
           ListEmptyComponent={
-            messages === undefined && parentId !== undefined ? (
+            transcriptLoading ? (
               <CenteredSpinner label="Loading messages" />
             ) : (messages?.length ?? 0) === 0 ? (
               projectTask && showsProjectTaskPrompt(projectTask) ? (
@@ -488,7 +488,7 @@ export default function ChatScreen() {
           }
           ListHeaderComponent={
             <>
-              {recap && visible.length > 0 ? (
+              {recap && visible.length > 0 && !transcriptLoading ? (
                 <View className={`pt-3 ${THREAD_INSET}`}>
                   <RecapCard kind={recap.kind} since={recap.since}
                     text={recap.text}
@@ -502,12 +502,12 @@ export default function ChatScreen() {
                   <Shimmer>Working…</Shimmer>
                 </View>
               ) : null}
-              {cards.trailing.length > 0 ? (
+              {cards.trailing.length > 0 && !transcriptLoading ? (
                 <View className={`pt-3 ${THREAD_INSET}`}>
                   <InlineCards cards={cards.trailing} rowKey="trailing" onReply={panelReply} onOpenWebChat={openWebChat} />
                 </View>
               ) : null}
-              {outputs.trailing.length > 0 ? (
+              {outputs.trailing.length > 0 && !transcriptLoading ? (
                 <View className={`pt-2 ${THREAD_INSET}`}>
                   <TurnOutputs outputs={outputs.trailing} />
                 </View>
@@ -516,25 +516,26 @@ export default function ChatScreen() {
           }
           renderItem={({ item: message }) => {
             const fromTeammate = isOtherUserChatMessage(message, me ?? undefined);
-            const systemLineGroup = systemLines.byLastId.get(message._id);
-            const dividerId = systemLineGroup?.messages[0]?._id ?? message._id;
+            const updateFold = updateFolds.byLastId.get(message._id);
+            const foldRows = updateFold ?? [message];
             return (
               <ChatMessageRow
                 message={message}
-                systemLines={systemLineGroup}
-                dayStart={dayStarts.has(dividerId)}
-                newStart={dividerId === newBoundaryId}
+                updateFold={updateFold}
+                dayRow={foldDividerRow(foldRows, dayStarts)}
+                newStart={foldRows.some((row) => row._id === newBoundaryId)}
                 findActive={message._id === findActiveId}
                 fromTeammate={fromTeammate}
                 evaBubble={chat.project !== undefined}
                 joinsPrevious={bubbleGroups.joinsPrevious.has(message._id)}
+                multiplePeople={multiplePeople}
                 joinsNext={bubbleGroups.joinsNext.has(message._id)}
                 senderName={
                   fromTeammate && message.userId && !bubbleGroups.joinsPrevious.has(message._id)
-                    ? teammateNames.get(message.userId)
+                    ? teammates.firstNames.get(message.userId)
                     : undefined
                 }
-                teammate={fromTeammate && message.userId ? teammateById.get(message.userId) : undefined}
+                teammate={fromTeammate && message.userId ? teammates.byId.get(message.userId) : undefined}
                 live={message._id === liveReplyId ? streamingEntityId : undefined}
                 turn={message.role === "assistant" ? precedingUserTurns.get(message._id) : undefined}
                 menuFor={menuFor}
@@ -680,7 +681,7 @@ function ChatDock({
     chat.parentId && !working && lastMessageId ? { parentId: chat.parentId, lastMessageId } : undefined,
   );
   const completion = useInlineSuggestion(composer.text, useChatCompletionHint(chat.repoId));
-  const modelPick = useChatModelPick(target, chat, me);
+  const modelPick = useChatModelPick(target, chat);
   const router = useRouter();
   const prNumber = chat.prUrl === undefined ? undefined : prNumberFromGithubUrl(chat.prUrl);
   const review = usePendingLineComments(chat.repoId === undefined || prNumber === undefined ? null : { repoId: chat.repoId, prNumber });
@@ -882,13 +883,14 @@ type ChatMessage = FunctionReturnType<typeof api.messages.listByParent>[number] 
 
 function ChatMessageRow({
   message,
-  systemLines,
-  dayStart,
+  updateFold,
+  dayRow,
   newStart,
   findActive,
   fromTeammate,
   evaBubble,
   joinsPrevious,
+  multiplePeople,
   joinsNext,
   senderName,
   teammate,
@@ -904,13 +906,14 @@ function ChatMessageRow({
   changes,
 }: {
   message: ChatMessage;
-  systemLines: SystemLineGroup<ChatMessage> | undefined;
-  dayStart: boolean;
+  updateFold: ChatMessage[] | undefined;
+  dayRow: ChatMessage | undefined;
   newStart: boolean;
   findActive: boolean;
   fromTeammate: boolean;
   evaBubble: boolean;
   joinsPrevious: boolean;
+  multiplePeople: boolean;
   joinsNext: boolean;
   senderName: string | undefined;
   teammate: ComponentProps<typeof TeammateBubble>["sender"];
@@ -930,20 +933,19 @@ function ChatMessageRow({
   if (message.isSystemAlert === true) {
     return (
       <SwipeDetailsRow className={`gap-3 ${THREAD_INSET}`}>
-        {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
+        {dayRow ? <DayDivider timestamp={dayRow.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
         <SystemAlertRow content={message.content} errorDetail={message.errorDetail} alertTone={message.alertTone} timestamp={message.timestamp} />
       </SwipeDetailsRow>
     );
   }
   if (isSystemSentMessage(message)) {
-    const firstRow = systemLines?.messages[0] ?? message;
     return (
       <SwipeDetailsRow className={`gap-3 ${THREAD_INSET}`} style={findBand}>
-        {dayStart ? <DayDivider timestamp={firstRow.timestamp} /> : null}
+        {dayRow ? <DayDivider timestamp={dayRow.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
-        {systemLines ? <SystemLineGroupLine group={systemLines} /> : <SystemSentLine message={message} />}
-        <ForwardedTaskMedia messages={systemLines?.messages ?? [message]} />
+        {updateFold ? <UpdateFoldLine messages={updateFold} /> : <SystemSentLine message={message} />}
+        <ForwardedTaskMedia messages={updateFold ?? [message]} />
       </SwipeDetailsRow>
     );
   }
@@ -996,7 +998,7 @@ function ChatMessageRow({
         ) : null
       }
     >
-      {dayStart ? <DayDivider timestamp={message.timestamp} /> : null}
+      {dayRow ? <DayDivider timestamp={dayRow.timestamp} /> : null}
       {newStart ? <NewDivider /> : null}
       <Message
         from={message.role}
@@ -1005,7 +1007,7 @@ function ChatMessageRow({
         menu={() => menuFor(message._id)}
       >
         {senderName ? <TeammateName name={senderName} /> : null}
-        {evaReply && !joinsPrevious ? <EvaSenderRow /> : null}
+        {evaReply && !joinsPrevious && multiplePeople ? <EvaSenderRow /> : null}
         {fromTeammate ? (
           <TeammateBubble sender={teammate} joinsNext={joinsNext}>
             {userBody}

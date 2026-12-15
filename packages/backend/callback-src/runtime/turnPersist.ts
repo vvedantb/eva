@@ -1,5 +1,11 @@
 import {
+  isDetachedHead,
+  isEvaOwnedBranch,
+  planBranchPublish,
+} from "@eva/shared/branchPublish";
+import {
   AUTO_PUBLISH_BRANCH_GIT_CONFIG,
+  CHAT_BRANCH_GIT_CONFIG,
   COMMIT_EXCLUDE_PATHSPECS,
 } from "@eva/shared/gitDefaults";
 import { REQUIRE_TASK_COMMIT, RUN_ID } from "../config.js";
@@ -131,10 +137,13 @@ function tipAlreadyPublished(exclusion: readonly string[]): boolean {
  * automation workflow owns commit semantics there — the commit gate must keep
  * failing agents that did not commit, and the run's own push/PR steps follow.
  * A task run is a chat turn now, so it persists like any other.
- * Only ever acts on eva-owned branches (`eva/…`); never main or a base branch.
- * With the sender's `manualSideBranchPublish` flag on, Eva pins the one branch
- * it may publish (`AUTO_PUBLISH_BRANCH_GIT_CONFIG`), so side branches the agent
- * created and owns are left alone. The UI's "Commit & push" covers them.
+ * Pushes only the chat branch or its side branches (`planBranchPublish`, the
+ * rule the workflow's publish step also runs), never another chat's branch,
+ * main or a base branch. A detached HEAD switches back to the chat branch,
+ * carrying uncommitted work when git allows, so that work is saved too.
+ * Creating a missing chat branch is left to the workflow. With the sender's
+ * `manualSideBranchPublish` flag on, side branches are left alone too; the
+ * UI's "Commit & push" covers them.
  * Best-effort throughout: failure must never fail the turn.
  */
 export function persistTurnWork(): void {
@@ -146,23 +155,67 @@ export function persistTurnWork(): void {
   }
 }
 
+function readGitConfig(key: string): string {
+  const value = git(["config", "--get", key]);
+  return value.ok ? value.stdout : "";
+}
+
+function settleTurnCheckout(): string | null {
+  const pinnedBranch = readGitConfig(AUTO_PUBLISH_BRANCH_GIT_CONFIG);
+  const currentAtStart = readCurrentBranch();
+  const chatBranch =
+    readGitConfig(CHAT_BRANCH_GIT_CONFIG) ||
+    pinnedBranch ||
+    (isEvaOwnedBranch(currentAtStart) ? currentAtStart : "");
+  if (!isEvaOwnedBranch(chatBranch)) return null;
+
+  for (let step = 0; step < 2; step += 1) {
+    const currentBranch = step === 0 ? currentAtStart : readCurrentBranch();
+    const plan = planBranchPublish({
+      currentBranch,
+      chatBranch,
+      chatBranchExists: git([
+        "show-ref",
+        "--verify",
+        "--quiet",
+        `refs/heads/${chatBranch}`,
+      ]).ok,
+      pinned: pinnedBranch === chatBranch,
+      strayCommits: isDetachedHead(currentBranch)
+        ? Number(
+            git(["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes"])
+              .stdout,
+          ) || 0
+        : 0,
+    });
+    switch (plan.action) {
+      case "publish":
+        return plan.branch;
+      case "switch-to-chat": {
+        const sw = git(["switch", chatBranch]);
+        log(
+          `persistTurnWork: detached HEAD; switch to ${chatBranch} ${sw.ok ? "ok" : "failed: " + sw.out.slice(0, 200)}`,
+        );
+        if (!sw.ok) return null;
+        break;
+      }
+      case "create-chat":
+        log(`persistTurnWork: skipped — no local ${chatBranch}; left to the workflow publish`);
+        return null;
+      case "skip":
+      case "refuse":
+        log(`persistTurnWork: skipped — ${plan.reason}`);
+        return null;
+    }
+  }
+  return null;
+}
+
 function commitAndPushTurnWork(): void {
   const startedAt = Date.now();
 
-  const branch = readCurrentBranch();
-  if (!branch.startsWith("eva/")) {
-    if (branch) {
-      log(`persistTurnWork: skipped — branch "${branch}" is not eva-owned`);
-    }
-    return;
-  }
-  const pinned = git(["config", "--get", AUTO_PUBLISH_BRANCH_GIT_CONFIG]);
-  if (pinned.ok && pinned.stdout.length > 0 && pinned.stdout !== branch) {
-    log(
-      `persistTurnWork: skipped — branch "${branch}" is not the chat branch "${pinned.stdout}"`,
-    );
-    return;
-  }
+  const branch = settleTurnCheckout();
+  if (branch === null) return;
 
   const dirty = git(["status", "--porcelain"]);
   if (dirty.ok && dirty.out.length > 0) {

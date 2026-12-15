@@ -49,7 +49,7 @@ function userDisplayName(user: Doc<"users"> | null): string {
   return user.email ?? "Reviewer";
 }
 
-async function getChangeRequestContents(
+async function getTaskCommentContents(
   ctx: QueryCtx,
   taskId: Id<"agentTasks">,
 ): Promise<string[]> {
@@ -81,7 +81,7 @@ async function resolveTextForPrompt(
 
 /**
  * The agent prompt for a task run: the implementation steps with the
- * reviewer comments added after `commentsSince`, or the merge-conflict
+ * task comments added after `commentsSince`, or the merge-conflict
  * steps. Shared by a project task's run (`getTaskData`) and a quick task's
  * task-mode chat turn (`_agentTasks/taskRunTurn.ts`), so both get the same
  * instructions.
@@ -145,7 +145,7 @@ export async function buildTaskRunPrompt(
     authorNameById.set(id, userDisplayName(authors[index]));
   });
 
-  const changeRequests = await Promise.all(
+  const taskComments = await Promise.all(
     sortedComments.map(async (c) => {
       const author = c.authorId
         ? (authorNameById.get(c.authorId) ?? "Reviewer")
@@ -176,7 +176,7 @@ export async function buildTaskRunPrompt(
       rootDirectory,
       repo.owner,
       repo.name,
-      changeRequests.length > 0 ? changeRequests : undefined,
+      taskComments.length > 0 ? taskComments : undefined,
       p.projectContext,
       repo.systemPrompt,
       p.previousRunSummary,
@@ -198,7 +198,7 @@ export async function buildTaskRunPrompt(
 }
 
 /** Fetches everything the manual Create PR action needs in one round-trip:
- * task/repo metadata for the GitHub call and the change-request enrichment
+ * task/repo metadata for the GitHub call and the task comments
  * for the body. */
 export const getTaskPrCreationData = internalQuery({
   args: {
@@ -219,13 +219,13 @@ export const getTaskPrCreationData = internalQuery({
     taskStatus: taskStatusValidator,
     existingPrUrl: v.union(v.string(), v.null()),
     branchMerged: v.boolean(),
-    changeRequests: v.array(v.string()),
+    taskComments: v.array(v.string()),
     relatedPrs: v.array(siblingPrValidator),
   }),
   handler: async (ctx, args) => {
-    const [task, changeRequests, relatedPrs] = await Promise.all([
+    const [task, taskComments, relatedPrs] = await Promise.all([
       ctx.db.get(args.taskId),
-      getChangeRequestContents(ctx, args.taskId),
+      getTaskCommentContents(ctx, args.taskId),
       taskRelatedPrLinks(ctx.db, args.taskId),
     ]);
     if (!task) throw new Error("Task not found");
@@ -255,7 +255,7 @@ export const getTaskPrCreationData = internalQuery({
       taskStatus: task.status,
       existingPrUrl: livePr?.prUrl ?? null,
       branchMerged: merged,
-      changeRequests,
+      taskComments,
       relatedPrs,
     };
   },
@@ -267,14 +267,14 @@ export const getPrEnrichmentData = internalQuery({
     taskId: v.id("agentTasks"),
   },
   returns: v.object({
-    changeRequests: v.array(v.string()),
+    taskComments: v.array(v.string()),
     relatedPrs: v.array(siblingPrValidator),
   }),
   handler: async (ctx, args) => {
-    const [changeRequests, relatedPrs] = await Promise.all([
-      getChangeRequestContents(ctx, args.taskId),
+    const [taskComments, relatedPrs] = await Promise.all([
+      getTaskCommentContents(ctx, args.taskId),
       taskRelatedPrLinks(ctx.db, args.taskId),
     ]);
-    return { changeRequests, relatedPrs };
+    return { taskComments, relatedPrs };
   },
 });

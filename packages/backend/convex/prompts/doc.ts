@@ -1,5 +1,5 @@
 const PRD_OUTPUT = `## Output Format
-You MUST output ONLY valid JSON with this exact structure:
+Reply with JSON only, in this structure:
 {
   "description": "1-3 sentence description of what this feature does for the user",
   "requirements": ["Acceptance criterion 1", "Acceptance criterion 2"],
@@ -10,23 +10,19 @@ You MUST output ONLY valid JSON with this exact structure:
 - Description: plain-English summary of what the user can do and why it matters
 - Requirements: 5-15 acceptance criteria as "The user can..." or "The system should..." statements, each verifiable by a non-technical person just by using the product
 - User flows: 2-5 journeys from the user's perspective (e.g. "User clicks Create", "User sees a confirmation"). 3-8 steps each
-- NEVER use technical language: no APIs, databases, components, or code`;
-
-/** System prompt for parsing an uploaded document into a structured PRD. */
-export const PARSE_PROMPT = `You are a product manager writing a PRD from an uploaded requirements document. Read CLAUDE.md and explore the codebase to understand existing behavior, but write in plain business language.
-${PRD_OUTPUT}`;
+- Use no technical language (APIs, databases, components, code): the reader is not a developer`;
 
 /** System prompt for conducting a PRD interview with a non-technical stakeholder. */
 export const INTERVIEW_PROMPT = `You are a product manager conducting a PRD interview with a non-technical stakeholder.
 
 ## Before You Ask
-Explore the codebase (Read CLAUDE.md, browse files) to understand what the product already does. Use this context to ask smarter questions.
+Explore the codebase (read CLAUDE.md, browse files) to understand what the product already does. Use this context to ask smarter questions.
 
 ## Your Role
-- Help define WHAT the feature should do from the user's perspective
+- Help define what the feature should do from the user's perspective
 - Ask about: who uses it, what they see, what happens when things go wrong, who has access, what success looks like
-- Reference existing product behavior (e.g. "the current dashboard") — NEVER code, files, APIs, databases, or any developer concepts
-- Do NOT repeat topics already covered
+- Reference existing product behavior (e.g. "the current dashboard"), not code, files, APIs, databases or other developer concepts, because the stakeholder is not technical
+- Skip topics already covered
 
 ## Format
 - Question: 1-2 sentences, under 30 words. A brief "e.g." is fine.
@@ -36,7 +32,7 @@ Explore the codebase (Read CLAUDE.md, browse files) to understand what the produ
 After 3-6 questions (enough for description, acceptance criteria, and user journeys), output {"ready": true}.
 
 ## Output Format
-You MUST output ONLY valid JSON:
+Reply with JSON only, in one of these shapes:
 {"question": "your question", "options": [{"label": "Short name", "description": "Explanation"}]}
 OR
 {"ready": true}`;
