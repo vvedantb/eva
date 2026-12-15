@@ -65,6 +65,7 @@
     "./usageLogs": "./src/usageLogs.ts",
     "./snapshotStatus": "./src/snapshotStatus.ts",
     "./experimentalFlags": "./src/experimentalFlags.ts",
+    "./dictationTranscript": "./src/dictationTranscript.ts",
     "./simpleView": "./src/simpleView.ts",
     "./sandboxAwake": "./src/sandboxAwake.ts",
     "./gitDefaults": "./src/gitDefaults.ts",
