@@ -219,11 +219,11 @@ Agreed 7 December 2026: B1 ships whole, now. Private sessions (B3, B4) move to a
 
 ### B10 plan: task comments become chat replies (draft, 15 December 2026; before B2)
 
-PR: [#1958](https://github.com/vvedantb/eva/pull/1958), open. After deploy, run `npx convex run dataMigrations:runCommentsToReplies --prod`.
+PR: [#1958](https://github.com/vvedantb/eva/pull/1958), merged and migrated (15 December 2026). After deploy, run `npx convex run dataMigrations:runCommentsToReplies --prod`.
 
-B11 PR: [#1959](https://github.com/vvedantb/eva/pull/1959), open, stacked on #1958. After B10's migration, run `npx convex run dataMigrations:quickTasksToSessions --prod`.
+B11 PR: [#1959](https://github.com/vvedantb/eva/pull/1959), merged via #1960 and migrated (15 December 2026); drafts converted by [#1964](https://github.com/vvedantb/eva/pull/1964). After B10's migration, run `npx convex run dataMigrations:quickTasksToSessions --prod`.
 
-Cleanup PR: [#1960](https://github.com/vvedantb/eva/pull/1960), draft, stacked on #1959. Merge after `runCommentsToReplies`, `quickTasksToSessions` and `runClearCommentData` have run in prod.
+Cleanup PR: [#1960](https://github.com/vvedantb/eva/pull/1960), merged (15 December 2026). Merge after `runCommentsToReplies`, `quickTasksToSessions` and `runClearCommentData` have run in prod.
 
 Agreed 15 December 2026: remove task comments. Each comment moves into the task's chat as a **reply**, using the reply threads that project chats have today. Then comments go from the frontend and the backend. Before B2, so mentions and "Needs you" come from the chat only.
 
@@ -291,7 +291,7 @@ Agreed 15 December 2026: there is no such thing as a quick task any more. Every 
 
 ### B12 plan: a mention between people does not run Eva (draft, 15 December 2026; after B11)
 
-PR: [#1961](https://github.com/vvedantb/eva/pull/1961), open.
+PR: [#1961](https://github.com/vvedantb/eva/pull/1961), merged (15 December 2026).
 
 Agreed 15 December 2026: in any chat, a message that @mentions only teammates is a question between people. It starts no Eva turn. The teammate gets an unread mention and an email. One PR, plus a phone release.
 
@@ -334,7 +334,7 @@ Agreed 15 December 2026: in any chat, a message that @mentions only teammates is
 
 ### B13 plan: task activity moves into the chat (draft, 15 December 2026; after B12)
 
-PRs: [#1962](https://github.com/vvedantb/eva/pull/1962) (the move, open) and [#1963](https://github.com/vvedantb/eva/pull/1963) (drop the table, draft). Before #1963, run `taskActivityToChat` and `backfillTaskCloseTimes` in prod.
+PRs: [#1962](https://github.com/vvedantb/eva/pull/1962) and [#1963](https://github.com/vvedantb/eva/pull/1963), merged and migrated (15 December 2026). Before #1963, run `taskActivityToChat` and `backfillTaskCloseTimes` in prod.
 
 Agreed 15 December 2026: the chat is the one record for everything. Task field changes become event rows in the task's session chat. The Activity list on the Task tab and the `taskActivity` table go. Two PRs: the move (with a migration), then a small draft PR that drops the table after the migration has run.
 
