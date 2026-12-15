@@ -5,6 +5,7 @@ import { findOwnedSession } from "../_sessions/owner";
 import { mirrorOwnerIntoSession } from "../_sessions/ownedSession";
 import { findPrimaryPullRequest } from "../_pullRequests/store";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
+import { newestChatRows } from "../_messages/taskEvents";
 
 const TITLE_CONTEXT_MESSAGE_LIMIT = 200;
 
@@ -40,11 +41,7 @@ export const getTitleContext = internalQuery({
     });
     const mainChat = session ? await findMainChat(ctx.db, session._id) : null;
     const newestFirst = mainChat
-      ? await ctx.db
-          .query("messages")
-          .withIndex("by_parent", (q) => q.eq("parentId", mainChat._id))
-          .order("desc")
-          .take(TITLE_CONTEXT_MESSAGE_LIMIT)
+      ? await newestChatRows(ctx.db, mainChat._id, TITLE_CONTEXT_MESSAGE_LIMIT)
       : [];
     return {
       title: project.title,

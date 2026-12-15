@@ -16,7 +16,7 @@ import {
 } from "../_pullRequests/store";
 import { taskBranchName } from "../_git/branchNames";
 import { notifySubscribers } from "../taskSubscribers";
-import { logTaskActivity } from "../taskActivity";
+import { logTaskEvent } from "./taskEvents";
 import { onProjectTasksChanged } from "../functions";
 import { reconcileTaskCloseTimes } from "./closeTimes";
 import { cancelTaskRunSchedule } from "./runState";
@@ -93,13 +93,11 @@ export async function settleTaskPrs(
       repoId: task.repoId,
     });
   }
-  await logTaskActivity(
+  await logTaskEvent(
     ctx,
     task._id,
-    undefined,
-    "pr",
-    undefined,
-    merged ? "merged" : "closed",
+    { kind: "pr" },
+    { field: "pr", oldValue: undefined, newValue: merged ? "merged" : "closed" },
   );
   await syncOwnedSessionWithTaskStatus(ctx, task, task.status, newStatus);
   await reconcileTaskCloseTimes(ctx, task._id);

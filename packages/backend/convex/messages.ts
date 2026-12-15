@@ -18,6 +18,13 @@ import { trimActivityLogForTranscript } from "./_messages/activityLog";
 import { resolveStorageEntries } from "./_chat/storageUrls";
 import { collectForkPrefix, threadRootPreview } from "@eva/shared";
 import { MAX_THREAD_REPLIES } from "./_messages/replies";
+import {
+  isTaskEvent,
+  newestChatRow,
+  newestChatRows,
+  readTaskEventRows,
+  taskEventRowValidator,
+} from "./_messages/taskEvents";
 import { findOpenTurn } from "./_chat/turnStore";
 import { forwardTaskMediaToCoordinator } from "./_projects/taskMedia";
 import {
@@ -100,62 +107,42 @@ async function readMessages(
   parentId: typeof parentIdValidator.type,
   range: MessageRange,
 ): Promise<Doc<"messages">[]> {
-  const rows = () => db.query("messages");
+  const pages = (
+    lowerBound: number | undefined,
+    upperBound: number | undefined,
+  ) =>
+    readAllPages((cursor) =>
+      pagedReader(db)
+        .query("messages")
+        .withIndex("by_parent_and_reply_to", (q) => {
+          const top = q.eq("parentId", parentId).eq("replyTo", undefined);
+          if (lowerBound !== undefined) {
+            return top.gte("_creationTime", lowerBound);
+          }
+          return upperBound === undefined
+            ? top
+            : top.lt("_creationTime", upperBound);
+        })
+        .paginate({ cursor, numItems: READ_PAGE_SIZE }),
+    ).then((rows) => rows.filter((row) => !isTaskEvent(row)));
   switch (range.kind) {
     case "all":
-      return readAllPages((cursor) =>
-        pagedReader(db)
-          .query("messages")
-          .withIndex("by_parent_and_reply_to", (q) =>
-            q.eq("parentId", parentId).eq("replyTo", undefined),
-          )
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      );
+      return pages(undefined, undefined);
     case "since":
-      return readAllPages((cursor) =>
-        pagedReader(db)
-          .query("messages")
-          .withIndex("by_parent_and_reply_to", (q) =>
-            q
-              .eq("parentId", parentId)
-              .eq("replyTo", undefined)
-              .gte("_creationTime", range.creationTime),
-          )
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      );
+      return pages(range.creationTime, undefined);
     case "tail":
       return (
-        await rows()
-          .withIndex("by_parent_and_reply_to", (q) =>
-            q.eq("parentId", parentId).eq("replyTo", undefined),
-          )
-          .order("desc")
-          .take(range.count)
+        await newestChatRows(db, parentId, range.count, { kind: "topLevel" })
       ).reverse();
     case "before":
       return (
-        await rows()
-          .withIndex("by_parent_and_reply_to", (q) =>
-            q
-              .eq("parentId", parentId)
-              .eq("replyTo", undefined)
-              .lt("_creationTime", range.creationTime),
-          )
-          .order("desc")
-          .take(range.count)
+        await newestChatRows(db, parentId, range.count, {
+          kind: "topLevel",
+          before: range.creationTime,
+        })
       ).reverse();
     case "allBefore":
-      return readAllPages((cursor) =>
-        pagedReader(db)
-          .query("messages")
-          .withIndex("by_parent_and_reply_to", (q) =>
-            q
-              .eq("parentId", parentId)
-              .eq("replyTo", undefined)
-              .lt("_creationTime", range.creationTime),
-          )
-          .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-      );
+      return pages(undefined, range.creationTime);
   }
 }
 
@@ -228,6 +215,7 @@ async function resolveMessageUrls(
  *   page of older history; its args are fixed, so it caches like any query.
  *   `before` alone: every message created before it (find and fork, until
  *   they run on the server).
+ * Task event lines (`taskEvent`) are not here: `listTaskEvents` serves them.
  * See `useChatTranscript` in the web app.
  */
 export const listByParent = authQuery({
@@ -251,6 +239,23 @@ export const listByParent = authQuery({
         ? message
         : Object.assign({}, message, { activityLog });
     });
+  },
+});
+
+/**
+ * The task event lines of a chat (`taskEvent`: "Vedant changed status To do
+ * → In progress"), oldest first, with names resolved. `listByParent` leaves
+ * them out, so they never take a transcript page's place; the client places
+ * each one by its `timestamp` among the rows it has loaded
+ * (`@eva/shared/taskEvents`). A migrated event keeps its original time while
+ * its row is new, so this is the only order that puts it where it happened.
+ */
+export const listTaskEvents = authQuery({
+  args: { parentId: parentIdValidator },
+  returns: v.array(taskEventRowValidator),
+  handler: async (ctx, args) => {
+    await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
+    return await readTaskEventRows(ctx.db, args.parentId);
   },
 });
 
@@ -387,22 +392,18 @@ export const openThreadTurn = authQuery({
 
 /**
  * Whether a chat has any message created before `before`: tells the web app
- * if history sits above its live rows. Reads at most one row.
+ * if history sits above its live rows. Reads one row plus any task event
+ * lines above it, which `listByParent` leaves out too.
  */
 export const hasMessagesBefore = authQuery({
   args: { parentId: parentIdValidator, before: v.number() },
   returns: v.boolean(),
   handler: async (ctx, args) => {
     await assertMessageParentAccess(ctx.db, args.parentId, ctx.userId);
-    const older = await ctx.db
-      .query("messages")
-      .withIndex("by_parent_and_reply_to", (q) =>
-        q
-          .eq("parentId", args.parentId)
-          .eq("replyTo", undefined)
-          .lt("_creationTime", args.before),
-      )
-      .first();
+    const older = await newestChatRow(ctx.db, args.parentId, {
+      kind: "topLevel",
+      before: args.before,
+    });
     return older !== null;
   },
 });
@@ -437,6 +438,7 @@ export const searchOlderByParent = authQuery({
       if (
         hit.isSystemAlert === true ||
         hit.replyTo !== undefined ||
+        isTaskEvent(hit) ||
         hit._creationTime >= args.before
       ) {
         continue;
@@ -485,7 +487,7 @@ export const forkPrefixByParent = authQuery({
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
     const prefix = collectForkPrefix(
-      rows.map((row) => ({
+      rows.filter((row) => !isTaskEvent(row)).map((row) => ({
         id: row._id,
         role: row.role,
         content: row.content,
@@ -527,7 +529,9 @@ export const listUserMessagesByParent = authQuery({
         )
         .paginate({ cursor, numItems: READ_PAGE_SIZE }),
     );
-    return rows.filter((row) => row.replyTo === undefined).map((row) => ({
+    return rows
+      .filter((row) => row.replyTo === undefined && !isTaskEvent(row))
+      .map((row) => ({
       _id: row._id,
       _creationTime: row._creationTime,
       content: row.content,
@@ -598,11 +602,7 @@ export const updateLastInternal = internalMutation({
     const target = args.messageId
       ? await ctx.db.get(args.messageId)
       : ((await turnReplyMessage(ctx.db, args.turnId)) ??
-        (await ctx.db
-          .query("messages")
-          .withIndex("by_parent", (q) => q.eq("parentId", args.parentId))
-          .order("desc")
-          .first()));
+        (await newestChatRow(ctx.db, args.parentId)));
     if (!target || target.parentId !== args.parentId) return null;
 
     const patch: {

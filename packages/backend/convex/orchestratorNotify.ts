@@ -10,6 +10,7 @@ import {
 import { requestRun } from "./_ave/threads";
 import { findMainChat } from "./_sessionChats/helpers";
 import { findWorkChat } from "./_sessions/ownerState";
+import { newestChatRows } from "./_messages/taskEvents";
 
 type ChildSummary = {
   threadId: Id<"aveThreads">;
@@ -85,11 +86,7 @@ async function resolveChildOutcome(
   if (parentId === undefined) {
     return decideChildOutcome(undefined, reportedStatus);
   }
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", parentId))
-    .order("desc")
-    .take(10);
+  const recent = await newestChatRows(ctx.db, parentId, 10);
   const lastAgentRow = recent.find(
     (message) =>
       message.role === "assistant" && message.content.trim().length > 0,

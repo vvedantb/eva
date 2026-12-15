@@ -20,6 +20,7 @@ import {
 import { findOwnedSession } from "./_sessions/owner";
 import { taskLeavesProject } from "./_sessions/leaveProject";
 import { recordTaskRun } from "./_agentTasks/taskRuns";
+import { copyTaskActivityToChat } from "./_agentTasks/taskEvents";
 import {
   listOwnerPullRequests,
   schedulePullRequestAction,
@@ -377,5 +378,21 @@ export const draftQuickTasksToSessions = dataMigrations.define({
     if (task.projectId !== undefined || task.origin === "session") return;
     if (task.status !== "draft" || task.archivedAt !== undefined) return;
     await taskLeavesProject(ctx, task._id);
+  },
+});
+
+/**
+ * B13: copies each `taskActivity` row into its task's chat as an event line
+ * at its original time (`copyTaskActivityToChat`). Rows of tasks with no
+ * chat, and status changes with no person (a run moved them), are skipped.
+ * Copied rows are marked, so it is safe to re-run. Run once after the
+ * deploy; the next PR then drops the table:
+ *
+ *   npx convex run dataMigrations:taskActivityToChat --prod
+ */
+export const taskActivityToChat = dataMigrations.define({
+  table: "taskActivity",
+  migrateOne: async (ctx, row) => {
+    await copyTaskActivityToChat(ctx, row);
   },
 });

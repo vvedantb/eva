@@ -27,8 +27,6 @@ import { taskLabel } from "./scheduler";
 import { startTaskRunTurn } from "../_agentTasks/taskRunTurn";
 import { hasActiveTaskRun } from "../_agentTasks/taskRunStatus";
 import { reopenMergedTask } from "../_agentTasks/reopen";
-import { chatMessageRoute, mentionsEva } from "@eva/shared";
-import { extractMentionedUserIds } from "../_mentions/extractMentionedUserIds";
 
 /** Longest report or ask text kept; the rest is cut. */
 export const MAX_TASK_REPORT_CHARS = 4_000;
@@ -193,19 +191,16 @@ async function resumeWithAnswer(
  * What happened to a person's chat message (`routePersonChatMessage`).
  * - `started`: a project task's run starts with it: it answered the task's
  *   open ask, or it reopened the launched task (`reopenMergedTask`).
- * - `posted`: a quiet comment in a coordinator chat (it `@`-mentions only
- *   teammates): stored, no Eva turn.
  * - `continue`: neither; the caller runs or queues the turn as usual.
  */
-export type PersonChatRoute = "started" | "posted" | "continue";
+export type PersonChatRoute = "started" | "continue";
 
 /**
- * A person sent `message` in a session chat. In a child task's chat with an
- * open ask, the message is the answer: the ask closes and the task's next run
- * starts with it. In a launched child task's chat, it reopens the task. In a coordinator's chat, a message for teammates only stays
- * a quiet comment (`chatMessageRoute`); any other message wakes Eva.
- * `userRow`: what the chat shows for the message when it is stored here (a
- * quiet comment).
+ * A person sent `message` in a session chat that wakes Eva (a quiet message
+ * for teammates only never reaches here: `postQuietPersonMessage`). In a
+ * child task's chat with an open ask, the message is the answer: the ask
+ * closes and the task's next run starts with it. In a launched child task's
+ * chat, it reopens the task.
  */
 export async function routePersonChatMessage(
   ctx: MutationCtx,
@@ -213,38 +208,9 @@ export async function routePersonChatMessage(
     context: SessionChatContext;
     userId: Id<"users">;
     message: string;
-    userRow: Pick<
-      Doc<"messages">,
-      "content" | "attachmentStorageIds" | "annotation"
-    >;
   },
 ): Promise<PersonChatRoute> {
-  const { chat, session } = params.context;
-  const owner = sessionOwner(session);
-  const insertUserRow = async () => {
-    await ctx.db.insert("messages", {
-      parentId: chat._id,
-      role: "user",
-      ...params.userRow,
-      timestamp: Date.now(),
-      userId: params.userId,
-    });
-  };
-  if (owner.kind === "project") {
-    const mentionedPeople = extractMentionedUserIds(
-      ctx,
-      params.message,
-    ).filter((id) => id !== params.userId).length;
-    const route = chatMessageRoute({
-      mentionsEva: mentionsEva(params.message),
-      mentionedPeople,
-    });
-    if (route === "quiet") {
-      await insertUserRow();
-      return "posted";
-    }
-    return "continue";
-  }
+  const owner = sessionOwner(params.context.session);
   if (owner.kind !== "task") return "continue";
   const task = await ctx.db.get(owner.taskId);
   if (!task?.projectId) return "continue";

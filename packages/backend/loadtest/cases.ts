@@ -115,7 +115,6 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("agentTasks.listDrafts", "tasks board", api.agentTasks.listDrafts, (r) => ({ repoId: r.repoId })),
   q("agentTasks.listByProject", "project page", api.agentTasks.listByProject, (r) => ({ projectId: r.projectId })),
   q("agentTasks.getRunFacts", "task page", api.agentTasks.getRunFacts, (r) => ({ taskId: r.taskId })),
-  q("taskActivity.listByTask", "task page", api.taskActivity.listByTask, (r) => ({ taskId: r.taskId })),
   q("needsYou.list", "rail badge, every page", api.needsYou.list, () => ({})),
   q("inbox.list", "inbox", api.inbox.list, () => ({})),
   q("notifications.list", "inbox", api.notifications.list, () => ({})),

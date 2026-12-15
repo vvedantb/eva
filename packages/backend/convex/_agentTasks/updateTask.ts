@@ -5,7 +5,7 @@ import { priorityValidator } from "../validators";
 import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import { createNotification } from "../notifications";
 import { ensureSubscribed } from "../taskSubscribers";
-import { logTaskActivity } from "../taskActivity";
+import { logTaskEvent } from "./taskEvents";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
 import { findPrimaryPullRequest, taskPrOwner } from "../_pullRequests/store";
 import { normalizeTaskTags, buildTaskNotificationMessage } from "./helpers";
@@ -87,7 +87,7 @@ function applyPlainFieldUpdates(
     updates.priority = args.priority ?? undefined;
 }
 
-/** Logs one activity entry per changed field, in a fixed field order. */
+/** Writes one chat event line per changed field, in a fixed field order. */
 export async function logTaskUpdateActivity(
   ctx: AuthMutationCtx,
   task: Doc<"agentTasks">,
@@ -104,13 +104,11 @@ async function logTitleChange(
   args: UpdateTaskArgs,
 ): Promise<void> {
   if (args.title === undefined || args.title === task.title) return;
-  await logTaskActivity(
+  await logTaskEvent(
     ctx,
     args.id,
-    ctx.userId,
-    "title",
-    task.title,
-    args.title,
+    { kind: "person", userId: ctx.userId },
+    { field: "title", oldValue: task.title, newValue: args.title },
   );
   const primaryPr = await findPrimaryPullRequest(
     ctx.db,
@@ -134,52 +132,44 @@ async function logDetailChanges(
     args.description !== undefined &&
     args.description !== task.description
   ) {
-    await logTaskActivity(
+    await logTaskEvent(
       ctx,
       args.id,
-      ctx.userId,
-      "description",
-      task.description ?? undefined,
-      args.description,
+      { kind: "person", userId: ctx.userId },
+      { field: "description", oldValue: task.description ?? undefined, newValue: args.description },
     );
   }
   if (
     args.assignedTo !== undefined &&
     (args.assignedTo ?? undefined) !== task.assignedTo
   ) {
-    await logTaskActivity(
+    await logTaskEvent(
       ctx,
       args.id,
-      ctx.userId,
-      "assignee",
-      task.assignedTo,
-      args.assignedTo ?? undefined,
+      { kind: "person", userId: ctx.userId },
+      { field: "assignee", oldValue: task.assignedTo, newValue: args.assignedTo ?? undefined },
     );
   }
   if (
     args.projectId !== undefined &&
     (args.projectId ?? undefined) !== task.projectId
   ) {
-    await logTaskActivity(
+    await logTaskEvent(
       ctx,
       args.id,
-      ctx.userId,
-      "project",
-      task.projectId,
-      args.projectId ?? undefined,
+      { kind: "person", userId: ctx.userId },
+      { field: "project", oldValue: task.projectId, newValue: args.projectId ?? undefined },
     );
   }
   if (
     args.priority !== undefined &&
     (args.priority ?? undefined) !== task.priority
   ) {
-    await logTaskActivity(
+    await logTaskEvent(
       ctx,
       args.id,
-      ctx.userId,
-      "priority",
-      task.priority,
-      args.priority ?? undefined,
+      { kind: "person", userId: ctx.userId },
+      { field: "priority", oldValue: task.priority, newValue: args.priority ?? undefined },
     );
   }
 }
@@ -194,24 +184,20 @@ async function logTagsBranchChanges(
     const normalized = normalizeTaskTags(args.tags) ?? [];
     const newTags = normalized.join(", ");
     if (oldTags !== newTags) {
-      await logTaskActivity(
+      await logTaskEvent(
         ctx,
         args.id,
-        ctx.userId,
-        "tags",
-        oldTags || undefined,
-        newTags || undefined,
+        { kind: "person", userId: ctx.userId },
+        { field: "tags", oldValue: oldTags || undefined, newValue: newTags || undefined },
       );
     }
   }
   if (args.baseBranch !== undefined && args.baseBranch !== task.baseBranch) {
-    await logTaskActivity(
+    await logTaskEvent(
       ctx,
       args.id,
-      ctx.userId,
-      "baseBranch",
-      task.baseBranch,
-      args.baseBranch,
+      { kind: "person", userId: ctx.userId },
+      { field: "baseBranch", oldValue: task.baseBranch, newValue: args.baseBranch },
     );
   }
 }

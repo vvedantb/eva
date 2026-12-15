@@ -100,6 +100,7 @@
     "./storageUpload": "./src/storageUpload.ts",
     "./artifactMeta": "./src/artifactMeta.ts",
     "./taskDetail": "./src/taskDetail.ts",
+    "./taskEvents": "./src/taskEvents.ts",
     "./turnCheckpoint": "./src/turnCheckpoint.ts",
     "./typingPresence": "./src/typingPresence.ts",
     "./uiTaskPrompt": "./src/uiTaskPrompt.ts",

@@ -5,7 +5,12 @@ import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { DEFAULT_AI_MODEL } from "../convex/validators";
-import { chatMessageRoute, EVA_MENTION_ID, mentionsEva } from "@eva/shared";
+import {
+  chatMessageRoute,
+  EVA_MENTION_ID,
+  expectedChatMessageRoute,
+  mentionsEva,
+} from "@eva/shared";
 import { modules } from "./_helpers/convexModules";
 
 mock.module("../convex/_mentions/extractMentionedUserIds", () => ({
@@ -46,6 +51,25 @@ describe("chatMessageRoute", () => {
     );
     expect(mentionsEva(`hi @[Eva](${EVA_MENTION_ID})`)).toBe(true);
     expect(mentionsEva("hi Eva")).toBe(false);
+  });
+
+  test("the client's guess counts only picker teammates other than the sender", () => {
+    const tom = "tom_user_id_0000000000";
+    const ana = "ana_user_id_0000000000";
+    const doc = "doc_row_id_00000000000";
+    const people = new Set([tom, ana]);
+    expect(expectedChatMessageRoute(`@[Tom](${tom}) look`, people, ana)).toBe(
+      "quiet",
+    );
+    expect(
+      expectedChatMessageRoute(`@[Eva](${EVA_MENTION_ID}) @[Tom](${tom})`, people, ana),
+    ).toBe("wake");
+    expect(expectedChatMessageRoute(`@[Ana](${ana}) me`, people, ana)).toBe(
+      "wake",
+    );
+    expect(expectedChatMessageRoute(`@[Spec](${doc}) read`, people, ana)).toBe(
+      "wake",
+    );
   });
 });
 
@@ -105,6 +129,14 @@ async function fixture() {
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
+function post(f: Fixture, clerkUserId: string, message: string) {
+  return f.t.withIdentity({ subject: clerkUserId }).mutation(api.chats.send, {
+    timeZone: "UTC",
+    target: f.chatId,
+    message,
+  });
+}
+
 function send(f: Fixture, clerkUserId: string, message: string) {
   return f.t.mutation(internal._sessions.execution.sendFromMcp, {
     clerkUserId,
@@ -144,12 +176,11 @@ describe("coordinator chat routing", () => {
     "a message for teammates only is posted quietly: no turn, nothing queued",
     async () => {
       const f = await fixture();
-      const result = await send(
+      await post(
         f,
         AUTHOR,
         `${mentionToken("Tom Mate", f.teammateId)} can you check the copy?`,
       );
-      expect(result).toBe("posted");
       expect(await chatState(f)).toEqual({
         users: 1,
         assistants: 0,
@@ -157,11 +188,11 @@ describe("coordinator chat routing", () => {
         turns: 0,
       });
 
-      await f.author.mutation(api.chats.send, {
-        timeZone: "UTC",
-        target: f.chatId,
-        message: `${mentionToken("Tom Mate", f.teammateId)} and the colours`,
-      });
+      await post(
+        f,
+        AUTHOR,
+        `${mentionToken("Tom Mate", f.teammateId)} and the colours`,
+      );
       expect(await chatState(f)).toEqual({
         users: 2,
         assistants: 0,
@@ -173,10 +204,18 @@ describe("coordinator chat routing", () => {
   );
 
   test(
-    "no mention, or @Eva with a teammate, still starts Eva's turn",
+    "no mention, @Eva with a teammate, or an agent's send still starts Eva's turn",
     async () => {
       const f = await fixture();
       expect(await send(f, AUTHOR, "Plan the checkout work")).toBe("started");
+      const h = await fixture();
+      expect(
+        await send(
+          h,
+          AUTHOR,
+          `${mentionToken("Tom Mate", h.teammateId)} can you check the copy?`,
+        ),
+      ).toBe("started");
       const g = await fixture();
       expect(
         await send(
@@ -196,7 +235,7 @@ describe("mentions in Needs you", () => {
     "a teammate's mention waits under Questions until they post in that chat",
     async () => {
       const f = await fixture();
-      await send(
+      await post(
         f,
         AUTHOR,
         `${mentionToken("Tom Mate", f.teammateId)} can you check the copy?`,
@@ -212,7 +251,7 @@ describe("mentions in Needs you", () => {
         false,
       );
 
-      await send(
+      await post(
         f,
         TEAMMATE,
         `${mentionToken("Ana Author", f.authorId)} looks good`,

@@ -15,7 +15,7 @@ import { EVA_THEME } from "@eva/shared/evaTheme";
 import type { Doc, Id } from "@eva/backend";
 import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { CoordinatorMessageLine } from "@/chat/CoordinatorMessageLine";
 import { AgentMedia } from "@/chat/media/AgentMedia";
@@ -28,10 +28,10 @@ type LineMessage = Pick<
 > & { _id: string };
 
 /**
- * One centered "5 updates · View" row for a run of automatic lines, as the
- * web `UpdateFoldLine`. "View" shows each line below it; "Hide" folds them.
+ * One centered "<label> · View" line for a run of folded lines, as the web
+ * `FoldedLines`. "View" shows `children` below it; "Hide" folds them.
  */
-export function UpdateFoldLine({ messages }: { messages: ReadonlyArray<LineMessage> }) {
+export function FoldedLines({ label, children }: { label: string; children: ReactNode }) {
   const theme = EVA_THEME[useScheme()];
   const [expanded, setExpanded] = useState(false);
   return (
@@ -43,7 +43,7 @@ export function UpdateFoldLine({ messages }: { messages: ReadonlyArray<LineMessa
         hitSlop={8}
         className="max-w-full flex-row items-center gap-1.5 self-center px-2 py-1"
       >
-        <SystemMessageLabel>{updateFoldLabel(messages.length)}</SystemMessageLabel>
+        <SystemMessageLabel>{label}</SystemMessageLabel>
         <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
           ·
         </Text>
@@ -51,8 +51,19 @@ export function UpdateFoldLine({ messages }: { messages: ReadonlyArray<LineMessa
           {expanded ? UPDATE_FOLD_COLLAPSE_LABEL : UPDATE_FOLD_EXPAND_LABEL}
         </Text>
       </Pressable>
-      {expanded ? messages.map((message) => <SystemSentLine key={message._id} message={message} />) : null}
+      {expanded ? children : null}
     </View>
+  );
+}
+
+/** One "5 updates · View" row for a run of automatic lines, as the web `UpdateFoldLine`. */
+export function UpdateFoldLine({ messages }: { messages: ReadonlyArray<LineMessage> }) {
+  return (
+    <FoldedLines label={updateFoldLabel(messages.length)}>
+      {messages.map((message) => (
+        <SystemSentLine key={message._id} message={message} />
+      ))}
+    </FoldedLines>
   );
 }
 

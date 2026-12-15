@@ -24,6 +24,7 @@ import { findMainChat } from "./_sessionChats/helpers";
 import { findWorkChat } from "./_sessions/ownerState";
 import { isSessionArchived } from "./_sessions/archive";
 import { sessionOwnerEntityId } from "./_sessions/owner";
+import { newestChatRows } from "./_messages/taskEvents";
 
 const inboxChatIdValidator = v.union(
   v.id("agentTasks"),
@@ -268,13 +269,9 @@ async function latestMessages(
           )
         )?.chat;
   if (!mainChat) return [];
-  return await db
-    .query("messages")
-    .withIndex("by_parent_and_reply_to", (q) =>
-      q.eq("parentId", mainChat._id).eq("replyTo", undefined),
-    )
-    .order("desc")
-    .take(INBOX_NEW_COUNT_CAP + 1);
+  return await newestChatRows(db, mainChat._id, INBOX_NEW_COUNT_CAP + 1, {
+    kind: "topLevel",
+  });
 }
 
 async function alertRows(

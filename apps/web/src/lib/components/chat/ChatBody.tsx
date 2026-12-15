@@ -31,6 +31,8 @@ import {
   type LocalChatDraft,
 } from "@/lib/components/chat/ChatComposer";
 import { ChatMessage } from "@/lib/components/chat/ChatMessage";
+import { TaskEventLines } from "@/lib/components/chat/TaskEventLines";
+import { placeTaskEvents, useTaskEvents } from "@eva/shared/taskEvents";
 import { AssistantCiteToolbar } from "@/lib/components/chat/AssistantCiteToolbar";
 import { PendingCitationChips } from "@/lib/components/chat/PendingCitationChips";
 import { PendingSnapshotChips } from "@/lib/components/chat/PendingSnapshotChips";
@@ -543,13 +545,24 @@ function ChatBodyInner({
     newBoundaryId === undefined
       ? dayBoundaryIds
       : new Set([...dayBoundaryIds, newBoundaryId]);
+  const updateFolds = findUpdateFolds(displayMessages);
+  const taskEventRows = useTaskEvents(chatParentId);
+  const shownRows = displayMessages.filter(
+    (message) =>
+      !updateFolds.hidden.has(message._id) &&
+      message._id !== typingBubbleTurnId,
+  );
+  const taskEvents = placeTaskEvents(
+    shownRows,
+    taskEventRows ?? [],
+    hasOlderHistory,
+  );
   const bubbleGroups = findBubbleGroups(displayMessages, {
     currentUserId: currentUserId ?? undefined,
     assistantBubbles,
-    breaksBefore: dividerIds,
+    breaksBefore: new Set([...dividerIds, ...taskEvents.breaksBefore]),
   });
   const multiplePeople = hasMultiplePeople(displayMessages);
-  const updateFolds = findUpdateFolds(displayMessages);
   const { recap, dismiss: dismissRecap, rate: rateRecap } = useChatRecap({
     parentId: chatParentId,
     active: isRouteActive,
@@ -898,6 +911,8 @@ function ChatBodyInner({
         ? teammates.firstNames.get(message.userId)
         : undefined;
     const precedingUser = precedingUserTurns.get(message._id);
+    const leadingEvents =
+      message._id === shownRows[0]?._id ? taskEvents.leading : [];
 
     return (
       <div
@@ -911,6 +926,7 @@ function ChatBodyInner({
         {startsNew ? (
           <ChatNewDivider ref={newDivider.ref} />
         ) : null}
+        <TaskEventLines events={leadingEvents} />
         <ChatMessage
           message={message}
           updateFold={updateFold}
@@ -964,6 +980,9 @@ function ChatBodyInner({
             feedback.mineByMessageId.get(message._id)?.sentiment
           }
           feedbackComment={feedback.mineByMessageId.get(message._id)?.comment}
+        />
+        <TaskEventLines
+          events={taskEvents.afterRow.get(message._id) ?? []}
         />
       </div>
     );
@@ -1142,7 +1161,7 @@ function ChatBodyInner({
               ) : null}
               <ChatComposer
                 repo={repo}
-                mentionEva={bubbleChat === "coordinator"}
+                mentionEva={repo !== undefined}
                 typing={typing}
                 queuedMessages={queuedMessages}
                 queueLabel={queueLabel}

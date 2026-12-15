@@ -21,17 +21,21 @@ import { CoordinatorMessageLine } from "./CoordinatorMessageLine";
 import { SentMessageLine } from "./SystemMessageLine";
 
 /**
- * One centered "5 updates · View" row for a run of automatic lines
- * (`findUpdateFolds`). "View" shows each line below it; "Hide" folds them.
+ * One centered "<label> · View" line for a run of folded lines. "View" shows
+ * `children` below it; "Hide" folds them.
  */
-export function UpdateFoldLine({ messages }: { messages: ChatBodyMessage[] }) {
+export function FoldedLines({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
   const [expanded, setExpanded] = useState(false);
   return (
     <div className="flex w-full flex-col items-center gap-1">
       <div className="flex min-w-0 max-w-full items-center gap-1.5 px-1.5 py-0.5 text-xs text-muted-foreground">
-        <span className="min-w-0 truncate">
-          {updateFoldLabel(messages.length)}
-        </span>
+        <span className="min-w-0 truncate">{label}</span>
         <span aria-hidden>·</span>
         {/* design-check-ignore-next-line — an inline text link, not a control; Button would force control height */}
         <button
@@ -43,12 +47,19 @@ export function UpdateFoldLine({ messages }: { messages: ChatBodyMessage[] }) {
           {expanded ? UPDATE_FOLD_COLLAPSE_LABEL : UPDATE_FOLD_EXPAND_LABEL}
         </button>
       </div>
-      {expanded
-        ? messages.map((message) => (
-            <SystemSentLine key={message._id} message={message} />
-          ))
-        : null}
+      {expanded ? children : null}
     </div>
+  );
+}
+
+/** One "5 updates · View" row for a run of automatic lines (`findUpdateFolds`). */
+export function UpdateFoldLine({ messages }: { messages: ChatBodyMessage[] }) {
+  return (
+    <FoldedLines label={updateFoldLabel(messages.length)}>
+      {messages.map((message) => (
+        <SystemSentLine key={message._id} message={message} />
+      ))}
+    </FoldedLines>
   );
 }
 
