@@ -249,6 +249,41 @@ Agreed 15 December 2026: remove task comments. Each comment moves into the task'
 
 **One PR.** Reply threads on in session and quick task chats (web and phone); the migration `dataMigrations:commentsToReplies` (safe to re-run); and every comment screen, function, MCP tool, prompt and PR body part, comment-triggered run and the two notification types removed in the same PR. The `taskComments`, `taskReactions` and `docComments` tables stay in the schema until the migration ran in prod; B11's cleanup PR drops them. Deploy: backend and phone release together, then run the migration once. Old phone builds that read or post comments break.
 
+### B11 plan: quick tasks merge into sessions (draft, 15 December 2026; after B10)
+
+Agreed 15 December 2026: there is no such thing as a quick task any more. Every standalone quick task becomes a session. Sessions gain what quick tasks had: the **Task | Sandbox** switch at the top, the Task tab (prompt, status, priority, labels, schedule, model, base branch, activity) and saving for later (Draft, To do). Nothing else changes in looks or function. Project tasks are left alone.
+
+**Prod today (15 December 2026).** 802 standalone sessions (each with a record since B1). 817 live quick task sessions (owner `task`, no project), 29 deleted. 596 PR rows owned by a quick task (`owner.kind = "task"`). 149 project task sessions (unchanged).
+
+**Today there are two pages at `/sessions/N`** (`sessions/_components/CachedSessionShell.tsx`):
+- `owner.kind = "standalone"` → the session page (`SessionDetailClient`): chat and the full sandbox panel, no Task tab.
+- `owner.kind = "task"` → the quick task layout (`QuickTaskSessionView` → `QuickTaskDetailShell`, `TaskDetailInline`): Task | Sandbox switch; its Sandbox side lacks linked repos, forks and the review routes.
+
+**After B11, one page.** Every standalone session opens with the Task | Sandbox switch:
+- **Task** (`/sessions/N/task`): today's quick task Task tab (`TaskDetailInline`), for every session.
+- **Sandbox** (`/sessions/N/<tab>`): today's session page, so former quick tasks gain linked repos, forks and the review routes.
+- A session started from "+ New session" opens on Sandbox, as today; one saved for later (Draft, To do) opens on Task, as a quick task does today.
+
+**Data (`dataMigrations:quickTasksToSessions`, safe to re-run).**
+- Each quick task session: `owner` `{ kind: "task", taskId }` → `{ kind: "standalone", taskId }`; the record gets `origin: "session"`.
+- A quick task with no session yet (Draft or To do never run) gets one, inserted as `insertStandaloneSession` does, with no sandbox.
+- Its PR rows move from the task owner to the session owner (as a standalone session's PRs are). `resolvePrOwnerFromBranch` keeps mapping old `eva/task-<id>` branches to that session, so a later push or webhook still finds it.
+- After B11, `owner.kind = "task"` means a project task only.
+
+**Code.**
+- One helper gives a session's record (`taskId`) whatever its owner; the 56 backend files that branch on `owner.kind === "task"` use it, or the project check, instead of meaning "quick task".
+- Writers: creating a quick task (Board, phone, MCP `create_task` without a project, business users) creates a standalone session with its record, as `createSession` does, but saved for later when asked. Running it sends the prompt as its first message (today's task Run).
+- Web: the Quick Tasks page goes (`routes/_repo/$owner/$repo/quick-tasks`, `QuickTasksClient`, its list, split pane and bulk bar). `/quick-tasks/N` keeps redirecting to `/sessions/N`; `/quick-tasks` redirects to the Sessions Board. The Board stays and already lists both. `QuickTaskSessionView` goes; its Task tab moves into the session page.
+- Phone: `app/quick-task/[taskId].tsx` and `new.tsx` become the session's Task tab and "+ New"; the Quick Tasks section folds into Sessions. The chat screen gets the same Task | Sandbox switch.
+- Kept: task runs, schedules, drafts. Settle on merge: see open questions.
+
+**PRs.**
+1. **Merge** (backend, web and phone together, with the phone release). Readers accept both owner shapes until the migration ran; writers make the new shape only. Run the migration once after deploy.
+2. **Cleanup** (after the migration ran). Remove the old-shape readers and the migration; also drop B10's comment tables and its migration.
+
+**Open questions.**
+1. Settle on merge: quick tasks go Done when their PR merges; developer sessions wait for Mark as Done (B9). After the merge every session is the same kind. Which rule wins: Done on merge for all, or Mark as Done for all?
+
 ### B2 plan: three statuses, review by mention, one "Needs you" (draft, 10 December 2026)
 
 Agreed 10 December 2026: statuses are **To do, In progress, Done** (plus the hidden Draft). No Code review, Business review or Cancelled; no Code Reviewer field (`agentTasks.assignedTo`). A review is a mention. "Needs you" is one signal. PRs are built before the business walkthrough; the walkthrough checks the result.
