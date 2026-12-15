@@ -92,17 +92,6 @@ export const deleteRepoStep = internalMutation({
             .paginate({ cursor, numItems: READ_PAGE_SIZE }),
         );
         for (const task of tasks) {
-          const comments = await readAllPages((cursor) =>
-            pagedReader(ctx.db)
-              .query("taskComments")
-              .withIndex("by_task", (q) => q.eq("taskId", task._id))
-              .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-          );
-          for (const c of comments) {
-            await ctx.db.delete(c._id);
-            deleted++;
-          }
-
           const streaming = await readAllPages((cursor) =>
             pagedReader(ctx.db)
               .query("streamingActivity")

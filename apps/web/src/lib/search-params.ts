@@ -110,6 +110,8 @@ const NON_VM_SANDBOX_TABS = new Set([
   "designs",
   "artifacts",
   "documents",
+  "replies",
+  "task-replies",
 ]);
 
 /**
@@ -148,6 +150,7 @@ const taskRouteSandboxTabs = [
   "agents",
   "artifacts",
   "documents",
+  "replies",
 ] as const;
 export type TaskRouteSandboxTab = (typeof taskRouteSandboxTabs)[number];
 
@@ -248,7 +251,7 @@ export function splitCorruptedSandboxTabParam(raw: string): {
   return { tab, diffFile, diffView, file };
 }
 
-/** Search fields used by the PR/Diffs tab (quick-tasks validateSearch must allow these). */
+/** Search fields used by the PR/Diffs tab. */
 export function parseDiffSearchFields(search: {
   diffFile?: string;
   diffView?: string;
@@ -269,18 +272,6 @@ export function parseDiffSearchFields(search: {
         ? canonicalReviewTab(search.prTab)
         : undefined,
   };
-}
-
-/**
- * The comment anchor a notification click-through carries. A route with a
- * `validateSearch` drops any key it does not name, so every route a comment
- * notification can land on has to spread this in — otherwise TanStack strips
- * the param before nuqs ever sees it.
- */
-export function parseCommentAnchorSearchField(search: { comment?: string }): {
-  comment?: string;
-} {
-  return typeof search.comment === "string" ? { comment: search.comment } : {};
 }
 
 export const designVariationParser = parseAsString
@@ -358,8 +349,6 @@ export const inboxSelectedParser = parseAsString.withOptions(searchOptions);
 export const inboxHistoryParser = parseAsBoolean
   .withDefault(false)
   .withOptions(searchOptions);
-
-export const commentAnchorParser = parseAsString.withOptions(searchOptions);
 
 export const messageLinkParser = parseAsString.withOptions(searchOptions);
 

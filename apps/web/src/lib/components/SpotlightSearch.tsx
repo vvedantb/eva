@@ -9,7 +9,7 @@ import {
   Dialog,
   DialogContent,
 } from "@vvedantb/ui";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api } from "@eva/backend";
 import { useSearch } from "@/lib/contexts/SearchContext";
@@ -46,7 +46,6 @@ export function SpotlightSearch() {
   const { collapsed, setCollapsed } = useSidebar();
   const { setTheme } = useThemeMode();
   const { recents, record } = useRecentSpotlightItems();
-  const { owner, repo } = useParams({ strict: false });
 
   const results = useQuery(
     api.spotlight.search,
@@ -83,10 +82,6 @@ export function SpotlightSearch() {
       toggleSidebar: () => setCollapsed(!collapsed),
       setTheme,
       openShortcutsCheatsheet,
-      quickTasksHref:
-        owner !== undefined && repo !== undefined
-          ? `/${owner}/${repo}/quick-tasks`
-          : null,
     }),
     search,
   );

@@ -267,13 +267,43 @@ export async function taskRelatedPrLinks(
   );
 }
 
-/** A task's PR summary over every repo it changes (`summariseTaskPullRequests`). */
+/**
+ * Who holds a task's PRs: the session, when the task is a standalone
+ * session's record (a quick task is one); else the task itself (a project
+ * task, or a quick task in the old shape until `quickTasksToSessions` runs).
+ * Every writer and reader of "the task's PRs" asks here.
+ */
+export async function taskPrOwner(
+  db: DatabaseReader,
+  taskId: Id<"agentTasks">,
+): Promise<PrOwnerRef> {
+  const session = await findOwnedSession(db, { kind: "task", taskId });
+  return session?.owner.kind === "standalone"
+    ? { kind: "session", sessionId: session._id }
+    : { kind: "task", taskId };
+}
+
+/**
+ * A task's PR summary over every repo it changes (`summariseTaskPullRequests`).
+ * A standalone session's record counts its session's rows: the primary
+ * repo's and each linked repo's.
+ */
 export async function taskPrSummary(
   db: DatabaseReader,
   taskId: Id<"agentTasks">,
 ): Promise<PrSummary> {
+  const owner = await taskPrOwner(db, taskId);
+  if (owner.kind === "session") {
+    const rows = await listOwnerPullRequests(db, owner);
+    const isLinked = (row: Doc<"pullRequests">) =>
+      row.owner.kind === "session" && row.owner.sessionRepoId !== undefined;
+    return summariseTaskPullRequests(
+      rows.filter((row) => !isLinked(row)),
+      rows.filter(isLinked),
+    );
+  }
   const [own, linked] = await Promise.all([
-    listOwnerPullRequests(db, { kind: "task", taskId }),
+    listOwnerPullRequests(db, owner),
     listTaskLinkedPullRequests(db, taskId),
   ]);
   return summariseTaskPullRequests(own, linked);
@@ -736,8 +766,12 @@ export async function resolvePrOwnerFromBranch(
     const task = taskId ? await db.get(taskId) : null;
     if (!task || task.repoId === undefined) return null;
     if (!(await repoMatches(db, task.repoId, repo))) return null;
+    const owner = await taskPrOwner(db, task._id);
     return {
-      owner: { kind: "task", taskId: task._id },
+      owner:
+        owner.kind === "session"
+          ? { kind: "session", sessionId: owner.sessionId }
+          : { kind: "task", taskId: task._id },
       repoId: task.repoId,
       isMainBranch: args.branch === taskBranchName(task),
     };

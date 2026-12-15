@@ -34,7 +34,6 @@ export {
   hasStoredRecap,
   isIncompleteReadyRecap,
   isViewableRecap,
-  recapRevisionCount,
 } from "./convex/_prRecapWorkflow/recapState";
 export { type RecapWalkthroughStep } from "./convex/_prRecapWorkflow/walkthrough";
 export {
@@ -47,8 +46,6 @@ export {
   FEEDBACK_AUTHORS,
   FEEDBACK_SENTIMENTS,
   PROJECT_PHASES,
-  COMMENT_ANCHOR_PARAM,
-  withCommentAnchor,
   DEFAULT_AI_MODEL,
   ARTIFACT_STATE_SCOPES,
   CLAUDE_AUTH_ENV_KEYS,

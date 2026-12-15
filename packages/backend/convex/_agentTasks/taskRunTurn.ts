@@ -43,11 +43,9 @@ export function runChatPrompt(p: {
   task: Pick<Doc<"agentTasks">, "title" | "description">;
   mode: TaskRunMode;
   isFirstRun: boolean;
-  comment: string | undefined;
   note: string | undefined;
 }): string {
   if (p.mode === "resolve_conflicts") return "Resolve merge conflicts";
-  if (p.comment !== undefined) return p.comment;
   if (p.note !== undefined) return p.note;
   if (p.isFirstRun) {
     return p.task.description
@@ -71,7 +69,6 @@ export async function startTaskRunTurn(
   p: {
     mode?: TaskRunMode;
     userId: Id<"users"> | undefined;
-    commentId?: Id<"taskComments">;
     note?: string;
     displayContent?: string;
     sentViaOrchestrator?: boolean;
@@ -91,9 +88,6 @@ export async function startTaskRunTurn(
     .withIndex("by_task", (q) => q.eq("taskId", task._id))
     .unique();
   const previousRunStartedAt = summary?.lastRunStartedAt;
-  const comment = p.commentId
-    ? (await ctx.db.get(p.commentId))?.content
-    : undefined;
   const context = await ensureWorkSession(ctx, { kind: "task", task });
   let chat = context.mainChat;
   const project =
@@ -113,7 +107,6 @@ export async function startTaskRunTurn(
     repo,
     mode,
     branchName: context.session.branchName || taskBranchName(task),
-    commentsSince: previousRunStartedAt,
     linkedRepoRows: await readAllPages((cursor) =>
       pagedReader(ctx.db)
         .query("sessionRepos")
@@ -137,7 +130,7 @@ export async function startTaskRunTurn(
     content: note ? `${prompt}\n\n${note}` : prompt,
     displayContent:
       p.displayContent ??
-      runChatPrompt({ task, mode, isFirstRun, comment, note }),
+      runChatPrompt({ task, mode, isFirstRun, note }),
     taskRun: { mode },
     attachmentStorageIds: await attachmentsAddedSince(
       ctx,

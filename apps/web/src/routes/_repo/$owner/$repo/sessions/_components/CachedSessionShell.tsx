@@ -12,8 +12,13 @@ import { EntityNumIdGate } from "@/lib/components/EntityNumIdGate";
 import { useSessionByNumId } from "@/lib/useResolveByNumId";
 import { SessionDetailClient } from "../SessionDetailClient";
 import { useSessionRouteSandboxTab } from "../_utils/useSessionRouteSandboxTab";
-import { QuickTaskSessionView } from "./QuickTaskSessionView";
+import { SessionTaskPage } from "./SessionTaskPage";
 import { workspaceRootPath } from "@eva/shared";
+import {
+  SESSION_TASK_SEGMENT,
+  sessionTaskId,
+} from "@eva/shared/quickTaskSessionPage";
+import type { SandboxSurface } from "@/lib/components/sandbox/SandboxSurfaceTabs";
 import { HiddenSandboxTabRedirect } from "@/lib/components/sandbox/HiddenSandboxTabRedirect";
 import {
   useIsHiddenSandboxTab,
@@ -111,6 +116,25 @@ function CachedSessionShellInner({
     });
   };
 
+  const openThread = (rootId: string) => {
+    void navigate({
+      to: "/$owner/$repo/sessions/$numId/$sandboxTab",
+      params: { ...sessionParams, sandboxTab: "replies" },
+      search: (prev) => ({ ...prev, thread: rootId }),
+    });
+  };
+
+  const onSurfaceChange = (surface: SandboxSurface) => {
+    void navigate({
+      to: "/$owner/$repo/sessions/$numId/$sandboxTab",
+      params: {
+        ...sessionParams,
+        sandboxTab: surface === "main" ? SESSION_TASK_SEGMENT : "preview",
+      },
+      search: true,
+    });
+  };
+
   const onSandboxTabChange = (next: string) => {
     if (next === "review") {
       void navigate({
@@ -129,7 +153,9 @@ function CachedSessionShellInner({
 
   return (
     <>
-      {isActiveRoute ? (
+      {isActiveRoute &&
+      sandboxTab !== undefined &&
+      sandboxTab !== SESSION_TASK_SEGMENT ? (
         <HiddenSandboxTabRedirect
           activeTab={sandboxTab}
           to="/$owner/$repo/sessions/$numId/$sandboxTab"
@@ -148,33 +174,31 @@ function CachedSessionShellInner({
               active={isActiveRoute}
             />
           );
-          if (sessionDoc.owner.kind === "standalone") {
-            return (
-              <SessionDetailClient
-                sessionId={sessionDoc._id}
-                activeSandboxTab={sandboxTab}
-                onSandboxTabChange={onSandboxTabChange}
-                onOpenFile={openFile}
-                onOpenDocument={openDocument}
-                onViewDiff={simpleSandboxTabs ? undefined : openDiffs}
-                isRouteActive={isTreeActive}
-              />
-            );
-          }
-          if (
-            sessionDoc.owner.kind === "task" &&
-            sessionDoc.numId !== undefined
-          ) {
-            return (
-              <QuickTaskSessionView
-                taskId={sessionDoc.owner.taskId}
-                sessionNumId={sessionDoc.numId}
-                sandboxTab={sandboxTab}
-                projectFallback={redirect}
-              />
-            );
-          }
-          return redirect;
+          const taskId = sessionTaskId(sessionDoc.owner);
+          if (taskId === undefined) return redirect;
+          return (
+            <SessionTaskPage
+              session={sessionDoc}
+              taskId={taskId}
+              params={sessionParams}
+              routeTab={sandboxTab}
+              isActiveRoute={isActiveRoute}
+              projectFallback={redirect}
+              onSurfaceChange={onSurfaceChange}
+              sandbox={
+                <SessionDetailClient
+                  sessionId={sessionDoc._id}
+                  activeSandboxTab={sandboxTab ?? "preview"}
+                  onSandboxTabChange={onSandboxTabChange}
+                  onOpenFile={openFile}
+                  onOpenDocument={openDocument}
+                  onOpenThread={openThread}
+                  onViewDiff={simpleSandboxTabs ? undefined : openDiffs}
+                  isRouteActive={isTreeActive}
+                />
+              }
+            />
+          );
         }}
       </EntityNumIdGate>
     </>
@@ -183,7 +207,7 @@ function CachedSessionShellInner({
 
 /**
  * A session that belongs to a project (a project task's or the coordinator's)
- * opens where its work lives now.
+ * opens where its work lives now. Every other session opens `SessionTaskPage`.
  */
 function OwnedSessionRedirect({
   sessionId,

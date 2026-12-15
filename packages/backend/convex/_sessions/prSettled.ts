@@ -5,6 +5,7 @@ import { createNotification } from "../notifications";
 import { isSessionArchived } from "./archive";
 import { listOwnerPullRequests, type PrState } from "../_pullRequests/store";
 import { isStandaloneSession } from "./owner";
+import { settleTaskPrs } from "../_agentTasks/settle";
 
 /**
  * Every PR a session holds is settled (merged or closed): the primary's, each
@@ -23,11 +24,9 @@ export type SettledSessionPr = {
   merged: boolean;
 };
 
-const MARK_DONE_HINT = "Mark the session done when you have finished with it.";
-
 /**
- * Inbox copy for a session whose PRs are now all merged or closed. The
- * session stays live until someone marks it done.
+ * Inbox copy for a session whose PRs are now all merged or closed; the
+ * session then goes Done on its own (`settleTaskPrs`).
  */
 export function sessionPrSettledNotificationCopy(args: {
   sessionTitle: string;
@@ -42,11 +41,11 @@ export function sessionPrSettledNotificationCopy(args: {
     return pr.merged
       ? {
           title: `${refs} merged — "${args.sessionTitle}"`,
-          message: `${refs} was merged on GitHub (${pr.url}). ${MARK_DONE_HINT}`,
+          message: `${refs} was merged on GitHub (${pr.url}).`,
         }
       : {
           title: `${refs} closed — "${args.sessionTitle}"`,
-          message: `${refs} was closed on GitHub without merging (${pr.url}). ${MARK_DONE_HINT}`,
+          message: `${refs} was closed on GitHub without merging (${pr.url}).`,
         };
   }
 
@@ -54,17 +53,30 @@ export function sessionPrSettledNotificationCopy(args: {
   const urls = args.prs.map((pr) => pr.url).join(", ");
   return {
     title: `${refs} ${verb} — "${args.sessionTitle}"`,
-    message: `Every pull request this session opened is now merged or closed: ${urls}. ${MARK_DONE_HINT}`,
+    message: `Every pull request this session opened is now merged or closed: ${urls}.`,
   };
 }
 
 /**
- * Tells a live standalone session's owner once its last live PR settles.
- * `previousState` is the changed row's state before this event: only a live
- * to settled move notifies, so a duplicate webhook or a close then merge
- * sends one item. The session stays live until someone marks it done.
+ * A standalone session's PR changed state: once its last live PR settles,
+ * its owner is told once (only a live to settled move of the changed row,
+ * `previousState`, notifies, so a duplicate webhook sends nothing) and the
+ * session settles as every session does (rule A,
+ * `settleTaskPrs`): Done if a PR merged, else Cancelled, and it retires. A
+ * pending run defers the settle to the end of its turn.
  */
-export async function notifyIfSessionPrsSettled(
+export async function settleSessionPrs(
+  ctx: MutationCtx,
+  sessionId: Id<"sessions">,
+  previousState: PrState | undefined,
+): Promise<void> {
+  await notifyIfSessionPrsSettled(ctx, sessionId, previousState);
+  const session = await ctx.db.get(sessionId);
+  if (!session || session.owner.kind !== "standalone") return;
+  await settleTaskPrs(ctx, session.owner.taskId);
+}
+
+async function notifyIfSessionPrsSettled(
   ctx: MutationCtx,
   sessionId: Id<"sessions">,
   previousState: PrState | undefined,

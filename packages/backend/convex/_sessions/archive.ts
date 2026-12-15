@@ -4,6 +4,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { SANDBOX_DELETE_GRACE_MS } from "../_sandbox/vercelSnapshotOptions";
 import { syncSessionTaskArchive } from "./sessionTask";
+import { isOldQuickTaskSession } from "./owner";
 
 type ArchiveFields = Pick<Doc<"sessions">, "archive">;
 
@@ -109,10 +110,11 @@ export async function clearDeletedSessionSandbox(
 }
 
 /**
- * The sessions that list in a Sessions sidebar: standalone ones and quick
- * tasks' sessions (a task with no project). A project's coordinator session
- * and its tasks' sessions, including one moved in by "Add to project", list
- * under the project instead.
+ * The sessions that list in a Sessions sidebar: standalone ones, and (old
+ * shape until `quickTasksToSessions` runs, `isOldQuickTaskSession`) quick
+ * tasks' sessions still owned by their task. A project's coordinator
+ * session and its tasks' sessions, including one moved in by "Add to
+ * project", list under the project instead.
  */
 export async function filterListedSessions(
   db: DatabaseReader,
@@ -123,11 +125,11 @@ export async function filterListedSessions(
       session.owner.kind === "task" ? db.get(session.owner.taskId) : null,
     ),
   );
-  return sessions.filter((session, index) => {
-    if (session.owner.kind === "standalone") return true;
-    const task = tasks[index];
-    return task !== null && task.projectId === undefined;
-  });
+  return sessions.filter(
+    (session, index) =>
+      session.owner.kind === "standalone" ||
+      isOldQuickTaskSession(session, tasks[index] ?? null),
+  );
 }
 
 function listByOwnerKind(
@@ -162,8 +164,8 @@ function newestFirst(archived: boolean) {
 
 /**
  * A repo's non-deleted listed sessions, live or archived: the standalone ones
- * and every quick task's session (a task with no project). A project's
- * sessions list under the project instead. `newest` reads only that many,
+ * and (old shape until `quickTasksToSessions` runs) every task-owned quick
+ * task's session. A project's sessions list under the project instead. `newest` reads only that many,
  * newest first (archived: most recently archived).
  */
 export async function listRepoSessionsByArchive(

@@ -2,11 +2,7 @@ import type { api, Id } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { PRIORITY_LABELS, TASK_STATUS_LABELS, type TaskStatus } from "./taskMeta";
 
-export type TaskComment = FunctionReturnType<typeof api.taskComments.listByTask>[number];
 export type TaskActivityEvent = FunctionReturnType<typeof api.taskActivity.listByTask>[number];
-export type TaskReaction = FunctionReturnType<typeof api.taskReactions.listByTask>[number];
-/** "comment" | "description", from the backend validator. */
-export type ReactionTargetType = TaskReaction["targetType"];
 type UserNameFields = {
   fullName?: string | null;
   firstName?: string | null;
@@ -39,67 +35,22 @@ export function getUserDisplayName(user: UserNameFields): string {
   return "Unnamed User";
 }
 
-export const DELETED_COMMENT_PLACEHOLDER = "This comment has been deleted by the author";
-
-export function isCommentDeleted(comment: TaskComment): boolean {
-  return comment.deletedAt !== undefined;
-}
-
-/** Top-level person comments for the timeline (no replies, no system rows). */
-export function getTopLevelComments(comments: TaskComment[]): TaskComment[] {
-  return comments.filter((comment) => comment.authorId && !comment.parentId);
-}
-
-/** Direct replies by parent id, oldest first in each thread. */
-export function buildRepliesByParentId(comments: TaskComment[]): Map<Id<"taskComments">, TaskComment[]> {
-  const map = new Map<Id<"taskComments">, TaskComment[]>();
-  for (const comment of comments) {
-    if (!comment.parentId) continue;
-    const siblings = map.get(comment.parentId) ?? [];
-    siblings.push(comment);
-    map.set(comment.parentId, siblings);
-  }
-  for (const siblings of map.values()) siblings.sort((a, b) => a.createdAt - b.createdAt);
-  return map;
-}
-
 export type TaskTimelineItem =
   | { kind: "created"; timestamp: number }
-  | { kind: "taskActivity"; timestamp: number; activity: TaskActivityEvent }
-  | { kind: "comment"; timestamp: number; comment: TaskComment };
-
-/** Comments sit in their own cards; neighbouring non-comment events share one rail. */
-export type TaskTimelineSegment =
-  | { kind: "rail"; items: Exclude<TaskTimelineItem, { kind: "comment" }>[] }
-  | { kind: "comment"; item: Extract<TaskTimelineItem, { kind: "comment" }> };
+  | { kind: "taskActivity"; timestamp: number; activity: TaskActivityEvent };
 
 /**
- * The task's timeline, oldest first: its creation, field changes and top-level
- * comments (only comments with an author). Agent runs are not here; they live
- * in the sandbox chat.
+ * The task's timeline, oldest first: its creation and field changes. Agent
+ * runs and discussion are not here; they live in the sandbox chat.
  */
 export function buildTaskTimeline(options: {
   createdAt: number | undefined;
   activity: TaskActivityEvent[] | undefined;
-  comments: TaskComment[] | undefined;
-}): TaskTimelineSegment[] {
+}): TaskTimelineItem[] {
   const items: TaskTimelineItem[] = [];
   if (options.createdAt !== undefined) items.push({ kind: "created", timestamp: options.createdAt });
   for (const activity of options.activity ?? []) items.push({ kind: "taskActivity", timestamp: activity.createdAt, activity });
-  for (const comment of getTopLevelComments(options.comments ?? [])) items.push({ kind: "comment", timestamp: comment.createdAt, comment });
-  items.sort((a, b) => a.timestamp - b.timestamp);
-
-  const segments: TaskTimelineSegment[] = [];
-  for (const item of items) {
-    if (item.kind === "comment") {
-      segments.push({ kind: "comment", item });
-      continue;
-    }
-    const last = segments.at(-1);
-    if (last?.kind === "rail") last.items.push(item);
-    else segments.push({ kind: "rail", items: [item] });
-  }
-  return segments;
+  return items.sort((a, b) => a.timestamp - b.timestamp);
 }
 
 const FIELD_LABELS: Record<TaskActivityEvent["field"], string> = {
@@ -175,70 +126,4 @@ export function describeTaskActivity(
             to: formatActivityValue(event.field, event.newValue, users),
           },
   };
-}
-
-/** The reactions offered first, before the full emoji list. */
-export const QUICK_REACTIONS = ["👍", "❤️", "🎉", "😄", "🚀", "👀"];
-
-export interface ReactionGroup {
-  emoji: string;
-  count: number;
-  reactedByMe: boolean;
-  reactors: { userId: Id<"users">; name: string }[];
-}
-
-/** A reactable target's key: (type, id). */
-export function reactionTargetKey(targetType: ReactionTargetType, targetId: string): string {
-  return `${targetType}:${targetId}`;
-}
-
-/** Reactions grouped by target, then by emoji in first-seen order. */
-export function groupReactions(
-  reactions: readonly TaskReaction[] | undefined,
-  users: readonly TaskUser[] | undefined,
-  currentUserId: Id<"users"> | null | undefined,
-): Map<string, ReactionGroup[]> {
-  const map = new Map<string, ReactionGroup[]>();
-  if (!reactions) return map;
-  const nameById = new Map<Id<"users">, string>();
-  for (const user of users ?? []) nameById.set(user._id, getUserDisplayName(user));
-  const byTarget = new Map<string, Map<string, Id<"users">[]>>();
-  for (const reaction of reactions) {
-    const key = reactionTargetKey(reaction.targetType, reaction.targetId);
-    const emojiMap = byTarget.get(key) ?? new Map<string, Id<"users">[]>();
-    byTarget.set(key, emojiMap);
-    emojiMap.set(reaction.emoji, [...(emojiMap.get(reaction.emoji) ?? []), reaction.userId]);
-  }
-  for (const [key, emojiMap] of byTarget) {
-    map.set(
-      key,
-      [...emojiMap.entries()].map(([emoji, ids]) => ({
-        emoji,
-        count: ids.length,
-        reactedByMe: currentUserId ? ids.includes(currentUserId) : false,
-        reactors: ids.map((id) => ({
-          userId: id,
-          name: id === currentUserId ? "You" : (nameById.get(id) ?? "Someone"),
-        })),
-      })),
-    );
-  }
-  return map;
-}
-
-/** The reactions list with one person's reaction toggled (the optimistic update). */
-export function toggleReaction(
-  reactions: readonly TaskReaction[],
-  toggle: { targetType: ReactionTargetType; targetId: string; emoji: string; userId: Id<"users"> },
-): TaskReaction[] {
-  const index = reactions.findIndex(
-    (r) =>
-      r.targetType === toggle.targetType &&
-      r.targetId === toggle.targetId &&
-      r.userId === toggle.userId &&
-      r.emoji === toggle.emoji,
-  );
-  return index >= 0
-    ? reactions.filter((_, i) => i !== index)
-    : [...reactions, { targetType: toggle.targetType, targetId: toggle.targetId, userId: toggle.userId, emoji: toggle.emoji }];
 }

@@ -1,18 +1,15 @@
 import { useState, useEffect, useRef } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "convex-helpers/react/cache/hooks";
-import { useMutation } from "convex/react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   api,
   INCOMPLETE_PR_RECAP_MESSAGE,
   hasStoredRecap,
   isIncompleteReadyRecap,
-  recapRevisionCount,
 } from "@eva/backend";
 import { entityPathSegment } from "@/lib/numId";
 import { useRepo } from "@/lib/contexts/RepoContext";
-import { useCommentAnchorId } from "@/lib/hooks/useCommentAnchor";
 import {
   canonicalizeRecapDocTab,
   type DocViewerTab,
@@ -41,18 +38,17 @@ import {
   IconCopy,
   IconExternalLink,
   IconSettings,
-  IconMessage,
   IconHistory,
   IconPencilCheck,
 } from "@tabler/icons-react";
 import { DocContentTab } from "./DocContentTab";
+import { toggleDocSidePanel, type DocSidePanel } from "./docSidePanel";
 import { RecapTourBody } from "@/lib/components/sandbox/_components/RecapTourBody";
 import { RecapStaleBanner } from "@/lib/components/sandbox/_components/RecapStaleBanner";
 import { DocRecapRegenerateButton } from "./DocRecapRegenerateButton";
 import { DocPresenceFacepile } from "./DocPresenceFacepile";
 import { parseActivitySteps } from "@eva/shared/parseActivitySteps";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
-import { withMutationToast } from "@/lib/utils/mutationToast";
 
 type Doc = NonNullable<FunctionReturnType<typeof api.docs.get>>;
 
@@ -69,41 +65,15 @@ export function DocRecapViewer({
     entityId: `pr-recap:${doc._id}`,
   });
   const streamingSteps = parseActivitySteps(streaming?.currentActivity);
-  const docComments =
-    useQuery(api.docComments.listByDoc, { docId: doc._id }) ?? [];
-  const openCommentCount = docComments.filter(
-    (c) => !c.parentId && c.resolvedAt === undefined,
-  ).length;
   const [copied, setCopied] = useState(false);
-  const commentAnchorId = useCommentAnchorId();
-  const [commentsOpen, setCommentsOpen] = useState(
-    () => commentAnchorId !== null,
-  );
-  const [historyPanelOpen, setHistoryPanelOpen] = useState(false);
-  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [sidePanel, setSidePanel] = useState<DocSidePanel>(null);
   const [suggestionCount, setSuggestionCount] = useState(0);
-  const [isRevising, setIsRevising] = useState(false);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reviseRecap = useMutation(api.docs.reviseRecapFromFeedback);
 
-  const pendingAgentFeedbackCount = recapRevisionCount(doc);
-  const canReviseRecap = pendingAgentFeedbackCount > 0;
-
-  const toggleComments = () => {
-    setCommentsOpen((v) => !v);
-    setHistoryPanelOpen(false);
-    setSuggestionsOpen(false);
-  };
-  const toggleHistory = () => {
-    setHistoryPanelOpen((v) => !v);
-    setCommentsOpen(false);
-    setSuggestionsOpen(false);
-  };
-  const toggleSuggestions = () => {
-    setSuggestionsOpen((v) => !v);
-    setCommentsOpen(false);
-    setHistoryPanelOpen(false);
-  };
+  const toggleHistory = () =>
+    setSidePanel((current) => toggleDocSidePanel(current, "history"));
+  const toggleSuggestions = () =>
+    setSidePanel((current) => toggleDocSidePanel(current, "suggestions"));
 
   const viewTab = canonicalizeRecapDocTab(activeTab);
 
@@ -149,22 +119,6 @@ export function DocRecapViewer({
   const isRecapErrored = doc.prRecapStatus === "error";
   const isRecapStalled = isRecapPending && doc.activeWorkflowId === undefined;
   const isRecapIncompleteReady = isIncompleteReadyRecap(doc);
-
-  const handleReviseRecap = async () => {
-    setIsRevising(true);
-    try {
-      await withMutationToast(
-        reviseRecap({ docId: doc._id }),
-        "Recap revision started",
-        "Couldn't revise recap",
-        "doc-revise-recap",
-      );
-    } catch (error) {
-      setIsRevising(false);
-      throw error;
-    }
-    setIsRevising(false);
-  };
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
@@ -246,29 +200,6 @@ export function DocRecapViewer({
               {INCOMPLETE_PR_RECAP_MESSAGE}
             </p>
           ) : null}
-          {canReviseRecap ? (
-            <div className="mt-2 flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                className="h-7"
-                disabled={isRevising}
-                onClick={handleReviseRecap}
-              >
-                {isRevising ? (
-                  <>
-                    <Spinner size="sm" />
-                    Revising…
-                  </>
-                ) : (
-                  `Revise recap (${pendingAgentFeedbackCount})`
-                )}
-              </Button>
-              <span className="text-muted-foreground">
-                Queued Ask Eva feedback
-              </span>
-            </div>
-          ) : null}
         </div>
       ) : null}
       {doc.prUrl !== undefined &&
@@ -327,38 +258,21 @@ export function DocRecapViewer({
           actions={
             <div className="flex items-center gap-1">
               {viewTab === "summary" && (
-                <>
-                  <Button
-                    shape="rounded"
-                    size="sm"
-                    variant={suggestionsOpen ? "secondary" : "ghost"}
-                    className="h-7 px-2 max-sm:h-10 max-sm:px-3"
-                    onClick={toggleSuggestions}
-                  >
-                    <IconPencilCheck size={14} />
-                    <span className="text-xs">Suggestions</span>
-                    {suggestionCount > 0 && (
-                      <span className="ml-1 text-xs text-muted-foreground">
-                        {suggestionCount}
-                      </span>
-                    )}
-                  </Button>
-                  <Button
-                    shape="rounded"
-                    size="sm"
-                    variant={commentsOpen ? "secondary" : "ghost"}
-                    className="h-7 px-2 max-sm:h-10 max-sm:px-3"
-                    onClick={toggleComments}
-                  >
-                    <IconMessage size={14} />
-                    <span className="text-xs">Comments</span>
-                    {openCommentCount > 0 && (
-                      <span className="ml-1 text-xs text-muted-foreground">
-                        {openCommentCount}
-                      </span>
-                    )}
-                  </Button>
-                </>
+                <Button
+                  shape="rounded"
+                  size="sm"
+                  variant={sidePanel === "suggestions" ? "secondary" : "ghost"}
+                  className="h-7 px-2 max-sm:h-10 max-sm:px-3"
+                  onClick={toggleSuggestions}
+                >
+                  <IconPencilCheck size={14} />
+                  <span className="text-xs">Suggestions</span>
+                  {suggestionCount > 0 && (
+                    <span className="ml-1 text-xs text-muted-foreground">
+                      {suggestionCount}
+                    </span>
+                  )}
+                </Button>
               )}
             </div>
           }
@@ -401,12 +315,8 @@ export function DocRecapViewer({
               >
                 <DocContentTab
                   doc={doc}
-                  commentsOpen={commentsOpen}
-                  onToggleComments={toggleComments}
-                  historyOpen={historyPanelOpen}
-                  onToggleHistory={toggleHistory}
-                  suggestionsOpen={suggestionsOpen}
-                  onToggleSuggestions={toggleSuggestions}
+                  sidePanel={sidePanel}
+                  onCloseSidePanel={() => setSidePanel(null)}
                   onSuggestionCount={setSuggestionCount}
                 />
               </TabsContent>

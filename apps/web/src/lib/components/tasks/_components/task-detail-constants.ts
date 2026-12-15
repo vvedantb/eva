@@ -14,14 +14,6 @@ export const DEPLOYMENT_STATUS_CONFIG: Record<
   queued: { iconColor: "text-blue-500", label: "Queued" },
 };
 
-export type TaskDetailTab = "activity";
-
-const TASK_DETAIL_TABS = ["activity"] as const;
-
-export function isTaskDetailTab(v: string): v is TaskDetailTab {
-  return TASK_DETAIL_TABS.some((tab) => tab === v);
-}
-
 /**
  * Segmented-tab styling, still used by the marketing landing mock
  * (`LandingTaskDetailMock`). `variant="segmented"` on the TabsList draws the trough +

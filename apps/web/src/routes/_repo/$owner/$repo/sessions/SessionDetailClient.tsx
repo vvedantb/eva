@@ -27,6 +27,7 @@ export function SessionDetailClient({
   onOpenFile,
   onViewDiff,
   onOpenDocument,
+  onOpenThread,
   isRouteActive = true,
 }: {
   sessionId: Id<"sessions">;
@@ -35,6 +36,7 @@ export function SessionDetailClient({
   onOpenFile: (path: string) => void;
   onViewDiff?: (repoRelativePath?: string) => void;
   onOpenDocument: (docId: string) => void;
+  onOpenThread: (rootId: string) => void;
   isRouteActive?: boolean;
 }) {
   const { basePath, repo } = useRepo();
@@ -114,6 +116,10 @@ export function SessionDetailClient({
     onOpenDocument(docId);
     setExpandRightSignal((n) => n + 1);
   };
+  const handleOpenThread = (rootId: string) => {
+    onOpenThread(rootId);
+    setExpandRightSignal((n) => n + 1);
+  };
   const openAgentsTab = () => {
     onSandboxTabChange("agents");
     setExpandRightSignal((n) => n + 1);
@@ -157,6 +163,7 @@ export function SessionDetailClient({
       onViewDiff={handleViewDiff}
       onOpenAgentsTab={openAgentsTab}
       onOpenDocument={handleOpenDocument}
+      onThreadOpen={handleOpenThread}
     />
   );
 

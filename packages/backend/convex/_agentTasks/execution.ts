@@ -24,10 +24,7 @@ import { cancelScheduledProjectTask } from "../_projects/scheduledTasks";
 export async function startTaskExecution(
   ctx: MutationCtx & { userId: Id<"users"> },
   taskId: Id<"agentTasks">,
-  options: {
-    mode?: Infer<typeof runModeValidator>;
-    triggeringCommentId?: Id<"taskComments">;
-  } = {},
+  options: { mode?: Infer<typeof runModeValidator> } = {},
 ) {
   const task = await ctx.db.get(taskId);
   if (!task || !(await hasTaskAccess(ctx.db, task, ctx.userId)))
@@ -47,7 +44,6 @@ export async function startTaskExecution(
   await startTaskRunTurn(ctx, task, {
     mode: options.mode,
     userId: ctx.userId,
-    commentId: options.triggeringCommentId,
   });
 }
 
@@ -56,14 +52,10 @@ export const startExecution = authMutation({
   args: {
     id: v.id("agentTasks"),
     mode: v.optional(runModeValidator),
-    triggeringCommentId: v.optional(v.id("taskComments")),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await startTaskExecution(ctx, args.id, {
-      mode: args.mode,
-      triggeringCommentId: args.triggeringCommentId,
-    });
+    await startTaskExecution(ctx, args.id, { mode: args.mode });
     return null;
   },
 });

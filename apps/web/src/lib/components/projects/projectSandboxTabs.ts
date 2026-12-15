@@ -10,6 +10,7 @@ const PROJECT_TASK_TABS = [
   "task-review",
   "task-files",
   "task-agents",
+  "task-replies",
 ] as const;
 export type ProjectTaskTab = (typeof PROJECT_TASK_TABS)[number];
 
@@ -43,9 +44,8 @@ export function projectTaskTabList(
 
 /**
  * The selected task's tabs that have content: Preview, Browser and Files while
- * its sandbox runs; Review once it has a PR. Files also shows while a file
- * link opened it (`open`), and Agents only then, as Replies shows only while a
- * thread is open. A task is its chat, so a task with none has no tabs.
+ * its sandbox runs; Review once it has a PR; Replies always. Files also shows
+ * while a file link opened it (`open`), and Agents only then.
  */
 export function visibleProjectTaskTabs(
   task: { sandboxStatus?: string; prUrl?: string },
@@ -56,6 +56,7 @@ export function visibleProjectTaskTabs(
     if (tab === open) return true;
     if (tab === "task-review") return task.prUrl !== undefined;
     if (tab === "task-agents") return false;
+    if (tab === "task-replies") return true;
     return running;
   });
 }
@@ -107,13 +108,15 @@ export function projectTaskPanelFromSegment(
 /**
  * The panel tab a selected task shows when the URL names none of its tabs:
  * Review once it has a PR, else Preview while its sandbox runs, else the
- * project's Tasks (a task with no tabs; an old `task-details` link).
+ * project's Tasks (an idle task; an old `task-details` link).
  */
 export function defaultProjectTaskTab(task: {
   sandboxStatus?: string;
   prUrl?: string;
 }): ProjectSandboxTab {
-  const tabs = visibleProjectTaskTabs(task);
+  const tabs = visibleProjectTaskTabs(task).filter(
+    (tab) => tab !== "task-replies",
+  );
   if (tabs.includes("task-review")) return "task-review";
   return tabs[0] ?? PROJECT_DEFAULT_SANDBOX_TAB;
 }
@@ -121,8 +124,8 @@ export function defaultProjectTaskTab(task: {
 /**
  * The panel's tabs: the coordinator's (the project's Tasks first, then the
  * sandbox tabs every owner shares; Tasks is project-only, so it is not a
- * `SandboxTab`) and the selected task tab's. Replies (an open reply thread,
- * `?thread=`) shows only while a thread is open.
+ * `SandboxTab`) and the selected task tab's. Replies shows the open reply
+ * thread (`?thread=`), else the chat's threads.
  */
 export type ProjectSandboxTab =
   | "tasks"

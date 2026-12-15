@@ -8,7 +8,6 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { SandboxChatPanel } from "@/lib/components/chat/SandboxChatPanel";
 import { newSessionSettings } from "@/lib/components/chat/sandboxChatBinding";
 import { BackgroundProcessesChip } from "./_components/BackgroundProcessesChip";
-import { SettledPrChip } from "./_components/SettledPrChip";
 import { PublishRecoveryBanner } from "./_components/PublishRecoveryBanner";
 import { SessionChatFrame } from "./_components/SessionChatFrame";
 import { useSessionChatBinding } from "./_components/useSessionChatBinding";
@@ -25,6 +24,7 @@ interface ChatPanelProps {
   onViewDiff?: (repoRelativePath?: string) => void;
   onOpenAgentsTab?: () => void;
   onOpenDocument?: (docId: string) => void;
+  onThreadOpen: (rootId: string) => void;
   isRouteActive: boolean;
 }
 
@@ -46,6 +46,7 @@ export function ChatPanel({
   onViewDiff,
   onOpenAgentsTab,
   onOpenDocument,
+  onThreadOpen,
   isRouteActive,
 }: ChatPanelProps) {
   const { repo, basePath } = useRepo();
@@ -91,6 +92,7 @@ export function ChatPanel({
       onViewDiff={onViewDiff}
       onOpenAgentsTab={onOpenAgentsTab}
       onOpenDocument={onOpenDocument}
+      onThreadOpen={onThreadOpen}
       onForkTranscript={handleForkTranscript}
       turnCheckpoint={{ sessionId, repoId: repo._id }}
       frame={(body, state) => (
@@ -113,15 +115,12 @@ export function ChatPanel({
         />
       )}
       statusChips={
-        <>
-          <SettledPrChip session={session} />
-          {hideBackgroundChips ? null : (
-            <BackgroundProcessesChip
-              sessionId={sessionId}
-              isRouteActive={isRouteActive}
-            />
-          )}
-        </>
+        hideBackgroundChips ? null : (
+          <BackgroundProcessesChip
+            sessionId={sessionId}
+            isRouteActive={isRouteActive}
+          />
+        )
       }
     />
   );

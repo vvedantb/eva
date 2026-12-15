@@ -2,7 +2,6 @@ import type { ComponentType } from "react";
 import {
   BarChartIcon,
   BoardIcon,
-  ChecklistIcon,
   DocumentIcon,
   FlaskIcon,
   ReviewIcon,
@@ -14,7 +13,7 @@ import type { RailSection } from "@/lib/components/sidebar/sidebarPanelState";
 export type RailTileGroup = "catch-up" | "work" | "insight";
 
 interface RailSectionTile {
-  section: RailSection | "projects" | "quick-tasks" | "stats" | "today";
+  section: RailSection | "projects" | "stats" | "today";
   label: string;
   icon: ComponentType<IconProps>;
   inSimpleView: boolean;
@@ -23,20 +22,13 @@ interface RailSectionTile {
 
 /**
  * Cross-app destinations the rail opens. "catch-up" (Today) joins Home and
- * Inbox at the top; "work" is Projects, then Sessions, then Quick Tasks (the
- * rail places Sessions); "insight" is Documents, Reviews, Testing Arena and
+ * Inbox at the top; "work" is Projects, then Sessions (the rail places
+ * Sessions); "insight" is Documents, Reviews, Testing Arena and
  * Stats. The list sections show every app as a group in the panel; the rest
  * filter by app on the page.
  */
 export const RAIL_SECTION_TILES: readonly RailSectionTile[] = [
   { group: "work", section: "projects", label: "Projects", icon: BoardIcon, inSimpleView: true },
-  {
-    section: "quick-tasks",
-    label: "Quick Tasks",
-    icon: ChecklistIcon,
-    inSimpleView: true,
-    group: "work",
-  },
   {
     section: "docs",
     label: "Documents",

@@ -1,5 +1,4 @@
 import {
-  IconChecklist,
   IconContrast,
   IconDeviceDesktop,
   IconKeyboard,
@@ -27,7 +26,6 @@ interface SpotlightActionDeps {
   toggleSidebar: () => void;
   setTheme: (mode: ThemeMode) => void;
   openShortcutsCheatsheet: () => void;
-  quickTasksHref: string | null;
 }
 
 const THEME_ACTIONS: Array<{ mode: ThemeMode; label: string; icon: SpotlightIcon }> =
@@ -55,18 +53,6 @@ export function buildSpotlightActions(
       run: () => deps.navigate("/sessions"),
     },
   ];
-
-  const quickTasksHref = deps.quickTasksHref;
-  if (quickTasksHref !== null) {
-    actions.push({
-      id: "new-quick-task",
-      title: "New quick task",
-      keywords: "create todo work item",
-      icon: IconChecklist,
-      shortcutId: "newQuickTask",
-      run: () => deps.navigate(quickTasksHref),
-    });
-  }
 
   actions.push({
     id: "toggle-sidebar",

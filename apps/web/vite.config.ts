@@ -210,7 +210,6 @@ export default defineConfig({
       "@pierre/diffs",
       "@pierre/trees",
       "shiki",
-      "frimousse",
       "sonner",
       "@vvedantb/ui",
     ],

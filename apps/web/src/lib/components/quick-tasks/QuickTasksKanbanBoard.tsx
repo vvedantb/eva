@@ -13,7 +13,7 @@ import {
   useQuickTaskTodoDrafts,
   type QuickTask as Task,
   type QuickTaskColumns,
-} from "@/routes/_repo/$owner/$repo/quick-tasks/_utils";
+} from "./boardFilters";
 import { ColumnLoadingMore } from "./ColumnLoadingMore";
 import { QuickTaskDraftRow } from "./QuickTaskDraftRow";
 import { useQuickTaskBoardActions } from "./useQuickTaskBoardActions";
@@ -164,7 +164,6 @@ export function QuickTasksKanbanBoard({
                 orderedIds: idsByStatus.get(task.status),
               })
             }
-            repoId={task.repoId}
           />
           );
           return placement.scopeCard ? placement.scopeCard(task, card) : card;
@@ -189,7 +188,6 @@ export function QuickTasksKanbanBoard({
               createdAt={task.createdAt}
               isSelecting={isSelecting}
               isSelected={selectedIds.has(task._id)}
-              repoId={task.repoId}
             />
           );
           return placement.scopeCard ? placement.scopeCard(task, card) : card;

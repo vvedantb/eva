@@ -1197,6 +1197,11 @@ export const taskActivityFields = {
   createdAt: v.number(),
 };
 
+/**
+ * Removed: task comments. `dataMigrations:commentsToReplies` moves each one
+ * into its task's chat as a reply and stamps `movedToMessageId`; B11's
+ * cleanup PR drops the table.
+ */
 export const taskCommentFields = {
   taskId: v.id("agentTasks"),
   content: v.string(),
@@ -1204,8 +1209,10 @@ export const taskCommentFields = {
   parentId: v.optional(v.id("taskComments")),
   deletedAt: v.optional(v.number()),
   createdAt: v.number(),
+  movedToMessageId: v.optional(v.id("messages")),
 };
 
+/** Removed: task reactions. `dataMigrations:commentsToReplies` deletes the rows. */
 export const taskReactionFields = {
   taskId: v.id("agentTasks"),
   targetType: reactionTargetValidator,
@@ -1378,6 +1385,7 @@ export const docFields = {
   prRecapError: v.optional(v.string()),
   prRecapModel: v.optional(aiModelValidator),
   ...modelTraitsExecutionFields,
+  /** Removed with doc comments; never set any more. */
   pendingAgentCommentIds: v.optional(v.array(v.id("docComments"))),
   description: v.optional(v.string()),
   userFlows: v.optional(v.array(userFlowValidator)),
@@ -1404,6 +1412,7 @@ export const docFields = {
   updatedAt: v.number(),
 };
 
+/** Removed: doc comments (no rows in prod). B11's cleanup PR drops the table. */
 export const docCommentFields = {
   docId: v.id("docs"),
   content: v.string(),
@@ -1443,6 +1452,11 @@ export const docVersionDraftFields = {
   updatedAt: v.number(),
 };
 
+/**
+ * An unsent composer draft. Removed: `kind: "taskComment"`, `taskId` and
+ * `parentCommentId` (task comments); `dataMigrations:commentsToReplies`
+ * deletes those rows, and B11's cleanup PR drops the fields.
+ */
 export const draftFields = {
   userId: v.id("users"),
   repoId: v.id("githubRepos"),
@@ -1494,18 +1508,12 @@ export const arenaScenarioFields = {
   updatedAt: v.number(),
 };
 
-export const draftTarget = v.union(
-  v.object({
-    kind: v.literal("taskComment"),
-    taskId: v.id("agentTasks"),
-    parentCommentId: v.optional(v.id("taskComments")),
-  }),
-  v.object({
-    kind: v.literal("sessionChat"),
-    sessionId: v.id("sessions"),
-    chatId: v.id("sessionChats"),
-  }),
-);
+/** What a draft belongs to: a session chat. */
+export const draftTarget = v.object({
+  kind: v.literal("sessionChat"),
+  sessionId: v.id("sessions"),
+  chatId: v.id("sessionChats"),
+});
 
 export const artifactFields = {
   name: v.string(),
@@ -1821,6 +1829,7 @@ export const notificationFields = {
   contextLabel: v.optional(v.string()),
   emailedAt: v.optional(v.number()),
   archivedAt: v.optional(v.number()),
+  /** Removed: `dataMigrations:commentsToReplies` retargets these rows to the reply thread. */
   commentId: v.optional(v.union(v.id("taskComments"), v.id("docComments"))),
   urgency: v.optional(notificationUrgencyValidator),
   chatTarget: v.optional(v.string()),

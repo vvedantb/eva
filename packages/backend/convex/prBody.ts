@@ -3,28 +3,13 @@ import { upsertBlockAboveFooter } from "./_github/prBodyBlocks";
 
 type PrSection = { heading: string; content: string };
 
-/** Builds the Task / Task comments sections used in task PR bodies.
+/** Builds the Task section used in task PR bodies.
  * Shared between the workflow's auto PR step and the manual Create PR action
  * so both produce identical output. */
 export function buildTaskPrSections(
   taskDescription: string | undefined,
-  taskComments: string[],
 ): PrSection[] {
-  const sections: PrSection[] = [
-    {
-      heading: "Task",
-      content: taskDescription ?? "No description",
-    },
-  ];
-
-  if (taskComments.length > 0) {
-    sections.push({
-      heading: "Task comments",
-      content: taskComments.map((c, i) => `${i + 1}. ${c}`).join("\n"),
-    });
-  }
-
-  return sections;
+  return [{ heading: "Task", content: taskDescription ?? "No description" }];
 }
 
 /** Builds the Project / Tasks sections used in project PR bodies. Listed

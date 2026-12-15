@@ -1,210 +1,55 @@
-import { useState } from "react";
-import { useMutation } from "convex/react";
-import {
-  Button,
-  ConversationEmptyState,
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Spinner,
-  toast,
-  useRequestConfirm,
-  ListEnter,
-} from "@vvedantb/ui";
+import { ConversationEmptyState, ListEnter } from "@vvedantb/ui";
 import type { FunctionReturnType } from "convex/server";
-import { api } from "@eva/backend";
-import type { Id } from "@eva/backend";
-import { patchLoadedQuery } from "@vvedantb/server";
+import type { api } from "@eva/backend";
+import { buildTaskTimeline } from "@eva/shared/taskDetail";
 import { CreatedTimelineItem } from "./CreatedTimelineItem";
 import { TaskActivityItem } from "./TaskActivityItem";
-import { TaskActivityComposer } from "./TaskActivityComposer";
-import { CommentThread } from "./CommentThread";
-import {
-  buildRepliesByParentId,
-  buildTaskTimeline,
-  DELETED_COMMENT_PLACEHOLDER,
-  type TaskTimelineItem,
-} from "@eva/shared/taskDetail";
 
-type Comments = FunctionReturnType<typeof api.taskComments.listByTask>;
 type TaskActivity = FunctionReturnType<typeof api.taskActivity.listByTask>;
 type Users = FunctionReturnType<typeof api.users.listAll>;
 type User = NonNullable<Users>[number];
 
+/** A task's history on one rail: when it was created, then its status and field changes. */
 export function ActivityTimeline({
-  taskId,
   createdAt,
   creatorUser,
-  comments,
   taskActivity,
   users,
-  readOnly,
 }: {
-  taskId: Id<"agentTasks">;
   createdAt: number | undefined;
   creatorUser: User | undefined;
-  comments: Comments | undefined;
   taskActivity: TaskActivity | undefined;
   users: Users | undefined;
-  readOnly: boolean;
 }) {
-  const [deletingCommentId, setDeletingCommentId] =
-    useState<Id<"taskComments"> | null>(null);
-  const [isDeletingComment, setIsDeletingComment] = useState(false);
-  const { request: requestConfirm } = useRequestConfirm();
-
-  const removeComment = useMutation(
-    api.taskComments.remove,
-  ).withOptimisticUpdate((localStore, args) => {
-    patchLoadedQuery(localStore, api.taskComments.listByTask, { taskId }, (cur) =>
-      cur.map((entry) =>
-        entry._id === args.id
-          ? {
-              ...entry,
-              deletedAt: Date.now(),
-              content: DELETED_COMMENT_PLACEHOLDER,
-            }
-          : entry,
-      ),
-    );
-  });
-  const deleteComment = async (commentId: Id<"taskComments">) => {
-    setIsDeletingComment(true);
-    try {
-      await removeComment({ id: commentId });
-      setDeletingCommentId(null);
-    } catch (err) {
-      console.error("Failed to delete comment:", err);
-      toast.error("Could not delete the comment.");
-    }
-    setIsDeletingComment(false);
-  };
-
-  const handleDeleteComment = async () => {
-    if (!deletingCommentId) return;
-    await deleteComment(deletingCommentId);
-  };
-
-  const userComments = comments?.filter((c) => c.authorId) ?? [];
-  const repliesByParentId = buildRepliesByParentId(userComments);
-  const segments = buildTaskTimeline({
-    createdAt,
-    activity: taskActivity,
-    comments: userComments,
-  });
-
-  const renderTimelineItem = (item: TaskTimelineItem) => {
-    if (item.kind === "created") {
-      return (
-        <CreatedTimelineItem
-          key="created"
-          createdAt={item.timestamp}
-          creatorUser={creatorUser}
-        />
-      );
-    }
-    if (item.kind === "taskActivity") {
-      return (
-        <TaskActivityItem
-          key={`activity-${item.activity._id}`}
-          event={item.activity}
-          users={users}
-        />
-      );
-    }
-    return null;
-  };
+  const items = buildTaskTimeline({ createdAt, activity: taskActivity });
 
   return (
-    <div className="flex flex-col">
-      <div className="flex flex-col gap-4 px-4 py-4 md:px-6">
-        {segments.length === 0 ? (
-          <ConversationEmptyState title="No activity yet" />
-        ) : (
-          segments.map((segment, segmentIndex) => {
-            if (segment.kind === "comment") {
-              const comment = segment.item.comment;
-              return (
-                <ListEnter
-                  key={`comment-${comment._id}`}
-                  index={segmentIndex}
-                  fast
-                >
-                  <CommentThread
-                    comment={comment}
-                    taskId={taskId}
-                    users={users}
-                    repliesByParentId={repliesByParentId}
-                    readOnly={readOnly}
-                    onDeleteRequest={(commentId) =>
-                      requestConfirm(
-                        () => setDeletingCommentId(commentId),
-                        () => {
-                          void deleteComment(commentId);
-                        },
-                      )
-                    }
-                  />
-                </ListEnter>
-              );
-            }
-
-            return (
-              <ListEnter
-                key={`rail-${segment.items
-                  .map((item) =>
-                    item.kind === "taskActivity"
-                      ? item.activity._id
-                      : "created",
-                  )
-                  .join("-")}`}
-                index={segmentIndex}
-                className="relative flex flex-col gap-4 pl-3.5"
-              >
-                <div
-                  aria-hidden
-                  className="pointer-events-none absolute bottom-2 left-[22px] top-2 w-px -translate-x-1/2 bg-border"
-                />
-                {segment.items.map((item) => renderTimelineItem(item))}
-              </ListEnter>
-            );
-          })
-        )}
-
-        {readOnly ? null : <TaskActivityComposer taskId={taskId} />}
-      </div>
-
-      <Dialog
-        open={deletingCommentId !== null}
-        onOpenChange={(open) => {
-          if (!open) setDeletingCommentId(null);
-        }}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Delete Comment</DialogTitle>
-          </DialogHeader>
-          <p className="text-muted-foreground">
-            Are you sure you want to delete this comment? This action cannot be
-            undone.
-          </p>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeletingCommentId(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDeleteComment}
-              disabled={isDeletingComment}
-            >
-              {isDeletingComment && <Spinner variant="circle" size="sm" />}
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+    <div className="flex flex-col gap-4 px-4 py-4 md:px-6">
+      {items.length === 0 ? (
+        <ConversationEmptyState title="No activity yet" />
+      ) : (
+        <ListEnter index={0} className="relative flex flex-col gap-4 pl-3.5">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute bottom-2 left-[22px] top-2 w-px -translate-x-1/2 bg-border"
+          />
+          {items.map((item) =>
+            item.kind === "created" ? (
+              <CreatedTimelineItem
+                key="created"
+                createdAt={item.timestamp}
+                creatorUser={creatorUser}
+              />
+            ) : (
+              <TaskActivityItem
+                key={item.activity._id}
+                event={item.activity}
+                users={users}
+              />
+            ),
+          )}
+        </ListEnter>
+      )}
     </div>
   );
 }

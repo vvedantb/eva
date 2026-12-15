@@ -188,6 +188,11 @@ export const priorityValidator = v.union(
   v.literal("low"),
 );
 
+/**
+ * What a notification is about. Removed: `comment_added` and `comment_reply`
+ * (task comments); `dataMigrations:commentsToReplies` turns those rows into
+ * `thread_reply` rows, and B11's cleanup PR drops the two literals.
+ */
 export const notificationTypeValidator = v.union(
   v.literal("task_complete"),
   v.literal("task_assigned"),

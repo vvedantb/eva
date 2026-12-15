@@ -14,8 +14,7 @@ import {
   UnreadDot,
 } from "@vvedantb/ui";
 import { MarqueeOnHover } from "@/lib/components/MarqueeOnHover";
-import { api, type Id } from "@eva/backend";
-import { useQuery } from "convex-helpers/react/cache/hooks";
+import type { api, Id } from "@eva/backend";
 import type { FunctionReturnType } from "convex/server";
 import { UserInitials } from "@eva/shared/user-initials";
 import {
@@ -26,7 +25,6 @@ import {
 import {
   IconClock,
   IconDots,
-  IconPencil,
   IconTag,
 } from "@tabler/icons-react";
 import {
@@ -70,7 +68,6 @@ interface QuickTaskCardProps {
   isActive?: boolean;
   onToggleSelect?: (event: { shiftKey: boolean }) => void;
   onOpenMenu?: (button: HTMLElement) => void;
-  repoId?: Id<"githubRepos">;
   isAgentActive?: boolean;
   hasUnread?: boolean;
   isAwaitingAnswer?: boolean;
@@ -98,7 +95,6 @@ export function QuickTaskCard({
   isActive,
   onToggleSelect,
   onOpenMenu,
-  repoId,
   isAgentActive = false,
   hasUnread = false,
   isAwaitingAnswer = false,
@@ -113,15 +109,7 @@ export function QuickTaskCard({
   const simpleSandboxControls = useSimpleViewPart("sandboxControls");
   const [armed, setArmed] = useState(false);
 
-  const draftMarks = useQuery(
-    api.drafts.listMarks,
-    repoId ? { repoId } : "skip",
-  );
-  const hasDraftComment = draftMarks?.taskIds.includes(id) ?? false;
-
-  const hasMetadata =
-    (tags !== undefined && tags.length > 0) ||
-    hasDraftComment;
+  const hasMetadata = tags !== undefined && tags.length > 0;
 
   const creatorFirstName =
     createdByUser?.firstName ?? createdByUser?.fullName?.split(/\s+/)[0];
@@ -248,12 +236,6 @@ export function QuickTaskCard({
       {age}
       <div className="flex shrink-0 items-center gap-1.5">
         {marks}
-        {hasDraftComment ? (
-          <IconPencil
-            className="size-3 shrink-0 text-muted-foreground"
-            aria-label="Draft comment"
-          />
-        ) : null}
         {menu}
       </div>
     </div>
@@ -272,17 +254,6 @@ export function QuickTaskCard({
       {hasMetadata ? (
         <div className="flex min-w-0 flex-wrap items-center gap-1">
           {tagBadges}
-          {hasDraftComment ? (
-            <Badge
-              variant="secondary"
-              className="px-1.5 py-0 text-3xs font-medium leading-4"
-            >
-              <span className="flex min-w-0 items-center gap-0.5">
-                <IconPencil className="size-2.5 shrink-0" />
-                Draft comment
-              </span>
-            </Badge>
-          ) : null}
         </div>
       ) : null}
 

@@ -5,7 +5,6 @@ import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { taskBranchName } from "../_git/branchNames";
 import { branchMerged } from "./settle";
-import { READ_PAGE_SIZE, pagedReader, readAllPages } from "../_shared/readLimits";
 import {
   findLivePullRequestOnBranch,
   taskRelatedPrLinks,
@@ -20,49 +19,6 @@ import {
 import { resolveMessageTokens } from "../_mentions/resolveMessageTokens";
 import { listReadableSiblingRepos } from "../_githubRepos/sandboxRead";
 import { buildLinkedReposSection } from "../prompts";
-
-const MONTH_NAMES = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-function formatCommentDate(timestamp: number): string {
-  const date = new Date(timestamp);
-  return `${date.getUTCDate()} ${MONTH_NAMES[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
-}
-
-function userDisplayName(user: Doc<"users"> | null): string {
-  if (!user) return "Reviewer";
-  if (user.fullName?.trim()) return user.fullName.trim();
-  const combined = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
-  if (combined) return combined;
-  return user.email ?? "Reviewer";
-}
-
-async function getTaskCommentContents(
-  ctx: QueryCtx,
-  taskId: Id<"agentTasks">,
-): Promise<string[]> {
-  const comments = await readAllPages((cursor) =>
-    pagedReader(ctx.db)
-      .query("taskComments")
-      .withIndex("by_task", (q) => q.eq("taskId", taskId))
-      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-  );
-  return comments
-    .sort((a, b) => a.createdAt - b.createdAt)
-    .map((c) => c.content);
-}
 
 async function resolveTextForPrompt(
   ctx: QueryCtx,
@@ -80,9 +36,8 @@ async function resolveTextForPrompt(
 }
 
 /**
- * The agent prompt for a task run: the implementation steps with the
- * task comments added after `commentsSince`, or the merge-conflict
- * steps. Shared by a project task's run (`getTaskData`) and a quick task's
+ * The agent prompt for a task run: the implementation steps, or the
+ * merge-conflict steps. Shared by a project task's run (`getTaskData`) and a quick task's
  * task-mode chat turn (`_agentTasks/taskRunTurn.ts`), so both get the same
  * instructions.
  */
@@ -93,8 +48,6 @@ export async function buildTaskRunPrompt(
     repo: Doc<"githubRepos">;
     mode: Infer<typeof runModeValidator>;
     branchName: string;
-    commentsSince: number | undefined;
-    previousRunSummary?: string;
     projectContext?: { title: string; description?: string };
     linkedRepoRows: ReadonlyArray<Doc<"sessionRepos">>;
   },
@@ -119,46 +72,6 @@ export async function buildTaskRunPrompt(
       resolvedTaskDescription,
     };
   }
-  const comments = await readAllPages((cursor) =>
-    pagedReader(ctx.db)
-      .query("taskComments")
-      .withIndex("by_task", (q) => q.eq("taskId", task._id))
-      .paginate({ cursor, numItems: READ_PAGE_SIZE }),
-  );
-  const commentsSince = p.commentsSince;
-  const sortedComments = comments
-    .filter((c) => commentsSince === undefined || c.createdAt > commentsSince)
-    .sort((a, b) => a.createdAt - b.createdAt);
-
-  const uniqueAuthorIds = [
-    ...new Set(
-      sortedComments
-        .map((c) => c.authorId)
-        .filter((id): id is Id<"users"> => id !== undefined),
-    ),
-  ];
-  const authors = await Promise.all(
-    uniqueAuthorIds.map((id) => ctx.db.get(id)),
-  );
-  const authorNameById = new Map<string, string>();
-  uniqueAuthorIds.forEach((id, index) => {
-    authorNameById.set(id, userDisplayName(authors[index]));
-  });
-
-  const taskComments = await Promise.all(
-    sortedComments.map(async (c) => {
-      const author = c.authorId
-        ? (authorNameById.get(c.authorId) ?? "Reviewer")
-        : "Reviewer";
-      const resolved =
-        (await resolveTextForPrompt(ctx, c.content, repo._id)) ?? c.content;
-      return {
-        commitText: resolved,
-        promptText: `[${author} · ${formatCommentDate(c.createdAt)}] ${resolved}`,
-      };
-    }),
-  );
-
   const readableRepos = await listReadableSiblingRepos(
     ctx.db,
     task.createdBy,
@@ -176,10 +89,8 @@ export async function buildTaskRunPrompt(
       rootDirectory,
       repo.owner,
       repo.name,
-      taskComments.length > 0 ? taskComments : undefined,
       p.projectContext,
       repo.systemPrompt,
-      p.previousRunSummary,
       readableRepos,
       repo.agentMemoryEnabled === true,
     ) +
@@ -198,8 +109,7 @@ export async function buildTaskRunPrompt(
 }
 
 /** Fetches everything the manual Create PR action needs in one round-trip:
- * task/repo metadata for the GitHub call and the task comments
- * for the body. */
+ * task/repo metadata for the GitHub call and the linked PRs for the body. */
 export const getTaskPrCreationData = internalQuery({
   args: {
     taskId: v.id("agentTasks"),
@@ -219,13 +129,11 @@ export const getTaskPrCreationData = internalQuery({
     taskStatus: taskStatusValidator,
     existingPrUrl: v.union(v.string(), v.null()),
     branchMerged: v.boolean(),
-    taskComments: v.array(v.string()),
     relatedPrs: v.array(siblingPrValidator),
   }),
   handler: async (ctx, args) => {
-    const [task, taskComments, relatedPrs] = await Promise.all([
+    const [task, relatedPrs] = await Promise.all([
       ctx.db.get(args.taskId),
-      getTaskCommentContents(ctx, args.taskId),
       taskRelatedPrLinks(ctx.db, args.taskId),
     ]);
     if (!task) throw new Error("Task not found");
@@ -255,26 +163,7 @@ export const getTaskPrCreationData = internalQuery({
       taskStatus: task.status,
       existingPrUrl: livePr?.prUrl ?? null,
       branchMerged: merged,
-      taskComments,
       relatedPrs,
     };
-  },
-});
-
-/** Fetches task comments and a multi-repo task's linked PRs for the PR body. */
-export const getPrEnrichmentData = internalQuery({
-  args: {
-    taskId: v.id("agentTasks"),
-  },
-  returns: v.object({
-    taskComments: v.array(v.string()),
-    relatedPrs: v.array(siblingPrValidator),
-  }),
-  handler: async (ctx, args) => {
-    const [taskComments, relatedPrs] = await Promise.all([
-      getTaskCommentContents(ctx, args.taskId),
-      taskRelatedPrLinks(ctx.db, args.taskId),
-    ]);
-    return { taskComments, relatedPrs };
   },
 });

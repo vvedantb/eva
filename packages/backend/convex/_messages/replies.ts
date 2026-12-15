@@ -34,12 +34,14 @@ export function threadReplyPrompt(
 
 /**
  * Counts a new row into its thread root: the reply count, when the last one
- * landed and, for a person's reply, the avatars shown under the root.
+ * landed (`at`, now by default) and, for a person's reply, the avatars shown
+ * under the root.
  */
 export async function bumpThreadRoot(
   ctx: MutationCtx,
   rootId: Id<"messages">,
   replierId: Id<"users"> | undefined,
+  at: number = Date.now(),
 ): Promise<void> {
   const root = await ctx.db.get(rootId);
   if (!root) return;
@@ -51,7 +53,7 @@ export async function bumpThreadRoot(
     : root.replierIds;
   await ctx.db.patch(rootId, {
     replyCount: (root.replyCount ?? 0) + 1,
-    lastReplyAt: Date.now(),
+    lastReplyAt: Math.max(root.lastReplyAt ?? 0, at),
     ...(repliers ? { replierIds: repliers } : {}),
   });
 }

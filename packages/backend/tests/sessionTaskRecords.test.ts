@@ -65,7 +65,7 @@ describe("session task records", () => {
           name: "eva",
           numId: taskNumId,
         }),
-      ).toEqual({ sessionId, numId: 42, isSessionRecord: true });
+      ).toEqual({ sessionId, numId: 42 });
 
       await t.run(async (ctx) => {
         const session = await ctx.db.get(sessionId);

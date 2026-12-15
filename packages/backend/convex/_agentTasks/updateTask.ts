@@ -7,7 +7,7 @@ import { createNotification } from "../notifications";
 import { ensureSubscribed } from "../taskSubscribers";
 import { logTaskActivity } from "../taskActivity";
 import { schedulePrTitleSync } from "../_github/prTitleSync";
-import { findPrimaryPullRequest } from "../_pullRequests/store";
+import { findPrimaryPullRequest, taskPrOwner } from "../_pullRequests/store";
 import { normalizeTaskTags, buildTaskNotificationMessage } from "./helpers";
 
 /** Args for `agentTasks.update`. */
@@ -112,10 +112,10 @@ async function logTitleChange(
     task.title,
     args.title,
   );
-  const primaryPr = await findPrimaryPullRequest(ctx.db, {
-    kind: "task",
-    taskId: args.id,
-  });
+  const primaryPr = await findPrimaryPullRequest(
+    ctx.db,
+    await taskPrOwner(ctx.db, args.id),
+  );
   if (primaryPr) {
     await schedulePrTitleSync(ctx, {
       repoId: primaryPr.repoId,

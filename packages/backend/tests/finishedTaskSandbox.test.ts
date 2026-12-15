@@ -21,9 +21,17 @@ async function fixture() {
       connectedBy: userId,
     });
     const now = Date.now();
+    const projectId = await ctx.db.insert("projects", {
+      repoId,
+      userId,
+      title: "Project",
+      rawInput: "Project",
+      numId: 1,
+    });
     const taskId = await ctx.db.insert("agentTasks", {
       repoId,
-      title: "Quick task",
+      projectId,
+      title: "Project task",
       status: "code_review",
       numId: 1,
       createdAt: now,

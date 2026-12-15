@@ -17,7 +17,7 @@ import {
 } from "../_shared/modelHandoff";
 import { buildSessionBranchName } from "../_git/branchNames";
 import { sandboxOwnerKey, taskPrUrl } from "@eva/shared";
-import { sessionOwner } from "./owner";
+import { loadSessionTask, sessionOwner } from "./owner";
 import { lastTurnPublishFailure } from "./resultTarget";
 import { formatInTimeZone } from "@eva/shared/timeZone";
 import {
@@ -166,8 +166,9 @@ async function ownerPromptContext(
   inProject: boolean;
 }> {
   const owner = sessionOwner(session);
-  const taskId = owner.kind === "task" ? owner.taskId : undefined;
-  const task = taskId ? await ctx.db.get(taskId) : null;
+  const loaded = await loadSessionTask(ctx.db, session);
+  const task =
+    owner.kind === "task" || loaded?.description !== undefined ? loaded : null;
   if (task) {
     const project = task.projectId ? await ctx.db.get(task.projectId) : null;
     return {
@@ -178,7 +179,10 @@ async function ownerPromptContext(
           )
         : withTaskContext(task, message),
       planContent: task.description,
-      prUrl: taskPrUrl(task, project?.prUrl),
+      prUrl:
+        owner.kind === "standalone"
+          ? session.prUrl
+          : taskPrUrl(task, project?.prUrl),
       inProject: project !== null,
     };
   }

@@ -9,16 +9,6 @@ export function chatTypingRoom(conversationId: string): string {
   return `typing:chat:${conversationId}`;
 }
 
-/** The presence room of a task's comment box. */
-export function taskTypingRoom(taskId: string): string {
-  return `typing:task:${taskId}`;
-}
-
-/** The presence room of a reply box under one comment. */
-export function taskReplyTypingRoom(parentCommentId: string): string {
-  return `typing:task-comment:${parentCommentId}`;
-}
-
 export interface TypingUser {
   userId: string;
   firstName: string;
