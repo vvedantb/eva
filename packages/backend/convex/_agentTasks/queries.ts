@@ -367,7 +367,6 @@ export const sessionPageByNumId = authQuery({
   },
 });
 
-/** The repo's task with this numId, archived ones too, or null without access. */
 async function visibleTaskByNumId(
   ctx: QueryCtx & { userId: Id<"users"> },
   repoId: Id<"githubRepos">,

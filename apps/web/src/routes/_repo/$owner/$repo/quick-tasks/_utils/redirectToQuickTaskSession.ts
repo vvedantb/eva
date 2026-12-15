@@ -4,7 +4,7 @@ import { quickTaskLinkHref } from "@eva/shared/quickTaskSessionPage";
 import { redirect, type ParsedLocation } from "@tanstack/react-router";
 import { queryBeforeDraw } from "@/lib/convexPrefetch";
 import { repoHref, toInternalRepoHref } from "@/lib/utils/repoUrl";
-import { readQuickTaskView } from "../_utils";
+import { readQuickTaskView } from "./quickTaskViewStorage";
 import { sessionPageArgs } from "./useQuickTaskSessionHref";
 import { quickTaskSandboxTab } from "./useQuickTaskRouteState";
 
