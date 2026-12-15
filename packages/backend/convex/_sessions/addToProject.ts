@@ -29,6 +29,7 @@ import {
   assertStandaloneSession,
   sessionRecordTaskId,
 } from "./owner";
+import { isTaskEvent } from "../_messages/taskEvents";
 
 const DESCRIPTION_LIMIT = 4000;
 
@@ -85,12 +86,16 @@ async function firstPersonMessage(
   ctx: MutationCtx,
   chatId: Id<"sessionChats">,
 ): Promise<string | undefined> {
-  const first = await ctx.db
+  let first: Doc<"messages"> | null = null;
+  for await (const row of ctx.db
     .query("messages")
     .withIndex("by_parent_and_role", (q) =>
       q.eq("parentId", chatId).eq("role", "user"),
-    )
-    .first();
+    )) {
+    if (isTaskEvent(row)) continue;
+    first = row;
+    break;
+  }
   const text = first?.content?.trim();
   if (!text) return undefined;
   return text.length > DESCRIPTION_LIMIT

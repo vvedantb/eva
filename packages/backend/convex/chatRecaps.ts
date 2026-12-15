@@ -25,6 +25,7 @@ import {
 import { listProjectTasks } from "./_projects/scheduler";
 import { findWorkSession } from "./_sessions/owner";
 import { findMainChat } from "./_sessionChats/helpers";
+import { isTaskEvent } from "./_messages/taskEvents";
 
 /** Away at least this long before a recap is worth a model call. */
 export const RECAP_AWAY_MS = 30 * 60 * 1000;
@@ -259,6 +260,7 @@ export const recapContext = internalQuery({
       for (const row of rows) {
         const at = row.finishedAt ?? row.timestamp;
         if (at <= recap.since || row.isSystemAlert === true) continue;
+        if (isTaskEvent(row)) continue;
         const who = row.role === "user" ? "User" : "Agent";
         const where = chats.length > 1 ? `[${chat.label}] ` : "";
         lines.push({

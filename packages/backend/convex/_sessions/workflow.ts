@@ -94,6 +94,7 @@ import {
   sessionOwnerTaskId,
   sessionRecordTaskId,
 } from "./owner";
+import { newestChatRow, newestChatRows } from "../_messages/taskEvents";
 
 export const sessionCompleteEvent = defineEvent({
   name: "sessionComplete",
@@ -747,13 +748,7 @@ export const getSessionData = internalQuery({
     const [{ chat, session }, user, triggeringUserMessage] = await Promise.all([
       getSessionChatOrThrow(ctx.db, args.chatId),
       ctx.db.get(args.userId),
-      ctx.db
-        .query("messages")
-        .withIndex("by_parent_and_role", (q) =>
-          q.eq("parentId", args.chatId).eq("role", "user"),
-        )
-        .order("desc")
-        .first(),
+      newestChatRow(ctx.db, args.chatId, { kind: "role", role: "user" }),
     ]);
 
     const [repo, primaryPr] = await Promise.all([
@@ -1202,11 +1197,7 @@ export const ensurePendingTurn = internalMutation({
 
     const openTurn = await findOpenTurn(ctx, args.chatId);
     if (!openTurn || isTurnClaimed(openTurn)) return null;
-    const last = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", args.chatId))
-      .order("desc")
-      .first();
+    const last = await newestChatRow(ctx.db, args.chatId);
     if (
       !isUnclaimedOpenTurn({
         hasPendingTurn: isPendingTurnLive({
@@ -1263,11 +1254,7 @@ export const restageOpenTurn = internalMutation({
     if (pendingTurnLive)
       return { restaged: false as const, reason: "pendingTurn already set" };
 
-    const messages = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", args.chatId))
-      .order("desc")
-      .take(5);
+    const messages = await newestChatRows(ctx.db, args.chatId, 5);
     const lastAssistant = messages.find((m) => m.role === "assistant");
     if (
       lastAssistant === undefined ||

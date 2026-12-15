@@ -51,7 +51,6 @@ function useTaskDetailQueries(taskId: Id<"agentTasks">) {
   );
   const isArchived =
     task?.archivedAt !== undefined || project?.archivedAt !== undefined;
-  const taskActivity = useQuery(api.taskActivity.listByTask, { taskId });
   const repoForTask = useQuery(
     api.githubRepos.get,
     task?.repoId ? { id: task.repoId } : "skip",
@@ -67,7 +66,6 @@ function useTaskDetailQueries(taskId: Id<"agentTasks">) {
     isArchived,
     users,
     projects,
-    taskActivity,
     taskSession,
     ...deriveTaskRowFields(task, repoForTask, taskSession.sandbox),
   };
@@ -81,7 +79,6 @@ function deriveRunSummary({
   hasRuns,
   hasActiveRun,
   isArchived,
-  users,
   projects,
 }: TaskDetailQueries) {
   const status = task?.status;
@@ -97,9 +94,6 @@ function deriveRunSummary({
     latestPrUrl,
     deploymentStatus: runFacts?.deploymentStatus,
     canCreatePr: taskCanCreatePr({ latestPrUrl, hasRuns, hasActiveRun }),
-    creatorUser: task?.createdBy
-      ? users?.find((u) => u._id === task.createdBy)
-      : undefined,
   };
 }
 

@@ -22,6 +22,7 @@ import {
   pagedReader,
   readAllPages,
 } from "./_shared/readLimits";
+import { isTaskEvent } from "./_messages/taskEvents";
 
 const MAX_COMMENTS = 200;
 const REPLY_SCAN_LIMIT = 6;
@@ -89,7 +90,7 @@ async function findReply(ctx: QueryCtx, comment: Doc<"messages">) {
     )
     .take(REPLY_SCAN_LIMIT);
   for (const row of after) {
-    if (row.isSystemAlert === true) continue;
+    if (row.isSystemAlert === true || isTaskEvent(row)) continue;
     if (row.role === "user") return undefined;
     if (row.role === "assistant") return replyOf(row);
   }

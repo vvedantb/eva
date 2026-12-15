@@ -36,6 +36,7 @@ import {
   type PreviewWakeKind,
 } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
+import { placeTaskEvents, useTaskEvents } from "@eva/shared/taskEvents";
 import { turnCheckpoint } from "@eva/shared/turnCheckpoint";
 import { chatTypers, chatTypingRoom } from "@eva/shared/typingPresence";
 import { isUsageLimitFailure } from "@eva/shared/usageLimitRecovery";
@@ -81,6 +82,7 @@ import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage"
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
 import { ForwardedTaskMedia, SystemSentLine, UpdateFoldLine } from "@/chat/UpdateFold";
+import { TaskEventLines } from "@/chat/TaskEventLines";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
 import { useChatTeammates } from "@/chat/useChatTeammates";
@@ -176,6 +178,7 @@ export default function ChatScreen() {
   const chatQuestion = useQuery(api.pendingQuestions.getActive, parentId ? { entityId: parentId } : "skip");
   const sessionRow = useQuery(api.sessions.get, chat?.session ? { id: chat.session.id } : "skip");
   const feedbackRows = useQuery(api.feedback.listForChat, parentId ? { parentId } : "skip");
+  const taskEventRows = useTaskEvents(parentId);
   const focused = useIsFocused();
   const appActive = useAppActive();
   const { newSinceAt } = useChatReadState({ parentId, active: focused && appActive });
@@ -259,13 +262,15 @@ export default function ChatScreen() {
   const dayStarts = findDayBoundaryIds(visible);
   const newBoundaryId = findNewMessageIds(visible, newSinceAt, me ?? undefined)[0];
   const dividerIds = newBoundaryId === undefined ? dayStarts : new Set([...dayStarts, newBoundaryId]);
+  const updateFolds = findUpdateFolds(visible);
+  const shownRows = visible.filter((message) => !updateFolds.hidden.has(message._id));
+  const taskEvents = placeTaskEvents(shownRows, taskEventRows ?? [], transcript.hasOlder);
   const bubbleGroups = findBubbleGroups(visible, {
     currentUserId: me ?? undefined,
     assistantBubbles: chat.project !== undefined,
-    breaksBefore: dividerIds,
+    breaksBefore: new Set([...dividerIds, ...taskEvents.breaksBefore]),
   });
   const multiplePeople = hasMultiplePeople(visible);
-  const updateFolds = findUpdateFolds(visible);
   const newestFirst = [...visible].reverse();
   const transcriptLoading = parentId !== undefined && (messages === undefined || cardsLoading || feedbackRows === undefined || teammates.loading);
   const listRows = transcriptLoading ? [] : newestFirst.filter((message) => !updateFolds.hidden.has(message._id));
@@ -544,7 +549,9 @@ export default function ChatScreen() {
             const fromTeammate = isOtherUserChatMessage(message, me ?? undefined);
             const updateFold = updateFolds.byLastId.get(message._id);
             const foldRows = updateFold ?? [message];
-            return (
+            const eventsAfter = taskEvents.afterRow.get(message._id) ?? [];
+            const eventsBefore = message._id === shownRows[0]?._id ? taskEvents.leading : [];
+            const row = (
               <ChatMessageRow
                 message={message}
                 updateFold={updateFold}
@@ -573,6 +580,22 @@ export default function ChatScreen() {
                 onOpenWebChat={openWebChat}
                 onOpenThread={openThread}
               />
+            );
+            if (eventsAfter.length === 0 && eventsBefore.length === 0) return row;
+            return (
+              <View className="gap-3">
+                {eventsBefore.length > 0 ? (
+                  <View className={THREAD_INSET}>
+                    <TaskEventLines events={eventsBefore} />
+                  </View>
+                ) : null}
+                {row}
+                {eventsAfter.length > 0 ? (
+                  <View className={THREAD_INSET}>
+                    <TaskEventLines events={eventsAfter} />
+                  </View>
+                ) : null}
+              </View>
             );
           }}
         />

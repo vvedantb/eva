@@ -35,7 +35,6 @@ import {
 } from "@/quickTasks/OptionChips";
 import { PriorityIcon } from "@/quickTasks/PriorityIcon";
 import { statusAppearance } from "@/quickTasks/statusAppearance";
-import { TaskActivity } from "@/quickTasks/TaskActivity";
 import { TaskFiles } from "@/quickTasks/TaskFiles";
 import { TaskModelRow } from "@/quickTasks/TaskModelRow";
 import { TaskSubscribers } from "@/quickTasks/TaskSubscribers";
@@ -79,7 +78,7 @@ export function useSessionTask(chat: Chat | undefined, sessionRow: SessionRow | 
  * A session's Task tab, as the web `TaskDetailInline` on a phone, in one
  * column: the title, the schedule, the description, the attachments, the
  * Properties (Status, Priority, Code Reviewer, Model, Labels, Project, each a
- * sheet that writes at once), then Activity (subscribers and the timeline).
+ * sheet that writes at once), then Subscribers. Field changes show in the chat.
  * The title and the description edit in place while the web allows it
  * (`canEditTaskText`). The bottom bar holds Run Eva and Schedule while the
  * task can run; `onRan` follows a started run. A done (archived) record is
@@ -109,7 +108,6 @@ export function SessionTaskTab({
   const update: UpdateTask = (fields, failure) => {
     updateTask({ id: task._id, ...fields }).catch(() => toast.error(failure));
   };
-  const creator = users?.find((user) => user._id === task.createdBy);
   const scheduledAt = taskScheduledAt(task);
   const [scheduling, setScheduling] = useState(false);
   const schedule = useMutation(api.agentTasks.scheduleExecution);
@@ -186,16 +184,8 @@ export function SessionTaskTab({
           readOnly={readOnly}
         />
 
-        <FieldGroup title="Activity">
+        <FieldGroup title="Subscribers">
           <TaskSubscribers taskId={task._id} users={users} />
-          <View className="px-1 pt-1">
-            <TaskActivity
-              taskId={task._id}
-              createdAt={task.createdAt}
-              creator={creator}
-              users={users}
-            />
-          </View>
         </FieldGroup>
       </KeyboardAwareScrollView>
       <ScheduleSheet
