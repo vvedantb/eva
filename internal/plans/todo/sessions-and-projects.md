@@ -289,6 +289,8 @@ Agreed 15 December 2026: there is no such thing as a quick task any more. Every 
 
 **Settle on merge (decided 15 December 2026): Done on merge for every session.** Today's quick task rule (`settleTaskPrs`) applies to all: every PR merged or closed → Done if any merged, else Cancelled; the session retires as a Done quick task does today (sandbox stops, 48h delete). This replaces B9's "a merged session stays live until Mark as Done" and its "PR merged · Mark as Done" bar (`SettledPrBar`, web and phone), which go in this PR. The merge notification stays. Mark as Done stays for sessions with no PR or an open one; a new message still reopens a done session.
 
+**Settle rule changed back (15 December 2026):** a merge no longer marks a standalone session Done. The owner gets the settled inbox item and the "Mark as Done" chip (B9 rule); project tasks still go Done on merge. Shipped in [#1967](https://github.com/vvedantb/eva/pull/1967).
+
 ### B12 plan: a mention between people does not run Eva (draft, 15 December 2026; after B11)
 
 PR: [#1961](https://github.com/vvedantb/eva/pull/1961), merged (15 December 2026).
