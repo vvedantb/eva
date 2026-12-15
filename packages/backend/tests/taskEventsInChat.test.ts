@@ -4,7 +4,6 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import {
-  copyTaskActivityToChat,
   logTaskEvent,
 } from "../convex/_agentTasks/taskEvents";
 import { firstUserMessagePreview } from "../convex/_messages/preview";
@@ -146,55 +145,5 @@ describe("task events in the chat", () => {
     }));
     expect(open.question?.content).toBe("Which page?");
     expect(open.preview).toBe("Move the promo box.");
-  }, 30_000);
-
-  test("the migration copies activity at its own time, once", async () => {
-    const { t, userId, chatId, taskId } = await fixture();
-    const [personRow, autoRow, prRow] = await t.run(async (ctx) =>
-      Promise.all([
-        ctx.db.insert("taskActivity", {
-          taskId,
-          field: "priority",
-          oldValue: "low",
-          newValue: "high",
-          userId,
-          createdAt: 1_500,
-        }),
-        ctx.db.insert("taskActivity", {
-          taskId,
-          field: "status",
-          oldValue: "todo",
-          newValue: "in_progress",
-          createdAt: 1_600,
-        }),
-        ctx.db.insert("taskActivity", {
-          taskId,
-          field: "pr",
-          newValue: "closed",
-          createdAt: 1_700,
-        }),
-      ]),
-    );
-    const migrate = () =>
-      t.run(async (ctx) => {
-        const rows = await Promise.all(
-          [personRow, autoRow, prRow].map((id) => ctx.db.get(id)),
-        );
-        await Promise.all(
-          rows.map((row) => (row ? copyTaskActivityToChat(ctx, row) : false)),
-        );
-      });
-    await migrate();
-    await migrate();
-    const rows = await eventRows(t, chatId);
-    const byTime = rows.toSorted((a, b) => a.timestamp - b.timestamp);
-    expect(byTime.map((row) => [row.taskEvent?.field, row.timestamp])).toEqual([
-      ["priority", 1_500],
-      ["pr", 1_700],
-    ]);
-    const marks = await t.run(async (ctx) =>
-      Promise.all([personRow, autoRow].map((id) => ctx.db.get(id))),
-    );
-    expect(marks.map((row) => row?.movedToChat)).toEqual([true, undefined]);
   }, 30_000);
 });

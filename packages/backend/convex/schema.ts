@@ -17,7 +17,6 @@ import {
   teamFields,
   projectFields,
   queuedMessageFields,
-  taskActivityFields,
   taskSubscriberFields,
   threadParticipantFields,
   chatReadFields,
@@ -213,7 +212,6 @@ const schema = defineSchema({
     "by_project_and_enabled",
     ["projectId", "enabled"],
   ),
-  taskActivity: defineTable(taskActivityFields).index("by_task", ["taskId"]),
   messages: defineTable(messageFields)
     .index("by_parent", ["parentId"])
     .index("by_parent_and_role", ["parentId", "role"])
