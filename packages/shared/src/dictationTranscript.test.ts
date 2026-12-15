@@ -9,16 +9,7 @@ import {
 
 type FixturePart = { atMs: number } & DictationTranscriptEvent;
 
-/**
- * One 9 s utterance with no pause, then a second utterance, as `xai/grok-stt`
- * streams it with interim results on. xAI sends `transcript.partial` events:
- * interims (`is_final=false`) and ~3 s chunk finals (`is_final=true,
- * speech_final=false`) carry only the current chunk, and the utterance final
- * (`speech_final=true`) restates the whole utterance. `@ai-sdk/xai` 5.0.62 maps
- * interims and chunk finals to `transcript-partial` and only the utterance
- * final to `transcript-final`.
- */
-const LONG_UTTERANCE: FixturePart[] = [
+const XAI_NINE_SECOND_UTTERANCE_THEN_SHORT_ONE: FixturePart[] = [
   { atMs: 620, type: "partial", text: "Please refactor" },
   { atMs: 1120, type: "partial", text: "Please refactor the billing" },
   { atMs: 3010, type: "partial", text: "Please refactor the billing page so" },
@@ -47,7 +38,7 @@ function replay(parts: FixturePart[]) {
 
 describe("dictation transcript", () => {
   test("earlier chunks stay visible while the speaker keeps talking", () => {
-    const texts = replay(LONG_UTTERANCE);
+    const texts = replay(XAI_NINE_SECOND_UTTERANCE_THEN_SHORT_ONE);
     expect(texts[5]).toBe(
       "Please refactor the billing page so it loads invoices in pages of fifty and keeps",
     );
@@ -57,13 +48,13 @@ describe("dictation transcript", () => {
   });
 
   test("stopping mid-utterance keeps every chunk", () => {
-    const texts = replay(LONG_UTTERANCE.slice(0, 7));
+    const texts = replay(XAI_NINE_SECOND_UTTERANCE_THEN_SHORT_ONE.slice(0, 7));
     expect(texts.at(-1)).toContain("Please refactor the billing page so");
     expect(texts.at(-1)).toContain("it loads invoices in pages of fifty");
   });
 
   test("utterance finals replace chunks and are joined with a space", () => {
-    expect(replay(LONG_UTTERANCE).at(-1)).toBe(
+    expect(replay(XAI_NINE_SECOND_UTTERANCE_THEN_SHORT_ONE).at(-1)).toBe(
       "Please refactor the billing page so it loads invoices in pages of fifty and keeps the filters when you go back. Then open a PR.",
     );
   });

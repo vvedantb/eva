@@ -8,11 +8,8 @@
  * the live text starts a new chunk: lock the old text instead of replacing it.
  */
 export type DictationTranscript = {
-  /** Utterance finals, in order. */
-  finals: readonly string[];
-  /** Earlier chunks of the current utterance that the provider stopped repeating. */
+  utteranceFinals: readonly string[];
   lockedChunks: readonly string[];
-  /** The newest partial (the provider may still revise it) plus any deltas. */
   live: string;
 };
 
@@ -22,7 +19,7 @@ export type DictationTranscriptEvent =
   | { type: "final"; text: string };
 
 export const EMPTY_DICTATION_TRANSCRIPT: DictationTranscript = {
-  finals: [],
+  utteranceFinals: [],
   lockedChunks: [],
   live: "",
 };
@@ -35,8 +32,7 @@ function normalizeWord(word: string) {
   return word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 }
 
-/** Most trailing words of `previous` that `next` starts with (a rolling window). */
-function overlapWordCount(previous: string[], next: string[]) {
+function rollingWindowOverlapWords(previous: string[], next: string[]) {
   const max = Math.min(previous.length, next.length);
   for (let count = max; count > 0; count--) {
     let matches = true;
@@ -53,8 +49,7 @@ function overlapWordCount(previous: string[], next: string[]) {
   return 0;
 }
 
-/** True when `next` revises `previous` (same first word) rather than starting a new chunk. */
-function revisesLiveText(previous: string[], next: string[]) {
+function sameFirstWord(previous: string[], next: string[]) {
   const first = previous[0];
   const nextFirst = next[0];
   if (first === undefined || nextFirst === undefined) return true;
@@ -68,8 +63,8 @@ function applyPartial(
   const next = words(text);
   if (next.length === 0) return state;
   const previous = words(state.live);
-  if (revisesLiveText(previous, next)) return { ...state, live: text };
-  const kept = previous.slice(0, previous.length - overlapWordCount(previous, next));
+  if (sameFirstWord(previous, next)) return { ...state, live: text };
+  const kept = previous.slice(0, previous.length - rollingWindowOverlapWords(previous, next));
   return {
     ...state,
     lockedChunks:
@@ -90,9 +85,9 @@ export function applyDictationEvent(
     case "final": {
       const text =
         event.text.trim() ||
-        dictationTranscriptText({ ...state, finals: [] });
+        dictationTranscriptText({ ...state, utteranceFinals: [] });
       return {
-        finals: text ? [...state.finals, text] : state.finals,
+        utteranceFinals: text ? [...state.utteranceFinals, text] : state.utteranceFinals,
         lockedChunks: [],
         live: "",
       };
@@ -102,7 +97,7 @@ export function applyDictationEvent(
 
 /** All dictated text, one space between finals, chunks and live text. */
 export function dictationTranscriptText(state: DictationTranscript) {
-  return [...state.finals, ...state.lockedChunks, state.live]
+  return [...state.utteranceFinals, ...state.lockedChunks, state.live]
     .map((part) => part.trim())
     .filter((part) => part.length > 0)
     .join(" ");

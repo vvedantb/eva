@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useReadLocalStorage } from "usehooks-ts";
 import { useAction } from "convex/react";
 import { api } from "@eva/backend";
 import {
@@ -17,11 +18,13 @@ export type GatewayDictationStatus =
 
 const TARGET_SAMPLE_RATE = 16_000;
 
-/** A token warmed on hover is used once, and only while it is this fresh. */
-const WARM_TOKEN_MAX_AGE_MS = 60_000;
+const XAI_INTERIM_RESULTS_EVERY_500MS = {
+  xai: { streaming: { interimResults: true } },
+};
 
-/** Set `localStorage["eva:dictation-debug"] = "1"` to log timings and raw stream parts. */
-const DEBUG_STORAGE_KEY = "eva:dictation-debug";
+const WARM_TOKEN_SINGLE_USE_MAX_AGE_MS = 60_000;
+
+const DEBUG_LOG_STORAGE_KEY_SET_TO_1 = "eva:dictation-debug";
 
 const PCM_WORKLET_SOURCE = `
 class PcmProcessor extends AudioWorkletProcessor {
@@ -65,8 +68,7 @@ function importGatewayDictationSdk() {
   );
 }
 
-/** Loads the STT SDK chunk once; a failed load is retried on the next call. */
-function loadGatewayDictationSdk() {
+function loadGatewayDictationSdkOnceRetryOnFailure() {
   if (!sdkPromise) {
     sdkPromise = importGatewayDictationSdk();
     sdkPromise.catch(() => {
@@ -96,11 +98,7 @@ function dictationErrorMessage(
   return "Voice dictation stopped unexpectedly";
 }
 
-function createDebugLog() {
-  let enabled = false;
-  try {
-    enabled = window.localStorage.getItem(DEBUG_STORAGE_KEY) === "1";
-  } catch {}
+function createDebugLog(enabled: boolean) {
   if (!enabled) return null;
   const startedAt = performance.now();
   return (label: string, data?: object | string) => {
@@ -172,6 +170,10 @@ async function consumeTranscriptionStream(
  */
 export function useGatewayDictation(onText: (fullText: string) => void) {
   const mintToken = useAction(api.transcription.mintTranscriptionToken);
+  const debugEnabled =
+    useReadLocalStorage<string>(DEBUG_LOG_STORAGE_KEY_SET_TO_1, {
+      deserializer: (value) => value,
+    }) === "1";
   const [status, setStatus] = useState<GatewayDictationStatus>("idle");
   const onTextRef = useRef(onText);
   useEffect(() => {
@@ -198,9 +200,9 @@ export function useGatewayDictation(onText: (fullText: string) => void) {
 
   const warm = () => {
     if (closeSessionRef.current) return;
-    void loadGatewayDictationSdk().catch(() => {});
+    void loadGatewayDictationSdkOnceRetryOnFailure().catch(() => {});
     const current = warmTokenRef.current;
-    if (current && Date.now() - current.mintedAt < WARM_TOKEN_MAX_AGE_MS) {
+    if (current && Date.now() - current.mintedAt < WARM_TOKEN_SINGLE_USE_MAX_AGE_MS) {
       return;
     }
     const warmToken: WarmToken = {
@@ -216,7 +218,7 @@ export function useGatewayDictation(onText: (fullText: string) => void) {
   const takeToken = () => {
     const warmToken = warmTokenRef.current;
     warmTokenRef.current = null;
-    if (warmToken && Date.now() - warmToken.mintedAt < WARM_TOKEN_MAX_AGE_MS) {
+    if (warmToken && Date.now() - warmToken.mintedAt < WARM_TOKEN_SINGLE_USE_MAX_AGE_MS) {
       return warmToken.promise;
     }
     return mintToken({});
@@ -234,17 +236,15 @@ export function useGatewayDictation(onText: (fullText: string) => void) {
     const generation = generationRef.current + 1;
     generationRef.current = generation;
     setStatus("connecting");
-    const debug = createDebugLog();
+    const debug = createDebugLog(debugEnabled);
 
     const separator = prefix && !prefix.endsWith(" ") ? " " : "";
     const textPrefix = prefix + separator;
     let transcript = EMPTY_DICTATION_TRANSCRIPT;
 
-    // Created before any await so the click still counts as the user gesture.
     const audioContext = new AudioContext();
     const abortController = new AbortController();
 
-    // Every setup step runs at once; the slowest one sets the connect time.
     const micPromise = navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
@@ -264,7 +264,7 @@ export function useGatewayDictation(onText: (fullText: string) => void) {
       const [{ token, modelId }, mediaStream, sdk] = await Promise.all([
         timed("token ready", takeToken()),
         timed("mic ready", micPromise),
-        timed("sdk ready", loadGatewayDictationSdk()),
+        timed("sdk ready", loadGatewayDictationSdkOnceRetryOnFailure()),
         timed("worklet ready", addPcmWorklet(audioContext)),
       ]).catch((error: Error) => {
         void micPromise.then(stopMediaTracks, () => {});
@@ -331,14 +331,13 @@ export function useGatewayDictation(onText: (fullText: string) => void) {
         model: clientGateway.transcription(modelId),
         audio,
         inputAudioFormat: { type: "audio/pcm", rate: TARGET_SAMPLE_RATE },
-        // xAI only sends ~3 s chunk finals unless interim results are on.
-        providerOptions: { xai: { streaming: { interimResults: true } } },
+        providerOptions: XAI_INTERIM_RESULTS_EVERY_500MS,
         includeRawChunks: debug !== null,
         abortSignal: abortController.signal,
       });
 
       setStatus("listening");
-      debug?.("listening");
+      if (debug) debug("listening");
 
       void (async () => {
         try {

@@ -14,8 +14,7 @@ const GATEWAY_TRANSCRIPTION_URL =
 
 const ZDR_PROBE_PCM = new Uint8Array(3200);
 
-/** A passing ZDR probe is reused for this long by a warm action instance. */
-const PROBE_OK_TTL_MS = 10 * 60_000;
+const PASSED_ZDR_PROBE_REUSE_MS = 10 * 60_000;
 let probeOkUntil = 0;
 
 function messageFromUnknownError(
@@ -55,7 +54,7 @@ async function assertTranscriptionRoutable(apiKey: string) {
   });
 
   if (response.ok) {
-    probeOkUntil = Date.now() + PROBE_OK_TTL_MS;
+    probeOkUntil = Date.now() + PASSED_ZDR_PROBE_REUSE_MS;
     return;
   }
 
@@ -106,8 +105,6 @@ export const mintTranscriptionToken = action({
       );
     }
 
-    // The probe and the mint are independent round trips; a ZDR failure
-    // from the probe wins over a mint result.
     const tokenResult = gateway.experimental_transcription
       .getToken({ model: TRANSCRIPTION_MODEL, expiresAfterSeconds: 300 })
       .then(
