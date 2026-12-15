@@ -70,12 +70,14 @@ export function EvaSenderRow() {
 
 /**
  * Ave's reply in Manager Ave's chat, as the web `bubbleChat="ave"`: its own
- * filled bubble on the left, sized to the text, with no reasoning trace.
+ * filled bubble with no reasoning trace. It takes the full row width: a bubble
+ * that shrinks to its text (`self-start`) measures 0 wide around the markdown's
+ * `flex: 1` blocks, so the text wrapped one character per line.
  */
 export function AveReply({ children }: { children: ReactNode }) {
   const theme = EVA_THEME[useScheme()];
   return (
-    <MessageContent bubble="tint" className="shrink self-start px-3 py-2" style={{ backgroundColor: theme.secondary }}>
+    <MessageContent bubble="tint" className="px-3 py-2" style={{ backgroundColor: theme.secondary }}>
       {children}
     </MessageContent>
   );
