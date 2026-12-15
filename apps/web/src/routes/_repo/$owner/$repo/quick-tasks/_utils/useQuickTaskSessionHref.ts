@@ -6,7 +6,6 @@ import { useRepo } from "@/lib/contexts/RepoContext";
 import { decodeRepoParam, toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { TaskRouteSandboxTab } from "@/lib/search-params";
 
-/** `agentTasks.sessionPageByNumId` args from the route's repo params. */
 function sessionPageArgs(
   params: { owner: string; repo: string },
   numId: number,

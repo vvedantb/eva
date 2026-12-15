@@ -7,7 +7,8 @@ export const Route = createFileRoute(
   beforeLoad: ({ location, params }) => {
     const from = `/projects/${params.numId}/sandbox`;
     throw redirect({
-      href: location.href.replace(from, `/projects/${params.numId}/eva`),
+      to: location.pathname.replace(from, `/projects/${params.numId}/eva`),
+      search: true,
       replace: true,
     });
   },
