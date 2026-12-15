@@ -215,6 +215,40 @@ Agreed 7 December 2026: B1 ships whole, now. Private sessions (B3, B4) move to a
 **Open questions.**
 - How many developer sessions land on the Board on day one, and do the Board's per-column pages stay fast?
 
+### B10 plan: task comments become chat replies (draft, 15 December 2026; before B2)
+
+Agreed 15 December 2026: remove task comments. Each comment moves into the task's chat as a **reply**, using the reply threads that project chats have today. Then comments go from the frontend and the backend. Before B2, so mentions and "Needs you" come from the chat only.
+
+**Prod today (15 December 2026).**
+- `taskComments`: 693 live comments on 386 tasks, 17 of them replies to another comment. The last one written by a person was on 30 November; 1 in the last 30 days.
+- 262 have no author: old automatic notes ("PR was merged on GitHub.", "PR was closed without merging"), none since June.
+- `taskReactions`: 4. `docComments`: 0.
+- Preview comments (`previewComments.ts`) are a different feature, already in the chat: they stay.
+
+**Replies everywhere first.**
+- Web: reply threads are on only in project chats (`replyThreads` on `SandboxChatPanel`, set by `ProjectSandboxChatPanel`; the Replies pane, `ReplyThreadView` and `ReplyThreadList`, in `ProjectSandboxPanel`). Turn them on for session and quick task chats, with the same Replies pane in the session and quick task sandbox panels.
+- Phone: `onOpenThread` is set only for project chats (`app/chat/[target]/index.tsx`). Set it for every chat.
+
+**Where each comment goes.**
+- The thread root is the task's prompt: the first person's message in the task's chat. A task whose chat has no message yet gets its prompt posted as the root, by its creator, at the task's creation time.
+- Each comment becomes a reply under that root: same author, `timestamp` = the comment's `createdAt`, inserted oldest first, so the thread reads in the original order. Threads are one level, so a reply to a comment becomes the next reply in time order.
+- The root's `replyCount`, `lastReplyAt` and repliers come from the moved replies (`bumpThreadRoot`), and each author joins the thread (`joinThread`).
+- Notifications that point at a comment (`commentId`: mentions, `comment_added`, `comment_reply`) point at the new reply (`messageId`).
+- The 262 automatic notes are deleted, not moved: the PR badge says the same. The 4 reactions are dropped.
+
+**What else used comments (removed in PR 2).**
+- The run prompt lists comments and takes the commit message from the newest one (`_agentTasks/prompts.ts`); the chat is already the agent's context.
+- A run started from a comment (`triggeringCommentId` in `_agentTasks/execution.ts`, `commentId` in `taskRunTurn.ts`): a chat message does this.
+- The PR body lists comments (`prBody.ts`).
+- MCP tools `add_task_comment` and `list_task_comments` (`mcp/chatContentTools.ts`).
+- Web: `ActivityTimeline`, `CommentActivityItem`, `CommentReplyComposer`, `CommentThread`, `TaskActivityComposerForm`, `useTaskDetail`. Phone: `TaskDiscussion`, `TaskActivity`. The task's activity list keeps its status and field changes.
+- Notification types `comment_added` and `comment_reply`. `taskSubscribers` stays: status changes use it.
+- `docComments` and its web code.
+
+**PRs (deploy in order).**
+1. **Replies on and migrate.** Reply threads in session and quick task chats, web and phone. `dataMigrations:commentsToReplies` (safe to re-run: skips a comment already moved). New comments are still possible until PR 2, so run it again just before PR 2.
+2. **Remove** (with the phone release, after the migration ran). The comment screens, functions, MCP tools, prompt and PR body parts, comment-triggered runs, the two notification types, `docComments`, then the `taskComments`, `taskReactions` and `docComments` tables. Old phone builds that read or post comments break here.
+
 ### B2 plan: three statuses, review by mention, one "Needs you" (draft, 10 December 2026)
 
 Agreed 10 December 2026: statuses are **To do, In progress, Done** (plus the hidden Draft). No Code review, Business review or Cancelled; no Code Reviewer field (`agentTasks.assignedTo`). A review is a mention. "Needs you" is one signal. PRs are built before the business walkthrough; the walkthrough checks the result.
