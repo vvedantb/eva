@@ -7,7 +7,6 @@ const CHIP_ENTER = FadeIn.duration(150).reduceMotion(ReduceMotion.System);
 
 const CHIP_MAX_CHARS = 36;
 
-/** A chip shows one line in a scrolling row, so a long text is cut to fit the screen; the full text stays the chip's accessibility label and the value it hands back. */
 function clipChip(text: string): string {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > CHIP_MAX_CHARS ? `${line.slice(0, CHIP_MAX_CHARS - 1).trimEnd()}…` : line;
