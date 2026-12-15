@@ -176,7 +176,9 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | B7 | Sessions list part shipped in #1829: no Active / Archived switch, started work only, a paged Finished group. Tasks in #1834: for tasks and projects archive means delete, for sessions it means finished (decided 7 December 2026), so task Archive became Delete and a finished session's record stays on the Board. Projects in #1835: Archive became Delete, the Finished projects group went, and deleting a session's card deletes the session. Reopen on the first new message shipped with B9 (#1837). Parked: Done for projects (Cancelled goes with B2) | None: a task's or project's `archivedAt` now means deleted and stays | 2, 3 |
 | B8 | Sessions sidebar "Group by": App (today) or Status (decided 10 December 2026: with three statuses this is Needs you, Working, In review (PR open), Idle, as today's status grouping), in the sidebar options menu, web and phone; then remove the Board's Rows view. Projects got the same option on 7 December 2026 (mock: `projects-group-by-mock.html`) | None; needs B1 (one record) and B2 (the statuses) | 2 |
 
-**Suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses), then B8 (needs B1 and B2). A2 and A3 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
+**Order now (decided 15 December 2026):** B10 (comments become replies) → B11 (quick tasks and sessions become one: no quick task surface left) → later B2 (statuses) and B6 (Jev). As few PRs as possible: B10 is one PR; B11 is one PR plus one small cleanup PR that also drops the comment tables.
+
+**Earlier suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses), then B8 (needs B1 and B2). A2 and A3 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
 
 ### B1 plan (draft, 7 December 2026)
 
@@ -245,9 +247,7 @@ Agreed 15 December 2026: remove task comments. Each comment moves into the task'
 - Notification types `comment_added` and `comment_reply`. `taskSubscribers` stays: status changes use it.
 - `docComments` and its web code.
 
-**PRs (deploy in order).**
-1. **Replies on and migrate.** Reply threads in session and quick task chats, web and phone. `dataMigrations:commentsToReplies` (safe to re-run: skips a comment already moved). New comments are still possible until PR 2, so run it again just before PR 2.
-2. **Remove** (with the phone release, after the migration ran). The comment screens, functions, MCP tools, prompt and PR body parts, comment-triggered runs, the two notification types, `docComments`, then the `taskComments`, `taskReactions` and `docComments` tables. Old phone builds that read or post comments break here.
+**One PR.** Reply threads on in session and quick task chats (web and phone); the migration `dataMigrations:commentsToReplies` (safe to re-run); and every comment screen, function, MCP tool, prompt and PR body part, comment-triggered run and the two notification types removed in the same PR. The `taskComments`, `taskReactions` and `docComments` tables stay in the schema until the migration ran in prod; B11's cleanup PR drops them. Deploy: backend and phone release together, then run the migration once. Old phone builds that read or post comments break.
 
 ### B2 plan: three statuses, review by mention, one "Needs you" (draft, 10 December 2026)
 
