@@ -18,6 +18,7 @@ import {
   taskRunPending,
 } from "./_agentTasks/settle";
 import { findOwnedSession } from "./_sessions/owner";
+import { taskLeavesProject } from "./_sessions/leaveProject";
 import { recordTaskRun } from "./_agentTasks/taskRuns";
 import { copyTaskActivityToChat } from "./_agentTasks/taskEvents";
 import {
@@ -359,6 +360,24 @@ export const backfillTaskRuns = dataMigrations.define({
       turn.finishedAt ?? turn.turnStartedAt,
       turn.state === "done",
     );
+  },
+});
+
+/**
+ * Converts the draft quick tasks that `quickTasksToSessions` skipped but that
+ * already had a task-owned session (10 in prod on 15 December 2026): the
+ * session becomes standalone and the task gets `origin: "session"`
+ * (`taskLeavesProject`). A deleted draft (`archivedAt`) and a draft with no
+ * session are left as is. Safe to re-run. Run once after the deploy:
+ *
+ *   npx convex run dataMigrations:draftQuickTasksToSessions --prod
+ */
+export const draftQuickTasksToSessions = dataMigrations.define({
+  table: "agentTasks",
+  migrateOne: async (ctx, task) => {
+    if (task.projectId !== undefined || task.origin === "session") return;
+    if (task.status !== "draft" || task.archivedAt !== undefined) return;
+    await taskLeavesProject(ctx, task._id);
   },
 });
 
