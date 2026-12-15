@@ -334,6 +334,8 @@ Agreed 15 December 2026: in any chat, a message that @mentions only teammates is
 
 ### B13 plan: task activity moves into the chat (draft, 15 December 2026; after B12)
 
+PRs: [#1962](https://github.com/vvedantb/eva/pull/1962) (the move, open) and [#1963](https://github.com/vvedantb/eva/pull/1963) (drop the table, draft). Before #1963, run `taskActivityToChat` and `backfillTaskCloseTimes` in prod.
+
 Agreed 15 December 2026: the chat is the one record for everything. Task field changes become event rows in the task's session chat. The Activity list on the Task tab and the `taskActivity` table go. Two PRs: the move (with a migration), then a small draft PR that drops the table after the migration has run.
 
 **Today (main):**
