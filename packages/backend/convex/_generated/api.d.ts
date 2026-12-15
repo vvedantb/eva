@@ -395,6 +395,7 @@ import type * as _sessions_prSettled from "../_sessions/prSettled.js";
 import type * as _sessions_prompts from "../_sessions/prompts.js";
 import type * as _sessions_queries from "../_sessions/queries.js";
 import type * as _sessions_quickTaskSession from "../_sessions/quickTaskSession.js";
+import type * as _sessions_quickTaskToSession from "../_sessions/quickTaskToSession.js";
 import type * as _sessions_recordSession from "../_sessions/recordSession.js";
 import type * as _sessions_repos from "../_sessions/repos.js";
 import type * as _sessions_resultTarget from "../_sessions/resultTarget.js";
@@ -1021,6 +1022,7 @@ declare const fullApi: ApiFromModules<{
   "_sessions/prompts": typeof _sessions_prompts;
   "_sessions/queries": typeof _sessions_queries;
   "_sessions/quickTaskSession": typeof _sessions_quickTaskSession;
+  "_sessions/quickTaskToSession": typeof _sessions_quickTaskToSession;
   "_sessions/recordSession": typeof _sessions_recordSession;
   "_sessions/repos": typeof _sessions_repos;
   "_sessions/resultTarget": typeof _sessions_resultTarget;
