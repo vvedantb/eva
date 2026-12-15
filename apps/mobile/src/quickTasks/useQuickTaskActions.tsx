@@ -16,7 +16,7 @@ import { toast } from "@vvedantb/native-ui/toast";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import * as Clipboard from "expo-clipboard";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Text, type TextStyle } from "react-native";
 import { WEB_URL } from "@/config";
 import { TaskStatusRows } from "@/quickTasks/OptionChips";
@@ -45,26 +45,19 @@ function taskWebPath(repo: Repo, task: QuickTask): string {
  * Progress), Status, Code Reviewer, Project and Move to codebase, then Copy
  * title, Copy task link and Archive. Move and Archive ask first, with the web
  * dialogs; the rest act at once. An archived task offers only Select, the
- * copies and Unarchive; a task of an archived project (`readOnly`) only the
- * copies. Writes are the web mutations. Render `dialogs` once. Not here from the web menu: Open in new tab, the PR
+ * copies and Unarchive. Writes are the web mutations. Render `dialogs` once. Not here from the web menu: Open in new tab, the PR
  * submenus and Model.
  */
 export function useQuickTaskActions({
   repos,
   users,
   projects,
-  onArchived,
-  extraRows,
   onSelect,
-  readOnly = false,
 }: {
-  extraRows?: (close: () => void) => ReactNode;
   repos: readonly Repo[];
   users: User[] | undefined;
   projects: Project[] | undefined;
-  onArchived?: () => void;
   onSelect?: (task: QuickTask) => void;
-  readOnly?: boolean;
 }) {
   const scheme = useScheme();
   const theme = EVA_THEME[scheme];
@@ -103,7 +96,6 @@ export function useQuickTaskActions({
           id: "task-archive",
           action: { label: "Undo", onPress: () => unarchive(taskId) },
         });
-        onArchived?.();
       },
       () => toast.error(copy.archiveFailed, { id: "task-archive" }),
     );
@@ -146,7 +138,7 @@ export function useQuickTaskActions({
     const canRun = (task.status === "todo" && runFacts?.hasRuns === false) || task.status === "in_progress";
     switch (page) {
       case "root":
-        if (task.archivedAt !== undefined || readOnly) {
+        if (task.archivedAt !== undefined) {
           return (
             <>
               {onSelect ? (
@@ -168,7 +160,6 @@ export function useQuickTaskActions({
         }
         return (
           <>
-            {extraRows?.(close)}
             {onSelect ? (
               <>
                 <SheetRow

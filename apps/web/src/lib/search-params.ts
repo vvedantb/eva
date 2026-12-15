@@ -251,7 +251,7 @@ export function splitCorruptedSandboxTabParam(raw: string): {
   return { tab, diffFile, diffView, file };
 }
 
-/** Search fields used by the PR/Diffs tab (quick-tasks validateSearch must allow these). */
+/** Search fields used by the PR/Diffs tab. */
 export function parseDiffSearchFields(search: {
   diffFile?: string;
   diffView?: string;

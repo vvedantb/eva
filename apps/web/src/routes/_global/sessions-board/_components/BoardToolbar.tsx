@@ -14,9 +14,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   tokenTransition,
-  Tabs,
-  TabsList,
-  TabsTrigger,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -26,8 +23,6 @@ import {
 import {
   IconPlus,
   IconCheckbox,
-  IconLayoutKanban,
-  IconList,
   IconFileImport,
   IconSettings,
   IconFilter,
@@ -45,11 +40,7 @@ import {
 } from "@/lib/components/tasks/TaskStatusBadge";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@eva/backend";
-import {
-  QUICK_TASK_VIEWS,
-  useQuickTaskFilters,
-  type QuickTaskView,
-} from "../_utils";
+import { useQuickTaskFilters } from "@/lib/components/quick-tasks/boardFilters";
 import {
   QUICK_TASK_SORT_FIELDS,
   QUICK_TASK_SORT_FIELD_LABELS,
@@ -65,10 +56,6 @@ import {
 
 type User = FunctionReturnType<typeof api.users.listAll>[number];
 
-function isQuickTaskView(value: string): value is QuickTaskView {
-  return QUICK_TASK_VIEWS.some((view) => view === value);
-}
-
 const isSortField = (v: string): v is QuickTaskSortField =>
   QUICK_TASK_SORT_FIELDS.some((field) => field === v);
 
@@ -79,9 +66,7 @@ const isSortDir = (v: string): v is QuickTaskSortDir =>
 const isTimeRange = (v: string): v is QuickTaskTimeRange =>
   QUICK_TASK_TIME_RANGES.some((range) => range === v);
 
-interface QuickTasksToolbarProps {
-  view?: QuickTaskView;
-  onViewChange?: (v: QuickTaskView) => void;
+interface BoardToolbarProps {
   searchQuery: string;
   onSearchChange: (v: string | null) => void;
   hasQuickTasks: boolean;
@@ -97,9 +82,7 @@ interface QuickTasksToolbarProps {
   allTags: string[];
 }
 
-export function QuickTasksToolbar({
-  view,
-  onViewChange,
+export function BoardToolbar({
   searchQuery,
   onSearchChange,
   hasQuickTasks,
@@ -113,7 +96,7 @@ export function QuickTasksToolbar({
   onUserFilterChange,
   allTags,
   leading,
-}: QuickTasksToolbarProps) {
+}: BoardToolbarProps) {
   const userFilterLabel =
     userFilter === "all" ? (
       "All Users"
@@ -180,41 +163,6 @@ export function QuickTasksToolbar({
         visible={hasQuickTasks}
         variant="large"
       />
-      {hasQuickTasks && view !== undefined && onViewChange !== undefined && (
-        <Tabs
-          value={view}
-          onValueChange={(value) => {
-            if (isQuickTaskView(value)) onViewChange(value);
-          }}
-        >
-          <TabsList variant="segmented" className="h-8">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <TabsTrigger
-                  value="kanban"
-                  aria-label="Kanban view"
-                  className="px-2.5 py-1"
-                >
-                  <IconLayoutKanban size={16} />
-                </TabsTrigger>
-              </TooltipTrigger>
-              <TooltipContent>Kanban view</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <TabsTrigger
-                  value="list"
-                  aria-label="List view"
-                  className="px-2.5 py-1"
-                >
-                  <IconList size={16} />
-                </TabsTrigger>
-              </TooltipTrigger>
-              <TooltipContent>List view</TooltipContent>
-            </Tooltip>
-          </TabsList>
-        </Tabs>
-      )}
       <AnimatePresence initial={false} mode="popLayout">
         {hasQuickTasks && !isSelecting && onStartSelecting ? (
           <m.div

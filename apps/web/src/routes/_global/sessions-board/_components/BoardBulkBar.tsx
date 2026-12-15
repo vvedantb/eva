@@ -25,7 +25,7 @@ export type BulkAction =
   | "run"
   | "schedule";
 
-interface QuickTasksBulkBarProps {
+interface BoardBulkBarProps {
   isSelecting: boolean;
   selectedCount: number;
   totalCount: number;
@@ -77,7 +77,7 @@ const archiveAction: ActionDef = {
   icon: IconTrash,
 };
 
-export function QuickTasksBulkBar({
+export function BoardBulkBar({
   isSelecting,
   selectedCount,
   totalCount,
@@ -87,7 +87,7 @@ export function QuickTasksBulkBar({
   activeBulkAction: _activeBulkAction,
   onSetBulkAction,
   onSkipConfirm,
-}: QuickTasksBulkBarProps) {
+}: BoardBulkBarProps) {
   const { request: requestConfirm } = useRequestConfirm();
 
   const activate = (action: BulkAction) => {

@@ -18,6 +18,7 @@ import {
   taskRunPending,
 } from "./_agentTasks/settle";
 import { findOwnedSession } from "./_sessions/owner";
+import { quickTaskToSession } from "./_sessions/quickTaskToSession";
 import { recordTaskRun } from "./_agentTasks/taskRuns";
 import {
   moveTaskComments,
@@ -419,3 +420,22 @@ export const runCommentsToReplies = dataMigrations.runner([
   internal.dataMigrations.dropTaskReactions,
   internal.dataMigrations.dropTaskCommentDrafts,
 ]);
+
+/**
+ * B11: every standalone quick task becomes a standalone session
+ * (`quickTaskToSession`): its session's owner, its record's origin, its PR
+ * rows and its chat's docs, artifacts and log entries move; a live quick
+ * task with no session gets one. Project tasks and drafts stay. Safe to
+ * re-run: a converted task has `origin: "session"` and is skipped. Run once
+ * after the deploy, after B10's `runCommentsToReplies`:
+ *
+ *   npx convex run dataMigrations:quickTasksToSessions --prod
+ */
+export const quickTasksToSessions = dataMigrations.define({
+  table: "agentTasks",
+  batchSize: 10,
+  migrateOne: async (ctx, task) => {
+    if (task.projectId !== undefined || task.origin === "session") return;
+    await quickTaskToSession(ctx, task._id);
+  },
+});

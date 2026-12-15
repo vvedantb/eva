@@ -3,7 +3,6 @@ export {
   get,
   getByNumId,
   sessionPageByNumId,
-  countSandboxTasks,
   getAllTasks,
   listQuickTaskNav,
   listArchived,

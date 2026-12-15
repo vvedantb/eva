@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery } from "convex-helpers/react/cache/hooks";
 import { api, type Doc, type Id } from "@eva/backend";
 import {
@@ -12,8 +12,7 @@ import { IconDots } from "@tabler/icons-react";
 import { useRecapChat } from "@/lib/components/chat/useRecapChat";
 import { RecapChatMenuItem } from "@/lib/components/chat/RecapChatMenuItem";
 import { useRepo } from "@/lib/contexts/RepoContext";
-import { entityPathSegment } from "@/lib/numId";
-import { toInternalRepoHref } from "@/lib/utils/repoUrl";
+import { SESSIONS_BOARD_PATH } from "@/lib/components/sidebar/railViewPaths";
 import { usePrLinkMenuItems } from "@/lib/components/PrLinkMenuItems";
 import { TaskCardMenuItems } from "@/lib/components/quick-tasks/_components/TaskCardMenuItems";
 import { useTaskMenu } from "@/lib/components/quick-tasks/_components/useTaskMenu";
@@ -31,7 +30,7 @@ interface TaskHeaderMenuProps extends TaskSandboxMenuItemsProps {
 }
 
 /**
- * The quick task header "…" menu: the task card's menu (`TaskCardMenuItems`)
+ * The session Task surface's "…" menu: the task card's menu (`TaskCardMenuItems`)
  * with the sandbox commands and Create PR above it, which need the open task.
  */
 export function TaskHeaderMenu({
@@ -56,13 +55,15 @@ export function TaskHeaderMenu({
     prUrl: undefined,
     hasDeployment: false,
   });
-  const segment = entityPathSegment(task);
-  const tasksPath = `${basePath}/quick-tasks`;
+  const { numId: sessionNumId } = useParams({ strict: false });
   const { menuProps, dialogs } = useTaskMenu({
     id: task._id,
     title: task.title,
     status: task.status,
-    href: segment ? `${tasksPath}/${segment}` : undefined,
+    href:
+      sessionNumId !== undefined
+        ? `${basePath}/sessions/${sessionNumId}`
+        : undefined,
     assignedTo: task.assignedTo,
     projectId: task.projectId,
     repoId: task.repoId,
@@ -72,7 +73,7 @@ export function TaskHeaderMenu({
     projects: projects ?? undefined,
     archived: task.archivedAt !== undefined,
     onRemoved: () => {
-      void navigate({ to: toInternalRepoHref(tasksPath) });
+      void navigate({ to: SESSIONS_BOARD_PATH });
     },
   });
   const hasCommands = sandboxItems.visibility.showResolveConflicts;

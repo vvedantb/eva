@@ -55,18 +55,17 @@ type Project = FunctionReturnType<typeof api.projects.list>[number];
 
 type ListItem = { kind: "draft"; draft: QuickTaskDraft } | { kind: "task"; task: QuickTask };
 
-/** The new-task screen, on the app the filter picked (else the screen's own pick), as the web "New Task". */
-export function useQuickTaskRepo() {
+/** The new-session-from-prompt screen, on the app the filter picked (else the screen's own pick). */
+export function useNewSessionFromPrompt() {
   const router = useRouter();
   const { selected } = useAppFilter();
-  return {
-    openNew: () =>
-      router.push(selected ? { pathname: "/quick-task/new", params: { repoId: selected._id } } : "/quick-task/new"),
-  };
+  return () =>
+    router.push(selected ? { pathname: "/session/prompt", params: { repoId: selected._id } } : "/session/prompt");
 }
 
 /**
- * The web Quick Tasks kanban at phone width, for one app or all (the app
+ * The Sessions Board (the web Sessions → Board kanban) at phone width: the
+ * sessions' tasks by status, for one app or all (the app
  * filter, as the web; the per-app lists join, on "All apps" each row names
  * its app, and select waits for one app, as the web bulk actions). It draws
  * the Sessions `header` with its options button (`QuickTaskOptionsButton`:
@@ -76,16 +75,16 @@ export function useQuickTaskRepo() {
  * status in workflow order, side by side and snapping sideways, each with
  * its label, count and own scrolling task rows, or "No tasks". To Do starts
  * with the user's own drafts (`QuickTaskDraftRow`): a tap opens the draft in
- * the new-task screen; drafts take no menu, select or Run All. To Do's
+ * the new-session-from-prompt screen; drafts take no menu, select or Run All. To Do's
  * header carries the web "Run" (Run All) when it has tasks; a long press on a row opens the web row menu as a sheet
- * (`useQuickTaskActions`). It opens as the web does: the repo's quick tasks
- * (never a project's), recently updated first (`QUICK_TASK_LIST_DEFAULTS`). Each status loads in
+ * (`useQuickTaskActions`). It opens as the web does: the repo's sessions
+ * (never a project's tasks), recently updated first (`QUICK_TASK_LIST_DEFAULTS`). Each status loads in
  * pages on the server with the list's search, filters and sort (`useQuickTaskColumns`, as the web);
  * a column's "Load more", or scrolling to its end, loads its next page. "Select" in a row's menu starts the web select
  * mode with its bulk bar (`QuickTaskBulkBar`). No archived view, as the web
  * (#1637). Drag between statuses is not here.
  */
-export function QuickTasksSection({
+export function SessionsBoard({
   header,
   onViewChange,
 }: {
@@ -120,12 +119,12 @@ export function QuickTasksSection({
       )}
       {oneApp ? <LinearImportSheet open={importing} onOpenChange={setImporting} repoId={oneApp._id} /> : null}
       {repos === undefined || apps === undefined ? (
-        <QuickTaskPlaceholders />
+        <BoardPlaceholders />
       ) : repos.length === 0 ? (
         <EmptyState icon={IconChecklist} title="No repos" description="Connect a repo on the web. It shows up here." />
       ) : (
         <View key={appFilter.value} className="flex-1">
-          <QuickTaskList
+          <BoardColumns
             repos={repos}
             repoIds={appIds(apps)}
             oneApp={oneApp}
@@ -144,7 +143,7 @@ export function QuickTasksSection({
   );
 }
 
-function QuickTaskList({
+function BoardColumns({
   repos,
   repoIds,
   oneApp,
@@ -169,9 +168,9 @@ function QuickTaskList({
   users: FunctionReturnType<typeof api.users.listAll> | undefined;
   allTags: string[];
 }) {
-  const { openNew } = useQuickTaskRepo();
+  const openNew = useNewSessionFromPrompt();
   const tasks = columns.tasks;
-  const drafts = usePerAppRows<QuickTaskDraft>(api.agentTasks.listDrafts, "quick-task-drafts", repoIds);
+  const drafts = usePerAppRows<QuickTaskDraft>(api.agentTasks.listDrafts, "session-drafts", repoIds);
   const projects = usePerAppRows<Project>(api.projects.list, "projects", repoIds);
   const currentUserId = useQuery(api.auth.me, {});
   const startExecution = useMutation(api.agentTasks.startExecution);
@@ -241,8 +240,7 @@ function QuickTaskList({
     return (
       <EmptyState
         icon={IconChecklist}
-        title="No quick tasks"
-        description="Quick tasks are standalone tasks not tied to a feature. Create one for small, one-off work."
+        title="No sessions yet"
         action={
           <Button
             size="sm"
@@ -250,7 +248,7 @@ function QuickTaskList({
             leftIcon={<IconPlus size={16} color={EVA_THEME[scheme].primaryForeground} />}
             onPress={openNew}
           >
-            Create Quick Task
+            New Session
           </Button>
         }
       />
@@ -268,11 +266,11 @@ function QuickTaskList({
       />
       <ActiveFiltersBar filters={filters} onChange={changeFilters} users={users} />
       {tasks === undefined ? (
-        <QuickTaskPlaceholders />
+        <BoardPlaceholders />
       ) : shown.length === 0 && shownDrafts.length === 0 ? (
         <EmptyState
           icon={IconChecklist}
-          title="No matching quick tasks"
+          title="No matching sessions"
           action={
             <Button
               size="sm"
@@ -398,11 +396,11 @@ function LoadMoreTasks({ column }: { column: PagedColumn<QuickTask> }) {
   );
 }
 
-function QuickTaskPlaceholders() {
+function BoardPlaceholders() {
   const card = EVA_THEME[useScheme()].card;
   return (
     <SkeletonList
-      label="Loading quick tasks"
+      label="Loading sessions"
       divided={false}
       className="px-3"
       renderRow={(row) => (

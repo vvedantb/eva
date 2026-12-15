@@ -112,7 +112,6 @@ export const CASES: ReadonlyArray<QueryCase> = [
   q("agentTasks.listQuickTaskPage.title", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId, { sortField: "title" }), paginationOpts: FIRST_PAGE(30) })),
   q("agentTasks.listQuickTaskPage.search", "tasks board column", api.agentTasks.listQuickTaskPage, (r) => ({ ...quickTaskColumn(r.now, r.repoId, { q: "task 1" }), paginationOpts: FIRST_PAGE(30) })),
   q("agentTasks.countQuickTasks", "tasks board column", api.agentTasks.countQuickTasks, (r) => quickTaskColumn(r.now, r.repoId)),
-  q("agentTasks.countSandboxTasks", "sidebar badge", api.agentTasks.countSandboxTasks, (r) => ({ repoId: r.repoId })),
   q("agentTasks.listDrafts", "tasks board", api.agentTasks.listDrafts, (r) => ({ repoId: r.repoId })),
   q("agentTasks.listByProject", "project page", api.agentTasks.listByProject, (r) => ({ projectId: r.projectId })),
   q("agentTasks.getRunFacts", "task page", api.agentTasks.getRunFacts, (r) => ({ taskId: r.taskId })),

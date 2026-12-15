@@ -13,7 +13,7 @@ import {
   useQuickTaskTodoDrafts,
   type QuickTask as Task,
   type QuickTaskColumns,
-} from "@/routes/_repo/$owner/$repo/quick-tasks/_utils";
+} from "./boardFilters";
 import { ColumnLoadingMore } from "./ColumnLoadingMore";
 import { QuickTaskDraftRow } from "./QuickTaskDraftRow";
 import { useQuickTaskBoardActions } from "./useQuickTaskBoardActions";

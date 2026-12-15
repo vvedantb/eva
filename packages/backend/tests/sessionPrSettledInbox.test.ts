@@ -72,7 +72,7 @@ describe("session PR settled inbox copy", () => {
       }),
     ).toEqual({
       title: `PR #664 merged — "${SESSION_TITLE}"`,
-      message: `PR #664 was merged on GitHub (${PR_URL}). Mark the session done when you have finished with it.`,
+      message: `PR #664 was merged on GitHub (${PR_URL}).`,
     });
   });
 
@@ -84,7 +84,7 @@ describe("session PR settled inbox copy", () => {
       }),
     ).toEqual({
       title: `PR #664 closed — "${SESSION_TITLE}"`,
-      message: `PR #664 was closed on GitHub without merging (${PR_URL}). Mark the session done when you have finished with it.`,
+      message: `PR #664 was closed on GitHub without merging (${PR_URL}).`,
     });
   });
 
@@ -100,14 +100,14 @@ describe("session PR settled inbox copy", () => {
       }),
     ).toEqual({
       title: `PR #664, PR #12 merged — "${SESSION_TITLE}"`,
-      message: `Every pull request this session opened is now merged or closed: ${PR_URL}, ${secondUrl}. Mark the session done when you have finished with it.`,
+      message: `Every pull request this session opened is now merged or closed: ${PR_URL}, ${secondUrl}.`,
     });
   });
 });
 
 describe("inbox notification when a session's PRs settle", () => {
   test(
-    "a merge creates one inbox item and keeps the session live",
+    "a merge creates one inbox item, and the session goes Done and retires",
     async () => {
       const { t, ownerUserId, sessionId } = await fixture();
       const expected = sessionPrSettledNotificationCopy({
@@ -133,8 +133,14 @@ describe("inbox notification when a session's PRs settle", () => {
       });
 
       const session = await t.run(async (ctx) => ctx.db.get(sessionId));
-      expect(session?.archive).toBeUndefined();
+      expect(session?.archive).toBeDefined();
       expect(session?.prState).toBe("merged");
+      const recordId =
+        session?.owner.kind === "standalone" ? session.owner.taskId : undefined;
+      const record = recordId
+        ? await t.run(async (ctx) => ctx.db.get(recordId))
+        : null;
+      expect(record?.status).toBe("done");
     },
     TIMEOUT_MS,
   );
@@ -317,7 +323,7 @@ describe("a session holding several pull requests", () => {
   );
 
   test(
-    "merging one PR leaves the session live while another is open",
+    "merging one PR leaves the session live while another is open, then the last one retires it",
     async () => {
       const { t, ownerUserId, sessionId } = await fixture();
       await openSidePr(t, sessionId);
@@ -338,7 +344,7 @@ describe("a session holding several pull requests", () => {
         merged: true,
       });
       session = await t.run(async (ctx) => ctx.db.get(sessionId));
-      expect(session?.archive).toBeUndefined();
+      expect(session?.archive).toBeDefined();
       expect(session?.prState).toBe("merged");
       const notifications = await listOwnerNotifications(t, ownerUserId);
       expect(notifications).toHaveLength(1);

@@ -96,12 +96,12 @@ export function QuickTaskDraftRow({ draft, app }: { draft: QuickTaskDraft; app?:
 }
 
 /**
- * One quick task, as the web `QuickTaskCard` at phone width: a card with the
+ * One session's task on the Board, as the web `QuickTaskCard` at phone width: a card with the
  * status stripe (red with a tinted border when the latest run failed), then
  * the number and title with the priority, live mark, unread dot and schedule
  * clock; the tags; and the creator and age. Sized for a thumb, not the web
  * board: a 14 title, 12 secondary text, `py-3`, at least 72 high and 8 apart
- * (`QuickTasksSection`). A tap opens the task overview; a
+ * (`SessionsBoard`). A tap opens its session; a
  * long press opens the row menu (`onLongPress`), as the web kebab and
  * right-click. The web hover tooltips are spoken in the row's hint instead.
  */
@@ -166,7 +166,7 @@ export function QuickTaskRow({
       onPress={
         selection
           ? selection.onToggle
-          : () => router.push({ pathname: "/quick-task/[taskId]", params: { taskId: task._id, repo: task.repoId } })
+          : () => router.push({ pathname: "/chat/[target]", params: { target: task._id } })
       }
       onLongPress={selection ? selection.onToggle : onLongPress}
       longPressLabel="Task actions"

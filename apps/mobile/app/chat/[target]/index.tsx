@@ -41,6 +41,7 @@ import { chatTypers, chatTypingRoom } from "@eva/shared/typingPresence";
 import { isUsageLimitFailure } from "@eva/shared/usageLimitRecovery";
 import { messageLinkHref } from "@eva/shared/messageLink";
 import { showsProjectTaskPrompt } from "@eva/shared/projectView";
+import { sessionOpensOnTask } from "@eva/shared/quickTaskSessionPage";
 import { appendCitationsToPrompt } from "@eva/shared/assistantCitation";
 import { formatQuestionAnswers, type ParsedQuestion, parsePendingQuestion } from "@eva/shared/pendingQuestion";
 import { collectThreadFindDocuments } from "@eva/shared/threadFind";
@@ -102,7 +103,6 @@ import { ComposerTasksPanel } from "@/chat/ComposerTasksPanel";
 import { RecapCard } from "@/chat/RecapCard";
 import { GoalBanner } from "@/chat/GoalBanner";
 import { PublishRecoveryBanner } from "@/chat/PublishRecoveryBanner";
-import { SettledPrChip } from "@/chat/SettledPrChip";
 import { SystemAlertRow } from "@/chat/SystemAlertRow";
 import { useNow } from "@/ui/clock";
 import { useMessageMenu } from "@/chat/MessageHoldMenu";
@@ -126,6 +126,8 @@ import { useTypingPresence } from "@/chat/useTypingPresence";
 import { useMentionComposer } from "@/chat/useMentionComposer";
 import { WEB_URL } from "@/config";
 import { useSessionActions } from "@/sessions/useSessionActions";
+import { SessionTaskTab, useSessionTask } from "@/sessions/SessionTaskTab";
+import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { textColor, useScheme } from "@/ui/theme";
 import { useChatTranscript } from "@/chat/useChatTranscript";
 import { ProjectTaskFacts, useProjectTaskRow } from "@/projects/ProjectTaskFacts";
@@ -140,10 +142,19 @@ type PendingQuestion = NonNullable<FunctionReturnType<typeof api.pendingQuestion
 
 const HEADER_HIDDEN_ACTIONS: ReadonlySet<SessionMenuAction> = new Set(["copyLink"]);
 
+const SESSION_TABS: readonly { value: "task" | "sandbox"; label: string }[] = [
+  { value: "task", label: "Task" },
+  { value: "sandbox", label: "Sandbox" },
+];
+
 /**
- * One chat (session, quick task, project task or project; a project task's
- * chat is the task, with its status and PR line under the title and, before
- * its first run, its prompt card in place of the empty chat): the transcript with the web
+ * One chat (session, project task or project; a project task's chat is the
+ * task, with its status and PR line under the title and, before its first
+ * run, its prompt card in place of the empty chat). A standalone session (or a
+ * projectless task's session before `quickTasksToSessions` runs) gets the web
+ * Task | Sandbox switch under the header (`?tab=`): Task is its task record
+ * (`SessionTaskTab`), Sandbox the chat. Without `?tab=` it opens on Task while
+ * saved for later (`sessionOpensOnTask`), else on Sandbox. The chat is the transcript with the web
  * message actions (a teammate's turn on the left with their avatar and first
  * name, as the web), the agent's question when it asks one, and the composer
  * (attachments, Stop beside Send while the agent works, the web `@` / `/`
@@ -154,7 +165,7 @@ const HEADER_HIDDEN_ACTIONS: ReadonlySet<SessionMenuAction> = new Set(["copyLink
  * chat was opened from, or to the Inbox after a deep link.
  */
 export default function ChatScreen() {
-  const { target } = useLocalSearchParams<{ target: string }>();
+  const { target, tab: tabParam } = useLocalSearchParams<{ target: string; tab?: string }>();
   const router = useRouter();
   const scheme = useScheme();
   const chat = useQuery(api.chats.get, { target });
@@ -215,12 +226,14 @@ export default function ChatScreen() {
   const findActiveId = findOpen ? find.activeId : null;
   const requestRecap = useMutation(api.chatRecaps.requestFull);
   const projectTask = useProjectTaskRow(chat?.task?.id);
+  const sessionTask = useSessionTask(chat ?? undefined, sessionRow);
+  const pickedTab = tabParam === "task" || tabParam === "sandbox" ? tabParam : undefined;
 
-  if (chat === undefined || chat === null) {
+  if (chat === undefined || chat === null || (sessionTask.kind === "loading" && pickedTab !== "sandbox")) {
     return (
       <View className="flex-1">
         <RouterStackPageHeader title="Chat" />
-        {chat === undefined ? (
+        {chat !== null ? (
           <CenteredSpinner label="Loading chat" />
         ) : (
           <EmptyState icon={IconMessageCircle} title="Chat not found" description="It was deleted, or you no longer have access." />
@@ -230,6 +243,8 @@ export default function ChatScreen() {
   }
 
   const working = isChatTurnExecuting({ status: turn, messages });
+  const tab =
+    sessionTask.kind === "task" ? (pickedTab ?? (sessionOpensOnTask(sessionTask.task.status) ? "task" : "sandbox")) : "sandbox";
   const { canReply } = chat;
   const sandboxAwake = chat.session ? sandbox.isActive : chat.sandboxActive;
   const empty = sandboxChatEmptyState({
@@ -434,8 +449,20 @@ export default function ChatScreen() {
             : undefined
         }
       />
+      {sessionTask.kind === "task" ? (
+        <View className="px-4 pb-2">
+          <SegmentedTabs
+            value={tab}
+            options={SESSION_TABS}
+            onChange={(next) => router.setParams({ tab: next })}
+          />
+        </View>
+      ) : null}
       <SandboxErrorBanner sandbox={sandbox} />
       {sessionActions.dialogs}
+      {sessionTask.kind === "task" && tab === "task" ? (
+        <SessionTaskTab task={sessionTask.task} repoId={chat.repoId} onRan={() => router.setParams({ tab: "sandbox" })} />
+      ) : (
       <Conversation>
         <PreviewCommentsSheet
           open={previewCommentsOpen}
@@ -569,17 +596,6 @@ export default function ChatScreen() {
             canReply={canReply}
             closedReason={closedReason}
             onStop={stopTurn}
-            settledPrChip={
-              chat.session ? (
-                <SettledPrChip
-                  archived={chat.session.archived}
-                  prState={sessionRow?.prState}
-                  onMarkDone={() => {
-                    if (chat.session) void sessionActions.markDone(chat.session.id);
-                  }}
-                />
-              ) : null
-            }
             banners={
               <>
                 <GoalBanner chatId={chat.session?.chatId ?? chat.task?.sessionChatId ?? chat.project?.sessionChatId} target={chat.target} />
@@ -609,6 +625,7 @@ export default function ChatScreen() {
         </ConversationDock>
         <ConversationScrollButton label="Scroll to end" icon={IconChevronDown} showLabel insets={{ right: 10 }} />
       </Conversation>
+      )}
     </View>
     </ProjectChatProvider>
   );
@@ -628,7 +645,6 @@ function ChatDock({
   closedReason,
   onStop,
   banners,
-  settledPrChip,
   panels,
   usageLimitFailure,
   quotes,
@@ -646,7 +662,6 @@ function ChatDock({
   closedReason: string | undefined;
   onStop: (() => void) | undefined;
   banners: ReactNode;
-  settledPrChip: ReactNode;
   panels: ReactNode;
   usageLimitFailure: string | undefined;
   quotes: Pick<Quotes, "items" | "remove" | "drop">;
@@ -857,7 +872,6 @@ function ChatDock({
                   readOnly={!canReply}
                 />
                 <BackgroundProcessesChip sessionId={chat.session?.id} />
-                {settledPrChip}
               </>
             }
             model={queueGuard.pick ? <ModelChip repoId={chat.repoId} {...queueGuard.pick} /> : undefined}

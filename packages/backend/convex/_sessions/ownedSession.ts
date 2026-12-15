@@ -34,11 +34,12 @@ import {
 import {
   findOwnedSession,
   findWorkSession,
-  sessionOwnerEntityId,
   sessionOwnerProjectId,
+  sessionRecordTaskId,
   workSessionOwner,
   type OwnedSessionOwner,
   type OwnerChat,
+  type SessionOwner,
   type OwnerEntity,
 } from "./owner";
 import { requestSessionSandboxStop } from "./sandbox";
@@ -139,16 +140,26 @@ export async function reviveCoordinatorSession(
   return { ...session, archive: undefined };
 }
 
+function insertedSessionOwner(target: OwnerEntity): SessionOwner {
+  return target.kind === "task" && target.task.projectId === undefined
+    ? { kind: "standalone", taskId: target.task._id }
+    : workSessionOwner(target);
+}
+
 /**
  * Inserts the session the task or project works on, without its Main chat.
  * `ensureWorkSession` adds a new Main chat; Step 9's conversion instead moves
- * a task's old chat in as Main. The caller checks that none exists.
+ * a task's old chat in as Main. The caller checks that none exists. A task
+ * with no project becomes a standalone session's record (`origin: "session"`).
  */
 export async function insertWorkSession(
   ctx: MutationCtx,
   target: OwnerEntity,
 ): Promise<Doc<"sessions">> {
-  const owner = workSessionOwner(target);
+  const owner = insertedSessionOwner(target);
+  if (owner.kind === "standalone" && target.kind === "task" && target.task.origin !== "session") {
+    await ctx.db.patch(target.task._id, { origin: "session" });
+  }
   const seed = ownedSessionSeed(target);
   const repo = await ctx.db.get(seed.repoId);
   if (!repo) throw new Error("Repository not found");
@@ -464,9 +475,10 @@ export function isLiveSandboxStatus(status: Doc<"sessions">["status"]): boolean 
 
 /**
  * Live sandbox status of every task or project session in these repos, keyed
- * by owner id. Lists show it as the owner's sandbox status: one indexed read
- * per repo and live status (few rows), never one read per listed row. An
- * owner absent from the map has a closed (or no) session sandbox.
+ * by task or project id; a standalone session counts under its task record.
+ * Lists show it as the owner's sandbox status: one indexed read per repo and
+ * live status (few rows), never one read per listed row. An owner absent
+ * from the map has a closed (or no) session sandbox.
  */
 export async function liveOwnedSessionStatuses(
   db: DatabaseReader,
@@ -488,12 +500,12 @@ export async function liveOwnedSessionStatuses(
     ),
   );
   const byOwner = new Map<string, Doc<"sessions">["status"]>();
-  for (const session of rows
-    .flat()
-    .filter(
-      (row) => row.owner.kind === kind && row.deletedAt === undefined,
-    )) {
-    const ownerId = sessionOwnerEntityId(session);
+  for (const session of rows.flat()) {
+    if (session.deletedAt !== undefined) continue;
+    const ownerId =
+      kind === "task"
+        ? sessionRecordTaskId(session)
+        : sessionOwnerProjectId(session);
     if (ownerId) byOwner.set(String(ownerId), session.status);
   }
   return byOwner;
@@ -524,7 +536,7 @@ export async function retireOwnedSession(
  * chat are bound to the old repo) retires and stops belonging to the task
  * (soft delete), so the next use creates a fresh session in the new repo.
  * The one place a task move touches its session; called by every move
- * mutation. A developer session's record cannot move: its session is the work.
+ * mutation, which gives a task with no project its new session at once.
  */
 export async function detachOwnedSession(
   ctx: MutationCtx,
@@ -533,9 +545,6 @@ export async function detachOwnedSession(
   const owner: OwnedSessionOwner = { kind: "task", taskId };
   const session = await findOwnedSession(ctx.db, owner);
   if (!session) return;
-  if (session.owner.kind === "standalone") {
-    throw new Error("A session cannot move to another app.");
-  }
   await retireOwnedSession(ctx, owner);
   await ctx.db.patch(session._id, { deletedAt: Date.now() });
 }

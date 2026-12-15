@@ -7,9 +7,13 @@ import {
 } from "../_generated/server";
 import { hasOpenChatTurn } from "../_chat/turnProjection";
 import { findMainChat } from "../_sessionChats/helpers";
-import { findOwnedSession, sessionOwnerTaskId } from "../_sessions/owner";
+import { findOwnedSession, loadSessionTask } from "../_sessions/owner";
 import { syncOwnedSessionWithTaskStatus } from "../_sessions/ownedSession";
-import { listOwnerPullRequests, taskPrSummary } from "../_pullRequests/store";
+import {
+  listOwnerPullRequests,
+  taskPrOwner,
+  taskPrSummary,
+} from "../_pullRequests/store";
 import { taskBranchName } from "../_git/branchNames";
 import { notifySubscribers } from "../taskSubscribers";
 import { logTaskActivity } from "../taskActivity";
@@ -26,7 +30,7 @@ export async function branchMerged(
   taskId: Id<"agentTasks">,
   branch: string,
 ): Promise<boolean> {
-  const rows = await listOwnerPullRequests(db, { kind: "task", taskId });
+  const rows = await listOwnerPullRequests(db, await taskPrOwner(db, taskId));
   return rows.some((row) => row.state === "merged" && row.headBranch === branch);
 }
 
@@ -50,11 +54,14 @@ export async function taskRunPending(
 /**
  * The one rule that closes a task on its PRs: once every PR it holds is
  * merged or closed and no run is pending, a merged task moves to Done
- * (stage "launched") and a closed quick task to Cancelled. A project task
- * whose PRs only closed stays for a person. Runs when a PR closes and when
- * a turn in the task's chat ends (`settleTaskOnTurnClose`, and the end of
- * the turn's workflow), so a PR merged mid-turn settles at the turn's end.
- * True when the status moved.
+ * (stage "launched") and a closed session's task to Cancelled; its session
+ * retires (sandbox stopped, 48h delete). Every session settles so, a
+ * quick task and a developer session alike. A project task whose PRs only
+ * closed stays for a person. Runs when a PR closes and when a turn in the
+ * task's chat ends (`settleTaskOnTurnClose`, and the end of the turn's
+ * workflow), so a PR merged mid-turn settles at the turn's end. A session's
+ * own inbox item (`settleSessionPrs`) replaces the subscribers' one. True
+ * when the status moved.
  */
 export async function settleTaskPrs(
   ctx: MutationCtx,
@@ -72,17 +79,20 @@ export async function settleTaskPrs(
   const newStatus = merged ? "done" : "cancelled";
   await ctx.db.patch(task._id, { status: newStatus, updatedAt: Date.now() });
   await cancelTaskRunSchedule(ctx, task._id);
-  await notifySubscribers(ctx, {
-    taskId: task._id,
-    type: merged ? "task_complete" : "system",
-    title: merged
-      ? `PR merged — "${task.title}" moved to done`
-      : `PR closed — "${task.title}" moved to cancelled`,
-    message: merged
-      ? `GitHub merged ${prUrl ?? "the PR"}. Task moved to done.`
-      : `GitHub closed ${prUrl ?? "the PR"} without merge. Task moved to cancelled.`,
-    repoId: task.repoId,
-  });
+  const session = await findOwnedSession(ctx.db, { kind: "task", taskId });
+  if (session?.owner.kind !== "standalone") {
+    await notifySubscribers(ctx, {
+      taskId: task._id,
+      type: merged ? "task_complete" : "system",
+      title: merged
+        ? `PR merged — "${task.title}" moved to done`
+        : `PR closed — "${task.title}" moved to cancelled`,
+      message: merged
+        ? `GitHub merged ${prUrl ?? "the PR"}. Task moved to done.`
+        : `GitHub closed ${prUrl ?? "the PR"} without merge. Task moved to cancelled.`,
+      repoId: task.repoId,
+    });
+  }
   await logTaskActivity(
     ctx,
     task._id,
@@ -111,11 +121,13 @@ export async function settleTaskOnTurnClose(
   sessionId: Id<"sessions">,
 ): Promise<void> {
   const session = await ctx.db.get(sessionId);
-  const taskId = session ? sessionOwnerTaskId(session) : undefined;
-  if (taskId === undefined) return;
-  const task = await ctx.db.get(taskId);
-  if (!task) return;
-  if (!(await branchMerged(ctx.db, task._id, taskBranchName(task)))) return;
+  const task = session ? await loadSessionTask(ctx.db, session) : null;
+  if (!session || !task) return;
+  const branch =
+    session.owner.kind === "standalone" && session.branchName !== undefined
+      ? session.branchName
+      : taskBranchName(task);
+  if (!(await branchMerged(ctx.db, task._id, branch))) return;
   await settleTaskPrs(ctx, task._id);
 }
 
