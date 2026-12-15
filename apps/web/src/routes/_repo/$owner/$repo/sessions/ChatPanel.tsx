@@ -8,6 +8,7 @@ import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import { SandboxChatPanel } from "@/lib/components/chat/SandboxChatPanel";
 import { newSessionSettings } from "@/lib/components/chat/sandboxChatBinding";
 import { BackgroundProcessesChip } from "./_components/BackgroundProcessesChip";
+import { SettledPrChip } from "./_components/SettledPrChip";
 import { PublishRecoveryBanner } from "./_components/PublishRecoveryBanner";
 import { SessionChatFrame } from "./_components/SessionChatFrame";
 import { useSessionChatBinding } from "./_components/useSessionChatBinding";
@@ -115,12 +116,15 @@ export function ChatPanel({
         />
       )}
       statusChips={
-        hideBackgroundChips ? null : (
-          <BackgroundProcessesChip
-            sessionId={sessionId}
-            isRouteActive={isRouteActive}
-          />
-        )
+        <>
+          <SettledPrChip session={session} />
+          {hideBackgroundChips ? null : (
+            <BackgroundProcessesChip
+              sessionId={sessionId}
+              isRouteActive={isRouteActive}
+            />
+          )}
+        </>
       }
     />
   );

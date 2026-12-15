@@ -88,7 +88,8 @@ export const SESSION_ACTION_ITEMS: Record<
  * The web session menu on the phone: `openSheet` shows the row menu as a
  * bottom sheet (a long press stands in for the web right-click), `run` starts
  * one action, and `dialogs` holds the sheets and the web Rename and Mark as
- * Done dialogs, so render it once. Writes are the web mutations.
+ * Done dialogs, so render it once. Writes are the web mutations; `markDone`
+ * is also the chat's "PR merged" chip, which skips the confirm.
  */
 export function useSessionActions({
   onMarkedDone,
@@ -438,6 +439,7 @@ export function useSessionActions({
     actionsFor,
     itemFor,
     run,
+    markDone,
     dialogs,
   };
 }
