@@ -291,6 +291,8 @@ Agreed 15 December 2026: there is no such thing as a quick task any more. Every 
 
 ### B12 plan: a mention between people does not run Eva (draft, 15 December 2026; after B11)
 
+PR: [#1961](https://github.com/vvedantb/eva/pull/1961), open.
+
 Agreed 15 December 2026: in any chat, a message that @mentions only teammates is a question between people. It starts no Eva turn. The teammate gets an unread mention and an email. One PR, plus a phone release.
 
 **Today (main, c22c878a2):**
