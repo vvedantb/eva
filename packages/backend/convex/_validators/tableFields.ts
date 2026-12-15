@@ -1204,17 +1204,6 @@ export const queuedMessageFields = {
   taskRun: v.optional(taskRunMarkerValidator),
 };
 
-export const taskActivityFields = {
-  taskId: v.id("agentTasks"),
-  field: taskActivityFieldValidator,
-  oldValue: v.optional(v.string()),
-  newValue: v.optional(v.string()),
-  userId: v.optional(v.id("users")),
-  createdAt: v.number(),
-  /** Copied into the task's chat by `dataMigrations:taskActivityToChat`. */
-  movedToChat: v.optional(v.literal(true)),
-};
-
 /**
  * Who follows a task. Task comments and reactions left the schema
  * (schema-narrowing-ok: drainTaskComments, schema-narrowing-ok: dropTaskReactions).
