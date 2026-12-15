@@ -195,7 +195,7 @@ export {
   sessionMenuActions,
   type SessionMenuAction,
 } from "./sessionMenu";
-export { DONE_LABELS, sessionDoneCopy } from "./sessionDone";
+export { DONE_LABELS, sessionDoneCopy, settledPrLabel } from "./sessionDone";
 export {
   PROJECT_MENU_LABELS,
   projectCompletedCopy,
