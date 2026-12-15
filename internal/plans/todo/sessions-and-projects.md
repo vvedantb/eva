@@ -176,7 +176,7 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | B7 | Sessions list part shipped in #1829: no Active / Archived switch, started work only, a paged Finished group. Tasks in #1834: for tasks and projects archive means delete, for sessions it means finished (decided 7 December 2026), so task Archive became Delete and a finished session's record stays on the Board. Projects in #1835: Archive became Delete, the Finished projects group went, and deleting a session's card deletes the session. Reopen on the first new message shipped with B9 (#1837). Parked: Done for projects (Cancelled goes with B2) | None: a task's or project's `archivedAt` now means deleted and stays | 2, 3 |
 | B8 | Sessions sidebar "Group by": App (today) or Status (decided 10 December 2026: with three statuses this is Needs you, Working, In review (PR open), Idle, as today's status grouping), in the sidebar options menu, web and phone; then remove the Board's Rows view. Projects got the same option on 7 December 2026 (mock: `projects-group-by-mock.html`) | None; needs B1 (one record) and B2 (the statuses) | 2 |
 
-**Order now (decided 15 December 2026):** B10 (comments become replies) → B11 (quick tasks and sessions become one: no quick task surface left) → later B2 (statuses) and B6 (Jev). As few PRs as possible: B10 is one PR; B11 is one PR plus one small cleanup PR that also drops the comment tables.
+**Order now (decided 15 December 2026):** B10 (comments become replies) → B11 (quick tasks and sessions become one: no quick task surface left) → B12 (a mention between people does not run Eva) → later B2 (statuses) and B6 (Jev). As few PRs as possible: B10 is one PR; B11 is one PR plus one small cleanup PR that also drops the comment tables.
 
 **Earlier suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses), then B8 (needs B1 and B2). A2 and A3 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
 
@@ -288,6 +288,47 @@ Agreed 15 December 2026: there is no such thing as a quick task any more. Every 
 2. **Cleanup** (after the migration ran). Remove the old-shape readers and the migration; also drop B10's comment tables and its migration.
 
 **Settle on merge (decided 15 December 2026): Done on merge for every session.** Today's quick task rule (`settleTaskPrs`) applies to all: every PR merged or closed → Done if any merged, else Cancelled; the session retires as a Done quick task does today (sandbox stops, 48h delete). This replaces B9's "a merged session stays live until Mark as Done" and its "PR merged · Mark as Done" bar (`SettledPrBar`, web and phone), which go in this PR. The merge notification stays. Mark as Done stays for sessions with no PR or an open one; a new message still reopens a done session.
+
+### B12 plan: a mention between people does not run Eva (draft, 15 December 2026; after B11)
+
+Agreed 15 December 2026: in any chat, a message that @mentions only teammates is a question between people. It starts no Eva turn. The teammate gets an unread mention and an email. One PR, plus a phone release.
+
+**Today (main, c22c878a2):**
+- Project coordinator chats already work this way. `routePersonChatMessage` (`_projects/reports.ts`) calls `chatMessageRoute` (`@eva/shared` `chatMessageRoute.ts`): people mentioned and no `@Eva` → `"quiet"`. The row is stored, and `sendSessionChatMessage` returns `"posted"`.
+- Reply threads already wake Eva only on `@Eva` (`addReply`, `_sessions/execution.ts`).
+- Session and task chats always run Eva, mention or not.
+- `notifyChatMentions` already creates the unread `mention` notification for every chat. It stays in Waiting on you until the person posts (`waitsForReply`).
+- Jev (`mentionRouting.routeMentions`) sets the urgency: a question → `high` (toast, push, instant email); FYI → `normal` (daily digest email); a passing reference → `low` (no email). If Jev fails, the fallback is `high`.
+
+**Decisions (15 December 2026):**
+1. Every chat follows the coordinator rule: standalone sessions, project task chats, the coordinator. People only → quiet. No mention, `@Eva`, or `@Eva` plus people → Eva runs.
+2. Email: keep the Jev rule. A question to a teammate emails at once.
+3. When Eva next runs, her prompt starts with the people-only messages since her last turn, so "@Eva do what Bob said" works.
+4. No composer hint. Same as project chats today.
+
+**Backend:**
+- `routePersonChatMessage`: do the quiet check first, for every owner kind. It runs before the open-ask answer and `reopenMergedTask`, so a question to a coworker does not answer Eva's ask or reopen a merged task.
+- `sendSessionChatMessage`: move `reopenDoneSession` after the quiet check, so a quiet message does not reopen a Done session.
+- Quiet applies only to a person typing. Messages with `systemSender`, `sentViaOrchestrator` or a `coordinatorLink`, and MCP sends by an agent, always run as today.
+- Mark quiet rows: add optional `quiet: true` on `messages` (or reuse an existing marker if one fits). The next woken turn collects quiet rows after the last assistant turn: `People said since your last turn:` + `Name: text` lines, capped (about 20 rows / 4,000 characters), mention tokens shown as names. Add it in the turn prompt builder, so it covers session, task and coordinator chats. The coordinator gains it too (same rule everywhere).
+- The first message of a new session (create with prompt, Draft → Run) always runs.
+- `sessionPrompt.ts` line "Messages between people that @mention someone else are not for you" moves to the shared prompt, because Eva can now see those messages in the people-said block.
+
+**Clients (web and phone):**
+- Offer `@Eva` in every chat's mention picker. Web: `ChatBody` passes `mentionEva` for every chat, not only `bubbleChat === "coordinator"`. Phone: `app/chat/[target]/index.tsx` drops the `chat.project !== undefined` gate.
+- The `"posted"` send result already shows the row with no turn. Check that the session and task chats show no "Eva is thinking" state and no queued chip for it.
+- No new visible control. The only visible change: a people-only message shows as a plain message with no Eva reply after it.
+
+**Edge cases:**
+- A mention of a non-member is dropped by `teamMentionRecipients`, so it counts as no mention, and Eva runs. Match `routePersonChatMessage`'s count to the same team filter, not the raw `extractMentionedUserIds`.
+- A mention of yourself only → Eva runs (the author is excluded today).
+- A message sent while Eva runs: quiet rows skip the queue and show at once. Eva sees them on her next turn.
+- An attachment or a preview annotation with a people-only mention stays quiet. The row keeps them.
+- An instant-send (steer) with a people-only mention stays quiet.
+
+**Tests:** extend the `chatMessageRoute` test. Add one backend test: a session chat message that mentions a teammate starts no turn, notifies them, and shows in the next turn's prompt.
+
+**Open:** none.
 
 ### B2 plan: three statuses, review by mention, one "Needs you" (draft, 10 December 2026)
 
