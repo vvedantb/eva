@@ -176,7 +176,7 @@ Agreed 6 December 2026: split the phases so that work with no data migration rea
 | B7 | Sessions list part shipped in #1829: no Active / Archived switch, started work only, a paged Finished group. Tasks in #1834: for tasks and projects archive means delete, for sessions it means finished (decided 7 December 2026), so task Archive became Delete and a finished session's record stays on the Board. Projects in #1835: Archive became Delete, the Finished projects group went, and deleting a session's card deletes the session. Reopen on the first new message shipped with B9 (#1837). Parked: Done for projects (Cancelled goes with B2) | None: a task's or project's `archivedAt` now means deleted and stays | 2, 3 |
 | B8 | Sessions sidebar "Group by": App (today) or Status (decided 10 December 2026: with three statuses this is Needs you, Working, In review (PR open), Idle, as today's status grouping), in the sidebar options menu, web and phone; then remove the Board's Rows view. Projects got the same option on 7 December 2026 (mock: `projects-group-by-mock.html`) | None; needs B1 (one record) and B2 (the statuses) | 2 |
 
-**Order now (decided 15 December 2026):** B10 (comments become replies) → B11 (quick tasks and sessions become one: no quick task surface left) → B12 (a mention between people does not run Eva) → later B2 (statuses) and B6 (Jev). As few PRs as possible: B10 is one PR; B11 is one PR plus one small cleanup PR that also drops the comment tables.
+**Order now (decided 15 December 2026):** B10 (comments become replies) → B11 (quick tasks and sessions become one: no quick task surface left) → B12 (a mention between people does not run Eva) → B13 (task activity moves into the chat) → later B2 (statuses) and B6 (Jev). As few PRs as possible: B10 is one PR; B11 is one PR plus one small cleanup PR that also drops the comment tables.
 
 **Earlier suggested order:** A1 to A9 (in any order, each live on merge), then B1 → B2 → B3 → B4, then B5, then B6 and B7 (B7 needs B2's statuses), then B8 (needs B1 and B2). A2 and A3 build the screens that B1 and B2 then switch over to the new data, so little is thrown away.
 
@@ -329,6 +329,45 @@ Agreed 15 December 2026: in any chat, a message that @mentions only teammates is
 - An instant-send (steer) with a people-only mention stays quiet.
 
 **Tests:** extend the `chatMessageRoute` test. Add one backend test: a session chat message that mentions a teammate starts no turn, notifies them, and shows in the next turn's prompt.
+
+**Open:** none.
+
+### B13 plan: task activity moves into the chat (draft, 15 December 2026; after B12)
+
+Agreed 15 December 2026: the chat is the one record for everything. Task field changes become event rows in the task's session chat. The Activity list on the Task tab and the `taskActivity` table go. Two PRs: the move (with a migration), then a small draft PR that drops the table after the migration has run.
+
+**Today (main):**
+- `logTaskActivity` (`taskActivity.ts`) writes `taskActivity` rows. They hold field, old and new value, actor and time, and edits of the same field by the same person within a short window are merged (`shouldCoalesceTaskActivity`).
+- Callers: `_agentTasks/updateTask.ts` (person edits), `mutations.ts`, `reopen.ts` and `settle.ts` (PR merged or closed).
+- The Task tab shows it through `buildTaskTimeline` and `describeTaskActivity` (`@eva/shared/taskDetail`): web `ActivityTimeline`, phone `TaskActivity`.
+- Prod (15 December 2026): 1,493 rows on 670 tasks. Person edits: status 776, description 85, tags 73, assignee 62, model 45, title 23, priority 17, base branch 7. Automatic: PR 349, status 56. In the last 30 days: 364.
+
+**Decisions (15 December 2026):**
+1. Look: a thin, muted event line between messages, like GitHub's PR timeline: "Vedant changed status To do → In progress · 2m". Consecutive events fold into one line ("3 changes"), which expands.
+2. Which events: person edits, and the PR result ("PR merged → Done", "PR closed → Cancelled"). Automatic status changes caused by a run are not shown, because the chat already shows the run.
+3. Eva does not see events in her prompt.
+4. Migrate, then delete: one migration copies existing rows into each task's chat. Then the Activity section and the table go. Drafts with no chat lose their history (title and description edits only).
+
+**Backend (PR 1):**
+- Add an optional `taskEvent` field on `messages`: `{ field, oldValue?, newValue?, auto?: true }`. Roles stay `user | assistant`, so the row has to be excluded wherever chat rows are counted or read as conversation:
+  - the agent prompt and history;
+  - `peopleSaidBlock` turn anchors;
+  - unread counts and chat previews;
+  - the thread root lookup (`findPromptMessage`);
+  - search;
+  - notifications.
+- `logTaskActivity` → `logTaskEvent`: it writes the row into the task's main chat (`findWorkSession` + `findMainChat`, no new session). Callers pass an explicit `source: "person" | "auto"`. Run-caused status flips pass `auto` and are not written. A PR result is written with no actor.
+- Merging: same rule as today (same field, same person, within the window → patch the last event row). This applies only when that event row is still the newest row in the chat.
+- Readers of the table move to the chat rows. `_agentTasks/closeTimes.ts` uses it only in the `backfillTaskCloseTimes` migration; if that has run, delete the backfill.
+- Migration `dataMigrations:taskActivityToChat`: for each `taskActivity` row whose task has a chat, insert an event row with `timestamp = createdAt`, then mark the source row. It is safe to re-run. Rows of tasks with no chat are skipped. The chat's list order is `_creationTime`, so events show at the end of old chats unless the renderer orders event rows by `timestamp`: sort chat rows by `timestamp` where events are mixed in, or insert events through the same back-dated ordering the chat uses.
+- Remove `taskActivity.listByTask` and the timeline builders.
+
+**Clients (PR 1, web and phone):**
+- A new event row renderer in the shared chat list (`ChatMessage`, and the phone chat list). `describeTaskActivity` moves to a shared `describeTaskEvent`.
+- Fold consecutive events client-side.
+- Remove `ActivityTimeline` (web) and `TaskActivity` (phone) from the Task tab. Subscribers stay.
+
+**PR 2 (draft):** after the migration has run, drop the `taskActivity` table, the migration and its marker field.
 
 **Open:** none.
 
