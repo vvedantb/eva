@@ -3,6 +3,9 @@ import { describe, expect, test } from "bun:test";
 import schema from "../convex/schema";
 import { modules } from "./_helpers/convexModules";
 import {
+  drainMovedTaskComment,
+  dropCommentDraft,
+  dropStaleCommentNotification,
   moveTaskComments,
   retargetCommentNotification,
 } from "../convex/_migrations/commentsToReplies";
@@ -66,7 +69,7 @@ async function fixture() {
       repoId,
       commentId: note,
     });
-    return { creatorId, adaId, taskId, first, second, reply, deleted, note, mentionId, orphanId };
+    return { creatorId, adaId, repoId, taskId, first, second, reply, deleted, note, mentionId, orphanId };
   });
   return { t, ...ids };
 }
@@ -166,6 +169,56 @@ describe("dataMigrations:commentsToReplies", () => {
       });
       expect(mention?.commentId).toBeUndefined();
       expect(mention?.href).toMatch(/\/sessions\/\d+\/replies\?thread=/);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "clears what is left after the move: moved comments, stale notifications, comment drafts",
+    async () => {
+      const f = await fixture();
+      await f.t.run(async (ctx) => {
+        await ctx.db.insert("notifications", {
+          userId: f.creatorId,
+          type: "comment_reply",
+          title: "Old reply with no comment id",
+          read: false,
+          createdAt: 6_000,
+        });
+        await ctx.db.insert("drafts", {
+          userId: f.adaId,
+          repoId: f.repoId,
+          kind: "taskComment",
+          taskId: f.taskId,
+          content: "half a comment",
+          updatedAt: 6_000,
+        });
+      });
+      await f.t.run((ctx) => moveTaskComments(ctx, f.taskId));
+      await f.t.run(async (ctx) => {
+        for (const row of await ctx.db.query("notifications").collect()) {
+          await retargetCommentNotification(ctx, row);
+        }
+        for (const row of await ctx.db.query("notifications").collect()) {
+          await dropStaleCommentNotification(ctx, row);
+        }
+        for (const row of await ctx.db.query("taskComments").collect()) {
+          await drainMovedTaskComment(ctx, row);
+        }
+        for (const row of await ctx.db.query("drafts").collect()) {
+          await dropCommentDraft(ctx, row);
+        }
+      });
+      const left = await f.t.run(async (ctx) => ({
+        comments: await ctx.db.query("taskComments").collect(),
+        drafts: await ctx.db.query("drafts").collect(),
+        notifications: await ctx.db.query("notifications").collect(),
+      }));
+      expect(left.comments).toEqual([]);
+      expect(left.drafts).toEqual([]);
+      expect(left.notifications.map((n) => [n._id, n.type, n.commentId])).toEqual([
+        [f.mentionId, "mention", undefined],
+      ]);
     },
     TIMEOUT_MS,
   );

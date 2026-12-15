@@ -17,6 +17,7 @@
 1. Deploy backend, web and phone together (old phone builds lose the Quick Tasks screen).
 2. Run B10's migration first: `npx convex run dataMigrations:runCommentsToReplies --prod`
 3. Then: `npx convex run dataMigrations:quickTasksToSessions --prod`
+4. When step 2 has finished: `npx convex run dataMigrations:runClearCommentData --prod`. It deletes the moved task comments, every doc comment, the notifications and drafts that still name a comment, and unsets `docs.pendingAgentCommentIds`, so the cleanup PR can drop the tables and fields.
 
 The migration (`quickTaskToSession`, safe to re-run: converted tasks have `origin: "session"`) flips each quick task's session to standalone, sets `origin`, moves its task-owned PR rows and its chat's docs, artifacts and log entries to the session, gives a live quick task with no session one (no sandbox), and deletes a deleted task's session with it. Drafts and project tasks are skipped.
 

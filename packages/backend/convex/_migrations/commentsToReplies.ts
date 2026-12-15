@@ -147,3 +147,49 @@ export async function retargetCommentNotification(
     }),
   });
 }
+
+/**
+ * Deletes a task comment that `moveTaskComments` moved, so the cleanup PR
+ * can drop the table. A comment not moved yet stays for `commentsToReplies`.
+ */
+export async function drainMovedTaskComment(
+  ctx: MutationCtx,
+  comment: Doc<"taskComments">,
+): Promise<void> {
+  if (comment.movedToMessageId !== undefined) await ctx.db.delete(comment._id);
+}
+
+/**
+ * Deletes a notification that still names a comment or a comment type after
+ * `retargetCommentNotification` ran, so the cleanup PR can drop `commentId`
+ * and the two literals.
+ */
+export async function dropStaleCommentNotification(
+  ctx: MutationCtx,
+  notification: Doc<"notifications">,
+): Promise<void> {
+  if (
+    notification.commentId !== undefined ||
+    notification.type === "comment_added" ||
+    notification.type === "comment_reply"
+  ) {
+    await ctx.db.delete(notification._id);
+  }
+}
+
+/**
+ * Deletes a draft that holds a task comment field, so the cleanup PR can
+ * drop `kind: "taskComment"`, `taskId` and `parentCommentId`.
+ */
+export async function dropCommentDraft(
+  ctx: MutationCtx,
+  draft: Doc<"drafts">,
+): Promise<void> {
+  if (
+    draft.kind === "taskComment" ||
+    draft.taskId !== undefined ||
+    draft.parentCommentId !== undefined
+  ) {
+    await ctx.db.delete(draft._id);
+  }
+}
