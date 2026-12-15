@@ -223,6 +223,8 @@ PR: [#1958](https://github.com/vvedantb/eva/pull/1958), open. After deploy, run 
 
 B11 PR: [#1959](https://github.com/vvedantb/eva/pull/1959), open, stacked on #1958. After B10's migration, run `npx convex run dataMigrations:quickTasksToSessions --prod`.
 
+Cleanup PR: [#1960](https://github.com/vvedantb/eva/pull/1960), draft, stacked on #1959. Merge after `runCommentsToReplies`, `quickTasksToSessions` and `runClearCommentData` have run in prod.
+
 Agreed 15 December 2026: remove task comments. Each comment moves into the task's chat as a **reply**, using the reply threads that project chats have today. Then comments go from the frontend and the backend. Before B2, so mentions and "Needs you" come from the chat only.
 
 **Prod today (15 December 2026).**
