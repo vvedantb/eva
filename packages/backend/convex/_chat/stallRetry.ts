@@ -1,5 +1,6 @@
 import type { Doc } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
+import { newestChatRows } from "../_messages/taskEvents";
 
 export const STALL_ALERT_TEXT =
   "Turn stalled: the agent process in the sandbox stopped responding.";
@@ -88,11 +89,7 @@ export async function emptyStallRetryPrompt(
     hasActiveWorkflow: boolean;
   },
 ): Promise<string | null> {
-  const messages = await db
-    .query("messages")
-    .withIndex("by_parent", (q) => q.eq("parentId", params.parentId))
-    .order("desc")
-    .take(20);
+  const messages = await newestChatRows(db, params.parentId, 20);
   const counted = countStallAlertsAfterLastUser(messages);
   if (
     !shouldRetryEmptyStall({

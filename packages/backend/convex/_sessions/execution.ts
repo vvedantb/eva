@@ -85,6 +85,7 @@ import {
   type SessionChatContext,
 } from "../_sessionChats/helpers";
 import { userAuth } from "../_auth/currentUser";
+import { isTaskEvent, newestChatRows } from "../_messages/taskEvents";
 
 type TurnSettings = {
   model: Doc<"turns">["model"];
@@ -394,11 +395,7 @@ export const retryLastTurnWithAccount = authMutation({
     ) {
       throw new Error("A turn is already running");
     }
-    const recent = await ctx.db
-      .query("messages")
-      .withIndex("by_parent", (q) => q.eq("parentId", chat._id))
-      .order("desc")
-      .take(20);
+    const recent = await newestChatRows(ctx.db, chat._id, 20);
     const userMessage = selectUsageLimitRetryUserMessage(recent);
     const failedReplyTo = resultTargetMessage(recent)?.replyTo;
 
@@ -638,6 +635,7 @@ export const addReply = authMutation({
     const root =
       target.replyTo === undefined ? target : await ctx.db.get(target.replyTo);
     if (!root) throw new Error("Message not found");
+    if (isTaskEvent(root)) throw new Error("A task change cannot take replies");
     const chatId = ctx.db.normalizeId("sessionChats", root.parentId);
     if (!chatId) throw new Error("Replies work in session chats only");
     const context = await getSessionChatWithAccess(ctx.db, chatId, ctx.userId);

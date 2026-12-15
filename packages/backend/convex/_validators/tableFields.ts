@@ -348,6 +348,20 @@ export const turnEntityIdValidator = v.union(
 export const taskRunMarkerValidator = v.object({ mode: runModeValidator });
 
 /**
+ * A task field change shown as a thin line in the task's chat (B13). The row
+ * is `role: "user"` with empty `content` and no `userId`: the person who made
+ * the change is `actorId`, and a PR result has none. It is not conversation,
+ * so every reader that treats chat rows as conversation skips it
+ * (`isTaskEvent`), and the transcript serves it apart (`messages.listTaskEvents`).
+ */
+export const taskEventValidator = v.object({
+  field: taskActivityFieldValidator,
+  oldValue: v.optional(v.string()),
+  newValue: v.optional(v.string()),
+  actorId: v.optional(v.id("users")),
+});
+
+/**
  * A message between a project's coordinator and one of its tasks. `to_task`:
  * the coordinator's message in the task's chat. `to_coordinator`: the task's
  * report or question in the coordinator's chat. `_projects/exchange.ts` reads
@@ -1119,6 +1133,7 @@ export const messageFields = {
   replyCount: v.optional(v.number()),
   lastReplyAt: v.optional(v.number()),
   replierIds: v.optional(v.array(v.id("users"))),
+  taskEvent: v.optional(taskEventValidator),
 };
 
 /**
@@ -1194,6 +1209,8 @@ export const taskActivityFields = {
   newValue: v.optional(v.string()),
   userId: v.optional(v.id("users")),
   createdAt: v.number(),
+  /** Copied into the task's chat by `dataMigrations:taskActivityToChat`. */
+  movedToChat: v.optional(v.literal(true)),
 };
 
 /**

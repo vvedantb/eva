@@ -32,7 +32,7 @@ import {
 } from "./helpers";
 import { resolveNewTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
 import { FALLBACK_GIT_BASE_BRANCH, MAX_CHAT_ATTACHMENTS } from "@eva/shared";
-import { logTaskActivity } from "../taskActivity";
+import { logTaskEvent } from "./taskEvents";
 import { createTaskRunSummary, moveTaskRunSummary } from "./runSummary";
 import { deleteTaskRuns } from "./taskRuns";
 import { seedNewTaskChat } from "./taskChatSeed";
@@ -175,13 +175,11 @@ export const updateStatus = authMutation({
     }
 
     if (previousStatus !== args.status) {
-      await logTaskActivity(
+      await logTaskEvent(
         ctx,
         args.id,
-        ctx.userId,
-        "status",
-        previousStatus,
-        args.status,
+        { kind: "person", userId: ctx.userId },
+        { field: "status", oldValue: previousStatus, newValue: args.status },
       );
     }
     await syncOwnedSessionWithTaskStatus(
