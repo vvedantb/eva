@@ -91,18 +91,16 @@ function getShowRunButton({
   task,
   status,
   hasRuns,
-  hasActiveRun,
 }: {
   task: Doc<"agentTasks"> | undefined;
   status: TaskStatus | undefined;
   hasRuns: boolean;
-  hasActiveRun: boolean;
 }): boolean {
   return (
     !task?.projectId &&
     task?.archivedAt === undefined &&
-    ((status === "todo" && !hasRuns) ||
-      (status === "in_progress" && !hasActiveRun))
+    status === "todo" &&
+    !hasRuns
   );
 }
 
@@ -169,7 +167,6 @@ export function TaskFooter({
     task,
     status,
     hasRuns,
-    hasActiveRun,
   });
   const showSandboxToggle = isSandboxActive || canStartSandbox;
   const sleepBlockedMidTurn = isAgentActive;

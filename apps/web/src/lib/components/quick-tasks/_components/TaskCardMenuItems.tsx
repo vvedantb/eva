@@ -127,9 +127,7 @@ export function TaskCardMenuItems({
       : undefined;
   const branchName = taskPrs[0]?.headBranch;
 
-  const canRun =
-    (status === "todo" && runFacts?.hasRuns === false) ||
-    status === "in_progress";
+  const canRun = status === "todo" && runFacts?.hasRuns === false;
   const StatusIcon = statusConfig[status].icon;
 
   const Item = variant === "context" ? ContextMenuItem : DropdownMenuItem;
@@ -163,7 +161,7 @@ export function TaskCardMenuItems({
         </>
       ) : null}
 
-      {showRunEva && !projectId && !archived && (
+      {showRunEva && status === "todo" && !projectId && !archived && (
         <>
           <Item
             disabled={!canRun}
