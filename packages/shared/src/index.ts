@@ -61,6 +61,7 @@ export {
 } from "./mentionComposer";
 export {
   chatMessageRoute,
+  expectedChatMessageRoute,
   EVA_MENTION_ID,
   EVA_MENTION_ITEM,
   mentionsEva,

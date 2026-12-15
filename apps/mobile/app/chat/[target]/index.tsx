@@ -685,7 +685,7 @@ function ChatDock({
       draft.save(tokenized);
       if (tokenized) typing.onActivity();
     },
-    chat.project !== undefined ? [EVA_MENTION_ITEM] : [],
+    [EVA_MENTION_ITEM],
   );
   draft.pull(composer);
   const suggestions = useSkillSuggestions(composer.skills, composer.text);

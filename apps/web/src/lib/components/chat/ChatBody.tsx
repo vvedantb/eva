@@ -1142,7 +1142,7 @@ function ChatBodyInner({
               ) : null}
               <ChatComposer
                 repo={repo}
-                mentionEva={bubbleChat === "coordinator"}
+                mentionEva={repo !== undefined}
                 typing={typing}
                 queuedMessages={queuedMessages}
                 queueLabel={queueLabel}
