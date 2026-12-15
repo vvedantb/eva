@@ -61,8 +61,8 @@ export type SessionTaskState =
 
 /**
  * The task record behind a chat's Task tab (`sessionTaskId`): a standalone
- * session's own, or, before `quickTasksToSessions` runs, the projectless task
- * that owns its session. A project, a project task or a missing record has none.
+ * session's own, or a task with no project and no session yet (a draft). A
+ * project, a project task or a missing record has none.
  */
 export function useSessionTask(chat: Chat | undefined, sessionRow: SessionRow | undefined): SessionTaskState {
   const ownerTaskId = sessionRow ? sessionTaskId(sessionRow.owner) : undefined;

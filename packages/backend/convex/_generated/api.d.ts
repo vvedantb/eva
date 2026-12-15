@@ -219,7 +219,6 @@ import type * as _migrations_backfillNumIds from "../_migrations/backfillNumIds.
 import type * as _migrations_backfillQueuedMessageOrder from "../_migrations/backfillQueuedMessageOrder.js";
 import type * as _migrations_backfillSessionChats from "../_migrations/backfillSessionChats.js";
 import type * as _migrations_backfillTaskSubscribers from "../_migrations/backfillTaskSubscribers.js";
-import type * as _migrations_commentsToReplies from "../_migrations/commentsToReplies.js";
 import type * as _migrations_deleteRepos from "../_migrations/deleteRepos.js";
 import type * as _migrations_excludeConvexUrlFromSandbox from "../_migrations/excludeConvexUrlFromSandbox.js";
 import type * as _migrations_handTriageToEva from "../_migrations/handTriageToEva.js";
@@ -384,6 +383,7 @@ import type * as _sessions_fork from "../_sessions/fork.js";
 import type * as _sessions_groupIntoProject from "../_sessions/groupIntoProject.js";
 import type * as _sessions_helpers from "../_sessions/helpers.js";
 import type * as _sessions_internal from "../_sessions/internal.js";
+import type * as _sessions_leaveProject from "../_sessions/leaveProject.js";
 import type * as _sessions_linkedRepoSteps from "../_sessions/linkedRepoSteps.js";
 import type * as _sessions_moveTargets from "../_sessions/moveTargets.js";
 import type * as _sessions_mutations from "../_sessions/mutations.js";
@@ -394,7 +394,6 @@ import type * as _sessions_pendingTurnRecovery from "../_sessions/pendingTurnRec
 import type * as _sessions_prSettled from "../_sessions/prSettled.js";
 import type * as _sessions_prompts from "../_sessions/prompts.js";
 import type * as _sessions_queries from "../_sessions/queries.js";
-import type * as _sessions_quickTaskSession from "../_sessions/quickTaskSession.js";
 import type * as _sessions_recordSession from "../_sessions/recordSession.js";
 import type * as _sessions_repos from "../_sessions/repos.js";
 import type * as _sessions_resultTarget from "../_sessions/resultTarget.js";
@@ -845,7 +844,6 @@ declare const fullApi: ApiFromModules<{
   "_migrations/backfillQueuedMessageOrder": typeof _migrations_backfillQueuedMessageOrder;
   "_migrations/backfillSessionChats": typeof _migrations_backfillSessionChats;
   "_migrations/backfillTaskSubscribers": typeof _migrations_backfillTaskSubscribers;
-  "_migrations/commentsToReplies": typeof _migrations_commentsToReplies;
   "_migrations/deleteRepos": typeof _migrations_deleteRepos;
   "_migrations/excludeConvexUrlFromSandbox": typeof _migrations_excludeConvexUrlFromSandbox;
   "_migrations/handTriageToEva": typeof _migrations_handTriageToEva;
@@ -1010,6 +1008,7 @@ declare const fullApi: ApiFromModules<{
   "_sessions/groupIntoProject": typeof _sessions_groupIntoProject;
   "_sessions/helpers": typeof _sessions_helpers;
   "_sessions/internal": typeof _sessions_internal;
+  "_sessions/leaveProject": typeof _sessions_leaveProject;
   "_sessions/linkedRepoSteps": typeof _sessions_linkedRepoSteps;
   "_sessions/moveTargets": typeof _sessions_moveTargets;
   "_sessions/mutations": typeof _sessions_mutations;
@@ -1020,7 +1019,6 @@ declare const fullApi: ApiFromModules<{
   "_sessions/prSettled": typeof _sessions_prSettled;
   "_sessions/prompts": typeof _sessions_prompts;
   "_sessions/queries": typeof _sessions_queries;
-  "_sessions/quickTaskSession": typeof _sessions_quickTaskSession;
   "_sessions/recordSession": typeof _sessions_recordSession;
   "_sessions/repos": typeof _sessions_repos;
   "_sessions/resultTarget": typeof _sessions_resultTarget;

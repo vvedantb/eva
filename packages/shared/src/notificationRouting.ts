@@ -9,9 +9,6 @@ import type { Doc } from "@eva/backend";
  *
  * Urgency is a modifier on top of the table. Mention routing (Jev) sets it on
  * chat mentions; agent `notify_user` sets it at creation.
- *
- * `comment_added` and `comment_reply` are removed (task comments became
- * replies); old rows read as `thread_reply` until B11's cleanup PR drops them.
  * - `high`: push, toast and an instant email, whatever the type says.
  * - `normal`: the table, except a chat mention Jev judged fyi, which waits
  *   for the digest.
@@ -31,13 +28,6 @@ export type NotificationRoute = {
   email: NotificationEmail;
 };
 
-const THREAD_REPLY_ROUTE: NotificationRoute = {
-  inbox: "updates",
-  toast: true,
-  push: true,
-  email: "digest",
-};
-
 export const NOTIFICATION_ROUTES: Record<NotificationType, NotificationRoute> =
   {
     mention: { inbox: "needs_you", toast: true, push: true, email: "instant" },
@@ -53,9 +43,12 @@ export const NOTIFICATION_ROUTES: Record<NotificationType, NotificationRoute> =
       push: true,
       email: "digest",
     },
-    thread_reply: THREAD_REPLY_ROUTE,
-    comment_reply: THREAD_REPLY_ROUTE,
-    comment_added: THREAD_REPLY_ROUTE,
+    thread_reply: {
+      inbox: "updates",
+      toast: true,
+      push: true,
+      email: "digest",
+    },
     task_assigned: {
       inbox: "updates",
       toast: true,

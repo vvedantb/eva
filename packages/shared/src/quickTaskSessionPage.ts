@@ -65,15 +65,13 @@ export type SessionOwnerShape<TaskId> =
   | { kind: "project" };
 
 /**
- * The task record behind a session's Task tab: a standalone session's own,
- * or the task that owns it. Old shape until `quickTasksToSessions` runs: a
- * quick task's session is still owned by its task (`kind: "task"`); the
- * caller sends one whose task has a project to the project instead.
+ * The task record behind a session's Task tab: a standalone session's own.
+ * A project task's or a project's session has none; it opens in its project.
  */
 export function sessionTaskId<TaskId>(
   owner: SessionOwnerShape<TaskId>,
 ): TaskId | undefined {
-  return owner.kind === "project" ? undefined : owner.taskId;
+  return owner.kind === "standalone" ? owner.taskId : undefined;
 }
 
 /**
