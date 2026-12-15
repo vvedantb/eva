@@ -124,10 +124,10 @@ export async function retargetCommentNotification(
   const commentId = ctx.db.normalizeId("taskComments", notification.commentId);
   const comment = commentId ? await ctx.db.get(commentId) : null;
   if (comment && comment.movedToMessageId === undefined) return;
-  const reply = comment?.movedToMessageId
-    ? await ctx.db.get(comment.movedToMessageId)
-    : null;
-  const task = comment ? await ctx.db.get(comment.taskId) : null;
+  const [reply, task] = await Promise.all([
+    comment?.movedToMessageId ? ctx.db.get(comment.movedToMessageId) : null,
+    comment ? ctx.db.get(comment.taskId) : null,
+  ]);
   const project = task?.projectId ? await ctx.db.get(task.projectId) : null;
   const repoId = task?.repoId ?? project?.repoId;
   const repo = repoId ? await ctx.db.get(repoId) : null;
