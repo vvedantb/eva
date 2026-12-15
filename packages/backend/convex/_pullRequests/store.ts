@@ -269,8 +269,7 @@ export async function taskRelatedPrLinks(
 
 /**
  * Who holds a task's PRs: the session, when the task is a standalone
- * session's record (a quick task is one); else the task itself (a project
- * task, or a quick task in the old shape until `quickTasksToSessions` runs).
+ * session's record (a quick task); else the task itself (a project task).
  * Every writer and reader of "the task's PRs" asks here.
  */
 export async function taskPrOwner(

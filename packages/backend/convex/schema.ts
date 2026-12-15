@@ -18,8 +18,6 @@ import {
   projectFields,
   queuedMessageFields,
   taskActivityFields,
-  taskCommentFields,
-  taskReactionFields,
   taskSubscriberFields,
   threadParticipantFields,
   chatReadFields,
@@ -43,7 +41,6 @@ import {
   docFields,
   chatLogEntryFields,
   feedbackFields,
-  docCommentFields,
   docSubscriberFields,
   docVersionFields,
   docVersionDraftFields,
@@ -182,17 +179,6 @@ const schema = defineSchema({
     .index("by_owner_and_name", ["owner", "name"])
     .index("by_team", ["teamId"])
     .index("by_connected_by", ["connectedBy"]),
-
-  taskComments: defineTable(taskCommentFields).index("by_task", ["taskId"]),
-
-  taskReactions: defineTable(taskReactionFields)
-    .index("by_task", ["taskId"])
-    .index("by_target_user_emoji", [
-      "targetType",
-      "targetId",
-      "userId",
-      "emoji",
-    ]),
 
   taskSubscribers: defineTable(taskSubscriberFields)
     .index("by_task", ["taskId"])
@@ -358,8 +344,6 @@ const schema = defineSchema({
     .index("by_message_and_user", ["messageId", "userId"])
     .index("by_repo", ["repoId"]),
 
-  docComments: defineTable(docCommentFields).index("by_doc", ["docId"]),
-
   docSubscribers: defineTable(docSubscriberFields)
     .index("by_doc", ["docId"])
     .index("by_doc_and_user", ["docId", "userId"]),
@@ -509,7 +493,6 @@ const schema = defineSchema({
   appSettings: defineTable(appSettingsFields),
 
   drafts: defineTable(draftFields)
-    .index("by_user_and_task", ["userId", "taskId"])
     .index("by_user_and_project", ["userId", "projectId"])
     .index("by_user_and_session", ["userId", "sessionId"])
     .index("by_user_and_chat", ["userId", "chatId"])

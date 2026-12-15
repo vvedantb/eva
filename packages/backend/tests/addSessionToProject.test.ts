@@ -123,6 +123,34 @@ describe("add a session to a project", () => {
   });
 
   test(
+    "moving the task out of its project makes it a standalone session again, with its PR and docs",
+    async () => {
+      const f = await fixture();
+      const { taskId } = await f.asUser.mutation(api.sessions.addToProject, {
+        sessionId: f.sessionId,
+        projectId: f.projectId,
+      });
+      await f.asUser.mutation(api.agentTasks.update, { id: taskId, projectId: null });
+
+      const state = await f.t.run(async (ctx) => ({
+        task: await ctx.db.get(taskId),
+        session: await ctx.db.get(f.sessionId),
+        pr: await ctx.db
+          .query("pullRequests")
+          .withIndex("by_session", (q) => q.eq("owner.sessionId", f.sessionId))
+          .first(),
+        doc: await ctx.db.get(f.docId),
+      }));
+      expect(state.task?.projectId).toBeUndefined();
+      expect(state.task?.origin).toBe("session");
+      expect(state.session?.owner).toEqual({ kind: "standalone", taskId });
+      expect(state.pr?.prUrl).toBe(PR_URL);
+      expect(state.doc).toMatchObject({ sourceKind: "session", sourceSessionId: f.sessionId });
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "the session becomes a project task's session, keeping its branch and PR",
     async () => {
       const f = await fixture();

@@ -10,15 +10,16 @@ import { COORDINATOR_VCPUS } from "../_sandbox/provider";
  *   standalone   a session the user opened; listed in the sessions sidebar.
  *                Its `taskId` is its task record (status, priority, labels),
  *                so it shows on the Board; it keeps the session page
- *   task         the hidden session behind one task (`agentTasks`), a quick
- *                task or a project's child task
+ *   task         the hidden session behind one project task (`agentTasks`);
+ *                a quick task is a standalone session's record
  *   project      the hidden session of a project's coordinator chat
  *
  * The id lives inside its kind, so "task session without a task" cannot be
- * written. The owner is set at insert. It changes once at most: "Add to
- * project" (`_sessions/addToProject.ts`) turns a standalone session into a
- * project task's session. Readers compute from the current owner, never from
- * a copy taken at insert.
+ * written. The owner is set at insert. Moving work in or out of a project
+ * changes it: "Add to project" (`_sessions/addToProject.ts`) turns a
+ * standalone session into a project task's session, and a task moved out of
+ * its project turns back (`_sessions/leaveProject.ts`). Readers compute from
+ * the current owner, never from a copy taken at insert.
  */
 export const sessionOwnerValidator = v.union(
   v.object({
@@ -53,11 +54,9 @@ export function sessionRecordTaskId(
 }
 
 /**
- * The task record behind a session, whatever its owner: a standalone
- * session's own, or the task that owns it (a project task, or a quick task
- * in the old shape until `quickTasksToSessions` runs). Null for a project's
- * session or a record that is gone. Code that needs "the session's task"
- * reads it here, so both owner shapes work.
+ * The task record behind a session: a standalone session's own (a quick
+ * task), or the project task that owns it. Null for a project's session or
+ * a record that is gone.
  */
 export async function loadSessionTask(
   db: DatabaseReader,
@@ -65,22 +64,6 @@ export async function loadSessionTask(
 ): Promise<Doc<"agentTasks"> | null> {
   const taskId = sessionRecordTaskId(session);
   return taskId === undefined ? null : await db.get(taskId);
-}
-
-/**
- * Old shape until `quickTasksToSessions` runs: a quick task (a task with no
- * project) whose session is still owned by the task, not standalone. Every
- * old-shape reader asks here, so the cleanup PR removes them in one place.
- */
-export function isOldQuickTaskSession(
-  session: OwnerFields,
-  task: Pick<Doc<"agentTasks">, "projectId"> | null,
-): boolean {
-  return (
-    sessionOwner(session).kind === "task" &&
-    task !== null &&
-    task.projectId === undefined
-  );
 }
 
 export function sessionOwner(session: OwnerFields): SessionOwner {

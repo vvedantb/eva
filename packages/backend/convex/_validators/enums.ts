@@ -57,11 +57,6 @@ export const logLevelValidator = v.union(
 
 export const roleValidator = v.union(v.literal("user"), v.literal("assistant"));
 
-export const reactionTargetValidator = v.union(
-  v.literal("comment"),
-  v.literal("description"),
-);
-
 /** Composer interaction mode: Build (default) vs Claude-native Plan. */
 export const INTERACTION_MODES = ["default", "plan"] as const;
 export type InteractionMode = (typeof INTERACTION_MODES)[number];
@@ -189,17 +184,15 @@ export const priorityValidator = v.union(
 );
 
 /**
- * What a notification is about. Removed: `comment_added` and `comment_reply`
- * (task comments); `dataMigrations:commentsToReplies` turns those rows into
- * `thread_reply` rows, and B11's cleanup PR drops the two literals.
+ * What a notification is about. Task comment types left with task comments
+ * (schema-narrowing-ok: retargetCommentNotifications,
+ * schema-narrowing-ok: dropStaleCommentNotifications).
  */
 export const notificationTypeValidator = v.union(
   v.literal("task_complete"),
   v.literal("task_assigned"),
   v.literal("status_changed"),
-  v.literal("comment_added"),
   v.literal("changes_requested"),
-  v.literal("comment_reply"),
   v.literal("mention"),
   v.literal("system"),
   v.literal("session_archived"),
