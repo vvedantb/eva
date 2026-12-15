@@ -65,9 +65,9 @@ export const Route = createFileRoute("/_repo/$owner/$repo/projects/$numId")({
     }
     const query = new URLSearchParams(location.searchStr);
     query.delete("tasks");
-    const queryText = query.toString();
     throw redirect({
-      href: `${location.pathname}${queryText ? `?${queryText}` : ""}`,
+      to: location.pathname,
+      search: Object.fromEntries(query),
       replace: true,
     });
   },

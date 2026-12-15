@@ -11,9 +11,9 @@ import { QuickTaskTaskPageContent } from "./QuickTaskTaskPageContent";
 
 /**
  * A quick task address outside list view. It opens at its session's address
- * (`useQuickTaskSessionHref`; the route loader redirects a link before this
- * draws); a task with no session yet (a draft) stays here. It reads only the
- * task and its session page, side by side, so it does not wait on the board.
+ * (`useQuickTaskSessionHref`); a task with no session yet (a draft) stays
+ * here. It reads only the task and its session page, side by side, so it does
+ * not wait on the board.
  */
 export function QuickTaskFullPage({ numIdParam }: { numIdParam: string }) {
   const { basePath, repoId } = useRepo();

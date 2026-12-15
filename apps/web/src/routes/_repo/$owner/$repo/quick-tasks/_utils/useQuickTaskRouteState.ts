@@ -17,13 +17,7 @@ export type QuickTaskRouteState =
 const SANDBOX_REVIEW_PATH = /\/sandbox\/review(?:\/|$)/;
 const SANDBOX_TAB_PATH = /\/sandbox\/([^/]+)/;
 
-/**
- * The sandbox tab a quick-task address names, or undefined for its detail.
- * Sandbox stays at `/quick-tasks/$numId/sandbox/$sandboxTab`, with Review at
- * `/sandbox/review/summary`, `/sandbox/review/timeline`, or
- * `/sandbox/review/diffs/…`. Pure, so the route loader reads it too.
- */
-export function quickTaskSandboxTab(
+function quickTaskSandboxTab(
   pathname: string,
 ): TaskRouteSandboxTab | undefined {
   if (SANDBOX_REVIEW_PATH.test(pathname)) return "review";
@@ -37,7 +31,9 @@ export function quickTaskSandboxTab(
  * Reads the active quick-task child segment (detail or sandbox) from the
  * matched route without remounting the parent layout. Detail lives at
  * `/quick-tasks/$numId` (no tab segment); sandbox tabs at
- * `quickTaskSandboxTab`.
+ * `/quick-tasks/$numId/sandbox/$sandboxTab`, with Review at
+ * `/sandbox/review/summary`, `/sandbox/review/timeline`, or
+ * `/sandbox/review/diffs/…`.
  */
 export function useQuickTaskRouteState(): QuickTaskRouteState | null {
   const params = useParams({ strict: false });
