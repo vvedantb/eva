@@ -15,38 +15,37 @@ export type QuickTaskRouteState =
     };
 
 const SANDBOX_REVIEW_PATH = /\/sandbox\/review(?:\/|$)/;
+const SANDBOX_TAB_PATH = /\/sandbox\/([^/]+)/;
+
+/**
+ * The sandbox tab a quick-task address names, or undefined for its detail.
+ * Sandbox stays at `/quick-tasks/$numId/sandbox/$sandboxTab`, with Review at
+ * `/sandbox/review/summary`, `/sandbox/review/timeline`, or
+ * `/sandbox/review/diffs/…`. Pure, so the route loader reads it too.
+ */
+export function quickTaskSandboxTab(
+  pathname: string,
+): TaskRouteSandboxTab | undefined {
+  if (SANDBOX_REVIEW_PATH.test(pathname)) return "review";
+  const segment = SANDBOX_TAB_PATH.exec(pathname)?.[1];
+  if (segment === undefined) return undefined;
+  const sandboxTab = sandboxTabIdFromParam(segment);
+  return isTaskRouteSandboxTab(sandboxTab) ? sandboxTab : undefined;
+}
 
 /**
  * Reads the active quick-task child segment (detail or sandbox) from the
- * matched route params without remounting the parent layout.
- *
- * Detail lives at `/quick-tasks/$numId` (no tab segment). Sandbox stays at
- * `/quick-tasks/$numId/sandbox/$sandboxTab`, with Review at
- * `/sandbox/review/summary`, `/sandbox/review/timeline`, or
- * `/sandbox/review/diffs/…`.
+ * matched route without remounting the parent layout. Detail lives at
+ * `/quick-tasks/$numId` (no tab segment); sandbox tabs at
+ * `quickTaskSandboxTab`.
  */
 export function useQuickTaskRouteState(): QuickTaskRouteState | null {
   const params = useParams({ strict: false });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
-  if (SANDBOX_REVIEW_PATH.test(pathname)) {
-    return {
-      surface: "sandbox",
-      sandboxTab: "review",
-      detailTab: "activity",
-    };
-  }
-
-  const sandboxTab =
-    typeof params.sandboxTab === "string"
-      ? sandboxTabIdFromParam(params.sandboxTab)
-      : params.sandboxTab;
-  if (typeof sandboxTab === "string" && isTaskRouteSandboxTab(sandboxTab)) {
-    return {
-      surface: "sandbox",
-      sandboxTab,
-      detailTab: "activity",
-    };
+  const sandboxTab = quickTaskSandboxTab(pathname);
+  if (sandboxTab !== undefined) {
+    return { surface: "sandbox", sandboxTab, detailTab: "activity" };
   }
 
   if (typeof params.numId === "string") {

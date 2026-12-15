@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { QuickTasksClient } from "./QuickTasksClient";
 import { prefetchQuickTasks } from "./_utils/prefetchQuickTasks";
+import { redirectToQuickTaskSession } from "./_utils/redirectToQuickTaskSession";
 import {
   parseCommentAnchorSearchField,
   parseDiffSearchFields,
@@ -8,8 +9,13 @@ import {
 
 export const Route = createFileRoute("/_repo/$owner/$repo/quick-tasks")({
   staticData: { title: "Quick Tasks" },
-  loader: ({ params }) => {
+  loader: async ({ params, location, context }) => {
     void prefetchQuickTasks(params).catch(() => undefined);
+    await redirectToQuickTaskSession(
+      params,
+      location,
+      context.getConvexToken,
+    );
   },
   component: QuickTasksClient,
   validateSearch: (search: Record<string, string>) => ({

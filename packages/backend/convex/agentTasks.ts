@@ -2,7 +2,7 @@ export {
   listByProject,
   get,
   getByNumId,
-  sessionPage,
+  sessionPageByNumId,
   countSandboxTasks,
   getAllTasks,
   listQuickTaskNav,

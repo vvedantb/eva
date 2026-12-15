@@ -28,8 +28,14 @@ const PreviewIframeHost = lazy(() =>
   })),
 );
 
+/**
+ * `getConvexToken` is Clerk's Convex token: a loader reads with it before the
+ * page draws (`queryBeforeDraw`), as on a cold link the router draws nothing
+ * until its loaders end and the Convex client signs in only after the root draws.
+ */
 export interface RouterContext {
   isSignedIn: boolean;
+  getConvexToken: () => Promise<string | null>;
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({

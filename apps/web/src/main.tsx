@@ -44,7 +44,7 @@ const router = createRouter({
   routeTree,
   basepath: import.meta.env.BASE_URL,
   history: createAppHistory(),
-  context: { isSignedIn: false },
+  context: { isSignedIn: false, getConvexToken: async () => null },
   defaultErrorComponent: DeploymentErrorFallback,
   defaultNotFoundComponent: RouteNotFound,
   defaultPreload: "intent",

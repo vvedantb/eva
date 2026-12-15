@@ -11,7 +11,7 @@ export function InnerApp({
   hadSession: boolean;
   router: AnyRouter;
 }) {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, getToken } = useAuth();
 
   /* eslint-disable no-effect/no-event-handler --
      Clerk resolving the session is the event, and it happens outside React:
@@ -32,7 +32,10 @@ export function InnerApp({
   return (
     <RouterProvider
       router={router}
-      context={{ isSignedIn: isSignedIn ?? false }}
+      context={{
+        isSignedIn: isSignedIn ?? false,
+        getConvexToken: () => getToken({ template: "convex" }),
+      }}
     />
   );
 }

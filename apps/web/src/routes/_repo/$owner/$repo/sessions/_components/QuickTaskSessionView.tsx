@@ -6,8 +6,8 @@ import { EntityNotFound } from "@/lib/components/EntityNotFound";
 import { useRepo } from "@/lib/contexts/RepoContext";
 import { isTaskRouteSandboxTab } from "@/lib/search-params";
 import { QuickTaskDetailShell } from "../../quick-tasks/_components/QuickTaskDetailShell";
+import { QUICK_TASK_SESSION_DETAIL_SEGMENT } from "@eva/shared/quickTaskSessionPage";
 import {
-  QUICK_TASK_SESSION_DETAIL_SEGMENT,
   QuickTaskTaskPageContent,
   quickTaskSessionPaths,
 } from "../../quick-tasks/_components/QuickTaskTaskPageContent";
