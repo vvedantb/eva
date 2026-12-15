@@ -1,13 +1,10 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 
-type HeaderActionsSlotValue = {
-  element: HTMLDivElement | null;
-  setElement: (element: HTMLDivElement | null) => void;
-};
+type SetHeaderActionsElement = (element: HTMLDivElement | null) => void;
 
-const HeaderActionsSlotContext = createContext<HeaderActionsSlotValue | null>(
-  null,
-);
+const HeaderActionsElementContext = createContext<HTMLDivElement | null>(null);
+const SetHeaderActionsElementContext =
+  createContext<SetHeaderActionsElement | null>(null);
 
 /**
  * Lets a page body put its actions in the page header row
@@ -20,24 +17,26 @@ export function HeaderActionsSlotProvider({
 }) {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   return (
-    <HeaderActionsSlotContext value={{ element, setElement }}>
-      {children}
-    </HeaderActionsSlotContext>
+    <SetHeaderActionsElementContext value={setElement}>
+      <HeaderActionsElementContext value={element}>
+        {children}
+      </HeaderActionsElementContext>
+    </SetHeaderActionsElementContext>
   );
 }
 
 /** The header row's actions element, or null before it mounts. */
 export function useHeaderActionsElement(): HTMLDivElement | null {
-  return useContext(HeaderActionsSlotContext)?.element ?? null;
+  return useContext(HeaderActionsElementContext);
 }
 
 /** Mount point in the header row for the page body's actions. */
 export function HeaderActionsSlot() {
-  const slot = useContext(HeaderActionsSlotContext);
-  if (!slot) return null;
+  const setElement = useContext(SetHeaderActionsElementContext);
+  if (setElement === null) return null;
   return (
     <div
-      ref={slot.setElement}
+      ref={setElement}
       className="flex max-sm:min-w-0 shrink-0 items-center gap-1.5 sm:gap-2"
     />
   );
