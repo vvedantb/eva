@@ -404,6 +404,7 @@ function ChatBodyInner({
     streamingTarget.finishedAt === undefined &&
     liveTurnShowsTypingBubble({
       bubbleChat: assistantBubbles,
+      simpleActivity: simpleChatActivity,
       activity: deferredStreamingActivity,
       text: streamingContent,
     })
