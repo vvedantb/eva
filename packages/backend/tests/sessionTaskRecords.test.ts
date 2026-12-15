@@ -52,7 +52,7 @@ describe("session task records", () => {
   test(
     "a session's task record turns Done on archive, stays on the Board and opens its page",
     async () => {
-      const { t, asUser, repoId, sessionId, taskId } = await fixture();
+      const { t, asUser, sessionId, taskId } = await fixture();
       const task = await t.run((ctx) => ctx.db.get(taskId));
       expect(task).toMatchObject({
         title: "Fix the login bug",
@@ -61,7 +61,8 @@ describe("session task records", () => {
       const taskNumId = task?.numId ?? -1;
       expect(
         await asUser.query(api.agentTasks.sessionPageByNumId, {
-          repoId,
+          owner: "vvedantb",
+          name: "eva",
           numId: taskNumId,
         }),
       ).toEqual({ sessionId, numId: 42, isSessionRecord: true });

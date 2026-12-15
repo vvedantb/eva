@@ -60,3 +60,20 @@ export function quickTaskLinkHref(
   if (page.isSessionRecord) return `${basePath}/sessions/${page.numId}`;
   return quickTaskSessionHref(basePath, page.numId, options.sandboxTab);
 }
+
+/**
+ * `agentTasks.sessionPageByNumId` args for a loaded repo row: its path, with
+ * a monorepo app named by its folder, as `findRepoByPath` reads it.
+ */
+export function quickTaskSessionPageArgs(
+  repo: { owner: string; name: string; rootDirectory?: string },
+  numId: number,
+): { owner: string; name: string; appName?: string; numId: number } {
+  const appName = repo.rootDirectory?.split("/").pop();
+  return {
+    owner: repo.owner,
+    name: repo.name,
+    ...(appName ? { appName } : {}),
+    numId,
+  };
+}

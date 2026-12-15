@@ -1,6 +1,10 @@
 import { api } from "@eva/backend";
-import type { FunctionArgs, FunctionReference } from "convex/server";
-import { convex } from "@/lib/convex";
+import type {
+  FunctionArgs,
+  FunctionReference,
+  FunctionReturnType,
+} from "convex/server";
+import { convex, convexHttpClient } from "@/lib/convex";
 import { decodeRepoParam } from "@/lib/utils/repoUrl";
 import { resolveAppFilter } from "@eva/shared/appFilter";
 import { initialAppFilterValue } from "@/lib/hooks/useAppFilter";
@@ -11,31 +15,33 @@ import { clearLastResults } from "@eva/shared/pagedColumns";
 const PREFETCH_HOLD_MS = 30_000;
 
 let convexAuthenticated = false;
-let authWaiters: Array<() => void> = [];
 
 /** Tracks the Convex session; its end drops the last query results, as they belong to the signed-out user. */
 export function setConvexAuthenticated(value: boolean) {
   convexAuthenticated = value;
-  if (!value) {
-    clearLastResults();
-    return;
-  }
-  const waiters = authWaiters;
-  authWaiters = [];
-  for (const resolve of waiters) resolve();
+  if (!value) clearLastResults();
 }
 
 /**
- * Resolves once sign-in has reached Convex. A loader that must read before
- * its page draws awaits it: a cold link runs before the Convex session starts.
- * A sign-in that never reaches Convex leaves it pending; `AuthGate` then
- * leaves the page.
+ * Reads one query in a route loader that must finish before its page draws.
+ * Once Convex is signed in it reads through `convex` and keeps the result
+ * warm for the page's own subscription. On a cold link the router draws
+ * nothing until its loaders end, and `convex` signs in only after the root
+ * draws, so it reads once over HTTP with Clerk's token instead. Null when
+ * signed out.
  */
-export function whenConvexAuthenticated(): Promise<void> {
-  if (convexAuthenticated) return Promise.resolve();
-  return new Promise((resolve) => {
-    authWaiters.push(resolve);
-  });
+export async function queryBeforeDraw<Query extends FunctionReference<"query">>(
+  query: Query,
+  args: FunctionArgs<Query>,
+  getConvexToken: () => Promise<string | null>,
+): Promise<FunctionReturnType<Query> | null> {
+  if (convexAuthenticated) {
+    prewarm(query, args);
+    return await convex.query(query, args);
+  }
+  const token = await getConvexToken();
+  if (token === null) return null;
+  return await convexHttpClient(token).query(query, args);
 }
 
 /**

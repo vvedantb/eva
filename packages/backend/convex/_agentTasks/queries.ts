@@ -41,7 +41,7 @@ import {
   hasUnreadByPointRead,
   unreadLookupForRepo,
 } from "../chatReads";
-import { gatherAccessibleRepos } from "../_githubRepos/helpers";
+import { findRepoByPath, gatherAccessibleRepos } from "../_githubRepos/helpers";
 import { loadProjectTaskFacts } from "../_projects/taskTable";
 import { projectTaskFactsValidator } from "../_validators/projectTasks";
 import {
@@ -329,12 +329,18 @@ export const get = authQuery({
 
 /**
  * The session page an old `/quick-tasks/<numId>` link opens at, in one read
- * (`quickTaskLinkHref` in `@eva/shared` builds the address). `isSessionRecord`
+ * from the link's own repo path (`findRepoByPath`), so a cold link needs no
+ * repo lookup first. `quickTaskLinkHref` in `@eva/shared` builds the address. `isSessionRecord`
  * marks a developer session, which keeps the session layout. Null for a
  * project task, a task with no session yet (a draft), or no access.
  */
 export const sessionPageByNumId = authQuery({
-  args: { repoId: v.id("githubRepos"), numId: v.number() },
+  args: {
+    owner: v.string(),
+    name: v.string(),
+    appName: v.optional(v.string()),
+    numId: v.number(),
+  },
   returns: v.union(
     v.object({
       sessionId: v.id("sessions"),
@@ -344,7 +350,9 @@ export const sessionPageByNumId = authQuery({
     v.null(),
   ),
   handler: async (ctx, args) => {
-    const task = await visibleTaskByNumId(ctx, args.repoId, args.numId);
+    const repo = await findRepoByPath(ctx.db, args);
+    if (!repo) return null;
+    const task = await visibleTaskByNumId(ctx, repo._id, args.numId);
     if (!task || task.projectId !== undefined) return null;
     const session = await findOwnedSession(ctx.db, {
       kind: "task",

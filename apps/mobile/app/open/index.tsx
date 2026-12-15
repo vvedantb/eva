@@ -1,6 +1,6 @@
 import { api } from "@eva/backend";
 import { parseAppHref } from "@eva/shared/appHref";
-import { quickTaskOpensSession } from "@eva/shared/quickTaskSessionPage";
+import { quickTaskOpensSession, quickTaskSessionPageArgs } from "@eva/shared/quickTaskSessionPage";
 import { IconExternalLink, IconLinkOff } from "@tabler/icons-react-native";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
 import { StackPageHeader } from "@vvedantb/native-ui/layout";
@@ -28,7 +28,10 @@ export default function OpenLinkScreen() {
   const repo = repos?.find((candidate) => candidate._id === params.repo);
   const args = (kind: string) => (repo && target?.kind === kind && "numId" in target ? { repoId: repo._id, numId: target.numId } : "skip");
   const task = useQuery(api.agentTasks.getByNumId, args("task"));
-  const taskSession = useQuery(api.agentTasks.sessionPageByNumId, args("task"));
+  const taskSession = useQuery(
+    api.agentTasks.sessionPageByNumId,
+    repo && target?.kind === "task" ? quickTaskSessionPageArgs(repo, target.numId) : "skip",
+  );
   const project = useQuery(api.projects.getByNumId, args("project"));
   const session = useQuery(api.sessions.getByNumId, args("session"));
   const doc = useQuery(api.docs.getByNumId, args("doc"));

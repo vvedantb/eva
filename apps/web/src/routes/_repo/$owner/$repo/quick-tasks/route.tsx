@@ -9,9 +9,13 @@ import {
 
 export const Route = createFileRoute("/_repo/$owner/$repo/quick-tasks")({
   staticData: { title: "Quick Tasks" },
-  loader: async ({ params, location }) => {
+  loader: async ({ params, location, context }) => {
     void prefetchQuickTasks(params).catch(() => undefined);
-    await redirectToQuickTaskSession(params, location);
+    await redirectToQuickTaskSession(
+      params,
+      location,
+      context.getConvexToken,
+    );
   },
   component: QuickTasksClient,
   validateSearch: (search: Record<string, string>) => ({
