@@ -1,3 +1,4 @@
+import { PROJECT_PREVIEW_TAB } from "@eva/shared/projectPreview";
 import { PROJECT_ROUTINES_TAB } from "@eva/shared/projectView";
 import {
   isTaskRouteSandboxTab,
@@ -85,11 +86,33 @@ export function visibleProjectTaskTabs(
 export const PROJECT_TASK_OPEN_TAB = "task-review" satisfies ProjectTaskTab;
 
 /**
+ * The coordinator panel's Preview tab: the project branch's own preview
+ * (`ProjectPreviewTab`), not the coordinator sandbox's `preview` pane. Its
+ * path segment is `preview` (`/projects/P/eva/preview`).
+ */
+export const PROJECT_PREVIEW_PANEL_TAB = "project-preview";
+
+/**
  * The panel path under `/projects/P/eva/` for a coordinator tab: its own name,
- * and Review's unified diffs (`review/diffs/unified`).
+ * `preview` for the project preview, and Review's unified diffs
+ * (`review/diffs/unified`).
  */
 export function projectEvaPanel(tab: ProjectSandboxTab): string {
-  return tab === "review" ? "review/diffs/unified" : tab;
+  if (tab === "review") return "review/diffs/unified";
+  if (tab === PROJECT_PREVIEW_PANEL_TAB) return PROJECT_PREVIEW_TAB;
+  return tab;
+}
+
+/**
+ * The coordinator tab a `/projects/P/eva/<segment>` path names
+ * (`projectEvaPanel` reversed): `preview` is the project preview. Undefined
+ * for a segment that names no project panel tab.
+ */
+export function projectEvaTabFromSegment(
+  segment: string,
+): ProjectSandboxTab | undefined {
+  if (segment === PROJECT_PREVIEW_TAB) return PROJECT_PREVIEW_PANEL_TAB;
+  return isProjectSandboxTab(segment) ? segment : undefined;
 }
 
 const TASK_TAB_PREFIX = "task-";
@@ -138,15 +161,16 @@ export function defaultProjectTaskTab(task: {
 }
 
 /**
- * The panel's tabs: the coordinator's (the project's Tasks first, then the
- * sandbox tabs every owner shares; Tasks is project-only, so it is not a
- * `SandboxTab`) and the selected task tab's. Replies shows the open reply
+ * The panel's tabs: the coordinator's (the project's Tasks first, its
+ * Preview, then the sandbox tabs every owner shares; Tasks and the project
+ * Preview are project-only, so they are not a `SandboxTab`) and the selected task tab's. Replies shows the open reply
  * thread (`?thread=`), else the chat's threads.
  */
 export type ProjectSandboxTab =
   | "tasks"
   | "replies"
   | typeof PROJECT_ROUTINES_TAB
+  | typeof PROJECT_PREVIEW_PANEL_TAB
   | ProjectTaskTab
   | TaskRouteSandboxTab;
 
@@ -158,6 +182,7 @@ export function isProjectSandboxTab(value: string): value is ProjectSandboxTab {
     value === "tasks" ||
     value === "replies" ||
     value === PROJECT_ROUTINES_TAB ||
+    value === PROJECT_PREVIEW_PANEL_TAB ||
     isProjectTaskTab(value) ||
     isTaskRouteSandboxTab(value)
   );

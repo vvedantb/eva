@@ -13,6 +13,7 @@ import { IconRefresh, IconWorld } from "@tabler/icons-react";
 import { useSandboxAnnotationSend } from "@/lib/components/chat/sandboxChatBinding";
 import { SandboxAsleepState } from "@/lib/components/sandbox/SandboxAsleepState";
 import type { PreviewAnnotationTarget } from "@/lib/components/sandbox/annotationSend";
+import type { PreviewMiniPlayerSource } from "@/lib/components/sandbox/previewMiniPlayerStore";
 import type { OwnedSession } from "@/lib/components/sandbox/useOwnedSession";
 import { useSandboxPreview } from "@/lib/components/sandbox/useSandboxPreview";
 import { useHeldQuery } from "@/lib/hooks/useHeldQuery";
@@ -24,10 +25,16 @@ type ReadySandbox = NonNullable<
   NonNullable<FunctionReturnType<typeof api.projects.getPreview>>["sandbox"]
 >;
 
+type ProjectPreviewMiniPlayer = Omit<
+  PreviewMiniPlayerSource,
+  "owner" | "sandboxId"
+>;
+
 /**
- * The project page's Preview tab: the project branch running in its own
+ * The coordinator panel's Preview tab: the project branch running in its own
  * sandbox (`projects.getPreview`), apart from the coordinator and task
- * previews. Off or paused shows Start, starting or syncing a spinner, failed
+ * previews. `active` while the tab shows; the running app floats in the mini
+ * player (`miniPlayer`, back to this tab) as a session preview does. Off or paused shows Start, starting or syncing a spinner, failed
  * the last log lines with Retry (both call `projects.startPreview`), ready the
  * sessions' own preview panel (`WebPreviewPanel`). Preview comments go to
  * Eva's chat. A Done or deleted project has no Start.
@@ -36,10 +43,14 @@ export function ProjectPreviewTab({
   projectId,
   projectSession,
   canStart,
+  active,
+  miniPlayer,
 }: {
   projectId: Id<"projects">;
   projectSession: OwnedSession;
   canStart: boolean;
+  active: boolean;
+  miniPlayer: ProjectPreviewMiniPlayer | undefined;
 }) {
   const view = useQuery(api.projects.getPreview, { projectId });
   const startPreview = useMutation(api.projects.startPreview);
@@ -94,6 +105,8 @@ export function ProjectPreviewTab({
           sandbox={view.sandbox}
           sandboxId={view.sandbox.sandboxId}
           annotation={annotation}
+          active={active}
+          miniPlayer={miniPlayer}
         />
       ) : (
         <CenteredSpinner label="Preparing preview..." />
@@ -106,18 +119,22 @@ function ProjectPreviewFrame({
   sandbox,
   sandboxId,
   annotation,
+  active,
+  miniPlayer,
 }: {
   projectId: Id<"projects">;
   sandbox: ReadySandbox;
   sandboxId: string;
   annotation: PreviewAnnotationTarget;
+  active: boolean;
+  miniPlayer: ProjectPreviewMiniPlayer | undefined;
 }) {
   const owner: SandboxOwner = { kind: "session", sessionId: sandbox.sessionId };
   const preview = useSandboxPreview({
     owner,
     sandboxId,
     isActive: true,
-    previewOpen: true,
+    previewOpen: active,
     repoId: sandbox.repoId,
     devPort: sandbox.devPort ?? undefined,
   });
@@ -127,7 +144,7 @@ function ProjectPreviewFrame({
   return (
     <WebPreviewPanel
       isActive
-      isShown
+      isShown={active}
       sandboxId={sandboxId}
       previewInfo={preview.previewInfo}
       isLoading={preview.isLoading}
@@ -147,6 +164,7 @@ function ProjectPreviewFrame({
       path={viewState === undefined ? undefined : (viewState?.previewPath ?? "/")}
       onPathChange={(path) => void setPreviewPath({ owner, path })}
       annotation={annotation}
+      miniPlayer={miniPlayer && { ...miniPlayer, owner }}
     />
   );
 }

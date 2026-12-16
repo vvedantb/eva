@@ -1,5 +1,10 @@
 import type { Id, SandboxOwner } from "@eva/backend";
-import { IconCalendarRepeat, IconChecklist } from "@tabler/icons-react";
+import {
+  IconCalendarRepeat,
+  IconChecklist,
+  IconWorld,
+  IconWorldFilled,
+} from "@tabler/icons-react";
 import {
   REPLIES_TAB,
   RepliesPane,
@@ -29,6 +34,8 @@ import { useSourceDocuments } from "@/lib/components/docs/useSourceDocuments";
 import { useProjectDocuments } from "./useProjectDocuments";
 import { ProjectTasksPanel } from "./ProjectTasksPanel";
 import { ProjectRoutinesPanel } from "./ProjectRoutinesPanel";
+import { ProjectPreviewTab } from "./ProjectPreviewTab";
+import { PROJECT_PREVIEW_TAB_LABEL } from "@eva/shared/projectPreview";
 import {
   PROJECT_ROUTINES_TAB,
   PROJECT_ROUTINES_TAB_LABEL,
@@ -37,6 +44,8 @@ import {
   isProjectSandboxTab,
   defaultProjectTaskTab,
   isProjectTaskTab,
+  PROJECT_PREVIEW_PANEL_TAB,
+  projectEvaPanel,
   visibleProjectTaskTabs,
   type ProjectSandboxTab,
 } from "./projectSandboxTabs";
@@ -55,6 +64,12 @@ const COORDINATOR_HIDDEN_TABS: ReadonlySet<string> = new Set([
   "editor",
   "files",
 ]);
+
+const PREVIEW_TAB: SandboxTabDescriptor = {
+  value: PROJECT_PREVIEW_PANEL_TAB,
+  label: PROJECT_PREVIEW_TAB_LABEL,
+  icon: { kind: "component", Icon: IconWorld, ActiveIcon: IconWorldFilled },
+};
 
 const ROUTINES_TAB: SandboxTabDescriptor = {
   value: PROJECT_ROUTINES_TAB,
@@ -80,6 +95,7 @@ interface ProjectSandboxPanelProps {
   isSandboxStarting?: boolean;
   autoWakeEligible?: boolean;
   isArchived: boolean;
+  previewCanStart: boolean;
   collapsed?: boolean;
   onToggle?: () => void;
   title: string;
@@ -109,6 +125,7 @@ export function ProjectSandboxPanel({
   isSandboxStarting,
   autoWakeEligible,
   isArchived,
+  previewCanStart,
   collapsed = false,
   onToggle,
   title,
@@ -210,7 +227,7 @@ export function ProjectSandboxPanel({
             leadingTabs={
               taskSelected
                 ? [tasksTab, ...projectTaskRailTabs(taskTabs)]
-                : [tasksTab, REPLIES_TAB]
+                : [tasksTab, PREVIEW_TAB, REPLIES_TAB]
             }
             trailingTabs={taskSelected ? [] : [ROUTINES_TAB]}
             showArtifactsTab={!taskSelected}
@@ -253,6 +270,29 @@ export function ProjectSandboxPanel({
               onOpenFile={onOpenTaskFile}
             />
           ) : null}
+          <KeepAlivePane
+            active={activeTab === PROJECT_PREVIEW_PANEL_TAB}
+            className="h-full min-h-0 overflow-hidden"
+          >
+            <ProjectPreviewTab
+              projectId={projectId}
+              projectSession={projectSession}
+              canStart={previewCanStart}
+              active={activeTab === PROJECT_PREVIEW_PANEL_TAB && !collapsed}
+              miniPlayer={
+                projectPathSegment && !collapsed
+                  ? {
+                      returnTo: projectEvaPath(
+                        basePath,
+                        projectPathSegment,
+                        projectEvaPanel(PROJECT_PREVIEW_PANEL_TAB),
+                      ),
+                      title,
+                    }
+                  : undefined
+              }
+            />
+          </KeepAlivePane>
           <RepliesPane
             binding={chatBinding}
             active={activeTab === "replies"}
@@ -284,19 +324,7 @@ export function ProjectSandboxPanel({
               isSandboxStarting={isSandboxStarting}
               autoWakeEligible={autoWakeEligible}
               presenceEnabled={!collapsed}
-              miniPlayer={
-                projectPathSegment && !collapsed
-                  ? {
-                      owner,
-                      returnTo: projectEvaPath(
-                        basePath,
-                        projectPathSegment,
-                        "preview",
-                      ),
-                      title,
-                    }
-                  : undefined
-              }
+              miniPlayer={undefined}
             />
           </ReviewChatTargetProvider>
         </div>
