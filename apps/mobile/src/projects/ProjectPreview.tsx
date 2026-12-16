@@ -1,4 +1,5 @@
 import { api, type Id } from "@eva/backend";
+import { DEFAULT_PREVIEW_PORT } from "@eva/shared";
 import { EVA_THEME } from "@eva/shared/evaTheme";
 import {
   PROJECT_PREVIEW_FAILED_LABEL,
@@ -22,23 +23,27 @@ const READY_TITLE = "The preview is running";
  * running in its own sandbox. Off or paused shows Start, starting or syncing
  * a spinner, failed the last log lines with Retry (both call
  * `projects.startPreview`), and ready "Open preview", which opens the signed
- * preview URL (`projects.getPreviewUrl`) in the in-app browser, as a chat's
- * "Open preview" does. A Done or deleted project has no Start.
+ * preview URL in the in-app browser, as a chat's "Open preview" does. The URL
+ * comes from `sandbox.getPreviewUrl` on the preview's sandbox, as the web tab's. A Done or deleted project has no Start.
  */
 export function ProjectPreview({ projectId, canStart }: { projectId: Id<"projects">; canStart: boolean }) {
   const theme = EVA_THEME[useScheme()];
   const view = useQuery(api.projects.getPreview, { projectId });
   const startPreview = useMutation(api.projects.startPreview);
-  const getPreviewUrl = useAction(api.projects.getPreviewUrl);
+  const getPreviewUrl = useAction(api.sandbox.getPreviewUrl);
 
   const start = () => void startPreview({ projectId }).catch(() => toast.error("Couldn't start the preview"));
-  const open = () =>
-    void getPreviewUrl({ projectId })
-      .then((preview) => {
-        if (preview === null) throw new Error("No preview URL");
-        return WebBrowser.openBrowserAsync(preview.url);
-      })
+  const sandbox = view?.sandbox;
+  const open = () => {
+    if (!sandbox?.sandboxId) return;
+    void getPreviewUrl({
+      sandboxId: sandbox.sandboxId,
+      port: sandbox.devPort ?? DEFAULT_PREVIEW_PORT,
+      repoId: sandbox.repoId,
+    })
+      .then((preview) => WebBrowser.openBrowserAsync(preview.url))
       .catch(() => toast.error("Couldn't open the preview"));
+  };
 
   if (view === undefined) return <CenteredSpinner label="Loading preview" />;
   if (view === null) return null;
