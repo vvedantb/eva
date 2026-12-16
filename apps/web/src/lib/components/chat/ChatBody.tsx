@@ -234,10 +234,7 @@ export function ChatBody(props: ChatBodyProps) {
         <ChatDocumentLinkProvider
           value={
             props.onOpenDocument
-              ? {
-                  repoId: props.repo?.id,
-                  openDocument: props.onOpenDocument,
-                }
+              ? { openDocument: props.onOpenDocument }
               : null
           }
         >

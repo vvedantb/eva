@@ -376,6 +376,22 @@ export const get = authQuery({
 });
 
 /**
+ * The id and title of a doc the caller can read, from an id taken out of a URL
+ * (`?panelItem=`), which may be stale or not an id at all. Null then, so the
+ * side panel can open a doc from outside its chat's own list.
+ */
+export const getRef = authQuery({
+  args: { id: v.string() },
+  returns: v.union(v.object({ _id: v.id("docs"), title: v.string() }), v.null()),
+  handler: async (ctx, args) => {
+    const docId = ctx.db.normalizeId("docs", args.id);
+    if (!docId) return null;
+    const doc = entityVisible(await findDocWithAccess(ctx.db, docId, ctx.userId));
+    return doc ? { _id: doc._id, title: doc.title } : null;
+  },
+});
+
+/**
  * Resolves a doc by per-repo numeric id (URL segment). PR-recap docs live on the
  * codebase's root/docs sibling repo but appear in every sibling app's sidebar, so
  * when the numId is not found on the current repo we look across siblings for a
