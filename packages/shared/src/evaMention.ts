@@ -20,3 +20,14 @@ export const EVA_MENTION_ID = "eva_coordinator_mention";
 export function mentionsEva(content: string): boolean {
   return content.includes(`](${EVA_MENTION_ID})`);
 }
+
+const PLAIN_EVA_MENTION = /(^|[^\w@[])@eva\b/gi;
+
+/**
+ * Turns a typed "@Eva" into the `@Eva` token, for inputs with no mention
+ * picker (the preview comment cards and the direct-link drawer). An email
+ * address such as ruth@eva.dev is left alone.
+ */
+export function withEvaMentionToken(content: string): string {
+  return content.replace(PLAIN_EVA_MENTION, `$1@[Eva](${EVA_MENTION_ID})`);
+}

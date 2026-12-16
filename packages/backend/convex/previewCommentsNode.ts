@@ -16,6 +16,8 @@ const sendBody = z.object({
   context: z.object({}).loose(),
 });
 const resolveBody = z.object({ id: z.string(), resolved: z.boolean() });
+const threadBody = z.object({ id: z.string() });
+const replyBody = z.object({ id: z.string(), content: z.string().max(4_000) });
 
 interface HandleResult {
   status: number;
@@ -24,7 +26,13 @@ interface HandleResult {
 
 export const handle = internalAction({
   args: {
-    op: v.union(v.literal("list"), v.literal("send"), v.literal("resolve")),
+    op: v.union(
+      v.literal("list"),
+      v.literal("send"),
+      v.literal("resolve"),
+      v.literal("thread"),
+      v.literal("reply"),
+    ),
     token: v.string(),
     body: v.string(),
   },
@@ -56,6 +64,24 @@ export const handle = internalAction({
           feedback: body.feedback,
           prompt: buildAnnotationPrompt(body.feedback, context),
           ref: annotationRef(context),
+        });
+        return { status: 200, json: JSON.stringify({ ok: true }) };
+      }
+      if (args.op === "thread") {
+        const body = threadBody.parse(raw);
+        const replies: unknown = await ctx.runQuery(
+          internal.previewComments.threadForUser,
+          { userId, chatId, id: body.id },
+        );
+        return { status: 200, json: JSON.stringify({ replies }) };
+      }
+      if (args.op === "reply") {
+        const body = replyBody.parse(raw);
+        await ctx.runMutation(internal.previewComments.replyForUser, {
+          userId,
+          chatId,
+          id: body.id,
+          content: body.content,
         });
         return { status: 200, json: JSON.stringify({ ok: true }) };
       }

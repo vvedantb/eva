@@ -280,22 +280,28 @@ function ThreadDock({
   }
   return (
     <div className="shrink-0 p-3 pt-0">
-      <ReplyComposer rootId={rootId} model={model} />
+      <ReplyComposer
+        onSend={(content) => addReply({ rootId, content, model })}
+      />
     </div>
   );
 }
 
-function ReplyComposer({
-  rootId,
-  model,
+/**
+ * A thread's reply box: teammates and `@Eva` in the mention picker. `onSend`
+ * stores the tokenized reply (the chat's `addReply`, or a preview comment's
+ * `previewComments.reply`).
+ */
+export function ReplyComposer({
+  onSend,
+  placeholder = "Reply…",
 }: {
-  rootId: string;
-  model: AIModel;
+  onSend: (content: string) => Promise<unknown>;
+  placeholder?: string;
 }) {
   const mentionRef = useRef<CommentMentionInputHandle>(null);
   const [text, setText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const addReply = useMutation(api.sessionWorkflow.addReply);
 
   const handleSubmit = async () => {
     const trimmed = text.trim();
@@ -304,7 +310,7 @@ function ReplyComposer({
     const content = mention ? mention.tokenize(trimmed) : trimmed;
     setIsSubmitting(true);
     try {
-      await addReply({ rootId, content, model });
+      await onSend(content);
       if (mention) mention.reset();
       setText("");
       if (mention) mention.focus();
@@ -322,7 +328,7 @@ function ReplyComposer({
         value={text}
         onValueChange={setText}
         onEnterSubmit={handleSubmit}
-        placeholder="Reply…"
+        placeholder={placeholder}
         extraPeopleItems={[EVA_MENTION_ITEM]}
         className="min-h-8 max-h-36 min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-1.5 shadow-none focus-visible:ring-0"
       />
