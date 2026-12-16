@@ -231,12 +231,16 @@ export const setResolved = authMutation({
 });
 
 /**
- * The user and chat a link token is minted for: the signed-in caller and the
- * main chat of the session that owns `sandboxId`. Null when the sandbox has
- * no session or the caller may not open it.
+ * The user and chat a preview comments token is minted for: the grant's user
+ * and the main chat of the session that owns `sandboxId`. Null when the
+ * sandbox has no session or the user may not open it.
  */
-export const linkTarget = authQuery({
-  args: { repoId: v.id("githubRepos"), sandboxId: v.string() },
+export const linkTarget = internalQuery({
+  args: {
+    clerkUserId: v.string(),
+    repoId: v.id("githubRepos"),
+    sandboxId: v.string(),
+  },
   returns: v.union(
     v.object({
       userId: v.id("users"),
@@ -246,7 +250,13 @@ export const linkTarget = authQuery({
     v.null(),
   ),
   handler: async (ctx, args) => {
-    if (!(await hasRepoAccess(ctx.db, args.repoId, ctx.userId))) return null;
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkUserId))
+      .first();
+    if (!user || !(await hasRepoAccess(ctx.db, args.repoId, user._id))) {
+      return null;
+    }
     const session = await ctx.db
       .query("sessions")
       .withIndex("by_sandbox", (q) => q.eq("sandboxId", args.sandboxId))
@@ -256,7 +266,7 @@ export const linkTarget = authQuery({
     if (!chat) return null;
     const resolved = await resolveMobileChat(ctx.db, String(chat._id));
     return {
-      userId: ctx.userId,
+      userId: user._id,
       chatId: chat._id,
       webPath: resolved?.chat.webPath ?? "",
     };
