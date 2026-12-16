@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { findUpdateFolds } from "./teammateMessages";
+import { findUpdateFolds, systemLines } from "./teammateMessages";
 
 const wake = { _id: "w", role: "user", sentViaOrchestrator: true, systemSender: { kind: "projectUpdate" as const } };
 const sent = { _id: "s", role: "user", sentViaOrchestrator: true };
@@ -20,5 +20,33 @@ describe("update folds", () => {
     const { byLastId, hidden } = findUpdateFolds([sent, reply, wake, failure, quiet, alert]);
     expect(byLastId.size).toBe(0);
     expect(hidden.size).toBe(0);
+  });
+});
+
+const toTask = (id: string, taskId: string) => ({ _id: id, role: "user", sentViaOrchestrator: true, sentToTask: { taskId } });
+const fromTask = (id: string, taskId: string) => ({
+  _id: id,
+  role: "user",
+  sentViaOrchestrator: true,
+  coordinatorLink: { direction: "to_coordinator", taskId },
+});
+
+describe("system lines", () => {
+  test("messages with one task make one line, across the wake they cause; a wake and its quiet reply make one line", () => {
+    const lines = systemLines([toTask("s1", "t83"), fromTask("f1", "t83"), wake, toTask("s2", "t83"), quiet, fromTask("f2", "t84")]);
+    expect(
+      lines.map((line) =>
+        line.kind === "conversation"
+          ? `${line.opener}:${line.rows.map((row) => row._id).join(",")}`
+          : line.kind === "projectUpdate"
+            ? `update:${line.update._id}+${line.reply?._id}`
+            : line.row._id,
+      ),
+    ).toEqual(["messaged:s1,f1,s2", "update:w+q", "fromTask:f2"]);
+  });
+
+  test("another line between two messages with one task splits them", () => {
+    const lines = systemLines([fromTask("f1", "t83"), sent, fromTask("f2", "t83")]);
+    expect(lines.map((line) => line.kind)).toEqual(["conversation", "single", "conversation"]);
   });
 });

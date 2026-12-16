@@ -1,26 +1,36 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "convex-helpers/react/cache/hooks";
+import { Markdown } from "@vvedantb/ui";
+import { IconEva } from "@vvedantb/ui/brand";
 import { api } from "@eva/backend";
 import {
-  systemMessageSender,
+  conversationLinePrefix,
+  PROJECT_UPDATE_LABEL,
+  systemLineKey,
+  systemLines,
   systemMessageLabel,
+  systemMessageSender,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
   updateFoldLabel,
-  type ViewedMessageSender,
+  VIEW_CONVERSATION_LABEL,
+  VIEW_UPDATE_LABEL,
+  type ConversationOpener,
+  type SystemLine,
 } from "@eva/shared";
 import {
+  COORDINATOR_SENDER_NAME,
   coordinatorExchangeTaskLabel,
   forwardedTaskMedia,
-  messagedLineLabel,
 } from "@eva/shared/coordinatorExchange";
 import { AgentMedia } from "@/lib/components/AgentMedia";
 import { DynamicLink } from "@/lib/components/DynamicLink";
 import { toInternalRepoHref } from "@/lib/utils/repoUrl";
 import type { ChatBodyMessage } from "./chatBodyUtils";
 import { useTaskTabLinkClick } from "./ChatTaskLinkContext";
-import { CoordinatorMessageLine } from "./CoordinatorMessageLine";
-import { SentMessageLine } from "./SystemMessageLine";
+import { ViewedMessage } from "./MessageBubble";
+import { SentMessageLine, SystemMessageLine } from "./SystemMessageLine";
+import { CoordinatorExchangeMessages } from "./_components/CoordinatorExchangeMessages";
 
 /**
  * One centered "<label> · View" line for a run of folded lines. "View" shows
@@ -54,57 +64,133 @@ export function FoldedLines({
   );
 }
 
-/** One "5 updates · View" row for a run of automatic lines (`findUpdateFolds`). */
-export function UpdateFoldLine({ messages }: { messages: ChatBodyMessage[] }) {
+/**
+ * The lines of one or more automatic rows (`systemLines`): one line alone, or
+ * one "N updates · View" row over two or more lines.
+ */
+export function SystemLines({ rows }: { rows: ChatBodyMessage[] }) {
+  const lines = systemLines(rows);
+  const [only] = lines;
+  if (lines.length === 1 && only) return <SystemLineView line={only} />;
   return (
-    <FoldedLines label={updateFoldLabel(messages.length)}>
-      {messages.map((message) => (
-        <SystemSentLine key={message._id} message={message} />
+    <FoldedLines label={updateFoldLabel(lines.length)}>
+      {lines.map((line) => (
+        <SystemLineView key={systemLineKey(line)} line={line} />
       ))}
     </FoldedLines>
   );
 }
 
-/** The line of one automatic row: "Messaged …", "Message from …" or its sender label. */
-export function SystemSentLine({ message }: { message: ChatBodyMessage }) {
-  const sender = systemMessageSender(message);
-  if (message.sentToTask) {
+function SystemLineView({ line }: { line: SystemLine<ChatBodyMessage> }) {
+  if (line.kind === "conversation") {
+    return <TaskConversationLine row={line.rows[0]} opener={line.opener} />;
+  }
+  if (line.kind === "projectUpdate" && line.reply) {
     return (
-      <SentToTaskLine
-        taskId={message.sentToTask.taskId}
-        content={message.content}
-        sender={sender}
+      <ProjectUpdateLine
+        update={line.update.content}
+        reply={line.reply.content}
       />
     );
   }
-  return message.coordinatorLink ? (
-    <CoordinatorMessageLine link={message.coordinatorLink} />
-  ) : (
+  const row = line.kind === "single" ? line.row : line.update;
+  return (
     <SentMessageLine
-      label={systemMessageLabel(message)}
-      content={message.content}
-      sender={sender}
+      label={systemMessageLabel(row)}
+      content={row.content}
+      sender={systemMessageSender(row)}
     />
   );
 }
 
-function SentToTaskLine({
-  taskId,
-  content,
-  sender,
+function TaskConversationLine({
+  row,
+  opener,
 }: {
-  taskId: NonNullable<ChatBodyMessage["sentToTask"]>["taskId"];
-  content: string;
-  sender: ViewedMessageSender;
+  row: ChatBodyMessage;
+  opener: ConversationOpener;
 }) {
-  const task = useQuery(api.projects.coordinatorExchangeTask, { taskId });
-  if (!task) return null;
+  const taskId = row.sentToTask?.taskId ?? row.coordinatorLink?.taskId;
+  const task = useQuery(
+    api.projects.coordinatorExchangeTask,
+    taskId === undefined || opener === "fromCoordinator" ? "skip" : { taskId },
+  );
+  const name =
+    opener === "fromCoordinator"
+      ? COORDINATOR_SENDER_NAME
+      : task
+        ? coordinatorExchangeTaskLabel(task)
+        : undefined;
+  if (taskId === undefined || name === undefined) return null;
   return (
-    <SentMessageLine
-      label={messagedLineLabel(task)}
-      content={content}
-      sender={sender}
+    <ConversationLine
+      opener={opener}
+      name={name}
+      conversation={<CoordinatorExchangeMessages taskId={taskId} />}
     />
+  );
+}
+
+/**
+ * "Messaged #83 Fix lint · View conversation": one line for a run of
+ * messages between Eva and one task. The label never wraps; the name
+ * truncates. "View conversation" opens `conversation` in a dialog.
+ */
+export function ConversationLine({
+  opener,
+  name,
+  conversation,
+}: {
+  opener: ConversationOpener;
+  name: string;
+  conversation: ReactNode;
+}) {
+  const prefix = conversationLinePrefix(opener);
+  return (
+    <SystemMessageLine
+      title={`${prefix} ${name}`}
+      body={conversation}
+      viewLabel={VIEW_CONVERSATION_LABEL}
+    >
+      <span className="shrink-0 whitespace-nowrap">{prefix}</span>
+      {opener === "fromCoordinator" ? (
+        <span className="flex shrink-0">
+          <IconEva title="Eva" size={14} />
+        </span>
+      ) : null}
+      <span className="min-w-0 truncate font-medium">{name}</span>
+    </SystemMessageLine>
+  );
+}
+
+/**
+ * "Project update · View": an automatic wake and Eva's quiet reply to it.
+ * "View" opens both, the update first.
+ */
+export function ProjectUpdateLine({
+  update,
+  reply,
+}: {
+  update: string;
+  reply: string;
+}) {
+  return (
+    <SystemMessageLine
+      title={PROJECT_UPDATE_LABEL}
+      viewLabel={VIEW_UPDATE_LABEL}
+      body={
+        <div className="flex flex-col gap-3">
+          <ViewedMessage sender={{ kind: "other" }}>
+            <Markdown>{update}</Markdown>
+          </ViewedMessage>
+          <ViewedMessage sender={{ kind: "eva" }}>
+            <Markdown>{reply}</Markdown>
+          </ViewedMessage>
+        </div>
+      }
+    >
+      <span className="shrink-0 whitespace-nowrap">{PROJECT_UPDATE_LABEL}</span>
+    </SystemMessageLine>
   );
 }
 

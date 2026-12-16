@@ -7,8 +7,8 @@ import { ViewedMessage } from "../MessageBubble";
 
 /**
  * Every message between a project's coordinator and one task, read-only, each
- * on the left under its sender (Eva or the task). Shown in the "View message"
- * dialog of a "Message from" line.
+ * on the left under its sender (Eva or the task). Shown in the "View
+ * conversation" dialog of a conversation line (`ConversationLine`).
  */
 export function CoordinatorExchangeMessages({ taskId }: { taskId: string }) {
   const exchange = useQuery(api.projects.coordinatorExchange, { taskId });

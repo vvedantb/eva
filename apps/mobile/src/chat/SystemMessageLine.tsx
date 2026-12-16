@@ -9,11 +9,21 @@ import { useScheme } from "@/ui/theme";
 
 /**
  * The centered muted line that stands in for a message no person typed, as
- * the web `SystemMessageLine`: who sent it, then "View message", which opens
- * `body` read-only in a bottom sheet titled `title`. The body mounts only
- * while the sheet is open.
+ * the web `SystemMessageLine`: who sent it, then `viewLabel` ("View message"
+ * by default), which opens `body` read-only in a bottom sheet titled `title`.
+ * The body mounts only while the sheet is open.
  */
-export function SystemMessageLine({ children, title, body }: { children: ReactNode; title: string; body: ReactNode }) {
+export function SystemMessageLine({
+  children,
+  title,
+  body,
+  viewLabel = VIEW_MESSAGE_LABEL,
+}: {
+  children: ReactNode;
+  title: string;
+  body: ReactNode;
+  viewLabel?: string;
+}) {
   const theme = EVA_THEME[useScheme()];
   const [open, setOpen] = useState(false);
   return (
@@ -21,7 +31,7 @@ export function SystemMessageLine({ children, title, body }: { children: ReactNo
       <Pressable
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={VIEW_MESSAGE_LABEL}
+        accessibilityLabel={viewLabel}
         hitSlop={8}
         className="max-w-full flex-row items-center gap-1.5 self-center px-2 py-1"
       >
@@ -29,8 +39,8 @@ export function SystemMessageLine({ children, title, body }: { children: ReactNo
         <Text className="font-instrument-sans text-xs" style={{ color: theme.mutedForeground }}>
           ·
         </Text>
-        <Text className="font-instrument-sans-medium text-xs" style={{ color: theme.foreground }}>
-          {VIEW_MESSAGE_LABEL}
+        <Text numberOfLines={1} className="font-instrument-sans-medium shrink-0 text-xs" style={{ color: theme.foreground }}>
+          {viewLabel}
         </Text>
       </Pressable>
       <Sheet open={open} onOpenChange={setOpen}>
@@ -45,13 +55,24 @@ export function SystemMessageLine({ children, title, body }: { children: ReactNo
   );
 }
 
-/** A system line's sender text. */
-export function SystemMessageLabel({ children, strong = false }: { children: ReactNode; strong?: boolean }) {
+/**
+ * A system line's text, on one line. It truncates when space runs out; a
+ * `fixed` label ("Message from") keeps its width so the name truncates.
+ */
+export function SystemMessageLabel({
+  children,
+  strong = false,
+  fixed = false,
+}: {
+  children: ReactNode;
+  strong?: boolean;
+  fixed?: boolean;
+}) {
   const theme = EVA_THEME[useScheme()];
   return (
     <Text
       numberOfLines={1}
-      className={`${strong ? "font-instrument-sans-medium" : "font-instrument-sans"} shrink text-xs`}
+      className={`${strong ? "font-instrument-sans-medium" : "font-instrument-sans"} ${fixed ? "shrink-0" : "shrink"} text-xs`}
       style={{ color: theme.mutedForeground }}
     >
       {children}

@@ -1,27 +1,33 @@
 import { api } from "@eva/backend";
 import {
-  systemMessageSender,
+  conversationLinePrefix,
+  PROJECT_UPDATE_LABEL,
+  systemLineKey,
+  systemLines,
   systemMessageLabel,
+  systemMessageSender,
   UPDATE_FOLD_COLLAPSE_LABEL,
   UPDATE_FOLD_EXPAND_LABEL,
   updateFoldLabel,
+  VIEW_CONVERSATION_LABEL,
+  VIEW_UPDATE_LABEL,
+  type ConversationOpener,
   type ResolvedMediaEntry,
-  type ViewedMessageSender,
+  type SystemLine,
 } from "@eva/shared";
-import {
-  coordinatorExchangeTaskLabel,
-  forwardedTaskMedia,
-  messagedLineLabel,
-} from "@eva/shared/coordinatorExchange";
+import { COORDINATOR_SENDER_NAME, coordinatorExchangeTaskLabel, forwardedTaskMedia } from "@eva/shared/coordinatorExchange";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import type { Doc, Id } from "@eva/backend";
+import type { Doc } from "@eva/backend";
+import { IconEva } from "@vvedantb/native-ui/brand";
+import { Markdown } from "@vvedantb/native-ui/markdown";
 import { useQuery } from "convex/react";
 import { useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import { CoordinatorMessageLine } from "@/chat/CoordinatorMessageLine";
+import { CoordinatorExchangeMessages } from "@/chat/CoordinatorExchangeMessages";
 import { AgentMedia } from "@/chat/media/AgentMedia";
-import { SentMessageLine, SystemMessageLabel } from "@/chat/SystemMessageLine";
+import { SentMessageLine, SystemMessageLabel, SystemMessageLine } from "@/chat/SystemMessageLine";
+import { ViewedMessage } from "@/chat/TeammateTurn";
 import { useScheme } from "@/ui/theme";
 
 type LineMessage = Pick<
@@ -58,34 +64,83 @@ export function FoldedLines({ label, children }: { label: string; children: Reac
   );
 }
 
-/** One "5 updates · View" row for a run of automatic lines, as the web `UpdateFoldLine`. */
-export function UpdateFoldLine({ messages }: { messages: ReadonlyArray<LineMessage> }) {
+/**
+ * The lines of one or more automatic rows (`systemLines`), as the web
+ * `SystemLines`: one line alone, or one "N updates · View" row over two or
+ * more lines.
+ */
+export function SystemLines({ rows }: { rows: ReadonlyArray<LineMessage> }) {
+  const lines = systemLines(rows);
+  const [only] = lines;
+  if (lines.length === 1 && only) return <SystemLineView line={only} />;
   return (
-    <FoldedLines label={updateFoldLabel(messages.length)}>
-      {messages.map((message) => (
-        <SystemSentLine key={message._id} message={message} />
+    <FoldedLines label={updateFoldLabel(lines.length)}>
+      {lines.map((line) => (
+        <SystemLineView key={systemLineKey(line)} line={line} />
       ))}
     </FoldedLines>
   );
 }
 
-/** The line of one automatic row: "Messaged …", "Message from …" or its sender label. */
-export function SystemSentLine({ message }: { message: LineMessage }) {
-  const sender = systemMessageSender(message);
-  if (message.sentToTask) {
-    return <SentToTaskLine taskId={message.sentToTask.taskId} content={message.content} sender={sender} />;
+function SystemLineView({ line }: { line: SystemLine<LineMessage> }) {
+  if (line.kind === "conversation") return <TaskConversationLine row={line.rows[0]} opener={line.opener} />;
+  if (line.kind === "projectUpdate" && line.reply) {
+    return <ProjectUpdateLine update={line.update.content} reply={line.reply.content} />;
   }
-  return message.coordinatorLink ? (
-    <CoordinatorMessageLine link={message.coordinatorLink} />
-  ) : (
-    <SentMessageLine label={systemMessageLabel(message)} content={message.content} sender={sender} />
+  const row = line.kind === "single" ? line.row : line.update;
+  return <SentMessageLine label={systemMessageLabel(row)} content={row.content} sender={systemMessageSender(row)} />;
+}
+
+/**
+ * "Messaged #83 Fix lint · View conversation", as the web `ConversationLine`:
+ * one line for a run of messages between Eva and one task. The label never
+ * wraps; the name truncates. The sheet shows their whole conversation.
+ */
+function TaskConversationLine({ row, opener }: { row: LineMessage; opener: ConversationOpener }) {
+  const taskId = row.sentToTask?.taskId ?? row.coordinatorLink?.taskId;
+  const task = useQuery(
+    api.projects.coordinatorExchangeTask,
+    taskId === undefined || opener === "fromCoordinator" ? "skip" : { taskId },
+  );
+  const name = opener === "fromCoordinator" ? COORDINATOR_SENDER_NAME : task ? coordinatorExchangeTaskLabel(task) : undefined;
+  if (taskId === undefined || name === undefined) return null;
+  const prefix = conversationLinePrefix(opener);
+  return (
+    <SystemMessageLine
+      title={`${prefix} ${name}`}
+      viewLabel={VIEW_CONVERSATION_LABEL}
+      body={<CoordinatorExchangeMessages taskId={taskId} />}
+    >
+      <SystemMessageLabel fixed>{prefix}</SystemMessageLabel>
+      {opener === "fromCoordinator" ? <IconEva title="Eva" size={14} /> : null}
+      <SystemMessageLabel strong>{name}</SystemMessageLabel>
+    </SystemMessageLine>
   );
 }
 
-function SentToTaskLine({ taskId, content, sender }: { taskId: Id<"agentTasks">; content: string; sender: ViewedMessageSender }) {
-  const task = useQuery(api.projects.coordinatorExchangeTask, { taskId });
-  if (!task) return null;
-  return <SentMessageLine label={messagedLineLabel(task)} content={content} sender={sender} />;
+/**
+ * "Project update · View", as the web `ProjectUpdateLine`: an automatic wake
+ * and Eva's quiet reply to it. The sheet shows both, the update first.
+ */
+function ProjectUpdateLine({ update, reply }: { update: string; reply: string }) {
+  return (
+    <SystemMessageLine
+      title={PROJECT_UPDATE_LABEL}
+      viewLabel={VIEW_UPDATE_LABEL}
+      body={
+        <View className="gap-3">
+          <ViewedMessage sender={{ kind: "other" }}>
+            <Markdown>{update}</Markdown>
+          </ViewedMessage>
+          <ViewedMessage sender={{ kind: "eva" }}>
+            <Markdown>{reply}</Markdown>
+          </ViewedMessage>
+        </View>
+      }
+    >
+      <SystemMessageLabel fixed>{PROJECT_UPDATE_LABEL}</SystemMessageLabel>
+    </SystemMessageLine>
+  );
 }
 
 /**

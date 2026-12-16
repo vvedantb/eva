@@ -44,10 +44,12 @@ export function isSystemSentMessage(message: ChatUserAttribution): boolean {
   );
 }
 
-/** The fields of a chat row that decide whether it folds. */
+/** The fields of a chat row that decide whether it folds, and into which line. */
 export type FoldableChatRow = ChatUserAttribution & {
   errorType?: string;
   pendingQuestion?: string;
+  sentToTask?: { taskId: string };
+  coordinatorLink?: { direction: string; taskId: string };
 };
 
 /**
@@ -65,14 +67,15 @@ export function foldsIntoUpdates(row: FoldableChatRow): boolean {
 }
 
 /**
- * Runs of two or more consecutive automatic lines (`foldsIntoUpdates`), each
- * shown as one "N updates · View" row. A row that never folds ends the run;
- * dividers (a new day, the "NEW" line) do not, so the row draws them above
- * itself (`foldDividerRow`).
+ * Runs of two or more consecutive automatic rows (`foldsIntoUpdates`). Each
+ * run shows as its lines (`systemLines`): one line alone, or one
+ * "N updates · View" row over two or more. A row that never folds ends the
+ * run; dividers (a new day, the "NEW" line) do not, so the row draws them
+ * above itself (`foldDividerRow`).
  *
- * The last row of a run shows the fold (`byLastId`); the others are `hidden`.
- * The last row is the one a split transcript (older turns not loaded yet)
- * always has.
+ * The last row of a run shows its lines (`byLastId`); the others are
+ * `hidden`. The last row is the one a split transcript (older turns not
+ * loaded yet) always has.
  */
 export function findUpdateFolds<
   TId extends string,
@@ -111,6 +114,134 @@ export function foldDividerRow<TMessage extends { _id: string }>(
 ): TMessage | undefined {
   return rows.find((row) => dividerIds.has(row._id));
 }
+
+/**
+ * Who opened a coordinator ↔ task conversation line:
+ * - `messaged`: Eva sent the task a message (the copy in Eva's chat).
+ * - `fromTask`: the task reported to Eva (in Eva's chat).
+ * - `fromCoordinator`: Eva messaged this task (in the task's chat).
+ */
+export type ConversationOpener = "messaged" | "fromTask" | "fromCoordinator";
+
+/**
+ * One centered line in a chat for one or more automatic rows.
+ * - `conversation`: consecutive messages to and from one task. Its view is
+ *   the whole coordinator ↔ task conversation.
+ * - `projectUpdate`: a "[project-update]" wake and Eva's quiet reply to it,
+ *   if the reply is loaded and quiet.
+ * - `single`: any other automatic row (PR checks, automations, MCP sends).
+ */
+export type SystemLine<TMessage> =
+  | {
+      kind: "conversation";
+      opener: ConversationOpener;
+      rows: [TMessage, ...TMessage[]];
+    }
+  | { kind: "projectUpdate"; update: TMessage; reply?: TMessage }
+  | { kind: "single"; row: TMessage };
+
+/** The task a conversation row is to or from; undefined for other rows. */
+function conversationTaskId(row: FoldableChatRow): string | undefined {
+  return row.sentToTask?.taskId ?? row.coordinatorLink?.taskId;
+}
+
+function conversationOpener(row: FoldableChatRow): ConversationOpener {
+  if (row.sentToTask !== undefined) return "messaged";
+  return row.coordinatorLink?.direction === "to_task"
+    ? "fromCoordinator"
+    : "fromTask";
+}
+
+function isProjectUpdate(row: FoldableChatRow): boolean {
+  return row.role === "user" && row.systemSender?.kind === "projectUpdate";
+}
+
+/** The quiet reply after the wake at `index`, before the next wake. */
+function quietReplyTo<TMessage extends FoldableChatRow>(
+  rows: ReadonlyArray<TMessage>,
+  index: number,
+): TMessage | undefined {
+  for (const row of rows.slice(index + 1)) {
+    if (isProjectUpdate(row)) return undefined;
+    if (isQuietReply(row)) return row;
+  }
+  return undefined;
+}
+
+/**
+ * The open conversation line a message to or from `taskId` joins. Project
+ * update lines do not end it: a task's report wakes Eva, and Eva answers the
+ * same task in that turn.
+ */
+function openConversation<TMessage extends FoldableChatRow>(
+  lines: ReadonlyArray<SystemLine<TMessage>>,
+  taskId: string,
+): Extract<SystemLine<TMessage>, { kind: "conversation" }> | undefined {
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const line = lines[index];
+    if (line?.kind === "projectUpdate") continue;
+    return line?.kind === "conversation" &&
+      conversationTaskId(line.rows[0]) === taskId
+      ? line
+      : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * The lines a run of automatic rows shows, in order. Consecutive messages to
+ * and from one task make one conversation line; a wake and its quiet reply
+ * make one project update line. The "N updates" fold counts these lines.
+ */
+export function systemLines<TMessage extends FoldableChatRow>(
+  rows: ReadonlyArray<TMessage>,
+): SystemLine<TMessage>[] {
+  const lines: SystemLine<TMessage>[] = [];
+  const pairedReplies = new Set<TMessage>();
+  rows.forEach((row, index) => {
+    if (pairedReplies.has(row)) return;
+    const taskId = conversationTaskId(row);
+    if (taskId !== undefined) {
+      const open = openConversation(lines, taskId);
+      if (open) {
+        open.rows.push(row);
+      } else {
+        lines.push({
+          kind: "conversation",
+          opener: conversationOpener(row),
+          rows: [row],
+        });
+      }
+      return;
+    }
+    if (isProjectUpdate(row)) {
+      const reply = quietReplyTo(rows, index);
+      if (reply) pairedReplies.add(reply);
+      lines.push({ kind: "projectUpdate", update: row, reply });
+      return;
+    }
+    lines.push({ kind: "single", row });
+  });
+  return lines;
+}
+
+/** A stable key for a line: the id of its first row. */
+export function systemLineKey<TMessage extends { _id: string }>(
+  line: SystemLine<TMessage>,
+): string {
+  if (line.kind === "conversation") return line.rows[0]._id;
+  return line.kind === "projectUpdate" ? line.update._id : line.row._id;
+}
+
+/** "Messaged" or "Message from": the text before a conversation line's name. */
+export function conversationLinePrefix(opener: ConversationOpener): string {
+  return opener === "messaged" ? "Messaged" : "Message from";
+}
+
+export const VIEW_CONVERSATION_LABEL = "View conversation";
+
+/** "View" on a project update line that holds the wake and Eva's reply. */
+export const VIEW_UPDATE_LABEL = "View";
 
 /** "5 updates": the text of a fold row. */
 export function updateFoldLabel(count: number): string {
