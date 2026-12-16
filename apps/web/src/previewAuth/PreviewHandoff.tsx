@@ -103,7 +103,10 @@ export function PreviewHandoff() {
       }}
     >
       <p role="status">{error ?? "Opening preview..."}</p>
-      {error && <button onClick={() => window.location.reload()}>Retry</button>}
+      {error && (
+        // design-check-ignore-next-line — bare handoff page that loads no design system; Button would pull it into this entry
+        <button onClick={() => window.location.reload()}>Retry</button>
+      )}
     </main>
   );
 }
