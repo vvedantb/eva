@@ -226,7 +226,8 @@ export default defineConfig({
       output: {
         codeSplitting: {
           inlineChunks: {
-            maxSize: 10 * 1024,
+            maxSize: 5 * 1024,
+            maxDuplicatedSize: 2 * 1024,
           },
           groups: [
             {
