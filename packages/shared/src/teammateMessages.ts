@@ -140,7 +140,6 @@ export type SystemLine<TMessage> =
   | { kind: "projectUpdate"; update: TMessage; reply?: TMessage }
   | { kind: "single"; row: TMessage };
 
-/** The task a conversation row is to or from; undefined for other rows. */
 function conversationTaskId(row: FoldableChatRow): string | undefined {
   return row.sentToTask?.taskId ?? row.coordinatorLink?.taskId;
 }
@@ -156,7 +155,6 @@ function isProjectUpdate(row: FoldableChatRow): boolean {
   return row.role === "user" && row.systemSender?.kind === "projectUpdate";
 }
 
-/** The quiet reply after the wake at `index`, before the next wake. */
 function quietReplyTo<TMessage extends FoldableChatRow>(
   rows: ReadonlyArray<TMessage>,
   index: number,
@@ -168,11 +166,6 @@ function quietReplyTo<TMessage extends FoldableChatRow>(
   return undefined;
 }
 
-/**
- * The open conversation line a message to or from `taskId` joins. Project
- * update lines do not end it: a task's report wakes Eva, and Eva answers the
- * same task in that turn.
- */
 function openConversation<TMessage extends FoldableChatRow>(
   lines: ReadonlyArray<SystemLine<TMessage>>,
   taskId: string,
@@ -190,8 +183,10 @@ function openConversation<TMessage extends FoldableChatRow>(
 
 /**
  * The lines a run of automatic rows shows, in order. Consecutive messages to
- * and from one task make one conversation line; a wake and its quiet reply
- * make one project update line. The "N updates" fold counts these lines.
+ * and from one task make one conversation line; a project update line between
+ * them does not split it (a task's report wakes Eva, and Eva answers that task
+ * in the same turn). A wake and its quiet reply make one project update line.
+ * The "N updates" fold counts these lines.
  */
 export function systemLines<TMessage extends FoldableChatRow>(
   rows: ReadonlyArray<TMessage>,

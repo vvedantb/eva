@@ -96,11 +96,6 @@ function SystemLineView({ line }: { line: SystemLine<LineMessage> }) {
   return <SentMessageLine label={systemMessageLabel(row)} content={row.content} sender={systemMessageSender(row)} />;
 }
 
-/**
- * "Messaged #83 Fix lint · View conversation", as the web `ConversationLine`:
- * one line for a run of messages between Eva and one task. The label never
- * wraps; the name truncates. The sheet shows their whole conversation.
- */
 function TaskConversationLine({ row, opener }: { row: LineMessage; opener: ConversationOpener }) {
   const taskId = row.sentToTask?.taskId ?? row.coordinatorLink?.taskId;
   const task = useQuery(
@@ -123,10 +118,6 @@ function TaskConversationLine({ row, opener }: { row: LineMessage; opener: Conve
   );
 }
 
-/**
- * "Project update · View", as the web `ProjectUpdateLine`: an automatic wake
- * and Eva's quiet reply to it. The sheet shows both, the update first.
- */
 function ProjectUpdateLine({ update, reply }: { update: string; reply: string }) {
   return (
     <SystemMessageLine
