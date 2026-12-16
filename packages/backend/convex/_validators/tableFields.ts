@@ -592,6 +592,7 @@ export const sessionChatFields = {
     v.union(v.id("sessions"), v.id("agentTasks"), v.id("projects")),
   ),
   pinnedQuestion: v.optional(pinnedQuestionValidator),
+  posterIds: v.optional(v.array(v.id("users"))),
   ...chatDaemonEntityFields,
 };
 

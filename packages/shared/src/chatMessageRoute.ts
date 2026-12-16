@@ -1,6 +1,7 @@
 import type { MentionItem } from "./mentionComposer";
 import { MENTION_TOKEN_REGEX } from "./mentionText";
 import { EVA_MENTION_ID, mentionsEva, type ChatMessageRoute } from "./evaMention";
+import { chatPeople } from "./teammateMessages";
 
 export { EVA_MENTION_ID, mentionsEva, type ChatMessageRoute };
 
@@ -15,9 +16,31 @@ export const EVA_MENTION_ITEM: MentionItem = {
  * Where a project's coordinator chat is when a person posts in it.
  * - `new`: Eva has had no turn in it yet, so the message starts her work.
  * - `answering`: Eva pinned a question; this message answers it.
- * - `listening`: anything else; Eva reads along but answers only `@Eva`.
+ * - `oneOnOne`: one person and Eva; every message is for her.
+ * - `group`: more than one person has posted; Eva reads along but answers
+ *   only `@Eva`.
  */
-export type ProjectChatStage = "new" | "answering" | "listening";
+export type ProjectChatStage = "new" | "answering" | "oneOnOne" | "group";
+
+/**
+ * What a project chat's stage is read from, the same on the server and in
+ * the optimistic paint. `posterIds`: the chat's stored posters
+ * (`sessionChats.posterIds`); `authorId`: the person posting now, who counts.
+ */
+export type ProjectChatFacts = {
+  pinnedQuestion: { askedAt: number } | undefined;
+  evaFirstTurn: "pending" | "done";
+  posterIds: readonly string[] | undefined;
+  authorId: string | undefined;
+};
+
+export function projectChatStage(facts: ProjectChatFacts): ProjectChatStage {
+  if (facts.pinnedQuestion !== undefined) return "answering";
+  if (facts.evaFirstTurn === "pending") return "new";
+  return chatPeople([...(facts.posterIds ?? []), facts.authorId]) === "many"
+    ? "group"
+    : "oneOnOne";
+}
 
 /**
  * The chat a person's message lands in, which picks its wake rule.
@@ -30,7 +53,7 @@ export type ChatSurface =
 
 /**
  * Whether a person's message starts an Eva turn. `@Eva` always wakes her.
- * A project chat that is `listening` keeps every other message quiet. In any
+ * A project chat in its `group` stage keeps every other message quiet. In any
  * other case a message stays quiet only when it `@`-mentions teammates
  * (`mentionedPeople`: teammates other than the author).
  */
@@ -41,7 +64,7 @@ export function chatMessageRoute(message: {
 }): ChatMessageRoute {
   if (message.mentionsEva) return "wake";
   const { surface } = message;
-  if (surface.kind === "project" && surface.stage === "listening") {
+  if (surface.kind === "project" && surface.stage === "group") {
     return "quiet";
   }
   return message.mentionedPeople > 0 ? "quiet" : "wake";

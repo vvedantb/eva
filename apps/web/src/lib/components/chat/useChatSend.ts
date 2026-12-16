@@ -105,7 +105,7 @@ export interface ChatTurnSendOptions extends ChatSendOptions {
  */
 export function useChatSend({
   repoId,
-  surface,
+  wakeSurface,
   ports,
   settings,
   cancel,
@@ -114,7 +114,7 @@ export function useChatSend({
   queuesSends,
 }: {
   repoId: Id<"githubRepos">;
-  surface: ChatSurface;
+  wakeSurface: (authorId: string | undefined) => ChatSurface;
   ports: SandboxTurnPorts;
   settings: SandboxTurnSettings;
   cancel: () => Promise<null>;
@@ -156,7 +156,7 @@ export function useChatSend({
     const typed = appendReviewCommentsToPrompt(content, sentComments);
     const peopleIds = new Set<string>(teammates.map((item) => item.id));
     const expected =
-      expectedChatMessageRoute(typed, surface, peopleIds, me) === "quiet"
+      expectedChatMessageRoute(typed, wakeSurface(me), peopleIds, me) === "quiet"
         ? "post"
         : isExecuting || queuesSends
           ? "queue"

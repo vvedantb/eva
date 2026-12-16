@@ -10,7 +10,7 @@ import { joinThread } from "./_messages/threadParticipants";
 import { teamMentionRecipients } from "./_mentions/mentionRecipients";
 import { handProjectTriageToEva } from "./_migrations/handTriageToEva";
 import { reconcileTaskCloseTimes } from "./_agentTasks/closeTimes";
-import { isLivePrState } from "@eva/shared";
+import { chatPosterId, isLivePrState, withChatPoster } from "@eva/shared";
 import { simpleViewFlagsPatch } from "@eva/shared/simpleView";
 import {
   branchMerged,
@@ -362,5 +362,36 @@ export const draftQuickTasksToSessions = dataMigrations.define({
     if (task.projectId !== undefined || task.origin === "session") return;
     if (task.status !== "draft" || task.archivedAt !== undefined) return;
     await taskLeavesProject(ctx, task._id);
+  },
+});
+
+const CHAT_POSTERS_BATCH = 5;
+
+/**
+ * Fills `sessionChats.posterIds` (the first two people who posted in the
+ * main chat, `chatPosterId`) from the stored rows, for chats that predate
+ * the field. Until it runs, an old project chat counts as one person, so
+ * every message there wakes Eva. Stops a chat's scan at two people. Safe
+ * to re-run. Run once after the deploy:
+ *
+ *   npx convex run dataMigrations:backfillChatPosters --prod
+ */
+export const backfillChatPosters = dataMigrations.define({
+  table: "sessionChats",
+  batchSize: CHAT_POSTERS_BATCH,
+  migrateOne: async (ctx, chat) => {
+    if (chat.posterIds !== undefined) return;
+    let posterIds: Id<"users">[] = [];
+    for await (const row of ctx.db
+      .query("messages")
+      .withIndex("by_parent_and_role", (q) =>
+        q.eq("parentId", chat._id).eq("role", "user"),
+      )) {
+      if (row.replyTo !== undefined) continue;
+      const posterId = chatPosterId(row);
+      if (posterId !== undefined) posterIds = withChatPoster(posterIds, posterId);
+      if (posterIds.length === 2) break;
+    }
+    return { posterIds };
   },
 });
