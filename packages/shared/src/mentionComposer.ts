@@ -13,9 +13,7 @@ export interface MentionItem<TId extends string = string> {
   description?: string;
   badge?: string;
   provider?: AIProvider;
-  /** Set on `#` data rows only; people and Eva have none. */
   kind?: MentionKind;
-  /** The doc, session, task or project number, for `#64`. */
   numId?: number;
   personUserId?: Id<"users">;
 }
@@ -153,10 +151,6 @@ export function matchesMentionQuery(
   return `${item.label} ${item.description ?? ""}`.toLowerCase().includes(needle);
 }
 
-/**
- * How well a row's number answers a digits-only query: a task or session
- * with that exact number first, then a doc or project with it, then the rest.
- */
 function numberRank(item: Pick<MentionItem, "kind" | "numId">, query: string): number {
   if (!/^\d+$/.test(query) || item.numId === undefined || String(item.numId) !== query) return 2;
   return item.kind === "quickTask" || item.kind === "session" ? 0 : 1;

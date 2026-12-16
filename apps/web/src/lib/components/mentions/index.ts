@@ -21,4 +21,3 @@ export {
 } from "@eva/shared";
 export { isSkillTokenId } from "./skillToken";
 export { MentionRow } from "./MentionRow";
-export type { MentionKind } from "./MentionRow";

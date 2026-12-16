@@ -20,7 +20,6 @@ export interface ResolvedMentionsResult {
   prefixBlock: string;
 }
 
-/** `#[Title](id)` data tokens, and `@[Title](id)` ones from older messages. */
 function dataTokenMatches(message: string) {
   return [...message.matchAll(CHIP_TOKEN_REGEX)].filter(
     (match) => match[1] !== "/",

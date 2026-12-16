@@ -42,10 +42,6 @@ function parseEditorChipSegments(
   return segments;
 }
 
-/**
- * One chip: `data-mention-token` for an `@` or `#` chip, `data-skill-token`
- * for a `/` chip, holding the visible text the editor's chip map is keyed by.
- */
 function renderEditorChipSpan(
   token: string,
   chipClassName: string,

@@ -38,7 +38,7 @@ export function HashPickerPreview() {
     <div className="mx-auto flex max-w-xl flex-col gap-6 p-10">
       <div
         data-mention-popup-anchor
-        className="mt-80 rounded-xl border border-border p-4"
+        className="mt-80 rounded-field border border-border p-4"
       >
         <MentionEditor
           value={value}

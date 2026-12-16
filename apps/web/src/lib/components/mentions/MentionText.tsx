@@ -7,7 +7,6 @@ import { LINK_URL_SOURCE } from "./linkUrls";
 interface MentionMatch {
   label: string;
   id: string;
-  /** `#` for a data chip; `@` for a person, Eva or an older data chip. */
   prefix: "@" | "#";
 }
 

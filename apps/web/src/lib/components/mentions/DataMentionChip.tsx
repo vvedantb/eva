@@ -8,7 +8,6 @@ interface DataMentionChipProps {
   entityId: string;
   repoId: Id<"githubRepos">;
   label: string;
-  /** `#` for a data chip; `@` for one in an older message. */
   prefix?: "#" | "@";
   onClick: (e: MouseEvent<HTMLButtonElement>) => void;
 }

@@ -59,7 +59,6 @@ const DEFAULT_EDITOR_CLASS =
 const PREDICTION_KEY_PILL_CLASS =
   "data-empty:data-suggestion:flex data-empty:data-suggestion:after:min-w-0 data-empty:data-suggestion:after:overflow-hidden data-empty:data-suggestion:after:text-ellipsis data-empty:data-suggestion:before:static data-empty:data-suggestion:before:order-1 data-empty:data-suggestion:before:ms-1.5 data-empty:data-suggestion:before:inline-flex data-empty:data-suggestion:before:h-5 data-empty:data-suggestion:before:shrink-0 data-empty:data-suggestion:before:self-end data-empty:data-suggestion:before:items-center data-empty:data-suggestion:before:rounded-full data-empty:data-suggestion:before:bg-foreground/5 dark:data-empty:data-suggestion:before:bg-foreground/12 data-empty:data-suggestion:before:px-2 data-empty:data-suggestion:before:text-xs data-empty:data-suggestion:before:font-medium data-empty:data-suggestion:before:text-foreground/80 data-empty:data-suggestion:before:content-['Tab']";
 
-/** The id behind an editor chip, read from its visible text. */
 function chipId(
   chip: HTMLElement,
   tokenMap: ReadonlyMap<string, string>,
@@ -84,7 +83,6 @@ export interface MentionEditorHandle {
 export interface MentionEditorProps {
   value: string;
   onValueChange: (value: string) => void;
-  /** People, Eva and data rows in one list; `@` lists the first two, `#` the data. */
   items: MentionItem[];
   slashItems?: SlashItem[];
   placeholder?: string;
@@ -576,15 +574,7 @@ export function MentionEditor(props: MentionEditorProps) {
   });
   const { chipHoverEnabled, clearChipHoverCard } = chipHover;
 
-  /* eslint-disable no-effect/no-derived-state, no-effect/no-chain-state-updates, no-effect/no-event-handler --
-     `value` is owned by whichever controller wraps the editor (send, draft pull,
-     programmatic seed), so "the input was emptied" has no single call site to
-     drop the token maps from. Clearing them here is the one place that catches
-     every route. */
-  useEffect(() => {
-    if (value === "" && tokenMap.size > 0) setTokenMap(new Map());
-  }, [value, tokenMap.size]);
-  /* eslint-enable no-effect/no-derived-state, no-effect/no-chain-state-updates, no-effect/no-event-handler */
+  if (value === "" && tokenMap.size > 0) setTokenMap(new Map());
 
   /* eslint-disable no-effect/no-event-handler --
      Writes chip HTML into a contenteditable and repositions the caret: the DOM
