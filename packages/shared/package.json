@@ -71,6 +71,7 @@
     "./gitDefaults": "./src/gitDefaults.ts",
     "./htmlRender": "./src/htmlRender.ts",
     "./mentionText": "./src/mentionText.ts",
+    "./evaMention": "./src/evaMention.ts",
     "./messageLink": "./src/messageLink.ts",
     "./messageMenu": "./src/messageMenu.ts",
     "./modelPricing": "./src/modelPricing.ts",

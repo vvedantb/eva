@@ -158,7 +158,13 @@ export async function buildThreadPrompt(
   const askRow = askIndex >= 0 ? posts[askIndex] : undefined;
   const earlier = askRow ? posts.slice(0, askIndex) : posts;
   const names = new Map<Id<"users">, string>();
-  const rootPost = await threadPost(db, root, names);
+  const rootRow = await threadPost(db, root, names);
+  const rootPost: ThreadPost = root.annotation?.selector
+    ? {
+        ...rootRow,
+        text: `${rootRow.text}\n(Preview comment on ${root.annotation.selector} at ${root.annotation.pagePath})`,
+      }
+    : rootRow;
   const replyPosts: ThreadPost[] = [];
   for (const row of earlier) replyPosts.push(await threadPost(db, row, names));
   const ask: ThreadPost = askRow

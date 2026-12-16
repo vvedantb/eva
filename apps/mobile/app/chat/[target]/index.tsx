@@ -474,6 +474,7 @@ export default function ChatScreen() {
           onOpenChange={setPreviewCommentsOpen}
           comments={previewComments}
           rowIndex={(messageId) => listRows.findIndex((message) => message._id === messageId)}
+          onOpenThread={openThread}
         />
         {findOpen ? (
           <ThreadFindBar

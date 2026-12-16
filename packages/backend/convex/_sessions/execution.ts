@@ -640,75 +640,100 @@ export const addReply = authMutation({
   },
   returns: v.id("messages"),
   handler: async (ctx, args) => {
-    const content = args.content.trim();
-    if (!content) throw new Error("A reply needs text");
-    const targetId = ctx.db.normalizeId("messages", args.rootId);
-    const target = targetId ? await ctx.db.get(targetId) : null;
-    if (!target) throw new Error("This message cannot take replies yet");
-    const root =
-      target.replyTo === undefined ? target : await ctx.db.get(target.replyTo);
-    if (!root) throw new Error("Message not found");
-    if (isTaskEvent(root)) throw new Error("A task change cannot take replies");
-    const chatId = ctx.db.normalizeId("sessionChats", root.parentId);
-    if (!chatId) throw new Error("Replies work in session chats only");
-    const context = await getSessionChatWithAccess(ctx.db, chatId, ctx.userId);
-    const { chat, session } = context;
-
-    const replyId = await ctx.db.insert("messages", {
-      parentId: root.parentId,
-      role: "user",
-      content,
-      timestamp: Date.now(),
+    const { rootId, content, ...settings } = args;
+    return await addThreadReply(ctx, {
       userId: ctx.userId,
-      replyTo: root._id,
-    });
-    await bumpThreadRoot(ctx, root._id, ctx.userId);
-    await touchUserActivity(ctx, sessionActivityRef(session), {
-      source: "chat",
-      userId: ctx.userId,
-    });
-
-    const surface = { kind: "session" as const, session, chat };
-    const mentionedIds = await notifyChatMentions(ctx, {
+      rootId,
       content,
-      authorUserId: ctx.userId,
-      surface,
-      threadRoot: root,
+      settings,
     });
-    const reply = await ctx.db.get(replyId);
-    if (!reply) throw new Error("Reply not stored");
-    await joinThreadOnReply(ctx, {
-      root,
-      reply,
-      replierId: ctx.userId,
-      mentionedIds,
-      repoId: session.repoId,
-    });
-    await notifyThreadReply(ctx, {
-      content,
-      authorUserId: ctx.userId,
-      rootId: root._id,
-      mentionedIds,
-      surface,
-    });
-
-    if (mentionsEva(content)) {
-      const { rootId, content: omitted, ...settings } = args;
-      void rootId;
-      void omitted;
-      await enqueueChatMessage(ctx, {
-        context,
-        userId: ctx.userId,
-        content: await buildThreadPrompt(ctx.db, { root, ask: content, session }),
-        displayContent: content,
-        settings,
-        replyTo: root._id,
-      });
-      await drainChatQueueQuietly(ctx, chat._id);
-    }
-    return replyId;
   },
 });
+
+/**
+ * Stores a person's reply in a thread (`addReply`, and a preview comment
+ * thread on a direct link). `settings`: the turn Eva runs when the reply
+ * mentions her. `inChat` limits the root to one chat (a direct link's token
+ * names one chat).
+ */
+export async function addThreadReply(
+  ctx: MutationCtx,
+  params: {
+    userId: Id<"users">;
+    rootId: string;
+    content: string;
+    settings: TurnSettings;
+    inChat?: Id<"sessionChats">;
+  },
+): Promise<Id<"messages">> {
+  const content = params.content.trim();
+  if (!content) throw new Error("A reply needs text");
+  const targetId = ctx.db.normalizeId("messages", params.rootId);
+  const target = targetId ? await ctx.db.get(targetId) : null;
+  if (!target) throw new Error("This message cannot take replies yet");
+  const root =
+    target.replyTo === undefined ? target : await ctx.db.get(target.replyTo);
+  if (!root) throw new Error("Message not found");
+  if (isTaskEvent(root)) throw new Error("A task change cannot take replies");
+  const chatId = ctx.db.normalizeId("sessionChats", root.parentId);
+  if (!chatId) throw new Error("Replies work in session chats only");
+  if (params.inChat !== undefined && params.inChat !== chatId) {
+    throw new Error("Message not found");
+  }
+  const context = await getSessionChatWithAccess(ctx.db, chatId, params.userId);
+  const { chat, session } = context;
+
+  const replyId = await ctx.db.insert("messages", {
+    parentId: root.parentId,
+    role: "user",
+    content,
+    timestamp: Date.now(),
+    userId: params.userId,
+    replyTo: root._id,
+  });
+  await bumpThreadRoot(ctx, root._id, params.userId);
+  await touchUserActivity(ctx, sessionActivityRef(session), {
+    source: "chat",
+    userId: params.userId,
+  });
+
+  const surface = { kind: "session" as const, session, chat };
+  const mentionedIds = await notifyChatMentions(ctx, {
+    content,
+    authorUserId: params.userId,
+    surface,
+    threadRoot: root,
+  });
+  const reply = await ctx.db.get(replyId);
+  if (!reply) throw new Error("Reply not stored");
+  await joinThreadOnReply(ctx, {
+    root,
+    reply,
+    replierId: params.userId,
+    mentionedIds,
+    repoId: session.repoId,
+  });
+  await notifyThreadReply(ctx, {
+    content,
+    authorUserId: params.userId,
+    rootId: root._id,
+    mentionedIds,
+    surface,
+  });
+
+  if (mentionsEva(content)) {
+    await enqueueChatMessage(ctx, {
+      context,
+      userId: params.userId,
+      content: await buildThreadPrompt(ctx.db, { root, ask: content, session }),
+      displayContent: content,
+      settings: params.settings,
+      replyTo: root._id,
+    });
+    await drainChatQueueQuietly(ctx, chat._id);
+  }
+  return replyId;
+}
 
 /**
  * Queues a user message on a session chat and sends it at once when the chat
