@@ -10,8 +10,8 @@ import { ViewedMessage } from "@/chat/TeammateTurn";
 /**
  * Every message between a project's coordinator and one task, read-only, as
  * the web `CoordinatorExchangeMessages`: each on the left under its sender
- * (Eva or the task). Shown in the "View message" sheet of a "Message from"
- * line.
+ * (Eva or the task). Shown in the "View conversation" sheet of a
+ * conversation line.
  */
 export function CoordinatorExchangeMessages({ taskId }: { taskId: string }) {
   const exchange = useQuery(api.projects.coordinatorExchange, { taskId });

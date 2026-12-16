@@ -1,4 +1,5 @@
 import { Activity, type ReactNode } from "react";
+import { projectPreviewCanStart } from "@eva/shared/projectPreview";
 import type { Id, SandboxOwner } from "@eva/backend";
 import { projectEvaPath, sandboxAutoWakeEligible } from "@eva/shared";
 import { ProjectSandboxPanel } from "@/lib/components/projects/ProjectSandboxPanel";
@@ -128,6 +129,7 @@ export function ProjectDetailSandboxContent({
         isBusy: chatTurnOpen,
       })}
       isArchived={isArchived}
+      previewCanStart={projectPreviewCanStart(project)}
       collapsed={collapsed}
       onToggle={onToggle}
       selectedTask={selectedRow}

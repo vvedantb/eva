@@ -156,7 +156,6 @@ export function ProjectDetailClient({
       evaUnread={chatUnread && chatTurnOpen !== true}
       isArchived={project?.archivedAt !== undefined}
       onSelectOverview={taskTabs.selectOverview}
-      onSelectPreview={taskTabs.selectPreview}
       onSelect={taskTabs.select}
       onClose={taskTabs.close}
       onAskEva={taskTabs.askEva}
@@ -224,7 +223,6 @@ export function ProjectDetailClient({
             openDocument={openDocument}
           />
         }
-        projectSession={sandbox.projectSession}
         basePath={basePath}
         onOpenTask={taskTabs.open}
       />

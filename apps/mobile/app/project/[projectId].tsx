@@ -1,6 +1,6 @@
 import { api } from "@eva/backend";
 import { EVA_THEME } from "@eva/shared/evaTheme";
-import { PROJECT_PREVIEW_TAB, projectPreviewCanStart } from "@eva/shared/projectPreview";
+import { PROJECT_PREVIEW_TAB, PROJECT_PREVIEW_TAB_LABEL, projectPreviewCanStart } from "@eva/shared/projectPreview";
 import { PROJECT_DOCUMENT_PARAM, PROJECT_DOCUMENTS_TAB, PROJECT_FIXED_TAB_LABEL, PROJECT_ROUTINES_TAB, PROJECT_ROUTINES_TAB_LABEL } from "@eva/shared/projectView";
 import { IconLayoutKanban, IconMessage } from "@tabler/icons-react-native";
 import { goBackOrReplace } from "@vvedantb/native-ui/expo-router";
@@ -31,8 +31,9 @@ type Tab = "overview" | "coordinator" | "preview" | "documents" | "replies" | "r
 /**
  * One project, as the web project page (`ProjectDetailClient`) on a phone:
  * the header (back, the title, the web "…" project menu as a sheet), the
- * web's fixed Project | Eva tabs under it with Documents (the web
- * sandbox Documents and Artifacts tabs, `ProjectDocuments`), kept in
+ * web's fixed Details | Eva tabs under it, then the web side panel's tabs:
+ * Preview, Documents (the web sandbox Documents and Artifacts tabs,
+ * `ProjectDocuments`), Replies and Routines, kept in
  * `?tab=` and set in place (no history), Eva by default, and the
  * tab below. Eva is
  * the project's task list (`ProjectTasks`); the coordinator chat itself is
@@ -101,7 +102,7 @@ export default function ProjectScreen() {
           options={[
             { value: "overview", label: PROJECT_FIXED_TAB_LABEL.overview },
             { value: "coordinator", label: PROJECT_FIXED_TAB_LABEL.eva },
-            { value: "preview", label: PROJECT_FIXED_TAB_LABEL.preview },
+            { value: PROJECT_PREVIEW_TAB, label: PROJECT_PREVIEW_TAB_LABEL },
             { value: "documents", label: "Documents" },
             { value: "replies", label: "Replies" },
             { value: "routines", label: PROJECT_ROUTINES_TAB_LABEL },

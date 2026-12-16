@@ -1,5 +1,9 @@
 import type { Doc } from "@eva/backend";
-import type { ViewedMessageSender } from "./teammateMessages";
+import {
+  systemLines,
+  type FoldableChatRow,
+  type ViewedMessageSender,
+} from "./teammateMessages";
 
 /** The stamp on a message between a project's coordinator and one task. */
 export type CoordinatorLink = NonNullable<Doc<"messages">["coordinatorLink"]>;
@@ -21,18 +25,6 @@ export function coordinatorExchangeTaskLabel(
     : task.title;
 }
 
-/**
- * Who sent a linked message: the coordinator, or the task. Undefined while
- * the task is still loading.
- */
-export function coordinatorMessageSender(
-  direction: CoordinatorLink["direction"],
-  task: CoordinatorExchangeTask | null | undefined,
-): string | undefined {
-  if (direction === "to_task") return COORDINATOR_SENDER_NAME;
-  return task ? coordinatorExchangeTaskLabel(task) : undefined;
-}
-
 /** The sender row of one message in a coordinator ↔ task exchange: Eva, or the task ("#12 Fix login"). */
 export function coordinatorExchangeSender(
   direction: CoordinatorLink["direction"],
@@ -41,20 +33,6 @@ export function coordinatorExchangeSender(
   return direction === "to_task"
     ? { kind: "eva" }
     : { kind: "task", label: coordinatorExchangeTaskLabel(task) };
-}
-
-/** Whether the line under a linked message shows the Eva avatar. */
-export function coordinatorLineShowsEva(
-  direction: CoordinatorLink["direction"],
-): boolean {
-  return direction === "to_task";
-}
-
-export const MESSAGED_LABEL = "Messaged";
-
-/** "Messaged #20 Fix login": the line of one coordinator send to a task. */
-export function messagedLineLabel(task: CoordinatorExchangeTask): string {
-  return `${MESSAGED_LABEL} ${coordinatorExchangeTaskLabel(task)}`;
 }
 
 /** A task's captures on one coordinator-chat row. */
@@ -90,4 +68,15 @@ export function forwardedTaskMedia<TMedia, TTaskId extends string>(
         ]
       : [],
   );
+}
+
+/**
+ * Whether each task's captures under these rows need a link naming the task.
+ * Not when the rows show as one line: that line already names the task, and
+ * a second copy of the title under it is noise.
+ */
+export function forwardedMediaNamesTask(
+  rows: ReadonlyArray<FoldableChatRow>,
+): boolean {
+  return systemLines(rows).length > 1;
 }

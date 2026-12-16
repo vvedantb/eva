@@ -9,7 +9,7 @@ import { DEMO_ASSISTANT_CITATION } from "@eva/shared/assistantCitation";
 import { PendingCitationChips } from "@/lib/components/chat/PendingCitationChips";
 import { PendingSnapshotChips } from "@/lib/components/chat/PendingSnapshotChips";
 import { PendingWebMcpChips } from "@/lib/components/chat/PendingWebMcpChips";
-import { toSandboxFilePath, type DiffSize } from "@eva/shared";
+import { toSandboxFilePath, updateFoldLabel, type DiffSize } from "@eva/shared";
 import { ContextUsageDisplay } from "@/lib/components/context-usage";
 import { DiffsToolbar } from "@/lib/components/sandbox/DiffsToolbar";
 import { PreviewSnapshotButton } from "@/lib/components/sandbox/PreviewSnapshotButton";
@@ -31,11 +31,13 @@ import { RepoGate, RepoProvider, useRepo } from "@/lib/contexts/RepoContext";
 import { PreviewPanelNavBar } from "@/routes/_repo/$owner/$repo/sessions/_components/PreviewPanelNavBar";
 import { FILL_PREVIEW_VIEWPORT } from "@/routes/_repo/$owner/$repo/sessions/_utils/previewViewport";
 import { MessageForkDialog } from "@/lib/components/chat/MessageForkDialog";
-import {
-  SentMessageLine,
-  SystemMessageLine,
-} from "@/lib/components/chat/SystemMessageLine";
+import { SentMessageLine } from "@/lib/components/chat/SystemMessageLine";
 import { ViewedMessage } from "@/lib/components/chat/MessageBubble";
+import {
+  ConversationLine,
+  FoldedLines,
+  ProjectUpdateLine,
+} from "@/lib/components/chat/UpdateFold";
 import { SandboxStartupSteps } from "@/lib/components/sandbox/SandboxStartupSteps";
 import {
   DEMO_FORK_MESSAGES,
@@ -728,6 +730,26 @@ const DEMO_SENT_TO_TASK = `Please rename the **Save** button to **Save draft** o
 const DEMO_SENT_VIA_MCP =
   "The nightly check found 2 failing tests in `checkout.test.ts`. Please fix them and open a PR.";
 
+const DEMO_TASK = "#83 Fix main's failing lint";
+const DEMO_LONG_TASK =
+  "#84 Fix main's failing lint so the check is green for every PR again";
+
+function DemoConversation({ task }: { task: string }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <ViewedMessage sender={{ kind: "eva" }} at={Date.now() - 600_000}>
+        <Markdown>{DEMO_SENT_TO_TASK}</Markdown>
+      </ViewedMessage>
+      <ViewedMessage
+        sender={{ kind: "task", label: task }}
+        at={Date.now() - 120_000}
+      >
+        <Markdown>{"Done. The button reads **Save draft** and `tsc` passes."}</Markdown>
+      </ViewedMessage>
+    </div>
+  );
+}
+
 function ViewMessagePreview() {
   return (
     <div className="min-h-dvh bg-background px-10 py-12 text-foreground">
@@ -736,35 +758,34 @@ function ViewMessagePreview() {
       </p>
       <h1 className="mt-1 text-xl font-medium">View message</h1>
       <div className="mt-8 flex max-w-2xl flex-col gap-4">
-        <SentMessageLine
-          label="Messaged #12 Settings copy"
-          content={DEMO_SENT_TO_TASK}
-          sender={{ kind: "eva" }}
+        <ConversationLine
+          opener="messaged"
+          name={DEMO_TASK}
+          conversation={<DemoConversation task={DEMO_TASK} />}
         />
         <SentMessageLine
           label="Automation: Nightly check"
           content={DEMO_SENT_VIA_MCP}
           sender={{ kind: "other" }}
         />
-        <SystemMessageLine
-          title="Message from #12 Settings copy"
-          body={
-            <div className="flex flex-col gap-3">
-              <ViewedMessage sender={{ kind: "eva" }} at={Date.now() - 600_000}>
-                <Markdown>{DEMO_SENT_TO_TASK}</Markdown>
-              </ViewedMessage>
-              <ViewedMessage
-                sender={{ kind: "task", label: "#12 Settings copy" }}
-                at={Date.now() - 120_000}
-              >
-                <Markdown>{"Done. The button reads **Save draft** and `tsc` passes."}</Markdown>
-              </ViewedMessage>
-            </div>
-          }
-        >
-          <span>Message from</span>
-          <span className="font-medium">#12 Settings copy</span>
-        </SystemMessageLine>
+        <div className="w-[420px] self-center">
+          <ConversationLine
+            opener="fromTask"
+            name={DEMO_LONG_TASK}
+            conversation={<DemoConversation task={DEMO_LONG_TASK} />}
+          />
+        </div>
+        <FoldedLines label={updateFoldLabel(2)}>
+          <ConversationLine
+            opener="messaged"
+            name={DEMO_TASK}
+            conversation={<DemoConversation task={DEMO_TASK} />}
+          />
+          <ProjectUpdateLine
+            update="[project-update] #83 Fix main's failing lint finished its turn. PR #1993 is open and its checks pass."
+            reply="Noted. #83 is ready to merge."
+          />
+        </FoldedLines>
       </div>
     </div>
   );
