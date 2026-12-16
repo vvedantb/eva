@@ -127,10 +127,6 @@ describe("chatMessageRoute", () => {
   });
 });
 
-/**
- * The chat a fixture posts in: a project's coordinator chat or a quick task's
- * chat. A standalone session's chat is in `sessionQuietMentions.test.ts`.
- */
 async function fixture(owner: "project" | "quickTask" = "project") {
   const t = convexTest(schema, modules);
   workflow.register(t);
