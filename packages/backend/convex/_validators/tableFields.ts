@@ -918,6 +918,12 @@ export const projectFields = {
   projectStartDate: v.optional(v.number()),
   projectEndDate: v.optional(v.number()),
   branchVersion: v.optional(v.number()),
+  /**
+   * Child-task PRs target the project branch (`resolveProjectBranchName`),
+   * not the base. Set on projects created from 16 Dec 2026; older projects
+   * keep their PRs to the base.
+   */
+  usesProjectBranch: v.optional(v.boolean()),
   updatedAt: v.optional(v.number()),
   tags: v.optional(v.array(v.string())),
   lastTurnFinishedAt: v.optional(v.number()),

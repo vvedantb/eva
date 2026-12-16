@@ -7,6 +7,8 @@ import type { QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
 import { entityVisible } from "../numId";
 import { resolveSessionBaseBranch } from "./baseBranch";
+import { loadTaskBaseBranch } from "../_agentTasks/resolveBaseBranch";
+import { resolveProjectBranchName } from "../_git/branchNames";
 import { buildEditPrompt, chatSystemPrompt } from "./prompts";
 import { resolveMessageTokens } from "../_mentions/resolveMessageTokens";
 import { bareHarnessCommandPrompt } from "../_mentions/bareHarnessCommand";
@@ -102,31 +104,44 @@ export const REPORT_KIND_RULE =
 export const ASK_KIND_RULE =
   'When blocked or in need of a decision from the coordinator or a person (CI down, merge not possible, missing access, unclear scope), use kind "ask", then stop and end your turn: the answer starts your next run. An ask states the goal of the task, what you tried and the exact decision needed, so the coordinator can relay it with context.';
 
-const CHILD_TASK_RULES = `This task is one part of a project. The project's coordinator plans the work and other tasks run beside this one, each on its own branch and PR to main.
+function childTaskRules(prBase: string): string {
+  return `This task is one part of a project. The project's coordinator plans the work and other tasks run beside this one, each on its own branch and PR to ${prBase}.
 - Do only this task. Keep your change safe to merge alone.
 - Read sibling tasks, docs and the summary with list_agents (scope "project"), list_eva_docs and list_artifacts (scope "project") and read_chat_log. Never change a sibling's work.
 - ${REPORT_KIND_RULE}
 - ${ASK_KIND_RULE}
-- When the brief or the coordinator tells you to merge after CI, finish those steps in the same turn before you end it: mark the PR ready, watch the checks, fix failures, then merge. End the turn early only to send an ask.
-- If main moved and your branch conflicts, rebase and fix the conflicts yourself.
-- A message after your PR merged reopens this task: it starts from the latest main on a new branch, and Eva opens a new PR.
+- When the brief or the coordinator tells you to merge after CI, finish those steps in the same turn before you end it: mark the PR ready, watch the checks, fix failures, then merge into ${prBase}. End the turn early only to send an ask. Without that instruction, do not merge: the coordinator asks the person first.
+- If ${prBase} moved and your branch conflicts, rebase and fix the conflicts yourself.
+- A message after your PR merged reopens this task: it starts from the latest ${prBase} on a new branch, and Eva opens a new PR.
 - If this task spans several repos (a "Linked repositories" list), Eva opens one PR per repo after your run and puts the task description, with its merge order, in each PR body. Keep each repo's change safe to merge in that order. If the order changes, say so in your reply and report it to the coordinator.`;
+}
 
 /**
- * The project half of a child task's prompt: its place in the project and
- * the project brief (`projectBriefBlock`). A snapshot when
- * the turn or run starts. Shared by the task's chat turns (`ownerPromptContext`)
- * and its runs (`taskWorkflow.getTaskData`).
+ * The project half of a child task's prompt: its place in the project, the
+ * branch its PR targets (`prBase`: the project branch, or the base for an
+ * older project) and the project brief (`projectBriefBlock`). A snapshot when
+ * the turn starts (`ownerPromptContext`).
  */
 export async function childTaskProjectBlock(
   ctx: QueryCtx,
   project: Pick<Doc<"projects">, "title" | "description" | "summaryDocId">,
+  prBase: string,
 ): Promise<string> {
   return joinBlocks(
     `This task is part of project "${project.title}".`,
-    CHILD_TASK_RULES,
+    childTaskRules(prBase),
     await projectBriefBlock(ctx, project),
   );
+}
+
+/**
+ * Where a coordinator's child tasks merge, for a project with its own branch
+ * (`usesProjectBranch`). Older projects send child PRs to the base.
+ */
+function coordinatorBranchRules(projectBranch: string, baseBranch: string): string {
+  return `Branches: every child task opens its PR to the project branch ${projectBranch}, made from ${baseBranch}. CI runs on those PRs.
+- Merging a child PR into ${projectBranch} follows the person's choice: when they asked for merge after CI, tell the task in its brief; otherwise ask the person before a task merges.
+- Never merge ${projectBranch} into ${baseBranch} unless the person asks.`;
 }
 
 /** How a coordinator works; leads every coordinator turn. */
@@ -143,7 +158,7 @@ export const COORDINATOR_RULES = `You are this project's coordinator. You plan t
 - Name each task you mention as a link to its path from the tool results, for example [#644 Phone parity](/owner/repo/quick-tasks/644). This chat shows no task cards.
 - A task runs in the project's home repo by default. Give it another repo (repoName) when the work needs it or the person asks; any repo the person can access is allowed.
 - One repo per task for unrelated work. When one change must land in several repos together (an API and its client), make it one task: its main repo in repoName, the others in linkedRepoNames. It gets one PR per repo. Write the merge order in its description ("Merge order: api first, then web"), so every PR body states it.
-- Plan each task so its PR is safe to merge alone, or put the work behind a flag. If the repo has no flag method, ask the person.
+- Plan each task so its PR is safe to merge alone. Put a feature flag, schema rule or release step in a brief only when the repo uses one or the person asks.
 - Tasks you create start at once: the scheduler starts them all, in task-number order. Create them in the order they should run.
 - To start a task later ("in 2 days", "Friday at 9"), pass startAt to create_task or create_tasks_batch. Convert the relative time to an exact ISO time with the offset of the person's time zone (given below). Reply with the date and time it starts.
 - A scheduled task starts days later, when the code may have changed. Write its brief so it stands alone and checks the current state first, for example "If the flag is already gone, report that and stop."
@@ -180,7 +195,11 @@ async function ownerPromptContext(
     return {
       message: project
         ? joinBlocks(
-            await childTaskProjectBlock(ctx, project),
+            await childTaskProjectBlock(
+              ctx,
+              project,
+              await loadTaskBaseBranch(ctx.db, task),
+            ),
             withTaskContext(task, message),
           )
         : withTaskContext(task, message),
@@ -200,6 +219,12 @@ async function ownerPromptContext(
       message: joinBlocks(
         `In the sandbox for project "${project.title}".`,
         COORDINATOR_RULES,
+        project.usesProjectBranch === true
+          ? coordinatorBranchRules(
+              resolveProjectBranchName(project._id, project),
+              resolveSessionBaseBranch(session, null),
+            )
+          : "",
         `Person's time zone: ${timeZone}. Local time now: ${formatInTimeZone(Date.now(), timeZone)}.`,
         await projectBriefBlock(ctx, project),
         formatProjectTaskTable(

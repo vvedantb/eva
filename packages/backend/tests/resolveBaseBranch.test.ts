@@ -6,11 +6,13 @@ import {
   resolveTaskWorkflowBaseBranch,
 } from "../convex/_agentTasks/resolveBaseBranch";
 import { resolveSessionBaseBranch } from "../convex/_sessions/baseBranch";
+import type { Id } from "../convex/_generated/dataModel";
 
 test("resolveTaskWorkflowBaseBranch uses the task's base, then the repo default", () => {
   expect(
     resolveTaskWorkflowBaseBranch(
       { baseBranch: "feature/x" },
+      null,
       { defaultBaseBranch: "main" },
     ),
   ).toBe("feature/x");
@@ -18,15 +20,36 @@ test("resolveTaskWorkflowBaseBranch uses the task's base, then the repo default"
   expect(
     resolveTaskWorkflowBaseBranch(
       { baseBranch: "  " },
+      null,
       { defaultBaseBranch: "develop" },
     ),
   ).toBe("develop");
 });
 
 test("resolveTaskWorkflowBaseBranch falls back when all candidates empty", () => {
-  expect(resolveTaskWorkflowBaseBranch({ baseBranch: undefined }, null)).toBe(
-    FALLBACK_GIT_BASE_BRANCH,
-  );
+  expect(
+    resolveTaskWorkflowBaseBranch({ baseBranch: undefined }, null, null),
+  ).toBe(FALLBACK_GIT_BASE_BRANCH);
+});
+
+test("a project child task targets the project branch, not main", () => {
+  const projectId = "p1" as Id<"projects">;
+  const repo = { defaultBaseBranch: "main" };
+  const task = { baseBranch: "main" };
+  expect(
+    resolveTaskWorkflowBaseBranch(
+      task,
+      { _id: projectId, usesProjectBranch: true },
+      repo,
+    ),
+  ).toBe("eva/project-p1");
+  expect(
+    resolveTaskWorkflowBaseBranch(
+      task,
+      { _id: projectId, usesProjectBranch: undefined },
+      repo,
+    ),
+  ).toBe("main");
 });
 
 test("resolveNewTaskBaseBranch prefers the explicit pick, then the repo", () => {
