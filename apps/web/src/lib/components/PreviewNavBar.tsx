@@ -1,3 +1,4 @@
+import { measurePreviewPaint, startPreviewReload } from "@/lib/utils/previewTiming";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   useState,
@@ -202,6 +203,12 @@ export function PreviewNavBar({
       ) {
         return;
       }
+      if (event.data.type === PREVIEW_FRAME_MESSAGE.paint &&
+          "timeOrigin" in event.data && typeof event.data.timeOrigin === "number" &&
+          "paintMs" in event.data && typeof event.data.paintMs === "number") {
+        measurePreviewPaint(source, event.data.timeOrigin, event.data.paintMs);
+        return;
+      }
       if (event.data.type === PREVIEW_FRAME_MESSAGE.unload) {
         setPreviewDocumentLoading(source, true);
         return;
@@ -244,6 +251,7 @@ export function PreviewNavBar({
     const iframe = currentIframe();
     if (iframe) {
       setPreviewDocumentLoading(iframe, true);
+      startPreviewReload(iframe);
       reloadPreviewFrame(iframe, path ?? lastNotifiedPathRef.current);
     }
   }

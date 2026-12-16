@@ -37,7 +37,7 @@ const HEALTH_PATH = "/__eva_preview_proxy/health";
  * instead of restarting the proxy onto their own upstream.
  */
 export const PREVIEW_TAB_PREFIX = "/__tab";
-const SCRIPT_VERSION = "stream-v48";
+const SCRIPT_VERSION = "stream-v49";
 
 const ACTIVITY_HEARTBEAT_INTERVAL_MS = 60_000;
 
@@ -742,6 +742,25 @@ const injectedScript = "(" + function (evaOrigin) {
   });
 
   sendLocation();
+  window.addEventListener("load", function () {
+    performance.measure("eva-preview-navigation-to-load", { start: 0, end: performance.now() });
+  }, { once: true });
+  if (typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("paint")) {
+    const observer = new PerformanceObserver(function (list) {
+      const paint = list.getEntries().find(function (entry) { return entry.name === "first-contentful-paint"; });
+      if (!paint) return;
+      observer.disconnect();
+      performance.measure("eva-preview-navigation-to-paint", { start: 0, end: paint.startTime });
+      if (window.parent !== window && evaOrigin) {
+        window.parent.postMessage({
+          type: ${JSON.stringify(PREVIEW_FRAME_MESSAGE.paint)},
+          timeOrigin: performance.timeOrigin,
+          paintMs: paint.startTime,
+        }, evaOrigin);
+      }
+    });
+    observer.observe({ type: "paint", buffered: true });
+  }
 }.toString() + ")(" + JSON.stringify(annotationParentOrigin()) + ");";
 
 // The local Convex backend mints absolute URLs from its own loopback origin:
@@ -1014,7 +1033,7 @@ let compressedAnnotations;
 function serveAnnotations(req, res) {
   const headers = {
     "content-type": "application/javascript; charset=utf-8",
-    "cache-control": "private, max-age=86400",
+    "cache-control": "private, max-age=86400, immutable",
     "vary": "Accept-Encoding",
   };
   const gzip = String(req.headers["accept-encoding"] || "")
@@ -1027,10 +1046,12 @@ function serveAnnotations(req, res) {
   res.end(gzip ? compressedAnnotations : ANNOTATION_SCRIPT);
 }
 
+const injectionTag = buildInjectionTag();
+
 function injectHtml(html) {
   if (html.includes("data-eva-preview-nav-sync")) return html;
 
-  return insertBeforeHeadOrBodyClose(html, buildInjectionTag());
+  return insertBeforeHeadOrBodyClose(html, injectionTag);
 }
 
 // noVNC's vnc_lite.html uses <script type="module" crossorigin="anonymous">.
@@ -1239,6 +1260,23 @@ function requestHeaders(clientHeaders, routePort) {
   return headers;
 }
 
+function cachePreviewAsset(req, upstream, headers, path) {
+  if (req.method !== "GET" || upstream.statusCode !== 200 ||
+      headers["cache-control"] || headers.expires || headers.pragma ||
+      upstream.headers["set-cookie"] || headers.vary === "*" ||
+      req.headers.authorization || req.headers.range) return;
+  if (!/^(script|style|font|image|worker|sharedworker)$/.test(req.headers["sec-fetch-dest"])) return;
+  const type = String(headers["content-type"] || "");
+  if (!/^(?:text\/(?:javascript|css)|application\/(?:javascript|font-woff)|font\/|image\/)/i.test(type)) return;
+  const fingerprinted = /^\/(?:assets|_next\/static)\/[^?]*[.-][a-f0-9]{12,64}\.(?:m?js|css|woff2?|png|webp|svg|avif|jpe?g)$/i.test(path);
+  const optimized = /^\/node_modules\/\.vite\/deps\/[^?]+\.js\?v=[a-f0-9]{8,64}$/i.test(path);
+  if (fingerprinted || optimized) {
+    headers["cache-control"] = "private, max-age=3600, immutable";
+  } else if (headers.etag || headers["last-modified"]) {
+    headers["cache-control"] = "private, no-cache";
+  }
+}
+
 function checkWarmPreview(header, res) {
   const parts = /^(\d{13}-[a-f0-9]{32})\.([a-f0-9]{64})$/.exec(header);
   if (!parts || Math.abs(Date.now() - Number(parts[1].slice(0, 13))) > 30000) return false;
@@ -1300,7 +1338,7 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
   if (path.split("?")[0] === activityScriptPath) {
     clientRes.writeHead(200, {
       "content-type": "application/javascript; charset=utf-8",
-      "cache-control": "public, max-age=86400",
+      "cache-control": "private, max-age=86400, immutable",
     });
     clientRes.end(visibilityPingScript);
     return;
@@ -1369,7 +1407,11 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
         const preload = "<" + annotationUrl + ">; rel=preload; as=script";
         outgoing.link = outgoing.link ? [].concat(outgoing.link, preload) : preload;
       }
+      if (!rewriteHtmlBody && route.injects && !route.tabPrefix) {
+        cachePreviewAsset(clientReq, upstreamRes, outgoing, route.path);
+      }
       clientRes.writeHead(upstreamRes.statusCode || 502, outgoing);
+      if (injectsHtml) clientRes.flushHeaders();
 
       if (!rewriteHtmlBody) {
         upstreamRes.pipe(clientRes);
@@ -1401,7 +1443,8 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
       // buffer only until </head>, inject the script there, then pass every
       // later byte straight through as it arrives.
       const HEAD_CLOSE = "</head>";
-      let pending = Buffer.alloc(0);
+      const pending = [];
+      let overlap = Buffer.alloc(0);
       let injected = false;
 
       function writeWithBackpressure(chunk) {
@@ -1418,28 +1461,29 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
           writeWithBackpressure(chunk);
           return;
         }
-        pending =
-          pending.length === 0 ? chunk : Buffer.concat([pending, chunk]);
-        const idx = pending.indexOf(HEAD_CLOSE);
-        if (idx === -1) return;
-        injected = true;
-        // Split on the byte offset right after </head> (ASCII, so the prefix
-        // is always a complete UTF-8 sequence); the tail is forwarded as raw
-        // bytes and never decoded.
-        const headEnd = idx + HEAD_CLOSE.length;
-        clientRes.write(
-          rewriteHtml(
-            pending.slice(0, headEnd).toString("utf8"),
-            injectsHtml,
-            null,
-            pingsHtml,
-          ),
-        );
-        const rest = pending.slice(headEnd);
-        pending = Buffer.alloc(0);
-        if (rest.length > 0) {
-          writeWithBackpressure(rest);
+        const keep = HEAD_CLOSE.length - 1;
+        const boundary = Buffer.concat([overlap, chunk.subarray(0, keep)]);
+        const split = boundary.indexOf(HEAD_CLOSE);
+        const idx = split < 0 ? chunk.indexOf(HEAD_CLOSE) : split - overlap.length;
+        if (split < 0 && idx < 0) {
+          pending.push(chunk);
+          overlap = (chunk.length >= keep ? chunk : boundary).subarray(-keep);
+          return;
         }
+        injected = true;
+        const headEnd = idx + HEAD_CLOSE.length;
+        pending.push(chunk.subarray(0, headEnd));
+        const prefix = pending.length === 1 ? pending[0] : Buffer.concat(pending);
+        pending.length = 0;
+        overlap = Buffer.alloc(0);
+        const head = rewriteHtml(prefix.toString("utf8"), injectsHtml, null, pingsHtml);
+        const rest = chunk.subarray(headEnd);
+        if (!rest.length) {
+          writeWithBackpressure(head);
+          return;
+        }
+        clientRes.write(head);
+        writeWithBackpressure(rest);
       });
       upstreamRes.on("end", function handleEnd() {
         if (injected) {
@@ -1450,7 +1494,7 @@ const server = http.createServer(function handleRequest(clientReq, clientRes) {
         // (injectHtml handles </body> and prepend). Everything is already
         // buffered in "pending", so nothing was lost by waiting.
         clientRes.end(
-          rewriteHtml(pending.toString("utf8"), injectsHtml, null, pingsHtml),
+          rewriteHtml(Buffer.concat(pending).toString("utf8"), injectsHtml, null, pingsHtml),
         );
       });
     },

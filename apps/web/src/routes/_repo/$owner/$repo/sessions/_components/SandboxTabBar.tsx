@@ -1,3 +1,7 @@
+import { useConvex } from "convex/react";
+import { api, type Doc, type Id } from "@eva/backend";
+import { preconnect } from "@/lib/utils/previewConnection";
+import { startPreviewOpen } from "@/lib/utils/previewTiming";
 import { useSimpleViewPart } from "@eva/shared/experimentalFlags";
 import {
   IconWorld,
@@ -5,7 +9,6 @@ import {
   IconBrowser,
   IconGitPullRequest,
 } from "@tabler/icons-react";
-import type { Doc } from "@eva/backend";
 import { isAgentBrowsingActive } from "@eva/shared";
 import { useCycleSandboxTabHotkey } from "@/lib/components/sandbox/useCycleSandboxTabHotkey";
 import { useSandboxViewHotkeys } from "@/lib/components/sandbox/useSandboxViewHotkeys";
@@ -21,9 +24,7 @@ import {
   buildSandboxPaletteCommands,
   type SandboxCommandTab,
 } from "@/lib/components/sandbox/sandboxPaletteCommands";
-import {
-  useIsHiddenSandboxTab,
-} from "@/lib/hooks/simpleViewHidden";
+import { useIsHiddenSandboxTab } from "@/lib/hooks/simpleViewHidden";
 import { useSandboxRailLabels } from "@/lib/components/sandbox/useSandboxRailLabels";
 import {
   cn,
@@ -52,7 +53,10 @@ const allTabs: ReadonlyArray<SandboxCommandTab> = [
   { value: "review", label: "Review", icon: IconGitPullRequest },
 ];
 
+const lastWarm = new Map<string, number>();
+
 interface SandboxTabBarProps {
+  previewTarget?: { sandboxId: string; repoId: Id<"githubRepos"> };
   activeTab: string;
   onTabChange: (tab: string) => void;
   onNewPreview?: () => void;
@@ -83,6 +87,7 @@ interface SandboxTabBarProps {
 }
 
 export function SandboxTabBar({
+  previewTarget,
   activeTab,
   onTabChange,
   onNewPreview,
@@ -135,21 +140,21 @@ export function SandboxTabBar({
   const tabDescriptors = [
     ...leadingTabs,
     ...buildSandboxTabDescriptors({
-    baseTabs: tabs,
-    showBrowserActivity: isAgentBrowsingActive(agentBrowsingAt),
-    showEditorTab: showEditorItem,
-    showComputerTab: showDesktopItem,
-    showFilesTab: showFiles,
-    showAgentsTab: showAgents,
-    hasRunningAgents,
-    showPrdTab,
-    hasPrdContent,
-    showDesignsTab,
-    hasDesignsContent,
-    showArtifactsTab,
-    artifactCount,
-    showDocumentsTab,
-    documentCount,
+      baseTabs: tabs,
+      showBrowserActivity: isAgentBrowsingActive(agentBrowsingAt),
+      showEditorTab: showEditorItem,
+      showComputerTab: showDesktopItem,
+      showFilesTab: showFiles,
+      showAgentsTab: showAgents,
+      hasRunningAgents,
+      showPrdTab,
+      hasPrdContent,
+      showDesignsTab,
+      hasDesignsContent,
+      showArtifactsTab,
+      artifactCount,
+      showDocumentsTab,
+      documentCount,
       customTabs: visibleCustomTabs,
     }),
     ...trailingTabs,
@@ -174,7 +179,26 @@ export function SandboxTabBar({
     if (collapsed && onToggle) onToggle();
   };
 
+  const convex = useConvex();
+  const warmPreview = () => {
+    if (!previewTarget || (activeTab === "preview" && !collapsed)) return;
+    const { sandboxId } = previewTarget;
+    const now = Date.now();
+    if (now - (lastWarm.get(sandboxId) ?? 0) < 15_000) return;
+    for (const [key, at] of lastWarm)
+      if (now - at >= 15_000) lastWarm.delete(key);
+    lastWarm.set(sandboxId, now);
+    void convex
+      .query(api.sandboxWake.iframeAccess, previewTarget)
+      .then(({ origin }) => {
+        if (origin) preconnect(origin);
+      })
+      .catch(() => lastWarm.delete(sandboxId));
+  };
   const handleTabChange = (tab: string) => {
+    if (tab === "preview" && previewTarget) {
+      startPreviewOpen(previewTarget.sandboxId);
+    }
     onTabChange(tab);
     expandIfCollapsed();
   };
@@ -196,7 +220,10 @@ export function SandboxTabBar({
     showDocumentsTab,
     showFilesTab: showFiles,
     showAgentsTab: showAgents,
-    customTabSlugs: [...customTabSlugs, ...trailingTabs.map((tab) => tab.value)],
+    customTabSlugs: [
+      ...customTabSlugs,
+      ...trailingTabs.map((tab) => tab.value),
+    ],
     leadingTabSlugs: leadingTabs.map((tab) => tab.value),
     showComputerTab: showDesktopItem,
     showEditorTab: showEditorItem,
@@ -254,6 +281,7 @@ export function SandboxTabBar({
             >
               <SandboxTabTrigger
                 tab={tab}
+                onPreload={tab.value === "preview" ? warmPreview : undefined}
                 onReselect={onActiveTabClick}
                 reselectHint={
                   tab.value === resolvedTab ? activeTabHint : undefined

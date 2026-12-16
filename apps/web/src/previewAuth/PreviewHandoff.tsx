@@ -1,11 +1,8 @@
+import { preconnect } from "@/lib/utils/previewConnection";
 import { useEffect, useRef, useState } from "react";
 import { RedirectToSignIn, useAuth } from "@clerk/react";
 import { ConvexHttpClient } from "convex/browser";
-import {
-  openSharedPreview,
-  preconnect,
-  warmLastPreview,
-} from "./sharedPreview";
+import { openSharedPreview, warmLastPreview } from "./sharedPreview";
 import { z } from "zod";
 import { api } from "@eva/backend";
 import { clientEnv } from "@/env/client";

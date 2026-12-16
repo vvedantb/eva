@@ -153,6 +153,7 @@ export function SandboxPanel({
       collapsed={collapsed}
       tabBar={
         <SandboxTabBar
+          previewTarget={isActive && sandboxId ? { sandboxId, repoId } : undefined}
           className="px-2 py-2 sm:px-3 sm:py-3"
           activeTab={activeTab}
           onTabChange={onTabChange}

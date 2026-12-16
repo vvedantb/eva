@@ -21,6 +21,8 @@ interface FakeClientRes {
   headers: Record<string, unknown>;
   status: number;
   ended: boolean;
+  flushed: boolean;
+  flushHeaders: () => void;
   drain: () => void;
 }
 
@@ -49,7 +51,8 @@ const handleUpstreamFactory = new Function(
   [
     "const AUTH_PORT = targetPort;",
     'const annotationUrl = "/__eva_preview_proxy/annotations.js?v=test";',
-    "function buildInjectionTag() { return INJECTION_TAG; }",
+    "const injectionTag = INJECTION_TAG;",
+    extractFunctionSource("function cachePreviewAsset("),
     'const NOVNC_CDN_RFB = "https://cdn.example.test/rfb.js";',
     'const ACTIVITY_SCRIPT_TAG = "<script data-eva-preview-activity>PING</script>";',
     extractFunctionSource("function isDocumentRequest(req) {"),
@@ -60,7 +63,9 @@ const handleUpstreamFactory = new Function(
     extractFunctionSource("function injectHtml(html) {"),
     extractFunctionSource("function prefixTabPath(value, tabPrefix) {"),
     extractFunctionSource("function rewriteTabHtml(html, tabPrefix) {"),
-    extractFunctionSource("function rewriteHtml(html, injects, tabPrefix, pings) {"),
+    extractFunctionSource(
+      "function rewriteHtml(html, injects, tabPrefix, pings) {",
+    ),
     extractFunctionSource("function rewriteLocationHeader(value, route) {"),
     extractFunctionSource("function rewriteSetCookie(value) {"),
     extractFunctionSource("function responseHeaders("),
@@ -93,6 +98,10 @@ function createHarness(options: HarnessOptions = {}) {
     headers: {},
     status: 0,
     ended: false,
+    flushed: false,
+    flushHeaders() {
+      clientRes.flushed = true;
+    },
     writeHead(status, headers) {
       clientRes.status = status;
       clientRes.headers = headers;
@@ -164,6 +173,7 @@ describe("dev-server HTML streams through the preview proxy", () => {
     const res = upstream();
     handleUpstream(res);
 
+    expect(clientRes.flushed).toBe(true);
     res.emit("data", Buffer.from("<html><head><title>a</title></head><body>"));
 
     expect(clientRes.writes.length).toBeGreaterThan(0);
@@ -377,7 +387,8 @@ describe("on-screen ping injection", () => {
   });
 
   test("a '$&' in the nav-sync script stays literal and the ping lands after it", () => {
-    const navTag = '<script data-eva-preview-nav-sync>x.replace(/a/g, "\\\\$&");</script>';
+    const navTag =
+      '<script data-eva-preview-nav-sync>x.replace(/a/g, "\\\\$&");</script>';
     const { clientRes, handleUpstream, upstream } = createHarness({
       pingPages: true,
       requestHeaders: { "sec-fetch-dest": "iframe" },
@@ -433,8 +444,55 @@ test("annotations are privately cacheable with gzip and identity variants", () =
   expect(compressed.headers["cache-control"]).toContain("private");
   expect(compressed.headers.vary).toBe("Accept-Encoding");
   expect(compressed.headers["content-encoding"]).toBe("gzip");
-  expect(gunzipSync(compressed.body).toString()).toBe(PREVIEW_ANNOTATION_SCRIPT);
+  expect(gunzipSync(compressed.body).toString()).toBe(
+    PREVIEW_ANNOTATION_SCRIPT,
+  );
   const plain = serve(PREVIEW_ANNOTATION_SCRIPT, gzipSync, "gzip;q=0");
   expect(plain.headers["content-encoding"]).toBeUndefined();
   expect(plain.body).toBe(PREVIEW_ANNOTATION_SCRIPT);
+});
+
+test("a fragmented head is rewritten once even with byte-sized chunks", () => {
+  const { clientRes, handleUpstream, upstream } = createHarness();
+  const res = upstream();
+  handleUpstream(res);
+  const start = "<html><head><title>caf\u00e9</title>";
+  for (const byte of Buffer.from(start + "</head>"))
+    res.emit("data", Buffer.from([byte]));
+  expect(received(clientRes)).toBe(start + INJECTION_TAG + "</head>");
+  res.emit("end");
+});
+
+test("only versioned public build assets get a private immutable cache fallback", () => {
+  const apply = new Function(
+    "req",
+    "upstream",
+    "headers",
+    "path",
+    extractFunctionSource("function cachePreviewAsset(") +
+      "return cachePreviewAsset(req, upstream, headers, path);",
+  );
+  const policy = (path: string, extras: Record<string, string> = {}) => {
+    const headers: Record<string, string> = {
+      "content-type": "text/javascript",
+      ...extras,
+    };
+    apply(
+      { method: "GET", headers: { "sec-fetch-dest": "script" } },
+      { statusCode: 200, headers },
+      headers,
+      path,
+    );
+    return headers["cache-control"];
+  };
+  const asset = "/assets/main-123456abcdef.js";
+  expect(policy(asset)).toContain("immutable");
+  expect(policy("/node_modules/.vite/deps/react.js?v=1234abcd")).toContain(
+    "private",
+  );
+  expect(policy("/src/index.ts?t=1000")).toBeUndefined();
+  expect(policy("/src/app.js", { etag: "v1" })).toBe("private, no-cache");
+  expect(policy(asset, { "cache-control": "no-store" })).toBe("no-store");
+  expect(policy(asset, { "set-cookie": "session=x" })).toBeUndefined();
+  expect(policy(asset, { "content-type": "text/html" })).toBeUndefined();
 });

@@ -92,23 +92,15 @@ export const getWakeTarget = authQuery({
       const session = await ctx.db.get(target.id);
       if (!session) return null;
       const sandboxId = session.sandboxId;
-      const [allowed, owner, cached] = await Promise.all([
-        hasRepoAccess(ctx.db, session.repoId, ctx.userId),
-        sandboxId ? findSandboxOwnerBySandboxId(ctx.db, sandboxId) : null,
-        sandboxId && session.status === "active"
-          ? ctx.db
-              .query("previewOrigins")
-              .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
-              .unique()
-          : null,
-      ]);
-      if (!allowed || (sandboxId && owner?.doc.repoId !== session.repoId))
-        return null;
+      const access = await readPreviewAccess(
+        ctx,
+        ctx.userId,
+        session.repoId,
+        sandboxId,
+      );
+      if (!access) return null;
       return {
-        previewOrigin:
-          cached?.repoId === session.repoId && cached.expiresAt > Date.now()
-            ? cached.origin
-            : undefined,
+        previewOrigin: access.origin,
         status: session.status,
         sandboxId: session.sandboxId,
         repoId: session.repoId,
@@ -209,29 +201,53 @@ export const iframeAccess = authQuery({
   args: { sandboxId: v.string(), repoId: v.id("githubRepos") },
   returns: v.object({ origin: v.optional(v.string()), healDue: v.boolean() }),
   handler: async (ctx, { sandboxId, repoId }) => {
-    const [allowed, owner, cached, stamp] = await Promise.all([
-      hasRepoAccess(ctx.db, repoId, ctx.userId),
-      findSandboxOwnerBySandboxId(ctx.db, sandboxId),
-      ctx.db
-        .query("previewOrigins")
-        .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
-        .unique(),
-      ctx.db
-        .query("sandboxHealStamps")
-        .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
-        .first(),
-    ]);
-    if (!allowed || owner?.doc.repoId !== repoId)
-      throw new Error("Not authorized to access this sandbox");
-    const now = Date.now();
-    return {
-      origin:
-        owner.doc.status === "active" &&
-        cached?.repoId === repoId &&
-        cached.expiresAt > now
-          ? cached.origin
-          : undefined,
-      healDue: !stamp || now - stamp.lastHealAt >= BG_HEAL_MIN_INTERVAL_MS,
-    };
+    const access = await readPreviewAccess(
+      ctx,
+      ctx.userId,
+      repoId,
+      sandboxId,
+      true,
+    );
+    if (!access) throw new Error("Not authorized to access this sandbox");
+    return access;
   },
 });
+
+async function readPreviewAccess(
+  ctx: Pick<QueryCtx, "db">,
+  userId: Id<"users">,
+  repoId: Id<"githubRepos">,
+  sandboxId: string | undefined,
+  checkHeal = false,
+) {
+  const [allowed, owner, cached, stamp] = await Promise.all([
+    hasRepoAccess(ctx.db, repoId, userId),
+    sandboxId ? findSandboxOwnerBySandboxId(ctx.db, sandboxId) : null,
+    sandboxId
+      ? ctx.db
+          .query("previewOrigins")
+          .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
+          .unique()
+      : null,
+    sandboxId && checkHeal
+      ? ctx.db
+          .query("sandboxHealStamps")
+          .withIndex("by_sandbox", (q) => q.eq("sandboxId", sandboxId))
+          .first()
+      : null,
+  ]);
+  if (!allowed || (sandboxId !== undefined && owner?.doc.repoId !== repoId))
+    return null;
+  const now = Date.now();
+  return {
+    origin:
+      owner?.doc.status === "active" &&
+      cached?.repoId === repoId &&
+      cached.expiresAt > now
+        ? cached.origin
+        : undefined,
+    healDue:
+      checkHeal &&
+      (!stamp || now - stamp.lastHealAt >= BG_HEAL_MIN_INTERVAL_MS),
+  };
+}

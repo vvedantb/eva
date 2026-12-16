@@ -891,6 +891,50 @@ async function buildPreviewUrl(
   return { url, port: responsePort, ready };
 }
 
+type PreviewEntry =
+  | { mode: "iframe"; healDue: boolean }
+  | { mode: "active" | "wake" | "poll" };
+
+async function loadAppPreview(
+  ctx: ActionCtx,
+  args: Pick<PreviewUrlRequest, "sandboxId" | "repoId" | "port">,
+  subject: string,
+  entry: PreviewEntry,
+  origin: string | undefined,
+  started: number,
+  resolved: number,
+) {
+  const { mode } = entry;
+  const authorized = Date.now();
+  let cacheHit = false;
+  const result = await buildPreviewUrl(ctx, {
+    ...args,
+    checkReady: mode === "iframe" || mode === "poll",
+    navigationSync: args.port !== DESKTOP_PORT && args.port !== EDITOR_PORT,
+  }, subject, mode === "wake", {
+    origin: mode === "active" || mode === "iframe" ? origin : undefined,
+    embedded: mode === "iframe",
+    onHit: () => { cacheHit = true; },
+  }).catch((error: Error) => {
+    if (mode !== "active") throw error;
+    console.warn("[preview-link] active handoff failed, rechecking session");
+    return { ready: false, url: "", port: args.port };
+  });
+  if (entry.mode === "iframe" && result.ready && entry.healDue) {
+    await ctx.runMutation(internal.sandboxHeal.claim, {
+      sandboxId: args.sandboxId, scheduleForRepo: args.repoId,
+    });
+  }
+  console.log(mode === "iframe" ? "[preview-iframe]" : "[preview-link]", {
+    mode, cacheHit, ready: result.ready,
+    resolveMs: resolved - started,
+    wakeAndAccessMs: authorized - resolved,
+    previewMs: Date.now() - authorized,
+    totalMs: Date.now() - started,
+  });
+  return result;
+}
+
 /** Resolves an authorized shared link and wakes its owner only when needed. */
 export const openPreviewLink = action({
   args: {
@@ -912,33 +956,9 @@ export const openPreviewLink = action({
     const prepare = async (target: NonNullable<typeof initial>, mode: "active" | "wake" | "poll") => {
       const { repoId, sandboxId } = target;
       if (!sandboxId) throw new Error("This chat has no sandbox to wake yet.");
-      let cacheHit = false;
-      const authorized = Date.now();
-      const requestedPort = port ?? target.devPort ?? DEFAULT_PREVIEW_PORT;
-      const result = await buildPreviewUrl(ctx, {
-        sandboxId,
-        repoId,
-        port: requestedPort,
-        checkReady: mode === "poll",
-        navigationSync: requestedPort !== DESKTOP_PORT && requestedPort !== EDITOR_PORT,
-      }, identity.subject, mode === "wake", {
-        origin: mode === "active" ? target.previewOrigin : undefined,
-        onHit: () => { cacheHit = true; },
-      }).catch((error: Error) => {
-        if (mode !== "active") throw error;
-        console.warn("[preview-link] active handoff failed, rechecking session");
-        return { ready: false, url: "", port: requestedPort };
-      });
-      console.log("[preview-link]", {
-        mode,
-        cacheHit,
-        resolveMs: resolved - started,
-        wakeAndAccessMs: authorized - resolved,
-        previewMs: Date.now() - authorized,
-        totalMs: Date.now() - started,
-        ready: result.ready,
-      });
-      return result;
+      return loadAppPreview(ctx, {
+        sandboxId, repoId, port: port ?? target.devPort ?? DEFAULT_PREVIEW_PORT,
+      }, identity.subject, { mode }, target.previewOrigin, started, resolved);
     };
 
     if (poll) return prepare(initial, "poll");
@@ -968,19 +988,9 @@ export const getPreviewUrl = action({
       const access = await ctx.runQuery(api.sandboxWake.iframeAccess, {
         repoId: args.repoId, sandboxId: args.sandboxId,
       });
-      let cacheHit = false;
-      const result = await buildPreviewUrl(ctx, args, identity.subject, false, {
-        origin: access.origin,
-        embedded: true,
-        onHit: () => { cacheHit = true; },
-      });
-      if (result.ready && access.healDue) {
-        await ctx.runMutation(internal.sandboxHeal.claim, {
-          sandboxId: args.sandboxId, scheduleForRepo: args.repoId,
-        });
-      }
-      console.log("[preview-iframe]", { cacheHit, ready: result.ready, totalMs: Date.now() - started });
-      return result;
+      return loadAppPreview(ctx, args, identity.subject, {
+        mode: "iframe", healDue: access.healDue,
+      }, access.origin, started, Date.now());
     }
     await assertActionSandboxAccess(ctx, args.repoId, args.sandboxId);
     return await buildPreviewUrl(ctx, args, identity.subject);

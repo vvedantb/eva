@@ -11,6 +11,7 @@ export const PREVIEW_FRAME_MESSAGE = {
   navigation: "navigation",
   unload: "eva-preview-unload",
   reload: "eva-preview-reload",
+  paint: "eva-preview-paint",
   historyBack: "eva-preview-history-back",
   historyForward: "eva-preview-history-forward",
   annotateReady: "eva-preview-annotate-ready",

@@ -474,6 +474,7 @@ export function PreviewIframeHost() {
               key={entry.epoch}
               ref={iframeRefFor(entry.key)}
               src={entry.src}
+              data-preview-sandbox={entry.group.split(":")[0]}
               title="Preview"
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals"
               referrerPolicy="no-referrer"
