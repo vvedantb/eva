@@ -11,11 +11,7 @@ import { sessionOwner } from "../_sessions/owner";
 import { isTaskEvent } from "../_messages/taskEvents";
 import { isCoordinatorWakePrompt } from "./coordinatorWakeDelivery";
 
-/**
- * Whether a coordinator reply part may quote this row: a person's message in
- * the same chat's main transcript (not a thread reply, task line or alert).
- */
-function canQuoteRow(
+function isQuotablePersonMessage(
   row: Doc<"messages"> | null,
   chatId: Id<"sessionChats">,
 ): row is Doc<"messages"> {
@@ -71,7 +67,7 @@ export async function splitCoordinatorTurnReply(
     [...quotedIds].map(async (quotedId) => {
       const id = ctx.db.normalizeId("messages", quotedId);
       const row = id ? await ctx.db.get(id) : null;
-      if (canQuoteRow(row, chatId)) rows.set(quotedId, row);
+      if (isQuotablePersonMessage(row, chatId)) rows.set(quotedId, row);
     }),
   );
   const parts = splitCoordinatorReply(reply.content, (id) => rows.has(id));

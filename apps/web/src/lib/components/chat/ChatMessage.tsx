@@ -750,10 +750,6 @@ function AssistantTurnContent({
   );
 }
 
-/**
- * The person's message one part of a split coordinator reply answers
- * (`replyQuote`). A click shows that message, as a `?message=` link does.
- */
 function ReplyQuote({ quote }: { quote: { messageId: string; text: string } }) {
   const showMessage = useShowMessage();
   return (
