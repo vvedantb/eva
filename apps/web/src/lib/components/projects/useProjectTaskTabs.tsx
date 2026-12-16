@@ -29,6 +29,7 @@ import { requestComposerFocus } from "@/lib/components/chat/composerFocusRequest
 import { REPLIES_TAB } from "@/lib/components/chat/replies/RepliesPane";
 import type { SandboxTabDescriptor } from "@/routes/_repo/$owner/$repo/sessions/_components/SandboxTabTrigger";
 import {
+  closeProjectTaskTab,
   isProjectTaskTab,
   PROJECT_DEFAULT_SANDBOX_TAB,
   PROJECT_TASK_OPEN_TAB,
@@ -223,13 +224,12 @@ export function useProjectTaskTabs({
   };
 
   const close = (numId: number) => {
-    const rest = numIds.filter((id) => id !== numId);
-    if (numId !== selected) {
-      setStored(rest);
+    const next = closeProjectTaskTab(numIds, selected, numId);
+    if (next.selected === selected) {
+      setStored(next.tabs);
       return;
     }
-    const index = numIds.indexOf(numId);
-    void go(rest, index > 0 ? numIds[index - 1] : null, true);
+    void go(next.tabs, next.selected, true);
   };
 
   const showPanelTab = (tab: ProjectSandboxTab, file?: string) => {

@@ -122,7 +122,7 @@ export function ProjectChatTabs({
                 size="icon-xs"
                 variant="ghost"
                 aria-label={`Close ${numLabel ?? "task"}`}
-                className="absolute right-1 size-6 after:inset-0"
+                className="absolute right-1 z-2 size-6 after:inset-0"
                 onClick={() => onClose(numId)}
               >
                 <IconX aria-hidden className="size-4" />

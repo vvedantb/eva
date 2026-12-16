@@ -43,6 +43,22 @@ export function projectTaskTabList(
 }
 
 /**
+ * The task tabs after `closed` closes, and the tab to show then: the same one
+ * when a background tab closed, else the closed tab's left neighbour, else its
+ * right one, else Eva (`null`).
+ */
+export function closeProjectTaskTab(
+  tabs: ReadonlyArray<number>,
+  selected: number | null,
+  closed: number,
+): { tabs: number[]; selected: number | null } {
+  const rest = tabs.filter((numId) => numId !== closed);
+  if (closed !== selected) return { tabs: rest, selected };
+  const index = tabs.indexOf(closed);
+  return { tabs: rest, selected: rest.at(Math.max(0, index - 1)) ?? null };
+}
+
+/**
  * The selected task's tabs that have content: Preview, Browser and Files while
  * its sandbox runs; Review once it has a PR; Replies always. Files also shows
  * while a file link opened it (`open`), and Agents only then.
