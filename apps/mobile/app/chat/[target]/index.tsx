@@ -81,7 +81,7 @@ import { useInlineSuggestion } from "@eva/shared/inlineSuggestion";
 import { AssistantMessage, LiveAssistantMessage } from "@/chat/AssistantMessage";
 import { DayDivider, NewDivider } from "@/chat/DayDivider";
 import { ThreadSummary } from "@/chat/ThreadSummary";
-import { ForwardedTaskMedia, SystemSentLine, UpdateFoldLine } from "@/chat/UpdateFold";
+import { ForwardedTaskMedia, SystemLines } from "@/chat/UpdateFold";
 import { TaskEventLines } from "@/chat/TaskEventLines";
 import { useAppActive } from "@/ui/appState";
 import { UserMessageText } from "@/chat/MentionChip";
@@ -1007,7 +1007,7 @@ function ChatMessageRow({
       <SwipeDetailsRow className={`gap-3 ${THREAD_INSET}`} style={findBand}>
         {dayRow ? <DayDivider timestamp={dayRow.timestamp} /> : null}
         {newStart ? <NewDivider /> : null}
-        {updateFold ? <UpdateFoldLine messages={updateFold} /> : <SystemSentLine message={message} />}
+        <SystemLines rows={updateFold ?? [message]} />
         <ForwardedTaskMedia messages={updateFold ?? [message]} />
       </SwipeDetailsRow>
     );

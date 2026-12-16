@@ -78,8 +78,7 @@ import { TurnErrorNotice } from "@/lib/components/chat/TurnErrorNotice";
 import { ThreadSummary } from "@/lib/components/chat/replies/ThreadSummary";
 import {
   ForwardedTaskMedia,
-  SystemSentLine,
-  UpdateFoldLine,
+  SystemLines,
 } from "@/lib/components/chat/UpdateFold";
 import {
   OWN_BUBBLE_CLASS,
@@ -413,11 +412,7 @@ function SystemSentTurn({
 }) {
   return (
     <div className="flex w-full flex-col gap-2">
-      {updateFold ? (
-        <UpdateFoldLine messages={updateFold} />
-      ) : (
-        <SystemSentLine message={message} />
-      )}
+      <SystemLines rows={updateFold ?? [message]} />
       <ForwardedTaskMedia messages={updateFold ?? [message]} />
       {belowContent}
       {artifacts}
