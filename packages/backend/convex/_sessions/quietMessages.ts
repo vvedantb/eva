@@ -1,9 +1,12 @@
-import { chatMessageRoute, mentionsEva } from "@eva/shared";
+import { chatMessageRoute, mentionsEva, type ChatSurface } from "@eva/shared";
 import { previewCommentRoute } from "@eva/shared/previewComments";
+import { renderChatPost } from "@eva/shared/threadPrompt";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
+import type { SessionChatContext } from "../_sessionChats/helpers";
 import { stripMentionTokens } from "../_mentions/resolveDocMentions";
 import { stripSkillTokens } from "../_mentions/skillToken";
+import { readChatPost } from "../_messages/chatPost";
 
 /** The heading of the block that opens a turn with the people-only messages since the last turn. */
 export const PEOPLE_SAID_HEADING = "People said since your last turn:";
@@ -14,24 +17,47 @@ export const PEOPLE_MESSAGES_INSTRUCTION = `
 ## Messages between people:
 A message that @mentions only teammates, and a preview comment that does not mention you, is for the team, not for you, and starts no turn. Your next turn opens with those messages under "${PEOPLE_SAID_HEADING}". Read them as context; act on them only when a message to you asks for it. When a message @mentions you and others, answer only your part.`;
 
-const PEOPLE_SAID_MAX_ROWS = 20;
-const PEOPLE_SAID_MAX_CHARS = 4_000;
+const PEOPLE_SAID_MAX_ROWS = 30;
+const PEOPLE_SAID_MAX_CHARS = 12_000;
 const PEOPLE_SAID_LINE_MAX_CHARS = 1_000;
 const TURN_ANCHOR_SCAN = 50;
 const USER_ROW_SCAN = 200;
 
 /**
- * Stores a person's chat message as a quiet row when it `@`-mentions only
- * teammates and not `@Eva` (`chatMessageRoute`), or is a preview comment that
- * does not mention Eva (`previewCommentRoute`): it starts no turn and the
- * next woken turn sees it (`peopleSaidBlock`). `mentionedIds` is what
- * `notifyChatMentions` notified, so a non-member or a self mention counts as
- * none and Eva runs. Returns whether the row was stored.
+ * The wake rule surface of an existing chat (`chatMessageRoute`). A
+ * project's coordinator chat answers only `@Eva` once Eva has had a turn in
+ * it, unless her pinned question waits for this answer. Every other chat is
+ * a session surface.
+ */
+export async function existingChatSurface(
+  ctx: QueryCtx,
+  { chat, session }: SessionChatContext,
+): Promise<ChatSurface> {
+  if (session.owner.kind !== "project") return { kind: "session" };
+  if (chat.pinnedQuestion !== undefined) {
+    return { kind: "project", stage: "answering" };
+  }
+  const firstTurn = await ctx.db
+    .query("messages")
+    .withIndex("by_parent_and_role", (q) =>
+      q.eq("parentId", chat._id).eq("role", "assistant"),
+    )
+    .first();
+  return { kind: "project", stage: firstTurn ? "listening" : "new" };
+}
+
+/**
+ * Stores a person's chat message as a quiet row when its chat's rule says so
+ * (`chatMessageRoute` on `existingChatSurface`), or when it is a preview
+ * comment that does not mention Eva (`previewCommentRoute`): it starts no
+ * turn and the next woken turn sees it (`peopleSaidBlock`). `mentionedIds`
+ * is what `notifyChatMentions` notified, so a non-member or a self mention
+ * counts as none. Returns whether the row was stored.
  */
 export async function postQuietPersonMessage(
   ctx: MutationCtx,
   params: {
-    chatId: Id<"sessionChats">;
+    context: SessionChatContext;
     userId: Id<"users">;
     mentionedIds: readonly Id<"users">[];
     row: Pick<Doc<"messages">, "content" | "attachmentStorageIds" | "annotation">;
@@ -40,12 +66,13 @@ export async function postQuietPersonMessage(
   const route = params.row.annotation
     ? previewCommentRoute(params.row.content)
     : chatMessageRoute({
+        surface: await existingChatSurface(ctx, params.context),
         mentionsEva: mentionsEva(params.row.content),
         mentionedPeople: params.mentionedIds.length,
       });
   if (route !== "quiet") return false;
   await ctx.db.insert("messages", {
-    parentId: params.chatId,
+    parentId: params.context.chat._id,
     role: "user",
     ...params.row,
     timestamp: Date.now(),
@@ -85,11 +112,12 @@ function peopleSaidText(content: string): string {
 
 /**
  * The quiet rows (`postQuietPersonMessage`) between the chat's previous turn
- * and the turn being built, as `Name: text` lines under
- * `PEOPLE_SAID_HEADING`. The newest assistant row is this turn's placeholder,
- * which every caller of `buildSessionPrompt` has already inserted; the one
- * before it is the previous turn. Keeps the newest rows within about 20 rows
- * and 4,000 characters. Empty when there are none.
+ * and the turn being built, each with its author and time
+ * (`renderChatPost`, as in a thread prompt), under `PEOPLE_SAID_HEADING`.
+ * The newest assistant row is this turn's placeholder, which every caller of
+ * `buildSessionPrompt` has already inserted; the one before it is the
+ * previous turn. Keeps the newest rows within about 30 rows and 12,000
+ * characters. Empty when there are none.
  */
 export async function peopleSaidBlock(
   ctx: QueryCtx,
@@ -115,25 +143,19 @@ export async function peopleSaidBlock(
     if (quietRows.length === PEOPLE_SAID_MAX_ROWS || scanned >= USER_ROW_SCAN)
       break;
   }
-  if (quietRows.length === 0) return "";
-  const authorIds = [
-    ...new Set(quietRows.flatMap((row) => (row.userId ? [row.userId] : []))),
-  ];
-  const authors = await Promise.all(authorIds.map((id) => ctx.db.get(id)));
   const names = new Map<Id<"users">, string>();
-  for (const author of authors) {
-    if (author) names.set(author._id, author.fullName?.trim() || "Someone");
-  }
-  const lines: string[] = [];
+  const posts: string[] = [];
   let used = 0;
   for (const row of quietRows) {
     const text = peopleSaidText(row.content);
     if (!text) continue;
-    const line = `${(row.userId && names.get(row.userId)) || "Someone"}: ${text}`;
-    if (used + line.length > PEOPLE_SAID_MAX_CHARS) break;
-    lines.push(line);
-    used += line.length + 1;
+    const post = renderChatPost(
+      await readChatPost(ctx.db, { ...row, content: text }, names),
+    );
+    if (used + post.length > PEOPLE_SAID_MAX_CHARS) break;
+    posts.push(post);
+    used += post.length + 2;
   }
-  if (lines.length === 0) return "";
-  return [PEOPLE_SAID_HEADING, ...lines.reverse()].join("\n");
+  if (posts.length === 0) return "";
+  return [PEOPLE_SAID_HEADING, ...posts.reverse()].join("\n\n");
 }

@@ -1,10 +1,7 @@
 /**
- * Who a person's message in a session chat is for (plan
- * `sessions-and-projects.md`, B12): standalone sessions, project task chats
- * and the coordinator alike. A message that `@`-mentions only teammates is a
- * quiet comment between people: it starts no Eva turn, and the teammates are
- * notified. Every other message wakes Eva: no mention, `@Eva`, or `@Eva`
- * together with teammates (Eva leaves their part to them).
+ * Who a person's message in a session chat is for: `wake` starts an Eva
+ * turn, `quiet` stores it as a comment between people that Eva reads on her
+ * next turn. `chatMessageRoute` picks it per chat surface.
  */
 export type ChatMessageRoute = "wake" | "quiet";
 

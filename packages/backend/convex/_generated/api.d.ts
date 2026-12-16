@@ -211,6 +211,7 @@ import type * as _mentions_resolveMessageTokens from "../_mentions/resolveMessag
 import type * as _mentions_routingUrgency from "../_mentions/routingUrgency.js";
 import type * as _mentions_skillToken from "../_mentions/skillToken.js";
 import type * as _messages_activityLog from "../_messages/activityLog.js";
+import type * as _messages_chatPost from "../_messages/chatPost.js";
 import type * as _messages_media from "../_messages/media.js";
 import type * as _messages_preview from "../_messages/preview.js";
 import type * as _messages_replies from "../_messages/replies.js";
@@ -838,6 +839,7 @@ declare const fullApi: ApiFromModules<{
   "_mentions/routingUrgency": typeof _mentions_routingUrgency;
   "_mentions/skillToken": typeof _mentions_skillToken;
   "_messages/activityLog": typeof _messages_activityLog;
+  "_messages/chatPost": typeof _messages_chatPost;
   "_messages/media": typeof _messages_media;
   "_messages/preview": typeof _messages_preview;
   "_messages/replies": typeof _messages_replies;

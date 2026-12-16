@@ -91,8 +91,14 @@ function clip(text: string): string {
     : `${trimmed.slice(0, THREAD_PROMPT_MAX_POST_CHARS)}… (cut)`;
 }
 
-function renderPost(post: ThreadPost, tag: string): string {
-  const head = `[${tag}] ${authorLabel(post.author)}, ${postTime(post.at)}:`;
+/**
+ * One chat post as Eva reads it: author, UTC time, the quoted text and any
+ * attachment names. Shared by the thread prompt and the quiet messages a
+ * woken turn opens with (`peopleSaidBlock`). `tag` labels the post's place.
+ */
+export function renderChatPost(post: ThreadPost, tag?: string): string {
+  const label = `${authorLabel(post.author)}, ${postTime(post.at)}:`;
+  const head = tag === undefined ? label : `[${tag}] ${label}`;
   const body = clip(post.text)
     .split("\n")
     .map((line) => `> ${line}`)
@@ -148,16 +154,16 @@ export function threadPrompt(input: ThreadPromptInput): string {
   const lines: string[] = [
     `Someone @mentioned you in a reply thread on ${who}. The whole thread, oldest first:`,
     "",
-    renderPost(input.root, "root"),
+    renderChatPost(input.root, "root"),
   ];
   if (skipped > 0) {
     const noun = skipped === 1 ? "reply" : "replies";
     lines.push("", `(${skipped} earlier ${noun} not shown)`);
   }
   shown.forEach((post, index) => {
-    lines.push("", renderPost(post, `reply ${skipped + index + 1}`));
+    lines.push("", renderChatPost(post, `reply ${skipped + index + 1}`));
   });
-  lines.push("", renderPost(input.ask, "asks you"));
+  lines.push("", renderChatPost(input.ask, "asks you"));
   if (input.work.length > 0) {
     lines.push(
       "",

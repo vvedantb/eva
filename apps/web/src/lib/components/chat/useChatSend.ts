@@ -13,6 +13,7 @@ import { resolveCredentialSourceLabel } from "@eva/shared/usageLimitRecovery";
 import {
   appendReviewCommentsToPrompt,
   expectedChatMessageRoute,
+  type ChatSurface,
 } from "@eva/shared";
 import { usePeopleMentionItems } from "@/lib/hooks/usePeopleMentionItems";
 import { usePendingReviewComments } from "@/lib/contexts/PendingReviewCommentsContext";
@@ -104,6 +105,7 @@ export interface ChatTurnSendOptions extends ChatSendOptions {
  */
 export function useChatSend({
   repoId,
+  surface,
   ports,
   settings,
   cancel,
@@ -112,6 +114,7 @@ export function useChatSend({
   queuesSends,
 }: {
   repoId: Id<"githubRepos">;
+  surface: ChatSurface;
   ports: SandboxTurnPorts;
   settings: SandboxTurnSettings;
   cancel: () => Promise<null>;
@@ -153,7 +156,7 @@ export function useChatSend({
     const typed = appendReviewCommentsToPrompt(content, sentComments);
     const peopleIds = new Set<string>(teammates.map((item) => item.id));
     const expected =
-      expectedChatMessageRoute(typed, peopleIds, me) === "quiet"
+      expectedChatMessageRoute(typed, surface, peopleIds, me) === "quiet"
         ? "post"
         : isExecuting || queuesSends
           ? "queue"

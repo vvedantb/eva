@@ -66,6 +66,8 @@ export {
   EVA_MENTION_ITEM,
   mentionsEva,
   type ChatMessageRoute,
+  type ChatSurface,
+  type ProjectChatStage,
 } from "./chatMessageRoute";
 export {
   SANDBOX_STOPPED_ALERT,
