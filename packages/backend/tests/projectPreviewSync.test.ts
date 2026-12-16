@@ -32,7 +32,7 @@ describe("project preview sync", () => {
           installationId: 1,
           connectedBy: userId,
         });
-        const projectId = await ctx.db.insert("projects", {
+        const project = await ctx.db.insert("projects", {
           repoId,
           userId,
           title: "Billing rewrite",
@@ -43,13 +43,13 @@ describe("project preview sync", () => {
           repoId,
           userId,
           title: "Billing rewrite (preview)",
-          owner: { kind: "projectPreview", projectId },
+          owner: { kind: "projectPreview", projectId: project },
           status: "active",
           sandboxId: "sbx-preview",
-          branchName: buildProjectBranchName(projectId),
+          branchName: buildProjectBranchName(project),
           baseBranch: "main",
         });
-        return projectId;
+        return project;
       });
 
       const push = async (ref: string) => {

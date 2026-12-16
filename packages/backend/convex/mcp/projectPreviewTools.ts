@@ -34,7 +34,7 @@ export function projectPreviewTools(
 ): EvaTool[] {
   const caller = projectCallerOf(credentials.owner);
   if (caller?.role !== "coordinator") return [];
-  const projectId = caller.projectId as Id<"projects">;
+  const { projectId } = caller;
 
   async function view(): Promise<ProjectPreviewView> {
     const found = await ctx.runQuery(

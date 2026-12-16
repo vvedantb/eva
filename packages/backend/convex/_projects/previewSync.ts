@@ -24,16 +24,11 @@ import { previewConsoleSessionName } from "../_pty/consoleSessionName";
 import { sleep } from "../_shared/async";
 import { projectPreviewSyncModeValidator } from "../_validators/tableFields";
 
-/**
- * Daemons such as `convex dev` fail fast on a bad push or a broken config.
- * The sync waits this long after a relaunch before it checks they still run.
- */
-const RELAUNCH_SETTLE_MS = 30_000;
+const DAEMON_FAIL_FAST_WAIT_MS = 30_000;
 
 const LOG_TAIL_LINES = 40;
 const MAX_COMMAND_OUTPUT_CHARS = 20_000;
 
-/** The VM, without waking a stopped one: every exec on a stopped VM resumes it. */
 async function runningHandle(
   ctx: ActionCtx,
   repoId: Id<"githubRepos">,
@@ -49,7 +44,6 @@ async function headCommit(handle: SandboxHandle): Promise<string> {
   ).trim();
 }
 
-/** Index and log tail of each background command whose process is gone. */
 async function deadBackgroundCommands(handle: SandboxHandle): Promise<string> {
   const script = [
     "for f in /tmp/bg-*.pid; do",
@@ -81,13 +75,6 @@ type SyncArgs = {
   branch: string;
 };
 
-/**
- * Brings the preview to the branch head: fetch, check out `origin/<branch>`
- * (a branch not on GitHub yet keeps what the sandbox runs), install changed
- * dependencies, and relaunch the background commands when the commit moved
- * or the coordinator asked for a restart. It runs no migration: the
- * coordinator decides that (`run_project_preview_command`).
- */
 async function syncPreview(
   ctx: ActionCtx,
   args: SyncArgs,
@@ -163,7 +150,7 @@ async function syncPreview(
         logTail: `Background commands failed to launch:\n${launched.errors.join("\n")}`,
       };
     }
-    await sleep(RELAUNCH_SETTLE_MS);
+    await sleep(DAEMON_FAIL_FAST_WAIT_MS);
   }
 
   const dead = await deadBackgroundCommands(handle);
@@ -172,7 +159,14 @@ async function syncPreview(
     : { kind: "failed", commit, logTail: dead };
 }
 
-/** One preview sync (`requestProjectPreviewSync`); its outcome lands on the project. */
+/**
+ * One preview sync (`requestProjectPreviewSync`): fetch, check out
+ * `origin/<branch>` (a branch not on GitHub yet keeps what the sandbox runs),
+ * install changed dependencies, relaunch the background commands when the
+ * commit moved or on `restart`, then wait `DAEMON_FAIL_FAST_WAIT_MS` and
+ * check they still run. It never wakes a stopped VM and runs no migration.
+ * The outcome lands on `projects.preview`.
+ */
 export const syncProjectPreview = internalAction({
   args: {
     projectId: v.id("projects"),

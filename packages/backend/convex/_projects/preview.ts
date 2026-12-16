@@ -19,19 +19,8 @@ import { findProjectPreviewSession } from "../_sessions/owner";
 import { resolveSessionBaseBranch } from "../_sessions/baseBranch";
 import { requestSessionSandboxStart } from "../_sessions/sandbox";
 import { projectRetiresSession } from "../_sessions/ownedSession";
-import { projectPreviewSyncModeValidator } from "../_validators/tableFields";
+import type { projectPreviewSyncModeValidator } from "../_validators/tableFields";
 import { requestCoordinatorWake } from "./coordinatorWake";
-
-/**
- * A project's shared preview: one hidden session (owner `projectPreview`)
- * that runs the project branch with the repo's own startup and background
- * commands, apart from the coordinator and task sandboxes. It runs no agent.
- * Its sandbox pauses when idle like any session's and starts again on
- * request. Every start, and every push to the branch while it runs, ends in a
- * sync (`previewSync.ts`): pull, restart the background commands if the
- * commit moved, then check the daemons still run. The sync result lives on
- * `projects.preview`; a failure wakes the coordinator with the last log lines.
- */
 
 type PreviewSyncMode = Infer<typeof projectPreviewSyncModeValidator>;
 
@@ -92,11 +81,6 @@ async function previewView(
   };
 }
 
-/**
- * The preview's session, created on first use. A project branch that moved
- * on (a new `branchVersion`) is written to the session here; the next sync
- * checks it out.
- */
 async function ensurePreviewSession(
   ctx: MutationCtx,
   project: Doc<"projects">,
@@ -130,8 +114,13 @@ async function ensurePreviewSession(
 }
 
 /**
- * Starts the preview's sandbox, or leaves a running one alone. A deleted or
- * Done project has no preview. The start ends in a sync (`sandboxReady`).
+ * A project's shared preview is one hidden session (owner `projectPreview`)
+ * that runs the project branch with the repo's own startup and background
+ * commands, apart from the coordinator and task sandboxes, and runs no agent.
+ * This starts its sandbox (created on first use; a moved project branch is
+ * written to it first), or leaves a running one alone. It pauses when idle
+ * like any session. A deleted or Done project has no preview. Every start
+ * ends in a sync (`sandboxReady` → `requestProjectPreviewSync`).
  */
 export async function startProjectPreview(
   ctx: MutationCtx,
@@ -370,20 +359,22 @@ export const getPreviewUrl = action({
 
 /** The coordinator tools' view of their own project's preview. */
 export const coordinatorPreview = internalQuery({
-  args: { projectId: v.id("projects") },
+  args: { projectId: v.string() },
   returns: v.union(projectPreviewViewValidator, v.null()),
   handler: async (ctx, args) => {
-    const project = await ctx.db.get(args.projectId);
+    const projectId = ctx.db.normalizeId("projects", args.projectId);
+    const project = projectId ? await ctx.db.get(projectId) : null;
     return project ? await previewView(ctx.db, project) : null;
   },
 });
 
 /** `start_project_preview`: starts the coordinator's own project's preview. */
 export const startPreviewForCoordinator = internalMutation({
-  args: { projectId: v.id("projects") },
+  args: { projectId: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const project = await ctx.db.get(args.projectId);
+    const projectId = ctx.db.normalizeId("projects", args.projectId);
+    const project = projectId ? await ctx.db.get(projectId) : null;
     if (!project) throw new Error("Project not found");
     await startProjectPreview(ctx, project);
     return null;
@@ -392,8 +383,12 @@ export const startPreviewForCoordinator = internalMutation({
 
 /** `restart_project_preview`: relaunches the running preview's background commands. */
 export const restartPreviewForCoordinator = internalMutation({
-  args: { projectId: v.id("projects") },
+  args: { projectId: v.string() },
   returns: v.union(v.literal("scheduled"), v.literal("not_running")),
-  handler: async (ctx, args) =>
-    await requestProjectPreviewSync(ctx, args.projectId, { mode: "restart" }),
+  handler: async (ctx, args) => {
+    const projectId = ctx.db.normalizeId("projects", args.projectId);
+    return projectId
+      ? await requestProjectPreviewSync(ctx, projectId, { mode: "restart" })
+      : "not_running";
+  },
 });
